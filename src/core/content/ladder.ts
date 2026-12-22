@@ -1,5 +1,6 @@
 import type { OpponentProfile } from "../ai/opponent";
 import { createRng } from "../rng";
+import { characterOf } from "./cast";
 import type { ContentRegistry } from "./registry";
 import { ID_PATTERN } from "./schema";
 
@@ -9,8 +10,9 @@ import { ID_PATTERN } from "./schema";
  * This is the placeholder ladder for M2: nine legs across three venues, three legs at each, with
  * opponents that get stronger with every leg. Each venue has a pool of hazards, and each of its
  * legs draws some of them, capped by the venue. The venues get their scenes and signature hazards
- * in M3.T2, the opponents their characters in M3.T3, and the ladder grows to 12–15 legs across four
- * venues with bosses in M4.T5. The names here are working names, our own.
+ * in M3.T2, and the ladder grows to 12–15 legs across four venues with bosses in M4.T5. The venues'
+ * names here are working names, our own. The opponents are characters of the cast (`cast.ts`):
+ * the ladder says how strong each one plays, the cast who they are.
  *
  * **Opponent choice.** A leg with a `rival` offers the player two opponent cards before it starts
  * (`run/choice.ts`): the riskier card, against the rival, and the safer one, against the leg's own
@@ -43,6 +45,20 @@ export interface VenueHazards {
 export const MAX_HAZARD_LEVEL = 6;
 
 export interface OpponentDef {
+  /**
+   * In `ID_PATTERN` form: the character's in the cast (`cast.ts`), which has their portrait and
+   * banter. A ladder uses an ID for one opponent only.
+   *
+   * Only opponent cards store the ID in a save (`OpponentCard.opponent`), so it never changes once a
+   * game with it shipped. Their name and strength may. A saved leg without cards takes the opponent
+   * the ladder has there today.
+   *
+   * A save with cards is only read if they are the ones its leg draws today (`readRunState`). So
+   * moving an opponent to another leg or to the other role (own opponent or rival), removing one, or
+   * adding a leg earlier in the ladder makes the saves on those legs unreadable. It needs a new
+   * save version and a migration (`run/save.ts`).
+   */
+  readonly id: string;
   /** The name players see. */
   readonly name: string;
   readonly profile: OpponentProfile;
@@ -104,20 +120,22 @@ function hazards(pool: readonly string[], perLeg: number, maxLevel: number): Ven
   return Object.freeze({ pool: Object.freeze([...pool]), perLeg, maxLevel });
 }
 
-function opponent(name: string, average: number, checkoutRate: number): OpponentDef {
-  return Object.freeze({ name, profile: Object.freeze({ average, checkoutRate }) });
+/** The character `id` of the cast, playing at this strength. */
+function opponent(id: string, average: number, checkoutRate: number): OpponentDef {
+  const { name } = characterOf(id);
+  return Object.freeze({ id, name, profile: Object.freeze({ average, checkoutRate }) });
 }
 
 function leg(
   venue: string,
-  name: string,
+  id: string,
   average: number,
   checkoutRate: number,
   rival?: OpponentDef,
 ): LadderLeg {
   return Object.freeze({
     venue,
-    opponent: opponent(name, average, checkoutRate),
+    opponent: opponent(id, average, checkoutRate),
     ...(rival === undefined ? {} : { rival }),
   });
 }
@@ -161,15 +179,15 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     }),
   ]),
   legs: Object.freeze([
-    leg("back-room", "Regular", 40, 0.15),
-    leg("back-room", "Pool Shark", 46, 0.18),
-    leg("back-room", "Landlady", 52, 0.21),
-    leg("harbour-bar", "Deckhand", 56, 0.24, opponent("Net Mender", 62, 0.27)),
-    leg("harbour-bar", "Ferry Captain", 61, 0.27, opponent("Tide Caller", 67, 0.3)),
-    leg("harbour-bar", "Harbourmaster", 66, 0.3, opponent("Lamp Keeper", 72, 0.33)),
-    leg("ski-lodge", "Lift Attendant", 70, 0.32, opponent("Piste Basher", 76, 0.35)),
-    leg("ski-lodge", "Ski Instructor", 75, 0.35, opponent("Mountain Guide", 81, 0.38)),
-    leg("ski-lodge", "Lodge Keeper", 80, 0.38, opponent("Avalanche Warden", 86, 0.41)),
+    leg("back-room", "regular", 40, 0.15),
+    leg("back-room", "pool-shark", 46, 0.18),
+    leg("back-room", "landlady", 52, 0.21),
+    leg("harbour-bar", "deckhand", 56, 0.24, opponent("net-mender", 62, 0.27)),
+    leg("harbour-bar", "ferry-captain", 61, 0.27, opponent("tide-caller", 67, 0.3)),
+    leg("harbour-bar", "harbourmaster", 66, 0.3, opponent("lamp-keeper", 72, 0.33)),
+    leg("ski-lodge", "lift-attendant", 70, 0.32, opponent("piste-basher", 76, 0.35)),
+    leg("ski-lodge", "ski-instructor", 75, 0.35, opponent("mountain-guide", 81, 0.38)),
+    leg("ski-lodge", "lodge-keeper", 80, 0.38, opponent("avalanche-warden", 86, 0.41)),
   ]),
   cards: Object.freeze({
     riskier: Object.freeze({ twists: Object.freeze(["long-night", "short-leg"]), gold: 40 }),
@@ -183,7 +201,8 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
 /**
  * Throws a `RangeError` for a ladder a run can't climb: no legs, an ID in the wrong form, a venue
  * listed twice or never played, a leg at an unknown venue, legs of a venue that aren't together or
- * out of the venues' order, a blank name, an opponent profile outside what the AI can fit, venue
+ * out of the venues' order, a blank name, an opponent ID used for two different opponents, an
+ * opponent profile outside what the AI can fit, venue
  * hazards that don't add up (a hazard listed twice, more per leg than the pool has, a cap out of
  * range), a rival no stronger than the leg's own opponent, or a rival without a card table, or a
  * card table that doesn't add up (an empty or repeated twist pool, a reward out of range, a roll
@@ -201,6 +220,7 @@ export function assertLadder(ladder: Ladder): void {
     order.set(venue.id, i);
   });
   let at = 0;
+  const opponents = new Map<string, OpponentDef>();
   ladder.legs.forEach((leg, i) => {
     const index = order.get(leg.venue);
     if (index === undefined) throw new RangeError(`leg ${i} is at an unknown venue: ${leg.venue}`);
@@ -209,9 +229,9 @@ export function assertLadder(ladder: Ladder): void {
     }
     if (i === 0 && index !== 0) throw new RangeError("the first leg must be at the first venue");
     at = index;
-    assertOpponent(leg.opponent, `leg ${i}'s opponent`);
+    assertOpponent(leg.opponent, `leg ${i}'s opponent`, opponents);
     if (leg.rival !== undefined) {
-      assertOpponent(leg.rival, `leg ${i}'s rival`);
+      assertOpponent(leg.rival, `leg ${i}'s rival`, opponents);
       const [own, rival] = [leg.opponent.profile, leg.rival.profile];
       if (!(rival.average > own.average && rival.checkoutRate >= own.checkoutRate)) {
         throw new RangeError(`leg ${i}'s rival must be stronger than its own opponent`);
@@ -225,7 +245,9 @@ export function assertLadder(ladder: Ladder): void {
   if (ladder.cards !== undefined) assertCardTable(ladder.cards);
 }
 
-function assertOpponent(opponent: OpponentDef, what: string): void {
+/** Checks one opponent, and that every opponent `seen` under its ID is the same one. */
+function assertOpponent(opponent: OpponentDef, what: string, seen: Map<string, OpponentDef>): void {
+  if (!ID_PATTERN.test(opponent.id)) throw new RangeError(`${what} has a bad ID: ${opponent.id}`);
   if (opponent.name.trim() === "") throw new RangeError(`${what} has no name`);
   const { average, checkoutRate } = opponent.profile;
   if (!(average > 1 && average < 180)) {
@@ -234,6 +256,15 @@ function assertOpponent(opponent: OpponentDef, what: string): void {
   if (!(checkoutRate > 0 && checkoutRate < 1)) {
     throw new RangeError(`${what}'s checkout rate must be above 0 and below 1`);
   }
+  const same = seen.get(opponent.id) ?? opponent;
+  if (
+    same.name !== opponent.name ||
+    same.profile.average !== average ||
+    same.profile.checkoutRate !== checkoutRate
+  ) {
+    throw new RangeError(`the opponent ID ${opponent.id} is used for two different opponents`);
+  }
+  seen.set(opponent.id, opponent);
 }
 
 function assertCardTable(cards: CardTable): void {
@@ -350,4 +381,13 @@ export function legOf(ladder: Ladder, index: number): LadderLeg {
   const found = ladder.legs[index];
   if (found === undefined) throw new RangeError(`the ladder has no leg ${index}`);
   return found;
+}
+
+/** The opponent `id` of the ladder, as a leg's own or as a rival. */
+export function opponentById(ladder: Ladder, id: string): OpponentDef {
+  for (const { opponent, rival } of ladder.legs) {
+    if (opponent.id === id) return opponent;
+    if (rival?.id === id) return rival;
+  }
+  throw new RangeError(`the ladder has no opponent ${id}`);
 }

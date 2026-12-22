@@ -140,7 +140,7 @@ test.describe("the menus", () => {
     }
     await advance(page, 200);
     const second = await readState(page);
-    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: "Pool Shark" });
+    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: "Frankie" });
     expect(second.game).toMatchObject({ darts: [], scores: [501, 501] });
 
     // Leg 2, lost: every dart wide of the board.
@@ -191,7 +191,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("pause")).toBeVisible();
     await expect(page.getByTestId("pause-line")).toHaveText(
-      "Leg 1 of 9 at The Back Room, against Regular.",
+      "Leg 1 of 9 at The Back Room, against Walt.",
     );
     await expect(page.getByTestId("pause-seed-value")).toHaveValue("pause-e2e");
     await expect(page.getByTestId("resume")).toBeFocused();
@@ -285,7 +285,7 @@ test.describe("the menus", () => {
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("continue-run")).toBeFocused();
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 1 of 9 at The Back Room, against Regular.",
+      "Saved run: Leg 1 of 9 at The Back Room, against Walt.",
     );
     const saved = await page.evaluate(() => localStorage.getItem("oche.save.run"));
     expect(saved).toContain('"seed":"quit-e2e"');
@@ -319,7 +319,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeVisible();
     await expect(page.getByTestId("confirm-line")).toHaveText(
-      "It replaces your saved run: leg 1 of 9 at The Back Room, against Regular.",
+      "It replaces your saved run: leg 1 of 9 at The Back Room, against Walt.",
     );
     await expect(page.getByTestId("confirm-back")).toBeFocused();
     await page.keyboard.press("Escape");
@@ -406,7 +406,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     expect((await readState(page)).run).toMatchObject({
       screen: null,
-      opponent: "Deckhand",
+      opponent: "Bram",
       choice: { picked: "safer" },
     });
   });

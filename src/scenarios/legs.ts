@@ -11,7 +11,7 @@ import { scripted } from "./scripted-input";
 
 const BEDS = checkoutSolver(createBoardGeometry()).targets;
 
-function bed(label: string): { aim: Vec2; hit: Hit } {
+export function bed(label: string): { aim: Vec2; hit: Hit } {
   const target = BEDS.find((t) => t.label === label);
   if (target === undefined) throw new Error(`no bed ${label}`);
   return { aim: target.aim, hit: target.hit };
@@ -36,7 +36,7 @@ const PLAYER_ON_100 = visits(`
 `);
 
 /** A hand without sway or scatter, so a scripted dart lands where it is aimed. */
-const STEADY: ThrowParams = {
+export const STEADY: ThrowParams = {
   ...DEFAULT_THROW_PARAMS,
   sway: { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 },
   scatterMm: 0,

@@ -140,7 +140,7 @@ describe("the run in the game", () => {
       status: "playing",
       screen: null,
       venue: "back-room",
-      opponent: "Regular",
+      opponent: "Walt",
       loaded: { status: "empty", from: null },
       saved: { ok: true },
       saves: 1,
@@ -251,7 +251,7 @@ describe("the run in the game", () => {
     game.resultAction();
     expect(game.run()).toMatchObject({ leg: 0, screen: "shop", saves });
     expect(game.waiting).toBe(true);
-    expect(game.hudRun()?.shop).toMatchObject({ leg: 1, opponent: "Pool Shark" });
+    expect(game.hudRun()?.shop).toMatchObject({ leg: 1, opponent: "Frankie" });
     // Nothing plays while the shop is open.
     const state = game.state;
     expect(game.step({ aim: T20, breathe: false, throw: true }, STEP)).toEqual([]);
@@ -286,7 +286,7 @@ describe("the run in the game", () => {
     game.leaveShop?.();
     expect(game.run()).toMatchObject({
       leg: 1,
-      opponent: "Pool Shark",
+      opponent: "Frankie",
       screen: null,
       saves: saves + 1,
       shop: null,
@@ -644,8 +644,8 @@ describe("the opponent choice in the game", () => {
     expect(game.waiting).toBe(true);
     expect(game.hudRun()?.choice).toMatchObject({
       leg: 3,
-      riskier: { opponent: "Net Mender", gold: 40, twist: { id: "long-night" } },
-      safer: { opponent: "Deckhand", gold: 10 },
+      riskier: { id: "net-mender", opponent: "Nell", gold: 40, twist: { id: "long-night" } },
+      safer: { id: "deckhand", opponent: "Bram", gold: 10 },
     });
     // Nothing is thrown while the cards wait, and the result button does nothing more.
     const waiting = game.state;
@@ -667,7 +667,7 @@ describe("the opponent choice in the game", () => {
     expect(game.run()).toMatchObject({
       leg: 3,
       screen: null,
-      opponent: "Net Mender",
+      opponent: "Nell",
       twist: "long-night",
       choice: { picked: "riskier" },
       saves: saves + 1,
@@ -733,7 +733,7 @@ describe("the opponent choice in the game", () => {
     prompt.chooseOpponent?.("safer");
     expect(prompt.run()).toMatchObject({
       screen: null,
-      opponent: "Deckhand",
+      opponent: "Bram",
       twist: "bounty-segment",
     });
     expect(currentLeg(prompt.state.match).scores).toEqual([501, 501]);
@@ -742,7 +742,7 @@ describe("the opponent choice in the game", () => {
     expect(reloaded.run()).toMatchObject({
       leg: 3,
       screen: null,
-      opponent: "Deckhand",
+      opponent: "Bram",
       twist: "bounty-segment",
       choice: { picked: "safer" },
     });

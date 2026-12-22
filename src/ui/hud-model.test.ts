@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { characterOf } from "../core/content/cast";
 import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
 import type { ShopOfferView } from "../core/run/shop";
@@ -219,6 +220,25 @@ describe("the HUD", () => {
     expect(hud.turn).toBeNull();
     expect(hud.timer).toBeNull();
     expect(hud.players.every((p) => !p.active)).toBe(true);
+  });
+
+  it("shows the opponent beside the leg, by their name, and not under a screen or the result", () => {
+    const seats = [
+      { kind: "human", name: "You" },
+      { kind: "ai", id: "landlady", name: "Peg" },
+    ] as const;
+    const peg = { id: "landlady", name: "Peg", role: characterOf("landlady").role };
+    expect(hudModel(play({ seats })).opponent).toEqual(peg);
+    // On either player's visit.
+    expect(hudModel(play({ seats, turn: 1, player: 1, timer: null })).opponent).toEqual(peg);
+    // Somebody who isn't in the cast has no portrait to show.
+    expect(hudModel(play()).opponent).toBeNull();
+    // Once the leg is over, the plate makes way for the result card.
+    const stats = { darts: 21, scored: 501, average: 71.57, checkout: 40 };
+    const over = hudModel(
+      play({ seats, phase: "leg-over", result: { winner: 0, stats: [stats, stats] } }),
+    );
+    expect(over.opponent).toBeNull();
   });
 
   it("shows a loss with the opponent's checkout", () => {
@@ -606,13 +626,16 @@ describe("the HUD in a run", () => {
     leg: 3,
     venue: "The Harbour Bar",
     riskier: {
-      opponent: "Net Mender",
+      id: "net-mender",
+      opponent: "Nell",
       average: 62,
       checkoutRate: 0.27,
       twist: LONG_NIGHT,
       gold: 40,
     },
     safer: {
+      // An opponent who isn't in the cast still gets a card, without a portrait.
+      id: "stranger",
       opponent: "Deckhand",
       average: 56,
       checkoutRate: 0.24,
@@ -634,7 +657,13 @@ describe("the HUD in a run", () => {
           risk: "riskier",
           tag: "Riskier",
           key: "1",
-          opponent: "Net Mender",
+          opponent: "Nell",
+          character: {
+            id: "net-mender",
+            name: "Nell",
+            role: characterOf("net-mender").role,
+            about: characterOf("net-mender").about,
+          },
           stats: [
             { label: "Average", value: "62" },
             { label: "Checkout", value: "27%" },
@@ -647,6 +676,7 @@ describe("the HUD in a run", () => {
           tag: "Gentler",
           key: "2",
           opponent: "Deckhand",
+          character: null,
           stats: [
             { label: "Average", value: "56" },
             { label: "Checkout", value: "24%" },

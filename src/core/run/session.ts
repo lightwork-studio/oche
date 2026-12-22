@@ -1,6 +1,12 @@
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
-import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
+import {
+  assertLadder,
+  assertLadderContent,
+  drawHazards,
+  type Ladder,
+  opponentById,
+} from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
@@ -247,7 +253,7 @@ function createSession(
     const leg = legEffects(run, ladder, ownOf(), content);
     const card = pickedCard(run.choice);
     const config = legConfig(ladder, index, leg.pipeline, leg.hazards, {
-      ...(card === null ? {} : { opponent: card.opponent }),
+      ...(card === null ? {} : { opponent: opponentById(ladder, card.opponent) }),
       states: withoutHazards(run.effects, legOnlyIds(run)),
     });
     return { config, twist: leg.twist, card };

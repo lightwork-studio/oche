@@ -73,7 +73,7 @@ describe("a run", () => {
     });
     expect(session.run.hazards).toHaveLength(1);
     expect(session.state.match.config).toMatchObject({ players: 2, startScore: 501 });
-    expect(session.config.seats.map((s) => s.name)).toEqual(["You", "Regular"]);
+    expect(session.config.seats.map((s) => s.name)).toEqual(["You", "Walt"]);
     expect(runStats(session.run, LADDER)).toMatchObject({
       legs: 9,
       venues: 3,
@@ -228,7 +228,7 @@ describe("a run", () => {
     expect(session.state.phase).toBe("leg-over");
     expect(session.save().leg).toBeNull();
     session.nextLeg(500);
-    expect(session.config.seats[1]?.name).toBe("Pool Shark");
+    expect(session.config.seats[1]?.name).toBe("Frankie");
     expect(session.state).toMatchObject({ phase: "aiming", turn: 1, guardMs: 500 });
 
     // The player stops throwing: every visit times out, and the opponent wins the leg.
@@ -364,8 +364,8 @@ describe("the opponent choice", () => {
         const { rival, opponent } = LADDER.legs[leg] ?? {};
         if (rival === undefined || opponent === undefined) throw new Error("no rival");
         // Each card has an opponent with stats, a rule twist and a reward.
-        expect(choice.riskier.opponent).toEqual(rival);
-        expect(choice.safer.opponent).toEqual(opponent);
+        expect(choice.riskier.opponent).toBe(rival.id);
+        expect(choice.safer.opponent).toBe(opponent.id);
         expect(rival.profile.average).toBeGreaterThan(opponent.profile.average);
         expect(rival.profile.checkoutRate).toBeGreaterThan(opponent.profile.checkoutRate);
         expect(["long-night", "short-leg"]).toContain(choice.riskier.twist.id);
@@ -686,7 +686,7 @@ describe("saving and resuming a run mid-leg", () => {
     );
     expect(between.run.leg).toBe(1);
     expect(between.state).toMatchObject({ phase: "aiming", turn: 1 });
-    expect(between.config.seats[1]?.name).toBe("Pool Shark");
+    expect(between.config.seats[1]?.name).toBe("Frankie");
   });
 
   it("shows a run that was over when saved, without playing on", () => {

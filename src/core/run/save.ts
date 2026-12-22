@@ -20,9 +20,10 @@ import type { RunSave } from "./session";
  *   and `MIGRATIONS` holds a step from each earlier version to the next, so an old save is brought
  *   up to date one version at a time before it is read. Version 1 is the first; version 2 added
  *   the economy (`v1ToV2`), version 3 the hazards (`v2ToV3`), version 4 the shop (`v3ToV4`),
- *   version 5 the opponent choice (`v4ToV5`), and version 6 the first real upgrades in place of
- *   the placeholders (`v5ToV6`). A save from a later version than the game knows can't be read,
- *   and reading one throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
+ *   version 5 the opponent choice (`v4ToV5`), version 6 the first real upgrades in place of the
+ *   placeholders (`v5ToV6`), and version 7 the opponents' IDs in place of their names and stats
+ *   (`v6ToV7`). A save from a later version than the game knows can't be read, and reading one
+ *   throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
  *   The file's envelope is the contract every version keeps: the four fields `format`, `version`,
  *   `checksum` and `data`, and the checksum as `checksumOf` takes it. So any version can tell a
  *   newer save from a damaged one: a save is only counted as newer once its checksum matches, and
@@ -39,7 +40,7 @@ import type { RunSave } from "./session";
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** A step that brings `data` from one version up to the next. */
 export type Migration = (data: unknown) => unknown;
@@ -215,6 +216,69 @@ export function v5ToV6(data: unknown): unknown {
   };
 }
 
+/**
+ * The opponents that could be on a card up to version 6, by the name they had then, with their ID
+ * since version 7 and their strength at the time. Kept here, not read from the ladder, so the
+ * migration stays as it was written when the game renames or rebalances them.
+ */
+const V6_OPPONENTS: Readonly<
+  Record<string, { readonly id: string; readonly average: number; readonly checkoutRate: number }>
+> = Object.freeze({
+  Deckhand: { id: "deckhand", average: 56, checkoutRate: 0.24 },
+  "Net Mender": { id: "net-mender", average: 62, checkoutRate: 0.27 },
+  "Ferry Captain": { id: "ferry-captain", average: 61, checkoutRate: 0.27 },
+  "Tide Caller": { id: "tide-caller", average: 67, checkoutRate: 0.3 },
+  Harbourmaster: { id: "harbourmaster", average: 66, checkoutRate: 0.3 },
+  "Lamp Keeper": { id: "lamp-keeper", average: 72, checkoutRate: 0.33 },
+  "Lift Attendant": { id: "lift-attendant", average: 70, checkoutRate: 0.32 },
+  "Piste Basher": { id: "piste-basher", average: 76, checkoutRate: 0.35 },
+  "Ski Instructor": { id: "ski-instructor", average: 75, checkoutRate: 0.35 },
+  "Mountain Guide": { id: "mountain-guide", average: 81, checkoutRate: 0.38 },
+  "Lodge Keeper": { id: "lodge-keeper", average: 80, checkoutRate: 0.38 },
+  "Avalanche Warden": { id: "avalanche-warden", average: 86, checkoutRate: 0.41 },
+});
+
+/**
+ * Version 6 to 7, the cast (M3.T3): the opponents got characters with names of their own, so a card
+ * no longer holds its opponent's name and stats but their ID (`OpponentCard.opponent`). Each card
+ * of the leg in play, picked or not, changes its opponent for the ID they have now. The leg goes on
+ * against the same opponent at the same strength, under their new name. Nothing else changes, and a
+ * save without cards only changes its version.
+ *
+ * An opponent version 6 never had, or one with other stats or fields than version 6 gave them,
+ * is left as it is, for the reader to reject, as is data that isn't shaped like version 6. An
+ * opponent written as text is rejected here, with a `DataError`: version 6 never wrote one, and the
+ * reader would take it for a version 7 ID.
+ */
+export function v6ToV7(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run) || !isRecord(data.run.choice)) return data;
+  const { choice } = data.run;
+  const next: Record<string, unknown> = { ...choice };
+  for (const risk of ["riskier", "safer"]) {
+    const card = choice[risk];
+    if (!isRecord(card)) continue;
+    if (typeof card.opponent === "string") {
+      throw new DataError(`save.data.run.choice.${risk}.opponent: version 6 has no opponent IDs`);
+    }
+    next[risk] = { ...card, opponent: v7Opponent(card.opponent) };
+  }
+  return { ...data, run: { ...data.run, choice: next } };
+}
+
+function v7Opponent(opponent: unknown): unknown {
+  if (!isRecord(opponent) || !isRecord(opponent.profile)) return opponent;
+  const { name, profile } = opponent;
+  if (typeof name !== "string" || !Object.hasOwn(V6_OPPONENTS, name)) return opponent;
+  const known = V6_OPPONENTS[name];
+  const same =
+    known !== undefined &&
+    Object.keys(opponent).length === 2 &&
+    Object.keys(profile).length === 2 &&
+    profile.average === known.average &&
+    profile.checkoutRate === known.checkoutRate;
+  return same ? known.id : opponent;
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -222,6 +286,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   3: v3ToV4,
   4: v4ToV5,
   5: v5ToV6,
+  6: v6ToV7,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -101,6 +101,62 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./throws")).misses(),
   },
   {
+    name: "hand-rest",
+    description:
+      "The player's hand holding a dart, drawn back and ready to throw at the treble 20.",
+    shotAtMs: 850,
+    load: async () => (await import("./hand")).handThrow(),
+  },
+  {
+    name: "hand-release",
+    description:
+      "The step the dart leaves the hand: the fingers open, the dart just ahead of them.",
+    shotAtMs: 917,
+    load: async () => (await import("./hand")).handThrow(),
+  },
+  {
+    name: "hand-flight",
+    description: "The dart halfway to the treble 20 with its trail, the hand following through.",
+    shotAtMs: 1034,
+    load: async () => (await import("./hand")).handThrow(),
+  },
+  {
+    name: "landing-single",
+    description: "A dart just landed: a puff of specks in the 6.",
+    shotAtMs: 1300,
+    load: async () => (await import("./hand")).landingSingle(),
+  },
+  {
+    name: "landing-double",
+    description: "A dart just landed: two rings on the double 16.",
+    shotAtMs: 1300,
+    load: async () => (await import("./hand")).landingDouble(),
+  },
+  {
+    name: "landing-treble",
+    description: "A dart just landed: three rings and a burst on the treble 20.",
+    shotAtMs: 1300,
+    load: async () => (await import("./hand")).landingTreble(),
+  },
+  {
+    name: "landing-outer-bull",
+    description: "A dart just landed: a dashed ring around the 25.",
+    shotAtMs: 1300,
+    load: async () => (await import("./hand")).landingOuterBull(),
+  },
+  {
+    name: "landing-bull",
+    description: "A dart just landed: a sunburst from the bull.",
+    shotAtMs: 1300,
+    load: async () => (await import("./hand")).landingBull(),
+  },
+  {
+    name: "landing-miss",
+    description: "A dart just landed: a chalked cross and falling dust beside the board.",
+    shotAtMs: 1300,
+    load: async () => (await import("./hand")).landingMiss(),
+  },
+  {
     name: "leg-hud",
     description:
       "Mid-leg against the AI on 100: a dart in the treble 20, the checkout route and the visit timer.",
@@ -155,6 +211,18 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./legs")).wideLabels(),
   },
   {
+    name: "leg-banter",
+    description:
+      "The player opens a 301 with a 180 and Berta the piste basher answers: her line over her portrait at the bottom left. Played on, the player busts, then checks out.",
+    shotAtMs: 2600,
+    load: async () => (await import("./cast")).banter(),
+  },
+  {
+    name: "cast-gallery",
+    description: "Every portrait of the cast with its name. No game behind it.",
+    load: async () => (await import("./cast")).gallery(),
+  },
+  {
     name: "hazards-board",
     description:
       "Board hazards built up late in a leg: the board turning, numbers swapped and the bull worn down, with three darts turning in the board and the hazards listed in the HUD.",
@@ -195,7 +263,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "run-choice",
     description:
-      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: the riskier rival on a long night of 701, and the safer Deckhand with a bounty.",
+      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the gentler, with a side bet.",
     load: async () => (await import("./runs")).choice(),
   },
   {

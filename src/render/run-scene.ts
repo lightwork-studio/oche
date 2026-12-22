@@ -1,5 +1,11 @@
 import { GAME_CONTENT } from "../core/content/game";
-import { type Ladder, legOf, PLACEHOLDER_LADDER, venueOf } from "../core/content/ladder";
+import {
+  type Ladder,
+  legOf,
+  opponentById,
+  PLACEHOLDER_LADDER,
+  venueOf,
+} from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { currentPlayer } from "../core/match/match";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
@@ -533,13 +539,17 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
 function choiceOf(session: RunSession, ladder: Ladder): HudChoiceInput | null {
   const { run } = session;
   if (!awaitsChoice(run) || run.choice === null) return null;
-  const card = (c: OpponentCard): HudCardInput => ({
-    opponent: c.opponent.name,
-    average: c.opponent.profile.average,
-    checkoutRate: c.opponent.profile.checkoutRate,
-    twist: twistInfo(c.twist, session.content),
-    gold: c.gold,
-  });
+  const card = (c: OpponentCard): HudCardInput => {
+    const { id, name, profile } = opponentById(ladder, c.opponent);
+    return {
+      id,
+      opponent: name,
+      average: profile.average,
+      checkoutRate: profile.checkoutRate,
+      twist: twistInfo(c.twist, session.content),
+      gold: c.gold,
+    };
+  };
   return {
     leg: run.leg,
     venue: venueOf(ladder, run.leg).name,

@@ -3,7 +3,9 @@ import type { SoundRecord } from "../audio/audio";
 import type { PlaySummary } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { InputSnapshot } from "../platform/input";
+import type { BanterView } from "../render/banter";
 import type { ClockMode } from "../render/loop";
+import type { ShowSummary } from "../render/throw-show";
 import type { VenueId } from "../render/venue";
 import type { JuiceSummary, RunView } from "../render/view";
 import type { HudModel } from "../ui/hud-model";
@@ -53,6 +55,11 @@ export interface OcheTestHook {
    * meets the board's plane. Throws when the scene shows no board.
    */
   viewportToBoard(point: { x: number; y: number }): Vec2 | null;
+  /**
+   * Where the player's hand, sleeve and held dart are on screen, as points close together in the
+   * same 0 to 1 units, or none while the hand is out of view. Throws when the scene has no hand.
+   */
+  handFootprint(): { readonly x: number; readonly y: number }[];
 }
 
 export interface TestState {
@@ -78,6 +85,13 @@ export interface TestState {
   readonly run: RunView | null;
   /** The hit-stop, camera shake and callout under way. Null in scenes without a game. */
   readonly juice: JuiceSummary | null;
+  /** What the opponent is saying, or null while they say nothing and in scenes without a game. */
+  readonly banter: BanterView | null;
+  /**
+   * The player's hand (what it does, and whether it holds a dart in view) and the marks of the darts
+   * that just landed. Null in scenes without a game.
+   */
+  readonly show: Omit<ShowSummary, "footprint"> | null;
   /**
    * The sounds the game asked for, oldest first, with the game clock (`clock.timeMs`) at the
    * step that asked. They are logged whether or not the browser lets them play.
@@ -153,6 +167,8 @@ export function createTestHook(launch: LaunchParams): TestHookController {
         hud: view.hud ? view.hud() : null,
         run: view.run ? view.run() : null,
         juice: view.juice ? view.juice() : null,
+        banter: view.banter ? view.banter() : null,
+        show: showState(view.show?.()),
         sounds: audio.sounds(),
         settings: { volume, muted, reducedMotion: settings.reducedMotion() },
       };
@@ -181,6 +197,13 @@ export function createTestHook(launch: LaunchParams): TestHookController {
       }
       return view.viewportToBoard(point);
     },
+    handFootprint() {
+      const { view } = running();
+      if (!view.show) {
+        throw new Error("this scene has no hand");
+      }
+      return view.show().footprint();
+    },
   };
 
   return {
@@ -195,6 +218,13 @@ export function createTestHook(launch: LaunchParams): TestHookController {
       failure = message;
     },
   };
+}
+
+/** The JSON-safe part of what the scene says of the hand and the marks. */
+function showState(show: ShowSummary | undefined): TestState["show"] {
+  if (show === undefined) return null;
+  const { hand, dartInHand, landings } = show;
+  return { hand, dartInHand, landings };
 }
 
 /** `PointerEvent.button` to its bit in `PointerEvent.buttons`. */

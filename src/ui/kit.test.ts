@@ -9,7 +9,9 @@ import { UI_FONTS } from "./fonts";
  */
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 const KIT = read("./kit.css");
-const HUD = read("./hud.css");
+const CAST = read("./cast.css");
+/** The stylesheets that use the kit: the HUD, and the cast in it. */
+const HUD = `${read("./hud.css")}\n${CAST}`;
 const DOC = read("../../docs/art-direction.md");
 const ASSETS = read("../../docs/assets.md");
 
@@ -447,6 +449,20 @@ describe("the UI kit's colours", () => {
   });
 });
 
+describe("the panel shadow", () => {
+  // The scenario check in e2e catches the two pixels a hard edge moved, but only in about one paint
+  // in a hundred.
+  it("is blurred in every layer, so its corners draw the same each time", () => {
+    const layers = (TOKENS.get("--kit-shadow-panel") ?? "").split(/,\s*(?![^()]*\))/);
+    const lengths = layers.map((layer) => layer.match(/calc\([\d.]+ \* var\(--u\)\)|\b0\b/g) ?? []);
+    expect(layers.length).toBeGreaterThan(0);
+    for (const [, y, blur] of lengths) {
+      expect(y).toMatch(/^calc/);
+      expect(blur).toMatch(/^calc/);
+    }
+  });
+});
+
 describe("docs/art-direction.md", () => {
   it("documents every token of the kit", () => {
     expect(TOKENS.size).toBeGreaterThan(40);
@@ -455,8 +471,14 @@ describe("docs/art-direction.md", () => {
   });
 
   it("documents every component of the kit", () => {
-    const components = [...KIT.matchAll(/^\.(hud-[a-z-]+)\s*[{,]/gm)].map((m) => m[1] ?? "");
+    const namesIn = (css: string): string[] =>
+      [...css.matchAll(/^\.(hud-[a-z-]+)\s*[{,]/gm)].map((m) => m[1] ?? "");
+    const components = namesIn(KIT);
     expect(components).toEqual(expect.arrayContaining(["hud-panel", "hud-chalk", "hud-key"]));
+    // The cast's own: the framed portrait, the opponent's plate and what they say.
+    const cast = ["hud-portrait", "hud-rival", "hud-banter", "hud-last-word"];
+    expect(namesIn(CAST)).toEqual(expect.arrayContaining(cast));
+    components.push(...cast);
     const missing = components.filter((name) => !DOC.includes(`\`.${name}\``));
     expect(missing).toEqual([]);
   });

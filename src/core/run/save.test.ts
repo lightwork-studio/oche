@@ -25,6 +25,7 @@ import {
   v3ToV4,
   v4ToV5,
   v5ToV6,
+  v6ToV7,
 } from "./save";
 import { type RunSave, resumeRunSession, startRunSession } from "./session";
 
@@ -66,6 +67,13 @@ const STEP = 1000 / 60;
  *   a short leg). Its first visit took the Spare Flight's fourth dart for 160 (the charge is spent),
  *   and it has thrown the first dart of its second visit, at 281 to the Deckhand's 429, on a hot
  *   streak of 1, with the sticky floor and the shrinking bull at level 0.
+ * - `run-v7.save` was written by version 7 after the test player had won the first six legs of the
+ *   seed `fixture-v7-1` with 714 gold and a run score of 8608, buying the Fat Wire, the Pint Money,
+ *   the Chalked Fingers and the Wide Lane on the way. Before the seventh leg, the first at the Ski
+ *   Lodge, it picked the riskier card (Berta the piste basher, with a short leg of 301, over Milo
+ *   the lift attendant with a bounty on the 13), and it has thrown the first dart of its third
+ *   visit, at 61 to Berta's 141. Its hazards that leg are the spinning board and the shrinking bull,
+ *   both at level 1, with the board turned 34.18°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -215,15 +223,30 @@ const FIXTURE_V6_NEXT_DARTS: readonly string[] = [
   "treble 20 -0.441,101.389 dart:20/173",
 ];
 
+/**
+ * The same for `run-v7.save`: a short leg of 301 against the rival the player picked, named by ID,
+ * on a turning board, to the checkout that wins it.
+ */
+const FIXTURE_V7_NEXT_DARTS: readonly string[] = [
+  "single 15 33.042,-107.569 dart:1/25",
+  "treble 20 75.712,69.465",
+  "single 20 105.651,52.992",
+  "single 20 83.358,38.945",
+  "single 5 108.356,59.820",
+  "treble 20 99.912,10.941 dart:4/85",
+  "treble 15 -64.667,-76.547 dart:4/67",
+  "double 8 -29.634,167.659 dart:6/25 checkout:54/192",
+];
+
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
 const V5_CHOICE = {
   riskier: {
-    opponent: { name: "Net Mender", profile: { average: 62, checkoutRate: 0.27 } },
+    opponent: "net-mender",
     twist: { id: "long-night", numbers: {} },
     gold: 40,
   },
   safer: {
-    opponent: { name: "Deckhand", profile: { average: 56, checkoutRate: 0.24 } },
+    opponent: "deckhand",
     twist: { id: "happy-hour", numbers: {} },
     gold: 10,
   },
@@ -454,11 +477,54 @@ describe("the save file", () => {
     expect(v6.state.geometry.rings.treble.outer).toBeCloseTo(108, 9);
     expect(v6.state.geometry.rings.double.inner).toBeCloseTo(160.8, 9);
     expect(v6.state.geometry.rings.double.outer).toBeCloseTo(171.2, 9);
-    // It saves as it was read.
-    expect(encodeRunSave(v6.save())).toBe(fixture(6));
+    // It saves as it was read, but for its cards' opponents, which version 7 names by ID.
+    expect(v6.save()).toEqual(v6ToV7(JSON.parse(fixture(6)).data));
+    expect(v6.config.seats[1]).toEqual({
+      kind: "ai",
+      id: "deckhand",
+      name: "Bram",
+      profile: { average: 56, checkoutRate: 0.24 },
+    });
     autoplay(v6, 4000, STEP);
     expect(v6.run.results.length).toBeGreaterThan(3);
     expect(v6.run.gold).toBeGreaterThan(188);
+
+    // Version 7 was saved mid-leg at the Ski Lodge, against the riskier card on a short leg.
+    const v7 = resumeRunSession(decodeRunSave(fixture(7), LADDER), OPTIONS);
+    expect(v7.run).toMatchObject({
+      seed: "fixture-v7-1",
+      leg: 6,
+      status: "playing",
+      gold: 714,
+      score: 8608,
+      hazards: ["spinning-board", "shrinking-bull"],
+      upgrades: ["fat-wire", "pint-money", "chalked-fingers", "wide-lane"],
+      shop: null,
+      choice: {
+        riskier: { opponent: "piste-basher", twist: { id: "short-leg", numbers: {} }, gold: 40 },
+        safer: {
+          opponent: "lift-attendant",
+          twist: { id: "bounty-segment", numbers: { segment: 13 } },
+          gold: 10,
+        },
+        picked: "riskier",
+      },
+    });
+    expect(v7.run.results).toHaveLength(6);
+    expect(v7.twist).toMatchObject({ id: "short-leg" });
+    expect(v7.config.seats[1]).toMatchObject({ id: "piste-basher", profile: { average: 76 } });
+    expect(v7.state).toMatchObject({
+      phase: "aiming",
+      turn: 0,
+      economy: { gold: 766, score: 9384, crowd: 66, streak: 0 },
+    });
+    expect(v7.state.darts).toHaveLength(1);
+    expect(v7.state.match.legs[0]?.scores).toEqual([61, 141]);
+    // It saves as it was read.
+    expect(encodeRunSave(v7.save())).toBe(fixture(7));
+    autoplay(v7, 4000, STEP);
+    expect(v7.run.results.length).toBeGreaterThan(6);
+    expect(v7.run.gold).toBeGreaterThan(766);
     expect(Object.keys(FIXTURES)).toHaveLength(SAVE_VERSION);
   });
 
@@ -498,7 +564,7 @@ describe("the save file", () => {
     // The cards offered, the card picked and so the twist in force all came back.
     const session = resumeRunSession(decodeRunSave(fixture(5), LADDER), OPTIONS);
     expect(session.run.choice).toEqual(V5_CHOICE);
-    expect(session.config.seats[1]).toMatchObject({ name: "Net Mender", profile: { average: 62 } });
+    expect(session.config.seats[1]).toMatchObject({ id: "net-mender", profile: { average: 62 } });
     expect(session.config.match.startScore).toBe(701);
     expect(session.state.match.config.startScore).toBe(701);
     expect(session.twist).toMatchObject({ id: "long-night", name: "Long Night" });
@@ -529,6 +595,12 @@ describe("the save file", () => {
     const next = nextDarts(fixture(6), 12, true);
     expect(next.darts).toEqual(FIXTURE_V6_NEXT_DARTS);
     expect(next.economy).toEqual({ gold: 255, score: 4673, crowd: 71, streak: 3 });
+  });
+
+  it("plays on from the version 7 fixture against the rival it picked, with the same darts and pay", () => {
+    const next = nextDarts(fixture(7), FIXTURE_V7_NEXT_DARTS.length, true);
+    expect(next.darts).toEqual(FIXTURE_V7_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 835, score: 9778, crowd: 59, streak: 1 });
   });
 
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
@@ -1134,8 +1206,8 @@ describe("the save file", () => {
     const cases: [string, (d: typeof data) => void, RegExp][] = [
       ["another twist", (d) => (d.run.choice.riskier.twist.id = "short-leg"), /aren't leg 4's/],
       ["more gold", (d) => (d.run.choice.riskier.gold = 400), /aren't leg 4's/],
-      ["a weaker rival", (d) => (d.run.choice.riskier.opponent.profile.average = 30), /aren't/],
-      ["a renamed rival", (d) => (d.run.choice.riskier.opponent.name = "Me"), /aren't leg 4's/],
+      ["a weaker rival", (d) => (d.run.choice.riskier.opponent = "regular"), /aren't leg 4's/],
+      ["nobody we know", (d) => (d.run.choice.riskier.opponent = "me"), /aren't leg 4's/],
       ["another safer twist", (d) => (d.run.choice.safer.twist.id = "bounty-segment"), /aren't/],
       ["a number it never rolled", (d) => (d.run.choice.safer.twist.numbers.gold = 99), /aren't/],
       ["cards swapped", (d) => swap(d.run.choice), /aren't leg 4's/],
@@ -1166,7 +1238,13 @@ describe("the save file", () => {
       ["a bad twist ID", (d) => (d.run.choice.riskier.twist.id = "Long Night"), /wrong form/],
       ["a bad number name", (d) => (d.run.choice.safer.twist.numbers.__x = 1), /bad name/],
       ["a number not finite", (d) => (d.run.choice.safer.twist.numbers.segment = "15"), /finite/],
-      ["a long name", (d) => (d.run.choice.riskier.opponent.name = "x".repeat(101)), /100 char/],
+      ["a bad opponent ID", (d) => (d.run.choice.riskier.opponent = "Net Mender"), /wrong form/],
+      [
+        "an opponent as version 6 wrote them",
+        (d) =>
+          (d.run.choice.riskier.opponent = JSON.parse(fixture(5)).data.run.choice.riskier.opponent),
+        /opponent must be text/,
+      ],
       ["cards that aren't an object", (d) => (d.run.choice = [1, 2]), /must be an object/],
     ];
     for (const [what, change, message] of cases) {
@@ -1567,5 +1645,140 @@ describe("migrating old saves", () => {
     const odd = { ...fresh, run: { ...fresh.run, upgrades: "all" } };
     expect(v5ToV6(odd)).toEqual(odd);
     expect(() => decodeRunSave(file(odd, 5), LADDER)).toThrow(/upgrades must be a list/);
+  });
+
+  it("brings a version 6 save to version 7: its cards' opponents by ID, and nothing else changed", () => {
+    const v6 = JSON.parse(fixture(6)).data;
+    expect(v6.run.choice.safer.opponent).toEqual({
+      name: "Deckhand",
+      profile: { average: 56, checkoutRate: 0.24 },
+    });
+    const v7 = v6ToV7(v6) as typeof v6;
+    expect(v7).toEqual({
+      ...v6,
+      run: {
+        ...v6.run,
+        choice: {
+          riskier: { ...v6.run.choice.riskier, opponent: "net-mender" },
+          safer: { ...v6.run.choice.safer, opponent: "deckhand" },
+          picked: "safer",
+        },
+      },
+    });
+    expect(decodeRunSave(fixture(6), LADDER)).toEqual(v7);
+    // Cards still to pick from come along too.
+    const { choice } = v6.run;
+    const waiting = { run: { ...v6.run, choice: { ...choice, picked: null } }, leg: null };
+    expect(decodeRunSave(file(waiting, 6), LADDER).run.choice).toEqual({
+      ...v7.run.choice,
+      picked: null,
+    });
+  });
+
+  it("knows every opponent a version 6 card could name, as they were then", () => {
+    // Written out, as version 6 had them: the migration must hold when the ladder changes.
+    const legs: readonly (readonly [safer: V6Row, riskier: V6Row])[] = [
+      [
+        ["Deckhand", 56, 0.24, "deckhand"],
+        ["Net Mender", 62, 0.27, "net-mender"],
+      ],
+      [
+        ["Ferry Captain", 61, 0.27, "ferry-captain"],
+        ["Tide Caller", 67, 0.3, "tide-caller"],
+      ],
+      [
+        ["Harbourmaster", 66, 0.3, "harbourmaster"],
+        ["Lamp Keeper", 72, 0.33, "lamp-keeper"],
+      ],
+      [
+        ["Lift Attendant", 70, 0.32, "lift-attendant"],
+        ["Piste Basher", 76, 0.35, "piste-basher"],
+      ],
+      [
+        ["Ski Instructor", 75, 0.35, "ski-instructor"],
+        ["Mountain Guide", 81, 0.38, "mountain-guide"],
+      ],
+      [
+        ["Lodge Keeper", 80, 0.38, "lodge-keeper"],
+        ["Avalanche Warden", 86, 0.41, "avalanche-warden"],
+      ],
+    ];
+    type V6Row = readonly [name: string, average: number, checkoutRate: number, id: string];
+    const old = ([name, average, checkoutRate]: V6Row) => ({
+      name,
+      profile: { average, checkoutRate },
+    });
+    const card = { twist: { id: "x", numbers: {} }, gold: 1 };
+    legs.forEach(([safer, riskier], i) => {
+      const run = (a: unknown, b: unknown) => ({
+        run: {
+          choice: {
+            riskier: { ...card, opponent: a },
+            safer: { ...card, opponent: b },
+            picked: null,
+          },
+        },
+        leg: null,
+      });
+      expect(v6ToV7(run(old(riskier), old(safer)))).toEqual(run(riskier[3], safer[3]));
+      // And the ladder still has them, on the same leg.
+      const own = drawChoice(LADDER, "any", i + 3);
+      expect([own?.safer.opponent, own?.riskier.opponent]).toEqual([safer[3], riskier[3]]);
+    });
+  });
+
+  it("still refuses a version 6 card that was tampered with", () => {
+    const v6 = JSON.parse(fixture(6)).data;
+    const read = (change: (opponent: Record<string, unknown>) => void): RunSave => {
+      const copy = JSON.parse(JSON.stringify(v6));
+      change(copy.run.choice.safer.opponent);
+      return decodeRunSave(file(copy, 6), LADDER);
+    };
+    expect(() => read(() => {})).not.toThrow();
+    for (const change of [
+      (o: Record<string, unknown>) => (o.name = "Me"),
+      (o: Record<string, unknown>) => (o.name = "toString"),
+      (o: Record<string, unknown>) => (o.profile = { average: 30, checkoutRate: 0.24 }),
+      (o: Record<string, unknown>) => (o.profile = { average: 56, checkoutRate: 0.01 }),
+      (o: Record<string, unknown>) => (o.extra = 1),
+      (o: Record<string, unknown>) => (o.profile = { average: 56, checkoutRate: 0.24, extra: 1 }),
+    ]) {
+      expect(() => read(change)).toThrow(/safer.opponent must be text/);
+    }
+    // Another opponent version 6 had, but not on this leg.
+    expect(() =>
+      read((o) => {
+        o.name = "Lodge Keeper";
+        o.profile = { average: 80, checkoutRate: 0.38 };
+      }),
+    ).toThrow(/aren't leg 4's opponent cards/);
+  });
+
+  it("refuses a version 6 card that already holds an ID, even the right one", () => {
+    const v6 = JSON.parse(fixture(6)).data;
+    for (const [risk, id] of [
+      ["riskier", "net-mender"],
+      ["safer", "deckhand"],
+    ] as const) {
+      const copy = JSON.parse(JSON.stringify(v6));
+      copy.run.choice[risk].opponent = id;
+      expect(() => decodeRunSave(file(copy, 6), LADDER)).toThrow(SaveError);
+      expect(() => decodeRunSave(file(copy, 6), LADDER)).toThrow(
+        `choice.${risk}.opponent: version 6 has no opponent IDs`,
+      );
+    }
+  });
+
+  it("leaves a version 6 save without cards as it is, apart from the version", () => {
+    const data = JSON.parse(JSON.stringify(savedRun()));
+    expect(data.run.choice).toBeNull();
+    expect(v6ToV7(data)).toEqual(data);
+    expect(decodeRunSave(file(data, 6), LADDER)).toEqual(data);
+    // Data that isn't version 6's shape passes on as it is, and the reader rejects it.
+    expect(v6ToV7([6])).toEqual([6]);
+    expect(v6ToV7({ run: null })).toEqual({ run: null });
+    const odd = { ...data, run: { ...data.run, choice: { riskier: "x", safer: null, picked: 1 } } };
+    expect(v6ToV7(odd)).toEqual(odd);
+    expect(() => decodeRunSave(file(odd, 6), LADDER)).toThrow(/riskier must be an object/);
   });
 });

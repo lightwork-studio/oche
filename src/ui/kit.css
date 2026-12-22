@@ -149,8 +149,10 @@
   --kit-radius-m: calc(7 * var(--u));
   --kit-radius-l: calc(12 * var(--u));
   --kit-frame: calc(6 * var(--u));
+  /* The panel shadow's lower edge is a touch soft: under a see-through panel, Chromium's software GL
+     anti-aliased the corners of a hard one differently from one paint to the next. */
   --kit-shadow-panel:
-    0 calc(2 * var(--u)) 0 rgba(0, 0, 0, 0.35),
+    0 calc(2 * var(--u)) calc(0.5 * var(--u)) rgba(0, 0, 0, 0.35),
     0 calc(8 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, 0.45);
   --kit-shadow-lift: 0 calc(14 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, 0.55);
   --kit-shadow-text:

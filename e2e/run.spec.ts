@@ -63,7 +63,7 @@ test.describe("a run", () => {
       leg: 0,
       status: "playing",
       screen: null,
-      opponent: "Regular",
+      opponent: "Walt",
       loaded: { status: "empty" },
       saved: { ok: true },
     });
@@ -111,7 +111,7 @@ test.describe("a run", () => {
     });
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 1 of 9 at The Back Room, against Regular.",
+      "Saved run: Leg 1 of 9 at The Back Room, against Walt.",
     );
     // Continue is the way on, so it has the focus.
     await expect(page.getByTestId("continue-run")).toBeFocused();

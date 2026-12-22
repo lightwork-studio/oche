@@ -152,16 +152,21 @@ export function flightPath(from: THREE.Vector3, surface: THREE.Vector3): FlightP
   };
 }
 
+/** The point at progress `t` along `path`, 0 in the hand and 1 where the dart sticks. */
+export function flightPoint(path: FlightPath, t: number, out: THREE.Vector3): THREE.Vector3 {
+  return out
+    .copy(path.from)
+    .lerp(path.to, t)
+    .addScaledVector(UP, path.arc * 4 * t * (1 - t));
+}
+
 /**
  * Puts `dart` where it is at progress `t` (0 in the hand, 1 stuck) along `path`: on a parabolic
  * arc, pointing along its direction of travel, and turned by `roll` radians about its own axis.
  */
 export function poseDart(dart: THREE.Object3D, path: FlightPath, t: number, roll: number): void {
   const u = Math.min(1, Math.max(0, t));
-  dart.position
-    .copy(path.from)
-    .lerp(path.to, u)
-    .addScaledVector(UP, path.arc * 4 * u * (1 - u));
+  flightPoint(path, u, dart.position);
   const direction = tangentAt(path.from, path.to, path.arc, u, new THREE.Vector3());
   dart.quaternion.setFromUnitVectors(FORWARD, direction);
   dart.rotateZ(roll);

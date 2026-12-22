@@ -1,3 +1,4 @@
+import { characterOf } from "../src/core/content/cast";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { autoplayInput } from "../src/core/run/autoplay";
 import { awaitsChoice } from "../src/core/run/run";
@@ -48,11 +49,11 @@ test.describe("the opponent choice", () => {
 
     const riskier = page.getByTestId("card-riskier");
     await expect(riskier).toBeVisible();
-    await expect(page.getByTestId("card-riskier-opponent")).toHaveText("Net Mender");
+    await expect(page.getByTestId("card-riskier-opponent")).toHaveText("Nell");
     await expect(page.getByTestId("card-riskier-twist")).toHaveText("Long Night");
     await expect(page.getByTestId("card-riskier-twist-detail")).toHaveText("701 to start");
     await expect(page.getByTestId("card-riskier-reward")).toHaveText("+40 gold for the win");
-    await expect(page.getByTestId("card-safer-opponent")).toHaveText("Deckhand");
+    await expect(page.getByTestId("card-safer-opponent")).toHaveText("Bram");
     await expect(page.getByTestId("card-safer-twist-detail")).toHaveText(
       "Money on the 11: +4 gold a dart",
     );
@@ -67,7 +68,7 @@ test.describe("the opponent choice", () => {
     expect(run).toMatchObject({
       leg: 3,
       screen: null,
-      opponent: "Net Mender",
+      opponent: "Nell",
       twist: "long-night",
       choice: { picked: "riskier" },
       saved: { ok: true },
@@ -99,7 +100,7 @@ test.describe("the opponent choice", () => {
     await advance(page, 50);
     const { run, game } = await readState(page);
     if (run === null || game === null) throw new Error("the page shows no run");
-    expect(run).toMatchObject({ screen: null, opponent: "Deckhand", twist: "bounty-segment" });
+    expect(run).toMatchObject({ screen: null, opponent: "Bram", twist: "bounty-segment" });
     expect(game.scores).toEqual([501, 501]);
     expect(game.darts).toEqual([]);
     await expect(page.getByTestId("twist-name")).toHaveText("Side Bet");
@@ -150,7 +151,7 @@ test.describe("the opponent choice", () => {
     const { run, game } = await readState(page);
     if (run === null || game === null) throw new Error("the page shows no run");
     expect(run).toMatchObject({ leg: 3, screen: null, choice: { picked: "riskier" } });
-    expect(run.opponent).toBe(cards.run?.choice?.riskier.opponent.name);
+    expect(run.opponent).toBe(characterOf(cards.run?.choice?.riskier.opponent ?? "").name);
     expect(game.scores[0]).toBe(game.scores[1]);
     expect([301, 701]).toContain(game.scores[0]);
     expect(game.darts).toEqual([]);

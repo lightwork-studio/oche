@@ -53,7 +53,7 @@ const LEGS: readonly string[] = [
   // Leg 4: 125, 180, 140, then 56 on S16 D20.
   `S20 S20 S20 | T20 T20 S5 | S20 S1 S5 | T20 T20 T20 | S20 S20 S1 | T20 T20 S20 | S5 S5 S5 |
    S16 D20`,
-  // Leg 5, lost: the Ferry Captain checks out 141 while the player is on 330.
+  // Leg 5, lost: Solveig the ferry captain checks out 141 while the player is on 330.
   `S20 S20 S20 | T20 T20 T20 | S20 S1 S5 | T20 T20 T20 | T20 S20 S5 | T20 T19 D12`,
 ];
 
@@ -77,8 +77,8 @@ export function summaryRun(): RunState {
 }
 
 /**
- * The seed of the choice scenario's run: its fourth leg offers the Net Mender with a long night
- * against the Deckhand with a bounty (`runs.test.ts` checks it).
+ * The seed of the choice scenario's run: its fourth leg offers Nell the net mender with a long
+ * night against Bram the deckhand with a bounty (`runs.test.ts` checks it).
  */
 export const CHOICE_SEED = "choice-5";
 

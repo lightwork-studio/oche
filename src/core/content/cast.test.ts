@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_OPPONENT } from "../play/play";
+import {
+  BANTER_EVENTS,
+  CAST,
+  CAST_LIMITS,
+  type Character,
+  characterOf,
+  findCharacter,
+  loadCast,
+} from "./cast";
+import { PLACEHOLDER_LADDER } from "./ladder";
+
+const LADDER_OPPONENTS = PLACEHOLDER_LADDER.legs.flatMap((leg) =>
+  leg.rival === undefined ? [leg.opponent] : [leg.opponent, leg.rival],
+);
+
+describe("the cast", () => {
+  it("has a character for every opponent on the ladder, rivals included, and nobody twice", () => {
+    for (const { id, name } of LADDER_OPPONENTS) {
+      expect(CAST.has(id), id).toBe(true);
+      expect(name).toBe(characterOf(id).name);
+    }
+    expect(new Set(LADDER_OPPONENTS.map((o) => o.id)).size).toBe(LADDER_OPPONENTS.length);
+    expect(new Set(LADDER_OPPONENTS.map((o) => o.name)).size).toBe(LADDER_OPPONENTS.length);
+    // The opponent of a leg outside a run is one of them too.
+    expect(DEFAULT_OPPONENT.kind === "ai" && CAST.has(DEFAULT_OPPONENT.id ?? "")).toBe(true);
+  });
+
+  it("gives everyone several lines for a good visit, a bust, a win and a loss, all their own", () => {
+    expect([...BANTER_EVENTS].sort()).toEqual(
+      ["bust", "goodVisit", "lose", "win", "yourBust", "yourGoodVisit"].sort(),
+    );
+    const all: string[] = [];
+    for (const { id, banter } of CAST.values()) {
+      for (const event of BANTER_EVENTS) {
+        expect(banter[event].length, `${id} ${event}`).toBeGreaterThanOrEqual(3);
+        for (const line of banter[event]) {
+          expect(line.length, line).toBeLessThanOrEqual(CAST_LIMITS.line);
+          // Finished: a capital at the start and a stop at the end, or a stage whisper in brackets.
+          expect(line, line).toMatch(/^([A-Z].*[.?!)]|\(.+\))$/);
+          all.push(line);
+        }
+      }
+    }
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("finds a character by ID, and nobody for an unknown one or none", () => {
+    expect(findCharacter("landlady")).toBe(CAST.get("landlady"));
+    expect(findCharacter("nobody")).toBeNull();
+    expect(findCharacter(undefined)).toBeNull();
+    expect(() => characterOf("nobody")).toThrow(/no character nobody/);
+  });
+});
+
+describe("loadCast", () => {
+  const peg = characterOf("landlady");
+  const other = characterOf("regular");
+  const withLines = (lines: readonly string[]): Character => ({
+    ...peg,
+    banter: { ...peg.banter, win: lines },
+  });
+
+  it("takes characters as data, in their order", () => {
+    expect([...loadCast([peg, other]).keys()]).toEqual(["landlady", "regular"]);
+  });
+
+  const bad: [string, readonly Character[], RegExp][] = [
+    ["a bad ID", [{ ...peg, id: "The Landlady" }], /bad character ID/],
+    ["an ID twice", [peg, { ...other, id: "landlady" }], /listed twice/],
+    ["a name twice", [peg, { ...other, name: "Peg" }], /name Peg is used twice/],
+    ["a blank name", [{ ...peg, name: " " }], /name is blank/],
+    ["a name too long for the scoreboard", [{ ...peg, name: "Bartholomew" }], /over 9 characters/],
+    ["a name of two words", [{ ...peg, name: "Old Peg" }], /more than one word/],
+    ["a role too long for the plate", [{ ...peg, role: "x".repeat(23) }], /over 22 characters/],
+    ["a long about", [{ ...peg, about: "x".repeat(51) }], /over 50 characters/],
+    ["too few lines", [withLines(["One.", "Two."])], /2 lines for win, not 3/],
+    ["a line too long to read", [withLines(["One.", "Two.", "x".repeat(63)])], /over 62/],
+    ["a line said twice", [withLines(["One.", "Two.", "One."])], /"One." is said twice/],
+    [
+      "a line somebody else says",
+      [peg, { ...other, banter: { ...other.banter, win: peg.banter.win } }],
+      /is said twice/,
+    ],
+    [
+      "a colour that isn't one",
+      [{ ...peg, look: { ...peg.look, skin: "tan" } }],
+      /bad colour: tan/,
+    ],
+  ];
+  for (const [what, characters, message] of bad) {
+    it(`refuses ${what}`, () => {
+      expect(() => loadCast(characters)).toThrow(RangeError);
+      expect(() => loadCast(characters)).toThrow(message);
+    });
+  }
+});
