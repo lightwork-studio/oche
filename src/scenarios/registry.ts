@@ -207,7 +207,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "run-choice",
     description:
-      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the safer, with a bounty.",
+      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the gentler, with a side bet.",
     load: async () => (await import("./runs")).choice(),
   },
   {

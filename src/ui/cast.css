@@ -5,8 +5,13 @@
  * (`kit.css`), and kit.test.ts checks this file as it does `hud.css`.
  */
 
-/* Portrait: a character's picture in a thin brass frame, like a card in an album. */
+/*
+ * Portrait: a character's picture in a thin brass frame, like a card in an album. It is drawn in a
+ * layer of its own: in one layer with the rest of the HUD, Chromium's software GL anti-aliased its
+ * lines a colour level differently from one paint to the next.
+ */
 .hud-portrait {
+  will-change: transform;
   flex: none;
   box-sizing: border-box;
   width: calc(84 * var(--u));

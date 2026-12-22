@@ -449,6 +449,20 @@ describe("the UI kit's colours", () => {
   });
 });
 
+describe("the panel shadow", () => {
+  // The scenario check in e2e catches the two pixels a hard edge moved, but only in about one paint
+  // in a hundred.
+  it("is blurred in every layer, so its corners draw the same each time", () => {
+    const layers = (TOKENS.get("--kit-shadow-panel") ?? "").split(/,\s*(?![^()]*\))/);
+    const lengths = layers.map((layer) => layer.match(/calc\([\d.]+ \* var\(--u\)\)|\b0\b/g) ?? []);
+    expect(layers.length).toBeGreaterThan(0);
+    for (const [, y, blur] of lengths) {
+      expect(y).toMatch(/^calc/);
+      expect(blur).toMatch(/^calc/);
+    }
+  });
+});
+
 describe("docs/art-direction.md", () => {
   it("documents every token of the kit", () => {
     expect(TOKENS.size).toBeGreaterThan(40);
