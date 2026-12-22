@@ -191,6 +191,24 @@ describe("settings store", () => {
     expect(createSettingsStore({ storage: null }).kept()).toBe(false);
   });
 
+  it("waits for a held file once, and not again until the settings are stored", () => {
+    const hastes: unknown[] = [];
+    let held = true;
+    const storage: TextStorage = {
+      ...memoryStorage(),
+      write: (_name, _text, haste) => {
+        hastes.push(haste);
+        if (held) throw new Error("EPERM");
+      },
+    };
+    const store = createSettingsStore({ storage });
+    for (const volume of [10, 20, 30]) store.update({ volume });
+    held = false;
+    store.update({ volume: 40 });
+    store.update({ volume: 50 });
+    expect(hastes).toEqual([undefined, "quick", "quick", "quick", undefined]);
+  });
+
   it("doesn't write over settings it couldn't read, and adds the changes once it can", () => {
     const storage = memoryStorage(
       stored({ version: SETTINGS_VERSION, volume: 20, muted: true, reducedMotion: true }),

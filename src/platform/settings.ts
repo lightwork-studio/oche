@@ -1,4 +1,4 @@
-import { pageStorage, type TextStorage } from "./storage";
+import { type Haste, pageStorage, type TextStorage } from "./storage";
 
 /**
  * The player's settings, kept between sessions in the page's storage (`storage.ts`).
@@ -139,9 +139,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   };
   system?.addEventListener("change", notify);
 
-  function load(): Settings {
+  function load(haste?: Haste): Settings {
     try {
-      const stored = parseSettings(storage?.read(SETTINGS_FILE) ?? null);
+      const stored = parseSettings(storage?.read(SETTINGS_FILE, haste) ?? null);
       unread = false;
       return stored;
     } catch {
@@ -155,11 +155,13 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     clearTimeout(timer);
     if (storage === null || Object.keys(changes).length === 0) return false;
     const before = kept;
+    // After waiting in vain for the file once, the page doesn't stand still for it at every change.
+    const haste = kept ? undefined : "quick";
     // Another program held the file when the page started. The changes go on top of what is in it.
-    if (unread) settings = withPatch(load(), changes);
+    if (unread) settings = withPatch(load(haste), changes);
     try {
       if (unread) throw new Error("the stored settings can't be read yet");
-      storage.write(SETTINGS_FILE, serializeSettings(settings));
+      storage.write(SETTINGS_FILE, serializeSettings(settings), haste);
       changes = {};
       kept = true;
     } catch {

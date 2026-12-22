@@ -11,10 +11,13 @@ import {
   closeErrorBox,
   DESKTOP_DIR,
   type DesktopGame,
+  drawnPerSecond,
+  emptyFramesPerSecond,
   frameTimes,
   minimizeWindow,
   SHOTS_DIR,
   snapWindow,
+  titleOf,
   withDesktop,
 } from "./desktop-game";
 
@@ -28,6 +31,12 @@ import {
  * the longest of these, and each test for about three times what it took there.
  */
 const FRAME = { timeout: 60_000 };
+
+/**
+ * How long a click may take to come through without VSync. When nothing limited the frames waiting
+ * for a slow GPU, it took 17 s.
+ */
+const CLICK_WITHOUT_VSYNC = { timeout: 10_000 };
 
 /** The smallest window, so a software GPU has the least to draw. */
 const WINDOWED = JSON.stringify({
@@ -348,8 +357,13 @@ test("switches between a window and fullscreen, changes the resolution, and keep
     game = await desktop.start();
     page = game.page;
     // Without VSync nothing holds the page back. The click still has to come through in time, also
-    // on a GPU far slower than the page.
-    await page.getByTestId("title-settings").click(FRAME);
+    // on a GPU far slower than the page, once a few frames had the time to pile up.
+    await expect(page.getByTestId("title-settings")).toBeVisible(FRAME);
+    await page.waitForTimeout(3000);
+    const clicked = Date.now();
+    await page.getByTestId("title-settings").click(CLICK_WITHOUT_VSYNC);
+    await expect(page.getByTestId("volume")).toBeVisible(CLICK_WITHOUT_VSYNC);
+    console.log(`without VSync a click took ${Date.now() - clicked} ms`);
     await expect(page.getByTestId("volume")).toHaveValue("36");
     expect((await measure()).window).toBe(windowed);
     expect(await chosen()).toBe(windowed);
@@ -361,6 +375,75 @@ test("switches between a window and fullscreen, changes the resolution, and keep
     await expect(page.getByTestId("vsync-note")).toHaveText(
       "Changing VSync takes a restart of the game.",
     );
+  });
+});
+
+test("draws far more frames with VSync off than with it on", async () => {
+  test.setTimeout(240_000);
+  await withDesktop(async (desktop) => {
+    const measure = async (vsync: boolean) => {
+      desktop.put("settings/display.json", JSON.stringify({ ...JSON.parse(WINDOWED), vsync }));
+      const game = await desktop.start();
+      await expect(game.page.getByTestId("title-name")).toHaveText("Oche", FRAME);
+      // The queue takes a moment to learn how fast the GPU is.
+      await game.page.waitForTimeout(1000);
+      const drawn = await drawnPerSecond(game.page, 3000);
+      const empty = await emptyFramesPerSecond(game.page, 3000);
+      await game.kill();
+      console.log(
+        `VSync ${vsync ? "on" : "off"}: ${drawn.toFixed(1)} frames/s in the game, ${empty.toFixed(0)} on an empty page`,
+      );
+      return { drawn, empty };
+    };
+    const on = await measure(true);
+    const off = await measure(false);
+    expect(off.empty).toBeGreaterThan(3 * on.empty);
+    // Software drawing is far slower than any screen, so there VSync can't change the game's rate.
+    // `src/render/frame-queue.test.ts` covers the queue on every speed.
+    if (!process.env.CI) expect(off.drawn).toBeGreaterThan(3 * on.drawn);
+  });
+});
+
+test("leaves the game to one that runs, and says so when another program holds its files", async () => {
+  test.setTimeout(180_000);
+  await withDesktop(async (desktop) => {
+    // A backup holds the display options as the game starts, so it doesn't know them.
+    desktop.put("settings/display.json", WINDOWED);
+    const options = join(desktop.dir, "settings", "display.json");
+    const held = await holdFiles([options], "all");
+    const game = await desktop.start();
+    const { page } = game;
+    await page.getByTestId("title-settings").click(FRAME);
+    await expect(page.getByTestId("fullscreen")).toBeChecked();
+    await page.getByTestId("vsync").uncheck();
+    await expect(page.getByTestId("settings-not-kept")).toBeVisible(FRAME);
+    held.release();
+    // The change after that finds the player's window, and keeps the change made meanwhile.
+    await expect(() => expect(readFileSync(options, "utf8")).toBe(WINDOWED)).toPass(FRAME);
+    await page.getByTestId("vsync").check();
+    await expect(page.getByTestId("fullscreen")).not.toBeChecked(FRAME);
+    await expect(page.getByTestId("settings-not-kept")).toBeHidden();
+    expect(JSON.parse(readFileSync(options, "utf8"))).toEqual({
+      ...JSON.parse(WINDOWED),
+      fullscreen: null,
+    });
+    // The window says which build it is.
+    expect(titleOf(game.pid)).toMatch(/^Oche \d+\.\d+\.\d+ \([0-9a-f]{7}\+?\)$/);
+
+    // A second start ends without a word, and the first goes on.
+    expect(await desktop.launch(".").closed()).toBe(0);
+    await expect(page.getByTestId("volume")).toBeVisible();
+    await game.kill();
+
+    // The same lock, but no game.
+    writeFileSync(join(desktop.dir, "lockfile"), "");
+    const locked = await holdFiles([join(desktop.dir, "lockfile")], "all");
+    const second = desktop.launch(".");
+    const text = closeErrorBox(second.pid);
+    expect(text).toContain("Oche can't start");
+    expect(text).toContain("Another program is using a file");
+    expect(await second.closed()).toBe(1);
+    locked.release();
   });
 });
 

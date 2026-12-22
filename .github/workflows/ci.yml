@@ -108,7 +108,7 @@ jobs:
       - name: Run the smoke simulation
         run: pnpm sim:smoke
 
-  # Windows minutes count double, so this job does only what needs Windows.
+  # Windows runners are slow and have no GPU, so this job does only what needs Windows.
   desktop:
     name: Windows build
     runs-on: windows-latest
@@ -136,8 +136,8 @@ jobs:
       - name: Test the packaged game
         run: pnpm e2e:desktop
       # Every run builds the zip and tests what is in it. Only this copy is left out on pull
-      # requests: it is about 140 MB, and one for every push would soon fill the artifact storage
-      # and fail this job. The file is a zip already.
+      # requests: it is about 140 MB, and nobody needs one for every push. Anyone signed in to GitHub
+      # can download it, so the game's window title names the commit. The file is a zip already.
       - name: Upload the Windows zip
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

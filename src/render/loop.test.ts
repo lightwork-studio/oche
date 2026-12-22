@@ -234,7 +234,11 @@ describe("startRealtimeLoop", () => {
     const { view, log } = recordingView();
     let room = true;
     let drawn = 0;
-    const loop = startRealtimeLoop(view, { hasRoom: () => room, drawn: () => drawn++ });
+    const loop = startRealtimeLoop(view, {
+      hasRoom: () => room,
+      drawn: () => drawn++,
+      limit: 1,
+    });
     display.frameAt(0);
     room = false;
     for (let t = 1; t <= 50; t++) display.frameAt(t);

@@ -1,5 +1,5 @@
 import type { DisplayMode, DisplayPatch, DisplayState, Resolution } from "../src/platform/desktop";
-import type { TextStorage } from "../src/platform/storage";
+import type { Haste, TextStorage } from "../src/platform/storage";
 
 /**
  * The display options: fullscreen or a window, the resolution and VSync. The main process owns
@@ -119,17 +119,25 @@ export function parseDisplay(raw: string | null): DisplayOptions {
   };
 }
 
-/** `options` with the page's `patch`. The page is not trusted to send only what its types say. */
+/** `options` with the page's `patch`. */
 export function patchDisplay(options: DisplayOptions, patch: unknown): DisplayOptions {
-  if (typeof patch !== "object" || patch === null) return options;
+  return { ...options, ...displayChanges(options, patch) };
+}
+
+/**
+ * What the page's `patch` sets in `options`. The page is not trusted to send only what its types
+ * say. A resolution is for the mode on show, so it comes with that mode.
+ */
+function displayChanges(options: DisplayOptions, patch: unknown): Partial<DisplayOptions> {
+  if (typeof patch !== "object" || patch === null) return {};
   const { mode, resolution, vsync } = patch as Record<keyof DisplayPatch, unknown>;
-  const next: DisplayOptions = {
-    ...options,
-    mode: isMode(mode) ? mode : options.mode,
-    vsync: typeof vsync === "boolean" ? vsync : options.vsync,
-  };
+  const next = isMode(mode) ? mode : options.mode;
   const size = toResolution(resolution);
-  return size === null ? next : { ...next, [next.mode]: size };
+  return {
+    ...(isMode(mode) || size !== null ? { mode: next } : {}),
+    ...(size === null ? {} : { [next]: size }),
+    ...(typeof vsync === "boolean" ? { vsync } : {}),
+  };
 }
 
 function isMode(value: unknown): value is DisplayMode {
@@ -174,12 +182,20 @@ export interface DisplayControllerOptions {
   readonly storage: TextStorage;
   /** The options the game started with, which the window already shows. */
   readonly initial: DisplayOptions;
+  /**
+   * Whether `initial` are the defaults because the stored options couldn't be read. They are not
+   * written over until they have been read. False by default.
+   */
+  readonly unread?: boolean;
   readonly onChange: (state: DisplayState) => void;
 }
 
 export function createDisplayController(options: DisplayControllerOptions): DisplayController {
   const { window, screen, storage, initial, onChange } = options;
   let current = initial;
+  let unread = options.unread ?? false;
+  /** What the player changed while the stored options couldn't be read. */
+  let changes: Partial<DisplayOptions> = {};
   /** Whether the last choice reached the disk. */
   let kept = true;
   /** The size the window took when it was last fitted, which rounding can put a few pixels off. */
@@ -217,14 +233,32 @@ export function createDisplayController(options: DisplayControllerOptions): Disp
   // Leaving fullscreen brings the window back at its old size, some time after it was asked to.
   window.on("leave-full-screen", fitWindow);
 
+  /** After waiting in vain for the file once, it isn't waited for again until it is kept. */
+  const haste = (): Haste | undefined => (kept ? undefined : "quick");
+  /** Tries again to read the stored options, and puts the changes on top. Gives what failed. */
+  const readStored = (): Error | null => {
+    try {
+      current = { ...parseDisplay(storage.read(DISPLAY_FILE, haste())), ...changes };
+      unread = false;
+      return null;
+    } catch (error) {
+      return new Error("the stored display options can't be read yet", { cause: error });
+    }
+  };
+
   const set = (patch: unknown): DisplayState => {
     const before = current;
+    changes = unread ? { ...changes, ...displayChanges(current, patch) } : {};
     current = patchDisplay(current, patch);
+    // Another program held the file as the game started. The changes go on top of what is in it.
+    const failure = unread ? readStored() : null;
     const fullscreen = current.mode === "fullscreen";
     if (window.isFullScreen() !== fullscreen) window.setFullScreen(fullscreen);
     else if (current.windowed !== before.windowed) fitWindow();
     try {
-      storage.write(DISPLAY_FILE, JSON.stringify({ version: DISPLAY_VERSION, ...current }));
+      if (failure !== null) throw failure;
+      const text = JSON.stringify({ version: DISPLAY_VERSION, ...current });
+      storage.write(DISPLAY_FILE, text, haste());
       kept = true;
     } catch (error) {
       kept = false;

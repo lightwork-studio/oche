@@ -233,6 +233,69 @@ export function snapWindow(pid: number, width: number, height: number): void {
   callWindow(pid, `MoveWindow($window, 0, 0, ${width}, ${height}, $true)`);
 }
 
+/** The title of the window of process `pid`. */
+export function titleOf(pid: number): string {
+  return powershell(`(Get-Process -Id ${pid}).MainWindowTitle`);
+}
+
+/** How many frames a second the game draws of its scene, over `ms` milliseconds. */
+export function drawnPerSecond(page: Page, ms: number): Promise<number> {
+  return page.evaluate(
+    (span) =>
+      new Promise<number>((resolve) => {
+        const gl = WebGL2RenderingContext.prototype;
+        const { drawElements } = gl;
+        let drew = false;
+        let frames = 0;
+        gl.drawElements = function (...args) {
+          drew = true;
+          drawElements.apply(this, args);
+        };
+        const start = performance.now();
+        const tick = (): void => {
+          if (drew) frames++;
+          drew = false;
+          const elapsed = performance.now() - start;
+          if (elapsed < span) {
+            requestAnimationFrame(tick);
+            return;
+          }
+          gl.drawElements = drawElements;
+          resolve((frames * 1000) / elapsed);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms,
+  );
+}
+
+/**
+ * How many frames a second the page gets when each changes only a small square, on an empty page in
+ * the game's place. That costs a software GPU next to nothing, so it shows what the screen allows.
+ */
+export async function emptyFramesPerSecond(page: Page, ms: number): Promise<number> {
+  await page.goto("about:blank");
+  return page.evaluate(
+    (span) =>
+      new Promise<number>((resolve) => {
+        const square = document.createElement("div");
+        square.style.cssText = "position: fixed; width: 16px; height: 16px";
+        document.body.append(square);
+        const start = performance.now();
+        let frames = 0;
+        const tick = (): void => {
+          frames++;
+          square.style.background = frames % 2 === 0 ? "red" : "blue";
+          const elapsed = performance.now() - start;
+          if (elapsed < span) requestAnimationFrame(tick);
+          else resolve((frames * 1000) / elapsed);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms,
+  );
+}
+
 /** The time between frames over the next `count` of them, in milliseconds. */
 export async function frameTimes(
   page: Page,

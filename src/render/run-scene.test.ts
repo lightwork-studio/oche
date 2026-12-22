@@ -921,17 +921,20 @@ describe("when another program holds the save", () => {
     const storage = memorySaveStorage(files);
     const { read, write } = storage;
     const held = { reads: false, writes: false };
+    /** How hasty each write of the save was, and each write at all, the backup's too. */
     const writes: (Haste | undefined)[] = [];
+    const calls: (Haste | undefined)[] = [];
     storage.read = (name) => {
       if (held.reads) throw new Error("EBUSY");
       return read(name);
     };
     storage.write = (name, text, haste) => {
+      calls.push(haste);
       if (name === FILES.save) writes.push(haste);
       if (held.writes) throw new Error("EPERM");
       write(name, text);
     };
-    return { storage, held, writes };
+    return { storage, held, writes, calls };
   }
   /** The files of a run some darts into its first leg. */
   function savedFiles(): Record<string, string> {
@@ -991,13 +994,78 @@ describe("when another program holds the save", () => {
     // Nothing moved on since, but the run still isn't saved.
     page.fire("pagehide");
     expect(game.run()?.saved).toEqual({ ok: true });
-    // The game stands still, so this save may wait for the file.
-    expect(writes).toEqual([undefined]);
+    // The game stands still, but the save on pausing has waited in vain already.
+    expect(writes).toEqual(["quick"]);
     const reloaded = inRun("held", { storage });
     expect(reloaded.state.phaseMs).toBe(game.state.phaseMs);
     const saves = game.run()?.saves;
     page.fire("pagehide");
     expect(game.run()?.saves).toBe(saves);
+  });
+
+  it("waits for a held file once, and not again until a save has worked", () => {
+    const { storage, held, calls } = holdable();
+    const game = inRun("held", { storage });
+    play(game, 30, false);
+    calls.length = 0;
+    held.writes = true;
+    for (let i = 0; i < 3; i++) {
+      game.pause?.();
+      game.resume?.();
+      play(game, 1, false);
+    }
+    game.pause?.();
+    game.quitToMenu?.();
+    // Only the first pause may hold the game up.
+    expect(calls).toEqual([undefined, "quick", "quick", "quick", "quick"]);
+
+    held.writes = false;
+    idle(game, AIMING_SAVE_MS + 2 * STEP);
+    expect(game.run()?.saved).toEqual({ ok: true });
+    calls.length = 0;
+    game.continueRun?.();
+    play(game, 1, false);
+    game.pause?.();
+    // A save writes the backup and the save.
+    expect(calls).toEqual([undefined, undefined]);
+  });
+
+  it("tries a failed save again while the game is paused, and stops once it is saved", () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, held, calls } = holdable();
+      const game = inRun("held", { storage });
+      play(game, 30, false);
+      held.writes = true;
+      game.pause?.();
+      calls.length = 0;
+      vi.advanceTimersByTime(10_000);
+      // Soon at first, then once a second.
+      expect(calls.length).toBeGreaterThanOrEqual(SAVE_RETRIES + 8);
+      expect(calls.length).toBeLessThanOrEqual(SAVE_RETRIES + 10);
+      expect(new Set(calls)).toEqual(new Set(["quick"]));
+      held.writes = false;
+      vi.advanceTimersByTime(AIMING_SAVE_MS);
+      expect(game.run()).toMatchObject({ paused: true, saved: { ok: true } });
+      expect(inRun("held", { storage }).state.phaseMs).toBe(game.state.phaseMs);
+      const saves = game.run()?.saves;
+      vi.advanceTimersByTime(10_000);
+      expect(game.run()?.saves).toBe(saves);
+
+      // Neither a resumed game nor one that is gone keeps a timer.
+      for (const end of [() => game.resume?.(), () => game.dispose?.()]) {
+        play(game, 1, false);
+        held.writes = true;
+        game.pause?.();
+        end();
+        const tries = game.run()?.saves;
+        vi.advanceTimersByTime(10_000);
+        expect(game.run()?.saves).toBe(tries);
+        held.writes = false;
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("tries again on the title when the save on quitting failed, and offers the run then", () => {
@@ -1065,6 +1133,49 @@ describe("when another program holds the save", () => {
     idle(game, LOCKED_RETRY_MS + 2 * STEP);
     expect(game.run()).toMatchObject({ seed: "kept", canContinue: true, notice: null });
     expect(Object.fromEntries(storage.files)).toEqual(files);
+  });
+
+  it("asks on the summary too, after a run that wasn't saved, and says so in the next one", () => {
+    const files = savedFiles();
+    const { storage, held } = holdable(files);
+    held.reads = true;
+    const game = createRunGame("page-seed", { storage });
+    const toSummary = (): void => {
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+      expect(game.run()).toMatchObject({ screen: null, notice: "locked" });
+      game.dismissNotice?.();
+      finish(game, false);
+      game.resultAction?.();
+      expect(game.run()).toMatchObject({ screen: "summary", notice: null });
+    };
+    game.newRun?.();
+    toSummary();
+    // Still held: the same question, and the notice is back in the run it starts.
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("confirm");
+    expect(game.hudRun()).toMatchObject({ unsaved: "locked" });
+    toSummary();
+
+    // Let go of: the question is about the saved run, and keeping it leads to it.
+    held.reads = false;
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ seed: "kept", screen: "confirm", canContinue: true });
+    expect(game.hudRun()).toMatchObject({ unsaved: null });
+    game.back?.();
+    expect(game.run()).toMatchObject({ seed: "kept", screen: "title", canContinue: true });
+    expect(Object.fromEntries(storage.files)).toEqual(files);
+  });
+
+  it("starts a saved run from the summary at once when the held files held no run", () => {
+    const { storage, held } = holdable();
+    held.reads = true;
+    const game = inRun("fresh", { storage });
+    finish(game, false);
+    game.resultAction?.();
+    held.reads = false;
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ screen: null, notice: null, saved: { ok: true } });
   });
 
   it("finds the saved run when New run is pressed just after it was let go of", () => {

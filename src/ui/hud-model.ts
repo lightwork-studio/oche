@@ -413,7 +413,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     screen: run === null ? null : screenOf(run),
     pause: run?.paused === true ? pauseOf(run) : null,
     pausable: run?.pausable === true,
-    notice: run?.notice == null ? null : { kind: run.notice, text: NOTICES[run.notice] },
+    notice: run === null ? null : noticeOf(run),
   };
 }
 
@@ -425,6 +425,18 @@ const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
   locked:
     "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
 };
+
+/** `locked` once a run plays, which the player chose to start without saving. */
+const LOCKED_IN_RUN =
+  "This run isn't being saved. Your saved run still can't be read, so Oche leaves it as it is, and tries again when you go back to the title.";
+
+function noticeOf(run: HudRunInput): HudNotice | null {
+  const { notice, screen } = run;
+  if (notice === null) return null;
+  const beforeRun = screen === "title" || screen === "confirm";
+  const text = notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice];
+  return { kind: notice, text };
+}
 
 function economyOf(e: NonNullable<PlaySummary["economy"]>): HudEconomy {
   return {

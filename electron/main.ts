@@ -30,7 +30,9 @@ import {
   isGameUrl,
 } from "./game-files";
 import { CHANNELS, type Reply } from "./ipc";
+import { answerOn, isAnswered, pipeOf } from "./other-game";
 import { folderProblem } from "./user-data";
+import { windowTitle } from "./version";
 
 /**
  * The desktop shell: one window that shows the packaged web build, the files its saves and
@@ -53,12 +55,19 @@ app.setPath("sessionData", join(USER_DATA, "browser"));
 const saves = createFileStore({ dir: join(USER_DATA, "saves"), extension: ".save" });
 const settings = createFileStore({ dir: join(USER_DATA, "settings"), extension: ".json" });
 
-function storedDisplay(): DisplayOptions {
+/** The stored display options, or the defaults while another program holds their file. */
+function storedDisplay(): StoredDisplay {
   try {
-    return parseDisplay(settings.read(DISPLAY_FILE));
+    return { options: parseDisplay(settings.read(DISPLAY_FILE)), unread: false };
   } catch {
-    return parseDisplay(null);
+    return { options: parseDisplay(null), unread: true };
   }
+}
+
+interface StoredDisplay {
+  readonly options: DisplayOptions;
+  /** Whether there are options that couldn't be read, so they mustn't be written over. */
+  readonly unread: boolean;
 }
 
 const problem = folderProblem(USER_DATA);
@@ -68,15 +77,18 @@ if (problem !== null) {
     `Oche keeps its saves and settings in this folder, and can't write to it:\n\n${USER_DATA}\n\n${problem}`,
   );
 } else if (!app.requestSingleInstanceLock()) {
-  // Two games writing the same saves would overwrite each other. The second one hands over.
-  app.quit();
+  void leaveToOther();
 } else {
   const display = storedDisplay();
-  if (!display.vsync) {
+  const pipe = answerOn(pipeOf(USER_DATA));
+  if (!display.options.vsync) {
     // Chromium only reads these as it starts, so a change of VSync takes a restart.
     app.commandLine.appendSwitch("disable-gpu-vsync");
     app.commandLine.appendSwitch("disable-frame-rate-limit");
   }
+  // Chromium keeps a page from drawing for good once the graphics driver has crashed twice. That is
+  // meant for websites. Here it would leave the game running behind a frozen picture.
+  app.disableDomainBlockingFor3DAPIs();
   protocol.registerSchemesAsPrivileged([
     { scheme: GAME_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   ]);
@@ -96,13 +108,32 @@ if (problem !== null) {
   app.on("window-all-closed", () => app.quit());
   // The page is gone and has saved. Chromium can take a while to end after this on a busy PC, and
   // a player who starts the game again in that time should get it.
-  app.on("will-quit", () => app.releaseSingleInstanceLock());
+  app.on("will-quit", () => {
+    pipe.close();
+    app.releaseSingleInstanceLock();
+  });
   // No menu: its shortcuts reload the page and open the developer tools.
   Menu.setApplicationMenu(null);
   void app.whenReady().then(async () => {
     await guardSession();
     openGame(display);
   });
+}
+
+/**
+ * Ends this start, because it didn't get the lock. Two games writing the same saves would overwrite
+ * each other, so the second one hands over to the first, which comes to the front. When there is no
+ * other game, something else holds the lock's file, and the player has to know.
+ */
+async function leaveToOther(): Promise<void> {
+  if (await isAnswered(pipeOf(USER_DATA))) {
+    app.exit(0);
+    return;
+  }
+  fail(
+    "Oche can't start",
+    `Another program is using a file in the folder where Oche keeps its saves and settings:\n\n${USER_DATA}\n\nIt may be a backup or a virus scanner. Wait a moment, then start Oche again.`,
+  );
 }
 
 /** Tells the player why the game can't go on, and ends it once they have read it. */
@@ -141,7 +172,7 @@ async function guardSession(): Promise<void> {
   );
 }
 
-function openGame(display: DisplayOptions): void {
+function openGame({ options: display, unread }: StoredDisplay): void {
   const primary = screen.getPrimaryDisplay();
   const windowed = currentResolution({ ...display, mode: "windowed" }, primary);
   const window = new BrowserWindow({
@@ -150,7 +181,7 @@ function openGame(display: DisplayOptions): void {
     fullscreen: display.mode === "fullscreen",
     maximizable: false,
     show: false,
-    title: "Oche",
+    title: windowTitle(app.getVersion()),
     backgroundColor: "#0d0907",
     webPreferences: {
       preload: PRELOAD,
@@ -162,6 +193,8 @@ function openGame(display: DisplayOptions): void {
     },
   });
   window.once("ready-to-show", () => window.show());
+  // The page's own title doesn't know the version.
+  window.on("page-title-updated", (event) => event.preventDefault());
   // The size comes from the options, so the resolution on show is the real one. `resizable: false`
   // would say the same, but on Windows it makes the content a few pixels too large.
   window.on("will-resize", (event) => event.preventDefault());
@@ -175,6 +208,7 @@ function openGame(display: DisplayOptions): void {
     screen: () => screen.getDisplayMatching(window.getBounds()),
     storage: settings,
     initial: display,
+    unread,
     onChange: (state) => window.webContents.send(CHANNELS.displayChanged, state),
   });
 

@@ -26,7 +26,7 @@ const names = (mode: "windowed" | "fullscreen", screen: ScreenInfo): string[] =>
   resolutionsFor(mode, screen).map((r) => `${r.width}x${r.height}`);
 
 /** A window that leaves fullscreen a moment after it is asked to, at its old size, as Windows does. */
-function setup(initial: DisplayOptions, screen = FULL_HD) {
+function setup(initial: DisplayOptions, screen = FULL_HD, unread = false) {
   const listeners: (() => void)[] = [];
   /** The screen the window is on, for a test to change. */
   const at = { screen };
@@ -66,6 +66,7 @@ function setup(initial: DisplayOptions, screen = FULL_HD) {
     screen: () => at.screen,
     storage,
     initial,
+    unread,
     onChange: (state) => told.push(state),
   });
   return { window, storage, told, controller, at };
@@ -185,6 +186,66 @@ describe("the display controller", () => {
     storage.write = write;
     expect(controller.set({ vsync: true }).kept).toBe(true);
     warn.mockRestore();
+  });
+
+  it("waits for a held file once, and not again until the choices are kept", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { controller, storage } = setup(WINDOWED);
+    const hastes: unknown[] = [];
+    let held = true;
+    storage.write = (_name, _text, haste) => {
+      hastes.push(haste);
+      if (held) throw new Error("EPERM");
+    };
+    for (const vsync of [false, true]) controller.set({ vsync });
+    held = false;
+    for (const vsync of [false, true]) controller.set({ vsync });
+    expect(hastes).toEqual([undefined, "quick", "quick", undefined]);
+    warn.mockRestore();
+  });
+
+  it("puts changes on top of stored options it couldn't read at the start, never over them", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stored: DisplayOptions = {
+      mode: "windowed",
+      windowed: { width: 1600, height: 900 },
+      fullscreen: { width: 1280, height: 720 },
+      vsync: true,
+    };
+    const text = JSON.stringify({ version: 1, ...stored });
+    const { window, controller, storage, told } = setup(DEFAULT_DISPLAY, FULL_HD, true);
+    storage.write(DISPLAY_FILE, text);
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    expect(controller.set({ vsync: false })).toMatchObject({
+      mode: "fullscreen",
+      vsync: false,
+      kept: false,
+    });
+    expect(read(DISPLAY_FILE)).toBe(text);
+
+    // Let go of, the player's other options are back with the next change, and both are kept.
+    storage.read = read;
+    const state = controller.set({ mode: "windowed" });
+    expect(state).toMatchObject({ mode: "windowed", vsync: false, kept: true });
+    expect(state.resolution).toEqual({ width: 1600, height: 900 });
+    window.left();
+    expect(window.size).toEqual([1600, 900]);
+    expect(parseDisplay(storage.read(DISPLAY_FILE))).toEqual({ ...stored, vsync: false });
+    expect(told).toHaveLength(2);
+    warn.mockRestore();
+  });
+
+  it("keeps a resolution picked before the stored options are read in the mode it was for", () => {
+    const { window, controller, storage } = setup(DEFAULT_DISPLAY, FULL_HD, true);
+    const windowed = { width: 1600, height: 900 };
+    storage.write(DISPLAY_FILE, JSON.stringify({ version: 1, ...WINDOWED, windowed }));
+    const state = controller.set({ resolution: { width: 1280, height: 720 } });
+    expect(state).toMatchObject({ mode: "fullscreen", resolution: { width: 1280, height: 720 } });
+    expect(window.full).toBe(true);
+    expect(parseDisplay(storage.read(DISPLAY_FILE)).windowed).toEqual(windowed);
   });
 
   it("gives a window its size back when Windows snaps it, where it is now", () => {

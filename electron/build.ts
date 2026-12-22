@@ -1,4 +1,16 @@
+import { execFileSync } from "node:child_process";
 import { build, type InlineConfig } from "vite";
+
+/** The commit this builds, for the window's title, with a `+` when there are changes on top. */
+function commit(): string {
+  const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8" }).trim();
+  try {
+    const changed = git("status", "--porcelain", "--untracked-files=no") !== "";
+    return `${git("rev-parse", "--short=7", "HEAD")}${changed ? "+" : ""}`;
+  } catch {
+    return "unknown";
+  }
+}
 
 /** `node electron/build.ts`: bundles the shell's two scripts into `dist-electron/`. */
 function bundle(entry: string, format: "es" | "cjs", file: string): InlineConfig {
@@ -6,6 +18,7 @@ function bundle(entry: string, format: "es" | "cjs", file: string): InlineConfig
     configFile: false,
     logLevel: "warn",
     publicDir: false,
+    define: { __OCHE_COMMIT__: JSON.stringify(commit()) },
     build: {
       ssr: entry,
       // The Node.js in Electron 45.

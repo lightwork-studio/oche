@@ -105,7 +105,8 @@ export interface RunGame extends OcheGame {
  *   So does a newer version writing the save while the run plays, which stops the saving.
  * - **A save it can't read yet**, because another program holds the file. The title says so and
  *   tries again every `LOCKED_RETRY_MS`, and offers the run once it is read. Until then nothing is
- *   written over it: New run asks first, and the run it starts isn't saved.
+ *   written over it: New run asks first, on the title and on the summary, and the run it starts
+ *   isn't saved, which a notice says.
  * - **Play.** Each leg plays as in the throw scene. When it ends, the result card's button reads
  *   "Next leg" after a win, and "Run over" after a loss (or "Finish run" after the last leg), which
  *   shows the run's summary, with its seed. From the summary the player starts a new run on a new
@@ -130,7 +131,9 @@ export interface RunGame extends OcheGame {
  *   back aiming time. The board behind the title, before any run starts, is never saved. A save
  *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
  *   While the leg plays, a save never waits for a file another program holds, so the game doesn't
- *   stutter. The other saves come while the game stands still, and wait a little.
+ *   stutter. The other saves come while the game stands still, and wait a little. Once one has
+ *   waited in vain, none waits again until a save has worked, so a folder that can't be written
+ *   doesn't hold the game up at every button. While the game is paused, a timer tries again.
  *
  * After every button that puts the player at the oche (continue, new run, resume, the next leg),
  * the player's clicks are held off for the rematch guard, so the second click of a double click
@@ -200,6 +203,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   let dirty = false;
   /** Saves that failed since the last one that worked. */
   let failures = 0;
+  /** Whether one of those waited for the file. */
+  let waitedInVain = false;
+  /** Tries a failed save again while the game is paused, when nothing steps. */
+  let pausedRetry: ReturnType<typeof setTimeout> | undefined;
   /** How long the title has waited since it last tried to read a locked save. */
   let lockedMs = 0;
   /** The screen whose time `screenMs` counts, and how long it has been on show. */
@@ -209,9 +216,12 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
     screen === kind && !paused && shown === kind && screenMs >= guard;
 
-  const save = (haste?: Haste): void => {
+  const save = (hurry?: Haste): void => {
     const wasReadOnly = slot.readOnly;
+    const haste = hurry ?? (waitedInVain ? "quick" : undefined);
     saved = saveRun(slot, session, haste);
+    if (saved.ok) waitedInVain = false;
+    else if (haste === undefined && saved.reason === "storage") waitedInVain = true;
     saves++;
     unsavedMs = 0;
     // A save that failed is still to be made, unless there is nowhere to make it: a newer
@@ -227,13 +237,21 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (!saved.ok && saved.reason !== "read-only" && saved.reason !== "locked" && failures === 1) {
       console.warn(`oche: the run wasn't saved: ${saved.message}`);
     }
+    if (paused) retryWhilePaused();
+  };
+  /** How long after the last try a failed save is due again. */
+  const retryMs = (): number => (failures <= SAVE_RETRIES ? SAVE_RETRY_MS : AIMING_SAVE_MS);
+  const retryWhilePaused = (): void => {
+    clearTimeout(pausedRetry);
+    // A locked slot refuses every save until the title has read it.
+    if (!dirty || failures === 0 || slot.locked) return;
+    pausedRetry = setTimeout(() => {
+      if (paused && dirty) save("quick");
+    }, retryMs());
   };
   if (fresh && started) save();
   /** Whether a save that failed is due again. */
-  const retryDue = (): boolean =>
-    dirty &&
-    failures > 0 &&
-    unsavedMs >= (failures <= SAVE_RETRIES ? SAVE_RETRY_MS : AIMING_SAVE_MS);
+  const retryDue = (): boolean => dirty && failures > 0 && unsavedMs >= retryMs();
   /** Tries again to read a save that was locked, and offers its run on the title once it is. */
   const readLocked = (haste?: Haste): void => {
     lockedMs = 0;
@@ -277,6 +295,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     pending = null;
     screen = null;
     save();
+    // The player may have dismissed it for the run before.
+    if (slot.locked) notice = "locked";
     session.guard(guardMs);
   };
   const pause = (): void => {
@@ -389,9 +409,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       const input = parseSeedInput(text);
       if (input.kind === "invalid") return;
       const seed = input.kind === "seed" ? input.seed : null;
-      // The last chance to find the saved run before the question.
-      if (screen === "title" && slot.locked) readLocked();
-      if (screen === "title" && (canContinue() || slot.locked)) {
+      // The last chance to find the saved run before the question. After a run that wasn't saved,
+      // the summary asks too.
+      if (slot.locked) readLocked();
+      if (canContinue() || slot.locked) {
         pending = { seed };
         screen = "confirm";
         shown = null;
@@ -447,6 +468,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       notice = null;
     },
     dispose() {
+      clearTimeout(pausedRetry);
       page?.events.removeEventListener("visibilitychange", onVisibility);
       page?.events.removeEventListener("pagehide", flush);
       page?.events.removeEventListener("blur", pause);

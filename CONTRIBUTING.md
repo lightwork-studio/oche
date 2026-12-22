@@ -65,14 +65,15 @@ page reaches the shell only through the small bridge in `src/platform/desktop.ts
 
 The packaged game keeps its files in `%APPDATA%\Oche`: runs in `saves/`, the options in
 `settings/`, and Chromium's own files in `browser/`. Start it with `--user-data-dir=<folder>` to
-use another folder.
+use another folder. The window's title names the version and the commit it was built from.
 
 ## Continuous integration
 
 Every pull request and every push to `main` runs the `check` job in `.github/workflows/ci.yml`.
 Its `Windows build` job builds and tests the Windows zip every time. On `main` it also uploads the
-zip to the run's artifacts, where it stays for three days. To get one for another branch, start the
-workflow by hand: `gh workflow run ci.yml --ref <branch>`.
+zip to the run's artifacts, where it stays for three days and anyone signed in to GitHub can
+download it. To get one for another branch, start the workflow by hand:
+`gh workflow run ci.yml --ref <branch>`.
 
 ## Where changes belong
 
