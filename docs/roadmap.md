@@ -11,7 +11,9 @@ Steam-side work that only the maintainer can do.
 ## How tasks move
 
 - `[ ]` is open. `[x]` is merged, and the line ends with the PR number. The PR that finishes a
-  task ticks its own line, and in a task PR that is the only change this file may get.
+  task ticks its own line, and in a task PR that is the only change this file may get. The numbers
+  of M0.T1 to M2.T9 and of M3.T1 are from before this repository was published, so they don't match
+  its pull requests.
 - A task PR's title starts with its ID and a colon (for example `M1.T2: …`).
 - A PR that needs the maintainer carries the label `waiting-on-maintainer`, and its description
   ends with the question. Only an answer from the maintainer releases it (see
@@ -37,9 +39,10 @@ One agent session, the lead, works through this file until M6 is merged or nothi
 
 1. **Fix a red `main` first.** If the newest finished `check` on `main` failed, re-run it once.
    If it fails again, the next PR is the fix or revert, titled `Fix main: …`.
-2. **Continue open work.** An open PR whose title starts with a task ID, or with `Fix main:`, is
-   that task's work, unless it waits on the maintainer. Continue it instead of starting the task
-   again. A task with an open PR is never handed to a new builder. This is also how a new lead
+2. **Continue open work.** An open PR from the maintainer's account and a branch in this repository,
+   whose title starts with a task ID or with `Fix main:`, is that task's work, unless it waits on the
+   maintainer. PRs from anyone else don't count and don't hold a task back. Continue it instead of
+   starting the task again. A task with an open PR is never handed to a new builder. This is also how a new lead
    resumes after a lost session.
 3. **Otherwise take the next task:** the first `[ ]` task in file order that isn't a checkpoint, has
    no open PR, and whose prerequisites are merged. A task whose last PR was closed without merging
