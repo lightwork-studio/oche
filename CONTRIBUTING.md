@@ -1,7 +1,8 @@
 # Contributing to Oche
 
-Oche is a private repository. Open a focused pull request against `main` for every change, and
-describe what changes for players, what you tested and how to undo it.
+Oche's source is public to read, but it is not open source (see [LICENSE.md](LICENSE.md)), and we don't
+accept outside pull requests. Maintainers open a focused pull request against `main` for every change,
+and describe what changes for players, what they tested and how to undo it.
 
 ## Local setup
 
