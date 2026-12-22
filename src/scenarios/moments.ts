@@ -1,0 +1,146 @@
+import { NO_MODIFIERS } from "../core/board/geometry";
+import { type Ladder, opponentById, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import {
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  snapshotPlay,
+  startPlay,
+  stepPlay,
+} from "../core/play/play";
+import { createRng } from "../core/rng";
+import { encodeRunSave } from "../core/run/save";
+import { startRunSession } from "../core/run/session";
+import { RUN_SLOT } from "../platform/run-save";
+import { memorySaveStorage } from "../platform/save-slot";
+import { createRunScene } from "../render/run-scene";
+import { createThrowScene, ocheScene } from "../render/throw-scene";
+import type { VenueId } from "../render/venue";
+import type { SceneFactory } from "../render/view";
+import { bed, STEADY, visits } from "./legs";
+import { scripted } from "./scripted-input";
+import { opponentAt } from "./venues";
+
+/** The player left 40 and the opponent 134, the player to throw. */
+const ON_40 = visits(`
+  T20 T20 T20 | T20 S20 S5
+  T20 T20 S20 | S20 T19 S1
+  T20 S20 S1  | T20 T20 S3
+  S20 S20 S20 | S20 T20 S1
+`);
+
+/** The player opens with a 180 at `venue`, and the crowd there cheers. */
+export function cheer(venue: VenueId): SceneFactory {
+  return scripted(
+    createThrowScene({
+      venue,
+      throw: STEADY,
+      seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
+    }),
+    { aims: [{ fromMs: 0, at: bed("T20").aim }], throwsAtMs: [500, 1000, 1500] },
+  );
+}
+
+/** The player stands on the double 20 for a while, then checks out on it. */
+export function finish(venue: VenueId): SceneFactory {
+  return scripted(
+    createThrowScene({
+      venue,
+      throw: STEADY,
+      seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
+      history: ON_40,
+    }),
+    {
+      aims: [
+        { fromMs: 0, at: bed("S20").aim },
+        { fromMs: 1000, at: bed("D10").aim },
+      ],
+      throwsAtMs: [500, 6000],
+    },
+  );
+}
+
+/** The player on 40 with a hand that never misses, in the Back Room. Tests throw the darts. */
+export function free(): SceneFactory {
+  return createThrowScene({ throw: STEADY, history: ON_40 });
+}
+
+/** When `movedIn` moves, in milliseconds of play. */
+const MOVES_AT_MS = 300;
+
+/** A leg that moves from the Back Room to the League Final right after it starts, then a 180. */
+export function movedIn(): SceneFactory {
+  const config: PlayConfig = {
+    board: NO_MODIFIERS,
+    throw: STEADY,
+    seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt("league-final") }],
+    match: {},
+    ...DEFAULT_PLAY_TIMING,
+  };
+  const scene: SceneFactory = (ctx) => {
+    let state = startPlay(config, ctx.rng);
+    return ocheScene(ctx, {
+      config,
+      get state() {
+        return state;
+      },
+      get venue() {
+        return state.timeMs < MOVES_AT_MS ? "back-room" : "league-final";
+      },
+      waiting: false,
+      step(input, dtMs) {
+        const step = stepPlay(state, config, { ...input, rematch: false }, dtMs, ctx.rng);
+        state = step.state;
+        return step.events;
+      },
+      resultAction() {},
+      hudRun: () => null,
+      run: () => null,
+    });
+  };
+  return scripted(scene, {
+    aims: [{ fromMs: 0, at: bed("T20").aim }],
+    throwsAtMs: [500, 1000, 1500],
+  });
+}
+
+/** The player, on 40, busts with a treble 20. */
+export function bust(venue: VenueId): SceneFactory {
+  return scripted(
+    createThrowScene({
+      venue,
+      throw: STEADY,
+      seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
+      history: ON_40,
+    }),
+    { aims: [{ fromMs: 0, at: bed("T20").aim }], throwsAtMs: [600] },
+  );
+}
+
+/** A ladder of one leg, at the League Final. */
+const FINAL: Ladder = {
+  id: "final-only",
+  venues: [{ id: "league-final", name: "The League Final" }],
+  legs: [{ venue: "league-final", opponent: opponentById(PLACEHOLDER_LADDER, "avalanche-warden") }],
+};
+
+/** The run's seed, with which the first dart at the double 20 goes in. */
+const FINAL_SEED = "final-1";
+
+/** The player checks out 40 in the last leg of a run at the League Final, which wins it. */
+export function runWon(): SceneFactory {
+  return (ctx) => {
+    // Starting a leg fits the opponent's scatter, which takes a moment, so not before it is shown.
+    const { run, config } = startRunSession(FINAL_SEED, { ladder: FINAL });
+    const play = snapshotPlay(startPlay(config, createRng(FINAL_SEED), ON_40));
+    const storage = memorySaveStorage({
+      [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, play } }),
+    });
+    const scene = scripted(createRunScene({ ladder: FINAL, storage, start: "play" }), {
+      aims: [{ fromMs: 0, at: bed("D20").aim }],
+      breathe: { fromMs: 200, toMs: 1400 },
+      throwsAtMs: [1200],
+    });
+    return scene(ctx);
+  };
+}

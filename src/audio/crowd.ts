@@ -1,5 +1,6 @@
 import { createRng, type Rng } from "../core/rng";
 import type { VenueId } from "../render/venue";
+import { type CrowdReaction, REACTION_SOUND_MS } from "./cues";
 import {
   addModes,
   addNoise,
@@ -436,8 +437,8 @@ function claps(on: Stage, count: number, rng: Rng, when: () => number, gain: num
 /** Makes one reaction. */
 export function renderReaction(id: ReactionId, rate: number = CROWD_RATE): Sound {
   const rng = createRng(`crowd/${id}`);
-  const kind = id.slice(0, -2);
-  const on = stage(kind === "groan" ? 2.2 : 3.6, rate, false);
+  const kind = id.slice(0, -2) as CrowdReaction["kind"];
+  const on = stage(REACTION_SOUND_MS[kind] / 1000, rate, false);
   const voice = (at: number, gain: number, u: Omit<Utterance, "seed" | "gain">): void => {
     place(
       on,

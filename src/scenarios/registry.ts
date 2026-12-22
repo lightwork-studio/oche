@@ -224,6 +224,69 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./cast")).banter(),
   },
   {
+    name: "crowd-back-room",
+    description: "A 180 cheered by the regulars at the Back Room, beer mats in the air.",
+    shotAtMs: 2950,
+    load: async () => (await import("./moments")).cheer("back-room"),
+  },
+  {
+    name: "crowd-harbour-bar",
+    description: "A 180 cheered by the dockers at the Harbour Bar, signal flags in the air.",
+    shotAtMs: 2950,
+    load: async () => (await import("./moments")).cheer("harbour-bar"),
+  },
+  {
+    name: "crowd-ski-lodge",
+    description: "A 180 cheered by the cabin at the Ski Lodge, snow in the air.",
+    shotAtMs: 2950,
+    load: async () => (await import("./moments")).cheer("ski-lodge"),
+  },
+  {
+    name: "crowd-league-final",
+    description: "A 180 cheered by the hall at the League Final, confetti in the air.",
+    shotAtMs: 2950,
+    load: async () => (await import("./moments")).cheer("league-final"),
+  },
+  {
+    name: "moment-push-in",
+    description:
+      "One dart from winning: the camera most of the way in on the double 10, the crowd leaning in. Played on, the player checks out.",
+    shotAtMs: 5000,
+    load: async () => (await import("./moments")).finish("harbour-bar"),
+  },
+  {
+    name: "moment-punch-in",
+    description: "The player checks out on the double 10, and the camera is all the way in on it.",
+    shotAtMs: 6500,
+    load: async () => (await import("./moments")).finish("ski-lodge"),
+  },
+  {
+    name: "moment-bust",
+    description: "The player busts, and the crowd groans, some with their hands on their heads.",
+    shotAtMs: 1500,
+    load: async () => (await import("./moments")).bust("back-room"),
+  },
+  {
+    name: "moment-run-won",
+    description:
+      "The player checks out the last leg of a run at the League Final: the whole hall up, and confetti all over it.",
+    shotAtMs: 4300,
+    load: async () => (await import("./moments")).runWon(),
+  },
+  {
+    name: "moment-free",
+    description:
+      "On 40 in the Back Room with a hand that never misses, for tests to throw at the finish.",
+    load: async () => (await import("./moments")).free(),
+  },
+  {
+    name: "moment-moved",
+    description:
+      "A leg that has just moved from the Back Room to the League Final. Played on, the player hits a 180 there.",
+    shotAtMs: 400,
+    load: async () => (await import("./moments")).movedIn(),
+  },
+  {
     name: "cast-gallery",
     description: "Every portrait of the cast with its name. No game behind it.",
     load: async () => (await import("./cast")).gallery(),

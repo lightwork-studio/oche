@@ -5,7 +5,7 @@ import type { VenueId } from "../render/venue";
 import type { SceneFactory } from "../render/view";
 
 /** The first opponent the ladder has at `venue`, or its strongest while it has no legs there. */
-function opponentAt(venue: VenueId): OpponentDef {
+export function opponentAt(venue: VenueId): OpponentDef {
   const leg = PLACEHOLDER_LADDER.legs.find((l) => l.venue === venue);
   return leg?.opponent ?? opponentById(PLACEHOLDER_LADDER, "avalanche-warden");
 }

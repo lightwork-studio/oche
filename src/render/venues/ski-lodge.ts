@@ -9,6 +9,7 @@ import {
   WALL_Z,
 } from "../venue";
 import { frost } from "./ambience";
+import { FRONT_ROW } from "./front-row";
 import { boardLamp, createVenueKit } from "./kit";
 import { drawGrain, drawHalo } from "./surfaces";
 
@@ -46,6 +47,7 @@ const FROST_SPREAD = 0.05;
 const CROWD: readonly CrowdArea[] = [
   { name: "by the hearth", min: [-1.5, 0, 0.4], max: [-0.62, 1.95, 1.05] },
   { name: "by the window", min: [0.62, 0, 0.4], max: [1.5, 1.95, 1.05] },
+  ...FRONT_ROW,
 ];
 
 export function createSkiLodge({ boardRadius, createCanvas }: VenueOptions): Venue {

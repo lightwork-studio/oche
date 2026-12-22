@@ -9,6 +9,7 @@ import {
   WALL_Z,
 } from "../venue";
 import { swell } from "./ambience";
+import { FRONT_ROW } from "./front-row";
 import { boardLamp, createVenueKit } from "./kit";
 import { drawBoards, drawHalo } from "./surfaces";
 
@@ -41,6 +42,7 @@ const LANTERNS = { x: 0.42, y: 0.19, z: 0.16, cord: 0.6 };
 const CROWD: readonly CrowdArea[] = [
   { name: "along the left rail", min: [-1.5, 0, 0.4], max: [-0.62, 1.9, 1.05] },
   { name: "along the right rail", min: [0.62, 0, 0.4], max: [1.5, 1.9, 1.05] },
+  ...FRONT_ROW,
 ];
 
 export function createHarbourBar({ boardRadius, createCanvas }: VenueOptions): Venue {

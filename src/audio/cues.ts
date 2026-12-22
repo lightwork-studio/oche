@@ -59,6 +59,13 @@ export interface CrowdReaction {
   readonly size: number;
 }
 
+/** How long the sound of each reaction is, in milliseconds. */
+export const REACTION_SOUND_MS: Readonly<Record<CrowdReaction["kind"], number>> = Object.freeze({
+  cheer: 3600,
+  applause: 3600,
+  groan: 2200,
+});
+
 /** A made sound and how to play it for one cue. */
 export interface EffectPlay {
   readonly id: EffectId;
