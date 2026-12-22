@@ -41,9 +41,9 @@ One agent session, the lead, works through this file until M6 is merged or nothi
    If it fails again, the next PR is the fix or revert, titled `Fix main: …`.
 2. **Continue open work.** An open PR from the maintainer's account and a branch in this repository,
    whose title starts with a task ID or with `Fix main:`, is that task's work, unless it waits on the
-   maintainer. PRs from anyone else don't count and don't hold a task back. Continue it instead of
-   starting the task again. A task with an open PR is never handed to a new builder. This is also how a new lead
-   resumes after a lost session.
+   maintainer. Continue it instead of starting the task again. A task with such a PR is never handed
+   to a new builder. This is also how a new lead resumes after a lost session. PRs from anyone else
+   don't count, and they don't hold a task back.
 3. **Otherwise take the next task:** the first `[ ]` task in file order that isn't a checkpoint, has
    no open PR, and whose prerequisites are merged. A task whose last PR was closed without merging
    waits for the maintainer: the lead asks in chat and lists it in step 7, and when the maintainer
