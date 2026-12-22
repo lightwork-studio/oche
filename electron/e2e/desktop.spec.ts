@@ -5,7 +5,10 @@ import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { holdFiles } from "../testing/held-files";
+import { EFFECT_IDS } from "../../src/audio/effects";
+import type { Job } from "../../src/audio/jobs";
+import { PICTURE_WAIT_MS } from "../picture";
+import { holdFiles, scanNewFiles } from "../testing/held-files";
 import {
   APP_DIR,
   closeErrorBox,
@@ -45,6 +48,14 @@ const WINDOWED = JSON.stringify({
   windowed: { width: 960, height: 540 },
   vsync: true,
 });
+
+/** What the sound test hears of the game: the worker's sounds, and what is played of them. */
+interface Heard {
+  readonly workers: string[];
+  readonly made: { readonly kind: Job["kind"]; readonly id: string; readonly seconds: number }[];
+  readonly failed: string[];
+  readonly played: { readonly loops: boolean; readonly seconds: number }[];
+}
 
 async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS_DIR, `${name}.png`) });
@@ -250,6 +261,149 @@ test("says why it can't start when the user data folder can't be written", async
     expect(text).toContain(join(desktop.dir, "Oche"));
     expect(text).toContain("EEXIST");
     expect(await game.closed()).toBe(1);
+  });
+});
+
+test("saves the run while a virus scanner opens every new file for a moment", async () => {
+  test.setTimeout(240_000);
+  await withDesktop(async (desktop) => {
+    desktop.put("settings/display.json", WINDOWED);
+    let game = await desktop.start();
+    let { page } = game;
+    /** Pauses while the save stays held, so the save on pausing waits in vain. */
+    const pauseInVain = async (): Promise<void> => {
+      const held = await holdFiles([join(desktop.dir, "saves", "run.save")], "writes");
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("pause-note")).toContainText("can't write its saves", FRAME);
+      held.release();
+    };
+    await page.getByTestId("new-run").click(FRAME);
+    await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, FRAME);
+    const scanner = await scanNewFiles(join(desktop.dir, "saves"), 60);
+
+    // Played on a little and left at once: the save as the page goes still waits for the scanner.
+    await pauseInVain();
+    const paused = savedRun(desktop.dir);
+    await page.getByTestId("resume").click();
+    await expect(page.getByTestId("pause")).toBeHidden(FRAME);
+    await page.evaluate(() => window.ocheDesktop?.quit());
+    expect(await game.closed()).toBe(0);
+    expect(savedRun(desktop.dir)).not.toBe(paused);
+
+    // Left paused, the game saves by itself once it has the patience to wait again.
+    game = await desktop.start();
+    page = game.page;
+    await page.getByTestId("continue-run").click(FRAME);
+    await expect(page.getByTestId("title")).toBeHidden(FRAME);
+    await page.waitForTimeout(1500);
+    await pauseInVain();
+    const before = savedRun(desktop.dir);
+    await expect.poll(() => savedRun(desktop.dir) !== before, FRAME).toBe(true);
+    await expect(page.getByTestId("pause-note")).toBeHidden();
+    scanner.release();
+    expect(game.errors).toEqual([]);
+  });
+});
+
+test("ends with a message when the picture is lost for good, and goes on when it comes back", async () => {
+  test.setTimeout(120_000);
+  await withDesktop(async (desktop) => {
+    desktop.put("settings/display.json", WINDOWED);
+    const game = await desktop.start();
+    const { page } = game;
+    await expect(page.getByTestId("title-name")).toHaveText("Oche", FRAME);
+    const lose = (backAfterMs: number | null) =>
+      page.evaluate((ms) => {
+        const gl = document.querySelector("canvas")?.getContext("webgl2");
+        const context = gl?.getExtension("WEBGL_lose_context");
+        if (!context) throw new Error("the game has no WebGL context");
+        context.loseContext();
+        if (ms !== null) setTimeout(() => context.restoreContext(), ms);
+      }, backAfterMs);
+    await lose(1000);
+    // Longer than the game waits for its picture.
+    await page.waitForTimeout(PICTURE_WAIT_MS + 3000);
+    expect(await drawnPerSecond(page, 500, 2)).toBeGreaterThan(0);
+
+    await lose(null);
+    const text = closeErrorBox(game.pid);
+    expect(text).toContain("Oche has stopped");
+    expect(text).toContain("graphics driver crashed");
+    expect(await game.closed()).toBe(1);
+  });
+});
+
+test("has its effects, music and crowd ready after the first click", async () => {
+  test.setTimeout(240_000);
+  await withDesktop(async (desktop) => {
+    desktop.put("settings/display.json", WINDOWED);
+    const game = await desktop.start();
+    const { page } = game;
+    await expect(page.getByTestId("title-name")).toHaveText("Oche", FRAME);
+    // The packaged game has no test hook, so this listens in on its worker and on what it plays.
+    await page.addInitScript(() => {
+      const heard: Heard = { workers: [], made: [], failed: [], played: [] };
+      Object.assign(window, { heard });
+      const jobs = new Map<number, Job>();
+      window.Worker = class extends Worker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          heard.workers.push(String(url));
+          this.addEventListener("error", () => heard.failed.push("the worker"));
+          this.addEventListener("message", ({ data }) => {
+            const job = jobs.get(data.id);
+            if (job === undefined) return;
+            if (!("made" in data)) heard.failed.push(job.kind);
+            else if (job.kind === "effect") {
+              const seconds = data.made.channels[0].length / data.made.rate;
+              heard.made.push({ kind: job.kind, id: job.id, seconds });
+            } else heard.made.push({ kind: job.kind, id: "", seconds: 0 });
+          });
+        }
+        override postMessage(message: { id: number; job: Job }): void {
+          jobs.set(message.id, message.job);
+          super.postMessage(message);
+        }
+      };
+      const { start } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        heard.played.push({ loops: this.loop, seconds: this.buffer?.duration ?? 0 });
+        start.apply(this, args);
+      };
+    });
+    await page.reload();
+    const heard = () => page.evaluate(() => (window as unknown as { heard: Heard }).heard);
+    await expect(page.getByTestId("title-settings")).toBeVisible(FRAME);
+    expect((await heard()).played).toEqual([]);
+    await page.getByTestId("title-settings").click(FRAME);
+
+    // The worker's script loads under the page's security policy, and makes everything.
+    const READY = { timeout: 120_000 };
+    const { workers } = await heard();
+    expect(workers).toEqual([expect.stringMatching(/^oche:\/\/game\/assets\/worker-.+\.js$/)]);
+    const playing = async () => {
+      const { played } = await heard();
+      return {
+        // The crowd is three loops, and the music is parts far longer than any effect.
+        crowd: played.filter(({ loops }) => loops).length,
+        music: played.some(({ loops, seconds }) => !loops && seconds > 8),
+      };
+    };
+    await expect.poll(playing, READY).toEqual({ crowd: 3, music: true });
+    const effects = async () =>
+      (await heard()).made.filter(({ kind }) => kind === "effect").map(({ id }) => id);
+    await expect.poll(async () => (await effects()).sort(), READY).toEqual([...EFFECT_IDS].sort());
+
+    // The next press on a button is heard.
+    const press = (await heard()).made.find(({ id }) => id === "press")?.seconds ?? 0;
+    expect(press).toBeGreaterThan(0);
+    const presses = async () =>
+      (await heard()).played.filter(({ seconds }) => Math.abs(seconds - press) < 0.001).length;
+    const before = await presses();
+    await page.getByTestId("settings-button").click(FRAME);
+    await expect.poll(presses).toBeGreaterThan(before);
+    expect((await heard()).failed).toEqual([]);
+    expect(game.errors).toEqual([]);
   });
 });
 

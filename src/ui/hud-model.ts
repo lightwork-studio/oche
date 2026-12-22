@@ -459,7 +459,7 @@ export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
 
 /** `locked` once a run plays, which the player chose to start without saving. */
 const LOCKED_IN_RUN =
-  "This run isn't being saved. Your saved run still can't be read, so Oche leaves it as it is, and tries again when you go back to the title.";
+  "This run isn't being saved. Your saved run couldn't be read, so Oche leaves it as it is, and tries again when you go back to the title.";
 
 function noticeOf(run: HudRunInput): HudNotice | null {
   const { notice, screen } = run;

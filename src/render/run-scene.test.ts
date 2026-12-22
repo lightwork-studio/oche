@@ -994,8 +994,8 @@ describe("when another program holds the save", () => {
     // Nothing moved on since, but the run still isn't saved.
     page.fire("pagehide");
     expect(game.run()?.saved).toEqual({ ok: true });
-    // The game stands still, but the save on pausing has waited in vain already.
-    expect(writes).toEqual(["quick"]);
+    // The save on pausing has waited in vain already, but nothing tries again after this one.
+    expect(writes).toEqual([undefined]);
     const reloaded = inRun("held", { storage });
     expect(reloaded.state.phaseMs).toBe(game.state.phaseMs);
     const saves = game.run()?.saves;
@@ -1003,7 +1003,7 @@ describe("when another program holds the save", () => {
     expect(game.run()?.saves).toBe(saves);
   });
 
-  it("waits for a held file once, and not again until a save has worked", () => {
+  it("waits for a held file once, then not until a save has worked, but always on quitting", () => {
     const { storage, held, calls } = holdable();
     const game = inRun("held", { storage });
     play(game, 30, false);
@@ -1016,8 +1016,8 @@ describe("when another program holds the save", () => {
     }
     game.pause?.();
     game.quitToMenu?.();
-    // Only the first pause may hold the game up.
-    expect(calls).toEqual([undefined, "quick", "quick", "quick", "quick"]);
+    // Only the first pause may hold the game up. Quitting to the title waits in any case.
+    expect(calls).toEqual([undefined, "quick", "quick", "quick", undefined]);
 
     held.writes = false;
     idle(game, AIMING_SAVE_MS + 2 * STEP);
@@ -1044,6 +1044,10 @@ describe("when another program holds the save", () => {
       expect(calls.length).toBeGreaterThanOrEqual(SAVE_RETRIES + 8);
       expect(calls.length).toBeLessThanOrEqual(SAVE_RETRIES + 10);
       expect(new Set(calls)).toEqual(new Set(["quick"]));
+      // `PATIENCE_MS` after the save on pausing waited in vain, one waits again.
+      calls.length = 0;
+      vi.advanceTimersByTime(AIMING_SAVE_MS);
+      expect(calls).toEqual([undefined]);
       held.writes = false;
       vi.advanceTimersByTime(AIMING_SAVE_MS);
       expect(game.run()).toMatchObject({ paused: true, saved: { ok: true } });

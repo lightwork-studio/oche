@@ -1,0 +1,145 @@
+import * as nodeFs from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { decodeRunSave } from "../src/core/run/save";
+import { PATIENCE_MS } from "../src/platform/patience";
+import { createRunGame, type RunPage } from "../src/render/run-scene";
+import { createFileStore, HELD_WAITS_MS } from "./file-store";
+
+/**
+ * The run's game on the real file store, while a virus scanner holds the files. Time is the test's
+ * own. `electron/e2e/` does the same with a real program that holds real files.
+ */
+const STEP = 1000 / 60;
+let dir = "";
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "oche-held-"));
+  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function heldGame() {
+  /** What the store has waited, on top of the clock. */
+  let waited = 0;
+  const now = (): number => performance.now() + waited;
+  /** Each new file is held for `eachMs` from when it is made, and all of them until `untilMs`. */
+  const scanner = { eachMs: 0, untilMs: 0 };
+  let madeAt = 0;
+  const storage = createFileStore({
+    dir,
+    extension: ".save",
+    wait: (ms) => {
+      waited += ms;
+    },
+    fs: {
+      mkdir: (path) => nodeFs.mkdirSync(path, { recursive: true }),
+      open: (path) => {
+        madeAt = now();
+        return nodeFs.openSync(path, "w");
+      },
+      write: (fd, data, offset) => nodeFs.writeSync(fd, data, offset),
+      sync: () => {},
+      close: nodeFs.closeSync,
+      rename: (from, to) => {
+        if (now() < Math.max(madeAt + scanner.eachMs, scanner.untilMs)) {
+          throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+        }
+        renameSync(from, to);
+      },
+      remove: (path) => rmSync(path, { force: true }),
+    },
+  });
+  const events = new EventTarget();
+  const page: RunPage = { events, hidden: () => false };
+  const game = createRunGame("held", { storage, page, start: "play" });
+  const play = (steps: number): void => {
+    for (let i = 0; i < steps; i++) game.step({ aim: null, breathe: false, throw: false }, STEP);
+  };
+  /** Whether the save on disk is the run as it is now. */
+  const upToDate = (): boolean =>
+    decodeRunSave(readFileSync(join(dir, "run.save"), "utf8"), PLACEHOLDER_LADDER).leg?.play
+      .phaseMs === game.state.phaseMs;
+  /** Holds every file long enough that a save waits in vain. */
+  const waitInVain = (forMs: number): void => {
+    scanner.untilMs = now() + forMs;
+  };
+  return {
+    game,
+    scanner,
+    play,
+    upToDate,
+    waitInVain,
+    now,
+    leave: () => events.dispatchEvent(new Event("pagehide")),
+  };
+}
+
+describe("a virus scanner that opens every new file for a moment", () => {
+  it("holds up the saves for a while after one waited in vain, not for good", () => {
+    const { game, scanner, play, upToDate, waitInVain } = heldGame();
+    play(30);
+    waitInVain(1000);
+    game.pause?.();
+    expect(upToDate()).toBe(false);
+    scanner.untilMs = 0;
+    scanner.eachMs = 60;
+    const saved: boolean[] = [];
+    for (let i = 0; i < 24; i++) {
+      game.resume?.();
+      play(3);
+      vi.advanceTimersByTime(1000);
+      game.pause?.();
+      saved.push(upToDate());
+    }
+    // Every pause saves again once the patience is back.
+    const lost = PATIENCE_MS / 1000;
+    expect(saved.slice(lost)).toEqual(saved.slice(lost).map(() => true));
+  });
+
+  it("lets a game that only stays paused save too", () => {
+    const { game, scanner, play, upToDate, waitInVain } = heldGame();
+    play(30);
+    waitInVain(1000);
+    game.pause?.();
+    scanner.untilMs = 0;
+    scanner.eachMs = 60;
+    vi.advanceTimersByTime(PATIENCE_MS / 2);
+    expect(upToDate()).toBe(false);
+    vi.advanceTimersByTime(PATIENCE_MS);
+    expect(upToDate()).toBe(true);
+  });
+});
+
+describe("the last chance to save, while a file stays held", () => {
+  for (const [way, leaves] of [
+    ["leaving the page", true],
+    ["quitting to the title", false],
+  ] as const) {
+    it(`waits on ${way}, right after a pause waited in vain`, () => {
+      const { game, play, upToDate, waitInVain, now, leave } = heldGame();
+      play(30);
+      waitInVain(470);
+      game.pause?.();
+      expect(upToDate()).toBe(false);
+      game.resume?.();
+      play(3);
+      const before = now();
+      if (leaves) {
+        leave();
+      } else {
+        game.pause?.();
+        game.quitToMenu?.();
+      }
+      expect(upToDate()).toBe(true);
+      expect(now() - before).toBeLessThanOrEqual(HELD_WAITS_MS.reduce((sum, ms) => sum + ms, 0));
+    });
+  }
+});

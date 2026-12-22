@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopBridge, DisplayState } from "../src/platform/desktop";
 import { CHANNELS, type Reply } from "./ipc";
+import { watchPicture } from "./picture";
 
 /**
  * Puts `window.ocheDesktop` on the page (`src/platform/desktop.ts`). It runs sandboxed in its own
@@ -44,3 +45,5 @@ const bridge: DesktopBridge = {
 };
 
 contextBridge.exposeInMainWorld("ocheDesktop", bridge);
+
+watchPicture(window, () => ipcRenderer.send(CHANNELS.pictureGone));

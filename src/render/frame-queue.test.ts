@@ -69,7 +69,7 @@ describe("the frame queue", () => {
     const { run } = pageAndCard(0.5);
     run(500);
     // The fastest screens show 500 frames a second.
-    expect(run(1000).perSecond).toBeGreaterThan(1000);
+    expect(run(1000).perSecond).toBeGreaterThan(750);
   });
 
   it("keeps the wait short on a slow card, from the first frame on", () => {
@@ -105,12 +105,23 @@ describe("the frame queue", () => {
     expect(Math.max(...limits) - Math.min(...limits)).toBeLessThanOrEqual(1);
   });
 
-  it("goes down at once when the card gets slow, and up again when it recovers", () => {
+  it("waits for little more than a second at worst when a fast card suddenly gets slow", () => {
+    for (const before of [0.5, 1, 2, 4, 8]) {
+      const { state, run } = pageAndCard(before);
+      run(1000);
+      state.frameMs = 140;
+      // The frames that wait already are the worst of it.
+      expect(run(2000).longestMs, `${before} ms`).toBeLessThanOrEqual(1200);
+      expect(run(5000).longestMs, `${before} ms`).toBeLessThanOrEqual(2 * 140);
+    }
+  });
+
+  it("goes down within a second when the card gets slow, and up again when it recovers", () => {
     const { state, run } = pageAndCard(0.5);
     run(1000);
     expect(run(100).limits).toEqual([MAX_QUEUED_FRAMES]);
     state.frameMs = 50;
-    run(1000);
+    expect(run(1000).longestMs).toBeLessThanOrEqual(450);
     const { limits, longestMs } = run(2000);
     expect(limits).toEqual([MIN_QUEUED_FRAMES]);
     expect(longestMs).toBeLessThanOrEqual(100);

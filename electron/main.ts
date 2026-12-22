@@ -136,6 +136,8 @@ async function leaveToOther(): Promise<void> {
   );
 }
 
+const GO_ON = "Start Oche again to go on from your last save.";
+
 /** Tells the player why the game can't go on, and ends it once they have read it. */
 function fail(title: string, message: string): void {
   dialog.showErrorBox(title, message);
@@ -225,10 +227,17 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   screen.on("display-metrics-changed", refresh);
   screen.on("display-added", refresh);
   screen.on("display-removed", refresh);
+  window.on("close", controller.close);
   window.on("closed", () => {
     clearTimeout(settling);
     screen.removeAllListeners();
   });
+
+  /** Ends a game that can't go on. */
+  const stop = (message: string): void => {
+    window.hide();
+    fail("Oche has stopped", message);
+  };
 
   // Without its page the window shows nothing and holds the lock, so the game couldn't even be
   // started again. The page goes on from the last save, so it can just start over.
@@ -243,11 +252,7 @@ function openGame({ options: display, unread }: StoredDisplay): void {
         window.webContents.reload();
         return;
       }
-      window.hide();
-      fail(
-        "Oche has stopped",
-        `The game crashed twice, so it closes now. Start Oche again to go on from your last save.\n\nReason: ${reason}`,
-      );
+      stop(`The game crashed twice, so it closes now. ${GO_ON}\n\nReason: ${reason}`);
     });
   });
 
@@ -261,6 +266,10 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   answer(CHANNELS.displaySet, (patch) => controller.set(patch));
   ipcMain.on(CHANNELS.quit, (event) => {
     if (fromGame(event)) window.close();
+  });
+  ipcMain.on(CHANNELS.pictureGone, (event) => {
+    if (!fromGame(event)) return;
+    stop(`The graphics driver crashed and didn't recover, so the game closes now. ${GO_ON}`);
   });
 
   void window.loadURL(`${GAME_ORIGIN}/`);

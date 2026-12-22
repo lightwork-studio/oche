@@ -1,7 +1,12 @@
 /** The fewest frames that may wait for the graphics card at once, however slow it is. */
 export const MIN_QUEUED_FRAMES = 2;
-/** The most frames that may wait for the graphics card at once, however fast it is. */
-export const MAX_QUEUED_FRAMES = 16;
+/**
+ * The most frames that may wait for the graphics card at once, however fast it is. When the card
+ * suddenly gets slow, for example because another program needs it, the frames that wait already
+ * all have to be drawn first, and a click shows after them. So it is no more than a fast card needs
+ * to draw well over the 500 frames a second of the fastest screens.
+ */
+export const MAX_QUEUED_FRAMES = 8;
 
 /**
  * How long the waiting frames may take the card in all, in milliseconds. It has to be longer than
@@ -26,7 +31,7 @@ const LONGEST_FRAME_MS = 100;
  * for room before it draws, and leaves the frame out when there is none.
  *
  * How many frames may wait follows the card: as many as it finishes in `QUEUE_BUDGET_MS`. A card
- * that needs 2 ms for a frame gets all 16, one that needs 20 ms or more gets 2. The number settles
+ * that needs 2 ms for a frame gets all 8, one that needs 20 ms or more gets 2. The number settles
  * instead of swinging: a card never gets slower by having more frames waiting, and the number stays
  * until it is clearly off (`SLACK`).
  */

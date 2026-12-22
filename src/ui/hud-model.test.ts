@@ -342,7 +342,7 @@ describe("the HUD in a run", () => {
     // In a run it only tries again on the title, and what matters is that this run isn't saved.
     for (const screen of [null, "summary"] as const) {
       expect(hudModel(play(), run({ notice: "locked", screen })).notice?.text).toBe(
-        "This run isn't being saved. Your saved run still can't be read, so Oche leaves it as it is, and tries again when you go back to the title.",
+        "This run isn't being saved. Your saved run couldn't be read, so Oche leaves it as it is, and tries again when you go back to the title.",
       );
     }
   });

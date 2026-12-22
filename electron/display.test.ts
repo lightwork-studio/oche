@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DisplayState } from "../src/platform/desktop";
+import { PATIENCE_MS } from "../src/platform/patience";
 import type { TextStorage } from "../src/platform/storage";
 import {
   contentSize,
@@ -188,7 +189,8 @@ describe("the display controller", () => {
     warn.mockRestore();
   });
 
-  it("waits for a held file once, and not again until the choices are kept", () => {
+  it("waits for a held file once, then only every so often until the choices are kept", () => {
+    vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { controller, storage } = setup(WINDOWED);
     const hastes: unknown[] = [];
@@ -198,9 +200,41 @@ describe("the display controller", () => {
       if (held) throw new Error("EPERM");
     };
     for (const vsync of [false, true]) controller.set({ vsync });
+    expect(hastes.splice(0)).toEqual([undefined, "quick"]);
+    vi.advanceTimersByTime(PATIENCE_MS);
+    for (const vsync of [false, true]) controller.set({ vsync });
+    expect(hastes.splice(0)).toEqual([undefined, "quick"]);
     held = false;
     for (const vsync of [false, true]) controller.set({ vsync });
-    expect(hastes).toEqual([undefined, "quick", "quick", undefined]);
+    expect(hastes).toEqual(["quick", undefined]);
+    vi.useRealTimers();
+    warn.mockRestore();
+  });
+
+  it("waits once more for a choice that isn't kept yet as the window closes", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { controller, storage } = setup(WINDOWED);
+    const { write } = storage;
+    const hastes: unknown[] = [];
+    let held = false;
+    storage.write = (name, text, haste) => {
+      hastes.push(haste);
+      if (held) throw new Error("EPERM");
+      write(name, text);
+    };
+    controller.set({ vsync: false });
+    controller.close();
+    expect(hastes.splice(0)).toEqual([undefined]);
+    held = true;
+    controller.set({ vsync: true });
+    controller.set({ mode: "fullscreen" });
+    held = false;
+    controller.close();
+    expect(hastes).toEqual([undefined, "quick", undefined]);
+    expect(parseDisplay(storage.read(DISPLAY_FILE))).toMatchObject({
+      mode: "fullscreen",
+      vsync: true,
+    });
     warn.mockRestore();
   });
 

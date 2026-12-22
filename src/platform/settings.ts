@@ -1,3 +1,4 @@
+import { createPatience } from "./patience";
 import { type Haste, pageStorage, type TextStorage } from "./storage";
 
 /**
@@ -155,6 +156,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   /** The changes that aren't stored yet. */
   let changes: Partial<Settings> = {};
   let kept = storage !== null;
+  const patience = createPatience();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const notify = (): void => {
@@ -173,13 +175,16 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     }
   }
 
-  /** Stores the changes that aren't stored yet, and says whether `kept` changed. */
-  function store(): boolean {
+  /**
+   * Stores the changes that aren't stored yet, and says whether `kept` changed. After waiting in
+   * vain for the file, the page doesn't stand still for it at every change. `last` is for the last
+   * chance to store them, which always waits.
+   */
+  function store(last = false): boolean {
     clearTimeout(timer);
     if (storage === null || Object.keys(changes).length === 0) return false;
     const before = kept;
-    // After waiting in vain for the file once, the page doesn't stand still for it at every change.
-    const haste = kept ? undefined : "quick";
+    const haste = last ? undefined : patience.haste();
     // Another program held the file when the page started. The changes go on top of what is in it.
     if (unread) settings = withPatch(load(haste), changes);
     try {
@@ -191,6 +196,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       // Storage is full or blocked. The settings still hold for this session.
       kept = false;
     }
+    patience.tried(haste, kept);
     return kept !== before;
   }
   const apply = (patch: Partial<Settings>): void => {
@@ -200,8 +206,11 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   const flush = (): void => {
     if (store()) notify();
   };
+  const leave = (): void => {
+    if (store(true)) notify();
+  };
   page?.addEventListener("visibilitychange", flush);
-  page?.addEventListener("pagehide", flush);
+  page?.addEventListener("pagehide", leave);
 
   return {
     get: () => settings,
@@ -224,9 +233,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       return () => listeners.delete(listener);
     },
     dispose() {
-      flush();
+      leave();
       page?.removeEventListener("visibilitychange", flush);
-      page?.removeEventListener("pagehide", flush);
+      page?.removeEventListener("pagehide", leave);
       system?.removeEventListener("change", notify);
       listeners.clear();
     },
@@ -235,8 +244,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
 
 /**
  * The settings store for a page: its storage, and the system's `prefers-reduced-motion` query.
- * What isn't stored yet is stored as the page is hidden or left. Either can be missing or blocked (a sandboxed page, a test stub), and then the store does
- * without it.
+ * What isn't stored yet is stored as the page is hidden or left. Either can be missing or blocked
+ * (a sandboxed page, a test stub), and then the store does without it.
  */
 export function browserSettingsStore(win: Window): SettingsStore {
   let systemMotion: MotionQuery | null = null;

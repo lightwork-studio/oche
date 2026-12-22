@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PATIENCE_MS } from "./patience";
 import {
   browserSettingsStore,
   createSettingsStore,
@@ -47,6 +48,10 @@ function motionQuery(initial: boolean) {
 const stored = (data: unknown) => ({ [SETTINGS_FILE]: JSON.stringify(data) });
 
 describe("settings store", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("starts from safe defaults with nothing stored, and follows the system's reduced motion", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       volume: 70,
@@ -241,7 +246,8 @@ describe("settings store", () => {
     expect(createSettingsStore({ storage: null }).kept()).toBe(false);
   });
 
-  it("waits for a held file once, and not again until the settings are stored", () => {
+  it("waits for a held file once, then only every so often until the settings are stored", () => {
+    vi.useFakeTimers();
     const hastes: unknown[] = [];
     let held = true;
     const storage: TextStorage = {
@@ -251,12 +257,20 @@ describe("settings store", () => {
         if (held) throw new Error("EPERM");
       },
     };
-    const store = createSettingsStore({ storage });
+    const page = new EventTarget();
+    const store = createSettingsStore({ storage, page });
     for (const volume of [10, 20, 30]) store.update({ volume });
+    expect(hastes.splice(0)).toEqual([undefined, "quick", "quick"]);
+    vi.advanceTimersByTime(PATIENCE_MS);
+    for (const volume of [31, 32]) store.update({ volume });
+    expect(hastes.splice(0)).toEqual([undefined, "quick"]);
+    // Nothing tries again after the page is left, so that one always waits.
+    page.dispatchEvent(new Event("pagehide"));
+    expect(hastes.splice(0)).toEqual([undefined]);
     held = false;
     store.update({ volume: 40 });
     store.update({ volume: 50 });
-    expect(hastes).toEqual([undefined, "quick", "quick", "quick", undefined]);
+    expect(hastes).toEqual(["quick", undefined]);
   });
 
   it("doesn't write over settings it couldn't read, and adds the changes once it can", () => {
@@ -288,9 +302,6 @@ describe("settings store", () => {
   });
 
   describe("a slider on the move", () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
     /** A store that counts its writes. */
     function dragged(page: EventTarget | null = null) {
       vi.useFakeTimers();

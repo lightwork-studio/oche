@@ -14,6 +14,7 @@ import { awaitsChoice, PLAYER, runStats, twistInfo } from "../core/run/run";
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
+import { createPatience } from "../platform/patience";
 import { runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
 import { type Haste, pageStorage } from "../platform/storage";
@@ -86,6 +87,12 @@ export const SCREEN_GUARD_MS = 300;
  */
 export const CHOICE_GUARD_MS = SCREEN_GUARD_MS;
 
+/**
+ * Whether a save waits for a file another program holds: `never`, for a leg in play, `sometimes`,
+ * as `createPatience` says, or `always`, for the last chance to save.
+ */
+type SaveWait = "never" | "sometimes" | "always";
+
 /** The game a run scene plays, with what the page needs to save it at once. */
 export interface RunGame extends OcheGame {
   /** Saves the run now if it moved on since the last save. */
@@ -138,8 +145,10 @@ export interface RunGame extends OcheGame {
  *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
  *   While the leg plays, a save never waits for a file another program holds, so the game doesn't
  *   stutter. The other saves come while the game stands still, and wait a little. Once one has
- *   waited in vain, none waits again until a save has worked, so a folder that can't be written
- *   doesn't hold the game up at every button. While the game is paused, a timer tries again.
+ *   waited in vain, the next ones don't wait until a save has worked or `PATIENCE_MS` are over, so
+ *   a folder that can't be written doesn't hold the game up at every button. Only quitting to the
+ *   title and leaving the page always wait: a save lost there is progress lost. While the game is
+ *   paused, a timer tries again.
  *
  * After every button that puts the player at the oche (continue, new run, resume, the next leg),
  * the player's clicks are held off for the rematch guard, so the second click of a double click
@@ -209,8 +218,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   let dirty = false;
   /** Saves that failed since the last one that worked. */
   let failures = 0;
-  /** Whether one of those waited for the file. */
-  let waitedInVain = false;
+  const patience = createPatience();
   /** Tries a failed save again while the game is paused, when nothing steps. */
   let pausedRetry: ReturnType<typeof setTimeout> | undefined;
   /** How long the title has waited since it last tried to read a locked save. */
@@ -222,12 +230,12 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
     screen === kind && !paused && shown === kind && screenMs >= guard;
 
-  const save = (hurry?: Haste): void => {
+  const save = (wait: SaveWait = "sometimes"): void => {
     const wasReadOnly = slot.readOnly;
-    const haste = hurry ?? (waitedInVain ? "quick" : undefined);
+    const haste = wait === "never" ? "quick" : wait === "always" ? undefined : patience.haste();
     saved = saveRun(slot, session, haste);
-    if (saved.ok) waitedInVain = false;
-    else if (haste === undefined && saved.reason === "storage") waitedInVain = true;
+    // A slot that refuses the save doesn't touch the file.
+    if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok);
     saves++;
     unsavedMs = 0;
     // A save that failed is still to be made, unless there is nowhere to make it: a newer
@@ -252,7 +260,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     // A locked slot refuses every save until the title has read it.
     if (!dirty || failures === 0 || slot.locked) return;
     pausedRetry = setTimeout(() => {
-      if (paused && dirty) save("quick");
+      if (paused && dirty) save();
     }, retryMs());
   };
   if (fresh && started) save();
@@ -273,6 +281,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   };
   const flush = (): void => {
     if (dirty) save();
+  };
+  /** The page is being left, and nothing tries again after this. */
+  const leave = (): void => {
+    if (dirty) save("always");
   };
   /**
    * Why runs aren't saved, or null while they are: the slot holds a newer version's save or one
@@ -319,7 +331,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     }
   };
   page?.events.addEventListener("visibilitychange", onVisibility);
-  page?.events.addEventListener("pagehide", flush);
+  page?.events.addEventListener("pagehide", leave);
   page?.events.addEventListener("blur", pause);
   if (start === "paused") pause();
 
@@ -370,7 +382,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         return;
       }
       if (dirty) unsavedMs += dtMs;
-      if (retryDue()) save("quick");
+      if (retryDue()) save();
     },
     step(input, dtMs) {
       if (screen !== null || paused) return [];
@@ -380,7 +392,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       unsavedMs += dtMs;
       const { state } = session;
       const aiming = state.phase === "aiming" && currentPlayer(state.match) === PLAYER;
-      if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS) || retryDue()) save("quick");
+      if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS) || retryDue()) save("never");
       return step.events;
     },
     flush,
@@ -465,7 +477,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     },
     quitToMenu() {
       if (!paused && screen !== "summary") return;
-      if (started) save();
+      if (started) save("always");
       paused = false;
       screen = "title";
       shown = null;
@@ -476,7 +488,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     dispose() {
       clearTimeout(pausedRetry);
       page?.events.removeEventListener("visibilitychange", onVisibility);
-      page?.events.removeEventListener("pagehide", flush);
+      page?.events.removeEventListener("pagehide", leave);
       page?.events.removeEventListener("blur", pause);
     },
     hudRun: () => {

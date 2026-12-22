@@ -7,6 +7,8 @@ export const CHANNELS = {
   /** Main to page: the display state after a change. */
   displayChanged: "oche:display-changed",
   quit: "oche:quit",
+  /** The graphics driver crashed, and the picture didn't come back. */
+  pictureGone: "oche:picture-gone",
 } as const;
 
 /** The answer to a message the page waits for. An error can't cross as one, so it goes as text. */

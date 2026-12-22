@@ -1,4 +1,5 @@
 import type { DisplayMode, DisplayPatch, DisplayState, Resolution } from "../src/platform/desktop";
+import { createPatience } from "../src/platform/patience";
 import type { Haste, TextStorage } from "../src/platform/storage";
 
 /**
@@ -173,6 +174,8 @@ export interface DisplayController {
    * now, and tells the page when that changed what the options show.
    */
   refresh(): void;
+  /** The window is closing: the last chance to keep a choice that couldn't be kept yet. */
+  close(): void;
 }
 
 export interface DisplayControllerOptions {
@@ -233,12 +236,12 @@ export function createDisplayController(options: DisplayControllerOptions): Disp
   // Leaving fullscreen brings the window back at its old size, some time after it was asked to.
   window.on("leave-full-screen", fitWindow);
 
-  /** After waiting in vain for the file once, it isn't waited for again until it is kept. */
-  const haste = (): Haste | undefined => (kept ? undefined : "quick");
+  /** After waiting in vain for the file, the game doesn't stand still for it at every choice. */
+  const patience = createPatience();
   /** Tries again to read the stored options, and puts the changes on top. Gives what failed. */
-  const readStored = (): Error | null => {
+  const readStored = (haste: Haste | undefined): Error | null => {
     try {
-      current = { ...parseDisplay(storage.read(DISPLAY_FILE, haste())), ...changes };
+      current = { ...parseDisplay(storage.read(DISPLAY_FILE, haste)), ...changes };
       unread = false;
       return null;
     } catch (error) {
@@ -246,26 +249,37 @@ export function createDisplayController(options: DisplayControllerOptions): Disp
     }
   };
 
-  const set = (patch: unknown): DisplayState => {
-    const before = current;
-    changes = unread ? { ...changes, ...displayChanges(current, patch) } : {};
-    current = patchDisplay(current, patch);
-    // Another program held the file as the game started. The changes go on top of what is in it.
-    const failure = unread ? readStored() : null;
-    const fullscreen = current.mode === "fullscreen";
-    if (window.isFullScreen() !== fullscreen) window.setFullScreen(fullscreen);
-    else if (current.windowed !== before.windowed) fitWindow();
+  /** Writes the options, unless `failure` says that the stored ones couldn't be read. */
+  const keep = (failure: Error | null, haste: Haste | undefined): void => {
     try {
       if (failure !== null) throw failure;
       const text = JSON.stringify({ version: DISPLAY_VERSION, ...current });
-      storage.write(DISPLAY_FILE, text, haste());
+      storage.write(DISPLAY_FILE, text, haste);
       kept = true;
     } catch (error) {
       kept = false;
       // The disk is full or blocked. The options still hold until the game closes.
       console.warn("oche: the display options weren't kept:", error);
     }
+    patience.tried(haste, kept);
+  };
+
+  const set = (patch: unknown): DisplayState => {
+    const before = current;
+    changes = unread ? { ...changes, ...displayChanges(current, patch) } : {};
+    current = patchDisplay(current, patch);
+    const haste = patience.haste();
+    // Another program held the file as the game started. The changes go on top of what is in it.
+    const failure = unread ? readStored(haste) : null;
+    const fullscreen = current.mode === "fullscreen";
+    if (window.isFullScreen() !== fullscreen) window.setFullScreen(fullscreen);
+    else if (current.windowed !== before.windowed) fitWindow();
+    keep(failure, haste);
     return tell();
+  };
+
+  const close = (): void => {
+    if (!kept) keep(unread ? readStored(undefined) : null, undefined);
   };
 
   const refresh = (): void => {
@@ -280,5 +294,5 @@ export function createDisplayController(options: DisplayControllerOptions): Disp
     if (JSON.stringify(state()) !== told) tell();
   };
 
-  return { state, set, refresh };
+  return { state, set, refresh, close };
 }
