@@ -1,0 +1,269 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  type IpcMainEvent,
+  ipcMain,
+  Menu,
+  protocol,
+  screen,
+  session,
+} from "electron";
+import type { Haste } from "../src/platform/storage";
+import {
+  contentSize,
+  createDisplayController,
+  currentResolution,
+  DISPLAY_FILE,
+  type DisplayOptions,
+  parseDisplay,
+} from "./display";
+import { createFileStore } from "./file-store";
+import {
+  GAME_ORIGIN,
+  GAME_SCHEME,
+  gameFileHeaders,
+  gameFilePath,
+  isAllowedRequest,
+  isGameUrl,
+} from "./game-files";
+import { CHANNELS, type Reply } from "./ipc";
+import { folderProblem } from "./user-data";
+
+/**
+ * The desktop shell: one window that shows the packaged web build, the files its saves and
+ * settings are kept in, and the display options. The game itself runs in the page, sandboxed,
+ * and reaches this process only through `preload.ts`.
+ */
+
+// The build puts this file in `dist-electron/`, next to the web build's `dist/`.
+const GAME_DIR = join(import.meta.dirname, "../dist");
+const PRELOAD = join(import.meta.dirname, "preload.cjs");
+
+// The player's folder. A development run has its own, so it never touches real saves, and
+// `--user-data-dir` gives a test its own too. Chromium's caches stay out of the way in `browser/`.
+const USER_DATA =
+  app.commandLine.getSwitchValue("user-data-dir") ||
+  join(app.getPath("appData"), app.isPackaged ? "Oche" : "Oche Dev");
+app.setPath("userData", USER_DATA);
+app.setPath("sessionData", join(USER_DATA, "browser"));
+
+const saves = createFileStore({ dir: join(USER_DATA, "saves"), extension: ".save" });
+const settings = createFileStore({ dir: join(USER_DATA, "settings"), extension: ".json" });
+
+function storedDisplay(): DisplayOptions {
+  try {
+    return parseDisplay(settings.read(DISPLAY_FILE));
+  } catch {
+    return parseDisplay(null);
+  }
+}
+
+const problem = folderProblem(USER_DATA);
+if (problem !== null) {
+  fail(
+    "Oche can't start",
+    `Oche keeps its saves and settings in this folder, and can't write to it:\n\n${USER_DATA}\n\n${problem}`,
+  );
+} else if (!app.requestSingleInstanceLock()) {
+  // Two games writing the same saves would overwrite each other. The second one hands over.
+  app.quit();
+} else {
+  const display = storedDisplay();
+  if (!display.vsync) {
+    // Chromium only reads these as it starts, so a change of VSync takes a restart.
+    app.commandLine.appendSwitch("disable-gpu-vsync");
+    app.commandLine.appendSwitch("disable-frame-rate-limit");
+  }
+  protocol.registerSchemesAsPrivileged([
+    { scheme: GAME_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  ]);
+  // No page may leave the game, open a window or embed another page, whichever page it is.
+  app.on("web-contents-created", (_event, contents) => {
+    const stay = (event: { url: string; preventDefault(): void }): void => {
+      if (!isGameUrl(event.url)) event.preventDefault();
+    };
+    contents.on("will-navigate", stay);
+    contents.on("will-redirect", stay);
+    contents.on("will-attach-webview", (event) => event.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // WebRTC passes by the request filter and the security policy. This keeps it to the proxy, and
+    // the proxy leads nowhere (`guardSession`).
+    contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+  });
+  app.on("window-all-closed", () => app.quit());
+  // The page is gone and has saved. Chromium can take a while to end after this on a busy PC, and
+  // a player who starts the game again in that time should get it.
+  app.on("will-quit", () => app.releaseSingleInstanceLock());
+  // No menu: its shortcuts reload the page and open the developer tools.
+  Menu.setApplicationMenu(null);
+  void app.whenReady().then(async () => {
+    await guardSession();
+    openGame(display);
+  });
+}
+
+/** Tells the player why the game can't go on, and ends it once they have read it. */
+function fail(title: string, message: string): void {
+  dialog.showErrorBox(title, message);
+  app.exit(1);
+}
+
+/** Serves the game's files, and shuts the page off from the network and the device. */
+async function guardSession(): Promise<void> {
+  const { defaultSession } = session;
+  defaultSession.protocol.handle(GAME_SCHEME, async (request) => {
+    const path = gameFilePath(GAME_DIR, request.url);
+    if (path === null) return new Response(null, { status: 404 });
+    try {
+      const data = new Uint8Array(await readFile(path));
+      return new Response(data, { headers: gameFileHeaders(path, data) });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+  defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !isAllowedRequest(details.url) });
+  });
+  // Whatever gets past the filter, such as WebRTC over TCP, is sent to a proxy that doesn't exist.
+  await defaultSession.setProxy({
+    mode: "fixed_servers",
+    proxyRules: "http://nowhere.invalid:1",
+    proxyBypassRules: "<-loopback>",
+  });
+  // The seed's Copy button writes text to the clipboard. The game needs nothing else.
+  const allowed = (permission: string): boolean => permission === "clipboard-sanitized-write";
+  defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
+  defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
+    callback(allowed(permission)),
+  );
+}
+
+function openGame(display: DisplayOptions): void {
+  const primary = screen.getPrimaryDisplay();
+  const windowed = currentResolution({ ...display, mode: "windowed" }, primary);
+  const window = new BrowserWindow({
+    ...contentSize(windowed, primary),
+    useContentSize: true,
+    fullscreen: display.mode === "fullscreen",
+    maximizable: false,
+    show: false,
+    title: "Oche",
+    backgroundColor: "#0d0907",
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      devTools: !app.isPackaged,
+      spellcheck: false,
+    },
+  });
+  window.once("ready-to-show", () => window.show());
+  // The size comes from the options, so the resolution on show is the real one. `resizable: false`
+  // would say the same, but on Windows it makes the content a few pixels too large.
+  window.on("will-resize", (event) => event.preventDefault());
+  app.on("second-instance", () => {
+    if (window.isMinimized()) window.restore();
+    window.focus();
+  });
+
+  const controller = createDisplayController({
+    window,
+    screen: () => screen.getDisplayMatching(window.getBounds()),
+    storage: settings,
+    initial: display,
+    onChange: (state) => window.webContents.send(CHANNELS.displayChanged, state),
+  });
+
+  // Windows can report a move or a new size many times over. It is settled once they stop.
+  let settling: NodeJS.Timeout | undefined;
+  const refresh = (): void => {
+    clearTimeout(settling);
+    settling = setTimeout(controller.refresh, 150);
+  };
+  for (const event of ["move", "moved", "resize", "resized", "restore"] as const) {
+    // One signature fits them all, but the types list them one by one.
+    window.on(event as "resize", refresh);
+  }
+  screen.on("display-metrics-changed", refresh);
+  screen.on("display-added", refresh);
+  screen.on("display-removed", refresh);
+  window.on("closed", () => {
+    clearTimeout(settling);
+    screen.removeAllListeners();
+  });
+
+  // Without its page the window shows nothing and holds the lock, so the game couldn't even be
+  // started again. The page goes on from the last save, so it can just start over.
+  let restarted = false;
+  window.webContents.on("render-process-gone", (_event, { reason }) => {
+    if (reason === "clean-exit") return;
+    // Not from inside the event: Electron is still taking the old page down.
+    setImmediate(() => {
+      if (window.isDestroyed()) return;
+      if (!restarted) {
+        restarted = true;
+        window.webContents.reload();
+        return;
+      }
+      window.hide();
+      fail(
+        "Oche has stopped",
+        `The game crashed twice, so it closes now. Start Oche again to go on from your last save.\n\nReason: ${reason}`,
+      );
+    });
+  });
+
+  answer(CHANNELS.storageRead, (area, name, haste) =>
+    storeFor(area).read(text(name), hasteOf(haste)),
+  );
+  answer(CHANNELS.storageWrite, (area, name, content, haste) =>
+    storeFor(area).write(text(name), text(content), hasteOf(haste)),
+  );
+  answer(CHANNELS.displayGet, () => controller.state());
+  answer(CHANNELS.displaySet, (patch) => controller.set(patch));
+  ipcMain.on(CHANNELS.quit, (event) => {
+    if (fromGame(event)) window.close();
+  });
+
+  void window.loadURL(`${GAME_ORIGIN}/`);
+}
+
+/** Answers a message the page waits for. An error reaches the page as one. */
+function answer(channel: string, handle: (...args: readonly unknown[]) => unknown): void {
+  ipcMain.on(channel, (event, ...args: readonly unknown[]) => {
+    const reply = (): Reply<unknown> => {
+      if (!fromGame(event)) return { ok: false, message: "only the game may ask" };
+      try {
+        return { ok: true, value: handle(...args) };
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) };
+      }
+    };
+    event.returnValue = reply();
+  });
+}
+
+/** Whether a message comes from the game's own page, not from a frame inside it. */
+function fromGame(event: IpcMainEvent): boolean {
+  const frame = event.senderFrame;
+  return frame !== null && frame.parent === null && isGameUrl(frame.url);
+}
+
+function storeFor(area: unknown): typeof saves {
+  if (area === "saves") return saves;
+  if (area === "settings") return settings;
+  throw new Error("there is no such folder");
+}
+
+function hasteOf(value: unknown): Haste | undefined {
+  return value === "quick" ? "quick" : undefined;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new Error("expected text");
+  return value;
+}

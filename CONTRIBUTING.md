@@ -16,7 +16,8 @@ pnpm check
 - `pnpm dev` starts the game with hot reload.
 - `pnpm play` builds it and opens the production build.
 - `pnpm check` runs lint (Biome), types, tests (Vitest), the build, a 50-run smoke simulation
-  (`pnpm sim:smoke`) and the browser tests (Playwright), the same as CI.
+  (`pnpm sim:smoke`) and the browser tests (Playwright), the same as CI. CI also builds and tests
+  the Windows game (see [The desktop build](#the-desktop-build)).
 - `pnpm e2e` runs only the browser tests, headless in Chromium.
 - `pnpm shots` runs only the scenario checks, which write a screenshot of every scenario to
   `test-results/shots/`. `pnpm e2e` and `pnpm check` write them too.
@@ -50,9 +51,28 @@ OCHE_E2E_PORT_BASE=5281 pnpm check           # Git Bash
 $env:OCHE_E2E_PORT_BASE = 5281; pnpm check   # PowerShell
 ```
 
+## The desktop build
+
+`electron/` holds the desktop shell. It shows the production web build in one sandboxed window. The
+page reaches the shell only through the small bridge in `src/platform/desktop.ts`.
+
+- `pnpm desktop` builds the game and opens it in Electron. It keeps its files in `Oche Dev`, apart
+  from a player's.
+- `pnpm desktop:zip` packages it for Windows into `dist-desktop/`: `win-unpacked/Oche.exe` to run,
+  and the zip. The first run downloads Electron.
+- `pnpm e2e:desktop` tests that package on Windows. It opens real windows, also in fullscreen, so
+  leave the PC alone while it runs. It writes screenshots to `test-results/desktop-shots/`.
+
+The packaged game keeps its files in `%APPDATA%\Oche`: runs in `saves/`, the options in
+`settings/`, and Chromium's own files in `browser/`. Start it with `--user-data-dir=<folder>` to
+use another folder.
+
 ## Continuous integration
 
 Every pull request and every push to `main` runs the `check` job in `.github/workflows/ci.yml`.
+Its `Windows build` job builds and tests the Windows zip every time. On `main` it also uploads the
+zip to the run's artifacts, where it stays for three days. To get one for another branch, start the
+workflow by hand: `gh workflow run ci.yml --ref <branch>`.
 
 ## Where changes belong
 
@@ -67,6 +87,7 @@ The layout follows [the plan](docs/plan.md#architecture).
   menus and shop. `src/audio/` holds the sound. These layers read core state and send input
   through it. They never decide game outcomes.
 - `src/platform/` holds input devices, save files and the desktop bridge.
+- `electron/` holds the desktop shell: the window, the display options and the save files.
 - `src/testing/` and `src/scenarios/` hold the test hook and the scenarios. Only dev and test
   builds include them.
 

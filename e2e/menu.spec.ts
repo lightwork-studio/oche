@@ -423,7 +423,7 @@ test.describe("the menus", () => {
     });
     await page.goto("/?seed=blocked-e2e");
     await waitForReady(page);
-    const note = "This browser isn't keeping saves, so runs played here aren't saved.";
+    const note = "Oche can't write its saves here, so the runs you play aren't kept.";
     await expect(page.getByTestId("title-note")).toHaveText(note);
     await expect(page.getByTestId("continue-run")).toBeHidden();
     await page.getByTestId("new-run").click();

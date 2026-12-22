@@ -7,6 +7,7 @@ import {
   NO_MODIFIERS,
 } from "../core/board/geometry";
 import type { Vec2 } from "../core/vec2";
+import { scenePixelRatio } from "../platform/desktop";
 import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
 import { boardBody } from "./board/layout";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
@@ -131,7 +132,6 @@ function buildStage(
   modifiers: BoardModifiers,
   firstVenue: VenueId,
 ): Stage {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
@@ -241,6 +241,7 @@ function buildStage(
     },
     surfaceZAt: (x, y) => (Math.hypot(x, y) <= bodyRadius() ? 0 : venue.surfaceZAt(x, y)),
     resize(width, height) {
+      renderer.setPixelRatio(scenePixelRatio(window, height));
       renderer.setSize(width, height);
       camera.aspect = width / Math.max(height, 1);
       camera.fov = verticalFovDeg(camera.aspect, eyeToBoard);

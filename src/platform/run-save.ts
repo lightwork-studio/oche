@@ -1,6 +1,7 @@
 import { decodeRunSave, encodeRunSave, NewerSaveError } from "../core/run/save";
 import { type RunSession, type RunSessionOptions, resumeRunSession } from "../core/run/session";
 import { createSaveSlot, type SaveResult, type SaveSlot, type SaveStorage } from "./save-slot";
+import type { Haste } from "./storage";
 
 /** The name of the run's save slot: the files `run`, `run.backup` and so on. */
 export const RUN_SLOT = "run";
@@ -24,6 +25,10 @@ export function runSaveSlot(
 }
 
 /** Saves the session's run in `slot`. */
-export function saveRun(slot: SaveSlot<RunSession>, session: RunSession): SaveResult {
-  return slot.save(encodeRunSave(session.save()));
+export function saveRun(
+  slot: SaveSlot<RunSession>,
+  session: RunSession,
+  haste?: Haste,
+): SaveResult {
+  return slot.save(encodeRunSave(session.save()), haste);
 }

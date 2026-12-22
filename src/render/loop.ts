@@ -1,3 +1,4 @@
+import type { FrameQueue } from "./frame-queue";
 import type { SceneView } from "./view";
 
 /**
@@ -141,8 +142,11 @@ export function startManualLoop(view: SceneView): ManualLoop {
   };
 }
 
-/** Starts a loop that steps with the display's elapsed time and draws once per display frame. */
-export function startRealtimeLoop(view: SceneView): RealtimeLoop {
+/**
+ * Starts a loop that steps with the display's elapsed time and draws once per display frame. With
+ * `queue`, it leaves out the frames the graphics card has no room for. Time moves on either way.
+ */
+export function startRealtimeLoop(view: SceneView, queue: FrameQueue | null = null): RealtimeLoop {
   const stepper = createStepper(view);
   let last: number | null = null;
   let handle = 0;
@@ -156,7 +160,10 @@ export function startRealtimeLoop(view: SceneView): RealtimeLoop {
       stepper.add(Math.min(Math.max(now - last, 0), MAX_FRAME_TIME_MS));
     }
     last = now;
-    view.render();
+    if (queue?.hasRoom() !== false) {
+      view.render();
+      queue?.drawn();
+    }
     if (!stopped) {
       handle = requestAnimationFrame(tick);
     }

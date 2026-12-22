@@ -1,7 +1,9 @@
 import { type AudioOut, createAudio } from "./audio/audio";
 import { createRng } from "./core/rng";
+import { desktopBridge } from "./platform/desktop";
 import { createInputTracker, type InputTracker } from "./platform/input";
 import { browserSettingsStore, type SettingsStore } from "./platform/settings";
+import { createFrameQueue, type FrameQueue } from "./render/frame-queue";
 import {
   type ClockMode,
   type ManualLoop,
@@ -23,7 +25,7 @@ export interface App {
   /** The running scene. */
   readonly view: SceneView;
   readonly input: InputTracker;
-  /** The player's settings, kept in `localStorage`. */
+  /** The player's settings, kept in the page's storage (`pageStorage`). */
   readonly settings: SettingsStore;
   readonly audio: AudioOut;
   readonly loop: RealtimeLoop | ManualLoop;
@@ -50,6 +52,8 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
     loop.redraw();
   };
   window.addEventListener("resize", onResize);
+  // In fullscreen on the desktop, a new resolution changes the drawing but not the window's size.
+  const stopDisplay = desktopBridge(window)?.display.onChange(onResize);
 
   let disposed = false;
   return {
@@ -72,6 +76,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
       disposed = true;
       loop.stop();
       window.removeEventListener("resize", onResize);
+      stopDisplay?.();
       view.dispose();
       disposeServices(services);
     },
@@ -104,13 +109,21 @@ function startScene(
   try {
     view = scene({ root, seed: options.seed, rng: createRng(options.seed), ...services });
     view.resize(root.clientWidth, root.clientHeight);
-    const loop = options.clock === "manual" ? startManualLoop(view) : startRealtimeLoop(view);
+    const loop =
+      options.clock === "manual" ? startManualLoop(view) : startRealtimeLoop(view, queueFor(root));
     return { view, loop };
   } catch (error) {
     view?.dispose();
     disposeServices(services);
     throw error;
   }
+}
+
+/** Without VSync, only the desktop build's choice, nothing else holds the frames back. */
+function queueFor(root: HTMLElement): FrameQueue | null {
+  if (desktopBridge(window)?.display.get().vsyncNow !== false) return null;
+  const gl = root.querySelector("canvas")?.getContext("webgl2") ?? null;
+  return gl === null ? null : createFrameQueue(gl);
 }
 
 /**

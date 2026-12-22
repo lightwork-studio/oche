@@ -1,0 +1,29 @@
+/* The desktop build's display options, below the rest of the settings. */
+.hud-setting-note + .hud-setting {
+  margin-top: var(--kit-space-3);
+  border-top: 1px dashed rgba(244, 234, 214, 0.18);
+}
+
+.hud-setting-note[data-pending="true"] {
+  color: var(--kit-brass);
+}
+
+/* A list to pick from, in a sunken field. */
+.hud-select {
+  flex: none;
+  min-width: calc(112 * var(--u));
+  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  border: 1px solid var(--kit-edge);
+  border-radius: var(--kit-radius-s);
+  background-color: var(--kit-well);
+  color: var(--kit-ink);
+  font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.hud-select:focus-visible {
+  border-color: var(--kit-brass);
+  box-shadow: var(--kit-glow-focus);
+  outline: none;
+}

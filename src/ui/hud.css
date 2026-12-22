@@ -1654,3 +1654,8 @@
   font-weight: 500;
   line-height: 1.35;
 }
+
+.hud-settings-not-kept {
+  margin-top: var(--kit-space-3);
+  color: var(--kit-brass);
+}

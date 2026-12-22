@@ -9,12 +9,8 @@ import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
 import { runSaveSlot, saveRun } from "../platform/run-save";
-import {
-  browserSaveStorage,
-  type LoadResult,
-  type SaveResult,
-  type SaveStorage,
-} from "../platform/save-slot";
+import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
+import { type Haste, pageStorage } from "../platform/storage";
 import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
@@ -24,8 +20,8 @@ export interface RunSceneOptions {
   /** The ladder the run climbs. The placeholder ladder by default. */
   readonly ladder?: Ladder;
   /**
-   * Where the run is saved: the page's `localStorage` by default, or null to keep nothing. The
-   * desktop build gives it the user data folder (M5.T1).
+   * Where the run is saved: the page's storage by default (`pageStorage`), or null to keep
+   * nothing.
    */
   readonly storage?: SaveStorage | null;
   /**
@@ -57,6 +53,17 @@ export interface RunPage {
 
 /** How often the run is saved while the player aims, in milliseconds of play. */
 export const AIMING_SAVE_MS = 1000;
+
+/**
+ * How long after a save failed it is tried again, in milliseconds. Another program, such as a
+ * virus scanner, mostly holds a file for a moment only, so the first `SAVE_RETRIES` tries come
+ * soon. After those it is tried every `AIMING_SAVE_MS`.
+ */
+export const SAVE_RETRY_MS = 100;
+export const SAVE_RETRIES = 4;
+
+/** How often the title tries again to read a saved run that is there but can't be read yet. */
+export const LOCKED_RETRY_MS = 1000;
 
 /**
  * How long a screen ignores its buttons and keys once it is on show, in milliseconds of the
@@ -96,6 +103,9 @@ export interface RunGame extends OcheGame {
  *   from it aren't saved, so nothing writes over the newer save. When the latest save couldn't be
  *   read, or the save is from a newer version, a notice tells the player until they dismiss it.
  *   So does a newer version writing the save while the run plays, which stops the saving.
+ * - **A save it can't read yet**, because another program holds the file. The title says so and
+ *   tries again every `LOCKED_RETRY_MS`, and offers the run once it is read. Until then nothing is
+ *   written over it: New run asks first, and the run it starts isn't saved.
  * - **Play.** Each leg plays as in the throw scene. When it ends, the result card's button reads
  *   "Next leg" after a win, and "Run over" after a loss (or "Finish run" after the last leg), which
  *   shows the run's summary, with its seed. From the summary the player starts a new run on a new
@@ -117,7 +127,10 @@ export interface RunGame extends OcheGame {
  *   when the next leg starts (with the card picked for it), and when it is paused or quit to the
  *   title. While the player aims it is also saved
  *   every `AIMING_SAVE_MS`, and at once when the page is hidden or left, so a reload doesn't give
- *   back aiming time. The board behind the title, before any run starts, is never saved.
+ *   back aiming time. The board behind the title, before any run starts, is never saved. A save
+ *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
+ *   While the leg plays, a save never waits for a file another program holds, so the game doesn't
+ *   stutter. The other saves come while the game stands still, and wait a little.
  *
  * After every button that puts the player at the oche (continue, new run, resume, the next leg),
  * the player's clicks are held off for the rematch guard, so the second click of a double click
@@ -138,13 +151,13 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const ladder = options.ladder ?? PLACEHOLDER_LADDER;
   const content = GAME_CONTENT;
   const table = SHOP;
-  const storage = options.storage === undefined ? browserSaveStorage(window) : options.storage;
+  const storage = options.storage === undefined ? pageStorage(window).saves : options.storage;
   const start = options.start ?? "title";
   const sessionOptions = { ladder, content, shop: table };
   const slot = runSaveSlot(storage, sessionOptions);
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
 
-  const loaded = slot.load();
+  let loaded = slot.load();
   if (loaded.problems.length > 0) {
     console.warn(`oche: the run save had problems: ${loaded.problems.join("; ")}`);
   }
@@ -185,6 +198,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   /** Play since the last save, in milliseconds, and whether anything stepped. */
   let unsavedMs = 0;
   let dirty = false;
+  /** Saves that failed since the last one that worked. */
+  let failures = 0;
+  /** How long the title has waited since it last tried to read a locked save. */
+  let lockedMs = 0;
   /** The screen whose time `screenMs` counts, and how long it has been on show. */
   let shown: RunView["screen"] = null;
   let screenMs = 0;
@@ -192,36 +209,60 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
     screen === kind && !paused && shown === kind && screenMs >= guard;
 
-  const save = (): void => {
+  const save = (haste?: Haste): void => {
     const wasReadOnly = slot.readOnly;
-    saved = saveRun(slot, session);
+    saved = saveRun(slot, session, haste);
     saves++;
     unsavedMs = 0;
-    dirty = false;
+    // A save that failed is still to be made, unless there is nowhere to make it: a newer
+    // version's save refuses every one.
+    dirty = !saved.ok && saved.reason !== "read-only" && storage !== null;
+    failures = dirty ? failures + 1 : 0;
     if (saved.ok) inSlot = true;
     // A newer version wrote the save while this run played: from now on nothing is saved, and the
     // slot holds that version's save rather than this run.
     if (slot.readOnly) inSlot = false;
     if (slot.readOnly && !wasReadOnly) notice = "newer";
-    // A newer version's save refuses every save, and the notice says so once.
-    if (!saved.ok && saved.reason !== "read-only") {
+    // A save that is refused has its notice. One that failed is warned about once, not at every try.
+    if (!saved.ok && saved.reason !== "read-only" && saved.reason !== "locked" && failures === 1) {
       console.warn(`oche: the run wasn't saved: ${saved.message}`);
     }
   };
   if (fresh && started) save();
+  /** Whether a save that failed is due again. */
+  const retryDue = (): boolean =>
+    dirty &&
+    failures > 0 &&
+    unsavedMs >= (failures <= SAVE_RETRIES ? SAVE_RETRY_MS : AIMING_SAVE_MS);
+  /** Tries again to read a save that was locked, and offers its run on the title once it is. */
+  const readLocked = (haste?: Haste): void => {
+    lockedMs = 0;
+    loaded = slot.load(haste);
+    if (loaded.status === "locked") return;
+    notice = noticeFor(loaded);
+    if (loaded.status !== "loaded") return;
+    session = loaded.value;
+    started = true;
+    inSlot = true;
+    dirty = false;
+    failures = 0;
+  };
   const flush = (): void => {
     if (dirty) save();
   };
   /**
-   * Why runs aren't saved, or null while they are: the slot holds a newer version's save, or
-   * there is no storage, or the last save found it refusing to keep anything.
+   * Why runs aren't saved, or null while they are: the slot holds a newer version's save or one
+   * that can't be read yet, or there is no storage, or the last save found it refusing to keep
+   * anything.
    */
   const unsaved = (): HudUnsaved | null =>
     slot.readOnly
       ? "newer"
-      : storage === null || (saved !== null && !saved.ok && saved.reason === "storage")
-        ? "storage"
-        : null;
+      : slot.locked
+        ? "locked"
+        : storage === null || (saved !== null && !saved.ok && saved.reason === "storage")
+          ? "storage"
+          : null;
   /** Whether the title offers to continue: the slot holds a run still being played. */
   const canContinue = (): boolean => started && inSlot && session.run.status === "playing";
   /** Whether the player is in a run's leg, its shop or its cards, and not paused already. */
@@ -297,6 +338,13 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         screenMs = 0;
       }
       screenMs += dtMs;
+      if (screen === "title" && slot.locked) {
+        lockedMs += dtMs;
+        if (lockedMs >= LOCKED_RETRY_MS) readLocked("quick");
+        return;
+      }
+      if (dirty) unsavedMs += dtMs;
+      if (retryDue()) save("quick");
     },
     step(input, dtMs) {
       if (screen !== null || paused) return [];
@@ -306,7 +354,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       unsavedMs += dtMs;
       const { state } = session;
       const aiming = state.phase === "aiming" && currentPlayer(state.match) === PLAYER;
-      if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS)) save();
+      if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS) || retryDue()) save("quick");
       return step.events;
     },
     flush,
@@ -341,7 +389,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       const input = parseSeedInput(text);
       if (input.kind === "invalid") return;
       const seed = input.kind === "seed" ? input.seed : null;
-      if (screen === "title" && canContinue()) {
+      // The last chance to find the saved run before the question.
+      if (screen === "title" && slot.locked) readLocked();
+      if (screen === "title" && (canContinue() || slot.locked)) {
         pending = { seed };
         screen = "confirm";
         shown = null;
@@ -483,6 +533,8 @@ function noticeFor(loaded: LoadResult<unknown>): HudNoticeKind | null {
       return "newer";
     case "unreadable":
       return "unreadable";
+    case "locked":
+      return "locked";
     case "loaded":
       return loaded.from === "backup" ? "backup" : null;
     case "empty":

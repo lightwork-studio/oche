@@ -1,11 +1,12 @@
+import type { Haste, TextStorage } from "./storage";
+
 /**
  * Where a save is kept: one named slot with a backup, on a storage that can be swapped.
  *
- * The game's saves go through a `SaveStorage`: a few named text files. In the browser that is
- * `localStorage` (`browserSaveStorage`). The desktop build (M5.T1) gives the slot a storage in the
- * user data folder instead, and nothing else changes. A storage's `write` must replace the whole
- * file or nothing, as `localStorage.setItem` does (a file storage writes a temporary file and
- * renames it).
+ * The game's saves go through a `SaveStorage`: a few named text files (`storage.ts`). In the browser
+ * that is `localStorage`, and in the desktop build a folder in the user data folder. A storage's
+ * `write` must replace the whole file or nothing, as `localStorage.setItem` does (the desktop
+ * build writes a temporary file and renames it, `electron/file-store.ts`).
  *
  * A slot named `run` keeps these files:
  * - `run`: the latest save.
@@ -22,6 +23,11 @@
  * `decode`, which must throw for anything the game can't use: a damaged file, a version it can't
  * read, a run that doesn't restore.
  *
+ * **A save that is there but can't be read now**, because another program holds the file, says
+ * nothing about what is in it, so it never counts as no save. The load says `locked`, and every
+ * save is refused until a later load has read the files: nothing is written over a run the player
+ * hasn't been told about. The backup isn't used in its place, since it may hold another run.
+ *
  * **A save from a newer game** (one the codec's `isNewer` picks out) isn't damaged, and the newer
  * game must still find it. Loading one makes the slot read-only: the load says `newer`, nothing is
  * copied, and every save is refused, so the game plays on without saving. A newer save found while
@@ -32,15 +38,10 @@
  * fails. A latest save that can't be read is copied to a `.corrupt` file, not to the backup, so the
  * backup keeps the last good save.
  *
- * Neither loading nor saving throws. A storage that is missing, blocked or full gives an empty
- * load or a failed save, and the game plays on.
+ * Neither loading nor saving throws. A storage that is missing gives an empty load, a blocked one a
+ * locked load, and any that can't write a failed save, and the game plays on.
  */
-export interface SaveStorage {
-  /** The file's text, or null when there is none. May throw when storage is blocked. */
-  read(name: string): string | null;
-  /** Replaces the file's text, all or nothing. May throw when storage is full or blocked. */
-  write(name: string, text: string): void;
-}
+export type SaveStorage = TextStorage;
 
 export type LoadResult<T> =
   /** No save yet. */
@@ -55,7 +56,9 @@ export type LoadResult<T> =
   /** There are saves, but neither could be read. They are kept as `.corrupt` copies. */
   | { readonly status: "unreadable"; readonly problems: readonly string[] }
   /** A save is from a newer game. It is left as it is, and the slot is read-only. */
-  | { readonly status: "newer"; readonly problems: readonly string[] };
+  | { readonly status: "newer"; readonly problems: readonly string[] }
+  /** There is a save that can't be read now. Saves are refused until a load has read it. */
+  | { readonly status: "locked"; readonly problems: readonly string[] };
 
 export type SaveResult =
   | { readonly ok: true }
@@ -63,9 +66,10 @@ export type SaveResult =
       readonly ok: false;
       /**
        * `invalid`: the text can't be read back. `storage`: there is no storage, or it failed.
-       * `read-only`: the slot holds a newer game's save.
+       * `read-only`: the slot holds a newer game's save. `locked`: it holds a save that hasn't been
+       * read yet.
        */
-      readonly reason: "invalid" | "storage" | "read-only";
+      readonly reason: "invalid" | "storage" | "read-only" | "locked";
       readonly message: string;
     };
 
@@ -73,8 +77,10 @@ export interface SaveSlot<T> {
   readonly name: string;
   /** Whether saves are refused, because the slot holds a newer game's save. */
   readonly readOnly: boolean;
-  load(): LoadResult<T>;
-  save(text: string): SaveResult;
+  /** Whether saves are refused, because the last load found a save it couldn't read yet. */
+  readonly locked: boolean;
+  load(haste?: Haste): LoadResult<T>;
+  save(text: string, haste?: Haste): SaveResult;
 }
 
 /** How many copies of unreadable saves a slot keeps. */
@@ -119,10 +125,13 @@ export function createSaveSlot<T>(
   /** The text this slot last wrote or read successfully, which needn't be decoded again. */
   let known: string | null = null;
   let readOnly = false;
+  let locked = false;
+  /** How long the load or save under way may wait for a file another program holds. */
+  let haste: Haste | undefined;
 
   const read = (file: string, problems: string[]): string | null => {
     try {
-      return storage?.read(file) ?? null;
+      return storage?.read(file, haste) ?? null;
     } catch (error) {
       problems.push(`${file}: can't be read: ${messageOf(error)}`);
       return null;
@@ -130,7 +139,7 @@ export function createSaveSlot<T>(
   };
   const write = (file: string, text: string): string | null => {
     try {
-      storage?.write(file, text);
+      storage?.write(file, text, haste);
       return null;
     } catch (error) {
       return messageOf(error);
@@ -162,6 +171,13 @@ export function createSaveSlot<T>(
     }
     problems.push(`all ${files.corrupt.length} copies of unreadable saves are taken`);
   };
+  /** Reads the save or its backup for a load, or gives null when it is there but can't be read. */
+  const open = (file: string, problems: string[]): { readonly text: string | null } | null => {
+    const failures = problems.length;
+    const text = read(file, problems);
+    locked = problems.length > failures;
+    return locked ? null : { text };
+  };
   const newer = (file: string, message: string, problems: string[]): LoadResult<T> => {
     readOnly = true;
     problems.push(`${file}: ${message}`);
@@ -173,9 +189,15 @@ export function createSaveSlot<T>(
     get readOnly() {
       return readOnly;
     },
-    load() {
+    get locked() {
+      return locked;
+    },
+    load(hurry) {
+      haste = hurry;
       const problems: string[] = [];
-      const latest = read(files.save, problems);
+      const save = open(files.save, problems);
+      if (save === null) return { status: "locked", problems };
+      const latest = save.text;
       if (latest !== null) {
         const decoded = tryDecode(latest);
         if (decoded.ok) {
@@ -186,7 +208,9 @@ export function createSaveSlot<T>(
         problems.push(`${files.save}: ${decoded.message}`);
         keepCorrupt(latest, problems);
       }
-      const backup = read(files.backup, problems);
+      const older = open(files.backup, problems);
+      if (older === null) return { status: "locked", problems };
+      const backup = older.text;
       if (backup !== null) {
         const decoded = tryDecode(backup);
         if (decoded.ok) return { status: "loaded", from: "backup", value: decoded.value, problems };
@@ -196,12 +220,16 @@ export function createSaveSlot<T>(
       }
       return { status: latest === null && backup === null ? "empty" : "unreadable", problems };
     },
-    save(text) {
+    save(text, hurry) {
+      haste = hurry;
       if (storage === null) {
         return { ok: false, reason: "storage", message: "there is no storage for saves" };
       }
       if (readOnly) {
         return { ok: false, reason: "read-only", message: "the slot holds a newer game's save" };
+      }
+      if (locked) {
+        return { ok: false, reason: "locked", message: "the slot's save hasn't been read yet" };
       }
       try {
         check(text);
@@ -239,25 +267,6 @@ export function createSaveSlot<T>(
     },
   };
 }
-
-/** Storage in `localStorage`, under `oche.save.<name>`, or null when it is missing or blocked. */
-export function browserSaveStorage(win: Window): SaveStorage | null {
-  let local: Storage | null;
-  try {
-    local = win.localStorage ?? null;
-  } catch {
-    return null;
-  }
-  if (local === null) return null;
-  const store = local;
-  return {
-    read: (name) => store.getItem(`${SAVE_KEY_PREFIX}${name}`),
-    write: (name, text) => store.setItem(`${SAVE_KEY_PREFIX}${name}`, text),
-  };
-}
-
-/** The `localStorage` key prefix for save files. */
-export const SAVE_KEY_PREFIX = "oche.save.";
 
 /** Storage in memory, for tests and scenarios. `files` is the storage's content. */
 export function memorySaveStorage(initial: Readonly<Record<string, string>> = {}): SaveStorage & {

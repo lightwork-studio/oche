@@ -311,6 +311,7 @@ float step with the game's clock and have their own reduced-motion rules in `hud
 | Disabled button  | `.hud-action:disabled`                      | A dashed outline: a buy the player can't pay for.                                                        |
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
+| List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |
 | Key cap          | `.hud-key`                                  | A cream key with a dark side: the key that does the same as a click.                                     |
 
 The screens combine them: the result card, the summary and the menus are `.hud-panel.hud-card`

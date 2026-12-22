@@ -1,11 +1,14 @@
+import { pageStorage, type TextStorage } from "./storage";
+
 /**
- * The player's settings, kept in `localStorage` between sessions.
+ * The player's settings, kept between sessions in the page's storage (`storage.ts`).
  *
  * This is not the run save (M2.T2): it holds a few preferences, so it stays small. It is still
  * versioned and defensive. Whatever is stored, loading never throws: data that isn't JSON, a
  * different version or a store that can't be read gives the defaults, and a field that is out of
  * range or the wrong type falls back to its own default while the valid ones are kept. Writing
- * never throws either: when storage is full or blocked, the settings still apply for the session.
+ * never throws either: when storage is full or blocked, the settings still apply for the session,
+ * and `kept` says that they won't outlast it.
  */
 export interface Settings {
   /** Master volume, a whole number from 0 to 100. */
@@ -25,8 +28,8 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   reducedMotion: null,
 });
 
-/** The `localStorage` key. */
-export const SETTINGS_KEY = "oche.settings";
+/** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
+export const SETTINGS_FILE = "settings";
 /** Bumped when the stored shape changes. Stored settings of another version are ignored. */
 export const SETTINGS_VERSION = 1;
 
@@ -70,8 +73,17 @@ export function clampVolume(volume: number): number {
   return Math.min(100, Math.max(0, Math.round(volume)));
 }
 
-/** The part of `Storage` the settings use. */
-export type SettingsStorage = Pick<Storage, "getItem" | "setItem">;
+/** How long after the last `drag` its settings are stored, in milliseconds. */
+export const DRAG_KEEP_MS = 300;
+
+function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
+  const next: Settings = { ...settings, ...patch };
+  return {
+    volume: clampVolume(next.volume),
+    muted: next.muted === true,
+    reducedMotion: next.reducedMotion ?? null,
+  };
+}
 
 /** The part of a `MediaQueryList` for `prefers-reduced-motion` the settings use. */
 export interface MotionQuery {
@@ -86,22 +98,41 @@ export interface SettingsStore {
   reducedMotion(): boolean;
   /** Changes some settings, stores them and tells the subscribers. */
   update(patch: Partial<Settings>): void;
+  /**
+   * `update` for a slider on the move: the change applies at once, and is stored once the slider
+   * has rested for `DRAG_KEEP_MS`, or at `flush`.
+   */
+  drag(patch: Partial<Settings>): void;
+  /** Stores what isn't stored yet, for example because the page is being left. */
+  flush(): void;
+  /** Whether the settings outlast the page: there is storage, and it took them last time. */
+  kept(): boolean;
   /** Calls `listener` after every change, including a change of the system's setting. */
   subscribe(listener: () => void): () => void;
+  /** Stores what isn't stored yet and stops. */
   dispose(): void;
 }
 
 export interface SettingsStoreOptions {
   /** Where settings are kept, or null to keep them only for this session. */
-  readonly storage: SettingsStorage | null;
+  readonly storage: TextStorage | null;
   /** The system's reduced-motion query, or null when there is none. */
   readonly systemMotion?: MotionQuery | null;
+  /** The page, whose hiding or leaving stores what isn't stored yet. None by default. */
+  readonly page?: EventTarget | null;
 }
 
 export function createSettingsStore(options: SettingsStoreOptions): SettingsStore {
   const { storage } = options;
   const system = options.systemMotion ?? null;
+  const page = options.page ?? null;
+  /** Whether there are stored settings that couldn't be read yet, so they aren't written over. */
+  let unread = false;
   let settings = load();
+  /** The changes that aren't stored yet. */
+  let changes: Partial<Settings> = {};
+  let kept = storage !== null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const notify = (): void => {
     for (const listener of [...listeners]) listener();
@@ -110,34 +141,67 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
 
   function load(): Settings {
     try {
-      return parseSettings(storage?.getItem(SETTINGS_KEY) ?? null);
+      const stored = parseSettings(storage?.read(SETTINGS_FILE) ?? null);
+      unread = false;
+      return stored;
     } catch {
+      unread = true;
       return DEFAULT_SETTINGS;
     }
   }
+
+  /** Stores the changes that aren't stored yet, and says whether `kept` changed. */
+  function store(): boolean {
+    clearTimeout(timer);
+    if (storage === null || Object.keys(changes).length === 0) return false;
+    const before = kept;
+    // Another program held the file when the page started. The changes go on top of what is in it.
+    if (unread) settings = withPatch(load(), changes);
+    try {
+      if (unread) throw new Error("the stored settings can't be read yet");
+      storage.write(SETTINGS_FILE, serializeSettings(settings));
+      changes = {};
+      kept = true;
+    } catch {
+      // Storage is full or blocked. The settings still hold for this session.
+      kept = false;
+    }
+    return kept !== before;
+  }
+  const apply = (patch: Partial<Settings>): void => {
+    settings = withPatch(settings, patch);
+    changes = { ...changes, ...patch };
+  };
+  const flush = (): void => {
+    if (store()) notify();
+  };
+  page?.addEventListener("visibilitychange", flush);
+  page?.addEventListener("pagehide", flush);
 
   return {
     get: () => settings,
     reducedMotion: () => settings.reducedMotion ?? system?.matches ?? false,
     update(patch) {
-      const next: Settings = { ...settings, ...patch };
-      settings = {
-        volume: clampVolume(next.volume),
-        muted: next.muted === true,
-        reducedMotion: next.reducedMotion ?? null,
-      };
-      try {
-        storage?.setItem(SETTINGS_KEY, serializeSettings(settings));
-      } catch {
-        // Storage is full or blocked. The settings still hold for this session.
-      }
+      apply(patch);
+      store();
       notify();
     },
+    drag(patch) {
+      apply(patch);
+      clearTimeout(timer);
+      timer = setTimeout(flush, DRAG_KEEP_MS);
+      notify();
+    },
+    flush,
+    kept: () => kept,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     dispose() {
+      flush();
+      page?.removeEventListener("visibilitychange", flush);
+      page?.removeEventListener("pagehide", flush);
       system?.removeEventListener("change", notify);
       listeners.clear();
     },
@@ -145,17 +209,11 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
 }
 
 /**
- * The settings store for a page: `localStorage`, and the system's `prefers-reduced-motion` query.
- * Either can be missing or blocked (a sandboxed page, a test stub), and then the store does
+ * The settings store for a page: its storage, and the system's `prefers-reduced-motion` query.
+ * What isn't stored yet is stored as the page is hidden or left. Either can be missing or blocked (a sandboxed page, a test stub), and then the store does
  * without it.
  */
 export function browserSettingsStore(win: Window): SettingsStore {
-  let storage: SettingsStorage | null = null;
-  try {
-    storage = win.localStorage ?? null;
-  } catch {
-    storage = null;
-  }
   let systemMotion: MotionQuery | null = null;
   try {
     systemMotion =
@@ -165,5 +223,6 @@ export function browserSettingsStore(win: Window): SettingsStore {
   } catch {
     systemMotion = null;
   }
-  return createSettingsStore({ storage, systemMotion });
+  const page = typeof win.addEventListener === "function" ? win : null;
+  return createSettingsStore({ storage: pageStorage(win).settings, systemMotion, page });
 }

@@ -1,8 +1,13 @@
+import { desktopBridge } from "../platform/desktop";
 import type { SettingsStore } from "../platform/settings";
+import { createDisplaySettings } from "./display-settings";
+import { toggle } from "./setting-rows";
 
 /**
  * The settings panel: a gear button in the bottom right corner of the HUD that opens a small panel
- * with the volume, a mute switch and reduced motion. Changes apply and are kept at once.
+ * with the volume, a mute switch and reduced motion, and in the desktop build the display options
+ * (`display-settings.ts`). Changes apply at once and are kept, the volume once the slider rests. When
+ * they can't be kept, a note says so.
  *
  * The panel must never throw a dart. A press on the gear or the panel stops there, like the
  * rematch button's, and keys pressed in it stay out of the game. Escape or a click anywhere
@@ -64,7 +69,14 @@ export function createSettingsPanel(
   const note = el("div", "hud-setting-note");
   note.textContent = "No camera shake or hit pause, and calmer callouts.";
 
-  panel.append(title, volumeRow, mute.row, motion.row, note);
+  const desktop = desktopBridge(win);
+  const display = desktop === null ? null : createDisplaySettings(desktop.display, win);
+
+  const notKept = el("div", "hud-setting-note hud-settings-not-kept", "settings-not-kept");
+  notKept.setAttribute("role", "status");
+  notKept.textContent = "Oche can't save your settings here, so they only last until you close it.";
+
+  panel.append(title, volumeRow, mute.row, motion.row, note, ...(display?.rows ?? []), notKept);
   // The gear comes first, for the tab order. The stylesheet draws the panel above it.
   box.append(gear, panel);
   parent.append(box);
@@ -76,11 +88,13 @@ export function createSettingsPanel(
     mute.input.checked = s.muted;
     motion.input.checked = settings.reducedMotion();
     box.dataset.muted = String(s.muted || s.volume === 0);
+    notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
   };
   sync();
   const unsubscribe = settings.subscribe(sync);
+  const stopDisplay = desktop?.display.onChange(sync);
 
-  volume.addEventListener("input", () => settings.update({ volume: Number(volume.value) }));
+  volume.addEventListener("input", () => settings.drag({ volume: Number(volume.value) }));
   mute.input.addEventListener("change", () => settings.update({ muted: mute.input.checked }));
   motion.input.addEventListener("change", () =>
     settings.update({ reducedMotion: motion.input.checked }),
@@ -101,7 +115,13 @@ export function createSettingsPanel(
     if (focused instanceof HTMLElement && box.contains(focused)) focused.blur();
   };
   /** The stops Tab cycles through while the panel is open. */
-  const stops: readonly HTMLElement[] = [gear, volume, mute.input, motion.input];
+  const stops: readonly HTMLElement[] = [
+    gear,
+    volume,
+    mute.input,
+    motion.input,
+    ...(display?.stops ?? []),
+  ];
   gear.addEventListener("click", () => setOpen(!open));
 
   // A press on the gear or the panel is not a throw, and keys typed into it don't play.
@@ -146,21 +166,13 @@ export function createSettingsPanel(
     close: () => setOpen(false),
     dispose() {
       unsubscribe();
+      stopDisplay?.();
+      display?.dispose();
       win.removeEventListener("pointerdown", onOutside, { capture: true });
       win.removeEventListener("keydown", onKey);
       box.remove();
     },
   };
-}
-
-function toggle(label: string, testId: string): { row: HTMLElement; input: HTMLInputElement } {
-  const row = el("label", "hud-setting hud-toggle");
-  const input = el("input", "hud-switch", testId);
-  input.type = "checkbox";
-  const name = el("span", "hud-setting-name");
-  name.textContent = label;
-  row.append(name, input);
-  return { row, input };
 }
 
 /** A gear: a ring with eight teeth around a hole. */
