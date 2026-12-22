@@ -1,5 +1,12 @@
 import type { VenueId } from "../render/venue";
-import { type CrowdBed, type ReactionId, renderBed, renderReaction } from "./crowd";
+import {
+  type BitId,
+  type CrowdBed,
+  type ReactionId,
+  renderBed,
+  renderBit,
+  renderReaction,
+} from "./crowd";
 import type { Samples, Sound } from "./dsp";
 import { type EffectId, renderEffect } from "./effects";
 import { createMusician, type MusicPart } from "./music";
@@ -8,12 +15,14 @@ import { createMusician, type MusicPart } from "./music";
 export type Job =
   | { readonly kind: "effect"; readonly id: EffectId }
   | { readonly kind: "reaction"; readonly id: ReactionId }
+  | { readonly kind: "bit"; readonly id: BitId }
   | { readonly kind: "bed"; readonly venue: VenueId }
   | { readonly kind: "music"; readonly venue: VenueId; readonly index: number };
 
 interface Results {
   readonly effect: Sound;
   readonly reaction: Sound;
+  readonly bit: Sound;
   readonly bed: CrowdBed;
   readonly music: MusicPart;
 }
@@ -29,6 +38,8 @@ export function createWorkshop(): (job: Job) => Made {
         return renderEffect(job.id);
       case "reaction":
         return renderReaction(job.id);
+      case "bit":
+        return renderBit(job.id);
       case "bed":
         return renderBed(job.venue);
       case "music":

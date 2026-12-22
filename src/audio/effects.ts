@@ -21,7 +21,7 @@ import {
  *
  * - **Thunks.** A dart going into sisal: a low knock whose pitch falls fast (the body) and a short
  *   burst of noise (the bite). The narrow beds add their wire: the treble and the bull ring
- *   faintly. A miss knocks on wood, or rings the metal.
+ *   faintly. A miss knocks on wood, rings metal, cracks on brick or thumps into a curtain.
  * - **Big moments.** The bust is a horn sagging, the checkout a rising run of bells over a low
  *   thump, the 180 a brass chord in three steps.
  * - **The shop and the money.** Coins, a till, beer mats being shuffled, a dull no.
@@ -39,8 +39,12 @@ interface Recipe {
   readonly peak: number;
   /** The level of the room around it. Dry when left out, and then the effect is mono. */
   readonly room?: number;
-  build(out: Samples, rate: number): void;
+  /** Adds the layers. One that takes milliseconds yields after each, see `effectSteps`. */
+  readonly build: ((out: Samples, rate: number) => void) | ((out: Samples, rate: number) => Steps);
 }
+
+/** Work that can stop after every `yield` and go on later. */
+type Steps = Generator<void, void>;
 
 /** A dart in sisal: the falling knock, the bite and what else the bed gives. */
 function thunk(
@@ -124,7 +128,7 @@ function bell(out: Samples, rate: number, at: number, hz: number, decay: number,
 }
 
 /** A brassy note: two saws a hair apart behind a filter that opens and closes. */
-function horn(
+function* horn(
   out: Samples,
   rate: number,
   note: {
@@ -136,7 +140,7 @@ function horn(
     readonly gain: number;
     readonly bright: number;
   },
-): void {
+): Steps {
   for (const detune of [0.9972, 1.0028]) {
     addSaw(out, rate, {
       at: note.at,
@@ -151,6 +155,7 @@ function horn(
       hold: note.hold,
       decay: note.decay,
     });
+    yield;
   }
 }
 
@@ -261,12 +266,80 @@ export const EFFECTS = {
       });
     },
   },
+  "thunk/miss-stone": {
+    seconds: 0.35,
+    peak: 0.75,
+    room: 0.08,
+    build(out, rate) {
+      // A steel point on brick: a hard, dry crack with nothing behind it, and a little grit.
+      addModes(out, rate, 0, [
+        [165, 0.09, 0.5],
+        [310, 0.06, 0.45],
+        [1240, 0.035, 0.42],
+        [2870, 0.03, 0.4],
+        [4730, 0.02, 0.28],
+      ]);
+      addNoise(out, rate, {
+        at: 0,
+        filter: "band",
+        cutoff: 4200,
+        toCutoff: 1800,
+        q: 0.7,
+        seed: 25,
+        gain: 0.8,
+        attack: 0.0006,
+        decay: 0.06,
+      });
+      for (const [at, seed] of [
+        [0.07, 26],
+        [0.115, 27],
+      ] as const) {
+        addNoise(out, rate, {
+          at,
+          filter: "band",
+          cutoff: 5200,
+          q: 1.2,
+          seed,
+          gain: 0.12,
+          attack: 0.001,
+          decay: 0.025,
+        });
+      }
+    },
+  },
+  "thunk/miss-cloth": {
+    seconds: 0.4,
+    peak: 0.4,
+    build(out, rate) {
+      // The curtain gives, and the stage wall behind it stops the dart: a soft, dull thump.
+      addTone(out, rate, {
+        at: 0.004,
+        hz: 150,
+        toHz: 84,
+        glide: 0.05,
+        gain: 0.7,
+        attack: 0.006,
+        decay: 0.2,
+      });
+      addNoise(out, rate, {
+        at: 0,
+        filter: "low",
+        cutoff: 1100,
+        toCutoff: 350,
+        q: 0.7,
+        seed: 28,
+        gain: 0.9,
+        attack: 0.005,
+        decay: 0.13,
+      });
+    },
+  },
   bust: {
     seconds: 1.5,
     peak: 0.52,
     room: 0.1,
-    build(out, rate) {
-      horn(out, rate, {
+    *build(out, rate) {
+      yield* horn(out, rate, {
         at: 0,
         hz: 233,
         toHz: 220,
@@ -275,7 +348,7 @@ export const EFFECTS = {
         gain: 0.8,
         bright: 1500,
       });
-      horn(out, rate, {
+      yield* horn(out, rate, {
         at: 0.27,
         hz: 196,
         toHz: 104,
@@ -299,7 +372,7 @@ export const EFFECTS = {
     seconds: 2.6,
     peak: 0.66,
     room: 0.14,
-    build(out, rate) {
+    *build(out, rate) {
       addTone(out, rate, {
         at: 0,
         hz: 130,
@@ -315,7 +388,7 @@ export const EFFECTS = {
         bell(out, rate, 0.05 + i * 0.075, hz, last ? 2.2 : 0.9, last ? 0.62 : 0.42);
       });
       for (const hz of [261.6, 329.6, 392]) {
-        horn(out, rate, { at: 0.35, hz, hold: 0.4, decay: 0.8, gain: 0.26, bright: 2200 });
+        yield* horn(out, rate, { at: 0.35, hz, hold: 0.4, decay: 0.8, gain: 0.26, bright: 2200 });
       }
       addNoise(out, rate, {
         at: 0.35,
@@ -332,14 +405,16 @@ export const EFFECTS = {
     seconds: 2.3,
     peak: 0.68,
     room: 0.13,
-    build(out, rate) {
-      const chord = (at: number, notes: readonly number[], hold: number, decay: number): void => {
-        for (const hz of notes) horn(out, rate, { at, hz, hold, decay, gain: 0.4, bright: 3400 });
-      };
+    *build(out, rate) {
+      function* chord(at: number, notes: readonly number[], hold: number, decay: number): Steps {
+        for (const hz of notes) {
+          yield* horn(out, rate, { at, hz, hold, decay, gain: 0.4, bright: 3400 });
+        }
+      }
       // F, B flat, C, the last one held: short, short, long.
-      chord(0, [174.6, 220, 261.6, 349.2], 0.07, 0.1);
-      chord(0.17, [174.6, 233.1, 293.7, 349.2], 0.07, 0.1);
-      chord(0.34, [196, 261.6, 329.6, 392, 523.3], 0.62, 0.8);
+      yield* chord(0, [174.6, 220, 261.6, 349.2], 0.07, 0.1);
+      yield* chord(0.17, [174.6, 233.1, 293.7, 349.2], 0.07, 0.1);
+      yield* chord(0.34, [196, 261.6, 329.6, 392, 523.3], 0.62, 0.8);
       for (const at of [0, 0.17, 0.34]) {
         addTone(out, rate, {
           at,
@@ -439,7 +514,8 @@ export const EFFECTS = {
   },
   "no-money": {
     seconds: 0.45,
-    peak: 0.36,
+    // Well under the shop's other sounds: it is heard again with every press that can't be answered.
+    peak: 0.13,
     build(out, rate) {
       // An empty box, knocked twice, lower the second time.
       [174, 138].forEach((hz, i) => {
@@ -490,7 +566,7 @@ export const EFFECTS = {
   },
   tick: {
     seconds: 0.12,
-    peak: 0.34,
+    peak: 0.55,
     build(out, rate) {
       // A wall clock.
       addModes(out, rate, 0, [
@@ -547,7 +623,7 @@ export const EFFECTS = {
   },
   "power-dip": {
     seconds: 0.75,
-    peak: 0.17,
+    peak: 0.1,
     build(out, rate) {
       // The lamp sags: its hum drops and comes back, and the filament ticks.
       addTone(out, rate, {
@@ -787,9 +863,23 @@ export const EFFECT_IDS = Object.keys(EFFECTS) as readonly EffectId[];
 
 /** Makes one effect. */
 export function renderEffect(id: EffectId, rate: number = EFFECT_RATE): Sound {
+  const steps = effectSteps(id, rate);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * Makes one effect a few milliseconds at a time, for a page that has to make them between its
+ * frames (`maker.ts`).
+ */
+export function* effectSteps(id: EffectId, rate: number = EFFECT_RATE): Generator<void, Sound> {
   const recipe: Recipe = EFFECTS[id];
   const left = samples(recipe.seconds, rate);
-  recipe.build(left, rate);
+  const steps = recipe.build(left, rate);
+  if (steps) yield* steps;
+  yield;
   const channels = [left];
   if (recipe.room !== undefined) {
     const right = left.slice();

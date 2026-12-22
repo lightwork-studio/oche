@@ -93,6 +93,38 @@ describe("the sound maker", () => {
     }
   });
 
+  it("makes the effects in the page's idle time, a few steps to a turn", async () => {
+    // An idle page that has time for a single step each turn.
+    const turns: (() => void)[] = [];
+    const idle = vi.fn((run: (time: { timeRemaining: () => number }) => void) =>
+      turns.push(() => run({ timeRemaining: () => 0 })),
+    );
+    vi.stubGlobal("requestIdleCallback", idle);
+    try {
+      const maker = createSoundMaker(() => null);
+      let made: unknown = null;
+      void maker.make({ kind: "effect", id: "maximum" }).then((sound) => {
+        made = sound;
+      });
+      const flush = () => new Promise((resolve) => setTimeout(resolve));
+      await flush();
+      let count = 0;
+      for (let next = turns.shift(); next !== undefined; next = turns.shift()) {
+        expect(made).toBeNull();
+        next();
+        count++;
+        await flush();
+      }
+      // The longest effect, spread over many turns, and complete.
+      expect(count).toBeGreaterThan(20);
+      expect(made).toEqual(createWorkshop()({ kind: "effect", id: "maximum" }));
+      // A page that is never idle still gets its sounds.
+      expect(idle.mock.lastCall).toEqual([expect.any(Function), { timeout: expect.any(Number) }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stops the worker and leaves nobody waiting when disposed", async () => {
     const w = fakeWorker();
     const maker = createSoundMaker(() => w.worker);

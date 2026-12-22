@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { MissSurface } from "../../audio/cues";
 import { createRng, type Rng } from "../../core/rng";
 import { FINAL_SKIN } from "../board/skins";
 import {
@@ -271,6 +272,16 @@ export function flashSeat([across, up]: readonly [number, number]): readonly [nu
   const side = across < 0.5 ? -1 : 1;
   const out = 0.18 + Math.abs(across * 2 - 1) * 0.37;
   return [side * out, out > 0.42 ? -0.1 - up * 0.14 : -0.24];
+}
+
+/**
+ * What a dart that misses the board hits: the backing board in the gap round it, the enamel plate
+ * with the bulbs, or the curtain.
+ */
+export function hallMaterial(x: number, y: number, boardRadius: number): MissSurface {
+  const inner = boardRadius + SURROUND_GAP;
+  if (Math.hypot(x, y) < inner) return "wood";
+  return octagonDistance(x, y) < inner + SURROUND_WIDTH ? "metal" : "cloth";
 }
 
 /** How far the curtain stands out from its plane at x: folds of different widths, never forward. */

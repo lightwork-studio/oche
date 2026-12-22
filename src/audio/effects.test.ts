@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Ring } from "../core/board/hit-test";
 import { GAME_CONTENT } from "../core/content/game";
+import { loudestLufs } from "../testing/loudness";
 import { effectFor, HAZARD_GAP_S, HAZARD_SOUNDS, type PlainSound, type SoundCue } from "./cues";
 import { peakOf, rmsOf, type Sound } from "./dsp";
-import { EFFECT_IDS, EFFECT_RATE, EFFECTS, type EffectId, renderEffect } from "./effects";
+import {
+  EFFECT_IDS,
+  EFFECT_RATE,
+  EFFECTS,
+  type EffectId,
+  effectSteps,
+  renderEffect,
+} from "./effects";
 import { CEILING } from "./engine";
 
 /** Every plain cue. A new one that is missing here doesn't compile. */
@@ -22,7 +30,6 @@ const PLAIN: Record<PlainSound, true> = {
   "time-up": true,
   "breathe-in": true,
   "breathe-out": true,
-  "power-dip": true,
 };
 const RINGS: Record<Ring, true> = {
   miss: true,
@@ -37,7 +44,10 @@ const HAZARDS = GAME_CONTENT.ofKind("hazard").map((def) => def.id);
 const CUES: readonly SoundCue[] = [
   ...(Object.keys(PLAIN) as PlainSound[]).map((name) => ({ name })),
   ...(Object.keys(RINGS) as Ring[]).map((ring) => ({ name: "thunk", ring, dart: 0 }) as const),
-  { name: "thunk", ring: "miss", dart: 0, surface: "metal" },
+  ...(["metal", "stone", "cloth"] as const).map(
+    (surface) => ({ name: "thunk", ring: "miss", dart: 0, surface }) as const,
+  ),
+  { name: "power-dip", again: false },
   { name: "tick", seconds: 3 },
   ...HAZARDS.map((hazard) => ({ name: "hazard", hazard, level: 1, order: 0 }) as const),
   { name: "hazard", hazard: "one to come", level: 1, order: 0 },
@@ -58,9 +68,9 @@ describe("the sound effects", () => {
     expect(new Set(Object.values(HAZARD_SOUNDS)).size).toBe(HAZARDS.length);
   });
 
-  it("tells every ring and both surfaces apart", () => {
+  it("tells every ring and every surface apart", () => {
     const thunks = EFFECT_IDS.filter((id) => id.startsWith("thunk/"));
-    expect(thunks).toHaveLength(7);
+    expect(thunks).toHaveLength(9);
     for (const a of thunks) {
       for (const b of thunks) {
         if (a >= b) continue;
@@ -99,6 +109,28 @@ describe("the sound effects", () => {
     }
   });
 
+  it("says the shop's no far more quietly than what the shop does, and than any big moment", () => {
+    const loud = (id: EffectId) => loudestLufs(made.get(id)?.channels ?? [], EFFECT_RATE, 0.1);
+    const no = loud("no-money");
+    expect(no).toBeLessThan(loud("buy") - 4);
+    expect(no).toBeLessThan(loud("sell") - 2);
+    for (const id of ["maximum", "checkout", "bust"] as const) {
+      expect(no, id).toBeLessThan(loud(id) - 7);
+    }
+    expect(no).toBeGreaterThan(loud("hover") + 10);
+  });
+
+  it("makes the long ones in many small steps, and the same sound", () => {
+    for (const id of ["maximum", "checkout", "bust"] as const) {
+      const steps = effectSteps(id);
+      let count = 0;
+      let step = steps.next();
+      for (; !step.done; step = steps.next()) count++;
+      expect(count, id).toBeGreaterThanOrEqual(5);
+      expect(step.value).toEqual(made.get(id));
+    }
+  });
+
   it("is the same every time it is made", () => {
     for (const id of ["thunk/treble", "bust", "hazard/sticky-floor"] as const) {
       expect(renderEffect(id).channels[0], id).toEqual(sound(id));
@@ -120,6 +152,11 @@ describe("how a cue is played", () => {
     expect(one?.gain).toBeGreaterThan(three?.gain ?? 1);
     expect(three?.gain).toBeGreaterThan(five?.gain ?? 1);
     expect(one?.speed).toBeGreaterThan(five?.speed ?? 2);
+  });
+
+  it("sounds a lamp that sags again more quietly than the first time", () => {
+    const dip = (again: boolean) => effectFor({ name: "power-dip", again }).gain;
+    expect(dip(true)).toBeLessThan(dip(false) * 0.7);
   });
 
   it("plays hazards that move together one after another, louder as they build up", () => {

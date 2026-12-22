@@ -88,6 +88,11 @@ interface Part {
   readonly melody: readonly Step[];
   readonly rng: Rng;
   chordAt(beat: number): Chord;
+  /**
+   * Adds a note at beat `at`, which the tune's swing may move. `nudge` then moves it off that beat
+   * by a few hundredths, as a player does who rolls a chord or slips in a note just before another:
+   * the notes of a chord share one `at`, so the swing moves them together.
+   */
   add(
     instrument: Instrument,
     layer: Layer,
@@ -96,6 +101,7 @@ interface Part {
     midi: number,
     gain: number,
     pan?: number,
+    nudge?: number,
   ): void;
 }
 
@@ -211,7 +217,7 @@ function backRoom(part: Part): void {
       const at = bar * 4 + beat;
       const gain = 0.13 + 0.05 * rng.next();
       voicing(part.chordAt(at), 52).forEach((midi, n) => {
-        part.add("piano", "base", at + n * 0.012, 1, midi, gain, -0.25);
+        part.add("piano", "base", at, 1, midi, gain, -0.25, n * 0.012);
       });
     }
     for (let beat = 0; beat < 4; beat++) {
@@ -225,9 +231,9 @@ function backRoom(part: Part): void {
   for (const step of part.melody) {
     if (part.round > 0 && rng.next() < 0.08) continue;
     const gain = (lead === "vibes" ? 0.3 : 0.52) + 0.08 * rng.next();
-    if (lead === "piano" && step.beats >= 1 && rng.next() < 0.18) {
+    if (lead === "piano" && step.at > 0 && step.beats >= 1 && rng.next() < 0.18) {
       // A crushed note just before.
-      part.add("piano", "full", step.at - 0.09, 0.1, step.midi - 1, gain * 0.45, 0.12);
+      part.add("piano", "full", step.at, 0.1, step.midi - 1, gain * 0.45, 0.12, -0.09);
     }
     part.add(lead, "full", step.at, step.beats, step.midi, gain, 0.12);
     if (step.beats >= 1.5 && rng.next() < 0.3) {
@@ -263,7 +269,8 @@ function harbourBar(part: Part): void {
       const up = beat % 2 === 0;
       const notes = voicing(chord, 55);
       (up ? notes : notes.reverse()).forEach((midi, n) => {
-        part.add("guitar", "base", at + beat + n * 0.05, 1, midi, 0.17 + 0.04 * rng.next(), -0.3);
+        const gain = 0.17 + 0.04 * rng.next();
+        part.add("guitar", "base", at + beat, 1, midi, gain, -0.3, n * 0.05);
       });
     }
     // The bellows under it all: a bare fifth that breathes with every other bar.
@@ -297,7 +304,7 @@ function harbourBar(part: Part): void {
     } else {
       // A quick turn over a long note, as a box player can't help adding.
       if (step.beats >= 3 && rng.next() < 0.35) {
-        part.add("concertina", "full", step.at - 0.3, 0.3, step.midi + 2, gain * 0.55, 0.2);
+        part.add("concertina", "full", step.at, 0.3, step.midi + 2, gain * 0.55, 0.2, -0.3);
       }
       part.add("concertina", "full", step.at, step.beats * 0.94, step.midi, gain, 0.2);
       if (name.startsWith("C")) {
@@ -529,7 +536,7 @@ export const TUNES: Readonly<Record<VenueId, Tune>> = {
       A2: {
         chords: "G | Em7 | C | D | Em7 | C | D | G",
         melody:
-          "B4:1 D5:1 G5:1 | B5:1.5 A5:.5 G5:1 | E5:1 G5:1 C6:1 | A5:2 F#5:1 | G5:1 E5:1 B4:1 | C5:1 E5:1 G5:1 | F#5:1 E5:.5 D5:.5 A4:1 | G5:2 r:1",
+          "D5:1.5 C5:.5 B4:1 | E5:1 B5:1 G5:1 | A5:1 G5:1 E5:1 | F#5:2 D5:1 | G5:1 E5:1 B4:1 | C5:1 E5:1 G5:1 | F#5:1 E5:.5 D5:.5 A4:1 | G5:2 r:1",
       },
       B1: {
         chords: "Em7 | Bm | C | G | Am7 | Em7 | C | D",
@@ -626,13 +633,13 @@ export function arrangePart(venue: VenueId, index: number): Note[] {
       if (chord === undefined) throw new RangeError(`${name} has no chords`);
       return chord;
     },
-    add(instrument, layer, at, beats, midi, gain, pan = 0) {
+    add(instrument, layer, at, beats, midi, gain, pan = 0, nudge = 0) {
       const off = at - Math.floor(at);
       const swung = Math.abs(off - 0.5) < 1e-6 ? Math.floor(at) + tune.swing : at;
       notes.push({
         instrument,
         layer,
-        at: Math.max(0, swung * beat + (rng.next() * 2 - 1) * LOOSE_S),
+        at: Math.max(0, (swung + nudge) * beat + (rng.next() * 2 - 1) * LOOSE_S),
         seconds: beats * beat,
         midi,
         gain,

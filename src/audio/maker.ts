@@ -1,11 +1,15 @@
-import { createWorkshop, type Job, type Made } from "./jobs";
+import type { Sound } from "./dsp";
+import { type EffectId, effectSteps } from "./effects";
+import type { Job, Made } from "./jobs";
 
 /**
  * Has sounds made in the audio worker, one job after another, in the order they are asked for.
  *
  * Where the page can't have a worker, or the worker fails to start, the effects are made on the
- * main thread instead, one at a time between frames, since each takes a few milliseconds. The music
- * and the crowd take too long for that, so there they stay silent.
+ * main thread instead, in the time the page has left between its frames. Most take a few
+ * milliseconds, but on a fast PC the 180 takes 50 and the checkout 30, so they are made in steps
+ * (`effectSteps`), no more at a time than fits. The music and the crowd take far too long for that,
+ * so there they stay silent.
  */
 export interface SoundMaker {
   /** Resolves to what `job` makes, or to null when it can't be made. Never rejects. */
@@ -45,7 +49,6 @@ export function createSoundMaker(
   let worker: MakerWorker | null = null;
   /** The main thread's own jobs, each after the last, once there is no worker. */
   let local: Promise<unknown> = Promise.resolve();
-  let workshop: ReturnType<typeof createWorkshop> | null = null;
 
   const onMessage = (event: Event): void => {
     const reply = (event as MessageEvent<MakerReply>).data;
@@ -71,12 +74,7 @@ export function createSoundMaker(
   /** Makes a job on this thread, if it is small enough. */
   const here = (job: Job): Promise<Made | null> => {
     if (job.kind !== "effect") return Promise.resolve(null);
-    const made = local.then(async () => {
-      await nextTask();
-      if (disposed) return null;
-      workshop ??= createWorkshop();
-      return workshop(job);
-    });
+    const made = local.then(() => makeInSteps(job.id, () => disposed));
     local = made.catch(() => {});
     return made.catch(() => null);
   };
@@ -112,6 +110,39 @@ export function createSoundMaker(
       waiting.clear();
     },
   };
+}
+
+/** How long the page works on the effects at a time where the browser can't say when it is idle. */
+const SLICE_MS = 4;
+/** The least idle time worth starting a step in, in milliseconds. */
+const STEP_MS = 4;
+/** How long a page that is never idle puts the next step off, in milliseconds. */
+const IDLE_WAIT_MS = 250;
+
+/** Makes an effect in the page's idle time, or gives null once `stopped`. */
+async function makeInSteps(id: EffectId, stopped: () => boolean): Promise<Sound | null> {
+  const steps = effectSteps(id);
+  for (;;) {
+    const left = await idle();
+    if (stopped()) return null;
+    do {
+      const step = steps.next();
+      if (step.done) return step.value;
+    } while (left() > STEP_MS);
+  }
+}
+
+/** Waits until the page has time to spare. Resolves to what says how much is left of it, in ms. */
+function idle(): Promise<() => number> {
+  if (typeof requestIdleCallback === "function") {
+    return new Promise((resolve) => {
+      requestIdleCallback((time) => resolve(() => time.timeRemaining()), { timeout: IDLE_WAIT_MS });
+    });
+  }
+  return nextTask().then(() => {
+    const until = performance.now() + SLICE_MS + STEP_MS;
+    return () => until - performance.now();
+  });
 }
 
 /** Lets the page draw and handle input before going on. */

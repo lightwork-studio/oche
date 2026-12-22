@@ -18,6 +18,8 @@ import type { Layer } from "./score";
  *        reactions ─────────┘
  * ```
  *
+ * The crowd's laughs, glasses and creaks go through the layer they belong to.
+ *
  * - **Channels.** Effects, music and crowd each have the volume the player gave them, then the
  *   master volume, which is 0 when muted. They change over a few milliseconds, so a slider never
  *   crackles.
@@ -114,6 +116,23 @@ export interface BufferPlay {
   readonly delay: number;
 }
 
+/** One venue's crowd: its loops, and the single sounds over them. */
+export interface Bed {
+  /**
+   * Plays a sound once at `at`, at the level of the loop it belongs to. `ended` is called once it
+   * has rung out.
+   */
+  bit(
+    layer: BedLayer,
+    buffer: AudioBuffer,
+    play: Omit<BufferPlay, "delay"> & { readonly pan: number },
+    at: number,
+    ended?: () => void,
+  ): void;
+  /** Fades it out and lets go of it. */
+  stop(at: number): void;
+}
+
 /** One venue's music under way. */
 export interface Deck {
   /** Starts a part at `at`, both layers on the same sample. `ended` is called once it has rung out. */
@@ -127,8 +146,8 @@ export interface Engine {
   effect(buffer: AudioBuffer, play: BufferPlay, at: number): void;
   /** Plays a crowd reaction, on the crowd's channel. */
   reaction(buffer: AudioBuffer, gain: number, at: number): void;
-  /** Starts a venue's crowd bed, fading in. Returns what fades it out and lets go of it. */
-  bed(loops: Readonly<Record<BedLayer, AudioBuffer>>, at: number): (at: number) => void;
+  /** Starts a venue's crowd bed, fading in. */
+  bed(loops: Readonly<Record<BedLayer, AudioBuffer>>, at: number): Bed;
   deck(at: number): Deck;
   setLevels(levels: Levels, at: number): void;
   setMood(mood: Mood, at: number): void;
@@ -219,21 +238,44 @@ export function createEngine(ctx: BaseAudioContext, start: EngineStart): Engine 
       once(buffer, level, crowd).start(at);
     },
     bed(loops, at) {
-      const names = Object.keys(beds) as BedLayer[];
-      const playing = names.map((name) => {
+      const loop = (name: BedLayer): { fade: GainNode; node: AudioBufferSourceNode } => {
         const fade = gain(0, beds[name]);
         fade.gain.setTargetAtTime(1, at, VENUE_FADE_S / 3);
         const node = source(loops[name], fade);
         node.loop = true;
         node.start(at);
         return { fade, node };
-      });
-      return (end) => {
-        for (const { fade, node } of playing) {
-          ease(fade.gain, 0, end, VENUE_FADE_S / 5);
-          node.onended = () => fade.disconnect();
-          node.stop(end + VENUE_FADE_S);
-        }
+      };
+      const playing: Readonly<Record<BedLayer, ReturnType<typeof loop>>> = {
+        murmur: loop("murmur"),
+        lively: loop("lively"),
+        room: loop("room"),
+      };
+      const bits = new Set<AudioBufferSourceNode>();
+      return {
+        bit(layer, buffer, play, when, ended) {
+          const place = ctx.createStereoPanner();
+          place.pan.value = play.pan;
+          place.connect(playing[layer].fade);
+          const own = gain(play.gain, place);
+          const node = source(buffer, own);
+          node.playbackRate.value = play.speed;
+          bits.add(node);
+          node.onended = () => {
+            bits.delete(node);
+            place.disconnect();
+            ended?.();
+          };
+          node.start(when);
+        },
+        stop(end) {
+          for (const { fade, node } of Object.values(playing)) {
+            ease(fade.gain, 0, end, VENUE_FADE_S / 5);
+            node.onended = () => fade.disconnect();
+            node.stop(end + VENUE_FADE_S);
+          }
+          for (const node of bits) node.stop(end + VENUE_FADE_S);
+        },
       };
     },
     deck(from) {

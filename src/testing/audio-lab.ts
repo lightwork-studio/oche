@@ -1,3 +1,5 @@
+import { HABITS, nextBit } from "../audio/chatter";
+import type { BitId } from "../audio/crowd";
 import { type CrowdReaction, effectFor, type SoundCue } from "../audio/cues";
 import {
   bedBuffers,
@@ -10,6 +12,7 @@ import {
   toBuffer,
 } from "../audio/engine";
 import { createSoundMaker, type SoundMaker } from "../audio/maker";
+import { createRng } from "../core/rng";
 import { DEFAULT_SETTINGS, type Settings } from "../platform/settings";
 import type { VenueId } from "../render/venue";
 
@@ -95,7 +98,19 @@ export async function mixOffline(
   }
   if (bed !== undefined) {
     const loops = there(await maker.make({ kind: "bed", venue: bed }));
-    engine.bed(await bedBuffers(ctx, loops), 0);
+    const playing = engine.bed(await bedBuffers(ctx, loops), 0);
+    const rng = createRng(`audio-lab/${bed}`);
+    for (const habit of HABITS[bed]) {
+      let before: BitId | null = null;
+      for (let next = 0; next < seconds; ) {
+        const bit = nextBit(habit, rng, before);
+        next += bit.wait;
+        before = bit.id;
+        if (next >= seconds) break;
+        const sound = there(await maker.make({ kind: "bit", id: bit.id }));
+        playing.bit(habit.layer, await toBuffer(ctx, sound), bit, next);
+      }
+    }
   }
   for (const event of events) {
     const { at } = event;

@@ -20,9 +20,9 @@ import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
 import { boardBody } from "./board/layout";
 import {
   crowdLevel,
+  DIP_REST_MS,
   missSurface,
   type SoundWatch,
-  SURROUNDS,
   shopCue,
   TICK_SECONDS,
   watchSounds,
@@ -156,6 +156,38 @@ describe("the sounds of a leg", () => {
     expect(leg.names().indexOf("hazard")).toBeLessThan(leg.names().indexOf("power-dip"));
   });
 
+  it("hears only a few of the lamp's many dips, the first of them loudest", () => {
+    for (const reducedMotion of [false, true]) {
+      const c = config(["power-cut"], { visitTimeMs: 3_600_000 });
+      const state = startPlay(c, createRng("dips"));
+      const minutes = 10;
+      let watch: SoundWatch | null = null;
+      const heard: { again: boolean; atMs: number }[] = [];
+      let dips = 0;
+      for (let timeMs = 0; timeMs < minutes * 60_000; timeMs += STEP) {
+        const inForce = { "power-cut": { visits: 9, level: 3 } } as unknown as PlayState["inForce"];
+        const now = { ...state, timeMs, inForce };
+        const step = { state: now, config: c, events: [], breathe: false, reducedMotion };
+        const was: boolean = watch?.dim ?? false;
+        const watched = watchSounds(watch, step);
+        watch = watched.watch;
+        if (watch.dim && !was) dips++;
+        for (const cue of watched.cues) {
+          if (cue.name === "power-dip") heard.push({ again: cue.again, atMs: timeMs });
+        }
+      }
+      // The lamp goes on sagging for the eye.
+      expect(dips / minutes).toBeGreaterThan(20);
+      expect(heard.map((h) => h.again)).toEqual(heard.map((_, i) => i > 0));
+      expect(heard[0]?.atMs).toBeLessThan(10_000);
+      expect(heard.length / minutes).toBeGreaterThan(1);
+      expect(heard.length / minutes).toBeLessThan(3.5);
+      const rests = heard.slice(1).map((h, i) => h.atMs - (heard[i]?.atMs ?? 0));
+      expect(Math.min(...rests)).toBeGreaterThanOrEqual(DIP_REST_MS[0]);
+      expect(Math.max(...rests) - Math.min(...rests)).toBeGreaterThan(5000);
+    }
+  });
+
   it("says nothing of a new leg's hazards on its first step", () => {
     const old = config(["last-call"]);
     const next = config(["last-call"]);
@@ -166,6 +198,7 @@ describe("the sounds of a leg", () => {
       breathing: false,
       ticked: null,
       dim: false,
+      dipsFromMs: null,
     };
     const built = { ...state, inForce: { "last-call": { visits: 4, level: 2 } } } as PlayState;
     const step = { state: built, events: [], breathe: false, reducedMotion: false };
@@ -175,14 +208,44 @@ describe("the sounds of a leg", () => {
 });
 
 describe("what a dart hits, and the crowd meter", () => {
-  it("sounds of wire on the board's number ring and of what surrounds it past that", () => {
-    const geometry = createBoardGeometry();
-    const { radius } = boardBody(geometry);
+  const geometry = createBoardGeometry();
+  const { radius } = boardBody(geometry);
+
+  it("sounds of wire on the board's number ring, at every venue", () => {
     for (const venue of VENUE_IDS) {
-      expect(missSurface({ x: radius - 5, y: 0 }, geometry, venue)).toBe("metal");
-      expect(missSurface({ x: 0, y: radius + 5 }, geometry, venue)).toBe(SURROUNDS[venue]);
+      expect(missSurface({ x: radius - 5, y: 0 }, geometry, venue), venue).toBe("metal");
+      expect(missSurface({ x: 0, y: radius + 5 }, geometry, venue), venue).toBe("wood");
     }
-    expect(new Set(Object.values(SURROUNDS))).toEqual(new Set(["wood", "metal"]));
+  });
+
+  it("sounds of what stands round the board where the dart hit", () => {
+    const hits = {
+      // The cabinet, an open door, the brick over it and the panelling below the rail.
+      "back-room": { "290,0": "wood", "-400,0": "wood", "0,450": "stone", "0,-450": "wood" },
+      // The lifebuoy and the boards.
+      "harbour-bar": { "290,0": "wood", "600,100": "wood" },
+      // The slice of pine and the logs.
+      "ski-lodge": { "280,0": "wood", "600,100": "wood" },
+      // The enamel with the bulbs, and past its flat sides and its corners the curtain.
+      "league-final": {
+        "300,0": "metal",
+        "-330,130": "metal",
+        "360,0": "cloth",
+        "0,-500": "cloth",
+      },
+    } as const;
+    for (const venue of VENUE_IDS) {
+      for (const [at, surface] of Object.entries(hits[venue])) {
+        const [x = 0, y = 0] = at.split(",").map(Number);
+        expect(missSurface({ x, y }, geometry, venue), `${venue} at ${at}`).toBe(surface);
+      }
+    }
+  });
+
+  it("follows a larger board: its surround moves out with it", () => {
+    const wide = { ...geometry, radius: geometry.radius + 60 };
+    expect(missSurface({ x: 360, y: 0 }, geometry, "league-final")).toBe("cloth");
+    expect(missSurface({ x: 360, y: 0 }, wide, "league-final")).toBe("metal");
   });
 
   it("gives the crowd meter as a share of its full", () => {

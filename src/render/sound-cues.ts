@@ -10,9 +10,11 @@ import {
 } from "../core/play/play";
 import type { ShopAction, ShopRefusal, ShopResult } from "../core/run/shop";
 import type { Vec2 } from "../core/vec2";
+import { MM } from "./board/board-mesh";
 import { boardBody } from "./board/layout";
-import { lightLevel } from "./flicker";
+import { lightLevel, unit } from "./flicker";
 import type { VenueId } from "./venue";
+import { surroundOf } from "./venues";
 
 /**
  * What the leg sounds like beside its big moments (`juice.ts` has those): the throw, the gold, the
@@ -31,6 +33,11 @@ export interface SoundWatch {
   readonly ticked: number | null;
   /** Whether the lamp is in a dip. */
   readonly dim: boolean;
+  /**
+   * The leg's clock from which the next dip is heard again, in milliseconds, or null before the
+   * first one.
+   */
+  readonly dipsFromMs: number | null;
 }
 
 export interface WatchedStep {
@@ -47,6 +54,12 @@ export const TICK_SECONDS = 5;
 
 /** The lamp counts as sagging under this share of its light. */
 const DIM_LEVEL = 0.9;
+
+/**
+ * After a dip that was heard, the least and the most time in which none is, in milliseconds. The
+ * lamp sags up to 34 times a minute, for the whole leg, and that is for the eye.
+ */
+export const DIP_REST_MS = [15_000, 40_000] as const;
 
 export function watchSounds(
   was: SoundWatch | null,
@@ -93,27 +106,24 @@ export function watchSounds(
     }
   }
 
-  const dim = lightLevel(state.timeMs, conditions.flicker, reducedMotion) < DIM_LEVEL;
-  if (dim && before !== null && !before.dim) cues.push({ name: "power-dip" });
+  const { timeMs } = state;
+  const dim = lightLevel(timeMs, conditions.flicker, reducedMotion) < DIM_LEVEL;
+  let dipsFromMs = before?.dipsFromMs ?? null;
+  if (dim && before !== null && !before.dim && timeMs >= (dipsFromMs ?? 0)) {
+    cues.push({ name: "power-dip", again: dipsFromMs !== null });
+    // How long it rests varies, and follows from the leg's clock alone, as the dips do.
+    const [least, most] = DIP_REST_MS;
+    dipsFromMs = timeMs + least + (most - least) * unit(Math.round(timeMs), 4);
+  }
 
-  return { watch: { config, levels, breathing, ticked, dim }, cues };
+  return { watch: { config, levels, breathing, ticked, dim, dipsFromMs }, cues };
 }
-
-/** What stands round the board at each venue, for a dart that misses it. */
-export const SURROUNDS: Readonly<Record<VenueId, MissSurface>> = Object.freeze({
-  // The oak cabinet, the boards behind the lifebuoy, the slice of pine.
-  "back-room": "wood",
-  "harbour-bar": "wood",
-  "ski-lodge": "wood",
-  // The frame of light bulbs.
-  "league-final": "metal",
-});
 
 /** What a dart that scored nothing hit: the board's wire number ring, or what is round the board. */
 export function missSurface(landing: Vec2, geometry: BoardGeometry, venue: VenueId): MissSurface {
-  return Math.hypot(landing.x, landing.y) <= boardBody(geometry).radius
-    ? "metal"
-    : SURROUNDS[venue];
+  const { radius } = boardBody(geometry);
+  if (Math.hypot(landing.x, landing.y) <= radius) return "metal";
+  return surroundOf(venue)(landing.x * MM, landing.y * MM, radius * MM);
 }
 
 /** How full the crowd meter is, from 0 to 1. */

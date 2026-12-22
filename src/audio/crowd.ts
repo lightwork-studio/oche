@@ -21,10 +21,14 @@ import {
  * mouth, in syllables that never make a word.
  *
  * **The bed** is what is always there, in three loops the mixer blends by the crowd meter: the
- * `murmur` of people talking, the same people getting `lively`, and the `room` itself (glasses,
- * the sea, the fire, the hall). Each loop is written on a circle: what runs past its end goes on
+ * `murmur` of people talking, the same people getting `lively`, and the `room` itself (the
+ * sea, the fire, the hall). Each loop is written on a circle: what runs past its end goes on
  * at its start, the room's ringing included, so it loops without a seam. The three have different
- * lengths, so together they take many minutes to line up again.
+ * lengths, so together they take many minutes to line up again. What an ear would pick out and know
+ * again isn't in a loop:
+ *
+ * **Bits** are single laughs, glasses and creaks, a few takes of each. When they come, and how high
+ * and how loud, is drawn anew each time (`chatter.ts`).
  *
  * **Reactions** are one-off: a cheer, applause and a groan, two takes of each that take turns.
  */
@@ -61,6 +65,24 @@ export const REACTION_IDS: readonly ReactionId[] = [
   "groan-1",
   "groan-2",
 ];
+
+export const BIT_IDS = [
+  "laugh-1",
+  "laugh-2",
+  "laugh-3",
+  "laugh-4",
+  "laugh-5",
+  "clink-1",
+  "clink-2",
+  "clink-3",
+  "creak-1",
+  "creak-2",
+] as const;
+
+export type BitId = (typeof BIT_IDS)[number];
+
+/** The loudest sample of each kind of bit, against the loop it plays over (`BED_LEVEL`). */
+const BIT_PEAK = { laugh: 0.24, clink: 0.055, creak: 0.03 } as const;
 
 /** The loudest sample of each reaction. */
 export const REACTION_PEAK = 0.5;
@@ -203,9 +225,9 @@ function talker(on: Stage, seconds: number, rng: Rng, lively: number): void {
 }
 
 /** Someone laughing: a run of short, falling breaths. */
-function laugh(on: Stage, at: number, rng: Rng, seconds: number): void {
+function laugh(on: Stage, rng: Rng): void {
   const pitch = 190 + 170 * rng.next();
-  const pan = rng.next() * 1.6 - 0.8;
+  const pace = 0.14 + 0.06 * rng.next();
   const count = rng.int(4, 7);
   for (let i = 0; i < count; i++) {
     const from = pitch * (1.2 - (0.35 * i) / count);
@@ -223,7 +245,7 @@ function laugh(on: Stage, at: number, rng: Rng, seconds: number): void {
       },
       on.rate,
     );
-    place(on, ha, (at + i * 0.17) % seconds, 0.7, pan);
+    place(on, ha, i * pace, 1, 0);
   }
 }
 
@@ -246,7 +268,7 @@ const HOUSES: Readonly<
 };
 
 /** Two glasses, or a glass put down. */
-function glass(on: Stage, at: number, rng: Rng): void {
+function glass(on: Stage, rng: Rng): void {
   const hz = 2100 + 1500 * rng.next();
   const clink = samples(0.6, on.rate);
   addModes(clink, on.rate, 0, [
@@ -254,7 +276,35 @@ function glass(on: Stage, at: number, rng: Rng): void {
     [hz * 1.52, 0.35, 0.35],
     [hz * 2.61, 0.18, 0.2],
   ]);
-  place(on, clink, at, 0.05 + 0.05 * rng.next(), rng.next() * 1.6 - 0.8);
+  place(on, clink, 0, 1, 0);
+}
+
+/** The bar's timbers giving with the swell. */
+function creak(on: Stage, rng: Rng): void {
+  const out = samples(0.8, on.rate);
+  const hz = 130 + 60 * rng.next();
+  for (let i = 0; i < 16; i++) {
+    addModes(out, on.rate, i * (0.028 + 0.012 * Math.sin(i * 0.4)), [
+      [hz * 4.1, 0.03, 0.4],
+      [hz * 7.3, 0.02, 0.25],
+    ]);
+  }
+  place(on, out, 0, 1, 0);
+}
+
+/** Makes one take of a laugh, a clink or a creak, in the middle: the mixer puts it in its place. */
+export function renderBit(id: BitId, rate: number = CROWD_RATE): Sound {
+  const rng = createRng(`crowd/${id}`);
+  const kind = id.slice(0, -2) as keyof typeof BIT_PEAK;
+  const on = stage(2.2, rate, false);
+  if (kind === "laugh") laugh(on, rng);
+  else if (kind === "clink") glass(on, rng);
+  else creak(on, rng);
+  const channels = [on.left, on.right];
+  addRoom(on.left, on.right, rate, { seconds: 0.9, bright: 2800, wet: 0.16 });
+  for (const channel of channels) softenEnds(channel, rate, 0.3);
+  scale(channels, BIT_PEAK[kind] / peakOf(channels));
+  return { rate, channels };
 }
 
 /** Noise that swells and sinks a whole number of times round the loop, so it has no seam. */
@@ -302,25 +352,12 @@ function roomTone(venue: VenueId, on: Stage, seconds: number, rng: Rng): void {
   };
   switch (venue) {
     case "back-room":
-      some(5, (at) => glass(on, at, rng));
       weather(on, { cutoff: 240, q: 0.6, swells: 1, floor: 0.8, gain: 0.5, seed: 1, pan: 0 });
       break;
     case "harbour-bar":
-      // The sea against the piles on both sides, a wave at a time, and the timbers giving.
+      // The sea against the piles on both sides, a wave at a time.
       weather(on, { cutoff: 620, q: 0.6, swells: 3, floor: 0.12, gain: 0.8, seed: 2, pan: -0.6 });
       weather(on, { cutoff: 900, q: 0.6, swells: 2, floor: 0.12, gain: 0.5, seed: 3, pan: 0.7 });
-      some(3, (at) => {
-        const creak = samples(0.8, on.rate);
-        const hz = 130 + 60 * rng.next();
-        for (let i = 0; i < 16; i++) {
-          addModes(creak, on.rate, i * (0.028 + 0.012 * Math.sin(i * 0.4)), [
-            [hz * 4.1, 0.03, 0.4],
-            [hz * 7.3, 0.02, 0.25],
-          ]);
-        }
-        place(on, creak, at, 0.05, rng.next() * 1.4 - 0.7);
-      });
-      some(2, (at) => glass(on, at, rng));
       break;
     case "ski-lodge":
       // The fire: a low rush, and the wood snapping. The wind is outside.
@@ -372,7 +409,6 @@ export function renderBed(venue: VenueId, rate: number = CROWD_RATE): CrowdBed {
     }),
     lively: make("lively", (on, seconds, rng) => {
       for (let i = 0; i < house.talkers + 4; i++) talker(on, seconds, rng, 1);
-      for (let i = 0; i < 3; i++) laugh(on, rng.next() * seconds, rng, seconds);
     }),
     room: make("room", (on, seconds, rng) => roomTone(venue, on, seconds, rng)),
   };

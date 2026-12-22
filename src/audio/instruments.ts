@@ -49,6 +49,16 @@ export const UNPITCHED: readonly Instrument[] = [
   "clock",
 ];
 
+/** Below this a note is a bass note: a laptop's speakers play little of its first partials. */
+const BASS_HZ = 110;
+/** The bows of a bass note held: their pitches as shares of the note's, and their levels. */
+const BASSES_AND_CELLOS: readonly (readonly [ratio: number, gain: number])[] = [
+  [1, 0.12],
+  [1.9916, 0.11],
+  [2.0092, 0.11],
+  [4.006, 0.05],
+];
+
 type Player = (hz: number, seconds: number, rate: number) => Samples;
 
 const PLAYERS: Readonly<Record<Instrument, Player>> = {
@@ -207,33 +217,42 @@ const PLAYERS: Readonly<Record<Instrument, Player>> = {
   // Many bows a long way off.
   pad(hz, seconds, rate) {
     const out = samples(seconds + 0.9, rate);
-    [0.9958, 1, 1.0046].forEach((detune) => {
+    // Under the double basses play cellos, an octave up: they carry the line on small speakers.
+    const bass = hz < BASS_HZ;
+    const cutoff = bass ? 1400 : Math.min(1500, 420 + hz * 1.4);
+    const bows = bass ? BASSES_AND_CELLOS : [0.9958, 1, 1.0046].map((ratio) => [ratio, 0.13]);
+    for (const [ratio = 1, gain = 0] of bows) {
       addSaw(out, rate, {
         at: 0,
-        hz: hz * detune,
+        hz: hz * ratio,
         filter: "low",
-        cutoff: Math.min(1500, 420 + hz * 1.4),
+        cutoff,
         q: 0.7,
-        gain: 0.13,
+        gain,
         attack: Math.min(0.7, seconds * 0.4),
         hold: Math.max(0.05, seconds * 0.6 - 0.1),
         decay: 1,
       });
-    });
+    }
     return out;
   },
-  // Low strings, bows bouncing.
+  // Low strings, bows bouncing: the basses, and the cellos an octave up with more of the bow.
   spiccato(hz, _, rate) {
     const out = samples(0.4, rate);
-    for (const detune of [0.9964, 1.004]) {
+    for (const [ratio, gain, toCutoff] of [
+      [0.9964, 0.2, 1100],
+      [1.004, 0.2, 1100],
+      [1.9952, 0.22, 1800],
+      [2.0068, 0.22, 1800],
+    ] as const) {
       addSaw(out, rate, {
         at: 0,
-        hz: hz * detune,
+        hz: hz * ratio,
         filter: "low",
-        cutoff: 4200,
-        toCutoff: 650,
+        cutoff: 5200,
+        toCutoff,
         q: 0.9,
-        gain: 0.27,
+        gain,
         attack: 0.012,
         hold: 0.03,
         decay: 0.32,
@@ -351,22 +370,26 @@ const PLAYERS: Readonly<Record<Instrument, Player>> = {
       hz: hz * 1.9,
       toHz: hz,
       glide: 0.07,
-      gain: 0.85,
+      gain: 0.62,
       attack: 0.002,
       decay: 0.9,
     });
+    // The skin over the shell's boom, which is what small speakers have of it.
     addModes(out, rate, 0, [
-      [hz * 1.59, 0.35, 0.3],
-      [hz * 2.14, 0.24, 0.2],
-      [hz * 2.65, 0.16, 0.14],
+      [hz * 1.59, 0.4, 0.34],
+      [hz * 2.14, 0.34, 0.32],
+      [hz * 2.65, 0.28, 0.3],
+      [hz * 3.6, 0.22, 0.26],
+      [hz * 4.9, 0.16, 0.2],
+      [hz * 6.8, 0.1, 0.14],
     ]);
     addNoise(out, rate, {
       at: 0,
       filter: "low",
-      cutoff: 1700,
-      toCutoff: 400,
+      cutoff: 2200,
+      toCutoff: 500,
       seed: 47,
-      gain: 0.3,
+      gain: 0.42,
       attack: 0.001,
       decay: 0.07,
     });

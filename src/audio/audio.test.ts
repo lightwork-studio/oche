@@ -52,6 +52,7 @@ class FakeNode {
   loop = false;
   onended: (() => void) | null = null;
   readonly gain = new FakeParam();
+  readonly pan = new FakeParam();
   readonly frequency = new FakeParam();
   readonly detune = new FakeParam();
   readonly Q = new FakeParam();
@@ -99,6 +100,7 @@ class FakeContext {
   createGain = () => this.node("gain");
   createWaveShaper = () => this.node("ceiling");
   createBufferSource = () => this.node("buffer-source");
+  createStereoPanner = () => this.node("panner");
   createBiquadFilter = () => this.node("filter");
   createDynamicsCompressor = () => this.node("compressor");
   createBuffer(_channels: number, length: number) {
@@ -356,7 +358,7 @@ describe("audio output", () => {
     const a = setup(() => new FakeContext("running"));
     a.audio.setScene({ venue: "back-room", mood: "play", crowd: 0.5 });
     // Nothing is made for a venue before there is a context to play it on.
-    expect(a.making.jobs.every((j) => j.kind === "effect" || j.kind === "reaction")).toBe(true);
+    expect(a.making.jobs.some((j) => j.kind === "bed" || j.kind === "music")).toBe(false);
     a.target.fire("pointerdown");
     await vi.waitFor(() => {
       expect(a.audio.summary().crowd).toBe("back-room");

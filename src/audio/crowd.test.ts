@@ -4,10 +4,12 @@ import {
   BED_LEVEL,
   BED_SECONDS,
   type BedLayer,
+  BIT_IDS,
   CROWD_RATE,
   REACTION_IDS,
   REACTION_PEAK,
   renderBed,
+  renderBit,
   renderReaction,
 } from "./crowd";
 import { peakOf, rmsOf } from "./dsp";
@@ -63,6 +65,24 @@ describe("the crowd", () => {
       expect(Math.abs(channel[0] ?? 1)).toBeLessThan(0.01);
       expect(Math.abs(channel.at(-1) ?? 1)).toBeLessThan(0.01);
     }
+  });
+
+  it("has takes of a laugh, a clink and a creak that differ, from silence to silence", {
+    timeout: LIMIT_MS,
+  }, () => {
+    const takes = BIT_IDS.map((id) => renderBit(id).channels);
+    takes.forEach((channels, i) => {
+      const id = BIT_IDS[i];
+      // Heard over the loop it plays in, but never louder than the people in it.
+      expect(peakOf(channels), id).toBeGreaterThan(BED_LEVEL.room);
+      expect(peakOf(channels), id).toBeLessThan(4 * BED_LEVEL.lively);
+      for (const channel of channels) {
+        expect(channel.every(Number.isFinite)).toBe(true);
+        expect(Math.abs(channel[0] ?? 1), id).toBeLessThan(0.002);
+        expect(Math.abs(channel.at(-1) ?? 1), id).toBeLessThan(0.002);
+      }
+      for (const other of takes.slice(0, i)) expect(other[0]).not.toEqual(channels[0]);
+    });
   });
 
   it("has two different takes of each reaction", { timeout: LIMIT_MS }, () => {

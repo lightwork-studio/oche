@@ -6,7 +6,7 @@ import type { VenueId } from "../src/render/venue";
 import type { AudioMeasure, AudioRequest } from "../src/testing/audio-lab";
 import { PRODUCTION_DIR } from "./paths";
 import { PRODUCTION_PORT } from "./ports";
-import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
 
 /**
  * The sound, measured: the first half renders the game's own mixer offline (`renderAudio`) and
@@ -47,6 +47,8 @@ function steepest(sound: AudioMeasure, from: number, to: number): number {
 }
 
 const SILENT_DB = -90;
+/** The page tells the audio where the player is as it draws, and a busy software GPU can stall. */
+const FRAME_WAIT_MS = 30_000;
 
 test.describe("the mixer, rendered offline", () => {
   // Making half a minute of music takes a slow machine a while.
@@ -232,6 +234,26 @@ test.describe("the mixer, rendered offline", () => {
   });
 });
 
+/** Throws a dart at a board point, and waits until it has landed. */
+async function throwAt(page: Page, point: { x: number; y: number }): Promise<void> {
+  const at = await page.evaluate((p) => {
+    if (!window.__oche) throw new Error("no test hook on this page");
+    return window.__oche.boardToViewport(p);
+  }, point);
+  const before = (await readState(page)).game?.darts.length ?? 0;
+  await sendInput(page, { type: "pointer-move", ...at });
+  await advance(page, 400);
+  await sendInput(page, { type: "pointer-down", ...at });
+  await sendInput(page, { type: "pointer-up", ...at });
+  await advance(page, 1000 / 60);
+  for (let i = 0; i < 60; i++) {
+    const { game } = await readState(page);
+    if (game?.darts.length === before + 1 && game.phase !== "flight") return;
+    await advance(page, 1000 / 60);
+  }
+  throw new Error("the dart didn't land");
+}
+
 /** Waits until the music and the crowd of `venue` play. */
 async function playing(page: Page, venue: VenueId): Promise<void> {
   await expect
@@ -266,8 +288,9 @@ test.describe("the sound in the game", () => {
     await page.getByTestId("new-run").click();
     await playing(page, "back-room");
     await advance(page, 100);
+    const mood = async () => (await readState(page)).audio.scene?.mood;
+    await expect.poll(mood, { timeout: FRAME_WAIT_MS }).toBe("play");
     const { audio, sounds } = await readState(page);
-    expect(audio.scene?.mood).toBe("play");
     expect(audio.ready).toBeGreaterThan(30);
     // Each part starts exactly where the one before it ends.
     const parts = audio.music?.parts ?? [];
@@ -280,7 +303,7 @@ test.describe("the sound in the game", () => {
 
     await page.keyboard.press("Escape");
     await advance(page, 100);
-    await expect.poll(async () => (await readState(page)).audio.scene?.mood).toBe("paused");
+    await expect.poll(mood, { timeout: FRAME_WAIT_MS }).toBe("paused");
   });
 
   test("falls silent while the page is hidden, and comes back with it", async ({ page }) => {
@@ -299,9 +322,81 @@ test.describe("the sound in the game", () => {
         document.dispatchEvent(new Event("visibilitychange"));
       }, hidden);
     await hide(true);
-    await expect.poll(status).toBe("suspended");
+    await expect.poll(status, { timeout: FRAME_WAIT_MS }).toBe("suspended");
     await hide(false);
-    await expect.poll(status).toBe("running");
+    await expect.poll(status, { timeout: FRAME_WAIT_MS }).toBe("running");
+  });
+
+  test("plays every board sound once per dart, a miss as what it hit in that venue", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const SINGLE_6 = { x: 57, y: 0 };
+    const darts = {
+      // The brick over the cabinet, and its oak.
+      "back-room": [SINGLE_6, "stone", { x: 0, y: 320 }, "wood", { x: 260, y: -60 }],
+      // The board's own number ring, and the enamel with the bulbs.
+      "league-final": [SINGLE_6, "metal", { x: -60, y: 196 }, "metal", { x: 290, y: 0 }],
+    } as const;
+    for (const [venue, [single, first, one, second, two]] of Object.entries(darts)) {
+      await page.goto(scenarioUrl(`venue-${venue}`, "1"));
+      await waitForReady(page);
+      await advance(page, 600);
+      for (const at of [single, one, two]) await throwAt(page, at);
+      const { game, sounds } = await readState(page);
+      expect(
+        game?.darts.map((d) => d.ring),
+        venue,
+      ).toEqual(["single", "miss", "miss"]);
+      const board = sounds.filter((s) => s.name === "throw" || s.name === "thunk");
+      expect(
+        board.map((s) => [s.name, s.surface ?? s.ring ?? null]),
+        venue,
+      ).toEqual([
+        ["throw", null],
+        ["thunk", "single"],
+        ["throw", null],
+        ["thunk", first],
+        ["throw", null],
+        ["thunk", second],
+      ]);
+    }
+
+    // On through the opponent's visits and the player's lost ones: still one of each for a dart.
+    for (let i = 0; i < 60; i++) await advance(page, 1000);
+    const { sounds } = await readState(page);
+    const count = (name: string) => sounds.filter((s) => s.name === name).length;
+    expect(count("throw")).toBeGreaterThan(6);
+    expect(Math.abs(count("throw") - count("thunk"))).toBeLessThanOrEqual(1);
+    const moments = sounds.map((s) => `${s.name} ${s.hazard ?? ""} at ${s.atMs}`);
+    expect(moments.filter((m, i) => moments.indexOf(m) !== i)).toEqual([]);
+  });
+
+  test("a new run started right after a dart repeats no sound and loses none", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(scenarioUrl("run-start", "hand"));
+    await waitForReady(page);
+    await advance(page, 600);
+    // A sound of the leg: not the menus' and not the crowd's.
+    const heard = async () =>
+      (await readState(page)).sounds
+        .filter((s) => s.name !== "hover" && s.name !== "press")
+        .map((s) => s.name);
+    // Quit while the bull's callout and hit-stop are still on.
+    await throwAt(page, { x: 0, y: 0 });
+    const before = await heard();
+    expect(before).toEqual(["throw", "thunk", "gold"]);
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    for (const button of ["quit-to-menu", "new-run", "confirm-new-run"]) {
+      await page.getByTestId(button).click({ timeout: FRAME_WAIT_MS });
+      await advance(page, 310);
+    }
+    expect((await readState(page)).run).toMatchObject({ screen: null, leg: 0 });
+    await advance(page, 600);
+    expect(await heard()).toEqual(before);
+    await throwAt(page, { x: 57, y: 0 });
+    expect(await heard()).toEqual([...before, "throw", "thunk", "gold"]);
   });
 
   test("answers what is bought, sold and rerolled in the shop, and what can't be", async ({

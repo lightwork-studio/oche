@@ -1,11 +1,12 @@
+import { createRng } from "../core/rng";
 import type { SettingsStore } from "../platform/settings";
 import type { VenueId } from "../render/venue";
-import { REACTION_IDS, type ReactionId } from "./crowd";
+import { BIT_IDS, type BitId, REACTION_IDS, type ReactionId } from "./crowd";
+import { type CrowdPlayer, createCrowdPlayer } from "./crowd-player";
 import { type CrowdReaction, effectFor, type SoundCue, type SoundName } from "./cues";
 import type { Sound } from "./dsp";
 import { EFFECT_IDS, type EffectId } from "./effects";
 import {
-  bedBuffers,
   createEngine,
   DUCKS,
   type Engine,
@@ -140,9 +141,9 @@ interface Live {
   readonly ctx: AudioContext;
   readonly engine: Engine;
   readonly music: MusicPlayer;
+  readonly crowd: CrowdPlayer;
   /** The effects and reactions handed to the context so far. */
   readonly buffers: Map<EffectId | ReactionId, AudioBuffer>;
-  bed: { readonly venue: VenueId; stop: ((at: number) => void) | null } | null;
 }
 
 export function createAudio(options: AudioOptions): AudioOut {
@@ -164,9 +165,13 @@ export function createAudio(options: AudioOptions): AudioOut {
 
   // The effects are made as soon as the page starts, so they are there by the first click.
   const made = new Map<EffectId | ReactionId, Promise<Sound | null>>();
+  const bits = new Map<BitId, Promise<Sound | null>>();
+  /** The crowd's own random stream: when someone laughs, and who. */
+  const crowdRng = createRng("sound/crowd");
   if (canPlay) {
     for (const id of EFFECT_IDS) made.set(id, maker.make({ kind: "effect", id }));
     for (const id of REACTION_IDS) made.set(id, maker.make({ kind: "reaction", id }));
+    for (const id of BIT_IDS) bits.set(id, maker.make({ kind: "bit", id }));
   }
 
   const onGesture = (event: Event): void => {
@@ -259,8 +264,8 @@ export function createAudio(options: AudioOptions): AudioOut {
       ctx,
       engine,
       music: createMusicPlayer(engine, maker),
+      crowd: createCrowdPlayer(engine, maker, (id) => bits.get(id), crowdRng),
       buffers: new Map(),
-      bed: null,
     };
     last.clear();
     ctx.addEventListener("statechange", onStateChange);
@@ -281,18 +286,7 @@ export function createAudio(options: AudioOptions): AudioOut {
   /** Moves the music and the crowd to `venue`. */
   function enter(l: Live, venue: VenueId): void {
     l.music.play(venue);
-    if (l.bed?.venue === venue) return;
-    l.bed?.stop?.(l.ctx.currentTime);
-    const bed: NonNullable<Live["bed"]> = { venue, stop: null };
-    l.bed = bed;
-    void maker
-      .make({ kind: "bed", venue })
-      .then(async (loops) => {
-        if (loops === null || l.bed !== bed) return;
-        const buffers = await bedBuffers(l.ctx, loops);
-        if (l.bed === bed) bed.stop = l.engine.bed(buffers, l.ctx.currentTime);
-      })
-      .catch(() => {});
+    l.crowd.play(venue);
   }
 
   function wake(): void {
@@ -377,7 +371,7 @@ export function createAudio(options: AudioOptions): AudioOut {
       scene,
       ready: live?.buffers.size ?? 0,
       music: live?.music.status ?? null,
-      crowd: live?.bed?.stop ? live.bed.venue : null,
+      crowd: live?.crowd.venue ?? null,
     }),
     dispose() {
       if (disposed) return;
@@ -390,9 +384,9 @@ export function createAudio(options: AudioOptions): AudioOut {
       const dead = live;
       live = null;
       if (dead !== null) {
-        dead.bed = null;
         quietly(() => {
           dead.music.stop();
+          dead.crowd.stop();
           dead.ctx.removeEventListener("statechange", onStateChange);
           return dead.ctx.close();
         });

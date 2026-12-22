@@ -6,8 +6,8 @@ import type { EffectId } from "./effects";
  * answers it, how loud and how high.
  */
 
-/** What a dart that misses the scoring beds hits: the wood round the board, or metal. */
-export type MissSurface = "wood" | "metal";
+/** What a dart that misses the scoring beds hits: the wood round the board, or what else is there. */
+export type MissSurface = "wood" | "metal" | "stone" | "cloth";
 
 /** The cues that need nothing but their name. */
 export type PlainSound =
@@ -24,8 +24,7 @@ export type PlainSound =
   | "press"
   | "time-up"
   | "breathe-in"
-  | "breathe-out"
-  | "power-dip";
+  | "breathe-out";
 
 export type SoundCue =
   | { readonly name: PlainSound }
@@ -39,6 +38,8 @@ export type SoundCue =
     }
   /** The visit timer running out: the whole seconds left. */
   | { readonly name: "tick"; readonly seconds: number }
+  /** The lamp sagging in a power cut, for the first time in the leg or once `again`. */
+  | { readonly name: "power-dip"; readonly again: boolean }
   | {
       /** A hazard starting (level 1) or building up. */
       readonly name: "hazard";
@@ -94,13 +95,16 @@ export function effectFor(cue: SoundCue): EffectPlay {
       return { id, speed, gain: 1, delay: 0 };
     }
     case "tick":
-      // Tick, tock, and a little louder and higher for each second.
+      // Tick, tock, and a little louder and higher for each second. The first one has to be heard
+      // over the music already.
       return {
         id: "tick",
         speed: (cue.seconds % 2 === 0 ? 0.88 : 1) * (1 + 0.02 * Math.max(0, 5 - cue.seconds)),
-        gain: Math.min(1, Math.max(0.5, 1 - 0.1 * (cue.seconds - 1))),
+        gain: Math.min(1, Math.max(0.5, 1 - 0.045 * (cue.seconds - 1))),
         delay: 0,
       };
+    case "power-dip":
+      return { id: "power-dip", speed: 1, gain: cue.again ? 0.55 : 1, delay: 0 };
     case "hazard":
       // The higher the level, the louder and the lower.
       return {

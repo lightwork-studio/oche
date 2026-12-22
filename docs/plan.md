@@ -119,7 +119,8 @@ electron/      desktop shell
 Every sound is synthesized by the game itself, so there are no audio files and nothing to license.
 `src/audio/` makes the effects, a tune per venue and the crowd in a worker before they are needed,
 and the page only starts what is ready. A venue's tune is written out as phrases and arranged anew
-each time it comes round, so it doesn't repeat note for note.
+each time it comes round, so it doesn't repeat note for note. The crowd's murmur is a loop, but its
+laughs, glasses and creaks come at times of their own.
 
 The mixer (`src/audio/engine.ts`) is plain Web Audio. We planned to use Howler.js, but it plays
 files, and here there are none. It also has no channels to mix, no ducking and no way to start one
