@@ -48,7 +48,10 @@ export interface CrowdDrift {
 
 export const CROWD_START: CrowdMood = Object.freeze({ reactions: [], lean: 0, energy: 0.3 });
 
-/** How long each reaction lasts, in milliseconds: about as long as it is heard. */
+/**
+ * How long each reaction lasts, in milliseconds: about as long as it is heard,
+ * and never longer (`REACTION_SOUND_MS`).
+ */
 export const REACTION_MS: Readonly<Record<CrowdReaction["kind"], number>> = Object.freeze({
   cheer: 3400,
   applause: 3000,

@@ -7,6 +7,7 @@ import {
   drawFrame,
   expect,
   readState,
+  resizeTo,
   scenarioUrl,
   sendInput,
   test,
@@ -336,10 +337,7 @@ test.describe("big moments", () => {
       [800, 600, 1, 100],
       [600, 900, 1, 100],
     ] as const) {
-      await page.setViewportSize({ width, height });
-      await expect
-        .poll(() => page.evaluate(() => window.innerWidth), { timeout: 30_000 })
-        .toBe(width);
+      await resizeTo(page, { width, height });
       // The player stands on the double.
       await sendInput(page, { type: "pointer-move", ...(await onPage(page, DOUBLE_16)) });
       await advance(page, ms);

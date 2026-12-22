@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { REACTION_SOUND_MS } from "../audio/cues";
 import { checkoutSolver } from "../core/ai/checkout";
 import { createBoardGeometry, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
@@ -335,6 +336,44 @@ describe("the big moments", () => {
     game.wait(1000);
     expect(game.moments.crowd.mood.reactions).toEqual([]);
     expect(createMoments().hush()).toBe(false);
+  });
+
+  it("hushes a reaction for as long as it is heard, also when it is no longer seen", () => {
+    for (const you of [0, 1]) {
+      const kind = you === 0 ? "cheer" : "applause";
+      const heard = REACTION_SOUND_MS[kind];
+      expect(REACTION_MS[kind]).toBeLessThan(heard);
+      const game = maximum(you);
+      expect(game.newest?.kind).toBe(kind);
+      game.wait(REACTION_MS[kind] + 2 * STEP);
+      expect(game.moments.summary(false).crowd.reaction).toBeNull();
+      expect(game.moments.hush()).toBe(true);
+      expect(game.moments.hush()).toBe(false);
+      // Once the sound is over too, there is nothing to stop.
+      const over = maximum(you);
+      over.wait(heard + 2 * STEP);
+      expect(over.moments.hush()).toBe(false);
+    }
+  });
+
+  it("lets a fanfare finish when another of its kind starts, and plays the next one after it", () => {
+    const moments = createMoments();
+    const wait = (ms: number): void => {
+      for (let t = 0; t < ms; t += STEP) moments.step(STEP, false);
+    };
+    moments.celebrate("run");
+    wait(2000);
+    const before = moments.crowd.fanfares;
+    expect(before[0]?.ageMs).toBeGreaterThan(1900);
+    moments.celebrate("run");
+    expect(moments.crowd.fanfares).toEqual(before);
+    // Another kind still starts at once.
+    moments.celebrate("maximum");
+    expect(moments.crowd.fanfares).toEqual([...before, { kind: "maximum", ageMs: 0 }]);
+    wait(FANFARES.run.ms - 2000);
+    expect(moments.crowd.fanfares).toEqual([]);
+    moments.celebrate("run");
+    expect(moments.crowd.fanfares).toEqual([{ kind: "run", ageMs: 0 }]);
   });
 
   it("can give any other moment a fanfare, such as a beaten boss", () => {

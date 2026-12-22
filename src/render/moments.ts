@@ -1,4 +1,4 @@
-import type { CrowdReaction } from "../audio/cues";
+import { type CrowdReaction, REACTION_SOUND_MS } from "../audio/cues";
 import {
   type PlayConfig,
   type PlayEvent,
@@ -50,13 +50,17 @@ export interface Moments {
   step(dtMs: number, playsOn: boolean): void;
   /** Reacts to a step of the game. */
   watch(step: WatchedPlay): void;
-  /** Starts a fanfare: the light on the crowd swells, and things fly. */
+  /**
+   * Starts a fanfare: the light on the crowd swells, and things fly. Different kinds overlap. One
+   * of a kind that is still under way finishes instead, so nothing in the air vanishes.
+   */
   celebrate(kind: FanfareKind): void;
   /** Lets a finish go behind a screen. What the crowd is up to plays on. */
   wait(): void;
   /**
    * Has the crowd let go of what it is reacting to and settle, because time stops or the leg is
-   * over. Says whether it was reacting: then its sound has to stop with it (`AudioOut.hush`).
+   * over. Says whether it can still be heard: then its sound has to stop too (`AudioOut.hush`). It
+   * is heard for a little longer than it is seen.
    */
   hush(): boolean;
   /** Starts afresh with a new leg: the last one's moments are over. The crowd isn't cut off. */
@@ -120,6 +124,8 @@ export function createMoments(): Moments {
   let camera: CameraState = CAMERA_AT_REST;
   let mood: CrowdMood = CROWD_START;
   let drift = { tension: 0, energy: CROWD_START.energy };
+  /** How much longer the crowd's reactions are heard, in milliseconds. */
+  let heardMs = 0;
   let fanfares: readonly FanfareAt[] = [];
   /** The last look at whether a finish is on, and the state it was taken of. */
   let seen: { state: PlayState; finish: Finish | null } | null = null;
@@ -139,6 +145,7 @@ export function createMoments(): Moments {
     step(dtMs, playsOn) {
       camera = stepCamera(playsOn ? skip(camera) : camera, dtMs);
       mood = stepCrowd(mood, drift, dtMs);
+      heardMs = Math.max(0, heardMs - dtMs);
       if (fanfares.length > 0) {
         fanfares = fanfares
           .map((f) => ({ ...f, ageMs: f.ageMs + dtMs }))
@@ -149,7 +156,10 @@ export function createMoments(): Moments {
       const finish = finishOf(state, config);
       const tension = finish === null ? 0 : finish.darts === 1 ? TENSION.dart : TENSION.route;
       drift = { tension, energy: crowdLevel(state, config) };
-      if (cues.crowd !== null) mood = react(mood, cues.crowd);
+      if (cues.crowd !== null) {
+        mood = react(mood, cues.crowd);
+        heardMs = Math.max(heardMs, REACTION_SOUND_MS[cues.crowd.kind]);
+      }
 
       if (runWon) moments.celebrate("run");
 
@@ -167,16 +177,18 @@ export function createMoments(): Moments {
       }
     },
     celebrate(kind) {
-      fanfares = [...fanfares.filter((f) => f.kind !== kind), { kind, ageMs: 0 }];
+      if (fanfares.some((f) => f.kind === kind)) return;
+      fanfares = [...fanfares, { kind, ageMs: 0 }];
     },
     wait() {
       camera = letGo(skip(camera));
       drift = { ...drift, tension: 0 };
     },
     hush() {
-      const reacting = reactionOf(mood) !== null;
-      if (reacting) mood = settle(mood);
-      return reacting;
+      const heard = heardMs > 0;
+      heardMs = 0;
+      if (reactionOf(mood) !== null) mood = settle(mood);
+      return heard;
     },
     reset() {
       camera = CAMERA_AT_REST;

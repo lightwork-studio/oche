@@ -5,8 +5,9 @@ import { EYE_HEIGHT, verticalFovDeg } from "../camera";
 import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type Venue } from "../venue";
 import { createVenue, VENUE_IDS } from "../venues";
 import { fakeCanvas } from "../venues/fake-canvas";
-import { CROWD_START, type CrowdMood, REACTION_MS } from "./crowd-motion";
+import { CROWD_START, type CrowdMood, REACTION_MS, react, settle, stepCrowd } from "./crowd-motion";
 import { CROWD_AT_REST, type CrowdMoment, createCrowdView } from "./crowd-view";
+import { FIGURE } from "./figure";
 import { withCrowd } from "./index";
 import { CROWDS } from "./seats";
 
@@ -54,6 +55,59 @@ function* corners(root: THREE.Object3D): Generator<THREE.Vector3> {
       }
     }
   }
+}
+
+interface DrawnArm {
+  readonly elbow: THREE.Vector3;
+  readonly hand: THREE.Vector3;
+  /** Where the forearm points. */
+  readonly points: THREE.Vector3;
+}
+
+/** Every arm as it is drawn, in metres at life size. */
+function armsOf(root: THREE.Object3D, id: Venue["id"]): DrawnArm[] {
+  const { places } = CROWDS[id];
+  // Two parts come twice for everybody: first the upper arms, then the forearms.
+  const forearms = meshesOf(root).filter((m) => m.count === places.length * 2)[1];
+  if (forearms === undefined) throw new Error("no forearms");
+  const place = new THREE.Matrix4();
+  return Array.from({ length: forearms.count }, (_, i) => {
+    const size = places[Math.floor(i / 2)]?.size ?? Number.NaN;
+    forearms.getMatrixAt(i, place);
+    const elbow = new THREE.Vector3().applyMatrix4(place).divideScalar(size);
+    const hand = new THREE.Vector3(0, -FIGURE.forearm, 0).applyMatrix4(place).divideScalar(size);
+    return { elbow, hand, points: hand.clone().sub(elbow).normalize() };
+  });
+}
+
+/** What becomes of a crowd at rest: what happens to it, and how many milliseconds in. */
+type Story = readonly (readonly [atMs: number, happens: (mood: CrowdMood) => CrowdMood])[];
+
+/** The most any drawn arm does from one step to the next, until `story` is over with everybody. */
+function quickestArm(id: Venue["id"], story: Story, reducedMotion: boolean) {
+  const STEP = 1000 / 60;
+  const view = createCrowdView(id, BOARD);
+  const most = { elbow: 0, hand: 0, turn: 0 };
+  let now: CrowdMood = { ...CROWD_START, energy: 1 };
+  let last: readonly DrawnArm[] = [];
+  let next = 0;
+  for (let t = 0; next < story.length || now.reactions.length > 0; t += STEP) {
+    for (; t >= (story[next]?.[0] ?? Number.POSITIVE_INFINITY); next++) {
+      now = story[next]?.[1](now) ?? now;
+    }
+    view.show({ mood: now, fanfares: [] }, at(t, reducedMotion));
+    const arms = armsOf(view.object, id);
+    last.forEach((was, i) => {
+      const is = arms[i] ?? was;
+      most.elbow = Math.max(most.elbow, is.elbow.distanceTo(was.elbow));
+      most.hand = Math.max(most.hand, is.hand.distanceTo(was.hand));
+      most.turn = Math.max(most.turn, is.points.angleTo(was.points));
+    });
+    last = arms;
+    now = stepCrowd(now, { tension: 0, energy: 1 }, STEP);
+  }
+  view.dispose();
+  return most;
 }
 
 /** Where every figure's parts are, as numbers. */
@@ -148,6 +202,44 @@ describe.each(VENUE_IDS)("the crowd at %s", (id) => {
       at(5100),
     );
     expect(places(b.object)).not.toEqual(places(a.object));
+  });
+
+  /** Moments all through a reaction: on its way up, at its height and on its way down. */
+  const MOMENTS = [60, 120, 200, 400, 700, 1000, 1500, 2100, 2700];
+  const stories: readonly (readonly [string, readonly Story[]])[] = REACTIONS.flatMap((first) => {
+    const begin = [0, (m: CrowdMood) => react(m, first)] as const;
+    return [
+      [first.kind, [[begin]]] as const,
+      [`${first.kind}, broken off`, MOMENTS.map((ms): Story => [begin, [ms, settle]])] as const,
+      ...REACTIONS.map((second) => {
+        const story = (ms: number): Story => [begin, [ms, (m) => react(m, second)]];
+        return [`${first.kind}, then ${second.kind}`, MOMENTS.map(story)] as const;
+      }),
+      ...REACTIONS.map((second) => {
+        const story = (ms: number): Story => [
+          begin,
+          [ms, (m) => react(m, second)],
+          [ms + 150, settle],
+        ];
+        return [`${first.kind}, then ${second.kind}, broken off`, [200, 1000].map(story)] as const;
+      }),
+    ];
+  });
+
+  it.each(stories)("draws no arm that jerks: %s", (_, told) => {
+    for (const reducedMotion of [false, true]) {
+      const most = told.map((story) => quickestArm(id, story, reducedMotion));
+      const [elbow, hand, turn] = (["elbow", "hand", "turn"] as const).map((what) =>
+        Math.max(...most.map((m) => m[what])),
+      );
+      // A fifth of a metre at life size is under a tenth as it is drawn. Raising an arm takes at
+      // least ten steps, and a forearm turns half way round in it.
+      expect(elbow).toBeLessThan(reducedMotion ? 0.08 : 0.2);
+      expect(hand).toBeLessThan(reducedMotion ? 0.08 : 0.2);
+      expect(turn).toBeLessThan(((reducedMotion ? 20 : 50) * Math.PI) / 180);
+      // The arms were seen moving.
+      expect(hand).toBeGreaterThan(0.02);
+    }
   });
 
   it("stands still at rest with reduced motion, and throws nothing", () => {

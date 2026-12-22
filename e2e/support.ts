@@ -42,6 +42,26 @@ export async function drawFrame(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Gives the window another size, and waits until the game has taken its shape. The page has its new
+ * size first and hears of it later (`resize`), and until then the game answers for the old one.
+ */
+export async function resizeTo(
+  page: Page,
+  size: { readonly width: number; readonly height: number },
+): Promise<void> {
+  await page.setViewportSize(size);
+  // The size the game gave its picture, in the same step as its camera and its hand.
+  const picture = (): Promise<{ width: number; height: number }> =>
+    page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      if (canvas === null) throw new Error("no canvas on the page");
+      const { width, height } = canvas.style;
+      return { width: Number.parseFloat(width), height: Number.parseFloat(height) };
+    });
+  await expect.poll(picture, { timeout: 30_000 }).toEqual({ ...size });
+}
+
 /** Those of the HUD's `parts` that the hand's footprint reaches into, by test ID. */
 export async function coveredHud(
   page: Page,

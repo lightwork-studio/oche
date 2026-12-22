@@ -6,6 +6,7 @@ import {
   drawFrame,
   expect,
   readState,
+  resizeTo,
   scenarioUrl,
   sendInput,
   test,
@@ -190,10 +191,7 @@ test.describe("the player's hand", () => {
         for (let t = 0; t < 12_000 && (await waiting()); t += 200) await advance(page, 200);
         expect(await waiting()).toBe(false);
       }
-      await page.setViewportSize({ width, height });
-      await expect
-        .poll(() => page.evaluate(() => window.innerWidth), { timeout: 30_000 })
-        .toBe(width);
+      await resizeTo(page, { width, height });
       const check = async (moment: string): Promise<void> => {
         // The hand is posed as the frame is drawn.
         await drawFrame(page);

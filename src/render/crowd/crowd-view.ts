@@ -224,8 +224,20 @@ interface Parts {
 const OVER_HAND = { fist: 0.07, glass: 0.2 };
 /** How far over the wrist the glass stands: on the fist, so both can be seen. */
 const GLASS_FOOT = 0.03;
+/** How far in front of the shoulder a hand passes it, and from how near on it makes way for it. */
+const ROUND_SHOULDER = { forward: 0.2, within: 0.33 } as const;
 const DOWN = new THREE.Vector3(0, -1, 0);
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/**
+ * How far forward of the shoulder a hand has to be that is `out` to its side of it and `up` over
+ * it, in metres at life size. Between hanging and raised, a hand's straight way leads through the
+ * shoulder, where an arm folds up and its elbow has nowhere to point. So it goes round the front.
+ */
+function clearOfShoulder(out: number, up: number): number {
+  const near = Math.max(0, 1 - (out ** 2 + up ** 2) / ROUND_SHOULDER.within ** 2);
+  return ROUND_SHOULDER.forward * near ** 2;
+}
 
 /** Writes one figure's pose into the instanced parts. */
 function createPoser({ torsos, heads, uppers, forearms, pints, hats }: Parts) {
@@ -289,7 +301,8 @@ function createPoser({ torsos, heads, uppers, forearms, pints, hats }: Parts) {
       const top = reach - hop - (glass ? OVER_HAND.glass : OVER_HAND.fist);
       const { x, y } = FIGURE.shoulder;
       shoulder.set(side * x, y, 0);
-      hand.set(side * (x + at.out), Math.min(y + at.up, top), -at.forward);
+      const up = Math.min(y + at.up, top);
+      hand.set(side * (x + at.out), up, -Math.max(at.forward, clearOfShoulder(at.out, up - y)));
       arm(i * 2 + (side < 0 ? 0 : 1), side, at.elbow);
       if (glass) {
         // Upright in the hand, whatever the arm does.

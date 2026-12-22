@@ -98,10 +98,16 @@ test.describe("production build", () => {
           .filter((text, i, all) => text !== all[i - 1])
           .map((text) => (/^\d+s$/.test(text) ? Number.parseInt(text, 10) : Number.NaN)),
       );
+    let seconds: number[] = [];
     await expect
-      .poll(async () => (await timerSeconds()).length, { timeout: 30_000 })
+      .poll(
+        async () => {
+          seconds = await timerSeconds();
+          return seconds.length;
+        },
+        { timeout: 30_000 },
+      )
       .toBeGreaterThan(1);
-    const seconds = await timerSeconds();
     expect([15, 14], "where the timer starts").toContain(seconds[0]);
     expect(seconds, "the timer only goes down").toEqual(
       [...new Set(seconds)].sort((a, b) => b - a),
