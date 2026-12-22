@@ -51,7 +51,9 @@ export function createCrowdPlayer(
         if (sound !== null) buffers.set(id, await toBuffer(ctx, sound));
       }
       if (p !== playing) return;
-      follow(p, p.bed, habit, ctx.currentTime, null);
+      // Only what could be made: one take that failed doesn't silence the others.
+      const takes = habit.takes.filter((id) => buffers.has(id));
+      if (takes.length > 0) follow(p, p.bed, { ...habit, takes }, ctx.currentTime, null);
     }
   };
 

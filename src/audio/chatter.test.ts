@@ -49,3 +49,8 @@ describe.each(VENUE_IDS)("the single sounds of the crowd at the %s", (venue) => 
     expect(hour(venue, 0, "another").bits).not.toEqual(hour(venue, 0).bits);
   });
 });
+
+it("plays its only take again when no other could be made", () => {
+  const habit = { layer: "room", takes: ["creak-2"], every: [4, 14] } as const;
+  expect(nextBit(habit, createRng("one"), "creak-2").id).toBe("creak-2");
+});

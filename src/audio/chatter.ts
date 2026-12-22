@@ -45,9 +45,9 @@ export interface Bit {
   readonly pan: number;
 }
 
-/** Draws a habit's next sound. It is never the take that came just `before`. */
+/** Draws a habit's next sound: never the take that came just `before`, unless it is the only one. */
 export function nextBit(habit: Habit, rng: Rng, before: BitId | null): Bit {
-  const others = habit.takes.filter((id) => id !== before);
+  const others = habit.takes.length > 1 ? habit.takes.filter((id) => id !== before) : habit.takes;
   const [least, most] = habit.every;
   return {
     id: others[rng.int(0, others.length - 1)] ?? (habit.takes[0] as BitId),

@@ -12,8 +12,10 @@ interface FakeBed {
   stopped: number | null;
 }
 
+const sound = { rate: 8000, channels: [new Float32Array(8)] };
+
 /** A mixer that notes what is started on it, with a clock and ends the test moves. */
-function setup(bitOf?: (id: BitId) => Promise<null>) {
+function setup(bitOf?: (id: BitId) => Promise<typeof sound | null>) {
   const clock = { currentTime: 1 };
   const beds: FakeBed[] = [];
   const engine = {
@@ -36,7 +38,6 @@ function setup(bitOf?: (id: BitId) => Promise<null>) {
       };
     },
   } as unknown as Engine;
-  const sound = { rate: 8000, channels: [new Float32Array(8)] };
   const jobs: Job[] = [];
   const maker = {
     make: async (job: Job) => {
@@ -84,6 +85,21 @@ describe("the crowd player", () => {
       expect(wait).toBeLessThanOrEqual(most + 1e-9);
     }
     expect(new Set(waits.map((w) => w.toFixed(3))).size).toBe(20);
+  });
+
+  it("goes on with the other takes when one can't be made", async () => {
+    const habits = HABITS["harbour-bar"];
+    const missing = habits[0]?.takes[0];
+    const s = setup((id) => Promise.resolve(id === missing ? null : sound));
+    s.player.play("harbour-bar");
+    await vi.waitFor(() => expect(s.beds[0]?.bits).toHaveLength(habits.length));
+    const bits = s.beds[0]?.bits ?? [];
+    for (let i = 0; i < 40; i++) {
+      const last = i === 0 ? bits[0] : bits.at(-1);
+      s.clock.currentTime = (last?.at ?? 0) + 2;
+      last?.ended();
+    }
+    expect(bits).toHaveLength(habits.length + 40);
   });
 
   it("leaves with the venue, and starts nothing more there", async () => {
