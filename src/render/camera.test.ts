@@ -3,6 +3,7 @@ import {
   BASE_FOV_DEG,
   FRAME_HALF_WIDTH,
   MAX_FOV_DEG,
+  opponentReleasePoint,
   RELEASE_INSET,
   RELEASE_POINT,
   releasePoint,
@@ -71,6 +72,17 @@ describe("the view from the oche", () => {
       expect(x).toBeLessThanOrEqual(RELEASE_INSET + 1e-9);
       expect(y).toBeLessThan(0);
       expect(y).toBeGreaterThanOrEqual(-RELEASE_INSET - 1e-9);
+    }
+  });
+
+  it("brings an opponent's dart in from the left, from outside the view", () => {
+    for (const aspect of [21 / 9, 16 / 9, 4 / 3, 0.6, 0.4]) {
+      const fov = verticalFovDeg(aspect, OCHE_DISTANCE);
+      const p = opponentReleasePoint(aspect, fov);
+      const halfWidth = -p.z * Math.tan((fov * Math.PI) / 360) * aspect;
+      expect(p.x / halfWidth).toBeLessThan(-1);
+      expect(p.x / halfWidth).toBeGreaterThan(-1.5);
+      expect(p.y).toBe(releasePoint(aspect, fov).y);
     }
   });
 });

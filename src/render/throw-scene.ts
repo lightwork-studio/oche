@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type BoardModifiers, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
+import { dartsLeft } from "../core/match/match";
 import {
   DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
@@ -35,7 +36,7 @@ import {
 import { MM } from "./board/board-mesh";
 import { boardBody } from "./board/layout";
 import { createStage } from "./board-scene";
-import { releasePoint } from "./camera";
+import { opponentReleasePoint, releasePoint } from "./camera";
 import {
   createDartKit,
   dartPoses,
@@ -45,6 +46,7 @@ import {
   turnWithBoard,
 } from "./dart";
 import { lightLevel } from "./flicker";
+import { flightScale } from "./hand/hand-view";
 import {
   applyCues,
   calloutView,
@@ -58,6 +60,7 @@ import {
 } from "./juice";
 import { FIXED_STEP_MS } from "./loop";
 import { createReticleOverlay } from "./reticle";
+import { createThrowShow } from "./throw-show";
 import type { VenueId } from "./venue";
 import { DEFAULT_VENUE } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
@@ -167,6 +170,11 @@ export interface OcheGame {
  *
  * The opponent has something to say about the big moments (`banter.ts`), beside their portrait. What
  * they say is drawn from the scene's seed too, apart from the game's stream.
+ *
+ * The show (`throw-show.ts`) is the player's hand, the trail of the dart in the air and the marks
+ * of the darts that land. It only watches: a dart leaves on the step of the click, wherever the hand
+ * is. The scene draws everything a throw needs once before the first frame, so the first throw
+ * doesn't wait for the GPU to compile it.
  */
 export function createThrowScene(options: ThrowSceneOptions = {}): SceneFactory {
   return (ctx) => ocheScene(ctx, singleLeg(ctx, options));
@@ -284,6 +292,16 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     ensureDarts(Math.max(1, game.state.match.config.dartsPerVisit));
 
     const boardOrigin = stage.board.object.position;
+    /** The board's outer edge now, in metres. A new leg's board can be larger. */
+    const bodyRadius = (): number => boardBody(stage.geometry).radius * MM;
+    const show = createThrowShow({
+      reflections: stage.reflections,
+      centre: boardOrigin,
+      surfaceZ: (x, y) => stage.surfaceZAt(x, y),
+      bodyRadius,
+    });
+    cleanups.push(() => show.dispose());
+    stage.scene.add(show.object);
     const from = new THREE.Vector3();
     /** The camera's resting turn, kept while a shake draws a frame. */
     const rest = new THREE.Quaternion();
@@ -291,11 +309,15 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     /** Flight paths by dart, kept while the dart's landing stays the same. */
     const paths = new Map<number, { landing: { x: number; y: number }; path: FlightPath }>();
 
+    /** Whether the visit on show is the player's, whose darts leave from the hand on screen. */
+    const yourVisit = (): boolean => game.config.seats[game.state.turn]?.kind === "human";
+
     const pathFor = (index: number, landing: { x: number; y: number }): FlightPath => {
       const known = paths.get(index);
       if (known && known.landing === landing) return known.path;
       stage.camera.updateMatrixWorld();
-      const release = releasePoint(stage.camera.aspect, stage.camera.fov);
+      const { aspect, fov } = stage.camera;
+      const release = yourVisit() ? releasePoint(aspect, fov) : opponentReleasePoint(aspect, fov);
       from.set(release.x, release.y, release.z);
       stage.camera.localToWorld(from);
       const x = landing.x * MM;
@@ -306,6 +328,30 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       return path;
     };
 
+    warmUp();
+
+    /**
+     * Draws a dart, the hand and the effects once, before the first frame. They are hidden until
+     * the first throw, so their shaders would otherwise compile, and their buffers load, in the
+     * middle of it. The next frame covers what this draws, in the same task, so it never shows.
+     * One pixel is enough.
+     */
+    function warmUp(): void {
+      const { renderer } = stage;
+      const viewport = renderer.getViewport(new THREE.Vector4());
+      renderer.setViewport(0, 0, 1, 1);
+      const path = pathFor(0, { x: 0, y: 0 });
+      placeDarts(
+        darts,
+        darts.map(() => ({ landing: { x: 0, y: 0 }, progress: 0.5, roll: 0 })),
+        () => path,
+      );
+      show.warmUp(renderer, path, () => stage.render());
+      for (const dart of darts) dart.visible = false;
+      paths.clear();
+      renderer.setViewport(viewport);
+    }
+
     return {
       paused: () => game.paused === true,
       update(dtMs) {
@@ -314,6 +360,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const stopped = frozen(juice);
         juice = stepJuice(juice, dtMs);
         banter = stepBanter(banter, dtMs);
+        show.stepMarks(dtMs);
         const presses = input.presses(0);
         const asked = presses > pressesSeen;
         pressesSeen = presses;
@@ -323,6 +370,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (game.waiting) {
           banter = quiet(banter);
           game.idle?.(dtMs);
+          show.step({ yours: false, phase: game.state.phase, dartsLeft: 0 }, [], dtMs);
           return;
         }
         const snapshot = input.snapshot();
@@ -331,6 +379,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           { aim, breathe: snapshot.keys.includes(BREATHE_KEY), throw: asked },
           dtMs,
         );
+        const { phase, match } = game.state;
+        show.step({ yours: yourVisit(), phase, dartsLeft: dartsLeft(match) }, events, dtMs);
         const cues = cuesFor(events, game.config.seats);
         for (const sound of cues.sounds) audio.play(sound, clockMs);
         juice = applyCues(juice, cues, { reducedMotion: settings.reducedMotion(), shakeRng });
@@ -349,15 +399,17 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const { state, config } = game;
         const play = summarizePlay(state, config);
         const reducedMotion = settings.reducedMotion();
+        const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);
         // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
         // power cut is part of the leg.
         stage.showRoom({
           timeMs: steps * FIXED_STEP_MS,
-          level: lightLevel(state.timeMs, play.conditions.flicker, reducedMotion),
+          level,
           reducedMotion,
         });
+        show.setLight(level);
         const playing = play.phase !== "leg-over" && !game.waiting;
-        const yours = config.seats[play.turn]?.kind === "human" && playing;
+        const yours = yourVisit() && playing;
         // Over the board the cursor would hide what is under it, and the reticle shows the aim
         // instead. Once the leg is over, or a screen waits, the cursor is back for its buttons.
         canvas.style.cursor = playing ? "none" : "default";
@@ -370,13 +422,33 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // turning board then turns with it, as far as the board has turned since it stuck
         // (`dartPoint`). A dart that missed the board, in the cabinet, stays where it is.
         placeDarts(darts, poses, pathFor);
-        const bodyRadius = boardBody(stage.geometry).radius * MM;
+        // The player's dart leaves at the size of the hand on screen (`hand-view.ts`).
+        const { aspect } = stage.camera;
+        const sizeAt = yourVisit() ? (t: number) => flightScale(aspect, t) : () => 1;
+        darts.forEach((model, i) => {
+          model.scale.setScalar(sizeAt(poses[i]?.progress ?? 1));
+        });
+        const radius = bodyRadius();
         state.darts.forEach((dart, i) => {
           const model = darts[i];
-          const inBoard = Math.hypot(dart.landing.x, dart.landing.y) * MM <= bodyRadius;
+          const inBoard = Math.hypot(dart.landing.x, dart.landing.y) * MM <= radius;
           if (model !== undefined && dart.stuck && inBoard) {
             turnWithBoard(model, boardOrigin, state.spinDeg - dart.turnDeg);
           }
+        });
+        const last = state.darts.length - 1;
+        const lastPath = paths.get(last)?.path;
+        show.pose({
+          reticle: play.reticle,
+          thrown: state.darts.length,
+          spinDeg: state.spinDeg,
+          flight:
+            lastPath === undefined
+              ? null
+              : { path: lastPath, progress: poses[last]?.progress ?? 1, sizeAt },
+          flightMs: config.flightMs,
+          reducedMotion,
+          eye: stage.camera.position,
         });
         // The shake turns the camera for this frame only, then puts it back.
         const shake = shakeOffset(juice);
@@ -387,6 +459,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           stage.camera.rotateX(shake.y);
         }
         stage.render();
+        show.renderHand(stage.renderer);
         overlay.draw({
           reticle: stage.boardToViewport(play.reticle),
           aim: stage.boardToViewport(play.aim),
@@ -412,6 +485,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         stage.resize(width, height);
         // The release point follows the view's shape, so the paths start again from it.
         paths.clear();
+        show.resize(stage.camera.aspect, stage.camera.fov);
         overlay.resize(width, height);
       },
       boardToViewport: (point) => stage.boardToViewport(point),
@@ -430,6 +504,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         };
       },
       banter: () => banterView(banter),
+      show: () => show.summary(),
       dispose() {
         for (const cleanup of cleanups.reverse()) cleanup();
         cleanups.length = 0;

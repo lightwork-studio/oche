@@ -193,7 +193,7 @@ The goal is that it looks and sounds like a real game with its own character.
   - Original opponent characters with procedural portraits or figures.
   - Banter lines on events (a good visit, a bust, winning, losing). The writing tone guide lives
     in the art-direction doc.
-- [ ] **M3.T4** First-person hand and dart. _after: M3.T1_
+- [x] **M3.T4** First-person hand and dart. _after: M3.T1_ #4
   - A hand model with a throw animation, dart flight with a trail, and landing effects per ring.
 - [ ] **M3.T5** Big moments. _after: M3.T2_
   - Camera punch-ins and a crowd reaction (instanced crowd) on 180s and checkouts, with the
