@@ -198,7 +198,7 @@ The goal is that it looks and sounds like a real game with its own character.
 - [ ] **M3.T5** Big moments. _after: M3.T2_
   - Camera punch-ins and a crowd reaction (instanced crowd) on 180s and checkouts, with the
     reduced-motion setting respected.
-- [ ] **M3.T6** Audio. _after: M3.T2_
+- [x] **M3.T6** Audio. _after: M3.T2_ #5
   - A sound effect set, a music loop per venue, and crowd ambience, all CC0 or synthesized and
     recorded in assets.md.
   - A mixer with volume per channel.
