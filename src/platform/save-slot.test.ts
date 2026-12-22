@@ -1,18 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { autoplay } from "../core/run/autoplay";
 import { checksumOf, encodeRunSave, SAVE_FORMAT, SAVE_VERSION } from "../core/run/save";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { RUN_SLOT, runSaveSlot, saveRun } from "./run-save";
 import {
-  browserSaveStorage,
   createSaveSlot,
   MAX_CORRUPT_COPIES,
   memorySaveStorage,
-  SAVE_KEY_PREFIX,
   type SaveStorage,
   slotFiles,
 } from "./save-slot";
+import { SAVE_WAIT_MS } from "./storage";
 
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 /** The version 1 save the core's tests keep (`core/run/fixtures`), as a player who updates has it. */
@@ -579,6 +578,111 @@ describe("the run save slot", () => {
     expect(storage.files.get(FILES.backup)).toBe(a);
   });
 
+  it("is locked while a file is there but can't be read, and takes saves again once a load read it", () => {
+    const [a, b, c] = threeSaves();
+    const problem = (file: string) => [expect.stringContaining(`${file}: can't be read`)];
+    for (const file of [FILES.save, FILES.backup]) {
+      // The backup only matters when there is no save to use before it.
+      const kept: Record<string, string> =
+        file === FILES.save ? { [FILES.save]: b, [FILES.backup]: a } : { [FILES.backup]: a };
+      const storage = memorySaveStorage(kept);
+      const { read } = storage;
+      storage.read = (name) => {
+        if (name === file) throw new Error("EBUSY");
+        return read(name);
+      };
+      const slot = runSaveSlot(storage, OPTIONS);
+      expect(slot.locked).toBe(false);
+      expect(slot.load(), file).toEqual({ status: "locked", problems: problem(file) });
+      expect(slot.locked).toBe(true);
+      expect(slot.save(c)).toMatchObject({ ok: false, reason: "locked" });
+      storage.read = read;
+      expect(slot.save(c)).toMatchObject({ ok: false, reason: "locked" });
+      expect(Object.fromEntries(storage.files)).toEqual(kept);
+      expect(slot.load()).toMatchObject({ status: "loaded" });
+      expect(slot.locked).toBe(false);
+      expect(slot.save(c)).toEqual({ ok: true });
+    }
+  });
+
+  it("passes on to the storage how long it may wait", () => {
+    const [a, b] = threeSaves();
+    const storage = memorySaveStorage({ [FILES.save]: a });
+    const hastes = new Set<unknown>();
+    const { read, write } = storage;
+    storage.read = (name, haste) => {
+      hastes.add(haste);
+      return read(name);
+    };
+    storage.write = (name, text, haste) => {
+      hastes.add(haste);
+      write(name, text);
+    };
+    const slot = runSaveSlot(storage, OPTIONS);
+    slot.load("quick");
+    slot.save(b, "quick");
+    expect([...hastes]).toEqual(["quick"]);
+    hastes.clear();
+    slot.load();
+    expect([...hastes]).toEqual([undefined]);
+  });
+
+  it("shares one wait between all the files of a save", () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const [a, b] = threeSaves();
+    const storage = memorySaveStorage({ [FILES.save]: a });
+    const { read, write } = storage;
+    const calls: [string, unknown][] = [];
+    storage.read = (name, haste) => {
+      calls.push([`read ${name}`, haste]);
+      now += 50;
+      return read(name);
+    };
+    storage.write = (name, text, haste) => {
+      calls.push([`write ${name}`, haste]);
+      now += 180;
+      write(name, text);
+    };
+    const slot = runSaveSlot(storage, OPTIONS);
+    expect(slot.save(b)).toEqual({ ok: true });
+    expect(calls.splice(0)).toEqual([
+      [`read ${FILES.save}`, SAVE_WAIT_MS],
+      [`write ${FILES.backup}`, SAVE_WAIT_MS - 50],
+      [`write ${FILES.save}`, SAVE_WAIT_MS - 230],
+    ]);
+    // The next save has a budget of its own. This one is smaller, and never goes below nothing.
+    expect(slot.save(a, 100)).toEqual({ ok: true });
+    expect(calls.map(([, haste]) => haste)).toEqual([100, 50, 0]);
+    clock.mockRestore();
+  });
+
+  it("doesn't write the backup again for a save that failed after it", () => {
+    const [a, b, c] = threeSaves();
+    const storage = memorySaveStorage({ [FILES.save]: a });
+    const { write } = storage;
+    const written: string[] = [];
+    let held = true;
+    storage.write = (name, text) => {
+      if (name === FILES.save && held) throw new Error("held");
+      written.push(name);
+      write(name, text);
+    };
+    const slot = runSaveSlot(storage, OPTIONS);
+    expect(slot.save(b)).toMatchObject({ ok: false, reason: "storage" });
+    expect(slot.save(b)).toMatchObject({ ok: false, reason: "storage" });
+    expect(written.splice(0)).toEqual([FILES.backup]);
+    expect(storage.files.get(FILES.backup)).toBe(a);
+    held = false;
+    expect(slot.save(b)).toEqual({ ok: true });
+    expect(written.splice(0)).toEqual([FILES.save]);
+    // The backup is still the save before the latest one, after this save and after the next.
+    expect(storage.files.get(FILES.backup)).toBe(a);
+    expect(slot.save(c)).toEqual({ ok: true });
+    expect(storage.files.get(FILES.backup)).toBe(b);
+    expect(storage.files.get(FILES.save)).toBe(c);
+  });
+
   it("never throws when storage is missing, blocked or full", () => {
     const [a, b] = threeSaves();
     const none = runSaveSlot(null, OPTIONS);
@@ -594,11 +698,9 @@ describe("the run save slot", () => {
       },
     };
     const slot = runSaveSlot(blocked, OPTIONS);
-    expect(slot.load()).toMatchObject({
-      status: "empty",
-      problems: [expect.any(String), expect.any(String)],
-    });
-    expect(slot.save(a)).toMatchObject({ ok: false, reason: "storage" });
+    // It may hold a save, so this isn't the same as having none.
+    expect(slot.load()).toMatchObject({ status: "locked", problems: [expect.any(String)] });
+    expect(slot.save(a)).toMatchObject({ ok: false, reason: "locked" });
 
     // Full: the backup is written, then the save fails. The previous save stays the latest.
     const files = new Map([[FILES.save, a]]);
@@ -637,30 +739,5 @@ describe("the run save slot", () => {
     expect(decoded).toEqual([]);
     expect(slot.load()).toMatchObject({ status: "loaded", value: "two" });
     expect(decoded).toEqual(["two"]);
-  });
-});
-
-describe("browser save storage", () => {
-  it("keeps files in localStorage under the save prefix", () => {
-    const items = new Map<string, string>();
-    const local = {
-      getItem: (key: string) => items.get(key) ?? null,
-      setItem: (key: string, value: string) => items.set(key, value),
-    };
-    const storage = browserSaveStorage({ localStorage: local } as unknown as Window);
-    if (storage === null) throw new Error("expected storage");
-    storage.write("run", "text");
-    expect(items.get(`${SAVE_KEY_PREFIX}run`)).toBe("text");
-    expect(storage.read("run")).toBe("text");
-    expect(storage.read("run.backup")).toBeNull();
-  });
-
-  it("is null when localStorage is blocked", () => {
-    const win = {
-      get localStorage(): Storage {
-        throw new Error("SecurityError");
-      },
-    } as unknown as Window;
-    expect(browserSaveStorage(win)).toBeNull();
   });
 });

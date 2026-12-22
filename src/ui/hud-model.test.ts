@@ -335,6 +335,17 @@ describe("the HUD in a run", () => {
     expect(hudModel(play(), run({ notice: "backup" })).notice?.text).toBe(
       "Your last save couldn't be read, so the run goes on from the save before it.",
     );
+    for (const screen of ["title", "confirm"] as const) {
+      expect(hudModel(play(), run({ notice: "locked", screen })).notice?.text).toBe(
+        "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
+      );
+    }
+    // In a run it only tries again on the title, and what matters is that this run isn't saved.
+    for (const screen of [null, "summary"] as const) {
+      expect(hudModel(play(), run({ notice: "locked", screen })).notice?.text).toBe(
+        "This run isn't being saved. Your saved run couldn't be read, so Oche leaves it as it is, and tries again when you go back to the title.",
+      );
+    }
   });
 
   it("labels the result card's button by where the run goes next", () => {
@@ -389,6 +400,12 @@ describe("the HUD in a run", () => {
       kind: "confirm",
       title: "Start a new run?",
       line: "It replaces your saved run: leg 4 of 9 at The Harbour Bar, against Deckhand.",
+    });
+    // While the saved run can't be read, it can't be named, and nothing replaces it.
+    expect(hudModel(play(), run({ screen: "confirm", unsaved: "locked" })).screen).toEqual({
+      kind: "confirm",
+      title: "Play without saving?",
+      line: "Your saved run can't be read right now. It is kept as it is, and a new run won't be saved.",
     });
   });
 
@@ -805,7 +822,7 @@ describe("the HUD in a run", () => {
   });
 
   it("says on the title and the pause menu when there is no storage to save in", () => {
-    const note = "This browser isn't keeping saves, so runs played here aren't saved.";
+    const note = "Oche can't write its saves here, so the runs you play aren't kept.";
     expect(hudModel(play(), run({ screen: "title", unsaved: "storage" })).screen).toMatchObject({
       note,
     });

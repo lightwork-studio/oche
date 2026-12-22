@@ -229,6 +229,27 @@ describe("startRealtimeLoop", () => {
     expect(b.frame).toBe(60);
   });
 
+  it("leaves out frames the graphics card has no room for, and keeps time all the same", () => {
+    const display = fakeDisplay();
+    const { view, log } = recordingView();
+    let room = true;
+    let drawn = 0;
+    const loop = startRealtimeLoop(view, {
+      hasRoom: () => room,
+      drawn: () => drawn++,
+      limit: 1,
+    });
+    display.frameAt(0);
+    room = false;
+    for (let t = 1; t <= 50; t++) display.frameAt(t);
+    expect(loop.frame).toBe(3);
+    expect(log.filter((e) => e === "render")).toHaveLength(1);
+    room = true;
+    display.frameAt(51);
+    expect(log.filter((e) => e === "render")).toHaveLength(2);
+    expect(drawn).toBe(2);
+  });
+
   it("takes no steps while the view is paused, keeps drawing, and doesn't jump on resume", () => {
     const display = fakeDisplay();
     const { view, log, steps } = recordingView();

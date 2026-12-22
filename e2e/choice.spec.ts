@@ -5,7 +5,8 @@ import { awaitsChoice } from "../src/core/run/run";
 import { encodeRunSave } from "../src/core/run/save";
 import { startRunSession } from "../src/core/run/session";
 import { RUN_SLOT } from "../src/platform/run-save";
-import { SAVE_KEY_PREFIX, slotFiles } from "../src/platform/save-slot";
+import { slotFiles } from "../src/platform/save-slot";
+import { SAVE_KEY_PREFIX } from "../src/platform/storage";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
 /**

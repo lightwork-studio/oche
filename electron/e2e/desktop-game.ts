@@ -1,0 +1,322 @@
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { constants, setPriority, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type Browser, type CDPSession, chromium, type Page } from "@playwright/test";
+
+export const DESKTOP_DIR = fileURLToPath(new URL("../../dist-desktop/", import.meta.url));
+export const APP_DIR = join(DESKTOP_DIR, "win-unpacked");
+/** Screenshots for the PR. They live beside Playwright's own folder, which it empties. */
+export const SHOTS_DIR = fileURLToPath(
+  new URL("../../test-results/desktop-shots/", import.meta.url),
+);
+
+/** CI's runners have no GPU, so there WebGL runs in software. */
+const GPU_ARGS = process.env.CI ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
+
+/** The packaged game's process, with or without a page. */
+export interface DesktopProgram {
+  readonly pid: number;
+  /** Waits for the game to close by itself, with all its processes, and gives its exit code. */
+  closed(): Promise<number | null>;
+  /** Ends the game's processes at once, as a crash does, and waits until they are gone. */
+  kill(): Promise<void>;
+}
+
+export interface DesktopGame extends DesktopProgram {
+  readonly page: Page;
+  /** Errors the page logged, but for those a test empties. */
+  readonly errors: string[];
+  /** Connects anew, for the page that takes a crashed one's place. Playwright gives up on those. */
+  nextPage(): Promise<Page>;
+  /** The command line of the process that draws. */
+  gpuCommandLine(): Promise<string>;
+}
+
+/** A user data folder of the test's own, and the way to start the packaged game on it. */
+export interface Desktop {
+  readonly dir: string;
+  /** Puts a file in the user data folder, for example `settings/display.json`. */
+  put(path: string, text: string): void;
+  start(): Promise<DesktopGame>;
+  /** Starts the game on `folder` in the folder, when it isn't expected to get as far as a page. */
+  launch(folder: string): DesktopProgram;
+}
+
+/** A started game, with what the ways to end it need. */
+interface Program extends DesktopProgram {
+  /** Chromium's debugging address, once it listens there. */
+  readonly endpoint: Promise<string>;
+  /** Every process of the game seen so far: its own, and the ones it started. */
+  readonly pids: Set<number>;
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function launchGame(dir: string, running: Set<Program>): Program {
+  const child: ChildProcess = spawn(
+    join(APP_DIR, "Oche.exe"),
+    [`--user-data-dir=${dir}`, "--remote-debugging-port=0", ...GPU_ARGS],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  const { pid } = child;
+  if (pid === undefined) throw new Error("the game has no process");
+  const pids = new Set([pid]);
+  let output = "";
+  const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
+  const endpoint = new Promise<string>((resolve, reject) => {
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+      output += chunk;
+      const url = /DevTools listening on (ws:\S+)/.exec(output)?.[1];
+      if (url !== undefined) resolve(url);
+    });
+    void exit.then((code) => reject(new Error(`the game closed with ${code}:\n${output}`)));
+  });
+  // Nobody waits for it when the game isn't expected to have a page.
+  endpoint.catch(() => {});
+  const closed = async (): Promise<number | null> => {
+    const code = await exit;
+    // The processes the game started can outlive it for a moment, with its files still open.
+    const deadline = Date.now() + 30_000;
+    while ([...pids].some(isRunning)) {
+      if (Date.now() > deadline) throw new Error("the game's processes are still running");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    running.delete(program);
+    return code;
+  };
+  const program: Program = {
+    pid,
+    pids,
+    endpoint,
+    closed,
+    async kill() {
+      for (const each of pids) {
+        try {
+          process.kill(each, "SIGKILL");
+        } catch {
+          // Gone already.
+        }
+      }
+      await closed();
+    },
+  };
+  running.add(program);
+  return program;
+}
+
+async function pageOf(browser: Browser): Promise<Page> {
+  const context = browser.contexts()[0];
+  if (context === undefined) throw new Error("the game has no page");
+  return context.pages()[0] ?? (await context.waitForEvent("page"));
+}
+
+/**
+ * Starts the packaged `Oche.exe` and connects over Chromium's debugging port. Playwright's own
+ * Electron launcher needs the main process's debugger, which the packaged game refuses.
+ */
+async function startGame(dir: string, running: Set<Program>): Promise<DesktopGame> {
+  const program = launchGame(dir, running);
+  const endpoint = await program.endpoint;
+  const browser = await chromium.connectOverCDP(endpoint);
+  const cdp: CDPSession = await browser.newBrowserCDPSession();
+  /** The game's processes now, by what they do. */
+  const processes = async () => {
+    const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
+    for (const { id } of processInfo) program.pids.add(id);
+    return processInfo;
+  };
+  const gpu = async (): Promise<number> => {
+    const found = (await processes()).find(({ type }) => type === "GPU");
+    if (found === undefined) throw new Error("the game has no GPU process");
+    return found.id;
+  };
+  // Chromium lets the process that draws go before all others. Drawing in software takes every
+  // core there is, and on CI's two that left the page and the test waiting for up to minutes.
+  if (process.env.CI) setPriority(await gpu(), constants.priority.PRIORITY_BELOW_NORMAL);
+  const page = await pageOf(browser);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  return {
+    page,
+    pid: program.pid,
+    errors,
+    closed: program.closed,
+    nextPage: async () => pageOf(await chromium.connectOverCDP(endpoint)),
+    async kill() {
+      await processes();
+      await program.kill();
+    },
+    async gpuCommandLine() {
+      return powershell(
+        `(Get-CimInstance Win32_Process -Filter 'ProcessId=${await gpu()}').CommandLine`,
+      );
+    },
+  };
+}
+
+/** Runs `use` with a user data folder of its own, then stops every game it started. */
+export async function withDesktop(use: (desktop: Desktop) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "oche-desktop-"));
+  const running = new Set<Program>();
+  try {
+    await use({
+      dir,
+      put(path, text) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text);
+      },
+      start: () => startGame(dir, running),
+      launch: (folder) => launchGame(join(dir, folder), running),
+    });
+  } finally {
+    for (const program of [...running]) await program.kill();
+    // Windows lets go of a closed program's files a moment later.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+}
+
+function powershell(script: string): string {
+  const args = ["-NoProfile", "-NonInteractive", "-Command", script];
+  return execFileSync("powershell.exe", args, { encoding: "utf8" }).trim();
+}
+
+/** Waits for the error box of process `pid`, closes it as the player does, and gives its text. */
+export function closeErrorBox(pid: number): string {
+  return powershell(`
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    $process = Get-Process -Id ${pid}
+    for ($i = 0; $process.MainWindowTitle -ne 'Error'; $i++) {
+      if ($i -ge 300) { throw 'the game shows no error box' }
+      Start-Sleep -Milliseconds 100
+      $process.Refresh()
+    }
+    $box = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    $box.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) |
+      ForEach-Object { $_.Current.Name }
+    [void]$process.CloseMainWindow()`);
+}
+
+const WINDOW_API = `
+    Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+      [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+      [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool draw);
+'@`;
+
+function callWindow(pid: number, call: string): void {
+  powershell(`${WINDOW_API}
+    $window = (Get-Process -Id ${pid}).MainWindowHandle
+    if ($window -eq 0) { throw "the game has no window" }
+    [void][Win32.User]::${call}`);
+}
+
+/** Minimizes the window of process `pid`, or brings it back, from outside the game. */
+export function minimizeWindow(pid: number, minimize: boolean): void {
+  callWindow(pid, `ShowWindow($window, ${minimize ? 6 : 9})`);
+}
+
+/** Gives the window of process `pid` another place and size, as Windows does when it snaps it. */
+export function snapWindow(pid: number, width: number, height: number): void {
+  callWindow(pid, `MoveWindow($window, 0, 0, ${width}, ${height}, $true)`);
+}
+
+/** The title of the window of process `pid`. */
+export function titleOf(pid: number): string {
+  return powershell(`(Get-Process -Id ${pid}).MainWindowTitle`);
+}
+
+/**
+ * How many frames a second the game draws of its scene, over at least `ms` milliseconds and
+ * `atLeast` frames. It never answers for a game that draws nothing.
+ */
+export function drawnPerSecond(page: Page, ms: number, atLeast: number): Promise<number> {
+  return page.evaluate(
+    ([span, count]) =>
+      new Promise<number>((resolve) => {
+        const gl = WebGL2RenderingContext.prototype;
+        const { drawElements } = gl;
+        let drew = false;
+        let frames = 0;
+        gl.drawElements = function (...args) {
+          drew = true;
+          drawElements.apply(this, args);
+        };
+        const start = performance.now();
+        const tick = (): void => {
+          if (drew) frames++;
+          drew = false;
+          const elapsed = performance.now() - start;
+          if (elapsed < span || frames < count) {
+            requestAnimationFrame(tick);
+            return;
+          }
+          gl.drawElements = drawElements;
+          resolve((frames * 1000) / elapsed);
+        };
+        requestAnimationFrame(tick);
+      }),
+    [ms, atLeast] as const,
+  );
+}
+
+/**
+ * How many frames a second the page gets when each changes only a small square, on an empty page in
+ * the game's place. That costs a software GPU next to nothing, so it shows what the screen allows.
+ */
+export async function emptyFramesPerSecond(page: Page, ms: number): Promise<number> {
+  await page.goto("about:blank");
+  return page.evaluate(
+    (span) =>
+      new Promise<number>((resolve) => {
+        const square = document.createElement("div");
+        square.style.cssText = "position: fixed; width: 16px; height: 16px";
+        document.body.append(square);
+        const start = performance.now();
+        let frames = 0;
+        const tick = (): void => {
+          frames++;
+          square.style.background = frames % 2 === 0 ? "red" : "blue";
+          const elapsed = performance.now() - start;
+          if (elapsed < span) requestAnimationFrame(tick);
+          else resolve((frames * 1000) / elapsed);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms,
+  );
+}
+
+/** The time between frames over the next `count` of them, in milliseconds. */
+export async function frameTimes(
+  page: Page,
+  count: number,
+): Promise<{ readonly median: number; readonly longest: number }> {
+  const gaps = await page.evaluate(
+    (frames) =>
+      new Promise<number[]>((resolve) => {
+        const times: number[] = [];
+        const tick = (now: number): void => {
+          times.push(now);
+          if (times.length > frames) resolve(times.slice(1).map((t, i) => t - (times[i] ?? t)));
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+  gaps.sort((a, b) => a - b);
+  return { median: Math.round(gaps[count >> 1] ?? 0), longest: Math.round(gaps.at(-1) ?? 0) };
+}

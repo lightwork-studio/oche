@@ -233,7 +233,7 @@ The goal is the full v1 content set, tuned.
 
 The goal is that it runs as a proper Windows game.
 
-- [ ] **M5.T1** Electron shell. _after: M3.T1_ _(Additive CI change.)_
+- [x] **M5.T1** Electron shell. _after: M3.T1_ _(Additive CI change.)_ #6
   - Windowed and fullscreen, resolution and vsync options, pause when the window loses focus,
     and save files in the user data folder.
   - CI builds a Windows zip as an artifact.

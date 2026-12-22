@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Run by hand on a branch, for its Windows zip.
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -11,8 +13,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # `pnpm check` runs `check:static`, then `sim:smoke`, then `e2e`. CI runs the same three parts as
-# separate jobs, with the browser tests split into shards, and the `check` job passes only when all
-# of them pass.
+# separate jobs, with the browser tests split into shards. It also builds and tests the Windows game
+# (`desktop`), which `pnpm check` leaves out. The `check` job passes only when all of them pass.
 jobs:
   static:
     name: lint, types, unit tests, build
@@ -106,11 +108,58 @@ jobs:
       - name: Run the smoke simulation
         run: pnpm sim:smoke
 
+  # Windows runners are slow and have no GPU, so this job does only what needs Windows.
+  desktop:
+    name: Windows build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Cache Electron and the packaging tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('node_modules/electron/package.json', 'node_modules/electron-builder/package.json') }}
+      - name: Build the Windows zip
+        run: pnpm desktop:zip
+      - name: Test the packaged game
+        run: pnpm e2e:desktop
+      # Every run builds the zip and tests what is in it. Only this copy is left out on pull
+      # requests: it is about 140 MB, and nobody needs one for every push. Anyone signed in to GitHub
+      # can download it, so the game's window title names the commit. The file is a zip already.
+      - name: Upload the Windows zip
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist-desktop/*.zip
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
+      - name: Upload desktop test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-results
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
   # The merge rules and tooling read this job. It always runs, and it passes only when every job
   # it needs succeeded: a failed, cancelled or skipped job fails it.
   check:
     if: always()
-    needs: [static, e2e, sim]
+    needs: [static, e2e, sim, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -120,15 +169,21 @@ jobs:
           STATIC_RESULT: ${{ needs.static.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           SIM_RESULT: ${{ needs.sim.result }}
+          DESKTOP_RESULT: ${{ needs.desktop.result }}
         run: |
           echo "static: $STATIC_RESULT"
           echo "e2e: $E2E_RESULT"
           echo "sim: $SIM_RESULT"
+          echo "desktop: $DESKTOP_RESULT"
           if [ "$STATIC_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
             echo "::error::static is '$STATIC_RESULT' and e2e is '$E2E_RESULT'; both must be 'success'"
             exit 1
           fi
           if [ "$SIM_RESULT" != "success" ]; then
             echo "::error::sim is '$SIM_RESULT'; it must be 'success'"
+            exit 1
+          fi
+          if [ "$DESKTOP_RESULT" != "success" ]; then
+            echo "::error::desktop is '$DESKTOP_RESULT'; it must be 'success'"
             exit 1
           fi

@@ -1,26 +1,28 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PATIENCE_MS } from "./patience";
 import {
   browserSettingsStore,
   createSettingsStore,
   DEFAULT_SETTINGS,
+  DRAG_KEEP_MS,
   type MotionQuery,
   parseSettings,
-  SETTINGS_KEY,
+  SETTINGS_FILE,
   SETTINGS_VERSION,
-  type SettingsStorage,
   serializeSettings,
 } from "./settings";
+import type { TextStorage } from "./storage";
 
-/** An in-memory `localStorage`. */
+/** An in-memory storage. */
 function memoryStorage(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial));
   return {
     items,
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
+    read: (key: string) => items.get(key) ?? null,
+    write: (key: string, value: string) => {
       items.set(key, String(value));
     },
-  } satisfies SettingsStorage & { items: Map<string, string> };
+  } satisfies TextStorage & { items: Map<string, string> };
 }
 
 /** A `prefers-reduced-motion` query the test can flip. */
@@ -43,9 +45,13 @@ function motionQuery(initial: boolean) {
   });
 }
 
-const stored = (data: unknown) => ({ [SETTINGS_KEY]: JSON.stringify(data) });
+const stored = (data: unknown) => ({ [SETTINGS_FILE]: JSON.stringify(data) });
 
 describe("settings store", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("starts from safe defaults with nothing stored, and follows the system's reduced motion", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       volume: 70,
@@ -72,7 +78,7 @@ describe("settings store", () => {
     const first = createSettingsStore({ storage, systemMotion: motionQuery(false) });
     first.update({ volume: 35 });
     first.update({ reducedMotion: true, muted: true });
-    expect(JSON.parse(storage.items.get(SETTINGS_KEY) ?? "")).toEqual({
+    expect(JSON.parse(storage.items.get(SETTINGS_FILE) ?? "")).toEqual({
       version: SETTINGS_VERSION,
       volume: 35,
       effects: 100,
@@ -133,7 +139,7 @@ describe("settings store", () => {
 
   it("falls back to the defaults for corrupt data", () => {
     for (const raw of ["", "{", "not json", "null", "42", '"text"', "[1,2]", "true"]) {
-      const store = createSettingsStore({ storage: memoryStorage({ [SETTINGS_KEY]: raw }) });
+      const store = createSettingsStore({ storage: memoryStorage({ [SETTINGS_FILE]: raw }) });
       expect(store.get(), raw).toEqual(DEFAULT_SETTINGS);
     }
   });
@@ -205,11 +211,11 @@ describe("settings store", () => {
   });
 
   it("works on when storage throws on read or write", () => {
-    const broken: SettingsStorage = {
-      getItem: () => {
+    const broken: TextStorage = {
+      read: () => {
         throw new Error("SecurityError");
       },
-      setItem: () => {
+      write: () => {
         throw new Error("QuotaExceededError");
       },
     };
@@ -217,6 +223,121 @@ describe("settings store", () => {
     expect(store.get()).toEqual(DEFAULT_SETTINGS);
     store.update({ volume: 5 });
     expect(store.get().volume).toBe(5);
+  });
+
+  it("says when the settings aren't kept, tells the subscribers, and tries again as the page is left", () => {
+    const storage = memoryStorage();
+    const page = new EventTarget();
+    const { write } = storage;
+    const store = createSettingsStore({ storage, page });
+    expect(store.kept()).toBe(true);
+    storage.write = () => {
+      throw new Error("disk full");
+    };
+    const heard: boolean[] = [];
+    store.subscribe(() => heard.push(store.kept()));
+    store.update({ volume: 15 });
+    expect(heard).toEqual([false]);
+    storage.write = write;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(heard).toEqual([false, true]);
+    expect(createSettingsStore({ storage }).get().volume).toBe(15);
+    // With no storage at all, nothing is ever kept.
+    expect(createSettingsStore({ storage: null }).kept()).toBe(false);
+  });
+
+  it("waits for a held file once, then only every so often until the settings are stored", () => {
+    vi.useFakeTimers();
+    const hastes: unknown[] = [];
+    let held = true;
+    const storage: TextStorage = {
+      ...memoryStorage(),
+      write: (_name, _text, haste) => {
+        hastes.push(typeof haste === "number" ? "last" : haste);
+        if (held) throw new Error("EPERM");
+      },
+    };
+    const page = new EventTarget();
+    const store = createSettingsStore({ storage, page });
+    for (const volume of [10, 20, 30]) store.update({ volume });
+    expect(hastes.splice(0)).toEqual([undefined, "quick", "quick"]);
+    vi.advanceTimersByTime(PATIENCE_MS);
+    for (const volume of [31, 32]) store.update({ volume });
+    expect(hastes.splice(0)).toEqual([undefined, "quick"]);
+    // Nothing tries again after the page is left, so that one always waits.
+    page.dispatchEvent(new Event("pagehide"));
+    expect(hastes.splice(0)).toEqual(["last"]);
+    held = false;
+    store.update({ volume: 40 });
+    store.update({ volume: 50 });
+    expect(hastes).toEqual(["quick", undefined]);
+  });
+
+  it("doesn't write over settings it couldn't read, and adds the changes once it can", () => {
+    const before = {
+      volume: 20,
+      effects: 11,
+      music: 22,
+      crowd: 33,
+      muted: true,
+      reducedMotion: true,
+    };
+    const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
+    const text = storage.items.get(SETTINGS_FILE);
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    store.update({ volume: 60 });
+    store.update({ music: 5 });
+    expect(store.kept()).toBe(false);
+    expect(storage.items.get(SETTINGS_FILE)).toBe(text);
+    storage.read = read;
+    store.update({ reducedMotion: false });
+    expect(store.kept()).toBe(true);
+    const after = { ...before, volume: 60, music: 5, reducedMotion: false };
+    expect(store.get()).toEqual(after);
+    expect(createSettingsStore({ storage }).get()).toEqual(after);
+  });
+
+  describe("a slider on the move", () => {
+    /** A store that counts its writes. */
+    function dragged(page: EventTarget | null = null) {
+      vi.useFakeTimers();
+      const storage = memoryStorage();
+      const write = vi.spyOn(storage, "write");
+      const store = createSettingsStore({ storage, page });
+      const heard: number[] = [];
+      store.subscribe(() => heard.push(store.get().volume));
+      for (let volume = 69; volume >= 30; volume--) store.drag({ volume });
+      expect(heard).toHaveLength(40);
+      expect(store.get().volume).toBe(30);
+      expect(write).not.toHaveBeenCalled();
+      return { storage, write, store };
+    }
+    const kept = (storage: TextStorage) => parseSettings(storage.read(SETTINGS_FILE)).volume;
+
+    it("applies every step at once, and stores the last one when it rests", () => {
+      const { storage, write } = dragged();
+      vi.advanceTimersByTime(DRAG_KEEP_MS);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(kept(storage)).toBe(30);
+      vi.advanceTimersByTime(60_000);
+      expect(write).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the last step when the page is left before that, or the store is disposed of", () => {
+      const page = new EventTarget();
+      const left = dragged(page);
+      page.dispatchEvent(new Event("pagehide"));
+      expect(kept(left.storage)).toBe(30);
+      const disposed = dragged();
+      disposed.store.dispose();
+      expect(kept(disposed.storage)).toBe(30);
+      vi.advanceTimersByTime(60_000);
+      expect(disposed.write).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("does without storage and the system query on a page that has neither", () => {

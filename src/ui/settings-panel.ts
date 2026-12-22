@@ -1,9 +1,14 @@
+import { desktopBridge } from "../platform/desktop";
 import type { SettingsStore } from "../platform/settings";
+import { createDisplaySettings } from "./display-settings";
+import { settingRow, toggle } from "./setting-rows";
 
 /**
  * The settings panel: a gear button in the bottom right corner of the HUD that opens a small panel
  * with the mixer (the master volume, then the effects, the music and the crowd under it), a mute
- * switch and reduced motion. Changes apply and are kept at once.
+ * switch and reduced motion, and in the desktop build the display options (`display-settings.ts`).
+ * Changes apply at once and are kept, a volume once its slider rests. When they can't be kept, a
+ * note says so.
  *
  * The panel must never throw a dart. A press on the gear or the panel stops there, like the
  * rematch button's, and keys pressed in it stay out of the game. Escape or a click anywhere
@@ -56,7 +61,22 @@ export function createSettingsPanel(
   const note = el("div", "hud-setting-note");
   note.textContent = "No camera shake or hit pause, and calmer callouts.";
 
-  panel.append(title, ...sliders.map((s) => s.row), mute.row, motion.row, note);
+  const desktop = desktopBridge(win);
+  const display = desktop === null ? null : createDisplaySettings(desktop.display, win);
+
+  const notKept = el("div", "hud-setting-note hud-settings-not-kept", "settings-not-kept");
+  notKept.setAttribute("role", "status");
+  notKept.textContent = "Oche can't save your settings here, so they only last until you close it.";
+
+  panel.append(
+    title,
+    ...sliders.map((s) => s.row),
+    mute.row,
+    motion.row,
+    note,
+    ...(display?.rows ?? []),
+    notKept,
+  );
   // The gear comes first, for the tab order. The stylesheet draws the panel above it.
   box.append(gear, panel);
   parent.append(box);
@@ -70,12 +90,14 @@ export function createSettingsPanel(
     mute.input.checked = s.muted;
     motion.input.checked = settings.reducedMotion();
     box.dataset.muted = String(s.muted || s.volume === 0);
+    notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
   };
   sync();
   const unsubscribe = settings.subscribe(sync);
+  const stopDisplay = desktop?.display.onChange(sync);
 
   for (const { key, input } of sliders) {
-    input.addEventListener("input", () => settings.update({ [key]: Number(input.value) }));
+    input.addEventListener("input", () => settings.drag({ [key]: Number(input.value) }));
   }
   mute.input.addEventListener("change", () => settings.update({ muted: mute.input.checked }));
   motion.input.addEventListener("change", () =>
@@ -102,6 +124,7 @@ export function createSettingsPanel(
     ...sliders.map((s) => s.input),
     mute.input,
     motion.input,
+    ...(display?.stops ?? []),
   ];
   gear.addEventListener("click", () => setOpen(!open));
 
@@ -147,6 +170,8 @@ export function createSettingsPanel(
     close: () => setOpen(false),
     dispose() {
       unsubscribe();
+      stopDisplay?.();
+      display?.dispose();
       win.removeEventListener("pointerdown", onOutside, { capture: true });
       win.removeEventListener("keydown", onKey);
       box.remove();
@@ -166,27 +191,16 @@ function slider(
   label: string,
   testId: string,
 ): { row: HTMLElement; input: HTMLInputElement; value: HTMLElement } {
-  const row = el("label", "hud-setting hud-setting-volume");
-  const name = el("span", "hud-setting-name");
-  name.textContent = label;
+  const { row } = settingRow(label);
+  row.classList.add("hud-setting-volume");
   const input = el("input", "hud-volume", testId);
   input.type = "range";
   input.min = "0";
   input.max = "100";
   input.step = "1";
   const value = el("output", "hud-volume-value", `${testId}-value`);
-  row.append(name, input, value);
+  row.append(input, value);
   return { row, input, value };
-}
-
-function toggle(label: string, testId: string): { row: HTMLElement; input: HTMLInputElement } {
-  const row = el("label", "hud-setting hud-toggle");
-  const input = el("input", "hud-switch", testId);
-  input.type = "checkbox";
-  const name = el("span", "hud-setting-name");
-  name.textContent = label;
-  row.append(name, input);
-  return { row, input };
 }
 
 /** A gear: a ring with eight teeth around a hole. */

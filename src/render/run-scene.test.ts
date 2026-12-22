@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { findCheckout } from "../core/ai/checkout";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { currentLeg, currentPlayer, dartsLeft } from "../core/match/match";
@@ -9,16 +9,21 @@ import {
   SAVE_FORMAT,
   SAVE_VERSION,
 } from "../core/run/save";
+import { PATIENCE_MS } from "../platform/patience";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
+import type { Haste } from "../platform/storage";
 import { choiceRun } from "../scenarios/runs";
 import {
   AIMING_SAVE_MS,
   CHOICE_GUARD_MS,
   createRunGame,
+  LOCKED_RETRY_MS,
   type RunGame,
   type RunPage,
   type RunSceneOptions,
+  SAVE_RETRIES,
+  SAVE_RETRY_MS,
   SCREEN_GUARD_MS,
 } from "./run-scene";
 import type { OcheGame } from "./throw-scene";
@@ -597,6 +602,28 @@ describe("the run in the game", () => {
     expect(game.paused).toBe(false);
   });
 
+  it("pauses and saves when the picture is lost, and takes no notice once it is disposed", () => {
+    const storage = memorySaveStorage();
+    const page = testPage();
+    const game = inRun("lost-picture", { storage, page });
+    play(game, 30, false);
+    page.fire("webglcontextlost");
+    expect(game.run()).toMatchObject({ paused: true, saved: { ok: true } });
+    const { phaseMs } = game.state;
+    expect(inRun("lost-picture", { storage }).state.phaseMs).toBe(phaseMs);
+    // The turn's timer stands still until the player goes on, also once the picture is back.
+    play(game, 60, false);
+    page.fire("webglcontextrestored");
+    play(game, 60, false);
+    expect(game.state.phaseMs).toBe(phaseMs);
+    game.resume?.();
+    play(game, 1, false);
+    expect(game.state.phaseMs).toBeGreaterThan(phaseMs);
+    game.dispose?.();
+    page.fire("webglcontextlost");
+    expect(game.run()).toMatchObject({ paused: false });
+  });
+
   it("plays without saving when there is no storage", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -902,5 +929,383 @@ describe("pausing a run", () => {
     expect(game.state.match).toEqual(state.match);
     expect(game.state.phaseMs).toBe(state.phaseMs);
     expect(game.state.guardMs).toBe(500);
+  });
+});
+
+describe("when another program holds the save", () => {
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  /** Storage whose files a test can hold, so reading or writing them fails. */
+  function holdable(files: Readonly<Record<string, string>> = {}) {
+    const storage = memorySaveStorage(files);
+    const { read, write } = storage;
+    const held = { reads: false, writes: false };
+    /** How hasty each write of the save was, and each write at all, the backup's too. Undefined waits. */
+    const writes: (Haste | undefined)[] = [];
+    const calls: (Haste | undefined)[] = [];
+    storage.read = (name) => {
+      if (held.reads) throw new Error("EBUSY");
+      return read(name);
+    };
+    storage.write = (name, text, wait) => {
+      const haste = wait === "quick" ? wait : undefined;
+      calls.push(haste);
+      if (name === FILES.save) writes.push(haste);
+      if (held.writes) throw new Error("EPERM");
+      write(name, text);
+    };
+    return { storage, held, writes, calls };
+  }
+  /** The files of a run some darts into its first leg. */
+  function savedFiles(): Record<string, string> {
+    const storage = memorySaveStorage();
+    play(inRun("kept", { storage }), 900);
+    return Object.fromEntries(storage.files);
+  }
+
+  it("tries a failed save again soon in the leg, without waiting for the file", () => {
+    const { storage, held, writes } = holdable();
+    const game = inRun("held", { storage });
+    play(game, 30, false);
+    writes.length = 0;
+    held.writes = true;
+    // Up to the first aiming save, which fails.
+    while (game.run()?.saved?.ok) play(game, 1, false);
+    const failed = game.run()?.saves ?? 0;
+    play(game, Math.ceil(SAVE_RETRY_MS / STEP) + 1, false);
+    expect(game.run()).toMatchObject({ saves: failed + 1, saved: { ok: false } });
+    expect(game.hudRun()).toMatchObject({ unsaved: "storage" });
+    held.writes = false;
+    play(game, Math.ceil(SAVE_RETRY_MS / STEP) + 1, false);
+    expect(game.run()).toMatchObject({ saves: failed + 2, saved: { ok: true } });
+    expect(game.hudRun()).toMatchObject({ unsaved: null });
+    expect(new Set(writes)).toEqual(new Set(["quick"]));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets one save wait while the darts stay in the board, and one on the result card", () => {
+    const { storage, held, writes } = holdable();
+    const game = inRun("held", { storage });
+    /** The writes that waited, by the phase they came in, while each quick one fails. */
+    const waited: string[] = [];
+    const { write } = storage;
+    storage.write = (name, text, wait) => {
+      held.writes = wait === "quick";
+      if (!held.writes && name === FILES.save) waited.push(game.state.phase);
+      write(name, text, wait);
+    };
+    const visits: number[] = [];
+    for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) {
+      const before = game.state.phase;
+      play(game, 1);
+      if (game.state.phase === "visit-over" && before !== "visit-over") {
+        // Saved in the same step, so what the visit scored is safe at once.
+        expect(game.run()?.saved).toEqual({ ok: true });
+        visits.push(waited.length);
+      }
+    }
+    // One for each visit, and none while the player aims or a dart flies.
+    expect(visits.length).toBeGreaterThan(4);
+    expect(visits).toEqual(visits.map((_, i) => i + 1));
+    expect(game.state.phase).toBe("leg-over");
+    expect(game.run()?.saved).toEqual({ ok: true });
+    expect(new Set(waited)).toEqual(new Set(["visit-over", "leg-over"]));
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.run.status).toBe(game.run()?.status);
+    // Once it is saved, the result card holds nothing up.
+    writes.length = 0;
+    play(game, 120);
+    expect(writes.filter((haste) => haste === undefined)).toEqual([]);
+  });
+
+  it("doesn't wait again and again in the leg when it waits in vain", () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, held, calls } = holdable();
+      const game = inRun("held", { storage });
+      held.writes = true;
+      const start = performance.now();
+      const waits: number[] = [];
+      for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) {
+        calls.length = 0;
+        play(game, 1);
+        if (calls.includes(undefined)) waits.push(performance.now() - start);
+        vi.advanceTimersByTime(STEP);
+      }
+      expect(waits.length).toBeGreaterThan(1);
+      const gaps = waits.slice(1).map((at, i) => at - (waits[i] ?? 0));
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(PATIENCE_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't save at every step of a leg whose saves fail or are refused", () => {
+    for (const refused of [false, true]) {
+      const { storage, held } = holdable(refused ? savedFiles() : {});
+      held.reads = refused;
+      held.writes = !refused;
+      const game = inRun("held", { storage });
+      expect(game.run()?.saved).toMatchObject({ reason: refused ? "locked" : "storage" });
+      /** The most steps in a row that each tried to save. */
+      let longest = 0;
+      let inRow = 0;
+      for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) {
+        const before = game.run()?.saves;
+        play(game, 1);
+        inRow = game.run()?.saves === before ? 0 : inRow + 1;
+        longest = Math.max(longest, inRow);
+      }
+      expect(game.state.phase).toBe("leg-over");
+      expect(longest).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("slows down after a few failures, and stops trying again once the run is saved", () => {
+    const { storage, held } = holdable();
+    const game = inRun("held", { storage });
+    held.writes = true;
+    while (game.run()?.saved?.ok) play(game, 1, false);
+    const failed = game.run()?.saves ?? 0;
+    play(game, 5 * 60, false);
+    const tries = (game.run()?.saves ?? 0) - failed;
+    expect(tries).toBeGreaterThanOrEqual(SAVE_RETRIES + 3);
+    expect(tries).toBeLessThanOrEqual(SAVE_RETRIES + 5);
+    held.writes = false;
+    for (let i = 0; i < 61 && !game.run()?.saved?.ok; i++) play(game, 1, false);
+    expect(game.run()?.saved).toEqual({ ok: true });
+    const saves = game.run()?.saves ?? 0;
+    play(game, 30, false);
+    expect(game.run()?.saves).toBe(saves);
+  });
+
+  it("saves at the next chance after a failure: a pause, or the page being left", () => {
+    const { storage, held, writes } = holdable();
+    const page = testPage();
+    const game = inRun("held", { storage, page });
+    play(game, 30, false);
+    held.writes = true;
+    game.pause?.();
+    expect(game.run()?.saved).toMatchObject({ ok: false, reason: "storage" });
+    held.writes = false;
+    writes.length = 0;
+    // Nothing moved on since, but the run still isn't saved.
+    page.fire("pagehide");
+    expect(game.run()?.saved).toEqual({ ok: true });
+    // The save on pausing has waited in vain already, but nothing tries again after this one.
+    expect(writes).toEqual([undefined]);
+    const reloaded = inRun("held", { storage });
+    expect(reloaded.state.phaseMs).toBe(game.state.phaseMs);
+    const saves = game.run()?.saves;
+    page.fire("pagehide");
+    expect(game.run()?.saves).toBe(saves);
+  });
+
+  it("waits for a held file once, then not until a save has worked, but always on quitting", () => {
+    const { storage, held, calls } = holdable();
+    const game = inRun("held", { storage });
+    play(game, 30, false);
+    calls.length = 0;
+    held.writes = true;
+    for (let i = 0; i < 3; i++) {
+      game.pause?.();
+      game.resume?.();
+      play(game, 1, false);
+    }
+    game.pause?.();
+    game.quitToMenu?.();
+    // Only the first pause may hold the game up. Quitting to the title waits in any case.
+    expect(calls).toEqual([undefined, "quick", "quick", "quick", undefined]);
+
+    held.writes = false;
+    idle(game, AIMING_SAVE_MS + 2 * STEP);
+    expect(game.run()?.saved).toEqual({ ok: true });
+    calls.length = 0;
+    game.continueRun?.();
+    play(game, 1, false);
+    game.pause?.();
+    // A save writes the backup and the save.
+    expect(calls).toEqual([undefined, undefined]);
+  });
+
+  it("tries a failed save again while the game is paused, and stops once it is saved", () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, held, calls } = holdable();
+      const game = inRun("held", { storage });
+      play(game, 30, false);
+      held.writes = true;
+      game.pause?.();
+      calls.length = 0;
+      vi.advanceTimersByTime(10_000);
+      // Soon at first, then once a second.
+      expect(calls.length).toBeGreaterThanOrEqual(SAVE_RETRIES + 8);
+      expect(calls.length).toBeLessThanOrEqual(SAVE_RETRIES + 10);
+      expect(new Set(calls)).toEqual(new Set(["quick"]));
+      // `PATIENCE_MS` after the save on pausing waited in vain, one waits again.
+      calls.length = 0;
+      vi.advanceTimersByTime(AIMING_SAVE_MS);
+      expect(calls).toEqual([undefined]);
+      held.writes = false;
+      vi.advanceTimersByTime(AIMING_SAVE_MS);
+      expect(game.run()).toMatchObject({ paused: true, saved: { ok: true } });
+      expect(inRun("held", { storage }).state.phaseMs).toBe(game.state.phaseMs);
+      const saves = game.run()?.saves;
+      vi.advanceTimersByTime(10_000);
+      expect(game.run()?.saves).toBe(saves);
+
+      // Neither a resumed game nor one that is gone keeps a timer.
+      for (const end of [() => game.resume?.(), () => game.dispose?.()]) {
+        play(game, 1, false);
+        held.writes = true;
+        game.pause?.();
+        end();
+        const tries = game.run()?.saves;
+        vi.advanceTimersByTime(10_000);
+        expect(game.run()?.saves).toBe(tries);
+        held.writes = false;
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tries again on the title when the save on quitting failed, and offers the run then", () => {
+    const { storage, held } = holdable();
+    held.writes = true;
+    const game = inRun("held", { storage });
+    play(game, 30, false);
+    game.pause?.();
+    game.quitToMenu?.();
+    expect(game.run()).toMatchObject({ screen: "title", canContinue: false });
+    held.writes = false;
+    idle(game, AIMING_SAVE_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({ canContinue: true, saved: { ok: true } });
+  });
+
+  it("says that the saved run can't be read, and offers it once it can", () => {
+    const files = savedFiles();
+    const { storage, held } = holdable(files);
+    held.reads = true;
+    const game = createRunGame("page-seed", { storage });
+    expect(game.run()).toMatchObject({
+      screen: "title",
+      canContinue: false,
+      notice: "locked",
+      loaded: { status: "locked" },
+    });
+    expect(game.hudRun()).toMatchObject({ unsaved: "locked" });
+    idle(game, 3 * LOCKED_RETRY_MS);
+    expect(game.run()).toMatchObject({ canContinue: false, notice: "locked" });
+    held.reads = false;
+    idle(game, LOCKED_RETRY_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({
+      seed: "kept",
+      canContinue: true,
+      notice: null,
+      loaded: { status: "loaded", from: "save" },
+    });
+    expect(Object.fromEntries(storage.files)).toEqual(files);
+    game.continueRun?.();
+    play(game, 900);
+    expect(game.run()?.saved).toEqual({ ok: true });
+  });
+
+  it("asks before a new run then, and never saves it over the run it couldn't read", () => {
+    const files = savedFiles();
+    const { storage, held } = holdable(files);
+    held.reads = true;
+    const page = testPage();
+    const game = createRunGame("page-seed", { storage, page });
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("confirm");
+    expect(game.hudRun()).toMatchObject({ unsaved: "locked" });
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    expect(game.run()).toMatchObject({ seed: "page-seed", screen: null });
+    // The file is let go of while the new run plays. It still holds the player's older run.
+    held.reads = false;
+    play(game, 900);
+    page.fire("pagehide");
+    expect(game.run()?.saved).toMatchObject({ ok: false, reason: "locked" });
+    expect(Object.fromEntries(storage.files)).toEqual(files);
+    // Back on the title, that run is there to continue.
+    game.pause?.();
+    game.quitToMenu?.();
+    idle(game, LOCKED_RETRY_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({ seed: "kept", canContinue: true, notice: null });
+    expect(Object.fromEntries(storage.files)).toEqual(files);
+  });
+
+  it("asks on the summary too, after a run that wasn't saved, and says so in the next one", () => {
+    const files = savedFiles();
+    const { storage, held } = holdable(files);
+    held.reads = true;
+    const game = createRunGame("page-seed", { storage });
+    const toSummary = (): void => {
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+      expect(game.run()).toMatchObject({ screen: null, notice: "locked" });
+      game.dismissNotice?.();
+      finish(game, false);
+      game.resultAction?.();
+      expect(game.run()).toMatchObject({ screen: "summary", notice: null });
+    };
+    game.newRun?.();
+    toSummary();
+    // Still held: the same question, and the notice is back in the run it starts.
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("confirm");
+    expect(game.hudRun()).toMatchObject({ unsaved: "locked" });
+    toSummary();
+
+    // Let go of: the question is about the saved run, and keeping it leads to it.
+    held.reads = false;
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ seed: "kept", screen: "confirm", canContinue: true });
+    expect(game.hudRun()).toMatchObject({ unsaved: null });
+    game.back?.();
+    expect(game.run()).toMatchObject({ seed: "kept", screen: "title", canContinue: true });
+    expect(Object.fromEntries(storage.files)).toEqual(files);
+  });
+
+  it("starts a saved run from the summary at once when the held files held no run", () => {
+    const { storage, held } = holdable();
+    held.reads = true;
+    const game = inRun("fresh", { storage });
+    finish(game, false);
+    game.resultAction?.();
+    held.reads = false;
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ screen: null, notice: null, saved: { ok: true } });
+  });
+
+  it("finds the saved run when New run is pressed just after it was let go of", () => {
+    const { storage, held } = holdable(savedFiles());
+    held.reads = true;
+    const game = createRunGame("page-seed", { storage });
+    held.reads = false;
+    game.newRun?.();
+    // The usual question, about the run it found.
+    expect(game.run()).toMatchObject({ seed: "kept", screen: "confirm", canContinue: true });
+    expect(game.hudRun()).toMatchObject({ unsaved: null });
+  });
+
+  it("saves as usual when the held files turn out to hold no run", () => {
+    const { storage, held } = holdable();
+    held.reads = true;
+    const game = inRun("fresh", { storage });
+    play(game, 60, false);
+    expect(storage.files.size).toBe(0);
+    game.pause?.();
+    game.quitToMenu?.();
+    held.reads = false;
+    idle(game, LOCKED_RETRY_MS + SAVE_RETRY_MS + AIMING_SAVE_MS);
+    expect(game.run()).toMatchObject({ seed: "fresh", canContinue: true, notice: null });
+    expect(storage.files.has(FILES.save)).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import { parseSeedInput } from "../core/run/seed";
+import { desktopBridge } from "../platform/desktop";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
 
 /**
@@ -6,7 +7,8 @@ import type { HudPause, HudScreen, HudTitle } from "./hud-model";
  *
  * - **The title**: the game's name, Continue when there is a saved run to go on with (with where
  *   it stands), New run with a field for a seed (left empty, the game picks one), and Settings.
- *   While runs aren't saved, because the save is from a newer version, it says so.
+ *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
+ *   build adds Quit game, since a fullscreen window has no close button.
  * - **The question** before a new run replaces the saved one: start the new run, or keep the
  *   saved one. The focus starts on keeping it.
  * - **The pause menu**, over the leg or the shop: where the run stands, its seed with a copy
@@ -78,6 +80,14 @@ export function createMenuPanel(
     titleSettings,
     titleNote,
   );
+  const desktop = desktopBridge(win);
+  if (desktop !== null) {
+    titleSettings.after(
+      button("hud-action hud-action-quiet hud-menu-button", "quit-game", "Quit game", () =>
+        desktop.quit(),
+      ),
+    );
+  }
 
   // The question before a new run replaces the saved one.
   const confirm = overlay("confirm", "Start a new run?");

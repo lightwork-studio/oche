@@ -70,8 +70,9 @@ export interface HudTurn {
  * - `newer`: the save is from a newer version of the game. It is kept, and runs aren't saved.
  * - `unreadable`: neither the save nor its backup could be read, so there is no run to go on with.
  * - `backup`: the latest save couldn't be read, so the run went on from the one before it.
+ * - `locked`: there is a save, but another program holds its file. The title keeps trying.
  */
-export type HudNoticeKind = "newer" | "unreadable" | "backup";
+export type HudNoticeKind = "newer" | "unreadable" | "backup" | "locked";
 
 export interface HudNotice {
   readonly kind: HudNoticeKind;
@@ -136,7 +137,7 @@ export interface HudRunBar {
 export type HudScreen =
   /** The title: continue the saved run when there is one, or start a new run. */
   | HudTitle
-  /** Before a new run replaces the saved one: go ahead, or keep it. */
+  /** Before a new run replaces the saved one, or can't be saved beside it: go ahead, or not. */
   | {
       readonly kind: "confirm";
       readonly title: string;
@@ -175,10 +176,10 @@ export interface HudTitle {
 }
 
 /**
- * Why runs aren't saved: the slot holds a newer version's save (`newer`), or there is no storage
- * to save in, or it refuses to keep them (`storage`).
+ * Why runs aren't saved: the slot holds a newer version's save (`newer`) or one that can't be read
+ * yet (`locked`), or there is no storage to save in, or it refuses to keep them (`storage`).
  */
-export type HudUnsaved = "newer" | "storage";
+export type HudUnsaved = "newer" | "locked" | "storage";
 
 /** The pause menu. */
 export interface HudPause {
@@ -494,7 +495,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     screen: run === null ? null : screenOf(run),
     pause: run?.paused === true ? pauseOf(run) : null,
     pausable: run?.pausable === true,
-    notice: run?.notice == null ? null : { kind: run.notice, text: NOTICES[run.notice] },
+    notice: run === null ? null : noticeOf(run),
   };
 }
 
@@ -513,7 +514,21 @@ export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
     "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
   unreadable: "Your saved run couldn't be read. The damaged save is kept.",
   backup: "Your last save couldn't be read, so the run goes on from the save before it.",
+  locked:
+    "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
 };
+
+/** `locked` once a run plays, which the player chose to start without saving. */
+const LOCKED_IN_RUN =
+  "This run isn't being saved. Your saved run couldn't be read, so Oche leaves it as it is, and tries again when you go back to the title.";
+
+function noticeOf(run: HudRunInput): HudNotice | null {
+  const { notice, screen } = run;
+  if (notice === null) return null;
+  const beforeRun = screen === "title" || screen === "confirm";
+  const text = notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice];
+  return { kind: notice, text };
+}
 
 function economyOf(e: NonNullable<PlaySummary["economy"]>): HudEconomy {
   return {
@@ -583,7 +598,9 @@ function whereOf(run: HudRunInput): string {
 const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
   newer:
     "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
-  storage: "This browser isn't keeping saves, so runs played here aren't saved.",
+  locked:
+    "Your saved run can't be read right now, so it is kept as it is and runs played here aren't saved.",
+  storage: "Oche can't write its saves here, so the runs you play aren't kept.",
 };
 
 function pauseOf(run: HudRunInput): HudPause {
@@ -609,6 +626,13 @@ function screenOf(run: HudRunInput): HudScreen | null {
         note: run.unsaved === null ? null : NOT_SAVING[run.unsaved],
       };
     case "confirm":
+      if (run.unsaved === "locked") {
+        return {
+          kind: "confirm",
+          title: "Play without saving?",
+          line: "Your saved run can't be read right now. It is kept as it is, and a new run won't be saved.",
+        };
+      }
       return {
         kind: "confirm",
         title: "Start a new run?",

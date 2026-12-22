@@ -471,6 +471,7 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Set              | `.hud-set`                                  | A trait's icon and name, a pip per upgrade owned, and its bonuses, gold once in force.                   |
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
+| List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |
 | Key cap          | `.hud-key`                                  | A cream key with a dark side: the key that does the same as a click.                                     |
 | Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                             |
 | Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.             |
