@@ -253,7 +253,7 @@ describe("settings store", () => {
     const storage: TextStorage = {
       ...memoryStorage(),
       write: (_name, _text, haste) => {
-        hastes.push(haste);
+        hastes.push(typeof haste === "number" ? "last" : haste);
         if (held) throw new Error("EPERM");
       },
     };
@@ -266,7 +266,7 @@ describe("settings store", () => {
     expect(hastes.splice(0)).toEqual([undefined, "quick"]);
     // Nothing tries again after the page is left, so that one always waits.
     page.dispatchEvent(new Event("pagehide"));
-    expect(hastes.splice(0)).toEqual([undefined]);
+    expect(hastes.splice(0)).toEqual(["last"]);
     held = false;
     store.update({ volume: 40 });
     store.update({ volume: 50 });

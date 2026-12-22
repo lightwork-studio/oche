@@ -8,6 +8,7 @@ import { autoplay } from "../src/core/run/autoplay";
 import { encodeRunSave } from "../src/core/run/save";
 import { startRunSession } from "../src/core/run/session";
 import { RUN_SLOT, runSaveSlot } from "../src/platform/run-save";
+import { type Haste, SAVE_WAIT_MS } from "../src/platform/storage";
 import { createFileStore, HELD_WAITS_MS, MAX_TEXT_BYTES, type WriteCalls } from "./file-store";
 import { type HeldFiles, holdFiles } from "./testing/held-files";
 
@@ -248,6 +249,21 @@ describe("a file another program holds", () => {
     held.release();
     expect(store().read(RUN_SLOT)).toBe("old");
     expect(readdirSync(dir)).toEqual(["run.save"]);
+  });
+
+  it("is waited for only as long as the caller says", async () => {
+    store().write(RUN_SLOT, "old");
+    held = await holdFiles([fileOf(RUN_SLOT)], "writes");
+    const { files, waits } = waiting();
+    const waitsFor = (haste: Haste): number[] => {
+      expect(() => files.write(RUN_SLOT, "new", haste)).toThrow(/EBUSY|EPERM|EACCES/);
+      return waits.splice(0);
+    };
+    expect(waitsFor(100)).toEqual([20, 40, 40]);
+    expect(waitsFor(60)).toEqual([20, 40]);
+    expect(waitsFor(0)).toEqual([]);
+    expect(waitsFor(SAVE_WAIT_MS)).toEqual(HELD_WAITS_MS);
+    expect(waitsFor(10_000)).toEqual(HELD_WAITS_MS);
   });
 
   it("isn't waited for when the error is another one", () => {

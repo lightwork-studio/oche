@@ -9,7 +9,7 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { Haste, TextStorage } from "../src/platform/storage";
+import { type Haste, SAVE_WAIT_MS, type TextStorage } from "../src/platform/storage";
 
 /**
  * A folder of small text files that a crash or a full disk can't damage.
@@ -35,7 +35,7 @@ export interface FileStoreOptions {
   readonly wait?: (ms: number) => void;
 }
 
-/** The pauses between tries at a file another program holds, in milliseconds: 300 in all. */
+/** The pauses between tries at a file another program holds, in milliseconds: `SAVE_WAIT_MS` in all. */
 export const HELD_WAITS_MS: readonly number[] = [20, 40, 80, 160];
 
 /** The longest text the store takes, in bytes. A save is a few kilobytes. */
@@ -92,7 +92,17 @@ export function createFileStore(options: FileStoreOptions): TextStorage {
       }
     }
   };
-  const waitsFor = (haste?: Haste): number[] => (haste === "quick" ? [] : [...HELD_WAITS_MS]);
+  /** The pauses a call may make: `HELD_WAITS_MS`, cut off where `haste` says. */
+  const waitsFor = (haste: Haste = SAVE_WAIT_MS): number[] => {
+    const waits: number[] = [];
+    let left = haste === "quick" ? 0 : haste;
+    for (const ms of HELD_WAITS_MS) {
+      if (left <= 0) break;
+      waits.push(Math.min(ms, left));
+      left -= ms;
+    }
+    return waits;
+  };
   const pathOf = (name: string): string => {
     if (!NAME.test(name)) throw new Error(`"${name}" isn't a file name the game uses`);
     return join(dir, `${name}${extension}`);

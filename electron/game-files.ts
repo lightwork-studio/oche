@@ -50,7 +50,11 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".woff2": "font/woff2",
 };
 
-/** The headers for the file at `path` with `data`. A page also gets its content security policy. */
+/**
+ * The headers for the file at `path` with `data`. A page also gets its content security policy, and
+ * so does a script: a worker, such as the one that makes the sounds, goes by its own file's policy
+ * and not by the page's.
+ */
 export function gameFileHeaders(path: string, data: Uint8Array): Record<string, string> {
   const extension = extname(path).toLowerCase();
   const headers: Record<string, string> = {
@@ -59,12 +63,14 @@ export function gameFileHeaders(path: string, data: Uint8Array): Record<string, 
   };
   if (extension === ".html") {
     headers["content-security-policy"] = contentSecurityPolicy(new TextDecoder().decode(data));
+  } else if (extension === ".js") {
+    headers["content-security-policy"] = contentSecurityPolicy("");
   }
   return headers;
 }
 
 /**
- * What a page of the game may load and run: its own files, and images and models it unpacks in
+ * What a page of the game, or a worker, may load and run: its own files, and images and models it unpacks in
  * memory (`data:` and `blob:`). No inline script, no `eval`, nothing from a network. The page's own
  * inline `<style>` is allowed by its hash, so no other one can get in.
  */

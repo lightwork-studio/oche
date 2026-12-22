@@ -1,5 +1,6 @@
+import { onLeave } from "./leaving";
 import { createPatience } from "./patience";
-import { type Haste, pageStorage, type TextStorage } from "./storage";
+import { type Haste, pageStorage, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storage";
 
 /**
  * The player's settings, kept between sessions in the page's storage (`storage.ts`).
@@ -177,26 +178,27 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
 
   /**
    * Stores the changes that aren't stored yet, and says whether `kept` changed. After waiting in
-   * vain for the file, the page doesn't stand still for it at every change. `last` is for the last
-   * chance to store them, which always waits.
+   * vain for the file, the page doesn't stand still for it at every change. `leftMs` is for the last
+   * chance to store them, which always waits, as long as it says.
    */
-  function store(last = false): boolean {
+  function store(leftMs?: () => number): boolean {
     clearTimeout(timer);
     if (storage === null || Object.keys(changes).length === 0) return false;
     const before = kept;
-    const haste = last ? undefined : patience.haste();
+    const usual = patience.haste();
+    const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
     // Another program held the file when the page started. The changes go on top of what is in it.
-    if (unread) settings = withPatch(load(haste), changes);
+    if (unread) settings = withPatch(load(haste()), changes);
     try {
       if (unread) throw new Error("the stored settings can't be read yet");
-      storage.write(SETTINGS_FILE, serializeSettings(settings), haste);
+      storage.write(SETTINGS_FILE, serializeSettings(settings), haste());
       changes = {};
       kept = true;
     } catch {
       // Storage is full or blocked. The settings still hold for this session.
       kept = false;
     }
-    patience.tried(haste, kept);
+    patience.tried(haste(), kept);
     return kept !== before;
   }
   const apply = (patch: Partial<Settings>): void => {
@@ -206,11 +208,11 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   const flush = (): void => {
     if (store()) notify();
   };
-  const leave = (): void => {
-    if (store(true)) notify();
+  const leave = (leftMs: () => number): void => {
+    if (store(leftMs)) notify();
   };
   page?.addEventListener("visibilitychange", flush);
-  page?.addEventListener("pagehide", leave);
+  const stayed = page === null ? null : onLeave(page, "settings", leave);
 
   return {
     get: () => settings,
@@ -233,9 +235,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       return () => listeners.delete(listener);
     },
     dispose() {
-      leave();
+      leave(waitBudget(SAVE_WAIT_MS));
       page?.removeEventListener("visibilitychange", flush);
-      page?.removeEventListener("pagehide", leave);
+      stayed?.();
       system?.removeEventListener("change", notify);
       listeners.clear();
     },

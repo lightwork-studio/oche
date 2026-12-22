@@ -9,6 +9,7 @@ import {
   SAVE_FORMAT,
   SAVE_VERSION,
 } from "../core/run/save";
+import { PATIENCE_MS } from "../platform/patience";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { Haste } from "../platform/storage";
@@ -601,6 +602,28 @@ describe("the run in the game", () => {
     expect(game.paused).toBe(false);
   });
 
+  it("pauses and saves when the picture is lost, and takes no notice once it is disposed", () => {
+    const storage = memorySaveStorage();
+    const page = testPage();
+    const game = inRun("lost-picture", { storage, page });
+    play(game, 30, false);
+    page.fire("webglcontextlost");
+    expect(game.run()).toMatchObject({ paused: true, saved: { ok: true } });
+    const { phaseMs } = game.state;
+    expect(inRun("lost-picture", { storage }).state.phaseMs).toBe(phaseMs);
+    // The turn's timer stands still until the player goes on, also once the picture is back.
+    play(game, 60, false);
+    page.fire("webglcontextrestored");
+    play(game, 60, false);
+    expect(game.state.phaseMs).toBe(phaseMs);
+    game.resume?.();
+    play(game, 1, false);
+    expect(game.state.phaseMs).toBeGreaterThan(phaseMs);
+    game.dispose?.();
+    page.fire("webglcontextlost");
+    expect(game.run()).toMatchObject({ paused: false });
+  });
+
   it("plays without saving when there is no storage", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -921,14 +944,15 @@ describe("when another program holds the save", () => {
     const storage = memorySaveStorage(files);
     const { read, write } = storage;
     const held = { reads: false, writes: false };
-    /** How hasty each write of the save was, and each write at all, the backup's too. */
+    /** How hasty each write of the save was, and each write at all, the backup's too. Undefined waits. */
     const writes: (Haste | undefined)[] = [];
     const calls: (Haste | undefined)[] = [];
     storage.read = (name) => {
       if (held.reads) throw new Error("EBUSY");
       return read(name);
     };
-    storage.write = (name, text, haste) => {
+    storage.write = (name, text, wait) => {
+      const haste = wait === "quick" ? wait : undefined;
       calls.push(haste);
       if (name === FILES.save) writes.push(haste);
       if (held.writes) throw new Error("EPERM");
@@ -961,6 +985,84 @@ describe("when another program holds the save", () => {
     expect(game.hudRun()).toMatchObject({ unsaved: null });
     expect(new Set(writes)).toEqual(new Set(["quick"]));
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets one save wait while the darts stay in the board, and one on the result card", () => {
+    const { storage, held, writes } = holdable();
+    const game = inRun("held", { storage });
+    /** The writes that waited, by the phase they came in, while each quick one fails. */
+    const waited: string[] = [];
+    const { write } = storage;
+    storage.write = (name, text, wait) => {
+      held.writes = wait === "quick";
+      if (!held.writes && name === FILES.save) waited.push(game.state.phase);
+      write(name, text, wait);
+    };
+    const visits: number[] = [];
+    for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) {
+      const before = game.state.phase;
+      play(game, 1);
+      if (game.state.phase === "visit-over" && before !== "visit-over") {
+        // Saved in the same step, so what the visit scored is safe at once.
+        expect(game.run()?.saved).toEqual({ ok: true });
+        visits.push(waited.length);
+      }
+    }
+    // One for each visit, and none while the player aims or a dart flies.
+    expect(visits.length).toBeGreaterThan(4);
+    expect(visits).toEqual(visits.map((_, i) => i + 1));
+    expect(game.state.phase).toBe("leg-over");
+    expect(game.run()?.saved).toEqual({ ok: true });
+    expect(new Set(waited)).toEqual(new Set(["visit-over", "leg-over"]));
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.run.status).toBe(game.run()?.status);
+    // Once it is saved, the result card holds nothing up.
+    writes.length = 0;
+    play(game, 120);
+    expect(writes.filter((haste) => haste === undefined)).toEqual([]);
+  });
+
+  it("doesn't wait again and again in the leg when it waits in vain", () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, held, calls } = holdable();
+      const game = inRun("held", { storage });
+      held.writes = true;
+      const start = performance.now();
+      const waits: number[] = [];
+      for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) {
+        calls.length = 0;
+        play(game, 1);
+        if (calls.includes(undefined)) waits.push(performance.now() - start);
+        vi.advanceTimersByTime(STEP);
+      }
+      expect(waits.length).toBeGreaterThan(1);
+      const gaps = waits.slice(1).map((at, i) => at - (waits[i] ?? 0));
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(PATIENCE_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't save at every step of a leg whose saves fail or are refused", () => {
+    for (const refused of [false, true]) {
+      const { storage, held } = holdable(refused ? savedFiles() : {});
+      held.reads = refused;
+      held.writes = !refused;
+      const game = inRun("held", { storage });
+      expect(game.run()?.saved).toMatchObject({ reason: refused ? "locked" : "storage" });
+      /** The most steps in a row that each tried to save. */
+      let longest = 0;
+      let inRow = 0;
+      for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) {
+        const before = game.run()?.saves;
+        play(game, 1);
+        inRow = game.run()?.saves === before ? 0 : inRow + 1;
+        longest = Math.max(longest, inRow);
+      }
+      expect(game.state.phase).toBe("leg-over");
+      expect(longest).toBeLessThanOrEqual(2);
+    }
   });
 
   it("slows down after a few failures, and stops trying again once the run is saved", () => {

@@ -14,10 +14,11 @@ import { awaitsChoice, PLAYER, runStats, twistInfo } from "../core/run/run";
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
+import { onLeave } from "../platform/leaving";
 import { createPatience } from "../platform/patience";
 import { runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
-import { type Haste, pageStorage } from "../platform/storage";
+import { type Haste, pageStorage, SAVE_WAIT_MS } from "../platform/storage";
 import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
@@ -32,8 +33,8 @@ export interface RunSceneOptions {
    */
   readonly storage?: SaveStorage | null;
   /**
-   * The page, whose hiding saves the run at once, and whose losing the focus pauses it.
-   * `createRunScene` gives it the window. Null, the default for `createRunGame`, listens to
+   * The page, whose hiding saves the run at once, and whose losing the focus or the picture pauses
+   * it. `createRunScene` gives it the window. Null, the default for `createRunGame`, listens to
    * nothing.
    */
   readonly page?: RunPage | null;
@@ -52,7 +53,10 @@ export type RunStart = "title" | "play" | "paused";
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
-  /** Where the page's `visibilitychange`, `pagehide` and `blur` events arrive: the window. */
+  /**
+   * Where the page's `visibilitychange`, `pagehide` and `blur` events arrive, and its canvas's
+   * `webglcontextlost` on the way down: the window.
+   */
   readonly events: EventTarget;
   /** Whether the page is hidden now. */
   hidden(): boolean;
@@ -89,9 +93,9 @@ export const CHOICE_GUARD_MS = SCREEN_GUARD_MS;
 
 /**
  * Whether a save waits for a file another program holds: `never`, for a leg in play, `sometimes`,
- * as `createPatience` says, or `always`, for the last chance to save.
+ * as `createPatience` says, or always, up to a number of milliseconds, for the last chance to save.
  */
-type SaveWait = "never" | "sometimes" | "always";
+type SaveWait = "never" | "sometimes" | number;
 
 /** The game a run scene plays, with what the page needs to save it at once. */
 export interface RunGame extends OcheGame {
@@ -132,8 +136,9 @@ export interface RunGame extends OcheGame {
  *   `CHOICE_GUARD_MS` after the cards come up a pick is ignored, so a press meant for the shop
  *   doesn't pick.
  * - **Pause.** In a run, in its leg, its shop or at its opponent cards, the player can pause,
- *   and the game pauses by itself when the page loses the focus or is hidden. While paused nothing
- *   steps: the frame loop takes no steps at all (`SceneView.paused`), so neither the leg nor a
+ *   and the game pauses by itself when the page loses the focus or is hidden, or when the graphics
+ *   card loses the picture, so the turn's timer doesn't run on behind a frozen one. While paused
+ *   nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so neither the leg nor a
  *   screen's guard time moves, and the screens' buttons do nothing. The pause menu shows the run's seed, resumes, and
  *   quits to the title, saving the run first.
  * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
@@ -143,12 +148,14 @@ export interface RunGame extends OcheGame {
  *   every `AIMING_SAVE_MS`, and at once when the page is hidden or left, so a reload doesn't give
  *   back aiming time. The board behind the title, before any run starts, is never saved. A save
  *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
- *   While the leg plays, a save never waits for a file another program holds, so the game doesn't
- *   stutter. The other saves come while the game stands still, and wait a little. Once one has
- *   waited in vain, the next ones don't wait until a save has worked or `PATIENCE_MS` are over, so
- *   a folder that can't be written doesn't hold the game up at every button. Only quitting to the
- *   title and leaving the page always wait: a save lost there is progress lost. While the game is
- *   paused, a timer tries again.
+ *   While the player aims or a dart flies, a save never waits for a file another program holds, so
+ *   the game doesn't stutter. Once such a save has failed, one waits a little while the visit's
+ *   darts stay in the board, or on the result card: behind a program that opens every new file, no
+ *   save that doesn't wait gets through. The other saves come while the game stands still, and wait
+ *   a little too. Once one has waited in vain, the next ones don't wait until a save has worked or
+ *   `PATIENCE_MS` are over, so a folder that can't be written doesn't hold the game up at every
+ *   button. Only quitting to the title and leaving the page always wait: a save lost there is
+ *   progress lost. While the game is paused, a timer tries again.
  *
  * After every button that puts the player at the oche (continue, new run, resume, the next leg),
  * the player's clicks are held off for the rematch guard, so the second click of a double click
@@ -232,7 +239,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
 
   const save = (wait: SaveWait = "sometimes"): void => {
     const wasReadOnly = slot.readOnly;
-    const haste = wait === "never" ? "quick" : wait === "always" ? undefined : patience.haste();
+    const haste = wait === "never" ? "quick" : wait === "sometimes" ? patience.haste() : wait;
     saved = saveRun(slot, session, haste);
     // A slot that refuses the save doesn't touch the file.
     if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok);
@@ -266,6 +273,22 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   if (fresh && started) save();
   /** Whether a save that failed is due again. */
   const retryDue = (): boolean => dirty && failures > 0 && unsavedMs >= retryMs();
+  /**
+   * Whether a save that failed may wait for the file now: the leg stands still, with the visit's
+   * darts in the board or the result on show, and no save has waited in vain lately. A save the
+   * slot refused doesn't get better by waiting.
+   */
+  const waitDue = (): boolean => {
+    const { phase } = session.state;
+    return (
+      (phase === "visit-over" || phase === "leg-over") &&
+      dirty &&
+      failures > 0 &&
+      saved?.ok === false &&
+      saved.reason === "storage" &&
+      patience.haste() === undefined
+    );
+  };
   /** Tries again to read a save that was locked, and offers its run on the title once it is. */
   const readLocked = (haste?: Haste): void => {
     lockedMs = 0;
@@ -283,8 +306,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (dirty) save();
   };
   /** The page is being left, and nothing tries again after this. */
-  const leave = (): void => {
-    if (dirty) save("always");
+  const leave = (leftMs: () => number): void => {
+    if (dirty) save(leftMs());
   };
   /**
    * Why runs aren't saved, or null while they are: the slot holds a newer version's save or one
@@ -331,8 +354,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     }
   };
   page?.events.addEventListener("visibilitychange", onVisibility);
-  page?.events.addEventListener("pagehide", leave);
   page?.events.addEventListener("blur", pause);
+  // It doesn't bubble, but the window sees it on its way down to the canvas.
+  page?.events.addEventListener("webglcontextlost", pause, { capture: true });
+  const stayed = page === null ? null : onLeave(page.events, "run", leave);
   if (start === "paused") pause();
 
   return {
@@ -393,6 +418,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       const { state } = session;
       const aiming = state.phase === "aiming" && currentPlayer(state.match) === PLAYER;
       if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS) || retryDue()) save("never");
+      if (waitDue()) save();
       return step.events;
     },
     flush,
@@ -477,7 +503,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     },
     quitToMenu() {
       if (!paused && screen !== "summary") return;
-      if (started) save("always");
+      if (started) save(SAVE_WAIT_MS);
       paused = false;
       screen = "title";
       shown = null;
@@ -488,8 +514,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     dispose() {
       clearTimeout(pausedRetry);
       page?.events.removeEventListener("visibilitychange", onVisibility);
-      page?.events.removeEventListener("pagehide", leave);
       page?.events.removeEventListener("blur", pause);
+      page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
+      stayed?.();
     },
     hudRun: () => {
       const view = shopView(session.run, content, table);

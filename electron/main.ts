@@ -303,7 +303,8 @@ function storeFor(area: unknown): typeof saves {
 }
 
 function hasteOf(value: unknown): Haste | undefined {
-  return value === "quick" ? "quick" : undefined;
+  if (value === "quick") return value;
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 function text(value: unknown): string {

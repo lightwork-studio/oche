@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { autoplay } from "../core/run/autoplay";
 import { checksumOf, encodeRunSave, SAVE_FORMAT, SAVE_VERSION } from "../core/run/save";
@@ -11,6 +11,7 @@ import {
   type SaveStorage,
   slotFiles,
 } from "./save-slot";
+import { SAVE_WAIT_MS } from "./storage";
 
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 /** The version 1 save the core's tests keep (`core/run/fixtures`), as a player who updates has it. */
@@ -623,8 +624,37 @@ describe("the run save slot", () => {
     expect([...hastes]).toEqual(["quick"]);
     hastes.clear();
     slot.load();
-    slot.save(a);
     expect([...hastes]).toEqual([undefined]);
+  });
+
+  it("shares one wait between all the files of a save", () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const [a, b] = threeSaves();
+    const storage = memorySaveStorage({ [FILES.save]: a });
+    const { read, write } = storage;
+    const calls: [string, unknown][] = [];
+    storage.read = (name, haste) => {
+      calls.push([`read ${name}`, haste]);
+      now += 50;
+      return read(name);
+    };
+    storage.write = (name, text, haste) => {
+      calls.push([`write ${name}`, haste]);
+      now += 180;
+      write(name, text);
+    };
+    const slot = runSaveSlot(storage, OPTIONS);
+    expect(slot.save(b)).toEqual({ ok: true });
+    expect(calls.splice(0)).toEqual([
+      [`read ${FILES.save}`, SAVE_WAIT_MS],
+      [`write ${FILES.backup}`, SAVE_WAIT_MS - 50],
+      [`write ${FILES.save}`, SAVE_WAIT_MS - 230],
+    ]);
+    // The next save has a budget of its own. This one is smaller, and never goes below nothing.
+    expect(slot.save(a, 100)).toEqual({ ok: true });
+    expect(calls.map(([, haste]) => haste)).toEqual([100, 50, 0]);
+    clock.mockRestore();
   });
 
   it("never throws when storage is missing, blocked or full", () => {

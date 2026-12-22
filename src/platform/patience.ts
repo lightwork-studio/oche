@@ -28,7 +28,7 @@ export function createPatience(now: () => number = () => performance.now()): Pat
     haste: () => (vainAt !== null && now() - vainAt < PATIENCE_MS ? "quick" : undefined),
     tried(haste, worked) {
       if (worked) vainAt = null;
-      else if (haste === undefined) vainAt = now();
+      else if (haste !== "quick") vainAt = now();
     },
   };
 }

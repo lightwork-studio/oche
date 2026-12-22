@@ -14,11 +14,26 @@ export interface TextStorage {
 
 /**
  * What a file that another program holds for a moment, such as a virus scanner, is worth waiting
- * for. By default storage waits a little, up to about a third of a second, and the page stands
- * still that long. `quick` is for a game in play: it fails at once, and the caller tries again
- * later.
+ * for. The page stands still while storage waits. By default one read or write waits up to
+ * `SAVE_WAIT_MS`, and a number is the most it may wait, in milliseconds. A save of a slot writes
+ * two files, the backup and the save, and shares one such budget between them (`waitBudget`), so
+ * it doesn't wait longer than a single write. `quick` is for a game in play: it fails at once, and
+ * the caller tries again later.
  */
-export type Haste = "quick";
+export type Haste = "quick" | number;
+
+/** The most a read, a write or a whole save of a slot waits for held files, in milliseconds. */
+export const SAVE_WAIT_MS = 300;
+
+/**
+ * A budget of `ms` milliseconds, from now on, for several reads and writes: each call says how much
+ * of it is left. The time the files themselves take counts too. `now` is the time in milliseconds,
+ * for tests that keep their own.
+ */
+export function waitBudget(ms: number, now: () => number = () => performance.now()): () => number {
+  const until = now() + ms;
+  return () => Math.max(0, until - now());
+}
 
 export interface PageStorage {
   /** The save slots' files, or null when there is nowhere to keep them. */

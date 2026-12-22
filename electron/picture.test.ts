@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PICTURE_WAIT_MS, watchPicture } from "./picture";
+import { PICTURE_TICK_MS, PICTURE_WAIT_MS, watchPicture } from "./picture";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -51,6 +51,18 @@ describe("the picture's watch", () => {
     }
     vi.advanceTimersByTime(60_000);
     expect(gone).not.toHaveBeenCalled();
+  });
+
+  it("doesn't take a PC that slept or stalled for a picture that stayed gone", () => {
+    const { gone, fire } = setup();
+    fire("webglcontextlost");
+    // After a sleep, however long, whatever was due meanwhile runs once.
+    const ticks = PICTURE_WAIT_MS / PICTURE_TICK_MS;
+    for (let i = 1; i < ticks; i++) vi.runOnlyPendingTimers();
+    expect(ticks).toBe(8);
+    expect(gone).not.toHaveBeenCalled();
+    vi.runOnlyPendingTimers();
+    expect(gone).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't count the time the window is minimized", () => {

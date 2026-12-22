@@ -1,4 +1,4 @@
-import type { Haste, TextStorage } from "./storage";
+import { type Haste, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storage";
 
 /**
  * Where a save is kept: one named slot with a backup, on a storage that can be swapped.
@@ -80,6 +80,7 @@ export interface SaveSlot<T> {
   /** Whether saves are refused, because the last load found a save it couldn't read yet. */
   readonly locked: boolean;
   load(haste?: Haste): LoadResult<T>;
+  /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   save(text: string, haste?: Haste): SaveResult;
 }
 
@@ -126,12 +127,12 @@ export function createSaveSlot<T>(
   let known: string | null = null;
   let readOnly = false;
   let locked = false;
-  /** How long the load or save under way may wait for a file another program holds. */
-  let haste: Haste | undefined;
+  /** How long the load or save under way may still wait for a file another program holds. */
+  let haste: () => Haste | undefined = () => undefined;
 
   const read = (file: string, problems: string[]): string | null => {
     try {
-      return storage?.read(file, haste) ?? null;
+      return storage?.read(file, haste()) ?? null;
     } catch (error) {
       problems.push(`${file}: can't be read: ${messageOf(error)}`);
       return null;
@@ -139,7 +140,7 @@ export function createSaveSlot<T>(
   };
   const write = (file: string, text: string): string | null => {
     try {
-      storage?.write(file, text, haste);
+      storage?.write(file, text, haste());
       return null;
     } catch (error) {
       return messageOf(error);
@@ -193,7 +194,7 @@ export function createSaveSlot<T>(
       return locked;
     },
     load(hurry) {
-      haste = hurry;
+      haste = () => hurry;
       const problems: string[] = [];
       const save = open(files.save, problems);
       if (save === null) return { status: "locked", problems };
@@ -221,7 +222,7 @@ export function createSaveSlot<T>(
       return { status: latest === null && backup === null ? "empty" : "unreadable", problems };
     },
     save(text, hurry) {
-      haste = hurry;
+      haste = hurry === "quick" ? () => hurry : waitBudget(hurry ?? SAVE_WAIT_MS);
       if (storage === null) {
         return { ok: false, reason: "storage", message: "there is no storage for saves" };
       }

@@ -59,6 +59,13 @@ describe("the game's files", () => {
     });
   });
 
+  it("carry the policy in every script too, since a worker goes by its own file's", () => {
+    const headers = gameFileHeaders("assets/worker-B6kv_1.js", new Uint8Array());
+    expect(headers["content-type"]).toBe("text/javascript; charset=utf-8");
+    expect(headers["content-security-policy"]).toBe(contentSecurityPolicy(""));
+    expect(headers["content-security-policy"]).toContain("default-src 'none'; script-src 'self';");
+  });
+
   it("have a policy without inline scripts, eval or a network", () => {
     const policy = contentSecurityPolicy("<style>a{}</style>");
     expect(policy).toContain("default-src 'none'");

@@ -5,9 +5,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { decodeRunSave } from "../src/core/run/save";
+import { LEAVE_WAIT_MS } from "../src/platform/leaving";
 import { PATIENCE_MS } from "../src/platform/patience";
+import { createSettingsStore, parseSettings } from "../src/platform/settings";
+import { SAVE_WAIT_MS } from "../src/platform/storage";
 import { createRunGame, type RunPage } from "../src/render/run-scene";
-import { createFileStore, HELD_WAITS_MS } from "./file-store";
+import { createFileStore } from "./file-store";
 
 /**
  * The run's game on the real file store, while a virus scanner holds the files. Time is the test's
@@ -29,36 +32,43 @@ afterEach(() => {
 function heldGame() {
   /** What the store has waited, on top of the clock. */
   let waited = 0;
-  const now = (): number => performance.now() + waited;
+  const clock = performance.now.bind(performance);
+  const now = (): number => clock() + waited;
+  // The page's clock runs on while the store waits.
+  vi.spyOn(performance, "now").mockImplementation(now);
   /** Each new file is held for `eachMs` from when it is made, and all of them until `untilMs`. */
   const scanner = { eachMs: 0, untilMs: 0 };
   let madeAt = 0;
-  const storage = createFileStore({
-    dir,
-    extension: ".save",
-    wait: (ms) => {
-      waited += ms;
-    },
-    fs: {
-      mkdir: (path) => nodeFs.mkdirSync(path, { recursive: true }),
-      open: (path) => {
-        madeAt = now();
-        return nodeFs.openSync(path, "w");
+  const held = (extension: string) =>
+    createFileStore({
+      dir,
+      extension,
+      wait: (ms) => {
+        waited += ms;
       },
-      write: (fd, data, offset) => nodeFs.writeSync(fd, data, offset),
-      sync: () => {},
-      close: nodeFs.closeSync,
-      rename: (from, to) => {
-        if (now() < Math.max(madeAt + scanner.eachMs, scanner.untilMs)) {
-          throw Object.assign(new Error("EPERM"), { code: "EPERM" });
-        }
-        renameSync(from, to);
+      fs: {
+        mkdir: (path) => nodeFs.mkdirSync(path, { recursive: true }),
+        open: (path) => {
+          madeAt = now();
+          return nodeFs.openSync(path, "w");
+        },
+        write: (fd, data, offset) => nodeFs.writeSync(fd, data, offset),
+        sync: () => {},
+        close: nodeFs.closeSync,
+        rename: (from, to) => {
+          if (now() < Math.max(madeAt + scanner.eachMs, scanner.untilMs)) {
+            throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+          }
+          renameSync(from, to);
+        },
+        remove: (path) => rmSync(path, { force: true }),
       },
-      remove: (path) => rmSync(path, { force: true }),
-    },
-  });
+    });
   const events = new EventTarget();
   const page: RunPage = { events, hidden: () => false };
+  // The settings come first, as in the app, and are stored last.
+  const settings = createSettingsStore({ storage: held(".json"), page: events });
+  const storage = held(".save");
   const game = createRunGame("held", { storage, page, start: "play" });
   const play = (steps: number): void => {
     for (let i = 0; i < steps; i++) game.step({ aim: null, breathe: false, throw: false }, STEP);
@@ -73,6 +83,7 @@ function heldGame() {
   };
   return {
     game,
+    settings,
     scanner,
     play,
     upToDate,
@@ -139,7 +150,48 @@ describe("the last chance to save, while a file stays held", () => {
         game.quitToMenu?.();
       }
       expect(upToDate()).toBe(true);
-      expect(now() - before).toBeLessThanOrEqual(HELD_WAITS_MS.reduce((sum, ms) => sum + ms, 0));
+      expect(now() - before).toBeLessThanOrEqual(leaves ? LEAVE_WAIT_MS : SAVE_WAIT_MS);
     });
   }
+});
+
+describe("the time one save may take", () => {
+  it("is shared by the backup and the run", () => {
+    const { game, scanner, play, now } = heldGame();
+    play(30);
+    // The backup gets through at the end of the wait, so nothing is left for the run.
+    scanner.eachMs = 200;
+    const before = now();
+    game.pause?.();
+    expect(game.run()?.saved).toMatchObject({ ok: false, reason: "storage" });
+    expect(now() - before).toBeGreaterThanOrEqual(200);
+    expect(now() - before).toBeLessThanOrEqual(SAVE_WAIT_MS);
+  });
+
+  it("is shared by the run and the settings as the page is left, and the run goes first", () => {
+    const { game, settings, scanner, play, upToDate, now, leave } = heldGame();
+    const storedVolume = () =>
+      parseSettings(readFileSync(join(dir, "settings.json"), "utf8")).volume;
+    settings.update({ volume: 10 });
+    play(30);
+    settings.drag({ volume: 20 });
+    scanner.eachMs = 60;
+    let before = now();
+    leave();
+    expect(upToDate()).toBe(true);
+    expect(storedVolume()).toBe(20);
+    expect(now() - before).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+
+    // With a slower scanner there isn't time for both. The run has it.
+    play(3);
+    settings.drag({ volume: 30 });
+    scanner.eachMs = 130;
+    before = now();
+    leave();
+    expect(upToDate()).toBe(true);
+    expect(storedVolume()).toBe(20);
+    expect(now() - before).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+    expect(LEAVE_WAIT_MS).toBeLessThan(500);
+    expect(game.run()?.saved).toEqual({ ok: true });
+  });
 });
