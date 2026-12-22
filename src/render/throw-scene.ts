@@ -58,8 +58,10 @@ import {
   type JuiceState,
   shakeOffset,
   stepJuice,
+  withRunWon,
 } from "./juice";
 import { FIXED_STEP_MS } from "./loop";
+import { createMoments } from "./moments";
 import { createReticleOverlay } from "./reticle";
 import { crowdLevel, missSurface, type SoundWatch, shopCue, watchSounds } from "./sound-cues";
 import { createThrowShow } from "./throw-show";
@@ -175,6 +177,9 @@ export interface OcheGame {
  * The opponent has something to say about the big moments (`banter.ts`), beside their portrait. What
  * they say is drawn from the scene's seed too, apart from the game's stream.
  *
+ * The camera and the crowd have their big moments (`moments.ts`). The picture is zoomed only while a
+ * frame is drawn, like the shake, so a throw goes the same way with a move as without one.
+ *
  * The show (`throw-show.ts`) is the player's hand, the trail of the dart in the air and the marks
  * of the darts that land. It only watches: a dart leaves on the step of the click, wherever the hand
  * is. The scene draws everything a throw needs once before the first frame, so the first throw
@@ -257,6 +262,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     // Its own stream, so the shake never takes numbers from the game's.
     const shakeRng = createRng(`${ctx.seed}/shake`);
     let banter: BanterState = BANTER_START;
+    const moments = createMoments();
     /** The leg on show, whose words and marks these are: every leg has its own config, but for a rematch's. */
     let shownLeg = game.config;
     /** Steps taken, which with the fixed step gives the same clock as the loop's. */
@@ -378,11 +384,13 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const presses = input.presses(0);
         const asked = presses > pressesSeen;
         pressesSeen = presses;
+        moments.step(dtMs, asked);
         // In a hit-stop the game stands still. A click in it throws nothing, as in a flight. The
         // same holds while a screen waits for the player, though the screen's own time moves on.
         if (stopped) return;
         if (game.waiting) {
           banter = quiet(banter);
+          moments.wait();
           game.idle?.(dtMs);
           show.step({ yours: false, phase: game.state.phase, dartsLeft: 0 }, [], dtMs);
           return;
@@ -393,6 +401,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           shownLeg = game.config;
           banter = quiet(banter);
           show.clearMarks();
+          moments.reset();
           juice = JUICE_START;
         }
         const snapshot = input.snapshot();
@@ -401,9 +410,12 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const events = game.step({ aim, breathe, throw: asked }, dtMs);
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
-        const cues = cuesFor(events, config.seats, (landing) =>
+        const landed = cuesFor(events, config.seats, (landing) =>
           missSurface(landing, state.geometry, game.venue, widestRadius(state)),
         );
+        const runWon = events.some((e) => e.type === "legOver") && game.run()?.status === "won";
+        const cues = runWon ? withRunWon(landed) : landed;
+        moments.watch({ state, config, events, cues, yours: yourVisit(), runWon });
         show.step(
           { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },
           events,
@@ -437,6 +449,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           timeMs: steps * FIXED_STEP_MS,
           level,
           reducedMotion,
+          crowd: moments.crowd,
         });
         show.setLight(level);
         const playing = play.phase !== "leg-over" && !game.waiting;
@@ -481,7 +494,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           reducedMotion,
           eye: stage.camera.position,
         });
-        // The shake turns the camera for this frame only, then puts it back.
+        // A big moment's zoom and the shake are the camera's for this frame only.
+        stage.zoom(moments.zoom(reducedMotion));
         const shake = shakeOffset(juice);
         const shaking = shake.x !== 0 || shake.y !== 0;
         if (shaking) {
@@ -490,7 +504,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           stage.camera.rotateX(shake.y);
         }
         stage.render();
-        show.renderHand(stage.renderer);
+        show.renderHand(stage.renderer, stage.camera);
         overlay.draw({
           reticle: stage.boardToViewport(play.reticle),
           aim: stage.boardToViewport(play.aim),
@@ -511,6 +525,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         hud.banter(banterView(banter));
         const gold = goldView(juice);
         hud.gold(gold === null ? null : { ...gold, ...stage.boardToViewport(gold.at) });
+        stage.zoom(null);
       },
       resize(width, height) {
         stage.resize(width, height);
@@ -536,6 +551,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       },
       banter: () => banterView(banter),
       show: () => show.summary(),
+      moments: () => moments.summary(settings.reducedMotion()),
       dispose() {
         for (const cleanup of cleanups.reverse()) cleanup();
         cleanups.length = 0;

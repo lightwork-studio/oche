@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { BoardSkin } from "./board/skins";
+import type { CrowdMoment } from "./crowd/crowd-view";
 
 /**
  * What a venue is: the room around the board, with its board skin, its lights and its signature
@@ -36,6 +37,8 @@ export interface RoomMoment {
   readonly reducedMotion: boolean;
   /** How far the board is turned from rest, in degrees clockwise. */
   readonly boardTurnDeg: number;
+  /** What the crowd is up to (`crowd/`). At rest when left out. */
+  readonly crowd?: CrowdMoment;
 }
 
 /** A box in the room, in metres, that a venue keeps free of its own things. */
@@ -56,8 +59,8 @@ export interface Venue {
   /** How strong the room's reflections and glow are at full light (`Scene.environmentIntensity`). */
   readonly environmentIntensity: number;
   /**
-   * Where a crowd can stand (M3.T5): in view, clear of everything the venue builds, and never
-   * between the player's eye and the board or its surround.
+   * Where the crowd stands (`crowd/seats.ts`): in view, clear of everything the venue builds, and
+   * never between the player's eye and the board or its surround.
    */
   readonly crowd: readonly CrowdArea[];
   /**

@@ -135,6 +135,11 @@ To add a sound, give it a cue in `src/audio/cues.ts` and a recipe in `src/audio/
 name it in [assets.md](assets.md). What the crowd does at a big moment is decided in one place,
 `Cues.crowd` in `src/render/juice.ts`, for whatever draws the crowd as well as for the sound.
 
+**Big moments.** `src/render/moments.ts` holds what the game shows at them: the camera's moves, the
+drawn crowd's mood and what flies through the room. It only watches the game. A new big moment, such
+as a beaten boss, gets a fanfare in `src/render/crowd/fanfare.ts` and starts it with
+`Moments.celebrate`.
+
 **Effect pipeline.** Upgrades, hazards and rule twists all implement one interface with explicit
 priorities, so their interactions compose without special cases (`src/core/effects/`):
 

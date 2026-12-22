@@ -9,6 +9,8 @@ import {
 import type { Vec2 } from "../core/vec2";
 import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
+import type { Zoom } from "./camera-move";
+import { withCrowd } from "./crowd";
 import {
   BOARD_CENTRE_HEIGHT,
   OCHE_DISTANCE,
@@ -66,6 +68,12 @@ export interface Stage {
   /** The room reflection, for metal that should mirror the same room as the wire. */
   readonly reflections: THREE.Texture;
   render(): void;
+  /**
+   * Enlarges the picture about a point of the board, for the frames drawn until it is called with
+   * null. `boardToViewport` and `viewportToBoard` go with the picture while it lasts. So a scene
+   * zooms only while it draws, and reads the pointer through the resting view.
+   */
+  zoom(zoom: Zoom | null): void;
   /** The venue on stage. */
   readonly venue: VenueId;
   /**
@@ -172,7 +180,10 @@ function buildStage(
     background.setHex(room.background);
     return room;
   };
-  const build = (id: VenueId): Venue => createVenue(id, { boardRadius: bodyRadius() });
+  const build = (id: VenueId): Venue => {
+    const options = { boardRadius: bodyRadius() };
+    return withCrowd(createVenue(id, options), options);
+  };
   /** The board's radius the room was built for. */
   let fitted = bodyRadius();
   let venue = enter(build(firstVenue));
@@ -185,6 +196,13 @@ function buildStage(
   const ndc = new THREE.Vector2();
   const facePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const onFace = new THREE.Vector3();
+  const boardToViewport = (point: Vec2): { x: number; y: number } => {
+    board.object.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    projected.set(point.x * MM, point.y * MM, 0);
+    board.object.localToWorld(projected).project(camera);
+    return { x: (projected.x + 1) / 2, y: (1 - projected.y) / 2 };
+  };
 
   return {
     renderer,
@@ -197,6 +215,16 @@ function buildStage(
     reflections: environment.texture,
     render() {
       renderer.render(scene, camera);
+    },
+    zoom(zoom) {
+      camera.clearViewOffset();
+      if (zoom === null) return;
+      // The part of the resting view that fills the picture. It keeps `about` where it was.
+      const { x, y } = boardToViewport(zoom.about);
+      const { aspect } = camera;
+      const share = 1 / zoom.by;
+      const rest = 1 - share;
+      camera.setViewOffset(aspect, 1, x * rest * aspect, y * rest, share * aspect, share);
     },
     get venue() {
       return venue.id;
@@ -236,9 +264,15 @@ function buildStage(
       const texture = prepared.textures.pop();
       if (texture !== undefined) renderer.initTexture(texture);
     },
-    showRoom({ timeMs, level, reducedMotion }) {
+    showRoom({ timeMs, level, reducedMotion, crowd }) {
       const light = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
-      venue.show({ timeMs, level: light, reducedMotion, boardTurnDeg: board.turnDeg });
+      venue.show({
+        timeMs,
+        level: light,
+        reducedMotion,
+        boardTurnDeg: board.turnDeg,
+        ...(crowd === undefined ? {} : { crowd }),
+      });
       // The room's glow and the eye's exposure sag with the lights, so the whole room darkens, not
       // only what the lamps light.
       scene.environmentIntensity = venue.environmentIntensity * light;
@@ -251,13 +285,7 @@ function buildStage(
       camera.fov = verticalFovDeg(camera.aspect, eyeToBoard);
       camera.updateProjectionMatrix();
     },
-    boardToViewport(point) {
-      board.object.updateWorldMatrix(true, false);
-      camera.updateMatrixWorld();
-      projected.set(point.x * MM, point.y * MM, 0);
-      board.object.localToWorld(projected).project(camera);
-      return { x: (projected.x + 1) / 2, y: (1 - projected.y) / 2 };
-    },
+    boardToViewport,
     viewportToBoard(point) {
       board.object.updateWorldMatrix(true, false);
       camera.updateMatrixWorld();

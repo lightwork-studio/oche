@@ -1,0 +1,209 @@
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import type { CrowdReaction } from "../../audio/cues";
+import { EYE_HEIGHT, verticalFovDeg } from "../camera";
+import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type Venue } from "../venue";
+import { createVenue, VENUE_IDS } from "../venues";
+import { fakeCanvas } from "../venues/fake-canvas";
+import { CROWD_START, type CrowdMood, REACTION_MS } from "./crowd-motion";
+import { CROWD_AT_REST, type CrowdMoment, createCrowdView } from "./crowd-view";
+import { withCrowd } from "./index";
+import { CROWDS } from "./seats";
+
+/** The board's outer edge, in metres. */
+const BOARD = 0.226;
+const WINDOWS = [
+  [1280, 720],
+  [1024, 768],
+  [800, 600],
+  [600, 900],
+] as const;
+const REACTIONS: readonly CrowdReaction[] = [
+  { kind: "cheer", size: 1 },
+  { kind: "applause", size: 0.8 },
+  { kind: "groan", size: 0.8 },
+];
+
+const room = (id: Venue["id"]): Venue =>
+  createVenue(id, { boardRadius: BOARD, createCanvas: fakeCanvas });
+const at = (timeMs = 0, reducedMotion = false) => ({ timeMs, level: 1, reducedMotion });
+const mood = (part: Partial<CrowdMood>): CrowdMoment => ({
+  mood: { ...CROWD_START, ...part },
+  fanfares: [],
+});
+
+function meshesOf(root: THREE.Object3D): THREE.InstancedMesh[] {
+  const found: THREE.InstancedMesh[] = [];
+  root.traverse((o) => {
+    if (o instanceof THREE.InstancedMesh) found.push(o);
+  });
+  return found;
+}
+
+/** Every corner of every figure in the world. */
+function* corners(root: THREE.Object3D): Generator<THREE.Vector3> {
+  const place = new THREE.Matrix4();
+  const corner = new THREE.Vector3();
+  for (const mesh of meshesOf(root)) {
+    const position = mesh.geometry.getAttribute("position");
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, place);
+      if (place.determinant() === 0) continue;
+      for (let k = 0; k < position.count; k++) {
+        yield corner.fromBufferAttribute(position, k).applyMatrix4(place);
+      }
+    }
+  }
+}
+
+/** Where every figure's parts are, as numbers. */
+const places = (root: THREE.Object3D): number[][] =>
+  meshesOf(root).map((mesh) => [...mesh.instanceMatrix.array].map((n) => n + 0));
+
+const highest = (root: THREE.Object3D): number => {
+  let most = 0;
+  for (const { y } of corners(root)) most = Math.max(most, y);
+  return most;
+};
+
+describe.each(VENUE_IDS)("the crowd at %s", (id) => {
+  it("stands where the venue has room for it", () => {
+    const { crowd: areas } = room(id);
+    const crowd = createCrowdView(id, BOARD);
+    const boxes = areas.map(
+      ({ min, max }) => new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)),
+    );
+    const outside: string[] = [];
+    for (const p of corners(crowd.object)) {
+      if (!boxes.some((box) => box.containsPoint(p))) {
+        outside.push(
+          p
+            .toArray()
+            .map((n) => n.toFixed(3))
+            .join(" "),
+        );
+      }
+    }
+    expect(outside).toEqual([]);
+  });
+
+  it.each([
+    ["the board", BOARD],
+    ["a larger board", BOARD * 1.1],
+  ])("never comes in front of %s, whatever it does", (_, radius) => {
+    const crowd = createCrowdView(id, radius);
+    let closest = Number.POSITIVE_INFINITY;
+    const look = (moment: CrowdMoment, timeMs: number): void => {
+      crowd.show(moment, at(timeMs));
+      for (const p of corners(crowd.object)) {
+        const reach = OCHE_DISTANCE / (OCHE_DISTANCE - p.z);
+        const y = EYE_HEIGHT + (p.y - EYE_HEIGHT) * reach - BOARD_CENTRE_HEIGHT;
+        closest = Math.min(closest, Math.hypot(p.x * reach, y));
+      }
+    };
+    for (const reaction of REACTIONS) {
+      for (let ageMs = 100; ageMs < REACTION_MS[reaction.kind]; ageMs += 170) {
+        look(mood({ reaction: { ...reaction, ageMs }, lean: 1, energy: 1 }), ageMs * 7);
+      }
+    }
+    for (let t = 0; t < 30_000; t += 700) look(mood({ lean: (t / 700) % 2, energy: 1 }), t);
+    expect(closest).toBeGreaterThan(radius + 0.015);
+  });
+
+  it("is seen in every shape of window", () => {
+    for (const [width, height] of WINDOWS) {
+      const aspect = width / height;
+      const eye = new THREE.Vector3(0, EYE_HEIGHT, OCHE_DISTANCE);
+      const centre = new THREE.Vector3(0, BOARD_CENTRE_HEIGHT, 0);
+      const camera = new THREE.PerspectiveCamera(
+        verticalFovDeg(aspect, eye.distanceTo(centre)),
+        aspect,
+        0.05,
+        30,
+      );
+      camera.position.copy(eye);
+      camera.lookAt(centre);
+      camera.updateMatrixWorld();
+      const heads = CROWDS[id].places.filter(({ x, y }) => {
+        const p = new THREE.Vector3(x, BOARD_CENTRE_HEIGHT + y, 0).project(camera);
+        return Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.98;
+      });
+      expect(heads.length, `heads at ${width}x${height}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("raises its hands for a cheer, and shows the same people the same way every time", () => {
+    const [a, b] = [createCrowdView(id, BOARD), createCrowdView(id, BOARD)];
+    const resting = highest(a.object);
+    const cheer = mood({ reaction: { kind: "cheer", size: 1, ageMs: 900 } });
+    b.show(mood({ energy: 1 }), at(12_345));
+    for (const view of [a, b]) view.show(cheer, at(5000));
+    expect(highest(a.object)).toBeGreaterThan(resting + 0.04);
+    expect(places(b.object)).toEqual(places(a.object));
+    b.show(mood({ reaction: { kind: "cheer", size: 1, ageMs: 1000 } }), at(5100));
+    expect(places(b.object)).not.toEqual(places(a.object));
+  });
+
+  it("stands still at rest with reduced motion, and throws nothing", () => {
+    const view = createCrowdView(id, BOARD);
+    const fanfares = [{ kind: "checkout", ageMs: 900 }] as const;
+    view.show({ mood: CROWD_START, fanfares }, at(1000, true));
+    const before = places(view.object);
+    const air = meshesOf(view.object).find((m) => m.name === "fanfare");
+    expect(air?.count).toBe(0);
+    view.show({ mood: CROWD_START, fanfares }, at(4321, true));
+    expect(places(view.object)).toEqual(before);
+    view.show({ mood: CROWD_START, fanfares }, at(4321));
+    expect(air?.count).toBeGreaterThan(0);
+  });
+
+  it("costs few draws and triangles, no light and no shadow", () => {
+    const view = createCrowdView(id, BOARD);
+    const meshes = meshesOf(view.object);
+    expect(meshes.length).toBeLessThanOrEqual(12);
+    const triangles = meshes.reduce(
+      (sum, m) => sum + ((m.geometry.getIndex()?.count ?? 0) / 3) * m.count,
+      0,
+    );
+    expect(triangles).toBeLessThan(60_000);
+    expect(meshes.some((m) => m.castShadow || m.receiveShadow)).toBe(false);
+    view.object.traverse((o) => expect(o).not.toBeInstanceOf(THREE.Light));
+  });
+
+  it("dims with the room", () => {
+    const view = createCrowdView(id, BOARD);
+    view.show(CROWD_AT_REST, { timeMs: 0, level: 0.2, reducedMotion: false });
+    for (const { material } of meshesOf(view.object)) {
+      expect((material as THREE.ShaderMaterial).uniforms.level?.value).toBe(0.2);
+    }
+  });
+
+  it("is part of its room, and freed with it", () => {
+    const venue = withCrowd(room(id), { boardRadius: BOARD });
+    const meshes = meshesOf(venue.object).filter(
+      (m) => m.name === "crowd-part" || m.name === "fanfare",
+    );
+    expect(meshes.length).toBeGreaterThan(5);
+    const freed = new Set<unknown>();
+    const owned = new Set<THREE.EventDispatcher<{ dispose: object }>>();
+    for (const mesh of meshes) {
+      for (const thing of [mesh, mesh.geometry, mesh.material as THREE.Material]) {
+        owned.add(thing as unknown as THREE.EventDispatcher<{ dispose: object }>);
+      }
+    }
+    for (const thing of owned) thing.addEventListener("dispose", () => freed.add(thing));
+    venue.show({
+      timeMs: 0,
+      level: 1,
+      reducedMotion: false,
+      boardTurnDeg: 0,
+      crowd: mood({ reaction: { kind: "cheer", size: 1, ageMs: 900 } }),
+    });
+    const cheering = places(venue.object);
+    venue.show({ timeMs: 0, level: 1, reducedMotion: false, boardTurnDeg: 0 });
+    expect(places(venue.object)).not.toEqual(cheering);
+    venue.dispose();
+    expect([...owned].filter((thing) => !freed.has(thing))).toEqual([]);
+    expect(venue.object.children).toHaveLength(0);
+  });
+});

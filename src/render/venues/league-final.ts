@@ -10,6 +10,7 @@ import {
   WALL_Z,
 } from "../venue";
 import { cameraFlash, sweep } from "./ambience";
+import { FRONT_ROW } from "./front-row";
 import { boardLamp, createVenueKit } from "./kit";
 import { drawHalo } from "./surfaces";
 
@@ -48,7 +49,7 @@ const BEAM_LIGHT = 0.05;
 const CROWD: readonly CrowdArea[] = [
   { name: "left of the stage", min: [-1.5, 0, 0.45], max: [-0.62, 1.8, 1.2] },
   { name: "right of the stage", min: [0.62, 0, 0.45], max: [1.5, 1.8, 1.2] },
-  { name: "the front row", min: [-0.62, 0, 0.7], max: [0.62, 1.4, 1.2] },
+  ...FRONT_ROW,
 ];
 
 export function createLeagueFinal({ boardRadius, createCanvas }: VenueOptions): Venue {

@@ -35,6 +35,38 @@ export async function advance(page: Page, ms: number): Promise<void> {
   await page.evaluate((t) => window.__oche?.advance(t), ms);
 }
 
+/** Waits until the page has drawn the state it is in. */
+export async function drawFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+}
+
+/** Those of the HUD's `parts` that the hand's footprint reaches into, by test ID. */
+export async function coveredHud(
+  page: Page,
+  parts: readonly string[],
+): Promise<{ points: number; covered: string[] }> {
+  return page.evaluate((parts) => {
+    const points = window.__oche?.handFootprint() ?? [];
+    const covered = parts.filter((id) => {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      if (element === null) throw new Error(`no ${id} on the page`);
+      // The text itself, for a line that is as wide as the window.
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = (id === "controls-hint" ? range : element).getBoundingClientRect();
+      if (box.width === 0) throw new Error(`${id} isn't on screen`);
+      return points.some((p) => {
+        const x = p.x * window.innerWidth;
+        const y = p.y * window.innerHeight;
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      });
+    });
+    return { points: points.length, covered };
+  }, parts);
+}
+
 /** Takes a screenshot with nothing left to chance: CSS animations stopped and no caret. */
 export async function stableScreenshot(page: Page, path?: string): Promise<Buffer> {
   return page.screenshot({

@@ -1,6 +1,16 @@
 import type { Page } from "@playwright/test";
 import type { TestState } from "../src/testing/hook";
-import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
+import {
+  advance,
+  coveredHud,
+  drawFrame,
+  expect,
+  readState,
+  scenarioUrl,
+  sendInput,
+  test,
+  waitForReady,
+} from "./support";
 
 const STEP_MS = 1000 / 60;
 
@@ -27,44 +37,17 @@ async function throwAt(page: Page, point: { x: number; y: number }): Promise<voi
   await advance(page, STEP_MS);
 }
 
-/** Waits until the page has drawn the state it is in. */
-async function drawFrame(page: Page): Promise<void> {
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  );
-}
-
-/** The HUD's parts that the hand's footprint reaches into, by test ID. */
-async function coveredHud(page: Page): Promise<{ points: number; covered: string[] }> {
-  return page.evaluate(() => {
-    const points = window.__oche?.handFootprint() ?? [];
-    const parts = [
-      "scoreboard",
-      "visit",
-      "economy",
-      "rival",
-      "turn",
-      "run-bar",
-      "controls-hint",
-      "settings-button",
-    ];
-    const covered = parts.filter((id) => {
-      const element = document.querySelector(`[data-testid="${id}"]`);
-      if (element === null) throw new Error(`no ${id} on the page`);
-      // The text itself, for a line that is as wide as the window.
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const box = (id === "controls-hint" ? range : element).getBoundingClientRect();
-      if (box.width === 0) throw new Error(`${id} isn't on screen`);
-      return points.some((p) => {
-        const x = p.x * window.innerWidth;
-        const y = p.y * window.innerHeight;
-        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-      });
-    });
-    return { points: points.length, covered };
-  });
-}
+/** The HUD's parts that the hand's footprint could reach into, by test ID. */
+const HUD_PARTS = [
+  "scoreboard",
+  "visit",
+  "economy",
+  "rival",
+  "turn",
+  "run-bar",
+  "controls-hint",
+  "settings-button",
+];
 
 /** Counts the shader programs the page links, from its next load on. */
 async function countPrograms(page: Page): Promise<() => Promise<number>> {
@@ -214,7 +197,7 @@ test.describe("the player's hand", () => {
       const check = async (moment: string): Promise<void> => {
         // The hand is posed as the frame is drawn.
         await drawFrame(page);
-        const { points, covered } = await coveredHud(page);
+        const { points, covered } = await coveredHud(page, HUD_PARTS);
         expect(points, `the hand shows ${moment} at ${width}x${height}`).toBeGreaterThan(100);
         expect(covered, `what the hand covers ${moment} at ${width}x${height}`).toEqual([]);
       };

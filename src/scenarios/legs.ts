@@ -19,7 +19,7 @@ export function bed(label: string): { aim: Vec2; hit: Hit } {
 }
 
 /** Visits in the usual notation, `|` between them. */
-function visits(codes: string): Hit[] {
+export function visits(codes: string): Hit[] {
   return codes
     .split(/\s+/)
     .filter((c) => c !== "" && c !== "|")
