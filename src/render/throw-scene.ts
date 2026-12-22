@@ -23,6 +23,15 @@ import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
+import {
+  BANTER_START,
+  type BanterState,
+  banterMoment,
+  banterView,
+  quiet,
+  say,
+  stepBanter,
+} from "./banter";
 import { MM } from "./board/board-mesh";
 import { boardBody } from "./board/layout";
 import { createStage } from "./board-scene";
@@ -155,6 +164,9 @@ export interface OcheGame {
  * stand still, and clicks in it throw nothing, as in a dart's flight. The shake turns the camera
  * only while the frame is drawn, so aiming, flight paths and hit-testing never see it. Both come
  * from the scene's seed and the fixed steps, so a seed replays the same frames.
+ *
+ * The opponent has something to say about the big moments (`banter.ts`), beside their portrait. What
+ * they say is drawn from the scene's seed too, apart from the game's stream.
  */
 export function createThrowScene(options: ThrowSceneOptions = {}): SceneFactory {
   return (ctx) => ocheScene(ctx, singleLeg(ctx, options));
@@ -227,6 +239,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     let juice: JuiceState = JUICE_START;
     // Its own stream, so the shake never takes numbers from the game's.
     const shakeRng = createRng(`${ctx.seed}/shake`);
+    let banter: BanterState = BANTER_START;
+    /** The leg `banter` is about: every leg has its own config, but for a rematch's. */
+    let banterLeg = game.config;
     /** Steps taken, which with the fixed step gives the same clock as the loop's. */
     let steps = 0;
 
@@ -298,6 +313,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const clockMs = steps * dtMs;
         const stopped = frozen(juice);
         juice = stepJuice(juice, dtMs);
+        banter = stepBanter(banter, dtMs);
         const presses = input.presses(0);
         const asked = presses > pressesSeen;
         pressesSeen = presses;
@@ -305,6 +321,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // same holds while a screen waits for the player, though the screen's own time moves on.
         if (stopped) return;
         if (game.waiting) {
+          banter = quiet(banter);
           game.idle?.(dtMs);
           return;
         }
@@ -317,6 +334,12 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const cues = cuesFor(events, game.config.seats);
         for (const sound of cues.sounds) audio.play(sound, clockMs);
         juice = applyCues(juice, cues, { reducedMotion: settings.reducedMotion(), shakeRng });
+        // A new leg starts without the last one's words.
+        if (game.config !== banterLeg || events.some((e) => e.type === "rematch")) {
+          banterLeg = game.config;
+          banter = quiet(banter);
+        }
+        banter = say(banter, banterMoment(events, game.config.seats), ctx.seed);
       },
       render() {
         showBoard();
@@ -381,6 +404,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         }
         hud.update(hudModel(play, game.hudRun()));
         hud.callout(calloutView(juice));
+        hud.banter(banterView(banter));
         const gold = goldView(juice);
         hud.gold(gold === null ? null : { ...gold, ...stage.boardToViewport(gold.at) });
       },
@@ -405,6 +429,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           gold: juice.gold === null ? null : { amount: juice.gold.amount },
         };
       },
+      banter: () => banterView(banter),
       dispose() {
         for (const cleanup of cleanups.reverse()) cleanup();
         cleanups.length = 0;

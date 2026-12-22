@@ -35,7 +35,11 @@ export interface TwistPick {
 }
 
 export interface OpponentCard {
-  readonly opponent: OpponentDef;
+  /**
+   * The opponent's ID on the ladder (`opponentById`). Only the ID, so a save outlives a new name
+   * or another strength.
+   */
+  readonly opponent: string;
   readonly twist: TwistPick;
   /** Gold paid into the run when the player wins the leg. */
   readonly gold: number;
@@ -62,7 +66,11 @@ export function drawChoice(ladder: Ladder, seed: string, index: number): Opponen
   const card = (opponent: OpponentDef, risk: Risk): OpponentCard => {
     const tier = cards[risk];
     const id = tier.twists[rng.int(0, tier.twists.length - 1)] ?? "";
-    return { opponent, twist: { id, numbers: rolled(ladder, id, rng) }, gold: tier.gold };
+    return {
+      opponent: opponent.id,
+      twist: { id, numbers: rolled(ladder, id, rng) },
+      gold: tier.gold,
+    };
   };
   const riskier = card(leg.rival, "riskier");
   const safer = card(leg.opponent, "safer");
@@ -110,8 +118,6 @@ export function readOpponentChoice(value: unknown, path: string): OpponentChoice
 
 function readCard(value: unknown, path: string): OpponentCard {
   const c = readObject(value, path, ["opponent", "twist", "gold"]);
-  const o = readObject(c.opponent, `${path}.opponent`, ["name", "profile"]);
-  const profile = readObject(o.profile, `${path}.opponent.profile`, ["average", "checkoutRate"]);
   const t = readObject(c.twist, `${path}.twist`, ["id", "numbers"]);
   if (typeof t.numbers !== "object" || t.numbers === null || Array.isArray(t.numbers)) {
     throw new DataError(`${path}.twist.numbers must be an object`);
@@ -130,19 +136,7 @@ function readCard(value: unknown, path: string): OpponentCard {
     });
   }
   return {
-    opponent: {
-      name: readString(o.name, `${path}.opponent.name`, { maxLength: 100 }),
-      profile: {
-        average: readNumber(profile.average, `${path}.opponent.profile.average`, {
-          min: 0,
-          max: 180,
-        }),
-        checkoutRate: readNumber(profile.checkoutRate, `${path}.opponent.profile.checkoutRate`, {
-          min: 0,
-          max: 1,
-        }),
-      },
-    },
+    opponent: readString(c.opponent, `${path}.opponent`, { pattern: ID_PATTERN }),
     twist: { id: readString(t.id, `${path}.twist.id`, { pattern: ID_PATTERN }), numbers },
     gold: readNumber(c.gold, `${path}.gold`, { min: 0, max: MAX_CARD_GOLD, integer: true }),
   };

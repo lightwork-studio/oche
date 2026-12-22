@@ -222,6 +222,20 @@ over all finishes of 3 or fewer darts that prefers stable routes). It then throw
 scatter σ, calibrated so that the scoring and finishing stats match measured treble and double
 hit rates. The simulator fits σ.
 
+**The cast.** An opponent on the ladder is a character from the cast
+(`src/core/content/cast.ts`) with an average and a checkout rate. The character is data: a name, a role, the parts and colours of a
+portrait, and lines for a good visit, a bust and the end of a leg. The UI draws the portrait as SVG
+(`src/ui/portrait.ts`). The renderer picks the line (`src/render/banter.ts`) from the page's seed
+with a generator of its own, so banter never moves a dart. The voices are described in
+[art-direction.md](art-direction.md#writing-tone).
+
+The ladder refers to a character by ID, which never changes, so names, drawings and strengths can.
+In a save, only opponent cards store the ID. A saved leg without cards takes the opponent the ladder
+has there today. A save with cards is only read if they are the ones its leg draws today, so moving
+an opponent to another leg or role, removing one, or adding a leg earlier in the ladder makes the
+saves on those legs unreadable. A change like that needs a new save version and a migration
+(`src/core/run/save.ts`).
+
 ## Milestones
 
 The milestones and tasks, with acceptance criteria, are in [roadmap.md](roadmap.md).

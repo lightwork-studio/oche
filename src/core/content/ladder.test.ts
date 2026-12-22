@@ -7,6 +7,7 @@ import {
   drawHazards,
   type Ladder,
   legOf,
+  opponentById,
   PLACEHOLDER_LADDER,
   type VenueHazards,
   venueOf,
@@ -25,6 +26,14 @@ describe("the placeholder ladder", () => {
     expect(PLACEHOLDER_LADDER.legs.map((_, i) => venueOf(PLACEHOLDER_LADDER, i).index)).toEqual([
       0, 0, 0, 1, 1, 1, 2, 2, 2,
     ]);
+  });
+
+  it("finds every opponent by the ID saves name them by, their own leg's and the rivals'", () => {
+    for (const { opponent, rival } of PLACEHOLDER_LADDER.legs) {
+      expect(opponentById(PLACEHOLDER_LADDER, opponent.id)).toBe(opponent);
+      if (rival !== undefined) expect(opponentById(PLACEHOLDER_LADDER, rival.id)).toBe(rival);
+    }
+    expect(() => opponentById(PLACEHOLDER_LADDER, "nobody")).toThrow(/no opponent nobody/);
   });
 
   it("puts a stronger opponent at every leg", () => {
@@ -168,7 +177,7 @@ describe("assertLadder", () => {
   const base = PLACEHOLDER_LADDER;
   const leg = (venue: string, average = 50, checkoutRate = 0.2) => ({
     venue,
-    opponent: { name: "Someone", profile: { average, checkoutRate } },
+    opponent: { id: "someone", name: "Someone", profile: { average, checkoutRate } },
   });
   const bad: [string, Ladder][] = [
     ["no legs", { ...base, legs: [] }],
@@ -186,7 +195,7 @@ describe("assertLadder", () => {
       {
         ...base,
         legs: base.legs.map((l, i) =>
-          i === 3 ? { ...l, rival: { ...l.opponent, name: "Twin" } } : l,
+          i === 3 ? { ...l, rival: { ...l.opponent, id: "twin", name: "Twin" } } : l,
         ),
       },
     ],
@@ -196,7 +205,10 @@ describe("assertLadder", () => {
         ...base,
         legs: base.legs.map((l, i) =>
           i === 3
-            ? { ...l, rival: { name: "Slow", profile: { average: 90, checkoutRate: 0.1 } } }
+            ? {
+                ...l,
+                rival: { id: "slow", name: "Slow", profile: { average: 90, checkoutRate: 0.1 } },
+              }
             : l,
         ),
       },
@@ -207,6 +219,24 @@ describe("assertLadder", () => {
         ...base,
         legs: base.legs.map((l, i) => (i === 3 ? { ...l, rival: { ...l.rival, name: "" } } : l)),
       } as Ladder,
+    ],
+    [
+      "an opponent with a bad ID",
+      {
+        ...base,
+        legs: base.legs.map((l, i) =>
+          i === 0 ? { ...l, opponent: { ...l.opponent, id: "The Regular" } } : l,
+        ),
+      },
+    ],
+    [
+      "one ID for two different opponents",
+      {
+        ...base,
+        legs: base.legs.map((l, i) =>
+          i === 1 ? { ...l, opponent: { ...l.opponent, id: "regular" } } : l,
+        ),
+      },
     ],
     ["rivals without cards", withoutCards(base)],
     ["a card with no twists", cards(base, { safer: { twists: [], gold: 10 } })],
@@ -240,7 +270,7 @@ describe("assertLadder", () => {
         legs: [
           {
             venue: "back-room",
-            opponent: { name: " ", profile: { average: 50, checkoutRate: 0.2 } },
+            opponent: { id: "blank", name: " ", profile: { average: 50, checkoutRate: 0.2 } },
           },
           ...base.legs.slice(1),
         ],

@@ -189,7 +189,7 @@ The goal is that it looks and sounds like a real game with its own character.
   - Four venue scenes (the Back Room, the Harbour Bar, the Ski Lodge, the League Final hall),
     built from procedural or low-poly geometry and CC0 assets.
   - Each has its own board skin, lighting and one signature visual hazard.
-- [ ] **M3.T3** The cast. _after: M3.T1_
+- [x] **M3.T3** The cast. _after: M3.T1_ #3
   - Original opponent characters with procedural portraits or figures.
   - Banter lines on events (a good visit, a bust, winning, losing). The writing tone guide lives
     in the art-direction doc.

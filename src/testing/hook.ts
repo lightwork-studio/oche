@@ -3,6 +3,7 @@ import type { SoundRecord } from "../audio/audio";
 import type { PlaySummary } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { InputSnapshot } from "../platform/input";
+import type { BanterView } from "../render/banter";
 import type { ClockMode } from "../render/loop";
 import type { VenueId } from "../render/venue";
 import type { JuiceSummary, RunView } from "../render/view";
@@ -78,6 +79,8 @@ export interface TestState {
   readonly run: RunView | null;
   /** The hit-stop, camera shake and callout under way. Null in scenes without a game. */
   readonly juice: JuiceSummary | null;
+  /** What the opponent is saying, or null while they say nothing and in scenes without a game. */
+  readonly banter: BanterView | null;
   /**
    * The sounds the game asked for, oldest first, with the game clock (`clock.timeMs`) at the
    * step that asked. They are logged whether or not the browser lets them play.
@@ -153,6 +156,7 @@ export function createTestHook(launch: LaunchParams): TestHookController {
         hud: view.hud ? view.hud() : null,
         run: view.run ? view.run() : null,
         juice: view.juice ? view.juice() : null,
+        banter: view.banter ? view.banter() : null,
         sounds: audio.sounds(),
         settings: { volume, muted, reducedMotion: settings.reducedMotion() },
       };

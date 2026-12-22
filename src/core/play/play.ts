@@ -8,6 +8,7 @@ import {
   turnPoint,
 } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
+import { characterOf } from "../content/cast";
 import { assertEconomyTable, ECONOMY, type EconomyTable } from "../content/economy";
 import type { DartInfo, EffectState } from "../effects/effect";
 import { type EffectPipeline, type EffectStates, NO_EFFECTS } from "../effects/pipeline";
@@ -114,7 +115,13 @@ import { assertConditions, type OcheConditions } from "./conditions";
 /** Who throws for a player: the person at the keyboard or the opponent AI. */
 export type Seat =
   | { readonly kind: "human"; readonly name: string }
-  | { readonly kind: "ai"; readonly name: string; readonly profile: OpponentProfile };
+  | {
+      readonly kind: "ai";
+      /** The character in the cast (`content/cast.ts`), for one who has a face and lines there. */
+      readonly id?: string;
+      readonly name: string;
+      readonly profile: OpponentProfile;
+    };
 
 /** A hazard of the leg as the HUD names it. Its level is in its effect's state slot. */
 export interface HazardInfo {
@@ -138,7 +145,8 @@ export const HUMAN_SEAT: Seat = Object.freeze({ kind: "human", name: "You" });
  */
 export const DEFAULT_OPPONENT: Seat = Object.freeze({
   kind: "ai",
-  name: "Regular",
+  id: "regular",
+  name: characterOf("regular").name,
   profile: Object.freeze({ average: 55, checkoutRate: 0.25 }),
 });
 
@@ -968,7 +976,12 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
 export interface PlaySummary {
   readonly phase: PlayPhase;
   /** Who throws for each player. */
-  readonly seats: readonly { readonly kind: Seat["kind"]; readonly name: string }[];
+  readonly seats: readonly {
+    readonly kind: Seat["kind"];
+    /** The character in the cast, for a seat that has one. */
+    readonly id?: string;
+    readonly name: string;
+  }[];
   /** Each player's remaining score in the leg in play. */
   readonly scores: readonly number[];
   /** The player to throw next, or null when the match is over. */
@@ -1046,7 +1059,11 @@ export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary
   const winner = match.winner;
   return {
     phase: state.phase,
-    seats: config.seats.map((s) => ({ kind: s.kind, name: s.name })),
+    seats: config.seats.map((s) => ({
+      kind: s.kind,
+      ...(s.kind === "ai" && s.id !== undefined ? { id: s.id } : {}),
+      name: s.name,
+    })),
     scores: [...currentLeg(match).scores],
     player,
     turn: state.turn,

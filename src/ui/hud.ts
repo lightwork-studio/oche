@@ -1,12 +1,15 @@
 import "./kit.css";
 import "./hud.css";
+import "./cast.css";
 import { RISKS, type Risk } from "../core/run/choice";
 import type { ShopAction } from "../core/run/shop";
 import type { SettingsStore } from "../platform/settings";
+import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
 import { hazardIcon } from "./hazard-icons";
-import { type HudCard, type HudModel, RISK_KEYS } from "./hud-model";
+import { type HudCard, type HudModel, lowerFirst, RISK_KEYS } from "./hud-model";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
+import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
 import { createSettingsPanel } from "./settings-panel";
 import { createShopPanel } from "./shop-panel";
 
@@ -20,9 +23,11 @@ import { createShopPanel } from "./shop-panel";
  *   and the crowd meter with its multiplier.
  * - Top centre, whose throw it is, and on the player's visit the visit timer.
  * - Bottom centre, the controls.
+ * - Bottom left, the opponent: their portrait, name and role, and over them what they just said
+ *   (`opponent-plate.ts`).
  * - Once the leg is over, the result card with each player's darts and average and a button:
  *   a rematch for a single leg, or in a run the next leg, or the run's summary. A won leg played
- *   against a picked opponent card names the gold the card paid.
+ *   against a picked opponent card names the gold the card paid. The opponent has the last word.
  * - Top right in a run, the leg and the venue. Under it, the leg's rule twist, from the opponent
  *   card the player picked, and its detail ("701 to start"). Under that, the leg's hazards, each
  *   with its icon, its name and how far it has built up (pips filling up to its cap), dim until
@@ -32,7 +37,7 @@ import { createShopPanel } from "./shop-panel";
  *   leg's two opponent cards, and the run's summary at its end, with its seed and its buttons.
  *   They hide the rest of the HUD, and the cards all of it but the leg and venue. Over all of
  *   them, the pause menu while the game is paused (`menu-panel.ts`).
- * - The opponent cards side by side, the riskier first: the opponent and their stats, the twist
+ * - The opponent cards side by side, the riskier first: the opponent, their portrait and stats, the twist
  *   and its detail, and the reward. A click on a card picks it, and so do its key (1 or 2) and,
  *   once a card has the focus (the arrow keys move it), Enter.
  * - Bottom centre over the controls in a run, a notice about the save when it couldn't be read or
@@ -52,6 +57,11 @@ export interface Hud {
   update(model: HudModel): void;
   /** Shows the callout as it is at this moment, or hides it. */
   callout(view: CalloutView | null): void;
+  /**
+   * Shows what the opponent is saying as it is at this moment, or hides it: over their portrait, and
+   * the leg's last word on the result card.
+   */
+  banter(view: BanterView | null): void;
   /**
    * Shows the gold float as it is at this moment, at `x`, `y` (0 to 1 across and down the view,
    * where its dart landed), or hides it.
@@ -146,10 +156,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const title = el("div", "hud-result-title", "result-title");
   const line = el("div", "hud-result-line", "result-line");
   const purse = el("div", "hud-result-purse", "result-purse");
+  const lastWord = el("div", "hud-last-word", "last-word");
+  const lastFace = createPortraitFrame("last-word-portrait");
+  const lastText = el("div", "hud-last-word-text", "last-word-text");
+  lastWord.append(lastFace.element, lastText);
+  lastWord.hidden = true;
   const stats = el("table", "hud-stats", "result-stats");
   const legs = el("div", "hud-result-legs", "result-legs");
   const action = button("hud-action", "result-action", "", options.onResultAction);
-  card.append(title, line, purse, stats, legs, action);
+  card.append(title, line, purse, lastWord, stats, legs, action);
   result.append(card);
 
   const right = el("div", "hud-right");
@@ -209,7 +224,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const goldPop = el("div", "hud-gold-pop", "gold-pop");
   goldPop.hidden = true;
 
-  hud.append(side, turn, right, help, goldPop, callout, result, screen);
+  const rival = createOpponentPlate();
+
+  hud.append(side, turn, right, help, rival.element, goldPop, callout, result, screen);
   root.append(hud);
   /** The model on show, for Escape. */
   let current: HudModel | null = null;
@@ -287,6 +304,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       goldPop.style.top = `${(view.y * 100).toFixed(3)}%`;
       goldPop.style.setProperty("--rise", view.rise.toFixed(3));
       goldPop.style.setProperty("--opacity", view.opacity.toFixed(3));
+    },
+    banter(view) {
+      rival.say(view);
+      // The result card's own words, if the opponent has any: it opens on the last of them.
+      const last = view?.last === true ? view : null;
+      lastWord.hidden = last === null;
+      if (last === null || lastText.textContent === last.text) return;
+      lastText.textContent = last.text;
+      lastFace.show(last.speaker);
     },
     callout(view) {
       // Only what changed is written, so a callout that holds still costs nothing per frame.
@@ -473,6 +499,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         noticeText.textContent = model.notice.text;
       }
 
+      rival.update(model.opponent);
+
       help.hidden = model.result !== null || model.screen !== null;
       result.hidden = model.result === null || model.screen !== null;
       if (model.result !== null) {
@@ -539,7 +567,14 @@ function opponentCard(
   const tag = el("span", "hud-opponent-tag");
   const key = el("span", "hud-opponent-key hud-key");
   head.append(tag, key);
+  const who = el("div", "hud-opponent-who");
+  const face = createPortraitFrame(`card-${risk}-portrait`);
+  const about = el("div");
   const name = el("div", "hud-opponent-name", `card-${risk}-opponent`);
+  const role = el("div", "hud-opponent-role", `card-${risk}-role`);
+  const line = el("div", "hud-opponent-about", `card-${risk}-about`);
+  about.append(name, role, line);
+  who.append(face.element, about);
   const stats = el("div", "hud-opponent-stats", `card-${risk}-stats`);
   const twist = el("div", "hud-opponent-twist");
   const twistName = el("div", "hud-opponent-twist-name", `card-${risk}-twist`);
@@ -547,13 +582,16 @@ function opponentCard(
   const twistText = el("div", "hud-opponent-twist-text");
   twist.append(twistName, twistDetail, twistText);
   const reward = el("div", "hud-opponent-reward", `card-${risk}-reward`);
-  b.append(head, name, stats, twist, reward);
+  b.append(head, who, stats, twist, reward);
   return {
     button: b,
     draw(card) {
       tag.textContent = card.tag;
       key.textContent = card.key;
       name.textContent = card.opponent;
+      face.show(card.character?.id ?? null);
+      role.textContent = card.character?.role ?? "";
+      line.textContent = card.character?.about ?? "";
       stats.replaceChildren(
         ...card.stats.map((s) => {
           const stat = el("span", "hud-opponent-stat");
@@ -567,7 +605,7 @@ function opponentCard(
       reward.textContent = card.reward;
       b.setAttribute(
         "aria-label",
-        `${card.tag}: ${card.opponent}, ${card.stats.map((s) => `${s.label} ${s.value}`).join(", ")}. ${card.twist.name}: ${card.twist.detail}. ${card.reward}.`,
+        `${card.tag}: ${card.opponent}, ${card.character === null ? "" : `${lowerFirst(card.character.role)}, `}${card.stats.map((s) => `${s.label} ${s.value}`).join(", ")}. ${card.twist.name}: ${card.twist.detail}. ${card.reward}.`,
       );
     },
   };

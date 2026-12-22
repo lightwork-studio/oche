@@ -47,6 +47,15 @@ const V4_SAVE = Object.values(
     eager: true,
   }),
 )[0];
+/** The version 6 save, mid-leg against a card's opponent, as a player who updates from it has it. */
+const V6_SAVE = Object.values(
+  import.meta.glob<string>("../core/run/fixtures/run-v6.save", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)[0];
+
 /** The version 5 save, mid-leg with placeholder upgrades, as a player who updates from it has it. */
 const V5_SAVE = Object.values(
   import.meta.glob<string>("../core/run/fixtures/run-v5.save", {
@@ -290,10 +299,10 @@ describe("the run save slot", () => {
     expect(storage.files.get(copy(1))).toBe(truncated(v5));
   });
 
-  it("keeps a version 5 save with placeholders as the backup when it plays on as version 6, and falls back to it", () => {
+  it("keeps a version 5 save with placeholders as the backup when it plays on as the current version, and falls back to it", () => {
     if (V5_SAVE === undefined) throw new Error("no version 5 save fixture");
     expect(JSON.parse(V5_SAVE).version).toBe(5);
-    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_VERSION).toBeGreaterThan(5);
     const storage = memorySaveStorage({ [FILES.save]: V5_SAVE });
     const slot = runSaveSlot(storage, OPTIONS);
     const loaded = slot.load();
@@ -306,10 +315,10 @@ describe("the run save slot", () => {
     autoplay(loaded.value, 300, STEP);
     expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
     const v6 = storage.files.get(FILES.save) ?? "";
-    expect(JSON.parse(v6).version).toBe(6);
+    expect(JSON.parse(v6).version).toBe(SAVE_VERSION);
     expect(v6).not.toMatch(/placeholder-(grip|exhale|change|bell)/);
     expect(storage.files.get(FILES.backup)).toBe(V5_SAVE);
-    // A version 6 save damaged later falls back to the version 5 backup, which is kept as it was
+    // A current save damaged later falls back to the version 5 backup, which is kept as it was
     // and migrated again as it loads.
     storage.files.set(FILES.save, truncated(v6));
     const fallback = runSaveSlot(storage, OPTIONS).load();
@@ -319,6 +328,48 @@ describe("the run save slot", () => {
     expect(fallback.value.state.economy.gold).toBe(212 + 165);
     expect(storage.files.get(FILES.backup)).toBe(V5_SAVE);
     expect(storage.files.get(copy(1))).toBe(truncated(v6));
+  });
+
+  it("keeps a version 6 save with opponent cards as the backup when it plays on as version 7, and falls back to it", () => {
+    if (V6_SAVE === undefined) throw new Error("no version 6 save fixture");
+    expect(JSON.parse(V6_SAVE).version).toBe(6);
+    expect(SAVE_VERSION).toBe(7);
+    const storage = memorySaveStorage({ [FILES.save]: V6_SAVE });
+    const slot = runSaveSlot(storage, OPTIONS);
+    const loaded = slot.load();
+    if (loaded.status !== "loaded") throw new Error(`expected the save, got ${loaded.status}`);
+    expect(loaded).toMatchObject({ from: "save", problems: [] });
+    // Saved mid-leg against the Deckhand, by name: the cards name their opponents by ID now, and the
+    // leg goes on against the same one.
+    const migrated = {
+      seed: "fixture-v6-3",
+      leg: 3,
+      choice: {
+        riskier: { opponent: "net-mender" },
+        safer: { opponent: "deckhand" },
+        picked: "safer",
+      },
+    };
+    expect(loaded.value.run).toMatchObject(migrated);
+    expect(loaded.value.config.seats[1]).toMatchObject({
+      id: "deckhand",
+      profile: { average: 56, checkoutRate: 0.24 },
+    });
+    autoplay(loaded.value, 300, STEP);
+    expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
+    const v7 = storage.files.get(FILES.save) ?? "";
+    expect(JSON.parse(v7).version).toBe(7);
+    expect(v7).not.toContain("Deckhand");
+    expect(storage.files.get(FILES.backup)).toBe(V6_SAVE);
+    // A version 7 save damaged later falls back to the version 6 backup, which is kept as it was
+    // and migrated again as it loads.
+    storage.files.set(FILES.save, truncated(v7));
+    const fallback = runSaveSlot(storage, OPTIONS).load();
+    expect(fallback).toMatchObject({ status: "loaded", from: "backup" });
+    if (fallback.status !== "loaded") throw new Error("expected the backup");
+    expect(fallback.value.run).toMatchObject(migrated);
+    expect(storage.files.get(FILES.backup)).toBe(V6_SAVE);
+    expect(storage.files.get(copy(1))).toBe(truncated(v7));
   });
 
   it("falls back to the backup for a save whose checksum fails", () => {

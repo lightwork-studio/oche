@@ -1,4 +1,5 @@
 import type { Hit } from "../core/board/hit-test";
+import { findCharacter } from "../core/content/cast";
 import type { Rarity } from "../core/content/schema";
 import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
@@ -13,6 +14,11 @@ import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/s
 export interface HudModel {
   /** One row per player, in player order. */
   readonly players: readonly HudPlayer[];
+  /**
+   * The opponent beside the leg, or null while a screen or the result card is up, and against one
+   * who isn't in the cast.
+   */
+  readonly opponent: HudOpponent | null;
   /** Whose visit is on show, for the banner over the board. Null once the leg is over. */
   readonly turn: { readonly name: string; readonly you: boolean } | null;
   readonly visit: HudVisit;
@@ -82,6 +88,15 @@ export interface HudTwist {
   readonly detail: string;
 }
 
+/** The opponent as a character of the cast (`core/content/cast.ts`). */
+export interface HudOpponent {
+  /** Their ID in the cast, which has their portrait. */
+  readonly id: string;
+  readonly name: string;
+  /** Who they are: `The landlady`. */
+  readonly role: string;
+}
+
 /** One of the two opponent cards, as the choice screen shows it. */
 export interface HudCard {
   readonly risk: Risk;
@@ -90,6 +105,8 @@ export interface HudCard {
   /** The key that picks it: `1` for the riskier card, `2` for the safer. */
   readonly key: string;
   readonly opponent: string;
+  /** Who the opponent is, or null for one who isn't in the cast. */
+  readonly character: (HudOpponent & { readonly about: string }) | null;
   /** The opponent's stats as they read: `Average` `62`, `Checkout` `27%`. */
   readonly stats: readonly { readonly label: string; readonly value: string }[];
   readonly twist: HudTwist & { readonly description: string };
@@ -271,6 +288,8 @@ export interface HudChoiceInput {
 }
 
 export interface HudCardInput {
+  /** The opponent's ID, which is their character's in the cast. */
+  readonly id: string;
   readonly opponent: string;
   readonly average: number;
   /** From 0 to 1. */
@@ -379,9 +398,11 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     you: play.seats[i]?.kind === "human",
   }));
   const throwing = play.phase === "aiming" || play.phase === "flight";
+  const away = play.result !== null || (run !== null && run.screen !== null);
 
   return {
     players,
+    opponent: away ? null : opponentOf(play),
     turn: over || turnSeat === undefined ? null : { name: turnSeat.name, you: yourTurn },
     visit: visitOf(play, turnSeat?.name ?? "", yourTurn),
     checkout:
@@ -416,7 +437,17 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
   };
 }
 
-const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
+/** The first opponent who is a character of the cast, or null. */
+function opponentOf(play: PlaySummary): HudOpponent | null {
+  for (const seat of play.seats) {
+    const found = seat.kind === "ai" ? findCharacter(seat.id) : null;
+    if (found !== null) return { id: found.id, name: seat.name, role: found.role };
+  }
+  return null;
+}
+
+/** What each notice about the run's save says. */
+export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
   newer:
     "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
   unreadable: "Your saved run couldn't be read. The damaged save is kept.",
@@ -453,11 +484,16 @@ const RISK_TAGS: Readonly<Record<Risk, string>> = { riskier: "Riskier", safer: "
 export const RISK_KEYS: Readonly<Record<Risk, string>> = { riskier: "1", safer: "2" };
 
 function cardOf(risk: Risk, card: HudCardInput): HudCard {
+  const found = findCharacter(card.id);
   return {
     risk,
     tag: RISK_TAGS[risk],
     key: RISK_KEYS[risk],
     opponent: card.opponent,
+    character:
+      found === null
+        ? null
+        : { id: found.id, name: card.opponent, role: found.role, about: found.about },
     stats: [
       { label: "Average", value: card.average.toFixed(0) },
       { label: "Checkout", value: `${(card.checkoutRate * 100).toFixed(0)}%` },
@@ -563,7 +599,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
   }
 }
 
-function lowerFirst(text: string): string {
+export function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 

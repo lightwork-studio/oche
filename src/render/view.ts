@@ -9,6 +9,7 @@ import type { InputTracker } from "../platform/input";
 import type { LoadResult, SaveResult } from "../platform/save-slot";
 import type { SettingsStore } from "../platform/settings";
 import type { HudModel, HudNoticeKind } from "../ui/hud-model";
+import type { BanterView } from "./banter";
 import type { VenueId } from "./venue";
 
 /**
@@ -56,6 +57,8 @@ export interface SceneView {
   run?(): RunView | null;
   /** The hit-stop, shake and callout under way, for the test hook. Scenes without them leave it out. */
   juice?(): JuiceSummary;
+  /** What the opponent is saying, or null, for the test hook. Scenes without banter leave it out. */
+  banter?(): BanterView | null;
 }
 
 /** A run as the test hook sees it. */

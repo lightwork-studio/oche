@@ -1,8 +1,10 @@
 # Art direction
 
-How Oche looks: the mood, the palette, the type, the shapes and the UI kit the HUD, the shop and
-the menus are built from. The kit lives in [`src/ui/kit.css`](../src/ui/kit.css), and the screens
-place it in [`src/ui/hud.css`](../src/ui/hud.css). [`src/ui/kit.test.ts`](../src/ui/kit.test.ts)
+How Oche looks and talks: the mood, the voice, the cast, the palette, the type, the shapes and the
+UI kit the HUD, the shop and the menus are built from. The kit lives in
+[`src/ui/kit.css`](../src/ui/kit.css). The screens place it in
+[`src/ui/hud.css`](../src/ui/hud.css), and the cast's portraits and banter in
+[`src/ui/cast.css`](../src/ui/cast.css). [`src/ui/kit.test.ts`](../src/ui/kit.test.ts)
 checks that this page lists every token and component of the kit, that text and the focus ring meet
 the contrast targets below, and that the reference screenshots are here.
 
@@ -69,7 +71,98 @@ the shape round the board, the wall's colour and the second light.
 
 ### Writing tone
 
-The cast's voice and the banter come with M3.T3, which adds its guide here.
+The cast talks like a pub league on a weeknight: dry, warm and a little too honest. Everybody has
+lost here before, and everybody will be back next week. The guide holds for banter, for the line
+about a character on their card, and for any other text with a voice.
+
+**What a line is.** One thought, said at the oche between two darts.
+
+- **Short.** At most 62 characters, two or three lines on the strip, read in one glance while the
+  darts are pulled out. Six words are better than ten.
+- **Dry.** Understatement, a wrong conclusion, a small complaint. The joke is in what they leave
+  out. No puns on darts terms unless the character would be proud of it, and no set-ups that need
+  a second line.
+- **From their trade.** Each character sees the leg as their day job: the ferry captain has a
+  timetable, the net mender looks for the loose end, the lodge keeper has soup. The line should be
+  theirs with the name taken off.
+- **Plain English,** with British spelling. Everyday words that a player who learnt English at
+  school knows. No spelled-out accents, no dialect, no slang that needs a note.
+- **About the visit, never the numbers.** A line doesn't name a score, a segment or a venue, so it
+  fits every leg it comes up in.
+
+**What a line never does.**
+
+- It doesn't make fun of who somebody is: no jokes about looks, age, body, sex, accent, origin
+  or faith. A character's quirk is something they do or insist on.
+- It teases, and never sneers. After a bust the player should smile, not feel told off. No
+  swearing, no threats, no drunkenness as the joke.
+- It names no real person, brand, club, place or song, and quotes nobody's catchphrase, a real
+  caller's or a film's.
+- It gives no advice. A hint belongs to the UI, where the player can trust it.
+
+**Six moments,** seen from the character's side, with three lines or more for each:
+
+| Moment          | When                                                                      | The note to hit                                  | For example                                   |
+| --------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------- |
+| `goodVisit`     | Their visit scores half as much again as their average, from 60 up to 100 | Quietly pleased, or not quietly                  | Peg: "And I changed a barrel while I did it." |
+| `bust`          | They bust                                                                 | An excuse nobody believes                        | Walt: "I meant to do that. In about 1987."    |
+| `yourGoodVisit` | The player scores 100 or more                                             | Impressed, and trying not to be                  | Desmond: "Do you have a permit for that?"     |
+| `yourBust`      | The player busts                                                          | A nudge in the ribs, with a hand on the shoulder | Odile: "Shh. It's all right. Shh."            |
+| `win`           | They win the leg                                                          | Gracious, by their own lights                    | Milo: "Huh. Didn't know I was trying."        |
+| `lose`          | The player wins the leg                                                   | A good loser with the last word                  | Solveig: "First delay in nineteen years."     |
+
+**The voices.** One way of talking each, so two characters never sound alike.
+
+| Character | Role                 | Voice                                                              |
+| --------- | -------------------- | ------------------------------------------------------------------ |
+| Walt      | The regular          | Unhurried. Forty years of the same stool and the same excuses.     |
+| Frankie   | The pool shark       | Smooth. Always one bet ahead, and in the wrong game.               |
+| Peg       | The landlady         | Fond and final. Her house, her rules.                              |
+| Bram      | The deckhand         | Eager and sorry. Delighted for everybody.                          |
+| Nell      | The net mender       | Few words. Judges the workmanship.                                 |
+| Solveig   | The ferry captain    | An announcement over the loudspeaker. No contractions.             |
+| Osric     | The tide caller      | A small prophecy, mostly after the fact.                           |
+| Desmond   | The harbourmaster    | Forms, permits and stamps.                                         |
+| Wick      | The lamp keeper      | Gentle gloom from somebody short of company.                       |
+| Milo      | The lift attendant   | Could not be less bothered. Mind the bar.                          |
+| Berta     | The piste basher     | Shouts over an engine that isn't running. The only one who shouts. |
+| Florian   | The ski instructor   | Gives a lesson nobody booked.                                      |
+| Ilse      | The mountain guide   | Calm to the point of alarm.                                        |
+| Anselm    | The lodge keeper     | Feeds you, whatever happened.                                      |
+| Odile     | The avalanche warden | Whispers. Applause is a hazard.                                    |
+
+Capitals are for Berta, and exclamation marks for those who mean them: Berta, Bram, and now and
+then somebody carried away. The words are data in
+[`src/core/content/cast.ts`](../src/core/content/cast.ts), and the game refuses to load a cast with
+a line that is too long, said twice or missing.
+
+**How banter shows.** The line comes up over the opponent's portrait at the bottom left, about half
+a second after the dart, so a callout is read first, and is gone after four seconds. It never lies
+over the board, the scores or the timer, and never holds the game up. The last word of a leg stays,
+on the result card. In a window about as wide as 3:2 or squarer, a notice about the save needs the
+room, so the plate and its line are gone until the player dismisses it.
+
+## The cast
+
+Every opponent is a drawn character: a flat, inked portrait with a plain pattern behind it, like the
+picture cards that used to come with things. They are SVG, put together in
+[`src/ui/portrait.ts`](../src/ui/portrait.ts) from the parts a character's data names, so there are
+no image files and they are sharp at any size.
+
+- **Silhouette first.** With the drawing filled in black, everybody is still somebody: a hat, hair
+  or a tool of the trade breaks the outline of the head. `e2e/cast.spec.ts` compares them.
+- **An expression of their own,** and it goes with the voice: brows, eyes and mouth in a mix nobody
+  else has.
+- **A palette of their own.** A warm, slightly dusty backdrop that no neighbour on the ladder has,
+  two colours of clothes, and the kit's dark card ink for every outline. The colours are the
+  character's, not tokens: no text is drawn in them, and nothing is told by them alone, since the
+  name always stands beside the portrait.
+- **People, not types.** Ages, builds and skin tones are mixed across the trades, and none of them is
+  the joke. Nobody resembles a real person or another game's character.
+
+**A new character** is one entry in `cast.ts` with an ID, a name of one word, a role, a line for
+the card, a look and the lines. The ladder then refers to the ID. IDs are kept in saves, so they
+never change. A name, a look or a line can.
 
 ## Palette
 
@@ -250,19 +343,19 @@ Labels are small capitals in the UI face, tracked at about `0.14em`; buttons are
 
 Sizes are in `--u`, a 720th of the window height, so the UI scales with the window.
 
-| Token              | Size  | Use                                               |
-| ------------------ | ----- | ------------------------------------------------- |
-| `--kit-text-2xs`   | 12u   | Small capitals: labels, rarity, key caps, badges  |
-| `--kit-text-xs`    | 13u   | Notes, the venue, small buttons                   |
-| `--kit-text-s`     | 14u   | Descriptions, hazards, the darts of a visit       |
-| `--kit-text-m`     | 16u   | Body, buttons, names                              |
-| `--kit-text-l`     | 19u   | "Your throw", offer names, stats on a card        |
-| `--kit-text-xl`    | 24u   | Opponent names                                    |
-| `--kit-text-2xl`   | 32u   | The shop's title and gold, menu titles            |
-| `--kit-text-3xl`   | 42u   | Result titles, the visit total, callouts          |
-| `--kit-text-4xl`   | 54u   | The scores                                        |
-| `--kit-text-5xl`   | 68u   | The game's name on the title                      |
-| `--kit-track-caps` | 0.1em | Letter spacing for capitals on buttons and badges |
+| Token              | Size  | Use                                                                          |
+| ------------------ | ----- | ---------------------------------------------------------------------------- |
+| `--kit-text-2xs`   | 12u   | Small capitals: labels, rarity, key caps, badges                             |
+| `--kit-text-xs`    | 13u   | Notes, the venue, small buttons                                              |
+| `--kit-text-s`     | 14u   | Descriptions, hazards, the darts of a visit                                  |
+| `--kit-text-m`     | 16u   | Body, buttons, names, banter                                                 |
+| `--kit-text-l`     | 19u   | "Your throw", offer names, stats on a card, the name on the opponent's plate |
+| `--kit-text-xl`    | 24u   | Opponent names on their cards                                                |
+| `--kit-text-2xl`   | 32u   | The shop's title and gold, menu titles                                       |
+| `--kit-text-3xl`   | 42u   | Result titles, the visit total, callouts                                     |
+| `--kit-text-4xl`   | 54u   | The scores                                                                   |
+| `--kit-text-5xl`   | 68u   | The game's name on the title                                                 |
+| `--kit-track-caps` | 0.1em | Letter spacing for capitals on buttons and badges                            |
 
 ## Shapes, space and depth
 
@@ -295,8 +388,9 @@ doesn't move anything: it shows the ring of `--kit-glow-focus`, since a menu giv
 button the focus as it opens. Each takes
 `--kit-fast` with `--kit-ease`. With reduced motion on (the setting, or the system's when the
 setting is left alone), the HUD sets `data-reduced-motion`, and the kit sets `--kit-fast` to 0ms
-and `--kit-lift` and `--kit-press` to 0, so nothing slides or lifts. The callout and the gold
-float step with the game's clock and have their own reduced-motion rules in `hud.css`.
+and `--kit-lift` and `--kit-press` to 0, so nothing slides or lifts. The callout, the gold
+float and the banter step with the game's clock and have their own reduced-motion rules in `hud.css`
+and `cast.css`: a line of banter then only fades, in place.
 
 ## Components
 
@@ -312,6 +406,10 @@ float step with the game's clock and have their own reduced-motion rules in `hud
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
 | Key cap          | `.hud-key`                                  | A cream key with a dark side: the key that does the same as a click.                                     |
+| Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                             |
+| Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.             |
+| Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.        |
+| Last word        | `.hud-last-word`                            | The opponent's portrait and closing line on the result card.                                             |
 
 The screens combine them: the result card, the summary and the menus are `.hud-panel.hud-card`
 boards with brass tacks; the league plate (`.hud-run`) is navy enamel with a brass rim; the
@@ -329,7 +427,20 @@ a small board, Continue in brass and the rest quiet._
 ![A leg: the chalkboard, the visit, the economy and the turn over the board](art-direction/hud.png)
 
 _A leg (`leg-hud`): the chalkboard scores, the visit with its chalk darts left and the checkout
-route behind an "Out" badge, the economy on wood, and the turn with its timer at the top._
+route behind an "Out" badge, the economy on wood, the turn with its timer at the top, and the
+opponent at the bottom left._
+
+![The cast: fifteen framed portraits with their names](art-direction/cast.png)
+
+_The cast (`cast-gallery`): the fifteen opponents of the ladder, in the order it meets them._
+
+![Banter: a line on a strip of card over the opponent's portrait](art-direction/banter.png)
+
+_Banter (`leg-banter`): Berta on the player's 180, clear of the board, the scores and the timer._
+
+![A result card with the opponent's last word](art-direction/last-word.png)
+
+_The last word (`leg-lost`): the winner's portrait and line on the result card._
 
 ![A callout over the board](art-direction/callout.png)
 
@@ -343,8 +454,9 @@ their key caps._
 
 ![The opponent cards: a striped claret band for the riskier, navy for the gentler](art-direction/opponents.png)
 
-_The opponent cards (`run-choice`): fixture cards on card stock, the riskier with a striped
-claret band, the gentler with navy, and the reward stamped in brass._
+_The opponent cards (`run-choice`): fixture cards on card stock with the opponent's portrait, role
+and a line about them, the riskier with a striped claret band, the gentler with navy, and the
+reward stamped in brass._
 
 ![The pause menu](art-direction/pause.png)
 
