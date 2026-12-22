@@ -81,7 +81,7 @@ test.describe("a leg against the AI", () => {
       phase: "aiming",
       seats: [
         { kind: "human", name: "You" },
-        { kind: "ai", name: "Regular" },
+        { kind: "ai", id: "regular", name: "Walt" },
       ],
       scores: [501, 501],
       turn: 0,
@@ -111,7 +111,7 @@ test.describe("a leg against the AI", () => {
           // The AI's dart flies like the player's, with the player's reticle hidden.
           sawOpponent = true;
           expect(game.darts.at(-1)?.stuck).toBe(false);
-          await expect(page.getByTestId("turn-name")).toHaveText("Regular's throw");
+          await expect(page.getByTestId("turn-name")).toHaveText("Walt's throw");
           await expect(page.getByTestId("reticle")).toBeHidden();
           await expectHudOnScreen(page);
         }
@@ -175,7 +175,7 @@ test.describe("a leg against the AI", () => {
       phase: "aiming",
       seats: [
         { kind: "human", name: "You" },
-        { kind: "ai", name: "Pool Shark" },
+        { kind: "ai", id: "pool-shark", name: "Frankie" },
       ],
       scores: [501, 501],
       // The opponent starts the second leg.
@@ -194,7 +194,7 @@ test.describe("a leg against the AI", () => {
       streak: { level: 0 },
     });
     await expect(page.getByTestId("result")).toBeHidden();
-    await expect(page.getByTestId("turn-name")).toHaveText("Pool Shark's throw");
+    await expect(page.getByTestId("turn-name")).toHaveText("Frankie's throw");
     await expect(page.getByTestId("run-leg")).toHaveText("Leg 2 of 9");
     await expectHudOnScreen(page);
   });

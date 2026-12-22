@@ -73,7 +73,7 @@ test.describe("production build", () => {
     // up for longer than the default 5 s.
     await expect(page.getByTestId("title")).toBeHidden({ timeout: 30_000 });
     await expect(page.getByTestId("player-0")).toContainText("You");
-    await expect(page.getByTestId("player-1")).toContainText("Regular");
+    await expect(page.getByTestId("player-1")).toContainText("Walt");
     await expect(page.getByTestId("score-0")).toHaveText("501");
     await expect(page.getByTestId("score-1")).toHaveText("501");
     await expect(page.getByTestId("turn-name")).toHaveText("Your throw");

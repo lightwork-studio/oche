@@ -155,6 +155,18 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./legs")).wideLabels(),
   },
   {
+    name: "leg-banter",
+    description:
+      "The player opens a 301 with a 180 and Berta the piste basher answers: her line over her portrait at the bottom left. Played on, the player busts, then checks out.",
+    shotAtMs: 2600,
+    load: async () => (await import("./cast")).banter(),
+  },
+  {
+    name: "cast-gallery",
+    description: "Every portrait of the cast with its name. No game behind it.",
+    load: async () => (await import("./cast")).gallery(),
+  },
+  {
     name: "hazards-board",
     description:
       "Board hazards built up late in a leg: the board turning, numbers swapped and the bull worn down, with three darts turning in the board and the hazards listed in the HUD.",
@@ -195,7 +207,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "run-choice",
     description:
-      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: the riskier rival on a long night of 701, and the safer Deckhand with a bounty.",
+      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the safer, with a bounty.",
     load: async () => (await import("./runs")).choice(),
   },
   {

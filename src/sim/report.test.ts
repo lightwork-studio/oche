@@ -10,7 +10,7 @@ const LADDER: Ladder = {
   venues: [{ id: "bar", name: "Bar" }],
   legs: [0, 1, 2].map(() => ({
     venue: "bar",
-    opponent: { name: "Regular", profile: { average: 40, checkoutRate: 0.2 } },
+    opponent: { id: "regular", name: "Regular", profile: { average: 40, checkoutRate: 0.2 } },
   })),
 };
 

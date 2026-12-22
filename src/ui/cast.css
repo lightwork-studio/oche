@@ -1,0 +1,170 @@
+/*
+ * The cast in the HUD: the framed portraits, the opponent's plate beside the leg with their banter
+ * over it, and their place on the opponent cards and the result card. The colours of the drawings
+ * are the characters' own (core/content/cast.ts). Everything round them comes from the UI kit
+ * (`kit.css`), and kit.test.ts checks this file as it does `hud.css`.
+ */
+
+/* Portrait: a character's picture in a thin brass frame, like a card in an album. */
+.hud-portrait {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(84 * var(--u));
+  height: calc(84 * var(--u));
+  border: calc(2 * var(--u)) solid var(--kit-brass-deep);
+  border-radius: var(--kit-radius-m);
+  background: var(--kit-wood);
+  overflow: hidden;
+}
+
+.hud-portrait svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The opponent beside the leg, in the free corner under the left column and as wide as it, so it
+ * stays clear of the board, the scores and the timer.
+ */
+.hud-rival {
+  position: absolute;
+  left: calc(24 * var(--u));
+  bottom: calc(24 * var(--u));
+  width: calc(236 * var(--u));
+}
+
+/* In a squarer window the line with the controls reaches under the corner, so the plate moves up. */
+@media (max-aspect-ratio: 3 / 2) {
+  .hud-rival {
+    bottom: calc(46 * var(--u));
+  }
+}
+
+/*
+ * Up to a little past 3:2, the notice about the save reaches the plate (at 14:9 they just clear).
+ * The plate makes way, with its line, until the player dismisses the notice.
+ */
+@media (max-aspect-ratio: 11 / 7) {
+  .hud:has(> .hud-notice:not([hidden])) .hud-rival {
+    visibility: hidden;
+  }
+}
+
+.hud-rival-plate {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-4);
+  padding: var(--kit-space-2);
+}
+
+.hud-rival-plate .hud-portrait {
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+}
+
+.hud-rival-who {
+  min-width: 0;
+}
+
+.hud-rival-name {
+  color: var(--kit-rival);
+  font: 400 var(--kit-text-l) / 1.15 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+}
+
+.hud-rival-role {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 500;
+}
+
+/*
+ * Banter: what the opponent just said, on a strip of card over their portrait with a corner
+ * pointing at them. The game sets --enter and --leave (0 to 1) from its own clock, like the
+ * callout's.
+ */
+.hud-banter {
+  --enter: 0;
+  --leave: 0;
+  --rule: var(--kit-card-edge);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 13 * var(--u));
+  padding: calc(13 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
+  opacity: calc(var(--enter) * (1 - var(--leave)));
+  transform: translateY(calc(8 * var(--u) * (1 - var(--enter))));
+  font-size: var(--kit-text-m);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.hud-banter::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(28 * var(--u));
+  width: calc(20 * var(--u));
+  height: calc(11 * var(--u));
+  background: var(--kit-card-shade);
+  clip-path: polygon(0 0, 100% 0, 30% 100%);
+}
+
+/* Reduced motion: the line only fades in and out, in place. */
+.hud[data-reduced-motion="true"] .hud-banter {
+  transform: none;
+}
+
+/* On an opponent card: the portrait beside the name, the role and a line about them. */
+.hud-opponent-who {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-4);
+}
+
+.hud-opponent-role {
+  margin-top: calc(1 * var(--u));
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+}
+
+.hud-opponent-about {
+  margin-top: calc(3 * var(--u));
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* On the result card: the opponent, with the last word of the leg. */
+.hud-last-word {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-4);
+  margin-top: var(--kit-space-4);
+  text-align: left;
+}
+
+.hud-last-word .hud-portrait {
+  width: calc(72 * var(--u));
+  height: calc(72 * var(--u));
+}
+
+.hud-last-word-text {
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.hud-last-word-text::before {
+  content: "“";
+}
+
+.hud-last-word-text::after {
+  content: "”";
+}

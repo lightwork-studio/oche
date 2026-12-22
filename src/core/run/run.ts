@@ -221,7 +221,7 @@ export function legConfig(
     throw: DEFAULT_THROW_PARAMS,
     effects: pipeline,
     hazards,
-    seats: [HUMAN_SEAT, { kind: "ai", name: opponent.name, profile: opponent.profile }],
+    seats: [HUMAN_SEAT, { kind: "ai", ...opponent }],
     match: { ...rules, firstStarter: index % 2 },
     ...DEFAULT_PLAY_TIMING,
   };
@@ -538,9 +538,7 @@ function sameCard(a: OpponentCard, b: OpponentCard): boolean {
   const numbers = (n: Readonly<Record<string, number>>): string =>
     JSON.stringify(Object.entries(n).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
   return (
-    a.opponent.name === b.opponent.name &&
-    a.opponent.profile.average === b.opponent.profile.average &&
-    a.opponent.profile.checkoutRate === b.opponent.profile.checkoutRate &&
+    a.opponent === b.opponent &&
     a.twist.id === b.twist.id &&
     numbers(a.twist.numbers) === numbers(b.twist.numbers) &&
     a.gold === b.gold
