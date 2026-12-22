@@ -37,6 +37,36 @@ shows through it never decides whether its text reads.
 or wording, and no real brand, brewery, pub, league or person appears. A venue, a beer mat or a
 badge carries our own invented names only.
 
+### Venues
+
+The four rooms are in [`src/render/venues/`](../src/render/venues/), one file each. All of them are
+league night: one warm lamp on the board, dark corners, worn materials. At a glance they differ by
+the shape round the board, the wall's colour and the second light.
+
+| Venue            | Round the board           | Wall and light                                 | Board skin                          | Signature visual hazard                                      |
+| ---------------- | ------------------------- | ---------------------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| The Back Room    | An open oak cabinet       | Red brick over panelling, amber                | Black and cream, red and green      | Smoke drifts through the lamplight                           |
+| The Harbour Bar  | A lifebuoy                | Teal boards, two lanterns, moonlit portholes   | Navy and sailcloth, orange and teal | The lamps, their shadows and the horizon sway with the waves |
+| The Ski Lodge    | Pine slice, crossed skis  | Brown logs, hearth glow, a blue window         | Larch and birch, berry and ice blue | Frost creeps over the board's edge, up to the doubles        |
+| The League Final | An octagon of light bulbs | Claret velvet, gold fringe, violet stage light | Black and cream, gold and claret    | Follow spots sweep the board, cameras flash in the crowd     |
+
+- **The League Final is the league in its best clothes:** the town hall's stage, borrowed for a
+  night. It isn't on the ladder until M4.T5. Its scene is the scenario `venue-league-final`.
+- **A hazard distracts, and never hides the target.** It is only drawn: it changes no throw and no
+  score. Every ring still reads and every number keeps 3:1 against the board at the hazard's worst
+  moment. Each hazard repeats, the smoke every 182 s and the follow spots every 28.8 s, so its worst
+  moment is known, and `e2e/venues.spec.ts` checks the board there. The weakest number is at about
+  3.2:1 through the smoke, the follow spots and the frost, so none of them has room to get
+  stronger. The smoke is a neutral grey, so the darts' flights stand out in it. A hazard
+  moves slowly, it calms down with reduced motion, and the camera flashes, at most two in any
+  second, then stop.
+- **Skins** are in [`src/render/board/skins.ts`](../src/render/board/skins.ts). They change colours
+  only. A ring stands off the beds beside it by 3:1, the light and dark beds off each other and
+  the numbers off the surround by 7:1. Each skin has its two ring colours in one place, for
+  M5.T2's palette.
+- **Every venue leaves room for a crowd** (`Venue.crowd`), in view and clear of the board.
+- **Everything is made in code,** textures included, so there are no asset files.
+
 ### Writing tone
 
 The cast's voice and the banter come with M3.T3, which adds its guide here.
@@ -185,7 +215,7 @@ M5.T2 adds a colour-blind palette. The kit is built so that it only has to swap 
   its name and fills its pips as well as colouring its icon.
 - **What M5.T2 swaps:** `--kit-alarm`, `--kit-good`, `--kit-claret`, `--kit-claret-light`,
   `--kit-navy`, `--kit-rival` and the rarity tones and inks, keeping the contrast pairs above.
-  The board's own red and green rings are a scene matter (M3.T2).
+  The board's own ring colours are each skin's `rings` (see [Venues](#venues)).
 
 ## Typography
 

@@ -42,6 +42,34 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./boards")).wideTreble(),
   },
   {
+    name: "venue-back-room",
+    description:
+      "A leg at the Back Room: brick, the open cabinet and smoke drifting through the lamplight.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("back-room"),
+  },
+  {
+    name: "venue-harbour-bar",
+    description:
+      "A leg at the Harbour Bar: teal boards, the lifebuoy, and the lamps and the horizon at the top of a swing.",
+    shotAtMs: 7700,
+    load: async () => (await import("./venues")).venueLeg("harbour-bar"),
+  },
+  {
+    name: "venue-ski-lodge",
+    description:
+      "A leg at the Ski Lodge: logs, crossed skis and frost creeping over the board's edge.",
+    shotAtMs: 8000,
+    load: async () => (await import("./venues")).venueLeg("ski-lodge"),
+  },
+  {
+    name: "venue-league-final",
+    description:
+      "A leg at the League Final, which isn't on the ladder yet: the curtain, the bulbs, the follow spots and a camera flash.",
+    shotAtMs: 3100,
+    load: async () => (await import("./venues")).venueLeg("league-final"),
+  },
+  {
     name: "throw-aim",
     description: "Aiming at the treble 20, with the reticle swayed off the aim point.",
     shotAtMs: 1500,

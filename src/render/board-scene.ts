@@ -10,7 +10,14 @@ import type { Vec2 } from "../core/vec2";
 import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
 import { boardBody } from "./board/layout";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
-import { BOARD_CENTRE_HEIGHT, createVenue, OCHE_DISTANCE } from "./venue";
+import {
+  BOARD_CENTRE_HEIGHT,
+  OCHE_DISTANCE,
+  type RoomMoment,
+  type Venue,
+  type VenueId,
+} from "./venue";
+import { createVenue, DEFAULT_VENUE } from "./venues";
 import type { SceneContext, SceneFactory, SceneView } from "./view";
 
 /**
@@ -20,15 +27,24 @@ import type { SceneContext, SceneFactory, SceneView } from "./view";
  * down -z. `camera.ts` explains the view.
  */
 
-/** The board in its venue, seen from the oche, with the board built from `modifiers`. */
-export function createBoardScene(modifiers: BoardModifiers = NO_MODIFIERS): SceneFactory {
-  return ({ root }: SceneContext): SceneView => {
-    const stage = createStage(root, modifiers);
+/** The board in `venue`, seen from the oche, with the board built from `modifiers`. */
+export function createBoardScene(
+  modifiers: BoardModifiers = NO_MODIFIERS,
+  venue: VenueId = DEFAULT_VENUE,
+): SceneFactory {
+  return ({ root, settings }: SceneContext): SceneView => {
+    const stage = createStage(root, modifiers, venue);
+    let timeMs = 0;
     return {
-      update() {
-        // Nothing moves on a bare board.
+      update(dtMs) {
+        // Nothing moves on a bare board, only in the room around it.
+        timeMs += dtMs;
       },
-      render: () => stage.render(),
+      render() {
+        stage.showRoom({ timeMs, level: 1, reducedMotion: settings.reducedMotion() });
+        stage.render();
+      },
+      venue: () => stage.venue,
       resize: (width, height) => stage.resize(width, height),
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),
@@ -51,13 +67,36 @@ export interface Stage {
   /** The room reflection, for metal that should mirror the same room as the wire. */
   readonly reflections: THREE.Texture;
   render(): void;
+  /** The venue on stage. */
+  readonly venue: VenueId;
   /**
-   * Sets the room's lights to `level` of their full brightness, from 0 to 1: the lamp, the bar
-   * light, the spill and the room's glow dim together, as when the power sags (`flicker.ts`), and
-   * the exposure drops to `0.45 + 0.55 × level` of its own. So the light reaching the screen, before
-   * tone mapping, is about `level × (0.45 + 0.55 × level)` of full: 0.11 at a level of 0.2.
+   * Moves the board to another venue: its room, its lights and its board skin. The old room is
+   * freed. A room is built to fit its board, so a board of another size gets a new one too. Says
+   * whether the room changed. When nothing did it costs nothing, so callers may ask every frame.
    */
-  setLight(level: number): void;
+  setVenue(id: VenueId): boolean;
+  /**
+   * Gets another venue's room ready while this one is on stage, so moving there doesn't hold a
+   * frame up. The first call builds the room and has the GPU compile its shaders in the background.
+   * Each call after that loads one of its textures. Nothing changes on screen. Callers may ask every
+   * frame: once the room is ready, or when it is the one on stage, it costs nothing. The room fits
+   * the board on stage now. If the board has another size on the way in, the room is built again
+   * then.
+   */
+  prepareVenue(id: VenueId): void;
+  /**
+   * Shows the room at a moment: what moves in it, its signature hazard and its lights. The lights
+   * are at `level` of their full brightness, from 0 to 1: everything in the room that shines dims
+   * together, as when the power sags (`flicker.ts`), and the exposure drops to
+   * `0.45 + 0.55 × level` of its own. So the light reaching the screen, before tone mapping, is
+   * about `level × (0.45 + 0.55 × level)` of full: 0.11 at a level of 0.2.
+   */
+  showRoom(at: Omit<RoomMoment, "boardTurnDeg">): void;
+  /**
+   * How far out from the board's face the first surface at (x, y) is, in metres from the board's
+   * centre: the face itself, or what the venue has around it. Where a drawn dart sticks.
+   */
+  surfaceZAt(x: number, y: number): number;
   resize(width: number, height: number): void;
   /** Where a board point (millimetres) appears: 0,0 at the top left, 1,1 at the bottom right. */
   boardToViewport(point: Vec2): { x: number; y: number };
@@ -69,10 +108,14 @@ export interface Stage {
   dispose(): void;
 }
 
-export function createStage(root: HTMLElement, modifiers: BoardModifiers): Stage {
+export function createStage(
+  root: HTMLElement,
+  modifiers: BoardModifiers,
+  venue: VenueId = DEFAULT_VENUE,
+): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   try {
-    return buildStage(root, renderer, modifiers);
+    return buildStage(root, renderer, modifiers, venue);
   } catch (error) {
     // Free the GL context and take the canvas off the page, so a failed start leaves nothing.
     renderer.dispose();
@@ -86,16 +129,18 @@ function buildStage(
   root: HTMLElement,
   renderer: THREE.WebGLRenderer,
   modifiers: BoardModifiers,
+  firstVenue: VenueId,
 ): Stage {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   root.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x07080a);
+  const background = new THREE.Color();
+  scene.background = background;
 
   // A faint studio reflection, so the metal wire has something to mirror.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -104,7 +149,6 @@ function buildStage(
   room.dispose();
   pmrem.dispose();
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.18;
 
   const camera = new THREE.PerspectiveCamera(BASE_FOV_DEG, 1, 0.05, 30);
   camera.position.set(0, EYE_HEIGHT, OCHE_DISTANCE);
@@ -116,29 +160,20 @@ function buildStage(
   board.object.position.set(0, BOARD_CENTRE_HEIGHT, 0);
   scene.add(board.object);
 
-  const venue = createVenue(boardBody(geometry).radius * MM);
-  scene.add(venue.object);
-
-  // Dim bar light, a warm lamp over the board and a cool spill from the room.
-  const bar = new THREE.HemisphereLight(0x5a4a3c, 0x0a0b10, 0.22);
-  scene.add(bar);
-  const lamp = new THREE.SpotLight(0xffe4c2, 11, 0, THREE.MathUtils.degToRad(24), 0.7, 2);
-  lamp.position.set(0, BOARD_CENTRE_HEIGHT + 0.75, 0.85);
-  lamp.target.position.set(0, BOARD_CENTRE_HEIGHT - 0.04, 0);
-  lamp.castShadow = true;
-  lamp.shadow.mapSize.set(2048, 2048);
-  lamp.shadow.bias = -0.0002;
-  lamp.shadow.normalBias = 0.01;
-  lamp.shadow.camera.near = 0.3;
-  lamp.shadow.camera.far = 4;
-  scene.add(lamp, lamp.target);
-  const spill = new THREE.PointLight(0x6f86b8, 0.5, 0, 2);
-  spill.position.set(-1.6, 2.4, 1.6);
-  scene.add(spill);
-  const lights = [bar, lamp, spill].map((light) => ({ light, full: light.intensity }));
-  const fullEnvironment = scene.environmentIntensity;
+  const bodyRadius = (): number => boardBody(board.geometry).radius * MM;
+  const enter = (room: Venue): Venue => {
+    scene.add(room.object);
+    board.paint(room.skin);
+    background.setHex(room.background);
+    return room;
+  };
+  const build = (id: VenueId): Venue => createVenue(id, { boardRadius: bodyRadius() });
+  /** The board's radius the room was built for. */
+  let fitted = bodyRadius();
+  let venue = enter(build(firstVenue));
+  /** The room made ready for the next leg, the board's radius it fits and the textures to load. */
+  let prepared: { room: Venue; fitted: number; textures: THREE.Texture[] } | null = null;
   const fullExposure = renderer.toneMappingExposure;
-  let lightLevel = 1;
 
   const projected = new THREE.Vector3();
   const ray = new THREE.Raycaster();
@@ -158,16 +193,53 @@ function buildStage(
     render() {
       renderer.render(scene, camera);
     },
-    setLight(level) {
-      const next = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
-      if (next === lightLevel) return;
-      lightLevel = next;
-      for (const { light, full } of lights) light.intensity = full * next;
-      // The room's glow and the eye's exposure sag with it, so the whole room darkens, not only
-      // what the lamps light.
-      scene.environmentIntensity = fullEnvironment * next;
-      renderer.toneMappingExposure = fullExposure * (0.45 + 0.55 * next);
+    get venue() {
+      return venue.id;
     },
+    setVenue(id) {
+      if (id === venue.id && bodyRadius() === fitted) return false;
+      const ready = prepared;
+      prepared = null;
+      const old = venue;
+      scene.remove(old.object);
+      fitted = bodyRadius();
+      const fits = ready !== null && ready.room.id === id && ready.fitted === fitted;
+      venue = enter(fits ? ready.room : build(id));
+      // Rooms share most of their shaders, which are freed with the last room that uses them. So the
+      // new room takes hold of its own before the others go.
+      renderer.compile(scene, camera);
+      old.dispose();
+      if (!fits) ready?.room.dispose();
+      return true;
+    },
+    prepareVenue(id) {
+      if (id === venue.id) return;
+      if (prepared === null || prepared.room.id !== id) {
+        prepared?.room.dispose();
+        const room = build(id);
+        prepared = { room, fitted: bodyRadius(), textures: texturesOf(room.object) };
+        // A scene of its own with the stage's reflection: the shaders depend on the lights and the
+        // environment, and the room must not show yet.
+        const wings = new THREE.Scene();
+        wings.environment = scene.environment;
+        wings.add(room.object);
+        renderer.compile(wings, camera);
+        // And what is on stage but not drawn yet, such as the darts before the first throw.
+        renderer.compile(scene, camera);
+        return;
+      }
+      const texture = prepared.textures.pop();
+      if (texture !== undefined) renderer.initTexture(texture);
+    },
+    showRoom({ timeMs, level, reducedMotion }) {
+      const light = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
+      venue.show({ timeMs, level: light, reducedMotion, boardTurnDeg: board.turnDeg });
+      // The room's glow and the eye's exposure sag with the lights, so the whole room darkens, not
+      // only what the lamps light.
+      scene.environmentIntensity = venue.environmentIntensity * light;
+      renderer.toneMappingExposure = fullExposure * (0.45 + 0.55 * light);
+    },
+    surfaceZAt: (x, y) => (Math.hypot(x, y) <= bodyRadius() ? 0 : venue.surfaceZAt(x, y)),
     resize(width, height) {
       renderer.setSize(width, height);
       camera.aspect = width / Math.max(height, 1);
@@ -198,13 +270,25 @@ function buildStage(
     dispose() {
       board.dispose();
       venue.dispose();
+      prepared?.room.dispose();
       environment.dispose();
-      lamp.dispose();
-      spill.dispose();
-      bar.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };
+}
+
+/** Every texture the materials under `root` draw with, each once. */
+function texturesOf(root: THREE.Object3D): THREE.Texture[] {
+  const found = new Set<THREE.Texture>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of [object.material].flat()) {
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) found.add(value);
+      }
+    }
+  });
+  return [...found];
 }

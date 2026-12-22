@@ -10,16 +10,9 @@ import {
   numberLabels,
   polarToBoard,
 } from "./layout";
+import { type BoardSkin, CLASSIC_SKIN, faceTones } from "./skins";
 
-/** The face tones: the classic alternation, in our own warmer shades. */
-const FACE_TONES: Readonly<Record<FaceColour, number>> = {
-  singleDark: 0x181614,
-  singleLight: 0xe6d6b0,
-  ringRed: 0xb8352a,
-  ringGreen: 0x17765a,
-};
-
-const FACE_COLOURS = Object.keys(FACE_TONES) as FaceColour[];
+const FACE_COLOURS: readonly FaceColour[] = ["singleDark", "singleLight", "ringRed", "ringGreen"];
 
 /** Board space is millimetres. The scene is in metres. */
 export const MM = 0.001;
@@ -81,6 +74,8 @@ export interface BoardMesh {
    * current one costs nothing, so callers may pass one every frame.
    */
   update(geometry: BoardGeometry): void;
+  /** Paints the board in `skin`, on the meshes it has. It starts in the classic one. */
+  paint(skin: BoardSkin): void;
   /**
    * Turns the drawn board clockwise by `deg` degrees from rest, as a turning board's `spinDeg`
    * says, without rebuilding anything: the face, wire and numbers turn together about the centre.
@@ -103,23 +98,31 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
   object.add(mm);
   let turnDeg = 0;
 
+  let skin = CLASSIC_SKIN;
   const faceMaterials = Object.fromEntries(
-    FACE_COLOURS.map((c) => [
-      c,
-      new THREE.MeshStandardMaterial({ color: FACE_TONES[c], roughness: 0.88, metalness: 0 }),
-    ]),
+    FACE_COLOURS.map((c) => [c, new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0 })]),
   ) as Record<FaceColour, THREE.MeshStandardMaterial>;
   const wireMaterial = new THREE.MeshStandardMaterial({
-    color: 0xa9adb3,
     roughness: 0.38,
     metalness: 0.85,
     envMap: options.reflections ?? null,
     envMapIntensity: 0.9,
   });
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.75 });
+  const bodyMaterial = new THREE.MeshStandardMaterial({ roughness: 0.75 });
   const labelPlane = new THREE.PlaneGeometry(1, 1);
   /** One material and texture per distinct number text. */
   const labelMaterials = new Map<string, THREE.MeshStandardMaterial>();
+
+  const paint = (next: BoardSkin): void => {
+    skin = next;
+    const tones = faceTones(skin);
+    for (const c of FACE_COLOURS) faceMaterials[c].color.setHex(tones[c]);
+    wireMaterial.color.setHex(skin.wire);
+    bodyMaterial.color.setHex(skin.body);
+    // The numbers are drawn in white, so their material's colour is the colour they show.
+    for (const material of labelMaterials.values()) material.color.setHex(skin.numbers);
+  };
+  paint(skin);
 
   /** The meshes whose geometry belongs to the current board, rebuilt on every change. */
   let built: THREE.Mesh[] = [];
@@ -138,6 +141,7 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
       texture.anisotropy = 4;
       material = new THREE.MeshStandardMaterial({
         map: texture,
+        color: skin.numbers,
         transparent: true,
         roughness: 0.4,
         metalness: 0.25,
@@ -259,6 +263,7 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
       return current;
     },
     update,
+    paint,
     turn(deg) {
       if (!Number.isFinite(deg)) throw new RangeError(`the board's turn must be finite: ${deg}`);
       turnDeg = deg;
@@ -357,7 +362,7 @@ function drawLabel(
   ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
   ctx.shadowBlur = height * 0.06;
   ctx.shadowOffsetY = height * 0.03;
-  ctx.fillStyle = "#ece5d6";
+  ctx.fillStyle = "#fff";
   ctx.fillText(text, width / 2, height / 2 + height * 0.04);
   return canvas;
 }

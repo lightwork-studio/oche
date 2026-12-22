@@ -9,6 +9,7 @@ import type { InputTracker } from "../platform/input";
 import type { LoadResult, SaveResult } from "../platform/save-slot";
 import type { SettingsStore } from "../platform/settings";
 import type { HudModel, HudNoticeKind } from "../ui/hud-model";
+import type { VenueId } from "./venue";
 
 /**
  * What the frame loop drives. A view owns its renderer and scene graph. It keeps all motion in
@@ -45,6 +46,8 @@ export interface SceneView {
    * the board face, or null when that line of sight never meets it.
    */
   viewportToBoard?(point: { x: number; y: number }): Vec2 | null;
+  /** The venue on stage, as last drawn, for the test hook. Scenes without one leave it out. */
+  venue?(): VenueId;
   /** The leg being played, for the test hook. Scenes without a game leave it out. */
   play?(): PlaySummary;
   /** What the HUD shows, the model it draws from. Scenes without a HUD leave it out. */

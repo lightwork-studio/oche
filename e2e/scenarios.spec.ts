@@ -27,6 +27,9 @@ for (const scenario of scenarios) {
       page,
       pageErrors,
     }) => {
+      // Two page loads, each drawing a whole room for the first time. On a cold CI runner, whose
+      // software GPU draws about a frame a second, that takes 24 to 26 s, and more than 30 s at times.
+      test.setTimeout(90_000);
       await page.goto(scenarioUrl(scenario.name, seed));
       await waitForReady(page);
       expect(await readState(page)).toMatchObject({ scenario: scenario.name, seed });
