@@ -1,7 +1,21 @@
 import type { Page } from "@playwright/test";
 import { checksumOf, SAVE_FORMAT, SAVE_VERSION } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import {
+  advance,
+  expect as expectSoon,
+  readState,
+  scenarioUrl,
+  test,
+  waitForReady,
+} from "./support";
+
+/**
+ * The HUD draws a new screen with the next frame, and CI's software GPU can hold one up for longer
+ * than the default 5 s. So every check on the page here waits as long as `production.spec.ts` does.
+ */
+const FRAME_WAIT_MS = 30_000;
+const expect = expectSoon.configure({ timeout: FRAME_WAIT_MS });
 
 type State = Awaited<ReturnType<typeof readState>>;
 type Game = NonNullable<State["game"]>;
@@ -78,6 +92,9 @@ function newerSave(): string {
 }
 
 test.describe("the menus", () => {
+  // Room for one such wait or two on top of what a test takes.
+  test.describe.configure({ timeout: 120_000 });
+
   test("go from the title through two legs and the shop to a game over", async ({ page }) => {
     // Two whole legs through the hook, which can take a while on CI's software WebGL.
     test.setTimeout(180_000);
@@ -176,7 +193,6 @@ test.describe("the menus", () => {
     page,
     context,
   }) => {
-    test.setTimeout(60_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto(scenarioUrl("run-start", "pause-e2e"));
     await waitForReady(page);
@@ -265,7 +281,6 @@ test.describe("the menus", () => {
   test("quit to the title saves first, Continue picks the run up, and New run asks before replacing it", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
     await page.goto("/?seed=quit-e2e");
     await waitForReady(page);
     // From the keyboard: Enter on the focused New run.

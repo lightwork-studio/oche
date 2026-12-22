@@ -42,7 +42,11 @@ export interface App {
 export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOptions): App {
   const input = createInputTracker(root);
   const settings = browserSettingsStore(window);
-  const audio = createAudio({ settings, target: window });
+  const audio = createAudio({
+    settings,
+    target: window,
+    page: { events: document, hidden: () => document.visibilityState === "hidden" },
+  });
   const services = { input, settings, audio };
   const { view, loop } = startScene(root, scene, options, services);
 

@@ -1,13 +1,14 @@
 import { desktopBridge } from "../platform/desktop";
 import type { SettingsStore } from "../platform/settings";
 import { createDisplaySettings } from "./display-settings";
-import { toggle } from "./setting-rows";
+import { settingRow, toggle } from "./setting-rows";
 
 /**
  * The settings panel: a gear button in the bottom right corner of the HUD that opens a small panel
- * with the volume, a mute switch and reduced motion, and in the desktop build the display options
- * (`display-settings.ts`). Changes apply at once and are kept, the volume once the slider rests. When
- * they can't be kept, a note says so.
+ * with the mixer (the master volume, then the effects, the music and the crowd under it), a mute
+ * switch and reduced motion, and in the desktop build the display options (`display-settings.ts`).
+ * Changes apply at once and are kept, a volume once its slider rests. When they can't be kept, a
+ * note says so.
  *
  * The panel must never throw a dart. A press on the gear or the panel stops there, like the
  * rematch button's, and keys pressed in it stay out of the game. Escape or a click anywhere
@@ -53,16 +54,7 @@ export function createSettingsPanel(
   const title = el("div", "hud-settings-title");
   title.textContent = "Settings";
 
-  const volumeRow = el("label", "hud-setting hud-setting-volume");
-  const volumeName = el("span", "hud-setting-name");
-  volumeName.textContent = "Volume";
-  const volume = el("input", "hud-volume", "volume");
-  volume.type = "range";
-  volume.min = "0";
-  volume.max = "100";
-  volume.step = "1";
-  const volumeValue = el("output", "hud-volume-value", "volume-value");
-  volumeRow.append(volumeName, volume, volumeValue);
+  const sliders = MIXER.map(([key, label, testId]) => ({ key, ...slider(label, testId) }));
 
   const mute = toggle("Mute", "mute");
   const motion = toggle("Reduce motion", "reduced-motion");
@@ -76,15 +68,25 @@ export function createSettingsPanel(
   notKept.setAttribute("role", "status");
   notKept.textContent = "Oche can't save your settings here, so they only last until you close it.";
 
-  panel.append(title, volumeRow, mute.row, motion.row, note, ...(display?.rows ?? []), notKept);
+  panel.append(
+    title,
+    ...sliders.map((s) => s.row),
+    mute.row,
+    motion.row,
+    note,
+    ...(display?.rows ?? []),
+    notKept,
+  );
   // The gear comes first, for the tab order. The stylesheet draws the panel above it.
   box.append(gear, panel);
   parent.append(box);
 
   const sync = (): void => {
     const s = settings.get();
-    volume.value = String(s.volume);
-    volumeValue.textContent = String(s.volume);
+    for (const { key, input, value } of sliders) {
+      input.value = String(s[key]);
+      value.textContent = String(s[key]);
+    }
     mute.input.checked = s.muted;
     motion.input.checked = settings.reducedMotion();
     box.dataset.muted = String(s.muted || s.volume === 0);
@@ -94,7 +96,9 @@ export function createSettingsPanel(
   const unsubscribe = settings.subscribe(sync);
   const stopDisplay = desktop?.display.onChange(sync);
 
-  volume.addEventListener("input", () => settings.drag({ volume: Number(volume.value) }));
+  for (const { key, input } of sliders) {
+    input.addEventListener("input", () => settings.drag({ [key]: Number(input.value) }));
+  }
   mute.input.addEventListener("change", () => settings.update({ muted: mute.input.checked }));
   motion.input.addEventListener("change", () =>
     settings.update({ reducedMotion: motion.input.checked }),
@@ -107,7 +111,7 @@ export function createSettingsPanel(
     panel.hidden = !open;
     box.dataset.open = String(open);
     gear.setAttribute("aria-expanded", String(open));
-    if (open) volume.focus();
+    if (open) sliders[0]?.input.focus();
     else blurInside();
   };
   const blurInside = (): void => {
@@ -117,7 +121,7 @@ export function createSettingsPanel(
   /** The stops Tab cycles through while the panel is open. */
   const stops: readonly HTMLElement[] = [
     gear,
-    volume,
+    ...sliders.map((s) => s.input),
     mute.input,
     motion.input,
     ...(display?.stops ?? []),
@@ -173,6 +177,30 @@ export function createSettingsPanel(
       box.remove();
     },
   };
+}
+
+/** The mixer's sliders, in order: the setting, its label and its test ID. */
+const MIXER = [
+  ["volume", "Master", "volume"],
+  ["effects", "Effects", "volume-effects"],
+  ["music", "Music", "volume-music"],
+  ["crowd", "Crowd", "volume-crowd"],
+] as const;
+
+function slider(
+  label: string,
+  testId: string,
+): { row: HTMLElement; input: HTMLInputElement; value: HTMLElement } {
+  const { row } = settingRow(label);
+  row.classList.add("hud-setting-volume");
+  const input = el("input", "hud-volume", testId);
+  input.type = "range";
+  input.min = "0";
+  input.max = "100";
+  input.step = "1";
+  const value = el("output", "hud-volume-value", `${testId}-value`);
+  row.append(input, value);
+  return { row, input, value };
 }
 
 /** A gear: a ring with eight teeth around a hole. */

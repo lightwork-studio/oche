@@ -1,5 +1,5 @@
 import type { App } from "../app";
-import type { SoundRecord } from "../audio/audio";
+import type { AudioSummary, SoundRecord } from "../audio/audio";
 import type { PlaySummary } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { InputSnapshot } from "../platform/input";
@@ -9,6 +9,7 @@ import type { ShowSummary } from "../render/throw-show";
 import type { VenueId } from "../render/venue";
 import type { JuiceSummary, RunView } from "../render/view";
 import type { HudModel } from "../ui/hud-model";
+import type { AudioMeasure, AudioRequest } from "./audio-lab";
 import type { LaunchParams } from "./launch";
 
 /**
@@ -60,6 +61,11 @@ export interface OcheTestHook {
    * same 0 to 1 units, or none while the hand is out of view. Throws when the scene has no hand.
    */
   handFootprint(): { readonly x: number; readonly y: number }[];
+  /**
+   * Renders the game's sound offline, through its own mixer, and measures it (`audio-lab.ts`).
+   * It plays nothing and doesn't touch what the page plays.
+   */
+  renderAudio(request: AudioRequest): Promise<AudioMeasure>;
 }
 
 export interface TestState {
@@ -97,9 +103,14 @@ export interface TestState {
    * step that asked. They are logged whether or not the browser lets them play.
    */
   readonly sounds: readonly SoundRecord[];
+  /** What the audio is doing: the scene it was told, the music's parts and the crowd's venue. */
+  readonly audio: AudioSummary;
   /** The player's settings, with reduced motion resolved against the system's setting. */
   readonly settings: {
     readonly volume: number;
+    readonly effects: number;
+    readonly music: number;
+    readonly crowd: number;
     readonly muted: boolean;
     readonly reducedMotion: boolean;
   };
@@ -156,7 +167,6 @@ export function createTestHook(launch: LaunchParams): TestHookController {
     state() {
       const { loop, input, seed, view, audio, settings } = running();
       const game = view.play ? view.play() : null;
-      const { volume, muted } = settings.get();
       return {
         scenario: launch.scenario,
         seed,
@@ -170,7 +180,8 @@ export function createTestHook(launch: LaunchParams): TestHookController {
         banter: view.banter ? view.banter() : null,
         show: showState(view.show?.()),
         sounds: audio.sounds(),
-        settings: { volume, muted, reducedMotion: settings.reducedMotion() },
+        audio: audio.summary(),
+        settings: { ...settings.get(), reducedMotion: settings.reducedMotion() },
       };
     },
     input(event) {
@@ -203,6 +214,10 @@ export function createTestHook(launch: LaunchParams): TestHookController {
         throw new Error("this scene has no hand");
       }
       return view.show().footprint();
+    },
+    async renderAudio(request) {
+      const { renderAudio } = await import("./audio-lab");
+      return renderAudio(request);
     },
   };
 

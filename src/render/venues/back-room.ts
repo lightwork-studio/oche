@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { MissSurface } from "../../audio/cues";
 import { createRng, type Rng } from "../../core/rng";
 import { CLASSIC_SKIN } from "../board/skins";
 import {
@@ -214,6 +215,11 @@ export function cabinetSurfaceZ(x: number, y: number, boardRadius: number): numb
     if (reach <= outer * Math.cos(open)) return WALL_Z + FRAME_DEPTH + reach * Math.tan(open);
   }
   return y < RAIL_Y ? WALL_Z + PANEL_DEPTH : WALL_Z;
+}
+
+/** What that surface is: brick where the wall is bare, wood everywhere else. */
+export function cabinetMaterial(x: number, y: number, boardRadius: number): MissSurface {
+  return cabinetSurfaceZ(x, y, boardRadius) === WALL_Z ? "stone" : "wood";
 }
 
 /** A slate score panel in an oak frame: ruled columns, old chalk wiped off, and a few tallies. */

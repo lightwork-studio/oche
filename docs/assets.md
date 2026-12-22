@@ -23,3 +23,16 @@ Record where each asset came from, so its license can be checked again later.
 | `src/ui/fonts/signika-latin-500-normal.woff2`      | Signika Medium, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika   | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
 | `src/ui/fonts/signika-latin-600-normal.woff2`      | Signika SemiBold, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
 | `src/ui/fonts/signika-latin-700-normal.woff2`      | Signika Bold, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika     | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
+
+## Sound we made ourselves
+
+The game ships no audio files and uses no recordings, samples or loops from anyone. Our own code
+synthesizes all of its sound from sine waves, noise and simple string and resonance models while
+the game runs, so none of it needs a license or a credit. The tunes are our own, written for this
+game. A sound file from elsewhere, CC0 or not, still needs a row in the table above.
+
+| What                                                                                                                                                                             | Made in                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| The effects: the throw, a thud for each ring and for each thing a miss hits, bust, checkout, 180, gold, the shop, buttons, the visit timer, the breath, each hazard, a power dip | `src/audio/effects.ts`                                                 |
+| The music: a tune each for The Back Room, the Harbour Bar, the Ski Lodge and the League Final                                                                                    | `src/audio/score.ts`, `src/audio/instruments.ts`, `src/audio/music.ts` |
+| The crowd: each venue's murmur, its laughs, glasses and creaks, and its cheers, applause and groans                                                                              | `src/audio/crowd.ts`                                                   |

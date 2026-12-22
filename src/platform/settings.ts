@@ -13,6 +13,12 @@ import { type Haste, pageStorage, type TextStorage } from "./storage";
 export interface Settings {
   /** Master volume, a whole number from 0 to 100. */
   readonly volume: number;
+  /** The volume of the sound effects under the master, a whole number from 0 to 100. */
+  readonly effects: number;
+  /** The volume of the music under the master, a whole number from 0 to 100. */
+  readonly music: number;
+  /** The volume of the crowd under the master, a whole number from 0 to 100. */
+  readonly crowd: number;
   /** Silences every sound without losing the volume. */
   readonly muted: boolean;
   /**
@@ -24,13 +30,20 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   volume: 70,
+  effects: 100,
+  music: 70,
+  crowd: 80,
   muted: false,
   reducedMotion: null,
 });
 
 /** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
 export const SETTINGS_FILE = "settings";
-/** Bumped when the stored shape changes. Stored settings of another version are ignored. */
+/**
+ * Bumped when a stored field changes its meaning. Stored settings of another version are ignored.
+ * A new field needs no bump: settings stored before it get its default and keep the rest. So
+ * settings from before the mixer, with a single `volume`, load with that as the master.
+ */
 export const SETTINGS_VERSION = 1;
 
 /** Reads stored settings. Never throws: anything unusable gives the defaults (see above). */
@@ -46,10 +59,10 @@ export function parseSettings(raw: string | null): Settings {
   const stored = data as Record<string, unknown>;
   if (stored.version !== SETTINGS_VERSION) return DEFAULT_SETTINGS;
   return {
-    volume:
-      typeof stored.volume === "number" && Number.isFinite(stored.volume)
-        ? clampVolume(stored.volume)
-        : DEFAULT_SETTINGS.volume,
+    volume: storedVolume(stored.volume, DEFAULT_SETTINGS.volume),
+    effects: storedVolume(stored.effects, DEFAULT_SETTINGS.effects),
+    music: storedVolume(stored.music, DEFAULT_SETTINGS.music),
+    crowd: storedVolume(stored.crowd, DEFAULT_SETTINGS.crowd),
     muted: typeof stored.muted === "boolean" ? stored.muted : DEFAULT_SETTINGS.muted,
     reducedMotion:
       typeof stored.reducedMotion === "boolean" || stored.reducedMotion === null
@@ -58,10 +71,17 @@ export function parseSettings(raw: string | null): Settings {
   };
 }
 
+function storedVolume(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? clampVolume(value) : fallback;
+}
+
 export function serializeSettings(settings: Settings): string {
   return JSON.stringify({
     version: SETTINGS_VERSION,
     volume: settings.volume,
+    effects: settings.effects,
+    music: settings.music,
+    crowd: settings.crowd,
     muted: settings.muted,
     reducedMotion: settings.reducedMotion,
   });
@@ -80,6 +100,9 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
   const next: Settings = { ...settings, ...patch };
   return {
     volume: clampVolume(next.volume),
+    effects: clampVolume(next.effects),
+    music: clampVolume(next.music),
+    crowd: clampVolume(next.crowd),
     muted: next.muted === true,
     reducedMotion: next.reducedMotion ?? null,
   };
