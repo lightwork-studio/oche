@@ -1,4 +1,4 @@
-import type { SoundCue } from "../audio/synth";
+import type { CrowdReaction, MissSurface, SoundCue } from "../audio/cues";
 import type { MatchEvent } from "../core/match/match";
 import type { PlayEvent, Seat } from "../core/play/play";
 import type { Rng } from "../core/rng";
@@ -40,6 +40,11 @@ export interface Cues {
   readonly shake: number;
   /** The gold the step's dart paid, with its bonuses, and where it landed, or null for none. */
   readonly gold: { readonly amount: number; readonly at: Vec2 } | null;
+  /**
+   * How the crowd reacts, the biggest moment's if there were several, or null. Whatever shows or
+   * sounds the crowd takes it from here, so what is seen and heard always agree.
+   */
+  readonly crowd: CrowdReaction | null;
 }
 
 /** Hit-stop lengths: three frames for a treble or the bull, more for a 180 and a checkout. */
@@ -69,12 +74,28 @@ const PRIORITY: Readonly<Record<CalloutTone, number>> = {
   checkout: 4,
 };
 
+/**
+ * How the crowd takes the big moments: it is the player's crowd. It cheers their 180s and
+ * checkouts, claps politely for the opponent's, and groans at a bust, louder at the player's.
+ */
+export const CROWD_REACTIONS: Readonly<
+  Record<
+    "bust" | "maximum" | "checkout",
+    { readonly you: CrowdReaction; readonly them: CrowdReaction }
+  >
+> = Object.freeze({
+  bust: { you: { kind: "groan", size: 0.8 }, them: { kind: "groan", size: 0.2 } },
+  maximum: { you: { kind: "cheer", size: 0.85 }, them: { kind: "applause", size: 0.7 } },
+  checkout: { you: { kind: "cheer", size: 1 }, them: { kind: "applause", size: 0.8 } },
+});
+
 export const NO_CUES: Cues = Object.freeze({
   sounds: Object.freeze([]),
   callout: null,
   hitStopMs: 0,
   shake: 0,
   gold: null,
+  crowd: null,
 });
 
 /**
@@ -90,10 +111,15 @@ export const NO_CUES: Cues = Object.freeze({
  *   longest hit-stop.
  *
  * When one step has several moments, the callout is the biggest: checkout, then 180, then bust,
- * then a treble or the bull. The gold a landed dart paid, with its visit's bonuses, floats up from
- * the dart.
+ * then a treble or the bull, and the crowd reacts to the same one (`CROWD_REACTIONS`). The gold a
+ * landed dart paid, with its visit's bonuses, floats up from the dart. `surfaceAt` says what a dart
+ * that missed hit, for its thunk. Wood when left out.
  */
-export function cuesFor(events: readonly PlayEvent[], seats: readonly Seat[]): Cues {
+export function cuesFor(
+  events: readonly PlayEvent[],
+  seats: readonly Seat[],
+  surfaceAt: (landing: Vec2) => MissSurface = () => "wood",
+): Cues {
   const sounds: SoundCue[] = [];
   let callout: Callout | null = null;
   let hitStopMs = 0;
@@ -111,14 +137,26 @@ export function cuesFor(events: readonly PlayEvent[], seats: readonly Seat[]): C
     for (const m of event.match) {
       const cue = matchCue(m);
       if (cue === null) continue;
-      if (cue.sound !== null) sounds.push(cue.sound);
+      if (cue.sound !== null) {
+        sounds.push(
+          cue.sound.name === "thunk" && cue.sound.ring === "miss"
+            ? { ...cue.sound, surface: surfaceAt(event.dart.landing) }
+            : cue.sound,
+        );
+      }
       if (cue.callout !== null) show({ ...cue.callout, you: you(cue.player) });
       hitStopMs = Math.max(hitStopMs, cue.hitStopMs);
       shake = Math.max(shake, cue.shake);
     }
   }
   if (sounds.length === 0 && callout === null && gold === null) return NO_CUES;
-  return { sounds, callout, hitStopMs, shake, gold };
+  return { sounds, callout, hitStopMs, shake, gold, crowd: crowdFor(callout) };
+}
+
+/** The crowd's reaction to the moment that was called out, or null for the smaller ones. */
+function crowdFor(callout: Callout | null): CrowdReaction | null {
+  if (callout === null || callout.tone === "treble" || callout.tone === "bull") return null;
+  return CROWD_REACTIONS[callout.tone][callout.you ? "you" : "them"];
 }
 
 interface MatchCue {

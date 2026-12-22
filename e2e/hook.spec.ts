@@ -19,7 +19,15 @@ test.describe("test hook in the test build", () => {
       banter: null,
       show: null,
       sounds: [],
-      settings: { volume: 70, muted: false, reducedMotion: false },
+      audio: { status: "waiting", scene: null, ready: 0, music: null, crowd: null },
+      settings: {
+        volume: 70,
+        effects: 100,
+        music: 70,
+        crowd: 80,
+        muted: false,
+        reducedMotion: false,
+      },
     });
 
     // Real time passing doesn't move a frozen clock.

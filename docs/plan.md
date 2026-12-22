@@ -83,7 +83,8 @@ seeded run gets a global leaderboard.
 
 - **App:** Vite and TypeScript (strict). Three.js renders the scene: the board, darts, the
   first-person hand, the venue and the effects. A plain HTML/CSS overlay holds the HUD, shop and
-  menus (Preact if it grows). Howler.js plays audio.
+  menus (Preact if it grows). Plain Web Audio
+  plays the sound, which our own code makes (see [Sound](#sound)).
 - **Desktop shell:** Electron with `steamworks.js` for Steam (achievements, cloud saves,
   overlay). This is the best-trodden path for TypeScript games on Steam. Packaging uses
   electron-builder.
@@ -108,10 +109,27 @@ src/
   sim/         headless bot player and balance CLI
   render/      Three.js scene, camera, VFX
   ui/          HUD, shop, menus
-  audio/
+  audio/       the sound: effects, music and crowd made in a worker, and the mixer
   platform/    input (mouse, gamepad), save files, Steam bridge
 electron/      desktop shell
 ```
+
+### Sound
+
+Every sound is synthesized by the game itself, so there are no audio files and nothing to license.
+`src/audio/` makes the effects, a tune per venue and the crowd in a worker before they are needed,
+and the page only starts what is ready. A venue's tune is written out as phrases and arranged anew
+each time it comes round, so it doesn't repeat note for note.
+
+The mixer (`src/audio/engine.ts`) is plain Web Audio. We planned to use Howler.js, but it plays
+files, and here there are none. It also has no channels to mix, no ducking and no way to start one
+piece of music on the exact sample where the last one ends, and its graph can't be rendered offline
+the way the tests measure ours. It would have been a dependency beside the mixer, not instead of
+it.
+
+To add a sound, give it a cue in `src/audio/cues.ts` and a recipe in `src/audio/effects.ts`, and
+name it in [assets.md](assets.md). What the crowd does at a big moment is decided in one place,
+`Cues.crowd` in `src/render/juice.ts`, for whatever draws the crowd as well as for the sound.
 
 **Effect pipeline.** Upgrades, hazards and rule twists all implement one interface with explicit
 priorities, so their interactions compose without special cases (`src/core/effects/`):

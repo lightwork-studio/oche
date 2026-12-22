@@ -6,6 +6,7 @@ import { createRng } from "../core/rng";
 import {
   applyCues,
   CALLOUT_MS,
+  CROWD_REACTIONS,
   type Cues,
   calloutView,
   cuesFor,
@@ -77,7 +78,7 @@ describe("cues from match events", () => {
       hitStopMs: 0,
     });
     const miss = cuesFor(throwDart("MISS"), SEATS);
-    expect(miss.sounds).toEqual([{ name: "thunk", ring: "miss", dart: 2 }]);
+    expect(miss.sounds).toEqual([{ name: "thunk", ring: "miss", dart: 2, surface: "wood" }]);
     expect(miss.shake).toBeLessThan(first.shake);
   });
 
@@ -158,6 +159,47 @@ describe("cues from match events", () => {
     const bull = cuesFor(theirs("BULL"), SEATS);
     expect(bull.callout).toEqual({ text: "CHECKOUT 50", tone: "checkout", you: false });
     expect(bull.sounds.map((s) => s.name)).toEqual(["thunk", "checkout"]);
+  });
+
+  it("says what a dart that missed hit, from where it landed", () => {
+    const landings: unknown[] = [];
+    const surfaceAt = (landing: unknown) => {
+      landings.push(landing);
+      return "metal" as const;
+    };
+    expect(cuesFor(match([])("MISS"), SEATS, surfaceAt).sounds).toEqual([
+      { name: "thunk", ring: "miss", dart: 0, surface: "metal" },
+    ]);
+    expect(landings).toEqual([{ x: 0, y: 0 }]);
+    // Only a miss is asked about.
+    cuesFor(match([])("T20"), SEATS, surfaceAt);
+    expect(landings).toHaveLength(1);
+  });
+
+  it("has the crowd cheer the player's big moments, clap for the opponent's and groan at a bust", () => {
+    // 180, from either side.
+    const maximum = ["T20", "T20"];
+    expect(cuesFor(match(maximum)("T20"), SEATS).crowd).toEqual(CROWD_REACTIONS.maximum.you);
+    const others = ["MISS", "MISS", "MISS", ...maximum];
+    expect(cuesFor(match(others)("T20"), SEATS).crowd).toEqual(CROWD_REACTIONS.maximum.them);
+    // A checkout, and a bust, from 40.
+    const short = { startScore: 40 };
+    const theirs = ["MISS", "MISS", "MISS"];
+    expect(cuesFor(match([], short)("D20"), SEATS).crowd).toEqual(CROWD_REACTIONS.checkout.you);
+    expect(cuesFor(match(theirs, short)("D20"), SEATS).crowd).toEqual(
+      CROWD_REACTIONS.checkout.them,
+    );
+    expect(cuesFor(match([], short)("T20"), SEATS).crowd).toEqual(CROWD_REACTIONS.bust.you);
+    expect(cuesFor(match(theirs, short)("T20"), SEATS).crowd).toEqual(CROWD_REACTIONS.bust.them);
+    expect(CROWD_REACTIONS).toMatchObject({
+      maximum: { you: { kind: "cheer" }, them: { kind: "applause" } },
+      checkout: { you: { kind: "cheer" }, them: { kind: "applause" } },
+      bust: { you: { kind: "groan" }, them: { kind: "groan" } },
+    });
+    // The smaller moments leave it be.
+    for (const code of ["T19", "BULL", "S5", "MISS"]) {
+      expect(cuesFor(match([])(code), SEATS).crowd, code).toBeNull();
+    }
   });
 
   it("makes no sound for darts the visit timer counted as misses, or for other events", () => {

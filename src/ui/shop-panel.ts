@@ -105,7 +105,8 @@ export function createShopPanel(
     if (shop === null || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (options.blocked?.() === true) return;
     if (e.code === "KeyR") {
-      if (shop.reroll.enabled) options.onShop({ type: "reroll" });
+      // Asked for without the gold, the shop says no, and that is heard.
+      options.onShop({ type: "reroll" });
       return;
     }
     if (e.code === "Enter" || e.code === "NumpadEnter") {
@@ -119,7 +120,7 @@ export function createShopPanel(
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
     if (digit === undefined) return;
     const item = [...shop.offers, ...shop.staples].find((c) => c.key === digit);
-    if (item !== undefined && item.state === "buy")
+    if (item !== undefined && item.state !== "sold")
       options.onShop({ type: "buy", item: item.item });
   };
   win.addEventListener("keydown", onKey);
