@@ -238,10 +238,13 @@ export function titleOf(pid: number): string {
   return powershell(`(Get-Process -Id ${pid}).MainWindowTitle`);
 }
 
-/** How many frames a second the game draws of its scene, over `ms` milliseconds. */
-export function drawnPerSecond(page: Page, ms: number): Promise<number> {
+/**
+ * How many frames a second the game draws of its scene, over at least `ms` milliseconds and
+ * `atLeast` frames. It never answers for a game that draws nothing.
+ */
+export function drawnPerSecond(page: Page, ms: number, atLeast: number): Promise<number> {
   return page.evaluate(
-    (span) =>
+    ([span, count]) =>
       new Promise<number>((resolve) => {
         const gl = WebGL2RenderingContext.prototype;
         const { drawElements } = gl;
@@ -256,7 +259,7 @@ export function drawnPerSecond(page: Page, ms: number): Promise<number> {
           if (drew) frames++;
           drew = false;
           const elapsed = performance.now() - start;
-          if (elapsed < span) {
+          if (elapsed < span || frames < count) {
             requestAnimationFrame(tick);
             return;
           }
@@ -265,7 +268,7 @@ export function drawnPerSecond(page: Page, ms: number): Promise<number> {
         };
         requestAnimationFrame(tick);
       }),
-    ms,
+    [ms, atLeast] as const,
   );
 }
 

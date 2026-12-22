@@ -33,10 +33,10 @@ import {
 const FRAME = { timeout: 60_000 };
 
 /**
- * How long a click may take to come through without VSync. When nothing limited the frames waiting
- * for a slow GPU, it took 17 s.
+ * How long a click may take to come through without VSync. On CI's runner it takes 0.2 s. When
+ * nothing limited the frames waiting for a slow GPU, it took 17 s.
  */
-const CLICK_WITHOUT_VSYNC = { timeout: 10_000 };
+const CLICK_WITHOUT_VSYNC = { timeout: 5_000 };
 
 /** The smallest window, so a software GPU has the least to draw. */
 const WINDOWED = JSON.stringify({
@@ -385,9 +385,9 @@ test("draws far more frames with VSync off than with it on", async () => {
       desktop.put("settings/display.json", JSON.stringify({ ...JSON.parse(WINDOWED), vsync }));
       const game = await desktop.start();
       await expect(game.page.getByTestId("title-name")).toHaveText("Oche", FRAME);
-      // The queue takes a moment to learn how fast the GPU is.
-      await game.page.waitForTimeout(1000);
-      const drawn = await drawnPerSecond(game.page, 3000);
+      // The first frames are slow, and the queue takes a moment to learn how fast the GPU is.
+      await drawnPerSecond(game.page, 1000, 5);
+      const drawn = await drawnPerSecond(game.page, 3000, 5);
       const empty = await emptyFramesPerSecond(game.page, 3000);
       await game.kill();
       console.log(
