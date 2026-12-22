@@ -327,8 +327,8 @@ export function withoutHazards(states: EffectStates, ids: readonly string[]): Ef
  * `effects` are the states the leg left, and `wallet` the gold and run score it ended with (the
  * run's own when left out). A win pays the picked opponent card's gold on top. The run keeps the
  * states without the leg's hazards' and twist's (`withoutHazards`), and draws the next leg's
- * hazards and opponent cards, which `content` has. Throws if the run is over, the match isn't, or the leg's opponent
- * was never picked.
+ * hazards and opponent cards, which `content` has. Throws if the run is over, the match isn't, or
+ * the leg's opponent was never picked.
  */
 export function finishLeg(
   run: RunState,
