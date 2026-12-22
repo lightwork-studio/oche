@@ -242,6 +242,28 @@ test.describe("big moments", () => {
     expect(landings[0]).toEqual(landings[1]);
   });
 
+  test("a won run gets a second cheer and the biggest fanfare, behind its result card", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await open(page, "moment-run-won");
+    await advance(page, 1200);
+    const checkout = await stepUntil(page, (s) => s.moments.crowd.reaction === "cheer");
+    expect(checkout.moments.fanfares).toEqual(["checkout"]);
+    expect(checkout.run?.status).toBe("playing");
+    await advance(page, 1200);
+    const won = await stepUntil(page, (s) => s.run?.status === "won");
+    expect(won.moments).toMatchObject({
+      camera: null,
+      crowd: { reaction: "cheer" },
+      fanfares: ["checkout", "run"],
+    });
+    expect(won.sounds.filter((s) => s.name === "crowd").map((s) => s.reaction)).toEqual([
+      "cheer",
+      "cheer",
+    ]);
+  });
+
   test("clicking on through a punch-in sends the camera home at once", async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, "moment-free");
