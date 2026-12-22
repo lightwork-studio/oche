@@ -248,8 +248,8 @@ function createPoser({ torsos, heads, uppers, forearms, pints, hats }: Parts) {
     mesh.setMatrixAt(index, out.multiplyMatrices(body, local.compose(a, turn, one)));
   };
 
-  /** Bends an arm from `shoulder` to `hand`, with the elbow out and down. */
-  const arm = (index: number, side: number): void => {
+  /** Bends an arm from `shoulder` to `hand`, with the elbow out and as high as `lift` says. */
+  const arm = (index: number, side: number, lift: number): void => {
     const { upperArm, forearm } = FIGURE;
     along.subVectors(hand, shoulder);
     const most = (upperArm + forearm) * 0.985;
@@ -258,7 +258,7 @@ function createPoser({ torsos, heads, uppers, forearms, pints, hats }: Parts) {
     hand.copy(shoulder).addScaledVector(along, distance);
     const to = (upperArm ** 2 - forearm ** 2 + distance ** 2) / (2 * distance);
     const bend = Math.sqrt(Math.max(0, upperArm ** 2 - to ** 2));
-    aside.set(side, -0.45, 0.15);
+    aside.set(side, lift, 0.15);
     aside.addScaledVector(along, -aside.dot(along)).normalize();
     elbow.copy(shoulder).addScaledVector(along, to).addScaledVector(aside, bend);
     limb(uppers, index, shoulder, elbow);
@@ -290,7 +290,7 @@ function createPoser({ torsos, heads, uppers, forearms, pints, hats }: Parts) {
       const { x, y } = FIGURE.shoulder;
       shoulder.set(side * x, y, 0);
       hand.set(side * (x + at.out), Math.min(y + at.up, top), -at.forward);
-      arm(i * 2 + (side < 0 ? 0 : 1), side);
+      arm(i * 2 + (side < 0 ? 0 : 1), side, at.elbow);
       if (glass) {
         // Upright in the hand, whatever the arm does.
         position.copy(hand).setY(hand.y + GLASS_FOOT);

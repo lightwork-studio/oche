@@ -100,6 +100,8 @@ export interface HandAt {
   readonly out: number;
   readonly up: number;
   readonly forward: number;
+  /** How far the elbow is lifted: under 0 it hangs, over 0 it is up beside the head. */
+  readonly elbow: number;
 }
 
 /** What one of them does at a moment. Angles are in radians. */
@@ -117,14 +119,14 @@ export interface CrowdPose {
 }
 
 /** The arms hanging by their sides, or folded round a glass in front of them. */
-const ASIDE: HandAt = { out: 0.05, up: -0.5, forward: 0.06 };
-const HOLDING: HandAt = { out: -0.02, up: -0.2, forward: 0.3 };
-const DRINKING: HandAt = { out: -0.13, up: 0.13, forward: 0.17 };
-const RAISED: HandAt = { out: 0.15, up: 0.47, forward: 0.06 };
-const PUNCH: HandAt = { out: 0.05, up: 0.49, forward: 0.1 };
-const CLAP: HandAt = { out: -0.1, up: 0.31, forward: 0.16 };
+const ASIDE: HandAt = { out: 0.05, up: -0.5, forward: 0.06, elbow: -0.45 };
+const HOLDING: HandAt = { out: -0.02, up: -0.2, forward: 0.3, elbow: -0.45 };
+const DRINKING: HandAt = { out: -0.13, up: 0.13, forward: 0.17, elbow: -0.45 };
+const RAISED: HandAt = { out: 0.15, up: 0.47, forward: 0.06, elbow: -0.45 };
+const PUNCH: HandAt = { out: 0.05, up: 0.49, forward: 0.1, elbow: -0.45 };
+const CLAP: HandAt = { out: -0.1, up: 0.31, forward: 0.16, elbow: -0.45 };
 /** On top of the head, with the elbows out. */
-const DESPAIR: HandAt = { out: -0.1, up: 0.31, forward: -0.02 };
+const DESPAIR: HandAt = { out: -0.1, up: 0.31, forward: -0.02, elbow: 0.7 };
 
 /** How high they jump at the biggest cheer, in metres at life size, and how often, in hertz. */
 const HOP_M = 0.1;
@@ -183,8 +185,8 @@ export function poseOf(
       nod += moves * 0.03 * how * clap;
     } else {
       // A slump, and a slow shake of the head.
-      hop -= 0.05 * how;
-      nod += 0.3 * how;
+      hop -= 0.02 * how;
+      nod += 0.22 * how;
       lean += 0.08 * how;
       turn += moves * how * 0.22 * Math.sin(2 * Math.PI * 0.7 * beat + phase);
       if (keen > 0.35) {
@@ -253,6 +255,7 @@ function mix(a: HandAt, b: HandAt, t: number): HandAt {
     out: a.out + (b.out - a.out) * t,
     up: a.up + (b.up - a.up) * t,
     forward: a.forward + (b.forward - a.forward) * t,
+    elbow: a.elbow + (b.elbow - a.elbow) * t,
   };
 }
 

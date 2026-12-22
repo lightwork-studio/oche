@@ -129,14 +129,18 @@ const FINAL_SEED = "final-1";
 
 /** The player checks out 40 in the last leg of a run at the League Final, which wins it. */
 export function runWon(): SceneFactory {
-  const { run, config } = startRunSession(FINAL_SEED, { ladder: FINAL });
-  const play = snapshotPlay(startPlay(config, createRng(FINAL_SEED), ON_40));
-  const storage = memorySaveStorage({
-    [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, play } }),
-  });
-  return scripted(createRunScene({ ladder: FINAL, storage, start: "play" }), {
-    aims: [{ fromMs: 0, at: bed("D20").aim }],
-    breathe: { fromMs: 200, toMs: 1400 },
-    throwsAtMs: [1200],
-  });
+  return (ctx) => {
+    // Starting a leg fits the opponent's scatter, which takes a moment, so not before it is shown.
+    const { run, config } = startRunSession(FINAL_SEED, { ladder: FINAL });
+    const play = snapshotPlay(startPlay(config, createRng(FINAL_SEED), ON_40));
+    const storage = memorySaveStorage({
+      [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, play } }),
+    });
+    const scene = scripted(createRunScene({ ladder: FINAL, storage, start: "play" }), {
+      aims: [{ fromMs: 0, at: bed("D20").aim }],
+      breathe: { fromMs: 200, toMs: 1400 },
+      throwsAtMs: [1200],
+    });
+    return scene(ctx);
+  };
 }
