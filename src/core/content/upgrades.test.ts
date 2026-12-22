@@ -10,6 +10,13 @@ import {
   reduce,
   startMatch,
 } from "../match/match";
+import {
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  startPlay,
+  throwParamsOf,
+} from "../play/play";
 import { createRng } from "../rng";
 import { earn, type Reward, startEconomy } from "../run/economy";
 import { upgradeEffects } from "../run/shop";
@@ -17,13 +24,23 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
-import { RARITIES } from "./schema";
-import { isOneDartFinish, STAPLE_CONTENT, UPGRADE_CONTENT } from "./upgrades";
+import { levelOf, maxLevel, RARITIES, type Rarity, TRAITS } from "./schema";
+import { SHOP } from "./shop";
+import { STAPLE_CONTENT, UPGRADE_CONTENT } from "./upgrades";
 
 /** The pipeline of the player's upgrades `ids`, built from the game's content as a run builds it. */
 function owning(...ids: string[]): EffectPipeline {
   return createPipeline(upgradeEffects(ids, GAME_CONTENT));
 }
+
+/** The pipeline of the player's upgrade `id` at `level`. */
+function atLevel(id: string, level: number): EffectPipeline {
+  return createPipeline(upgradeEffects([id], GAME_CONTENT, level > 1 ? { [id]: level } : {}));
+}
+
+/** The rings of the player's board with `pipeline`. */
+const ringsOf = (pipeline: EffectPipeline) =>
+  createBoardGeometry(pipeline.board(NO_MODIFIERS, {})).rings;
 
 /** Where a dart at `point` scores on the board `pipeline` makes. */
 function scoreAt(point: Vec2, pipeline = owning()): Hit {
@@ -37,6 +54,12 @@ const T20: Hit = { ring: "treble", segment: 20, score: 60 };
 const S20: Hit = { ring: "single", segment: 20, score: 20 };
 const D20: Hit = { ring: "double", segment: 20, score: 40 };
 const BULL: Hit = { ring: "bull", segment: null, score: 50 };
+const OUTER_BULL: Hit = { ring: "outer-bull", segment: null, score: 25 };
+const MISS: Hit = { ring: "miss", segment: null, score: 0 };
+const T19: Hit = { ring: "treble", segment: 19, score: 57 };
+const D12: Hit = { ring: "double", segment: 12, score: 24 };
+/** 501 in nine darts: 180, 180, 141. */
+const NINE_DARTS: readonly Hit[] = [T20, T20, T20, T20, T20, T20, T20, T19, D12];
 
 /** The player's dart: the `index`th of a visit of three, on `remaining`. */
 function own(remaining = 501, index = 0): DartInfo {
@@ -47,6 +70,18 @@ const THEIRS: DartInfo = { ...own(), player: 1, own: false };
 /** The player's hand with `ids`, for the player's next dart `dart`. */
 function hand(dart: DartInfo | null, ...ids: string[]) {
   return owning(...ids).throwParams(DEFAULT_THROW_PARAMS, {}, dart);
+}
+
+/** How many times as wide as without it the player's sway is, for `dart`, with `states`. */
+function swayWith(pipeline: EffectPipeline, dart: DartInfo, states: EffectStates = {}): number {
+  const { sway } = pipeline.throwParams(DEFAULT_THROW_PARAMS, states, dart);
+  return sway.amplitudeMm / DEFAULT_THROW_PARAMS.sway.amplitudeMm;
+}
+
+/** The gold `id` adds to each of `hits`, thrown in order. */
+function goldAdded(id: string, hits: readonly Hit[], level = 1): number[] {
+  const plain = play(owning(), hits).paid;
+  return play(atLevel(id, level), hits).paid.map((g, i) => g - (plain[i] ?? 0));
 }
 
 /**
@@ -98,11 +133,14 @@ function play(pipeline: EffectPipeline, hits: readonly Hit[], gold = 0, startSco
   return { match, states, economy, paid, rewards };
 }
 
-describe("the first fifteen upgrades", () => {
-  it("are five for the board, four for the hand, three for the darts and three for gold", () => {
-    expect(UPGRADE_CONTENT).toHaveLength(15);
+describe("the forty upgrades", () => {
+  it("are ten for the board, ten for the hand, nine for the darts and eleven for gold", () => {
+    expect(UPGRADE_CONTENT).toHaveLength(40);
     const group = (tag: string) => UPGRADE_CONTENT.filter((d) => d.tags.includes(tag)).length;
-    expect([group("board"), group("hand"), group("darts"), group("economy")]).toEqual([5, 4, 3, 3]);
+    expect([group("board"), group("hand"), group("darts"), group("economy")]).toEqual([
+      10, 10, 9, 11,
+    ]);
+    expect(new Set(UPGRADE_CONTENT.map((d) => d.name)).size).toBe(40);
     // Every one is in exactly one group, is in the game's content and isn't a staple.
     for (const def of UPGRADE_CONTENT) {
       const groups = ["board", "hand", "darts", "economy"].filter((t) => def.tags.includes(t));
@@ -110,13 +148,41 @@ describe("the first fifteen upgrades", () => {
       expect(GAME_CONTENT.get(def.id)).toEqual(def);
       expect(def.tags).not.toContain("staple");
     }
-    // Every rarity is on offer.
-    for (const rarity of RARITIES) {
-      expect(
-        UPGRADE_CONTENT.some((d) => d.rarity === rarity),
-        rarity,
-      ).toBe(true);
+  });
+
+  it("are spread over the four rarities, fewer the rarer, each with enough to fill a counter", () => {
+    const count = (r: Rarity) => UPGRADE_CONTENT.filter((d) => d.rarity === r).length;
+    expect(RARITIES.map(count)).toEqual([13, 14, 9, 4]);
+    for (const rarity of RARITIES) expect(count(rarity)).toBeGreaterThanOrEqual(SHOP.offers);
+  });
+
+  it("each belong to one or two set traits, and every trait has more upgrades than a full set", () => {
+    for (const def of UPGRADE_CONTENT) {
+      expect(def.traits?.length, def.id).toBeGreaterThanOrEqual(1);
+      expect(def.traits?.length, def.id).toBeLessThanOrEqual(2);
+      expect(new Set(def.traits).size, def.id).toBe(def.traits?.length);
     }
+    for (const trait of TRAITS) {
+      const members = UPGRADE_CONTENT.filter((d) => d.traits?.includes(trait));
+      expect(members.length, trait).toBeGreaterThanOrEqual(8);
+      // A half set never waits for a rare.
+      const easy = members.filter((d) => d.rarity === "common" || d.rarity === "uncommon");
+      expect(easy.length, trait).toBeGreaterThanOrEqual(4);
+    }
+    // A staple belongs to none, so buying it again and again gives no set.
+    for (const def of STAPLE_CONTENT) expect(def.traits).toBeUndefined();
+  });
+
+  it("have three levels for six of them, and one for the others and the staples", () => {
+    const levels = GAME_CONTENT.ofKind("upgrade").filter((d) => maxLevel(d) > 1);
+    expect(levels.map((d) => [d.id, maxLevel(d)])).toEqual([
+      ["fat-wire", 3],
+      ["wide-lane", 3],
+      ["chalked-fingers", 3],
+      ["deep-lungs", 3],
+      ["spare-flight", 3],
+      ["pint-money", 3],
+    ]);
   });
 
   it("leave no placeholder in the game's content", () => {
@@ -196,8 +262,190 @@ describe("the ring and board upgrades", () => {
   });
 });
 
+describe("the ring and board upgrades of M4.T1", () => {
+  it("Fat Wire and Wide Lane widen their ring further with each level", () => {
+    const widths = (id: string, ring: "treble" | "double") =>
+      [1, 2, 3].map((level) => {
+        const { inner, outer } = ringsOf(atLevel(id, level))[ring];
+        return Number(((outer - inner) / 8).toFixed(6));
+      });
+    expect(widths("fat-wire", "treble")).toEqual([1.25, 1.4, 1.55]);
+    expect(widths("wide-lane", "double")).toEqual([1.3, 1.5, 1.7]);
+    // At level 3 a dart 6 mm off the treble's middle line scores it.
+    expect(scoreAt(up(109))).toEqual(S20);
+    expect(scoreAt(up(109), atLevel("fat-wire", 2))).toEqual(S20);
+    expect(scoreAt(up(109), atLevel("fat-wire", 3))).toEqual(T20);
+  });
+
+  it("Dinner Plate makes the outer bull 70% wider and leaves the bull alone", () => {
+    const rings = ringsOf(owning("dinner-plate"));
+    expect(rings.bull.outer).toBeCloseTo(6.35, 9);
+    expect(rings.outerBull.outer).toBeCloseTo(6.35 + (15.9 - 6.35) * 1.7, 9);
+    expect(scoreAt(up(22)).ring).toBe("single");
+    expect(scoreAt(up(22), owning("dinner-plate"))).toEqual(OUTER_BULL);
+  });
+
+  it("Chalk Line draws the player's darts near the double 40% of the way onto it, and no one else's", () => {
+    const pipeline = owning("chalk-line");
+    const land = (point: Vec2, dart = own()) =>
+      pipeline.landing(point, {}, dart, createRng("chalk"));
+    // 171.5 mm is off the board, 5.5 mm out from the double's middle: drawn to 169.3, inside it.
+    expect(scoreAt(up(171.5))).toEqual(MISS);
+    expect(land(up(171.5)).y).toBeCloseTo(169.3, 9);
+    expect(scoreAt(land(up(171.5)))).toEqual(D20);
+    expect(scoreAt(land(up(160.5)))).toEqual(D20);
+    expect(land(up(172.5))).toEqual(up(172.5));
+    expect(land(up(171.5), THEIRS)).toEqual(up(171.5));
+  });
+
+  it("Plumb Bob draws the player's darts near the bull 40% of the way in, and no one else's", () => {
+    const pipeline = owning("plumb-bob");
+    const land = (point: Vec2, dart = own()) =>
+      pipeline.landing(point, {}, dart, createRng("plumb"));
+    // To the bull from 9 mm: 1 + 8 × 0.6 is 5.8 mm, inside the bull's 6.35.
+    expect(scoreAt(up(9))).toEqual(OUTER_BULL);
+    expect(land(up(9)).y).toBeCloseTo(5.8, 9);
+    expect(scoreAt(land(up(9)))).toEqual(BULL);
+    // From 20 mm, its reach, to 12.4: a single becomes an outer bull.
+    expect(scoreAt(up(20)).ring).toBe("single");
+    expect(scoreAt(land(up(20)))).toEqual(OUTER_BULL);
+    expect(land(up(20.5))).toEqual(up(20.5));
+    // A dart in the bull stays in it, the very middle included.
+    for (const r of [0, 0.4, 3, 6.3]) expect(scoreAt(land(up(r)))).toEqual(BULL);
+    expect(land(up(9), THEIRS)).toEqual(up(9));
+  });
+
+  it("Friendly Neighbour makes the 5 worth 15 on the player's board, its double and treble too", () => {
+    // The 5 is the next number anticlockwise from the 20.
+    const at = (r: number): Vec2 => ({
+      x: -r * Math.sin(Math.PI / 10),
+      y: r * Math.cos(Math.PI / 10),
+    });
+    expect(scoreAt(at(130))).toEqual({ ring: "single", segment: 5, score: 5 });
+    const pipeline = owning("friendly-neighbour");
+    expect(scoreAt(at(130), pipeline)).toEqual({ ring: "single", segment: 5, score: 15 });
+    expect(scoreAt(at(166), pipeline)).toEqual({ ring: "double", segment: 5, score: 30 });
+    expect(scoreAt(at(103), pipeline)).toEqual({ ring: "treble", segment: 5, score: 45 });
+    expect(scoreAt(up(130), pipeline)).toEqual(S20);
+  });
+
+  it("Needle Point narrows the treble by a quarter and scores it 50% more", () => {
+    const pipeline = owning("needle-point");
+    const { treble } = ringsOf(pipeline);
+    expect(treble.outer - treble.inner).toBeCloseTo(6, 9);
+    expect(scoreAt(up(106.5))).toEqual(T20);
+    expect(scoreAt(up(106.5), pipeline)).toEqual(S20);
+    expect(pipeline.score(T20, {}, own()).hit.score).toBe(90);
+    expect(pipeline.score(S20, {}, own()).hit.score).toBe(20);
+    expect(pipeline.score(T20, {}, THEIRS).hit.score).toBe(60);
+  });
+
+  it("change the player's board only: the opponent's is the normal one", () => {
+    for (const def of UPGRADE_CONTENT) {
+      const pipeline = atLevel(def.id, maxLevel(def));
+      expect(pipeline.board(NO_MODIFIERS, pipeline.initialStates(), false), def.id).toEqual(
+        NO_MODIFIERS,
+      );
+    }
+  });
+});
+
 describe("the sway and breathe upgrades", () => {
   const base = DEFAULT_THROW_PARAMS;
+
+  it("Chalked Fingers and Deep Lungs do more with each level", () => {
+    expect([1, 2, 3].map((l) => swayWith(atLevel("chalked-fingers", l), own()))).toEqual(
+      [0.85, 0.78, 0.72].map((f) => expect.closeTo(f, 9)),
+    );
+    const breath = (level: number) =>
+      atLevel("deep-lungs", level).throwParams(base, {}, own()).breathe.budgetMs -
+      base.breathe.budgetMs;
+    expect([1, 2, 3].map(breath)).toEqual([600, 1000, 1400]);
+  });
+
+  it("Firm Grip makes the darts stray 60% less, and changes nothing else", () => {
+    const params = hand(own(), "firm-grip");
+    expect(params.scatterMm).toBeCloseTo(base.scatterMm * 0.4, 9);
+    expect({ ...params, scatterMm: base.scatterMm }).toEqual(base);
+  });
+
+  it("First of the Night steadies the aim by 35% for the first dart of a visit only", () => {
+    const pipeline = owning("first-of-the-night");
+    expect([0, 1, 2].map((i) => swayWith(pipeline, own(501, i)))).toEqual([0.65, 1, 1]);
+    expect(hand(null, "first-of-the-night")).toEqual(base);
+  });
+
+  it("Closing In steadies the aim by a quarter with 100 or less left", () => {
+    const pipeline = owning("closing-in");
+    expect([501, 101, 100, 2].map((left) => swayWith(pipeline, own(left)))).toEqual([
+      1, 1, 0.75, 0.75,
+    ]);
+    expect(hand(null, "closing-in")).toEqual(base);
+  });
+
+  it("Second Wind steadies the aim by 40% for the visit after one under 40 points", () => {
+    const pipeline = owning("second-wind");
+    const S5: Hit = { ring: "single", segment: 5, score: 5 };
+    const S10: Hit = { ring: "single", segment: 10, score: 10 };
+    const swayAfter = (...hits: Hit[]) => swayWith(pipeline, own(), play(pipeline, hits).states);
+    expect(swayAfter()).toBe(1);
+    expect(swayAfter(S10, S10, S5)).toBeCloseTo(0.6, 9);
+    // 40 is not under 40, and a visit not over yet changes nothing.
+    expect(swayAfter(S20, S10, S10)).toBe(1);
+    expect(swayAfter(S5, S5)).toBe(1);
+    // It holds for that whole visit and is gone after a better one.
+    expect(swayAfter(S10, S10, S5, T20, T20)).toBeCloseTo(0.6, 9);
+    expect(swayAfter(S10, S10, S5, T20, T20, S5)).toBe(1);
+    // A bust scores nothing, so it counts.
+    const bust = play(pipeline, [T20, T20], 0, 101);
+    expect(currentLeg(bust.match).visits[0]?.bust).toBe("below-zero");
+    expect(swayWith(pipeline, own(), bust.states)).toBeCloseTo(0.6, 9);
+    // The next leg starts without it.
+    const won = play(pipeline, NINE_DARTS);
+    expect(won.states["second-wind"]).toBe(false);
+  });
+
+  it("Hot Hand steadies the aim by a quarter for each treble hit, until the visit ends", () => {
+    const pipeline = owning("hot-hand");
+    const swayAfter = (...hits: Hit[]) => swayWith(pipeline, own(), play(pipeline, hits).states);
+    expect(swayAfter(S20)).toBe(1);
+    expect(swayAfter(T20)).toBeCloseTo(0.75, 9);
+    expect(swayAfter(T20, S20)).toBeCloseTo(0.75, 9);
+    expect(swayAfter(T20, T20)).toBeCloseTo(0.75 ** 2, 9);
+    expect(swayAfter(T20, T20, T20)).toBe(1);
+    expect(play(pipeline, NINE_DARTS).states["hot-hand"]).toBe(0);
+  });
+
+  it("Sea Legs slows a turning board and the aim's lag by 60%, and changes nothing without them", () => {
+    const pipeline = owning("sea-legs");
+    const calm = { visitTimeMs: 20_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+    expect(pipeline.conditions(calm, {})).toEqual(calm);
+    // After the hazards added theirs: 14 degrees a second, 200 ms and a shorter clock.
+    const rough = { visitTimeMs: 12_000, spinDegPerS: 14, aimLagMs: 200, flicker: 0.5 };
+    const eased = pipeline.conditions(rough, {});
+    expect(eased.spinDegPerS).toBeCloseTo(5.6, 9);
+    expect(eased.aimLagMs).toBeCloseTo(80, 9);
+    expect(eased).toMatchObject({ visitTimeMs: 12_000, flicker: 0.5 });
+  });
+
+  it("Gold Watch gives 5 more seconds for each visit", () => {
+    const calm = { visitTimeMs: 20_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+    expect(owning("gold-watch").conditions(calm, {})).toEqual({ ...calm, visitTimeMs: 25_000 });
+    // All five of them with Last Call too, at each of its levels: it only shortens the rest.
+    const { visitsPerLevel = 0 } = GAME_CONTENT.get("last-call").effect.numbers;
+    const timer = (ids: string[], level: number): number => {
+      const effects = [
+        ...upgradeEffects(ids, GAME_CONTENT),
+        GAME_CONTENT.createEffect("last-call"),
+      ];
+      const states = { "last-call": { visits: level * visitsPerLevel, level } };
+      return createPipeline(effects).conditions(calm, states).visitTimeMs;
+    };
+    for (const level of [0, 1, 2, 3]) {
+      expect(timer(["gold-watch"], level) - timer([], level), `${level}`).toBeCloseTo(5000, 6);
+    }
+    expect(timer([], 3)).toBeLessThan(calm.visitTimeMs);
+  });
 
   it("Chalked Fingers makes the aim sway 15% less, and changes nothing else", () => {
     const params = hand(own(), "chalked-fingers");
@@ -226,16 +474,39 @@ describe("the sway and breathe upgrades", () => {
     expect(params.sway.amplitudeMm).toBe(base.sway.amplitudeMm);
   });
 
-  it("Ice in the Veins steadies the aim by 75% only when one dart can win the leg", () => {
-    const steady = base.sway.amplitudeMm * 0.25;
-    for (const remaining of [2, 16, 32, 40, 50]) {
-      expect(isOneDartFinish(remaining), String(remaining)).toBe(true);
-      expect(hand(own(remaining, 2), "ice-in-the-veins").sway.amplitudeMm).toBeCloseTo(steady, 9);
-    }
-    for (const remaining of [501, 170, 60, 42, 41, 25, 3, 1]) {
-      expect(isOneDartFinish(remaining), String(remaining)).toBe(false);
-      expect(hand(own(remaining), "ice-in-the-veins")).toEqual(base);
-    }
+  it("Ice in the Veins steadies the aim by 75% only when the next dart can win the leg", () => {
+    /** The scores from 2 to 180 at which the player's aim is steadied, as play works it out. */
+    const steadied = (...ids: string[]): number[] => {
+      const pipeline = owning("ice-in-the-veins", ...ids);
+      const plain = owning(...ids);
+      const found: number[] = [];
+      for (let startScore = 2; startScore <= 180; startScore++) {
+        const legOf = (effects: EffectPipeline): number => {
+          const config: PlayConfig = {
+            board: NO_MODIFIERS,
+            throw: base,
+            effects,
+            seats: [HUMAN_SEAT],
+            match: { startScore },
+            ...DEFAULT_PLAY_TIMING,
+          };
+          return throwParamsOf(startPlay(config, createRng("ice")), config).sway.amplitudeMm;
+        };
+        const factor = legOf(pipeline) / legOf(plain);
+        if (Math.abs(factor - 0.25) < 1e-9) found.push(startScore);
+        else expect(factor, `${ids} at ${startScore}`).toBeCloseTo(1, 9);
+      }
+      return found;
+    };
+    const evens = Array.from({ length: 20 }, (_, i) => 2 * (i + 1));
+    expect(steadied()).toEqual([...evens, 50]);
+    // Friendly Neighbour makes the double 5 worth 30, so nothing finishes 10. Cannonballs move the
+    // bull's finish from 50 to 70.
+    expect(steadied("friendly-neighbour")).toEqual([...evens.filter((n) => n !== 10), 50]);
+    expect(steadied("cannonballs")).toEqual([...evens, 70]);
+    // What else may finish counts too.
+    expect(steadied("house-rules")).toEqual([...evens, 50].concat(25).sort((a, b) => a - b));
+    expect(steadied("wild-double")).toContain(57);
     // Not between the player's visits.
     expect(hand(null, "ice-in-the-veins")).toEqual(base);
   });
@@ -256,16 +527,16 @@ describe("the dart count and value upgrades", () => {
     expect(currentLeg(match).scores[0]).toBe(501 - 216);
   });
 
-  it("Top Shelf Only scores trebles half again and singles nothing, and leaves doubles alone", () => {
+  it("Top Shelf Only scores trebles 80% more and singles nothing, and leaves doubles alone", () => {
     const pipeline = owning("top-shelf-only");
-    expect(pipeline.score(T20, {}, own()).hit.score).toBe(90);
+    expect(pipeline.score(T20, {}, own()).hit.score).toBe(108);
     expect(pipeline.score(S20, {}, own()).hit.score).toBe(0);
     expect(pipeline.score(D20, {}, own())).toMatchObject({ hit: D20, canFinish: true });
     expect(pipeline.score(BULL, {}, own()).hit.score).toBe(50);
     expect(pipeline.score(S20, {}, THEIRS).hit.score).toBe(20);
     // A single pays no gold, as a dart that scores nothing.
     const { match, paid } = play(pipeline, [T20, S20, T20]);
-    expect(currentLeg(match).scores[0]).toBe(501 - 180);
+    expect(currentLeg(match).scores[0]).toBe(501 - 216);
     expect(paid[1]).toBe(0);
   });
 
@@ -309,7 +580,6 @@ describe("the dart count and value upgrades", () => {
     const pipeline = owning("spare-flight");
     const visits = (r: ReturnType<typeof play>) =>
       currentLeg(r.match).visits.filter((v) => v.player === 0);
-    const MISS: Hit = { ring: "miss", segment: null, score: 0 };
     // Three misses: the rules count the last as scored, but it scores no points.
     const missed = play(pipeline, [MISS, MISS, MISS]);
     expect(visits(missed)[0]).toMatchObject({ dartsAllowed: 3, scored: 0 });
@@ -325,12 +595,87 @@ describe("the dart count and value upgrades", () => {
     // With Top Shelf Only, a single scores nothing, so a single last dart adds nothing either.
     const shelf = owning("spare-flight", "top-shelf-only");
     const single = play(shelf, [T20, T20, S20]);
-    expect(visits(single)[0]).toMatchObject({ dartsAllowed: 3, scored: 180 });
+    expect(visits(single)[0]).toMatchObject({ dartsAllowed: 3, scored: 216 });
     expect(single.states["spare-flight"]).toBe(0);
     // Its trebles still score, so a treble last dart gets the dart.
     const treble = play(shelf, [S20, S20, T20]);
     expect(currentLeg(treble.match).current).toMatchObject({ player: 0, dartsAllowed: 4 });
     expect(treble.states["spare-flight"]).toBe(1);
+  });
+
+  it("Spare Flight adds a dart to twice and three times as many visits a leg at levels 2 and 3", () => {
+    for (const level of [1, 2, 3]) {
+      const pipeline = atLevel("spare-flight", level);
+      // Singles from 701: each last dart scores, so every charge goes on the first visit.
+      const { match } = play(pipeline, Array(9).fill(S20), 0, 701);
+      const mine = currentLeg(match).visits.filter((v) => v.player === 0);
+      expect(mine[0]?.darts).toHaveLength(3 + level);
+      expect(mine[1]?.dartsAllowed ?? 3).toBe(3);
+    }
+  });
+
+  it("Fast Start scores trebles 25% more with more than 300 left, and not from 300 down", () => {
+    const pipeline = owning("fast-start");
+    expect(pipeline.score(T20, {}, own(301)).hit.score).toBe(75);
+    expect(pipeline.score(T20, {}, own(300)).hit.score).toBe(60);
+    expect(pipeline.score(S20, {}, own(501)).hit.score).toBe(20);
+    expect(pipeline.score(T20, {}, { ...THEIRS, remaining: 501 }).hit.score).toBe(60);
+  });
+
+  it("Day Shift scores singles 50% more with more than 200 left, and not from 200 down", () => {
+    const pipeline = owning("day-shift");
+    const S19: Hit = { ring: "single", segment: 19, score: 19 };
+    expect(pipeline.score(S20, {}, own(201)).hit.score).toBe(30);
+    // 28.5 rounds up.
+    expect(pipeline.score(S19, {}, own(201)).hit.score).toBe(29);
+    expect(pipeline.score(S20, {}, own(200)).hit.score).toBe(20);
+    expect(pipeline.score(T20, {}, own(501)).hit.score).toBe(60);
+  });
+
+  it("House Rules lets the outer bull finish a leg, and Wild Double any treble", () => {
+    const finish = (id: string | null, hit: Hit, left: number): number | null =>
+      play(id === null ? owning() : owning(id), [hit], 0, left).match.winner;
+    expect(finish("house-rules", OUTER_BULL, 25)).toBe(0);
+    expect(finish(null, OUTER_BULL, 25)).toBeNull();
+    expect(finish("house-rules", T20, 60)).toBeNull();
+    expect(finish("wild-double", T20, 60)).toBe(0);
+    expect(finish(null, T20, 60)).toBeNull();
+    expect(finish("wild-double", OUTER_BULL, 25)).toBeNull();
+    // A single still busts with either, and the doubles still finish.
+    for (const id of ["house-rules", "wild-double"]) {
+      expect(finish(id, S20, 20)).toBeNull();
+      expect(finish(id, D20, 40)).toBe(0);
+      expect(owning(id).score(T20, {}, THEIRS).canFinish).toBe(false);
+      expect(owning(id).score(OUTER_BULL, {}, THEIRS).canFinish).toBe(false);
+    }
+  });
+
+  it("Lucky Bounce forgives one bust a leg: the dart scores nothing and the visit goes on", () => {
+    const pipeline = owning("lucky-bounce");
+    const saved = play(pipeline, [T20, T20], 0, 101);
+    expect(currentLeg(saved.match).current?.darts).toHaveLength(2);
+    expect(currentLeg(saved.match).scores[0]).toBe(41);
+    expect(saved.states["lucky-bounce"]).toBe(1);
+    expect(saved.paid[1]).toBe(0);
+    // The second bust of the leg counts, and takes the visit's first treble back too.
+    const twice = play(pipeline, [T20, T20, T20], 0, 101);
+    expect(currentLeg(twice.match).visits[0]).toMatchObject({ bust: "below-zero" });
+    expect(currentLeg(twice.match).scores[0]).toBe(101);
+    // A dart that doesn't bust spends nothing, and a new leg starts again.
+    expect(play(pipeline, [T20]).states["lucky-bounce"]).toBe(0);
+    const S1: Hit = { ring: "single", segment: 1, score: 1 };
+    const won = play(pipeline, [T20, T20, S1, D20], 0, 101);
+    expect(won.match.winner).toBe(0);
+    expect(won.states["lucky-bounce"]).toBe(0);
+  });
+
+  it("Cannonballs score the bull and the outer bull 40% more", () => {
+    const pipeline = owning("cannonballs");
+    expect(pipeline.score(BULL, {}, own()).hit.score).toBe(70);
+    expect(pipeline.score(OUTER_BULL, {}, own()).hit.score).toBe(35);
+    expect(pipeline.score(T20, {}, own()).hit.score).toBe(60);
+    // The bull still finishes, now from 70.
+    expect(play(pipeline, [BULL], 0, 70).match.winner).toBe(0);
   });
 
   it("Top Shelf Only leaves the player no way to finish from 3 or 5, as its description says", () => {
@@ -367,7 +712,7 @@ describe("the dart count and value upgrades", () => {
     expect(onwards(owning(), 3)).toEqual([2]);
     expect(onwards(owning(), 5)).toEqual([2, 3, 4]);
     expect(GAME_CONTENT.get("top-shelf-only").description).toContain(
-      "some small finishes become impossible",
+      "you can't win from low odd scores",
     );
   });
 });
@@ -380,6 +725,68 @@ describe("the economy upgrades", () => {
     expect(pint.map((g, i) => g - (plain[i] ?? 0))).toEqual([0, 3, 3]);
   });
 
+  it("Pint Money pays more with each level: 3, 5 and 7", () => {
+    for (const [level, gold] of [
+      [1, 3],
+      [2, 5],
+      [3, 7],
+    ] as const) {
+      expect(goldAdded("pint-money", [S20, D20, BULL], level)).toEqual([0, gold, gold]);
+    }
+  });
+
+  it("Bull Market pays 4 more gold for each bull and outer bull", () => {
+    expect(goldAdded("bull-market", [OUTER_BULL, BULL, D20])).toEqual([4, 4, 0]);
+  });
+
+  it("Silver Service pays 2 more gold for each treble", () => {
+    expect(goldAdded("silver-service", [T20, S20, T19])).toEqual([2, 0, 2]);
+  });
+
+  it("Same Again pays 2 more gold for a dart in the number the dart before it hit, in the visit", () => {
+    // The single 20 repeats the treble 20. The next visit's first dart follows no dart.
+    expect(goldAdded("same-again", [T20, S20, T19, T19, T19, D20])).toEqual([0, 2, 0, 0, 2, 0]);
+    // The bulls are one number, and a miss breaks the row.
+    expect(goldAdded("same-again", [BULL, OUTER_BULL, MISS])).toEqual([0, 2, 0]);
+    expect(goldAdded("same-again", [S20, MISS, S20])).toEqual([0, 0, 0]);
+  });
+
+  it("Crowd Pleaser pays 2 more gold a dart once the crowd is at 60 of 100", () => {
+    // The crowd starts at 30 and a treble lifts it by 6, so it is at 60 for the sixth dart: 30, 36,
+    // 42, then 48 and the 180's 30 more.
+    const hits = [T20, T20, T20, S20, S20, S20];
+    const level = (n: number) => play(owning(), hits.slice(0, n)).economy.crowd;
+    expect([level(2), level(3)]).toEqual([42, 78]);
+    expect(goldAdded("crowd-pleaser", hits)).toEqual([0, 0, 0, 2, 2, 2]);
+  });
+
+  it("Prize Cheque pays 15 more gold for a checkout, and Encore 40 for a visit of 180", () => {
+    const extra = (id: string, kind: Reward["kind"]) => {
+      const sum = (r: ReturnType<typeof play>) =>
+        r.rewards.filter((w) => w.kind === kind).reduce((s, w) => s + w.gold, 0);
+      return sum(play(owning(id), NINE_DARTS)) - sum(play(owning(), NINE_DARTS));
+    };
+    expect(["dart", "maximum", "checkout"].map((k) => extra("prize-cheque", k as "dart"))).toEqual([
+      0, 0, 15,
+    ]);
+    // Two visits of 180.
+    expect(["dart", "maximum", "checkout"].map((k) => extra("encore", k as "dart"))).toEqual([
+      0, 80, 0,
+    ]);
+  });
+
+  it("Golden Arrows doubles what each dart pays, and not the bonuses", () => {
+    const plain = play(owning(), NINE_DARTS);
+    const golden = play(owning("golden-arrows"), NINE_DARTS);
+    const of = (r: ReturnType<typeof play>, kind: string) =>
+      r.rewards.filter((w) => w.kind === kind).map((w) => w.gold);
+    expect(of(golden, "maximum")).toEqual(of(plain, "maximum"));
+    expect(of(golden, "checkout")).toEqual(of(plain, "checkout"));
+    // The first visit has no streak, so nothing is rounded: 4 a treble becomes 8.
+    expect(of(plain, "dart").slice(0, 3)).toEqual([4, 4, 4]);
+    expect(of(golden, "dart").slice(0, 3)).toEqual([8, 8, 8]);
+  });
+
   it("Tab Runner pays 1 more gold a dart for each level of the hot streak", () => {
     // A 180 lifts the streak to 1, so the next visit's darts pay 1 more each, and the one after
     // that 2 more.
@@ -390,12 +797,7 @@ describe("the economy upgrades", () => {
   });
 
   it("Tip Jar pays a tenth of the gold held on a checkout, at most 30", () => {
-    // 501 in nine darts: 180, 180, then T20 T19 D12 (141).
-    const finish: Hit[] = [
-      ...[T20, T20, T20, T20, T20, T20, T20],
-      { ring: "treble", segment: 19, score: 57 },
-      { ring: "double", segment: 12, score: 24 },
-    ];
+    const finish = NINE_DARTS;
     const checkoutGold = (r: ReturnType<typeof play>): number => {
       expect(r.match.winner).toBe(0);
       const bonus = r.rewards.filter((w) => w.kind === "checkout");
@@ -439,45 +841,46 @@ const startOf = (pipeline: EffectPipeline): number =>
   pipeline.match(DEFAULT_MATCH_CONFIG, pipeline.initialStates()).startScore;
 
 describe("the upgrades with the opponents' twists", () => {
-  const T18: Hit = { ring: "treble", segment: 18, score: 54 };
-  const T13: Hit = { ring: "treble", segment: 13, score: 39 };
-  const D6: Hit = { ring: "double", segment: 6, score: 12 };
+  const T15: Hit = { ring: "treble", segment: 15, score: 45 };
+  const T8: Hit = { ring: "treble", segment: 8, score: 24 };
+  const D5: Hit = { ring: "double", segment: 5, score: 10 };
+  const D2: Hit = { ring: "double", segment: 2, score: 4 };
   const S5: Hit = { ring: "single", segment: 5, score: 5 };
   const darts = ["top-shelf-only", "spare-flight"];
 
   it("Short Leg's 301 can be checked out in one visit of four with Top Shelf Only and Spare Flight", () => {
     const pipeline = withTwist("short-leg", darts);
     expect(startOf(pipeline)).toBe(301);
-    // Trebles at half again, 90 + 90 + 81, leave 40, and the third dart scored, so a fourth
-    // follows: the double 20 checks out.
-    const won = play(pipeline, [T20, T20, T18, D20], 0, startOf(pipeline));
+    // Trebles at 80% more, 108 + 108 + 81, leave 4, and the third dart scored, so a fourth
+    // follows: the double 2 checks out.
+    const won = play(pipeline, [T20, T20, T15, D2], 0, startOf(pipeline));
     expect(won.match.winner).toBe(0);
     const visits = currentLeg(won.match).visits;
     expect(visits).toHaveLength(1);
     expect(visits[0]).toMatchObject({ player: 0, dartsAllowed: 4, scored: 301, checkout: true });
     // The leg is over, so the next leg gets its spare dart again.
     expect(won.states["spare-flight"]).toBe(0);
-    // Without Spare Flight the visit stops on 40; without Top Shelf Only the same darts score 174.
-    const noSpare = play(withTwist("short-leg", ["top-shelf-only"]), [T20, T20, T18], 0, 301);
-    expect(currentLeg(noSpare.match).scores[0]).toBe(40);
+    // Without Spare Flight the visit stops on 4; without Top Shelf Only the same darts score 165.
+    const noSpare = play(withTwist("short-leg", ["top-shelf-only"]), [T20, T20, T15], 0, 301);
+    expect(currentLeg(noSpare.match).scores[0]).toBe(4);
     expect(currentLeg(noSpare.match).current?.player).toBe(1);
-    const plain = play(withTwist("short-leg", ["spare-flight"]), [T20, T20, T18], 0, 301);
-    expect(currentLeg(plain.match).scores[0]).toBe(127);
+    const plain = play(withTwist("short-leg", ["spare-flight"]), [T20, T20, T15], 0, 301);
+    expect(currentLeg(plain.match).scores[0]).toBe(136);
   });
 
   it("Long Night's 701 is finished with Top Shelf Only and one spare dart, and singles still score nothing", () => {
     const pipeline = withTwist("long-night", darts);
     expect(startOf(pipeline)).toBe(701);
-    // 360 in the first visit of four, 270 in the next, so 71 left. A treble 13 (58.5, so 59)
-    // leaves 12 and the double 6 checks out: nine darts.
-    const hits = [T20, T20, T20, T20, T20, T20, T20, T13, D6];
+    // 432 in the first visit of four, then two trebles of 108 and a treble 8 (43.2, so 43) leave
+    // 10, and the double 5 checks out: eight darts.
+    const hits = [T20, T20, T20, T20, T20, T20, T8, D5];
     const won = play(pipeline, hits, 0, startOf(pipeline));
     expect(won.match.winner).toBe(0);
     const mine = currentLeg(won.match).visits.filter((v) => v.player === 0);
     expect(mine.map((v) => [v.dartsAllowed, v.scored])).toEqual([
-      [4, 360],
-      [3, 270],
-      [3, 71],
+      [4, 432],
+      [3, 259],
+      [3, 10],
     ]);
     expect(mine[2]?.checkout).toBe(true);
     // A single on 701 scores nothing, and as a last dart it earns no spare dart.
@@ -508,9 +911,7 @@ describe("the upgrades with the opponents' twists", () => {
     ).toEqual([0, 0, 0, 2, 2, 2, 4, 4, 4]);
     // Tip Jar's interest is capped before Happy Hour doubles it: 30 on 1,000 gold held, so 60.
     // 501 in nine darts, the checkout in the third visit, inside the happy hour.
-    const T19: Hit = { ring: "treble", segment: 19, score: 57 };
-    const D12: Hit = { ring: "double", segment: 12, score: 24 };
-    const finish = [T20, T20, T20, T20, T20, T20, T20, T19, D12];
+    const finish = NINE_DARTS;
     const checkout = (ids: readonly string[]) => {
       const r = play(withTwist("happy-hour", ids), finish, 1000);
       expect(r.match.winner).toBe(0);
@@ -558,30 +959,93 @@ const COUNTS = ["", "one", "two", "three"];
  */
 const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]> = {
   "ring-scale": (n) => [
-    "for both of you",
+    ...(new Set(Object.values(n)).size === 1
+      ? ["every ring of yours is"]
+      : Object.entries(n)
+          .filter(([, f]) => f !== 1)
+          .map(([ring]) => `our ${RING_WORDS[ring]}`)),
     ...Object.values(n)
       .filter((f) => f !== 1)
       .map((f) => `${percent(f - 1)}`),
     Object.values(n).every((f) => f >= 1) ? "wider" : "narrower",
   ],
   "ring-pull": (n) => [
-    `within ${n.reachMm} mm`,
     `${percent(n.pull ?? 0)} of the way`,
-    // The circle it pulls to is the treble's middle line.
-    ...(n.radiusMm === 103 ? ["treble", "middle line"] : [`${n.radiusMm} mm`]),
+    // The circle it pulls to is a ring's middle line, or 1 mm from the bull's centre.
+    ...(n.radiusMm === 1
+      ? [`within ${1 + (n.reachMm ?? 0)} mm of the middle of the bull`]
+      : [
+          `within ${n.reachMm} mm of the ${n.radiusMm === 103 ? "treble" : "double"} ring's middle`,
+        ]),
   ],
+  "segment-value": (n) => [`your ${n.segment} is worth ${n.value}`],
+  "treble-trade": (n) => [
+    `treble ring is ${percent(1 - (n.width ?? 1))} narrower`,
+    `trebles score ${percent((n.score ?? 1) - 1)} more`,
+  ],
+  "closing-steady": (n) => [
+    `ith ${n.upTo} or less left`,
+    `sways ${percent(1 - (n.factor ?? 1))} less`,
+  ],
+  "first-dart-steady": (n) => [
+    `sways ${percent(1 - (n.factor ?? 1))} less for the first dart of each visit`,
+  ],
+  "treble-steady": (n) => [
+    `every treble you hit makes the aim sway ${percent(1 - (n.factor ?? 1))} less`,
+    "that visit",
+  ],
+  "comeback-steady": (n) => [
+    `after a visit under ${n.under}`,
+    `sways ${percent(1 - (n.factor ?? 1))} less on your next one`,
+  ],
+  "scatter-scale": (n) => [`stray ${percent(1 - (n.factor ?? 1))} less`],
+  "visit-time": (n) => [`${(n.ms ?? 0) / 1000} more seconds for each visit`],
+  "hazard-ease": (n) => [
+    `turns ${percent(1 - (n.spin ?? 1))} slower`,
+    `trails the mouse ${percent(1 - (n.lag ?? 1))} less`,
+  ],
+  "early-score": ({ above, ...rings }) => [
+    `with more than ${above} left`,
+    ...(PHRASES["ring-score"]?.(rings) ?? []),
+  ],
+  "ring-finish": (n) =>
+    Object.entries(n)
+      .filter(([, on]) => on === 1)
+      .map(
+        ([ring]) => `finish a leg on ${ring === "treble" ? "any" : "the"} ${RING_WORDS[ring]} too`,
+      ),
+  "bust-guard": (n) => [
+    `${TIMES[n.perLeg ?? 0]?.toLowerCase()} a leg`,
+    "would bust scores nothing",
+  ],
+  "bonus-gold": (n) => [
+    ...(n.maximum ? [`a visit of 180 or more pays ${n.maximum} more gold`] : []),
+    ...(n.checkout ? [`every checkout pays ${n.checkout} more gold`] : []),
+  ],
+  "gold-scale": (n) => [
+    ...(n.dart === 2 ? ["every dart that pays gold pays double"] : []),
+    ...(n.checkout !== 1 ? [`heckouts pay ${percent((n.checkout ?? 1) - 1)} more gold`] : []),
+  ],
+  "crowd-gold": (n) => [`at least ${n.atLeast}% full`, `pays ${n.gold} more`],
+  "repeat-gold": (n) => ["the same number as the one before it", `pays ${n.gold} more gold`],
   "sway-scale": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less`],
   "sway-pace": (n) => [`${percent(1 - (n.factor ?? 1))} slower`],
-  "finish-steady": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less`, "one dart can win"],
+  "finish-steady": (n) => [
+    `sways ${percent(1 - (n.factor ?? 1))} less`,
+    "your next dart can win the leg",
+  ],
   "breath-bonus": (n) => [`${n.ms} ms longer`],
   "ring-score": (n) =>
     Object.entries(n)
       .filter(([, f]) => f !== 1)
-      .map(([ring, f]) =>
-        f === 0
-          ? `${RING_WORDS[ring]}s score nothing`
-          : `${RING_WORDS[ring]}s score ${percent(f - 1)} ${f > 1 ? "more" : "less"}`,
-      ),
+      .flatMap(([ring, f]) => {
+        const one = ring === "bull" || ring === "outerBull";
+        if (one) return [RING_WORDS[ring] ?? ring, f === 2 ? "double" : `${percent(f - 1)} more`];
+        if (f === 0) return [`${RING_WORDS[ring]?.slice(1)}s score 0`];
+        return [
+          `${RING_WORDS[ring]?.slice(1)}s score ${percent(f - 1)} ${f > 1 ? "more" : "less"}`,
+        ];
+      }),
   "extra-dart": (n) => [
     `${TIMES[n.perLeg ?? 0] ?? `${n.perLeg} times`} a leg`,
     `${COUNTS[n.darts ?? 0]} more dart${(n.darts ?? 0) > 1 ? "s" : ""}`,
@@ -589,7 +1053,11 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   "ring-gold": (n) =>
     Object.entries(n)
       .filter(([, g]) => g > 0)
-      .flatMap(([ring, g]) => [RING_WORDS[ring] ?? ring, `${g} more gold`]),
+      .flatMap(([ring, g], _, all) =>
+        all.length === 5
+          ? ["Each dart that pays gold", `${g} more`]
+          : [RING_WORDS[ring] ?? ring, `${g} more gold`],
+      ),
   "streak-gold": (n) => [`${n.goldPerLevel} more gold for every streak level`],
   "checkout-interest": (n) => [
     `${percent(n.rate ?? 0)} of the gold you hold`,
@@ -598,12 +1066,25 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
 };
 
 describe("the upgrades' descriptions", () => {
-  it("say the numbers their effects use, so a retune can't leave the text behind", () => {
-    for (const def of GAME_CONTENT.ofKind("upgrade")) {
+  it("say the numbers their effects use at every level, so a retune can't leave the text behind", () => {
+    for (const def of [...GAME_CONTENT.ofKind("upgrade"), ...GAME_CONTENT.ofKind("bonus")]) {
       const phrases = PHRASES[def.effect.type];
       expect(phrases, `no phrases for ${def.effect.type}`).toBeDefined();
-      for (const phrase of phrases?.(def.effect.numbers) ?? []) {
-        expect(def.description, def.id).toContain(phrase);
+      for (let level = 1; level <= maxLevel(def); level++) {
+        const { description, numbers } = levelOf(def, level);
+        const said = phrases?.({ ...def.effect.numbers, ...numbers }) ?? [];
+        expect(said.length, def.id).toBeGreaterThan(0);
+        for (const phrase of said) expect(description, `${def.id} ${level}`).toContain(phrase);
+      }
+    }
+  });
+
+  it("are one sentence short enough for a card", () => {
+    for (const def of [...GAME_CONTENT.ofKind("upgrade"), ...GAME_CONTENT.ofKind("bonus")]) {
+      for (let level = 1; level <= maxLevel(def); level++) {
+        const { description } = levelOf(def, level);
+        expect(description.length, def.id).toBeLessThanOrEqual(130);
+        expect(description, def.id).toMatch(/\.$/);
       }
     }
   });

@@ -171,6 +171,54 @@ describe("createBoardMesh", () => {
     board.dispose();
   });
 
+  it("slides the rings from one board to another, moving the meshes it built once", () => {
+    const from = createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 1.5));
+    const to = createBoardGeometry();
+    const board = build(from);
+    board.slide(from, to, 0);
+    expect(radii(named(board, "face-ringRed"))).toEqual([0, 6.35, 97, 109, 162, 170]);
+    expect(board.geometry).toBe(to);
+    const before = resources(board);
+    board.slide(from, to, 0.5);
+    expect(radii(named(board, "face-ringRed"))).toEqual([0, 6.35, 98, 108, 162, 170]);
+    expect(radii(named(board, "face-singleLight"))).toEqual([15.9, 98, 108, 162]);
+    board.slide(from, to, 1);
+    expect(radii(named(board, "face-ringRed"))).toEqual([0, 6.35, 99, 107, 162, 170]);
+    expect(resources(board)).toEqual(before);
+    // A plain update in the middle of a slide ends it.
+    board.slide(from, to, 0.25);
+    board.update(to);
+    expect(radii(named(board, "face-ringRed"))).toEqual([0, 6.35, 99, 107, 162, 170]);
+    board.dispose();
+  });
+
+  it("shows the next board at once when their rings don't match up", () => {
+    const from = createBoardGeometry(scaleRing(NO_MODIFIERS, "treble", 0));
+    const board = build(from);
+    board.slide(from, createBoardGeometry(), 0.5);
+    expect(radii(named(board, "face-ringRed"))).toEqual([0, 6.35, 99, 107, 162, 170]);
+    board.dispose();
+  });
+
+  it("keeps the body and the numbers in place while boards of two sizes take turns", () => {
+    const wide = createBoardGeometry(scaleRing(NO_MODIFIERS, "double", 2));
+    const plain = createBoardGeometry();
+    const board = createBoardMesh(wide, {
+      createCanvas: fakeCanvas([]),
+      roomFor: wide.radius,
+    });
+    const place = () => [board.bodyRadius, named(board, "number-20").position.y];
+    const at = place();
+    board.slide(wide, plain, 0.5, wide.radius);
+    expect(place()).toEqual(at);
+    board.slide(wide, plain, 1, wide.radius);
+    expect(place()).toEqual(at);
+    // Without the room for it, the plain board alone is smaller.
+    board.update(plain);
+    expect(board.bodyRadius).toBeLessThan(at[0] ?? 0);
+    board.dispose();
+  });
+
   it("turns the face, wire and numbers together without rebuilding them", () => {
     const board = build(createBoardGeometry());
     const before = resources(board);

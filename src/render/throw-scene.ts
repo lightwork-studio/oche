@@ -35,7 +35,7 @@ import {
   stepBanter,
 } from "./banter";
 import { MM } from "./board/board-mesh";
-import { boardBody } from "./board/layout";
+import { boardOnShow, widestRadius } from "./board/changeover";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
 import {
@@ -226,13 +226,14 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
 /**
  * Draws `game` at the oche and plays it with the scene's input. The stage is built for the board
  * the game starts on, and follows the game's board from then on: a new board (a hazard that builds
- * up, a new leg) rebuilds the board's meshes, and a turning board turns them, every frame, so the
- * drawn board is always the board play scores on. A leg at another venue moves the stage there. A
- * power cut dims the lights.
+ * up, a new leg, the other player's turn) rebuilds the board's meshes, and a turning board turns
+ * them, every frame, so the drawn board is the board play scores on. When the turn changes between
+ * two different boards the rings slide across (`changeover.ts`), on a body that fits both. A leg at
+ * another venue moves the stage there. A power cut dims the lights.
  */
 export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
   const { root, input, settings, audio } = ctx;
-  const stage = createStage(root, game.state.board, game.venue);
+  const stage = createStage(root, game.state.board, game.venue, widestRadius(game.state));
   const cleanups: (() => void)[] = [() => game.dispose?.(), () => stage.dispose()];
   try {
     return build();
@@ -243,9 +244,13 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
 
   function build(): SceneView {
     let pressesSeen = input.presses(0);
-    /** Puts the game's board on the stage: rebuilt when it changed, turned as far as it has. */
+    /**
+     * Puts the thrower's board on the stage: rebuilt when it changed, sliding there when the turn
+     * changed, turned as far as it has.
+     */
     const showBoard = (): void => {
-      stage.board.update(game.state.geometry);
+      const { from, to, share } = boardOnShow(game.state, settings.reducedMotion());
+      stage.board.slide(from, to, share, widestRadius(game.state));
       stage.board.turn(game.state.spinDeg);
     };
     let juice: JuiceState = JUICE_START;
@@ -302,7 +307,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
 
     const boardOrigin = stage.board.object.position;
     /** The board's outer edge now, in metres. A new leg's board can be larger. */
-    const bodyRadius = (): number => boardBody(stage.geometry).radius * MM;
+    const bodyRadius = (): number => stage.board.bodyRadius * MM;
     const show = createThrowShow({
       reflections: stage.reflections,
       centre: boardOrigin,
@@ -397,7 +402,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
         const cues = cuesFor(events, config.seats, (landing) =>
-          missSurface(landing, state.geometry, game.venue),
+          missSurface(landing, state.geometry, game.venue, widestRadius(state)),
         );
         show.step(
           { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },

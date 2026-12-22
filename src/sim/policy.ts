@@ -33,15 +33,19 @@
  * - `route`: like `naive`, but plans the checkout with the leg's real scoring, upgrades and all.
  * - `smart`: plays like the opponent AI (`chooseAim`): the checkout route with the real scoring,
  *   otherwise a set-up dart that leaves a finish, otherwise the bed that scores most on average for
- *   a spread of `aimSigmaMm`, avoiding a leave nobody can finish.
+ *   a spread of `aimSigmaMm`, avoiding a leave nobody can finish. While no finish is near it also
+ *   weighs the bulls against the trebles, with everything its upgrades add.
  *
  * **The shop.** The bot rates each upgrade by `UPGRADE_VALUES` (a rough worth from 0 to 10), plus a
  * gaussian `shopNoise` drawn once per upgrade and visit, so weaker players buy less wisely and every
- * upgrade gets bought often enough to measure. It then repeats, until nothing changes:
+ * upgrade gets bought often enough to measure. On top, an upgrade is worth more with others of its
+ * set traits: `SET_VALUES` for each trait, times the skill's `setSense`. The next level of an upgrade
+ * it holds is rated `LEVEL_SHARE` of the upgrade itself. It then repeats, until nothing changes:
  * 1. With a slot free, buy the best-rated thing it can afford (an offer or a staple) rated at least
  *    `minValue`.
- * 2. With every slot taken, and `sells` on, sell the worst-rated upgrade it holds for an offer
- *    rated at least `sellMargin` higher that the refund makes affordable.
+ * 2. With every slot taken, and `sells` on, sell the worst-rated upgrade it holds for a new offer
+ *    rated at least `sellMargin` higher that the refund makes affordable. Otherwise buy the
+ *    best-rated level it can afford rated at least `minValue`, which needs no slot.
  * 3. Otherwise, when no offer on the counter is rated at least `rerollBelow`, reroll, at most
  *    `maxRerolls` times a visit, and only if it keeps `rerollKeep` gold after paying.
  *
@@ -76,6 +80,8 @@ export interface SkillPolicy {
   readonly minValue: number;
   readonly sells: boolean;
   readonly sellMargin: number;
+  /** How much of a set's worth the bot sees, from 0 (none) to 1. */
+  readonly setSense: number;
   readonly rerollBelow: number;
   readonly maxRerolls: number;
   readonly rerollKeep: number;
@@ -105,6 +111,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     minValue: 1,
     sells: false,
     sellMargin: 99,
+    setSense: 0,
     rerollBelow: 0,
     maxRerolls: 0,
     rerollKeep: 0,
@@ -127,6 +134,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     minValue: 1.5,
     sells: false,
     sellMargin: 99,
+    setSense: 0.3,
     rerollBelow: 3,
     maxRerolls: 1,
     rerollKeep: 20,
@@ -149,6 +157,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     minValue: 1.5,
     sells: true,
     sellMargin: 3,
+    setSense: 0.6,
     rerollBelow: 4,
     maxRerolls: 1,
     rerollKeep: 20,
@@ -171,6 +180,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     minValue: 2,
     sells: true,
     sellMargin: 2,
+    setSense: 1,
     rerollBelow: 5,
     maxRerolls: 2,
     rerollKeep: 20,
@@ -193,6 +203,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     minValue: 2,
     sells: true,
     sellMargin: 1.5,
+    setSense: 1,
     rerollBelow: 5.5,
     maxRerolls: 3,
     rerollKeep: 20,
@@ -212,23 +223,57 @@ export const UPGRADE_VALUES: Readonly<Record<string, number>> = Object.freeze({
   // The rings and the board.
   "fat-wire": 5,
   "wide-lane": 5,
+  "dinner-plate": 2.5,
   "bullseye-lens": 3,
+  "chalk-line": 4,
+  "plumb-bob": 3,
+  "friendly-neighbour": 4.5,
   "old-faithful": 6.5,
   "lodestone-tips": 6.5,
+  "needle-point": 5.5,
   // The sway and the breath.
   "chalked-fingers": 6,
+  "firm-grip": 3.5,
+  "first-of-the-night": 5,
+  "closing-in": 5,
   "deep-lungs": 4.5,
   "slow-pulse": 6,
+  "second-wind": 4,
+  "hot-hand": 5,
+  "sea-legs": 3.5,
   "ice-in-the-veins": 7,
   // The darts' count and value.
+  "fast-start": 4.5,
+  "day-shift": 4,
   "brass-barrels": 5.5,
+  "house-rules": 3.5,
   "spare-flight": 4.5,
+  "lucky-bounce": 4,
+  cannonballs: 3,
   "top-shelf-only": 6.5,
+  "wild-double": 6.5,
   // The gold.
   "pint-money": 3,
+  "bull-market": 2,
+  "prize-cheque": 3,
+  "gold-watch": 1.5,
   "tab-runner": 3.5,
+  "silver-service": 3.5,
+  "same-again": 3,
   "tip-jar": 3.5,
+  "crowd-pleaser": 3.5,
+  encore: 3,
+  "golden-arrows": 4.5,
 });
+
+/**
+ * What one more upgrade of a trait is worth on top, by how many the bot then holds: the second and
+ * the fourth give a set bonus, and the third brings the fourth closer.
+ */
+export const SET_VALUES: Readonly<Record<number, number>> = Object.freeze({ 2: 1.5, 3: 0.5, 4: 2 });
+
+/** What the next level of an upgrade is worth, as a share of the upgrade's own rating. */
+export const LEVEL_SHARE = 0.6;
 
 export const DEFAULT_VALUE = 3;
 

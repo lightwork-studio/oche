@@ -208,7 +208,7 @@ The goal is that it looks and sounds like a real game with its own character.
 
 The goal is the full v1 content set, tuned.
 
-- [ ] **M4.T1** Upgrades to about 40. _after: M3.T1_
+- [x] **M4.T1** Upgrades to about 40. _after: M3.T1_ #7
   - Rarity tiers, set traits with set bonuses, and levels for a few.
 - [ ] **M4.T2** Hazards to 12. _after: M3.T2_
   - Each venue gets signature hazards.

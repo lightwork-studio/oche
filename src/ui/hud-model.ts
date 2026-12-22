@@ -1,9 +1,10 @@
 import type { Hit } from "../core/board/hit-test";
 import { findCharacter } from "../core/content/cast";
-import type { Rarity } from "../core/content/schema";
+import type { Rarity, Trait } from "../core/content/schema";
 import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
+import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 
 /**
@@ -20,7 +21,7 @@ export interface HudModel {
    */
   readonly opponent: HudOpponent | null;
   /** Whose visit is on show, for the banner over the board. Null once the leg is over. */
-  readonly turn: { readonly name: string; readonly you: boolean } | null;
+  readonly turn: HudTurn | null;
   readonly visit: HudVisit;
   /** The checkout route for the player's own visit, as dart labels, or null. */
   readonly checkout: readonly string[] | null;
@@ -51,6 +52,17 @@ export interface HudModel {
   readonly pausable: boolean;
   /** A note on the run's save the player should know about, until they dismiss it. */
   readonly notice: HudNotice | null;
+}
+
+/** Whose visit it is, and whose board they throw at. */
+export interface HudTurn {
+  readonly name: string;
+  readonly you: boolean;
+  /**
+   * `Your board` or `House board` once the player's upgrades make the two differ, so it is clear
+   * why the rings change with the turn. Null while everyone throws at the same board.
+   */
+  readonly board: string | null;
 }
 
 /**
@@ -180,8 +192,41 @@ export interface HudPause {
 }
 
 /**
- * The shop: the gold, the counter, the staples, the player's upgrades and the buttons. Every item
- * that can be bought has a key, `1` and up, offers first.
+ * What a shop button says: a word or two and a price, which the shop draws as a coin with the
+ * number. `label` is all of it in words, for a screen reader.
+ */
+export interface HudPrice {
+  readonly text: string;
+  /** The gold, or null for a button without a price. */
+  readonly gold: number | null;
+  readonly label: string;
+}
+
+/** A set trait an upgrade belongs to. Its ID picks its icon (`trait-icons.ts`). */
+export interface HudTrait {
+  readonly id: Trait;
+  readonly name: string;
+}
+
+/** How far the player is with the set of a trait, and what it gives. */
+export interface HudSet extends HudTrait {
+  /** How many of the player's upgrades belong to it. */
+  readonly owned: number;
+  /** How many the full set takes: its last bonus's count. */
+  readonly full: number;
+  /** The progress in words: `2 of 4`. */
+  readonly label: string;
+  /** Its bonuses, the smallest first, each with how many upgrades it takes. */
+  readonly bonuses: readonly {
+    readonly count: number;
+    readonly text: string;
+    readonly active: boolean;
+  }[];
+}
+
+/**
+ * The shop: the gold, the counter, the staples, the player's upgrades, the sets and the buttons.
+ * Every item that can be bought has a key, `1` and up, offers first.
  */
 export interface HudShop {
   readonly kind: "shop";
@@ -198,7 +243,9 @@ export interface HudShop {
   readonly owned: readonly HudOwned[];
   /** Slots still free. */
   readonly free: number;
-  readonly reroll: { readonly label: string; readonly enabled: boolean };
+  /** Every set trait, in the same order on every visit, whether the player has any of it or not. */
+  readonly sets: readonly HudSet[];
+  readonly reroll: HudPrice & { readonly enabled: boolean };
 }
 
 /** One thing for sale. */
@@ -215,14 +262,18 @@ export interface HudShopCard {
   readonly rarity: Rarity | null;
   /** The rarity as it reads, `Rare`. */
   readonly rarityLabel: string;
+  /** What it does, at the level that is for sale. */
   readonly description: string;
+  /** The level for sale, `Level 2 of 3`, or null for an upgrade without levels. */
+  readonly level: string | null;
+  readonly traits: readonly HudTrait[];
   /**
    * `buy` when it can be bought, `gold` when the player can't pay, `slots` when every slot is
    * taken, `sold` once bought.
    */
   readonly state: "buy" | NonNullable<ShopBlock> | "sold";
-  /** The button's label: the price, or why it can't be bought. */
-  readonly action: string;
+  /** The button: the price, and what it buys or why it can't be bought. */
+  readonly action: HudPrice;
 }
 
 /** One of the player's upgrades, with its sell button. */
@@ -231,8 +282,11 @@ export interface HudOwned {
   readonly name: string;
   readonly rarity: Rarity;
   readonly description: string;
-  /** The sell button's label, with the gold it gives back. */
-  readonly sell: string;
+  /** Its level, `Level 2 of 3`, or null for an upgrade without levels. */
+  readonly level: string | null;
+  readonly traits: readonly HudTrait[];
+  /** The sell button, with the gold it gives back. */
+  readonly sell: HudPrice;
 }
 
 /** The open shop, with the leg it comes before. */
@@ -403,7 +457,14 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
   return {
     players,
     opponent: away ? null : opponentOf(play),
-    turn: over || turnSeat === undefined ? null : { name: turnSeat.name, you: yourTurn },
+    turn:
+      over || turnSeat === undefined
+        ? null
+        : {
+            name: turnSeat.name,
+            you: yourTurn,
+            board: play.board === null ? null : BOARD_LABELS[play.board],
+          },
     visit: visitOf(play, turnSeat?.name ?? "", yourTurn),
     checkout:
       yourTurn && throwing && play.checkout !== null ? play.checkout.map((d) => d.label) : null,
@@ -603,12 +664,50 @@ export function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
+const BOARD_LABELS = { own: "Your board", house: "House board" } as const;
+
 const RARITY_LABELS: Readonly<Record<Rarity, string>> = {
   common: "Common",
   uncommon: "Uncommon",
   rare: "Rare",
   legendary: "Legendary",
 };
+
+/** `Level 2 of 3`, or null for an upgrade that has only one. */
+function levelLabel(level: number, maxLevel: number): string | null {
+  return maxLevel > 1 ? `Level ${level} of ${maxLevel}` : null;
+}
+
+/** The button of an offer or a staple. An offer above level 1 raises the upgrade the player has. */
+function buyAction(offer: ShopOfferView): HudPrice {
+  const { name, level, price: gold } = offer;
+  switch (offer.blocked) {
+    case "gold":
+      return { text: "Too dear", gold, label: `${name} costs ${gold} gold, which is too dear` };
+    case "slots":
+      return {
+        text: "Slots full",
+        gold,
+        label: `${name} costs ${gold} gold, but your slots are full`,
+      };
+    case null:
+      return level > 1
+        ? { text: "Raise for", gold, label: `Raise ${name} to level ${level} for ${gold} gold` }
+        : { text: "Yours for", gold, label: `Buy ${name} for ${gold} gold` };
+  }
+}
+
+function setOf(set: SetProgress): HudSet {
+  const full = Math.max(...set.bonuses.map((b) => b.count));
+  return {
+    id: set.trait,
+    name: set.name,
+    owned: set.owned,
+    full,
+    label: `${set.owned} of ${full}`,
+    bonuses: set.bonuses.map((b) => ({ count: b.count, text: b.description, active: b.active })),
+  };
+}
 
 function shopOf(shop: HudShopInput, legs: number): HudShop {
   const { view } = shop;
@@ -623,11 +722,12 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
         rarity: null,
         rarityLabel: "",
         description: "",
+        level: null,
+        traits: [],
         state: "sold",
-        action: "Sold",
+        action: { text: "Sold", gold: null, label: "Sold" },
       };
     }
-    const price = `${offer.price} gold`;
     return {
       key,
       item,
@@ -635,13 +735,10 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
       rarity: offer.rarity,
       rarityLabel: RARITY_LABELS[offer.rarity],
       description: offer.description,
+      level: levelLabel(offer.level, offer.maxLevel),
+      traits: offer.traits,
       state: offer.blocked ?? "buy",
-      action:
-        offer.blocked === "slots"
-          ? "Slots full"
-          : offer.blocked === "gold"
-            ? `${price} · too dear`
-            : `Yours for ${offer.price}`,
+      action: buyAction(offer),
     };
   };
   return {
@@ -660,14 +757,21 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
       name: o.name,
       rarity: o.rarity,
       description: o.description,
-      sell: `Pawn for ${o.refund}`,
+      level: levelLabel(o.level, o.maxLevel),
+      traits: o.traits,
+      sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${o.refund} gold` },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
-    reroll: {
-      label:
-        view.reroll.blocked === "rerolls" ? "No more rerolls" : `Reroll · ${view.reroll.cost} gold`,
-      enabled: view.reroll.blocked === null,
-    },
+    sets: view.sets.map(setOf),
+    reroll:
+      view.reroll.blocked === "rerolls"
+        ? { text: "No more rerolls", gold: null, label: "No more rerolls", enabled: false }
+        : {
+            text: "Reroll",
+            gold: view.reroll.cost,
+            label: `Reroll the counter for ${view.reroll.cost} gold`,
+            enabled: view.reroll.blocked === null,
+          },
   };
 }
 

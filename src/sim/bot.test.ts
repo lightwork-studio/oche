@@ -145,4 +145,24 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
       ).toBeTruthy();
     }
   });
+
+  it("goes for the bull at skills 4 and 5 once its upgrades make the bull pay more", () => {
+    const own = (ids: string[], remaining: number) => {
+      const pipeline = createPipeline(ids.map((id) => GAME_CONTENT.createEffect(id, id)));
+      const states = pipeline.initialStates();
+      const wide = createBoardGeometry(pipeline.board(NO_MODIFIERS, states));
+      const info = { player: 0, own: true, leg: 0, index: 0, dartsAllowed: 3, remaining };
+      const scorer = pipeline.scorer(states, info);
+      return (skill: number) =>
+        chooseTarget(skillPolicy(skill), remaining, 3, wide, scorer).segment;
+    };
+    const pen = ["cannonballs", "bullseye-lens", "dinner-plate"];
+    for (const skill of [4, 5]) {
+      expect(own(pen, 501)(skill), `skill ${skill}`).toBeNull();
+      expect(own([], 501)(skill), `skill ${skill}`).toBe(20);
+      expect(own(["fat-wire", "brass-barrels"], 501)(skill), `skill ${skill}`).not.toBeNull();
+    }
+    // The simpler plans stay on the treble 20.
+    expect(own(pen, 501)(3)).toBe(20);
+  });
 });

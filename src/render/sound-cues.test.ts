@@ -246,6 +246,8 @@ describe("what a dart hits, and the crowd meter", () => {
     const wide = { ...geometry, radius: geometry.radius + 60 };
     expect(missSurface({ x: 360, y: 0 }, geometry, "league-final")).toBe("cloth");
     expect(missSurface({ x: 360, y: 0 }, wide, "league-final")).toBe("metal");
+    // So it does when the other player's board is the larger one: both take turns on one body.
+    expect(missSurface({ x: 360, y: 0 }, geometry, "league-final", wide.radius)).toBe("metal");
   });
 
   it("gives the crowd meter as a share of its full", () => {

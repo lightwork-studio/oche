@@ -1,17 +1,23 @@
 import type { ShopAction } from "../core/run/shop";
-import type { HudOwned, HudShop, HudShopCard } from "./hud-model";
+import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
+import { traitIcon } from "./trait-icons";
 
 /**
  * The shop screen, drawn from the HUD model's `HudShop` over a darkened board, in the HUD's style
  * (`hud.css`):
  *
  * - At the top, the title, the leg that comes next, and the player's gold.
- * - The counter: one card per offer, with its rarity, name, what it does and a buy button with its
- *   price. A sold offer leaves an empty card.
+ * - The counter: one card per offer, with its rarity, name, level, what it does, its set traits and
+ *   a buy button with its price. A sold offer leaves an empty card.
  * - The staples, which never sell out, as smaller cards.
- * - The player's upgrades, one row per slot, each with a sell button that shows the gold it gives
- *   back, then the free slots.
- * - At the bottom, Reroll with its price, and Continue to the next leg.
+ * - The player's upgrades, one row per slot, each with its level and traits and a sell button that
+ *   shows the gold it gives back, then the free slots.
+ * - Beside all that, or below in a portrait window, the sets: for every trait how many the player has, and
+ *   its bonuses, those in force lit.
+ * - Under the sets, Reroll with its price, and Continue to the next leg.
+ *
+ * Every price is a brass coin with the number (`priceTag`), and its button says the same in words
+ * to a screen reader.
  *
  * **Mouse and keyboard.** Every control is a button, so Tab and Enter or Space work as anywhere. On
  * top of that, while the shop is on show, the number keys buy the item with that number (the
@@ -57,13 +63,15 @@ export function createShopPanel(
   heading.append(title, line);
   const gold = el("div", "hud-shop-gold");
   const goldValue = el("span", "hud-shop-gold-value", "shop-gold");
-  gold.append(goldValue, text(el("span", "hud-shop-gold-unit"), "gold"));
+  gold.setAttribute("role", "img");
+  gold.append(coin(), goldValue);
   head.append(heading, gold);
 
   const offers = el("div", "hud-shop-offers", "shop-offers");
   const staples = el("div", "hud-shop-staples", "shop-staples");
   const ownedLabel = el("div", "hud-shop-label", "shop-slots");
   const owned = el("ul", "hud-shop-owned", "shop-owned");
+  const sets = el("ul", "hud-shop-sets", "shop-sets");
 
   const foot = el("div", "hud-shop-foot");
   const reroll = button("hud-action hud-action-quiet", "shop-reroll", () =>
@@ -73,16 +81,20 @@ export function createShopPanel(
   leave.append(text(el("span"), "Continue"), keyHint("Enter"));
   foot.append(reroll, leave);
 
-  card.append(
-    head,
+  const goods = el("div", "hud-shop-goods");
+  goods.append(
     text(el("div", "hud-shop-label"), "On the counter"),
     offers,
     text(el("div", "hud-shop-label"), "On tap all night"),
     staples,
     ownedLabel,
     owned,
-    foot,
   );
+  const side = el("div", "hud-shop-side");
+  side.append(text(el("div", "hud-shop-label"), "Sets · own 2 or 4 of a kind"), sets, foot);
+  const body = el("div", "hud-shop-body");
+  body.append(goods, side);
+  card.append(head, body);
   box.append(card);
   parent.append(box);
 
@@ -141,6 +153,7 @@ export function createShopPanel(
       title.textContent = model.title;
       line.textContent = model.line;
       goldValue.textContent = String(model.gold);
+      gold.setAttribute("aria-label", `You have ${model.gold} gold`);
       offers.replaceChildren(...model.offers.map((c) => itemCard(c, "hud-offer")));
       staples.replaceChildren(...model.staples.map((c) => itemCard(c, "hud-offer hud-staple")));
       ownedLabel.textContent = `Your dart case · ${model.slots}`;
@@ -150,7 +163,9 @@ export function createShopPanel(
           text(el("li", "hud-owned hud-owned-free"), "Free slot"),
         ),
       );
-      reroll.replaceChildren(text(el("span"), model.reroll.label), keyHint("R"));
+      sets.replaceChildren(...model.sets.map(setRow));
+      fill(reroll, model.reroll);
+      reroll.append(keyHint("R"));
       reroll.disabled = !model.reroll.enabled;
     },
     dispose() {
@@ -177,14 +192,15 @@ export function createShopPanel(
     const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, () =>
       options.onShop({ type: "buy", item: c.item }),
     );
-    buy.textContent = c.action;
+    fill(buy, c.action);
     buy.disabled = c.state !== "buy";
-    item.append(
-      top,
-      text(el("div", "hud-offer-name"), c.name),
-      text(el("div", "hud-offer-text"), c.description),
-      buy,
-    );
+    const name = text(el("div", "hud-offer-name"), c.name);
+    const description = text(el("div", "hud-offer-text"), c.description);
+    item.append(top, name);
+    if (c.level !== null) item.append(text(el("div", "hud-offer-level"), c.level));
+    item.append(description);
+    if (c.traits.length > 0) item.append(traitTags(c.traits));
+    item.append(buy);
     return item;
   }
 
@@ -192,19 +208,84 @@ export function createShopPanel(
     const row = el("li", "hud-owned", `shop-owned-${o.slot}`);
     row.dataset.rarity = o.rarity;
     const about = el("div", "hud-owned-about");
-    // The row has room for a line, so the full text shows on hover.
+    // The row has room for two lines of it, so the full text shows on hover.
     about.title = `${o.name}: ${o.description}`;
-    about.append(
-      text(el("span", "hud-owned-name"), o.name),
-      text(el("span", "hud-owned-text"), o.description),
-    );
+    const line = el("div", "hud-owned-line");
+    line.append(text(el("span", "hud-owned-name"), o.name));
+    about.append(line, text(el("div", "hud-owned-text"), o.description));
+    if (o.level !== null || o.traits.length > 0) {
+      const tags = traitTags(o.traits);
+      if (o.level !== null) tags.prepend(text(el("span", "hud-owned-level"), o.level));
+      about.append(tags);
+    }
     const sell = button("hud-action hud-action-quiet hud-owned-sell", `shop-sell-${o.slot}`, () =>
       options.onShop({ type: "sell", slot: o.slot }),
     );
-    sell.textContent = o.sell;
+    fill(sell, o.sell);
     row.append(about, sell);
     return row;
   }
+}
+
+/** The brass coin that stands for gold. */
+function coin(): HTMLElement {
+  const mark = el("span", "hud-coin");
+  mark.setAttribute("aria-hidden", "true");
+  return mark;
+}
+
+/** What `price` says, on a button: its words, then the coin with the number. */
+function fill(target: HTMLButtonElement, price: HudPrice): void {
+  target.classList.add("hud-priced");
+  target.replaceChildren(text(el("span"), price.text));
+  if (price.gold !== null) {
+    const tag = el("span", "hud-price");
+    tag.append(coin(), text(el("span"), String(price.gold)));
+    target.append(tag);
+  }
+  target.setAttribute("aria-label", price.label);
+}
+
+/** An upgrade's set traits, each with its icon and name. */
+function traitTags(traits: readonly HudTrait[]): HTMLElement {
+  const tags = el("div", "hud-traits");
+  tags.append(
+    ...traits.map((t) => {
+      const tag = el("span", "hud-trait");
+      tag.dataset.trait = t.id;
+      tag.append(traitIcon(t.id), text(el("span"), t.name));
+      return tag;
+    }),
+  );
+  return tags;
+}
+
+/** A set: its icon and name, a pip per upgrade it takes, and its bonuses. */
+function setRow(set: HudSet): HTMLElement {
+  const row = el("li", "hud-set", `shop-set-${set.id}`);
+  row.dataset.owned = String(set.owned);
+  const head = el("div", "hud-set-head");
+  const pips = el("span", "hud-set-pips");
+  pips.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < set.full; i++) {
+    const pip = el("span", "hud-set-pip");
+    pip.dataset.on = String(i < set.owned);
+    pips.append(pip);
+  }
+  head.append(
+    traitIcon(set.id),
+    text(el("span", "hud-set-name"), set.name),
+    pips,
+    text(el("span", "hud-set-count"), set.label),
+  );
+  row.append(head);
+  for (const b of set.bonuses) {
+    const bonus = el("div", "hud-set-bonus");
+    bonus.dataset.active = String(b.active);
+    bonus.append(text(el("span", "hud-set-need"), String(b.count)), text(el("span"), b.text));
+    row.append(bonus);
+  }
+  return row;
 }
 
 /** A small key cap, such as `1` or `Enter`, that says which key does the same. */

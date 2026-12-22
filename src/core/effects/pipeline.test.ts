@@ -126,6 +126,15 @@ describe("board effects", () => {
     }
   });
 
+  it("change the player's board, and everyone else's only when they apply to everyone", () => {
+    const mine: Effect = { ...make(trebleWidth, "mine", { factor: 1.5 }), scope: "player" };
+    const all: Effect = { ...make(trebleWidth, "all", { factor: 2 }), scope: "everyone" };
+    const pipeline = createPipeline([mine, all]);
+    expect(pipeline.board(NO_MODIFIERS, {}).ringScale.treble).toBe(3);
+    expect(pipeline.board(NO_MODIFIERS, {}, true).ringScale.treble).toBe(3);
+    expect(pipeline.board(NO_MODIFIERS, {}, false).ringScale.treble).toBe(2);
+  });
+
   it("turn a point the regulation board scores as a single into a treble", () => {
     const point = { x: 0, y: 108 };
     expect(hitTest(point, createBoardGeometry()).ring).toBe("single");
@@ -422,6 +431,29 @@ describe("effect state and events", () => {
     expect(() => pipeline.initialStates({ forgive: Number.NaN })).toThrow(/finite/);
   });
 
+  it("gives a slotless effect no slot, and refuses one that would need it", () => {
+    const wide = { ...make(trebleWidth, "wide", { factor: 1.5 }), slotless: true };
+    const pipeline = createPipeline([wide, make(forgiveBust, "forgive", { perLeg: 2 })]);
+    // It works, sees no state, and no save has to name it, or can.
+    expect(pipeline.initialStates()).toEqual({ forgive: { left: 2 } });
+    expect(pipeline.initialStates({ wide: 7 })).toEqual({ forgive: { left: 2 } });
+    expect(pipeline.board(NO_MODIFIERS, pipeline.initialStates()).ringScale.treble).toBe(1.5);
+    const landed = pipeline.afterDart(
+      throwOne(treble(20)),
+      pipeline.initialStates(),
+      OWN,
+      ENV,
+      pipeline.score(treble(20), pipeline.initialStates(), OWN).sources,
+    );
+    expect(Object.keys(landed)).toEqual(["forgive"]);
+    for (const needy of [
+      { ...wide, initialState: 1 },
+      { ...wide, onLegEnd: () => null },
+    ]) {
+      expect(() => createPipeline([needy])).toThrow(/"wide": a slotless effect keeps no state/);
+    }
+  });
+
   it("runs the dart, visit and leg events in order and keeps what they return", () => {
     const pipeline = createPipeline([make(tally, "tally")]);
     let states = pipeline.initialStates();
@@ -696,6 +728,39 @@ describe("scorers and the sway context", () => {
     expect(pipeline.scorer(states, OWN)).not.toBe(pipeline.scorer(states, THEIRS));
     const plain = createPipeline([make(tally, "t")]);
     expect(plain.scorer(plain.initialStates(), OWN)).toBe(plain.scorer({}, THEIRS));
+  });
+
+  it("asks whether the next dart can win only for the hooks that want to know", () => {
+    const ice: Effect = {
+      id: "ice",
+      priority: 0,
+      initialState: null,
+      modifySway: (p, { canWin }) => (canWin() ? { ...p, sway: { ...p.sway, amplitudeMm: 0 } } : p),
+    };
+    const amplitude = (effects: Effect[], canWin?: () => boolean) =>
+      createPipeline(effects).throwParams(DEFAULT_THROW_PARAMS, {}, OWN, canWin).sway.amplitudeMm;
+    expect(amplitude([ice], () => true)).toBe(0);
+    expect(amplitude([ice], () => false)).toBe(36);
+    // Nobody said, so it can't.
+    expect(amplitude([ice])).toBe(36);
+    const never = (): boolean => {
+      throw new Error("asked for nothing");
+    };
+    expect(amplitude([make(tally, "t")], never)).toBe(36);
+  });
+
+  it("lists every score where the scoring changes once, highest first", () => {
+    const at = (id: string, ...scoreSteps: number[]): Effect => ({
+      id,
+      priority: 0,
+      initialState: null,
+      scoreSteps,
+    });
+    expect(createPipeline([]).scoreSteps).toEqual([]);
+    expect(createPipeline([at("a", 100, 300), at("b", 300, 200)]).scoreSteps).toEqual([
+      300, 200, 100,
+    ]);
+    expect(() => createPipeline([at("a", Number.NaN)])).toThrow(/"a".*score step must be finite/);
   });
 
   it("tells the sway hooks about the player's next dart", () => {

@@ -310,7 +310,7 @@
   color: var(--kit-ink-soft);
 }
 
-/* A coin before the gold. */
+/* A coin before the gold. It stands for the word wherever there is a price. */
 .hud-econ-value.hud-gold {
   display: flex;
   align-items: center;
@@ -320,8 +320,8 @@
 }
 
 .hud-econ-value.hud-gold::before,
-.hud-shop-gold::before,
-.hud-opponent-reward::before {
+.hud-opponent-reward::before,
+.hud-coin {
   content: "";
   flex: none;
   width: calc(12 * var(--u));
@@ -330,6 +330,23 @@
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff1c2, var(--kit-gold) 45%, #c8901f);
   box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(125, 82, 22, 0.35);
+}
+
+/* A button with a price: what it does, then the coin and the number. */
+.hud-priced {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kit-space-3);
+  white-space: nowrap;
+}
+
+.hud-price {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kit-space-1);
+  font-size: 1.12em;
+  letter-spacing: 0;
 }
 
 .hud-econ-mult {
@@ -429,11 +446,37 @@
   }
 }
 
+/* Under the name: whose board is on show, once the player's own differs from the house's, and the
+   player's timer. */
+.hud-turn-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kit-space-4);
+}
+
+.hud-turn-foot > :not([hidden]) {
+  margin-top: calc(7 * var(--u));
+}
+
+.hud-turn-board {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-turn[data-you="true"] .hud-turn-board {
+  color: var(--kit-gold);
+}
+
 .hud-timer {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: calc(10 * var(--u));
-  margin-top: calc(7 * var(--u));
 }
 
 .hud-timer-bar {
@@ -940,11 +983,13 @@
 
 /*
  * The shop between legs: a wide card over the darkened board. The counter's offers are beer mats
- * in a row, the staples smaller mats under them, then the player's upgrades slot by slot, and the
- * buttons at the foot. Each item's rarity colours its label and the printed rule of its mat.
+ * in a row, the staples smaller mats under them, then the player's upgrades slot by slot, with the
+ * sets and the buttons in a column beside it all. Each item's rarity colours its label and the
+ * printed rule of its mat. In a portrait window the sets and the buttons go under the upgrades.
  */
 .hud-shop-card {
-  width: min(calc(800 * var(--u)), calc(100% - 48 * var(--u)));
+  box-sizing: border-box;
+  width: min(calc(1168 * var(--u)), calc(100% - 32 * var(--u)));
   max-height: calc(100% - 24 * var(--u));
   overflow-y: auto;
   padding: var(--kit-space-5) var(--kit-space-6) calc(14 * var(--u));
@@ -976,10 +1021,9 @@
   color: var(--kit-gold);
 }
 
-.hud-shop-gold::before {
+.hud-shop-gold .hud-coin {
   width: calc(22 * var(--u));
   height: calc(22 * var(--u));
-  align-self: center;
 }
 
 .hud-shop-gold-value {
@@ -987,26 +1031,25 @@
   text-shadow: 0 calc(2 * var(--u)) 0 #4a2c0a;
 }
 
-.hud-shop-gold-unit {
-  font-size: var(--kit-text-xs);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.hud-shop-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(300 * var(--u));
+  gap: var(--kit-space-6);
 }
 
 .hud-shop-label {
-  margin: var(--kit-space-4) 0 calc(7 * var(--u));
+  margin: calc(10 * var(--u)) 0 var(--kit-space-2);
 }
 
 .hud-shop-offers {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--kit-space-4);
 }
 
 .hud-shop-staples {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--kit-space-4);
 }
 
@@ -1017,7 +1060,7 @@
   display: flex;
   flex-direction: column;
   min-height: calc(118 * var(--u));
-  padding: calc(13 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
+  padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(13 * var(--u));
 }
 
 .hud-offer[data-rarity="uncommon"],
@@ -1041,13 +1084,13 @@
 .hud-staple {
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto 1fr auto;
   grid-template-areas:
-    "top buy"
-    "name buy"
-    "text buy";
-  column-gap: calc(14 * var(--u));
-  padding: calc(11 * var(--u)) var(--kit-space-5) var(--kit-space-4);
+    "name top buy"
+    "text text text";
+  align-items: center;
+  column-gap: calc(10 * var(--u));
+  padding: calc(11 * var(--u)) calc(14 * var(--u)) var(--kit-space-4);
 }
 
 .hud-offer-top {
@@ -1070,6 +1113,13 @@
   letter-spacing: 0.01em;
 }
 
+.hud-offer-level {
+  margin-top: calc(1 * var(--u));
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+}
+
 .hud-offer-text {
   flex: 1;
   margin-top: calc(5 * var(--u));
@@ -1081,17 +1131,53 @@
 
 .hud-offer .hud-offer-buy {
   margin-top: calc(10 * var(--u));
-  padding: var(--kit-space-3) var(--kit-space-4) calc(7 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-2) calc(7 * var(--u));
   font-size: var(--kit-text-s);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
 }
 
+/* An upgrade's set traits: small tags with the set's icon, in the ink of what they are on. */
+.hud-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--u)) calc(10 * var(--u));
+  margin-top: var(--kit-space-2);
+}
+
+.hud-trait {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kit-space-1);
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hud-cardstock .hud-trait {
+  color: var(--kit-card-ink);
+}
+
+.hud-trait svg,
+.hud-set-head svg {
+  flex: none;
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+}
+
+/* A staple is always common, so its mat doesn't say so. */
 .hud-staple .hud-offer-top {
   grid-area: top;
 }
 
+.hud-staple .hud-offer-rarity {
+  display: none;
+}
+
 .hud-staple .hud-offer-name {
   grid-area: name;
+  margin-top: 0;
+  white-space: nowrap;
 }
 
 .hud-staple .hud-offer-text {
@@ -1100,8 +1186,9 @@
 
 .hud-staple .hud-offer-buy {
   grid-area: buy;
-  align-self: center;
   margin-top: 0;
+  padding-right: var(--kit-space-3);
+  padding-left: var(--kit-space-3);
 }
 
 /* On card stock, a buy the player can't pay for is printed, not lit. */
@@ -1130,7 +1217,7 @@
   transform: rotate(-8deg);
 }
 
-.hud-action .hud-key {
+.hud-action:not(.hud-priced) .hud-key {
   margin-left: calc(10 * var(--u));
   vertical-align: middle;
 }
@@ -1138,7 +1225,7 @@
 /* The player's upgrades, two slots to a row. */
 .hud-shop-owned {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--kit-space-2) calc(14 * var(--u));
   margin: 0;
   padding: 0;
@@ -1147,12 +1234,10 @@
 
 .hud-owned {
   --rarity: var(--kit-common);
-  display: flex;
-  align-items: center;
-  gap: calc(10 * var(--u));
+  position: relative;
   min-width: 0;
   min-height: calc(32 * var(--u));
-  padding: calc(3 * var(--u)) var(--kit-space-1) calc(3 * var(--u)) var(--kit-space-4);
+  padding: calc(4 * var(--u)) var(--kit-space-2) calc(5 * var(--u)) var(--kit-space-4);
   border-left: calc(4 * var(--u)) solid var(--rarity);
   border-radius: calc(2 * var(--u));
   background: linear-gradient(90deg, var(--kit-tint), transparent);
@@ -1166,12 +1251,19 @@
   font-weight: 500;
 }
 
-.hud-owned-about {
-  flex: 1;
+/* The name shares its line with the sell button, which is on the right of the row. */
+.hud-owned-line {
   display: flex;
-  align-items: baseline;
-  gap: calc(10 * var(--u));
-  min-width: 0;
+  align-items: center;
+  min-height: calc(29 * var(--u));
+  padding-right: calc(100 * var(--u));
+}
+
+.hud-owned-level {
+  color: var(--kit-brass);
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .hud-owned-name {
@@ -1181,27 +1273,179 @@
 }
 
 .hud-owned-text {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--kit-ink-dim);
-  font-size: var(--kit-text-s);
+  font-size: var(--kit-text-xs);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.hud-owned .hud-traits {
+  margin-top: calc(2 * var(--u));
 }
 
 .hud-shop .hud-owned-sell {
+  position: absolute;
+  top: calc(4 * var(--u));
+  right: var(--kit-space-2);
   margin-top: 0;
-  padding: var(--kit-space-2) calc(14 * var(--u)) calc(5 * var(--u));
+  padding: var(--kit-space-2) calc(10 * var(--u)) calc(5 * var(--u));
   font-size: var(--kit-text-xs);
+  letter-spacing: 0.06em;
+}
+
+/* The sets: for each trait how far the player is, and its bonuses, those in force in gold. */
+.hud-shop-sets {
+  display: grid;
+  gap: var(--kit-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-set {
+  padding: var(--kit-space-2) calc(10 * var(--u)) calc(7 * var(--u));
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-tint);
+}
+
+.hud-set-head {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.hud-set-name {
+  flex: 1;
+}
+
+.hud-set-pips {
+  display: flex;
+  gap: calc(3 * var(--u));
+}
+
+.hud-set-pip {
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
+  border: calc(1.5 * var(--u)) solid var(--kit-ink-dim);
+  border-radius: 50%;
+}
+
+.hud-set-pip[data-on="true"] {
+  border-color: var(--kit-gold);
+  background: var(--kit-gold);
+}
+
+.hud-set-count {
+  min-width: calc(38 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  text-align: right;
+}
+
+.hud-set-bonus {
+  display: flex;
+  gap: var(--kit-space-3);
+  margin-top: calc(3 * var(--u));
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.hud-set-need {
+  flex: none;
+  width: calc(12 * var(--u));
+  font-weight: 700;
+  text-align: center;
+}
+
+.hud-set-bonus[data-active="true"] {
+  color: var(--kit-gold);
+  font-weight: 600;
+}
+
+/* The way on, at the bottom of the column with the sets. */
+.hud-shop-side {
+  display: flex;
+  flex-direction: column;
 }
 
 .hud-shop-foot {
-  display: flex;
-  justify-content: flex-end;
+  position: sticky;
+  bottom: 0;
+  display: grid;
   gap: calc(10 * var(--u));
-  margin-top: var(--kit-space-4);
+  margin-top: auto;
   padding-top: var(--kit-space-4);
-  border-top: 1px solid var(--kit-edge);
+}
+
+/* Where the card reaches the window's edge, the buttons leave the corner to the settings' gear. */
+@media (max-aspect-ratio: 17 / 10) {
+  .hud-shop-body {
+    gap: var(--kit-space-5);
+  }
+
+  .hud-shop-foot {
+    margin-right: calc(52 * var(--u));
+  }
+}
+
+/* In a squarer window the title shares its line with what comes next, and each staple is a strip
+   across the counter. */
+@media (max-aspect-ratio: 8 / 5) {
+  .hud-shop-heading {
+    display: flex;
+    align-items: baseline;
+    gap: var(--kit-space-4);
+  }
+
+  .hud-shop-label {
+    margin: var(--kit-space-3) 0 var(--kit-space-1);
+  }
+
+  .hud-shop-staples {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kit-space-2);
+  }
+
+  .hud-staple {
+    grid-template-columns: calc(128 * var(--u)) minmax(0, 1fr) auto calc(140 * var(--u));
+    grid-template-areas: "name text top buy";
+    padding-top: calc(7 * var(--u));
+    padding-bottom: calc(7 * var(--u));
+  }
+
+  .hud-staple .hud-offer-name {
+    font-size: var(--kit-text-m);
+  }
+
+  .hud-staple .hud-offer-text {
+    margin-top: 0;
+  }
+}
+
+/* In a portrait window the sets go below, two to a row, and the buttons under them. */
+@media (max-aspect-ratio: 1 / 1) {
+  .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .hud-shop-foot {
+    position: static;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .hud-shop-sets {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .hud-shop-foot .hud-action {

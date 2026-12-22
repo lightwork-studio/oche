@@ -20,7 +20,8 @@ import type { Vec2 } from "../vec2";
  *   scales multiply and rotations add. Play resolves the board when it starts, and again whenever
  *   an event changes the states so that the modifiers come out different (a hazard that shrinks
  *   the bull as it builds up), so the board follows the states. A board that keeps turning isn't
- *   a board hook: it is the `spinDegPerS` condition below.
+ *   a board hook: it is the `spinDegPerS` condition below. Whose board it changes is a matter of
+ *   scope (below).
  * - `modifyMatch`: the leg's match rules (`LegRules`: the start score and the darts per visit),
  *   before the leg starts. The run resolves them once per leg (`legConfig` in `run/run.ts`), from
  *   the states the effects bring into the leg, and they hold for the whole leg, so a saved leg
@@ -30,8 +31,8 @@ import type { Vec2 } from "../vec2";
  *   them every step.
  * - `modifySway`: the player's `ThrowParams`: sway amplitude and frequency, the breath budget per
  *   visit and the release scatter. The sway's pattern is drawn per visit by the thrower and isn't
- *   part of it. The context has the player's next dart, so a hook can steady the hand on a
- *   finish, say.
+ *   part of it. The context has the player's next dart and whether it can win the leg, so a hook can
+ *   steady the hand on a finish, say.
  * - `modifyLanding`: where a released dart lands, before it is hit-tested (a pull, a bounce). The
  *   point is where the player sees it, in front of the board, not a point of the board: on a
  *   turning board they differ by the board's turn, and the dart is hit-tested after it.
@@ -39,7 +40,7 @@ import type { Vec2 } from "../vec2";
  *   its `DartRules` (whether it may finish, whether its bust is forgiven, darts it adds to the
  *   visit). The pipeline rounds the final score to a whole number. Bends stack: a hook adds to
  *   `extraDarts` rather than setting it, and offers `forgiveBust` only when no effect before it
- *   has.
+ *   has. An effect that scores by what is left names the scores where it changes (`scoreSteps`).
  * - `modifyReward`: what one of the player's rewards pays (`run/economy.ts`): the gold and run
  *   score of a dart that scored, of a 180 or of a checkout, after the hot streak and the crowd have
  *   scaled it. A hook may change the gold and the score, not the kind. The pipeline rounds both to
@@ -59,31 +60,49 @@ import type { Vec2 } from "../vec2";
  * them, not one each.
  * The pipeline carries every slot as plain JSON-safe data (`EffectState`), checks it and freezes it,
  * so a run can be saved and replayed. A slot from a save also goes through the effect's own
- * `assertState`, so a damaged one is refused when it is read, not when a hook trips over it. The
- * value hooks read the state but can't change it.
+ * `assertState`, with what the player has thrown in the leg (`LegSoFar`), so a damaged one is refused
+ * when it is read, not when a hook trips over it. The value hooks read the state but can't change it.
  *
- * **Scope.** The dart hooks (`modifyLanding`, `scoreHit`) apply to the run's player's darts only,
- * unless the effect's `scope` is `"everyone"`. Only the player earns, so `modifyReward` only ever
- * sees the player's rewards, whatever the scope. The board is shared, so `modifyBoard` applies to
- * everyone, as does the board's turning. Only the player sways, aims with a mouse and throws
- * against the visit timer. The events see every player's darts and visits; the context
- * says whose they are.
+ * **Scope.** The dart hooks (`modifyLanding`, `scoreHit`) and `modifyBoard` apply to the run's
+ * player only, unless the effect's `scope` is `"everyone"`. So an upgrade that widens a ring widens
+ * it on the board the player throws at, and the opponent throws at the board without it, while a
+ * hazard changes the board for both. Only the player earns, so `modifyReward` only ever sees the
+ * player's rewards, whatever the scope. The board turns for everyone. Only the player sways, aims
+ * with a mouse and throws against the visit timer. The events see every player's darts and visits;
+ * the context says whose they are.
  */
 export interface Effect<S extends EffectState = EffectState> {
   /** Unique among the active effects. Ties in priority run in ID order. */
   readonly id: string;
   /** Lower runs first, so the effect with the highest priority has the last word. See `PRIORITY`. */
   readonly priority: number;
-  /** Whose darts the dart hooks apply to. By default only the run's player's. */
+  /** Whose darts and board the dart and board hooks apply to. By default only the run's player's. */
   readonly scope?: EffectScope;
+  /**
+   * True for an effect that follows from others and keeps nothing of its own, such as a set bonus,
+   * which is there because of the upgrades owned. It gets no state slot, so no save names it, and
+   * a save goes on when its content changes. Its `initialState` must be null and it can't have
+   * events, which would need a slot.
+   */
+  readonly slotless?: boolean;
   /** The state slot when the effect becomes active. `null` for an effect without memory. */
   readonly initialState: S;
   /**
    * Checks a state slot that comes from outside play, such as a save, and throws a `RangeError`
-   * saying what is wrong unless it is a state the effect's events could have made. Without it, any
-   * plain data is taken as it is.
+   * saying what is wrong unless it is a state the effect's events could have made in the leg so far.
+   * Without it, any plain data is taken as it is.
+   *
+   * A check against one of the effect's numbers makes saves depend on that number: once it changes, a
+   * leg saved before may be refused (docs/plan.md, "What a save is checked against").
    */
-  assertState?(state: EffectState): void;
+  assertState?(state: EffectState, leg: LegSoFar): void;
+  /**
+   * For a `scoreHit` that looks at what is left: the scores where it changes. It scores and finishes
+   * darts one way at such a score and below, and another way above it, down to the next one. The
+   * checkout solver plans a route across them. Left out by an effect that scores the same whatever
+   * is left.
+   */
+  readonly scoreSteps?: readonly number[];
   modifyBoard?(m: BoardModifiers, ctx: StateContext<S>): BoardModifiers;
   modifyMatch?(rules: LegRules, ctx: StateContext<S>): LegRules;
   modifyConditions?(c: OcheConditions, ctx: StateContext<S>): OcheConditions;
@@ -121,7 +140,7 @@ export type EffectState =
   | readonly EffectState[]
   | { readonly [key: string]: EffectState };
 
-/** `"player"`: only the run's player's darts. `"everyone"`: every player's darts. */
+/** `"player"`: only the run's player's darts and board. `"everyone"`: every player's. */
 export type EffectScope = "player" | "everyone";
 
 /**
@@ -167,6 +186,11 @@ export interface SwayContext<S> extends StateContext<S> {
    * opponent's turn, or the leg is over).
    */
   readonly dart: DartInfo | null;
+  /**
+   * Whether that dart can win the leg: whether a bed of the player's board takes what is left to
+   * exactly 0 and may finish, with every effect counted in. False without a dart.
+   */
+  canWin(): boolean;
 }
 
 export interface LandingContext<S> extends DartContext<S> {
@@ -207,6 +231,20 @@ export interface AppliedBends {
   /** Darts the match added to the visit on this effect's offer. */
   readonly extraDarts: number;
 }
+
+/** What the run's player has thrown in a leg, for `assertState` to hold a saved state against. */
+export interface LegSoFar {
+  /** Their finished visits, in order. */
+  readonly visits: readonly Visit[];
+  /** The darts counted in their visit in play. Empty when it isn't their visit. */
+  readonly darts: readonly Dart[];
+}
+
+/** The start of a leg, which is also what the run keeps between legs. */
+export const LEG_START: LegSoFar = Object.freeze({
+  visits: Object.freeze([]),
+  darts: Object.freeze([]),
+});
 
 /**
  * Checks that `value` is an `EffectState` and returns a deeply frozen copy of it, so a hook that

@@ -65,10 +65,31 @@ describe("the bot in the shop", () => {
     expect(trip.rerolls).toBeLessThanOrEqual(skillPolicy(5).maxRerolls);
   });
 
+  it("raises an upgrade it holds a level, with every slot taken too", () => {
+    const full = ["ice-in-the-veins", "lodestone-tips", "old-faithful", "chalked-fingers"];
+    const { trip, run } = shopWith(inShop(35, full, ["chalked-fingers", null, null]), exact(5));
+    // Level 2 of a common costs 30.
+    expect(trip).toMatchObject({ bought: [], raised: ["chalked-fingers"], sold: [], spent: 30 });
+    expect(run.levels).toEqual({ "chalked-fingers": 2 });
+    expect(run.upgrades).toEqual(full);
+  });
+
+  it("rates an upgrade higher when it makes a set, if its skill sees sets", () => {
+    // Both are rated 3.5. Silver Service makes a pair of the Treble Club with Brass Barrels, and the
+    // Crowd Pleaser makes none.
+    const run = inShop(
+      60,
+      ["wide-lane", "brass-barrels"],
+      ["silver-service", "crowd-pleaser", null],
+    );
+    expect(shopWith(run, exact(5)).trip.bought[0]).toBe("silver-service");
+    expect(shopWith(run, { ...exact(5), setSense: 0 }).trip.bought[0]).toBe("crowd-pleaser");
+  });
+
   it("never sells or rerolls at skill 1", () => {
     const full = ["bar-towel", "bar-towel", "bar-towel", "bar-towel"];
     const { trip } = shopWith(inShop(500, full, ["ice-in-the-veins", null, null]), exact(1));
-    expect(trip).toEqual({ bought: [], sold: [], rerolls: 0, spent: 0 });
+    expect(trip).toEqual({ bought: [], raised: [], sold: [], rerolls: 0, spent: 0 });
   });
 
   it("never asks the shop for something it refuses", () => {

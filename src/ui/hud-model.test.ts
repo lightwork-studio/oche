@@ -35,6 +35,7 @@ function play(changes: Partial<PlaySummary> = {}): PlaySummary {
     scores: [501, 501],
     player: 0,
     turn: 0,
+    board: null,
     dartsLeft: 3,
     visitTotal: 0,
     legsWon: [0, 0],
@@ -69,8 +70,8 @@ describe("the HUD", () => {
       { name: "You", score: 321, legs: 2, active: false, you: true },
       { name: "Regular", score: 440, legs: 1, active: true, you: false },
     ]);
-    expect(hud.turn).toEqual({ name: "Regular", you: false });
-    expect(hudModel(play()).turn).toEqual({ name: "You", you: true });
+    expect(hud.turn).toEqual({ name: "Regular", you: false, board: null });
+    expect(hudModel(play()).turn).toEqual({ name: "You", you: true, board: null });
   });
 
   it("shows the visit: a slot per dart, the total of the darts that stuck, and darts left", () => {
@@ -444,6 +445,18 @@ describe("the HUD in a run", () => {
     });
   });
 
+  it("says whose board is on show once the player's differs from the house's", () => {
+    expect(hudModel(play({ board: "own" })).turn?.board).toBe("Your board");
+    expect(hudModel(play({ board: "house", turn: 1, player: 1 })).turn).toEqual({
+      name: "Regular",
+      you: false,
+      board: "House board",
+    });
+  });
+
+  const NERVES = { id: "nerves", name: "Cool Heads" } as const;
+  const GOLD = { id: "gold", name: "The Kitty" } as const;
+
   /** A shop before the fifth leg: 35 gold, one slot of four free, and one offer sold. */
   const shop: HudShopInput = {
     leg: 4,
@@ -458,6 +471,9 @@ describe("the HUD in a run", () => {
           name: "Chalked Fingers",
           description: "A pinch of chalk from the cue rack: the aim sways 15% less.",
           rarity: "common",
+          level: 1,
+          maxLevel: 3,
+          traits: [NERVES],
           price: 20,
           blocked: null,
         },
@@ -468,6 +484,9 @@ describe("the HUD in a run", () => {
           description:
             "No cheap stuff: your trebles score half again, and your singles score nothing.",
           rarity: "legendary",
+          level: 1,
+          maxLevel: 1,
+          traits: [{ id: "treble", name: "Treble Club" }],
           price: 90,
           blocked: "gold",
         },
@@ -478,6 +497,9 @@ describe("the HUD in a run", () => {
           name: "Fresh Flights",
           description: "Less sway.",
           rarity: "common",
+          level: 1,
+          maxLevel: 1,
+          traits: [],
           price: 15,
           blocked: null,
         },
@@ -488,7 +510,31 @@ describe("the HUD in a run", () => {
           name: "Tip Jar",
           description: "A checkout pays 10% of the gold you hold, up to 30 more.",
           rarity: "rare",
+          level: 1,
+          maxLevel: 1,
+          traits: [GOLD],
           refund: 27,
+        },
+        {
+          id: "pint-money",
+          name: "Pint Money",
+          description: "Every double and bull you hit pays 5 more gold.",
+          rarity: "common",
+          level: 2,
+          maxLevel: 3,
+          traits: [GOLD, { id: "double", name: "Double Act" }],
+          refund: 25,
+        },
+      ],
+      sets: [
+        {
+          trait: "gold",
+          name: "The Kitty",
+          owned: 2,
+          bonuses: [
+            { count: 2, description: "Each dart that pays gold pays 1 more.", active: true },
+            { count: 4, description: "Checkouts pay 50% more gold.", active: false },
+          ],
         },
       ],
       reroll: { cost: 40, blocked: "gold" },
@@ -511,8 +557,10 @@ describe("the HUD in a run", () => {
           rarity: "common",
           rarityLabel: "Common",
           description: "A pinch of chalk from the cue rack: the aim sways 15% less.",
+          level: "Level 1 of 3",
+          traits: [NERVES],
           state: "buy",
-          action: "Yours for 20",
+          action: { text: "Yours for", gold: 20, label: "Buy Chalked Fingers for 20 gold" },
         },
         {
           key: "2",
@@ -521,8 +569,10 @@ describe("the HUD in a run", () => {
           rarity: null,
           rarityLabel: "",
           description: "",
+          level: null,
+          traits: [],
           state: "sold",
-          action: "Sold",
+          action: { text: "Sold", gold: null, label: "Sold" },
         },
         {
           key: "3",
@@ -532,8 +582,14 @@ describe("the HUD in a run", () => {
           rarityLabel: "Legendary",
           description:
             "No cheap stuff: your trebles score half again, and your singles score nothing.",
+          level: null,
+          traits: [{ id: "treble", name: "Treble Club" }],
           state: "gold",
-          action: "90 gold · too dear",
+          action: {
+            text: "Too dear",
+            gold: 90,
+            label: "Top Shelf Only costs 90 gold, which is too dear",
+          },
         },
       ],
       staples: [
@@ -544,8 +600,10 @@ describe("the HUD in a run", () => {
           rarity: "common",
           rarityLabel: "Common",
           description: "Less sway.",
+          level: null,
+          traits: [],
           state: "buy",
-          action: "Yours for 15",
+          action: { text: "Yours for", gold: 15, label: "Buy Fresh Flights for 15 gold" },
         },
       ],
       owned: [
@@ -554,11 +612,60 @@ describe("the HUD in a run", () => {
           name: "Tip Jar",
           rarity: "rare",
           description: "A checkout pays 10% of the gold you hold, up to 30 more.",
-          sell: "Pawn for 27",
+          level: null,
+          traits: [GOLD],
+          sell: { text: "Pawn", gold: 27, label: "Pawn Tip Jar for 27 gold" },
+        },
+        {
+          slot: 1,
+          name: "Pint Money",
+          rarity: "common",
+          description: "Every double and bull you hit pays 5 more gold.",
+          level: "Level 2 of 3",
+          traits: [GOLD, { id: "double", name: "Double Act" }],
+          sell: { text: "Pawn", gold: 25, label: "Pawn Pint Money for 25 gold" },
         },
       ],
       free: 1,
-      reroll: { label: "Reroll · 40 gold", enabled: false },
+      sets: [
+        {
+          id: "gold",
+          name: "The Kitty",
+          owned: 2,
+          full: 4,
+          label: "2 of 4",
+          bonuses: [
+            { count: 2, text: "Each dart that pays gold pays 1 more.", active: true },
+            { count: 4, text: "Checkouts pay 50% more gold.", active: false },
+          ],
+        },
+      ],
+      reroll: {
+        text: "Reroll",
+        gold: 40,
+        label: "Reroll the counter for 40 gold",
+        enabled: false,
+      },
+    });
+  });
+
+  it("offers the next level of an upgrade the player has as a raise", () => {
+    const raise: HudShopInput = {
+      ...shop,
+      view: {
+        ...shop.view,
+        offers: [{ ...(shop.view.offers[0] as ShopOfferView), level: 2, price: 30 }],
+      },
+    };
+    const screen = hudModel(over, run({ screen: "shop", shop: raise })).screen;
+    expect(screen?.kind === "shop" && screen.offers[0]).toMatchObject({
+      level: "Level 2 of 3",
+      state: "buy",
+      action: {
+        text: "Raise for",
+        gold: 30,
+        label: "Raise Chalked Fingers to level 2 for 30 gold",
+      },
     });
   });
 
@@ -574,7 +681,11 @@ describe("the HUD in a run", () => {
     const screen = hudModel(over, run({ screen: "shop", shop: full })).screen;
     expect(screen?.kind === "shop" && screen.offers[0]).toMatchObject({
       state: "slots",
-      action: "Slots full",
+      action: {
+        text: "Slots full",
+        gold: 20,
+        label: "Chalked Fingers costs 20 gold, but your slots are full",
+      },
     });
     expect(screen?.kind === "shop" && screen.free).toBe(0);
   });
@@ -586,6 +697,8 @@ describe("the HUD in a run", () => {
     };
     const screen = hudModel(over, run({ screen: "shop", shop: most })).screen;
     expect(screen?.kind === "shop" && screen.reroll).toEqual({
+      text: "No more rerolls",
+      gold: null,
       label: "No more rerolls",
       enabled: false,
     });

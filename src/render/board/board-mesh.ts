@@ -58,6 +58,26 @@ export interface BoardMeshOptions {
   readonly createCanvas?: (width: number, height: number) => LabelCanvas;
   /** A reflection map for the metal wire, usually a prefiltered room. Without one it looks matte. */
   readonly reflections?: THREE.Texture;
+  /** As `BoardMesh.update` takes it, for the first board. */
+  readonly roomFor?: number;
+}
+
+/** One mesh of the board's own: its shape for one geometry, and what it is made of. */
+interface Part {
+  readonly name: string;
+  readonly material: THREE.Material;
+  readonly geometry: THREE.BufferGeometry;
+}
+
+/** The meshes on their way from one board to another: each one's vertices on both. */
+interface Slide {
+  readonly key: string;
+  readonly parts: readonly {
+    readonly at: THREE.BufferAttribute;
+    readonly from: Float32Array;
+    readonly to: Float32Array;
+  }[];
+  share: number;
 }
 
 /** The dartboard as Three.js meshes, rebuilt from core geometry whenever it changes. */
@@ -71,9 +91,20 @@ export interface BoardMesh {
   readonly geometry: BoardGeometry;
   /**
    * Shows `geometry` instead, freeing the old meshes' GPU buffers. A geometry equal to the
-   * current one costs nothing, so callers may pass one every frame.
+   * current one costs nothing, so callers may pass one every frame. The body and the number ring
+   * have room for a double out to `roomFor` millimetres, so boards of different sizes can take
+   * turns without the body changing.
    */
-  update(geometry: BoardGeometry): void;
+  update(geometry: BoardGeometry, roomFor?: number): void;
+  /**
+   * Shows a board on its way from `from` to `to`: every ring at `share` of the way between its two
+   * widths, from 0 to 1, with `to`'s numbers. The meshes are built once for the pair and only move
+   * after that, so it is cheap to call every frame. Two boards whose rings don't match up (one
+   * has a ring the other lacks) can't slide: it shows `to`. `geometry` is `to` throughout.
+   */
+  slide(from: BoardGeometry, to: BoardGeometry, share: number, roomFor?: number): void;
+  /** How far out the board's body reaches, in millimetres. */
+  readonly bodyRadius: number;
   /** Paints the board in `skin`, on the meshes it has. It starts in the classic one. */
   paint(skin: BoardSkin): void;
   /**
@@ -129,6 +160,8 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
   let labelMeshes: THREE.Mesh[] = [];
   let current = initial;
   let currentKey = "";
+  let body = boardBody(initial, options.roomFor);
+  let slide: Slide | null = null;
   let disposed = false;
 
   const labelMaterial = (text: string): THREE.MeshStandardMaterial => {
@@ -152,22 +185,18 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
     return material;
   };
 
-  const build = (geometry: BoardGeometry): void => {
-    for (const mesh of built) {
-      mesh.geometry.dispose();
-      mm.remove(mesh);
-    }
-    built = [];
-    for (const mesh of labelMeshes) {
-      mm.remove(mesh);
-    }
-    labelMeshes = [];
-
+  /** The face and the wires of `geometry`: what differs between two boards on the same body. */
+  const faceParts = (geometry: BoardGeometry): Part[] => {
+    const parts: Part[] = [];
     const faces = boardFaces(geometry);
     for (const colour of FACE_COLOURS) {
       const patches = faces.filter((p) => p.colour === colour);
       if (patches.length > 0) {
-        built.push(meshOf(facesGeometry(patches), faceMaterials[colour], `face-${colour}`));
+        parts.push({
+          name: `face-${colour}`,
+          material: faceMaterials[colour],
+          geometry: facesGeometry(patches),
+        });
       }
     }
 
@@ -201,10 +230,23 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
       if (!merged) {
         throw new Error("could not merge the wire geometry");
       }
-      built.push(meshOf(merged, wireMaterial, "wires"));
+      parts.push({ name: "wires", material: wireMaterial, geometry: merged });
     }
+    return parts;
+  };
 
-    const body = boardBody(geometry);
+  const build = (geometry: BoardGeometry): void => {
+    for (const mesh of built) {
+      mesh.geometry.dispose();
+      mm.remove(mesh);
+    }
+    for (const mesh of labelMeshes) {
+      mm.remove(mesh);
+    }
+    labelMeshes = [];
+    slide = null;
+
+    built = faceParts(geometry).map((p) => meshOf(p.geometry, p.material, p.name));
     const bodyGeometry = new THREE.CylinderGeometry(body.radius, body.radius, BODY_DEPTH, 160);
     bodyGeometry.rotateX(Math.PI / 2);
     bodyGeometry.translate(0, 0, -BODY_DEPTH / 2 - 0.4);
@@ -241,28 +283,78 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
     }
   };
 
-  const update = (geometry: BoardGeometry): void => {
+  const update = (geometry: BoardGeometry, roomFor = 0): void => {
     if (disposed) {
       throw new Error("the board mesh has been disposed");
     }
-    if (geometry === current && currentKey !== "") return;
-    const key = boardGeometryKey(geometry);
-    current = geometry;
-    if (key === currentKey) {
-      return;
+    const nextBody = boardBody(geometry, roomFor);
+    const sameBody = nextBody.radius === body.radius;
+    if (!(geometry === current && sameBody && currentKey !== "")) {
+      const key = boardGeometryKey(geometry);
+      current = geometry;
+      if (key !== currentKey || !sameBody) {
+        currentKey = key;
+        body = nextBody;
+        build(geometry);
+      }
     }
-    currentKey = key;
-    build(geometry);
+    if (slide !== null) moveTo(slide, 1);
   };
 
-  update(initial);
+  /** Moves the meshes to `share` of the way. */
+  const moveTo = (s: Slide, share: number): void => {
+    if (s.share === share) return;
+    s.share = share;
+    for (const { at, from, to } of s.parts) {
+      const array = at.array as Float32Array;
+      for (let i = 0; i < array.length; i++) {
+        const a = from[i] ?? 0;
+        array[i] = share === 1 ? (to[i] ?? 0) : a + ((to[i] ?? 0) - a) * share;
+      }
+      at.needsUpdate = true;
+    }
+  };
+
+  /** The slide from `from` to the board on show, which moves nothing when their meshes don't match. */
+  const slideFrom = (from: BoardGeometry, key: string): Slide => {
+    const start = faceParts(from);
+    const parts = built
+      .filter((mesh) => mesh.name !== "body")
+      .map((mesh) => {
+        const at = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+        const first = start.find((p) => p.name === mesh.name)?.geometry.getAttribute("position");
+        return {
+          at,
+          from: Float32Array.from(first?.array ?? []),
+          to: Float32Array.from(at.array),
+        };
+      });
+    for (const p of start) p.geometry.dispose();
+    const match =
+      start.length === parts.length && parts.every((p) => p.from.length === p.to.length);
+    return { key, parts: match ? parts : [], share: 1 };
+  };
+
+  update(initial, options.roomFor);
 
   return {
     object,
     get geometry() {
       return current;
     },
+    get bodyRadius() {
+      return body.radius;
+    },
     update,
+    slide(from, to, share, roomFor) {
+      const towards = Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 1;
+      update(to, roomFor);
+      if (towards === 1) return;
+      const key = boardGeometryKey(from);
+      if (key === currentKey) return;
+      if (slide?.key !== key) slide = slideFrom(from, key);
+      moveTo(slide, towards);
+    },
     paint,
     turn(deg) {
       if (!Number.isFinite(deg)) throw new RangeError(`the board's turn must be finite: ${deg}`);

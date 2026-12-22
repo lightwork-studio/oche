@@ -17,7 +17,7 @@ import {
   startRun,
 } from "../core/run/run";
 import { encodeRunSave } from "../core/run/save";
-import { openShop, type ShopAction, shopAct } from "../core/run/shop";
+import { closeShop, openShop, type ShopAction, shopAct } from "../core/run/shop";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
@@ -118,8 +118,8 @@ export function summary(): SceneFactory {
 
 /**
  * A run in the shop after its first leg (the summary run's 180, 137, 140 and 44 out), with the gold
- * that leg earned: the player has bought the Fat Wire off the counter and a Fresh Flights staple,
- * which leaves the Deep Lungs to buy and the Top Shelf Only too dear.
+ * that leg earned: the player has bought the Wide Lane off the counter and a Fresh Flights staple,
+ * which leaves the Deep Lungs to buy and the Wild Double too dear.
  */
 export function shopRun(): RunState {
   const ladder = PLACEHOLDER_LADDER;
@@ -142,6 +142,41 @@ export function shopRun(): RunState {
     run = result.run;
   }
   return run;
+}
+
+/**
+ * A run in the shop before its fifth leg with a full dart case: the Second Wind, the Wide Lane at
+ * level 2, the Pint Money and the Ice in the Veins, which make up three of the Double Act and two of
+ * the Cool Heads. The counter has the next levels of the Pint Money and the Wide Lane, and a Tip
+ * Jar with no slot for it.
+ */
+export function fullShopRun(): RunState {
+  const ladder = PLACEHOLDER_LADDER;
+  /** What the player buys off the counter in each shop. */
+  const buys: readonly (readonly number[])[] = [[0, 1, 2], [0], [2], []];
+  let run = startRun("full-2118", ladder);
+  buys.forEach((offers, leg) => {
+    if (run.shop !== null) run = closeShop(run);
+    if (awaitsChoice(run)) run = chooseOpponent(run, "safer");
+    const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(LEGS[leg] ?? ""));
+    const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
+    const after = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, economy);
+    run = openShop(after, GAME_CONTENT, SHOP);
+    for (const offer of offers) {
+      const result = shopAct(run, { type: "buy", item: { offer } }, GAME_CONTENT, SHOP);
+      if (!result.ok) throw new Error(`the full shop run couldn't buy: ${result.reason}`);
+      run = result.run;
+    }
+  });
+  return run;
+}
+
+/** The shop before the fifth leg, with a full dart case, levels and set bonuses. */
+export function shopFull(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: fullShopRun(), leg: null }),
+  });
+  return createRunScene({ storage, start: "play" });
 }
 
 /** The shop before the second leg, with offers on the counter and two upgrades bought. */

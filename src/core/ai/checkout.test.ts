@@ -16,7 +16,13 @@ import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { reduce, replay, startMatch } from "../match/match";
 import { type HitScorer, isFinishingRing, type ScoredHit, scoreDart } from "../match/rules";
-import { type CheckoutRoute, checkoutSolver, doubleSplits, findCheckout } from "./checkout";
+import {
+  type CheckoutRoute,
+  checkoutSolver,
+  doubleSplits,
+  findCheckout,
+  findCheckoutAcross,
+} from "./checkout";
 
 const REGULATION = createBoardGeometry();
 const BOGEYS = [159, 162, 163, 165, 166, 168, 169];
@@ -433,6 +439,41 @@ describe("findCheckout with scoring effects", () => {
       expect(route !== null, `${remaining}`).toBe(reachable(remaining, 3, beds));
       if (route !== null) expectWins(remaining, route, board, scorer);
     }
+  });
+
+  it("plans across a change of scoring with the preferences it has without one", () => {
+    const plain = scorerOf();
+    const trebles = scorerOf(make(treblesFinish));
+    for (const scorer of [plain, trebles]) {
+      const other = scorer === plain ? trebles : plain;
+      // A step no route comes down to changes nothing, though the beds score differently there.
+      const steps = [{ upTo: 1, scorer: other }];
+      for (let remaining = 2; remaining <= 185; remaining++) {
+        for (const darts of [0, 1, 2, 3]) {
+          expect(
+            findCheckoutAcross(remaining, darts, REGULATION, scorer, steps),
+            `${remaining} in ${darts}`,
+          ).toEqual(findCheckout(remaining, darts, REGULATION, scorer));
+        }
+      }
+    }
+  });
+
+  it("scores each bed once per step, and works a route out from those scores", () => {
+    let asked = 0;
+    const counting = (times: number): HitScorer => {
+      const scorer = scorerOf();
+      return (hit) => {
+        asked++;
+        const scored = scorer(hit);
+        return { ...scored, hit: { ...scored.hit, score: scored.hit.score * times } };
+      };
+    };
+    const beds = checkoutSolver(REGULATION).targets.length;
+    // No three darts take 700, so it tries everything it ever tries.
+    const steps = [300, 200].map((upTo, i) => ({ upTo, scorer: counting(i + 2) }));
+    expect(findCheckoutAcross(1700, 3, REGULATION, counting(4), steps)).toBeNull();
+    expect(asked).toBe(3 * beds);
   });
 
   it("shares one solver between scorers that score every bed the same", () => {

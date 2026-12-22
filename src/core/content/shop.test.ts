@@ -16,7 +16,9 @@ describe("the shop's table", () => {
       offers: 1.5,
       slots: 0,
       weights: { common: -1, uncommon: 0, rare: Number.NaN, legendary: 0 },
+      ownedWeight: 0.5,
       prices: { common: 20.5, uncommon: -5, rare: 55, legendary: 90 },
+      levelStep: -0.5,
       reroll: { base: -1, step: 0.5 },
       sellBack: 1.5,
       staples: [
@@ -37,8 +39,10 @@ describe("the shop's table", () => {
       "weights.common must be from 0",
       "weights.rare must be a finite number",
       "at least one rarity must have a weight above 0",
+      "ownedWeight must be from 1",
       "prices.common must be a whole number",
       "prices.uncommon must be from 0",
+      "levelStep must be from 0",
       "reroll.base must be from 0",
       "reroll.step must be a whole number",
       "sellBack must be from 0 to 1",
@@ -66,7 +70,7 @@ describe("the shop's upgrades", () => {
       ids
         .map((id, i) => GAME_CONTENT.createEffect(id, `${id}#${i}`))
         .reduce(
-          (p, e) => e.modifySway?.(p, { state: null, dart: null }) ?? p,
+          (p, e) => e.modifySway?.(p, { state: null, dart: null, canWin: () => false }) ?? p,
           DEFAULT_THROW_PARAMS,
         );
     const base = DEFAULT_THROW_PARAMS;

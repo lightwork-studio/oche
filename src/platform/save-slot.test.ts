@@ -56,6 +56,15 @@ const V6_SAVE = Object.values(
   }),
 )[0];
 
+/** The version 7 save, mid-leg with four upgrades, as a player who updates from it has it. */
+const V7_SAVE = Object.values(
+  import.meta.glob<string>("../core/run/fixtures/run-v7.save", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)[0];
+
 /** The version 5 save, mid-leg with placeholder upgrades, as a player who updates from it has it. */
 const V5_SAVE = Object.values(
   import.meta.glob<string>("../core/run/fixtures/run-v5.save", {
@@ -330,10 +339,10 @@ describe("the run save slot", () => {
     expect(storage.files.get(copy(1))).toBe(truncated(v6));
   });
 
-  it("keeps a version 6 save with opponent cards as the backup when it plays on as version 7, and falls back to it", () => {
+  it("keeps a version 6 save with opponent cards as the backup when it plays on as the current version, and falls back to it", () => {
     if (V6_SAVE === undefined) throw new Error("no version 6 save fixture");
     expect(JSON.parse(V6_SAVE).version).toBe(6);
-    expect(SAVE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBeGreaterThan(6);
     const storage = memorySaveStorage({ [FILES.save]: V6_SAVE });
     const slot = runSaveSlot(storage, OPTIONS);
     const loaded = slot.load();
@@ -358,10 +367,10 @@ describe("the run save slot", () => {
     autoplay(loaded.value, 300, STEP);
     expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
     const v7 = storage.files.get(FILES.save) ?? "";
-    expect(JSON.parse(v7).version).toBe(7);
+    expect(JSON.parse(v7).version).toBe(SAVE_VERSION);
     expect(v7).not.toContain("Deckhand");
     expect(storage.files.get(FILES.backup)).toBe(V6_SAVE);
-    // A version 7 save damaged later falls back to the version 6 backup, which is kept as it was
+    // A current save damaged later falls back to the version 6 backup, which is kept as it was
     // and migrated again as it loads.
     storage.files.set(FILES.save, truncated(v7));
     const fallback = runSaveSlot(storage, OPTIONS).load();
@@ -370,6 +379,41 @@ describe("the run save slot", () => {
     expect(fallback.value.run).toMatchObject(migrated);
     expect(storage.files.get(FILES.backup)).toBe(V6_SAVE);
     expect(storage.files.get(copy(1))).toBe(truncated(v7));
+  });
+
+  it("keeps a version 7 save without levels as the backup when it plays on as version 8, and falls back to it", () => {
+    if (V7_SAVE === undefined) throw new Error("no version 7 save fixture");
+    expect(JSON.parse(V7_SAVE).version).toBe(7);
+    expect(SAVE_VERSION).toBe(8);
+    const storage = memorySaveStorage({ [FILES.save]: V7_SAVE });
+    const slot = runSaveSlot(storage, OPTIONS);
+    const loaded = slot.load();
+    if (loaded.status !== "loaded") throw new Error(`expected the save, got ${loaded.status}`);
+    expect(loaded).toMatchObject({ from: "save", problems: [] });
+    // Saved mid-leg with four upgrades that all have levels now: they are at their first.
+    const migrated = {
+      seed: "fixture-v7-1",
+      leg: 6,
+      gold: 714,
+      upgrades: ["fat-wire", "pint-money", "chalked-fingers", "wide-lane"],
+      levels: {},
+    };
+    expect(loaded.value.run).toMatchObject(migrated);
+    autoplay(loaded.value, 300, STEP);
+    expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
+    const v8 = storage.files.get(FILES.save) ?? "";
+    expect(JSON.parse(v8).version).toBe(8);
+    expect(JSON.parse(v8).data.run.levels).toEqual({});
+    expect(storage.files.get(FILES.backup)).toBe(V7_SAVE);
+    // A version 8 save damaged later falls back to the version 7 backup, which is kept as it was
+    // and migrated again as it loads.
+    storage.files.set(FILES.save, truncated(v8));
+    const fallback = runSaveSlot(storage, OPTIONS).load();
+    expect(fallback).toMatchObject({ status: "loaded", from: "backup" });
+    if (fallback.status !== "loaded") throw new Error("expected the backup");
+    expect(fallback.value.run).toMatchObject(migrated);
+    expect(storage.files.get(FILES.backup)).toBe(V7_SAVE);
+    expect(storage.files.get(copy(1))).toBe(truncated(v8));
   });
 
   it("falls back to the backup for a save whose checksum fails", () => {

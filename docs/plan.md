@@ -48,15 +48,18 @@ are no parodies of real darts players.
 The categories below are the genre's. The names and effects are ours and only show the flavour.
 Final lists will be kept as data in `src/core/content/`.
 
-- **Upgrades (about 40), in common, uncommon, rare and legendary tiers.**
+- **Upgrades (40, and 2 staples), in common, uncommon, rare and legendary tiers.** They work on the
+  player's side only: the opponent throws at the house's board. A few have three levels, and each
+  belongs to one or two of five set traits that give bonuses at two and four upgrades.
   - Ring and board: _Fat Wire_ (treble ring wider), _Wide Lane_ (double ring wider), _Bullseye
     Lens_ (bull bigger).
   - Hand and sway: _Chalked Fingers_ (less sway), _Deep Lungs_ (a longer breathe each visit),
-    _Ice in the Veins_ (no sway on a finishing double).
-  - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Heavy Brass_ (2 darts per
-    visit, each scoring ×1.5), _Top Shelf Only_ (trebles ×1.5, singles score 0).
-  - Economy: _Tab Runner_ (gold for a scoring streak), _Regular's Discount_ (cheaper shop),
+    _Ice in the Veins_ (much less sway when one dart can win).
+  - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Cannonballs_ (the bulls
+    score ×1.4), _Top Shelf Only_ (trebles ×1.8, singles score 0).
+  - Economy: _Tab Runner_ (gold for a scoring streak), _Golden Arrows_ (double gold for every dart),
     _Tip Jar_ (interest on gold you hold).
+  - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.
   - Rule benders: _Lucky Bounce_ (one bust per leg doesn't count), _Wild Double_ (any treble can
     also finish).
 - **Hazards (about 12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
@@ -141,7 +144,8 @@ interface Effect<S extends EffectState> {
   priority: number; // lower runs first; ties run in ID order
   scope?: "player" | "everyone"; // whose darts the dart hooks apply to
   initialState: S; // plain JSON-safe data, carried and saved by the pipeline
-  assertState?(state: EffectState): void; // refuses a saved slot its events couldn't make
+  assertState?(state: EffectState, leg: LegSoFar): void; // refuses a slot the leg couldn't make
+  scoreSteps?: number[]; // the scores left at which scoreHit changes, if it looks at them
   modifyBoard?(m: BoardModifiers, ctx): BoardModifiers; // ring widths, order, values, rotation
   modifySway?(p: ThrowParams, ctx): ThrowParams; // amplitude, frequency, breath budget, scatter
   modifyLanding?(p: Vec2, ctx): Vec2; // drift, pull, bounce, in front of the board (with the Rng)
@@ -160,7 +164,9 @@ Hooks are pure: state in, state out, randomness only from the context's seeded `
 that needs memory ("once per leg") keeps it in its state slot. Scores are rounded to whole numbers
 after the scoring hooks, so a ×1.5 never leaves a leg nobody can finish, and the checkout solver
 plans with the same scores. Rule bends reach the match as data on the throw action (`DartRules`),
-so a match still replays from its actions. Content (`src/core/content/`) is data checked at load:
+so a match still replays from its actions. An effect that scores by what is left names the scores
+where it changes (`scoreSteps`), and the checkout hint plans its route across them, dart by dart.
+Content (`src/core/content/`) is data checked at load:
 each entry names an effect factory and gives it its numbers.
 
 The board follows the effects' states, mid-leg too, but only when the darts are pulled out, so
@@ -171,6 +177,48 @@ conditions at the oche (`OcheConditions`) come from the same states and are read
 long a visit may take, how fast the board turns, how far the reticle lags the aim, and how
 strongly the lights flicker. A save checks each effect's state slot with the effect's own
 `assertState`.
+
+**A board for each player.** Upgrades that change the board have the scope `player`, so play keeps
+one resolved board per player (`PlayState.boards`) and `state.geometry` is the board of whoever
+throws. Hazards have the scope `everyone` and change both. The thrower's board is what is hit-tested,
+drawn, planned on by the checkout solver and aimed at by the AI. When the turn changes the rings
+slide from one player's widths to the other's in about a third of a second, or change at once with
+reduced motion (`src/render/board/changeover.ts`), and the HUD's turn panel says whose board is up.
+The body, the numbers and the room fit the larger of the two, so nothing else moves.
+
+**Upgrades, levels and sets.** The upgrades are data (`src/core/content/upgrades.ts`): an effect
+factory, its numbers, a rarity, one or two set traits and, for a few, the numbers of the higher
+levels. The shop sells the next level of an upgrade the player has like any other offer. It needs no
+slot, each level costs half the first price more than the one before, and pawning pays half of
+everything paid. The run keeps only the levels above the first (`RunState.levels`). The traits and
+their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` works out which are in
+force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
+but without a state slot, so no save holds it and changing one never breaks a leg in play. What
+the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
+unlocks and starting styles narrow it. When unlocks come (M4.T8), a run stores the set of upgrades it
+started with and rolls from that, so an unlock during a run changes nothing for its seed. That is a
+new field, so it needs a new save version.
+
+**What a save is checked against.** A save names content by ID and is checked against today's content
+when it loads (`assertShopContent` in `src/core/run/shop.ts`, `resumeRunSession`, and each effect's
+`assertState`). So some changes to the data make saves unreadable. Each of these needs a new save
+version with a migration (`src/core/run/save.ts`):
+
+- removing or renaming an upgrade, or removing one of its levels;
+- fewer charges a leg (`perLeg`) than a saved leg has spent;
+- fewer slots, or fewer offers on the counter;
+- making an upgrade a staple, or a staple an ordinary upgrade;
+- building an upgrade with another factory that keeps a different state;
+- a hazard's `visitsPerLevel`, or its cap at a venue, which its saved level is checked against;
+- a venue's hazard pool, its order, or how many of them a leg draws;
+- an opponent card's gold, the twists in a tier's pool, or the range a twist's number is rolled from,
+  since saved cards are compared with a fresh draw (and see below for moving opponents);
+- a twist's start score, since the saved darts are counted again from it;
+- a lower cap for the hot streak, or a lower maximum for the crowd.
+
+These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
+rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
+play goes on with the new numbers.
 
 **Hazards.** A hazard is an effect (`src/core/content/hazards.ts`) whose state counts the
 player's visits in the leg and keeps a level, from 0 up to a cap, rising one level every few
