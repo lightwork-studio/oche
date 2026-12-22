@@ -17,6 +17,8 @@ export interface ThrowShow {
   readonly object: THREE.Object3D;
   /** Moves the marks on by one step. They go on through a hit-stop, as the camera shake does. */
   stepMarks(dtMs: number): void;
+  /** Drops the marks on show and the end of the last trail, for a leg that starts afresh. */
+  clearMarks(): void;
   /** Moves the hand on by one step, after the game's own, and marks the darts that landed. */
   step(cue: ShowCue, events: readonly PlayEvent[], dtMs: number): void;
   /** Sets up the frame that is about to be drawn. */
@@ -92,6 +94,10 @@ export function createThrowShow(options: ThrowShowOptions): ThrowShow {
     stepMarks(dtMs) {
       landings = stepLandings(landings, dtMs);
       sinceLandedMs += dtMs;
+    },
+    clearMarks() {
+      landings = { ...landings, marks: [] };
+      sinceLandedMs = Number.POSITIVE_INFINITY;
     },
     step({ yours, phase, dartsLeft }, events, dtMs) {
       const released = yours && events.some((e) => e.type === "released");

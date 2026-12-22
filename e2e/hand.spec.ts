@@ -158,6 +158,35 @@ test.describe("the player's hand", () => {
     expect(await programs(), "shaders linked after the first frame in the room").toBe(atStart);
   });
 
+  test("leaves no mark or callout on the board of a new run started right after a dart", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.goto(scenarioUrl("run-start", "hand"));
+    await waitForReady(page);
+    await advance(page, 600);
+    // The bull's mark lasts the longest, so it is still there when the new run starts.
+    await throwAt(page, { x: 0, y: 0 });
+    for (let i = 0; i < 60 && (await readPlay(page)).show.landings.length === 0; i++) {
+      await advance(page, STEP_MS);
+    }
+    const [mark] = (await readPlay(page)).show.landings;
+    expect(mark?.ring).toBe("bull");
+    await page.keyboard.press("Escape");
+    await advance(page, STEP_MS);
+    for (const button of ["quit-to-menu", "new-run"]) {
+      await page.getByTestId(button).click();
+      // Past the guard of the screen that has just come up.
+      await advance(page, 310);
+    }
+    await page.getByTestId("confirm-new-run").click();
+    await advance(page, 2 * STEP_MS);
+    const { run, show } = await readPlay(page);
+    expect(run).toMatchObject({ screen: null, leg: 0 });
+    expect(show.landings).toEqual([]);
+    await expect(page.getByTestId("callout-text")).toBeHidden();
+  });
+
   test("never covers the HUD, in any window", async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto(scenarioUrl("run-start", "hand"));

@@ -248,8 +248,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     // Its own stream, so the shake never takes numbers from the game's.
     const shakeRng = createRng(`${ctx.seed}/shake`);
     let banter: BanterState = BANTER_START;
-    /** The leg `banter` is about: every leg has its own config, but for a rematch's. */
-    let banterLeg = game.config;
+    /** The leg on show, whose words and marks these are: every leg has its own config, but for a rematch's. */
+    let shownLeg = game.config;
     /** Steps taken, which with the fixed step gives the same clock as the loop's. */
     let steps = 0;
 
@@ -373,6 +373,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           show.step({ yours: false, phase: game.state.phase, dartsLeft: 0 }, [], dtMs);
           return;
         }
+        // A new leg starts without the last one's words, marks and callout, as when the player quits
+        // right after a dart lands and starts another run.
+        if (game.config !== shownLeg) {
+          shownLeg = game.config;
+          banter = quiet(banter);
+          show.clearMarks();
+          juice = JUICE_START;
+        }
         const snapshot = input.snapshot();
         const aim = snapshot.pointer === null ? null : stage.viewportToBoard(snapshot.pointer);
         const events = game.step(
@@ -384,11 +392,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const cues = cuesFor(events, game.config.seats);
         for (const sound of cues.sounds) audio.play(sound, clockMs);
         juice = applyCues(juice, cues, { reducedMotion: settings.reducedMotion(), shakeRng });
-        // A new leg starts without the last one's words.
-        if (game.config !== banterLeg || events.some((e) => e.type === "rematch")) {
-          banterLeg = game.config;
-          banter = quiet(banter);
-        }
+        if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
         banter = say(banter, banterMoment(events, game.config.seats), ctx.seed);
       },
       render() {
