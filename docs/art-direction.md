@@ -469,6 +469,7 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Price            | `.hud-price` in a `.hud-priced` button      | The brass coin (`.hud-coin`) and the number, never the word "gold". The button's label says it in words. |
 | Trait tag        | `.hud-trait`                                | A set trait's line icon and name, in the ink of what it is on: an offer or an upgrade the player has.    |
 | Set              | `.hud-set`                                  | A trait's icon and name, a pip per upgrade owned, and its bonuses, gold once in force.                   |
+| Twist            | `.hud-twist-icon`                           | A rule twist's line icon before its name, in the name's ink, on its card and in the panel by the board.  |
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
 | List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |

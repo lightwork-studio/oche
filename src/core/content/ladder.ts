@@ -53,10 +53,9 @@ export interface OpponentDef {
    * game with it shipped. Their name and strength may. A saved leg without cards takes the opponent
    * the ladder has there today.
    *
-   * A save with cards is only read if they are the ones its leg draws today (`readRunState`). So
-   * moving an opponent to another leg or to the other role (own opponent or rival), removing one, or
-   * adding a leg earlier in the ladder makes the saves on those legs unreadable. It needs a new
-   * save version and a migration (`run/save.ts`).
+   * A saved leg keeps its cards, so opponents can move to other legs or roles, and legs and opponents
+   * can be added, without breaking a save (`run/deal.ts`). Removing or renaming one that a save can
+   * hold needs a new save version and a migration (`run/save.ts`).
    */
   readonly id: string;
   /** The name players see. */
@@ -91,10 +90,16 @@ export interface CardTable {
 }
 
 export interface CardTier {
-  /** The twists the card can carry, by content ID, each once. One is drawn per leg. */
+  /**
+   * The twists the card can carry, by content ID, each once. One is drawn per leg. A twist may be in
+   * both tiers: the safer card then never draws the one the riskier card has, so a leg's two cards
+   * always differ.
+   */
   readonly twists: readonly string[];
   /** The reward: gold paid into the run when the player wins the leg, a whole number. */
   readonly gold: number;
+  /** What a harsher twist pays on top of `gold`, by content ID, a whole number. None left out. */
+  readonly extra?: Readonly<Record<string, number>>;
 }
 
 export interface CardRoll {
@@ -151,9 +156,10 @@ function leg(
  *
  * From the second venue on, every leg offers a choice. The rival averages 6 more than the leg's
  * own opponent and finishes 3 points more often, a little stronger than the next leg's opponent. The
- * riskier card carries a long night (701) or a short leg (301) and pays 40 gold for the win; the
- * safer card carries a happy hour or a bounty on a random number and pays 10. A leg earns about
- * 90 gold from its darts at the Harbour Bar, so the rival's purse is worth about half a leg.
+ * riskier card carries a harsher twist and pays 40 gold for the win, and more for the twists that
+ * cost the player most; the safer card carries a milder one and pays 10. Some twists can be on either
+ * card, because they cut both ways. A leg earns about 90 gold from its darts at the Harbour Bar, so
+ * the rival's purse is worth about half a leg.
  */
 export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   id: "placeholder-1",
@@ -190,8 +196,29 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     leg("ski-lodge", "lodge-keeper", 80, 0.38, opponent("avalanche-warden", 86, 0.41)),
   ]),
   cards: Object.freeze({
-    riskier: Object.freeze({ twists: Object.freeze(["long-night", "short-leg"]), gold: 40 }),
-    safer: Object.freeze({ twists: Object.freeze(["happy-hour", "bounty-segment"]), gold: 10 }),
+    riskier: Object.freeze({
+      twists: Object.freeze([
+        "long-night",
+        "short-leg",
+        "closing-time",
+        "head-start",
+        "stay-on",
+        "rowdy-house",
+      ]),
+      gold: 40,
+      extra: Object.freeze({ "short-leg": 15, "head-start": 15, "closing-time": 5 }),
+    }),
+    safer: Object.freeze({
+      twists: Object.freeze([
+        "happy-hour",
+        "bounty-segment",
+        "quiet-night",
+        "any-way-home",
+        "stay-on",
+        "rowdy-house",
+      ]),
+      gold: 10,
+    }),
     rolls: Object.freeze({
       "bounty-segment": Object.freeze({ segment: Object.freeze({ min: 1, max: 20 }) }),
     }),
@@ -205,8 +232,9 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
  * opponent profile outside what the AI can fit, venue
  * hazards that don't add up (a hazard listed twice, more per leg than the pool has, a cap out of
  * range), a rival no stronger than the leg's own opponent, or a rival without a card table, or a
- * card table that doesn't add up (an empty or repeated twist pool, a reward out of range, a roll
- * that isn't a whole range). Whether the hazards and twists exist is `assertLadderContent`'s check.
+ * card table that doesn't add up (an empty twist pool or one with a twist twice, no twist left for the
+ * safer card, a reward out of range or for a twist the card can't carry, a roll that isn't a whole
+ * range). Whether the hazards and twists exist is `assertLadderContent`'s check.
  */
 export function assertLadder(ladder: Ladder): void {
   if (!ID_PATTERN.test(ladder.id)) throw new RangeError(`bad ladder ID: ${ladder.id}`);
@@ -280,10 +308,19 @@ function assertCardTable(cards: CardTable): void {
     if (!Number.isInteger(gold) || gold < 0 || gold > MAX_CARD_GOLD) {
       throw new RangeError(`the ${tier} card pays ${gold} gold, not 0 to ${MAX_CARD_GOLD}`);
     }
+    for (const [id, more] of Object.entries(cards[tier].extra ?? {})) {
+      if (!seen.has(id))
+        throw new RangeError(`the ${tier} card pays more for ${id}, not its twist`);
+      if (!Number.isInteger(more) || more < 0 || gold + more > MAX_CARD_GOLD) {
+        throw new RangeError(`the ${tier} card pays ${more} gold more for ${id}`);
+      }
+    }
   }
-  // A twist belongs to one tier, so the twist a leg was played with tells which card was picked.
-  const both = cards.riskier.twists.filter((id) => cards.safer.twists.includes(id));
-  if (both.length > 0) throw new RangeError(`both cards can draw the twist ${both.join(", ")}`);
+  // The safer card never draws the riskier card's twist, so it needs another one to draw.
+  const [only, ...more] = cards.safer.twists;
+  if (more.length === 0 && only !== undefined && cards.riskier.twists.includes(only)) {
+    throw new RangeError(`the safer card has only ${only}, which the riskier card can draw too`);
+  }
   for (const [id, numbers] of Object.entries(cards.rolls)) {
     if (!ID_PATTERN.test(id)) throw new RangeError(`a roll names a bad twist ID: ${id}`);
     for (const [name, roll] of Object.entries(numbers)) {

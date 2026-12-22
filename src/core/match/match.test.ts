@@ -25,6 +25,7 @@ import {
   startMatch,
   visitTotal,
 } from "./match";
+import { legStats } from "./stats";
 
 const REGULATION = createBoardGeometry();
 const RADIUS = { S: 130, D: 166, T: 103 } as const;
@@ -508,6 +509,73 @@ describe("legs and matches", () => {
       [0, 0],
     ]);
     expect(state.winner).toBe(0);
+  });
+});
+
+describe("head starts", () => {
+  it("start a player that much lower, in every leg", () => {
+    const options = { startScore: 501, headStart: [0, 100], format: { kind: "bestOf", legs: 3 } };
+    const { state } = startMatch(options as Partial<MatchConfig>);
+    expect(currentLeg(state).scores).toEqual([501, 401]);
+    // The rival finishes 401: 180, 180, then 1 and the double 20.
+    const played = play({ state, events: [] }, "S1 S1 S1 | T20 T20 T20 | S1 S1 S1 | T20 T20 T20");
+    const { state: won, events } = play(played, "S1 S1 S1 | S1 D20");
+    expect(legResults(events)).toEqual([expect.objectContaining({ winner: 1, darts: 8 })]);
+    // The next leg starts the same, with the rival's visit from their own score.
+    expect(currentLeg(won).scores).toEqual([501, 401]);
+    expect(currentLeg(won).current).toMatchObject({ player: 1, scoreBefore: 401 });
+    // The rival took 401 off, not 501.
+    expect(legStats({ ...won, legs: won.legs.slice(0, 1) })[1]).toMatchObject({
+      scored: 401,
+      checkout: 41,
+    });
+  });
+
+  it("need not name every player, and leave everyone at least 2 to finish", () => {
+    expect(currentLeg(startMatch({ headStart: [20] }).state).scores).toEqual([481, 501]);
+    expect(currentLeg(startMatch({ startScore: 101, headStart: [0, 99] }).state).scores).toEqual([
+      101, 2,
+    ]);
+    for (const headStart of [[0, 500], [0, -1], [0, 1.5], [0, 0, 10], [501]]) {
+      expect(() => startMatch({ headStart }), String(headStart)).toThrow(RangeError);
+    }
+  });
+});
+
+describe("staying at the oche", () => {
+  it("gives the next visit to a player who scored enough, and to the other one otherwise", () => {
+    const { state, events } = replay(
+      { stayFrom: 100 },
+      darts("T20 S20 S20 | T20 S20 S19 | T20 T20 T20 | S20 S20 S20"),
+    );
+    // 100 stays, 99 doesn't. The rival's 180 stays too, and their 60 ends it.
+    const visits = currentLeg(state).visits.map((v) => [v.player, v.scored]);
+    expect(visits).toEqual([
+      [0, 100],
+      [0, 99],
+      [1, 180],
+      [1, 60],
+    ]);
+    expect(currentPlayer(state)).toBe(0);
+    expect(currentLeg(state).scores).toEqual([302, 261]);
+    expect(ofType(events, "visitEnded")).toHaveLength(4);
+  });
+
+  it("counts a bust as nothing scored, and changes nothing without the rule", () => {
+    // 120 off 121 leaves 1 and busts, whatever the first two darts scored.
+    const bust = replay({ startScore: 121, stayFrom: 100 }, darts("T20 T20 S1")).state;
+    expect(currentLeg(bust).visits[0]).toMatchObject({ player: 0, bust: "one-left", scored: 0 });
+    expect(currentPlayer(bust)).toBe(1);
+    expect(currentPlayer(replay({}, darts("T20 T20 T20")).state)).toBe(1);
+    for (const stayFrom of [0, -5, 1.5, Number.NaN]) {
+      expect(() => startMatch({ stayFrom }), String(stayFrom)).toThrow(RangeError);
+    }
+  });
+
+  it("replays the same from the match's own actions", () => {
+    const config = { stayFrom: 60, headStart: [0, 40] };
+    const { state } = replay(config, darts("T20 S1 S1 | S5 S5 S5 | T20 T20 T20 | S1 S1"));
+    expect(replay(config, matchActions(state)).state).toEqual(state);
   });
 });
 

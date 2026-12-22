@@ -24,7 +24,9 @@ describe("the simulator's report", { timeout: 60_000 }, () => {
       expect(skill.legs.map((l) => l.leg)).toEqual(PLACEHOLDER_LADDER.legs.map((_, i) => i + 1));
       expect(skill.legs[0]?.played.n).toBe(ARGS.runs);
       skill.legs.forEach((leg, i) => {
-        expect(leg.played.rate).toBe(leg.played.n === 0 ? null : leg.played.won / leg.played.n);
+        // The report rounds its rates to four places.
+        if (leg.played.n === 0) expect(leg.played.rate).toBeNull();
+        else expect(leg.played.rate).toBeCloseTo(leg.played.won / leg.played.n, 4);
         // Only a won leg leads to the next one.
         const next = skill.legs[i + 1];
         if (next !== undefined) expect(next.played.n).toBe(leg.played.won);

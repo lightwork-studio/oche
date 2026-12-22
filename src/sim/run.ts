@@ -156,7 +156,8 @@ export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
   const goldStart = session.run.gold;
   const upgrades = [...session.run.upgrades];
   const levels = { ...session.run.levels };
-  const hazards = [...session.run.hazards];
+  // Those the leg is played with: a twist can keep the drawn ones away.
+  const hazards = (session.config.hazards ?? []).map((h) => h.id);
   const risk = session.run.choice?.picked ?? null;
   const twist = session.twist?.id ?? null;
   const deadEnds = new DeadEnds(session.config);

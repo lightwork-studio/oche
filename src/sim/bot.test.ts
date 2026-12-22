@@ -146,6 +146,22 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
     }
   });
 
+  it("knows the leg's own rules at every skill, and its upgrades only from skill 3 on", () => {
+    // With 18 left and one dart, Any Way Home lets a single win: the house's rule, for everyone.
+    const targetOf = (id: string, left: number, skill: number) => {
+      const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
+      const states = pipeline.initialStates();
+      const info = { player: 0, own: true, leg: 0, index: 0, dartsAllowed: 3, remaining: left };
+      const scorer = pipeline.scorer(states, info);
+      const house = pipeline.scorer(states, { ...info, own: false });
+      return chooseTarget(skillPolicy(skill), left, 1, board, scorer, house).label;
+    };
+    for (const { skill } of SKILLS) expect(targetOf("any-way-home", 18, skill)).toBe("S18");
+    // Wild Double lets a treble 19 win from 57, but only for its owner, who has to remember it.
+    expect(targetOf("wild-double", 57, 1)).toBe("T20");
+    expect(targetOf("wild-double", 57, 3)).toBe("T19");
+  });
+
   it("goes for the bull at skills 4 and 5 once its upgrades make the bull pay more", () => {
     const own = (ids: string[], remaining: number) => {
       const pipeline = createPipeline(ids.map((id) => GAME_CONTENT.createEffect(id, id)));

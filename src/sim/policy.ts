@@ -27,9 +27,9 @@
  * reticle is within `breatheWithinMm` of the target, saving it for the moment that counts.
  *
  * **Target choice.**
- * - `naive`: aims at the treble 20 to score. When the plain rules (no upgrades) give a checkout
- *   route in the darts left, it follows that. It doesn't see what its upgrades do to scoring, and
- *   it never sets up a finish.
+ * - `naive`: aims at the treble 20 to score. When the leg's rules (its twist, but no upgrades) give
+ *   a checkout route in the darts left, it follows that. It doesn't see what its upgrades do to
+ *   scoring, and it never sets up a finish.
  * - `route`: like `naive`, but plans the checkout with the leg's real scoring, upgrades and all.
  * - `smart`: plays like the opponent AI (`chooseAim`): the checkout route with the real scoring,
  *   otherwise a set-up dart that leaves a finish, otherwise the bed that scores most on average for

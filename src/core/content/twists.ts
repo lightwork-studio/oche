@@ -1,3 +1,4 @@
+import { scaleRing } from "../board/geometry";
 import { defineEffect, type EffectState, PRIORITY } from "../effects/effect";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
 
@@ -7,13 +8,22 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  * one, starts afresh with the leg.
  *
  * Twists use the same hooks as everything else:
- * - a start score (a short leg of 301, a long night of 701) is `modifyMatch`, resolved once before
- *   the leg starts, so the checkout solver, the AI and the HUD simply see a leg of that length;
- * - extra pay (happy hour, a bounty on a segment) is `modifyReward`, on the player's rewards only.
+ * - a rule of the match (a start score, the rival's head start, a visit that keeps a player at the
+ *   oche) is `modifyMatch`, resolved once before the leg starts, so the checkout solver, the AI and
+ *   the HUD simply see a leg played that way;
+ * - extra pay (happy hour, a bounty on a segment, a rowdy house) is `modifyReward`, on the player's
+ *   rewards only;
+ * - a shorter visit timer is `modifyConditions`, a narrower board `modifyBoard`, a shaking hand
+ *   `modifySway`, and a finish from any ring `scoreHit` (the upgrades' `ring-finish`, for everyone).
  *
- * Each factory's numbers are the twist's data. A number a card rolls afresh for each leg (the
- * bounty's segment) is listed in the ladder's card table (`CardTable.rolls`), and the card carries
- * the value it rolled.
+ * **No twist makes a leg impossible,** alone or with any upgrades and hazards: every start score is
+ * at least 2, no ring disappears, and the timer never goes below what the hazards leave of it by
+ * itself. A twist that makes the finish harder to hit says so (`twists.test.ts` holds them to it).
+ *
+ * Each factory's numbers are the twist's data. A leg in play keeps the numbers it started with, in
+ * its save too (`run/deal.ts`), so they can change without breaking one. A number a card rolls
+ * afresh for each leg (the bounty's segment) is listed in the ladder's card table
+ * (`CardTable.rolls`), and the card carries the value it rolled.
  */
 
 /** Happy hour's state: the player's visits finished this leg. */
@@ -118,14 +128,134 @@ export const bounty = defineFactory({
     }),
 });
 
+/** The state of a twist that keeps none: its slot holds null, and a save's anything else is refused. */
+const STATELESS = {
+  initialState: null,
+  assertState: (state: EffectState): void => {
+    if (state !== null) throw new RangeError("this twist keeps no state");
+  },
+} as const;
+
+/**
+ * Short clock: a visit of the player's never has more than `ms` of aiming time. It caps the time
+ * rather than scaling it, after the hazards that scale it: last call bites only once it leaves less
+ * than the cap, so together they never leave less time than last call does by itself. An upgrade
+ * that adds time (the Gold Watch) adds it on top. The rival has no timer.
+ */
+export const shortClock = defineFactory({
+  type: "short-clock",
+  priority: PRIORITY.scale + 25,
+  scope: "player",
+  numbers: { ms: { min: 6000, max: 60_000 } },
+  create: ({ id, priority, scope, numbers }) => ({
+    id,
+    priority,
+    scope,
+    ...STATELESS,
+    modifyConditions: (c) => ({ ...c, visitTimeMs: Math.min(c.visitTimeMs, numbers.ms) }),
+  }),
+});
+
+/** Head start: the rival starts the leg `points` ahead of the player, but never on less than 2. */
+export const headStart = defineFactory({
+  type: "head-start",
+  priority: PRIORITY.set,
+  scope: "everyone",
+  numbers: { points: { min: 1, max: 400, integer: true } },
+  create: ({ id, priority, scope, numbers }) => ({
+    id,
+    priority,
+    scope,
+    ...STATELESS,
+    modifyMatch: (rules) => ({
+      ...rules,
+      rivalHeadStart: Math.min(numbers.points, rules.startScore - 2),
+    }),
+  }),
+});
+
+/**
+ * Stay on: whoever scores `points` or more in a visit throws the next one too. Each such visit takes
+ * that much off, so nobody stays for ever.
+ */
+export const stayOn = defineFactory({
+  type: "stay-on",
+  priority: PRIORITY.set,
+  scope: "everyone",
+  numbers: { points: { min: 60, max: 180, integer: true } },
+  create: ({ id, priority, scope, numbers }) => ({
+    id,
+    priority,
+    scope,
+    ...STATELESS,
+    modifyMatch: (rules) => ({ ...rules, stayFrom: numbers.points }),
+  }),
+});
+
+/**
+ * Quiet leg: the leg's hazards stay away (`Effect.clearsHazards`), and the treble and double rings
+ * are `width` times as wide for everyone. It scales, so ring upgrades still widen the player's.
+ */
+export const quietLeg = defineFactory({
+  type: "quiet-leg",
+  priority: PRIORITY.scale,
+  scope: "everyone",
+  numbers: { width: { min: 0.5, max: 1 } },
+  create: ({ id, priority, scope, numbers }) => ({
+    id,
+    priority,
+    scope,
+    ...STATELESS,
+    clearsHazards: true,
+    modifyBoard: (m) => scaleRing(scaleRing(m, "treble", numbers.width), "double", numbers.width),
+  }),
+});
+
+/**
+ * Rowdy house: the fuller the crowd meter, the more the player's darts pay and the more their hand
+ * sways, from no change when it is empty up to `gold` times the gold and `sway` times the sway once
+ * it is at `full`. The bonuses (a 180, a checkout) already follow the crowd, so it leaves them be.
+ */
+export const rowdyHouse = defineFactory({
+  type: "rowdy-house",
+  priority: PRIORITY.scale,
+  scope: "player",
+  numbers: {
+    full: { min: 1, max: 100, integer: true },
+    gold: { min: 1, max: 5 },
+    sway: { min: 1, max: 2 },
+  },
+  create: ({ id, priority, scope, numbers }) => {
+    const atCrowd = (crowd: number, factor: number): number =>
+      1 + (factor - 1) * Math.min(1, crowd / numbers.full);
+    return {
+      id,
+      priority,
+      scope,
+      ...STATELESS,
+      modifySway: (p, { crowd }) => ({
+        ...p,
+        sway: { ...p.sway, amplitudeMm: p.sway.amplitudeMm * atCrowd(crowd, numbers.sway) },
+      }),
+      modifyReward: (r, { economy }) =>
+        r.kind === "dart" ? { ...r, gold: r.gold * atCrowd(economy.crowd, numbers.gold) } : r,
+    };
+  },
+});
+
 export const TWIST_FACTORIES: readonly EffectFactory[] = Object.freeze([
   happyHour,
   startScore,
   bounty,
+  shortClock,
+  headStart,
+  stayOn,
+  quietLeg,
+  rowdyHouse,
 ]);
 
 /**
- * The first four rule twists. Names and copy are our own. A description never names a number: the
+ * The ten rule twists. Names and copy are our own. A description never names a number: the
  * numbers live in `effect.numbers`, and the detail line (`twistDetail`) shows them.
  */
 export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
@@ -166,6 +296,67 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["gold"],
     effect: { type: "bounty", numbers: { segment: 20, gold: 4, score: 0 } },
   },
+  {
+    id: "closing-time",
+    kind: "twist",
+    name: "Closing Time",
+    description: "The landlord wants to go home. You get less time to throw each visit.",
+    rarity: "common",
+    tags: ["timer"],
+    effect: { type: "short-clock", numbers: { ms: 9000 } },
+  },
+  {
+    id: "head-start",
+    kind: "twist",
+    name: "Head Start",
+    description: "Your rival has had a word with the scorer. They start the leg ahead of you.",
+    rarity: "common",
+    tags: ["rules"],
+    effect: { type: "head-start", numbers: { points: 60 } },
+  },
+  {
+    id: "stay-on",
+    kind: "twist",
+    name: "Winner Stays On",
+    description: "House rule: whoever has a big visit throws again. That goes for your rival too.",
+    rarity: "common",
+    tags: ["rules", "order"],
+    effect: { type: "stay-on", numbers: { points: 100 } },
+  },
+  {
+    id: "quiet-night",
+    kind: "twist",
+    name: "Quiet Night",
+    description:
+      "Nobody in, so nothing goes wrong. But it's the narrow board: trebles and the finish are harder to hit.",
+    rarity: "common",
+    tags: ["board", "hazards"],
+    effect: { type: "quiet-leg", numbers: { width: 0.75 } },
+  },
+  {
+    id: "any-way-home",
+    kind: "twist",
+    name: "Any Way Home",
+    description:
+      "It's late and nobody is fussy. You and your rival can finish in any bed, not just the outer ring.",
+    rarity: "common",
+    tags: ["rules", "finish"],
+    effect: {
+      type: "ring-finish",
+      scope: "everyone",
+      numbers: { single: 1, double: 1, treble: 1, outerBull: 1, bull: 1 },
+    },
+  },
+  {
+    id: "rowdy-house",
+    kind: "twist",
+    name: "Rowdy House",
+    description:
+      "A coach party has come in. The louder the crowd, the more your darts pay and your hand shakes.",
+    rarity: "common",
+    tags: ["crowd", "gold"],
+    effect: { type: "rowdy-house", numbers: { full: 100, gold: 2, sway: 1.4 } },
+  },
 ]);
 
 /**
@@ -181,9 +372,30 @@ export function twistDetail(def: ContentDef, rolled: Readonly<Record<string, num
       return `${times(n.goldFactor ?? 1)} gold for your first ${n.visits} visits`;
     case "bounty":
       return `Money on the ${n.segment}: +${n.gold} gold a dart`;
+    case "short-clock":
+      return `${seconds(n.ms ?? 0)} seconds a visit`;
+    case "head-start":
+      return `Your rival starts ${n.points} points ahead`;
+    case "stay-on":
+      return `Score ${n.points} or more to throw again`;
+    case "quiet-leg":
+      return `No hazards, rings ${percent(1 - (n.width ?? 1))} narrower`;
+    case "ring-finish":
+      return "Any bed can finish the leg";
+    case "rowdy-house":
+      return `Full crowd: ×${n.gold} gold, +${percent((n.sway ?? 1) - 1)} sway`;
     default:
       return def.description;
   }
+}
+
+/** Milliseconds as seconds, to a tenth: `9`, `7.5`. */
+function seconds(ms: number): string {
+  return String(Math.round(ms / 100) / 10);
+}
+
+function percent(share: number): string {
+  return `${Math.round(share * 100)}%`;
 }
 
 function times(factor: number): string {

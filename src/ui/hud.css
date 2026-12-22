@@ -249,7 +249,8 @@
   color: var(--kit-alarm);
 }
 
-.hud-status[data-status="checkout"] {
+.hud-status[data-status="checkout"],
+.hud-status[data-status="again"] {
   color: var(--kit-good);
 }
 
@@ -736,6 +737,26 @@
 .hud-twist {
   width: calc(214 * var(--u));
   padding: var(--kit-space-3) var(--kit-space-4) calc(10 * var(--u));
+}
+
+/* A twist's title: its icon, in the ink of its name, then the name. */
+.hud-twist-name,
+.hud-opponent-twist-name {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+}
+
+.hud-twist-icon {
+  display: flex;
+  flex: none;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+}
+
+.hud-twist-icon svg {
+  width: 100%;
+  height: 100%;
 }
 
 .hud-twist-name {

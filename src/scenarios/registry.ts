@@ -342,6 +342,42 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./runs")).choice(),
   },
   {
+    name: "twist-closing-time",
+    description:
+      "Closing Time: the player's first visit of a leg, with the shorter visit timer running down.",
+    shotAtMs: 5000,
+    load: async () => (await import("./twists")).twistLeg("closing-time"),
+  },
+  {
+    name: "twist-head-start",
+    description: "Head Start: the first moment of a leg the rival starts 60 points ahead.",
+    load: async () => (await import("./twists")).twistLeg("head-start"),
+  },
+  {
+    name: "twist-stay-on",
+    description: "Winner Stays On: the player has scored 100 or more and throws again.",
+    load: async () => (await import("./twists")).twistLeg("stay-on"),
+  },
+  {
+    name: "twist-quiet-night",
+    description:
+      "Quiet Night: two darts in a board with narrow treble and double rings, and no hazards in the leg.",
+    shotAtMs: 1000,
+    load: async () => (await import("./twists")).twistLeg("quiet-night"),
+  },
+  {
+    name: "twist-any-way-home",
+    description: "Any Way Home: a checkout route that ends in a single.",
+    shotAtMs: 1000,
+    load: async () => (await import("./twists")).twistLeg("any-way-home"),
+  },
+  {
+    name: "twist-rowdy-house",
+    description: "Rowdy House: a loud crowd, and the hand at its shakiest.",
+    shotAtMs: 1300,
+    load: async () => (await import("./twists")).twistLeg("rowdy-house"),
+  },
+  {
     name: "run-summary",
     description:
       "The summary of a run lost on its fifth leg, at the second venue: legs won, venue reached, darts, average, best visit and checkouts.",

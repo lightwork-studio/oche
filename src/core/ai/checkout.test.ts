@@ -15,7 +15,13 @@ import type { EffectFactory } from "../content/schema";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { reduce, replay, startMatch } from "../match/match";
-import { type HitScorer, isFinishingRing, type ScoredHit, scoreDart } from "../match/rules";
+import {
+  type HitScorer,
+  isFinishingRing,
+  type ScoredHit,
+  scoreDart,
+  scoredHit,
+} from "../match/rules";
 import {
   type CheckoutRoute,
   checkoutSolver,
@@ -407,6 +413,23 @@ describe("findCheckout with scoring effects", () => {
     expect(findCheckout(60, 1, REGULATION, scorer)?.darts.map((d) => d.label)).toEqual(["T20"]);
     // A treble finish is also open to set up: 57 is T19 with one dart.
     expect(findCheckout(57, 1, REGULATION, scorer)?.darts.map((d) => d.label)).toEqual(["T19"]);
+  });
+
+  it("finishes on a single when the rules let any bed finish, the biggest bed there is", () => {
+    const anyBed = (hit: Hit): ScoredHit => ({ ...scoredHit(hit), canFinish: hit.score > 0 });
+    const labels = (left: number, darts: number) =>
+      findCheckout(left, darts, REGULATION, anyBed)?.darts.map((d) => d.label);
+    // One dart: the single, before a double or treble of the same score.
+    expect(labels(18, 3)).toEqual(["S18"]);
+    expect(labels(12, 3)).toEqual(["S12"]);
+    expect(labels(2, 3)).toEqual(["S2"]);
+    // Past 20 there is no single, so the double, then the treble.
+    expect(labels(26, 1)).toEqual(["D13"]);
+    expect(labels(57, 1)).toEqual(["T19"]);
+    // Two darts end on a single too, where they can.
+    expect(labels(77, 2)).toEqual(["T20", "S17"]);
+    // The usual rules have no use for it: 18 is a double 9 there.
+    expect(findCheckout(18, 3, REGULATION)?.darts.map((d) => d.label)).toEqual(["D9"]);
   });
 
   it("plans with the scores the match counts, rounded, and every route wins the leg", () => {

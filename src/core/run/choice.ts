@@ -8,9 +8,9 @@ import { createRng, type Rng } from "../rng";
  * opponent cards before the leg starts.
  *
  * - **The riskier card** is the rival, stronger than the leg's own opponent, with a twist from the
- *   card table's riskier pool and its bigger reward.
- * - **The safer card** is the leg's own opponent, with a twist from the safer pool and its smaller
- *   reward.
+ *   card table's riskier pool and its bigger reward, plus what the table adds for a harsh twist.
+ * - **The safer card** is the leg's own opponent, with a twist from the safer pool, never the one the
+ *   riskier card has, and its smaller reward.
  *
  * Each card carries one rule twist (`content/twists.ts`), active for that leg only, and a reward:
  * gold paid into the run when the player wins the leg, on top of what their darts earned. Neither
@@ -19,8 +19,8 @@ import { createRng, type Rng } from "../rng";
  * **Seeded.** The cards are drawn when the run reaches the leg, from a stream of their own
  * (`<seed>/leg-<index>/opponents`), so they take nothing from the leg's stream or the hazards', and
  * the same seed always offers the same cards. The run keeps them (`RunState.choice`) with the
- * player's pick, so a save holds the cards offered, the card chosen and so the twist in force, and
- * the reader checks the cards are the leg's own draw.
+ * player's pick, so a save holds the cards offered, the card chosen and so the twist in force
+ * (`deal.ts` says how a saved leg's cards are checked).
  */
 export type Risk = "riskier" | "safer";
 
@@ -63,17 +63,18 @@ export function drawChoice(ladder: Ladder, seed: string, index: number): Opponen
   const cards = ladder.cards;
   if (leg.rival === undefined || cards === undefined) return null;
   const rng = createRng(`${seed}/leg-${index}/opponents`);
-  const card = (opponent: OpponentDef, risk: Risk): OpponentCard => {
+  const card = (opponent: OpponentDef, risk: Risk, taken?: string): OpponentCard => {
     const tier = cards[risk];
-    const id = tier.twists[rng.int(0, tier.twists.length - 1)] ?? "";
+    const pool = tier.twists.filter((id) => id !== taken);
+    const id = pool[rng.int(0, pool.length - 1)] ?? "";
     return {
       opponent: opponent.id,
       twist: { id, numbers: rolled(ladder, id, rng) },
-      gold: tier.gold,
+      gold: tier.gold + (tier.extra?.[id] ?? 0),
     };
   };
   const riskier = card(leg.rival, "riskier");
-  const safer = card(leg.opponent, "safer");
+  const safer = card(leg.opponent, "safer", riskier.twist.id);
   return { riskier, safer, picked: null };
 }
 
@@ -105,7 +106,7 @@ const MAX_ROLLED = 16;
 
 /**
  * Reads an `OpponentChoice` from data of unknown shape, such as a parsed save: its shape and
- * ranges. Whether the cards are the leg's own draw is `readRunState`'s check.
+ * ranges. Whether the leg was dealt them is `assertDeal`'s check (`deal.ts`).
  */
 export function readOpponentChoice(value: unknown, path: string): OpponentChoice {
   const c = readObject(value, path, ["riskier", "safer", "picked"]);

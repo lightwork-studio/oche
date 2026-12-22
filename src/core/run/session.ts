@@ -24,6 +24,7 @@ import {
 } from "../play/play";
 import { createRngStream, type RngStream } from "../rng";
 import { type OpponentCard, pickedCard, type Risk } from "./choice";
+import { type LegNumbers, legNumbers } from "./deal";
 import {
   awaitsChoice,
   chooseOpponent,
@@ -132,6 +133,11 @@ export interface RunSave {
   readonly leg: {
     /** Numbers the leg's stream has drawn. */
     readonly draws: number;
+    /**
+     * The numbers the leg's hazards and twist started with, by effect ID. The leg goes on with them,
+     * whatever numbers the content gives them by now.
+     */
+    readonly numbers: LegNumbers;
     readonly play: PlaySnapshot;
   } | null;
 }
@@ -154,7 +160,7 @@ export function startRunSession(seed: string, options: RunSessionOptions): RunSe
   assertLadder(options.ladder);
   assertLadderContent(options.ladder, options.content ?? GAME_CONTENT);
   assertShopTable(options.shop ?? SHOP, options.content ?? GAME_CONTENT);
-  const run = startRun(seed, options.ladder, options.pipeline);
+  const run = startRun(seed, options.ladder, options.pipeline, options.content);
   return createSession(run, null, options);
 }
 
@@ -223,6 +229,7 @@ interface Oche {
   readonly config: PlayConfig;
   readonly twist: TwistInfo | null;
   readonly card: OpponentCard | null;
+  readonly numbers: LegNumbers;
   readonly rng: RngStream;
   state: PlayState;
   /**
@@ -250,12 +257,13 @@ function createSession(
   };
   /**
    * How the run's leg in play, `index`, plays, and its twist: with the run's own effects, the leg's
-   * hazards, and the picked card's opponent and twist.
+   * hazards, and the picked card's opponent and twist, with these numbers.
    */
   const setupOf = (
     index: number,
+    numbers: LegNumbers,
   ): { config: PlayConfig; twist: TwistInfo | null; card: OpponentCard | null } => {
-    const leg = legEffects(run, ladder, ownOf(), content);
+    const leg = legEffects(run, ladder, ownOf(), content, numbers);
     const card = pickedCard(run.choice);
     const config = legConfig(ladder, index, leg.pipeline, leg.hazards, {
       ...(card === null ? {} : { opponent: opponentById(ladder, card.opponent) }),
@@ -265,16 +273,18 @@ function createSession(
   };
 
   const begin = (index: number, live: boolean): Oche => {
-    const { config, twist, card } = setupOf(index);
+    const numbers = legNumbers(run, ladder, content);
+    const { config, twist, card } = setupOf(index, numbers);
     const rng = createRngStream(legSeed(run, index));
     const effects = withoutHazards(run.effects, legOnlyIds(run));
     const state = startPlay(config, rng, [], effects, run);
-    return { index, config, twist, card, rng, state, live };
+    return { index, config, twist, card, numbers, rng, state, live };
   };
 
   let oche: Oche;
   if (saved !== null) {
-    const { config, twist, card } = setupOf(run.leg);
+    const { numbers } = saved;
+    const { config, twist, card } = setupOf(run.leg, numbers);
     // `restorePlay` replays the match with the snapshot's starter, so it must be the leg's own.
     if (saved.play.firstStarter !== (config.match.firstStarter ?? 0)) {
       throw new RangeError(
@@ -282,13 +292,18 @@ function createSession(
       );
     }
     // Only a spinning board turns the board, and the darts with it.
-    const turns = run.hazards.some((id) => content.get(id).effect.type === spinningBoard.type);
-    if (!turns && (saved.play.spinDeg !== 0 || saved.play.darts.some((d) => d.turnDeg !== 0))) {
+    const turns = config.hazards?.some(
+      ({ id }) => content.get(id).effect.type === spinningBoard.type,
+    );
+    if (
+      turns !== true &&
+      (saved.play.spinDeg !== 0 || saved.play.darts.some((d) => d.turnDeg !== 0))
+    ) {
       throw new RangeError(`leg ${run.leg + 1} has no spinning board, but its board has turned`);
     }
     // The leg was played with the picked card's twist, or with none when it had no card (a leg a
-    // version 4 save had in play, or one without a rival). Each card's twist is its own (the
-    // ladder keeps the pools apart), so the twist slots tell which card, and so which opponent and
+    // version 4 save had in play, or one without a rival). The two cards never have the
+    // same twist (`drawChoice`), so the twist slots tell which card, and so which opponent and
     // rules, the saved darts were thrown under.
     const want = card === null ? [] : [card.twist.id];
     for (const slots of [saved.play.effects, saved.play.inForce]) {
@@ -327,6 +342,7 @@ function createSession(
       config,
       twist,
       card,
+      numbers,
       rng: createRngStream(legSeed(run, run.leg), saved.draws),
       state: restorePlay(config, saved.play),
       live: true,
@@ -371,7 +387,7 @@ function createSession(
       if (step.events.some((e) => e.type === "legOver")) {
         const { match, effects, economy } = step.state;
         // The shop is shut during a leg, so the upgrades are the ones the leg was played with.
-        run = finishLeg(run, match, effects, ladder, ownOf(), economy);
+        run = finishLeg(run, match, effects, ladder, ownOf(), economy, content);
         if (run.status === "playing") run = openShop(run, content, table);
       }
       return { ...step, checkpoint: step.events.some(isCheckpoint) };
@@ -413,7 +429,9 @@ function createSession(
         oche.state.phase !== "leg-over";
       return {
         run,
-        leg: inPlay ? { draws: oche.rng.draws, play: snapshotPlay(oche.state) } : null,
+        leg: inPlay
+          ? { draws: oche.rng.draws, numbers: oche.numbers, play: snapshotPlay(oche.state) }
+          : null,
       };
     },
   };

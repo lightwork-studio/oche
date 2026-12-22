@@ -12,6 +12,7 @@ import { createRng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { autoplay, autoplayInput } from "./autoplay";
 import { drawChoice, type Risk } from "./choice";
+import { dealKey } from "./deal";
 import {
   awaitsChoice,
   chooseOpponent,
@@ -71,6 +72,7 @@ describe("a run", () => {
       score: 0,
       shop: null,
       choice: null,
+      deal: dealKey(LADDER, GAME_CONTENT),
     });
     expect(session.run.hazards).toHaveLength(1);
     expect(session.state.match.config).toMatchObject({ players: 2, startScore: 501 });
@@ -369,9 +371,10 @@ describe("the opponent choice", () => {
         expect(choice.safer.opponent).toBe(opponent.id);
         expect(rival.profile.average).toBeGreaterThan(opponent.profile.average);
         expect(rival.profile.checkoutRate).toBeGreaterThan(opponent.profile.checkoutRate);
-        expect(["long-night", "short-leg"]).toContain(choice.riskier.twist.id);
-        expect(["happy-hour", "bounty-segment"]).toContain(choice.safer.twist.id);
-        expect(choice.riskier.gold).toBe(40);
+        const { riskier, safer } = LADDER.cards ?? {};
+        expect(riskier?.twists).toContain(choice.riskier.twist.id);
+        expect(safer?.twists).toContain(choice.safer.twist.id);
+        expect(choice.riskier.gold).toBe(40 + (riskier?.extra?.[choice.riskier.twist.id] ?? 0));
         expect(choice.safer.gold).toBe(10);
         expect(choice.picked).toBeNull();
         run = chooseOpponent(run, leg % 2 === 0 ? "riskier" : "safer");
@@ -382,13 +385,15 @@ describe("the opponent choice", () => {
     expect(offered).toEqual([false, false, false, true, true, true, true, true, true]);
   });
 
-  it("draws the same cards for the same seed and leg, and all four twists across seeds", () => {
+  it("draws the same cards for the same seed and leg, and every twist across seeds", () => {
     expect(drawChoice(LADDER, "same", 4)).toEqual(drawChoice(LADDER, "same", 4));
     const seen = new Set<string>();
     const segments = new Set<number>();
     for (let n = 0; n < 60; n++) {
       for (let leg = 3; leg < 9; leg++) {
         const choice = drawChoice(LADDER, `spread-${n}`, leg);
+        // Some twists can be on either card, but never on both of a leg's.
+        expect(choice?.riskier.twist.id).not.toBe(choice?.safer.twist.id);
         for (const card of [choice?.riskier, choice?.safer]) {
           if (card === undefined) throw new Error(`leg ${leg} has no cards`);
           seen.add(card.twist.id);
@@ -403,7 +408,9 @@ describe("the opponent choice", () => {
         }
       }
     }
-    expect([...seen].sort()).toEqual(["bounty-segment", "happy-hour", "long-night", "short-leg"]);
+    const twists = GAME_CONTENT.ofKind("twist").map((d) => d.id);
+    expect(twists).toHaveLength(10);
+    expect([...seen].sort()).toEqual(twists.sort());
     // The bounty falls on a new number from leg to leg.
     expect(segments.size).toBeGreaterThan(10);
   });
@@ -470,7 +477,7 @@ describe("the opponent choice", () => {
 
   it("opens the shop first after a won leg, then the next leg's cards, then the leg", () => {
     // A seed whose fourth leg has a long night on the riskier card, which the test player wins.
-    const seed = "order-2";
+    const seed = "order-13";
     expect(drawChoice(LADDER, seed, 3)?.riskier.twist.id).toBe("long-night");
     const session = resumeRunSession({ run: runAt(seed, 2), leg: null }, OPTIONS);
     finishSessionLeg(session);
@@ -555,7 +562,7 @@ describe("the opponent choice", () => {
   });
 
   it("pays the picked card's gold on a win, and nothing on a loss", () => {
-    const at = runAt("purse", 3);
+    const at = runAt(seedWith("stay-on"), 3);
     const riskier = chooseOpponent(at, "riskier");
     const wallet = { gold: 120, score: 900 };
     expect(finishLeg(riskier, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet)).toMatchObject({
@@ -568,6 +575,9 @@ describe("the opponent choice", () => {
       status: "lost",
       gold: 120,
     });
+    // A twist that costs the player more pays more: a head start, 15 gold on top of the 40.
+    const behind = chooseOpponent(runAt(seedWith("head-start"), 3), "riskier");
+    expect(finishLeg(behind, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet).gold).toBe(175);
     // A leg can't be recorded before its opponent is picked.
     expect(() => finishLeg(at, wonLeg(1), {}, LADDER)).toThrow(/never picked/);
   });

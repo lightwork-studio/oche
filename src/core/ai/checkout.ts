@@ -39,7 +39,9 @@ import { boardTargets, type Target } from "./targets";
  *   favourite finishes,
  * - any other double: `4 + 2 × (4 − splits)`, where splits counts how often a miss into the
  *   double's own single leaves another even number to finish on (D12 = 24 → 12 → 6 has 2),
- * - the bull: `BULL_PENALTY`, the hardest finish, used when nothing else fits.
+ * - the bull: `BULL_PENALTY`, the hardest finish, used when nothing else fits,
+ * - a single, where the leg lets one finish: `SINGLE_FINISH_PENALTY`, as good as the best double,
+ *   because its bed is the biggest on the board. So 20 is S20 there, not D10.
  *
  * Scores need not be whole numbers. A board with fractional values (a segment worth 1.5, say)
  * can leave a remaining score that no combination of beds reaches exactly. The solver works on
@@ -54,8 +56,8 @@ import { boardTargets, type Target } from "./targets";
  * so with effects every remaining score stays whole and the routes are the usual whole-number
  * ones. The scorer is asked once per bed with the dart in hand, and every dart of a route is
  * assumed to score the same way. A route never plans on a forgiven bust or on added darts. A bed
- * that may finish but isn't a double or the bull (a treble, say) gets the double's finishing
- * penalty for its score.
+ * that may finish but isn't a double, a single or the bull (a treble, say) gets the double's
+ * finishing penalty for its score.
  *
  * **Scoring that changes on the way down.** Some effects score by what is left (trebles score more
  * above 300), so a route can start under one scoring and end under another. `findCheckoutAcross`
@@ -69,6 +71,7 @@ export const SINGLE_SETUP_PENALTY = 1;
 export const OUTER_BULL_SETUP_PENALTY = 4;
 export const DOUBLE_SETUP_PENALTY = 14;
 export const BULL_PENALTY = 14;
+export const SINGLE_FINISH_PENALTY = 0;
 
 const SETUP_PENALTY = {
   single: SINGLE_SETUP_PENALTY,
@@ -275,6 +278,7 @@ function createSolver(
     const { hit, canFinish } = scored(t);
     if (!canFinish) return Number.POSITIVE_INFINITY;
     if (t.bed === "bull") return BULL_PENALTY;
+    if (t.bed === "single") return SINGLE_FINISH_PENALTY;
     const favourite = FAVOURITE_FINISHES.indexOf(hit.score);
     if (favourite >= 0) return favourite;
     return 4 + 2 * (4 - Math.min(doubleSplits(hit.score), 4));

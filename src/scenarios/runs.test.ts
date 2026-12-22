@@ -72,7 +72,7 @@ describe("the run-choice scenario", () => {
       riskier: { opponent: "net-mender", twist: { id: "long-night" }, gold: 40 },
       safer: {
         opponent: "deckhand",
-        twist: { id: "bounty-segment", numbers: { segment: 11 } },
+        twist: { id: "bounty-segment", numbers: { segment: 9 } },
         gold: 10,
       },
       picked: null,

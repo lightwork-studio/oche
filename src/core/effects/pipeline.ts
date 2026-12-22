@@ -1,6 +1,12 @@
 import { type BoardModifiers, createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
-import { assertLegRules, type Dart, type LegRules, type MatchEvent } from "../match/match";
+import {
+  assertLegRules,
+  type Dart,
+  type LegRules,
+  legRulesOf,
+  type MatchEvent,
+} from "../match/match";
 import {
   assertDartRules,
   assertHit,
@@ -119,13 +125,15 @@ export interface EffectPipeline {
   /**
    * `base` changed by every `modifySway`. `dart` is the player's next dart, or null when it isn't
    * the player's visit. `canWin` says whether that dart can win the leg (`SwayContext`), and is only
-   * called by an effect that asks. Without it, it can't.
+   * called by an effect that asks. Without it, it can't. `crowd` is the crowd meter's level, 0
+   * without it.
    */
   throwParams(
     base: ThrowParams,
     states: EffectStates,
     dart: DartInfo | null,
     canWin?: () => boolean,
+    crowd?: number,
   ): ThrowParams;
   /** Where a dart released towards `point` lands, after every `modifyLanding` that applies. */
   landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng): Vec2;
@@ -341,7 +349,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       return m;
     },
     match(base, states) {
-      let rules: LegRules = { startScore: base.startScore, dartsPerVisit: base.dartsPerVisit };
+      let rules = legRulesOf(base);
       for (const effect of effects) {
         if (effect.modifyMatch === undefined) continue;
         const hook = effect.modifyMatch.bind(effect);
@@ -349,7 +357,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         rules = guard(effect, "modifyMatch", () => {
           const out = hook(input, { state: stateOf(states, effect) });
           assertLegRules(out);
-          return { startScore: out.startScore, dartsPerVisit: out.dartsPerVisit };
+          return legRulesOf(out);
         });
       }
       return Object.freeze(rules);
@@ -368,14 +376,14 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       }
       return c;
     },
-    throwParams(base, states, dart, canWin = () => false) {
+    throwParams(base, states, dart, canWin = () => false, crowd = 0) {
       let params = base;
       for (const effect of effects) {
         if (effect.modifySway === undefined) continue;
         const hook = effect.modifySway.bind(effect);
         const input = params;
         params = guard(effect, "modifySway", () => {
-          const out = hook(input, { state: stateOf(states, effect), dart, canWin });
+          const out = hook(input, { state: stateOf(states, effect), dart, canWin, crowd });
           assertThrowParams(out);
           return out;
         });

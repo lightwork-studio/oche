@@ -64,6 +64,15 @@ const V7_SAVE = Object.values(
   }),
 )[0];
 
+/** The version 8 save, mid-leg on a card with levels, as a player who updates from it has it. */
+const V8_SAVE = Object.values(
+  import.meta.glob<string>("../core/run/fixtures/run-v8.save", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)[0];
+
 /** The version 5 save, mid-leg with placeholder upgrades, as a player who updates from it has it. */
 const V5_SAVE = Object.values(
   import.meta.glob<string>("../core/run/fixtures/run-v5.save", {
@@ -380,10 +389,9 @@ describe("the run save slot", () => {
     expect(storage.files.get(copy(1))).toBe(truncated(v7));
   });
 
-  it("keeps a version 7 save without levels as the backup when it plays on as version 8, and falls back to it", () => {
+  it("keeps a version 7 save without levels as the backup when it plays on as the current version, and falls back to it", () => {
     if (V7_SAVE === undefined) throw new Error("no version 7 save fixture");
     expect(JSON.parse(V7_SAVE).version).toBe(7);
-    expect(SAVE_VERSION).toBe(8);
     const storage = memorySaveStorage({ [FILES.save]: V7_SAVE });
     const slot = runSaveSlot(storage, OPTIONS);
     const loaded = slot.load();
@@ -400,19 +408,58 @@ describe("the run save slot", () => {
     expect(loaded.value.run).toMatchObject(migrated);
     autoplay(loaded.value, 300, STEP);
     expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
-    const v8 = storage.files.get(FILES.save) ?? "";
-    expect(JSON.parse(v8).version).toBe(8);
-    expect(JSON.parse(v8).data.run.levels).toEqual({});
+    const updated = storage.files.get(FILES.save) ?? "";
+    expect(JSON.parse(updated).version).toBe(SAVE_VERSION);
+    expect(JSON.parse(updated).data.run.levels).toEqual({});
     expect(storage.files.get(FILES.backup)).toBe(V7_SAVE);
-    // A version 8 save damaged later falls back to the version 7 backup, which is kept as it was
+    // A save damaged later falls back to the version 7 backup, which is kept as it was
     // and migrated again as it loads.
-    storage.files.set(FILES.save, truncated(v8));
+    storage.files.set(FILES.save, truncated(updated));
     const fallback = runSaveSlot(storage, OPTIONS).load();
     expect(fallback).toMatchObject({ status: "loaded", from: "backup" });
     if (fallback.status !== "loaded") throw new Error("expected the backup");
     expect(fallback.value.run).toMatchObject(migrated);
     expect(storage.files.get(FILES.backup)).toBe(V7_SAVE);
-    expect(storage.files.get(copy(1))).toBe(truncated(v8));
+    expect(storage.files.get(copy(1))).toBe(truncated(updated));
+  });
+
+  it("keeps a version 8 save with its cards as the backup when it plays on as the current version, and falls back to it", () => {
+    if (V8_SAVE === undefined) throw new Error("no version 8 save fixture");
+    expect(JSON.parse(V8_SAVE).version).toBe(8);
+    const storage = memorySaveStorage({ [FILES.save]: V8_SAVE });
+    const slot = runSaveSlot(storage, OPTIONS);
+    const loaded = slot.load();
+    if (loaded.status !== "loaded") throw new Error(`expected the save, got ${loaded.status}`);
+    expect(loaded).toMatchObject({ from: "save", problems: [] });
+    // Saved mid-leg on a card, from pools that have more twists now: it keeps the cards it had.
+    const migrated = {
+      seed: "fixture-v8-5",
+      leg: 4,
+      gold: 166,
+      choice: JSON.parse(V8_SAVE).data.run.choice,
+      deal: null,
+    };
+    expect(loaded.value.run).toMatchObject(migrated);
+    autoplay(loaded.value, 300, STEP);
+    expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
+    const updated = storage.files.get(FILES.save) ?? "";
+    expect(JSON.parse(updated).version).toBe(SAVE_VERSION);
+    expect(JSON.parse(updated).data.run.deal).toBeNull();
+    expect(storage.files.get(FILES.backup)).toBe(V8_SAVE);
+    // The updated save loads as it is, with the same cards.
+    const again = runSaveSlot(storage, OPTIONS).load();
+    expect(again).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (again.status !== "loaded") throw new Error("expected the updated save");
+    expect(again.value.run).toMatchObject(migrated);
+    // A save damaged later falls back to the version 8 backup, which is kept as it was and
+    // migrated again as it loads.
+    storage.files.set(FILES.save, truncated(updated));
+    const fallback = runSaveSlot(storage, OPTIONS).load();
+    expect(fallback).toMatchObject({ status: "loaded", from: "backup" });
+    if (fallback.status !== "loaded") throw new Error("expected the backup");
+    expect(fallback.value.run).toMatchObject(migrated);
+    expect(storage.files.get(FILES.backup)).toBe(V8_SAVE);
+    expect(storage.files.get(copy(1))).toBe(truncated(updated));
   });
 
   it("falls back to the backup for a save whose checksum fails", () => {
