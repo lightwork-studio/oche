@@ -185,7 +185,7 @@ The goal is that it looks and sounds like a real game with its own character.
   - `docs/art-direction.md`: palette, typography, shapes and the bar-league mood, with reference
     screenshots.
   - The HUD, shop and menus restyled to the kit.
-- [ ] **M3.T2** Venues. _after: M3.T1_
+- [x] **M3.T2** Venues. _after: M3.T1_ #1
   - Four venue scenes (the Back Room, the Harbour Bar, the Ski Lodge, the League Final hall),
     built from procedural or low-poly geometry and CC0 assets.
   - Each has its own board skin, lighting and one signature visual hazard.

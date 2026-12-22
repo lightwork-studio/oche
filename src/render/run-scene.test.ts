@@ -680,6 +680,38 @@ describe("the opponent choice in the game", () => {
     expect(game.run()?.choice?.picked).toBe("riskier");
   });
 
+  it("names the next leg's venue behind a screen, so its room can get ready", () => {
+    const storage = savedAfter(2);
+    const game = inRun("ignored", { storage });
+    const venues = () => ({ now: game.venue, next: game.nextVenue });
+    expect(venues()).toEqual({ now: "back-room", next: null });
+    finish(game);
+    expect(game.nextVenue).toBeNull();
+    // The third win ends the Back Room's legs. The room stays while the shop and the cards wait.
+    game.resultAction();
+    expect(game.run()?.screen).toBe("shop");
+    expect(venues()).toEqual({ now: "back-room", next: "harbour-bar" });
+    idle(game, SCREEN_GUARD_MS);
+    game.leaveShop?.();
+    expect(game.run()?.screen).toBe("choice");
+    expect(venues()).toEqual({ now: "back-room", next: "harbour-bar" });
+    idle(game, CHOICE_GUARD_MS);
+    game.chooseOpponent?.("safer");
+    expect(venues()).toEqual({ now: "harbour-bar", next: null });
+    // Lost there, the run's summary is followed by a new run, back in the first room.
+    finish(game, false);
+    game.resultAction();
+    expect(game.run()?.screen).toBe("summary");
+    expect(venues()).toEqual({ now: "harbour-bar", next: "back-room" });
+    // The same on the title after a reload, but not when there is a run to continue in its room.
+    const lost = createRunGame("ignored", { storage });
+    expect(lost.run()).toMatchObject({ screen: "title", canContinue: false });
+    expect([lost.venue, lost.nextVenue]).toEqual(["harbour-bar", "back-room"]);
+    const saved = createRunGame("ignored", { storage: savedAfter(3) });
+    expect(saved.run()).toMatchObject({ screen: "title", canContinue: true });
+    expect(saved.nextVenue).toBeNull();
+  });
+
   it("brings the cards back after a reload, and the picked leg after another", () => {
     const storage = savedAfter(3);
     const prompt = createRunGame("ignored", { storage });

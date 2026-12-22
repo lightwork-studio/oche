@@ -72,6 +72,8 @@ test.describe("a leg against the AI", () => {
   test("plays the run's first leg to a result through the hook, and the next leg starts", async ({
     page,
   }) => {
+    // A whole leg through the hook, which can take a while on CI's software WebGL.
+    test.setTimeout(120_000);
     await page.goto(scenarioUrl("run-start", "leg-e2e"));
     await waitForReady(page);
     const start = await read(page);

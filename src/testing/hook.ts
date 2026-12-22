@@ -4,6 +4,7 @@ import type { PlaySummary } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { InputSnapshot } from "../platform/input";
 import type { ClockMode } from "../render/loop";
+import type { VenueId } from "../render/venue";
 import type { JuiceSummary, RunView } from "../render/view";
 import type { HudModel } from "../ui/hud-model";
 import type { LaunchParams } from "./launch";
@@ -59,6 +60,8 @@ export interface TestState {
   readonly seed: string;
   readonly clock: { readonly mode: ClockMode; readonly frame: number; readonly timeMs: number };
   readonly input: InputSnapshot;
+  /** The venue on stage, as last drawn. Null in scenes without one. */
+  readonly venue: VenueId | null;
   /**
    * The leg at the oche: the phase, whose visit it is, scores, the visit, the checkout route, the
    * visit timer, the aim and reticle, the breath, the darts in the board with where they landed
@@ -145,6 +148,7 @@ export function createTestHook(launch: LaunchParams): TestHookController {
         seed,
         clock: { mode: loop.mode, frame: loop.frame, timeMs: loop.timeMs },
         input: input.snapshot(),
+        venue: view.venue ? view.venue() : null,
         game,
         hud: view.hud ? view.hud() : null,
         run: view.run ? view.run() : null,

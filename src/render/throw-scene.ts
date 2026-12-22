@@ -47,8 +47,10 @@ import {
   shakeOffset,
   stepJuice,
 } from "./juice";
+import { FIXED_STEP_MS } from "./loop";
 import { createReticleOverlay } from "./reticle";
-import { surfaceZAt } from "./venue";
+import type { VenueId } from "./venue";
+import { DEFAULT_VENUE } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
 
 /** The key held to steady the breath. */
@@ -70,6 +72,8 @@ export interface ThrowSceneOptions {
   readonly match?: PlayConfig["match"];
   /** Darts already played in the leg, ending on a finished visit (see `startPlay`). */
   readonly history?: readonly Hit[];
+  /** Where the leg is played. The Back Room by default. */
+  readonly venue?: VenueId;
 }
 
 /** The player against the default opponent, the player starting. */
@@ -82,6 +86,13 @@ export const DEFAULT_SEATS: readonly Seat[] = Object.freeze([HUMAN_SEAT, DEFAULT
 export interface OcheGame {
   readonly config: PlayConfig;
   readonly state: PlayState;
+  /** The venue of the leg at the oche. The scene moves there when it changes. */
+  readonly venue: VenueId;
+  /**
+   * While a screen waits, the venue of the leg that comes after it. The scene gets the room ready
+   * behind the screen. Null or left out when there is nothing to get ready.
+   */
+  readonly nextVenue?: VenueId | null;
   /**
    * Whether the game waits on a screen (the title, the shop, the opponent cards, a run's
    * summary) or is paused: nothing steps, and clicks throw nothing.
@@ -171,6 +182,7 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
     get state() {
       return state;
     },
+    venue: options.venue ?? DEFAULT_VENUE,
     waiting: false,
     step(input, dtMs) {
       const rematch = rematchAsked;
@@ -191,11 +203,12 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
  * Draws `game` at the oche and plays it with the scene's input. The stage is built for the board
  * the game starts on, and follows the game's board from then on: a new board (a hazard that builds
  * up, a new leg) rebuilds the board's meshes, and a turning board turns them, every frame, so the
- * drawn board is always the board play scores on. A power cut dims the lights.
+ * drawn board is always the board play scores on. A leg at another venue moves the stage there. A
+ * power cut dims the lights.
  */
 export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
   const { root, input, settings, audio } = ctx;
-  const stage = createStage(root, game.state.board);
+  const stage = createStage(root, game.state.board, game.venue);
   const cleanups: (() => void)[] = [() => game.dispose?.(), () => stage.dispose()];
   try {
     return build();
@@ -255,7 +268,6 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     };
     ensureDarts(Math.max(1, game.state.match.config.dartsPerVisit));
 
-    const bodyRadius = boardBody(stage.geometry).radius * MM;
     const boardOrigin = stage.board.object.position;
     const from = new THREE.Vector3();
     /** The camera's resting turn, kept while a shake draws a frame. */
@@ -273,11 +285,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       stage.camera.localToWorld(from);
       const x = landing.x * MM;
       const y = landing.y * MM;
-      surface.set(
-        boardOrigin.x + x,
-        boardOrigin.y + y,
-        boardOrigin.z + surfaceZAt(x, y, bodyRadius),
-      );
+      surface.set(boardOrigin.x + x, boardOrigin.y + y, boardOrigin.z + stage.surfaceZAt(x, y));
       const path = flightPath(from, surface);
       paths.set(index, { landing, path });
       return path;
@@ -312,9 +320,19 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       },
       render() {
         showBoard();
+        // A dart sticks at another depth in another room.
+        if (stage.setVenue(game.venue)) paths.clear();
+        if (game.nextVenue) stage.prepareVenue(game.nextVenue);
         const { state, config } = game;
         const play = summarizePlay(state, config);
-        stage.setLight(lightLevel(state.timeMs, play.conditions.flicker, settings.reducedMotion()));
+        const reducedMotion = settings.reducedMotion();
+        // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
+        // power cut is part of the leg.
+        stage.showRoom({
+          timeMs: steps * FIXED_STEP_MS,
+          level: lightLevel(state.timeMs, play.conditions.flicker, reducedMotion),
+          reducedMotion,
+        });
         const playing = play.phase !== "leg-over" && !game.waiting;
         const yours = config.seats[play.turn]?.kind === "human" && playing;
         // Over the board the cursor would hide what is under it, and the reticle shows the aim
@@ -329,6 +347,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // turning board then turns with it, as far as the board has turned since it stuck
         // (`dartPoint`). A dart that missed the board, in the cabinet, stays where it is.
         placeDarts(darts, poses, pathFor);
+        const bodyRadius = boardBody(stage.geometry).radius * MM;
         state.darts.forEach((dart, i) => {
           const model = darts[i];
           const inBoard = Math.hypot(dart.landing.x, dart.landing.y) * MM <= bodyRadius;
@@ -373,6 +392,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       },
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),
+      venue: () => stage.venue,
       play: () => summarizePlay(game.state, game.config),
       hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun()),
       run: () => game.run(),

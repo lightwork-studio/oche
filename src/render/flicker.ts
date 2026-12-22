@@ -55,7 +55,7 @@ export function lightLevel(timeMs: number, flicker: number, reducedMotion: boole
 }
 
 /** A number in [0, 1) hashed from a slot and a salt, the same every time. */
-function unit(slot: number, salt: number): number {
+export function unit(slot: number, salt: number): number {
   let h = Math.imul(slot | 0, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca77);
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b);

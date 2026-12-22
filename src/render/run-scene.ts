@@ -17,6 +17,7 @@ import {
 } from "../platform/save-slot";
 import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
 import { type OcheGame, ocheScene } from "./throw-scene";
+import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
 
 export interface RunSceneOptions {
@@ -261,6 +262,26 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     },
     get state() {
       return session.state;
+    },
+    get venue() {
+      return venueIdOf(venueOf(ladder, session.leg).id);
+    },
+    get nextVenue() {
+      switch (screen) {
+        case "shop":
+        case "choice":
+          return venueIdOf(venueOf(ladder, session.run.leg).id);
+        case "title":
+          // With a run to continue, the room on show is the one it goes on in.
+          if (canContinue()) return null;
+          return venueIdOf(venueOf(ladder, 0).id);
+        case "confirm":
+        case "summary":
+          // A new run starts on the ladder's first leg.
+          return venueIdOf(venueOf(ladder, 0).id);
+        default:
+          return null;
+      }
     },
     get waiting() {
       return screen !== null || paused;

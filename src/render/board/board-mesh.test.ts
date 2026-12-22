@@ -9,6 +9,7 @@ import {
   setSegmentValue,
 } from "../../core/board/geometry";
 import { type BoardMesh, createBoardMesh, type LabelCanvas, MM } from "./board-mesh";
+import { FINAL_SKIN } from "./skins";
 
 /** A canvas stand-in for Node: it measures text by its length and records what it draws. */
 function fakeCanvas(drawn: string[]) {
@@ -187,6 +188,30 @@ describe("createBoardMesh", () => {
     board.update(board.geometry);
     expect([...resources(board).geometries]).toEqual([...before.geometries]);
     expect(() => board.turn(Number.NaN)).toThrow(/finite/);
+    board.dispose();
+  });
+
+  it("paints a skin on the face, wire, body and numbers, and keeps it through a rebuild", () => {
+    const board = build(createBoardGeometry());
+    const before = resources(board);
+    board.paint(FINAL_SKIN);
+    // Paint only: the same meshes, materials and textures.
+    expect(resources(board)).toEqual(before);
+    board.update(createBoardGeometry(setSegmentValue(NO_MODIFIERS, 20, 60)));
+    const colour = (name: string): number => {
+      const { material } = named(board, name);
+      if (!(material instanceof THREE.MeshStandardMaterial)) throw new Error(`${name} is unlit`);
+      return material.color.getHex();
+    };
+    expect(colour("face-singleDark")).toBe(FINAL_SKIN.singles.dark);
+    expect(colour("face-singleLight")).toBe(FINAL_SKIN.singles.light);
+    expect(colour("face-ringRed")).toBe(FINAL_SKIN.rings.a);
+    expect(colour("face-ringGreen")).toBe(FINAL_SKIN.rings.b);
+    expect(colour("wires")).toBe(FINAL_SKIN.wire);
+    expect(colour("body")).toBe(FINAL_SKIN.body);
+    // A number kept from before, and one drawn new.
+    expect(colour("number-1")).toBe(FINAL_SKIN.numbers);
+    expect(colour("number-20")).toBe(FINAL_SKIN.numbers);
     board.dispose();
   });
 
