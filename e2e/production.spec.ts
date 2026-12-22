@@ -19,6 +19,7 @@ const TEST_ONLY_MARKERS = [
   "a scripted input needs a scene with a board",
   "throw-visit",
   "leg-opponent",
+  "the audio lab got no sound",
 ];
 
 /** The code a build ships to run: its scripts and pages. */

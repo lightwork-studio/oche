@@ -31,14 +31,22 @@ test.describe("juice", () => {
     await waitForReady(page);
     const landed = await toTheMaximum(page);
     // Every dart thunked as it landed, and the 180 played on the third dart's step.
-    expect(landed.sounds.map((s) => [s.name, s.ring ?? null])).toEqual([
-      ["thunk", "treble"],
-      ["thunk", "treble"],
+    // Each was heard leaving the hand and paid gold, and the crowd cheered on that last step too.
+    expect(landed.sounds.map((s) => [s.name, s.ring ?? s.reaction ?? null])).toEqual([
+      ...[1, 2].flatMap(() => [
+        ["throw", null],
+        ["thunk", "treble"],
+        ["gold", null],
+      ]),
+      ["throw", null],
       ["thunk", "treble"],
       ["maximum", null],
+      ["gold", null],
+      ["crowd", "cheer"],
     ]);
-    expect(landed.sounds[3]?.atMs).toBeCloseTo(landed.clock.timeMs, 6);
-    expect(landed.sounds[2]?.atMs).toBe(landed.sounds[3]?.atMs);
+    const [thunk, ...rest] = landed.sounds.slice(-4).map((s) => s.atMs);
+    expect(thunk).toBeCloseTo(landed.clock.timeMs, 6);
+    expect(rest).toEqual([thunk, thunk, thunk]);
     expect(landed.settings.reducedMotion).toBe(false);
     expect(landed.game).toMatchObject({ phase: "visit-over", scores: [321, 501] });
     expect(landed.juice).toMatchObject({
@@ -71,7 +79,10 @@ test.describe("juice", () => {
     const calm = await toTheMaximum(page);
     expect(calm.settings.reducedMotion).toBe(true);
     await expect(page.getByTestId("hud")).toHaveAttribute("data-reduced-motion", "true");
-    expect(calm.sounds.map((s) => s.name)).toEqual(["thunk", "thunk", "thunk", "maximum"]);
+    expect(calm.sounds.map((s) => s.name)).toEqual([
+      ...["throw", "thunk", "gold", "throw", "thunk", "gold"],
+      ...["throw", "thunk", "maximum", "gold", "crowd"],
+    ]);
     expect(calm.juice).toEqual({
       hitStopMs: 0,
       shake: { x: 0, y: 0 },
@@ -98,6 +109,9 @@ test.describe("juice", () => {
     await page.getByTestId("new-run").click();
     expect((await readState(page)).settings).toEqual({
       volume: 70,
+      effects: 100,
+      music: 70,
+      crowd: 80,
       muted: false,
       reducedMotion: false,
     });
@@ -109,6 +123,10 @@ test.describe("juice", () => {
     await expect(panel).toBeVisible();
     await page.getByTestId("volume").fill("35");
     await expect(page.getByTestId("volume-value")).toHaveText("35");
+    for (const [channel, value] of Object.entries({ effects: "90", music: "15", crowd: "0" })) {
+      await page.getByTestId(`volume-${channel}`).fill(value);
+      await expect(page.getByTestId(`volume-${channel}-value`)).toHaveText(value);
+    }
     await page.getByTestId("mute").check();
     await page.getByTestId("mute").uncheck();
     await page.getByTestId("reduced-motion").check();
@@ -125,6 +143,9 @@ test.describe("juice", () => {
     expect(await game(page)).toMatchObject({ phase: "aiming", dartsLeft: 3, darts: [] });
     expect((await readState(page)).settings).toEqual({
       volume: 35,
+      effects: 90,
+      music: 15,
+      crowd: 0,
       muted: false,
       reducedMotion: true,
     });
@@ -140,17 +161,28 @@ test.describe("juice", () => {
     await advance(page, 600);
     expect((await readState(page)).settings).toEqual({
       volume: 35,
+      effects: 90,
+      music: 15,
+      crowd: 0,
       muted: false,
       reducedMotion: true,
     });
     await expect(page.getByTestId("hud")).toHaveAttribute("data-reduced-motion", "true");
     await page.getByTestId("settings-button").click();
     await expect(page.getByTestId("volume")).toHaveValue("35");
+    await expect(page.getByTestId("volume-effects")).toHaveValue("90");
+    await expect(page.getByTestId("volume-music")).toHaveValue("15");
+    await expect(page.getByTestId("volume-crowd")).toHaveValue("0");
     await expect(page.getByTestId("reduced-motion")).toBeChecked();
     await expect(page.getByTestId("mute")).not.toBeChecked();
 
-    // Opening it puts the focus on the volume slider, and Tab moves on to the switches.
+    // Opening it puts the focus on the volume slider, and Tab moves on over the channels to the
+    // switches.
     await expect(page.getByTestId("volume")).toBeFocused();
+    for (const channel of ["effects", "music", "crowd"]) {
+      await page.keyboard.press("Tab");
+      await expect(page.getByTestId(`volume-${channel}`)).toBeFocused();
+    }
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("mute")).toBeFocused();
 

@@ -24,6 +24,7 @@ import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
+import { createUiSounds } from "../ui/ui-sounds";
 import {
   BANTER_START,
   type BanterState,
@@ -60,6 +61,7 @@ import {
 } from "./juice";
 import { FIXED_STEP_MS } from "./loop";
 import { createReticleOverlay } from "./reticle";
+import { crowdLevel, missSurface, type SoundWatch, shopCue, watchSounds } from "./sound-cues";
 import { createThrowShow } from "./throw-show";
 import type { VenueId } from "./venue";
 import { DEFAULT_VENUE } from "./venues";
@@ -162,11 +164,13 @@ export interface OcheGame {
  * core decides where each dart lands and what it scores, the AI's darts included. The reticle
  * shows only on the player's own visits. The HUD's rematch button asks for the next leg.
  *
- * The juice (`juice.ts`) reacts to each step's events: sounds, callouts, a camera shake and a
- * hit-stop. A hit-stop skips game steps for a moment, so the leg, the reticle and the visit timer
- * stand still, and clicks in it throw nothing, as in a dart's flight. The shake turns the camera
- * only while the frame is drawn, so aiming, flight paths and hit-testing never see it. Both come
- * from the scene's seed and the fixed steps, so a seed replays the same frames.
+ * The juice (`juice.ts`) reacts to each step's events: sounds, the crowd, callouts, a camera shake
+ * and a hit-stop. The leg's smaller sounds come from `sound-cues.ts`, the buttons' from
+ * `ui/ui-sounds.ts`, and every frame tells the audio where the player is, for the music. A hit-stop
+ * skips game steps for a moment, so the leg, the reticle and the visit timer stand still, and
+ * clicks in it throw nothing, as in a dart's flight. The shake turns the camera only while the
+ * frame is drawn, so aiming, flight paths and hit-testing never see it. Both come from the scene's
+ * seed and the fixed steps, so a seed replays the same frames.
  *
  * The opponent has something to say about the big moments (`banter.ts`), beside their portrait. What
  * they say is drawn from the scene's seed too, apart from the game's stream.
@@ -252,6 +256,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     let shownLeg = game.config;
     /** Steps taken, which with the fixed step gives the same clock as the loop's. */
     let steps = 0;
+    /** What the leg's sounds last saw of it. */
+    let watch: SoundWatch | null = null;
 
     const canvas = stage.renderer.domElement;
     canvas.style.touchAction = "none";
@@ -270,12 +276,15 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onQuitToMenu: () => game.quitToMenu?.(),
       onDismissNotice: () => game.dismissNotice?.(),
       onShop: (action) => {
-        game.shopAction?.(action);
+        const result = game.shopAction?.(action);
+        const cue = result === undefined ? null : shopCue(action, result);
+        if (cue !== null) audio.play(cue, steps * FIXED_STEP_MS);
       },
       onLeaveShop: () => game.leaveShop?.(),
       settings,
     });
     cleanups.push(() => hud.dispose());
+    cleanups.push(createUiSounds(root, (name) => audio.play({ name }, steps * FIXED_STEP_MS)));
     const kit = createDartKit({ reflections: stage.reflections });
     cleanups.push(() => kit.dispose());
 
@@ -383,17 +392,25 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         }
         const snapshot = input.snapshot();
         const aim = snapshot.pointer === null ? null : stage.viewportToBoard(snapshot.pointer);
-        const events = game.step(
-          { aim, breathe: snapshot.keys.includes(BREATHE_KEY), throw: asked },
+        const breathe = snapshot.keys.includes(BREATHE_KEY);
+        const events = game.step({ aim, breathe, throw: asked }, dtMs);
+        const { state, config } = game;
+        const reducedMotion = settings.reducedMotion();
+        const cues = cuesFor(events, config.seats, (landing) =>
+          missSurface(landing, state.geometry, game.venue),
+        );
+        show.step(
+          { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },
+          events,
           dtMs,
         );
-        const { phase, match } = game.state;
-        show.step({ yours: yourVisit(), phase, dartsLeft: dartsLeft(match) }, events, dtMs);
-        const cues = cuesFor(events, game.config.seats);
-        for (const sound of cues.sounds) audio.play(sound, clockMs);
-        juice = applyCues(juice, cues, { reducedMotion: settings.reducedMotion(), shakeRng });
+        const watched = watchSounds(watch, { state, config, events, breathe, reducedMotion });
+        watch = watched.watch;
+        for (const sound of [...cues.sounds, ...watched.cues]) audio.play(sound, clockMs);
+        if (cues.crowd !== null) audio.react(cues.crowd, clockMs);
+        juice = applyCues(juice, cues, { reducedMotion, shakeRng });
         if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
-        banter = say(banter, banterMoment(events, game.config.seats), ctx.seed);
+        banter = say(banter, banterMoment(events, config.seats), ctx.seed);
       },
       render() {
         showBoard();
@@ -401,6 +418,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (stage.setVenue(game.venue)) paths.clear();
         if (game.nextVenue) stage.prepareVenue(game.nextVenue);
         const { state, config } = game;
+        audio.setScene({
+          venue: game.venue,
+          mood: game.paused === true ? "paused" : game.waiting ? "calm" : "play",
+          crowd: crowdLevel(state, config),
+        });
         const play = summarizePlay(state, config);
         const reducedMotion = settings.reducedMotion();
         const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);

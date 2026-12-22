@@ -1,7 +1,8 @@
+import type { MissSurface } from "../../audio/cues";
 import type { Venue, VenueId, VenueOptions } from "../venue";
-import { createBackRoom } from "./back-room";
+import { cabinetMaterial, createBackRoom } from "./back-room";
 import { createHarbourBar } from "./harbour-bar";
-import { createLeagueFinal } from "./league-final";
+import { createLeagueFinal, hallMaterial } from "./league-final";
 import { createSkiLodge } from "./ski-lodge";
 
 /** Every venue's scene, by the ID a ladder names it with. */
@@ -11,6 +12,23 @@ const VENUES: Readonly<Record<VenueId, (options: VenueOptions) => Venue>> = {
   "ski-lodge": createSkiLodge,
   "league-final": createLeagueFinal,
 };
+
+/** What a dart that misses the board hits at (x, y), in metres from the board's centre. */
+export type Surround = (x: number, y: number, boardRadius: number) => MissSurface;
+
+const SURROUNDS: Readonly<Record<VenueId, Surround>> = {
+  "back-room": cabinetMaterial,
+  // The lifebuoy, and the boards behind it.
+  "harbour-bar": () => "wood",
+  // The slice of pine, and the logs.
+  "ski-lodge": () => "wood",
+  "league-final": hallMaterial,
+};
+
+/** What stands round the board at a venue, for the sound of a dart that misses. */
+export function surroundOf(id: VenueId): Surround {
+  return SURROUNDS[id];
+}
 
 export const VENUE_IDS = Object.keys(VENUES) as readonly VenueId[];
 

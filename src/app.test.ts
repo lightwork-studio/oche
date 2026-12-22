@@ -81,7 +81,8 @@ describe("startApp", () => {
   it("dispose stops the loop, removes every listener and frees the scene", async () => {
     const win = listenerCounter();
     vi.stubGlobal("window", win);
-    vi.stubGlobal("document", { fonts: { ready: Promise.resolve() } });
+    const doc = { ...listenerCounter(), fonts: { ready: Promise.resolve() } };
+    vi.stubGlobal("document", doc);
     // The manual loop asks for a display frame after each draw.
     const frames = new Set<number>();
     let nextFrame = 1;
@@ -105,12 +106,14 @@ describe("startApp", () => {
     await app.ready;
     expect(view.resize).toHaveBeenCalledWith(1280, 720);
     expect(win.count()).toBeGreaterThan(0);
+    expect(doc.count()).toBeGreaterThan(0);
     expect(root.count()).toBeGreaterThan(0);
     expect(frames.size).toBeGreaterThan(0);
 
     app.dispose();
     expect(view.dispose).toHaveBeenCalledTimes(1);
     expect(win.count()).toBe(0);
+    expect(doc.count()).toBe(0);
     expect(root.count()).toBe(0);
     expect(frames.size).toBe(0);
     expect(() => app.loop.mode === "manual" && app.loop.advance(16)).toThrow(/stopped/);
@@ -122,7 +125,8 @@ describe("startApp", () => {
   it("removes the input listeners when the scene can't start", () => {
     const win = listenerCounter();
     vi.stubGlobal("window", win);
-    vi.stubGlobal("document", { fonts: { ready: Promise.resolve() } });
+    const doc = { ...listenerCounter(), fonts: { ready: Promise.resolve() } };
+    vi.stubGlobal("document", doc);
     const root = { ...listenerCounter(), clientWidth: 1280, clientHeight: 720 };
 
     expect(() =>
@@ -135,13 +139,15 @@ describe("startApp", () => {
       ),
     ).toThrow("Error creating WebGL context.");
     expect(win.count()).toBe(0);
+    expect(doc.count()).toBe(0);
     expect(root.count()).toBe(0);
   });
 
   it("frees the scene and the input when the scene fails after it was made", () => {
     const win = listenerCounter();
     vi.stubGlobal("window", win);
-    vi.stubGlobal("document", { fonts: { ready: Promise.resolve() } });
+    const doc = { ...listenerCounter(), fonts: { ready: Promise.resolve() } };
+    vi.stubGlobal("document", doc);
     const root = { ...listenerCounter(), clientWidth: 1280, clientHeight: 720 };
     const view: SceneView = {
       update: vi.fn(),
@@ -157,6 +163,7 @@ describe("startApp", () => {
     ).toThrow("resize failed");
     expect(view.dispose).toHaveBeenCalledTimes(1);
     expect(win.count()).toBe(0);
+    expect(doc.count()).toBe(0);
     expect(root.count()).toBe(0);
   });
 });

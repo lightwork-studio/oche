@@ -47,7 +47,14 @@ const stored = (data: unknown) => ({ [SETTINGS_KEY]: JSON.stringify(data) });
 
 describe("settings store", () => {
   it("starts from safe defaults with nothing stored, and follows the system's reduced motion", () => {
-    expect(DEFAULT_SETTINGS).toEqual({ volume: 70, muted: false, reducedMotion: null });
+    expect(DEFAULT_SETTINGS).toEqual({
+      volume: 70,
+      effects: 100,
+      music: 70,
+      crowd: 80,
+      muted: false,
+      reducedMotion: null,
+    });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
     expect(calm.reducedMotion()).toBe(true);
@@ -68,12 +75,20 @@ describe("settings store", () => {
     expect(JSON.parse(storage.items.get(SETTINGS_KEY) ?? "")).toEqual({
       version: SETTINGS_VERSION,
       volume: 35,
+      effects: 100,
+      music: 70,
+      crowd: 80,
       muted: true,
       reducedMotion: true,
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
-    expect(next.get()).toEqual({ volume: 35, muted: true, reducedMotion: true });
+    expect(next.get()).toEqual({
+      ...DEFAULT_SETTINGS,
+      volume: 35,
+      muted: true,
+      reducedMotion: true,
+    });
     expect(next.reducedMotion()).toBe(true);
   });
 
@@ -124,7 +139,14 @@ describe("settings store", () => {
   });
 
   it("ignores settings stored by another version", () => {
-    const good = { volume: 12, muted: true, reducedMotion: true };
+    const good = {
+      volume: 12,
+      effects: 90,
+      music: 0,
+      crowd: 33,
+      muted: true,
+      reducedMotion: true,
+    };
     for (const version of [0, 2, SETTINGS_VERSION + 1, "1", null, undefined]) {
       expect(parseSettings(JSON.stringify({ ...good, version })), String(version)).toEqual(
         DEFAULT_SETTINGS,
@@ -139,17 +161,45 @@ describe("settings store", () => {
         stored({ version: SETTINGS_VERSION, volume: "loud", muted: true, reducedMotion: "yes" }),
       ),
     });
-    expect(store.get()).toEqual({ volume: 70, muted: true, reducedMotion: null });
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, volume: 70, muted: true });
     expect(
       parseSettings(JSON.stringify({ version: SETTINGS_VERSION, volume: 250, muted: 1 })),
-    ).toEqual({ volume: 100, muted: false, reducedMotion: null });
+    ).toEqual({ ...DEFAULT_SETTINGS, volume: 100 });
     expect(parseSettings(JSON.stringify({ version: SETTINGS_VERSION, volume: null }))).toEqual(
       DEFAULT_SETTINGS,
     );
   });
 
+  it("loads settings from before the mixer, with the one volume they had as the master", () => {
+    const old = { version: 1, volume: 35, muted: true, reducedMotion: false };
+    const store = createSettingsStore({ storage: memoryStorage(stored(old)) });
+    expect(store.get()).toEqual({
+      volume: 35,
+      effects: DEFAULT_SETTINGS.effects,
+      music: DEFAULT_SETTINGS.music,
+      crowd: DEFAULT_SETTINGS.crowd,
+      muted: true,
+      reducedMotion: false,
+    });
+  });
+
+  it("keeps each channel's volume, rounded and clamped like the master", () => {
+    const storage = memoryStorage();
+    const store = createSettingsStore({ storage });
+    store.update({ effects: 55.4, music: 140, crowd: -1 });
+    expect(store.get()).toMatchObject({ volume: 70, effects: 55, music: 100, crowd: 0 });
+    expect(createSettingsStore({ storage }).get()).toEqual(store.get());
+  });
+
   it("round-trips what it writes", () => {
-    const settings = { volume: 0, muted: true, reducedMotion: false };
+    const settings = {
+      volume: 0,
+      effects: 100,
+      music: 45,
+      crowd: 0,
+      muted: true,
+      reducedMotion: false,
+    };
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
   });
