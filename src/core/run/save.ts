@@ -21,8 +21,8 @@ import type { RunSave } from "./session";
  *   up to date one version at a time before it is read. Version 1 is the first; version 2 added
  *   the economy (`v1ToV2`), version 3 the hazards (`v2ToV3`), version 4 the shop (`v3ToV4`),
  *   version 5 the opponent choice (`v4ToV5`), version 6 the first real upgrades in place of the
- *   placeholders (`v5ToV6`), and version 7 the opponents' IDs in place of their names and stats
- *   (`v6ToV7`). A save from a later version than the game knows can't be read, and reading one
+ *   placeholders (`v5ToV6`), version 7 the opponents' IDs in place of their names and stats
+ *   (`v6ToV7`), and version 8 the upgrades' levels (`v7ToV8`). A save from a later version than the game knows can't be read, and reading one
  *   throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
  *   The file's envelope is the contract every version keeps: the four fields `format`, `version`,
  *   `checksum` and `data`, and the checksum as `checksumOf` takes it. So any version can tell a
@@ -40,7 +40,7 @@ import type { RunSave } from "./session";
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** A step that brings `data` from one version up to the next. */
 export type Migration = (data: unknown) => unknown;
@@ -279,6 +279,26 @@ function v7Opponent(opponent: unknown): unknown {
   return same ? known.id : opponent;
 }
 
+/**
+ * Version 7 to 8, upgrade levels (M4.T1): the run gains the levels of the upgrades the player raised
+ * (`RunState.levels`), as none, because up to version 7 every upgrade had one level. So the player
+ * keeps every upgrade at level 1 and can raise it from the next shop on. The counter of an open shop
+ * stays as it is. A `levels` field, which version 7 never wrote, is rejected with a `DataError`, and
+ * data that isn't shaped like version 7 is passed on as it is, for the reader to reject.
+ *
+ * The same task gave the upgrades set traits and made the ring upgrades the player's own. Neither is
+ * in the save: a leg in play goes on with the set bonuses its upgrades give, and on the boards the
+ * game now makes of them.
+ */
+export function v7ToV8(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  // The reader would take a `levels` field for version 8's own, so it is rejected here.
+  if (Object.hasOwn(data.run, "levels")) {
+    throw new DataError("save.data.run.levels: version 7 has no levels");
+  }
+  return { ...data, run: { ...data.run, levels: {} } };
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -287,6 +307,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   4: v4ToV5,
   5: v5ToV6,
   6: v6ToV7,
+  7: v7ToV8,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

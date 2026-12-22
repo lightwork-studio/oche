@@ -66,6 +66,7 @@ describe("a run", () => {
       effects: {},
       hazards: drawHazards(LADDER, "ladder", 0),
       upgrades: [],
+      levels: {},
       gold: 0,
       score: 0,
       shop: null,
@@ -818,6 +819,36 @@ describe("the shop between legs", () => {
     );
     // The leg starts with the gold the shop left.
     expect(session.state.economy.gold).toBe(gold - 30);
+  });
+
+  it("plays each upgrade at its level, with the set bonuses, and resumes such a leg as it was", () => {
+    const session = toShop(startRunSession("shop-levels", OPTIONS));
+    const run: RunState = {
+      ...session.run,
+      gold: 500,
+      upgrades: ["fat-wire", "chalked-fingers"],
+      levels: { "fat-wire": 2 },
+      shop: { offers: ["fat-wire", "old-faithful", "hot-hand"], rerolls: 0 },
+    };
+    const inShop = resumeRunSession({ run, leg: null }, OPTIONS);
+    // Fat Wire to level 3 for 20 × 2, and Old Faithful for 55 as the second of the Treble Club.
+    expect(inShop.shop({ type: "buy", item: { offer: 0 } }).ok).toBe(true);
+    expect(inShop.shop({ type: "buy", item: { offer: 1 } }).ok).toBe(true);
+    expect(inShop.run).toMatchObject({ gold: 500 - 40 - 55, levels: { "fat-wire": 3 } });
+    inShop.nextLeg();
+    // The player's treble: level 3, Old Faithful and the set. The opponent's: as it comes.
+    const width = inShop.state.boards.map((b) => b.board.ringScale.treble);
+    expect(width[0]).toBeCloseTo(1.55 * 1.2 * 1.15, 9);
+    expect(width[1]).toBe(1);
+    const ids = inShop.config.effects?.effects.map((e) => e.id) ?? [];
+    expect(ids).toContain("treble-set-2");
+    expect(Object.keys(inShop.state.effects)).not.toContain("treble-set-2");
+    play(inShop, 400);
+    const saved = inShop.save();
+    expect(saved.leg).not.toBeNull();
+    const resumed = resumeRunSession(decodeRunSave(encodeRunSave(saved), LADDER), OPTIONS);
+    expect(resumed.state).toEqual(inShop.state);
+    expect(play(resumed, 2000)).toEqual(play(inShop, 2000));
   });
 
   it("never lets a leg's gold fall below what the run brought into it", () => {

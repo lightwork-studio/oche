@@ -6,8 +6,12 @@ import {
   type ContentKind,
   type EffectFactory,
   ID_PATTERN,
+  levelOf,
+  MAX_LEVELS,
+  maxLevel,
   type NumberSpec,
   RARITIES,
+  TRAITS,
 } from "./schema";
 
 /**
@@ -22,7 +26,8 @@ import {
  *   factory declares,
  * - valid numbers: every number finite and in its declared range, whole where it must be, and the
  *   priority finite,
- * - that every factory builds its effect from the content without an error.
+ * - known traits, and levels that each say what they do and change numbers the factory takes,
+ * - that every factory builds its effect from the content, at every level, without an error.
  *
  * All problems are collected and thrown together as one `ContentError`.
  */
@@ -55,7 +60,18 @@ export class ContentError extends Error {
   }
 }
 
-const CONTENT_FIELDS = new Set(["id", "kind", "name", "description", "rarity", "tags", "effect"]);
+const CONTENT_FIELDS = new Set([
+  "id",
+  "kind",
+  "name",
+  "description",
+  "rarity",
+  "tags",
+  "traits",
+  "effect",
+  "levels",
+]);
+const LEVEL_FIELDS = new Set(["description", "numbers"]);
 const EFFECT_FIELDS = new Set(["type", "priority", "scope", "numbers"]);
 const SCOPES = new Set(["player", "everyone"]);
 
@@ -103,12 +119,14 @@ export function loadContent(input: unknown, factories: readonly EffectFactory[])
     });
   };
 
-  // Build every effect once, so a factory that rejects its numbers fails here.
+  // Build every effect once at every level, so a factory that rejects its numbers fails here.
   all.forEach((def) => {
     try {
-      const effect = create(def, def.id);
-      if (effect.id !== def.id) throw new RangeError(`the effect's ID is "${effect.id}"`);
-      createPipeline([effect]);
+      for (let level = 1; level <= maxLevel(def); level++) {
+        const effect = create(def, def.id, levelOf(def, level).numbers);
+        if (effect.id !== def.id) throw new RangeError(`the effect's ID is "${effect.id}"`);
+        createPipeline([effect]);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       problems.push(`${where(all.indexOf(def), def.id)}: the effect can't be built: ${message}`);
@@ -192,6 +210,8 @@ function checkEntry(
     problem(`rarity must be one of ${RARITIES.join(", ")}: ${show(entry.rarity)}`);
   }
   checkTags(entry.tags, problem);
+  checkTraits(entry.traits, problem);
+  checkLevels(entry.levels, problem);
   checkEffect(entry.effect, factories, problem);
 
   if (problems.length > before) return null;
@@ -213,6 +233,46 @@ function checkTags(tags: unknown, problem: (text: string) => void): void {
     }
     seen.add(tag);
   }
+}
+
+function checkTraits(traits: unknown, problem: (text: string) => void): void {
+  if (traits === undefined) return;
+  if (!Array.isArray(traits)) {
+    problem("traits must be a list");
+    return;
+  }
+  traits.forEach((trait: unknown, i) => {
+    if (!includes(TRAITS, trait)) {
+      problem(`a trait must be one of ${TRAITS.join(", ")}: ${show(trait)}`);
+    } else if (traits.indexOf(trait) !== i) {
+      problem(`the trait "${trait}" is listed twice`);
+    }
+  });
+}
+
+/** Checks the levels' shape. Their numbers are checked when each level's effect is built. */
+function checkLevels(levels: unknown, problem: (text: string) => void): void {
+  if (levels === undefined) return;
+  if (!Array.isArray(levels) || levels.length === 0 || levels.length >= MAX_LEVELS) {
+    problem(`levels must be a list of 1 to ${MAX_LEVELS - 1}`);
+    return;
+  }
+  levels.forEach((level: unknown, i) => {
+    const at = `levels[${i}]`;
+    if (!isRecord(level)) {
+      problem(`${at} must be an object`);
+      return;
+    }
+    for (const key of Object.keys(level)) {
+      if (!LEVEL_FIELDS.has(key)) problem(`${at}: unknown field "${key}"`);
+    }
+    if (typeof level.description !== "string" || level.description.trim() === "") {
+      problem(`${at}.description must be text`);
+    }
+    if (!isRecord(level.numbers) || Object.keys(level.numbers).length === 0) {
+      problem(`${at}.numbers must change at least one number`);
+    }
+  });
 }
 
 function checkEffect(

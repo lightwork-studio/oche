@@ -140,13 +140,16 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
   const turn = el("div", "hud-panel hud-turn", "turn");
   const turnName = el("div", "hud-turn-name", "turn-name");
+  const turnFoot = el("div", "hud-turn-foot");
+  const turnBoard = el("span", "hud-turn-board", "turn-board");
   const timer = el("div", "hud-timer", "visit-timer");
   const timerBar = el("div", "hud-timer-bar");
   const timerFill = el("div", "hud-timer-fill");
   timerBar.append(timerFill);
   const timerSecs = el("div", "hud-timer-secs", "timer-seconds");
   timer.append(timerBar, timerSecs);
-  turn.append(turnName, timer);
+  turnFoot.append(turnBoard, timer);
+  turn.append(turnName, turnFoot);
 
   const help = el("div", "hud-help", "controls-hint");
   help.textContent = CONTROLS_HINT;
@@ -421,6 +424,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       turn.dataset.you = String(model.turn?.you ?? false);
       turnName.textContent =
         model.turn === null ? "" : model.turn.you ? "Your throw" : `${model.turn.name}'s throw`;
+      turnBoard.hidden = (model.turn?.board ?? null) === null;
+      turnBoard.textContent = model.turn?.board ?? "";
 
       // The screens each fill the screen: the title, the summary, the shop and the cards.
       const choiceShown = model.screen?.kind === "choice";

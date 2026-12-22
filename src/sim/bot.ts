@@ -1,7 +1,10 @@
 import { findCheckout } from "../core/ai/checkout";
 import { chooseAim } from "../core/ai/opponent";
+import { expectedOver } from "../core/ai/scatter";
 import { boardTargets, type Target } from "../core/ai/targets";
+import { createBoardCache } from "../core/board/board-cache";
 import { type BoardGeometry, turnPoint } from "../core/board/geometry";
+import type { Hit } from "../core/board/hit-test";
 import type { DartInfo } from "../core/effects/effect";
 import { type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
@@ -165,6 +168,7 @@ export function chooseTarget(
   const planning: Planning = policy.planning;
   if (planning === "smart") {
     const sigma = policy.aimSigmaMm;
+    if (remaining > SCORING_ABOVE) return bestPaying(geometry, sigma, scorer);
     return chooseAim(remaining, dartsLeft, geometry, { scoring: sigma, finishing: sigma }, scorer)
       .target;
   }
@@ -173,6 +177,58 @@ export function chooseTarget(
       ? findCheckout(remaining, dartsLeft, geometry)
       : findCheckout(remaining, dartsLeft, geometry, scorer);
   return route?.darts[0] ?? treble20(geometry);
+}
+
+/**
+ * With more than this left no finish is near, so a smart bot only counts points. The highest
+ * three-dart finish is 170, so the dart after next is soon enough to think about the leave.
+ */
+const SCORING_ABOVE = 230;
+
+/** What a dart aimed at a bed hits, by how often. */
+interface Spread {
+  readonly target: Target;
+  readonly hits: readonly { readonly hit: Hit; readonly share: number }[];
+}
+
+/** Per board and σ: working a spread out takes thousands of points, scoring it a few dozen. */
+const spreads = createBoardCache<Map<number, readonly Spread[]>>();
+
+/** The spreads of the beds worth aiming at for points: every treble, the outer bull and the bull. */
+function spreadsOf(geometry: BoardGeometry, sigma: number): readonly Spread[] {
+  const bySigma = spreads.get(geometry, () => new Map());
+  let known = bySigma.get(sigma);
+  if (known === undefined) {
+    known = boardTargets(geometry)
+      .filter(({ bed }) => bed === "treble" || bed === "outer-bull" || bed === "bull")
+      .map((target) => {
+        const hits = new Map<string, { hit: Hit; share: number }>();
+        expectedOver(target.aim, sigma, geometry, (hit) => {
+          const key = `${hit.ring}:${hit.segment}`;
+          const entry = hits.get(key) ?? { hit, share: 0 };
+          entry.share++;
+          hits.set(key, entry);
+          return 0;
+        });
+        return { target, hits: [...hits.values()] };
+      });
+    bySigma.set(sigma, known);
+  }
+  return known;
+}
+
+/**
+ * The treble or bull that pays most on average with everything the player owns counted in: with the
+ * right upgrades the bull is worth more than the treble 20, and a person would see that. The
+ * opponent AI has no upgrades to weigh up, so `chooseAim` only ranks the trebles as they are.
+ */
+function bestPaying(geometry: BoardGeometry, sigma: number, scorer: HitScorer): Target {
+  let best: { target: Target; total: number } | null = null;
+  for (const { target, hits } of spreadsOf(geometry, sigma)) {
+    const total = hits.reduce((sum, { hit, share }) => sum + scorer(hit).hit.score * share, 0);
+    if (best === null || total > best.total) best = { target, total };
+  }
+  return best?.target ?? treble20(geometry);
 }
 
 /** The treble 20 wherever the board has it, or its first treble, or its first bed. */

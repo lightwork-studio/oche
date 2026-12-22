@@ -426,9 +426,12 @@ _The hand drawn back, ready to throw (`hand-rest`)._
 | Chalkboard       | `.hud-chalkboard`                           | Slate in a wooden frame: the scoreboard and the visit.                                                   |
 | Chalk numerals   | `.hud-chalk`                                | The chalk face with its dust: the scores and the visit total.                                            |
 | Primary button   | `.hud-action`                               | Brass enamel with dark text. The way on: Continue, Resume, New run, and "Yours for" on an offer.         |
-| Secondary button | `.hud-action` `.hud-action-quiet`           | A quiet outline that warms to brass on hover: Settings, Reroll, "Pawn for", Main menu.                   |
+| Secondary button | `.hud-action` `.hud-action-quiet`           | A quiet outline that warms to brass on hover: Settings, Reroll, "Pawn", Main menu.                       |
 | Danger button    | `.hud-action` `.hud-action-danger`          | Claret enamel, for a step that throws something away: starting a new run over a saved one.               |
 | Disabled button  | `.hud-action:disabled`                      | A dashed outline: a buy the player can't pay for.                                                        |
+| Price            | `.hud-price` in a `.hud-priced` button      | The brass coin (`.hud-coin`) and the number, never the word "gold". The button's label says it in words. |
+| Trait tag        | `.hud-trait`                                | A set trait's line icon and name, in the ink of what it is on: an offer or an upgrade the player has.    |
+| Set              | `.hud-set`                                  | A trait's icon and name, a pip per upgrade owned, and its bonuses, gold once in force.                   |
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
 | List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |
@@ -440,7 +443,8 @@ _The hand drawn back, ready to throw (`hand-rest`)._
 
 The screens combine them: the result card, the summary and the menus are `.hud-panel.hud-card`
 boards with brass tacks; the league plate (`.hud-run`) is navy enamel with a brass rim; the
-switches and the volume knob in the settings are drawn in brass.
+switches and the volume knob in the settings are drawn in brass. The turn panel says whose board is up, the player's in gold, once their upgrades make
+it differ from the house's.
 
 ## Reference screenshots
 
@@ -475,9 +479,9 @@ _A 180 (`leg-maximum`): the callout as a painted banner below the board's centre
 
 ![The shop: beer mats on the counter, staples, upgrades and the buttons](art-direction/shop.png)
 
-_The shop (`run-shop`): offers as beer mats with their rarity printed in ink, a sold offer
-stamped, the staples, the player's upgrades with their rarity edge, and Reroll and Continue with
-their key caps._
+_The shop (`run-shop`): offers as beer mats with their rarity printed in ink and their set traits, a
+sold offer stamped, the staples, the player's upgrades with their rarity edge and level, the sets
+beside them, and Reroll and Continue with their key caps._
 
 ![The opponent cards: a striped claret band for the riskier, navy for the gentler](art-direction/opponents.png)
 

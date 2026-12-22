@@ -4,15 +4,20 @@ import { PLACEHOLDER_LADDER } from "../content/ladder";
 import { type ContentRegistry, loadContent } from "../content/registry";
 import { type ContentDef, RARITIES, type Rarity } from "../content/schema";
 import { SHOP, type ShopTable } from "../content/shop";
-import { UPGRADE_FACTORIES } from "../content/upgrades";
+import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
 import { createPipeline } from "../effects/pipeline";
+import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { WALLET_MAX } from "./economy";
 import { MAX_REROLLS, type RunState, startRun } from "./run";
 import { decodeRunSave, encodeRunSave } from "./save";
+import { setProgress } from "./sets";
 import {
   assertShopContent,
   closeShop,
+  type Owned,
+  offerPool,
   openShop,
+  priceOf,
   rarityChances,
   refundOf,
   rerollCost,
@@ -39,6 +44,18 @@ function upgrade(id: string, rarity: Rarity): ContentDef {
   };
 }
 
+/** An upgrade of `rarity` with three levels: factors 0.9, 0.8 and 0.7. */
+function levelled(id: string, rarity: Rarity): ContentDef {
+  return {
+    ...upgrade(id, rarity),
+    effect: { type: "sway-scale", numbers: { factor: 0.9 } },
+    levels: [
+      { description: `${id} at level 2.`, numbers: { factor: 0.8 } },
+      { description: `${id} at level 3.`, numbers: { factor: 0.7 } },
+    ],
+  };
+}
+
 /** Two commons, one of each other rarity, and two staples. */
 const CONTENT: ContentRegistry = loadContent(
   [
@@ -53,12 +70,20 @@ const CONTENT: ContentRegistry = loadContent(
   UPGRADE_FACTORIES,
 );
 
+/** The same with an uncommon that has levels. */
+const LEVELLED: ContentRegistry = loadContent(
+  [...CONTENT.all, levelled("grower", "uncommon")],
+  UPGRADE_FACTORIES,
+);
+
 /** Round numbers, so each rule's arithmetic shows. */
 const TABLE: ShopTable = {
   offers: 3,
   slots: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
+  ownedWeight: 3,
   prices: { common: 20, uncommon: 30, rare: 50, legendary: 80 },
+  levelStep: 0.5,
   reroll: { base: 4, step: 3 },
   sellBack: 0.5,
   staples: [
@@ -112,7 +137,9 @@ describe("the counter", () => {
     const others = ["other-1", "other-2", "other-3", "other-4"].map((s) => inShop(0, [], s));
     expect(others.some((r) => JSON.stringify(r.shop?.offers) !== JSON.stringify(a))).toBe(true);
     const legs = [1, 2, 3, 4].map((leg) =>
-      JSON.stringify(rollOffers({ seed: "same", leg, upgrades: [] }, CONTENT, TABLE, 0)),
+      JSON.stringify(
+        rollOffers({ seed: "same", leg, upgrades: [], levels: {} }, CONTENT, TABLE, 0),
+      ),
     );
     expect(new Set(legs).size).toBeGreaterThan(1);
   });
@@ -134,7 +161,7 @@ describe("the counter", () => {
     const counts: Record<string, number> = {};
     const runs = 8000;
     for (let i = 0; i < runs; i++) {
-      const [id] = rollOffers({ seed: `w${i}`, leg: 1, upgrades: [] }, one, table, 0);
+      const [id] = rollOffers({ seed: `w${i}`, leg: 1, upgrades: [], levels: {} }, one, table, 0);
       counts[id ?? "none"] = (counts[id ?? "none"] ?? 0) + 1;
     }
     const share = (r: Rarity): number => (counts[`only-${r}`] ?? 0) / runs;
@@ -166,7 +193,7 @@ describe("the counter", () => {
     const counts: Record<string, number> = {};
     const runs = 8000;
     for (let i = 0; i < runs; i++) {
-      const [id] = rollOffers({ seed: `m${i}`, leg: 1, upgrades: [] }, many, table, 0);
+      const [id] = rollOffers({ seed: `m${i}`, leg: 1, upgrades: [], levels: {} }, many, table, 0);
       counts[id ?? "none"] = (counts[id ?? "none"] ?? 0) + 1;
     }
     const commons = Object.entries(counts).filter(([id]) => id.startsWith("common-"));
@@ -208,7 +235,12 @@ describe("the counter", () => {
     const counts: Partial<Record<Rarity, number>> = {};
     const runs = 6000;
     for (let i = 0; i < runs; i++) {
-      const [id] = rollOffers({ seed: `g${i}`, leg: 1, upgrades: [] }, GAME_CONTENT, table, 0);
+      const [id] = rollOffers(
+        { seed: `g${i}`, leg: 1, upgrades: [], levels: {} },
+        GAME_CONTENT,
+        table,
+        0,
+      );
       const rarity = GAME_CONTENT.get(id ?? "").rarity;
       counts[rarity] = (counts[rarity] ?? 0) + 1;
     }
@@ -221,7 +253,12 @@ describe("the counter", () => {
   it("never offers a rarity weighted 0", () => {
     const table = { ...TABLE, weights: { ...TABLE.weights, common: 0, legendary: 0 } };
     for (let i = 0; i < 200; i++) {
-      const offers = rollOffers({ seed: `z${i}`, leg: 1, upgrades: [] }, CONTENT, table, 0);
+      const offers = rollOffers(
+        { seed: `z${i}`, leg: 1, upgrades: [], levels: {} },
+        CONTENT,
+        table,
+        0,
+      );
       expect(offers.sort()).toEqual(["rare-a", "uncommon-a"]);
     }
   });
@@ -230,7 +267,7 @@ describe("the counter", () => {
     for (let i = 0; i < 300; i++) {
       const owned = i % 2 === 0 ? ["common-a", "rare-a"] : [];
       const offers = rollOffers(
-        { seed: `d${i}`, leg: 1 + (i % 5), upgrades: owned },
+        { seed: `d${i}`, leg: 1 + (i % 5), upgrades: owned, levels: {} },
         CONTENT,
         TABLE,
         i % 4,
@@ -335,6 +372,155 @@ describe("buying", () => {
       "staple-b",
       "staple-b#2",
     ]);
+  });
+});
+
+describe("levels", () => {
+  /** In the shop with `upgrades` and `levels`, and the levelled upgrade on the counter. */
+  const shopWith = (gold: number, upgrades: readonly string[], levels = {}): RunState => ({
+    ...inShop(gold, upgrades),
+    levels,
+    shop: { offers: ["grower", "rare-a", null], rerolls: 0 },
+  });
+  const buy = (run: RunState, offer = 0): ShopResult =>
+    shopAct(run, buyOffer(offer), LEVELLED, TABLE);
+  const bought = (run: RunState): RunState => {
+    const result = buy(run);
+    if (!result.ok) throw new Error(`refused: ${result.reason}`);
+    return { ...result.run, shop: run.shop };
+  };
+
+  it("raises an owned upgrade a level each time it is bought, in the slot it has, for more each time", () => {
+    const first = bought(shopWith(200, ["staple-a"]));
+    expect(first).toMatchObject({ gold: 170, upgrades: ["staple-a", "grower"], levels: {} });
+    // 30, then half of 30 more for each level: 45 and 60.
+    const second = bought(first);
+    expect(second).toMatchObject({ gold: 125, upgrades: first.upgrades, levels: { grower: 2 } });
+    const third = bought(second);
+    expect(third).toMatchObject({ gold: 65, upgrades: first.upgrades, levels: { grower: 3 } });
+    // At its top level it can't be bought again.
+    expect(buy(third)).toEqual(refused("owned"));
+    // An upgrade without levels can't be bought twice.
+    const rare = { ...shopWith(200, ["rare-a"]) };
+    expect(buy(rare, 1)).toEqual(refused("owned"));
+  });
+
+  it("sells a level with every slot taken, because it needs none, but never without the gold", () => {
+    const full = shopWith(45, ["staple-a", "grower", "staple-b"]);
+    expect(full.upgrades).toHaveLength(TABLE.slots);
+    expect(buy(full, 1)).toEqual(refused("slots"));
+    expect(bought(full)).toMatchObject({ gold: 0, levels: { grower: 2 } });
+    expect(buy({ ...full, gold: 44 })).toEqual(refused("gold"));
+    expect(shopView(full, LEVELLED, TABLE)?.offers.map((o) => o?.blocked)).toEqual([
+      null,
+      "slots",
+      undefined,
+    ]);
+  });
+
+  it("gives back its share of every level paid for when the upgrade is sold, and forgets the levels", () => {
+    // 30 + 45 + 60 is 135, and half of it, rounded down, is 67.
+    const run = shopWith(0, ["staple-a", "grower"], { grower: 3 });
+    const sold = shopAct(run, { type: "sell", slot: 1 }, LEVELLED, TABLE);
+    expect(sold).toMatchObject({ ok: true, run: { gold: 67, upgrades: ["staple-a"], levels: {} } });
+    expect(refundOf("grower", LEVELLED, TABLE)).toBe(15);
+    expect(refundOf("grower", LEVELLED, TABLE, 2)).toBe(37);
+    // Selling another upgrade leaves the level alone.
+    const other = shopAct(run, { type: "sell", slot: 0 }, LEVELLED, TABLE);
+    expect(other).toMatchObject({ ok: true, run: { upgrades: ["grower"], levels: { grower: 3 } } });
+    // Buying and selling never makes gold, at any level.
+    for (const id of ["grower", "rare-a"]) {
+      let paid = 0;
+      for (let level = 1; level <= 3; level++) {
+        paid += priceOf(id, LEVELLED, TABLE, level);
+        expect(refundOf(id, LEVELLED, TABLE, level)).toBeLessThan(paid);
+      }
+    }
+  });
+
+  it("rolls an owned upgrade while it has a level left, three times as likely, and never after", () => {
+    // Two uncommons: the one owned is picked `ownedWeight` in `ownedWeight + 1` times.
+    const only = {
+      ...TABLE,
+      offers: 1,
+      weights: { common: 0, uncommon: 1, rare: 0, legendary: 0 },
+    };
+    const share = (upgrades: string[], levels: Record<string, number>, table = only): number => {
+      const runs = 3000;
+      let n = 0;
+      for (let i = 0; i < runs; i++) {
+        const seed = `lvl${i}`;
+        const [id] = rollOffers({ seed, leg: 1, upgrades, levels }, LEVELLED, table, 0);
+        if (id === "grower") n += 1;
+      }
+      return n / runs;
+    };
+    expect(Math.abs(share([], {}) - 1 / 2)).toBeLessThan(0.03);
+    expect(Math.abs(share(["grower"], {}) - 3 / 4)).toBeLessThan(0.03);
+    expect(Math.abs(share(["grower"], { grower: 2 }) - 3 / 4)).toBeLessThan(0.03);
+    expect(Math.abs(share(["grower"], {}, { ...only, ownedWeight: 1 }) - 1 / 2)).toBeLessThan(0.03);
+    expect(share(["grower"], { grower: 3 })).toBe(0);
+    // The odds of its rarity stay the same, and it is never on the counter twice.
+    for (let i = 0; i < 200; i++) {
+      const run = { seed: `once${i}`, leg: 1, upgrades: ["grower"], levels: {} };
+      const offers = rollOffers(run, LEVELLED, { ...TABLE, offers: 6 }, 0);
+      expect(new Set(offers).size).toBe(offers.length);
+      expect(offers).toContain("grower");
+    }
+  });
+
+  it("plays an upgrade with the numbers of the level it has", () => {
+    const amplitude = (levels: Record<string, number>): number => {
+      const pipeline = createPipeline(upgradeEffects(["grower"], LEVELLED, levels));
+      return pipeline.throwParams(DEFAULT_THROW_PARAMS, {}, null).sway.amplitudeMm;
+    };
+    const base = DEFAULT_THROW_PARAMS.sway.amplitudeMm;
+    expect(amplitude({})).toBeCloseTo(base * 0.9, 9);
+    expect(amplitude({ grower: 2 })).toBeCloseTo(base * 0.8, 9);
+    expect(amplitude({ grower: 3 })).toBeCloseTo(base * 0.7, 9);
+    expect(() => amplitude({ grower: 4 })).toThrow(RangeError);
+  });
+
+  it("shows the level each offer gives and each upgrade has, with what it does there", () => {
+    const run = shopWith(200, ["grower"], { grower: 2 });
+    const view = shopView(run, LEVELLED, TABLE);
+    expect(view?.offers[0]).toMatchObject({
+      level: 3,
+      maxLevel: 3,
+      price: 60,
+      description: "grower at level 3.",
+    });
+    expect(view?.offers[1]).toMatchObject({ level: 1, maxLevel: 1, price: 50 });
+    expect(view?.owned[0]).toMatchObject({
+      level: 2,
+      maxLevel: 3,
+      refund: 37,
+      description: "grower at level 2.",
+    });
+  });
+
+  it("refuses a saved level the upgrade doesn't have, and an offer past its top", () => {
+    const run = shopWith(0, ["grower", "staple-a"], { grower: 2 });
+    const check = (changed: Partial<RunState>) => () =>
+      assertShopContent({ ...run, ...changed }, LEVELLED, TABLE);
+    expect(check({})).not.toThrow();
+    expect(check({ levels: { grower: 3 } })).toThrow(/offers grower/);
+    expect(check({ levels: { grower: 4 }, shop: null })).toThrow(/level 4 of 3/);
+    expect(check({ levels: { "staple-a": 2 } })).toThrow(/level 2 of 1/);
+  });
+});
+
+describe("what the counter can offer", () => {
+  it("is every upgrade but the staples, those at their top level and those never rolled", () => {
+    const ids = (run: Partial<Owned>, table = TABLE) =>
+      offerPool({ upgrades: [], levels: {}, ...run }, LEVELLED, table).map((d) => d.id);
+    const all = ["common-a", "common-b", "uncommon-a", "rare-a", "legendary-a", "grower"];
+    expect(ids({})).toEqual(all);
+    expect(ids({ upgrades: ["rare-a", "grower"], levels: { grower: 2 } })).toEqual(
+      all.filter((id) => id !== "rare-a"),
+    );
+    expect(ids({ upgrades: ["grower"], levels: { grower: 3 } })).not.toContain("grower");
+    expect(ids({}, { ...TABLE, weights: { ...TABLE.weights, common: 0 } })).toEqual(all.slice(2));
   });
 });
 
@@ -525,6 +711,9 @@ describe("the shop as the player sees it", () => {
           name: "COMMON-A",
           description: "The common upgrade common-a.",
           rarity: "common",
+          level: 1,
+          maxLevel: 1,
+          traits: [],
           price: 20,
           blocked: null,
         },
@@ -533,6 +722,9 @@ describe("the shop as the player sees it", () => {
           name: "RARE-A",
           description: "The rare upgrade rare-a.",
           rarity: "rare",
+          level: 1,
+          maxLevel: 1,
+          traits: [],
           price: 50,
           blocked: "gold",
         },
@@ -548,9 +740,13 @@ describe("the shop as the player sees it", () => {
           name: "STAPLE-A",
           description: "The common upgrade staple-a.",
           rarity: "common",
+          level: 1,
+          maxLevel: 1,
+          traits: [],
           refund: 7,
         },
       ],
+      sets: setProgress([], CONTENT),
       reroll: { cost: 10, blocked: null },
     });
     const full = { ...run, upgrades: ["staple-a", "staple-a", "staple-a"] };

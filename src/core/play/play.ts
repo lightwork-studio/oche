@@ -1,4 +1,4 @@
-import { findCheckout } from "../ai/checkout";
+import { type CheckoutRoute, findCheckout, findCheckoutAcross } from "../ai/checkout";
 import { type OpponentProfile, opponentThrow, prepareOpponent } from "../ai/opponent";
 import {
   type BoardGeometry,
@@ -10,7 +10,7 @@ import {
 import { type Hit, hitTest } from "../board/hit-test";
 import { characterOf } from "../content/cast";
 import { assertEconomyTable, ECONOMY, type EconomyTable } from "../content/economy";
-import type { DartInfo, EffectState } from "../effects/effect";
+import { type DartInfo, type EffectState, LEG_START, type LegSoFar } from "../effects/effect";
 import { type EffectPipeline, type EffectStates, NO_EFFECTS } from "../effects/pipeline";
 import {
   currentLeg,
@@ -78,11 +78,14 @@ import { assertConditions, type OcheConditions } from "./conditions";
  *   were last pulled out. A change to the states (a hazard that builds up at the end of a visit,
  *   or starts again when the leg ends) takes hold when the darts are pulled out, so the board
  *   never changes under the darts on show, and the finished leg keeps its board and levels;
- * - the board is `config.board` after the board effects. It is resolved when play starts, and
- *   again when the darts are pulled out, if the states in force make a different board. Only
- *   then: an unchanged board keeps its geometry object, and the solver's and the AI's caches are
- *   kept per board, so nothing is worked out again. The AI is fitted to a new board then, while
- *   the board is empty, not when its dart is due;
+ * - every player throws at a board of their own (`boards`): `config.board` after the board effects
+ *   that apply to them, so the player's ring upgrades widen the player's rings only, and the
+ *   hazards change both boards. The board on show (`board`, `geometry`) is that of the player
+ *   whose visit it is (`turn`), and changes with the turn, when the darts are pulled out. The boards
+ *   are resolved when play starts, and again when the darts are pulled out, if the states in force
+ *   make different ones. Only then: an unchanged board keeps its geometry object, and the solver's
+ *   and the AI's caches are kept per board, so nothing is worked out again. The AI is fitted to a
+ *   new board then, while the board is empty, not when its dart is due;
  * - the conditions (`conditions.ts`) are the config's visit time after the condition effects,
  *   read every step: the visit timer, how fast the board turns, how far the aim lags the mouse,
  *   and the lights' flicker, which only the renderer reads;
@@ -92,7 +95,8 @@ import { assertConditions, type OcheConditions } from "./conditions";
  *   hit-tested there when it sticks;
  * - when a dart sticks, the scoring effects decide what the match counts and with which rules;
  * - after every counted dart, the effects see the dart, and the visit and leg it ended.
- * The checkout hint and the AI plan with the same scoring the match will use, on the same board.
+ * The checkout hint and the AI plan with the same scoring the match will use, on the board they
+ * throw at.
  *
  * **A turning board.** The board turns as a whole by `spinDeg`, which grows every step by the
  * `spinDegPerS` condition. It stays the same board, only turned: its geometry is the board at
@@ -243,11 +247,21 @@ export interface ThrownDart {
   readonly timedOut: boolean;
 }
 
-export interface PlayState {
-  /** The board as thrown at: `config.board` after the board effects. */
+/** The board one player throws at. */
+export interface SeatBoard {
+  /** `PlayConfig.board` after the board effects that apply to the player. */
   readonly board: BoardModifiers;
   /** `board`, resolved: the board at rest. */
   readonly geometry: BoardGeometry;
+}
+
+export interface PlayState {
+  /** The board on show: the one the player in `turn` throws at (`boards[turn]`). */
+  readonly board: BoardModifiers;
+  /** `board`, resolved: the board at rest. */
+  readonly geometry: BoardGeometry;
+  /** The board each player throws at, in player order. Players with equal boards share the object. */
+  readonly boards: readonly SeatBoard[];
   /** How far the board has turned, clockwise, in degrees from 0 up to 360. */
   readonly spinDeg: number;
   /** Each active effect's state slot, by effect ID. */
@@ -339,30 +353,26 @@ export function startPlay(
 ): PlayState {
   assertPlayConfig(config);
   const pipeline = pipelineOf(config);
-  const states = pipeline.initialStates(effects);
-  const board = pipeline.board(config.board, states);
-  const geometry = createBoardGeometry(board);
-  prepareSeats(config, geometry);
   const { state: match } = replay(matchOptions(config), history);
+  const states = pipeline.initialStates(effects, legSoFar(match, config));
+  const boards = resolveBoards(config, states);
   const leg = currentLeg(match);
   if (leg.current !== null && leg.current.darts.length > 0) {
     throw new RangeError("the history must end on a finished visit");
   }
+  const turn = currentPlayer(match) ?? leg.winner ?? 0;
   return {
-    board,
-    geometry,
+    ...boardFor(boards, turn),
+    boards,
     spinDeg: 0,
     effects: states,
     economy: startEconomy(economyOf(config), wallet),
     inForce: states,
     match,
-    thrower: startThrower(
-      pipeline.throwParams(config.throw, states, ownDartInfo(match, config)),
-      rng,
-    ),
+    thrower: startThrower(handOf(config, match, states, boards), rng),
     aim: { x: 0, y: 0 },
     darts: [],
-    turn: currentPlayer(match) ?? leg.winner ?? 0,
+    turn,
     phase: match.winner === null ? "aiming" : "leg-over",
     phaseMs: 0,
     visitClockMs: 0,
@@ -527,20 +537,67 @@ export function hazardLevel(state: EffectState | undefined): number {
   return typeof level === "number" ? level : 0;
 }
 
-/** Fits each AI seat's scatter and ranks the beds of `geometry` for it, ahead of its darts. */
-function prepareSeats(config: PlayConfig, geometry: BoardGeometry): void {
-  for (const seat of config.seats) {
-    if (seat.kind === "ai") prepareOpponent(seat.profile, geometry);
-  }
+/**
+ * The board each player throws at with `states` in force, in player order: the run's player's with
+ * every board effect, everyone else's with those for everyone. A board that comes out as one of
+ * `before` is that object again. Fits each AI seat's scatter and ranks its own board's beds for it,
+ * ahead of its darts.
+ */
+function resolveBoards(
+  config: PlayConfig,
+  states: EffectStates,
+  before: readonly SeatBoard[] = [],
+): readonly SeatBoard[] {
+  const owner = ownerOf(config);
+  const known = new Map(before.map((b) => [JSON.stringify(b.board), b]));
+  const boardWith = (own: boolean): SeatBoard => {
+    const board = pipelineOf(config).board(config.board, states, own);
+    const key = JSON.stringify(board);
+    let resolved = known.get(key);
+    if (resolved === undefined) {
+      resolved = { board, geometry: createBoardGeometry(board) };
+      known.set(key, resolved);
+    }
+    return resolved;
+  };
+  const others = boardWith(false);
+  const boards = config.seats.map((_, i) => (i === owner ? boardWith(true) : others));
+  config.seats.forEach((seat, i) => {
+    if (seat.kind === "ai") prepareOpponent(seat.profile, boardFor(boards, i).geometry);
+  });
+  return boards;
+}
+
+/** The board `player` throws at. */
+export function boardFor(boards: readonly SeatBoard[], player: number): SeatBoard {
+  const board = boards[player];
+  if (board === undefined) throw new RangeError(`no board for player ${player}`);
+  return board;
 }
 
 /** The player's hand now: `config.throw` after the sway effects. */
 export function throwParamsOf(state: PlayState, config: PlayConfig): ThrowParams {
-  return pipelineOf(config).throwParams(
-    config.throw,
-    state.effects,
-    ownDartInfo(state.match, config),
-  );
+  return handOf(config, state.match, state.effects, state.boards);
+}
+
+/** The player's hand for the next dart of `match`, thrown at their one of `boards`. */
+function handOf(
+  config: PlayConfig,
+  match: MatchState,
+  effects: EffectStates,
+  boards: readonly SeatBoard[],
+): ThrowParams {
+  const pipeline = pipelineOf(config);
+  const dart = ownDartInfo(match, config);
+  const canWin = (): boolean =>
+    dart !== null &&
+    findCheckout(
+      dart.remaining,
+      1,
+      boardFor(boards, dart.player).geometry,
+      pipeline.scorer(effects, dart),
+    ) !== null;
+  return pipeline.throwParams(config.throw, effects, dart, canWin);
 }
 
 /** The run's player's next dart, or null when the visit in play isn't theirs. */
@@ -578,6 +635,49 @@ function dartInfoOf(match: MatchState, config: PlayConfig, player: number): Dart
   };
 }
 
+/**
+ * The last answer of `checkoutRoute` for each dart in hand, by its scorer: play asks every frame,
+ * and a route across a change of scoring is worked out only once per dart.
+ */
+const routes = new WeakMap<
+  HitScorer,
+  { readonly geometry: BoardGeometry; readonly route: CheckoutRoute | null }
+>();
+
+/**
+ * The preferred route for `player` to finish `remaining` with `left` darts, or null, with every
+ * dart of it scored as it will be when it is thrown: an effect may score by what is left
+ * (`Effect.scoreSteps`).
+ */
+function checkoutRoute(
+  state: PlayState,
+  config: PlayConfig,
+  player: number,
+  remaining: number,
+  left: number,
+): CheckoutRoute | null {
+  const { geometry } = state;
+  const scorer = scorerFor(state, config, player);
+  const pipeline = pipelineOf(config);
+  const steps = pipeline.scoreSteps.filter((s) => s < remaining);
+  if (steps.length === 0) return findCheckout(remaining, left, geometry, scorer);
+  const known = routes.get(scorer);
+  if (known?.geometry === geometry) return known.route;
+  const info = dartInfo(state, config, player);
+  const route = findCheckoutAcross(
+    remaining,
+    left,
+    geometry,
+    scorer,
+    steps.map((upTo) => ({
+      upTo,
+      scorer: pipeline.scorer(state.effects, { ...info, remaining: upTo }),
+    })),
+  );
+  routes.set(scorer, { geometry, route });
+  return route;
+}
+
 /** How `player`'s next dart will be scored, for the checkout hint and the AI. */
 function scorerFor(state: PlayState, config: PlayConfig, player: number): HitScorer {
   return pipelineOf(config).scorer(state.effects, dartInfo(state, config, player));
@@ -591,17 +691,20 @@ function seatOf(config: PlayConfig, player: number): Seat {
 
 /**
  * Pulls the darts out and starts the visit in play in `match`. The effects' states take hold now,
- * with the board they make.
+ * with the boards they make, and the board on show is the next thrower's.
  */
 function nextVisit(state: PlayState, match: MatchState, config: PlayConfig, rng: Rng): PlayState {
+  const boards = nextBoards(state, config);
+  const turn = currentPlayer(match) ?? state.turn;
   return {
     ...state,
-    ...boardOf(state, config),
+    ...boardFor(boards, turn),
+    boards,
     inForce: state.effects,
     match,
-    thrower: startThrower(throwParamsOf({ ...state, match }, config), rng),
+    thrower: startThrower(handOf(config, match, state.effects, boards), rng),
     darts: [],
-    turn: currentPlayer(match) ?? state.turn,
+    turn,
     phase: "aiming",
     phaseMs: 0,
     visitClockMs: 0,
@@ -705,22 +808,13 @@ function countDart(
 }
 
 /**
- * The board and its geometry once `state.effects` are in force: the same objects as before unless
- * the board effects make a different board of them. A new board is resolved, and every AI seat is
- * fitted to it before its next dart.
+ * The players' boards once `state.effects` are in force: the same objects as before unless the
+ * board effects make different boards of them.
  */
-function boardOf(state: PlayState, config: PlayConfig): Pick<PlayState, "board" | "geometry"> {
-  const pipeline = pipelineOf(config);
-  const unchanged = { board: state.board, geometry: state.geometry };
-  const effects = state.effects;
-  if (effects === state.inForce || !pipeline.effects.some((e) => e.modifyBoard !== undefined)) {
-    return unchanged;
-  }
-  const board = pipeline.board(config.board, effects);
-  if (JSON.stringify(board) === JSON.stringify(state.board)) return unchanged;
-  const geometry = createBoardGeometry(board);
-  prepareSeats(config, geometry);
-  return { board, geometry };
+function nextBoards(state: PlayState, config: PlayConfig): readonly SeatBoard[] {
+  const changes = pipelineOf(config).effects.some((e) => e.modifyBoard !== undefined);
+  if (state.effects === state.inForce || !changes) return state.boards;
+  return resolveBoards(config, state.effects, state.boards);
 }
 
 /** The dart in the air sticks, and the match counts it. */
@@ -829,8 +923,7 @@ function assertPlayConfig(config: PlayConfig): void {
  *
  * The match is kept as the actions that replay it rather than as its state, so a save can't hold a
  * match the rules wouldn't reach: replaying the actions checks every dart again. Everything else is
- * the state as it is. The board and its geometry are rebuilt from the config and the states in
- * force. The `Rng` isn't part of play: the caller saves its position next to the snapshot.
+ * the state as it is. The boards are rebuilt from the config and the states in force. The `Rng` isn't part of play: the caller saves its position next to the snapshot.
  * `readPlaySnapshot` (`snapshot.ts`) reads one back from data of unknown shape.
  */
 export interface PlaySnapshot {
@@ -883,7 +976,7 @@ export function snapshotPlay(state: PlayState): PlaySnapshot {
  * Picks play up from a snapshot, as it was when `snapshotPlay` took it: with the same config and
  * the `Rng` at the same position, the next steps are the ones play would have taken.
  *
- * It replays the match from the snapshot's actions, rebuilds the board from the config and the
+ * It replays the match from the snapshot's actions, rebuilds the boards from the config and the
  * states in force, and fits the AI as `startPlay` does. Throws if the snapshot doesn't fit the
  * config: an action the rules reject, a player who doesn't exist, a phase that doesn't match
  * the match (a dart in the air with none thrown, a finished leg still being aimed at), or a meter
@@ -893,16 +986,17 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
   assertPlayConfig(config);
   const players = config.seats.length;
   const pipeline = pipelineOf(config);
-  const effects = pipeline.initialStates(snapshot.effects);
-  const inForce = pipeline.initialStates(snapshot.inForce);
-  const board = pipeline.board(config.board, inForce);
-  const geometry = createBoardGeometry(board);
   const { state: match } = replay(
     { ...matchOptions(config), firstStarter: snapshot.firstStarter },
     snapshot.actions,
   );
-  prepareSeats(config, geometry);
-  assertThrowParams(pipeline.throwParams(config.throw, effects, ownDartInfo(match, config)));
+  const effects = pipeline.initialStates(snapshot.effects, legSoFar(match, config));
+  const inForce = pipeline.initialStates(
+    snapshot.inForce,
+    legBeforeShown(match, config, snapshot.phase),
+  );
+  const boards = resolveBoards(config, inForce);
+  assertThrowParams(handOf(config, match, effects, boards));
 
   if (snapshot.turn >= players) throw new RangeError(`no player ${snapshot.turn} in this leg`);
   const table = economyOf(config);
@@ -952,8 +1046,8 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
     }
   }
   return {
-    board,
-    geometry,
+    ...boardFor(boards, snapshot.turn),
+    boards,
     spinDeg: snapshot.spinDeg,
     effects,
     economy: { ...snapshot.economy },
@@ -972,6 +1066,27 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
   };
 }
 
+/** What the run's player has thrown in the leg in play. A finished leg leaves the states as at the start. */
+function legSoFar(match: MatchState, config: PlayConfig): LegSoFar {
+  const { visits, current, winner } = currentLeg(match);
+  if (winner !== null) return LEG_START;
+  const owner = ownerOf(config);
+  return {
+    visits: visits.filter((v) => v.player === owner),
+    darts: current?.player === owner ? current.darts : [],
+  };
+}
+
+/** The same as it was when the visit on show started, which is when the states in force took hold. */
+function legBeforeShown(match: MatchState, config: PlayConfig, phase: PlayPhase): LegSoFar {
+  const over = phase === "visit-over" || phase === "leg-over";
+  // The visit on show has ended, and may have won its leg: the match is on the next one then.
+  const leg = over ? match.legs.filter((l) => l.visits.length > 0).at(-1) : currentLeg(match);
+  const before = over ? leg?.visits.slice(0, -1) : leg?.visits;
+  const owner = ownerOf(config);
+  return { visits: (before ?? []).filter((v) => v.player === owner), darts: [] };
+}
+
 /** A JSON-safe summary of play, for the HUD and the test hook. */
 export interface PlaySummary {
   readonly phase: PlayPhase;
@@ -988,6 +1103,11 @@ export interface PlaySummary {
   readonly player: number | null;
   /** The player whose visit is on show: the one throwing, or whose darts are still in. */
   readonly turn: number;
+  /**
+   * Whose board is on show: `own` is the player's, widened by their upgrades, and `house` the one
+   * the opponent throws at. Null while both are the same board.
+   */
+  readonly board: "own" | "house" | null;
   /** Darts left in the match's visit in play. A dart in the air still counts as left. */
   readonly dartsLeft: number;
   /** Points scored so far in the match's visit in play. */
@@ -1055,7 +1175,7 @@ export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary
   const route =
     player === null || remaining === undefined || left === 0 || !throwing
       ? null
-      : findCheckout(remaining, left, state.geometry, scorerFor(state, config, player));
+      : checkoutRoute(state, config, player, remaining, left);
   const winner = match.winner;
   return {
     phase: state.phase,
@@ -1067,6 +1187,11 @@ export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary
     scores: [...currentLeg(match).scores],
     player,
     turn: state.turn,
+    board: state.boards.every((b) => b === state.boards[0])
+      ? null
+      : state.turn === ownerOf(config)
+        ? "own"
+        : "house",
     dartsLeft: left,
     visitTotal: visitTotal(match),
     legsWon: [...state.record],

@@ -9,7 +9,6 @@ import {
 import type { Vec2 } from "../core/vec2";
 import { scenePixelRatio } from "../platform/desktop";
 import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
-import { boardBody } from "./board/layout";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
 import {
   BOARD_CENTRE_HEIGHT,
@@ -113,10 +112,12 @@ export function createStage(
   root: HTMLElement,
   modifiers: BoardModifiers,
   venue: VenueId = DEFAULT_VENUE,
+  /** The widest double the board's body is to hold (`BoardMesh.update`). */
+  roomFor = 0,
 ): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   try {
-    return buildStage(root, renderer, modifiers, venue);
+    return buildStage(root, renderer, modifiers, venue, roomFor);
   } catch (error) {
     // Free the GL context and take the canvas off the page, so a failed start leaves nothing.
     renderer.dispose();
@@ -131,6 +132,7 @@ function buildStage(
   renderer: THREE.WebGLRenderer,
   modifiers: BoardModifiers,
   firstVenue: VenueId,
+  roomFor: number,
 ): Stage {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -156,11 +158,14 @@ function buildStage(
   const eyeToBoard = camera.position.distanceTo(new THREE.Vector3(0, BOARD_CENTRE_HEIGHT, 0));
 
   const geometry = createBoardGeometry(modifiers);
-  const board: BoardMesh = createBoardMesh(geometry, { reflections: environment.texture });
+  const board: BoardMesh = createBoardMesh(geometry, {
+    reflections: environment.texture,
+    roomFor,
+  });
   board.object.position.set(0, BOARD_CENTRE_HEIGHT, 0);
   scene.add(board.object);
 
-  const bodyRadius = (): number => boardBody(board.geometry).radius * MM;
+  const bodyRadius = (): number => board.bodyRadius * MM;
   const enter = (room: Venue): Venue => {
     scene.add(room.object);
     board.paint(room.skin);

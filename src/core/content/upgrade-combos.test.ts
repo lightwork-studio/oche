@@ -1,0 +1,551 @@
+import { describe, expect, it } from "vitest";
+import { checkoutSolver } from "../ai/checkout";
+import { type BoardGeometry, createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
+import type { Hit } from "../board/hit-test";
+import type { DartInfo, Effect } from "../effects/effect";
+import { createPipeline, type EffectPipeline } from "../effects/pipeline";
+import {
+  currentLeg,
+  type Dart,
+  type MatchAction,
+  matchActions,
+  reduce,
+  replay,
+  startMatch,
+} from "../match/match";
+import type { OcheConditions } from "../play/conditions";
+import {
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  startPlay,
+  summarizePlay,
+} from "../play/play";
+import { createRng } from "../rng";
+import type { Reward, RewardKind } from "../run/economy";
+import { ownedEffects } from "../run/shop";
+import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
+import { ECONOMY } from "./economy";
+import { GAME_CONTENT } from "./game";
+import { maxLevel } from "./schema";
+import { SHOP } from "./shop";
+import { UPGRADE_CONTENT } from "./upgrades";
+
+/**
+ * The upgrades together: what each pair and set of them makes of the board, the hand, the scores
+ * and the gold, in what order, and that no set a case holds breaks a leg or the economy.
+ */
+
+type Levels = Readonly<Record<string, number>>;
+
+/** Every effect of a run that owns `ids` at `levels`, set bonuses included. */
+const effectsOf = (ids: readonly string[], levels: Levels = {}): Effect[] =>
+  ownedEffects({ upgrades: ids, levels }, GAME_CONTENT);
+const owning = (ids: readonly string[], levels: Levels = {}): EffectPipeline =>
+  createPipeline(effectsOf(ids, levels));
+
+/** Each of `ids` that has levels, at its top. */
+const topLevels = (ids: readonly string[]): Levels =>
+  Object.fromEntries(
+    ids.map((id) => [id, maxLevel(GAME_CONTENT.get(id))] as const).filter(([, l]) => l > 1),
+  );
+
+const IDS = UPGRADE_CONTENT.map((d) => d.id);
+const PAIRS = IDS.flatMap((a, i) => IDS.slice(i + 1).map((b) => [a, b] as const));
+
+/** `count` sets of four upgrades, the most a case holds, drawn from a fixed seed. */
+function randomSets(count: number, seed: string): string[][] {
+  const rng = createRng(seed);
+  return Array.from({ length: count }, () => {
+    const pool = [...IDS];
+    return Array.from({ length: SHOP.slots }, () => {
+      const [id] = pool.splice(Math.floor(rng.next() * pool.length), 1);
+      return id ?? "";
+    });
+  });
+}
+
+/** Every set of up to four of `ids`, the empty one included. */
+function subsetsOf(ids: readonly string[]): string[][] {
+  const sets: string[][] = [[]];
+  for (const id of ids) {
+    for (const set of sets.filter((s) => s.length < SHOP.slots)) sets.push([...set, id]);
+  }
+  return sets;
+}
+
+function own(remaining = 501, index = 0): DartInfo {
+  return { player: 0, own: true, leg: 0, index, dartsAllowed: 3, remaining };
+}
+
+const boardOf = (pipeline: EffectPipeline): BoardGeometry =>
+  createBoardGeometry(pipeline.board(NO_MODIFIERS, pipeline.initialStates()));
+const hitsOf = (geometry: BoardGeometry): Hit[] =>
+  checkoutSolver(geometry).targets.map((t) => t.hit);
+
+const T20: Hit = { ring: "treble", segment: 20, score: 60 };
+const S20: Hit = { ring: "single", segment: 20, score: 20 };
+const D20: Hit = { ring: "double", segment: 20, score: 40 };
+const BULL: Hit = { ring: "bull", segment: null, score: 50 };
+const OUTER_BULL: Hit = { ring: "outer-bull", segment: null, score: 25 };
+
+const ROUGH: OcheConditions = { visitTimeMs: 15_000, spinDegPerS: 14, aimLagMs: 200, flicker: 0 };
+
+/** What `base` pays under `pipeline` for `hit`, with the meters at `streak` and `crowd`. */
+function rewardOf(
+  pipeline: EffectPipeline,
+  base: Reward,
+  hit: Hit,
+  { streak = 0, crowd = 30, gold = 200 } = {},
+): Reward {
+  const dart = { hit, outcome: "scored", scoreBefore: 501, scoreAfter: 441 } as unknown as Dart;
+  return pipeline.reward(base, pipeline.initialStates(), {
+    dart,
+    visit: null,
+    economy: { gold, score: 0, crowd, streak },
+  });
+}
+
+/** Everything `pipeline` makes of a fixed set of inputs, rounded past floating-point noise. */
+function outcomes(pipeline: EffectPipeline): string {
+  const states = pipeline.initialStates();
+  const board = pipeline.board(NO_MODIFIERS, states);
+  const hits = [T20, S20, D20, BULL, OUTER_BULL];
+  const kinds: RewardKind[] = ["dart", "maximum", "checkout"];
+  const all = {
+    board,
+    hands: [own(501), own(100, 1), own(40, 2)].map((d) =>
+      pipeline.throwParams(DEFAULT_THROW_PARAMS, states, d),
+    ),
+    conditions: pipeline.conditions(ROUGH, states),
+    landings: [7, 20, 98, 108, 161, 171].map((y) =>
+      pipeline.landing({ x: 0, y }, states, own(), createRng("landing")),
+    ),
+    scores: [501, 250, 60].flatMap((left) =>
+      hits.map((hit) => {
+        const { sources: _, ...scored } = pipeline.score(hit, states, own(left, 2));
+        return scored;
+      }),
+    ),
+    gold: kinds.flatMap((kind) =>
+      hits.map((hit) =>
+        rewardOf(pipeline, { kind, gold: 7.5, score: 60 }, hit, { streak: 2, crowd: 80 }),
+      ),
+    ),
+  };
+  return JSON.stringify(all, (_, v) => (typeof v === "number" ? Number(v.toFixed(6)) : v));
+}
+
+describe("the order the upgrades run in", () => {
+  it("is fixed by priority alone: for every pair, swapping their IDs' order changes nothing", () => {
+    for (const pair of PAIRS) {
+      const effects = effectsOf(pair, topLevels(pair));
+      // The same effects under IDs that sort the other way round.
+      const flipped = [...effects].sort((a, b) => (a.id < b.id ? 1 : -1));
+      const renamed = flipped.map((e, i) => ({
+        ...e,
+        id: `${String(i).padStart(2, "0")}-${e.id}`,
+      }));
+      expect(outcomes(createPipeline(renamed)), pair.join(" + ")).toBe(
+        outcomes(createPipeline(effects)),
+      );
+    }
+  });
+
+  it("is the same for sets of four with their set bonuses", () => {
+    for (const set of randomSets(200, "order")) {
+      const effects = effectsOf(set, topLevels(set));
+      const flipped = [...effects].sort((a, b) => (a.id < b.id ? 1 : -1));
+      const renamed = flipped.map((e, i) => ({
+        ...e,
+        id: `${String(i).padStart(2, "0")}-${e.id}`,
+      }));
+      expect(outcomes(createPipeline(renamed)), set.join(" + ")).toBe(
+        outcomes(createPipeline(effects)),
+      );
+    }
+  });
+});
+
+describe("upgrades that touch the same number", () => {
+  const width = (ids: string[], ring: "treble" | "double" | "bull" | "outerBull", levels = {}) =>
+    owning(ids, levels).board(NO_MODIFIERS, {}).ringScale[ring];
+
+  it("multiply a ring's width, the set bonus included", () => {
+    // Two of the Treble Club: ×1.15.
+    expect(width(["fat-wire", "old-faithful"], "treble")).toBeCloseTo(1.25 * 1.2 * 1.15, 9);
+    expect(width(["fat-wire", "needle-point"], "treble")).toBeCloseTo(1.25 * 0.75 * 1.15, 9);
+    expect(width(["old-faithful", "needle-point"], "treble")).toBeCloseTo(1.2 * 0.75 * 1.15, 9);
+    expect(width(["wide-lane", "old-faithful"], "double", { "wide-lane": 3 })).toBeCloseTo(
+      1.7 * 1.2 * 1.2,
+      9,
+    );
+    expect(width(["bullseye-lens", "old-faithful"], "bull")).toBeCloseTo(1.6 * 1.2, 9);
+    expect(width(["dinner-plate", "bullseye-lens"], "outerBull")).toBeCloseTo(1.7 * 1.25 * 1.3, 9);
+    expect(width(["dinner-plate", "old-faithful"], "outerBull")).toBeCloseTo(1.7 * 1.2, 9);
+  });
+
+  it("multiply a treble's score, rounded once at the end", () => {
+    const t20 = (ids: string[], left = 501) => owning(ids).score(T20, {}, own(left)).hit.score;
+    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(Math.round(60 * 1.2 * 1.8));
+    expect(t20(["brass-barrels", "needle-point"])).toBe(Math.round(60 * 1.2 * 1.5));
+    expect(t20(["brass-barrels", "fast-start"])).toBe(90);
+    expect(t20(["brass-barrels", "fast-start"], 300)).toBe(72);
+    expect(t20(["needle-point", "fast-start"])).toBe(113);
+    expect(t20(["needle-point", "top-shelf-only"])).toBe(162);
+    expect(t20(["top-shelf-only", "fast-start"])).toBe(Math.round(60 * 1.8 * 1.25));
+    // The full Treble Club adds 20%.
+    expect(t20(["brass-barrels", "needle-point", "top-shelf-only", "fast-start"])).toBe(
+      Math.round(60 * 1.2 * 1.5 * 1.8 * 1.25 * 1.2),
+    );
+  });
+
+  it("score a treble 5 from the 15 the Friendly Neighbour makes it worth, then multiply", () => {
+    const pipeline = owning(["friendly-neighbour", "brass-barrels"]);
+    const t5 = hitsOf(boardOf(pipeline)).find((h) => h.ring === "treble" && h.segment === 5);
+    expect(t5?.score).toBe(45);
+    expect(pipeline.score(t5 as Hit, {}, own()).hit.score).toBe(54);
+  });
+
+  it("leave a single at nothing with Top Shelf Only, whatever Day Shift adds", () => {
+    expect(owning(["top-shelf-only", "day-shift"]).score(S20, {}, own()).hit.score).toBe(0);
+  });
+
+  it("score the bulls with Cannonballs and the full Bull Pen together", () => {
+    const pen = owning(["cannonballs", "dinner-plate", "bullseye-lens", "house-rules"]);
+    expect(pen.score(OUTER_BULL, {}, own()).hit.score).toBe(53);
+    expect(pen.score(BULL, {}, own()).hit.score).toBe(70);
+    expect(pen.score(OUTER_BULL, {}, own(53)).canFinish).toBe(true);
+  });
+
+  it("pull a dart to one ring only: their reaches don't meet", () => {
+    const pulls = ["lodestone-tips", "chalk-line", "plumb-bob"].map((id) => {
+      const { radiusMm = 0, reachMm = 0 } = GAME_CONTENT.get(id).effect.numbers;
+      return [radiusMm - reachMm, radiusMm + reachMm] as const;
+    });
+    const sorted = [...pulls].sort((a, b) => a[0] - b[0]);
+    for (const [i, [from]] of sorted.entries()) {
+      if (i > 0) expect(from).toBeGreaterThan(sorted[i - 1]?.[1] ?? 0);
+    }
+  });
+
+  it("multiply the sway down, but never to nothing", () => {
+    const hand = (ids: string[], dart: DartInfo) =>
+      owning(ids, topLevels(ids)).throwParams(DEFAULT_THROW_PARAMS, {}, dart).sway;
+    const base = DEFAULT_THROW_PARAMS.sway;
+    // Three of Cool Heads: 10% less on top.
+    expect(
+      hand(["chalked-fingers", "first-of-the-night", "closing-in"], own(100)).amplitudeMm,
+    ).toBeCloseTo(base.amplitudeMm * 0.72 * 0.65 * 0.75 * 0.9, 9);
+    // A slow pulse and the full Cool Heads both slow the drift.
+    const calm = ["slow-pulse", "firm-grip", "deep-lungs", "chalked-fingers"];
+    expect(hand(calm, own()).frequencyHz).toBeCloseTo(base.frequencyHz * 0.75 * 0.75, 9);
+    for (const set of randomSets(300, "sway")) {
+      const { amplitudeMm, frequencyHz } = hand(set, own(40));
+      expect(amplitudeMm, set.join(" + ")).toBeGreaterThan(1);
+      expect(frequencyHz, set.join(" + ")).toBeGreaterThan(0.1);
+    }
+  });
+
+  it("add their gold first, and only then double it", () => {
+    const dart: Reward = { kind: "dart", gold: 4, score: 60 };
+    const gold = (ids: string[], hit = T20, meters = {}) =>
+      rewardOf(owning(ids), dart, hit, meters).gold;
+    // Two of The Kitty: 1 more a dart. All of it is doubled.
+    expect(gold(["silver-service", "golden-arrows"])).toBe((4 + 2 + 1) * 2);
+    expect(gold(["tab-runner", "golden-arrows"], T20, { streak: 4 })).toBe((4 + 4 + 1) * 2);
+    expect(gold(["crowd-pleaser", "golden-arrows"], T20, { crowd: 80 })).toBe((4 + 2 + 1) * 2);
+    // Without the doubling everything adds up.
+    expect(gold(["silver-service", "crowd-pleaser"], T20, { crowd: 80 })).toBe(4 + 2 + 2 + 1);
+    expect(gold(["pint-money", "bull-market"], BULL)).toBe(4 + 3 + 4 + 1);
+    // The full set's 50% comes after what the others add to a checkout.
+    const kitty = ["prize-cheque", "tip-jar", "gold-watch", "pint-money"];
+    const checkout: Reward = { kind: "checkout", gold: 20, score: 40 };
+    expect(rewardOf(owning(kitty), checkout, D20).gold).toBe(Math.round((20 + 15 + 20) * 1.5));
+    // Golden Arrows leaves the bonuses alone.
+    expect(rewardOf(owning(["golden-arrows"]), checkout, D20).gold).toBe(20);
+  });
+
+  it("let every ring that may finish do so with both finish upgrades", () => {
+    const both = owning(["house-rules", "wild-double"]);
+    const finishes = [T20, D20, BULL, OUTER_BULL, S20].map(
+      (h) => both.score(h, {}, own(60)).canFinish,
+    );
+    expect(finishes).toEqual([true, true, true, true, false]);
+  });
+});
+
+/**
+ * The scores up to 701 that `pipeline` can't finish from, however many darts it takes: no bed
+ * takes the player to a checkout, or on to a score that can be finished.
+ */
+function deadEnds(pipeline: EffectPipeline): number[] {
+  const states = pipeline.initialStates();
+  const hits = hitsOf(boardOf(pipeline));
+  // No upgrade scores a dart by what is left but for the two limits of Fast Start and Day Shift, so
+  // each side of them is scored once.
+  const scoredAt = [200, 300, 701].map((left) =>
+    hits.map((hit) => pipeline.score(hit, states, own(left))),
+  );
+  const open = new Set<number>();
+  const dead: number[] = [];
+  for (let left = 2; left <= 701; left++) {
+    const scored = scoredAt[left <= 200 ? 0 : left <= 300 ? 1 : 2] ?? [];
+    const ok = scored.some(({ hit, canFinish }) => {
+      const after = left - hit.score;
+      return hit.score > 0 && (after === 0 ? canFinish : open.has(after));
+    });
+    if (ok) open.add(left);
+    else dead.push(left);
+  }
+  return dead;
+}
+
+describe("Spare Flight with Lucky Bounce", () => {
+  /** Throws `hits` for a player alone, from `startScore`, as play counts them. */
+  const thrown = (ids: string[], startScore: number, hits: readonly Hit[]) => {
+    const pipeline = owning(ids);
+    let states = pipeline.initialStates();
+    let { state: match } = startMatch({ players: 1, startScore });
+    for (const hit of hits) {
+      const { current, scores } = currentLeg(match);
+      if (current === null) throw new Error("no visit");
+      const dart: DartInfo = {
+        ...own(scores[0], current.darts.length),
+        dartsAllowed: current.dartsAllowed,
+      };
+      const { sources, ...scored } = pipeline.score(hit, states, dart);
+      const step = reduce(match, { type: "throw", hit: scored.hit, rules: scored });
+      states = pipeline.afterDart(
+        step.events,
+        states,
+        dart,
+        { rng: createRng("pair"), owner: 0 },
+        sources,
+      );
+      match = step.state;
+    }
+    return { match, states, visits: currentLeg(match).visits };
+  };
+  const S1: Hit = { ring: "single", segment: 1, score: 1 };
+  const D10: Hit = { ring: "double", segment: 10, score: 20 };
+
+  it("gives no dart for a forgiven bust, which scores nothing, and keeps the charge", () => {
+    const pair = ["spare-flight", "lucky-bounce"];
+    // On 20 with one dart left, a treble 20 busts below 0, a single 20 without a double, and a single
+    // 19 leaves 1. Lucky Bounce forgives each, and the visit ends there with nothing added.
+    for (const last of [T20, S20, { ring: "single", segment: 19, score: 19 } as const]) {
+      const { visits, states } = thrown(pair, 60, [S20, S20, last]);
+      expect(visits).toHaveLength(1);
+      expect(visits[0]).toMatchObject({ dartsAllowed: 3, scored: 40, bust: null });
+      expect(visits[0]?.darts[2]).toMatchObject({ addedDarts: 0, scoreAfter: 20 });
+      expect(visits[0]?.darts[2]?.forgiven).not.toBeNull();
+      expect(states).toEqual({ "spare-flight": 0, "lucky-bounce": 1 });
+    }
+    // A last dart that scores still gets the dart, down to 2 left, after a bust forgiven or not.
+    const scored = thrown(pair, 60, [S20, S20, S1]);
+    expect(currentLeg(scored.match).current).toMatchObject({ dartsAllowed: 4 });
+    expect(scored.states).toEqual({ "spare-flight": 1, "lucky-bounce": 0 });
+    const both = thrown(pair, 41, [S20, T20, S1, D10]);
+    expect(both.match.winner).toBe(0);
+    expect(both.visits[0]).toMatchObject({ dartsAllowed: 4, checkout: true });
+  });
+
+  it("gives no dart for one that wins on a treble, with Wild Double after it in the order", () => {
+    const won = thrown(["spare-flight", "wild-double"], 100, [S20, S20, T20]);
+    expect(won.match.winner).toBe(0);
+    expect(won.visits[0]?.darts[2]?.addedDarts).toBe(0);
+  });
+
+  it("replays a leg recorded when a forgiven bust did give a dart as it was", () => {
+    const actions: MatchAction[] = [
+      { type: "throw", hit: S20 },
+      { type: "throw", hit: S20 },
+      { type: "throw", hit: T20, rules: { forgiveBust: true, extraDarts: 1 } },
+      { type: "throw", hit: D10 },
+    ];
+    const { state } = replay({ players: 1, startScore: 60 }, actions);
+    expect(currentLeg(state).visits[0]).toMatchObject({ dartsAllowed: 4, checkout: true });
+    expect(replay({ players: 1, startScore: 60 }, matchActions(state)).state).toEqual(state);
+  });
+});
+
+describe("the checkout hint with any upgrades", () => {
+  it.each(GAME_CONTENT.all.map((def) => def.id))(
+    "knows every score where the scoring changes, and between them it never does: %s",
+    (id) => {
+      const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
+      const states = pipeline.initialStates();
+      const hits = hitsOf(createBoardGeometry());
+      const at = (left: number): string =>
+        JSON.stringify(
+          hits.map((hit) => {
+            const scored = pipeline.score(hit, states, own(left));
+            return [scored.hit.score, scored.canFinish];
+          }),
+        );
+      const changes: number[] = [];
+      let below = at(2);
+      for (let left = 3; left <= 1001; left++) {
+        const here = at(left);
+        if (here !== below) changes.push(left - 1);
+        below = here;
+      }
+      expect(changes.reverse()).toEqual(pipeline.scoreSteps);
+    },
+  );
+
+  // With every treble bonus there is, three darts reach from far above the scores where Fast Start
+  // and the full Treble Club change what a treble is worth.
+  it.each([
+    [["needle-point", "brass-barrels", "fast-start", "first-of-the-night"]],
+    [["needle-point", "brass-barrels", "fast-start", "top-shelf-only"]],
+    [["fast-start", "day-shift", "top-shelf-only", "brass-barrels"]],
+    [["fast-start", "day-shift", "wild-double", "needle-point"]],
+  ])("is there for every score three darts can finish, and wins when thrown: %s", (ids) => {
+    const pipeline = owning(ids);
+    const states = pipeline.initialStates();
+    const board = boardOf(pipeline);
+    const hits = hitsOf(board);
+    const scoredAt = (left: number, hit: Hit) => pipeline.score(hit, states, own(left));
+    const TOP = 701;
+    /** The scores each number of darts can finish from, by trying every bed at every score. */
+    const reach: Set<number>[] = [new Set()];
+    for (let darts = 1; darts <= 3; darts++) {
+      const before = reach[darts - 1] ?? new Set();
+      const now = new Set(before);
+      for (let left = 2; left <= TOP; left++) {
+        const wins = hits.some((h) => {
+          const { hit, canFinish } = scoredAt(left, h);
+          const after = left - hit.score;
+          return after === 0 ? canFinish : before.has(after);
+        });
+        if (wins) now.add(left);
+      }
+      reach.push(now);
+    }
+    const hinted = new Set<number>();
+    for (let startScore = 2; startScore <= TOP; startScore++) {
+      const config: PlayConfig = {
+        board: NO_MODIFIERS,
+        throw: DEFAULT_THROW_PARAMS,
+        effects: pipeline,
+        seats: [HUMAN_SEAT],
+        match: { startScore },
+        ...DEFAULT_PLAY_TIMING,
+      };
+      const { checkout } = summarizePlay(startPlay(config, createRng("hint")), config);
+      if (checkout === null) continue;
+      hinted.add(startScore);
+      let left = startScore;
+      for (const [i, { label }] of checkout.entries()) {
+        const target = checkoutSolver(board).targets.find((t) => t.label === label);
+        if (target === undefined) throw new Error(`no bed ${label}`);
+        const { hit, canFinish } = scoredAt(left, target.hit);
+        left -= hit.score;
+        if (i < checkout.length - 1) expect(left, `${startScore}: ${label}`).toBeGreaterThan(1);
+        else expect([left, canFinish], `${startScore}: ${label}`).toEqual([0, true]);
+      }
+    }
+    expect([...hinted]).toEqual([...(reach[3] ?? [])].sort((a, b) => a - b));
+    // Some of them start above a score where the scoring changes and end below it.
+    expect(Math.max(...hinted)).toBeGreaterThan(Math.min(...pipeline.scoreSteps));
+  });
+});
+
+describe("a leg with any upgrades", () => {
+  /** Every set of up to four upgrades that change what a dart scores or finishes. */
+  const scoring = UPGRADE_CONTENT.filter((d) =>
+    ["segment-value", "treble-trade", "ring-score", "early-score", "ring-finish"].includes(
+      d.effect.type,
+    ),
+  ).map((d) => d.id);
+  const subsets = subsetsOf(scoring);
+
+  it("can always be finished, except from small scores with Top Shelf Only, which says so", () => {
+    expect(subsets.length).toBeGreaterThan(200);
+    for (const set of [...subsets, ...randomSets(300, "finish")]) {
+      const dead = deadEnds(owning(set, topLevels(set)));
+      if (!set.includes("top-shelf-only")) expect(dead, set.join(" + ")).toEqual([]);
+      else {
+        // Low and odd, whatever else is in the case.
+        for (const left of dead) {
+          expect(left, set.join(" + ")).toBeLessThan(40);
+          expect(left % 2, set.join(" + ")).toBe(1);
+        }
+      }
+    }
+    expect(deadEnds(owning(["top-shelf-only"]))).toEqual([3, 5]);
+    expect(GAME_CONTENT.get("top-shelf-only").description).toContain(
+      "you can't win from low odd scores",
+    );
+  });
+
+  it("is played on a board whose rings all have room, even with every ring upgrade at its top", () => {
+    const wide = ["fat-wire", "wide-lane", "old-faithful", "bullseye-lens"];
+    for (const set of [wide, ...randomSets(300, "board")]) {
+      const { rings, radius } = boardOf(owning(set, topLevels(set)));
+      for (const [name, ring] of Object.entries(rings)) {
+        expect(ring.outer - ring.inner, `${set.join(" + ")}: ${name}`).toBeGreaterThan(4);
+      }
+      // The board stays inside its number ring.
+      expect(radius).toBeLessThan(180);
+    }
+  });
+
+  it("never has a visit without end: six darts are the most, with Spare Flight at its top", () => {
+    const longest = (ids: string[]): number => {
+      const pipeline = owning(ids, topLevels(ids));
+      let states = pipeline.initialStates();
+      let match = startMatch({ players: 1, startScore: 100_000 }).state;
+      const env = { rng: createRng("visit"), owner: 0 };
+      // Every dart scores, which is when an extra dart is offered.
+      for (let i = 0; i < 60; i++) {
+        const leg = currentLeg(match);
+        const visit = leg.current;
+        if (visit === null) throw new Error("no visit");
+        const dart: DartInfo = {
+          player: 0,
+          own: true,
+          leg: 0,
+          index: visit.darts.length,
+          dartsAllowed: visit.dartsAllowed,
+          remaining: leg.scores[0] ?? 0,
+        };
+        const scored = pipeline.score(D20, states, dart);
+        const { hit, canFinish, forgiveBust, extraDarts } = scored;
+        const rules = { canFinish, forgiveBust, extraDarts };
+        const step = reduce(match, { type: "throw", hit, rules });
+        states = pipeline.afterDart(step.events, states, dart, env, scored.sources);
+        match = step.state;
+      }
+      return Math.max(...currentLeg(match).visits.map((v) => v.darts.length));
+    };
+    expect(longest(["fat-wire"])).toBe(3);
+    expect(longest(["spare-flight"])).toBe(6);
+    for (const set of randomSets(40, "visit")) {
+      expect(longest(["spare-flight", ...set.filter((id) => id !== "spare-flight").slice(1)])).toBe(
+        6,
+      );
+    }
+  });
+
+  it("pays no dart more than a few times what it pays without, whatever the set", () => {
+    // The best a dart does on its own: a bull at the top of the hot streak.
+    const best = ECONOMY.hit.gold.bull * (1 + ECONOMY.streak.step * ECONOMY.streak.cap);
+    const base: Reward = { kind: "dart", gold: best, score: 50 };
+    const meters = { streak: ECONOMY.streak.cap, crowd: 100, gold: 1_000_000 };
+    const economy = IDS.filter((id) => GAME_CONTENT.get(id).tags.includes("economy"));
+    const sets = subsetsOf(economy).filter((s) => s.length === SHOP.slots);
+    let most = 0;
+    for (const set of sets) {
+      const pipeline = owning(set, topLevels(set));
+      for (const hit of [BULL, D20, T20])
+        most = Math.max(most, rewardOf(pipeline, base, hit, meters).gold);
+      const checkout: Reward = { kind: "checkout", gold: 88, score: 170 };
+      expect(rewardOf(pipeline, checkout, D20, meters).gold, set.join(" + ")).toBeLessThan(250);
+    }
+    expect(most).toBeGreaterThan(best);
+    expect(most).toBeLessThanOrEqual(best * 5);
+  });
+});

@@ -41,10 +41,10 @@ import {
   assertShopContent,
   closeShop,
   openShop,
+  ownedEffects,
   type ShopAction,
   type ShopResult,
   shopAct,
-  upgradeEffects,
 } from "./shop";
 
 /**
@@ -57,8 +57,8 @@ import {
  * **The shop.** When a won leg leaves the run in play, the session opens the shop at once
  * (`shop.ts`), before the next leg. The player buys, sells and rerolls through `shop`, and
  * `leaveShop` or
- * `nextLeg` closes it. Each leg is played with the run's own effects (`pipeline`) and an effect for
- * each upgrade the run owns when the leg starts (`upgradeEffects`).
+ * `nextLeg` closes it. Each leg is played with the run's own effects (`pipeline`), an effect for
+ * each upgrade the run owns when the leg starts, and their set bonuses (`ownedEffects`).
  *
  * **Opponent choice.** A leg with a rival waits for the player to pick one of its two opponent
  * cards (`choose`), once the shop has closed, before `nextLeg` can start it (`choice.ts`). The leg
@@ -203,14 +203,19 @@ export function resumeRunSession(save: RunSave, options: RunSessionOptions): Run
  * no upgrade it doesn't own, but may lack one for an upgrade it has just bought.
  */
 function assertRunSlots(run: RunState, pipeline: EffectPipeline, content: ContentRegistry): void {
-  const own = createPipeline([...pipeline.effects, ...upgradeEffects(run.upgrades, content)]);
-  const ids = new Set(own.effects.map((e) => e.id));
+  const own = createPipeline([...pipeline.effects, ...ownedEffects(run, content)]);
+  const ids = new Set(slotIds(own));
   for (const id of Object.keys(run.effects)) {
     if (!ids.has(id)) {
       throw new RangeError(`the run keeps state for ${id}, which is none of its effects`);
     }
   }
   own.initialStates(run.effects);
+}
+
+/** The effects of `pipeline` that have a state slot: all but the slotless. */
+function slotIds(pipeline: EffectPipeline): string[] {
+  return pipeline.effects.filter((e) => e.slotless !== true).map((e) => e.id);
 }
 
 interface Oche {
@@ -238,9 +243,9 @@ function createSession(
   const content = options.content ?? GAME_CONTENT;
   const table = options.shop ?? SHOP;
   let run = start;
-  /** The run's own effects and an effect for each upgrade it owns now: every leg's, but hazards. */
+  /** The run's own effects and those of the upgrades it owns now: every leg's, but hazards. */
   const ownOf = (): EffectPipeline => {
-    const upgrades = upgradeEffects(run.upgrades, content);
+    const upgrades = ownedEffects(run, content);
     return upgrades.length === 0 ? pipeline : createPipeline([...pipeline.effects, ...upgrades]);
   };
   /**
@@ -299,8 +304,9 @@ function createSession(
     // Every effect of the leg gets its state slot when the leg starts and keeps it to the leg's
     // end, so the slots name exactly the leg's effects: the run's own, one for each upgrade it owns
     // (a further copy as `<id>#2`), the hazards and the twist. Another slot, or an effect without
-    // one, means the darts weren't thrown with the upgrades the run has.
-    const ids = (config.effects ?? NO_EFFECTS).effects.map((e) => e.id);
+    // one, means the darts weren't thrown with the upgrades the run has. The set bonuses have no
+    // slot: they follow from the upgrades, so a leg goes on with those the game gives now.
+    const ids = slotIds(config.effects ?? NO_EFFECTS);
     for (const [name, slots] of [
       ["states", saved.play.effects],
       ["states in force", saved.play.inForce],

@@ -3,7 +3,7 @@
  * (`currentColor`) so the HUD's stylesheet colours them. Each is a list of SVG shapes.
  */
 
-type Shape =
+export type Shape =
   | { readonly path: string }
   | { readonly circle: readonly [cx: number, cy: number, r: number]; readonly fill?: boolean };
 
@@ -62,6 +62,13 @@ export function hasHazardIcon(id: string): boolean {
 
 /** The icon of the hazard `id` as an SVG element, or the warning sign for one without its own. */
 export function hazardIcon(id: string): SVGSVGElement {
+  const svg = lineIcon(ICONS[id] ?? FALLBACK);
+  svg.dataset.icon = hasHazardIcon(id) ? id : "fallback";
+  return svg;
+}
+
+/** `shapes` as a line drawing on the 24 by 24 grid, in the text's colour. */
+export function lineIcon(shapes: readonly Shape[]): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
@@ -70,8 +77,7 @@ export function hazardIcon(id: string): SVGSVGElement {
   svg.setAttribute("stroke-width", "1.8");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
-  svg.dataset.icon = hasHazardIcon(id) ? id : "fallback";
-  for (const shape of ICONS[id] ?? FALLBACK) {
+  for (const shape of shapes) {
     if ("path" in shape) {
       const path = document.createElementNS(SVG, "path");
       path.setAttribute("d", shape.path);

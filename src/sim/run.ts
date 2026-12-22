@@ -7,7 +7,7 @@ import type { DartInfo } from "../core/effects/effect";
 import { NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
 import { legStats } from "../core/match/stats";
-import type { PlayConfig, PlayState } from "../core/play/play";
+import { boardFor, type PlayConfig, type PlayState } from "../core/play/play";
 import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import { awaitsChoice, PLAYER, type RunStatus } from "../core/run/run";
@@ -47,6 +47,8 @@ export interface LegLog {
   readonly hazards: readonly string[];
   /** The upgrades the leg was played with, by content ID, in slot order. */
   readonly upgrades: readonly string[];
+  /** The levels of those raised above the first, by content ID. */
+  readonly levels: Readonly<Record<string, number>>;
   /** Gold held when the leg started, after the shop. */
   readonly goldStart: number;
   /** Gold the player's darts and bonuses earned in the leg. */
@@ -76,6 +78,8 @@ export interface ShopLog {
   readonly leg: number;
   readonly goldBefore: number;
   readonly bought: readonly string[];
+  /** The upgrades raised a level, once for each level. */
+  readonly raised: readonly string[];
   readonly sold: readonly string[];
   readonly rerolls: number;
   readonly spent: number;
@@ -151,6 +155,7 @@ export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
   const index = session.leg;
   const goldStart = session.run.gold;
   const upgrades = [...session.run.upgrades];
+  const levels = { ...session.run.levels };
   const hazards = [...session.run.hazards];
   const risk = session.run.choice?.picked ?? null;
   const twist = session.twist?.id ?? null;
@@ -191,6 +196,7 @@ export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
     twist,
     hazards,
     upgrades,
+    levels,
     goldStart,
     earned: state.economy.gold - goldStart,
     purse: goldEnd - state.economy.gold,
@@ -232,7 +238,8 @@ class DeadEnds {
 
   isDeadEnd(state: PlayState, remaining: number): boolean {
     if (remaining <= 0 || remaining > 170) return false;
-    const key = `${remaining}:${boardGeometryKey(state.geometry)}`;
+    const { geometry } = boardFor(state.boards, PLAYER);
+    const key = `${remaining}:${boardGeometryKey(geometry)}`;
     let dead = this.known.get(key);
     if (dead === undefined) {
       const pipeline = this.config.effects ?? NO_EFFECTS;
@@ -246,8 +253,8 @@ class DeadEnds {
       };
       const scorer = pipeline.scorer(state.effects, info);
       dead =
-        findCheckout(remaining, 3, state.geometry, scorer) === null &&
-        findCheckout(remaining, 3, state.geometry) !== null;
+        findCheckout(remaining, 3, geometry, scorer) === null &&
+        findCheckout(remaining, 3, geometry) !== null;
       this.known.set(key, dead);
     }
     return dead;

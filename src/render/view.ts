@@ -87,6 +87,8 @@ export interface RunView {
   readonly stats: RunStats;
   /** The content IDs of the player's upgrades, in their slots. */
   readonly upgrades: readonly string[];
+  /** The levels of the upgrades above their first, by ID. */
+  readonly levels: Readonly<Record<string, number>>;
   /** The IDs of the effects active in the leg at the oche, in the order they run. */
   readonly effects: readonly string[];
   /** The shop while it is open, between a won leg and the next, as the player sees it. */

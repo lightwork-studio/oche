@@ -1,7 +1,7 @@
 import { NO_MODIFIERS } from "../board/geometry";
 import { drawHazards, type Ladder, legOf, type OpponentDef, venueOf } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
-import { ID_PATTERN } from "../content/schema";
+import { ID_PATTERN, MAX_LEVELS } from "../content/schema";
 import { SHOP_LIMITS } from "../content/shop";
 import { twistDetail } from "../content/twists";
 import {
@@ -63,8 +63,8 @@ import { WALLET_MAX, type Wallet } from "./economy";
  *   each one.
  * - **The shop.** After a won leg, and before the next one, the player visits the shop
  *   (`shop.ts`), which the run holds while it is open (`shop`): what is on the counter and how often
- *   the player rerolled. The upgrades the player buys there (`upgrades`) are active from the next
- *   leg on. Gold is only spent in the shop, between legs, so it never falls during a leg.
+ *   the player rerolled. The upgrades the player buys there (`upgrades`), at the levels they raised
+ *   them to (`levels`), are active from the next leg on, with their set bonuses (`sets.ts`). Gold is only spent in the shop, between legs, so it never falls during a leg.
  * - **Opponent choice.** A leg with a rival offers two opponent cards (`choice.ts`), drawn when the
  *   run reaches the leg and kept in the run (`choice`) with the player's pick, which comes after
  *   the shop. The leg starts only once the player has picked (`chooseOpponent`), and is played
@@ -106,6 +106,11 @@ export interface RunState {
    * more than once. Each one is an active effect in every leg after the shop it was bought in.
    */
   readonly upgrades: readonly string[];
+  /**
+   * The level of each upgrade the player raised, by content ID: a whole number from 2. An upgrade
+   * that isn't in it is at level 1.
+   */
+  readonly levels: Readonly<Record<string, number>>;
   /** The player's gold at the start of the leg in play, or at the end of the run. */
   readonly gold: number;
   /** The run score at the start of the leg in play, or at the end of the run. */
@@ -159,6 +164,7 @@ export function startRun(
     effects,
     hazards: drawHazards(ladder, seed, 0),
     upgrades: [],
+    levels: {},
     gold: 0,
     score: 0,
     shop: null,
@@ -429,6 +435,7 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
     "effects",
     "hazards",
     "upgrades",
+    "levels",
     "gold",
     "score",
     "shop",
@@ -460,6 +467,7 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
       (v, p) => readString(v, p, { pattern: ID_PATTERN }),
       SHOP_LIMITS.slots,
     ),
+    levels: readLevels(r.levels, `${path}.levels`),
     gold: readNumber(r.gold, `${path}.gold`, {
       min: 0,
       max: SNAPSHOT_LIMITS.wallet,
@@ -473,6 +481,10 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
     shop: readNullable(r.shop, `${path}.shop`, readShopVisit),
     choice: readNullable(r.choice, `${path}.choice`, readOpponentChoice),
   };
+  const unowned = Object.keys(run.levels).find((id) => !run.upgrades.includes(id));
+  if (unowned !== undefined) {
+    throw new DataError(`${path}.levels: the run has a level of ${unowned}, which it doesn't own`);
+  }
   const played = run.status === "playing" ? run.leg : run.leg + 1;
   if (run.results.length !== played) {
     throw new DataError(`${path}: a ${run.status} run on leg ${run.leg} has the wrong results`);
@@ -515,6 +527,20 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
     }
   }
   return run;
+}
+
+/** The levels raised, by upgrade. That an upgrade has the level is checked against the content. */
+function readLevels(value: unknown, path: string): Readonly<Record<string, number>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new DataError(`${path} must be an object`);
+  }
+  const record = readObject(value, path, Object.keys(value));
+  return Object.fromEntries(
+    Object.entries(record).map(([id, level]) => [
+      readString(id, `${path}: an upgrade's ID`, { pattern: ID_PATTERN }),
+      readNumber(level, `${path}.${id}`, { min: 2, max: MAX_LEVELS, integer: true }),
+    ]),
+  );
 }
 
 function readShopVisit(value: unknown, path: string): ShopVisit {

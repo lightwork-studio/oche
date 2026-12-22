@@ -56,6 +56,10 @@ import { boardTargets, type Target } from "./targets";
  * assumed to score the same way. A route never plans on a forgiven bust or on added darts. A bed
  * that may finish but isn't a double or the bull (a treble, say) gets the double's finishing
  * penalty for its score.
+ *
+ * **Scoring that changes on the way down.** Some effects score by what is left (trebles score more
+ * above 300), so a route can start under one scoring and end under another. `findCheckoutAcross`
+ * plans those, dart by dart, with the same preferences.
  */
 
 export const MAX_CHECKOUT_DARTS = 3;
@@ -156,6 +160,87 @@ export function findCheckout(
   return checkoutSolver(geometry, scorer).find(remaining, dartsLeft);
 }
 
+/** How darts score from `upTo` left down to the next step. */
+export interface ScoringStep {
+  readonly upTo: number;
+  readonly scorer: HitScorer;
+}
+
+/**
+ * The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null, when the
+ * scoring changes on the way down: `scorer` scores the beds down to the first of `steps`, and each
+ * step's own scorer from there. Without a step that changes anything it is `findCheckout`'s answer.
+ *
+ * It scores each bed once per step. Then it tries every bed for the first dart and, at each score
+ * that leaves, every bed for the second, and looks the last one up, so its work is bounded by the
+ * square of the number of beds. It keeps no answers: ask once per dart.
+ */
+export function findCheckoutAcross(
+  remaining: number,
+  dartsLeft: number,
+  geometry: BoardGeometry,
+  scorer: HitScorer,
+  steps: readonly ScoringStep[],
+): CheckoutRoute | null {
+  const top = checkoutSolver(geometry, scorer);
+  const below = steps
+    .map((s) => ({ upTo: s.upTo, solver: checkoutSolver(geometry, s.scorer) }))
+    .sort((a, b) => a.upTo - b.upTo);
+  // Solvers are shared by scoring, so the same one means the same scores.
+  if (below.every((b) => b.solver === top)) return top.find(remaining, dartsLeft);
+  const solverAt = (left: number): CheckoutSolver =>
+    below.find((b) => left <= b.upTo)?.solver ?? top;
+
+  const known = new Map<string, Route | null>();
+  /** The preferred route of exactly `count` darts from `left`. With `noBull`, none ends on the bull. */
+  const best = (left: number, count: number, noBull: boolean): Route | null => {
+    const key = `${count}:${noBull}:${left}`;
+    const found = known.get(key);
+    if (found !== undefined) return found;
+    const solver = solverAt(left);
+    let route: Route | null = null;
+    if (count === 1) {
+      // The bull is the last choice of a finish, so when it is the best there is no other.
+      const last = solver.find(left, 1);
+      if (last !== null && !(noBull && last.darts[0]?.bed === "bull")) {
+        route = { darts: last.darts, penalties: [last.penalty], penalty: last.penalty };
+      }
+    } else {
+      for (const first of solver.targets) {
+        const { hit, canFinish } = solver.scored(first);
+        const outcome = scoreDart(left, hit, canFinish);
+        if (outcome.kind !== "scored") continue;
+        const rest = best(outcome.remaining, count - 1, noBull);
+        if (rest === null) continue;
+        const own = solver.setupPenalty(first);
+        const next: Route = {
+          darts: [first, ...rest.darts],
+          penalties: [own, ...rest.penalties],
+          penalty: own + rest.penalty,
+        };
+        if (route === null || better(next.darts, next.penalties, next.penalty, route)) route = next;
+      }
+    }
+    known.set(key, route);
+    return route;
+  };
+
+  const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
+  for (let count = 1; count <= cap; count++) {
+    const route = best(remaining, count, false);
+    if (route === null) continue;
+    const bull = route.darts.at(-1)?.bed === "bull";
+    const chosen = (bull && count < cap ? best(remaining, count + 1, true) : null) ?? route;
+    return { darts: chosen.darts, penalty: chosen.penalty };
+  }
+  return null;
+}
+
+/** A route with each dart's penalty. */
+interface Route extends CheckoutRoute {
+  readonly penalties: readonly number[];
+}
+
 /** How often a miss into the double's single leaves another even score of at least 2. */
 export function doubleSplits(score: number): number {
   let splits = 0;
@@ -232,7 +317,7 @@ function createSolver(
    * that end on the bull don't count.
    */
   const bestOf = (remaining: number, from: number, to: number, noBull: boolean) => {
-    let best: { darts: Target[]; penalties: number[]; penalty: number } | null = null;
+    let best: Route | null = null;
     for (let count = from; count <= to && best === null; count++) {
       for (const darts of routesOf(remaining, count)) {
         if (noBull && darts[darts.length - 1]?.bed === "bull") continue;
@@ -282,7 +367,7 @@ function better(
   darts: readonly Target[],
   penalties: readonly number[],
   penalty: number,
-  best: { darts: readonly Target[]; penalties: readonly number[]; penalty: number },
+  best: Route,
 ): boolean {
   if (penalty !== best.penalty) return penalty < best.penalty;
   for (let i = 0; i < penalties.length; i++) {

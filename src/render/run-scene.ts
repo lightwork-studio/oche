@@ -531,6 +531,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       opponent: session.config.seats[1]?.name ?? "",
       stats: runStats(session.run, ladder),
       upgrades: [...session.run.upgrades],
+      levels: { ...session.run.levels },
       effects: (session.config.effects?.effects ?? []).map((e) => e.id),
       shop: shopView(session.run, content, table),
       choice: session.run.choice,
