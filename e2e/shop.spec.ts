@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { UPGRADE_CONTENT } from "../src/core/content/upgrades";
 import type { Vec2 } from "../src/core/vec2";
 import type { HudShop } from "../src/ui/hud-model";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
@@ -77,8 +78,7 @@ test.describe("the shop", () => {
     expect(open.run?.shop?.reroll).toEqual({ cost: 5, blocked: null });
 
     // Buy the cheapest offer on the counter, with the mouse. The press stops at the button.
-    const priceOf = (c: HudShop["offers"][number]): number =>
-      Number(/^Yours for (\d+)$/.exec(c.action)?.[1]);
+    const priceOf = (c: HudShop["offers"][number]): number => c.action.gold ?? Number.NaN;
     const shop = shopOf(open);
     const buy = shop.offers
       .filter((c) => c.state === "buy")
@@ -97,7 +97,7 @@ test.describe("the shop", () => {
     await advance(page, 20);
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - price));
     await expect(page.getByTestId("shop-owned-0")).toContainText(buy.name);
-    // The row cuts a long description short, so the whole of it shows on hover.
+    // The row may cut a long description short, so the whole of it shows on hover.
     await expect(page.getByTestId("shop-owned-0").locator(".hud-owned-about")).toHaveAttribute(
       "title",
       `${buy.name}: ${buy.description}`,
@@ -110,7 +110,9 @@ test.describe("the shop", () => {
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - price - 5));
     const rerolled = await readState(page);
     expect(rerolled.run?.shop?.reroll.cost).toBe(10);
-    await expect(page.getByTestId("shop-reroll")).toContainText("Reroll · 10 gold");
+    await expect(page.getByTestId("shop-reroll")).toHaveAccessibleName(
+      "Reroll the counter for 10 gold",
+    );
     expect(rerolled.run?.shop?.offers.every((o) => o !== null)).toBe(true);
     expect(rerolled.run?.shop?.offers.map((o) => o?.id)).not.toContain(id);
 
@@ -147,7 +149,9 @@ test.describe("the shop", () => {
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - spent - 10));
     // The next reroll is affordable, so Enter could still press the button had it kept the focus.
     expect(shopOf(await readState(page)).reroll).toEqual({
-      label: "Reroll · 15 gold",
+      text: "Reroll",
+      gold: 15,
+      label: "Reroll the counter for 15 gold",
       enabled: true,
     });
     await page.keyboard.press("Enter");
@@ -175,4 +179,167 @@ test.describe("the shop", () => {
     expect(saved).toContain(`"upgrades":["${id}","bar-towel"]`);
     expect(saved).toContain('"shop":null');
   });
+
+  test("raises an upgrade the player has with every slot taken, and pawns it for half of it all", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("run-shop-full", "1"));
+    await waitForReady(page);
+    // The shop ignores its buttons for a moment once it is on show.
+    await advance(page, 400);
+    const before = await readState(page);
+    expect(before.run?.upgrades).toEqual([
+      "second-wind",
+      "wide-lane",
+      "pint-money",
+      "ice-in-the-veins",
+    ]);
+    const gold = shopOf(before).gold;
+
+    // The counter: an offer there is no slot for, and the next levels of two of the player's own.
+    const offers = page.getByTestId("shop-offers").locator(":scope > *");
+    await expect(offers.nth(0).getByRole("button")).toBeDisabled();
+    await expect(offers.nth(0).getByRole("button")).toContainText("Slots full");
+    await expect(offers.nth(1)).toContainText("Level 2 of 3");
+    const raise = page.getByRole("button", { name: "Raise Pint Money to level 2 for 30 gold" });
+    await expect(raise).toHaveText("Raise for30");
+    // Every price is a coin with the number, never the word.
+    await expect(page.locator(".hud-shop .hud-price .hud-coin")).toHaveCount(10);
+    await expect(page.getByTestId("shop")).not.toContainText(/\d+ gold(?! )/);
+
+    // It goes up in the slot it has, and says what it does now.
+    await raise.click();
+    await advance(page, 20);
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - 30));
+    await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 4 of 4 slots");
+    const row = page.getByTestId("shop-owned-2");
+    await expect(row).toContainText("Level 2 of 3");
+    await expect(row).toContainText("pays 5 more gold");
+    expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2, "pint-money": 2 });
+
+    // Three of the Double Act and two of the Cool Heads: their first bonuses are in force.
+    const set = (id: string) => page.getByTestId(`shop-set-${id}`);
+    await expect(set("double")).toContainText("3 of 4");
+    await expect(set("double").locator('[data-active="true"]')).toHaveCount(1);
+    await expect(set("nerves")).toContainText("2 of 4");
+    await expect(set("treble").locator('[data-active="true"]')).toHaveCount(0);
+
+    // Half of the 20 and the 30 it cost comes back, and the set is one short.
+    await page.getByRole("button", { name: "Pawn Pint Money for 25 gold" }).click();
+    await advance(page, 20);
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - 30 + 25));
+    await expect(set("double")).toContainText("2 of 4");
+    await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 3 of 4 slots");
+    expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2 });
+  });
+
+  // The whole shop is on one screen in every window the game is checked in, even with the wordiest
+  // upgrades the game has on the counter and in the case.
+  for (const { width, height, scrolls } of [
+    { width: 1280, height: 720, scrolls: false },
+    { width: 1280, height: 800, scrolls: false },
+    // The squarer windows may scroll with the longest texts, with Continue still in reach.
+    { width: 1024, height: 768, scrolls: true },
+    { width: 800, height: 600, scrolls: true },
+    { width: 600, height: 900, scrolls: false },
+  ]) {
+    test(`fits a ${width}×${height} window with a full case and the longest texts`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("run-shop-full", "1"));
+      await waitForReady(page);
+      expect(await shopFit(page), "as it is").toEqual(FITS);
+      // An owned upgrade has two lines for what it does, at any level, and none loses its last words.
+      const clipped = await page.evaluate((texts) => {
+        const line = document.querySelector(".hud-owned-text");
+        if (line === null) throw new Error("no owned upgrade is on show");
+        return texts.filter((text) => {
+          line.textContent = text;
+          return line.scrollHeight > line.clientHeight + 1;
+        });
+      }, DESCRIPTIONS);
+      expect(clipped, "descriptions cut off in the case").toEqual([]);
+      await page.evaluate(
+        ({ name, text }) => {
+          const all = (selector: string) => document.querySelectorAll(`.hud-shop ${selector}`);
+          // Time is frozen, so the HUD doesn't draw over what is set here before it is measured.
+          for (const e of all(".hud-shop-offers .hud-offer-name")) e.textContent = name;
+          for (const e of all(".hud-shop-offers .hud-offer-text")) e.textContent = text;
+          for (const e of all(".hud-owned-name")) e.textContent = name;
+          for (const e of all(".hud-owned-text")) e.textContent = text;
+        },
+        { name: longest("name"), text: longest("description") },
+      );
+      const fit = await shopFit(page);
+      expect(fit, "with the longest texts").toEqual(scrolls ? { ...FITS, down: fit.down } : FITS);
+    });
+  }
 });
+
+/** What every upgrade says it does, at each of its levels. */
+const DESCRIPTIONS = UPGRADE_CONTENT.flatMap((d) => [
+  d.description,
+  ...(d.levels ?? []).map((level) => level.description),
+]);
+
+/** The longest `field` of the upgrades the counter rolls. */
+function longest(field: "name" | "description"): string {
+  return UPGRADE_CONTENT.map((d) => d[field]).reduce((a, b) => (b.length > a.length ? b : a));
+}
+
+interface ShopFit {
+  /** How far the shop's card scrolls down, and how far across. */
+  readonly down: number;
+  readonly across: number;
+  /** What sticks out of its box or the window, or lies over something else. */
+  readonly problems: readonly string[];
+}
+
+const FITS: ShopFit = { down: 0, across: 0, problems: [] };
+
+/** How the shop fits its window. */
+async function shopFit(page: Page): Promise<ShopFit> {
+  return page.evaluate(() => {
+    const card = document.querySelector(".hud-shop-card");
+    if (card === null) throw new Error("the shop isn't on show");
+    const problems: string[] = [];
+    const name = (e: Element) => `${e.className}: ${e.textContent?.slice(0, 30)}`;
+    for (const e of card.querySelectorAll("*")) {
+      if (e instanceof HTMLElement && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0) {
+        problems.push(`too wide, ${name(e)}`);
+      }
+    }
+    // The boxes that must keep clear of each other: the items, the rows, the sets and the buttons,
+    // and inside a card or a row its button and the texts. The gear stays clear of the buttons.
+    const clear = (group: readonly Element[]): void => {
+      const boxes = group.map((e) => ({ e, b: e.getBoundingClientRect() }));
+      for (const [i, { e, b }] of boxes.entries()) {
+        for (const other of boxes.slice(i + 1)) {
+          const o = other.b;
+          const across = Math.min(b.right, o.right) - Math.max(b.left, o.left);
+          const down = Math.min(b.bottom, o.bottom) - Math.max(b.top, o.top);
+          if (across > 1 && down > 1) problems.push(`${name(e)} over ${name(other.e)}`);
+        }
+      }
+    };
+    const all = (selector: string, root: Element | Document = card) => [
+      ...root.querySelectorAll(selector),
+    ];
+    clear(all(".hud-offer, .hud-owned, .hud-set"));
+    clear([...all(".hud-offer, .hud-owned, .hud-shop-foot button"), ...all(".hud-gear", document)]);
+    for (const item of all(".hud-offer")) clear([...item.children]);
+    for (const row of all(".hud-owned")) {
+      clear(all(".hud-owned-name, .hud-owned-text, .hud-traits, button", row));
+    }
+    // Continue is on screen without scrolling.
+    const way = card.querySelector('[data-testid="shop-continue"]')?.getBoundingClientRect();
+    const edge = Math.min(window.innerHeight, card.getBoundingClientRect().bottom);
+    if (way === undefined || way.bottom > edge) problems.push("Continue is out of reach");
+    return {
+      down: card.scrollHeight - card.clientHeight,
+      across: card.scrollWidth - card.clientWidth,
+      problems,
+    };
+  });
+}

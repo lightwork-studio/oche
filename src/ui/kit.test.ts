@@ -346,7 +346,7 @@ describe("the UI kit's colours", () => {
     ".hud-player + .hud-player { background }", // the chalk line between two rows
     ".hud-pips .hud-pip { background }", // a thrown dart
     ".hud-checkout { background }", // the chalk line over the route
-    ".hud-econ-value.hud-gold::before, .hud-shop-gold::before, .hud-opponent-reward::before { background }", // a coin
+    ".hud-econ-value.hud-gold::before, .hud-opponent-reward::before, .hud-coin { background }", // a coin
     ".hud-crowd-fill { background }",
     ".hud-timer-fill { background }",
     ".hud-gear { background }",

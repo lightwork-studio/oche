@@ -150,10 +150,11 @@ export interface BoardBody {
 /**
  * Sizes the number ring and body. On a regulation board the numbers sit 24 mm outside the double
  * and the body ends at 226 mm (a 452 mm board). A wider double pushes both outwards, so the
- * numbers never cover the face. A narrower one leaves them where they are.
+ * numbers never cover the face. A narrower one leaves them where they are. `roomFor` is the widest
+ * double the body is to hold, when boards of different sizes take turns on it.
  */
-export function boardBody(geometry: BoardGeometry): BoardBody {
-  const numberRadius = Math.max(geometry.radius, REGULATION.doubleOuter) + 24;
+export function boardBody(geometry: BoardGeometry, roomFor = 0): BoardBody {
+  const numberRadius = Math.max(geometry.radius, roomFor, REGULATION.doubleOuter) + 24;
   return { numberRadius, numberHeight: 24, radius: numberRadius + 32 };
 }
 

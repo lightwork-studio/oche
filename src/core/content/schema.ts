@@ -1,7 +1,7 @@
 import type { Effect, EffectScope } from "../effects/effect";
 
 /**
- * The content schema: upgrades, hazards and rule twists as data.
+ * The content schema: upgrades, hazards, rule twists and set bonuses as data.
  *
  * Every piece of content is a `ContentDef`: what players see (name, description, rarity, tags)
  * plus an `EffectDef`, which names an effect factory by `type` and gives it its numbers. Factories
@@ -13,11 +13,21 @@ import type { Effect, EffectScope } from "../effects/effect";
  * `loadContent` (`registry.ts`) checks a content set when it loads, and reports every problem.
  */
 
-export const CONTENT_KINDS = Object.freeze(["upgrade", "hazard", "twist"] as const);
+export const CONTENT_KINDS = Object.freeze(["upgrade", "hazard", "twist", "bonus"] as const);
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
 export const RARITIES = Object.freeze(["common", "uncommon", "rare", "legendary"] as const);
 export type Rarity = (typeof RARITIES)[number];
+
+/**
+ * The set traits: the themes upgrades belong to. Owning enough upgrades of one trait gives its set
+ * bonuses (`content/traits.ts`).
+ */
+export const TRAITS = Object.freeze(["treble", "double", "bull", "nerves", "gold"] as const);
+export type Trait = (typeof TRAITS)[number];
+
+/** The most levels one piece of content may have, the first included. */
+export const MAX_LEVELS = 9;
 
 /** IDs are lower-case words joined by hyphens, such as `wide-lane`. */
 export const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -32,9 +42,25 @@ export interface ContentDef {
   readonly description: string;
   /** How rare it is in the shop and in rolls. */
   readonly rarity: Rarity;
-  /** Free labels for grouping and set bonuses, each in `ID_PATTERN` form, no repeats. */
+  /** Free labels for grouping, each in `ID_PATTERN` form, no repeats. */
   readonly tags: readonly string[];
+  /** The set traits it counts towards, no repeats. None when left out. */
+  readonly traits?: readonly Trait[];
+  /** What it does, at its first level. */
   readonly effect: EffectDef;
+  /**
+   * The levels above the first, in order: buying the content again raises it to the next. Left out
+   * for content with one level.
+   */
+  readonly levels?: readonly LevelDef[];
+}
+
+/** One level above the first. */
+export interface LevelDef {
+  /** What it does at this level, as players read it, in place of the content's description. */
+  readonly description: string;
+  /** The effect's numbers that are different at this level from the first level's. */
+  readonly numbers: Readonly<Record<string, number>>;
 }
 
 export interface EffectDef {
@@ -75,6 +101,22 @@ export interface EffectFactory<N extends string = string> {
   /** Every number it takes, with its range. */
   readonly numbers: Readonly<Record<N, NumberSpec>>;
   create(args: EffectArgs<N>): Effect;
+}
+
+/** The highest level `def` has: 1 for content without levels. */
+export function maxLevel(def: ContentDef): number {
+  return 1 + (def.levels?.length ?? 0);
+}
+
+/**
+ * What `def` does at `level`, from 1: how players read it, and the numbers that differ from the
+ * first level's. Throws a `RangeError` for a level it doesn't have.
+ */
+export function levelOf(def: ContentDef, level: number): LevelDef {
+  if (level === 1) return { description: def.description, numbers: {} };
+  const found = def.levels?.[level - 2];
+  if (found === undefined) throw new RangeError(`${def.id} has no level ${level}`);
+  return found;
 }
 
 /** Types a factory by the numbers it declares, so `create` sees exactly those names. */

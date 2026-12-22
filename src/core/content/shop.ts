@@ -19,14 +19,28 @@ export interface ShopTable {
    * a common doesn't make the rares rarer. A rarity at 0 is never offered.
    */
   readonly weights: Readonly<Record<Rarity, number>>;
-  /** What an offer costs, in whole gold, by its rarity. */
+  /**
+   * How many times as likely as another of its rarity an upgrade the player owns is to be picked,
+   * while it has a level left to buy. A whole number from 1. With a large pool, an upgrade the player
+   * could raise would hardly ever come back without it.
+   */
+  readonly ownedWeight: number;
+  /** What an offer costs, in whole gold, by its rarity, at its first level. */
   readonly prices: Readonly<Record<Rarity, number>>;
+  /**
+   * How much more each level costs than the one before it, as a share of the first level's price:
+   * with 0.5, levels 1, 2 and 3 of a 20 gold upgrade cost 20, 30 and 40. Rounded to whole gold.
+   */
+  readonly levelStep: number;
   /**
    * What a reroll costs: `base` for the first of a visit, and `step` more for each one after it in
    * the same visit. The next visit starts again from `base`.
    */
   readonly reroll: { readonly base: number; readonly step: number };
-  /** The share of an upgrade's price that selling it gives back, rounded down, from 0 to 1. */
+  /**
+   * The share of what an upgrade cost, every level of it, that selling it gives back, rounded down,
+   * from 0 to 1.
+   */
   readonly sellBack: number;
   /** Upgrades always in stock, by content ID, with their prices. They can be bought again. */
   readonly staples: readonly { readonly id: string; readonly price: number }[];
@@ -38,16 +52,21 @@ export interface ShopTable {
  * A first leg won earns 60 to 90 gold, so the player can buy a common and an uncommon, or one rare
  * with a reroll, after it. Three offers a visit, picked one at a time without putting back: the
  * rarity first, then an upgrade of it (see `weights`). The weights read as chances in 100 for each
- * pick: a common 50, an uncommon 30, a rare 15 and a legendary 5. With the fifteen upgrades of
- * M2.T5 (four commons, five uncommons, four rares and two legendaries), a fresh counter shows a
- * legendary about 14 times in 100 and a rare about 39. Four slots. Rerolls cost 5, 10, 15 and so
- * on in a visit, and selling gives back half the price.
+ * pick: a common 50, an uncommon 30, a rare 15 and a legendary 5. So a fresh counter shows a
+ * legendary about 14 times in 100 and a rare about 39. Rerolls cost 5, 10, 15 and so on in a visit,
+ * and selling gives back half of what was paid.
+ *
+ * Four slots. A half set takes two of them and a full set all four, so the player chooses between
+ * one full set, two half sets, and the best upgrades whatever their traits. A level takes no slot,
+ * which is why it costs more than the level before.
  */
 export const SHOP: ShopTable = deepFreeze({
   offers: 3,
   slots: 4,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
+  ownedWeight: 3,
   prices: { common: 20, uncommon: 35, rare: 55, legendary: 90 },
+  levelStep: 0.5,
   reroll: { base: 5, step: 5 },
   sellBack: 0.5,
   staples: [
@@ -56,13 +75,19 @@ export const SHOP: ShopTable = deepFreeze({
   ],
 });
 
-/** The most offers and slots a shop may have, which saves check against. */
-export const SHOP_LIMITS = Object.freeze({ offers: 16, slots: 64, gold: 1_000_000 });
+/** The most each number of a shop may be. Saves check their offers and slots against it. */
+export const SHOP_LIMITS = Object.freeze({
+  offers: 16,
+  slots: 64,
+  gold: 1_000_000,
+  ownedWeight: 100,
+  levelStep: 10,
+});
 
 /**
  * Throws a `RangeError` listing every problem with `table` against `content`: counts that aren't
- * whole or are out of range, weights or prices that are negative or not finite, no rarity that can
- * be rolled, prices that aren't whole gold, a sell-back share outside 0 to 1, and staples that
+ * whole or are out of range, weights or prices that are negative or not finite, a level step below
+ * 0, no rarity that can be rolled, prices that aren't whole gold, a sell-back share outside 0 to 1, and staples that
  * aren't upgrades in `content` or are listed twice.
  */
 export function assertShopTable(table: ShopTable, content: ContentRegistry): void {
@@ -85,6 +110,8 @@ export function assertShopTable(table: ShopTable, content: ContentRegistry): voi
   if (!RARITIES.some((r) => table.weights[r] > 0)) {
     problems.push("weights: at least one rarity must have a weight above 0");
   }
+  check(table.ownedWeight, "ownedWeight", 1, SHOP_LIMITS.ownedWeight, true);
+  check(table.levelStep, "levelStep", 0, SHOP_LIMITS.levelStep);
   check(table.reroll.base, "reroll.base", 0, SHOP_LIMITS.gold, true);
   check(table.reroll.step, "reroll.step", 0, SHOP_LIMITS.gold, true);
   check(table.sellBack, "sellBack", 0, 1);

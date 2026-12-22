@@ -55,7 +55,7 @@ import {
  * **State.** Each effect has a state slot, keyed by its ID in `EffectStates`. The value hooks read
  * it, and the events return the next one. The pipeline checks that every slot is plain JSON-safe
  * data and freezes it. `EffectStates` is the part of a run to save: the effects themselves are
- * rebuilt from content.
+ * rebuilt from content. A `slotless` effect has no slot and always sees null.
  *
  * **Frozen inputs.** Every hit and scored hit a hook is handed is frozen (a frozen copy, unless
  * it already is frozen, as the solver's targets are), so a hook that changes its input throws
@@ -96,13 +96,16 @@ export interface EffectPipeline {
   /** The active effects, in the order their hooks run. */
   readonly effects: readonly Effect[];
   /**
-   * A state slot for every active effect: the slot in `saved` when it has one, otherwise the
-   * effect's `initialState`. Slots of effects that aren't active are dropped. Throws a `RangeError`
+   * A state slot for every active effect but the slotless: the slot in `saved` when it has one,
+   * otherwise the effect's `initialState`. Slots of effects that aren't active are dropped. Throws a `RangeError`
    * for a saved slot its effect's `assertState` refuses.
    */
   initialStates(saved?: EffectStates): EffectStates;
-  /** `base` changed by every `modifyBoard`. */
-  board(base: BoardModifiers, states: EffectStates): BoardModifiers;
+  /**
+   * `base` changed by every `modifyBoard` that applies: the board the run's player throws at, or,
+   * with `own` false, the board everyone else does, which only `"everyone"` effects change.
+   */
+  board(base: BoardModifiers, states: EffectStates, own?: boolean): BoardModifiers;
   /**
    * `base` changed by every `modifyMatch`: the leg's rules, resolved before it starts. Throws a
    * `RangeError` naming the effect for rules outside `LEG_RULE_LIMITS`.
@@ -152,6 +155,15 @@ export interface EffectPipeline {
   runEnded(states: EffectStates, env: EventEnv): EffectStates;
 }
 
+/** The hooks that return an effect's next state. */
+const EVENT_HOOKS = [
+  "onDartLanded",
+  "onVisitEnd",
+  "onLegEnd",
+  "onRunStart",
+  "onRunEnd",
+] as const satisfies readonly (keyof Effect)[];
+
 /** Orders effects as the pipeline runs them: by priority, then by ID. */
 export function compareEffects(a: Effect, b: Effect): number {
   if (a.priority !== b.priority) return a.priority - b.priority;
@@ -165,8 +177,8 @@ export function wholeScore(score: number): number {
 
 /**
  * Builds the pipeline for a set of active effects. Throws a `RangeError` for an empty or repeated
- * ID, a priority that isn't a finite number, an unknown scope or an initial state that isn't
- * plain data.
+ * ID, a priority that isn't a finite number, an unknown scope, an initial state that isn't plain
+ * data, or a slotless effect that would need a slot.
  */
 export function createPipeline(active: readonly Effect[]): EffectPipeline {
   const initial = new Map<string, EffectState>();
@@ -182,6 +194,14 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     if (scope !== undefined && scope !== "player" && scope !== "everyone") {
       throw new RangeError(`effect "${effect.id}": unknown scope ${String(scope)}`);
     }
+    if (effect.slotless === true) {
+      const event = EVENT_HOOKS.find((hook) => effect[hook] !== undefined);
+      if (effect.initialState !== null || event !== undefined) {
+        throw new RangeError(
+          `effect "${effect.id}": a slotless effect keeps no state, but has ${event ?? "one"}`,
+        );
+      }
+    }
     initial.set(
       effect.id,
       freezeState(effect.initialState, `effect "${effect.id}": initial state`),
@@ -195,8 +215,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     Object.hasOwn(states, effect.id)
       ? (states[effect.id] ?? null)
       : (initial.get(effect.id) ?? null);
-  const applies = (effect: Effect, dart: DartInfo): boolean =>
-    dart.own || effect.scope === "everyone";
+  const applies = (effect: Effect, { own }: Pick<DartInfo, "own">): boolean =>
+    own || effect.scope === "everyone";
 
   const score = (hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart => {
     let scored = freezeScored(scoredHit(hit));
@@ -251,7 +271,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
   /** Runs one event hook of every effect that has it, and keeps what each returns. */
   const dispatch = (
     states: EffectStates,
-    hook: "onDartLanded" | "onVisitEnd" | "onLegEnd" | "onRunStart" | "onRunEnd",
+    hook: (typeof EVENT_HOOKS)[number],
     call: (effect: Effect, state: EffectState) => EffectState | undefined,
   ): EffectStates => {
     let next: Record<string, EffectState> | null = null;
@@ -272,6 +292,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     initialStates(saved = {}) {
       const states: Record<string, EffectState> = {};
       for (const effect of effects) {
+        if (effect.slotless === true) continue;
         if (!Object.hasOwn(saved, effect.id)) {
           states[effect.id] = stateOf({}, effect);
           continue;
@@ -285,10 +306,10 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       }
       return Object.freeze(states);
     },
-    board(base, states) {
+    board(base, states, own = true) {
       let m = base;
       for (const effect of effects) {
-        if (effect.modifyBoard === undefined) continue;
+        if (effect.modifyBoard === undefined || !applies(effect, { own })) continue;
         const hook = effect.modifyBoard.bind(effect);
         const input = m;
         m = guard(effect, "modifyBoard", () => {

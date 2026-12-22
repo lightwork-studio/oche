@@ -20,7 +20,8 @@ import type { Vec2 } from "../vec2";
  *   scales multiply and rotations add. Play resolves the board when it starts, and again whenever
  *   an event changes the states so that the modifiers come out different (a hazard that shrinks
  *   the bull as it builds up), so the board follows the states. A board that keeps turning isn't
- *   a board hook: it is the `spinDegPerS` condition below.
+ *   a board hook: it is the `spinDegPerS` condition below. Whose board it changes is a matter of
+ *   scope (below).
  * - `modifyMatch`: the leg's match rules (`LegRules`: the start score and the darts per visit),
  *   before the leg starts. The run resolves them once per leg (`legConfig` in `run/run.ts`), from
  *   the states the effects bring into the leg, and they hold for the whole leg, so a saved leg
@@ -62,20 +63,28 @@ import type { Vec2 } from "../vec2";
  * `assertState`, so a damaged one is refused when it is read, not when a hook trips over it. The
  * value hooks read the state but can't change it.
  *
- * **Scope.** The dart hooks (`modifyLanding`, `scoreHit`) apply to the run's player's darts only,
- * unless the effect's `scope` is `"everyone"`. Only the player earns, so `modifyReward` only ever
- * sees the player's rewards, whatever the scope. The board is shared, so `modifyBoard` applies to
- * everyone, as does the board's turning. Only the player sways, aims with a mouse and throws
- * against the visit timer. The events see every player's darts and visits; the context
- * says whose they are.
+ * **Scope.** The dart hooks (`modifyLanding`, `scoreHit`) and `modifyBoard` apply to the run's
+ * player only, unless the effect's `scope` is `"everyone"`. So an upgrade that widens a ring widens
+ * it on the board the player throws at, and the opponent throws at the board without it, while a
+ * hazard changes the board for both. Only the player earns, so `modifyReward` only ever sees the
+ * player's rewards, whatever the scope. The board turns for everyone. Only the player sways, aims
+ * with a mouse and throws against the visit timer. The events see every player's darts and visits;
+ * the context says whose they are.
  */
 export interface Effect<S extends EffectState = EffectState> {
   /** Unique among the active effects. Ties in priority run in ID order. */
   readonly id: string;
   /** Lower runs first, so the effect with the highest priority has the last word. See `PRIORITY`. */
   readonly priority: number;
-  /** Whose darts the dart hooks apply to. By default only the run's player's. */
+  /** Whose darts and board the dart and board hooks apply to. By default only the run's player's. */
   readonly scope?: EffectScope;
+  /**
+   * True for an effect that follows from others and keeps nothing of its own, such as a set bonus,
+   * which is there because of the upgrades owned. It gets no state slot, so no save names it, and
+   * a save goes on when its content changes. Its `initialState` must be null and it can't have
+   * events, which would need a slot.
+   */
+  readonly slotless?: boolean;
   /** The state slot when the effect becomes active. `null` for an effect without memory. */
   readonly initialState: S;
   /**
@@ -121,7 +130,7 @@ export type EffectState =
   | readonly EffectState[]
   | { readonly [key: string]: EffectState };
 
-/** `"player"`: only the run's player's darts. `"everyone"`: every player's darts. */
+/** `"player"`: only the run's player's darts and board. `"everyone"`: every player's. */
 export type EffectScope = "player" | "everyone";
 
 /**

@@ -24,6 +24,7 @@ function run(seed: string, legs: readonly (readonly [boolean, boolean])[]): RunL
       twist: null,
       hazards: [],
       upgrades: holds ? ["fat-wire"] : [],
+      levels: {},
       goldStart: 0,
       earned: 0,
       purse: 0,

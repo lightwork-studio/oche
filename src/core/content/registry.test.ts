@@ -78,7 +78,7 @@ describe("content checks", () => {
       'content[0] "Wide Treble": id must be lower-case words joined by hyphens: "Wide Treble"',
     ]);
     expect(problemsOf([variant({ kind: "relic" })])).toEqual([
-      'content[0] "test-wide-treble": kind must be one of upgrade, hazard, twist: "relic"',
+      'content[0] "test-wide-treble": kind must be one of upgrade, hazard, twist, bonus: "relic"',
     ]);
     expect(problemsOf([variant({ rarity: "epic" })])).toEqual([
       'content[0] "test-wide-treble": rarity must be one of common, uncommon, rare, legendary: "epic"',
@@ -161,7 +161,7 @@ describe("content checks", () => {
     expect((error as Error).message).toBe(
       [
         "content has 3 problem(s):",
-        '- content[0] "test-wide-treble": kind must be one of upgrade, hazard, twist: "relic"',
+        '- content[0] "test-wide-treble": kind must be one of upgrade, hazard, twist, bonus: "relic"',
         '- content[2] "other": rarity must be one of common, uncommon, rare, legendary: "epic"',
         '- content[3] "test-wide-treble": the ID "test-wide-treble" is used twice',
       ].join("\n"),

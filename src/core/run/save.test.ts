@@ -26,6 +26,7 @@ import {
   v4ToV5,
   v5ToV6,
   v6ToV7,
+  v7ToV8,
 } from "./save";
 import { type RunSave, resumeRunSession, startRunSession } from "./session";
 
@@ -74,6 +75,14 @@ const STEP = 1000 / 60;
  *   the lift attendant with a bounty on the 13), and it has thrown the first dart of its third
  *   visit, at 61 to Berta's 141. Its hazards that leg are the spinning board and the shrinking bull,
  *   both at level 1, with the board turned 34.18°.
+ * - `run-v8.save` was written by version 8 after the test player had won the first four legs of the
+ *   seed `fixture-v8-5` with 166 gold and a run score of 6256. On the way it bought the Chalked
+ *   Fingers and raised it to level 3, the Wide Lane and raised it to level 2, the Spare Flight and
+ *   the Second Wind, so the first bonuses of the Double Act and the Cool Heads are in force. Before
+ *   the fifth leg, at the Harbour Bar, it picked the riskier card (Osric, with a long night of 701
+ *   and 40 gold for the win), and it has thrown the first dart of its third visit, at 301 to
+ *   Osric's 541, with the Spare Flight's charge spent. Its hazards that leg are the spinning board and the
+ *   sticky floor, both at level 1, with the board turned 34.18°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -238,6 +247,25 @@ const FIXTURE_V7_NEXT_DARTS: readonly string[] = [
   "double 8 -29.634,167.659 dart:6/25 checkout:54/192",
 ];
 
+/**
+ * The same for `run-v8.save`: a long night on a turning board with two upgrades above their first
+ * level and the first bonus of two sets. A change to a level's or a bonus's numbers moves them.
+ */
+const FIXTURE_V8_NEXT_DARTS: readonly string[] = [
+  "single 20 59.779,75.856 dart:2/59",
+  "treble 20 72.944,69.893 dart:6/179",
+  "single 20 85.330,38.704",
+  "single 20 86.989,37.878",
+  "treble 20 96.142,37.010",
+  "treble 20 104.361,8.723 dart:7/210",
+  "single 20 114.376,-7.950 dart:2/70",
+  "treble 20 101.175,-16.305 dart:7/210",
+  "single 20 92.304,-66.793",
+  "single 20 57.312,-71.562",
+  "single 20 35.763,-76.075",
+  "single 19 27.433,92.135 dart:2/76",
+];
+
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
 const V5_CHOICE = {
   riskier: {
@@ -286,6 +314,13 @@ function savedRun(seed = "save", steps = 1000): RunSave {
   return session.save();
 }
 
+/** The same as version 7 would hold it: without the upgrades' levels. */
+function savedRunV7() {
+  const save = JSON.parse(JSON.stringify(savedRun()));
+  delete save.run.levels;
+  return save;
+}
+
 /** A save file with `data` as it is, and a checksum that matches it. */
 function file(data: unknown, version = SAVE_VERSION): string {
   return JSON.stringify({
@@ -313,7 +348,7 @@ describe("the save file", () => {
     expect(decodeRunSave(pretty, LADDER)).toEqual(save);
   });
 
-  // It plays four saves on for 4000 steps each: about 3 s alone, so the 5 s default is too tight
+  // It plays every save on for 4000 steps: about 3 s alone, so the 5 s default is too tight
   // when the whole suite shares the machine.
   it("keeps loading a save from every version, and plays on from it", { timeout: 20_000 }, () => {
     const won = (darts: number, bestVisit: number, checkout: number) => ({
@@ -472,13 +507,19 @@ describe("the save file", () => {
     expect(v6.state.match.legs[0]?.scores).toEqual([281, 429]);
     const own = v6.state.match.legs[0]?.visits.filter((v) => v.player === 0) ?? [];
     expect(own[0]).toMatchObject({ dartsAllowed: 4, scored: 160 });
-    // The upgrades are in force: wider treble and double rings.
+    // The upgrades are in force: a treble ring 25% wider and a double ring 30% wider. The Spare
+    // Flight and the Wide Lane are both of the Double Act, so its first set bonus (M4.T1) widens the
+    // double ring by 20% more. The Deckhand throws at the board without them.
     expect(v6.state.geometry.rings.treble.inner).toBeCloseTo(98, 9);
     expect(v6.state.geometry.rings.treble.outer).toBeCloseTo(108, 9);
-    expect(v6.state.geometry.rings.double.inner).toBeCloseTo(160.8, 9);
-    expect(v6.state.geometry.rings.double.outer).toBeCloseTo(171.2, 9);
-    // It saves as it was read, but for its cards' opponents, which version 7 names by ID.
-    expect(v6.save()).toEqual(v6ToV7(JSON.parse(fixture(6)).data));
+    expect(v6.state.geometry.rings.double.inner).toBeCloseTo(166 - 4 * 1.3 * 1.2, 9);
+    expect(v6.state.geometry.rings.double.outer).toBeCloseTo(166 + 4 * 1.3 * 1.2, 9);
+    const theirs = v6.state.boards[1]?.geometry.rings;
+    expect(theirs?.treble).toEqual({ inner: 99, outer: 107 });
+    expect(theirs?.double).toEqual({ inner: 162, outer: 170 });
+    // It saves as it was read, but for its cards' opponents, which version 7 names by ID, and its
+    // upgrades' levels, which version 8 added.
+    expect(v6.save()).toEqual(v7ToV8(v6ToV7(JSON.parse(fixture(6)).data)));
     expect(v6.config.seats[1]).toEqual({
       kind: "ai",
       id: "deckhand",
@@ -520,11 +561,50 @@ describe("the save file", () => {
     });
     expect(v7.state.darts).toHaveLength(1);
     expect(v7.state.match.legs[0]?.scores).toEqual([61, 141]);
-    // It saves as it was read.
-    expect(encodeRunSave(v7.save())).toBe(fixture(7));
+    // It saves as it was read, with its upgrades' levels (none) added.
+    expect(v7.save()).toEqual(v7ToV8(JSON.parse(fixture(7)).data));
     autoplay(v7, 4000, STEP);
     expect(v7.run.results.length).toBeGreaterThan(6);
     expect(v7.run.gold).toBeGreaterThan(766);
+
+    // Version 8 was saved mid-leg with the Chalked Fingers at level 3 and the Wide Lane at level 2,
+    // the Spare Flight's charge for the leg spent, and the first bonuses of the Double Act and the
+    // Cool Heads in force, which no save holds.
+    const v8 = resumeRunSession(decodeRunSave(fixture(8), LADDER), OPTIONS);
+    expect(v8.run).toMatchObject({
+      seed: "fixture-v8-5",
+      leg: 4,
+      status: "playing",
+      gold: 166,
+      score: 6256,
+      hazards: ["spinning-board", "sticky-floor"],
+      upgrades: ["chalked-fingers", "spare-flight", "wide-lane", "second-wind"],
+      levels: { "chalked-fingers": 3, "wide-lane": 2 },
+      shop: null,
+      choice: { picked: "riskier" },
+    });
+    expect(v8.run.results).toHaveLength(4);
+    expect(v8.twist).toMatchObject({ id: "long-night" });
+    expect(v8.state).toMatchObject({
+      phase: "aiming",
+      turn: 0,
+      economy: { gold: 226, score: 7322, crowd: 98, streak: 2 },
+    });
+    expect(v8.state.effects).toMatchObject({ "spare-flight": 1, "second-wind": false });
+    expect(Object.keys(v8.state.effects)).not.toContain("double-set-2");
+    expect(v8.state.darts).toHaveLength(1);
+    expect(v8.state.match.legs[0]?.scores).toEqual([301, 541]);
+    const bonuses = v8.config.effects?.effects
+      .map((e) => e.id)
+      .filter((id) => id.includes("-set-"));
+    expect(bonuses?.sort()).toEqual(["double-set-2", "nerves-set-2"]);
+    // The Wide Lane at level 2 (50% wider) and the Double Act's 20% on top.
+    expect(v8.state.geometry.rings.double.outer).toBeCloseTo(166 + 4 * 1.5 * 1.2, 9);
+    // It saves exactly as it was read.
+    expect(encodeRunSave(v8.save())).toBe(fixture(8));
+    autoplay(v8, 4000, STEP);
+    expect(v8.run.results.length).toBeGreaterThan(4);
+    expect(v8.run.gold).toBeGreaterThan(226);
     expect(Object.keys(FIXTURES)).toHaveLength(SAVE_VERSION);
   });
 
@@ -601,6 +681,12 @@ describe("the save file", () => {
     const next = nextDarts(fixture(7), FIXTURE_V7_NEXT_DARTS.length, true);
     expect(next.darts).toEqual(FIXTURE_V7_NEXT_DARTS);
     expect(next.economy).toEqual({ gold: 835, score: 9778, crowd: 59, streak: 1 });
+  });
+
+  it("plays on from the version 8 fixture with the same darts and pay, on a wider double ring and a steadier hand", () => {
+    const next = nextDarts(fixture(8), 12, true);
+    expect(next.darts).toEqual(FIXTURE_V8_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 252, score: 8126, crowd: 100, streak: 4 });
   });
 
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
@@ -688,6 +774,21 @@ describe("the save file", () => {
       ["a breath past full", (d) => (d.leg.play.thrower.breath.steadiness = 2), /steadiness/],
       ["an unknown phase", (d) => (d.leg.play.phase = "paused"), /phase/],
       ["a dart with no landing", (d) => delete d.leg.play.darts[0].landing, /landing is missing/],
+      ["levels in a list", (d) => (d.run.levels = []), /levels must be an object/],
+      ["no levels", (d) => delete d.run.levels, /levels is missing/],
+      [
+        "a level of an upgrade it doesn't own",
+        (d) => (d.run.levels = { "fat-wire": 2 }),
+        /level of fat-wire, which it doesn't own/,
+      ],
+      ...([1, 2.5, 10, "2"] as const).map((level): [string, (d: typeof data) => void, RegExp] => [
+        `level ${JSON.stringify(level)}`,
+        (d) => {
+          d.run.upgrades = ["fat-wire"];
+          d.run.levels = { "fat-wire": level };
+        },
+        /levels\.fat-wire must be/,
+      ]),
       ["effect states in a list", (d) => (d.run.effects = []), /effects must be an object/],
       ["no run score", (d) => delete d.run.score, /score is missing/],
       ["a fractional run score", (d) => (d.run.score = 1.5), /score must be a whole number/],
@@ -809,10 +910,22 @@ describe("the save file", () => {
     expect(() => resume((d) => (d.run.shop.offers[0] = "bar-towel"))).toThrow(/offer/);
     expect(() =>
       resume((d) => {
-        d.run.upgrades.push("fat-wire");
-        d.run.shop.offers[0] = "fat-wire";
+        d.run.upgrades.push("tip-jar");
+        d.run.shop.offers[0] = "tip-jar";
       }),
     ).toThrow(/offers/);
+    // One with a level left can be offered again, up to its top level.
+    const raised = (level: number) => () =>
+      resume((d) => {
+        d.run.upgrades.push("fat-wire");
+        d.run.levels = { "fat-wire": level };
+        d.run.shop.offers[0] = "fat-wire";
+      });
+    expect(raised(2)).not.toThrow();
+    expect(raised(3)).toThrow(/offers fat-wire/);
+    expect(raised(4)).toThrow(/level 4 of 3/);
+    // A staple's copies stack, so it has no levels.
+    expect(() => resume((d) => (d.run.levels = { "bar-towel": 2 }))).toThrow(/level 2 of 1/);
     expect(() => resume((d) => (d.run.shop.offers = ["wide-lane", "wide-lane"]))).toThrow(/twice/);
     expect(() => resume((d) => (d.run.shop.offers = ["wide-lane", "fat-wire"]))).not.toThrow();
     // A hazard is content too, but neither an upgrade nor for sale.
@@ -1394,7 +1507,7 @@ describe("migrating old saves", () => {
     );
     // A whole version 1 file reads as the version 2 data brought on to the current version.
     const loaded = decodeRunSave(fixture(1), LADDER);
-    expect(loaded).toEqual(v5ToV6(v4ToV5(v3ToV4(v2ToV3(v2)))));
+    expect(loaded).toEqual(v7ToV8(v5ToV6(v4ToV5(v3ToV4(v2ToV3(v2))))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
   });
 
@@ -1442,7 +1555,7 @@ describe("migrating old saves", () => {
     expect(v2ToV3({ run: 5 })).toEqual({ run: 5 });
     // A whole version 2 file reads as the version 3 data brought on to the current version.
     const loaded = decodeRunSave(fixture(2), LADDER);
-    expect(loaded).toEqual(v5ToV6(v4ToV5(v3ToV4(v3))));
+    expect(loaded).toEqual(v7ToV8(v5ToV6(v4ToV5(v3ToV4(v3)))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
   });
 
@@ -1469,7 +1582,7 @@ describe("migrating old saves", () => {
     );
     // The whole version 3 file reads as the version 4 data, and saves as the current version.
     const loaded = decodeRunSave(fixture(3), LADDER);
-    expect(loaded).toEqual(v5ToV6(v4ToV5(v4)));
+    expect(loaded).toEqual(v7ToV8(v5ToV6(v4ToV5(v4))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
   });
 
@@ -1495,7 +1608,7 @@ describe("migrating old saves", () => {
     );
     // The whole version 4 file reads as the version 5 data brought on to the current version.
     const loaded = decodeRunSave(fixture(4), LADDER);
-    expect(loaded).toEqual(v5ToV6(v5));
+    expect(loaded).toEqual(v7ToV8(v5ToV6(v5)));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
     // The leg after its shop offers a choice now, but the save's run was already on its way to the
     // leg's own opponent: it plays them at 501, with no twist, and the legs after it offer cards.
@@ -1528,7 +1641,7 @@ describe("migrating old saves", () => {
         shop: { offers: [null, null], rerolls: 1 },
       },
     });
-    expect(decodeRunSave(fixture(4), LADDER)).toEqual(v6);
+    expect(decodeRunSave(fixture(4), LADDER)).toEqual(v7ToV8(v6));
     expect(JSON.parse(encodeRunSave(decodeRunSave(fixture(4), LADDER))).version).toBe(SAVE_VERSION);
   });
 
@@ -1628,20 +1741,20 @@ describe("migrating old saves", () => {
     for (const data of [
       v4ToV5(v3ToV4(v2ToV3(v1ToV2(JSON.parse(fixture(1)).data)))),
       v4ToV5(v3ToV4(JSON.parse(fixture(3)).data)),
-      JSON.parse(JSON.stringify(savedRun())),
+      savedRunV7(),
     ]) {
       expect(v5ToV6(data)).toEqual(data);
       const text = file(data, 5);
       const loaded = decodeRunSave(text, LADDER);
-      expect(loaded).toEqual(data);
+      expect(loaded).toEqual(v7ToV8(data));
       const saved = JSON.parse(encodeRunSave(loaded));
       expect(saved.version).toBe(SAVE_VERSION);
-      expect(saved.data).toEqual(JSON.parse(text).data);
+      expect(saved.data).toEqual(v7ToV8(JSON.parse(text).data));
     }
     // Data that isn't version 5's shape passes on as it is, and the reader rejects it.
     expect(v5ToV6([5])).toEqual([5]);
     expect(v5ToV6({ run: null })).toEqual({ run: null });
-    const fresh = JSON.parse(JSON.stringify(savedRun()));
+    const fresh = savedRunV7();
     const odd = { ...fresh, run: { ...fresh.run, upgrades: "all" } };
     expect(v5ToV6(odd)).toEqual(odd);
     expect(() => decodeRunSave(file(odd, 5), LADDER)).toThrow(/upgrades must be a list/);
@@ -1665,7 +1778,7 @@ describe("migrating old saves", () => {
         },
       },
     });
-    expect(decodeRunSave(fixture(6), LADDER)).toEqual(v7);
+    expect(decodeRunSave(fixture(6), LADDER)).toEqual(v7ToV8(v7));
     // Cards still to pick from come along too.
     const { choice } = v6.run;
     const waiting = { run: { ...v6.run, choice: { ...choice, picked: null } }, leg: null };
@@ -1770,15 +1883,37 @@ describe("migrating old saves", () => {
   });
 
   it("leaves a version 6 save without cards as it is, apart from the version", () => {
-    const data = JSON.parse(JSON.stringify(savedRun()));
+    const data = savedRunV7();
     expect(data.run.choice).toBeNull();
     expect(v6ToV7(data)).toEqual(data);
-    expect(decodeRunSave(file(data, 6), LADDER)).toEqual(data);
+    expect(decodeRunSave(file(data, 6), LADDER)).toEqual(v7ToV8(data));
     // Data that isn't version 6's shape passes on as it is, and the reader rejects it.
     expect(v6ToV7([6])).toEqual([6]);
     expect(v6ToV7({ run: null })).toEqual({ run: null });
     const odd = { ...data, run: { ...data.run, choice: { riskier: "x", safer: null, picked: 1 } } };
     expect(v6ToV7(odd)).toEqual(odd);
     expect(() => decodeRunSave(file(odd, 6), LADDER)).toThrow(/riskier must be an object/);
+  });
+
+  it("brings a version 7 save to version 8: every upgrade at level 1, and nothing else changed", () => {
+    const v7 = JSON.parse(fixture(7)).data;
+    const v8 = v7ToV8(v7) as typeof v7;
+    expect(v8).toEqual({ ...v7, run: { ...v7.run, levels: {} } });
+    expect(v7.run.levels).toBeUndefined();
+    expect(decodeRunSave(fixture(7), LADDER)).toEqual(v8);
+    // Between legs too.
+    expect(v7ToV8({ run: v7.run, leg: null })).toEqual({ run: v8.run, leg: null });
+    // Levels version 7 never had are refused, even empty ones.
+    for (const levels of [{}, { "fat-wire": 3 }, "x"]) {
+      const odd = { ...v7, run: { ...v7.run, levels } };
+      expect(() => decodeRunSave(file(odd, 7), LADDER)).toThrow(SaveError);
+      expect(() => decodeRunSave(file(odd, 7), LADDER)).toThrow(/version 7 has no levels/);
+    }
+    // Data that isn't version 7's shape passes on as it is, and the reader rejects it.
+    expect(v7ToV8([7])).toEqual([7]);
+    expect(v7ToV8({ run: null })).toEqual({ run: null });
+    expect(() => decodeRunSave(file({ run: null, leg: null }, 7), LADDER)).toThrow(
+      /run must be an object/,
+    );
   });
 });

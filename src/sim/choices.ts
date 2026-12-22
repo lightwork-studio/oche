@@ -3,8 +3,15 @@ import type { ShopTable } from "../core/content/shop";
 import type { Rng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import type { RunState } from "../core/run/run";
-import { priceOf, refundOf, rerollCost, type ShopAction, type ShopResult } from "../core/run/shop";
-import { type SkillPolicy, upgradeValue } from "./policy";
+import {
+  ownedLevel,
+  priceOf,
+  refundOf,
+  rerollCost,
+  type ShopAction,
+  type ShopResult,
+} from "../core/run/shop";
+import { LEVEL_SHARE, SET_VALUES, type SkillPolicy, upgradeValue } from "./policy";
 
 /**
  * The bot between legs: its shopping and its pick of opponent card, by its skill's policy
@@ -13,7 +20,10 @@ import { type SkillPolicy, upgradeValue } from "./policy";
 
 /** What the bot did in one shop visit. */
 export interface ShopTrip {
+  /** The upgrades bought, each into a slot of its own. */
   readonly bought: readonly string[];
+  /** The upgrades raised a level, once for each level. */
+  readonly raised: readonly string[];
   readonly sold: readonly string[];
   readonly rerolls: number;
   /** Gold spent on purchases and rerolls, less the refunds of what it sold. */
@@ -37,18 +47,25 @@ export function goShopping(
 ): ShopTrip {
   let run = start;
   const bought: string[] = [];
+  const raised: string[] = [];
   const sold: string[] = [];
   let rerolls = 0;
-  // Each upgrade's rating for this visit: its value plus noise drawn once, in the order seen.
-  const ratings = new Map<string, number>();
+  // Each upgrade's rating for this visit: its value plus noise drawn once, in the order seen, and
+  // what it adds to the sets of the other upgrades held.
+  const noise = new Map<string, number>();
   const rate = (id: string): number => {
-    let r = ratings.get(id);
-    if (r === undefined) {
-      r = upgradeValue(id) + rng.gaussian(0, policy.shopNoise);
-      ratings.set(id, r);
+    let n = noise.get(id);
+    if (n === undefined) {
+      n = rng.gaussian(0, policy.shopNoise);
+      noise.set(id, n);
     }
-    return r;
+    return upgradeValue(id) + n + policy.setSense * setValue(id, run.upgrades, content);
   };
+  const isStaple = (id: string): boolean => table.staples.some((s) => s.id === id);
+  /** The level that buying `id` gives: 1 for a new upgrade, and for any copy of a staple. */
+  const levelFor = (id: string): number => (isStaple(id) ? 1 : ownedLevel(run, id) + 1);
+  const affords = (id: string, refund = 0): boolean =>
+    run.gold + refund >= priceOf(id, content, table, levelFor(id));
   const apply = (action: ShopAction): boolean => {
     const result = act(action);
     if (result.ok) run = result.run;
@@ -62,20 +79,23 @@ export function goShopping(
       .filter((o): o is { id: string; offer: number } => o.id !== null);
     for (const o of offers) rate(o.id);
     for (const s of table.staples) rate(s.id);
+    const worth = (id: string): number => rate(id) * (levelFor(id) > 1 ? LEVEL_SHARE : 1);
     const items = [
       ...offers.map((o) => ({ id: o.id, item: { offer: o.offer } as const })),
       ...table.staples.map((s) => ({ id: s.id, item: { staple: s.id } as const })),
-    ].sort((a, b) => rate(b.id) - rate(a.id) || (a.id < b.id ? -1 : 1));
+    ].sort((a, b) => worth(b.id) - worth(a.id) || (a.id < b.id ? -1 : 1));
+    const buyBest = (from: typeof items): boolean => {
+      const pick = from.find((i) => worth(i.id) >= policy.minValue && affords(i.id));
+      if (pick === undefined) return false;
+      const list = levelFor(pick.id) > 1 ? raised : bought;
+      if (!apply({ type: "buy", item: pick.item })) return false;
+      list.push(pick.id);
+      return true;
+    };
 
     // 1. A slot free: buy the best-rated thing it can afford.
     if (run.upgrades.length < table.slots) {
-      const pick = items.find(
-        (i) => rate(i.id) >= policy.minValue && run.gold >= priceOf(i.id, content, table),
-      );
-      if (pick !== undefined && apply({ type: "buy", item: pick.item })) {
-        bought.push(pick.id);
-        continue;
-      }
+      if (buyBest(items)) continue;
     } else if (policy.sells && run.upgrades.length > 0) {
       // 2. Every slot taken: swap the worst-rated upgrade held for a clearly better offer.
       const worstSlot = run.upgrades.reduce(
@@ -84,12 +104,13 @@ export function goShopping(
       );
       const worst = run.upgrades[worstSlot];
       if (worst !== undefined) {
-        const refund = refundOf(worst, content, table);
+        const refund = refundOf(worst, content, table, ownedLevel(run, worst));
         const better = offers
           .filter(
             (o) =>
+              levelFor(o.id) === 1 &&
               rate(o.id) - rate(worst) >= policy.sellMargin &&
-              run.gold + refund >= priceOf(o.id, content, table),
+              affords(o.id, refund),
           )
           .sort((a, b) => rate(b.id) - rate(a.id))[0];
         if (better !== undefined && apply({ type: "sell", slot: worstSlot })) {
@@ -99,8 +120,12 @@ export function goShopping(
         }
       }
     }
+    // Nothing to swap: a level needs no slot.
+    if (run.upgrades.length >= table.slots && buyBest(items.filter((i) => levelFor(i.id) > 1))) {
+      continue;
+    }
     // 3. Nothing on the counter worth having: reroll, if it keeps enough gold.
-    const good = offers.some((o) => rate(o.id) >= policy.rerollBelow);
+    const good = offers.some((o) => worth(o.id) >= policy.rerollBelow);
     const cost = rerollCost(table, shop.rerolls);
     if (
       !good &&
@@ -113,7 +138,16 @@ export function goShopping(
     }
     break;
   }
-  return { bought, sold, rerolls, spent: start.gold - run.gold };
+  return { bought, raised, sold, rerolls, spent: start.gold - run.gold };
+}
+
+/** What `id` adds to the sets of the other upgrades in `held`, as `SET_VALUES` rates them. */
+function setValue(id: string, held: readonly string[], content: ContentRegistry): number {
+  const others = held.filter((h) => h !== id);
+  return (content.get(id).traits ?? []).reduce((sum, trait) => {
+    const count = 1 + others.filter((h) => content.get(h).traits?.includes(trait)).length;
+    return sum + (SET_VALUES[count] ?? 0);
+  }, 0);
 }
 
 /** The card the bot picks: the riskier one with the policy's `riskierChance`. */

@@ -204,6 +204,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./legs")).spareFlight(),
   },
   {
+    name: "leg-own-board",
+    description:
+      "The player's own board, with treble and double rings as wide as upgrades, levels and sets make them. Played on, the rings slide to the house's widths for the opponent's visit and back again.",
+    load: async () => (await import("./legs")).ownBoard(),
+  },
+  {
     name: "leg-wide-labels",
     description:
       "A visit of four darts with the widest labels: a miss and three bulls. Played on, the next visit is a miss and two bulls.",
@@ -259,6 +265,12 @@ export const scenarios: readonly Scenario[] = [
     description:
       "The shop after the first leg: gold, three offers (one sold, one too dear), the staples, two upgrades bought with their sell buttons, Reroll and Continue.",
     load: async () => (await import("./runs")).shop(),
+  },
+  {
+    name: "run-shop-full",
+    description:
+      "The shop after the fourth leg with every slot taken: upgrades at higher levels, the sets they make up with their bonuses in force, the next levels on the counter and an offer with no slot for it.",
+    load: async () => (await import("./runs")).shopFull(),
   },
   {
     name: "run-choice",

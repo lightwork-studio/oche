@@ -30,6 +30,8 @@ export interface ProbeVariant {
   readonly card?: { readonly risk: Risk; readonly twist: string };
   /** The upgrades held, by content ID. */
   readonly upgrades: readonly string[];
+  /** Their levels, where above the first. */
+  readonly levels?: Readonly<Record<string, number>>;
 }
 
 /** A difference worth reading: `variant` against `baseline`. */
@@ -57,6 +59,21 @@ export interface Probe {
 
 const ECONOMY = ["pint-money", "tab-runner", "tip-jar"] as const;
 const RINGS = ["fat-wire", "wide-lane", "bullseye-lens", "old-faithful"] as const;
+/** The upgrades with levels whose every level changes the darts (Pint Money only pays gold). */
+const LEVELLED = [
+  "fat-wire",
+  "wide-lane",
+  "chalked-fingers",
+  "deep-lungs",
+  "spare-flight",
+] as const;
+/** A full set of each trait that changes the darts, from commons and uncommons. */
+const FULL_SETS = {
+  treble: ["fat-wire", "friendly-neighbour", "fast-start", "brass-barrels"],
+  double: ["wide-lane", "chalk-line", "closing-in", "house-rules"],
+  bull: ["dinner-plate", "bullseye-lens", "plumb-bob", "house-rules"],
+  nerves: ["chalked-fingers", "deep-lungs", "slow-pulse", "firm-grip"],
+} as const;
 
 export const PROBES: readonly Probe[] = Object.freeze([
   {
@@ -121,11 +138,41 @@ export const PROBES: readonly Probe[] = Object.freeze([
   },
   {
     id: "ring-upgrades",
-    question: "The ring upgrades widen the shared board: how much do they help the opponent?",
+    question:
+      "The ring upgrades widen the player's board only: how much do they help the player, and does the opponent score the same?",
     leg: 3,
     gold: 0,
     variants: [{ id: "none", upgrades: [] }, ...RINGS.map((id) => ({ id, upgrades: [id] }))],
     compare: RINGS.map((id): ProbeComparison => [id, "none"]),
+  },
+  {
+    id: "levels",
+    question: "How much more does an upgrade with levels do at its top level than at its first?",
+    leg: 4,
+    gold: 0,
+    variants: [
+      { id: "none", upgrades: [] },
+      ...LEVELLED.flatMap((id): ProbeVariant[] => [
+        { id: `${id}-1`, upgrades: [id] },
+        { id: `${id}-3`, upgrades: [id], levels: { [id]: 3 } },
+      ]),
+    ],
+    compare: LEVELLED.flatMap((id): ProbeComparison[] => [
+      [`${id}-1`, "none"],
+      [`${id}-3`, `${id}-1`],
+    ]),
+  },
+  {
+    id: "full-sets",
+    question:
+      "How strong is a full set of each trait that changes the darts, with both its bonuses?",
+    leg: 5,
+    gold: 0,
+    variants: [
+      { id: "none", upgrades: [] },
+      ...Object.entries(FULL_SETS).map(([id, upgrades]) => ({ id, upgrades })),
+    ],
+    compare: Object.keys(FULL_SETS).map((id): ProbeComparison => [id, "none"]),
   },
 ] satisfies Probe[]);
 
@@ -161,6 +208,7 @@ export function playProbe(
     leg: probe.leg,
     hazards: drawHazards(ladder, seed, probe.leg),
     upgrades: [...variant.upgrades],
+    levels: { ...variant.levels },
     gold: probe.gold,
     choice: choiceFor(variant, seed, probe.leg, ladder),
   };

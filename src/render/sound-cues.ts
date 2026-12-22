@@ -119,9 +119,17 @@ export function watchSounds(
   return { watch: { config, levels, breathing, ticked, dim, dipsFromMs }, cues };
 }
 
-/** What a dart that scored nothing hit: the board's wire number ring, or what is round the board. */
-export function missSurface(landing: Vec2, geometry: BoardGeometry, venue: VenueId): MissSurface {
-  const { radius } = boardBody(geometry);
+/**
+ * What a dart that scored nothing hit: the board's wire number ring, or what is round the board.
+ * `roomFor` is the widest double the board's body holds, as in `boardBody`.
+ */
+export function missSurface(
+  landing: Vec2,
+  geometry: BoardGeometry,
+  venue: VenueId,
+  roomFor = 0,
+): MissSurface {
+  const { radius } = boardBody(geometry, roomFor);
   if (Math.hypot(landing.x, landing.y) <= radius) return "metal";
   return surroundOf(venue)(landing.x * MM, landing.y * MM, radius * MM);
 }

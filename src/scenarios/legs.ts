@@ -3,6 +3,7 @@ import { createBoardGeometry } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import { GAME_CONTENT } from "../core/content/game";
 import { createPipeline } from "../core/effects/pipeline";
+import { upgradeEffects } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import type { Vec2 } from "../core/vec2";
 import { createThrowScene } from "../render/throw-scene";
@@ -133,6 +134,22 @@ export function spareFlight(): SceneFactory {
       throwsAtMs: [500, 1000, 1500, 2000],
     },
   );
+}
+
+/**
+ * A board of the player's own: the Fat Wire and the Wide Lane at level 3 and the Old Faithful, which
+ * with their sets' first bonuses make the rings about as wide as they get. The player opens with
+ * three trebles, and Walt's visit follows at the house's board, with its rings as they come. The
+ * player is back at their own board after about 8 s, with the shot's seed.
+ */
+export function ownBoard(): SceneFactory {
+  const owned = ["fat-wire", "wide-lane", "old-faithful"];
+  const levels = { "fat-wire": 3, "wide-lane": 3 };
+  const effects = createPipeline(upgradeEffects(owned, GAME_CONTENT, levels));
+  return scripted(createThrowScene({ throw: STEADY, effects }), {
+    aims: [{ fromMs: 0, at: bed("T20").aim }],
+    throwsAtMs: [500, 1000, 1500],
+  });
 }
 
 /**

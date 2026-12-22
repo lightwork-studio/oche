@@ -20,6 +20,7 @@ import type { EffectFactory } from "../content/schema";
 import { defineEffect, type Effect } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { currentLeg, type MatchAction } from "../match/match";
+import { scoredHit } from "../match/rules";
 import { createRng, type Rng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
@@ -905,6 +906,109 @@ describe("effects in a leg", () => {
     expect(h.state.effects.counting).toEqual({ darts: 2 });
     expect(h.state.board).toBe(board);
     expect(h.state.geometry).toBe(geometry);
+  });
+
+  /** A 1.5× treble ring for the player only, as an upgrade makes it. */
+  const OWN_WIDE_TREBLE: Effect = {
+    ...CONTENT.createEffect("test-wide-treble"),
+    scope: "player",
+  };
+
+  it("gives the player and the opponent a board each, and shows the thrower's", () => {
+    const c = versus({
+      throw: STILL,
+      effects: createPipeline([OWN_WIDE_TREBLE]),
+    });
+    const h = harness(c);
+    const [mine, theirs] = h.state.boards;
+    expect(mine?.board.ringScale.treble).toBe(1.5);
+    expect(theirs?.board).toEqual(NO_MODIFIERS);
+    expect(h.state.board).toBe(mine?.board);
+    expect(h.state.geometry).toBe(mine?.geometry);
+    expect(h.summary.board).toBe("own");
+    for (let i = 0; i < 3; i++) h.throwAt(OUTSIDE_T20);
+    expect(h.state.darts.map((d) => d.hit.ring)).toEqual(["treble", "treble", "treble"]);
+    // The player's board stays while their darts are in it, and changes with the turn.
+    expect(h.state.phase).toBe("visit-over");
+    expect(h.state.geometry).toBe(mine?.geometry);
+    h.until(() => h.state.turn === 1, 3000);
+    expect(h.state.geometry).toBe(theirs?.geometry);
+    expect(h.state.darts).toEqual([]);
+    expect(h.summary.board).toBe("house");
+    h.until(() => h.state.phase === "visit-over", 20_000);
+    // The opponent's darts score by the rings of its own board.
+    for (const dart of h.state.darts) {
+      expect(dart.hit).toEqual(hitTest(dart.landing, createBoardGeometry()));
+    }
+    h.until(() => h.state.turn === 0, 3000);
+    expect(h.state.geometry).toBe(mine?.geometry);
+  });
+
+  it("aims the opponent on its own board: the player's rings change none of its darts", () => {
+    /** The opponent's first visits, with the player throwing nothing. */
+    const theirs = (effects: readonly Effect[]): unknown[] => {
+      const h = harness(versus({ effects: createPipeline(effects), visitTimeMs: 1000 }));
+      h.until(() => currentLeg(h.state.match).visits.length >= 6, 90_000);
+      return h.events.flatMap((e) =>
+        e.type === "landed" && e.match[0]?.type === "dartThrown" && e.match[0].player === 1
+          ? [[e.dart.landing, e.dart.hit]]
+          : [],
+      );
+    };
+    const plain = theirs([]);
+    expect(plain).toHaveLength(9);
+    expect(theirs([OWN_WIDE_TREBLE])).toEqual(plain);
+    // A board effect for everyone does reach it.
+    expect(theirs([{ ...OWN_WIDE_TREBLE, scope: "everyone" }])).not.toEqual(plain);
+  });
+
+  it("keeps one board for both when no effect tells them apart", () => {
+    const everyone: Effect = { ...OWN_WIDE_TREBLE, scope: "everyone" };
+    for (const effects of [[], [everyone]]) {
+      const { state, summary } = harness(versus({ effects: createPipeline(effects) }));
+      expect(state.boards).toHaveLength(2);
+      expect(state.boards[1]).toBe(state.boards[0]);
+      expect(summary.board).toBeNull();
+    }
+  });
+
+  it("restores both boards, with the one on show, in the player's visit and the opponent's", () => {
+    const c = versus({
+      throw: STILL,
+      effects: createPipeline([OWN_WIDE_TREBLE]),
+    });
+    const h = harness(c);
+    for (const turn of [0, 1]) {
+      h.until(() => h.state.turn === turn && h.state.phase === "aiming", 30_000);
+      const restored = restorePlay(c, JSON.parse(JSON.stringify(snapshotPlay(h.state))));
+      expect(restored.boards).toEqual(h.state.boards);
+      expect(restored.board.ringScale.treble).toBe(turn === 0 ? 1.5 : 1);
+      if (turn === 0) for (let i = 0; i < 3; i++) h.throwAt(OUTSIDE_T20);
+    }
+  });
+
+  it("only hints at a route that checks out when thrown, with scores that depend on what is left", () => {
+    // Trebles score half again above 100 left. From 130 the solver, which scores every dart as
+    // the first, would take T20 (90) and leave 40, which is right. From 180 it would throw the
+    // second treble at 90 left for 90 and finish on nothing: that dart is worth 60.
+    const early: Effect = {
+      id: "early",
+      priority: 200,
+      initialState: null,
+      scoreHit: (s, { dart }) =>
+        s.hit.ring === "treble" && dart.remaining > 100
+          ? { ...s, hit: { ...s.hit, score: s.hit.score * 1.5 }, canFinish: true }
+          : { ...s, canFinish: s.canFinish },
+    };
+    const at = (startScore: number) => harness(still([early], { match: { startScore } })).summary;
+    expect(at(130).checkout?.map((d) => d.label)).toEqual(["T20", "D20"]);
+    const solved = findCheckout(180, 3, createBoardGeometry(), (hit) => ({
+      ...scoredHit(hit),
+      hit: hit.ring === "treble" ? { ...hit, score: hit.score * 1.5 } : hit,
+      canFinish: hit.ring === "treble" || hit.ring === "double" || hit.ring === "bull",
+    }));
+    expect(solved?.darts.map((d) => d.label)).toEqual(["T20", "T20"]);
+    expect(at(180).checkout).toBeNull();
   });
 
   it("replays a history of actions with their bends", () => {
