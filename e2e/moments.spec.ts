@@ -19,6 +19,8 @@ const STEP_MS = 1000 / 60;
 const SINGLE_20 = { x: 0, y: 134 };
 const TREBLE_20 = { x: 0, y: 103 };
 const DOUBLE_10 = { x: 157.9, y: -51.3 };
+const SINGLE_8 = { x: -127.4, y: -41.4 };
+const DOUBLE_16 = { x: -134.3, y: -97.6 };
 
 type Playing = TestState & {
   game: NonNullable<TestState["game"]>;
@@ -264,6 +266,42 @@ test.describe("big moments", () => {
     ]);
   });
 
+  test("a pause breaks the cheer off, seen and heard, and a later one still comes", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await open(page, "moment-run-won");
+    await advance(page, 1200);
+    await stepUntil(page, (s) => s.moments.crowd.reaction === "cheer");
+    await advance(page, 400);
+    const crowd = (state: Playing) =>
+      state.sounds.filter((s) => s.name.startsWith("crowd")).map((s) => s.reaction ?? s.name);
+    expect(crowd(await readPlay(page))).toEqual(["cheer"]);
+    await page.keyboard.press("Escape");
+    // Time stands still. The scene notices the pause as it draws the next frame.
+    await advance(page, 20);
+    await expect
+      .poll(async () => crowd(await readPlay(page)), { timeout: 30_000 })
+      .toEqual(["cheer", "crowd-hush"]);
+    const paused = await readPlay(page);
+    expect(paused.run?.paused).toBe(true);
+    expect(paused.moments.crowd.reaction).toBeNull();
+    expect(paused.sounds.at(-1)?.atMs).toBeCloseTo(paused.clock.timeMs, 6);
+    await advance(page, 3000);
+    await drawFrame(page);
+    expect(crowd(await readPlay(page))).toEqual(["cheer", "crowd-hush"]);
+
+    await page.keyboard.press("Escape");
+    await advance(page, 200);
+    const back = await readPlay(page);
+    expect(back.run).toMatchObject({ paused: false, status: "playing" });
+    expect(back.moments.crowd.reaction).toBeNull();
+    // The leg goes on to win the run, with a cheer of its own.
+    const won = await stepUntil(page, (s) => s.run?.status === "won");
+    expect(won.moments.crowd.reaction).toBe("cheer");
+    expect(crowd(won)).toEqual(["cheer", "crowd-hush", "cheer"]);
+  });
+
   test("clicking on through a punch-in sends the camera home at once", async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, "moment-free");
@@ -287,19 +325,29 @@ test.describe("big moments", () => {
     test.setTimeout(180_000);
     await open(page, "moment-free");
     await advance(page, 300);
-    await click(page, await onPage(page, SINGLE_20));
-    await advance(page, 6000);
-    expect((await readPlay(page)).moments.camera?.by).toBeCloseTo(1.09, 3);
-    for (const [width, height] of [
-      [1280, 720],
-      [1024, 768],
-      [800, 600],
-      [600, 900],
+    // An 8 leaves the double 16, the finish that takes the hand the farthest out: it is low on the
+    // left, and the hand on the right.
+    await click(page, await onPage(page, SINGLE_8));
+    // How far the camera goes, and how long that takes. In a narrow window it stays where it is.
+    for (const [width, height, by, ms] of [
+      [1280, 720, 1.09, 6000],
+      [1080, 720, 1.09, 100],
+      [1024, 768, 1, 600],
+      [800, 600, 1, 100],
+      [600, 900, 1, 100],
     ] as const) {
       await page.setViewportSize({ width, height });
       await expect
         .poll(() => page.evaluate(() => window.innerWidth), { timeout: 30_000 })
         .toBe(width);
+      // The player stands on the double.
+      await sendInput(page, { type: "pointer-move", ...(await onPage(page, DOUBLE_16)) });
+      await advance(page, ms);
+      const { game, moments } = await readPlay(page);
+      expect(game).toMatchObject({ phase: "aiming", turn: 0 });
+      expect(game.scores[0]).toBe(32);
+      expect(game.aim.x).toBeCloseTo(DOUBLE_16.x, 3);
+      expect(moments.camera?.by ?? 1).toBeCloseTo(by, 3);
       await drawFrame(page);
       const { points, covered } = await coveredHud(page, [
         "scoreboard",

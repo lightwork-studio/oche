@@ -56,6 +56,19 @@ export interface Punch {
 /** The slow push-in on a finishing double: how far, how slowly, and how it lets go. */
 export const PUSH = Object.freeze({ by: 1.09, ms: 5000, homeMs: 420 });
 
+/**
+ * Window shapes (width / height) between which the push-in goes from nothing to all of it. The
+ * enlarged picture takes the player's hand out towards the lower right corner. In a window squarer
+ * than about 4:3 the hand is beside the settings button already, so there the camera stays put.
+ */
+const PUSH_ROOM = { none: 1.35, all: 1.5 } as const;
+
+/** How far the push-in goes in a window of `aspect` (width / height). 1 is not at all. */
+export function pushBy(aspect: number): number {
+  const { none, all } = PUSH_ROOM;
+  return 1 + (PUSH.by - 1) * Math.min(1, Math.max(0, (aspect - none) / (all - none)));
+}
+
 /** How fast the camera is home when the player plays on. */
 export const SKIP_MS = 140;
 
@@ -64,15 +77,17 @@ export function punchIn(state: CameraState, about: Vec2, punch: Punch): CameraSt
 }
 
 /**
- * Starts the push-in, or turns the one under way to another point. A push-in that is there already,
- * or a punch-in, goes on as it is.
+ * Starts the push-in, or turns the one under way to another point or size. A push-in that is there
+ * already, or a punch-in, goes on as it is. One that goes nowhere (`by` 1) lets go.
  */
-export function pushIn(state: CameraState, about: Vec2): CameraState {
-  const { by, ms, homeMs } = PUSH;
+export function pushIn(state: CameraState, about: Vec2, by: number = PUSH.by): CameraState {
+  const { ms, homeMs } = PUSH;
+  if (by <= 1) return letGo(state);
   const to = frameOf({ by, about });
   const { move } = state;
   if (move?.kind === "punch") return state;
-  if (move?.kind === "push" && move.to.x === to.x && move.to.y === to.y) return state;
+  const same = move !== null && move.to.by === to.by && move.to.x === to.x && move.to.y === to.y;
+  if (move?.kind === "push" && same) return state;
   return start(state, "push", to, { ms, holdMs: Number.POSITIVE_INFINITY, homeMs });
 }
 

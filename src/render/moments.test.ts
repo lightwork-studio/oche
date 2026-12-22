@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { checkoutSolver } from "../core/ai/checkout";
 import { createBoardGeometry, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
+import { GAME_CONTENT } from "../core/content/game";
+import { createPipeline } from "../core/effects/pipeline";
 import {
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
@@ -14,6 +16,7 @@ import {
 import { createRng } from "../core/rng";
 import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
 import type { Vec2 } from "../core/vec2";
+import { boardOnShow } from "./board/changeover";
 import { REACTION_MS } from "./crowd/crowd-motion";
 import { FANFARES } from "./crowd/fanfare";
 import { CROWD_REACTIONS, cuesFor, NO_CUES, RUN_WON_REACTION, withRunWon } from "./juice";
@@ -41,8 +44,9 @@ class Game {
   readonly rng = createRng("moments");
   events: PlayEvent[] = [];
 
-  constructor(darts: readonly Hit[] = [], you = 0) {
+  constructor(darts: readonly Hit[] = [], you = 0, upgrades: readonly string[] = []) {
     this.config = {
+      effects: createPipeline(upgrades.map((id) => GAME_CONTENT.createEffect(id))),
       board: NO_MODIFIERS,
       throw: {
         ...DEFAULT_THROW_PARAMS,
@@ -87,8 +91,12 @@ class Game {
       cues: over && this.wins ? withRunWon(cues) : cues,
       yours: this.state.turn === this.you,
       runWon: over && this.wins,
+      aspect: this.aspect,
     });
   }
+
+  /** The window's shape. */
+  aspect = 16 / 9;
 
   /** Whether the leg wins its winner the run. */
   wins = false;
@@ -105,6 +113,11 @@ class Game {
     const before = landed();
     this.step(null, true);
     while (landed() === before) this.step();
+  }
+
+  /** The crowd's latest reaction. */
+  get newest() {
+    return this.moments.crowd.mood.reactions.at(-1);
   }
 
   get camera() {
@@ -133,7 +146,7 @@ describe("the big moments", () => {
 
   it("punches in on the third treble of a 180, with the cheer the sound plays and a fanfare", () => {
     const game = maximum();
-    expect(game.moments.crowd.mood.reaction).toEqual({ ...CROWD_REACTIONS.maximum.you, ageMs: 0 });
+    expect(game.newest).toEqual({ ...CROWD_REACTIONS.maximum.you, ageMs: 0, endingMs: null });
     expect(game.moments.crowd.fanfares).toEqual([{ kind: "maximum", ageMs: 0 }]);
     game.wait(200);
     expect(game.camera?.kind).toBe("punch");
@@ -153,7 +166,7 @@ describe("the big moments", () => {
 
   it("makes less of the opponent's 180: a smaller punch-in, applause, and nothing in the air", () => {
     const game = maximum(1);
-    expect(game.moments.crowd.mood.reaction?.kind).toBe("applause");
+    expect(game.newest?.kind).toBe("applause");
     expect(game.moments.crowd.fanfares).toEqual([]);
     game.wait(250);
     expect(game.camera?.by).toBeGreaterThan(1.05);
@@ -184,6 +197,41 @@ describe("the big moments", () => {
     expect(game.camera).toBeNull();
   });
 
+  it("leaves the camera where it is on a double in a window as narrow as 4:3", () => {
+    const game = new Game(ON_40);
+    game.aspect = 4 / 3;
+    game.throwAt("S20");
+    game.wait(3000);
+    expect(game.camera).toBeNull();
+    // The crowd still holds its breath.
+    expect(game.moments.summary(false).crowd.lean).toBeCloseTo(1, 1);
+  });
+
+  it("is at rest while the board changes to the other player's rings and back", () => {
+    // The player's own board has wider doubles than the opponent's.
+    const game = new Game(ON_40, 0, ["wide-lane"]);
+    let changing = 0;
+    const kinds = new Set<string>();
+    const wait = (ms: number): void => {
+      for (let t = 0; t < ms; t += STEP) {
+        game.step();
+        if (game.camera !== null) kinds.add(game.camera.kind);
+        if (boardOnShow(game.state, false).share === 1) continue;
+        changing++;
+        expect(game.camera).toBeNull();
+      }
+    };
+    // The push-in is all the way in for the last dart, which misses. Then the opponent's 180.
+    for (const label of ["S20", "S10", "S5", "T20", "T20", "T20"]) {
+      game.throwAt(label);
+      wait(label === "S20" || label === "S10" ? 6000 : 2000);
+    }
+    expect(kinds).toEqual(new Set(["push", "home", "punch"]));
+    expect(game.state.turn).toBe(0);
+    // Both ways, a third of a second each.
+    expect(changing).toBeGreaterThan(30);
+  });
+
   it("holds the push-in while the dart flies, and punches in from there when it goes in", () => {
     const game = new Game(ON_40);
     game.throwAt("S20");
@@ -198,7 +246,7 @@ describe("the big moments", () => {
     expect(game.camera).toMatchObject({ kind: "punch" });
     expect(game.camera?.by).toBeCloseTo(before, 3);
     expect(game.moments.crowd.fanfares.map((f) => f.kind)).toEqual(["checkout"]);
-    expect(game.moments.crowd.mood.reaction?.kind).toBe("cheer");
+    expect(game.newest?.kind).toBe("cheer");
     game.wait(300);
     expect(game.camera?.by).toBeCloseTo(PUNCHES.checkout.you.by, 6);
   });
@@ -214,7 +262,7 @@ describe("the big moments", () => {
   it("groans at a bust, with no camera move and nothing in the air", () => {
     const game = new Game(ON_40);
     game.throwAt("T20");
-    expect(game.moments.crowd.mood.reaction).toEqual({ ...CROWD_REACTIONS.bust.you, ageMs: 0 });
+    expect(game.newest).toEqual({ ...CROWD_REACTIONS.bust.you, ageMs: 0, endingMs: null });
     game.wait(100);
     expect(game.moments.summary(false)).toMatchObject({ camera: null, fanfares: [] });
   });
@@ -229,9 +277,9 @@ describe("the big moments", () => {
         wins ? ["checkout", "run"] : ["checkout"],
       );
       if (wins) {
-        expect(game.moments.crowd.mood.reaction).toEqual({ ...RUN_WON_REACTION, ageMs: 0 });
+        expect(game.newest).toEqual({ ...RUN_WON_REACTION, ageMs: 0, endingMs: null });
       } else {
-        expect(game.moments.crowd.mood.reaction?.ageMs).toBeGreaterThan(1000);
+        expect(game.newest?.ageMs).toBeGreaterThan(1000);
       }
       // The camera is home before the result card is up.
       expect(game.camera).toBeNull();
@@ -246,7 +294,7 @@ describe("the big moments", () => {
     game.wait(170);
     expect(game.camera).toBeNull();
     // The crowd goes on cheering.
-    expect(game.moments.crowd.mood.reaction?.kind).toBe("cheer");
+    expect(game.newest?.kind).toBe("cheer");
   });
 
   it("keeps the camera still with reduced motion, whatever happens", () => {
@@ -273,11 +321,20 @@ describe("the big moments", () => {
     const won = maximum();
     won.wait(100);
     won.moments.reset();
-    expect(won.moments.summary(false)).toMatchObject({
-      camera: null,
-      crowd: { reaction: null },
-      fanfares: [],
-    });
+    expect(won.moments.summary(false)).toMatchObject({ camera: null, fanfares: [] });
+  });
+
+  it("breaks the crowd's reaction off once when it is hushed, and says so", () => {
+    const game = maximum();
+    game.wait(300);
+    expect(game.moments.hush()).toBe(true);
+    expect(game.moments.summary(false).crowd.reaction).toBeNull();
+    expect(game.moments.hush()).toBe(false);
+    // They let go of it rather than drop it.
+    expect(game.moments.crowd.mood.reactions).toHaveLength(1);
+    game.wait(1000);
+    expect(game.moments.crowd.mood.reactions).toEqual([]);
+    expect(createMoments().hush()).toBe(false);
   });
 
   it("can give any other moment a fanfare, such as a beaten boss", () => {

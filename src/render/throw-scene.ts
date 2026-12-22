@@ -348,6 +348,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       return path;
     };
 
+    /** Has the crowd break off, seen and heard, when time stops for it or its leg is over. */
+    const hushCrowd = (): void => {
+      if (moments.hush()) audio.hush(steps * FIXED_STEP_MS);
+    };
+
     warmUp();
 
     /**
@@ -402,6 +407,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           banter = quiet(banter);
           show.clearMarks();
           moments.reset();
+          hushCrowd();
           juice = JUICE_START;
         }
         const snapshot = input.snapshot();
@@ -415,7 +421,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         );
         const runWon = events.some((e) => e.type === "legOver") && game.run()?.status === "won";
         const cues = runWon ? withRunWon(landed) : landed;
-        moments.watch({ state, config, events, cues, yours: yourVisit(), runWon });
+        const { aspect } = stage.camera;
+        moments.watch({ state, config, events, cues, yours: yourVisit(), runWon, aspect });
         show.step(
           { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },
           events,
@@ -434,6 +441,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
         if (game.nextVenue) stage.prepareVenue(game.nextVenue);
+        // No step is taken in a pause, so the crowd can't finish a cheer that would sound on.
+        if (game.paused === true) hushCrowd();
         const { state, config } = game;
         audio.setScene({
           venue: game.venue,

@@ -99,7 +99,15 @@ export function bedMix(crowd: number): Readonly<Record<BedLayer, number>> {
 }
 
 /** How quickly a gain follows a change, as a time constant in seconds. */
-const FOLLOW = { level: 0.015, mood: 0.35, crowd: 0.7, duck: 0.035, release: 0.55, awake: 0.02 };
+const FOLLOW = {
+  level: 0.015,
+  mood: 0.35,
+  crowd: 0.7,
+  duck: 0.035,
+  release: 0.55,
+  awake: 0.02,
+  hush: 0.12,
+};
 
 /** Below the knee the ceiling changes nothing. Nothing gets past the ceiling itself. */
 export const CEILING_KNEE = 0.75;
@@ -146,6 +154,8 @@ export interface Engine {
   effect(buffer: AudioBuffer, play: BufferPlay, at: number): void;
   /** Plays a crowd reaction, on the crowd's channel. */
   reaction(buffer: AudioBuffer, gain: number, at: number): void;
+  /** Fades out every reaction under way. The crowd's bed goes on. */
+  hush(at: number): void;
   /** Starts a venue's crowd bed, fading in. */
   bed(loops: Readonly<Record<BedLayer, AudioBuffer>>, at: number): Bed;
   deck(at: number): Deck;
@@ -226,6 +236,8 @@ export function createEngine(ctx: BaseAudioContext, start: EngineStart): Engine 
     node.onended = () => own.disconnect();
     return node;
   };
+  /** The crowd's reactions under way, each with its own level. */
+  const reactions = new Map<AudioBufferSourceNode, GainNode>();
 
   return {
     ctx,
@@ -235,7 +247,20 @@ export function createEngine(ctx: BaseAudioContext, start: EngineStart): Engine 
       node.start(at + play.delay);
     },
     reaction(buffer, level, at) {
-      once(buffer, level, crowd).start(at);
+      const own = gain(level, crowd);
+      const node = source(buffer, own);
+      reactions.set(node, own);
+      node.onended = () => {
+        reactions.delete(node);
+        own.disconnect();
+      };
+      node.start(at);
+    },
+    hush(at) {
+      for (const [node, own] of reactions) {
+        ease(own.gain, 0, at, FOLLOW.hush);
+        node.stop(at + FOLLOW.hush * 8);
+      }
     },
     bed(loops, at) {
       const loop = (name: BedLayer): { fade: GainNode; node: AudioBufferSourceNode } => {

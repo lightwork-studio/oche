@@ -14,13 +14,21 @@ import {
   letGo,
   type Punch,
   punchIn,
+  pushBy,
   pushIn,
   skip,
   stepCamera,
   type Zoom,
   zoomOf,
 } from "./camera-move";
-import { CROWD_START, type CrowdMood, react, stepCrowd } from "./crowd/crowd-motion";
+import {
+  CROWD_START,
+  type CrowdMood,
+  react,
+  reactionOf,
+  settle,
+  stepCrowd,
+} from "./crowd/crowd-motion";
 import type { CrowdMoment } from "./crowd/crowd-view";
 import { FANFARES, type FanfareAt, type FanfareKind } from "./crowd/fanfare";
 import type { Cues } from "./juice";
@@ -46,7 +54,12 @@ export interface Moments {
   celebrate(kind: FanfareKind): void;
   /** Lets a finish go behind a screen. What the crowd is up to plays on. */
   wait(): void;
-  /** Starts afresh with a new leg: the last one's moments are over. */
+  /**
+   * Has the crowd let go of what it is reacting to and settle, because time stops or the leg is
+   * over. Says whether it was reacting: then its sound has to stop with it (`AudioOut.hush`).
+   */
+  hush(): boolean;
+  /** Starts afresh with a new leg: the last one's moments are over. The crowd isn't cut off. */
   reset(): void;
   /** How the picture is zoomed now, or null: always null with reduced motion. */
   zoom(reducedMotion: boolean): Zoom | null;
@@ -63,6 +76,8 @@ export interface WatchedPlay {
   readonly yours: boolean;
   /** Whether this step won the player the run. */
   readonly runWon: boolean;
+  /** The window's shape, width / height. */
+  readonly aspect: number;
 }
 
 /** The moments, for the test hook. */
@@ -70,7 +85,7 @@ export interface MomentsSummary {
   /** What the camera is doing, or null at rest and with reduced motion. */
   readonly camera: (Zoom & { readonly kind: CameraMoveKind }) | null;
   readonly crowd: {
-    /** The reaction under way, or null. */
+    /** The reaction under way, or null, also while they let go of one before its time. */
     readonly reaction: CrowdReaction["kind"] | null;
     readonly lean: number;
     readonly energy: number;
@@ -130,7 +145,7 @@ export function createMoments(): Moments {
           .filter((f) => f.ageMs < FANFARES[f.kind].ms);
       }
     },
-    watch({ state, config, events, cues, yours, runWon }) {
+    watch({ state, config, events, cues, yours, runWon, aspect }) {
       const finish = finishOf(state, config);
       const tension = finish === null ? 0 : finish.darts === 1 ? TENSION.dart : TENSION.route;
       drift = { tension, energy: crowdLevel(state, config) };
@@ -146,7 +161,7 @@ export function createMoments(): Moments {
         // It is the player's crowd: nobody throws anything for the opponent.
         if (callout.you) moments.celebrate(callout.tone);
       } else if (yours && finish !== null && finish.darts === 1 && finish.left <= PUSH_DARTS) {
-        camera = pushIn(camera, finish.at);
+        camera = pushIn(camera, finish.at, pushBy(aspect));
       } else {
         camera = letGo(camera);
       }
@@ -158,9 +173,13 @@ export function createMoments(): Moments {
       camera = letGo(skip(camera));
       drift = { ...drift, tension: 0 };
     },
+    hush() {
+      const reacting = reactionOf(mood) !== null;
+      if (reacting) mood = settle(mood);
+      return reacting;
+    },
     reset() {
       camera = CAMERA_AT_REST;
-      mood = { ...mood, reaction: null };
       fanfares = [];
     },
     zoom: (reducedMotion) => (reducedMotion ? null : zoomOf(camera)),
@@ -172,7 +191,7 @@ export function createMoments(): Moments {
       const kind = camera.move?.kind;
       return {
         camera: zoom === null || kind === undefined ? null : { ...zoom, kind },
-        crowd: { reaction: mood.reaction?.kind ?? null, lean: mood.lean, energy: mood.energy },
+        crowd: { reaction: reactionOf(mood), lean: mood.lean, energy: mood.energy },
         fanfares: fanfares.map((f) => f.kind),
       };
     },

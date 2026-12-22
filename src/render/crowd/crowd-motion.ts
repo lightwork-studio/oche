@@ -13,12 +13,25 @@ import { unit } from "../flicker";
  * - **They react** to the very `CrowdReaction` the sound plays: a cheer has them jumping with their
  *   arms up, applause has them clapping, a groan puts their hands to their heads.
  *
+ * Reactions overlap, as their sounds do: a new one comes in over the pose of the one before, which
+ * lets go once the new one is up. So nobody drops their arms to raise them again.
+ *
  * With reduced motion nobody jumps, sways or claps. They only change their pose, slowly.
  */
 
+/** A reaction under way. */
+export interface ReactionAt extends CrowdReaction {
+  readonly ageMs: number;
+  /**
+   * How long they have been letting go of it before its time, in milliseconds, or null while they
+   * don't. Under 0 is the time until they start to.
+   */
+  readonly endingMs: number | null;
+}
+
 export interface CrowdMood {
-  /** The reaction under way, or null. */
-  readonly reaction: (CrowdReaction & { readonly ageMs: number }) | null;
+  /** The reactions under way, oldest first. */
+  readonly reactions: readonly ReactionAt[];
   /** How far they lean in, from 0 to 1. */
   readonly lean: number;
   /** How lively they are, from 0 to 1: the crowd meter, eased. */
@@ -33,7 +46,7 @@ export interface CrowdDrift {
   readonly energy: number;
 }
 
-export const CROWD_START: CrowdMood = Object.freeze({ reaction: null, lean: 0, energy: 0.3 });
+export const CROWD_START: CrowdMood = Object.freeze({ reactions: [], lean: 0, energy: 0.3 });
 
 /** How long each reaction lasts, in milliseconds: about as long as it is heard. */
 export const REACTION_MS: Readonly<Record<CrowdReaction["kind"], number>> = Object.freeze({
@@ -46,18 +59,51 @@ export const REACTION_MS: Readonly<Record<CrowdReaction["kind"], number>> = Obje
 const LEAN_MS = 450;
 const ENERGY_MS = 900;
 
-/** Starts a reaction. A new one takes over from the one before. */
+/** The longest somebody waits before a reaction, and how long it takes to come up and to go. */
+const WAIT_MS = 170;
+const RISE_MS = { full: 190, reduced: 700 } as const;
+const FALL_MS = { full: 800, reduced: 900 } as const;
+/** How long they take to let go of a reaction before its time. */
+const LET_GO_MS = { full: 450, reduced: 900 } as const;
+/** By now a reaction has come up with everybody, also with reduced motion. */
+const UP_MS = WAIT_MS + RISE_MS.reduced;
+
+/** Starts a reaction. The ones before it let go once it is up. */
 export function react(mood: CrowdMood, reaction: CrowdReaction): CrowdMood {
-  return { ...mood, reaction: { ...reaction, ageMs: 0 } };
+  return {
+    ...mood,
+    reactions: [...ending(mood.reactions, UP_MS), { ...reaction, ageMs: 0, endingMs: null }],
+  };
+}
+
+/** Has them let go of whatever they are reacting to, and settle. */
+export function settle(mood: CrowdMood): CrowdMood {
+  return { ...mood, reactions: ending(mood.reactions, 0) };
+}
+
+/** The reaction they are in, or null once they are letting go of it. */
+export function reactionOf(mood: CrowdMood): CrowdReaction["kind"] | null {
+  const last = mood.reactions[mood.reactions.length - 1];
+  return last === undefined || last.endingMs !== null ? null : last.kind;
+}
+
+/** `reactions` ending in `inMs`, or sooner where they already are. */
+function ending(reactions: readonly ReactionAt[], inMs: number): ReactionAt[] {
+  return reactions.map((r) => ({ ...r, endingMs: Math.max(r.endingMs ?? -inMs, -inMs) }));
 }
 
 export function stepCrowd(mood: CrowdMood, drift: CrowdDrift, dtMs: number): CrowdMood {
-  const age = (mood.reaction?.ageMs ?? 0) + dtMs;
   return {
-    reaction:
-      mood.reaction === null || age >= REACTION_MS[mood.reaction.kind]
-        ? null
-        : { ...mood.reaction, ageMs: age },
+    reactions:
+      mood.reactions.length === 0
+        ? mood.reactions
+        : mood.reactions
+            .map((r) => ({
+              ...r,
+              ageMs: r.ageMs + dtMs,
+              endingMs: r.endingMs === null ? null : r.endingMs + dtMs,
+            }))
+            .filter((r) => r.ageMs < REACTION_MS[r.kind] && (r.endingMs ?? 0) < LET_GO_MS.reduced),
     lean: towards(mood.lean, drift.tension, dtMs / LEAN_MS),
     energy: towards(mood.energy, drift.energy, dtMs / ENERGY_MS),
   };
@@ -145,58 +191,103 @@ export function poseOf(
   timeMs: number,
   reducedMotion: boolean,
 ): CrowdPose {
-  const { phase, pace, hand, keen } = habits;
+  const { phase, pace, hand } = habits;
   const s = (timeMs / 1000) * pace;
-  const { reaction } = mood;
-  const kind = reaction?.kind;
-  const how = reaction === null ? 0 : envelope(reaction, keen, reducedMotion);
   const moves = reducedMotion ? 0 : 1;
+  const levels = mood.reactions.map((r) => envelope(r, habits.keen, reducedMotion));
   // A crowd that holds its breath, or is busy cheering, doesn't fidget.
-  const still = Math.max(mood.lean * 0.85, how);
+  const still = Math.max(mood.lean * 0.85, 1 - levels.reduce((rest, how) => rest * (1 - how), 1));
   const idle = moves * (1 - still) * (0.45 + 0.75 * mood.energy);
 
-  let hop = CRANE_M * mood.lean + 0.006 * idle * Math.sin(s * 2.1 + phase);
-  let tilt = 0.035 * idle * Math.sin(s * 0.9 + phase);
-  let lean = LEAN_RAD * mood.lean + 0.02 * idle * Math.sin(s * 0.6 + phase * 2);
-  let turn = idle * glance(habits, timeMs);
-  let nod = 0.03 * idle * Math.sin(s * 1.3 + phase * 3);
-  let main = habits.drinks
-    ? mix(HOLDING, DRINKING, idle > 0 ? sip(habits, timeMs) * (1 - still) : 0)
-    : ASIDE;
-  let other = ASIDE;
+  const rest: Gesture = {
+    ...STILL,
+    main: habits.drinks
+      ? mix(HOLDING, DRINKING, idle > 0 ? sip(habits, timeMs) * (1 - still) : 0)
+      : ASIDE,
+    other: ASIDE,
+  };
+  // Each reaction comes in over the ones before it.
+  const g = mood.reactions.reduce(
+    (under, r, i) => over(under, gestureOf(habits, r, rest, moves), levels[i] ?? 0),
+    rest,
+  );
+  const [left, right] = hand < 0 ? [g.main, g.other] : [g.other, g.main];
+  return {
+    hop: CRANE_M * mood.lean + 0.006 * idle * Math.sin(s * 2.1 + phase) + g.hop,
+    tilt: 0.035 * idle * Math.sin(s * 0.9 + phase) + g.tilt,
+    lean: LEAN_RAD * mood.lean + 0.02 * idle * Math.sin(s * 0.6 + phase * 2) + g.lean,
+    turn: idle * glance(habits, timeMs) + g.turn,
+    nod: 0.03 * idle * Math.sin(s * 1.3 + phase * 3) + g.nod,
+    left,
+    right,
+  };
+}
 
-  if (reaction !== null) {
-    const beat = reaction.ageMs / 1000;
-    if (kind === "cheer") {
-      const jump = Math.abs(Math.sin(Math.PI * HOP_HZ * pace * beat + phase));
-      hop += moves * how * HOP_M * jump * (0.45 + 0.55 * keen);
-      tilt += moves * how * 0.06 * Math.sin(Math.PI * HOP_HZ * beat + phase);
-      nod -= 0.16 * how;
-      const wave = moves * 0.05 * Math.sin(2 * Math.PI * HOP_HZ * pace * beat + phase);
-      const up = (at: HandAt): HandAt => ({ ...at, up: at.up + wave, out: at.out + wave * 0.5 });
-      main = mix(main, up(habits.cheer === "both" ? RAISED : PUNCH), how);
-      if (habits.cheer === "both") other = mix(other, up(RAISED), how);
-    } else if (kind === "applause") {
-      const clap = moves * (0.5 + 0.5 * Math.cos(2 * Math.PI * CLAP_HZ * pace * beat + phase));
-      const hands = { ...CLAP, out: CLAP.out + 0.07 * clap };
-      // Somebody with a glass raises it instead.
-      main = mix(main, habits.drinks ? DRINKING : hands, how);
-      if (!habits.drinks) other = mix(other, hands, how);
-      nod += moves * 0.03 * how * clap;
-    } else {
-      // A slump, and a slow shake of the head.
-      hop -= 0.02 * how;
-      nod += 0.22 * how;
-      lean += 0.08 * how;
-      turn += moves * how * 0.22 * Math.sin(2 * Math.PI * 0.7 * beat + phase);
-      if (keen > 0.35) {
-        if (!habits.drinks) main = mix(main, DESPAIR, how);
-        if (keen > 0.6 || habits.drinks) other = mix(other, DESPAIR, how);
-      }
-    }
+/** What a reaction does to somebody: added to how they stand, and where their hands go. */
+interface Gesture extends Omit<CrowdPose, "left" | "right"> {
+  /** The hand they do things with, and the other one. */
+  readonly main: HandAt;
+  readonly other: HandAt;
+}
+
+const STILL = { hop: 0, tilt: 0, lean: 0, turn: 0, nod: 0 } as const;
+
+/** What somebody does at the height of a reaction. A hand it has no use for stays as at `rest`. */
+function gestureOf(
+  { phase, pace, keen, cheer, drinks }: Habits,
+  { kind, ageMs }: ReactionAt,
+  rest: Gesture,
+  moves: number,
+): Gesture {
+  const beat = ageMs / 1000;
+  if (kind === "cheer") {
+    const jump = Math.abs(Math.sin(Math.PI * HOP_HZ * pace * beat + phase));
+    const wave = moves * 0.05 * Math.sin(2 * Math.PI * HOP_HZ * pace * beat + phase);
+    const up = (at: HandAt): HandAt => ({ ...at, up: at.up + wave, out: at.out + wave * 0.5 });
+    return {
+      ...STILL,
+      hop: moves * HOP_M * jump * (0.45 + 0.55 * keen),
+      tilt: moves * 0.06 * Math.sin(Math.PI * HOP_HZ * beat + phase),
+      nod: -0.16,
+      main: up(cheer === "both" ? RAISED : PUNCH),
+      other: cheer === "both" ? up(RAISED) : rest.other,
+    };
   }
-  const [left, right] = hand < 0 ? [main, other] : [other, main];
-  return { hop, tilt, lean, turn, nod, left, right };
+  if (kind === "applause") {
+    const clap = moves * (0.5 + 0.5 * Math.cos(2 * Math.PI * CLAP_HZ * pace * beat + phase));
+    const hands = { ...CLAP, out: CLAP.out + 0.07 * clap };
+    // Somebody with a glass raises it instead.
+    return {
+      ...STILL,
+      nod: 0.03 * clap,
+      main: drinks ? DRINKING : hands,
+      other: drinks ? rest.other : hands,
+    };
+  }
+  // A slump, and a slow shake of the head.
+  return {
+    ...STILL,
+    hop: -0.02,
+    nod: 0.22,
+    lean: 0.08,
+    turn: moves * 0.22 * Math.sin(2 * Math.PI * 0.7 * beat + phase),
+    main: keen > 0.35 && !drinks ? DESPAIR : rest.main,
+    other: keen > 0.6 || (keen > 0.35 && drinks) ? DESPAIR : rest.other,
+  };
+}
+
+/** `t` of the way from one gesture to another. */
+function over(from: Gesture, to: Gesture, t: number): Gesture {
+  const blend = (a: number, b: number): number => a + (b - a) * t;
+  return {
+    hop: blend(from.hop, to.hop),
+    tilt: blend(from.tilt, to.tilt),
+    lean: blend(from.lean, to.lean),
+    turn: blend(from.turn, to.turn),
+    nod: blend(from.nod, to.nod),
+    main: mix(from.main, to.main, t),
+    other: mix(from.other, to.other, t),
+  };
 }
 
 /**
@@ -204,18 +295,17 @@ export function poseOf(
  * With reduced motion it comes up slowly, and goes as slowly.
  */
 function envelope(
-  { kind, size, ageMs }: NonNullable<CrowdMood["reaction"]>,
+  { kind, size, ageMs, endingMs }: ReactionAt,
   keen: number,
   reducedMotion: boolean,
 ): number {
-  const total = REACTION_MS[kind];
-  const wait = 170 * (1 - keen);
-  const [into, out] = reducedMotion ? [700, 900] : [190, 800];
-  const rise = smooth((ageMs - wait) / into);
-  const fall = smooth((total - ageMs - 350 * (1 - keen)) / out);
+  const pace = reducedMotion ? "reduced" : "full";
+  const rise = smooth((ageMs - WAIT_MS * (1 - keen)) / RISE_MS[pace]);
+  const fall = smooth((REACTION_MS[kind] - ageMs - 350 * (1 - keen)) / FALL_MS[pace]);
+  const letGo = 1 - smooth((endingMs ?? 0) / LET_GO_MS[pace]);
   // A small reaction only moves some of them.
   const part = smooth((size - 0.35 * (1 - keen)) / 0.45);
-  return Math.min(rise, fall) * part;
+  return Math.min(rise, fall) * part * letGo;
 }
 
 /** How far the glass is at their lips, from 0 to 1. */

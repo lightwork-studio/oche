@@ -340,6 +340,31 @@ describe("audio output", () => {
     expect(gain.value).toBeCloseTo(master(30), 9);
   });
 
+  it("breaks off the crowd's reactions, and only those, and logs it", async () => {
+    const a = setup(() => new FakeContext("running"));
+    a.audio.hush(5);
+    a.target.fire("pointerdown");
+    await a.loaded();
+    const ctx = a.ctx as FakeContext;
+    ctx.takeStarted();
+    a.audio.play(THUNK, 10);
+    a.audio.react({ kind: "cheer", size: 1 }, 10);
+    const levels = (): number[] =>
+      ctx.nodes
+        .filter((n) => n.kind === "buffer-source" && n.started > 0)
+        .map((n) => (n.connections[0] as FakeNode).gain.value);
+    const [thunk, cheer] = levels();
+    expect(cheer).toBeGreaterThan(0);
+    a.audio.hush(20);
+    expect(levels()).toEqual([thunk, 0]);
+    expect(a.audio.sounds().map((s) => [s.name, s.atMs])).toEqual([
+      ["crowd-hush", 5],
+      ["thunk", 10],
+      ["crowd", 10],
+      ["crowd-hush", 20],
+    ]);
+  });
+
   it("asks a suspended context to resume, and plays once it runs", async () => {
     const a = setup(() => new FakeContext("suspended"));
     a.target.fire("pointerdown");

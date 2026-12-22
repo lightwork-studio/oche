@@ -433,13 +433,17 @@ hand. They are built in code (`src/render/crowd/`), and `seats.ts` says who stan
 - **What they do is what you hear.** At rest they sway, look about and drink, more of it the fuller
   the crowd meter is. When one dart can win the leg they lean in and go still. They jump for the
   player's 180 and checkout, clap for the opponent's, and put their hands to their heads at a bust.
-  The reaction is the one the sound plays (`Cues.crowd` in `src/render/juice.ts`).
+  The reaction is the one the sound plays (`Cues.crowd` in `src/render/juice.ts`). A second one, as
+  when a checkout wins the run, comes in over the first, so arms that are up stay up. A pause breaks
+  a reaction off: its sound fades out, and the crowd settles as play goes on.
 - **Never in the way.** No head, hand or glass comes in front of the board or its numbers, and the
   HUD, the banter and the player's hand are drawn over them.
 - **The camera** punches in on the dart that made a 180 or a checkout, and is home before the next
   throw. A click sends it home at once. While the player stands on a double with their last two
-  darts it pushes in slowly. Only the picture is enlarged (`Stage.zoom`): the aim, the reticle's
-  point on the board and the dart's landing are the same with a move as without.
+  darts it pushes in slowly, less in a window narrower than 3:2 and not at all from about 4:3 on,
+  where the hand has no room beside the settings button. Only the picture is enlarged
+  (`Stage.zoom`): the aim, the reticle's point on the board and the dart's landing are the same
+  with a move as without.
 - **In the air:** beer mats in the Back Room, signal flags at the Harbour Bar, snow in the Ski Lodge
   and confetti at the League Final, for the player's own moments: some for a 180, more for a
   checkout, most for a won run. They keep to the sides of the board. The light on the crowd swells

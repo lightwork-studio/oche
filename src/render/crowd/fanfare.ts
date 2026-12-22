@@ -8,11 +8,11 @@ import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE } from "../venue";
  * signal flags, the Ski Lodge's snow and the League Final's confetti. It is one instanced mesh, so
  * it is one draw, and none while the air is clear.
  *
- * Where a piece is follows from the fanfare's age alone, so a moment always looks the same. Every
+ * Where a piece is follows from its fanfare's age alone, so a moment always looks the same. Every
  * piece keeps to the sides: none of them ever passes in front of the board.
  *
- * To give another moment a fanfare, such as a beaten boss, add it to `FANFARES` and start it
- * (`Moments.celebrate` in `moments.ts`).
+ * To give another moment a fanfare, such as a beaten boss, add it to `FANFARES` and `FIRST_PIECE`,
+ * and start it (`Moments.celebrate` in `moments.ts`).
  */
 
 export type FanfareStyle = "beer-mats" | "signal-flags" | "snow" | "confetti";
@@ -37,6 +37,16 @@ export const FANFARES: Readonly<Record<FanfareKind, Fanfare>> = Object.freeze({
 
 /** Enough for every fanfare there is at once. */
 const MOST_PIECES = Object.values(FANFARES).reduce((sum, f) => sum + f.pieces, 0);
+
+/**
+ * Where each kind's pieces start among them all. They are its own, so a fanfare that starts or ends
+ * leaves the pieces of the others where they are.
+ */
+const FIRST_PIECE = Object.freeze({
+  maximum: 0,
+  checkout: FANFARES.maximum.pieces,
+  run: FANFARES.maximum.pieces + FANFARES.checkout.pieces,
+}) satisfies Readonly<Record<FanfareKind, number>>;
 
 /** A fanfare under way. */
 export interface FanfareAt {
@@ -158,15 +168,16 @@ export function createFanfare(style: FanfareStyle, seed: string): FanfareView {
     object: mesh,
     show(under, light) {
       level.value = light;
-      const flying = under.flatMap((at) =>
-        Array.from({ length: FANFARES[at.kind].pieces }, () => at),
-      );
-      mesh.count = Math.min(flying.length, MOST_PIECES);
+      const lastOf = (kind: FanfareKind): number => FIRST_PIECE[kind] + FANFARES[kind].pieces;
+      mesh.count = Math.max(0, ...under.map((at) => lastOf(at.kind)));
       if (mesh.count === 0) return;
       for (let i = 0; i < mesh.count; i++) {
         const flight = flights[i];
-        const at = flying[i];
-        if (flight === undefined || at === undefined) continue;
+        const at = under.find(({ kind }) => i >= FIRST_PIECE[kind] && i < lastOf(kind));
+        if (flight === undefined || at === undefined) {
+          mesh.setMatrixAt(i, place.makeScale(0, 0, 0));
+          continue;
+        }
         const { ms } = FANFARES[at.kind];
         const { x, drift, y, rise, z, start, pace, spin, phase } = flight;
         const life = Math.min((seconds * 1000) / pace, ms * 0.75);

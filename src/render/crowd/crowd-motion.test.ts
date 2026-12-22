@@ -9,6 +9,8 @@ import {
   poseOf,
   REACTION_MS,
   react,
+  reactionOf,
+  settle,
   stepCrowd,
 } from "./crowd-motion";
 
@@ -68,7 +70,7 @@ describe("the crowd's moves", () => {
     expect(mean(poses(cheering).map((p) => p.hop))).toBeGreaterThan(0.02);
 
     const over = later(react(CROWD_START, CHEER), REACTION_MS.cheer + 2 * STEP);
-    expect(over.reaction).toBeNull();
+    expect(over.reactions).toEqual([]);
     expect(poses(over)).toEqual(poses(later(CROWD_START, REACTION_MS.cheer + 2 * STEP)));
   });
 
@@ -131,6 +133,66 @@ describe("the crowd's moves", () => {
       expect(quickest(react(CROWD_START, reaction), 5000, false)).toBeLessThan(0.2);
     }
     expect(quickest(CROWD_START, 30_000, false)).toBeLessThan(0.06);
+  });
+
+  /** One reaction and another so many milliseconds into it: the run won on a checkout is the first. */
+  const ON_TOP: readonly (readonly [string, CrowdReaction, number, CrowdReaction])[] = [
+    ["a cheer into a cheer", CHEER, 1400, CHEER],
+    ["applause into a cheer", APPLAUSE, 1200, CHEER],
+    ["a groan into a cheer", GROAN, 900, CHEER],
+    ["a cheer into a groan", CHEER, 900, GROAN],
+    ["a cheer into a small groan", CHEER, 1200, { kind: "groan", size: 0.2 }],
+    ["a cheer into applause", CHEER, 200, APPLAUSE],
+  ];
+
+  it.each(ON_TOP)("never jerks when one comes on top of another: %s", (_, first, ms, second) => {
+    for (const calm of [false, true]) {
+      const before = later(react(CROWD_START, first), ms);
+      const after = react(before, second);
+      // Nothing has moved yet at the moment itself.
+      expect(poses(after, ms, calm)).toEqual(poses(before, ms, calm));
+      // With reduced motion a hand can come off one pose while it goes to the other: a little faster.
+      expect(quickest(after, 5000, calm)).toBeLessThan(calm ? 0.05 : 0.2);
+      // It takes over, and the first one never comes back.
+      expect(reactionOf(after)).toBe(second.kind);
+      const end = REACTION_MS[second.kind] + 2 * STEP;
+      expect(later(after, end).reactions).toEqual([]);
+      const alone = later(react(later(CROWD_START, ms), second), 1900);
+      const taken = later(after, 1900);
+      poses(taken, 0, calm).forEach((pose, i) => {
+        const want = numbers(poses(alone, 0, calm)[i] as CrowdPose);
+        numbers(pose).forEach((n, k) => {
+          expect(n).toBeCloseTo(want[k] ?? Number.NaN, 6);
+        });
+      });
+    }
+  });
+
+  it("keeps its arms up from the checkout's cheer into the won run's", () => {
+    for (const calm of [false, true]) {
+      let mood = later(react(CROWD_START, CHEER), 1400);
+      const up = hands(poses(mood, 0, calm));
+      expect(up).toBeGreaterThan(0.4);
+      mood = react(mood, CHEER);
+      for (let t = 0; t < 2000; t += STEP) {
+        expect(hands(poses(mood, 0, calm))).toBeGreaterThan(up - 0.08);
+        mood = stepCrowd(mood, CALM, STEP);
+      }
+    }
+  });
+
+  it("settles from a cheer that is broken off, softly and well before its time", () => {
+    for (const calm of [false, true]) {
+      const cheering = later(react(CROWD_START, CHEER), 700);
+      const settling = settle(cheering);
+      expect(reactionOf(cheering)).toBe("cheer");
+      expect(reactionOf(settling)).toBeNull();
+      expect(poses(settling, 0, calm)).toEqual(poses(cheering, 0, calm));
+      expect(quickest(settling, 2000, calm)).toBeLessThan(calm ? 0.045 : 0.2);
+      expect(hands(poses(later(settling, 950), 0, calm))).toBeLessThan(0);
+      // Another reaction can come at once.
+      expect(reactionOf(react(settling, GROAN))).toBe("groan");
+    }
   });
 
   it("only changes its pose, slowly, with reduced motion", () => {

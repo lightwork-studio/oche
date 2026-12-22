@@ -103,7 +103,10 @@ describe.each(VENUE_IDS)("the crowd at %s", (id) => {
     };
     for (const reaction of REACTIONS) {
       for (let ageMs = 100; ageMs < REACTION_MS[reaction.kind]; ageMs += 170) {
-        look(mood({ reaction: { ...reaction, ageMs }, lean: 1, energy: 1 }), ageMs * 7);
+        look(
+          mood({ reactions: [{ ...reaction, ageMs, endingMs: null }], lean: 1, energy: 1 }),
+          ageMs * 7,
+        );
       }
     }
     for (let t = 0; t < 30_000; t += 700) look(mood({ lean: (t / 700) % 2, energy: 1 }), t);
@@ -135,12 +138,15 @@ describe.each(VENUE_IDS)("the crowd at %s", (id) => {
   it("raises its hands for a cheer, and shows the same people the same way every time", () => {
     const [a, b] = [createCrowdView(id, BOARD), createCrowdView(id, BOARD)];
     const resting = highest(a.object);
-    const cheer = mood({ reaction: { kind: "cheer", size: 1, ageMs: 900 } });
+    const cheer = mood({ reactions: [{ kind: "cheer", size: 1, ageMs: 900, endingMs: null }] });
     b.show(mood({ energy: 1 }), at(12_345));
     for (const view of [a, b]) view.show(cheer, at(5000));
     expect(highest(a.object)).toBeGreaterThan(resting + 0.04);
     expect(places(b.object)).toEqual(places(a.object));
-    b.show(mood({ reaction: { kind: "cheer", size: 1, ageMs: 1000 } }), at(5100));
+    b.show(
+      mood({ reactions: [{ kind: "cheer", size: 1, ageMs: 1000, endingMs: null }] }),
+      at(5100),
+    );
     expect(places(b.object)).not.toEqual(places(a.object));
   });
 
@@ -197,7 +203,7 @@ describe.each(VENUE_IDS)("the crowd at %s", (id) => {
       level: 1,
       reducedMotion: false,
       boardTurnDeg: 0,
-      crowd: mood({ reaction: { kind: "cheer", size: 1, ageMs: 900 } }),
+      crowd: mood({ reactions: [{ kind: "cheer", size: 1, ageMs: 900, endingMs: null }] }),
     });
     const cheering = places(venue.object);
     venue.show({ timeMs: 0, level: 1, reducedMotion: false, boardTurnDeg: 0 });

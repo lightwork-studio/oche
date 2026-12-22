@@ -6,6 +6,7 @@ import {
   PUSH,
   type Punch,
   punchIn,
+  pushBy,
   pushIn,
   SKIP_MS,
   skip,
@@ -72,6 +73,22 @@ describe("the camera's moves", () => {
     const there = zoomOf(later(turned, PUSH.ms));
     expect(there?.about.x).toBeCloseTo(other.x, 9);
     expect(there?.about.y).toBeCloseTo(other.y, 9);
+  });
+
+  it("pushes in less where the hand has less room, and not at all from 4:3 on", () => {
+    expect(pushBy(16 / 9)).toBe(PUSH.by);
+    expect(pushBy(3 / 2)).toBe(PUSH.by);
+    expect(pushBy(1.42)).toBeGreaterThan(1.02);
+    expect(pushBy(1.42)).toBeLessThan(PUSH.by - 0.02);
+    for (const aspect of [4 / 3, 1, 2 / 3]) {
+      expect(pushBy(aspect)).toBe(1);
+      expect(pushIn(CAMERA_AT_REST, AT, pushBy(aspect))).toEqual(CAMERA_AT_REST);
+    }
+    // A window made narrower on the way sends the camera home, softly.
+    const pushed = later(pushIn(CAMERA_AT_REST, AT), 3000);
+    const back = pushIn(pushed, AT, 1);
+    expect(zoomOf(back)).toEqual(zoomOf(pushed));
+    expect(zoomOf(later(back, PUSH.homeMs + STEP))).toBeNull();
   });
 
   it("goes from the push-in straight into a punch-in, and isn't pushed out of it", () => {

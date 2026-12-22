@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { EYE_HEIGHT } from "../camera";
 import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE } from "../venue";
 import { glowOf } from "./crowd-view";
-import { createFanfare, FANFARES, type FanfareKind, type FanfareStyle } from "./fanfare";
+import {
+  createFanfare,
+  FANFARES,
+  type FanfareAt,
+  type FanfareKind,
+  type FanfareStyle,
+} from "./fanfare";
 
 const STYLES: readonly FanfareStyle[] = ["beer-mats", "signal-flags", "snow", "confetti"];
 const KINDS = Object.keys(FANFARES) as FanfareKind[];
@@ -71,9 +77,41 @@ describe("what flies at the biggest moments", () => {
       1,
     );
     expect(seen(mesh)).toHaveLength(checkout);
-    expect(mesh.count).toBe(FANFARES.checkout.pieces + FANFARES.run.pieces);
     view.show([], 1);
     expect(mesh.count).toBe(0);
+    view.dispose();
+  });
+
+  it.each(STYLES)("%s: leaves a fanfare's pieces alone when another starts or ends", (style) => {
+    const view = createFanfare(style, "test");
+    const mesh = meshOf(view);
+    /** Where every piece in the air is. */
+    const flying = (under: readonly FanfareAt[]): string[] => {
+      view.show(under, 1);
+      const place = new THREE.Matrix4();
+      const found: string[] = [];
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, place);
+        if (place.determinant() !== 0) found.push(place.elements.map((n) => n.toFixed(6)).join());
+      }
+      return found;
+    };
+    for (const kind of KINDS) {
+      for (const other of KINDS.filter((k) => k !== kind)) {
+        const at = { kind, ageMs: FANFARES[kind].ms / 2 };
+        const alone = flying([at]);
+        expect(alone.length).toBeGreaterThan(5);
+        // All of them are where they were, on either side of the other one, down to its last step.
+        for (const ageMs of [0, 900, FANFARES[other].ms - 1]) {
+          expect(flying([at, { kind: other, ageMs }])).toEqual(expect.arrayContaining(alone));
+          expect(flying([{ kind: other, ageMs }, at])).toEqual(expect.arrayContaining(alone));
+        }
+      }
+    }
+    // So a won run's go on as they were once its checkout's are down.
+    const run = { kind: "run", ageMs: 1800 } as const;
+    const checkout = { kind: "checkout", ageMs: FANFARES.checkout.ms - 1 } as const;
+    expect(flying([run])).toEqual(flying([checkout, run]));
     view.dispose();
   });
 
