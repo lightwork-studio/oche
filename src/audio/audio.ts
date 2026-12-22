@@ -47,6 +47,11 @@ export interface AudioOut {
    */
   react(reaction: CrowdReaction, atMs: number): void;
   /**
+   * Has the crowd break its reaction off, fading out, as when the game pauses in the middle of a
+   * cheer. The room's murmur goes on.
+   */
+  hush(atMs: number): void;
+  /**
    * Says where the player is, which picks the music, the crowd and their moods. Callers may say so
    * every frame: when nothing changed it costs nothing.
    */
@@ -69,7 +74,7 @@ export interface AudioScene {
 
 /** A sound that was asked for, and when on the game clock. */
 export interface SoundRecord {
-  readonly name: SoundName | "crowd";
+  readonly name: SoundName | "crowd" | "crowd-hush";
   readonly atMs: number;
   /** For a thunk, the ring the dart hit. */
   readonly ring?: string;
@@ -352,6 +357,10 @@ export function createAudio(options: AudioOptions): AudioOut {
         if (ctx.state !== "running" || master * crowd === 0 || buffer === undefined) return;
         engine.reaction(buffer, reactionGain(reaction.size, scene?.crowd ?? 0), ctx.currentTime);
       });
+    },
+    hush(atMs) {
+      note({ name: "crowd-hush", atMs });
+      withLive(({ ctx, engine }) => engine.hush(ctx.currentTime));
     },
     setScene(next) {
       const was = scene;

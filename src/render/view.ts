@@ -10,6 +10,7 @@ import type { LoadResult, SaveResult } from "../platform/save-slot";
 import type { SettingsStore } from "../platform/settings";
 import type { HudModel, HudNoticeKind } from "../ui/hud-model";
 import type { BanterView } from "./banter";
+import type { MomentsSummary } from "./moments";
 import type { ShowSummary } from "./throw-show";
 import type { VenueId } from "./venue";
 
@@ -62,6 +63,8 @@ export interface SceneView {
   banter?(): BanterView | null;
   /** The player's hand and the darts' marks, for the test hook. Scenes without a hand leave it out. */
   show?(): ShowSummary;
+  /** What the camera, the crowd and the air do about a big moment, for the test hook. */
+  moments?(): MomentsSummary;
 }
 
 /** A run as the test hook sees it. */

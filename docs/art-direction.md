@@ -66,7 +66,8 @@ the shape round the board, the wall's colour and the second light.
   only. A ring stands off the beds beside it by 3:1, the light and dark beds off each other and
   the numbers off the surround by 7:1. Each skin has its two ring colours in one place, for
   M5.T2's palette.
-- **Every venue leaves room for a crowd** (`Venue.crowd`), in view and clear of the board.
+- **Every venue has room for its crowd** (`Venue.crowd`), in view and clear of the board. See
+  [The crowd and the big moments](#the-crowd-and-the-big-moments).
 - **Everything is made in code,** textures included, so there are no asset files.
 
 ### Writing tone
@@ -417,6 +418,42 @@ upper left as if by the lamp over the board. It is built in code (`src/render/ha
 ![The player's hand holding a dart, ready to throw](art-direction/hand.png)
 
 _The hand drawn back, ready to throw (`hand-rest`)._
+
+## The crowd and the big moments
+
+The crowd are silhouettes with their backs to the player, watching the board: carved shapes, near
+black, with the lamp over the board caught on their heads and shoulders and the room's second light
+down one side. They have headwear, hair, ears and glasses, and no faces. They stand in the strip
+under the board, the one place that is free in every window, a little smaller than life, like the
+hand. They are built in code (`src/render/crowd/`), and `seats.ts` says who stands where.
+
+- **Each venue has its own people:** a handful of regulars in the Back Room, dockers in woollen
+  hats at the Harbour Bar, bobble hats in the Ski Lodge, and row behind row of heads in violet
+  light at the League Final.
+- **What they do is what you hear.** At rest they sway, look about and drink, more of it the fuller
+  the crowd meter is. When one dart can win the leg they lean in and go still. They jump for the
+  player's 180 and checkout, clap for the opponent's, and put their hands to their heads at a bust.
+  The reaction is the one the sound plays (`Cues.crowd` in `src/render/juice.ts`). A second one, as
+  when a checkout wins the run, comes in over the first, so arms that are up stay up. A pause breaks
+  a reaction off: its sound fades out, and the crowd settles as play goes on.
+- **Never in the way.** No head, hand or glass comes in front of the board or its numbers, and the
+  HUD, the banter and the player's hand are drawn over them.
+- **The camera** punches in on the dart that made a 180 or a checkout, and is home before the next
+  throw. A click sends it home at once. While the player stands on a double with their last two
+  darts it pushes in slowly, less in a window narrower than 3:2 and not at all from about 4:3 on,
+  where the hand has no room beside the settings button. Only the picture is enlarged
+  (`Stage.zoom`): the aim, the reticle's point on the board and the dart's landing are the same
+  with a move as without.
+- **In the air:** beer mats in the Back Room, signal flags at the Harbour Bar, snow in the Ski Lodge
+  and confetti at the League Final, for the player's own moments: some for a 180, more for a
+  checkout, most for a won run. They keep to the sides of the board. The light on the crowd swells
+  once with them, and nothing flashes.
+- **Reduced motion.** The camera stays put, nothing flies, and nobody sways, jumps or claps: they
+  raise their arms or bow their heads once, slowly.
+
+![A 180 at the League Final: the hall with its arms up under falling confetti](art-direction/crowd.png)
+
+_A 180 at the League Final (`crowd-league-final`)._
 
 ## Components
 

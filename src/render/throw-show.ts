@@ -23,8 +23,8 @@ export interface ThrowShow {
   step(cue: ShowCue, events: readonly PlayEvent[], dtMs: number): void;
   /** Sets up the frame that is about to be drawn. */
   pose(view: ShowView): void;
-  /** Draws the hand over the frame. */
-  renderHand(renderer: THREE.WebGLRenderer): void;
+  /** Draws the hand over the frame `eye` has drawn. */
+  renderHand(renderer: THREE.WebGLRenderer, eye: THREE.PerspectiveCamera): void;
   setLight(level: number): void;
   resize(aspect: number, fovDeg: number): void;
   summary(): ShowSummary;
@@ -118,7 +118,7 @@ export function createThrowShow(options: ThrowShowOptions): ThrowShow {
         eye: view.eye,
       });
     },
-    renderHand: (renderer) => hand.render(renderer),
+    renderHand: (renderer, eye) => hand.render(renderer, eye),
     setLight: (level) => hand.setLight(level),
     resize: (aspect, fovDeg) => hand.resize(aspect, fovDeg),
     summary() {

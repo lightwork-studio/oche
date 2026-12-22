@@ -69,6 +69,19 @@ test.describe("production build", () => {
     // The title first, with nothing saved to continue.
     await expect(page.getByTestId("title-name")).toHaveText("Oche");
     await expect(page.getByTestId("continue-run")).toBeHidden();
+    // Every text the timer shows, from before the run starts. Reading it from here can take a busy
+    // machine seconds, and it runs in real time.
+    await page.evaluate(() => {
+      const timer = document.querySelector('[data-testid="timer-seconds"]');
+      if (timer === null) throw new Error("no timer on the page");
+      const texts: string[] = [];
+      Object.assign(window, { timerTexts: texts });
+      new MutationObserver(() => texts.push(timer.textContent ?? "")).observe(timer, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
     await page.getByTestId("new-run").click();
     // The title goes with the next frame, and soon after a page load the software GPU can hold that
     // up for longer than the default 5 s.
@@ -79,7 +92,26 @@ test.describe("production build", () => {
     await expect(page.getByTestId("score-1")).toHaveText("501");
     await expect(page.getByTestId("turn-name")).toHaveText("Your throw");
     await expect(page.getByTestId("visit-timer")).toBeVisible();
-    await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[45]s$/);
+    const timerSeconds = (): Promise<number[]> =>
+      page.evaluate(() =>
+        (window as unknown as { timerTexts: string[] }).timerTexts
+          .filter((text, i, all) => text !== all[i - 1])
+          .map((text) => (/^\d+s$/.test(text) ? Number.parseInt(text, 10) : Number.NaN)),
+      );
+    let seconds: number[] = [];
+    await expect
+      .poll(
+        async () => {
+          seconds = await timerSeconds();
+          return seconds.length;
+        },
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(1);
+    expect([15, 14], "where the timer starts").toContain(seconds[0]);
+    expect(seconds, "the timer only goes down").toEqual(
+      [...new Set(seconds)].sort((a, b) => b - a),
+    );
     await expect(page.getByTestId("darts-left")).toHaveAttribute("data-left", "3");
     // Clicks are held off for half a second of game time after New run: wait until the timer shows
     // a second gone.

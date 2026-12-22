@@ -89,6 +89,14 @@ export const CROWD_REACTIONS: Readonly<
   checkout: { you: { kind: "cheer", size: 1 }, them: { kind: "applause", size: 0.8 } },
 });
 
+/** At the end of a leg that won the run, 1.4 seconds after its checkout, they all cheer again. */
+export const RUN_WON_REACTION: CrowdReaction = Object.freeze({ kind: "cheer", size: 1 });
+
+/** `cues` for the step in which the player won the run. */
+export function withRunWon(cues: Cues): Cues {
+  return { ...cues, crowd: RUN_WON_REACTION };
+}
+
 export const NO_CUES: Cues = Object.freeze({
   sounds: Object.freeze([]),
   callout: null,

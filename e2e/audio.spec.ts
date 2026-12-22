@@ -130,6 +130,24 @@ test.describe("the mixer, rendered offline", () => {
     expect(moment.peak).toBeLessThan(0.92);
   });
 
+  test("fades a cheer out when it is broken off, without a click, and no later one", async ({
+    page,
+  }) => {
+    const cheer = { at: 1, react: { kind: "cheer", size: 1 } } as const;
+    const again = { at: 3.5, react: { kind: "cheer", size: 1 } } as const;
+    const whole = await render(page, { seconds: 5, events: [cheer, again] });
+    const broken = await render(page, {
+      seconds: 5,
+      events: [cheer, { at: 1.6, hush: true }, again],
+    });
+    expect(level(broken, 1, 1.6)).toBeCloseTo(level(whole, 1, 1.6), 1);
+    expect(level(whole, 2.2, 2.6)).toBeGreaterThan(-40);
+    expect(level(broken, 2.2, 2.6)).toBeLessThan(level(whole, 2.2, 2.6) - 30);
+    expect(level(broken, 2.8, 3.4)).toBeLessThan(SILENT_DB);
+    expect(steepest(broken, 1.6, 3.4)).toBeLessThanOrEqual(steepest(whole, 1, 3.4) * 1.05);
+    expect(level(broken, 3.7, 4.5)).toBeGreaterThan(-40);
+  });
+
   test("loops every venue's music without a gap or a click, under the effects", async ({
     page,
   }) => {

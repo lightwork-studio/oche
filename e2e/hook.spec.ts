@@ -16,6 +16,7 @@ test.describe("test hook in the test build", () => {
       hud: null,
       run: null,
       juice: null,
+      moments: null,
       banter: null,
       show: null,
       sounds: [],

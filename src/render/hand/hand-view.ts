@@ -63,8 +63,12 @@ export interface HandView {
   resize(aspect: number, fovDeg: number): void;
   /** Dims the hand's lights to `level` of full, 0 to 1. */
   setLight(level: number): void;
-  /** Draws the hand over what `renderer` has drawn. Nothing when it is out of view. */
-  render(renderer: THREE.WebGLRenderer): void;
+  /**
+   * Draws the hand over what `renderer` has drawn. Nothing when it is out of view. While `eye`,
+   * the camera that drew the rest, shows an enlarged part of its view, the hand's does too, so the
+   * dart in the hand and the one that has just left it stay in line.
+   */
+  render(renderer: THREE.WebGLRenderer, eye?: THREE.PerspectiveCamera): void;
   /**
    * Where the hand, the sleeve and the held dart appear, as points from 0,0 at the top left to 1,1
    * at the bottom right, close enough together to leave no gap wider than `step`. Points outside
@@ -170,7 +174,14 @@ export function createHandView(options: { readonly reflections?: THREE.Texture }
     },
     // A second pass: `renderer.info` starts again with every pass unless its `autoReset` is off, so
     // a frame's draw calls and triangles have to be counted over both.
-    render(renderer) {
+    render(renderer, eye) {
+      const part = eye?.view;
+      if (part?.enabled) {
+        const { fullWidth, fullHeight, offsetX, offsetY, width, height } = part;
+        camera.setViewOffset(fullWidth, fullHeight, offsetX, offsetY, width, height);
+      } else {
+        camera.clearViewOffset();
+      }
       if (!visible) return;
       const { autoClear } = renderer;
       renderer.autoClear = false;

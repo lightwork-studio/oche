@@ -12,6 +12,7 @@ import {
   renderBit,
   renderReaction,
 } from "./crowd";
+import { type CrowdReaction, REACTION_SOUND_MS } from "./cues";
 import { peakOf, rmsOf } from "./dsp";
 
 const LIMIT_MS = 120_000;
@@ -57,7 +58,9 @@ describe("the crowd", () => {
   });
 
   it.each(REACTION_IDS)("reacts with %s, from silence to silence", { timeout: LIMIT_MS }, (id) => {
-    const { channels } = renderReaction(id);
+    const { rate, channels } = renderReaction(id);
+    const kind = id.slice(0, -2) as CrowdReaction["kind"];
+    expect(((channels[0]?.length ?? 0) / rate) * 1000).toBeCloseTo(REACTION_SOUND_MS[kind], 0);
     expect(peakOf(channels)).toBeCloseTo(REACTION_PEAK, 2);
     expect(rmsOf(channels)).toBeGreaterThan(0.02);
     for (const channel of channels) {

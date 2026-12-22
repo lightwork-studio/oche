@@ -10,6 +10,7 @@ import {
   WALL_Z,
 } from "../venue";
 import { smoke } from "./ambience";
+import { FRONT_ROW } from "./front-row";
 import { boardLamp, createVenueKit } from "./kit";
 import { drawBoards, drawBricks, drawGrain, drawSmoke } from "./surfaces";
 
@@ -46,6 +47,7 @@ const SMOKE_COLOUR = 0xa8a8a4;
 const CROWD: readonly CrowdArea[] = [
   { name: "by the left wall", min: [-1.5, 0, 0.35], max: [-0.62, 1.95, 1] },
   { name: "by the right wall", min: [0.62, 0, 0.35], max: [1.5, 1.95, 1] },
+  ...FRONT_ROW,
 ];
 
 export function createBackRoom({ boardRadius, createCanvas }: VenueOptions): Venue {

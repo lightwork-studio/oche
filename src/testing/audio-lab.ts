@@ -39,6 +39,7 @@ export interface AudioRequest {
 export type AudioEvent = { readonly at: number } & (
   | { readonly cue: SoundCue }
   | { readonly react: CrowdReaction }
+  | { readonly hush: true }
   | { readonly duck: Duck }
   | { readonly mood: Mood }
   | { readonly crowd: number }
@@ -122,6 +123,8 @@ export async function mixOffline(
       const { kind, size } = event.react;
       const sound = there(await maker.make({ kind: "reaction", id: `${kind}-1` }));
       engine.reaction(await toBuffer(ctx, sound), reactionGain(size, crowd), at);
+    } else if ("hush" in event) {
+      engine.hush(at);
     } else if ("duck" in event) {
       engine.duck(event.duck, at);
     } else if ("mood" in event) {

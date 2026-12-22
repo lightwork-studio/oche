@@ -5,6 +5,7 @@ import type { Vec2 } from "../core/vec2";
 import type { InputSnapshot } from "../platform/input";
 import type { BanterView } from "../render/banter";
 import type { ClockMode } from "../render/loop";
+import type { MomentsSummary } from "../render/moments";
 import type { ShowSummary } from "../render/throw-show";
 import type { VenueId } from "../render/venue";
 import type { JuiceSummary, RunView } from "../render/view";
@@ -99,6 +100,11 @@ export interface TestState {
    */
   readonly show: Omit<ShowSummary, "footprint"> | null;
   /**
+   * The camera's move, the crowd's reaction, how far it leans in and how lively it is, and what
+   * flies. Null in scenes without a game.
+   */
+  readonly moments: MomentsSummary | null;
+  /**
    * The sounds the game asked for, oldest first, with the game clock (`clock.timeMs`) at the
    * step that asked. They are logged whether or not the browser lets them play.
    */
@@ -179,6 +185,7 @@ export function createTestHook(launch: LaunchParams): TestHookController {
         juice: view.juice ? view.juice() : null,
         banter: view.banter ? view.banter() : null,
         show: showState(view.show?.()),
+        moments: view.moments ? view.moments() : null,
         sounds: audio.sounds(),
         audio: audio.summary(),
         settings: { ...settings.get(), reducedMotion: settings.reducedMotion() },

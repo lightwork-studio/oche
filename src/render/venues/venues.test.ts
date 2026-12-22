@@ -10,23 +10,11 @@ import {
   type VenueId,
   WALL_Z,
 } from "../venue";
+import { fakeCanvas } from "./fake-canvas";
 import { createVenue, VENUE_IDS, venueIdOf } from "./index";
 import { FLASH_SIZE, FLASH_Z, flashSeat } from "./league-final";
 
 const BOARD = 0.226;
-
-/** A canvas stand-in for Node. It takes any drawing call and draws nothing. */
-function fakeCanvas(width: number, height: number): HTMLCanvasElement {
-  const ctx: Record<string, unknown> = {
-    createLinearGradient: () => ({ addColorStop() {} }),
-    createRadialGradient: () => ({ addColorStop() {} }),
-    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-  };
-  const context = new Proxy(ctx, {
-    get: (target, key) => target[String(key)] ?? (() => {}),
-  });
-  return { width, height, getContext: () => context } as unknown as HTMLCanvasElement;
-}
 
 const build = (id: VenueId): Venue =>
   createVenue(id, { boardRadius: BOARD, createCanvas: fakeCanvas });
