@@ -209,11 +209,16 @@ version with a migration (`src/core/run/save.ts`):
 - fewer slots, or fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
-- a hazard's `visitsPerLevel`, or its cap at a venue, which its saved level is checked against.
+- a hazard's `visitsPerLevel`, or its cap at a venue, which its saved level is checked against;
+- a venue's hazard pool, its order, or how many of them a leg draws;
+- an opponent card's gold, the twists in a tier's pool, or the range a twist's number is rolled from,
+  since saved cards are compared with a fresh draw (and see below for moving opponents);
+- a twist's start score, since the saved darts are counted again from it;
+- a lower cap for the hot streak, or a lower maximum for the crowd.
 
-These can change freely: ring widths, sway, breath, scores, gold, prices, weights, rarities, traits,
-set bonuses, names and texts, more charges, and new upgrades or levels. A leg in play goes on with
-the new numbers.
+These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
+rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
+play goes on with the new numbers.
 
 **Hazards.** A hazard is an effect (`src/core/content/hazards.ts`) whose state counts the
 player's visits in the leg and keeps a level, from 0 up to a cap, rising one level every few
