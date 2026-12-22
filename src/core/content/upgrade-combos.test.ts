@@ -4,8 +4,23 @@ import { type BoardGeometry, createBoardGeometry, NO_MODIFIERS } from "../board/
 import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline } from "../effects/pipeline";
-import { currentLeg, type Dart, reduce, startMatch } from "../match/match";
+import {
+  currentLeg,
+  type Dart,
+  type MatchAction,
+  matchActions,
+  reduce,
+  replay,
+  startMatch,
+} from "../match/match";
 import type { OcheConditions } from "../play/conditions";
+import {
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  startPlay,
+  summarizePlay,
+} from "../play/play";
 import { createRng } from "../rng";
 import type { Reward, RewardKind } from "../run/economy";
 import { ownedEffects } from "../run/shop";
@@ -286,6 +301,158 @@ function deadEnds(pipeline: EffectPipeline): number[] {
   return dead;
 }
 
+describe("Spare Flight with Lucky Bounce", () => {
+  /** Throws `hits` for a player alone, from `startScore`, as play counts them. */
+  const thrown = (ids: string[], startScore: number, hits: readonly Hit[]) => {
+    const pipeline = owning(ids);
+    let states = pipeline.initialStates();
+    let { state: match } = startMatch({ players: 1, startScore });
+    for (const hit of hits) {
+      const { current, scores } = currentLeg(match);
+      if (current === null) throw new Error("no visit");
+      const dart: DartInfo = {
+        ...own(scores[0], current.darts.length),
+        dartsAllowed: current.dartsAllowed,
+      };
+      const { sources, ...scored } = pipeline.score(hit, states, dart);
+      const step = reduce(match, { type: "throw", hit: scored.hit, rules: scored });
+      states = pipeline.afterDart(
+        step.events,
+        states,
+        dart,
+        { rng: createRng("pair"), owner: 0 },
+        sources,
+      );
+      match = step.state;
+    }
+    return { match, states, visits: currentLeg(match).visits };
+  };
+  const S1: Hit = { ring: "single", segment: 1, score: 1 };
+  const D10: Hit = { ring: "double", segment: 10, score: 20 };
+
+  it("gives no dart for a forgiven bust, which scores nothing, and keeps the charge", () => {
+    const pair = ["spare-flight", "lucky-bounce"];
+    // On 20 with one dart left, a treble 20 busts below 0, a single 20 without a double, and a single
+    // 19 leaves 1. Lucky Bounce forgives each, and the visit ends there with nothing added.
+    for (const last of [T20, S20, { ring: "single", segment: 19, score: 19 } as const]) {
+      const { visits, states } = thrown(pair, 60, [S20, S20, last]);
+      expect(visits).toHaveLength(1);
+      expect(visits[0]).toMatchObject({ dartsAllowed: 3, scored: 40, bust: null });
+      expect(visits[0]?.darts[2]).toMatchObject({ addedDarts: 0, scoreAfter: 20 });
+      expect(visits[0]?.darts[2]?.forgiven).not.toBeNull();
+      expect(states).toEqual({ "spare-flight": 0, "lucky-bounce": 1 });
+    }
+    // A last dart that scores still gets the dart, down to 2 left, after a bust forgiven or not.
+    const scored = thrown(pair, 60, [S20, S20, S1]);
+    expect(currentLeg(scored.match).current).toMatchObject({ dartsAllowed: 4 });
+    expect(scored.states).toEqual({ "spare-flight": 1, "lucky-bounce": 0 });
+    const both = thrown(pair, 41, [S20, T20, S1, D10]);
+    expect(both.match.winner).toBe(0);
+    expect(both.visits[0]).toMatchObject({ dartsAllowed: 4, checkout: true });
+  });
+
+  it("gives no dart for one that wins on a treble, with Wild Double after it in the order", () => {
+    const won = thrown(["spare-flight", "wild-double"], 100, [S20, S20, T20]);
+    expect(won.match.winner).toBe(0);
+    expect(won.visits[0]?.darts[2]?.addedDarts).toBe(0);
+  });
+
+  it("replays a leg recorded when a forgiven bust did give a dart as it was", () => {
+    const actions: MatchAction[] = [
+      { type: "throw", hit: S20 },
+      { type: "throw", hit: S20 },
+      { type: "throw", hit: T20, rules: { forgiveBust: true, extraDarts: 1 } },
+      { type: "throw", hit: D10 },
+    ];
+    const { state } = replay({ players: 1, startScore: 60 }, actions);
+    expect(currentLeg(state).visits[0]).toMatchObject({ dartsAllowed: 4, checkout: true });
+    expect(replay({ players: 1, startScore: 60 }, matchActions(state)).state).toEqual(state);
+  });
+});
+
+describe("the checkout hint with any upgrades", () => {
+  it.each(GAME_CONTENT.all.map((def) => def.id))(
+    "knows every score where the scoring changes, and between them it never does: %s",
+    (id) => {
+      const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
+      const states = pipeline.initialStates();
+      const hits = hitsOf(createBoardGeometry());
+      const at = (left: number): string =>
+        JSON.stringify(
+          hits.map((hit) => {
+            const scored = pipeline.score(hit, states, own(left));
+            return [scored.hit.score, scored.canFinish];
+          }),
+        );
+      const changes: number[] = [];
+      let below = at(2);
+      for (let left = 3; left <= 1001; left++) {
+        const here = at(left);
+        if (here !== below) changes.push(left - 1);
+        below = here;
+      }
+      expect(changes.reverse()).toEqual(pipeline.scoreSteps);
+    },
+  );
+
+  // With every treble bonus there is, three darts reach from far above the scores where Fast Start
+  // and the full Treble Club change what a treble is worth.
+  it.each([
+    [["needle-point", "brass-barrels", "fast-start", "first-of-the-night"]],
+    [["needle-point", "brass-barrels", "fast-start", "top-shelf-only"]],
+    [["fast-start", "day-shift", "top-shelf-only", "brass-barrels"]],
+    [["fast-start", "day-shift", "wild-double", "needle-point"]],
+  ])("is there for every score three darts can finish, and wins when thrown: %s", (ids) => {
+    const pipeline = owning(ids);
+    const states = pipeline.initialStates();
+    const board = boardOf(pipeline);
+    const hits = hitsOf(board);
+    const scoredAt = (left: number, hit: Hit) => pipeline.score(hit, states, own(left));
+    const TOP = 701;
+    /** The scores each number of darts can finish from, by trying every bed at every score. */
+    const reach: Set<number>[] = [new Set()];
+    for (let darts = 1; darts <= 3; darts++) {
+      const before = reach[darts - 1] ?? new Set();
+      const now = new Set(before);
+      for (let left = 2; left <= TOP; left++) {
+        const wins = hits.some((h) => {
+          const { hit, canFinish } = scoredAt(left, h);
+          const after = left - hit.score;
+          return after === 0 ? canFinish : before.has(after);
+        });
+        if (wins) now.add(left);
+      }
+      reach.push(now);
+    }
+    const hinted = new Set<number>();
+    for (let startScore = 2; startScore <= TOP; startScore++) {
+      const config: PlayConfig = {
+        board: NO_MODIFIERS,
+        throw: DEFAULT_THROW_PARAMS,
+        effects: pipeline,
+        seats: [HUMAN_SEAT],
+        match: { startScore },
+        ...DEFAULT_PLAY_TIMING,
+      };
+      const { checkout } = summarizePlay(startPlay(config, createRng("hint")), config);
+      if (checkout === null) continue;
+      hinted.add(startScore);
+      let left = startScore;
+      for (const [i, { label }] of checkout.entries()) {
+        const target = checkoutSolver(board).targets.find((t) => t.label === label);
+        if (target === undefined) throw new Error(`no bed ${label}`);
+        const { hit, canFinish } = scoredAt(left, target.hit);
+        left -= hit.score;
+        if (i < checkout.length - 1) expect(left, `${startScore}: ${label}`).toBeGreaterThan(1);
+        else expect([left, canFinish], `${startScore}: ${label}`).toEqual([0, true]);
+      }
+    }
+    expect([...hinted]).toEqual([...(reach[3] ?? [])].sort((a, b) => a - b));
+    // Some of them start above a score where the scoring changes and end below it.
+    expect(Math.max(...hinted)).toBeGreaterThan(Math.min(...pipeline.scoreSteps));
+  });
+});
+
 describe("a leg with any upgrades", () => {
   /** Every set of up to four upgrades that change what a dart scores or finishes. */
   const scoring = UPGRADE_CONTENT.filter((d) =>
@@ -300,11 +467,17 @@ describe("a leg with any upgrades", () => {
     for (const set of [...subsets, ...randomSets(300, "finish")]) {
       const dead = deadEnds(owning(set, topLevels(set)));
       if (!set.includes("top-shelf-only")) expect(dead, set.join(" + ")).toEqual([]);
-      else for (const left of dead) expect(left, set.join(" + ")).toBeLessThan(40);
+      else {
+        // Low and odd, whatever else is in the case.
+        for (const left of dead) {
+          expect(left, set.join(" + ")).toBeLessThan(40);
+          expect(left % 2, set.join(" + ")).toBe(1);
+        }
+      }
     }
     expect(deadEnds(owning(["top-shelf-only"]))).toEqual([3, 5]);
     expect(GAME_CONTENT.get("top-shelf-only").description).toContain(
-      "Some finishes are impossible",
+      "you can't win from low odd scores",
     );
   });
 

@@ -144,7 +144,8 @@ interface Effect<S extends EffectState> {
   priority: number; // lower runs first; ties run in ID order
   scope?: "player" | "everyone"; // whose darts the dart hooks apply to
   initialState: S; // plain JSON-safe data, carried and saved by the pipeline
-  assertState?(state: EffectState): void; // refuses a saved slot its events couldn't make
+  assertState?(state: EffectState, leg: LegSoFar): void; // refuses a slot the leg couldn't make
+  scoreSteps?: number[]; // the scores left at which scoreHit changes, if it looks at them
   modifyBoard?(m: BoardModifiers, ctx): BoardModifiers; // ring widths, order, values, rotation
   modifySway?(p: ThrowParams, ctx): ThrowParams; // amplitude, frequency, breath budget, scatter
   modifyLanding?(p: Vec2, ctx): Vec2; // drift, pull, bounce, in front of the board (with the Rng)
@@ -163,7 +164,9 @@ Hooks are pure: state in, state out, randomness only from the context's seeded `
 that needs memory ("once per leg") keeps it in its state slot. Scores are rounded to whole numbers
 after the scoring hooks, so a ×1.5 never leaves a leg nobody can finish, and the checkout solver
 plans with the same scores. Rule bends reach the match as data on the throw action (`DartRules`),
-so a match still replays from its actions. Content (`src/core/content/`) is data checked at load:
+so a match still replays from its actions. An effect that scores by what is left names the scores
+where it changes (`scoreSteps`), and the checkout hint plans its route across them, dart by dart.
+Content (`src/core/content/`) is data checked at load:
 each entry names an effect factory and gives it its numbers.
 
 The board follows the effects' states, mid-leg too, but only when the darts are pulled out, so
@@ -192,7 +195,25 @@ their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` wo
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
 but without a state slot, so no save holds it and changing one never breaks a leg in play. What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
-unlocks and starting styles narrow it.
+unlocks and starting styles narrow it. When unlocks come (M4.T8), a run stores the set of upgrades it
+started with and rolls from that, so an unlock during a run changes nothing for its seed. That is a
+new field, so it needs a new save version.
+
+**What a save is checked against.** A save names content by ID and is checked against today's content
+when it loads (`assertShopContent` in `src/core/run/shop.ts`, `resumeRunSession`, and each effect's
+`assertState`). So some changes to the data make saves unreadable. Each of these needs a new save
+version with a migration (`src/core/run/save.ts`):
+
+- removing or renaming an upgrade, or removing one of its levels;
+- fewer charges a leg (`perLeg`) than a saved leg has spent;
+- fewer slots, or fewer offers on the counter;
+- making an upgrade a staple, or a staple an ordinary upgrade;
+- building an upgrade with another factory that keeps a different state;
+- a hazard's `visitsPerLevel`, or its cap at a venue, which its saved level is checked against.
+
+These can change freely: ring widths, sway, breath, scores, gold, prices, weights, rarities, traits,
+set bonuses, names and texts, more charges, and new upgrades or levels. A leg in play goes on with
+the new numbers.
 
 **Hazards.** A hazard is an effect (`src/core/content/hazards.ts`) whose state counts the
 player's visits in the leg and keeps a level, from 0 up to a cap, rising one level every few

@@ -1,4 +1,4 @@
-import { type CheckoutRoute, findCheckout } from "../ai/checkout";
+import { type CheckoutRoute, findCheckout, findCheckoutAcross } from "../ai/checkout";
 import { type OpponentProfile, opponentThrow, prepareOpponent } from "../ai/opponent";
 import {
   type BoardGeometry,
@@ -10,7 +10,7 @@ import {
 import { type Hit, hitTest } from "../board/hit-test";
 import { characterOf } from "../content/cast";
 import { assertEconomyTable, ECONOMY, type EconomyTable } from "../content/economy";
-import type { DartInfo, EffectState } from "../effects/effect";
+import { type DartInfo, type EffectState, LEG_START, type LegSoFar } from "../effects/effect";
 import { type EffectPipeline, type EffectStates, NO_EFFECTS } from "../effects/pipeline";
 import {
   currentLeg,
@@ -28,7 +28,7 @@ import {
   startMatch,
   visitTotal,
 } from "../match/match";
-import { type HitScorer, scoreDart } from "../match/rules";
+import type { HitScorer } from "../match/rules";
 import { type LegStats, legStats } from "../match/stats";
 import type { Rng } from "../rng";
 import {
@@ -353,9 +353,9 @@ export function startPlay(
 ): PlayState {
   assertPlayConfig(config);
   const pipeline = pipelineOf(config);
-  const states = pipeline.initialStates(effects);
-  const boards = resolveBoards(config, states);
   const { state: match } = replay(matchOptions(config), history);
+  const states = pipeline.initialStates(effects, legSoFar(match, config));
+  const boards = resolveBoards(config, states);
   const leg = currentLeg(match);
   if (leg.current !== null && leg.current.darts.length > 0) {
     throw new RangeError("the history must end on a finished visit");
@@ -369,10 +369,7 @@ export function startPlay(
     economy: startEconomy(economyOf(config), wallet),
     inForce: states,
     match,
-    thrower: startThrower(
-      pipeline.throwParams(config.throw, states, ownDartInfo(match, config)),
-      rng,
-    ),
+    thrower: startThrower(handOf(config, match, states, boards), rng),
     aim: { x: 0, y: 0 },
     darts: [],
     turn,
@@ -580,11 +577,27 @@ export function boardFor(boards: readonly SeatBoard[], player: number): SeatBoar
 
 /** The player's hand now: `config.throw` after the sway effects. */
 export function throwParamsOf(state: PlayState, config: PlayConfig): ThrowParams {
-  return pipelineOf(config).throwParams(
-    config.throw,
-    state.effects,
-    ownDartInfo(state.match, config),
-  );
+  return handOf(config, state.match, state.effects, state.boards);
+}
+
+/** The player's hand for the next dart of `match`, thrown at their one of `boards`. */
+function handOf(
+  config: PlayConfig,
+  match: MatchState,
+  effects: EffectStates,
+  boards: readonly SeatBoard[],
+): ThrowParams {
+  const pipeline = pipelineOf(config);
+  const dart = ownDartInfo(match, config);
+  const canWin = (): boolean =>
+    dart !== null &&
+    findCheckout(
+      dart.remaining,
+      1,
+      boardFor(boards, dart.player).geometry,
+      pipeline.scorer(effects, dart),
+    ) !== null;
+  return pipeline.throwParams(config.throw, effects, dart, canWin);
 }
 
 /** The run's player's next dart, or null when the visit in play isn't theirs. */
@@ -623,9 +636,18 @@ function dartInfoOf(match: MatchState, config: PlayConfig, player: number): Dart
 }
 
 /**
- * The preferred route for `player` to finish `remaining` with `left` darts, or null. The solver
- * scores every dart of a route as the one in hand, but an effect may score by what is left, so the
- * route is only given when throwing it dart by dart does check out.
+ * The last answer of `checkoutRoute` for each dart in hand, by its scorer: play asks every frame,
+ * and a route across a change of scoring is worked out only once per dart.
+ */
+const routes = new WeakMap<
+  HitScorer,
+  { readonly geometry: BoardGeometry; readonly route: CheckoutRoute | null }
+>();
+
+/**
+ * The preferred route for `player` to finish `remaining` with `left` darts, or null, with every
+ * dart of it scored as it will be when it is thrown: an effect may score by what is left
+ * (`Effect.scoreSteps`).
  */
 function checkoutRoute(
   state: PlayState,
@@ -634,19 +656,26 @@ function checkoutRoute(
   remaining: number,
   left: number,
 ): CheckoutRoute | null {
-  const route = findCheckout(remaining, left, state.geometry, scorerFor(state, config, player));
-  if (route === null) return null;
+  const { geometry } = state;
+  const scorer = scorerFor(state, config, player);
+  const pipeline = pipelineOf(config);
+  const steps = pipeline.scoreSteps.filter((s) => s < remaining);
+  if (steps.length === 0) return findCheckout(remaining, left, geometry, scorer);
+  const known = routes.get(scorer);
+  if (known?.geometry === geometry) return known.route;
   const info = dartInfo(state, config, player);
-  let to = remaining;
-  for (const [i, target] of route.darts.entries()) {
-    const dart = { ...info, index: info.index + i, remaining: to };
-    const { hit, canFinish } = pipelineOf(config).scorer(state.effects, dart)(target.hit);
-    const outcome = scoreDart(to, hit, canFinish);
-    if (outcome.kind === "checkout") return i === route.darts.length - 1 ? route : null;
-    if (outcome.kind === "bust") return null;
-    to = outcome.remaining;
-  }
-  return null;
+  const route = findCheckoutAcross(
+    remaining,
+    left,
+    geometry,
+    scorer,
+    steps.map((upTo) => ({
+      upTo,
+      scorer: pipeline.scorer(state.effects, { ...info, remaining: upTo }),
+    })),
+  );
+  routes.set(scorer, { geometry, route });
+  return route;
 }
 
 /** How `player`'s next dart will be scored, for the checkout hint and the AI. */
@@ -673,7 +702,7 @@ function nextVisit(state: PlayState, match: MatchState, config: PlayConfig, rng:
     boards,
     inForce: state.effects,
     match,
-    thrower: startThrower(throwParamsOf({ ...state, match }, config), rng),
+    thrower: startThrower(handOf(config, match, state.effects, boards), rng),
     darts: [],
     turn,
     phase: "aiming",
@@ -957,14 +986,17 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
   assertPlayConfig(config);
   const players = config.seats.length;
   const pipeline = pipelineOf(config);
-  const effects = pipeline.initialStates(snapshot.effects);
-  const inForce = pipeline.initialStates(snapshot.inForce);
-  const boards = resolveBoards(config, inForce);
   const { state: match } = replay(
     { ...matchOptions(config), firstStarter: snapshot.firstStarter },
     snapshot.actions,
   );
-  assertThrowParams(pipeline.throwParams(config.throw, effects, ownDartInfo(match, config)));
+  const effects = pipeline.initialStates(snapshot.effects, legSoFar(match, config));
+  const inForce = pipeline.initialStates(
+    snapshot.inForce,
+    legBeforeShown(match, config, snapshot.phase),
+  );
+  const boards = resolveBoards(config, inForce);
+  assertThrowParams(handOf(config, match, effects, boards));
 
   if (snapshot.turn >= players) throw new RangeError(`no player ${snapshot.turn} in this leg`);
   const table = economyOf(config);
@@ -1032,6 +1064,27 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
     record: snapshot.record,
     timeMs: snapshot.timeMs,
   };
+}
+
+/** What the run's player has thrown in the leg in play. A finished leg leaves the states as at the start. */
+function legSoFar(match: MatchState, config: PlayConfig): LegSoFar {
+  const { visits, current, winner } = currentLeg(match);
+  if (winner !== null) return LEG_START;
+  const owner = ownerOf(config);
+  return {
+    visits: visits.filter((v) => v.player === owner),
+    darts: current?.player === owner ? current.darts : [],
+  };
+}
+
+/** The same as it was when the visit on show started, which is when the states in force took hold. */
+function legBeforeShown(match: MatchState, config: PlayConfig, phase: PlayPhase): LegSoFar {
+  const over = phase === "visit-over" || phase === "leg-over";
+  // The visit on show has ended, and may have won its leg: the match is on the next one then.
+  const leg = over ? match.legs.filter((l) => l.visits.length > 0).at(-1) : currentLeg(match);
+  const before = over ? leg?.visits.slice(0, -1) : leg?.visits;
+  const owner = ownerOf(config);
+  return { visits: (before ?? []).filter((v) => v.player === owner), darts: [] };
 }
 
 /** A JSON-safe summary of play, for the HUD and the test hook. */

@@ -1191,14 +1191,14 @@ describe("the save file", () => {
   });
 
   it("drops the slot of an upgrade sold, so the save made after it resumes and plays on", () => {
-    // The version 6 fixture, as if saved in the shop after its third leg: Spare Flight has spent a
-    // charge, and two Bar Towels were bought around it.
+    // The version 6 fixture, as if saved in the shop after its third leg, with two Bar Towels bought
+    // around the Spare Flight.
     const v6 = JSON.parse(JSON.stringify(decodeRunSave(fixture(6), LADDER)));
     const data = {
       run: {
         ...v6.run,
         upgrades: ["bar-towel", "spare-flight", "bar-towel"],
-        effects: { "bar-towel": null, "spare-flight": 1, "bar-towel#2": null },
+        effects: { "bar-towel": null, "spare-flight": 0, "bar-towel#2": null },
         shop: { offers: [null, null, null], rerolls: 0 },
         choice: null,
       },
@@ -1263,6 +1263,95 @@ describe("the save file", () => {
     };
     expect(atBackRoom({ visits: 6, level: 2 })).not.toThrow();
     expect(atBackRoom({ visits: 6, level: 3 })).toThrow(/level must be 2 after 6/);
+  });
+
+  it("refuses an upgrade's count that the leg's darts couldn't have made", () => {
+    // The version 8 fixture is mid-visit, one dart in, with the Spare Flight's charge spent. Hot Hand
+    // takes the place of its Second Wind here, and Lucky Bounce that of its Wide Lane.
+    const swap = (d: Record<string, unknown>, from: string, to: string, state: unknown) => {
+      delete d[from];
+      d[to] = state;
+    };
+    const data = JSON.parse(JSON.stringify(decodeRunSave(fixture(8), LADDER)));
+    const { run, leg } = data;
+    const actions = leg.play.actions as { hit: { ring: string } }[];
+    const first = actions.at(-1)?.hit.ring === "treble" ? 1 : 0;
+    run.upgrades = run.upgrades.map(
+      (id: string) => ({ "second-wind": "hot-hand", "wide-lane": "lucky-bounce" })[id] ?? id,
+    );
+    delete run.levels["wide-lane"];
+    run.levels["spare-flight"] = 3;
+    for (const slots of [run.effects, leg.play.effects, leg.play.inForce]) {
+      swap(slots, "second-wind", "hot-hand", 0);
+      swap(slots, "wide-lane", "lucky-bounce", 0);
+    }
+    leg.play.effects["hot-hand"] = first;
+    const resume = (change: (d: typeof data) => void): void => {
+      const copy = JSON.parse(JSON.stringify(data));
+      change(copy);
+      resumeRunSession(decodeRunSave(file(copy), LADDER), OPTIONS);
+    };
+    expect(leg.play.effects["spare-flight"]).toBe(1);
+    expect(() => resume(() => {})).not.toThrow();
+    const cases: [string, (d: typeof data) => void, RegExp][] = [
+      ["64 trebles", (d) => (d.leg.play.effects["hot-hand"] = 64), /has \d trebles, not 64/],
+      ["one too many", (d) => (d.leg.play.effects["hot-hand"] = first + 1), /trebles, not/],
+      ["trebles before the visit", (d) => (d.leg.play.inForce["hot-hand"] = 1), /0 trebles, not 1/],
+      ["trebles between legs", (d) => (d.run.effects["hot-hand"] = 1), /0 trebles, not 1/],
+      // Level 3 has three charges, but the leg has one dart that added one.
+      ["two charges", (d) => (d.leg.play.effects["spare-flight"] = 2), /added this leg.*0 to 1: 2/],
+      ["the same in force", (d) => (d.leg.play.inForce["spare-flight"] = 2), /added this leg/],
+      ["a charge between legs", (d) => (d.run.effects["spare-flight"] = 1), /added.*0 to 0: 1/],
+      ["a bust nobody forgave", (d) => (d.leg.play.effects["lucky-bounce"] = 1), /forgiven.*: 1/],
+    ];
+    for (const [what, change, message] of cases) {
+      expect(() => resume(change), what).toThrow(message);
+    }
+    // In the shop, with no leg in play, nothing is spent either.
+    const shop = (state: number) =>
+      resume((d) => {
+        d.leg = null;
+        d.run.choice.picked = null;
+        d.run.shop = { offers: [], rerolls: 0 };
+        d.run.effects["spare-flight"] = state;
+      });
+    expect(() => shop(0)).not.toThrow();
+    expect(() => shop(1)).toThrow(/added this leg/);
+  });
+
+  // It resumes a save after every dart and visit of nine legs.
+  it("never refuses a count that play made, at any point of a leg", { timeout: 30_000 }, () => {
+    const seen = { added: 0, forgiven: 0, trebles: 0, comeback: 0, number: 0 };
+    for (const other of ["hot-hand", "second-wind", "same-again"]) {
+      for (const seed of ["counts-1", "counts-2", "counts-3"]) {
+        const { run } = startRunSession(seed, OPTIONS);
+        const upgrades = ["spare-flight", "lucky-bounce", other];
+        const session = resumeRunSession(
+          { run: { ...run, upgrades, levels: { "spare-flight": 3 } }, leg: null },
+          OPTIONS,
+        );
+        for (let i = 0; i < 20_000 && session.run.leg === 0; i++) {
+          if (session.run.status !== "playing") break;
+          // Aiming at the treble 20 whatever is left busts, once the score is low.
+          const input = { ...autoplayInput(session) };
+          if (session.state.turn === 0 && input.aim !== null && i % 7 !== 0) {
+            input.aim = { x: 0, y: 103 };
+          }
+          if (!session.step(input, STEP).checkpoint) continue;
+          const text = encodeRunSave(session.save());
+          const again = resumeRunSession(decodeRunSave(text, LADDER), OPTIONS);
+          expect(encodeRunSave(again.save())).toBe(text);
+          const { effects } = session.state;
+          if (Number(effects["spare-flight"]) > 0) seen.added++;
+          if (Number(effects["lucky-bounce"]) > 0) seen.forgiven++;
+          if (Number(effects["hot-hand"] ?? 0) > 0) seen.trebles++;
+          if (effects["second-wind"] === true) seen.comeback++;
+          if (Number(effects["same-again"] ?? 0) > 0) seen.number++;
+        }
+      }
+    }
+    // Every one of them had something to check.
+    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(0);
   });
 
   it("refuses a hazard without its slots, or one changed mid-visit but not in force", () => {

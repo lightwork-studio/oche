@@ -5,14 +5,18 @@ import {
   setSegmentValue,
 } from "../board/geometry";
 import type { Hit, Ring } from "../board/hit-test";
-import { defineEffect, type EffectState, PRIORITY } from "../effects/effect";
+import { defineEffect, type EffectState, type LegSoFar, PRIORITY } from "../effects/effect";
+import { wholeScore } from "../effects/pipeline";
+import type { Dart } from "../match/match";
 import type { ThrowParams } from "../throw/thrower";
 import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
 
 /**
  * The effect factories of the upgrades (`upgrades.ts`) and the set bonuses (`traits.ts`). They are
  * the code: each one reads its numbers and builds one effect. Every number comes from content, so
- * one factory serves many upgrades, and tuning (M4.T7) changes data, not code.
+ * one factory serves many upgrades, and tuning (M4.T7) changes data, not code. Most numbers can
+ * change under a saved run. A `perLeg` can't go down without a new save version: `assertState`
+ * refuses a leg that has spent more (docs/plan.md, "What a save is checked against").
  *
  * All of them work for the run's player only: the player's own board, darts, hand and gold.
  */
@@ -35,6 +39,11 @@ function assertWhole(state: EffectState, max: number, what: string): void {
   if (typeof state !== "number" || !Number.isInteger(state) || state < 0 || state > max) {
     throw new RangeError(`${what} must be a whole number from 0 to ${max}: ${String(state)}`);
   }
+}
+
+/** Every dart the player has thrown in the leg. */
+function dartsOf({ visits, darts }: LegSoFar): readonly Dart[] {
+  return [...visits.flatMap((v) => v.darts), ...darts];
 }
 
 /** The width scale numbers of `ring-scale`, one per ring, 1 for no change. */
@@ -172,14 +181,10 @@ export const swayPace = defineFactory({
   }),
 });
 
-/** Whether `remaining` can be checked out with one dart under the plain rules: a double or the bull. */
-export function isOneDartFinish(remaining: number): boolean {
-  return remaining === 50 || (remaining % 2 === 0 && remaining >= 2 && remaining <= 40);
-}
-
 /**
- * Sway: multiplies the sway's amplitude by `factor` while the player's next dart can finish the
- * leg on its own (`isOneDartFinish`): a double from 2 to 40, or the bull on 50.
+ * Sway: multiplies the sway's amplitude by `factor` while the player's next dart can win the leg
+ * (`SwayContext.canWin`). Under the plain rules that is a double from 2 to 40, or the bull on 50. It
+ * goes by what the player's darts are really worth and may finish on, so upgrades move it.
  */
 export const finishSteady = defineFactory({
   type: "finish-steady",
@@ -191,8 +196,7 @@ export const finishSteady = defineFactory({
     priority,
     scope,
     ...STATELESS,
-    modifySway: (p, { dart }) =>
-      dart !== null && isOneDartFinish(dart.remaining) ? steadied(p, numbers.factor) : p,
+    modifySway: (p, { canWin }) => (canWin() ? steadied(p, numbers.factor) : p),
   }),
 });
 
@@ -227,9 +231,6 @@ export const firstDartSteady = defineFactory({
   }),
 });
 
-/** The most trebles `trebleSteady` counts in a visit: more darts than a visit holds. */
-const MAX_TREBLES = 64;
-
 /**
  * Sway: every treble the player hits multiplies the sway's amplitude by `factor` for the rest of
  * the visit. The state counts the visit's trebles.
@@ -245,10 +246,15 @@ export const trebleSteady = defineFactory({
       priority,
       scope,
       initialState: 0,
-      assertState: (state) => assertWhole(state, MAX_TREBLES, "the trebles hit this visit"),
+      assertState: (state, { darts }) => {
+        const hit = darts.filter((d) => d.hit.ring === "treble").length;
+        if (state !== hit) {
+          throw new RangeError(`the visit has ${hit} trebles, not ${JSON.stringify(state)}`);
+        }
+      },
       modifySway: (p, { state }) => steadied(p, numbers.factor ** state),
       onDartLanded: (landed, { state, dart }) =>
-        dart.own && landed.hit.ring === "treble" ? Math.min(MAX_TREBLES, state + 1) : state,
+        dart.own && landed.hit.ring === "treble" ? state + 1 : state,
       onVisitEnd: (visit, { state, owner }) => (visit.player === owner ? 0 : state),
       onLegEnd: () => 0,
     }),
@@ -269,9 +275,12 @@ export const comebackSteady = defineFactory({
       priority,
       scope,
       initialState: false,
-      assertState: (state) => {
+      assertState: (state, { visits }) => {
         if (typeof state !== "boolean") {
           throw new RangeError(`whether the last visit was poor must be true or false: ${state}`);
+        }
+        if (state && visits.length === 0) {
+          throw new RangeError("there was no visit yet to come back from");
         }
       },
       modifySway: (p, { state }) => (state ? steadied(p, numbers.factor) : p),
@@ -314,10 +323,13 @@ export const breathBonus = defineFactory({
   }),
 });
 
-/** Conditions: adds `ms` to the player's time for each visit (an "add"). */
+/**
+ * Conditions: adds `ms` to the player's time for each visit. It runs after the scales, so a hazard
+ * that shortens the timer (last call) doesn't shorten what this adds.
+ */
 export const visitTimeBonus = defineFactory({
   type: "visit-time",
-  priority: PRIORITY.add,
+  priority: PRIORITY.scale + 50,
   scope: "player",
   numbers: { ms: { min: 0, max: 60_000 } },
   create: ({ id, priority, scope, numbers }) => ({
@@ -409,6 +421,7 @@ export const earlyScore = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    scoreSteps: [numbers.above],
     scoreHit: (s, { dart }) => {
       const factor = dart.remaining > numbers.above ? ofRing(numbers, s.hit.ring) : null;
       return factor === null || factor === 1
@@ -449,7 +462,12 @@ export const bustGuard = defineFactory({
       priority,
       scope,
       initialState: 0,
-      assertState: (state) => assertWhole(state, numbers.perLeg, "the busts forgiven this leg"),
+      assertState: (state, leg) => {
+        // Another effect may have forgiven some of them, so there can be more than this one's.
+        const forgiven = dartsOf(leg).filter((d) => d.forgiven !== null).length;
+        const most = Math.min(numbers.perLeg, forgiven);
+        assertWhole(state, most, "the busts forgiven this leg");
+      },
       scoreHit: (s, { state }) =>
         state < numbers.perLeg && !s.forgiveBust ? { ...s, forgiveBust: true } : s,
       onDartLanded: (_dart, { state, applied }) => (applied.forgiveBust ? state + 1 : state),
@@ -459,10 +477,10 @@ export const bustGuard = defineFactory({
 
 /**
  * Count: adds `darts` to a visit of the player's, at most `perLeg` times a leg. It offers them on
- * the last dart of a visit that scores points (a score above 0) while it has a charge left, and
- * the match adds them only when that dart leaves the visit going, so a visit that ends on a miss,
- * a dart that scores nothing, a bust or a checkout spends nothing. The state counts the charges
- * spent this leg, and starts again from 0 when a leg ends.
+ * the last dart of a visit while it has a charge left, if that dart takes points off and leaves at
+ * least 2. So a visit that ends on a miss, a dart that scores nothing, a checkout or a bust, forgiven
+ * or not, spends nothing. The state counts the charges spent this leg, and starts again from 0 when a
+ * leg ends.
  */
 export const extraDart = defineFactory({
   type: "extra-dart",
@@ -478,11 +496,18 @@ export const extraDart = defineFactory({
       priority,
       scope,
       initialState: 0,
-      assertState: (state) => assertWhole(state, numbers.perLeg, "the darts added this leg"),
-      scoreHit: (s, { state, dart }) =>
-        state < numbers.perLeg && dart.index === dart.dartsAllowed - 1 && s.hit.score > 0
+      assertState: (state, leg) => {
+        // Another effect may have added some of them, so there can be more than this one's.
+        const added = dartsOf(leg).filter((d) => d.addedDarts > 0).length;
+        assertWhole(state, Math.min(numbers.perLeg, added), "the darts added this leg");
+      },
+      scoreHit: (s, { state, dart }) => {
+        const last = dart.index === dart.dartsAllowed - 1;
+        const points = wholeScore(s.hit.score);
+        return state < numbers.perLeg && last && points > 0 && dart.remaining - points >= 2
           ? { ...s, extraDarts: s.extraDarts + numbers.darts }
-          : s,
+          : s;
+      },
       onDartLanded: (_dart, { state, applied }) => (applied.extraDarts > 0 ? state + 1 : state),
       onLegEnd: () => 0,
     }),
@@ -621,12 +646,12 @@ export const repeatGold = defineFactory({
       priority,
       scope,
       initialState: null,
-      assertState: (state) => {
-        const known =
-          state === null ||
-          state === BULL_NUMBER ||
-          (typeof state === "number" && Number.isInteger(state) && state >= 1 && state <= 20);
-        if (!known) throw new RangeError(`the last number hit is no number: ${String(state)}`);
+      assertState: (state, { darts }) => {
+        const last = darts.at(-1);
+        const number = last === undefined ? null : numberHit(last.hit);
+        if (state !== number) {
+          throw new RangeError(`the last number hit is ${number}, not ${JSON.stringify(state)}`);
+        }
       },
       modifyReward: (r, { state, dart }) =>
         r.kind === "dart" && state !== null && numberHit(dart.hit) === state

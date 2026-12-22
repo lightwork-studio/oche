@@ -20,6 +20,11 @@ import { NO_RING_AMOUNT, NO_RING_FACTOR, NO_RING_SCALE } from "./upgrade-factori
  * Every number an upgrade uses is in its content entry, and its description says the number, so
  * tuning (M4.T7) changes data, not code. `upgrades.test.ts` checks that the two agree.
  *
+ * **Saved runs.** Ring widths, sway, breath, scores, gold, rarities, traits and texts can change
+ * under a saved run. Removing or renaming an upgrade, removing a level, or lowering a `perLeg` makes
+ * saves unreadable, so it needs a new save version with a migration (docs/plan.md, "What a save is
+ * checked against").
+ *
  * **Who they help.** Only the player: their board, their darts, their hand and their gold. The
  * opponent throws at the board without the player's upgrades.
  */
@@ -56,20 +61,18 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "fat-wire",
     kind: "upgrade",
     name: "Fat Wire",
-    description: "The landlord rewired your board with thick wire: your treble ring is 25% wider.",
+    description: "Thick new wire from the landlord: your treble ring is 25% wider.",
     rarity: "common",
     tags: ["board"],
     traits: ["treble"],
     effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, treble: 1.25 } },
     levels: [
       {
-        description:
-          "The landlord rewired your board with thick wire: your treble ring is 40% wider.",
+        description: "Thick new wire from the landlord: your treble ring is 40% wider.",
         numbers: { treble: 1.4 },
       },
       {
-        description:
-          "The landlord rewired your board with thick wire: your treble ring is 55% wider.",
+        description: "Thick new wire from the landlord: your treble ring is 55% wider.",
         numbers: { treble: 1.55 },
       },
     ],
@@ -108,7 +111,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "bullseye-lens",
     kind: "upgrade",
     name: "Bullseye Lens",
-    description: "Squint through the bottle glass: your bull is 60% wider and your outer bull 25%.",
+    description: "Squint through the glass: your bull is 60% wider and your outer bull 25%.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["bull"],
@@ -118,7 +121,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "chalk-line",
     kind: "upgrade",
     name: "Chalk Line",
-    description: "Darts within 6 mm of the middle of the double ring are pulled 40% of the way in.",
+    description: "Darts within 6 mm of the double ring's middle are pulled 40% of the way in.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["double"],
@@ -128,8 +131,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "plumb-bob",
     kind: "upgrade",
     name: "Plumb Bob",
-    description:
-      "Hangs dead straight: darts within 20 mm of the bull are pulled 40% of the way in.",
+    description: "Darts within 20 mm of the middle of the bull are pulled 40% of the way in.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["bull", "nerves"],
@@ -149,8 +151,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "old-faithful",
     kind: "upgrade",
     name: "Old Faithful",
-    description:
-      "The club's worn old board, soft from years of darts: every ring of yours is 20% wider.",
+    description: "The club's worn old board, soft with age: every ring of yours is 20% wider.",
     rarity: "rare",
     tags: ["board"],
     traits: ["treble", "double"],
@@ -163,7 +164,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "lodestone-tips",
     kind: "upgrade",
     name: "Lodestone Tips",
-    description: "Darts within 6 mm of the middle of the treble ring are pulled 50% of the way in.",
+    description: "Darts within 6 mm of the treble ring's middle are pulled 50% of the way in.",
     rarity: "rare",
     tags: ["board"],
     traits: ["treble"],
@@ -204,7 +205,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "firm-grip",
     kind: "upgrade",
     name: "Firm Grip",
-    description: "No more slipping out sideways: your darts stray 60% less from where you let go.",
+    description: "No more slipping sideways: your darts stray 60% less from where you let go.",
     rarity: "common",
     tags: ["hand", "scatter"],
     traits: ["nerves"],
@@ -214,8 +215,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "first-of-the-night",
     kind: "upgrade",
     name: "First of the Night",
-    description:
-      "The first one always goes in: the aim sways 35% less for the first dart of each visit.",
+    description: "Fresh and steady: the aim sways 35% less for the first dart of each visit.",
     rarity: "common",
     tags: ["hand", "sway"],
     traits: ["nerves", "treble"],
@@ -265,8 +265,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "second-wind",
     kind: "upgrade",
     name: "Second Wind",
-    description:
-      "Shake it off: after a visit under 40 points, the aim sways 40% less on your next one.",
+    description: "Shake it off: after a visit under 40, the aim sways 40% less on your next one.",
     rarity: "uncommon",
     tags: ["hand", "sway"],
     traits: ["nerves"],
@@ -276,8 +275,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "hot-hand",
     kind: "upgrade",
     name: "Hot Hand",
-    description:
-      "Do it again: every treble you hit makes the aim sway 25% less for the rest of the visit.",
+    description: "Do it again: every treble you hit makes the aim sway 25% less that visit.",
     rarity: "uncommon",
     tags: ["hand", "sway"],
     traits: ["treble", "nerves"],
@@ -297,7 +295,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "ice-in-the-veins",
     kind: "upgrade",
     name: "Ice in the Veins",
-    description: "When one dart can win the leg (50, or an even 2 to 40), the aim sways 75% less.",
+    description: "Cold blood: when your next dart can win the leg, the aim sways 75% less.",
     rarity: "legendary",
     tags: ["hand", "sway", "finish"],
     traits: ["nerves", "double"],
@@ -348,20 +346,19 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "spare-flight",
     kind: "upgrade",
     name: "Spare Flight",
-    description: "Once a leg, a visit of yours whose last dart scores points gets one more dart.",
+    description: "Once a leg, your visit gets one more dart if its last dart scores points.",
     rarity: "rare",
     tags: ["darts", "count"],
     traits: ["double"],
     effect: { type: "extra-dart", numbers: { darts: 1, perLeg: 1 } },
     levels: [
       {
-        description:
-          "Twice a leg, a visit of yours whose last dart scores points gets one more dart.",
+        description: "Twice a leg, your visit gets one more dart if its last dart scores points.",
         numbers: { perLeg: 2 },
       },
       {
         description:
-          "Three times a leg, a visit of yours whose last dart scores points gets one more dart.",
+          "Three times a leg, your visit gets one more dart if its last dart scores points.",
         numbers: { perLeg: 3 },
       },
     ],
@@ -390,8 +387,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "top-shelf-only",
     kind: "upgrade",
     name: "Top Shelf Only",
-    description:
-      "Your trebles score 80% more, singles score nothing. Some finishes are impossible.",
+    description: "Trebles score 80% more. Singles score 0, so you can't win from low odd scores.",
     rarity: "legendary",
     tags: ["darts"],
     traits: ["treble"],
@@ -412,20 +408,18 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "pint-money",
     kind: "upgrade",
     name: "Pint Money",
-    description: "The regulars stand you a round: every double and bull you hit pays 3 more gold.",
+    description: "The regulars chip in: every double and bull you hit pays 3 more gold.",
     rarity: "common",
     tags: ["economy"],
     traits: ["gold", "double"],
     effect: { type: "ring-gold", numbers: { ...NO_RING_AMOUNT, double: 3, bull: 3 } },
     levels: [
       {
-        description:
-          "The regulars stand you a round: every double and bull you hit pays 5 more gold.",
+        description: "The regulars chip in: every double and bull you hit pays 5 more gold.",
         numbers: { double: 5, bull: 5 },
       },
       {
-        description:
-          "The regulars stand you a round: every double and bull you hit pays 7 more gold.",
+        description: "The regulars chip in: every double and bull you hit pays 7 more gold.",
         numbers: { double: 7, bull: 7 },
       },
     ],
@@ -464,8 +458,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "tab-runner",
     kind: "upgrade",
     name: "Tab Runner",
-    description:
-      "Put it on the tab: each dart that pays gold pays 1 more gold for every streak level.",
+    description: "On the tab: each dart that pays gold pays 1 more gold for every streak level.",
     rarity: "uncommon",
     tags: ["economy", "streak"],
     traits: ["gold"],

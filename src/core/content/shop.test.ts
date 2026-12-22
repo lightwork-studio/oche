@@ -70,7 +70,7 @@ describe("the shop's upgrades", () => {
       ids
         .map((id, i) => GAME_CONTENT.createEffect(id, `${id}#${i}`))
         .reduce(
-          (p, e) => e.modifySway?.(p, { state: null, dart: null }) ?? p,
+          (p, e) => e.modifySway?.(p, { state: null, dart: null, canWin: () => false }) ?? p,
           DEFAULT_THROW_PARAMS,
         );
     const base = DEFAULT_THROW_PARAMS;

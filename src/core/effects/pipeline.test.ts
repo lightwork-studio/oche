@@ -730,6 +730,39 @@ describe("scorers and the sway context", () => {
     expect(plain.scorer(plain.initialStates(), OWN)).toBe(plain.scorer({}, THEIRS));
   });
 
+  it("asks whether the next dart can win only for the hooks that want to know", () => {
+    const ice: Effect = {
+      id: "ice",
+      priority: 0,
+      initialState: null,
+      modifySway: (p, { canWin }) => (canWin() ? { ...p, sway: { ...p.sway, amplitudeMm: 0 } } : p),
+    };
+    const amplitude = (effects: Effect[], canWin?: () => boolean) =>
+      createPipeline(effects).throwParams(DEFAULT_THROW_PARAMS, {}, OWN, canWin).sway.amplitudeMm;
+    expect(amplitude([ice], () => true)).toBe(0);
+    expect(amplitude([ice], () => false)).toBe(36);
+    // Nobody said, so it can't.
+    expect(amplitude([ice])).toBe(36);
+    const never = (): boolean => {
+      throw new Error("asked for nothing");
+    };
+    expect(amplitude([make(tally, "t")], never)).toBe(36);
+  });
+
+  it("lists every score where the scoring changes once, highest first", () => {
+    const at = (id: string, ...scoreSteps: number[]): Effect => ({
+      id,
+      priority: 0,
+      initialState: null,
+      scoreSteps,
+    });
+    expect(createPipeline([]).scoreSteps).toEqual([]);
+    expect(createPipeline([at("a", 100, 300), at("b", 300, 200)]).scoreSteps).toEqual([
+      300, 200, 100,
+    ]);
+    expect(() => createPipeline([at("a", Number.NaN)])).toThrow(/"a".*score step must be finite/);
+  });
+
   it("tells the sway hooks about the player's next dart", () => {
     // No sway on a dart that could finish on a double.
     const iceInTheVeins: Effect = {

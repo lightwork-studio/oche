@@ -10,6 +10,13 @@ import {
   reduce,
   startMatch,
 } from "../match/match";
+import {
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  startPlay,
+  throwParamsOf,
+} from "../play/play";
 import { createRng } from "../rng";
 import { earn, type Reward, startEconomy } from "../run/economy";
 import { upgradeEffects } from "../run/shop";
@@ -19,7 +26,6 @@ import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { levelOf, maxLevel, RARITIES, type Rarity, TRAITS } from "./schema";
 import { SHOP } from "./shop";
-import { isOneDartFinish } from "./upgrade-factories";
 import { STAPLE_CONTENT, UPGRADE_CONTENT } from "./upgrades";
 
 /** The pipeline of the player's upgrades `ids`, built from the game's content as a run builds it. */
@@ -425,6 +431,20 @@ describe("the sway and breathe upgrades", () => {
   it("Gold Watch gives 5 more seconds for each visit", () => {
     const calm = { visitTimeMs: 20_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
     expect(owning("gold-watch").conditions(calm, {})).toEqual({ ...calm, visitTimeMs: 25_000 });
+    // All five of them with Last Call too, at each of its levels: it only shortens the rest.
+    const { visitsPerLevel = 0 } = GAME_CONTENT.get("last-call").effect.numbers;
+    const timer = (ids: string[], level: number): number => {
+      const effects = [
+        ...upgradeEffects(ids, GAME_CONTENT),
+        GAME_CONTENT.createEffect("last-call"),
+      ];
+      const states = { "last-call": { visits: level * visitsPerLevel, level } };
+      return createPipeline(effects).conditions(calm, states).visitTimeMs;
+    };
+    for (const level of [0, 1, 2, 3]) {
+      expect(timer(["gold-watch"], level) - timer([], level), `${level}`).toBeCloseTo(5000, 6);
+    }
+    expect(timer([], 3)).toBeLessThan(calm.visitTimeMs);
   });
 
   it("Chalked Fingers makes the aim sway 15% less, and changes nothing else", () => {
@@ -454,16 +474,39 @@ describe("the sway and breathe upgrades", () => {
     expect(params.sway.amplitudeMm).toBe(base.sway.amplitudeMm);
   });
 
-  it("Ice in the Veins steadies the aim by 75% only when one dart can win the leg", () => {
-    const steady = base.sway.amplitudeMm * 0.25;
-    for (const remaining of [2, 16, 32, 40, 50]) {
-      expect(isOneDartFinish(remaining), String(remaining)).toBe(true);
-      expect(hand(own(remaining, 2), "ice-in-the-veins").sway.amplitudeMm).toBeCloseTo(steady, 9);
-    }
-    for (const remaining of [501, 170, 60, 42, 41, 25, 3, 1]) {
-      expect(isOneDartFinish(remaining), String(remaining)).toBe(false);
-      expect(hand(own(remaining), "ice-in-the-veins")).toEqual(base);
-    }
+  it("Ice in the Veins steadies the aim by 75% only when the next dart can win the leg", () => {
+    /** The scores from 2 to 180 at which the player's aim is steadied, as play works it out. */
+    const steadied = (...ids: string[]): number[] => {
+      const pipeline = owning("ice-in-the-veins", ...ids);
+      const plain = owning(...ids);
+      const found: number[] = [];
+      for (let startScore = 2; startScore <= 180; startScore++) {
+        const legOf = (effects: EffectPipeline): number => {
+          const config: PlayConfig = {
+            board: NO_MODIFIERS,
+            throw: base,
+            effects,
+            seats: [HUMAN_SEAT],
+            match: { startScore },
+            ...DEFAULT_PLAY_TIMING,
+          };
+          return throwParamsOf(startPlay(config, createRng("ice")), config).sway.amplitudeMm;
+        };
+        const factor = legOf(pipeline) / legOf(plain);
+        if (Math.abs(factor - 0.25) < 1e-9) found.push(startScore);
+        else expect(factor, `${ids} at ${startScore}`).toBeCloseTo(1, 9);
+      }
+      return found;
+    };
+    const evens = Array.from({ length: 20 }, (_, i) => 2 * (i + 1));
+    expect(steadied()).toEqual([...evens, 50]);
+    // Friendly Neighbour makes the double 5 worth 30, so nothing finishes 10. Cannonballs move the
+    // bull's finish from 50 to 70.
+    expect(steadied("friendly-neighbour")).toEqual([...evens.filter((n) => n !== 10), 50]);
+    expect(steadied("cannonballs")).toEqual([...evens, 70]);
+    // What else may finish counts too.
+    expect(steadied("house-rules")).toEqual([...evens, 50].concat(25).sort((a, b) => a - b));
+    expect(steadied("wild-double")).toContain(57);
     // Not between the player's visits.
     expect(hand(null, "ice-in-the-veins")).toEqual(base);
   });
@@ -669,7 +712,7 @@ describe("the dart count and value upgrades", () => {
     expect(onwards(owning(), 3)).toEqual([2]);
     expect(onwards(owning(), 5)).toEqual([2, 3, 4]);
     expect(GAME_CONTENT.get("top-shelf-only").description).toContain(
-      "Some finishes are impossible",
+      "you can't win from low odd scores",
     );
   });
 });
@@ -930,9 +973,9 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
     `${percent(n.pull ?? 0)} of the way`,
     // The circle it pulls to is a ring's middle line, or 1 mm from the bull's centre.
     ...(n.radiusMm === 1
-      ? [`within ${1 + (n.reachMm ?? 0)} mm of the bull`]
+      ? [`within ${1 + (n.reachMm ?? 0)} mm of the middle of the bull`]
       : [
-          `within ${n.reachMm} mm of the middle of the ${n.radiusMm === 103 ? "treble" : "double"} ring`,
+          `within ${n.reachMm} mm of the ${n.radiusMm === 103 ? "treble" : "double"} ring's middle`,
         ]),
   ],
   "segment-value": (n) => [`your ${n.segment} is worth ${n.value}`],
@@ -949,10 +992,10 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   ],
   "treble-steady": (n) => [
     `every treble you hit makes the aim sway ${percent(1 - (n.factor ?? 1))} less`,
-    "for the rest of the visit",
+    "that visit",
   ],
   "comeback-steady": (n) => [
-    `after a visit under ${n.under} points`,
+    `after a visit under ${n.under}`,
     `sways ${percent(1 - (n.factor ?? 1))} less on your next one`,
   ],
   "scatter-scale": (n) => [`stray ${percent(1 - (n.factor ?? 1))} less`],
@@ -987,7 +1030,10 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   "repeat-gold": (n) => ["the same number as the one before it", `pays ${n.gold} more gold`],
   "sway-scale": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less`],
   "sway-pace": (n) => [`${percent(1 - (n.factor ?? 1))} slower`],
-  "finish-steady": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less`, "one dart can win"],
+  "finish-steady": (n) => [
+    `sways ${percent(1 - (n.factor ?? 1))} less`,
+    "your next dart can win the leg",
+  ],
   "breath-bonus": (n) => [`${n.ms} ms longer`],
   "ring-score": (n) =>
     Object.entries(n)
@@ -995,8 +1041,10 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
       .flatMap(([ring, f]) => {
         const one = ring === "bull" || ring === "outerBull";
         if (one) return [RING_WORDS[ring] ?? ring, f === 2 ? "double" : `${percent(f - 1)} more`];
-        if (f === 0) return [`${RING_WORDS[ring]}s score nothing`];
-        return [`${RING_WORDS[ring]}s score ${percent(f - 1)} ${f > 1 ? "more" : "less"}`];
+        if (f === 0) return [`${RING_WORDS[ring]?.slice(1)}s score 0`];
+        return [
+          `${RING_WORDS[ring]?.slice(1)}s score ${percent(f - 1)} ${f > 1 ? "more" : "less"}`,
+        ];
       }),
   "extra-dart": (n) => [
     `${TIMES[n.perLeg ?? 0] ?? `${n.perLeg} times`} a leg`,

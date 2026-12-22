@@ -250,15 +250,22 @@ test.describe("the shop", () => {
       await page.goto(scenarioUrl("run-shop-full", "1"));
       await waitForReady(page);
       expect(await shopFit(page), "as it is").toEqual(FITS);
-      // An owned upgrade has two lines for what it does, at any level, and none loses its last words.
-      const clipped = await page.evaluate((texts) => {
-        const line = document.querySelector(".hud-owned-text");
-        if (line === null) throw new Error("no owned upgrade is on show");
-        return texts.filter((text) => {
-          line.textContent = text;
-          return line.scrollHeight > line.clientHeight + 1;
-        });
-      }, DESCRIPTIONS);
+      // An owned upgrade has two lines for what it does, at any level, and none loses its last words,
+      // with room to spare for a system that draws the font a little wider.
+      const clipped = await page.evaluate(
+        ({ texts, slack }) => {
+          const line = document.querySelector<HTMLElement>(".hud-owned-text");
+          if (line === null) throw new Error("no owned upgrade is on show");
+          line.style.width = `${line.clientWidth - slack}px`;
+          const cut = texts.filter((text) => {
+            line.textContent = text;
+            return line.scrollHeight > line.clientHeight + 1;
+          });
+          line.style.width = "";
+          return cut;
+        },
+        { texts: DESCRIPTIONS, slack: TEXT_SLACK_PX },
+      );
       expect(clipped, "descriptions cut off in the case").toEqual([]);
       await page.evaluate(
         ({ name, text }) => {
@@ -276,6 +283,12 @@ test.describe("the shop", () => {
     });
   }
 });
+
+/**
+ * How much narrower than its row, in pixels, a description must still fit: the same font comes out a
+ * few pixels wider or narrower from one system to the next.
+ */
+const TEXT_SLACK_PX = 12;
 
 /** What every upgrade says it does, at each of its levels. */
 const DESCRIPTIONS = UPGRADE_CONTENT.flatMap((d) => [

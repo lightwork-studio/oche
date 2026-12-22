@@ -19,6 +19,8 @@ import {
   type Effect,
   type EffectState,
   freezeState,
+  LEG_START,
+  type LegSoFar,
   type RewardContext,
 } from "./effect";
 
@@ -97,10 +99,11 @@ export interface EffectPipeline {
   readonly effects: readonly Effect[];
   /**
    * A state slot for every active effect but the slotless: the slot in `saved` when it has one,
-   * otherwise the effect's `initialState`. Slots of effects that aren't active are dropped. Throws a `RangeError`
-   * for a saved slot its effect's `assertState` refuses.
+   * otherwise the effect's `initialState`. Slots of effects that aren't active are dropped. Throws a
+   * `RangeError` for a saved slot its effect's `assertState` refuses after `leg`, by default the start
+   * of a leg.
    */
-  initialStates(saved?: EffectStates): EffectStates;
+  initialStates(saved?: EffectStates, leg?: LegSoFar): EffectStates;
   /**
    * `base` changed by every `modifyBoard` that applies: the board the run's player throws at, or,
    * with `own` false, the board everyone else does, which only `"everyone"` effects change.
@@ -115,9 +118,15 @@ export interface EffectPipeline {
   conditions(base: OcheConditions, states: EffectStates): OcheConditions;
   /**
    * `base` changed by every `modifySway`. `dart` is the player's next dart, or null when it isn't
-   * the player's visit.
+   * the player's visit. `canWin` says whether that dart can win the leg (`SwayContext`), and is only
+   * called by an effect that asks. Without it, it can't.
    */
-  throwParams(base: ThrowParams, states: EffectStates, dart: DartInfo | null): ThrowParams;
+  throwParams(
+    base: ThrowParams,
+    states: EffectStates,
+    dart: DartInfo | null,
+    canWin?: () => boolean,
+  ): ThrowParams;
   /** Where a dart released towards `point` lands, after every `modifyLanding` that applies. */
   landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng): Vec2;
   /** What the rules count for `hit`: every `scoreHit` that applies, then the whole-number round. */
@@ -136,6 +145,8 @@ export interface EffectPipeline {
    * states object and dart give the same scorer object, so the solver's cache finds it at once.
    */
   scorer(states: EffectStates, dart: DartInfo): HitScorer;
+  /** The scores left where the scoring changes (`Effect.scoreSteps`), highest first, each once. */
+  readonly scoreSteps: readonly number[];
   /**
    * The states after one dart: `events` are what the match's `reduce` returned for it, `dart` is
    * the dart as it was before, and `sources` are the bends' sources from `score`. Runs
@@ -202,6 +213,11 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         );
       }
     }
+    for (const step of effect.scoreSteps ?? []) {
+      if (!Number.isFinite(step)) {
+        throw new RangeError(`effect "${effect.id}": a score step must be finite: ${step}`);
+      }
+    }
     initial.set(
       effect.id,
       freezeState(effect.initialState, `effect "${effect.id}": initial state`),
@@ -209,6 +225,9 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
   }
   const effects = Object.freeze([...active].sort(compareEffects));
   const scoring = effects.some((e) => e.scoreHit !== undefined);
+  const scoreSteps = Object.freeze(
+    [...new Set(effects.flatMap((e) => e.scoreSteps ?? []))].sort((a, b) => b - a),
+  );
 
   /** The effect's slot, or its frozen initial state when `states` has none. */
   const stateOf = (states: EffectStates, effect: Effect): EffectState =>
@@ -289,7 +308,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
 
   return {
     effects,
-    initialStates(saved = {}) {
+    scoreSteps,
+    initialStates(saved = {}, leg = LEG_START) {
       const states: Record<string, EffectState> = {};
       for (const effect of effects) {
         if (effect.slotless === true) continue;
@@ -300,7 +320,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         const state = freezeState(saved[effect.id], `the state of effect "${effect.id}"`);
         if (effect.assertState !== undefined) {
           const check = effect.assertState.bind(effect);
-          guard(effect, "assertState", () => check(state));
+          guard(effect, "assertState", () => check(state, leg));
         }
         states[effect.id] = state;
       }
@@ -348,14 +368,14 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       }
       return c;
     },
-    throwParams(base, states, dart) {
+    throwParams(base, states, dart, canWin = () => false) {
       let params = base;
       for (const effect of effects) {
         if (effect.modifySway === undefined) continue;
         const hook = effect.modifySway.bind(effect);
         const input = params;
         params = guard(effect, "modifySway", () => {
-          const out = hook(input, { state: stateOf(states, effect), dart });
+          const out = hook(input, { state: stateOf(states, effect), dart, canWin });
           assertThrowParams(out);
           return out;
         });

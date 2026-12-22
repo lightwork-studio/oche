@@ -990,11 +990,12 @@ describe("effects in a leg", () => {
   it("only hints at a route that checks out when thrown, with scores that depend on what is left", () => {
     // Trebles score half again above 100 left. From 130 the solver, which scores every dart as
     // the first, would take T20 (90) and leave 40, which is right. From 180 it would throw the
-    // second treble at 90 left for 90 and finish on nothing: that dart is worth 60.
+    // second treble at 90 left for 90, but that dart is worth 60, so the route goes on from there.
     const early: Effect = {
       id: "early",
       priority: 200,
       initialState: null,
+      scoreSteps: [100],
       scoreHit: (s, { dart }) =>
         s.hit.ring === "treble" && dart.remaining > 100
           ? { ...s, hit: { ...s.hit, score: s.hit.score * 1.5 }, canFinish: true }
@@ -1008,7 +1009,7 @@ describe("effects in a leg", () => {
       canFinish: hit.ring === "treble" || hit.ring === "double" || hit.ring === "bull",
     }));
     expect(solved?.darts.map((d) => d.label)).toEqual(["T20", "T20"]);
-    expect(at(180).checkout).toBeNull();
+    expect(at(180).checkout?.map((d) => d.label)).toEqual(["T19", "T18", "D20"]);
   });
 
   it("replays a history of actions with their bends", () => {

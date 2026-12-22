@@ -6,6 +6,10 @@ import { RARITIES, type Rarity } from "./schema";
  * selling gives back, and how many upgrades the player can hold. All of it is data in one table,
  * so tuning (M4.T7) changes numbers here and no code. The rules that read it are in
  * `run/shop.ts`.
+ *
+ * Prices, weights and the shares can change under a saved run. Fewer `slots`, fewer `offers`, or a
+ * staple taken off the list can make saves unreadable, so they need a new save version with a
+ * migration (docs/plan.md, "What a save is checked against").
  */
 export interface ShopTable {
   /** Random offers on the counter each visit, rolled by rarity. */
