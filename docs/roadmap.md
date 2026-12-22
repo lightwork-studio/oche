@@ -214,7 +214,7 @@ The goal is the full v1 content set, tuned.
   - Rarity tiers, set traits with set bonuses, and levels for a few.
 - [ ] **M4.T2** Hazards to 12. _after: M3.T2_
   - Each venue gets signature hazards.
-- [ ] **M4.T3** Rule twists to 10. _after: M3.T1_
+- [x] **M4.T3** Rule twists to 10. _after: M3.T1_ #10
 - [ ] **M4.T4** Starting styles. _after: M4.T8_
   - Four styles that change dart count, sway, ring sizes or hazard resistance, with unlock conditions.
 - [ ] **M4.T5** Opponents and bosses. _after: M3.T2, M3.T3_
