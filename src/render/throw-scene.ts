@@ -1,0 +1,399 @@
+import * as THREE from "three";
+import { type BoardModifiers, NO_MODIFIERS } from "../core/board/geometry";
+import type { Hit } from "../core/board/hit-test";
+import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
+import {
+  DEFAULT_OPPONENT,
+  DEFAULT_PLAY_TIMING,
+  type HazardInfo,
+  HUMAN_SEAT,
+  type PlayConfig,
+  type PlayEvent,
+  type PlayInput,
+  type PlayState,
+  type Seat,
+  startPlay,
+  stepPlay,
+  summarizePlay,
+  throwParamsOf,
+} from "../core/play/play";
+import { createRng } from "../core/rng";
+import type { Risk } from "../core/run/choice";
+import type { ShopAction, ShopResult } from "../core/run/shop";
+import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
+import { createHud } from "../ui/hud";
+import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
+import { MM } from "./board/board-mesh";
+import { boardBody } from "./board/layout";
+import { createStage } from "./board-scene";
+import { releasePoint } from "./camera";
+import {
+  createDartKit,
+  dartPoses,
+  type FlightPath,
+  flightPath,
+  placeDarts,
+  turnWithBoard,
+} from "./dart";
+import { lightLevel } from "./flicker";
+import {
+  applyCues,
+  calloutView,
+  cuesFor,
+  frozen,
+  goldView,
+  JUICE_START,
+  type JuiceState,
+  shakeOffset,
+  stepJuice,
+} from "./juice";
+import { createReticleOverlay } from "./reticle";
+import { surfaceZAt } from "./venue";
+import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
+
+/** The key held to steady the breath. */
+export const BREATHE_KEY = "Space";
+
+export interface ThrowSceneOptions {
+  /** The board before effects. */
+  readonly modifiers?: BoardModifiers;
+  readonly throw?: ThrowParams;
+  /** The active effects. */
+  readonly effects?: EffectPipeline;
+  /** The hazards among the effects, for the HUD. */
+  readonly hazards?: readonly HazardInfo[];
+  /** The effects' state slots to start from, such as hazards already built up. */
+  readonly effectStates?: EffectStates;
+  /** Who throws for each player. By default the player starts against `DEFAULT_OPPONENT`. */
+  readonly seats?: readonly Seat[];
+  /** The match rules, such as who starts. */
+  readonly match?: PlayConfig["match"];
+  /** Darts already played in the leg, ending on a finished visit (see `startPlay`). */
+  readonly history?: readonly Hit[];
+}
+
+/** The player against the default opponent, the player starting. */
+export const DEFAULT_SEATS: readonly Seat[] = Object.freeze([HUMAN_SEAT, DEFAULT_OPPONENT]);
+
+/**
+ * What a scene at the oche plays: one leg with rematches (`createThrowScene`), or a run
+ * (`createRunScene`). The scene draws `state` and feeds the player's input to `step`.
+ */
+export interface OcheGame {
+  readonly config: PlayConfig;
+  readonly state: PlayState;
+  /**
+   * Whether the game waits on a screen (the title, the shop, the opponent cards, a run's
+   * summary) or is paused: nothing steps, and clicks throw nothing.
+   */
+  readonly waiting: boolean;
+  /** Whether the game is paused: the frame loop then takes no steps at all. */
+  readonly paused?: boolean;
+  /** Moves play on by one step, and returns what happened. */
+  step(input: Omit<PlayInput, "rematch">, dtMs: number): readonly PlayEvent[];
+  /** Moves time on by `dtMs` while a screen waits, in place of `step`: nothing plays. */
+  idle?(dtMs: number): void;
+  /** The result card's button: a rematch, the next leg or the run's summary. */
+  resultAction(): void;
+  /** What the HUD shows of the run, or null outside a run. */
+  hudRun(): HudRunInput | null;
+  /** The run, for the test hook, or null outside a run. */
+  run(): RunView | null;
+  /** The title's Continue button. */
+  continueRun?(): void;
+  /** Picks one of the next leg's opponent cards on the choice screen, and starts the leg. */
+  chooseOpponent?(risk: Risk): void;
+  /**
+   * The New run button, on the title or the summary, with the seed the player typed in (empty
+   * for one of the game's).
+   */
+  newRun?(seed?: string): void;
+  /** Yes to the question whether the new run may replace the saved one. */
+  confirmNewRun?(): void;
+  /** Backs out of the question whether the new run may replace the saved one. */
+  back?(): void;
+  /** Pauses the game, when it is in a leg, a shop or at the opponent cards. */
+  pause?(): void;
+  /** The pause menu's Resume. */
+  resume?(): void;
+  /** Back to the title, from the pause menu or the summary, saving the run first. */
+  quitToMenu?(): void;
+  /** The button that dismisses the notice about the save. */
+  dismissNotice?(): void;
+  /** Buys, sells or rerolls in the shop, and says whether it did. */
+  shopAction?(action: ShopAction): ShopResult;
+  /** The shop's Continue button: on to the next leg. */
+  leaveShop?(): void;
+  /** Lets go of what the game holds outside the scene. The scene calls it when it is disposed. */
+  dispose?(): void;
+}
+
+/**
+ * The game at the oche: a leg against the AI. The board in its venue, the swaying reticle, darts
+ * that fly, stick and are pulled out after each visit, and the HUD, all driven by the leg in
+ * `core/play`. The result card's rematch starts a new leg.
+ *
+ * Input goes through the scene's input tracker. The mouse aims: the pointer's line of sight
+ * meets the board face at the aim point. A press of the primary button throws, and holding
+ * `BREATHE_KEY` steadies the hand. The scene only turns that into a `PlayInput` per step; the
+ * core decides where each dart lands and what it scores, the AI's darts included. The reticle
+ * shows only on the player's own visits. The HUD's rematch button asks for the next leg.
+ *
+ * The juice (`juice.ts`) reacts to each step's events: sounds, callouts, a camera shake and a
+ * hit-stop. A hit-stop skips game steps for a moment, so the leg, the reticle and the visit timer
+ * stand still, and clicks in it throw nothing, as in a dart's flight. The shake turns the camera
+ * only while the frame is drawn, so aiming, flight paths and hit-testing never see it. Both come
+ * from the scene's seed and the fixed steps, so a seed replays the same frames.
+ */
+export function createThrowScene(options: ThrowSceneOptions = {}): SceneFactory {
+  return (ctx) => ocheScene(ctx, singleLeg(ctx, options));
+}
+
+/** One leg against the AI, and a new leg on every rematch. */
+function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
+  const { rng } = ctx;
+  const config: PlayConfig = {
+    board: options.modifiers ?? NO_MODIFIERS,
+    throw: options.throw ?? DEFAULT_THROW_PARAMS,
+    ...(options.effects === undefined ? {} : { effects: options.effects }),
+    ...(options.hazards === undefined ? {} : { hazards: options.hazards }),
+    seats: options.seats ?? DEFAULT_SEATS,
+    match: options.match ?? {},
+    ...DEFAULT_PLAY_TIMING,
+  };
+  // This fits the AI's scatter for the board, which takes a moment, so it happens here at setup
+  // and not on the AI's first dart. It also resolves the board with its effects, which the stage
+  // then draws.
+  let state: PlayState = startPlay(config, rng, options.history, options.effectStates);
+  let rematchAsked = false;
+  return {
+    config,
+    get state() {
+      return state;
+    },
+    waiting: false,
+    step(input, dtMs) {
+      const rematch = rematchAsked;
+      rematchAsked = false;
+      const step = stepPlay(state, config, { ...input, rematch }, dtMs, rng);
+      state = step.state;
+      return step.events;
+    },
+    resultAction() {
+      rematchAsked = true;
+    },
+    hudRun: () => null,
+    run: () => null,
+  };
+}
+
+/**
+ * Draws `game` at the oche and plays it with the scene's input. The stage is built for the board
+ * the game starts on, and follows the game's board from then on: a new board (a hazard that builds
+ * up, a new leg) rebuilds the board's meshes, and a turning board turns them, every frame, so the
+ * drawn board is always the board play scores on. A power cut dims the lights.
+ */
+export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
+  const { root, input, settings, audio } = ctx;
+  const stage = createStage(root, game.state.board);
+  const cleanups: (() => void)[] = [() => game.dispose?.(), () => stage.dispose()];
+  try {
+    return build();
+  } catch (error) {
+    for (const cleanup of cleanups.reverse()) cleanup();
+    throw error;
+  }
+
+  function build(): SceneView {
+    let pressesSeen = input.presses(0);
+    /** Puts the game's board on the stage: rebuilt when it changed, turned as far as it has. */
+    const showBoard = (): void => {
+      stage.board.update(game.state.geometry);
+      stage.board.turn(game.state.spinDeg);
+    };
+    let juice: JuiceState = JUICE_START;
+    // Its own stream, so the shake never takes numbers from the game's.
+    const shakeRng = createRng(`${ctx.seed}/shake`);
+    /** Steps taken, which with the fixed step gives the same clock as the loop's. */
+    let steps = 0;
+
+    const canvas = stage.renderer.domElement;
+    canvas.style.touchAction = "none";
+
+    const overlay = createReticleOverlay(root);
+    cleanups.push(() => overlay.dispose());
+    const hud = createHud(root, {
+      onResultAction: () => game.resultAction(),
+      onContinueRun: () => game.continueRun?.(),
+      onChooseOpponent: (risk) => game.chooseOpponent?.(risk),
+      onNewRun: (seed) => game.newRun?.(seed),
+      onConfirmNewRun: () => game.confirmNewRun?.(),
+      onBack: () => game.back?.(),
+      onPause: () => game.pause?.(),
+      onResume: () => game.resume?.(),
+      onQuitToMenu: () => game.quitToMenu?.(),
+      onDismissNotice: () => game.dismissNotice?.(),
+      onShop: (action) => {
+        game.shopAction?.(action);
+      },
+      onLeaveShop: () => game.leaveShop?.(),
+      settings,
+    });
+    cleanups.push(() => hud.dispose());
+    const kit = createDartKit({ reflections: stage.reflections });
+    cleanups.push(() => kit.dispose());
+
+    const darts: THREE.Object3D[] = [];
+    /** Adds dart models until there are `count`: a visit can gain darts from its effects. */
+    const ensureDarts = (count: number): void => {
+      while (darts.length < count) {
+        const dart = kit.create();
+        dart.visible = false;
+        stage.scene.add(dart);
+        darts.push(dart);
+      }
+    };
+    ensureDarts(Math.max(1, game.state.match.config.dartsPerVisit));
+
+    const bodyRadius = boardBody(stage.geometry).radius * MM;
+    const boardOrigin = stage.board.object.position;
+    const from = new THREE.Vector3();
+    /** The camera's resting turn, kept while a shake draws a frame. */
+    const rest = new THREE.Quaternion();
+    const surface = new THREE.Vector3();
+    /** Flight paths by dart, kept while the dart's landing stays the same. */
+    const paths = new Map<number, { landing: { x: number; y: number }; path: FlightPath }>();
+
+    const pathFor = (index: number, landing: { x: number; y: number }): FlightPath => {
+      const known = paths.get(index);
+      if (known && known.landing === landing) return known.path;
+      stage.camera.updateMatrixWorld();
+      const release = releasePoint(stage.camera.aspect, stage.camera.fov);
+      from.set(release.x, release.y, release.z);
+      stage.camera.localToWorld(from);
+      const x = landing.x * MM;
+      const y = landing.y * MM;
+      surface.set(
+        boardOrigin.x + x,
+        boardOrigin.y + y,
+        boardOrigin.z + surfaceZAt(x, y, bodyRadius),
+      );
+      const path = flightPath(from, surface);
+      paths.set(index, { landing, path });
+      return path;
+    };
+
+    return {
+      paused: () => game.paused === true,
+      update(dtMs) {
+        steps++;
+        const clockMs = steps * dtMs;
+        const stopped = frozen(juice);
+        juice = stepJuice(juice, dtMs);
+        const presses = input.presses(0);
+        const asked = presses > pressesSeen;
+        pressesSeen = presses;
+        // In a hit-stop the game stands still. A click in it throws nothing, as in a flight. The
+        // same holds while a screen waits for the player, though the screen's own time moves on.
+        if (stopped) return;
+        if (game.waiting) {
+          game.idle?.(dtMs);
+          return;
+        }
+        const snapshot = input.snapshot();
+        const aim = snapshot.pointer === null ? null : stage.viewportToBoard(snapshot.pointer);
+        const events = game.step(
+          { aim, breathe: snapshot.keys.includes(BREATHE_KEY), throw: asked },
+          dtMs,
+        );
+        const cues = cuesFor(events, game.config.seats);
+        for (const sound of cues.sounds) audio.play(sound, clockMs);
+        juice = applyCues(juice, cues, { reducedMotion: settings.reducedMotion(), shakeRng });
+      },
+      render() {
+        showBoard();
+        const { state, config } = game;
+        const play = summarizePlay(state, config);
+        stage.setLight(lightLevel(state.timeMs, play.conditions.flicker, settings.reducedMotion()));
+        const playing = play.phase !== "leg-over" && !game.waiting;
+        const yours = config.seats[play.turn]?.kind === "human" && playing;
+        // Over the board the cursor would hide what is under it, and the reticle shows the aim
+        // instead. Once the leg is over, or a screen waits, the cursor is back for its buttons.
+        canvas.style.cursor = playing ? "none" : "default";
+        ensureDarts(state.darts.length);
+        const poses = dartPoses(state, config.flightMs, darts.length);
+        poses.forEach((pose, i) => {
+          if (pose === null) paths.delete(i);
+        });
+        // Each dart is posed where it landed, on a path kept while it stays in, and a dart in a
+        // turning board then turns with it, as far as the board has turned since it stuck
+        // (`dartPoint`). A dart that missed the board, in the cabinet, stays where it is.
+        placeDarts(darts, poses, pathFor);
+        state.darts.forEach((dart, i) => {
+          const model = darts[i];
+          const inBoard = Math.hypot(dart.landing.x, dart.landing.y) * MM <= bodyRadius;
+          if (model !== undefined && dart.stuck && inBoard) {
+            turnWithBoard(model, boardOrigin, state.spinDeg - dart.turnDeg);
+          }
+        });
+        // The shake turns the camera for this frame only, then puts it back.
+        const shake = shakeOffset(juice);
+        const shaking = shake.x !== 0 || shake.y !== 0;
+        if (shaking) {
+          rest.copy(stage.camera.quaternion);
+          stage.camera.rotateY(shake.x);
+          stage.camera.rotateX(shake.y);
+        }
+        stage.render();
+        overlay.draw({
+          reticle: stage.boardToViewport(play.reticle),
+          aim: stage.boardToViewport(play.aim),
+          steadiness: play.breath.steadiness,
+          breathLeft: breathShare(
+            play.breath.leftMs,
+            throwParamsOf(state, config).breathe.budgetMs,
+          ),
+          active: play.phase === "aiming",
+          visible: yours,
+        });
+        if (shaking) {
+          stage.camera.quaternion.copy(rest);
+          stage.camera.updateMatrixWorld();
+        }
+        hud.update(hudModel(play, game.hudRun()));
+        hud.callout(calloutView(juice));
+        const gold = goldView(juice);
+        hud.gold(gold === null ? null : { ...gold, ...stage.boardToViewport(gold.at) });
+      },
+      resize(width, height) {
+        stage.resize(width, height);
+        // The release point follows the view's shape, so the paths start again from it.
+        paths.clear();
+        overlay.resize(width, height);
+      },
+      boardToViewport: (point) => stage.boardToViewport(point),
+      viewportToBoard: (point) => stage.viewportToBoard(point),
+      play: () => summarizePlay(game.state, game.config),
+      hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun()),
+      run: () => game.run(),
+      juice: () => {
+        const c = juice.callout;
+        return {
+          hitStopMs: juice.hitStopMs,
+          shake: shakeOffset(juice),
+          callout: c === null ? null : { text: c.text, tone: c.tone, you: c.you },
+          gold: juice.gold === null ? null : { amount: juice.gold.amount },
+        };
+      },
+      dispose() {
+        for (const cleanup of cleanups.reverse()) cleanup();
+        cleanups.length = 0;
+      },
+    };
+  }
+}
+
+/** The share of the visit's breath that is left, 0 when the budget is empty. */
+function breathShare(leftMs: number, budgetMs: number): number {
+  return budgetMs > 0 ? leftMs / budgetMs : 0;
+}

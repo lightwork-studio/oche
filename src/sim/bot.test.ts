@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { findCheckout } from "../core/ai/checkout";
+import { createBoardGeometry, NO_MODIFIERS } from "../core/board/geometry";
+import { GAME_CONTENT } from "../core/content/game";
+import type { DartInfo } from "../core/effects/effect";
+import { createPipeline } from "../core/effects/pipeline";
+import { scoreDart, scoredHit } from "../core/match/rules";
+import {
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  type PlayEvent,
+  startPlay,
+  stepPlay,
+} from "../core/play/play";
+import { createRng, createRngStream } from "../core/rng";
+import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
+import { chooseTarget, createThrowBot } from "./bot";
+import { SKILLS, type SkillPolicy, skillPolicy } from "./policy";
+
+const STEP = 1000 / 60;
+const T20 = { x: 0, y: 103 };
+
+/**
+ * A leg with only the player, from 10000, so the bot plays for score at the treble 20 every dart:
+ * every skill's planning aims there on a plain board this far from a finish. 150 darts score well
+ * under 10000 at any skill.
+ */
+function scoringLeg(visitTimeMs: number = DEFAULT_PLAY_TIMING.visitTimeMs): PlayConfig {
+  return {
+    board: NO_MODIFIERS,
+    throw: DEFAULT_THROW_PARAMS,
+    seats: [HUMAN_SEAT],
+    match: { startScore: 10_000 },
+    ...DEFAULT_PLAY_TIMING,
+    visitTimeMs,
+  };
+}
+
+/** Plays `darts` of the bot's darts in a scoring leg and returns every event. */
+function throwDarts(policy: SkillPolicy, darts: number, config = scoringLeg()): PlayEvent[] {
+  const rng = createRngStream("bot-darts");
+  const bot = createThrowBot(policy, createRng("bot-darts/bot"));
+  let state = startPlay(config, rng);
+  const events: PlayEvent[] = [];
+  let breathed = 0;
+  while (events.filter((e) => e.type === "landed" || e.type === "timedOut").length < darts) {
+    if (state.phase === "leg-over") throw new Error("the leg ended before the darts were thrown");
+    const input = bot.input(state, config);
+    if (input.breathe) breathed++;
+    const step = stepPlay(state, config, input, STEP, rng);
+    state = step.state;
+    events.push(...step.events);
+  }
+  breaths.set(policy, breathed);
+  return events;
+}
+
+const breaths = new Map<SkillPolicy, number>();
+
+/** How far, on average, the bot's darts land from the middle of the treble 20. */
+function missDistance(policy: SkillPolicy, darts = 150): number {
+  const landed = throwDarts(policy, darts).flatMap((e) => (e.type === "released" ? [e.dart] : []));
+  return (
+    landed.reduce((sum, d) => sum + Math.hypot(d.landing.x - T20.x, d.landing.y - T20.y), 0) /
+    landed.length
+  );
+}
+
+describe("the bot's throw", { timeout: 60_000 }, () => {
+  it("lands its darts closer to the target the higher its skill", () => {
+    const distances = SKILLS.map((p) => missDistance(p));
+    for (let i = 1; i < distances.length; i++) {
+      expect(distances[i]).toBeLessThan(distances[i - 1] ?? 0);
+    }
+    // A first-timer is all over the treble 20's bed; a practised player mostly hits the bed.
+    expect(distances[0]).toBeGreaterThan(30);
+    expect(distances[4]).toBeLessThan(16);
+  });
+
+  it("controls the sway better the higher its skill, even with no aim error at all", () => {
+    // With the aim error gone, only the timing of the release against the sway is left.
+    const distances = SKILLS.map((p) => missDistance({ ...p, aimErrorMm: 0 }));
+    for (let i = 1; i < distances.length; i++) {
+      expect(distances[i]).toBeLessThan(distances[i - 1] ?? 0);
+    }
+    // Throwing without timing the sway at all misses by about the sway's own size.
+    expect(distances[0]).toBeGreaterThan(2 * (distances[4] ?? 0));
+  });
+
+  it("uses the breathe key as its policy says", () => {
+    for (const p of SKILLS) throwDarts(p, 30);
+    expect(breaths.get(skillPolicy(1))).toBe(0);
+    for (const skill of [2, 3, 4, 5]) expect(breaths.get(skillPolicy(skill))).toBeGreaterThan(0);
+  });
+
+  it("throws every dart before the visit timer runs out, even on a short clock", () => {
+    for (const p of SKILLS) {
+      const events = throwDarts(p, 60, scoringLeg(3_000));
+      expect(events.filter((e) => e.type === "timedOut")).toEqual([]);
+    }
+  });
+});
+
+describe("the bot's target choice", { timeout: 60_000 }, () => {
+  const board = createBoardGeometry();
+
+  it("busts on 41 with one dart left when it doesn't plan, and sets up a finish when it does", () => {
+    const naive = chooseTarget(skillPolicy(1), 41, 1, board, scoredHit);
+    expect(naive.label).toBe("T20");
+    expect(scoreDart(41, naive.hit, true).kind).toBe("bust");
+
+    const smart = chooseTarget(skillPolicy(5), 41, 1, board, scoredHit);
+    const outcome = scoreDart(41, smart.hit, true);
+    expect(outcome.kind).toBe("scored");
+    expect(findCheckout(41 - smart.hit.score, 3, board)).not.toBeNull();
+  });
+
+  it("plans with what its upgrades do to scoring from skill 3 on", () => {
+    // Top Shelf Only scores singles at 0, so the usual route for 7 (S3, D2) goes nowhere.
+    const pipeline = createPipeline([
+      GAME_CONTENT.createEffect("top-shelf-only", "top-shelf-only"),
+    ]);
+    const info: DartInfo = {
+      player: 0,
+      own: true,
+      leg: 0,
+      index: 0,
+      dartsAllowed: 3,
+      remaining: 7,
+    };
+    const scorer = pipeline.scorer(pipeline.initialStates(), info);
+
+    const weak = chooseTarget(skillPolicy(1), 7, 3, board, scorer);
+    expect(weak.bed).toBe("single");
+    expect(scorer(weak.hit).hit.score).toBe(0);
+
+    for (const skill of [3, 4, 5]) {
+      const target = chooseTarget(skillPolicy(skill), 7, 3, board, scorer);
+      const scored = scorer(target.hit);
+      expect(scored.hit.score).toBeGreaterThan(0);
+      const after = scoreDart(7, scored.hit, scored.canFinish);
+      expect(
+        after.kind === "checkout" || findCheckout(7 - scored.hit.score, 2, board, scorer),
+      ).toBeTruthy();
+    }
+  });
+});

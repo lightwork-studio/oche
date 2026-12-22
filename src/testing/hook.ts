@@ -1,0 +1,253 @@
+import type { App } from "../app";
+import type { SoundRecord } from "../audio/audio";
+import type { PlaySummary } from "../core/play/play";
+import type { Vec2 } from "../core/vec2";
+import type { InputSnapshot } from "../platform/input";
+import type { ClockMode } from "../render/loop";
+import type { JuiceSummary, RunView } from "../render/view";
+import type { HudModel } from "../ui/hud-model";
+import type { LaunchParams } from "./launch";
+
+/**
+ * The test hook, `window.__oche`. Dev and test builds install it; the production build leaves it
+ * out entirely. Tests drive the game through it instead of guessing at pixels.
+ *
+ * Keep it small and typed. Later tasks add to `TestState` as game state appears (the match, the
+ * run), and add input kinds as controls appear.
+ */
+export interface OcheTestHook {
+  /** Bumped when the hook changes in a way that breaks existing tests. */
+  readonly version: 1;
+  /** What the URL asked for. */
+  readonly launch: LaunchParams;
+  /**
+   * True once the scene's assets and the page's fonts have loaded and a frame drawn with them has
+   * reached the screen.
+   */
+  isReady(): boolean;
+  /** Why the page failed to start (an unknown scenario, a load error), or null. */
+  error(): string | null;
+  /** A JSON-safe copy of the current state. Throws until the page is ready. */
+  state(): TestState;
+  /**
+   * Sends input through the same DOM events a real mouse or keyboard sends. The hook remembers
+   * which buttons it has pressed, so `buttons` on later events matches a real mouse.
+   */
+  input(event: TestInput): void;
+  /**
+   * Moves frozen time forward by `ms` in fixed 60 Hz steps and draws: at once, or at the next
+   * display frame when this frame has drawn already. `state()` has the new state at once; the
+   * HUD and the canvas show it by the next frame. Only test builds freeze time; in a dev build
+   * this throws.
+   */
+  advance(ms: number): void;
+  /**
+   * Where a board point (millimetres from the centre, +y up) appears on screen, in the same 0 to 1
+   * units as pointer input. Throws when the scene shows no board.
+   */
+  boardToViewport(point: Vec2): { x: number; y: number };
+  /**
+   * The board point (millimetres from the centre, +y up) under a position on screen, in the same
+   * 0 to 1 units as pointer input: where the mouse would aim. Null when that line of sight never
+   * meets the board's plane. Throws when the scene shows no board.
+   */
+  viewportToBoard(point: { x: number; y: number }): Vec2 | null;
+}
+
+export interface TestState {
+  readonly scenario: string | null;
+  readonly seed: string;
+  readonly clock: { readonly mode: ClockMode; readonly frame: number; readonly timeMs: number };
+  readonly input: InputSnapshot;
+  /**
+   * The leg at the oche: the phase, whose visit it is, scores, the visit, the checkout route, the
+   * visit timer, the aim and reticle, the breath, the darts in the board with where they landed
+   * and what they scored, and the result once the leg is over. Null in scenes without a game.
+   */
+  readonly game: PlaySummary | null;
+  /** What the HUD shows, the same model it draws from. Null in scenes without a game. */
+  readonly hud: HudModel | null;
+  /**
+   * The run: its seed, the leg at the oche, its status, the screen waiting for the player, its
+   * stats, how the save loaded and how the last save went. Null outside a run (scenarios of a
+   * single leg, scenes without a game).
+   */
+  readonly run: RunView | null;
+  /** The hit-stop, camera shake and callout under way. Null in scenes without a game. */
+  readonly juice: JuiceSummary | null;
+  /**
+   * The sounds the game asked for, oldest first, with the game clock (`clock.timeMs`) at the
+   * step that asked. They are logged whether or not the browser lets them play.
+   */
+  readonly sounds: readonly SoundRecord[];
+  /** The player's settings, with reduced motion resolved against the system's setting. */
+  readonly settings: {
+    readonly volume: number;
+    readonly muted: boolean;
+    readonly reducedMotion: boolean;
+  };
+}
+
+/** Pointer positions run from 0,0 at the top left of the game to 1,1 at the bottom right. */
+export type TestInput =
+  | { readonly type: "pointer-move"; readonly x: number; readonly y: number }
+  | {
+      readonly type: "pointer-down" | "pointer-up";
+      readonly x: number;
+      readonly y: number;
+      /** `PointerEvent.button`: 0 primary, 1 middle, 2 secondary, 3 back, 4 forward. Default 0. */
+      readonly button?: number;
+    }
+  | { readonly type: "key-down" | "key-up"; readonly code: string; readonly key?: string };
+
+declare global {
+  interface Window {
+    __oche?: OcheTestHook;
+  }
+}
+
+/** The side of the hook the boot code holds: it attaches the app and reports progress. */
+export interface TestHookController {
+  readonly hook: OcheTestHook;
+  attach(app: App): void;
+  markReady(): void;
+  fail(message: string): void;
+}
+
+export function createTestHook(launch: LaunchParams): TestHookController {
+  let app: App | null = null;
+  let ready = false;
+  let failure: string | null = null;
+  /** The `PointerEvent.buttons` mask of the buttons injected input holds down. */
+  const pointer = { buttons: 0 };
+
+  const running = (): App => {
+    if (failure !== null) {
+      throw new Error(`the page failed to start: ${failure}`);
+    }
+    if (!ready || app === null) {
+      throw new Error("the page isn't ready yet; wait for isReady()");
+    }
+    return app;
+  };
+
+  const hook: OcheTestHook = {
+    version: 1,
+    launch,
+    isReady: () => ready,
+    error: () => failure,
+    state() {
+      const { loop, input, seed, view, audio, settings } = running();
+      const game = view.play ? view.play() : null;
+      const { volume, muted } = settings.get();
+      return {
+        scenario: launch.scenario,
+        seed,
+        clock: { mode: loop.mode, frame: loop.frame, timeMs: loop.timeMs },
+        input: input.snapshot(),
+        game,
+        hud: view.hud ? view.hud() : null,
+        run: view.run ? view.run() : null,
+        juice: view.juice ? view.juice() : null,
+        sounds: audio.sounds(),
+        settings: { volume, muted, reducedMotion: settings.reducedMotion() },
+      };
+    },
+    input(event) {
+      dispatchInput(running().root, event, pointer);
+    },
+    advance(ms) {
+      const { loop } = running();
+      if (loop.mode !== "manual") {
+        throw new Error("time runs in real time in this build; only test builds freeze it");
+      }
+      loop.advance(ms);
+    },
+    boardToViewport(point) {
+      const { view } = running();
+      if (!view.boardToViewport) {
+        throw new Error("this scene shows no board");
+      }
+      return view.boardToViewport(point);
+    },
+    viewportToBoard(point) {
+      const { view } = running();
+      if (!view.viewportToBoard) {
+        throw new Error("this scene shows no board");
+      }
+      return view.viewportToBoard(point);
+    },
+  };
+
+  return {
+    hook,
+    attach(a) {
+      app = a;
+    },
+    markReady() {
+      ready = true;
+    },
+    fail(message) {
+      failure = message;
+    },
+  };
+}
+
+/** `PointerEvent.button` to its bit in `PointerEvent.buttons`. */
+const BUTTON_MASK: Readonly<Record<number, number>> = { 0: 1, 1: 4, 2: 2, 3: 8, 4: 16 };
+
+function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: number }): void {
+  switch (event.type) {
+    case "pointer-move":
+    case "pointer-down":
+    case "pointer-up": {
+      if (!Number.isFinite(event.x) || !Number.isFinite(event.y)) {
+        throw new RangeError(`pointer input needs finite x and y, got ${event.x}, ${event.y}`);
+      }
+      const rect = root.getBoundingClientRect();
+      const clientX = rect.left + event.x * rect.width;
+      const clientY = rect.top + event.y * rect.height;
+      const target = document.elementFromPoint(clientX, clientY) ?? root;
+      // A move reports no button change (-1); down and up name the button that changed.
+      const button = event.type === "pointer-move" ? -1 : (event.button ?? 0);
+      if (event.type !== "pointer-move") {
+        const bit = BUTTON_MASK[button];
+        if (bit === undefined) {
+          throw new RangeError(`unknown pointer button ${button}`);
+        }
+        pointer.buttons =
+          event.type === "pointer-down" ? pointer.buttons | bit : pointer.buttons & ~bit;
+      }
+      const name = event.type.replace("-", "") as "pointermove" | "pointerdown" | "pointerup";
+      target.dispatchEvent(
+        new PointerEvent(name, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX,
+          clientY,
+          button,
+          buttons: pointer.buttons,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+        }),
+      );
+      return;
+    }
+    case "key-down":
+    case "key-up": {
+      const target = document.activeElement ?? document.body;
+      target.dispatchEvent(
+        new KeyboardEvent(event.type === "key-down" ? "keydown" : "keyup", {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          code: event.code,
+          key: event.key ?? event.code,
+        }),
+      );
+      return;
+    }
+  }
+}

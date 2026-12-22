@@ -1,0 +1,193 @@
+import type { SceneFactory } from "../render/view";
+
+/**
+ * A scenario is a named, seeded starting state that tests and screenshots load with
+ * `?scenario=<name>&seed=<seed>`. Scenarios exist only in dev and test builds.
+ *
+ * To add one, append an entry here. The e2e suite then checks, for each of its shot seeds, that it
+ * boots and renders the same pixels on every load, and saves that screenshot (`pnpm e2e`, or
+ * `pnpm shots` for only these checks). This file must stay free of runtime imports, because the
+ * Playwright tests read it in Node.
+ */
+export interface Scenario {
+  /** Lowercase words joined by hyphens. It names the URL parameter and the screenshot files. */
+  readonly name: string;
+  /** What the scenario shows, in one sentence. */
+  readonly description: string;
+  /** The seeds `pnpm shots` captures. Without them it uses `DEFAULT_SEED`. */
+  readonly shotSeeds?: readonly string[];
+  /**
+   * How much frozen time passes before the screenshot, in milliseconds. The determinism check in
+   * the e2e suite compares two loads at this same moment. Defaults to 0, the first frame.
+   */
+  readonly shotAtMs?: number;
+  /** Loads the scene on demand, so scenarios cost nothing until one is picked. */
+  load(): Promise<SceneFactory>;
+}
+
+/** The seed a page uses when the URL gives none. */
+export const DEFAULT_SEED = "1";
+
+export const SCENARIO_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const scenarios: readonly Scenario[] = [
+  {
+    name: "board-default",
+    description: "The regulation board in the first venue, seen from the oche.",
+    load: async () => (await import("./boards")).defaultBoard(),
+  },
+  {
+    name: "board-treble-1-5x",
+    description: "The board with its treble ring 1.5 times as wide, seen from the oche.",
+    load: async () => (await import("./boards")).wideTreble(),
+  },
+  {
+    name: "throw-aim",
+    description: "Aiming at the treble 20, with the reticle swayed off the aim point.",
+    shotAtMs: 1500,
+    load: async () => (await import("./throws")).aim(),
+  },
+  {
+    name: "throw-breathe",
+    description:
+      "Aiming at the bull with a held breath: the reticle drawn in, the breath draining.",
+    shotAtMs: 1300,
+    load: async () => (await import("./throws")).breathe(),
+  },
+  {
+    name: "throw-flight",
+    description: "A dart just out of the hand, flying at the treble 20.",
+    shotAtMs: 625,
+    load: async () => (await import("./throws")).flight(),
+  },
+  {
+    name: "throw-visit",
+    description: "Three darts thrown at the treble 20, stuck in the board, with the score updated.",
+    shotAtMs: 2600,
+    load: async () => (await import("./throws")).visit(),
+  },
+  {
+    name: "throw-misses",
+    description: "Three darts that miss the scoring area: in the surround, the cabinet and a door.",
+    shotAtMs: 2600,
+    load: async () => (await import("./throws")).misses(),
+  },
+  {
+    name: "leg-hud",
+    description:
+      "Mid-leg against the AI on 100: a dart in the treble 20, the checkout route and the visit timer.",
+    shotAtMs: 4000,
+    load: async () => (await import("./legs")).hud(),
+  },
+  {
+    name: "leg-opponent",
+    description: "The AI's visit: its first dart in the board, its second in the air.",
+    shotAtMs: 1750,
+    load: async () => (await import("./legs")).opponent(),
+  },
+  {
+    name: "leg-won",
+    description: "The player checks out 40 on the double 20, and the result card shows the win.",
+    shotAtMs: 2600,
+    load: async () => (await import("./legs")).won(),
+  },
+  {
+    name: "leg-maximum",
+    description:
+      "The player opens with three darts in the treble 20, and the callout calls the 180.",
+    shotAtMs: 2000,
+    load: async () => (await import("./legs")).maximum(),
+  },
+  {
+    name: "leg-lost",
+    description:
+      "The AI, who started the leg, checks out 32 (16, then the double 8), and the result card shows the loss.",
+    shotSeeds: ["16"],
+    shotAtMs: 3600,
+    load: async () => (await import("./legs")).lost(),
+  },
+  {
+    name: "leg-hot-streak",
+    description:
+      "After a 180 and the opponent's visit, two more trebles on a hot streak: the gold, the streak, the crowd and a dart's gold floating up.",
+    shotAtMs: 9050,
+    load: async () => (await import("./legs")).hotStreak(),
+  },
+  {
+    name: "leg-spare-flight",
+    description:
+      "On 170 with the Spare Flight: the widest checkout route, T20 T20 Bull. Played on, the visit gains a fourth dart.",
+    load: async () => (await import("./legs")).spareFlight(),
+  },
+  {
+    name: "leg-wide-labels",
+    description:
+      "A visit of four darts with the widest labels: a miss and three bulls. Played on, the next visit is a miss and two bulls.",
+    shotAtMs: 2600,
+    load: async () => (await import("./legs")).wideLabels(),
+  },
+  {
+    name: "hazards-board",
+    description:
+      "Board hazards built up late in a leg: the board turning, numbers swapped and the bull worn down, with three darts turning in the board and the hazards listed in the HUD.",
+    shotAtMs: 2600,
+    load: async () => (await import("./hazards")).board(),
+  },
+  {
+    name: "hazards-power-cut",
+    description:
+      "A power cut at full strength at the bottom of a dip, with a sticky floor and last call listed in the HUD and the visit timer cut short.",
+    shotAtMs: 2667,
+    load: async () => (await import("./hazards")).powerCut(),
+  },
+  {
+    name: "run-start",
+    description:
+      "Straight past the title into play: the run saved in the page's storage, continued, or else a new run on the URL's seed, saved there. Tests start runs here.",
+    load: async () => (await import("./runs")).start(),
+  },
+  {
+    name: "menu-title",
+    description:
+      "The title over the board, with a run saved in the shop to continue, New run and its seed field, and Settings.",
+    load: async () => (await import("./runs")).title(),
+  },
+  {
+    name: "run-paused",
+    description:
+      "The pause menu over a new run's first leg: where the run stands, its seed to copy, Resume, Settings and Quit to menu.",
+    load: async () => (await import("./runs")).paused(),
+  },
+  {
+    name: "run-shop",
+    description:
+      "The shop after the first leg: gold, three offers (one sold, one too dear), the staples, two upgrades bought with their sell buttons, Reroll and Continue.",
+    load: async () => (await import("./runs")).shop(),
+  },
+  {
+    name: "run-choice",
+    description:
+      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: the riskier rival on a long night of 701, and the safer Deckhand with a bounty.",
+    load: async () => (await import("./runs")).choice(),
+  },
+  {
+    name: "run-summary",
+    description:
+      "The summary of a run lost on its fifth leg, at the second venue: legs won, venue reached, darts, average, best visit and checkouts.",
+    load: async () => (await import("./runs")).summary(),
+  },
+];
+
+export function findScenario(name: string): Scenario | undefined {
+  return scenarios.find((s) => s.name === name);
+}
+
+/** When to capture `scenario`, in milliseconds of frozen time. */
+export function shotAtMs(scenario: Scenario): number {
+  return scenario.shotAtMs ?? 0;
+}
+
+/** The seeds to capture for `scenario`. */
+export function shotSeeds(scenario: Scenario): readonly string[] {
+  return scenario.shotSeeds && scenario.shotSeeds.length > 0 ? scenario.shotSeeds : [DEFAULT_SEED];
+}

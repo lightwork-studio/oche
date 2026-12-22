@@ -1,0 +1,614 @@
+import "./kit.css";
+import "./hud.css";
+import { RISKS, type Risk } from "../core/run/choice";
+import type { ShopAction } from "../core/run/shop";
+import type { SettingsStore } from "../platform/settings";
+import type { CalloutView, GoldView } from "../render/juice";
+import { hazardIcon } from "./hazard-icons";
+import { type HudCard, type HudModel, RISK_KEYS } from "./hud-model";
+import { createMenuPanel, createSeedBox } from "./menu-panel";
+import { createSettingsPanel } from "./settings-panel";
+import { createShopPanel } from "./shop-panel";
+
+/**
+ * The HUD: plain HTML over the canvas, drawn from a `HudModel`. Its look lives in `hud.css`.
+ *
+ * - Top left, the scoreboard: each player's name, legs won and remaining score, with a marker by
+ *   the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
+ *   darts left in the hand, how the visit ended, and on the player's own visit the checkout route.
+ *   Under that, the economy: the player's gold and run score, the hot streak with its multiplier,
+ *   and the crowd meter with its multiplier.
+ * - Top centre, whose throw it is, and on the player's visit the visit timer.
+ * - Bottom centre, the controls.
+ * - Once the leg is over, the result card with each player's darts and average and a button:
+ *   a rematch for a single leg, or in a run the next leg, or the run's summary. A won leg played
+ *   against a picked opponent card names the gold the card paid.
+ * - Top right in a run, the leg and the venue. Under it, the leg's rule twist, from the opponent
+ *   card the player picked, and its detail ("701 to start"). Under that, the leg's hazards, each
+ *   with its icon, its name and how far it has built up (pips filling up to its cap), dim until
+ *   it acts.
+ * - In a run, the screens that wait for the player: the title and the question before a new run
+ *   replaces the saved one (`menu-panel.ts`), the shop between legs (`shop-panel.ts`), the next
+ *   leg's two opponent cards, and the run's summary at its end, with its seed and its buttons.
+ *   They hide the rest of the HUD, and the cards all of it but the leg and venue. Over all of
+ *   them, the pause menu while the game is paused (`menu-panel.ts`).
+ * - The opponent cards side by side, the riskier first: the opponent and their stats, the twist
+ *   and its detail, and the reward. A click on a card picks it, and so do its key (1 or 2) and,
+ *   once a card has the focus (the arrow keys move it), Enter.
+ * - Bottom centre over the controls in a run, a notice about the save when it couldn't be read or
+ *   is from a newer version, until the player dismisses it.
+ * - Below the board, the callout for a big moment ("TREBLE 20", "BUST"), which pops in and fades.
+ * - Over a dart that paid gold, a small "+N gold" that floats up and fades.
+ * - Bottom right, the settings gear and its panel (`settings-panel.ts`).
+ *
+ * Nothing but the buttons, the menus and the settings take the mouse, so clicks reach the game's
+ * canvas. A press on them stops there, so the game never counts it as a throw.
+ *
+ * **Escape** pauses the game in a leg or a shop, and backs out of what is open: it closes the
+ * settings (and does nothing else), resumes from the pause menu, keeps the saved run at the
+ * question before a new run, and goes from the summary to the title.
+ */
+export interface Hud {
+  update(model: HudModel): void;
+  /** Shows the callout as it is at this moment, or hides it. */
+  callout(view: CalloutView | null): void;
+  /**
+   * Shows the gold float as it is at this moment, at `x`, `y` (0 to 1 across and down the view,
+   * where its dart landed), or hides it.
+   */
+  gold(view: (GoldView & { readonly x: number; readonly y: number }) | null): void;
+  dispose(): void;
+}
+
+export interface HudOptions {
+  /** Called when the player presses the result card's button (`HudResult.action`). */
+  readonly onResultAction: () => void;
+  /** Called when the player chooses to continue the saved run, on the title. */
+  readonly onContinueRun?: () => void;
+  /** Called when the player picks one of the opponent cards. */
+  readonly onChooseOpponent?: (risk: Risk) => void;
+  /**
+   * Called when the player starts a new run, from the title (with the seed they typed in) or the
+   * summary (with none).
+   */
+  readonly onNewRun?: (seed: string) => void;
+  /** Called when the player says yes, the new run may replace the saved one. */
+  readonly onConfirmNewRun?: () => void;
+  /** Called when the player keeps the saved run rather than start a new one. */
+  readonly onBack?: () => void;
+  /** Called when the player pauses the game. */
+  readonly onPause?: () => void;
+  /** Called when the player resumes from the pause menu. */
+  readonly onResume?: () => void;
+  /** Called when the player quits to the title, from the pause menu or the summary. */
+  readonly onQuitToMenu?: () => void;
+  /** Called when the player dismisses the notice about the save. */
+  readonly onDismissNotice?: () => void;
+  /** Called when the player buys, sells or rerolls in the shop. */
+  readonly onShop?: (action: ShopAction) => void;
+  /** Called when the player leaves the shop for the next leg. */
+  readonly onLeaveShop?: () => void;
+  readonly settings: SettingsStore;
+}
+
+export const CONTROLS_HINT = "Move to aim  ·  Click to throw  ·  Hold Space to steady your breath";
+
+export function createHud(root: HTMLElement, options: HudOptions): Hud {
+  const hud = el("div", "hud", "hud");
+
+  const side = el("div", "hud-side");
+  const board = el("div", "hud-chalkboard hud-board", "scoreboard");
+  const rows: { row: HTMLElement; name: HTMLElement; legs: HTMLElement; score: HTMLElement }[] = [];
+
+  const visit = el("div", "hud-chalkboard hud-visit", "visit");
+  const head = el("div", "hud-visit-head");
+  const visitName = el("span", "", "visit-name");
+  const pips = el("span", "hud-pips", "darts-left");
+  head.append(visitName, pips);
+  const visitRow = el("div", "hud-visit-row");
+  const slotBox = el("div", "hud-slots", "visit-slots");
+  const total = el("div", "hud-total hud-chalk", "visit-total");
+  visitRow.append(slotBox, total);
+  const status = el("div", "hud-status", "visit-status");
+  const checkout = el("div", "hud-checkout", "checkout-hint");
+  visit.append(head, visitRow, status, checkout);
+
+  const economy = el("div", "hud-panel hud-economy", "economy");
+  const goldValue = el("span", "hud-econ-value hud-gold", "gold");
+  const scoreValue = el("span", "hud-econ-value", "run-score");
+  const streakPips = el("span", "hud-streak-pips", "streak-pips");
+  const streakMult = el("span", "hud-econ-mult", "streak-multiplier");
+  const streak = row("streak", "Streak", streakPips, streakMult);
+  const crowdBar = el("span", "hud-crowd-bar");
+  const crowdFill = el("span", "hud-crowd-fill", "crowd-fill");
+  crowdBar.append(crowdFill);
+  const crowdMult = el("span", "hud-econ-mult", "crowd-multiplier");
+  const crowd = row("crowd", "Crowd", crowdBar, crowdMult);
+  economy.append(row("gold-row", "Gold", goldValue), row("score-row", "Run score", scoreValue));
+  economy.append(streak, crowd);
+  side.append(board, visit, economy);
+
+  const turn = el("div", "hud-panel hud-turn", "turn");
+  const turnName = el("div", "hud-turn-name", "turn-name");
+  const timer = el("div", "hud-timer", "visit-timer");
+  const timerBar = el("div", "hud-timer-bar");
+  const timerFill = el("div", "hud-timer-fill");
+  timerBar.append(timerFill);
+  const timerSecs = el("div", "hud-timer-secs", "timer-seconds");
+  timer.append(timerBar, timerSecs);
+  turn.append(turnName, timer);
+
+  const help = el("div", "hud-help", "controls-hint");
+  help.textContent = CONTROLS_HINT;
+
+  const result = el("div", "hud-result", "result");
+  const card = el("div", "hud-panel hud-card");
+  const title = el("div", "hud-result-title", "result-title");
+  const line = el("div", "hud-result-line", "result-line");
+  const purse = el("div", "hud-result-purse", "result-purse");
+  const stats = el("table", "hud-stats", "result-stats");
+  const legs = el("div", "hud-result-legs", "result-legs");
+  const action = button("hud-action", "result-action", "", options.onResultAction);
+  card.append(title, line, purse, stats, legs, action);
+  result.append(card);
+
+  const right = el("div", "hud-right");
+  const runBar = el("div", "hud-panel hud-run", "run-bar");
+  const runLeg = el("div", "hud-run-leg", "run-leg");
+  const runVenue = el("div", "hud-run-venue", "run-venue");
+  runBar.append(runLeg, runVenue);
+  const twist = el("div", "hud-panel hud-twist", "twist");
+  const twistHead = text(el("div", "hud-hazards-head"), "Twist");
+  const twistName = el("div", "hud-twist-name", "twist-name");
+  const twistDetail = el("div", "hud-twist-detail", "twist-detail");
+  twist.append(twistHead, twistName, twistDetail);
+  const hazards = el("div", "hud-panel hud-hazards", "hazards");
+  const hazardsHead = el("div", "hud-hazards-head");
+  hazardsHead.textContent = "Hazards";
+  const hazardList = el("ul", "hud-hazard-list", "hazard-list");
+  hazards.append(hazardsHead, hazardList);
+  right.append(runBar, twist, hazards);
+
+  const screen = el("div", "hud-screen", "run-screen");
+  const screenCard = el("div", "hud-panel hud-card hud-screen-card");
+  const screenTitle = el("div", "hud-result-title", "screen-title");
+  const screenLine = el("div", "hud-result-line", "screen-line");
+  const summary = el("table", "hud-stats hud-summary", "run-summary");
+  const pickCard = (risk: Risk): void => {
+    // The card's button keeps the focus once it is hidden, where Space would press it again.
+    if (document.activeElement instanceof HTMLElement && hud.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    options.onChooseOpponent?.(risk);
+  };
+  const choice = el("div", "hud-choice", "opponent-cards");
+  const cards = (["riskier", "safer"] as const).map((risk) => opponentCard(risk, pickCard));
+  choice.append(...cards.map((c) => c.button));
+  const summarySeed = createSeedBox("summary-seed");
+  const screenButtons = el("div", "hud-screen-buttons");
+  const newRun = button("hud-action", "summary-new-run", "New run", () => options.onNewRun?.(""));
+  const mainMenu = button("hud-action hud-action-quiet", "main-menu", "Main menu", () =>
+    options.onQuitToMenu?.(),
+  );
+  screenButtons.append(newRun, mainMenu);
+  screenCard.append(screenTitle, screenLine, choice, summary, summarySeed.element, screenButtons);
+  screen.append(screenCard);
+
+  const notice = el("div", "hud-panel hud-notice", "save-notice");
+  const noticeText = el("div", "hud-notice-text", "save-notice-text");
+  const noticeDismiss = button("hud-action hud-action-quiet", "save-notice-dismiss", "OK", () =>
+    options.onDismissNotice?.(),
+  );
+  notice.append(noticeText, noticeDismiss);
+
+  const callout = el("div", "hud-callout", "callout");
+  callout.hidden = true;
+  const calloutText = el("div", "hud-callout-text", "callout-text");
+  callout.append(calloutText);
+
+  const goldPop = el("div", "hud-gold-pop", "gold-pop");
+  goldPop.hidden = true;
+
+  hud.append(side, turn, right, help, goldPop, callout, result, screen);
+  root.append(hud);
+  /** The model on show, for Escape. */
+  let current: HudModel | null = null;
+  const shop = createShopPanel(hud, {
+    onShop: (action) => options.onShop?.(action),
+    onLeave: () => options.onLeaveShop?.(),
+    // The settings or the pause menu, open over the shop, take the keys.
+    blocked: () => panel.isOpen() || current?.pause != null,
+  });
+  const menus = createMenuPanel(hud, {
+    onContinue: () => options.onContinueRun?.(),
+    onNewRun: (seed) => options.onNewRun?.(seed),
+    onConfirmNewRun: () => options.onConfirmNewRun?.(),
+    onBack: () => options.onBack?.(),
+    onResume: () => options.onResume?.(),
+    onQuitToMenu: () => options.onQuitToMenu?.(),
+    onSettings: () => panel.open(),
+  });
+  // The notice about the save shows over the screens and the menus.
+  hud.append(notice);
+  // The settings come after the shop and the menus, so their gear stays on top of them.
+  const panel = createSettingsPanel(hud, options.settings);
+  // Escape, after the settings had their say: an Escape that closed them is spent.
+  const onEscape = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || e.repeat || e.defaultPrevented || panel.isOpen()) return;
+    const model = current;
+    if (model === null) return;
+    if (model.pause !== null) options.onResume?.();
+    else if (model.screen?.kind === "confirm") options.onBack?.();
+    else if (model.screen?.kind === "summary") options.onQuitToMenu?.();
+    else if (model.pausable) options.onPause?.();
+    else return;
+    e.preventDefault();
+  };
+  window.addEventListener("keydown", onEscape);
+  const showMotion = (): void => {
+    hud.dataset.reducedMotion = String(options.settings.reducedMotion());
+  };
+  showMotion();
+  const unsubscribe = options.settings.subscribe(showMotion);
+  /**
+   * The keys of the opponent cards: 1 and 2 pick, the arrows move the focus between them. The
+   * settings, open over the cards, take the keys.
+   */
+  let choosing = false;
+  const onKey = (e: KeyboardEvent): void => {
+    if (!choosing || e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
+    const at = KEY_PICKS[e.code];
+    if (at !== undefined) {
+      e.preventDefault();
+      pickCard(at);
+    } else if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
+      e.preventDefault();
+      cards[e.code === "ArrowLeft" ? 0 : 1]?.button.focus();
+    }
+  };
+  window.addEventListener("keydown", onKey);
+
+  let last = "";
+  let lastTimer = "";
+  let lastCallout = "";
+  let lastGold = "";
+  return {
+    gold(view) {
+      const key =
+        view === null
+          ? ""
+          : `${view.id}|${view.x.toFixed(4)}|${view.y.toFixed(4)}|${view.rise.toFixed(3)}|${view.opacity.toFixed(3)}`;
+      if (key === lastGold) return;
+      lastGold = key;
+      goldPop.hidden = view === null;
+      if (view === null) return;
+      goldPop.textContent = view.text;
+      goldPop.style.left = `${(view.x * 100).toFixed(3)}%`;
+      goldPop.style.top = `${(view.y * 100).toFixed(3)}%`;
+      goldPop.style.setProperty("--rise", view.rise.toFixed(3));
+      goldPop.style.setProperty("--opacity", view.opacity.toFixed(3));
+    },
+    callout(view) {
+      // Only what changed is written, so a callout that holds still costs nothing per frame.
+      const key =
+        view === null
+          ? ""
+          : `${view.id}|${view.enter.toFixed(3)}|${view.pop.toFixed(3)}|${view.leave.toFixed(3)}`;
+      if (key === lastCallout) return;
+      lastCallout = key;
+      callout.hidden = view === null;
+      if (view === null) return;
+      callout.dataset.tone = view.tone;
+      callout.dataset.you = String(view.you);
+      calloutText.textContent = view.text;
+      callout.style.setProperty("--enter", view.enter.toFixed(3));
+      callout.style.setProperty("--pop", view.pop.toFixed(3));
+      callout.style.setProperty("--leave", view.leave.toFixed(3));
+    },
+    update(model) {
+      // The timer changes on most frames while the player aims, so it is drawn on its own, and the
+      // rest is only rebuilt when something else changes.
+      const timerKey = JSON.stringify(model.timer);
+      if (timerKey !== lastTimer) {
+        lastTimer = timerKey;
+        drawTimer(model.timer);
+      }
+      current = model;
+      const key = JSON.stringify({ ...model, timer: model.timer !== null });
+      if (key === last) return;
+      last = key;
+
+      while (rows.length < model.players.length) {
+        const row = el("div", "hud-player", `player-${rows.length}`);
+        const who = el("div");
+        const name = el("div", "hud-name");
+        const legsWon = el("div", "hud-legs");
+        who.append(name, legsWon);
+        const score = el("div", "hud-score hud-chalk", `score-${rows.length}`);
+        row.append(who, score);
+        board.append(row);
+        rows.push({ row, name, legs: legsWon, score });
+      }
+      rows.forEach((r, i) => {
+        const p = model.players[i];
+        r.row.hidden = p === undefined;
+        if (p === undefined) return;
+        r.row.dataset.active = String(p.active);
+        r.row.dataset.you = String(p.you);
+        r.name.textContent = p.name;
+        r.legs.textContent = `Legs ${p.legs}`;
+        r.score.textContent = String(p.score);
+      });
+
+      const v = model.visit;
+      visit.hidden = model.result !== null;
+      visitName.textContent = v.you ? "Your visit" : `${v.name}'s visit`;
+      pips.replaceChildren(
+        ...v.slots.map((_, i) => {
+          const pip = el("span", "hud-pip");
+          pip.dataset.full = String(i >= v.slots.length - v.dartsLeft);
+          return pip;
+        }),
+      );
+      pips.dataset.left = String(v.dartsLeft);
+      slotBox.replaceChildren(
+        ...v.slots.map((label) => {
+          const slot = el("div", "hud-slot");
+          slot.textContent = label;
+          return slot;
+        }),
+      );
+      total.textContent = String(v.total);
+      status.hidden = v.status === null;
+      status.dataset.status = v.status ?? "";
+      status.textContent = STATUS[v.status ?? "none"];
+      checkout.hidden = model.checkout === null;
+      checkout.replaceChildren(
+        ...(model.checkout === null
+          ? []
+          : [
+              text(el("span", "hud-checkout-tag hud-badge hud-badge-brass"), "OUT"),
+              ...model.checkout.map((label) => text(el("span", "hud-route"), label)),
+            ]),
+      );
+
+      economy.hidden = model.economy === null;
+      if (model.economy !== null) {
+        const e = model.economy;
+        goldValue.textContent = String(e.gold);
+        scoreValue.textContent = String(e.score);
+        streak.dataset.level = String(e.streak.level);
+        streakPips.replaceChildren(
+          ...Array.from({ length: e.streak.cap }, (_, i) => {
+            const pip = el("span", "hud-pip hud-streak-pip");
+            pip.dataset.full = String(i < e.streak.level);
+            return pip;
+          }),
+        );
+        streakMult.textContent = e.streak.multiplier;
+        crowdFill.style.transform = `scaleX(${e.crowd.fraction.toFixed(4)})`;
+        crowd.dataset.fraction = e.crowd.fraction.toFixed(2);
+        crowdMult.textContent = e.crowd.multiplier;
+      }
+
+      turn.hidden = model.turn === null;
+      turn.dataset.you = String(model.turn?.you ?? false);
+      turnName.textContent =
+        model.turn === null ? "" : model.turn.you ? "Your throw" : `${model.turn.name}'s throw`;
+
+      // The screens each fill the screen: the title, the summary, the shop and the cards.
+      const choiceShown = model.screen?.kind === "choice";
+      const summaryShown = model.screen !== null && !choiceShown;
+      choosing = choiceShown && model.pause === null;
+      side.hidden = summaryShown || choiceShown;
+      runBar.hidden = model.run === null || summaryShown;
+      if (model.run !== null) {
+        runLeg.textContent = model.run.leg;
+        runVenue.textContent = model.run.venue;
+      }
+      if (summaryShown || choiceShown) turn.hidden = true;
+
+      twist.hidden = model.twist === null;
+      twistName.textContent = model.twist?.name ?? "";
+      twistDetail.textContent = model.twist?.detail ?? "";
+
+      hazards.hidden = model.hazards.length === 0 || summaryShown || choiceShown;
+      hazardList.replaceChildren(
+        ...model.hazards.map((h) => {
+          const item = el("li", "hud-hazard", `hazard-${h.id}`);
+          item.dataset.active = String(h.active);
+          item.dataset.level = String(h.level);
+          item.title = h.label;
+          const icon = el("span", "hud-hazard-icon");
+          icon.append(hazardIcon(h.id));
+          const name = text(el("span", "hud-hazard-name"), h.name);
+          const level = el("span", "hud-hazard-level");
+          level.setAttribute("aria-label", h.label);
+          level.append(
+            ...Array.from({ length: h.cap }, (_, i) => {
+              const pip = el("span", "hud-hazard-pip");
+              pip.dataset.full = String(i < h.level);
+              return pip;
+            }),
+          );
+          item.append(icon, name, level);
+          return item;
+        }),
+      );
+
+      shop.update(model.screen?.kind === "shop" ? model.screen : null);
+      menus.update(model.screen, model.pause);
+      const s = model.screen;
+      screen.hidden = s?.kind !== "summary" && s?.kind !== "choice";
+      if (s?.kind === "summary" || s?.kind === "choice") {
+        screen.dataset.kind = s.kind;
+        screen.dataset.won = String(s.kind === "summary" && s.won);
+        screenTitle.textContent = s.title;
+        screenLine.textContent = s.line;
+        summary.replaceChildren(
+          ...(s.kind === "summary"
+            ? s.rows.map((row) => {
+                const tr = el("tr");
+                tr.append(text(el("td"), row.label), text(el("td"), row.value));
+                return tr;
+              })
+            : []),
+        );
+        choice.hidden = s.kind !== "choice";
+        if (s.kind === "choice") {
+          s.cards.forEach((c, i) => {
+            cards[i]?.draw(c);
+          });
+        }
+        const summaryOn = s.kind === "summary";
+        summary.hidden = !summaryOn;
+        summarySeed.element.hidden = !summaryOn;
+        screenButtons.hidden = !summaryOn;
+        if (summaryOn) summarySeed.set(s.seed);
+      }
+
+      notice.hidden = model.notice === null;
+      if (model.notice !== null) {
+        notice.dataset.kind = model.notice.kind;
+        noticeText.textContent = model.notice.text;
+      }
+
+      help.hidden = model.result !== null || model.screen !== null;
+      result.hidden = model.result === null || model.screen !== null;
+      if (model.result !== null) {
+        const r = model.result;
+        result.dataset.won = String(r.won);
+        title.textContent = r.title;
+        line.textContent = r.line;
+        purse.hidden = r.purse === null;
+        purse.textContent = r.purse ?? "";
+        const header = el("tr");
+        header.append(...["", "Darts", "Average"].map((h) => text(el("th"), h)));
+        stats.replaceChildren(
+          header,
+          ...r.rows.map((row) => {
+            const tr = el("tr");
+            tr.append(
+              text(el("td"), row.name),
+              text(el("td"), String(row.darts)),
+              text(el("td"), row.average),
+            );
+            return tr;
+          }),
+        );
+        legs.textContent = `Legs  ${r.legs}`;
+        action.textContent = r.action;
+      }
+    },
+    dispose() {
+      window.removeEventListener("keydown", onKey);
+      unsubscribe();
+      window.removeEventListener("keydown", onEscape);
+      menus.dispose();
+      shop.dispose();
+      panel.dispose();
+      hud.remove();
+    },
+  };
+
+  function drawTimer(model: HudModel["timer"]): void {
+    timer.hidden = model === null;
+    if (model === null) return;
+    timer.dataset.urgent = String(model.urgent);
+    timerFill.style.transform = `scaleX(${model.fraction.toFixed(4)})`;
+    timerSecs.textContent = `${model.seconds}s`;
+  }
+}
+
+/** The keys that pick a card: 1 the riskier, 2 the safer, on the top row or the keypad. */
+const KEY_PICKS: Readonly<Record<string, Risk>> = Object.fromEntries(
+  RISKS.flatMap((risk) => [
+    [`Digit${RISK_KEYS[risk]}`, risk],
+    [`Numpad${RISK_KEYS[risk]}`, risk],
+  ]),
+);
+
+/** One opponent card: a button that picks it, drawn from a `HudCard`. */
+function opponentCard(
+  risk: Risk,
+  onPick: (risk: Risk) => void,
+): { readonly button: HTMLButtonElement; draw(card: HudCard): void } {
+  const b = button("hud-opponent hud-cardstock", `card-${risk}`, "", () => onPick(risk));
+  b.dataset.risk = risk;
+  const head = el("div", "hud-opponent-head");
+  const tag = el("span", "hud-opponent-tag");
+  const key = el("span", "hud-opponent-key hud-key");
+  head.append(tag, key);
+  const name = el("div", "hud-opponent-name", `card-${risk}-opponent`);
+  const stats = el("div", "hud-opponent-stats", `card-${risk}-stats`);
+  const twist = el("div", "hud-opponent-twist");
+  const twistName = el("div", "hud-opponent-twist-name", `card-${risk}-twist`);
+  const twistDetail = el("div", "hud-opponent-twist-detail", `card-${risk}-twist-detail`);
+  const twistText = el("div", "hud-opponent-twist-text");
+  twist.append(twistName, twistDetail, twistText);
+  const reward = el("div", "hud-opponent-reward", `card-${risk}-reward`);
+  b.append(head, name, stats, twist, reward);
+  return {
+    button: b,
+    draw(card) {
+      tag.textContent = card.tag;
+      key.textContent = card.key;
+      name.textContent = card.opponent;
+      stats.replaceChildren(
+        ...card.stats.map((s) => {
+          const stat = el("span", "hud-opponent-stat");
+          stat.append(text(el("span", "hud-opponent-stat-label"), s.label), s.value);
+          return stat;
+        }),
+      );
+      twistName.textContent = card.twist.name;
+      twistDetail.textContent = card.twist.detail;
+      twistText.textContent = card.twist.description;
+      reward.textContent = card.reward;
+      b.setAttribute(
+        "aria-label",
+        `${card.tag}: ${card.opponent}, ${card.stats.map((s) => `${s.label} ${s.value}`).join(", ")}. ${card.twist.name}: ${card.twist.detail}. ${card.reward}.`,
+      );
+    },
+  };
+}
+
+/** A row of the economy panel: its label, then `parts`. */
+function row(testId: string, label: string, ...parts: HTMLElement[]): HTMLElement {
+  const r = el("div", "hud-econ-row", testId);
+  r.append(text(el("span", "hud-econ-label"), label), ...parts);
+  return r;
+}
+
+/** A button that takes the mouse, without the press reaching the game. */
+function button(
+  className: string,
+  testId: string,
+  label: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const b = el("button", className, testId);
+  b.type = "button";
+  b.textContent = label;
+  b.addEventListener("click", () => onClick());
+  b.addEventListener("pointerdown", (e) => e.stopPropagation());
+  return b;
+}
+
+const STATUS = { bust: "Bust", checkout: "Checkout", time: "Out of time", none: "" } as const;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = "",
+  testId?: string,
+): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  if (className !== "") element.className = className;
+  if (testId !== undefined) element.dataset.testid = testId;
+  return element;
+}
+
+function text<T extends HTMLElement>(element: T, content: string): T {
+  element.textContent = content;
+  return element;
+}

@@ -1,0 +1,417 @@
+import { GAME_CONTENT } from "../content/game";
+import { spinningBoard } from "../content/hazards";
+import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
+import type { ContentRegistry } from "../content/registry";
+import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
+import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
+import {
+  type PlayConfig,
+  type PlayEvent,
+  type PlayInput,
+  type PlaySnapshot,
+  type PlayState,
+  type PlayStep,
+  restorePlay,
+  snapshotPlay,
+  startPlay,
+  stepPlay,
+} from "../play/play";
+import { createRngStream, type RngStream } from "../rng";
+import { type OpponentCard, pickedCard, type Risk } from "./choice";
+import {
+  awaitsChoice,
+  chooseOpponent,
+  finishLeg,
+  legConfig,
+  legEffects,
+  legOnlyIds,
+  legSeed,
+  type RunState,
+  startRun,
+  type TwistInfo,
+  withoutHazards,
+} from "./run";
+import {
+  assertShopContent,
+  closeShop,
+  openShop,
+  type ShopAction,
+  type ShopResult,
+  shopAct,
+  upgradeEffects,
+} from "./shop";
+
+/**
+ * A run being played: the run's state, plus the leg at the oche with its config and its stream.
+ *
+ * The session steps the leg like `stepPlay`, and when the leg ends it records it in the run at
+ * once (`finishLeg`). The finished leg stays at the oche, with its result, until the player moves
+ * on to the next leg (`nextLeg`), or, once the run is over, to the summary.
+ *
+ * **The shop.** When a won leg leaves the run in play, the session opens the shop at once
+ * (`shop.ts`), before the next leg. The player buys, sells and rerolls through `shop`, and
+ * `leaveShop` or
+ * `nextLeg` closes it. Each leg is played with the run's own effects (`pipeline`) and an effect for
+ * each upgrade the run owns when the leg starts (`upgradeEffects`).
+ *
+ * **Opponent choice.** A leg with a rival waits for the player to pick one of its two opponent
+ * cards (`choose`), once the shop has closed, before `nextLeg` can start it (`choice.ts`). The leg
+ * is then played against the picked card's opponent, with its twist among the leg's effects and
+ * its rules. So between two legs the order is: the shop, then the choice, then the next leg.
+ *
+ * **Saving.** `save()` gives the run as plain data, any time: the run's state, plus the leg in play
+ * as a `PlaySnapshot` and its stream's position. `resumeRunSession` picks it up again, so the next
+ * steps are exactly the ones the session would have taken. A finished leg isn't saved: the run
+ * already has its result, and a resumed run goes straight on to the next leg.
+ */
+export interface RunSession {
+  readonly ladder: Ladder;
+  /** The content the run's hazards, twists and upgrades come from. */
+  readonly content: ContentRegistry;
+  readonly run: RunState;
+  /** The ladder index of the leg at the oche: the leg in play, or the leg just finished. */
+  readonly leg: number;
+  /** The config of the leg at the oche. */
+  readonly config: PlayConfig;
+  /** The leg at the oche: in play, or finished with its result. */
+  readonly state: PlayState;
+  /**
+   * Moves the leg on by one step. `checkpoint` is true when the step changed what a save holds in
+   * a way worth keeping: a dart landed, a visit timed out or was cleared, or the leg ended. Doesn't
+   * step a leg that is only on show (a run resumed after its end).
+   */
+  step(input: PlayInput, dtMs: number): PlayStep & { readonly checkpoint: boolean };
+  /** The twist of the leg at the oche, or null when it has none. */
+  readonly twist: TwistInfo | null;
+  /**
+   * The opponent card picked for the leg at the oche, or null for a leg without one. It stays with
+   * the finished leg, so its result can name the card's reward.
+   */
+  readonly card: OpponentCard | null;
+  /**
+   * Whether no leg is in play: the leg at the oche is finished, or only on show (a run resumed
+   * between legs before its next opponent was picked, or after it was over).
+   */
+  readonly between: boolean;
+  /**
+   * After a won leg, closes the shop and starts the next leg, with the player's upgrades and the
+   * player's clicks held off for `guardMs` so the click that asked for it doesn't also throw.
+   * Throws unless the run is still being played and is between legs (the leg at the oche is
+   * finished, or the run was resumed between legs or in the shop), and the next leg's opponent,
+   * if it offers a choice, is picked.
+   */
+  nextLeg(guardMs?: number): void;
+  /** Buys, sells or rerolls in the open shop (see `shopAct`), and says whether it did. */
+  shop(action: ShopAction): ShopResult;
+  /**
+   * Closes the open shop without starting the next leg, for a leg whose opponent is still to be
+   * picked. Throws if the shop isn't open.
+   */
+  leaveShop(): void;
+  /**
+   * Picks one of the next leg's opponent cards (`RunState.choice`). Throws if a leg is in play, the
+   * run is over, the shop is still open, the leg offers no choice, or a card is already picked.
+   */
+  choose(risk: Risk): void;
+  /** Holds off the player's clicks for `ms`, as after a rematch. */
+  guard(ms: number): void;
+  /** The run as plain data, to save. */
+  save(): RunSave;
+}
+
+/** A run as saved. */
+export interface RunSave {
+  readonly run: RunState;
+  /** The leg in play, or null when there is none (between legs, or once the run is over). */
+  readonly leg: {
+    /** Numbers the leg's stream has drawn. */
+    readonly draws: number;
+    readonly play: PlaySnapshot;
+  } | null;
+}
+
+export interface RunSessionOptions {
+  readonly ladder: Ladder;
+  /** The run's own effects, active in every leg. None when left out. */
+  readonly pipeline?: EffectPipeline;
+  /**
+   * The content the ladder's hazards, the cards' twists and the shop's upgrades come from. The
+   * game's (`GAME_CONTENT`) when left out.
+   */
+  readonly content?: ContentRegistry;
+  /** The shop's numbers. The game's (`SHOP`) when left out. */
+  readonly shop?: ShopTable;
+}
+
+/** Starts a new run with `seed`, on its first leg. */
+export function startRunSession(seed: string, options: RunSessionOptions): RunSession {
+  assertLadder(options.ladder);
+  assertLadderContent(options.ladder, options.content ?? GAME_CONTENT);
+  assertShopTable(options.shop ?? SHOP, options.content ?? GAME_CONTENT);
+  const run = startRun(seed, options.ladder, options.pipeline);
+  return createSession(run, null, options);
+}
+
+/**
+ * Picks a saved run up where it was saved: in the leg in play, in the shop, or between legs. Throws
+ * if the save doesn't fit the ladder or the content (`assertShopContent`), if the run or its leg
+ * keeps state for an effect it doesn't have or state an effect can't hold, or if its leg can't be
+ * restored (see `restorePlay`).
+ */
+export function resumeRunSession(save: RunSave, options: RunSessionOptions): RunSession {
+  assertLadder(options.ladder);
+  const content = options.content ?? GAME_CONTENT;
+  const table = options.shop ?? SHOP;
+  assertLadderContent(options.ladder, content);
+  assertShopTable(table, content);
+  assertShopContent(save.run, content, table);
+  if (save.run.ladder !== options.ladder.id) {
+    throw new RangeError(`the run is on the ladder ${save.run.ladder}, not ${options.ladder.id}`);
+  }
+  if (save.leg !== null && save.run.status !== "playing") {
+    throw new RangeError("a run that is over has no leg in play");
+  }
+  if (save.leg !== null && save.run.shop !== null) {
+    throw new RangeError("a run in the shop has no leg in play");
+  }
+  if (save.leg !== null && awaitsChoice(save.run)) {
+    throw new RangeError("a leg can't be in play before its opponent is picked");
+  }
+  assertRunSlots(save.run, options.pipeline ?? NO_EFFECTS, content);
+  // A version 1 save between legs has no hazards for the next leg: it draws them now. A save from
+  // before the choice (version 4 and earlier) has no cards for the leg it was at, in play, in the
+  // shop or between legs, and draws none: the run was already on its way to the leg's own opponent,
+  // and goes on there with no twist. The legs after it draw their cards as they come.
+  const run =
+    save.leg === null && save.run.status === "playing" && save.run.hazards.length === 0
+      ? { ...save.run, hazards: drawHazards(options.ladder, save.run.seed, save.run.leg) }
+      : save.run;
+  return createSession(run, save.leg, options);
+}
+
+/**
+ * Throws a `RangeError` when the run keeps a state slot that is neither one of its own effects'
+ * (`pipeline`) nor one of the upgrades' it owns (a further copy's as `<id>#2`), or a slot holds a
+ * state its effect can't hold. A sold upgrade's slot leaves with it (`withoutUpgrade`), and an
+ * upgrade bought in the shop gets its slot when the next leg starts, so the run keeps a slot for
+ * no upgrade it doesn't own, but may lack one for an upgrade it has just bought.
+ */
+function assertRunSlots(run: RunState, pipeline: EffectPipeline, content: ContentRegistry): void {
+  const own = createPipeline([...pipeline.effects, ...upgradeEffects(run.upgrades, content)]);
+  const ids = new Set(own.effects.map((e) => e.id));
+  for (const id of Object.keys(run.effects)) {
+    if (!ids.has(id)) {
+      throw new RangeError(`the run keeps state for ${id}, which is none of its effects`);
+    }
+  }
+  own.initialStates(run.effects);
+}
+
+interface Oche {
+  readonly index: number;
+  readonly config: PlayConfig;
+  readonly twist: TwistInfo | null;
+  readonly card: OpponentCard | null;
+  readonly rng: RngStream;
+  state: PlayState;
+  /**
+   * False for a leg only on show: set up for a run that was over when it was resumed, or for the
+   * next leg of a run resumed in the shop or before its opponent was picked, which starts afresh
+   * once the shop has closed and the opponent is picked.
+   */
+  readonly live: boolean;
+}
+
+function createSession(
+  start: RunState,
+  saved: RunSave["leg"],
+  options: RunSessionOptions,
+): RunSession {
+  const { ladder } = options;
+  const pipeline = options.pipeline ?? NO_EFFECTS;
+  const content = options.content ?? GAME_CONTENT;
+  const table = options.shop ?? SHOP;
+  let run = start;
+  /** The run's own effects and an effect for each upgrade it owns now: every leg's, but hazards. */
+  const ownOf = (): EffectPipeline => {
+    const upgrades = upgradeEffects(run.upgrades, content);
+    return upgrades.length === 0 ? pipeline : createPipeline([...pipeline.effects, ...upgrades]);
+  };
+  /**
+   * How the run's leg in play, `index`, plays, and its twist: with the run's own effects, the leg's
+   * hazards, and the picked card's opponent and twist.
+   */
+  const setupOf = (
+    index: number,
+  ): { config: PlayConfig; twist: TwistInfo | null; card: OpponentCard | null } => {
+    const leg = legEffects(run, ladder, ownOf(), content);
+    const card = pickedCard(run.choice);
+    const config = legConfig(ladder, index, leg.pipeline, leg.hazards, {
+      ...(card === null ? {} : { opponent: card.opponent }),
+      states: withoutHazards(run.effects, legOnlyIds(run)),
+    });
+    return { config, twist: leg.twist, card };
+  };
+
+  const begin = (index: number, live: boolean): Oche => {
+    const { config, twist, card } = setupOf(index);
+    const rng = createRngStream(legSeed(run, index));
+    const effects = withoutHazards(run.effects, legOnlyIds(run));
+    const state = startPlay(config, rng, [], effects, run);
+    return { index, config, twist, card, rng, state, live };
+  };
+
+  let oche: Oche;
+  if (saved !== null) {
+    const { config, twist, card } = setupOf(run.leg);
+    // `restorePlay` replays the match with the snapshot's starter, so it must be the leg's own.
+    if (saved.play.firstStarter !== (config.match.firstStarter ?? 0)) {
+      throw new RangeError(
+        `leg ${run.leg + 1} is started by player ${config.match.firstStarter ?? 0}, not the saved ${saved.play.firstStarter}`,
+      );
+    }
+    // Only a spinning board turns the board, and the darts with it.
+    const turns = run.hazards.some((id) => content.get(id).effect.type === spinningBoard.type);
+    if (!turns && (saved.play.spinDeg !== 0 || saved.play.darts.some((d) => d.turnDeg !== 0))) {
+      throw new RangeError(`leg ${run.leg + 1} has no spinning board, but its board has turned`);
+    }
+    // The leg was played with the picked card's twist, or with none when it had no card (a leg a
+    // version 4 save had in play, or one without a rival). Each card's twist is its own (the
+    // ladder keeps the pools apart), so the twist slots tell which card, and so which opponent and
+    // rules, the saved darts were thrown under.
+    const want = card === null ? [] : [card.twist.id];
+    for (const slots of [saved.play.effects, saved.play.inForce]) {
+      const twists = Object.keys(slots).filter(
+        (id) => content.has(id) && content.get(id).kind === "twist",
+      );
+      if (twists.sort().join() !== want.join()) {
+        throw new RangeError(
+          `leg ${run.leg + 1} was played with the twist ${twists.join(", ") || "none"}, but its card has ${want[0] ?? "none"}`,
+        );
+      }
+    }
+    // Every effect of the leg gets its state slot when the leg starts and keeps it to the leg's
+    // end, so the slots name exactly the leg's effects: the run's own, one for each upgrade it owns
+    // (a further copy as `<id>#2`), the hazards and the twist. Another slot, or an effect without
+    // one, means the darts weren't thrown with the upgrades the run has.
+    const ids = (config.effects ?? NO_EFFECTS).effects.map((e) => e.id);
+    for (const [name, slots] of [
+      ["states", saved.play.effects],
+      ["states in force", saved.play.inForce],
+    ] as const) {
+      const extra = Object.keys(slots).find((id) => !ids.includes(id));
+      if (extra !== undefined) {
+        throw new RangeError(
+          `leg ${run.leg + 1}'s ${name} hold ${extra}, which it isn't played with`,
+        );
+      }
+      const missing = ids.find((id) => !Object.hasOwn(slots, id));
+      if (missing !== undefined) {
+        throw new RangeError(`leg ${run.leg + 1}: ${missing} has no state in the leg's ${name}`);
+      }
+    }
+    oche = {
+      index: run.leg,
+      config,
+      twist,
+      card,
+      rng: createRngStream(legSeed(run, run.leg), saved.draws),
+      state: restorePlay(config, saved.play),
+      live: true,
+    };
+    if (oche.state.phase === "leg-over") {
+      throw new RangeError("a saved leg in play can't be over");
+    }
+  } else {
+    oche = begin(run.leg, run.status === "playing" && run.shop === null && !awaitsChoice(run));
+  }
+
+  return {
+    ladder,
+    content,
+    get run() {
+      return run;
+    },
+    get leg() {
+      return oche.index;
+    },
+    get config() {
+      return oche.config;
+    },
+    get state() {
+      return oche.state;
+    },
+    get twist() {
+      return oche.twist;
+    },
+    get card() {
+      return oche.card;
+    },
+    get between() {
+      return !oche.live || oche.state.phase === "leg-over";
+    },
+    step(input, dtMs) {
+      if (!oche.live || run.shop !== null) {
+        return { state: oche.state, events: [], checkpoint: false };
+      }
+      const step = stepPlay(oche.state, oche.config, { ...input, rematch: false }, dtMs, oche.rng);
+      oche.state = step.state;
+      if (step.events.some((e) => e.type === "legOver")) {
+        const { match, effects, economy } = step.state;
+        // The shop is shut during a leg, so the upgrades are the ones the leg was played with.
+        run = finishLeg(run, match, effects, ladder, ownOf(), economy);
+        if (run.status === "playing") run = openShop(run, content, table);
+      }
+      return { ...step, checkpoint: step.events.some(isCheckpoint) };
+    },
+    nextLeg(guardMs = 0) {
+      const finished = oche.state.phase === "leg-over" && oche.index !== run.leg;
+      const waiting = !oche.live && oche.index === run.leg;
+      if (run.status !== "playing" || !(finished || waiting)) {
+        throw new Error("there is no next leg to start");
+      }
+      if (awaitsChoice(run)) throw new Error("the next leg's opponent isn't picked yet");
+      run = closeShop(run);
+      oche = begin(run.leg, true);
+      oche.state = { ...oche.state, guardMs };
+    },
+    shop(action) {
+      const result = shopAct(run, action, content, table);
+      if (result.ok) run = result.run;
+      return result;
+    },
+    leaveShop() {
+      if (run.shop === null) throw new Error("the shop isn't open");
+      run = closeShop(run);
+    },
+    choose(risk) {
+      if (oche.live && oche.index === run.leg && oche.state.phase !== "leg-over") {
+        throw new Error("the leg in play already has its opponent");
+      }
+      run = chooseOpponent(run, risk);
+    },
+    guard(ms) {
+      oche.state = { ...oche.state, guardMs: Math.max(oche.state.guardMs, ms) };
+    },
+    save() {
+      const inPlay =
+        oche.live &&
+        run.status === "playing" &&
+        oche.index === run.leg &&
+        oche.state.phase !== "leg-over";
+      return {
+        run,
+        leg: inPlay ? { draws: oche.rng.draws, play: snapshotPlay(oche.state) } : null,
+      };
+    },
+  };
+}
+
+function isCheckpoint(event: PlayEvent): boolean {
+  return (
+    event.type === "landed" ||
+    event.type === "timedOut" ||
+    event.type === "cleared" ||
+    event.type === "legOver"
+  );
+}

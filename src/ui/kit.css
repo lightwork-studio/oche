@@ -1,0 +1,410 @@
+/*
+ * The UI kit: the tokens and the shared components the HUD, the shop and the menus are built
+ * from. docs/art-direction.md describes the mood and documents every token and component here,
+ * and src/ui/kit.test.ts checks the two stay in step and that text meets its contrast target.
+ *
+ * Sizes are in `--u`, a 720th of the window height (see hud.css), so the kit looks the same at
+ * any resolution. Every colour that text or a control's state is drawn in comes from a token
+ * below, and so does every surface and tint behind text, the type, spacing, radii and shadows. Only
+ * marks and edges that carry no text, and black shades under light text, are set where they are
+ * drawn, each one listed in kit.test.ts. A token's name says what it is for, so a palette swap
+ * (such as the colour-blind palette of M5.T2) changes the tokens and little else.
+ */
+
+/* The fonts ship with the game (src/ui/fonts, OFL), so nothing loads from the network. */
+@font-face {
+  font-family: "Oche Sign";
+  src: url("./fonts/bevan-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Oche Chalk";
+  src: url("./fonts/caveat-brush-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Oche UI";
+  src: url("./fonts/signika-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Oche UI";
+  src: url("./fonts/signika-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Oche UI";
+  src: url("./fonts/signika-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+.hud {
+  /* Surfaces: stained wood, the chalkboard, the card stock of beer mats and league cards. */
+  --kit-backdrop: rgba(9, 6, 4, 0.82);
+  --kit-panel: rgba(30, 20, 14, 0.92);
+  --kit-panel-strong: rgba(26, 18, 12, 0.97);
+  --kit-wood: #4a2f1d;
+  --kit-wood-light: #6e4729;
+  --kit-wood-dark: #2b1b10;
+  --kit-slate: #1d2521;
+  --kit-slate-deep: #151b18;
+  --kit-well: rgba(0, 0, 0, 0.34);
+  --kit-card: #efe3c7;
+  --kit-card-shade: #dfcfac;
+
+  /* Tints: light, and now and then a stain, laid over a surface with text on top. */
+  --kit-lamp: rgba(255, 214, 160, 0.06);
+  --kit-haze: rgba(242, 239, 229, 0.06);
+  --kit-shine: rgba(255, 255, 255, 0.12);
+  --kit-tint: rgba(244, 234, 214, 0.06);
+  --kit-tint-brass: rgba(232, 174, 71, 0.12);
+  --kit-card-light: rgba(255, 255, 255, 0.35);
+  --kit-card-stain: rgba(120, 84, 40, 0.14);
+  --kit-banner: rgba(14, 9, 6, 0.86);
+
+  /* Ink: text and lines on the dark surfaces. */
+  --kit-ink: #f4ead6;
+  --kit-ink-soft: rgba(244, 234, 214, 0.82);
+  --kit-ink-dim: rgba(244, 234, 214, 0.64);
+  --kit-ink-faint: rgba(244, 234, 214, 0.14);
+  --kit-edge: rgba(244, 234, 214, 0.13);
+  --kit-chalk: #f2efe5;
+  --kit-chalk-dim: rgba(242, 239, 229, 0.62);
+
+  /* Ink on card stock. */
+  --kit-card-ink: #2b1d12;
+  --kit-card-ink-soft: #5a4633;
+  --kit-card-edge: rgba(43, 29, 18, 0.22);
+  --kit-key: #fbf4e4;
+  --kit-key-shade: #e3d6ba;
+  --kit-key-edge: #8a7656;
+
+  /* Accents. Brass is the player's and the way on; cool blue is the rival's. */
+  --kit-brass: #e8ae47;
+  --kit-brass-light: #f7cd70;
+  --kit-brass-glint: #fbdc8f;
+  --kit-brass-low: #d6962f;
+  --kit-brass-deep: #7d5216;
+  --kit-brass-ink: #2a1806;
+  --kit-gold: #f8d46b;
+  --kit-rival: #78aad6;
+  --kit-alarm: #ff8062;
+  --kit-good: #a3d983;
+  --kit-crowd: #ec8c5c;
+  --kit-claret: #9a2e29;
+  --kit-claret-light: #b9443c;
+  --kit-claret-glint: #be4840;
+  --kit-navy: #23455d;
+  --kit-on-enamel: #fbf3e2;
+
+  /* Rarity, on dark surfaces and as ink on card stock. */
+  --kit-common: #d4c8b2;
+  --kit-uncommon: #92d38f;
+  --kit-rare: #80baec;
+  --kit-legendary: #dea2e8;
+  --kit-common-ink: #5e4f42;
+  --kit-uncommon-ink: #245c2d;
+  --kit-rare-ink: #1d5890;
+  --kit-legendary-ink: #7a3287;
+
+  /* Type: the painted sign, chalk for the scores, and a warm sans drawn for signs for
+     everything else. */
+  --kit-font-sign: "Oche Sign", "Rockwell", Georgia, serif;
+  --kit-font-chalk: "Oche Chalk", "Segoe Print", "Comic Sans MS", cursive;
+  --kit-font-ui: "Oche UI", "Segoe UI", system-ui, sans-serif;
+  --kit-text-2xs: calc(12 * var(--u));
+  --kit-text-xs: calc(13 * var(--u));
+  --kit-text-s: calc(14 * var(--u));
+  --kit-text-m: calc(16 * var(--u));
+  --kit-text-l: calc(19 * var(--u));
+  --kit-text-xl: calc(24 * var(--u));
+  --kit-text-2xl: calc(32 * var(--u));
+  --kit-text-3xl: calc(42 * var(--u));
+  --kit-text-4xl: calc(54 * var(--u));
+  --kit-text-5xl: calc(68 * var(--u));
+  --kit-track-caps: 0.1em;
+
+  /* Spacing, radii and shadows. */
+  --kit-space-1: calc(4 * var(--u));
+  --kit-space-2: calc(6 * var(--u));
+  --kit-space-3: calc(8 * var(--u));
+  --kit-space-4: calc(12 * var(--u));
+  --kit-space-5: calc(16 * var(--u));
+  --kit-space-6: calc(24 * var(--u));
+  --kit-radius-s: calc(4 * var(--u));
+  --kit-radius-m: calc(7 * var(--u));
+  --kit-radius-l: calc(12 * var(--u));
+  --kit-frame: calc(6 * var(--u));
+  --kit-shadow-panel:
+    0 calc(2 * var(--u)) 0 rgba(0, 0, 0, 0.35),
+    0 calc(8 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, 0.45);
+  --kit-shadow-lift: 0 calc(14 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, 0.55);
+  --kit-shadow-text:
+    0 calc(1 * var(--u)) 0 rgba(0, 0, 0, 0.8), 0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.6);
+
+  /* Keyboard focus: a ring with a gap inside it, so it stands off the control it goes round. On
+     card stock the ring is dark, because brass doesn't show on cream. */
+  --kit-focus: #e8ae47;
+  --kit-focus-gap: #1a120c;
+  --kit-focus-card: #2b1d12;
+  --kit-focus-card-gap: #efe3c7;
+  --kit-glow-focus:
+    0 0 0 calc(1.5 * var(--u)) var(--kit-focus-gap), 0 0 0 calc(4 * var(--u)) var(--kit-focus);
+
+  /* Motion: short and only on what the player touches. Reduced motion sets it to nothing. */
+  --kit-fast: 140ms;
+  --kit-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --kit-lift: calc(-2 * var(--u));
+  --kit-press: calc(1 * var(--u));
+
+  /* Textures, drawn in CSS so they cost no files. */
+  --kit-grain:
+    repeating-linear-gradient(
+      91deg,
+      rgba(255, 220, 170, 0.018) 0 2px,
+      transparent 2px 11px,
+      rgba(0, 0, 0, 0.04) 11px 13px,
+      transparent 13px 23px
+    ),
+    repeating-linear-gradient(89deg, transparent 0 17px, rgba(255, 220, 170, 0.012) 17px 19px);
+  --kit-wood-frame:
+    linear-gradient(
+      135deg,
+      rgba(255, 220, 170, 0.28),
+      transparent 30%,
+      transparent 70%,
+      rgba(0, 0, 0, 0.3)
+    ),
+    linear-gradient(180deg, var(--kit-wood-light), var(--kit-wood) 45%, var(--kit-wood-dark));
+  --kit-chalk-dust: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='d' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -5.2 4.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3C/svg%3E");
+}
+
+.hud[data-reduced-motion="true"] {
+  --kit-fast: 0ms;
+  --kit-lift: 0px;
+  --kit-press: 0px;
+}
+
+/* Panel: stained wood with a brass hairline, for anything that sits over the board. The hairline
+   is a fifth of brass over the panel, mixed to an opaque colour: a see-through rounded border
+   anti-aliased its corners differently from one load to the next. */
+.hud-panel {
+  border: 1px solid #45321a;
+  border-radius: var(--kit-radius-m);
+  background:
+    var(--kit-grain), linear-gradient(180deg, var(--kit-lamp), transparent 40%), var(--kit-panel);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 180, 0.08),
+    var(--kit-shadow-panel);
+}
+
+/* Chalkboard: slate in a wooden frame, for the scores. */
+.hud-chalkboard {
+  border: var(--kit-frame) solid transparent;
+  border-radius: var(--kit-radius-m);
+  background:
+    radial-gradient(110% 70% at 18% 12%, var(--kit-haze), transparent 60%) padding-box,
+    radial-gradient(80% 60% at 88% 92%, var(--kit-haze), transparent 70%) padding-box,
+    linear-gradient(180deg, var(--kit-slate), var(--kit-slate-deep)) padding-box,
+    var(--kit-wood-frame) border-box;
+  box-shadow:
+    inset 0 calc(2 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+    var(--kit-shadow-panel);
+}
+
+/* Chalk numerals: hand lettering with a little dust in it. */
+.hud-chalk {
+  font-family: var(--kit-font-chalk);
+  font-weight: 400;
+  color: var(--kit-chalk);
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 calc(2 * var(--u)) rgba(242, 239, 229, 0.35);
+  -webkit-mask-image: var(--kit-chalk-dust);
+  mask-image: var(--kit-chalk-dust);
+  -webkit-mask-size: calc(180 * var(--u));
+  mask-size: calc(180 * var(--u));
+}
+
+/* Buttons: primary (brass enamel), secondary (quiet), danger (claret enamel). */
+.hud-action {
+  padding: calc(11 * var(--u)) calc(34 * var(--u)) calc(10 * var(--u));
+  border: 1px solid var(--kit-brass-deep);
+  border-radius: var(--kit-radius-m);
+  background: linear-gradient(
+    180deg,
+    var(--kit-brass-light),
+    var(--kit-brass) 55%,
+    var(--kit-brass-low)
+  );
+  color: var(--kit-brass-ink);
+  font: 700 var(--kit-text-m) / 1 var(--kit-font-ui);
+  letter-spacing: var(--kit-track-caps);
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.7),
+    inset 0 calc(-2 * var(--u)) 0 rgba(125, 82, 22, 0.35),
+    0 calc(2 * var(--u)) 0 rgba(60, 38, 10, 0.9),
+    0 calc(5 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    background-color var(--kit-fast) var(--kit-ease),
+    box-shadow var(--kit-fast) var(--kit-ease),
+    transform var(--kit-fast) var(--kit-ease),
+    color var(--kit-fast) var(--kit-ease),
+    border-color var(--kit-fast) var(--kit-ease);
+}
+
+.hud-action:hover,
+.hud-action:focus-visible {
+  outline: none;
+  background: linear-gradient(
+    180deg,
+    var(--kit-brass-glint),
+    var(--kit-brass-light) 55%,
+    var(--kit-brass)
+  );
+}
+
+/* Only the pointer lifts a button. Focus, which a menu gives as it opens, shows the ring alone. */
+.hud-action:hover {
+  transform: translateY(var(--kit-lift));
+}
+
+.hud-action:focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.7),
+    0 calc(2 * var(--u)) 0 rgba(60, 38, 10, 0.9),
+    var(--kit-glow-focus);
+}
+
+.hud-action:active {
+  transform: translateY(var(--kit-press));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.5),
+    0 0 0 rgba(60, 38, 10, 0.9);
+}
+
+.hud-action-quiet {
+  border-color: rgba(244, 234, 214, 0.3);
+  background: var(--kit-tint);
+  color: var(--kit-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.06);
+}
+
+.hud-action-quiet:hover,
+.hud-action-quiet:focus-visible {
+  border-color: var(--kit-brass);
+  background: var(--kit-tint-brass);
+  color: var(--kit-brass-light);
+}
+
+.hud-action-quiet:focus-visible {
+  box-shadow: var(--kit-glow-focus);
+}
+
+.hud-action-danger {
+  border-color: #5c1612;
+  background: linear-gradient(180deg, var(--kit-claret-light), var(--kit-claret));
+  color: var(--kit-on-enamel);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 200, 190, 0.35),
+    0 calc(2 * var(--u)) 0 rgba(50, 10, 8, 0.9),
+    0 calc(5 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.35);
+}
+
+.hud-action-danger:hover,
+.hud-action-danger:focus-visible {
+  background: linear-gradient(180deg, var(--kit-claret-glint), var(--kit-claret-light));
+  color: var(--kit-on-enamel);
+}
+
+/* A button that can't be pressed now, such as a buy the player can't pay for. */
+.hud-action:disabled,
+.hud-action:disabled:hover {
+  border: 1px dashed rgba(244, 234, 214, 0.3);
+  background: transparent;
+  color: var(--kit-ink-dim);
+  box-shadow: none;
+  transform: none;
+  cursor: default;
+}
+
+/*
+ * Card stock: the beer mats on the shop's counter and the league's opponent cards. Dark ink on
+ * cream, with a printed rule inside the edge.
+ */
+.hud-cardstock {
+  --rule: var(--kit-card-ink-soft);
+  --kit-glow-focus:
+    0 0 0 calc(1.5 * var(--u)) var(--kit-focus-card-gap),
+    0 0 0 calc(4 * var(--u)) var(--kit-focus-card);
+  border: 0;
+  border-radius: var(--kit-radius-l);
+  background:
+    radial-gradient(120% 90% at 30% 0%, var(--kit-card-light), transparent 55%),
+    radial-gradient(90% 70% at 100% 100%, var(--kit-card-stain), transparent 70%), var(--kit-card);
+  color: var(--kit-card-ink);
+  box-shadow:
+    inset 0 0 0 calc(5 * var(--u)) var(--kit-card),
+    inset 0 0 0 calc(6.5 * var(--u)) var(--rule),
+    inset 0 calc(-3 * var(--u)) 0 calc(6.5 * var(--u)) var(--kit-card-shade),
+    0 calc(3 * var(--u)) 0 rgba(0, 0, 0, 0.35),
+    0 calc(10 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, 0.4);
+}
+
+/* Badge: a small enamel plate, such as "Out" or the leg number. */
+.hud-badge {
+  --badge: var(--kit-navy);
+  display: inline-block;
+  padding: calc(3 * var(--u)) var(--kit-space-3) calc(2 * var(--u));
+  border: 1px solid rgba(247, 205, 112, 0.7);
+  border-radius: var(--kit-radius-s);
+  background: linear-gradient(180deg, var(--kit-shine), transparent 60%), var(--badge);
+  color: var(--kit-on-enamel);
+  font: 700 var(--kit-text-2xs) / 1.2 var(--kit-font-ui);
+  letter-spacing: var(--kit-track-caps);
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.hud-badge-brass {
+  --badge: var(--kit-brass);
+  border-color: var(--kit-brass-deep);
+  color: var(--kit-brass-ink);
+}
+
+/* Key cap: which key does the same as the mouse. */
+.hud-key {
+  display: inline-block;
+  min-width: calc(20 * var(--u));
+  padding: calc(1 * var(--u)) calc(5 * var(--u)) 0;
+  border: 1px solid var(--kit-key-edge);
+  border-radius: var(--kit-radius-s);
+  background: linear-gradient(180deg, var(--kit-key), var(--kit-key-shade));
+  color: var(--kit-card-ink);
+  font: 700 var(--kit-text-2xs) / 1.35 var(--kit-font-ui);
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: none;
+  box-shadow:
+    0 calc(2 * var(--u)) 0 var(--kit-key-edge),
+    0 calc(3 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, 0.35);
+}

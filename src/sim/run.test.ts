@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { simulateRun } from "./run";
+
+describe("a simulated run", { timeout: 60_000 }, () => {
+  it("is played leg after leg to its end, through the shop and the card picks", () => {
+    const log = simulateRun("sim-run", 5);
+    expect(["won", "lost"]).toContain(log.status);
+    expect(log.legs.map((l) => l.leg)).toEqual(log.legs.map((_, i) => i));
+    // Every leg but the last was won; the last decides the run.
+    expect(log.legs.slice(0, -1).every((l) => l.won)).toBe(true);
+    expect(log.legs.at(-1)?.won).toBe(log.status === "won");
+    // A shop before every leg after the first.
+    expect(log.shops.map((s) => s.leg)).toEqual(log.legs.slice(1).map((l) => l.leg));
+    // From the second venue on, every leg was played against a picked card.
+    for (const leg of log.legs) {
+      const offers = PLACEHOLDER_LADDER.legs[leg.leg]?.rival !== undefined;
+      expect(leg.risk !== null).toBe(offers);
+      expect(leg.twist !== null).toBe(offers);
+    }
+    // The gold carries from leg to leg: what a leg ends with, less the shop, starts the next.
+    log.legs.slice(1).forEach((leg, i) => {
+      const before = log.legs[i];
+      const shop = log.shops[i];
+      expect(leg.goldStart).toBe((before?.goldEnd ?? 0) - (shop?.spent ?? 0));
+    });
+    for (const id of log.bought) expect(GAME_CONTENT.get(id).kind).toBe("upgrade");
+    expect(log.legs.every((l) => l.timedOut === 0)).toBe(true);
+  });
+
+  it("plays the same for the same seed and skill, and differently for another seed", () => {
+    const same = simulateRun("same", 3);
+    expect(simulateRun("same", 3)).toEqual(same);
+    expect(simulateRun("other", 3)).not.toEqual(same);
+  });
+
+  it("goes further up the ladder the higher the skill", () => {
+    const legsWon = (skill: number): number =>
+      Array.from({ length: 3 }, (_, i) => simulateRun(`ladder-${i}`, skill)).reduce(
+        (n, log) => n + log.legs.filter((l) => l.won).length,
+        0,
+      );
+    expect(legsWon(5)).toBeGreaterThan(legsWon(1));
+  });
+});

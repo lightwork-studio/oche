@@ -1,0 +1,237 @@
+import type { BoardModifiers } from "../board/geometry";
+import type { Dart, LegResult, LegRules, Visit } from "../match/match";
+import type { ScoredHit } from "../match/rules";
+import type { OcheConditions } from "../play/conditions";
+import type { Rng } from "../rng";
+import type { EconomyState, Reward } from "../run/economy";
+import type { ThrowParams } from "../throw/thrower";
+import type { Vec2 } from "../vec2";
+
+/**
+ * One effect: the shared shape of every upgrade, hazard and rule twist.
+ *
+ * An effect is an ID, a priority and any of the hooks below. The pipeline (`pipeline.ts`) runs
+ * the hooks of all active effects in priority order, each one taking what the one before it
+ * returned, so effects compose without special cases.
+ *
+ * **Hooks change a value.** Each takes a value and returns the changed value:
+ * - `modifyBoard`: the board's `BoardModifiers` (ring widths, rotation, segment order and values),
+ *   before `createBoardGeometry` resolves them. Use the helpers in `board/geometry.ts`, so width
+ *   scales multiply and rotations add. Play resolves the board when it starts, and again whenever
+ *   an event changes the states so that the modifiers come out different (a hazard that shrinks
+ *   the bull as it builds up), so the board follows the states. A board that keeps turning isn't
+ *   a board hook: it is the `spinDegPerS` condition below.
+ * - `modifyMatch`: the leg's match rules (`LegRules`: the start score and the darts per visit),
+ *   before the leg starts. The run resolves them once per leg (`legConfig` in `run/run.ts`), from
+ *   the states the effects bring into the leg, and they hold for the whole leg, so a saved leg
+ *   replays under the same rules. A rule twist sets a short leg of 301 or a long night of 701 here.
+ * - `modifyConditions`: the conditions at the oche (`OcheConditions`): the visit time, how fast
+ *   the board turns, how far the aim lags the mouse, and how hard the lights flicker. Play reads
+ *   them every step.
+ * - `modifySway`: the player's `ThrowParams`: sway amplitude and frequency, the breath budget per
+ *   visit and the release scatter. The sway's pattern is drawn per visit by the thrower and isn't
+ *   part of it. The context has the player's next dart, so a hook can steady the hand on a
+ *   finish, say.
+ * - `modifyLanding`: where a released dart lands, before it is hit-tested (a pull, a bounce). The
+ *   point is where the player sees it, in front of the board, not a point of the board: on a
+ *   turning board they differ by the board's turn, and the dart is hit-tested after it.
+ * - `scoreHit`: what the rules count for a landed dart: its score (multipliers, a set value) and
+ *   its `DartRules` (whether it may finish, whether its bust is forgiven, darts it adds to the
+ *   visit). The pipeline rounds the final score to a whole number. Bends stack: a hook adds to
+ *   `extraDarts` rather than setting it, and offers `forgiveBust` only when no effect before it
+ *   has.
+ * - `modifyReward`: what one of the player's rewards pays (`run/economy.ts`): the gold and run
+ *   score of a dart that scored, of a 180 or of a checkout, after the hot streak and the crowd have
+ *   scaled it. A hook may change the gold and the score, not the kind. The pipeline rounds both to
+ *   whole numbers from 0 once every hook has run. The context has the dart as counted, the visit
+ *   for a bonus, and the meters the reward was worked out from, so a hook can pay for one
+ *   segment ("bounty"), double the gold ("happy hour") or pay for a long streak.
+ *
+ * **Events change the effect's state.** `onDartLanded`, `onVisitEnd`, `onLegEnd`, `onRunStart` and
+ * `onRunEnd` see what happened and return the effect's next state.
+ *
+ * **Hooks are pure.** They read their input and context and return a new value. They never change
+ * their input, keep no memory of their own, and draw randomness only from the context's `rng`,
+ * which only the landing hook and the events get. An effect that needs memory, such as "once per
+ * leg", keeps it in its state slot: `initialState` to begin with, then whatever its events return.
+ * Such an effect offers its bend in `scoreHit` and spends its charge in `onDartLanded` only when
+ * `ctx.applied` says the match used its own offer, so two copies of it spend one charge between
+ * them, not one each.
+ * The pipeline carries every slot as plain JSON-safe data (`EffectState`), checks it and freezes it,
+ * so a run can be saved and replayed. A slot from a save also goes through the effect's own
+ * `assertState`, so a damaged one is refused when it is read, not when a hook trips over it. The
+ * value hooks read the state but can't change it.
+ *
+ * **Scope.** The dart hooks (`modifyLanding`, `scoreHit`) apply to the run's player's darts only,
+ * unless the effect's `scope` is `"everyone"`. Only the player earns, so `modifyReward` only ever
+ * sees the player's rewards, whatever the scope. The board is shared, so `modifyBoard` applies to
+ * everyone, as does the board's turning. Only the player sways, aims with a mouse and throws
+ * against the visit timer. The events see every player's darts and visits; the context
+ * says whose they are.
+ */
+export interface Effect<S extends EffectState = EffectState> {
+  /** Unique among the active effects. Ties in priority run in ID order. */
+  readonly id: string;
+  /** Lower runs first, so the effect with the highest priority has the last word. See `PRIORITY`. */
+  readonly priority: number;
+  /** Whose darts the dart hooks apply to. By default only the run's player's. */
+  readonly scope?: EffectScope;
+  /** The state slot when the effect becomes active. `null` for an effect without memory. */
+  readonly initialState: S;
+  /**
+   * Checks a state slot that comes from outside play, such as a save, and throws a `RangeError`
+   * saying what is wrong unless it is a state the effect's events could have made. Without it, any
+   * plain data is taken as it is.
+   */
+  assertState?(state: EffectState): void;
+  modifyBoard?(m: BoardModifiers, ctx: StateContext<S>): BoardModifiers;
+  modifyMatch?(rules: LegRules, ctx: StateContext<S>): LegRules;
+  modifyConditions?(c: OcheConditions, ctx: StateContext<S>): OcheConditions;
+  modifySway?(params: ThrowParams, ctx: SwayContext<S>): ThrowParams;
+  modifyLanding?(point: Vec2, ctx: LandingContext<S>): Vec2;
+  scoreHit?(scored: ScoredHit, ctx: DartContext<S>): ScoredHit;
+  modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
+  /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
+  onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;
+  /** After a visit ends, for every player's visits. */
+  onVisitEnd?(visit: Visit, ctx: EventContext<S>): S;
+  /** After a leg is won. */
+  onLegEnd?(result: LegResult, ctx: EventContext<S>): S;
+  onRunStart?(ctx: EventContext<S>): S;
+  onRunEnd?(ctx: EventContext<S>): S;
+}
+
+/**
+ * Types an effect by its state, so its hooks see `state` as `S`, and returns it as a plain
+ * `Effect` for the pipeline.
+ */
+export function defineEffect<S extends EffectState>(effect: Effect<S>): Effect {
+  return effect;
+}
+
+/**
+ * Plain data an effect keeps between events. It survives `JSON.stringify` and `structuredClone`
+ * unchanged: numbers are finite, and objects are plain.
+ */
+export type EffectState =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly EffectState[]
+  | { readonly [key: string]: EffectState };
+
+/** `"player"`: only the run's player's darts. `"everyone"`: every player's darts. */
+export type EffectScope = "player" | "everyone";
+
+/**
+ * Suggested priorities, so effects that work the same way line up without knowing about each
+ * other. Lower runs first and a later effect sees what the earlier ones did:
+ * - `add`: adds to a value (more breath, a flat bonus),
+ * - `scale`: multiplies a value (a wider ring, ×1.5 on trebles),
+ * - `set`: sets a value outright, so it beats every add and scale (singles score 0),
+ * - `rules`: bends the rules of a dart that is already scored (it may finish, a bust is forgiven).
+ *
+ * Any finite number is allowed, so content can sit between the bands.
+ */
+export const PRIORITY = Object.freeze({ add: 100, scale: 200, set: 300, rules: 400 });
+
+/** The dart being thrown or counted. */
+export interface DartInfo {
+  /** The match player who throws it. */
+  readonly player: number;
+  /** Whether that is the run's player, whose effects these are. */
+  readonly own: boolean;
+  /** The leg's index in the match. */
+  readonly leg: number;
+  /** The dart's place in its visit, 0 for the first. */
+  readonly index: number;
+  /** Darts in the visit before this dart is counted. */
+  readonly dartsAllowed: number;
+  /** The player's score before this dart. */
+  readonly remaining: number;
+}
+
+export interface StateContext<S> {
+  /** This effect's own state slot. */
+  readonly state: S;
+}
+
+export interface DartContext<S> extends StateContext<S> {
+  readonly dart: DartInfo;
+}
+
+export interface SwayContext<S> extends StateContext<S> {
+  /**
+   * The next dart of the player's visit in play, or null when it isn't the player's visit (the
+   * opponent's turn, or the leg is over).
+   */
+  readonly dart: DartInfo | null;
+}
+
+export interface LandingContext<S> extends DartContext<S> {
+  /** The run's seeded `Rng`. */
+  readonly rng: Rng;
+}
+
+export interface EventContext<S> extends StateContext<S> {
+  /** The run's seeded `Rng`. */
+  readonly rng: Rng;
+  /** The match player whose run this is, or null when no player is the run's. */
+  readonly owner: number | null;
+}
+
+export interface LandedContext<S> extends EventContext<S> {
+  /** The dart as it was before the match counted it. */
+  readonly dart: DartInfo;
+  /** What this effect's own offers in `scoreHit` did for the dart. */
+  readonly applied: AppliedBends;
+}
+
+export interface RewardContext<S> extends StateContext<S> {
+  /** The dart as the match counted it: the dart that paid, or the last dart of a bonus's visit. */
+  readonly dart: Dart;
+  /** The finished visit for a bonus (a 180, a checkout), or null for a dart's own reward. */
+  readonly visit: Visit | null;
+  /**
+   * The economy the reward was worked out from: for a dart, as it was before the dart; for a
+   * bonus, after the visit's darts.
+   */
+  readonly economy: EconomyState;
+}
+
+/** The bends an effect offered for a dart that the match used. */
+export interface AppliedBends {
+  /** Whether the match forgave the dart's bust on this effect's offer. */
+  readonly forgiveBust: boolean;
+  /** Darts the match added to the visit on this effect's offer. */
+  readonly extraDarts: number;
+}
+
+/**
+ * Checks that `value` is an `EffectState` and returns a deeply frozen copy of it, so a hook that
+ * tries to change the state it was given throws. `what` names it in the error.
+ */
+export function freezeState(value: unknown, what: string): EffectState {
+  if (value === null || typeof value === "boolean" || typeof value === "string") return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new RangeError(`${what} must be a finite number: ${value}`);
+    return value + 0; // -0 doesn't survive JSON
+  }
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map((v, i) => freezeState(v, `${what}[${i}]`)));
+  }
+  if (typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new RangeError(`${what} must be plain data, not a ${proto?.constructor?.name}`);
+    }
+    const copy: Record<string, EffectState> = {};
+    for (const [key, v] of Object.entries(value)) {
+      if (v === undefined) throw new RangeError(`${what}.${key} must not be undefined`);
+      copy[key] = freezeState(v, `${what}.${key}`);
+    }
+    return Object.freeze(copy);
+  }
+  throw new RangeError(`${what} must be plain data: ${String(value)}`);
+}

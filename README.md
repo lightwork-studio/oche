@@ -1,0 +1,22 @@
+# Oche
+
+Oche (working title) is a first-person darts roguelike for desktop, built with TypeScript and
+Three.js. You play 501 against a ladder of rivals on a late-night bar league, spend your winnings
+on upgrades, and survive the hazards the venues throw at you.
+
+- [Plan](docs/plan.md): the game design, the tech stack and the architecture
+- [Roadmap](docs/roadmap.md): milestones and tasks, and what each one waits for
+- [Contributing](CONTRIBUTING.md) and [review and merge](docs/review-and-merge.md)
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm dev      # play with hot reload
+pnpm check    # lint, types, tests, build and browser tests, as CI runs them
+pnpm shots    # screenshots of every scenario in test-results/shots/
+```
+
+## License
+
+Copyright (c) 2026 Tim Weber. All rights reserved. The source is not open source. See
+[LICENSE.md](LICENSE.md).

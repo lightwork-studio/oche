@@ -1,0 +1,1656 @@
+/*
+ * The HUD over the board: the scoreboard, the visit, the turn and its timer, the result card, the
+ * screens, the shop and the menus. Where each piece sits and how big it is lives in this file. Its
+ * colours, type, radii, shadows and shared components come from the UI kit (`kit.css`, described
+ * in docs/art-direction.md). Sizes are in `--u`, a 720th of the window height like the reticle, so
+ * the HUD looks the same at any resolution. In a narrow window it shrinks with the width instead,
+ * so the panels keep clear of each other.
+ */
+.hud {
+  --u: min(calc(100vh / 720), calc(100vw / 760));
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  color: var(--kit-ink);
+  font: 600 var(--kit-text-m) / 1.2 var(--kit-font-ui);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud [hidden] {
+  display: none;
+}
+
+/* Small capitals over a group: "Your visit", "Hazards", "On the counter". */
+.hud-visit-head,
+.hud-econ-label,
+.hud-hazards-head,
+.hud-shop-label,
+.hud-settings-title,
+.hud-stats th,
+.hud-menu-seed-name,
+.hud-seed-label,
+.hud-opponent-stat-label {
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* The left column: the scoreboard, the visit under it, and the economy under that. */
+.hud-side {
+  position: absolute;
+  top: calc(24 * var(--u));
+  left: calc(24 * var(--u));
+  width: calc(236 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+}
+
+/* The scoreboard: a chalkboard with a row per player. */
+.hud-board {
+  padding: calc(2 * var(--u)) 0;
+}
+
+.hud-player {
+  --side: var(--kit-rival);
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: calc(2 * var(--u)) calc(10 * var(--u)) calc(2 * var(--u)) calc(22 * var(--u));
+  color: var(--kit-chalk-dim);
+}
+
+.hud-player[data-you="true"] {
+  --side: var(--kit-brass);
+}
+
+/* The chalk mark on the left edge lights up for the player whose visit it is. */
+.hud-player::before {
+  content: "";
+  position: absolute;
+  left: calc(9 * var(--u));
+  top: calc(12 * var(--u));
+  bottom: calc(12 * var(--u));
+  width: calc(4 * var(--u));
+  border-radius: calc(2 * var(--u));
+  background: rgba(242, 239, 229, 0.12);
+}
+
+.hud-player[data-active="true"] {
+  color: var(--kit-chalk);
+}
+
+.hud-player[data-active="true"]::before {
+  background: var(--side);
+  box-shadow: 0 0 calc(6 * var(--u)) var(--side);
+}
+
+/* A chalk line rubbed between the rows. */
+.hud-player + .hud-player {
+  background:
+    linear-gradient(
+      90deg,
+      transparent 4%,
+      rgba(242, 239, 229, 0.16) 12%,
+      rgba(242, 239, 229, 0.1) 70%,
+      transparent 96%
+    )
+    top / 100% 1px no-repeat;
+}
+
+.hud-name {
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.hud-player[data-active="true"] .hud-name {
+  color: var(--side);
+}
+
+.hud-legs {
+  margin-top: calc(1 * var(--u));
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  color: var(--kit-chalk-dim);
+  letter-spacing: 0.06em;
+}
+
+.hud-score {
+  font-size: var(--kit-text-4xl);
+  line-height: 1.05;
+}
+
+.hud-player[data-active="false"] .hud-score {
+  color: var(--kit-chalk-dim);
+}
+
+/* The visit: a slot per dart, the visit's total, darts left, and the checkout route. */
+.hud-visit {
+  padding: calc(9 * var(--u)) calc(10 * var(--u)) calc(11 * var(--u));
+}
+
+.hud-visit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--kit-chalk-dim);
+}
+
+/* A pip: one of a row of small marks that fill up, such as the hot streak. */
+.hud-pip {
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  border-radius: 50%;
+  border: 1px solid var(--kit-ink-dim);
+}
+
+/* Darts left: a dart for each, in chalk, hollow once thrown. */
+.hud-pips {
+  display: flex;
+  gap: calc(5 * var(--u));
+}
+
+.hud-pips .hud-pip {
+  width: calc(8 * var(--u));
+  height: calc(22 * var(--u));
+  border: 0;
+  border-radius: 0;
+  background: rgba(242, 239, 229, 0.18);
+  clip-path: polygon(
+    50% 0,
+    72% 22%,
+    60% 26%,
+    60% 70%,
+    100% 100%,
+    0 100%,
+    40% 70%,
+    40% 26%,
+    28% 22%
+  );
+}
+
+.hud-pips .hud-pip[data-full="true"] {
+  background: var(--kit-chalk);
+}
+
+.hud-visit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-1);
+  margin-top: var(--kit-space-3);
+}
+
+/* Slots of one width, so nothing shifts as the darts land. "MISS" and "BULL", the widest labels, fit
+   between the side padding with a little to spare, because some systems (Linux, for one) round each
+   letter's width to a whole pixel. The slots never grow past their share, so a label that comes out
+   wider still can't push the total off the slate. */
+.hud-slots {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--kit-space-1);
+}
+
+.hud-slot {
+  padding: calc(6 * var(--u)) var(--kit-space-1) calc(5 * var(--u));
+  border: 1px solid rgba(242, 239, 229, 0.18);
+  border-radius: var(--kit-radius-s);
+  text-align: center;
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--kit-chalk);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+/* A visit with a fourth dart, from the Spare Flight: two rows of two, as high together as the total
+   beside them. Four in a row would need type too small to read. */
+.hud-slots:has(> :nth-child(4)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hud-slots:has(> :nth-child(4)) .hud-slot {
+  padding-top: calc(2 * var(--u));
+  padding-bottom: 0;
+  line-height: calc(14 * var(--u));
+}
+
+.hud-slot:empty::before {
+  content: "·";
+  color: var(--kit-chalk-dim);
+}
+
+.hud-total {
+  /* Room for three digits, so a rising total doesn't move the slots. */
+  min-width: calc(59 * var(--u));
+  text-align: right;
+  font-size: var(--kit-text-3xl);
+  line-height: 1;
+}
+
+.hud-status {
+  margin-top: var(--kit-space-3);
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+  letter-spacing: var(--kit-track-caps);
+  text-transform: uppercase;
+}
+
+.hud-status[data-status="bust"],
+.hud-status[data-status="time"] {
+  color: var(--kit-alarm);
+}
+
+.hud-status[data-status="checkout"] {
+  color: var(--kit-good);
+}
+
+/* The checkout route: "Out" and one chalked box per dart. */
+.hud-checkout {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+  margin-top: calc(10 * var(--u));
+  padding-top: calc(10 * var(--u));
+  background:
+    linear-gradient(90deg, rgba(242, 239, 229, 0.16), rgba(242, 239, 229, 0.06)) top / 100% 1px
+    no-repeat;
+}
+
+.hud-checkout-tag {
+  margin-right: calc(2 * var(--u));
+}
+
+.hud-route {
+  padding: calc(3 * var(--u)) calc(9 * var(--u)) calc(2 * var(--u));
+  border: calc(1.5 * var(--u)) solid var(--kit-brass);
+  border-radius: var(--kit-radius-s);
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+/* A route of three darts, up to T20 T20 Bull, closes up to stay inside the slate. */
+.hud-checkout:has(> :nth-child(4)) {
+  gap: var(--kit-space-1);
+}
+
+.hud-checkout:has(> :nth-child(4)) .hud-route {
+  padding-left: calc(5 * var(--u));
+  padding-right: calc(5 * var(--u));
+}
+
+/* The economy: gold and run score, the hot streak and the crowd, each a labelled row. */
+.hud-economy {
+  padding: var(--kit-space-3) var(--kit-space-5) calc(10 * var(--u));
+}
+
+.hud-econ-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-3);
+  min-height: calc(25 * var(--u));
+}
+
+.hud-econ-label {
+  flex: 1;
+}
+
+.hud-econ-value {
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+  color: var(--kit-ink-soft);
+}
+
+/* A coin before the gold. */
+.hud-econ-value.hud-gold {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+  font-size: var(--kit-text-l);
+  color: var(--kit-gold);
+}
+
+.hud-econ-value.hud-gold::before,
+.hud-shop-gold::before,
+.hud-opponent-reward::before {
+  content: "";
+  flex: none;
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  border: 1px solid var(--kit-brass-deep);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1c2, var(--kit-gold) 45%, #c8901f);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(125, 82, 22, 0.35);
+}
+
+.hud-econ-mult {
+  min-width: calc(44 * var(--u));
+  text-align: right;
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+  color: var(--kit-ink-soft);
+}
+
+.hud-streak-pips {
+  display: flex;
+  gap: var(--kit-space-1);
+}
+
+.hud-streak-pip[data-full="true"] {
+  background: var(--kit-brass);
+  border-color: var(--kit-brass-light);
+  box-shadow: 0 0 calc(5 * var(--u)) rgba(232, 174, 71, 0.7);
+}
+
+.hud-econ-row[data-testid="streak"]:not([data-level="0"]) .hud-econ-mult {
+  color: var(--kit-brass-light);
+}
+
+.hud-crowd-bar {
+  width: calc(72 * var(--u));
+  height: calc(7 * var(--u));
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-well);
+  box-shadow: inset 0 0 0 1px var(--kit-edge);
+  overflow: hidden;
+}
+
+.hud-crowd-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #f6ac80, var(--kit-crowd));
+  transform-origin: left center;
+}
+
+/*
+ * The "+N gold" over a dart that paid. The game places it where the dart landed and sets --rise
+ * and --opacity (0 to 1) every frame from its own clock, like the callout.
+ */
+.hud-gold-pop {
+  --rise: 0;
+  --opacity: 1;
+  position: absolute;
+  transform: translate(-50%, -100%) translateY(calc(-14 * var(--u) - 40 * var(--u) * var(--rise)));
+  opacity: var(--opacity);
+  white-space: nowrap;
+  color: var(--kit-gold);
+  font-size: var(--kit-text-l);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 calc(1 * var(--u)) 0 rgba(0, 0, 0, 0.9),
+    0 0 calc(3 * var(--u)) rgba(0, 0, 0, 0.9),
+    0 0 calc(10 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+/* Reduced motion: the gold float fades in place. */
+.hud[data-reduced-motion="true"] .hud-gold-pop {
+  transform: translate(-50%, -100%) translateY(calc(-14 * var(--u)));
+}
+
+/* Over the board: whose throw it is, and the player's visit timer. */
+.hud-turn {
+  position: absolute;
+  top: calc(24 * var(--u));
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: calc(210 * var(--u));
+  padding: calc(9 * var(--u)) calc(20 * var(--u)) calc(11 * var(--u));
+  text-align: center;
+}
+
+.hud-turn-name {
+  font-size: var(--kit-text-l);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--kit-rival);
+}
+
+.hud-turn[data-you="true"] .hud-turn-name {
+  color: var(--kit-brass-light);
+}
+
+/* In a squarer or portrait window, the banner moves to the top right, out of the scoreboard's way. */
+@media (max-aspect-ratio: 4 / 3) {
+  .hud-turn {
+    left: auto;
+    right: calc(24 * var(--u));
+    transform: none;
+  }
+}
+
+.hud-timer {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-top: calc(7 * var(--u));
+}
+
+.hud-timer-bar {
+  flex: 1;
+  height: calc(7 * var(--u));
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-well);
+  box-shadow: inset 0 0 0 1px var(--kit-edge);
+  overflow: hidden;
+}
+
+.hud-timer-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #fffaf0, #e8dcc2);
+  transform-origin: left center;
+}
+
+.hud-timer-secs {
+  min-width: calc(32 * var(--u));
+  text-align: right;
+  font-size: var(--kit-text-l);
+  font-weight: 700;
+}
+
+/* Running out: the alarm colour, and stripes, so it doesn't rest on colour alone. */
+.hud-timer[data-urgent="true"] .hud-timer-fill {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.32) 0 calc(4 * var(--u)),
+      transparent calc(4 * var(--u)) calc(8 * var(--u))
+    ),
+    var(--kit-alarm);
+}
+
+.hud-timer[data-urgent="true"] .hud-timer-secs {
+  color: var(--kit-alarm);
+}
+
+.hud-help {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(18 * var(--u));
+  text-align: center;
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-shadow: var(--kit-shadow-text);
+}
+
+/* The result card, over a darkened board. */
+.hud-result {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(9, 6, 4, 0.45), var(--kit-backdrop));
+}
+
+/* The big cards are boards with a brass tack in each corner. */
+.hud-card {
+  --tack:
+    #f7d98e 0, var(--kit-brass) calc(2.5 * var(--u)), var(--kit-brass-deep) calc(3.5 * var(--u)),
+    transparent calc(4 * var(--u));
+  --tack-in: calc(12 * var(--u));
+  width: calc(340 * var(--u));
+  padding: calc(26 * var(--u)) calc(30 * var(--u)) var(--kit-space-6);
+  text-align: center;
+  background:
+    radial-gradient(circle at var(--tack-in) var(--tack-in), var(--tack)),
+    radial-gradient(circle at calc(100% - var(--tack-in)) var(--tack-in), var(--tack)),
+    radial-gradient(circle at var(--tack-in) calc(100% - var(--tack-in)), var(--tack)),
+    radial-gradient(circle at calc(100% - var(--tack-in)) calc(100% - var(--tack-in)), var(--tack)),
+    var(--kit-grain), linear-gradient(180deg, var(--kit-lamp), transparent 30%),
+    var(--kit-panel-strong);
+}
+
+/* Titles are painted signs. */
+.hud-result-title {
+  font: 400 var(--kit-text-3xl) / 1.1 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+  color: var(--kit-brass);
+  text-shadow:
+    0 calc(2 * var(--u)) 0 #4a2c0a,
+    0 calc(4 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+.hud-menu-card > .hud-result-title {
+  font-size: var(--kit-text-2xl);
+}
+
+.hud-result[data-won="false"] .hud-result-title {
+  color: var(--kit-rival);
+  text-shadow:
+    0 calc(2 * var(--u)) 0 #15293a,
+    0 calc(4 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+.hud-result-line {
+  margin-top: var(--kit-space-3);
+  color: var(--kit-ink-soft);
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.hud-result-purse {
+  margin-top: var(--kit-space-2);
+  color: var(--kit-gold);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.hud-stats {
+  width: 100%;
+  margin-top: calc(18 * var(--u));
+  border-collapse: collapse;
+  font-size: var(--kit-text-m);
+}
+
+.hud-stats th {
+  padding-bottom: var(--kit-space-2);
+  text-align: right;
+}
+
+.hud-stats td {
+  padding: calc(7 * var(--u)) 0 var(--kit-space-2);
+  border-top: 1px dashed rgba(244, 234, 214, 0.2);
+  text-align: right;
+}
+
+.hud-stats th:first-child,
+.hud-stats td:first-child {
+  text-align: left;
+}
+
+.hud-result-legs {
+  margin-top: calc(14 * var(--u));
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hud-action {
+  margin-top: calc(18 * var(--u));
+}
+
+/* The right column: in a run the leg and the venue, and under them the leg's hazards. */
+.hud-right {
+  position: absolute;
+  top: calc(24 * var(--u));
+  right: calc(24 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(10 * var(--u));
+}
+
+/* The leg and the venue: an enamel league plate. */
+.hud-run {
+  padding: var(--kit-space-3) var(--kit-space-5) calc(9 * var(--u));
+  border: calc(2 * var(--u)) solid var(--kit-brass);
+  border-radius: var(--kit-radius-m);
+  background: linear-gradient(180deg, var(--kit-shine), transparent 55%), var(--kit-navy);
+  text-align: right;
+  box-shadow:
+    inset 0 0 0 calc(2 * var(--u)) rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    var(--kit-shadow-panel);
+}
+
+.hud-run-leg {
+  color: var(--kit-on-enamel);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.hud-run-venue {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/*
+ * The hazards: an icon, a name and pips that fill as each builds up. One that doesn't act yet is
+ * dim, and one that acts has its icon in the alarm colour.
+ */
+.hud-hazards {
+  width: calc(214 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-4) calc(10 * var(--u));
+}
+
+.hud-hazard-list {
+  margin: var(--kit-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-2);
+}
+
+.hud-hazard {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--kit-space-3);
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+}
+
+.hud-hazard[data-active="true"] {
+  color: var(--kit-ink);
+}
+
+.hud-hazard-icon {
+  display: flex;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+}
+
+.hud-hazard-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.hud-hazard[data-active="true"] .hud-hazard-icon {
+  color: var(--kit-alarm);
+}
+
+.hud-hazard-level {
+  display: flex;
+  gap: calc(3 * var(--u));
+}
+
+.hud-hazard-pip {
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  border-radius: 50%;
+  border: 1px solid var(--kit-ink-dim);
+}
+
+.hud-hazard-pip[data-full="true"] {
+  background: var(--kit-alarm);
+  border-color: var(--kit-alarm);
+}
+
+/* The leg's rule twist, under the leg and venue: its name, and what it does this leg. */
+.hud-twist {
+  width: calc(214 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-4) calc(10 * var(--u));
+}
+
+.hud-twist-name {
+  margin-top: calc(5 * var(--u));
+  color: var(--kit-gold);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.hud-twist-detail {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+}
+
+/* In a squarer window the turn banner takes the top right, so the right column moves under it. The
+   opponent cards hide the banner, and the column stays at the top there, clear of the cards. */
+@media (max-aspect-ratio: 4 / 3) {
+  .hud-turn:not([hidden]) ~ .hud-right {
+    top: calc(116 * var(--u));
+  }
+}
+
+/* The screens that wait for the player: the run's summary, the menus and the shop. */
+.hud-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(60, 34, 14, 0.35), transparent 70%),
+    radial-gradient(ellipse at center, rgba(9, 6, 4, 0.55), var(--kit-backdrop));
+}
+
+.hud-screen-card {
+  width: calc(380 * var(--u));
+}
+
+.hud-screen[data-kind="summary"][data-won="false"] .hud-result-title {
+  color: var(--kit-rival);
+  text-shadow:
+    0 calc(2 * var(--u)) 0 #15293a,
+    0 calc(4 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+.hud-summary td:last-child {
+  color: var(--kit-ink);
+  font-weight: 700;
+}
+
+.hud-summary td:first-child {
+  color: var(--kit-ink-soft);
+  font-weight: 500;
+}
+
+.hud-screen-buttons {
+  display: flex;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+}
+
+.hud-screen-buttons .hud-action {
+  padding-left: calc(22 * var(--u));
+  padding-right: calc(22 * var(--u));
+}
+
+/* The two answers to a menu's question share its width. */
+.hud-screen-buttons .hud-menu-choice {
+  flex: 1;
+  padding-left: var(--kit-space-4);
+  padding-right: var(--kit-space-4);
+  white-space: nowrap;
+}
+
+/*
+ * The menus: the title, the question before a new run replaces the saved one, and the pause menu.
+ * Each covers the board and takes the mouse, so a click on it never reaches the game.
+ */
+.hud-menu {
+  pointer-events: auto;
+}
+
+.hud-menu-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: calc(360 * var(--u));
+}
+
+/* The game's name, painted on the sign, with a rule and a diamond under it. */
+.hud-menu-name {
+  position: relative;
+  padding-bottom: var(--kit-space-4);
+  color: var(--kit-brass);
+  font: 400 var(--kit-text-5xl) / 1 var(--kit-font-sign);
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 calc(3 * var(--u)) 0 #5a360c,
+    0 calc(6 * var(--u)) 0 rgba(30, 16, 4, 0.8),
+    0 calc(10 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+.hud-menu-name::before,
+.hud-menu-name::after {
+  content: "";
+  position: absolute;
+  bottom: calc(7 * var(--u));
+}
+
+.hud-menu-name::before {
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--kit-brass) 25%,
+    var(--kit-brass) 75%,
+    transparent
+  );
+}
+
+.hud-menu-name::after {
+  left: 50%;
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
+  margin: 0 0 calc(-4.5 * var(--u)) calc(-4.5 * var(--u));
+  background: var(--kit-brass);
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--kit-wood-dark);
+  transform: rotate(45deg);
+}
+
+/* The saved run, chalked up on a little board. */
+.hud-menu-resume {
+  margin-top: var(--kit-space-4);
+  padding: var(--kit-space-3) var(--kit-space-4) calc(7 * var(--u));
+  border: calc(4 * var(--u)) solid transparent;
+  border-radius: var(--kit-radius-m);
+  background:
+    linear-gradient(180deg, var(--kit-slate), var(--kit-slate-deep)) padding-box,
+    var(--kit-wood-frame) border-box;
+  box-shadow: inset 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, 0.5);
+  color: var(--kit-chalk);
+  font: 400 var(--kit-text-m) / 1.25 var(--kit-font-chalk);
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+
+.hud-menu .hud-menu-button {
+  margin-top: calc(10 * var(--u));
+}
+
+/* The question's answers stand a little apart from it. */
+.hud-menu-card > .hud-screen-buttons {
+  margin-top: var(--kit-space-6);
+}
+
+.hud-menu-card > .hud-result-line {
+  margin-bottom: var(--kit-space-3);
+}
+
+.hud-menu-seed {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-top: calc(10 * var(--u));
+  font-size: var(--kit-text-s);
+}
+
+.hud-menu-seed-input,
+.hud-seed-value {
+  flex: 1;
+  min-width: 0;
+  padding: calc(7 * var(--u)) calc(10 * var(--u));
+  border: 1px solid var(--kit-edge);
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-well);
+  box-shadow: inset 0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.35);
+  color: var(--kit-ink);
+  font: 600 var(--kit-text-m) / 1.2 var(--kit-font-ui);
+  letter-spacing: 0.04em;
+  transition:
+    border-color var(--kit-fast) var(--kit-ease),
+    box-shadow var(--kit-fast) var(--kit-ease);
+}
+
+.hud-menu-seed-input {
+  user-select: text;
+}
+
+/* The seed on show selects as a whole, to copy. */
+.hud-seed-value {
+  user-select: all;
+}
+
+.hud-menu-seed-input::placeholder {
+  color: var(--kit-ink-dim);
+}
+
+.hud-menu-seed-input:focus-visible,
+.hud-seed-value:focus-visible {
+  border-color: var(--kit-brass);
+  box-shadow:
+    inset 0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.35),
+    var(--kit-glow-focus);
+  outline: none;
+}
+
+.hud-menu-seed-input[aria-invalid="true"] {
+  border-color: var(--kit-alarm);
+}
+
+.hud-menu-error {
+  margin-top: var(--kit-space-2);
+  color: var(--kit-alarm);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  text-align: left;
+}
+
+.hud-menu-note {
+  margin-top: calc(14 * var(--u));
+  color: var(--kit-alarm);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* A run's seed, to copy: on the pause menu and the summary. */
+.hud-seed {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-top: var(--kit-space-5);
+  pointer-events: auto;
+}
+
+.hud .hud-seed-copy {
+  margin-top: 0;
+  padding: var(--kit-space-3) calc(14 * var(--u));
+  font-size: var(--kit-text-xs);
+}
+
+/*
+ * The shop between legs: a wide card over the darkened board. The counter's offers are beer mats
+ * in a row, the staples smaller mats under them, then the player's upgrades slot by slot, and the
+ * buttons at the foot. Each item's rarity colours its label and the printed rule of its mat.
+ */
+.hud-shop-card {
+  width: min(calc(800 * var(--u)), calc(100% - 48 * var(--u)));
+  max-height: calc(100% - 24 * var(--u));
+  overflow-y: auto;
+  padding: var(--kit-space-5) var(--kit-space-6) calc(14 * var(--u));
+  text-align: left;
+}
+
+.hud-shop-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--kit-space-5);
+  padding-bottom: calc(10 * var(--u));
+  border-bottom: 1px solid var(--kit-edge);
+}
+
+.hud-shop-title {
+  font-size: var(--kit-text-2xl);
+}
+
+.hud-shop-line {
+  margin-top: var(--kit-space-1);
+  font-size: var(--kit-text-m);
+}
+
+.hud-shop-gold {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-3);
+  color: var(--kit-gold);
+}
+
+.hud-shop-gold::before {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  align-self: center;
+}
+
+.hud-shop-gold-value {
+  font: 400 var(--kit-text-2xl) / 1 var(--kit-font-sign);
+  text-shadow: 0 calc(2 * var(--u)) 0 #4a2c0a;
+}
+
+.hud-shop-gold-unit {
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hud-shop-label {
+  margin: var(--kit-space-4) 0 calc(7 * var(--u));
+}
+
+.hud-shop-offers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--kit-space-4);
+}
+
+.hud-shop-staples {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--kit-space-4);
+}
+
+.hud-offer {
+  --rarity: var(--kit-common);
+  --rarity-ink: var(--kit-common-ink);
+  --rule: var(--rarity-ink);
+  display: flex;
+  flex-direction: column;
+  min-height: calc(118 * var(--u));
+  padding: calc(13 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
+}
+
+.hud-offer[data-rarity="uncommon"],
+.hud-owned[data-rarity="uncommon"] {
+  --rarity: var(--kit-uncommon);
+  --rarity-ink: var(--kit-uncommon-ink);
+}
+
+.hud-offer[data-rarity="rare"],
+.hud-owned[data-rarity="rare"] {
+  --rarity: var(--kit-rare);
+  --rarity-ink: var(--kit-rare-ink);
+}
+
+.hud-offer[data-rarity="legendary"],
+.hud-owned[data-rarity="legendary"] {
+  --rarity: var(--kit-legendary);
+  --rarity-ink: var(--kit-legendary-ink);
+}
+
+.hud-staple {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "top buy"
+    "name buy"
+    "text buy";
+  column-gap: calc(14 * var(--u));
+  padding: calc(11 * var(--u)) var(--kit-space-5) var(--kit-space-4);
+}
+
+.hud-offer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hud-offer-rarity {
+  color: var(--rarity-ink);
+  font-size: var(--kit-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hud-offer-name {
+  margin-top: calc(5 * var(--u));
+  font: 400 var(--kit-text-l) / 1.15 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+}
+
+.hud-offer-text {
+  flex: 1;
+  margin-top: calc(5 * var(--u));
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.hud-offer .hud-offer-buy {
+  margin-top: calc(10 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-4) calc(7 * var(--u));
+  font-size: var(--kit-text-s);
+  letter-spacing: 0.08em;
+}
+
+.hud-staple .hud-offer-top {
+  grid-area: top;
+}
+
+.hud-staple .hud-offer-name {
+  grid-area: name;
+}
+
+.hud-staple .hud-offer-text {
+  grid-area: text;
+}
+
+.hud-staple .hud-offer-buy {
+  grid-area: buy;
+  align-self: center;
+  margin-top: 0;
+}
+
+/* On card stock, a buy the player can't pay for is printed, not lit. */
+.hud-offer .hud-offer-buy:disabled {
+  border-color: var(--kit-card-edge);
+  color: var(--kit-card-ink-soft);
+}
+
+/* A sold offer leaves an empty ring on the counter, stamped. */
+.hud-offer[data-state="sold"] {
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed rgba(244, 234, 214, 0.25);
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 calc(2 * var(--u)) calc(10 * var(--u)) rgba(0, 0, 0, 0.35);
+}
+
+.hud-offer-sold {
+  padding: calc(5 * var(--u)) calc(14 * var(--u)) var(--kit-space-1);
+  border: calc(2 * var(--u)) solid var(--kit-alarm);
+  border-radius: var(--kit-radius-s);
+  color: var(--kit-alarm);
+  font: 400 var(--kit-text-l) / 1 var(--kit-font-sign);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transform: rotate(-8deg);
+}
+
+.hud-action .hud-key {
+  margin-left: calc(10 * var(--u));
+  vertical-align: middle;
+}
+
+/* The player's upgrades, two slots to a row. */
+.hud-shop-owned {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--kit-space-2) calc(14 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-owned {
+  --rarity: var(--kit-common);
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-width: 0;
+  min-height: calc(32 * var(--u));
+  padding: calc(3 * var(--u)) var(--kit-space-1) calc(3 * var(--u)) var(--kit-space-4);
+  border-left: calc(4 * var(--u)) solid var(--rarity);
+  border-radius: calc(2 * var(--u));
+  background: linear-gradient(90deg, var(--kit-tint), transparent);
+}
+
+.hud-owned-free {
+  border-left: 1px dashed rgba(244, 234, 214, 0.25);
+  background: none;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+}
+
+.hud-owned-about {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: calc(10 * var(--u));
+  min-width: 0;
+}
+
+.hud-owned-name {
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hud-owned-text {
+  overflow: hidden;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-shop .hud-owned-sell {
+  margin-top: 0;
+  padding: var(--kit-space-2) calc(14 * var(--u)) calc(5 * var(--u));
+  font-size: var(--kit-text-xs);
+}
+
+.hud-shop-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(10 * var(--u));
+  margin-top: var(--kit-space-4);
+  padding-top: var(--kit-space-4);
+  border-top: 1px solid var(--kit-edge);
+}
+
+.hud-shop-foot .hud-action {
+  margin-top: 0;
+  padding-left: calc(22 * var(--u));
+  padding-right: calc(22 * var(--u));
+}
+
+/*
+ * The opponent cards: two league cards side by side in a wider screen card. The band across the
+ * top says which is the riskier draw, in claret with hazard stripes, and which the safer, in navy,
+ * so the two never differ by colour alone. Under the pointer a card lifts and its printed frame turns
+ * dark, which still shows with reduced motion. The keyboard's focus puts a brass ring round it.
+ */
+.hud-screen[data-kind="choice"] .hud-screen-card {
+  width: calc(640 * var(--u));
+}
+
+.hud-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(18 * var(--u));
+  margin-top: calc(20 * var(--u));
+}
+
+.hud-opponent {
+  --band: var(--kit-navy);
+  --rule: var(--kit-card-edge);
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  overflow: hidden;
+  padding: 0 calc(18 * var(--u)) var(--kit-space-5);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    transform var(--kit-fast) var(--kit-ease),
+    box-shadow var(--kit-fast) var(--kit-ease);
+}
+
+.hud-opponent[data-risk="riskier"] {
+  --band:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.16) 0 calc(6 * var(--u)),
+      transparent calc(6 * var(--u)) calc(12 * var(--u))
+    ),
+    var(--kit-claret);
+}
+
+.hud-opponent:hover {
+  --rule: var(--kit-card-ink);
+  transform: translateY(calc(2 * var(--kit-lift)));
+  box-shadow:
+    inset 0 0 0 calc(5 * var(--u)) var(--kit-card),
+    inset 0 0 0 calc(6.5 * var(--u)) var(--rule),
+    var(--kit-shadow-lift);
+}
+
+.hud-opponent:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 calc(5 * var(--u)) var(--kit-card),
+    inset 0 0 0 calc(6.5 * var(--u)) var(--rule),
+    0 0 0 calc(3 * var(--u)) var(--kit-focus),
+    var(--kit-shadow-lift);
+}
+
+.hud-opponent-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 calc(-18 * var(--u));
+  padding: calc(9 * var(--u)) calc(18 * var(--u)) var(--kit-space-3);
+  background: var(--band);
+  color: var(--kit-on-enamel);
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  box-shadow: inset 0 calc(-2 * var(--u)) 0 rgba(0, 0, 0, 0.25);
+}
+
+.hud-opponent-name {
+  margin-top: var(--kit-space-1);
+  font: 400 var(--kit-text-xl) / 1.1 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+}
+
+.hud-opponent-stats {
+  display: flex;
+  gap: calc(18 * var(--u));
+  font-size: var(--kit-text-l);
+  font-weight: 700;
+}
+
+.hud-opponent .hud-opponent-stat-label {
+  margin-right: var(--kit-space-2);
+  color: var(--kit-card-ink-soft);
+}
+
+.hud-opponent-twist {
+  padding-top: calc(10 * var(--u));
+  border-top: 1px dashed var(--kit-card-edge);
+}
+
+.hud-opponent-twist-name {
+  color: var(--kit-claret);
+  font-size: var(--kit-text-l);
+  font-weight: 700;
+}
+
+.hud-opponent-twist-detail {
+  margin-top: calc(2 * var(--u));
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.hud-opponent-twist-text {
+  margin-top: var(--kit-space-2);
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* The reward, stamped in brass at the foot of the card. */
+.hud-opponent-reward {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-3);
+  align-self: flex-start;
+  margin-top: auto;
+  padding: calc(5 * var(--u)) var(--kit-space-4) var(--kit-space-1) var(--kit-space-3);
+  border: 1px solid var(--kit-brass-deep);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--kit-brass-light), var(--kit-brass));
+  color: var(--kit-brass-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.hud-opponent-reward::before {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+}
+
+/* Over the controls in a run: a word about the save, with a button to dismiss it. */
+.hud-notice {
+  position: absolute;
+  left: 50%;
+  bottom: calc(52 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-5);
+  width: max-content;
+  max-width: min(calc(560 * var(--u)), calc(100% - 48 * var(--u)));
+  padding: calc(10 * var(--u)) var(--kit-space-4) calc(10 * var(--u)) var(--kit-space-5);
+  border-left: calc(4 * var(--u)) solid var(--kit-alarm);
+  transform: translateX(-50%);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.hud-notice .hud-action {
+  flex: none;
+  margin-top: 0;
+  padding: calc(7 * var(--u)) var(--kit-space-5);
+  font-size: var(--kit-text-s);
+}
+
+/*
+ * The callout for a big moment, below the board's centre so the trebles above stay clear. The
+ * game sets --enter, --pop and --leave (0 to 1) on every frame from its own clock, so the
+ * animation steps with the game and a screenshot at a given moment is always the same.
+ */
+.hud-callout {
+  --enter: 0;
+  --pop: 0;
+  --leave: 0;
+  --tone: var(--kit-ink);
+  --tone-shade: #3a2a1a;
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  transform: translate(-50%, -50%) translateY(calc(-14 * var(--u) * var(--leave)))
+    scale(calc(1.7 - 0.7 * var(--pop)));
+  opacity: calc(var(--enter) * (1 - var(--leave)));
+  white-space: nowrap;
+  text-align: center;
+}
+
+.hud-callout[data-tone="treble"],
+.hud-callout[data-tone="bull"] {
+  --tone: var(--kit-ink);
+}
+
+.hud-callout[data-tone="treble"][data-you="true"],
+.hud-callout[data-tone="bull"][data-you="true"] {
+  --tone: var(--kit-brass);
+  --tone-shade: #5a360c;
+}
+
+.hud-callout[data-tone="treble"][data-you="false"],
+.hud-callout[data-tone="bull"][data-you="false"] {
+  --tone: var(--kit-rival);
+  --tone-shade: #15293a;
+}
+
+.hud-callout[data-tone="maximum"] {
+  --tone: var(--kit-gold);
+  --tone-shade: #5a360c;
+}
+
+.hud-callout[data-tone="bust"] {
+  --tone: var(--kit-alarm);
+  --tone-shade: #4a120c;
+}
+
+.hud-callout[data-tone="checkout"] {
+  --tone: var(--kit-good);
+  --tone-shade: #1d3a12;
+}
+
+/* A painted banner: the word in the sign face, with the tone's rules above and below. */
+.hud-callout-text {
+  padding: var(--kit-space-3) calc(30 * var(--u)) calc(9 * var(--u));
+  border-top: calc(2 * var(--u)) solid var(--tone);
+  border-bottom: calc(2 * var(--u)) solid var(--tone);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--kit-banner) 16%,
+    var(--kit-banner) 84%,
+    transparent
+  );
+  color: var(--tone);
+  font: 400 var(--kit-text-3xl) / 1.1 var(--kit-font-sign);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow:
+    0 calc(3 * var(--u)) 0 var(--tone-shade),
+    0 0 calc(20 * var(--u)) color-mix(in srgb, var(--tone) 40%, transparent);
+}
+
+.hud-callout[data-tone="treble"] .hud-callout-text,
+.hud-callout[data-tone="bull"] .hud-callout-text {
+  font-size: var(--kit-text-2xl);
+}
+
+/* The 180's words are the longest. They shrink to fit a window that is about square, or portrait. */
+@media (max-aspect-ratio: 6 / 5) {
+  .hud-callout[data-tone="maximum"] .hud-callout-text {
+    font-size: var(--kit-text-2xl);
+  }
+}
+
+/* Reduced motion: the callout only fades in and out, in place. */
+.hud[data-reduced-motion="true"] .hud-callout {
+  transform: translate(-50%, -50%);
+}
+
+/* The settings: a gear in the bottom right corner, with its panel above it. */
+.hud-settings {
+  position: absolute;
+  right: calc(18 * var(--u));
+  bottom: calc(12 * var(--u));
+  display: flex;
+  /* The gear comes first in the markup, for the tab order, and sits below the panel. */
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: var(--kit-space-3);
+  pointer-events: none;
+}
+
+.hud-gear,
+.hud-settings-panel {
+  pointer-events: auto;
+}
+
+/* The gear: a brass-rimmed knob. */
+.hud-gear {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  padding: calc(7 * var(--u));
+  border: calc(2 * var(--u)) solid var(--kit-brass-deep);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a3222, var(--kit-wood-dark));
+  color: var(--kit-brass);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 180, 0.15),
+    var(--kit-shadow-panel);
+  cursor: pointer;
+  transition:
+    color var(--kit-fast) var(--kit-ease),
+    border-color var(--kit-fast) var(--kit-ease),
+    transform var(--kit-fast) var(--kit-ease);
+}
+
+.hud-gear svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-gear:focus-visible {
+  box-shadow: var(--kit-glow-focus);
+}
+
+.hud-gear:hover,
+.hud-gear:focus-visible,
+.hud-settings[data-open="true"] .hud-gear {
+  color: var(--kit-brass-light);
+  border-color: var(--kit-brass);
+  outline: none;
+}
+
+.hud-settings-panel {
+  width: calc(260 * var(--u));
+  padding: calc(14 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
+  background-color: var(--kit-panel-strong);
+  cursor: default;
+}
+
+.hud-settings-title {
+  margin-bottom: var(--kit-space-2);
+}
+
+.hud-setting {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: calc(9 * var(--u)) 0;
+  font-size: var(--kit-text-m);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-setting + .hud-setting {
+  border-top: 1px dashed rgba(244, 234, 214, 0.18);
+}
+
+.hud-setting-name {
+  flex: 1;
+}
+
+.hud-setting-volume .hud-setting-name {
+  flex: none;
+  min-width: calc(56 * var(--u));
+}
+
+/* The volume: a brass knob on a groove. */
+.hud-volume {
+  flex: 1;
+  min-width: 0;
+  height: calc(18 * var(--u));
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.hud-volume::-webkit-slider-runnable-track {
+  height: calc(6 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: var(--kit-well);
+  box-shadow: inset 0 0 0 1px var(--kit-edge);
+}
+
+.hud-volume::-webkit-slider-thumb {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  margin-top: calc(-5 * var(--u));
+  border: 1px solid var(--kit-brass-deep);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1c2, var(--kit-brass) 55%, #b97f22);
+  box-shadow: 0 calc(2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, 0.5);
+  appearance: none;
+}
+
+.hud-volume:focus-visible {
+  outline: none;
+}
+
+.hud-volume:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--kit-glow-focus);
+}
+
+.hud-volume-value {
+  min-width: calc(28 * var(--u));
+  text-align: right;
+  color: var(--kit-ink-soft);
+}
+
+/* A switch: the knob sits left when off and right when on, so it never rests on colour alone. */
+.hud-switch {
+  position: relative;
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(20 * var(--u));
+  margin: 0;
+  border: 1px solid rgba(244, 234, 214, 0.3);
+  border-radius: 999px;
+  background: var(--kit-well);
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--kit-fast) var(--kit-ease),
+    border-color var(--kit-fast) var(--kit-ease);
+}
+
+.hud-switch::before {
+  content: "";
+  position: absolute;
+  top: calc(2 * var(--u));
+  left: calc(2 * var(--u));
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  border-radius: 50%;
+  background: var(--kit-ink-soft);
+  box-shadow: 0 1px calc(2 * var(--u)) rgba(0, 0, 0, 0.5);
+  transition:
+    transform var(--kit-fast) var(--kit-ease),
+    background-color var(--kit-fast) var(--kit-ease);
+}
+
+.hud-switch:checked {
+  border-color: var(--kit-brass-deep);
+  background: var(--kit-brass);
+}
+
+.hud-switch:checked::before {
+  background: var(--kit-on-enamel);
+  transform: translateX(calc(16 * var(--u)));
+}
+
+.hud-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--kit-glow-focus);
+}
+
+.hud-setting-note {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+  font-weight: 500;
+  line-height: 1.35;
+}

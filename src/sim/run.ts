@@ -1,0 +1,255 @@
+import { findCheckout } from "../core/ai/checkout";
+import { boardGeometryKey } from "../core/board/geometry";
+import { GAME_CONTENT } from "../core/content/game";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { SHOP } from "../core/content/shop";
+import type { DartInfo } from "../core/effects/effect";
+import { NO_EFFECTS } from "../core/effects/pipeline";
+import { currentLeg, currentPlayer } from "../core/match/match";
+import { legStats } from "../core/match/stats";
+import type { PlayConfig, PlayState } from "../core/play/play";
+import { createRng } from "../core/rng";
+import type { Risk } from "../core/run/choice";
+import { awaitsChoice, PLAYER, type RunStatus } from "../core/run/run";
+import { type RunSession, type RunSessionOptions, startRunSession } from "../core/run/session";
+import { createThrowBot, type ThrowBot } from "./bot";
+import { goShopping, pickCard } from "./choices";
+import { skillPolicy } from "./policy";
+
+/**
+ * Plays one whole run headless: the bot (`bot.ts`, `choices.ts`) plays every part of it through the
+ * game's core, the same `RunSession` the game drives, and this records what happened.
+ *
+ * **Time.** The player's aiming is stepped at the game's fixed 60 steps a second, so the sway and
+ * the breath move as they do on screen. Everything else (a dart in the air, the opponent lining up,
+ * the pause after a visit) waits on a timer alone, so the simulator steps straight to its end in
+ * one step, which roughly halves the steps a run takes. That is statistically equivalent to the
+ * game, not identical: at 60 steps a second a phase overruns its timer by up to one step (the
+ * opponent throws at 666.7 ms, not 650), so a turning board has turned a little further, the next
+ * visit's sway starts at another moment, and a given seed plays out differently. Nothing reads
+ * the player's input in those phases, so no rule plays differently, and the totals over many runs
+ * agree within noise. A run's seed replays the simulator's run, not a run in the game.
+ *
+ * **Seeded.** The run is the game's run for `seed`, and the bot draws from streams of its own,
+ * named after the seed, so the same seed and skill always give the same record.
+ */
+
+/** One leg as the simulator saw it. */
+export interface LegLog {
+  /** The ladder index, from 0. */
+  readonly leg: number;
+  readonly won: boolean;
+  /** The card picked, or null on a leg without a choice. */
+  readonly risk: Risk | null;
+  /** The twist in force, by content ID, or null. */
+  readonly twist: string | null;
+  /** The hazards of the leg, by content ID. */
+  readonly hazards: readonly string[];
+  /** The upgrades the leg was played with, by content ID, in slot order. */
+  readonly upgrades: readonly string[];
+  /** Gold held when the leg started, after the shop. */
+  readonly goldStart: number;
+  /** Gold the player's darts and bonuses earned in the leg. */
+  readonly earned: number;
+  /** The card's reward paid for a win. */
+  readonly purse: number;
+  /** Gold held once the leg was over, the reward included, before the shop. */
+  readonly goldEnd: number;
+  /** Darts thrown and points scored, per player: the bot first, then the opponent. */
+  readonly darts: readonly [number, number];
+  readonly scored: readonly [number, number];
+  /** The start score of the leg. */
+  readonly startScore: number;
+  /**
+   * The bot's visits begun on a score its scoring could no longer finish in three darts, where the
+   * plain rules could (a dead end an upgrade made), and its score at the end of the leg if it lost
+   * on one, or null.
+   */
+  readonly deadEndVisits: number;
+  readonly deadEndAtLoss: number | null;
+  /** The bot's darts the visit timer counted as misses: it should cut none that fine. */
+  readonly timedOut: number;
+}
+
+/** What the bot did in the shop before leg `leg`. */
+export interface ShopLog {
+  readonly leg: number;
+  readonly goldBefore: number;
+  readonly bought: readonly string[];
+  readonly sold: readonly string[];
+  readonly rerolls: number;
+  readonly spent: number;
+}
+
+export interface RunLog {
+  readonly seed: string;
+  readonly skill: number;
+  readonly status: RunStatus;
+  readonly legs: readonly LegLog[];
+  readonly shops: readonly ShopLog[];
+  /** Every upgrade the bot bought in the run, by content ID, once each, in the order bought. */
+  readonly bought: readonly string[];
+  readonly score: number;
+}
+
+export interface SimOptions extends Partial<RunSessionOptions> {}
+
+/** The fixed step of the player's aiming: the game's 60 steps a second. */
+export const AIM_STEP_MS = 1000 / 60;
+
+/** Far more steps than any leg takes: a leg that runs past it is stuck, and the run throws. */
+const MAX_STEPS_PER_LEG = 200_000;
+
+/** Plays the run of `seed` with the bot at `skill`, to its end. Throws if the run breaks. */
+export function simulateRun(seed: string, skill: number, options: SimOptions = {}): RunLog {
+  const policy = skillPolicy(skill);
+  const ladder = options.ladder ?? PLACEHOLDER_LADDER;
+  const content = options.content ?? GAME_CONTENT;
+  const table = options.shop ?? SHOP;
+  const session = startRunSession(seed, { ...options, ladder, content, shop: table });
+  const throwBot = createThrowBot(policy, createRng(`${seed}/bot/throw`));
+  const shopRng = createRng(`${seed}/bot/shop`);
+  const cardRng = createRng(`${seed}/bot/card`);
+  const legs: LegLog[] = [];
+  const shops: ShopLog[] = [];
+  const bought: string[] = [];
+
+  while (session.run.status === "playing") {
+    if (session.between) {
+      if (session.run.shop !== null) {
+        const goldBefore = session.run.gold;
+        const trip = goShopping(
+          session.run,
+          (action) => session.shop(action),
+          policy,
+          content,
+          table,
+          shopRng,
+        );
+        for (const id of trip.bought) if (!bought.includes(id)) bought.push(id);
+        shops.push({ leg: session.run.leg, goldBefore, ...trip });
+        session.leaveShop();
+      }
+      if (awaitsChoice(session.run)) session.choose(pickCard(policy, cardRng));
+      session.nextLeg();
+    }
+    legs.push(playLeg(session, throwBot));
+  }
+  return {
+    seed,
+    skill,
+    status: session.run.status,
+    legs,
+    shops,
+    bought,
+    score: session.run.score,
+  };
+}
+
+/** Plays the leg at the oche, which must be in play, to its end, and logs it. */
+export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
+  const index = session.leg;
+  const goldStart = session.run.gold;
+  const upgrades = [...session.run.upgrades];
+  const hazards = [...session.run.hazards];
+  const risk = session.run.choice?.picked ?? null;
+  const twist = session.twist?.id ?? null;
+  const deadEnds = new DeadEnds(session.config);
+  let deadEndVisits = 0;
+  let visitsSeen = -1;
+  let timedOut = 0;
+
+  for (let n = 0; ; n++) {
+    if (n >= MAX_STEPS_PER_LEG) throw new Error(`leg ${index + 1} didn't end`);
+    const { state, config } = session;
+    if (state.phase === "aiming" && currentPlayer(state.match) === PLAYER) {
+      const leg = currentLeg(state.match);
+      if (leg.visits.length !== visitsSeen && leg.current?.darts.length === 0) {
+        visitsSeen = leg.visits.length;
+        if (deadEnds.isDeadEnd(state, leg.scores[PLAYER] ?? 0)) deadEndVisits++;
+      }
+      const step = session.step(bot.input(state, config), AIM_STEP_MS);
+      for (const e of step.events) if (e.type === "timedOut") timedOut += e.misses;
+    } else {
+      const step = session.step(IDLE, waitMs(state, config));
+      if (step.events.some((e) => e.type === "legOver")) break;
+    }
+  }
+
+  const { state } = session;
+  const match = state.match;
+  const leg = currentLeg(match);
+  const won = match.winner === PLAYER;
+  const stats = legStats(match);
+  const left = leg.scores[PLAYER] ?? 0;
+  // The run has recorded the leg (`finishLeg`): its gold now holds the card's reward for a win.
+  const goldEnd = session.run.gold;
+  return {
+    leg: index,
+    won,
+    risk,
+    twist,
+    hazards,
+    upgrades,
+    goldStart,
+    earned: state.economy.gold - goldStart,
+    purse: goldEnd - state.economy.gold,
+    goldEnd,
+    darts: [stats[0]?.darts ?? 0, stats[1]?.darts ?? 0],
+    scored: [stats[0]?.scored ?? 0, stats[1]?.scored ?? 0],
+    startScore: match.config.startScore,
+    deadEndVisits,
+    deadEndAtLoss: !won && deadEnds.isDeadEnd(state, left) ? left : null,
+    timedOut,
+  };
+}
+
+const IDLE = Object.freeze({ aim: null, breathe: false, throw: false });
+
+/**
+ * How long nothing but a timer can happen: until the dart in the air sticks, the opponent throws,
+ * or the pause after a visit ends. Play moves on at the end of the step.
+ */
+function waitMs(state: PlayState, config: PlayConfig): number {
+  const until =
+    state.phase === "flight"
+      ? config.flightMs
+      : state.phase === "visit-over"
+        ? config.visitPauseMs
+        : state.phase === "aiming"
+          ? config.opponentBeatMs
+          : 0;
+  return Math.max(0, until - state.phaseMs) + 1e-6;
+}
+
+/**
+ * Whether the bot's score is a dead end an effect made: its leg's scoring can't finish it in three
+ * darts, but the plain rules could. Asked once per score per leg.
+ */
+class DeadEnds {
+  private readonly known = new Map<string, boolean>();
+  constructor(private readonly config: PlayConfig) {}
+
+  isDeadEnd(state: PlayState, remaining: number): boolean {
+    if (remaining <= 0 || remaining > 170) return false;
+    const key = `${remaining}:${boardGeometryKey(state.geometry)}`;
+    let dead = this.known.get(key);
+    if (dead === undefined) {
+      const pipeline = this.config.effects ?? NO_EFFECTS;
+      const info: DartInfo = {
+        player: PLAYER,
+        own: true,
+        leg: 0,
+        index: 0,
+        dartsAllowed: 3,
+        remaining,
+      };
+      const scorer = pipeline.scorer(state.effects, info);
+      dead =
+        findCheckout(remaining, 3, state.geometry, scorer) === null &&
+        findCheckout(remaining, 3, state.geometry) !== null;
+      this.known.set(key, dead);
+    }
+    return dead;
+  }
+}

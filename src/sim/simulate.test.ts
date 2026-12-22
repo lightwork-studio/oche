@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import type { Effect } from "../core/effects/effect";
+import { createPipeline } from "../core/effects/pipeline";
+import { planTasks, runSeed, runTask, type SimArgs } from "./batch";
+import { PROBES } from "./probes";
+import { exitCodeOf, formatReport } from "./report";
+import { simulateRun } from "./run";
+import { simulate } from "./simulate";
+
+const ARGS: SimArgs = { runs: 4, skills: [2, 5], seed: "report", probes: 1 };
+
+describe("the simulator's report", { timeout: 60_000 }, () => {
+  const report = simulate(ARGS);
+
+  it("is the same for the same arguments", () => {
+    expect(JSON.stringify(simulate(ARGS))).toBe(JSON.stringify(report));
+  });
+
+  it("gives the win rate of every leg, with its sample count", () => {
+    for (const skill of report.skills) {
+      expect(skill.runs).toBe(ARGS.runs);
+      expect(skill.legs.map((l) => l.leg)).toEqual(PLACEHOLDER_LADDER.legs.map((_, i) => i + 1));
+      expect(skill.legs[0]?.played.n).toBe(ARGS.runs);
+      skill.legs.forEach((leg, i) => {
+        expect(leg.played.rate).toBe(leg.played.n === 0 ? null : leg.played.won / leg.played.n);
+        // Only a won leg leads to the next one.
+        const next = skill.legs[i + 1];
+        if (next !== undefined) expect(next.played.n).toBe(leg.played.won);
+      });
+      const won = skill.legs.reduce((n, l) => n + l.played.won, 0);
+      expect(skill.legsWon.mean).toBe(won / ARGS.runs);
+    }
+  });
+
+  it("gives the gold curve: gold held before and after every leg, and earned in it", () => {
+    for (const skill of report.skills) {
+      const first = skill.legs[0];
+      expect(first?.gold.start).toMatchObject({ n: ARGS.runs, mean: 0 });
+      expect(first?.gold.earned.mean).toBeGreaterThan(0);
+      for (const leg of skill.legs.filter((l) => l.played.n > 0)) {
+        expect(leg.gold.end.n).toBe(leg.played.n);
+        expect(leg.gold.end.mean).toBeGreaterThanOrEqual(leg.gold.start.mean ?? 0);
+      }
+    }
+  });
+
+  it("gives every upgrade's pick-to-win rate, with how many runs bought it", () => {
+    const strong = report.skills.find((s) => s.skill === 5);
+    const upgrades = GAME_CONTENT.ofKind("upgrade").map((d) => d.id);
+    expect(strong?.upgrades.map((u) => u.id)).toEqual(upgrades);
+    for (const u of strong?.upgrades ?? []) {
+      expect(u.pickToWin.n).toBeLessThanOrEqual(ARGS.runs);
+      expect(u.pickToWin.won).toBeLessThanOrEqual(u.pickToWin.n);
+    }
+    expect(strong?.upgrades.some((u) => u.pickToWin.n > 0)).toBe(true);
+  });
+
+  it("gives the riskier and safer cards' pick and win rates", () => {
+    for (const skill of report.skills) {
+      const choiceLegs = skill.legs
+        .filter((l) => PLACEHOLDER_LADDER.legs[l.leg - 1]?.rival !== undefined)
+        .reduce((n, l) => n + l.played.n, 0);
+      expect(skill.cards.riskier.n + skill.cards.safer.n).toBe(choiceLegs);
+    }
+  });
+
+  it("plays every probe variant at every skill", () => {
+    expect(report.probes.map((p) => p.id)).toEqual(PROBES.map((p) => p.id));
+    for (const probe of report.probes) {
+      for (const variant of probe.variants) {
+        expect(variant.skills.map((r) => [r.skill, r.won.n])).toEqual(
+          ARGS.skills.map((s) => [s, ARGS.probes]),
+        );
+      }
+    }
+  });
+
+  it("reads as a summary with the same numbers", () => {
+    const text = formatReport(report);
+    expect(text).toContain("== Skill 2: 4 runs");
+    expect(text).toContain("Win rate per leg");
+    expect(text).toContain("Pick lift");
+    expect(text).toContain("skewed by survivorship");
+    // Nobody wins a run at skill 2 in four tries, so its pick-to-win says nothing.
+    expect(report.skills[0]?.won.won).toBe(0);
+    expect(text).toContain(
+      "No run was won at skill 2, so pick-to-win and pick lift carry no information",
+    );
+    expect(text).toContain("== Probe short-leg");
+    expect(text).toContain("No run threw.");
+    expect(exitCodeOf(report)).toBe(0);
+  });
+});
+
+describe("a run that throws", { timeout: 60_000 }, () => {
+  /** An effect of the run's own that breaks when the first leg ends. */
+  const broken: Effect = {
+    id: "broken",
+    priority: 0,
+    initialState: null,
+    onLegEnd: () => {
+      throw new Error("the effect broke");
+    },
+  };
+
+  it("is reported with its seed and the command to replay it, and fails the batch", () => {
+    const args: SimArgs = { runs: 2, skills: [3], seed: "boom", probes: 0 };
+    const report = simulate(args, { pipeline: createPipeline([broken]) });
+    expect(report.failures.map((f) => f.seed)).toEqual([
+      runSeed("boom", 3, 0),
+      runSeed("boom", 3, 1),
+    ]);
+    expect(report.failures[0]?.error).toContain("the effect broke");
+    expect(report.skills[0]?.runs).toBe(0);
+    expect(exitCodeOf(report)).toBe(1);
+    const text = formatReport(report);
+    expect(text).toContain("2 tasks threw");
+    expect(text).toContain('pnpm sim --replay "boom/s3/0" --skill 3');
+  });
+});
+
+describe("a batch's tasks", { timeout: 60_000 }, () => {
+  it("are the runs at each skill, then each probe variant's legs at each skill", () => {
+    const tasks = planTasks({ runs: 3, skills: [1, 4], seed: "x", probes: 2 });
+    const runs = tasks.filter((t) => t.kind === "run");
+    expect(runs).toHaveLength(6);
+    const variants = PROBES.reduce((n, p) => n + p.variants.length, 0);
+    expect(tasks).toHaveLength(6 + variants * 2 * 2);
+  });
+
+  it("play the same alone as in the batch, so any run can be replayed from its seed", () => {
+    const result = runTask({ kind: "run", skill: 2, index: 1 }, "replay");
+    expect(result.ok && result.log).toEqual(simulateRun(runSeed("replay", 2, 1), 2));
+  });
+
+  it("refuse arguments a batch can't take", () => {
+    expect(() => planTasks({ runs: 1, skills: [6], seed: "x", probes: 0 })).toThrow(RangeError);
+    expect(() => planTasks({ runs: 1, skills: [], seed: "x", probes: 0 })).toThrow(RangeError);
+    expect(() => planTasks({ runs: -1, skills: [1], seed: "x", probes: 0 })).toThrow(RangeError);
+    expect(() => planTasks({ runs: 1, skills: [1, 1], seed: "x", probes: 0 })).toThrow(RangeError);
+    expect(() => planTasks({ runs: 1, skills: [1], seed: "", probes: 0 })).toThrow(RangeError);
+    const long = "s".repeat(121);
+    expect(() => planTasks({ runs: 1, skills: [1], seed: long, probes: 0 })).toThrow(RangeError);
+  });
+});

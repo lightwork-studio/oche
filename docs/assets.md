@@ -1,0 +1,25 @@
+# Third-party assets
+
+Every file under `assets/` or `public/` that we didn't make ourselves needs a row here before it
+merges, and so does every other third-party file the build ships, such as the fonts in
+`src/ui/fonts/`. Use only assets whose license allows commercial use in a closed-source game
+without per-copy fees: CC0, CC-BY (credit them in-game) or a purchased license we hold. Fonts may
+also be under the SIL Open Font License 1.1, which allows bundling them in a game we sell as long
+as we ship its license with it and don't sell the font on its own. The licenses are the `OFL-*.txt`
+files in `public/licenses/fonts/`, which every build copies to `licenses/fonts/` beside the game.
+Before adding an OFL font, check the copyright line at the top of its license for a Reserved Font
+Name. A subset or a converted file (such as a woff2 made from a TTF) counts as a modified version,
+so never ship one under a reserved name without the copyright holder's written permission. Check it
+again when you change a font's version, since a name can be reserved in one release and not in
+another: Signika releases from before April 2020 reserve the name "Signika", and the 2.003 we ship
+doesn't.
+
+Record where each asset came from, so its license can be checked again later.
+
+| Path                                               | Source (URL)                                                                                                                                                               | Author                                     | License                                                   | Credit needed                             |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------- | ----------------------------------------- |
+| `src/ui/fonts/bevan-latin-400-normal.woff2`        | Bevan, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/bevan`); upstream https://github.com/google/fonts/tree/main/ofl/bevan                                    | Vernon Adams (The Bevan Project Authors)   | SIL OFL 1.1 (`public/licenses/fonts/OFL-bevan.txt`)       | No (the license file ships with the font) |
+| `src/ui/fonts/caveat-brush-latin-400-normal.woff2` | Caveat Brush, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/caveat-brush`); upstream https://github.com/google/fonts/tree/main/ofl/caveatbrush                | Impallari Type (© 2015 Google Inc.)        | SIL OFL 1.1 (`public/licenses/fonts/OFL-caveatbrush.txt`) | No (the license file ships with the font) |
+| `src/ui/fonts/signika-latin-500-normal.woff2`      | Signika Medium, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika   | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
+| `src/ui/fonts/signika-latin-600-normal.woff2`      | Signika SemiBold, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
+| `src/ui/fonts/signika-latin-700-normal.woff2`      | Signika Bold, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika     | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |

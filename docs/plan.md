@@ -1,0 +1,237 @@
+# Oche: plan
+
+Oche (working title) is a first-person darts roguelike for desktop. You play 501 legs against a
+ladder of opponents on a travelling late-night bar league. Between legs you spend the gold your
+darts earned on upgrades, while hazards and rule twists pile up against you.
+
+Oche is a darts roguelike. It shares mechanics with other games in the genre, but everything
+players see is our own: name, setting, cast, art, UI, and the names and copy of all content. There
+are no parodies of real darts players.
+
+## Decisions
+
+|          | Decision                                                                                                                                  | Date       |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Platform | Desktop first (Windows, then Steam Deck and Linux). The browser build runs the automated tests, and playtests use `pnpm play` locally.    | 2026-12-21 |
+| Tech     | TypeScript and Three.js                                                                                                                   | 2026-12-21 |
+| Setting  | A travelling late-night bar league with an original cast. Bar owners, mascots and regulars are the bosses, and every venue has a gimmick. | 2026-12-21 |
+| Scope    | Genre mechanics only. No extra signature twist.                                                                                           | 2026-12-21 |
+| Repo     | Source available, all rights reserved                                                                                                     | 2026-12-22 |
+
+## The game
+
+### Core loop
+
+1. **Throw.** The aim reticle sways. You move the mouse to aim and click to release, timing the
+   throw as the reticle drifts over the target. **Breathe** (hold a key) damps the sway for a
+   short, limited window. A visit timer adds pressure.
+2. **Play 501.** Three darts make a visit. You must finish on a double or the bull, and a bust
+   resets the visit. A run is 12–15 single legs across 4 venues, each venue ending with a boss.
+   Losing a leg ends the run.
+3. **Earn.** Each hit pays gold by ring (singles pay little, trebles and the bull pay the most).
+   Bonuses for 180s and checkouts are scaled by the crowd meter.
+4. **Shop.** It shows a few random offers by rarity, plus a few staples that never sell out.
+   You can reroll and sell, and you have a fixed number of upgrade slots.
+5. **Choose the next opponent.** From the second venue on, you pick from two cards: a riskier
+   rival who pays more, or a gentler one.
+6. **Survive.** Hazards stack up over a run, capped per venue. Some legs carry a rule twist.
+
+### Throw controls
+
+- **Classic:** aim with the mouse and click to release.
+- **Flick (unlocked later, higher score multiplier):** drag back and push forward. Release
+  velocity sets power, and power sets vertical drop.
+- **Gamepad:** aim with a stick and throw with a trigger.
+
+### Content for v1 (our own)
+
+The categories below are the genre's. The names and effects are ours and only show the flavour.
+Final lists will be kept as data in `src/core/content/`.
+
+- **Upgrades (about 40), in common, uncommon, rare and legendary tiers.**
+  - Ring and board: _Fat Wire_ (treble ring wider), _Wide Lane_ (double ring wider), _Bullseye
+    Lens_ (bull bigger).
+  - Hand and sway: _Chalked Fingers_ (less sway), _Deep Lungs_ (a longer breathe each visit),
+    _Ice in the Veins_ (no sway on a finishing double).
+  - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Heavy Brass_ (2 darts per
+    visit, each scoring ×1.5), _Top Shelf Only_ (trebles ×1.5, singles score 0).
+  - Economy: _Tab Runner_ (gold for a scoring streak), _Regular's Discount_ (cheaper shop),
+    _Tip Jar_ (interest on gold you hold).
+  - Rule benders: _Lucky Bounce_ (one bust per leg doesn't count), _Wild Double_ (any treble can
+    also finish).
+- **Hazards (about 12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
+  _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Jukebox_ (the sway
+  rhythm changes), _Smoke_ (part of the board is hidden), _Wobbly Table_ (the board tilts), _Wrong
+  Numbers_ (the numbers swap places), _Last Call_ (the timer is shorter).
+- **Rule twists (about 10):** _Happy Hour_ (double gold), _Closing Time_ (a short visit timer),
+  _Short Leg_ (301), _Long Night_ (701), _Side Bet_ (one segment pays big), _Head Start_ (the rival
+  starts lower but you get a reward), _Quiet Night_ (no hazards, smaller rings).
+- **Starting styles (character classes, about 4):** each changes the dart count, sway, ring sizes
+  or hazard resistance.
+- **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
+  Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
+- **Opponents (about 20, plus 4 bosses):** each has two stats, scoring and finishing, plus banter
+  lines and a portrait.
+
+### Scoring and leaderboard
+
+A run score adds up points per dart, times a streak, times the crowd, plus effect bonuses.
+The end of the run applies multipliers for control scheme, hints off and difficulty. A daily
+seeded run gets a global leaderboard.
+
+## Tech
+
+- **App:** Vite and TypeScript (strict). Three.js renders the scene: the board, darts, the
+  first-person hand, the venue and the effects. A plain HTML/CSS overlay holds the HUD, shop and
+  menus (Preact if it grows). Howler.js plays audio.
+- **Desktop shell:** Electron with `steamworks.js` for Steam (achievements, cloud saves,
+  overlay). This is the best-trodden path for TypeScript games on Steam. Packaging uses
+  electron-builder.
+- **Tests:** Vitest for the core, Playwright for smoke tests of the web build, and a headless
+  Monte Carlo simulator for balance.
+- **Leaderboard (M6.T2):** a Cloudflare Worker with D1. Any infrastructure goes through our
+  infrastructure code. The server validates daily runs by replaying the seed and inputs.
+
+### Architecture
+
+```
+src/
+  core/        pure TS, no DOM, deterministic with a seeded RNG
+    board/     geometry, polar hit-testing, ring and segment modifiers
+    throw/     sway model, release to landing point, control schemes
+    match/     501 state machine: visits, busts, double out, legs
+    ai/        opponent aim and scatter, checkout-route solver
+    run/       legs, venues, gold, shop, opponent choice, hazards
+    effects/   one hook pipeline for upgrades, hazards and rule twists
+    content/   data: upgrades, hazards, twists, opponents, venues
+    rng.ts
+  sim/         headless bot player and balance CLI
+  render/      Three.js scene, camera, VFX
+  ui/          HUD, shop, menus
+  audio/
+  platform/    input (mouse, gamepad), save files, Steam bridge
+electron/      desktop shell
+```
+
+**Effect pipeline.** Upgrades, hazards and rule twists all implement one interface with explicit
+priorities, so their interactions compose without special cases (`src/core/effects/`):
+
+```ts
+interface Effect<S extends EffectState> {
+  id: string;
+  priority: number; // lower runs first; ties run in ID order
+  scope?: "player" | "everyone"; // whose darts the dart hooks apply to
+  initialState: S; // plain JSON-safe data, carried and saved by the pipeline
+  assertState?(state: EffectState): void; // refuses a saved slot its events couldn't make
+  modifyBoard?(m: BoardModifiers, ctx): BoardModifiers; // ring widths, order, values, rotation
+  modifySway?(p: ThrowParams, ctx): ThrowParams; // amplitude, frequency, breath budget, scatter
+  modifyLanding?(p: Vec2, ctx): Vec2; // drift, pull, bounce, in front of the board (with the Rng)
+  modifyConditions?(c: OcheConditions, ctx): OcheConditions; // visit time, spin, aim lag, flicker
+  modifyMatch?(r: LegRules, ctx): LegRules; // the leg's start score and darts a visit, set once
+  scoreHit?(s: ScoredHit, ctx): ScoredHit; // score, and may it finish, forgive a bust, add darts
+  onDartLanded?(d: Dart, ctx): S; // the events return the effect's next state
+  onVisitEnd?(v: Visit, ctx): S;
+  onLegEnd?(r: LegResult, ctx): S;
+  onRunStart?(ctx): S;
+  onRunEnd?(ctx): S;
+}
+```
+
+Hooks are pure: state in, state out, randomness only from the context's seeded `Rng`. An effect
+that needs memory ("once per leg") keeps it in its state slot. Scores are rounded to whole numbers
+after the scoring hooks, so a ×1.5 never leaves a leg nobody can finish, and the checkout solver
+plans with the same scores. Rule bends reach the match as data on the throw action (`DartRules`),
+so a match still replays from its actions. Content (`src/core/content/`) is data checked at load:
+each entry names an effect factory and gives it its numbers.
+
+The board follows the effects' states, mid-leg too, but only when the darts are pulled out, so
+it never changes under the darts on show, and a finished leg keeps its board. Play resolves it
+again then if the modifiers come out different, and the solver, the AI's tables and the
+renderer's meshes are cached by the geometry's value, so an unchanged board costs nothing. The
+conditions at the oche (`OcheConditions`) come from the same states and are read every step: how
+long a visit may take, how fast the board turns, how far the reticle lags the aim, and how
+strongly the lights flicker. A save checks each effect's state slot with the effect's own
+`assertState`.
+
+**Hazards.** A hazard is an effect (`src/core/content/hazards.ts`) whose state counts the
+player's visits in the leg and keeps a level, from 0 up to a cap, rising one level every few
+visits and gone when the leg ends. Each venue lists its hazard pool, how many a leg draws and the
+cap (`src/core/content/ladder.ts`). A leg's hazards are drawn from their own stream of the run's
+seed when the run reaches it, and kept in the run so a saved leg goes on with the same ones. The
+HUD lists them with an icon, a name and a level. A turning board is a transform, not a geometry:
+play keeps the turn (`spinDeg`), hit-tests a dart where it stuck turned back into board space,
+and the renderer turns the drawn board by the same angle, so what is drawn and what is scored
+agree; the dart models stuck in it turn with it. The power cut's flicker is slow dips of light,
+at most two in any second and never to black, and gentler with reduced motion (`src/render/flicker.ts`).
+
+**Opponent choice and rule twists.** From the second venue on, every leg offers two opponent
+cards before it starts (`src/core/run/choice.ts`), after the shop: a won leg goes to the shop,
+then to the next leg's cards, then to the leg. Each card names an opponent with its average and
+checkout rate, a rule twist and a gold reward paid on a win, before the next shop. The riskier
+card has the leg's rival, a stronger opponent from the ladder, a harsher twist and the bigger
+reward; the gentler card has the leg's own opponent, a gentler twist and a small reward. The ladder holds the rivals,
+each tier's twist pool, the rewards and the ranges a twist's numbers are rolled from
+(`src/core/content/ladder.ts`). The cards are drawn from their own stream of the run's seed when
+the run reaches the leg, kept in the run with the pick, and checked against a fresh draw when a
+save is read, so a reload can't swap them. A save from before the choice (version 4 and earlier)
+plays the leg it was at, in play, in the shop or between legs, against the leg's own opponent
+with no twist, and the legs after it offer their cards. A twist is an effect (`src/core/content/twists.ts`)
+that lives for its leg only: _Happy Hour_ and _Side Bet_ change what darts pay through
+`modifyReward`, and _Short Leg_ and _Long Night_ set the start score through `modifyMatch`, which
+the leg resolves once before its first dart. The checkout solver and the AI plan from whatever
+score is left, so a 301 or 701 leg needs nothing of its own. The HUD shows the twist in force.
+
+**Board.** It uses regulation geometry in millimetres from the centre:
+
+- Inner bull: 6.35 radius.
+- Outer bull: 15.9.
+- Treble ring: 99 to 107.
+- Double ring: 162 to 170.
+- Segment order clockwise from the top: 20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11,
+  14, 9, 12, 5.
+
+Board effects never touch radii or angles. In priority order, each `modifyBoard` takes the
+`BoardModifiers` (a width scale per ring, a rotation, the segment order and per-segment values)
+and returns them changed. `createBoardGeometry` then resolves the result into ring radii and
+segment angles (`src/core/board/geometry.ts` documents how widened rings grow and where they
+stop). Hit-testing is a polar lookup against that _modified_ geometry, so "treble ring 20% wider"
+only changes a number, and the renderer draws the same geometry. A ring can be empty
+(`inner === outer`), and the renderer skips it.
+
+**Scene.** One Three.js unit is one metre. The renderer builds the board in board millimetres
+and scales it down (`src/render/board/`). The board centre hangs 1.73 m above the floor, its face
+is the plane z = 0, and the camera stands at the oche, 2.37 m out, at eye height
+(`src/render/board-scene.ts`). Its 24° vertical view keeps the board readable and the dart's
+whole flight on screen, and widens in narrow windows so the board is never cropped
+(`src/render/camera.ts`).
+
+**Throw model.**
+
+- The reticle position is the aim point plus sway. Sway is built from summed sines or simplex
+  noise and scaled by stats and hazards. Breathe damps it.
+- In code (`src/core/throw/`), `SwayParams` holds only the sway's amplitude and frequency, which
+  `modifySway` changes. The sway's shape (its pattern) is drawn per visit and lives in the
+  thrower's state. Breathe is a time budget per visit, so _Deep Lungs_ means more budget, not
+  a second press.
+- The landing point is the reticle at release, plus a small Gaussian scatter, plus the landing
+  effects.
+- In Flick mode, release velocity maps to power, and power maps to vertical drop.
+
+**Opponent AI.** For each dart, the AI picks a target from a precomputed checkout table (a search
+over all finishes of 3 or fewer darts that prefers stable routes). It then throws with Gaussian
+scatter σ, calibrated so that the scoring and finishing stats match measured treble and double
+hit rates. The simulator fits σ.
+
+## Milestones
+
+The milestones and tasks, with acceptance criteria, are in [roadmap.md](roadmap.md).
+
+## Risks
+
+| Risk                                      | Mitigation                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Throwing feels random rather than skilful | Readable, smooth sway, with scatter small compared with sway. M1 tests exactly this.     |
+| Effect interactions get buggy             | One pipeline with explicit priorities, plus property tests and sims over random builds   |
+| Balance drift                             | The headless simulator from M2.T9 on, and a seeded replay for every bug report           |
+| Reads as a clone                          | Our own setting, cast, art direction, UI language, and the names and copy of all content |
+| Scope creep                               | Multiplayer, career and modding stay out of v1                                           |

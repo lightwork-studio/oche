@@ -1,0 +1,874 @@
+import { describe, expect, it, vi } from "vitest";
+import { findCheckout } from "../core/ai/checkout";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { currentLeg, currentPlayer, dartsLeft } from "../core/match/match";
+import {
+  checksumOf,
+  decodeRunSave,
+  encodeRunSave,
+  SAVE_FORMAT,
+  SAVE_VERSION,
+} from "../core/run/save";
+import { RUN_SLOT } from "../platform/run-save";
+import { memorySaveStorage, slotFiles } from "../platform/save-slot";
+import { choiceRun } from "../scenarios/runs";
+import {
+  AIMING_SAVE_MS,
+  CHOICE_GUARD_MS,
+  createRunGame,
+  type RunGame,
+  type RunPage,
+  type RunSceneOptions,
+  SCREEN_GUARD_MS,
+} from "./run-scene";
+import type { OcheGame } from "./throw-scene";
+
+const STEP = 1000 / 60;
+const FILES = slotFiles(RUN_SLOT);
+const IDLE = { aim: null, breathe: false, throw: false } as const;
+const T20 = { x: 0, y: 103 };
+
+/** The name of the slot's `n`th copy of an unreadable save. */
+function copy(n: number): string {
+  const name = FILES.corrupt[n - 1];
+  if (name === undefined) throw new Error(`the slot keeps no copy ${n}`);
+  return name;
+}
+
+/** A save as a newer version of the game might write it. */
+function newerSave(): string {
+  const version = SAVE_VERSION + 1;
+  const data = { shape: "new" };
+  const checksum = checksumOf(SAVE_FORMAT, version, JSON.stringify(data));
+  return JSON.stringify({ format: SAVE_FORMAT, version, checksum, data });
+}
+
+/** A page for the game to listen to, hidden or shown by the test. */
+function testPage(): RunPage & { shown: boolean; fire(type: string): void } {
+  const events = new EventTarget();
+  const page = {
+    events,
+    shown: true,
+    hidden: () => !page.shown,
+    fire: (type: string) => events.dispatchEvent(new Event(type)),
+  };
+  return page;
+}
+
+/**
+ * Steps `game` like the scene does, the player aiming down the checkout route or at the treble 20
+ * and throwing once settled.
+ */
+function play(game: OcheGame, steps: number, throwing = true): void {
+  for (let i = 0; i < steps; i++) {
+    const { state } = game;
+    const mine = state.phase === "aiming" && currentPlayer(state.match) === 0;
+    const left = currentLeg(state.match).scores[0] ?? 0;
+    const route = findCheckout(left, dartsLeft(state.match), state.geometry);
+    const aim = route?.darts[0]?.aim ?? T20;
+    const go = throwing && mine && state.phaseMs >= 400;
+    game.step({ aim, breathe: mine && state.phaseMs >= 100, throw: go }, STEP);
+  }
+}
+
+/** Moves `game` on by `ms` while a screen waits, frame by frame, as the scene does. */
+function idle(game: OcheGame, ms: number): void {
+  for (let t = 0; t < ms - 1e-9; t += STEP) game.idle?.(STEP);
+}
+
+/** Steps until the leg at the oche is over. */
+function finish(game: OcheGame, throwing = true): void {
+  for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) play(game, 1, throwing);
+  expect(game.state.phase).toBe("leg-over");
+}
+
+/** A run game past the title: in the saved run, or in a new one on `seed` when there is none. */
+function inRun(seed: string, options: RunSceneOptions = {}): RunGame {
+  return createRunGame(seed, { start: "play", ...options });
+}
+
+/** The save of a run lost on its first leg. */
+function lostRunSave(): string {
+  const storage = memorySaveStorage();
+  finish(inRun("lost", { storage }), false);
+  const text = storage.files.get(FILES.save);
+  if (text === undefined) throw new Error("nothing was saved");
+  expect(decodeRunSave(text, PLACEHOLDER_LADDER).run.status).toBe("lost");
+  return text;
+}
+
+describe("the run in the game", () => {
+  it("opens on the title, plays nothing and saves nothing until the player starts a run", () => {
+    const storage = memorySaveStorage();
+    const game = createRunGame("page-seed", { storage });
+    expect(game.waiting).toBe(true);
+    expect(game.paused).toBe(false);
+    expect(game.run()).toMatchObject({
+      screen: "title",
+      canContinue: false,
+      paused: false,
+      loaded: { status: "empty" },
+      saved: null,
+      saves: 0,
+    });
+    expect(game.hudRun()).toMatchObject({ screen: "title", canContinue: false, unsaved: null });
+    // The board behind the title doesn't play, and clicks throw nothing.
+    const behind = game.state;
+    expect(game.step({ aim: T20, breathe: false, throw: true }, STEP)).toEqual([]);
+    expect(game.state).toBe(behind);
+    game.resultAction();
+    // Nothing to pause or to quit.
+    game.pause?.();
+    game.quitToMenu?.();
+    expect(game.run()).toMatchObject({ screen: "title", paused: false, saves: 0 });
+    game.flush();
+    expect(storage.files.size).toBe(0);
+  });
+
+  it("starts a new run on the page's seed from the title, and saves it at once", () => {
+    const storage = memorySaveStorage();
+    const game = createRunGame("page-seed", { storage });
+    game.newRun?.("");
+    expect(game.waiting).toBe(false);
+    expect(game.run()).toMatchObject({
+      seed: "page-seed",
+      leg: 0,
+      status: "playing",
+      screen: null,
+      venue: "back-room",
+      opponent: "Regular",
+      loaded: { status: "empty", from: null },
+      saved: { ok: true },
+      saves: 1,
+    });
+    // The click on New run throws nothing.
+    expect(game.state.guardMs).toBe(500);
+    const saved = storage.files.get(FILES.save);
+    if (saved === undefined) throw new Error("nothing was saved");
+    expect(decodeRunSave(saved, PLACEHOLDER_LADDER).leg?.play.actions).toEqual([]);
+  });
+
+  it("starts a new run on the seed the player typed in, trimmed, and on nothing that isn't valid", () => {
+    const storage = memorySaveStorage();
+    const game = createRunGame("page-seed", { storage });
+    game.newRun?.("x".repeat(33));
+    game.newRun?.("pub\tnight");
+    expect(game.run()).toMatchObject({ screen: "title", saves: 0 });
+    game.newRun?.("  pub night  ");
+    expect(game.run()).toMatchObject({ seed: "pub night", screen: null, saves: 1 });
+    expect(decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER).run.seed).toBe(
+      "pub night",
+    );
+    // The same seed plays the same run: the first leg's hazards and opponent match.
+    const again = createRunGame("other", { storage: memorySaveStorage() });
+    again.newRun?.("pub night");
+    expect(again.run()?.effects).toEqual(game.run()?.effects);
+  });
+
+  it("starts past the title with a new run when nothing is saved, and saves it at once", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("page-seed", { storage });
+    expect(game.waiting).toBe(false);
+    expect(game.run()).toMatchObject({
+      seed: "page-seed",
+      screen: null,
+      saved: { ok: true },
+      saves: 1,
+    });
+  });
+
+  it("saves after every dart that lands and every visit, keeping the one before as the backup", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("autosave", { storage });
+    let darts = 0;
+    for (let i = 0; i < 1200; i++) {
+      const before = game.run()?.saves ?? 0;
+      const events = (() => {
+        const { state } = game;
+        const mine = state.phase === "aiming" && currentPlayer(state.match) === 0;
+        return game.step({ aim: T20, breathe: false, throw: mine && state.phaseMs >= 300 }, STEP);
+      })();
+      const landed = events.filter((e) => e.type === "landed").length;
+      darts += landed;
+      const checkpoint = events.some((e) => ["landed", "timedOut", "cleared"].includes(e.type));
+      expect(game.run()?.saves).toBe(before + (checkpoint ? 1 : 0));
+      if (landed > 0) {
+        // The save holds every dart counted so far, the one that just landed included.
+        const text = storage.files.get(FILES.save) ?? "";
+        const actions = decodeRunSave(text, PLACEHOLDER_LADDER).leg?.play.actions ?? [];
+        expect(actions).toHaveLength(darts);
+        const backup = storage.files.get(FILES.backup) ?? "";
+        const previous = decodeRunSave(backup, PLACEHOLDER_LADDER).leg?.play.actions ?? [];
+        expect(previous.length).toBeLessThan(darts);
+      }
+    }
+    expect(darts).toBeGreaterThan(6);
+  });
+
+  it("offers to continue a saved run on the title after a reload, then plays on from the same state", () => {
+    const storage = memorySaveStorage();
+    const first = inRun("reload", { storage });
+    play(first, 900);
+    const thrown = currentLeg(first.state.match).visits.length;
+    expect(thrown).toBeGreaterThan(0);
+
+    const second = createRunGame("reload", { storage });
+    expect(second.waiting).toBe(true);
+    expect(second.run()).toMatchObject({
+      screen: "title",
+      canContinue: true,
+      loaded: { status: "loaded", from: "save" },
+    });
+    expect(second.hudRun()).toMatchObject({ screen: "title", canContinue: true });
+    expect(second.state.match).toEqual(first.state.match);
+    // Nothing moves while it waits, and the result button does nothing.
+    const waiting = second.state;
+    expect(second.step({ ...IDLE, throw: true }, STEP)).toEqual([]);
+    second.resultAction();
+    expect(second.state).toBe(waiting);
+
+    second.continueRun?.();
+    expect(second.waiting).toBe(false);
+    expect(second.state.guardMs).toBe(500);
+    play(second, 600);
+    expect(currentLeg(second.state.match).visits.length).toBeGreaterThan(thrown);
+  });
+
+  it("goes from the result card through the shop to the next leg after a win, saving each step", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("next", { storage });
+    finish(game);
+    expect(game.run()).toMatchObject({ leg: 0, status: "playing", stats: { legsWon: 1 } });
+    expect(game.hudRun()?.stats.status).toBe("playing");
+    // The won leg's save already has the shop open, so a reload from here opens it.
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved).toMatchObject({ run: { leg: 1, shop: { rerolls: 0 } }, leg: null });
+    let saves = game.run()?.saves ?? 0;
+    game.resultAction();
+    expect(game.run()).toMatchObject({ leg: 0, screen: "shop", saves });
+    expect(game.waiting).toBe(true);
+    expect(game.hudRun()?.shop).toMatchObject({ leg: 1, opponent: "Pool Shark" });
+    // Nothing plays while the shop is open.
+    const state = game.state;
+    expect(game.step({ aim: T20, breathe: false, throw: true }, STEP)).toEqual([]);
+    expect(game.state).toBe(state);
+
+    // As the shop comes up, its buttons wait out the guard, so a press meant for "Next leg"
+    // buys nothing.
+    const gold = game.run()?.shop?.gold ?? 0;
+    expect(game.shopAction?.({ type: "buy", item: { staple: "bar-towel" } })).toEqual({
+      ok: false,
+      reason: "closed",
+    });
+    idle(game, SCREEN_GUARD_MS - STEP);
+    game.leaveShop?.();
+    expect(game.run()).toMatchObject({ screen: "shop", upgrades: [], saves });
+    idle(game, STEP);
+
+    // Buying is saved at once.
+    expect(gold).toBeGreaterThanOrEqual(12);
+    expect(game.shopAction?.({ type: "buy", item: { staple: "bar-towel" } })).toMatchObject({
+      ok: true,
+    });
+    expect(game.run()).toMatchObject({ saves: ++saves, upgrades: ["bar-towel"] });
+    expect(game.run()?.shop?.gold).toBe(gold - 12);
+    expect(
+      decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER).run,
+    ).toMatchObject({ upgrades: ["bar-towel"], gold: gold - 12 });
+    // A refusal saves nothing.
+    expect(game.shopAction?.({ type: "sell", slot: 5 })).toEqual({ ok: false, reason: "unknown" });
+    expect(game.run()?.saves).toBe(saves);
+
+    game.leaveShop?.();
+    expect(game.run()).toMatchObject({
+      leg: 1,
+      opponent: "Pool Shark",
+      screen: null,
+      saves: saves + 1,
+      shop: null,
+      // The upgrade bought, then the leg's hazard.
+      effects: ["bar-towel", "last-call"],
+    });
+    expect(game.state).toMatchObject({ phase: "aiming", guardMs: 500 });
+    expect(dartsLeft(game.state.match)).toBe(3);
+    // Out of the shop, its buttons do nothing.
+    expect(game.shopAction?.({ type: "reroll" })).toEqual({ ok: false, reason: "closed" });
+  });
+
+  it("continues a run saved in the shop from the title, in its shop", () => {
+    const storage = memorySaveStorage();
+    const first = inRun("shop-reload", { storage });
+    finish(first);
+    first.resultAction();
+    idle(first, SCREEN_GUARD_MS);
+    first.shopAction?.({ type: "reroll" });
+    const shop = first.run()?.shop;
+    first.dispose?.();
+
+    const game = createRunGame("shop-reload", { storage });
+    expect(game.run()).toMatchObject({ screen: "title", canContinue: true, shop });
+    expect(game.hudRun()?.shop?.view).toEqual(shop);
+    // The shop's buttons do nothing behind the title.
+    expect(game.shopAction?.({ type: "reroll" })).toEqual({ ok: false, reason: "closed" });
+    game.continueRun?.();
+    expect(game.run()?.screen).toBe("shop");
+    expect(game.waiting).toBe(true);
+    // A double click on Continue doesn't reach the shop's buttons under it.
+    expect(game.shopAction?.({ type: "reroll" })).toEqual({ ok: false, reason: "closed" });
+    idle(game, SCREEN_GUARD_MS);
+    game.leaveShop?.();
+    expect(game.run()).toMatchObject({ leg: 1, screen: null });
+    expect(game.state).toMatchObject({ phase: "aiming", guardMs: 500 });
+
+    // A scenario can open straight on the shop.
+    const shown = inRun("x", {
+      storage: memorySaveStorage({ [FILES.save]: storage.files.get(FILES.backup) ?? "" }),
+    });
+    expect(shown.run()?.screen).toBe("shop");
+  });
+
+  it("shows the summary after a lost leg, and offers no Continue for it on the title", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("lose", { storage });
+    finish(game, false);
+    expect(game.run()).toMatchObject({ status: "lost", screen: null });
+    game.resultAction();
+    expect(game.run()).toMatchObject({ screen: "summary", canContinue: false });
+    expect(game.waiting).toBe(true);
+    expect(game.hudRun()?.seed).toBe("lose");
+
+    const reloaded = inRun("lose", { storage });
+    expect(reloaded.run()).toMatchObject({ status: "lost", screen: "summary" });
+    expect(reloaded.step({ ...IDLE, throw: true }, STEP)).toEqual([]);
+
+    // A finished run can't be continued, so the title doesn't offer it.
+    const title = createRunGame("lose", { storage });
+    expect(title.run()).toMatchObject({ screen: "title", canContinue: false });
+    title.continueRun?.();
+    expect(title.run()?.screen).toBe("title");
+
+    // From the summary, back to the title, which has nothing to continue either.
+    game.quitToMenu?.();
+    expect(game.run()).toMatchObject({ screen: "title", canContinue: false });
+  });
+
+  it("starts a new run on a new seed from the summary or the title", () => {
+    const storage = memorySaveStorage({ [FILES.save]: lostRunSave() });
+    // The page's seed is the lost run's, so the new run takes the next one.
+    const game = inRun("lost", { storage });
+    expect(game.run()).toMatchObject({ seed: "lost", screen: "summary" });
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ seed: "lost-1", leg: 0, status: "playing", screen: null });
+    expect(game.state.guardMs).toBe(500);
+    // The finished run is the backup now.
+    expect(decodeRunSave(storage.files.get(FILES.backup) ?? "", PLACEHOLDER_LADDER).run.seed).toBe(
+      "lost",
+    );
+
+    // A finished run on the title is replaced without a question.
+    const title = createRunGame("lost", {
+      storage: memorySaveStorage({ [FILES.save]: lostRunSave() }),
+    });
+    title.newRun?.();
+    expect(title.run()).toMatchObject({ seed: "lost-1", screen: null, leg: 0 });
+  });
+
+  it("asks before a new run replaces a run that could be continued, and keeps it unless told", () => {
+    const storage = memorySaveStorage();
+    play(inRun("kept", { storage }), 900);
+    const before = storage.files.get(FILES.save);
+
+    const game = createRunGame("kept", { storage });
+    expect(game.run()?.canContinue).toBe(true);
+    game.newRun?.("  fresh start ");
+    expect(game.run()).toMatchObject({ screen: "confirm", seed: "kept", saves: 0 });
+    expect(game.waiting).toBe(true);
+    expect(game.hudRun()?.screen).toBe("confirm");
+    expect(game.step({ ...IDLE, throw: true }, STEP)).toEqual([]);
+    // Backing out keeps the saved run, untouched.
+    game.back?.();
+    expect(game.run()).toMatchObject({ screen: "title", canContinue: true, seed: "kept" });
+    expect(storage.files.get(FILES.save)).toBe(before);
+    // Neither Continue nor New run work on the question.
+    game.newRun?.("fresh start");
+    game.continueRun?.();
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("confirm");
+    expect(storage.files.get(FILES.save)).toBe(before);
+
+    // Yes replaces it with the new run: the seed typed in first, then (from a new title) none.
+    game.back?.();
+    game.newRun?.("fresh start");
+    // As the question comes up, "Start new run" sits where New run was: the second click of a
+    // double click on New run lands on it, and is ignored until the guard is over.
+    game.confirmNewRun?.();
+    idle(game, SCREEN_GUARD_MS - STEP);
+    game.confirmNewRun?.();
+    expect(game.run()).toMatchObject({ screen: "confirm", seed: "kept" });
+    expect(storage.files.get(FILES.save)).toBe(before);
+    // Going back and asking again starts the guard again.
+    game.back?.();
+    idle(game, SCREEN_GUARD_MS);
+    game.newRun?.("fresh start");
+    game.confirmNewRun?.();
+    expect(game.run()?.screen).toBe("confirm");
+    idle(game, SCREEN_GUARD_MS);
+    game.confirmNewRun?.();
+    expect(game.run()).toMatchObject({ seed: "fresh start", screen: null, leg: 0, saves: 1 });
+    expect(game.state.guardMs).toBe(500);
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.run.seed).toBe("fresh start");
+    expect(storage.files.get(FILES.backup)).toBe(before);
+  });
+
+  it("falls back to the backup when the save is corrupt, and starts fresh when both are", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const storage = memorySaveStorage();
+      const first = inRun("fallback", { storage });
+      play(first, 900);
+      const backup = storage.files.get(FILES.backup);
+      storage.files.set(FILES.save, "{ cut off");
+
+      const second = createRunGame("fallback", { storage });
+      expect(second.run()).toMatchObject({
+        screen: "title",
+        canContinue: true,
+        loaded: { status: "loaded", from: "backup" },
+      });
+      expect(storage.files.get(copy(1))).toBe("{ cut off");
+      expect(storage.files.get(FILES.backup)).toBe(backup);
+      // A word to the player that the run went back a step, until they dismiss it.
+      expect(second.run()?.notice).toBe("backup");
+      expect(second.hudRun()?.notice).toBe("backup");
+      second.dismissNotice?.();
+      expect(second.run()?.notice).toBeNull();
+
+      storage.files.set(FILES.backup, "also broken");
+      const third = inRun("fresh", { storage });
+      expect(third.run()).toMatchObject({
+        seed: "fresh",
+        leg: 0,
+        screen: null,
+        loaded: { status: "unreadable" },
+        saved: { ok: true },
+        notice: "unreadable",
+      });
+      expect(third.hudRun()?.notice).toBe("unreadable");
+      expect(storage.files.get(copy(1))).toBe("{ cut off");
+      expect(storage.files.get(copy(2))).toBe("also broken");
+      // A fourth start finds the same broken text, and keeps no second copy of it.
+      storage.files.set(FILES.save, "{ cut off");
+      storage.files.set(FILES.backup, "also broken");
+      inRun("fresh", { storage });
+      expect(storage.files.has(copy(3))).toBe(false);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("leaves a newer version's save alone, plays on unsaved, and says so", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const storage = memorySaveStorage();
+      play(inRun("newer", { storage }), 900);
+      storage.files.set(FILES.save, newerSave());
+      const before = Object.fromEntries(storage.files);
+
+      const game = createRunGame("older", { storage });
+      // The title says runs aren't saved, and offers nothing to continue.
+      expect(game.run()).toMatchObject({
+        screen: "title",
+        canContinue: false,
+        loaded: { status: "newer" },
+        saved: null,
+        notice: "newer",
+      });
+      expect(game.hudRun()).toMatchObject({
+        notice: "newer",
+        unsaved: "newer",
+        canContinue: false,
+      });
+      // A new run over it asks nothing, as it replaces nothing.
+      game.newRun?.();
+      expect(game.run()).toMatchObject({
+        seed: "older",
+        leg: 0,
+        screen: null,
+        saved: { ok: false, reason: "read-only" },
+      });
+      play(game, 900);
+      expect(currentLeg(game.state.match).visits.length).toBeGreaterThan(0);
+      expect(game.run()?.saved).toMatchObject({ ok: false, reason: "read-only" });
+      // Paused, the menu says so too, and quitting saves nothing: there is still nothing to
+      // continue.
+      game.pause?.();
+      expect(game.hudRun()).toMatchObject({ paused: true, unsaved: "newer" });
+      game.quitToMenu?.();
+      expect(game.run()).toMatchObject({ screen: "title", canContinue: false });
+      // The newer save and its backup are as they were, and nothing was copied aside.
+      expect(Object.fromEntries(storage.files)).toEqual(before);
+      // Refused saves aren't warned about one by one: the load's warning is the only one.
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      // Skipping the title plays on unsaved just the same.
+      const skipped = inRun("older", { storage });
+      expect(skipped.run()).toMatchObject({
+        screen: null,
+        saved: { ok: false, reason: "read-only" },
+      });
+      play(skipped, 300);
+      expect(Object.fromEntries(storage.files)).toEqual(before);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("tells the player when a newer version writes the save while the run plays", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("overtaken", { storage });
+    play(game, 300);
+    expect(game.run()?.notice).toBeNull();
+    const newer = newerSave();
+    storage.files.set(FILES.save, newer);
+    play(game, 900);
+    expect(game.run()).toMatchObject({
+      saved: { ok: false, reason: "read-only" },
+      notice: "newer",
+    });
+    expect(storage.files.get(FILES.save)).toBe(newer);
+    // Dismissed, it stays away: later refused saves don't bring it back.
+    game.dismissNotice?.();
+    play(game, 900);
+    expect(game.run()?.notice).toBeNull();
+  });
+
+  it("saves every second while the player aims, so a reload keeps the time used", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("aiming", { storage });
+    expect(game.state).toMatchObject({ phase: "aiming", turn: 0 });
+    const saves = game.run()?.saves ?? 0;
+    // Steps of a sixtieth of a second add up to a hair under a second in 60, so a save takes 61.
+    const perSave = Math.ceil(AIMING_SAVE_MS / STEP) + 1;
+    play(game, 3 * perSave - 1, false);
+    expect(game.run()?.saves).toBe(saves + 2);
+    play(game, 1, false);
+    expect(game.run()?.saves).toBe(saves + 3);
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.leg?.play.phaseMs).toBeGreaterThanOrEqual(3 * AIMING_SAVE_MS);
+    const reloaded = inRun("aiming", { storage });
+    expect(reloaded.state.phaseMs).toBeGreaterThanOrEqual(3 * AIMING_SAVE_MS);
+  });
+
+  it("saves at once when the page is hidden or left, and not after it is disposed", () => {
+    const storage = memorySaveStorage();
+    const page = testPage();
+    const game = inRun("hidden", { storage, page });
+    const saves = (): number => game.run()?.saves ?? 0;
+    play(game, 20, false);
+    const start = saves();
+    // Shown again: nothing to do.
+    page.fire("visibilitychange");
+    expect(saves()).toBe(start);
+    expect(game.paused).toBe(false);
+    page.shown = false;
+    page.fire("visibilitychange");
+    expect(saves()).toBe(start + 1);
+    const text = storage.files.get(FILES.save) ?? "";
+    expect(decodeRunSave(text, PLACEHOLDER_LADDER).leg?.play.phaseMs).toBe(game.state.phaseMs);
+    // Hidden, it paused too.
+    expect(game.paused).toBe(true);
+    page.shown = true;
+    game.resume?.();
+    // Nothing moved since: no save.
+    page.fire("pagehide");
+    expect(saves()).toBe(start + 1);
+    play(game, 5, false);
+    page.fire("pagehide");
+    expect(saves()).toBe(start + 2);
+    expect(inRun("hidden", { storage }).state.phaseMs).toBe(game.state.phaseMs);
+
+    play(game, 5, false);
+    game.dispose?.();
+    page.fire("pagehide");
+    page.fire("blur");
+    expect(saves()).toBe(start + 2);
+    expect(game.paused).toBe(false);
+  });
+
+  it("plays without saving when there is no storage", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const game = inRun("nowhere", { storage: null });
+      expect(game.run()).toMatchObject({ screen: null, saved: { ok: false, reason: "storage" } });
+      play(game, 300);
+      expect(game.state.match.legs[0]?.visits.length).toBeGreaterThan(0);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("the opponent choice in the game", () => {
+  /** Storage holding a run of the choice scenario's seed after `legs` won legs. */
+  const savedAfter = (legs: number) =>
+    memorySaveStorage({ [FILES.save]: encodeRunSave({ run: choiceRun(legs), leg: null }) });
+
+  it("shows the cards after the third leg's win and the shop, then plays the picked card", () => {
+    const storage = savedAfter(2);
+    const game = inRun("ignored", { storage });
+    expect(game.run()).toMatchObject({ leg: 2, screen: null, choice: null, twist: null });
+    finish(game);
+    expect(game.run()).toMatchObject({ status: "playing", stats: { legsWon: 3 } });
+    expect(game.run()?.choice?.picked).toBeNull();
+    // That leg had no card, so its result names no reward.
+    expect(game.hudRun()?.purse).toBeNull();
+
+    // The shop comes first: no card can be picked while it is open.
+    game.resultAction();
+    expect(game.run()?.screen).toBe("shop");
+    game.chooseOpponent?.("riskier");
+    expect(game.run()?.choice?.picked).toBeNull();
+    expect(game.hudRun()?.shop?.opponent).toBeNull();
+    // Leaving it shows the cards, saved with the shop closed and no card picked yet.
+    idle(game, SCREEN_GUARD_MS);
+    game.leaveShop?.();
+    expect(game.run()).toMatchObject({ screen: "choice", shop: null, choice: { picked: null } });
+    const closed = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(closed).toMatchObject({ run: { shop: null, choice: { picked: null } }, leg: null });
+    expect(game.waiting).toBe(true);
+    expect(game.hudRun()?.choice).toMatchObject({
+      leg: 3,
+      riskier: { opponent: "Net Mender", gold: 40, twist: { id: "long-night" } },
+      safer: { opponent: "Deckhand", gold: 10 },
+    });
+    // Nothing is thrown while the cards wait, and the result button does nothing more.
+    const waiting = game.state;
+    expect(game.step({ ...IDLE, throw: true }, STEP)).toEqual([]);
+    game.resultAction();
+    expect(game.state).toBe(waiting);
+
+    // A pick as the cards come up is a press meant for the shop, a buy or Continue pressed twice:
+    // it is ignored until the cards have been on show for `CHOICE_GUARD_MS`.
+    game.chooseOpponent?.("safer");
+    idle(game, CHOICE_GUARD_MS - STEP);
+    game.chooseOpponent?.("safer");
+    expect(game.run()).toMatchObject({ screen: "choice", choice: { picked: null } });
+    idle(game, STEP);
+
+    const saves = game.run()?.saves ?? 0;
+    game.chooseOpponent?.("riskier");
+    expect(game.waiting).toBe(false);
+    expect(game.run()).toMatchObject({
+      leg: 3,
+      screen: null,
+      opponent: "Net Mender",
+      twist: "long-night",
+      choice: { picked: "riskier" },
+      saves: saves + 1,
+    });
+    expect(game.hudRun()?.twist).toMatchObject({ name: "Long Night", detail: "701 to start" });
+    // The card's reward is named on the result card if the leg is won.
+    expect(game.hudRun()?.purse).toBe(40);
+    expect(game.state).toMatchObject({ phase: "aiming", guardMs: 500 });
+    expect(currentLeg(game.state.match).scores).toEqual([701, 701]);
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.run.choice?.picked).toBe("riskier");
+    // A second pick changes nothing.
+    game.chooseOpponent?.("safer");
+    expect(game.run()?.choice?.picked).toBe("riskier");
+  });
+
+  it("brings the cards back after a reload, and the picked leg after another", () => {
+    const storage = savedAfter(3);
+    const prompt = createRunGame("ignored", { storage });
+    expect(prompt.run()).toMatchObject({ screen: "title", canContinue: true });
+    idle(prompt, CHOICE_GUARD_MS);
+    // The cards wait behind the title: picking does nothing there.
+    prompt.chooseOpponent?.("safer");
+    expect(prompt.run()?.choice?.picked).toBeNull();
+    prompt.continueRun?.();
+    expect(prompt.run()?.screen).toBe("choice");
+    // The title's time doesn't count towards the cards' guard.
+    prompt.chooseOpponent?.("safer");
+    expect(prompt.run()?.choice?.picked).toBeNull();
+    idle(prompt, CHOICE_GUARD_MS);
+    prompt.chooseOpponent?.("safer");
+    expect(prompt.run()).toMatchObject({
+      screen: null,
+      opponent: "Deckhand",
+      twist: "bounty-segment",
+    });
+    expect(currentLeg(prompt.state.match).scores).toEqual([501, 501]);
+
+    const reloaded = inRun("ignored", { storage });
+    expect(reloaded.run()).toMatchObject({
+      leg: 3,
+      screen: null,
+      opponent: "Deckhand",
+      twist: "bounty-segment",
+      choice: { picked: "safer" },
+    });
+  });
+});
+
+describe("pausing a run", () => {
+  it("stands still while paused, and holds off clicks once resumed", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("pause", { storage });
+    play(game, 200);
+    expect(game.run()?.canContinue).toBe(true);
+    expect(game.hudRun()?.pausable).toBe(true);
+    const saves = game.run()?.saves ?? 0;
+    game.pause?.();
+    expect(game.paused).toBe(true);
+    expect(game.waiting).toBe(true);
+    expect(game.run()).toMatchObject({ paused: true, screen: null });
+    expect(game.hudRun()).toMatchObject({ paused: true, pausable: false, seed: "pause" });
+    // Pausing saved what moved since the last save.
+    expect(game.run()?.saves).toBe(saves + 1);
+    const still = game.state;
+    expect(game.step({ aim: T20, breathe: true, throw: true }, STEP)).toEqual([]);
+    game.resultAction();
+    expect(game.state).toBe(still);
+    // Pausing again changes nothing.
+    game.pause?.();
+    expect(game.run()?.saves).toBe(saves + 1);
+
+    game.resume?.();
+    expect(game.paused).toBe(false);
+    expect(game.state.guardMs).toBe(500);
+    play(game, 600);
+    expect(game.state.timeMs).toBeGreaterThan(still.timeMs);
+  });
+
+  it("pauses when the page loses the focus or is hidden, in a leg or a shop, and nowhere else", () => {
+    const page = testPage();
+    const game = createRunGame("blur", { storage: memorySaveStorage(), page });
+    // On the title there is nothing to pause.
+    page.fire("blur");
+    expect(game.paused).toBe(false);
+    game.newRun?.();
+    page.fire("blur");
+    expect(game.paused).toBe(true);
+    game.resume?.();
+    page.shown = false;
+    page.fire("visibilitychange");
+    expect(game.paused).toBe(true);
+    page.shown = true;
+    game.resume?.();
+
+    // In the shop, the shop's buttons wait for the resume.
+    finish(game);
+    game.resultAction();
+    expect(game.run()?.screen).toBe("shop");
+    idle(game, SCREEN_GUARD_MS);
+    expect(game.shopAction?.({ type: "reroll" })).toMatchObject({ ok: true });
+    page.fire("blur");
+    expect(game.run()).toMatchObject({ screen: "shop", paused: true });
+    expect(game.shopAction?.({ type: "reroll" })).toEqual({ ok: false, reason: "closed" });
+    game.leaveShop?.();
+    expect(game.run()).toMatchObject({ screen: "shop", leg: 0 });
+    // Paused, the shop's guard time doesn't run, and the scene doesn't call idle at all; once
+    // resumed, the guard starts again, so the click on Resume buys nothing under it.
+    idle(game, 1000);
+    game.resume?.();
+    expect(game.shopAction?.({ type: "reroll" })).toEqual({ ok: false, reason: "closed" });
+    idle(game, SCREEN_GUARD_MS);
+    expect(game.shopAction?.({ type: "reroll" })).toMatchObject({ ok: true });
+    game.leaveShop?.();
+    expect(game.run()).toMatchObject({ screen: null, leg: 1 });
+
+    // On the summary there is nothing to pause either.
+    finish(game, false);
+    game.resultAction();
+    expect(game.run()?.screen).toBe("summary");
+    page.fire("blur");
+    expect(game.paused).toBe(false);
+  });
+
+  it("pauses over the opponent cards, whose guard waits, and quits and continues back to them", () => {
+    const storage = memorySaveStorage({
+      [FILES.save]: encodeRunSave({ run: choiceRun(3), leg: null }),
+    });
+    const game = inRun("ignored", { storage });
+    expect(game.run()?.screen).toBe("choice");
+    expect(game.hudRun()?.pausable).toBe(true);
+    idle(game, CHOICE_GUARD_MS - 2 * STEP);
+    game.pause?.();
+    expect(game.hudRun()).toMatchObject({ screen: "choice", paused: true, pausable: false });
+    // Paused, the cards' guard time stands still, and no card can be picked.
+    idle(game, 1000);
+    game.chooseOpponent?.("safer");
+    expect(game.run()?.choice?.picked).toBeNull();
+
+    // Quitting saves the run at its cards, and Continue brings them back, guarded again.
+    game.quitToMenu?.();
+    expect(game.run()).toMatchObject({ screen: "title", canContinue: true });
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved).toMatchObject({ run: { shop: null, choice: { picked: null } }, leg: null });
+    game.continueRun?.();
+    expect(game.run()?.screen).toBe("choice");
+    game.chooseOpponent?.("safer");
+    expect(game.run()?.choice?.picked).toBeNull();
+    // Resuming over the cards starts their guard again, too.
+    idle(game, CHOICE_GUARD_MS - STEP);
+    game.pause?.();
+    game.resume?.();
+    idle(game, CHOICE_GUARD_MS - STEP);
+    game.chooseOpponent?.("safer");
+    expect(game.run()?.choice?.picked).toBeNull();
+    idle(game, STEP);
+    game.chooseOpponent?.("safer");
+    expect(game.run()).toMatchObject({ screen: null, choice: { picked: "safer" } });
+  });
+
+  it("says on the title and the pause menu that runs aren't saved when there is no storage", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const game = createRunGame("nowhere", { storage: null });
+      expect(game.hudRun()).toMatchObject({ screen: "title", unsaved: "storage" });
+      game.newRun?.();
+      play(game, 30);
+      game.pause?.();
+      expect(game.hudRun()).toMatchObject({ paused: true, unsaved: "storage" });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("saves before quitting to the title, and Continue picks the run up where it was", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("quit", { storage });
+    // Mid-visit, between the aiming saves.
+    play(game, 300);
+    play(game, 20, false);
+    const state = game.state;
+    // Quitting is from the pause menu only.
+    game.quitToMenu?.();
+    expect(game.run()?.screen).toBeNull();
+    game.pause?.();
+    play(game, 20, false);
+    const saves = game.run()?.saves ?? 0;
+    game.quitToMenu?.();
+    expect(game.run()).toMatchObject({
+      screen: "title",
+      paused: false,
+      canContinue: true,
+      saves: saves + 1,
+    });
+    // The save has the leg as it stood, to the step.
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.leg?.play.phaseMs).toBe(state.phaseMs);
+    expect(inRun("quit", { storage }).state.match).toEqual(state.match);
+
+    // Back on the title, nothing steps, and Continue goes on from the same state.
+    expect(game.step({ ...IDLE, throw: true }, STEP)).toEqual([]);
+    game.continueRun?.();
+    expect(game.run()?.screen).toBeNull();
+    expect(game.state.match).toEqual(state.match);
+    expect(game.state.phaseMs).toBe(state.phaseMs);
+    expect(game.state.guardMs).toBe(500);
+  });
+});

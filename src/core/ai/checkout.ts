@@ -1,0 +1,299 @@
+import { createBoardCache } from "../board/board-cache";
+import type { BoardGeometry } from "../board/geometry";
+import { type HitScorer, type ScoredHit, scoreDart, scoredHit } from "../match/rules";
+import { boardTargets, type Target } from "./targets";
+
+/**
+ * The checkout solver: the preferred way to finish a remaining score with the darts left in a
+ * visit.
+ *
+ * It searches every route of up to `MAX_CHECKOUT_DARTS` darts over the beds of the board it is
+ * given (`boardTargets`), so it follows that board's segment values and order, and rings removed
+ * by a modifier are never part of a route. Each dart of a route is checked with the real rules
+ * (`scoreDart`): every dart but the last must score without busting, and the last must check out,
+ * which means reaching exactly 0 on a double or the bull.
+ *
+ * Preference, in this order:
+ * 1. **Fewest darts**, with one exception: when the best of the shortest routes ends on the bull
+ *    and the darts left allow one more dart, the best route one dart longer that ends on a
+ *    double wins, if there is one. A double is a far easier finish than the bull (for the
+ *    opponent AI about twice as likely at the same σ), so with darts to spare professionals
+ *    avoid the bull. So 50 is S10 D20 with two or three darts and the bull with one, 110 is
+ *    T20 S10 D20 with three darts and T20 Bull with two, and 170, 167, 164 and 161 still end on
+ *    the bull because no route of three darts avoids it.
+ * 2. **Lowest penalty**, the sum of each dart's penalty below. It encodes the professional
+ *    habits: set up with a high treble or an easy single, and finish on a double that keeps
+ *    splitting after a miss.
+ * 3. **The easier first dart**, then the easier second dart (lower penalty first). So 167 is
+ *    T20 T19 Bull, not T19 T20 Bull.
+ * 4. Board order of the targets (`Target.index`), so every answer is deterministic.
+ *
+ * Penalties for a setup dart (any dart but the last):
+ * - treble: `TREBLE_RANK_PENALTY` × its rank among the board's treble scores, highest first
+ *   (so T20 0, T19 0.5, …, T1 9.5 on a regulation board),
+ * - single: `SINGLE_SETUP_PENALTY` (a big bed),
+ * - outer bull, double, bull: the constants below (small beds, rarely worth it).
+ *
+ * Penalties for the finishing dart:
+ * - a double leaving 40, 32 or 16 (D20, D16, D8 on a regulation board): 0, 1 and 2, the
+ *   favourite finishes,
+ * - any other double: `4 + 2 × (4 − splits)`, where splits counts how often a miss into the
+ *   double's own single leaves another even number to finish on (D12 = 24 → 12 → 6 has 2),
+ * - the bull: `BULL_PENALTY`, the hardest finish, used when nothing else fits.
+ *
+ * Scores need not be whole numbers. A board with fractional values (a segment worth 1.5, say)
+ * can leave a remaining score that no combination of beds reaches exactly. The solver works on
+ * the scores the board can actually produce, compared exactly as the rules compare them, so for
+ * such a score it answers null ("no route"), which is a valid answer: the leg goes on, and the
+ * opponent AI then plays for score instead.
+ *
+ * **Effects.** A solver can take a `HitScorer`, which turns each bed's hit into the dart the
+ * rules count: its score after scoring effects, and whether it may finish (`canFinish`). The
+ * solver then plans with those scores and finishers, so its routes match what the match will
+ * count. In play the scorer is the effect pipeline's, which rounds every score to a whole number,
+ * so with effects every remaining score stays whole and the routes are the usual whole-number
+ * ones. The scorer is asked once per bed with the dart in hand, and every dart of a route is
+ * assumed to score the same way. A route never plans on a forgiven bust or on added darts. A bed
+ * that may finish but isn't a double or the bull (a treble, say) gets the double's finishing
+ * penalty for its score.
+ */
+
+export const MAX_CHECKOUT_DARTS = 3;
+
+export const TREBLE_RANK_PENALTY = 0.5;
+export const SINGLE_SETUP_PENALTY = 1;
+export const OUTER_BULL_SETUP_PENALTY = 4;
+export const DOUBLE_SETUP_PENALTY = 14;
+export const BULL_PENALTY = 14;
+
+const SETUP_PENALTY = {
+  single: SINGLE_SETUP_PENALTY,
+  "outer-bull": OUTER_BULL_SETUP_PENALTY,
+  double: DOUBLE_SETUP_PENALTY,
+  bull: BULL_PENALTY,
+} as const;
+
+/** Finishing scores the professionals aim to leave, best first. */
+export const FAVOURITE_FINISHES: readonly number[] = Object.freeze([40, 32, 16]);
+
+export interface CheckoutRoute {
+  /** The darts to throw in order. The last one checks out. */
+  readonly darts: readonly Target[];
+  /** Sum of the darts' penalties: lower is preferred among routes with as many darts. */
+  readonly penalty: number;
+}
+
+export interface CheckoutSolver {
+  readonly geometry: BoardGeometry;
+  /** Every bed of the board, as `boardTargets` lists them, with their plain hits. */
+  readonly targets: readonly Target[];
+  /** What the rules count for a dart in `target`'s bed, under this solver's scorer. */
+  scored(target: Target): ScoredHit;
+  /** The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null. */
+  find(remaining: number, dartsLeft: number): CheckoutRoute | null;
+  /** Penalty of throwing `target` as a setup dart (not the last dart of a route). */
+  setupPenalty(target: Target): number;
+  /** Penalty of finishing on `target`, or Infinity when it can't finish a leg. */
+  finishPenalty(target: Target): number;
+}
+
+/** Per board, by what it is: its beds, and its solvers by how they score the beds. */
+const boards = createBoardCache<{
+  readonly targets: readonly Target[];
+  readonly byScoring: Map<string, CheckoutSolver>;
+}>();
+/** A fast path for a geometry object and scorer asked before, as play asks every frame. */
+const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, CheckoutSolver>>();
+
+/**
+ * The solver for a board, with every bed scored by `scorer` (by default the plain rules).
+ * Solvers are cached per board and per scoring: two geometry objects of the same board
+ * (`boardGeometryKey`) share their solvers, and two scorers that score every bed the same share a
+ * solver and its answers. A geometry object and scorer seen before find their solver at once,
+ * without scoring the beds again. A board that only turns is one board, so it never makes a new
+ * solver: play turns points, not the board (see `turnPoint`).
+ */
+export function checkoutSolver(
+  geometry: BoardGeometry,
+  scorer: HitScorer = scoredHit,
+): CheckoutSolver {
+  let byScorer = solversByScorer.get(geometry);
+  if (byScorer === undefined) {
+    byScorer = new WeakMap();
+    solversByScorer.set(geometry, byScorer);
+  }
+  const known = byScorer.get(scorer);
+  if (known !== undefined) return known;
+
+  const board = boards.get(geometry, () => ({
+    targets: boardTargets(geometry),
+    byScoring: new Map(),
+  }));
+  const { targets } = board;
+  const scored = targets.map((t) => scorer(t.hit));
+  const key = scored
+    .map((s) => `${s.hit.ring}/${s.hit.segment}/${s.hit.score}/${s.canFinish ? 1 : 0}`)
+    .join(",");
+  let solver = board.byScoring.get(key);
+  if (solver === undefined) {
+    solver = createSolver(geometry, targets, scored);
+    board.byScoring.set(key, solver);
+  }
+  byScorer.set(scorer, solver);
+  return solver;
+}
+
+/**
+ * The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null, with
+ * the beds scored by `scorer` (by default the plain rules).
+ */
+export function findCheckout(
+  remaining: number,
+  dartsLeft: number,
+  geometry: BoardGeometry,
+  scorer: HitScorer = scoredHit,
+): CheckoutRoute | null {
+  return checkoutSolver(geometry, scorer).find(remaining, dartsLeft);
+}
+
+/** How often a miss into the double's single leaves another even score of at least 2. */
+export function doubleSplits(score: number): number {
+  let splits = 0;
+  let left = score / 2;
+  while (Number.isInteger(left) && left >= 2 && left % 2 === 0) {
+    splits++;
+    left /= 2;
+  }
+  return splits;
+}
+
+function createSolver(
+  geometry: BoardGeometry,
+  targets: readonly Target[],
+  scoredHits: readonly ScoredHit[],
+): CheckoutSolver {
+  const scored = (t: Target): ScoredHit => {
+    const s = scoredHits[t.index];
+    if (s === undefined) throw new RangeError(`no bed ${t.label} on this board`);
+    return s;
+  };
+
+  const trebleScores = [
+    ...new Set(targets.filter((t) => t.bed === "treble").map((t) => scored(t).hit.score)),
+  ].sort((a, b) => b - a);
+  const setup = targets.map((t) =>
+    t.bed === "treble"
+      ? TREBLE_RANK_PENALTY * trebleScores.indexOf(scored(t).hit.score)
+      : SETUP_PENALTY[t.bed],
+  );
+  const finish = targets.map((t): number => {
+    const { hit, canFinish } = scored(t);
+    if (!canFinish) return Number.POSITIVE_INFINITY;
+    if (t.bed === "bull") return BULL_PENALTY;
+    const favourite = FAVOURITE_FINISHES.indexOf(hit.score);
+    if (favourite >= 0) return favourite;
+    return 4 + 2 * (4 - Math.min(doubleSplits(hit.score), 4));
+  });
+
+  const finishersByScore = new Map<number, Target[]>();
+  for (const t of targets) {
+    const { hit, canFinish } = scored(t);
+    if (!canFinish) continue;
+    const list = finishersByScore.get(hit.score);
+    if (list === undefined) finishersByScore.set(hit.score, [t]);
+    else list.push(t);
+  }
+  const outcomeOf = (remaining: number, t: Target) => {
+    const { hit, canFinish } = scored(t);
+    return scoreDart(remaining, hit, canFinish);
+  };
+
+  const penaltyOf = (darts: readonly Target[]): number[] =>
+    darts.map((t, i) => (i === darts.length - 1 ? finish : setup)[t.index] ?? 0);
+
+  /** Every route of exactly `count` darts, as target lists. */
+  const routesOf = (remaining: number, count: number): Target[][] => {
+    if (count === 1) {
+      return (finishersByScore.get(remaining) ?? [])
+        .filter((t) => outcomeOf(remaining, t).kind === "checkout")
+        .map((t) => [t]);
+    }
+    const routes: Target[][] = [];
+    for (const first of targets) {
+      const outcome = outcomeOf(remaining, first);
+      if (outcome.kind !== "scored") continue;
+      for (const rest of routesOf(outcome.remaining, count - 1)) routes.push([first, ...rest]);
+    }
+    return routes;
+  };
+
+  /**
+   * The preferred route with the fewest darts from `from` to `to`, or null. With `noBull`, routes
+   * that end on the bull don't count.
+   */
+  const bestOf = (remaining: number, from: number, to: number, noBull: boolean) => {
+    let best: { darts: Target[]; penalties: number[]; penalty: number } | null = null;
+    for (let count = from; count <= to && best === null; count++) {
+      for (const darts of routesOf(remaining, count)) {
+        if (noBull && darts[darts.length - 1]?.bed === "bull") continue;
+        const penalties = penaltyOf(darts);
+        const penalty = penalties.reduce((a, b) => a + b, 0);
+        if (best === null || better(darts, penalties, penalty, best)) {
+          best = { darts, penalties, penalty };
+        }
+      }
+    }
+    return best;
+  };
+
+  const cache = new Map<string, CheckoutRoute | null>();
+
+  const find = (remaining: number, dartsLeft: number): CheckoutRoute | null => {
+    if (!Number.isFinite(remaining)) throw new RangeError(`remaining must be finite: ${remaining}`);
+    if (!Number.isInteger(dartsLeft) || dartsLeft < 0) {
+      throw new RangeError(`darts left must be a whole number from 0: ${dartsLeft}`);
+    }
+    const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
+    const key = `${cap}:${remaining}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+
+    let best = bestOf(remaining, 1, cap, false);
+    const last = best?.darts[best.darts.length - 1];
+    if (best !== null && last?.bed === "bull" && best.darts.length < cap) {
+      best = bestOf(remaining, best.darts.length + 1, best.darts.length + 1, true) ?? best;
+    }
+    const route = best === null ? null : { darts: best.darts, penalty: best.penalty };
+    cache.set(key, route);
+    return route;
+  };
+
+  return {
+    geometry,
+    targets,
+    scored,
+    find,
+    setupPenalty: (t) => setup[t.index] ?? Number.POSITIVE_INFINITY,
+    finishPenalty: (t) => finish[t.index] ?? Number.POSITIVE_INFINITY,
+  };
+}
+
+function better(
+  darts: readonly Target[],
+  penalties: readonly number[],
+  penalty: number,
+  best: { darts: readonly Target[]; penalties: readonly number[]; penalty: number },
+): boolean {
+  if (penalty !== best.penalty) return penalty < best.penalty;
+  for (let i = 0; i < penalties.length; i++) {
+    const a = penalties[i] ?? 0;
+    const b = best.penalties[i] ?? 0;
+    if (a !== b) return a < b;
+  }
+  for (let i = 0; i < darts.length; i++) {
+    const a = darts[i]?.index ?? 0;
+    const b = best.darts[i]?.index ?? 0;
+    if (a !== b) return a < b;
+  }
+  return false;
+}

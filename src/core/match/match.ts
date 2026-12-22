@@ -1,0 +1,522 @@
+import type { Hit } from "../board/hit-test";
+import {
+  assertDartRules,
+  assertHit,
+  type BustReason,
+  type DartOutcome,
+  type DartRules,
+  scoreDart,
+  scoredHit,
+} from "./rules";
+
+/**
+ * The match state machine: visits, legs and a match of several legs, for any number of players.
+ *
+ * The state is plain, immutable data (it survives `JSON.stringify` and `structuredClone`), and
+ * `reduce(state, action)` is pure: it returns the next state and the events the action caused,
+ * and never changes its input. So a match replays exactly from its config and the hits thrown,
+ * and it can be saved and resumed at any dart.
+ *
+ * Flow:
+ * - A leg starts with every player on `startScore`. Leg 0 is started by `firstStarter`, and each
+ *   later leg by the next player in turn, so with two players the start alternates.
+ * - Players take visits in turn, from the leg's starter. A visit lasts `dartsPerVisit` darts, read
+ *   when the visit starts, so a later change to the config applies from the next visit on. A dart
+ *   whose rules add darts (`DartRules.extraDarts`) lengthens the visit in play.
+ * - Each dart follows the rules in `rules.ts`. A bust puts the player's score back to what it was
+ *   at the start of the visit and ends the visit at once. A checkout ends the visit and wins the
+ *   leg. Either way the darts left in the visit are not thrown.
+ * - The player who first wins `legsToWin(format)` legs wins the match. Otherwise the next leg
+ *   starts in the same step, so after a won leg the state already shows the new leg. The finished
+ *   leg stays in `legs` and is reported in the `legWon` event.
+ *
+ * Darts are fed in as `Hit`s, straight from `hitTest` or after the effect pipeline has scored them.
+ * A dart that misses the board scores 0. The throw action can carry the dart's `DartRules`, which
+ * effects use to bend the rules for that dart: let it finish from another ring, forgive its bust,
+ * or add darts to the visit. Rules left out are the plain ones (`scoredHit`). The rules are part of
+ * the action, so the match stays plain data and still replays from its actions.
+ */
+
+/** How many legs win the match. */
+export type MatchFormat =
+  | { readonly kind: "firstTo"; readonly legs: number }
+  /** First to more than half of `legs`, which must be odd: best of 5 is first to 3. */
+  | { readonly kind: "bestOf"; readonly legs: number };
+
+export interface MatchConfig {
+  /** Every player's score at the start of a leg: 301, 501, 701 or any whole number from 2. */
+  readonly startScore: number;
+  /** Darts in a visit, a whole number from 1. */
+  readonly dartsPerVisit: number;
+  /** Number of players, a whole number from 1. Player IDs are 0 to `players - 1`. */
+  readonly players: number;
+  readonly format: MatchFormat;
+  /** The player who starts leg 0. */
+  readonly firstStarter: number;
+}
+
+/**
+ * The rules of a leg that effects may change before it starts (`modifyMatch`): its start score
+ * and its darts per visit.
+ */
+export type LegRules = Pick<MatchConfig, "startScore" | "dartsPerVisit">;
+
+/**
+ * How far an effect may take the leg's rules: far past any leg the game plays, but small enough
+ * that a save always holds the leg (a visit's darts and the match's darts have limits there).
+ */
+export const LEG_RULE_LIMITS = Object.freeze({ startScore: 10_000, dartsPerVisit: 9 });
+
+/** Throws a `RangeError` for leg rules outside `LEG_RULE_LIMITS`. */
+export function assertLegRules(rules: LegRules): void {
+  if (typeof rules !== "object" || rules === null) {
+    throw new RangeError(`leg rules must be an object: ${String(rules)}`);
+  }
+  assertWhole(rules.startScore, 2, "start score");
+  assertWhole(rules.dartsPerVisit, 1, "darts per visit");
+  if (rules.startScore > LEG_RULE_LIMITS.startScore) {
+    throw new RangeError(
+      `start score must be at most ${LEG_RULE_LIMITS.startScore}: ${rules.startScore}`,
+    );
+  }
+  if (rules.dartsPerVisit > LEG_RULE_LIMITS.dartsPerVisit) {
+    throw new RangeError(
+      `darts per visit must be at most ${LEG_RULE_LIMITS.dartsPerVisit}: ${rules.dartsPerVisit}`,
+    );
+  }
+}
+
+/** A single leg of 501 between two players, with 3 darts per visit, player 0 starting. */
+export const DEFAULT_MATCH_CONFIG: MatchConfig = Object.freeze({
+  startScore: 501,
+  dartsPerVisit: 3,
+  players: 2,
+  format: Object.freeze({ kind: "firstTo", legs: 1 }),
+  firstStarter: 0,
+});
+
+/** One dart as it counted. */
+export interface Dart {
+  readonly hit: Hit;
+  /** The player's score before this dart. */
+  readonly scoreBefore: number;
+  /** The player's score after it: the visit's starting score again after a bust, 0 on a checkout. */
+  readonly scoreAfter: number;
+  readonly outcome: "scored" | "checkout" | "bust";
+  /**
+   * The bust this dart's rules forgave, or null. A forgiven dart counts as "scored" and scores
+   * nothing: `scoreAfter` equals `scoreBefore`.
+   */
+  readonly forgiven: BustReason | null;
+  /** Darts this dart added to the visit. */
+  readonly addedDarts: number;
+}
+
+/** The visit being thrown. */
+export interface OpenVisit {
+  readonly player: number;
+  /** The player's score when the visit started, which a bust restores. */
+  readonly scoreBefore: number;
+  /** Darts in the visit: `dartsPerVisit` when it started, plus any darts added since. */
+  readonly dartsAllowed: number;
+  readonly darts: readonly Dart[];
+}
+
+/** A finished visit. */
+export interface Visit extends OpenVisit {
+  readonly scoreAfter: number;
+  /** Points taken off this visit: `scoreBefore - scoreAfter`, so 0 for a bust. */
+  readonly scored: number;
+  /** Why the visit bust, or null when it didn't. */
+  readonly bust: BustReason | null;
+  readonly checkout: boolean;
+}
+
+export interface Leg {
+  /** 0 for the first leg of the match. */
+  readonly index: number;
+  readonly starter: number;
+  /** Each player's remaining score, updated after every dart. */
+  readonly scores: readonly number[];
+  /** Finished visits, in order. */
+  readonly visits: readonly Visit[];
+  /** The visit being thrown, or null once the leg is won. */
+  readonly current: OpenVisit | null;
+  readonly winner: number | null;
+}
+
+export interface MatchState {
+  readonly config: MatchConfig;
+  /** Every leg so far. The last one is the leg in play, unless the match is over. */
+  readonly legs: readonly Leg[];
+  /** Legs won by each player. */
+  readonly legsWon: readonly number[];
+  readonly winner: number | null;
+}
+
+export interface LegResult {
+  readonly leg: number;
+  readonly winner: number;
+  readonly starter: number;
+  /** Darts the winner threw in this leg, including the checkout dart. */
+  readonly darts: number;
+  readonly visits: readonly Visit[];
+  /** Legs won by each player, including this one. */
+  readonly legsWon: readonly number[];
+}
+
+/**
+ * What a player does. A visit timer that runs out can be fed in as misses. `rules` bends the rules
+ * for this dart; any left out are the plain ones for the hit (`scoredHit`).
+ */
+export type MatchAction = {
+  readonly type: "throw";
+  readonly hit: Hit;
+  readonly rules?: Partial<DartRules>;
+};
+
+/** What happened, in order, for the HUD, sounds and effects to react to. */
+export type MatchEvent =
+  | {
+      readonly type: "legStarted";
+      readonly leg: number;
+      readonly starter: number;
+      readonly startScore: number;
+    }
+  | {
+      readonly type: "visitStarted";
+      readonly leg: number;
+      readonly player: number;
+      readonly score: number;
+      readonly dartsAllowed: number;
+    }
+  | {
+      readonly type: "dartThrown";
+      readonly leg: number;
+      readonly player: number;
+      /** 0 for the first dart of the visit. */
+      readonly index: number;
+      readonly dart: Dart;
+    }
+  | {
+      readonly type: "bust";
+      readonly leg: number;
+      readonly player: number;
+      readonly reason: BustReason;
+      /** The score the player is back on. */
+      readonly score: number;
+    }
+  | {
+      /** A bust the dart's rules forgave. It follows the dart's `dartThrown`. */
+      readonly type: "bustForgiven";
+      readonly leg: number;
+      readonly player: number;
+      readonly reason: BustReason;
+      /** The score the player stays on. */
+      readonly score: number;
+    }
+  | {
+      /** Darts added to the visit in play. It follows the dart's `dartThrown`. */
+      readonly type: "dartsAdded";
+      readonly leg: number;
+      readonly player: number;
+      readonly added: number;
+      /** Darts in the visit now. */
+      readonly dartsAllowed: number;
+    }
+  | { readonly type: "visitEnded"; readonly leg: number; readonly visit: Visit }
+  | { readonly type: "legWon"; readonly result: LegResult }
+  | { readonly type: "matchWon"; readonly winner: number; readonly legsWon: readonly number[] };
+
+export interface MatchStep {
+  readonly state: MatchState;
+  readonly events: readonly MatchEvent[];
+}
+
+/** Legs a player needs to win the match. */
+export function legsToWin(format: MatchFormat): number {
+  return format.kind === "firstTo" ? format.legs : (format.legs + 1) / 2;
+}
+
+/**
+ * Starts a match. Options left out come from `DEFAULT_MATCH_CONFIG`. Throws a `RangeError` for a
+ * config that can't be played.
+ */
+export function startMatch(options: Partial<MatchConfig> = {}): MatchStep {
+  const merged = { ...DEFAULT_MATCH_CONFIG, ...options };
+  // Copy the nested format too, so the state shares nothing with the caller's options.
+  const config: MatchConfig = { ...merged, format: { ...merged.format } };
+  assertConfig(config);
+  const empty: MatchState = {
+    config,
+    legs: [],
+    legsWon: new Array<number>(config.players).fill(0),
+    winner: null,
+  };
+  return startLeg(empty, 0, []);
+}
+
+export function reduce(state: MatchState, action: MatchAction): MatchStep {
+  switch (action.type) {
+    case "throw":
+      return throwDart(state, action.hit, action.rules ?? {});
+    default: {
+      const type: unknown = (action as { type: unknown }).type;
+      throw new RangeError(`unknown match action: ${String(type)}`);
+    }
+  }
+}
+
+/**
+ * A dart to replay: a plain `Hit` (thrown with the plain rules), or a full `throw` action with the
+ * dart's rules.
+ */
+export type ReplayDart = Hit | MatchAction;
+
+/**
+ * Starts a match and throws every dart in turn. Give the darts as actions to keep their rule
+ * bends (a treble that finished, a forgiven bust, added darts): `dartAction` rebuilds them from
+ * the darts a match recorded.
+ */
+export function replay(options: Partial<MatchConfig>, darts: readonly ReplayDart[]): MatchStep {
+  const start = startMatch(options);
+  let state = start.state;
+  const events: MatchEvent[] = [...start.events];
+  for (const dart of darts) {
+    const step = reduce(state, "type" in dart ? dart : { type: "throw", hit: dart });
+    state = step.state;
+    events.push(...step.events);
+  }
+  return { state, events };
+}
+
+/**
+ * The action that throws a recorded dart again with the same result: its hit, plus the rules
+ * that made a difference to it. A dart that reached 0 may finish if it checked out and may not
+ * if it bust, a forgiven bust is forgiven, and the darts it added are added. So replaying the
+ * actions of every dart of a match rebuilds the match.
+ */
+export function dartAction(dart: Dart): MatchAction {
+  const rules: { -readonly [K in keyof DartRules]?: DartRules[K] } = {};
+  // Whether it may finish only matters for a dart that reaches exactly 0.
+  if (dart.scoreBefore - dart.hit.score === 0) rules.canFinish = dart.outcome === "checkout";
+  if (dart.forgiven !== null) rules.forgiveBust = true;
+  if (dart.addedDarts > 0) rules.extraDarts = dart.addedDarts;
+  return { type: "throw", hit: dart.hit, rules };
+}
+
+/** The actions that replay every dart of a match, leg by leg, in order. */
+export function matchActions(state: MatchState): MatchAction[] {
+  return state.legs.flatMap((leg) => {
+    const visits = leg.current === null ? leg.visits : [...leg.visits, leg.current];
+    return visits.flatMap((v) => v.darts.map(dartAction));
+  });
+}
+
+/** The leg in play, or the last leg once the match is over. */
+export function currentLeg(state: MatchState): Leg {
+  const leg = state.legs[state.legs.length - 1];
+  if (leg === undefined) throw new Error("the match has no legs");
+  return leg;
+}
+
+/** The player to throw next, or null once the match is over. */
+export function currentPlayer(state: MatchState): number | null {
+  return currentLeg(state).current?.player ?? null;
+}
+
+/** Darts left in the visit being thrown, 0 once the match is over. */
+export function dartsLeft(state: MatchState): number {
+  const visit = currentLeg(state).current;
+  return visit === null ? 0 : visit.dartsAllowed - visit.darts.length;
+}
+
+/** Points taken off so far in the visit being thrown. */
+export function visitTotal(state: MatchState): number {
+  const leg = currentLeg(state);
+  const visit = leg.current;
+  if (visit === null) return 0;
+  return visit.scoreBefore - scoreOf(leg, visit.player);
+}
+
+function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): MatchStep {
+  if (state.winner !== null) throw new Error("the match is over");
+  assertHit(hit);
+  const rules: DartRules = { ...scoredHit(hit), ...partial };
+  assertDartRules(rules);
+  const leg = currentLeg(state);
+  const visit = leg.current;
+  if (visit === null) throw new Error(`leg ${leg.index} has no visit in play`);
+  const { player } = visit;
+
+  const scoreBefore = scoreOf(leg, player);
+  const scored = scoreDart(scoreBefore, hit, rules.canFinish);
+  const forgiven = scored.kind === "bust" && rules.forgiveBust ? scored.reason : null;
+  const outcome: DartOutcome =
+    forgiven === null ? scored : { kind: "scored", remaining: scoreBefore };
+  const addedDarts = outcome.kind === "scored" ? rules.extraDarts : 0;
+  const dartsAllowed = visit.dartsAllowed + addedDarts;
+  const scoreAfter =
+    outcome.kind === "scored"
+      ? outcome.remaining
+      : outcome.kind === "checkout"
+        ? 0
+        : visit.scoreBefore;
+  // A copy, so the state holds exactly the hit's fields and nothing the caller changes later.
+  const dart: Dart = {
+    hit: { ring: hit.ring, segment: hit.segment, score: hit.score },
+    scoreBefore,
+    scoreAfter,
+    outcome: outcome.kind,
+    forgiven,
+    addedDarts,
+  };
+  const darts = [...visit.darts, dart];
+  const scores = leg.scores.map((s, i) => (i === player ? scoreAfter : s));
+
+  const events: MatchEvent[] = [
+    { type: "dartThrown", leg: leg.index, player, index: visit.darts.length, dart },
+  ];
+  if (outcome.kind === "bust") {
+    events.push({
+      type: "bust",
+      leg: leg.index,
+      player,
+      reason: outcome.reason,
+      score: scoreAfter,
+    });
+  }
+
+  if (forgiven !== null) {
+    events.push({
+      type: "bustForgiven",
+      leg: leg.index,
+      player,
+      reason: forgiven,
+      score: scoreAfter,
+    });
+  }
+  if (addedDarts > 0) {
+    events.push({ type: "dartsAdded", leg: leg.index, player, added: addedDarts, dartsAllowed });
+  }
+
+  if (outcome.kind === "scored" && darts.length < dartsAllowed) {
+    const next: Leg = { ...leg, scores, current: { ...visit, dartsAllowed, darts } };
+    return { state: withLeg(state, next), events };
+  }
+
+  const finished: Visit = {
+    ...visit,
+    dartsAllowed,
+    darts,
+    scoreAfter,
+    scored: visit.scoreBefore - scoreAfter,
+    bust: outcome.kind === "bust" ? outcome.reason : null,
+    checkout: outcome.kind === "checkout",
+  };
+  events.push({ type: "visitEnded", leg: leg.index, visit: finished });
+  const visits = [...leg.visits, finished];
+
+  if (outcome.kind !== "checkout") {
+    const nextPlayer = (player + 1) % state.config.players;
+    const next: Leg = {
+      ...leg,
+      scores,
+      visits,
+      current: openVisit(state.config, nextPlayer, scoreOf({ scores }, nextPlayer)),
+    };
+    events.push(visitStartedEvent(next));
+    return { state: withLeg(state, next), events };
+  }
+
+  const wonLeg: Leg = { ...leg, scores, visits, current: null, winner: player };
+  const legsWon = state.legsWon.map((n, i) => (i === player ? n + 1 : n));
+  const result: LegResult = {
+    leg: leg.index,
+    winner: player,
+    starter: leg.starter,
+    darts: visits.filter((v) => v.player === player).reduce((n, v) => n + v.darts.length, 0),
+    visits,
+    legsWon,
+  };
+  events.push({ type: "legWon", result });
+  const afterLeg: MatchState = { ...withLeg(state, wonLeg), legsWon };
+
+  const target = legsToWin(state.config.format);
+  if ((legsWon[player] ?? 0) >= target) {
+    events.push({ type: "matchWon", winner: player, legsWon });
+    return { state: { ...afterLeg, winner: player }, events };
+  }
+  return startLeg(afterLeg, leg.index + 1, events);
+}
+
+function startLeg(state: MatchState, index: number, events: MatchEvent[]): MatchStep {
+  const { config } = state;
+  const starter = (config.firstStarter + index) % config.players;
+  const leg: Leg = {
+    index,
+    starter,
+    scores: new Array<number>(config.players).fill(config.startScore),
+    visits: [],
+    current: openVisit(config, starter, config.startScore),
+    winner: null,
+  };
+  return {
+    state: { ...state, legs: [...state.legs, leg] },
+    events: [
+      ...events,
+      { type: "legStarted", leg: index, starter, startScore: config.startScore },
+      visitStartedEvent(leg),
+    ],
+  };
+}
+
+function openVisit(config: MatchConfig, player: number, score: number): OpenVisit {
+  return { player, scoreBefore: score, dartsAllowed: config.dartsPerVisit, darts: [] };
+}
+
+function visitStartedEvent(leg: Leg): MatchEvent {
+  const visit = leg.current;
+  if (visit === null) throw new Error(`leg ${leg.index} has no visit in play`);
+  return {
+    type: "visitStarted",
+    leg: leg.index,
+    player: visit.player,
+    score: visit.scoreBefore,
+    dartsAllowed: visit.dartsAllowed,
+  };
+}
+
+function withLeg(state: MatchState, leg: Leg): MatchState {
+  return { ...state, legs: state.legs.map((l) => (l.index === leg.index ? leg : l)) };
+}
+
+function scoreOf(leg: Pick<Leg, "scores">, player: number): number {
+  const score = leg.scores[player];
+  if (score === undefined) throw new RangeError(`no player ${player}`);
+  return score;
+}
+
+function assertConfig(c: MatchConfig): void {
+  assertWhole(c.startScore, 2, "start score");
+  assertWhole(c.dartsPerVisit, 1, "darts per visit");
+  assertWhole(c.players, 1, "players");
+  const kind: unknown = c.format.kind;
+  if (kind !== "firstTo" && kind !== "bestOf") {
+    throw new RangeError(`unknown match format: ${String(kind)}`);
+  }
+  assertWhole(c.format.legs, 1, `legs (${c.format.kind})`);
+  if (c.format.kind === "bestOf" && c.format.legs % 2 === 0) {
+    throw new RangeError(`best of needs an odd number of legs: ${c.format.legs}`);
+  }
+  assertWhole(c.firstStarter, 0, "first starter");
+  if (c.firstStarter >= c.players) {
+    throw new RangeError(`first starter must be a player from 0 to ${c.players - 1}`);
+  }
+}
+
+function assertWhole(value: number, min: number, what: string): void {
+  if (!Number.isSafeInteger(value) || value < min) {
+    throw new RangeError(`${what} must be a whole number of at least ${min}: ${value}`);
+  }
+}

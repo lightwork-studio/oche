@@ -1,0 +1,102 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import type { TestInput, TestState } from "../src/testing/hook";
+
+export { expect };
+
+/** The URL of `scenario` with `seed` in the test build. */
+export function scenarioUrl(scenario: string, seed: string): string {
+  const params = new URLSearchParams({ scenario, seed });
+  return `/?${params}`;
+}
+
+/** Waits until the hook says the first frame is on screen, and fails if the page couldn't start. */
+export async function waitForReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const hook = window.__oche;
+    return hook !== undefined && (hook.isReady() || hook.error() !== null);
+  });
+  expect(await page.evaluate(() => window.__oche?.error() ?? null)).toBeNull();
+}
+
+export async function readState(page: Page): Promise<TestState> {
+  return page.evaluate(() => {
+    if (!window.__oche) {
+      throw new Error("no test hook on this page");
+    }
+    return window.__oche.state();
+  });
+}
+
+export async function sendInput(page: Page, input: TestInput): Promise<void> {
+  await page.evaluate((i) => window.__oche?.input(i), input);
+}
+
+export async function advance(page: Page, ms: number): Promise<void> {
+  await page.evaluate((t) => window.__oche?.advance(t), ms);
+}
+
+/** Takes a screenshot with nothing left to chance: CSS animations stopped and no caret. */
+export async function stableScreenshot(page: Page, path?: string): Promise<Buffer> {
+  return page.screenshot({
+    animations: "disabled",
+    caret: "hide",
+    scale: "css",
+    ...(path === undefined ? {} : { path }),
+  });
+}
+
+/**
+ * Counts the distinct colours on a coarse grid over a PNG, decoded by the browser. A blank or
+ * failed canvas gives one colour.
+ */
+export async function countColours(page: Page, png: Buffer): Promise<number> {
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("no 2D context");
+    }
+    ctx.drawImage(image, 0, 0);
+    const colours = new Set<string>();
+    for (let y = 0; y < image.height; y += 16) {
+      for (let x = 0; x < image.width; x += 16) {
+        colours.add(ctx.getImageData(x, y, 1, 1).data.join(","));
+      }
+    }
+    return colours.size;
+  }, png.toString("base64"));
+}
+
+/**
+ * Records uncaught errors and console errors from `page` in `errors`. The `test` below does this
+ * for its own page. Call it for every extra page a test opens, with the `pageErrors` fixture.
+ */
+export function collectPageErrors(page: Page, errors: string[]): void {
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
+  });
+}
+
+/**
+ * Playwright's `test`, plus a check on every test that the page logged no errors. A test that
+ * expects an error reads and empties `pageErrors`.
+ */
+export const test = base.extend<{ pageErrors: string[] }>({
+  pageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      collectPageErrors(page, errors);
+      await use(errors);
+      expect(errors, "errors logged by the page").toEqual([]);
+    },
+    { auto: true },
+  ],
+});

@@ -1,0 +1,370 @@
+import type { Ladder } from "../content/ladder";
+import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
+import { readPlaySnapshot } from "../play/snapshot";
+import { MAX_STREAM_DRAWS } from "../rng";
+import { WALLET_MAX } from "./economy";
+import { readRunState } from "./run";
+import type { RunSave } from "./session";
+
+/**
+ * The run save file: a run as text, and back.
+ *
+ * A file is one JSON object:
+ *
+ * ```json
+ * { "format": "oche-run", "version": 1, "checksum": "1a2b3c4d", "data": { "run": …, "leg": … } }
+ * ```
+ *
+ * - `format` names what the file is, so a file of anything else is never read as a run.
+ * - `version` is the version of `data`'s shape. It goes up by one with every change to the shape,
+ *   and `MIGRATIONS` holds a step from each earlier version to the next, so an old save is brought
+ *   up to date one version at a time before it is read. Version 1 is the first; version 2 added
+ *   the economy (`v1ToV2`), version 3 the hazards (`v2ToV3`), version 4 the shop (`v3ToV4`),
+ *   version 5 the opponent choice (`v4ToV5`), and version 6 the first real upgrades in place of
+ *   the placeholders (`v5ToV6`). A save from a later version than the game knows can't be read,
+ *   and reading one throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
+ *   The file's envelope is the contract every version keeps: the four fields `format`, `version`,
+ *   `checksum` and `data`, and the checksum as `checksumOf` takes it. So any version can tell a
+ *   newer save from a damaged one: a save is only counted as newer once its checksum matches, and
+ *   a damaged version number fails the checksum and counts as damaged.
+ * - `checksum` is the FNV-1a hash of the format, the version and `data` written as compact JSON
+ *   (`checksumOf`), so a file that was damaged but still parses (a changed digit, a lost field) is
+ *   caught. It is checked before migrating, against the data as that version wrote it. Whitespace
+ *   around the JSON doesn't matter.
+ * - `data` is the `RunSave`. Reading it checks every field (`readRunState`, `readPlaySnapshot`).
+ *   That a leg in play replays under the rules is checked when the session resumes it
+ *   (`resumeRunSession`), so a loader should resume a save before trusting it.
+ *
+ * Every save that ever shipped keeps loading: `fixtures/` holds a save from each version, and the
+ * tests load them all with the current code.
+ */
+export const SAVE_FORMAT = "oche-run";
+export const SAVE_VERSION = 6;
+
+/** A step that brings `data` from one version up to the next. */
+export type Migration = (data: unknown) => unknown;
+
+/** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
+const V2_CROWD_START = 30;
+
+/**
+ * Version 1 to 2, the economy (M2.T3): the run gains its run score, at 0, and a leg in play gains
+ * its economy, as if the leg had started under version 2: the run's gold, no run score, the crowd
+ * at its start and no hot streak. So the darts a leg saw before the update pay nothing. Data that
+ * isn't shaped like version 1 is passed on as it is, for the reader to reject.
+ */
+export function v1ToV2(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  // A field version 1 never had is left as it is, for the reader to reject.
+  const run = Object.hasOwn(data.run, "score") ? data.run : { ...data.run, score: 0 };
+  const { leg } = data;
+  if (!isRecord(leg) || !isRecord(leg.play) || Object.hasOwn(leg.play, "economy")) {
+    return { ...data, run };
+  }
+  const economy = { gold: data.run.gold, score: 0, crowd: V2_CROWD_START, streak: 0 };
+  return { ...data, run, leg: { ...leg, play: { ...leg.play, economy } } };
+}
+
+/**
+ * Version 2 to 3, the hazards (M2.T6): the run gains the hazards of the leg in play
+ * (`RunState.hazards`), and a leg in play gains how far the board has turned (`spinDeg`), for
+ * each dart of the visit how far the board had turned when it stuck (`turnDeg`), and the effects'
+ * states in force (`inForce`). A version 2 save was made before there were hazards, so its leg in
+ * play goes on without any, on a board at rest: no hazards, every turn 0, and the states in force
+ * the states as they are. A save between legs has no leg in play, and the next leg draws its
+ * hazards when the run resumes (`resumeRunSession`), as do the legs after it. A field version 2
+ * never had is left as it is, and data that isn't shaped like version 2 is passed on as it is,
+ * for the reader to reject.
+ */
+export function v2ToV3(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  const run = Object.hasOwn(data.run, "hazards") ? data.run : { ...data.run, hazards: [] };
+  const { leg } = data;
+  if (!isRecord(leg) || !isRecord(leg.play)) return { ...data, run };
+  const { play } = leg;
+  const darts = Array.isArray(play.darts)
+    ? play.darts.map((d: unknown) =>
+        isRecord(d) && !Object.hasOwn(d, "turnDeg") ? { ...d, turnDeg: 0 } : d,
+      )
+    : play.darts;
+  const next: Record<string, unknown> = { ...play, darts };
+  if (!Object.hasOwn(play, "spinDeg")) next.spinDeg = 0;
+  if (!Object.hasOwn(play, "inForce")) next.inForce = play.effects;
+  return { ...data, run, leg: { ...leg, play: next } };
+}
+
+/**
+ * Version 3 to 4, the shop (M2.T4): the run gains its shop visit, closed. A version 3 save was
+ * made in a leg, or between legs before the shop existed, so the player isn't in the shop: the run
+ * goes on as it was, and the shop opens after the next leg won. Its upgrades were always empty, and
+ * stay so. Every other field is left as it is. A `shop` field version 3 never had is left as it
+ * is, for the reader to reject, and data that isn't shaped like version 3 is passed on as it is.
+ */
+export function v3ToV4(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run) || Object.hasOwn(data.run, "shop")) return data;
+  return { ...data, run: { ...data.run, shop: null } };
+}
+
+/**
+ * Version 4 to 5, the opponent choice (M2.T7): the run gains the opponent cards of the leg in play
+ * (`RunState.choice`), as none. A version 4 save was made before there was a choice, so the run
+ * goes on to the leg it was at as it would have: its leg in play, or the next leg after the shop or
+ * between legs, is played against the leg's own opponent, with no twist and no card's reward. The
+ * legs after it offer their cards as usual (`finishLeg`). A `choice` field version 4 never had
+ * is left as it is, for the reader to reject, and data that isn't shaped like version 4 is passed
+ * on as it is.
+ */
+export function v4ToV5(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run) || Object.hasOwn(data.run, "choice")) return data;
+  return { ...data, run: { ...data.run, choice: null } };
+}
+
+/**
+ * The placeholder upgrades versions 4 and 5 sold, by ID, with what each cost then: one of each
+ * rarity at those versions' prices. Kept here, not read from the content or the shop's table, so
+ * the migration stays as it was written when the game drops or reprices them.
+ */
+export const PLACEHOLDER_PRICES: Readonly<Record<string, number>> = Object.freeze({
+  "placeholder-grip": 20,
+  "placeholder-exhale": 35,
+  "placeholder-change": 55,
+  "placeholder-bell": 90,
+});
+
+/** The staples versions 4 and 5 sold, which a run could own more than once. */
+const V5_STAPLES: readonly string[] = Object.freeze(["fresh-flights", "bar-towel"]);
+
+/**
+ * Version 5 to 6, the first fifteen upgrades (M2.T5), which replace the four placeholders. The
+ * placeholders are gone from the game, so a save loses them and gets their price back:
+ * - each placeholder the run owns leaves `run.upgrades`, and the run's gold gains its full price
+ *   (`PLACEHOLDER_PRICES`), up to `WALLET_MAX`. A leg in play gains the same gold, so it keeps at
+ *   least the gold its run brought into it;
+ * - a placeholder's state slot leaves the run's effect states, and a leg in play's (`effects` and
+ *   `inForce`), as do the slots of further copies (`<id>#2`);
+ * - a placeholder on the shop's counter leaves an empty place (null), as a bought offer does, so
+ *   the counter keeps its places and nothing is refunded for it;
+ * - the run's state slot of a staple it no longer owns leaves the run. Up to version 5 a sold
+ *   upgrade's slot stayed in the run until the next leg ended, and an upgrade bought again took it
+ *   back; from version 6 the slot leaves with the sale, so the run's slots are those of what it
+ *   owns. A sold copy's slot goes too (`<id>#2` with one copy left); copies are alike, so which
+ *   copy's slot goes doesn't matter. A leg in play holds only the slots of what it is played with.
+ *
+ * Everything else is left as it is, so a save without placeholders only changes its version. Data
+ * that isn't shaped like version 5 is passed on as it is, for the reader to reject.
+ */
+export function v5ToV6(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  const { run } = data;
+  const isPlaceholder = (id: unknown): boolean =>
+    typeof id === "string" && Object.hasOwn(PLACEHOLDER_PRICES, id);
+  const owned = Array.isArray(run.upgrades) ? run.upgrades.filter(isPlaceholder) : [];
+  const refund = owned.reduce((sum: number, id: string) => sum + (PLACEHOLDER_PRICES[id] ?? 0), 0);
+  const paid = (gold: unknown): unknown =>
+    typeof gold === "number" && refund > 0 ? Math.min(WALLET_MAX, gold + refund) : gold;
+  const withoutSlots = (states: unknown): unknown =>
+    isRecord(states)
+      ? Object.fromEntries(
+          Object.entries(states).filter(([key]) => !isPlaceholder(key.replace(/#\d+$/, ""))),
+        )
+      : states;
+  const next: Record<string, unknown> = { ...run, effects: withoutSlots(run.effects) };
+  if (Array.isArray(run.upgrades)) {
+    next.upgrades = run.upgrades.filter((id: unknown) => !isPlaceholder(id));
+  }
+  if (isRecord(next.effects) && Array.isArray(next.upgrades)) {
+    const owned = new Set<string>();
+    const copies = new Map<string, number>();
+    for (const id of next.upgrades) {
+      if (typeof id !== "string") continue;
+      const n = (copies.get(id) ?? 0) + 1;
+      copies.set(id, n);
+      owned.add(n === 1 ? id : `${id}#${n}`);
+    }
+    next.effects = Object.fromEntries(
+      Object.entries(next.effects).filter(
+        ([key]) => owned.has(key) || !V5_STAPLES.includes(key.replace(/#\d+$/, "")),
+      ),
+    );
+  }
+  next.gold = paid(run.gold);
+  if (isRecord(run.shop) && Array.isArray(run.shop.offers)) {
+    next.shop = {
+      ...run.shop,
+      offers: run.shop.offers.map((id: unknown) => (isPlaceholder(id) ? null : id)),
+    };
+  }
+  const { leg } = data;
+  if (!isRecord(leg) || !isRecord(leg.play)) return { ...data, run: next };
+  const { play } = leg;
+  const economy = isRecord(play.economy)
+    ? { ...play.economy, gold: paid(play.economy.gold) }
+    : play.economy;
+  return {
+    ...data,
+    run: next,
+    leg: {
+      ...leg,
+      play: {
+        ...play,
+        effects: withoutSlots(play.effects),
+        inForce: withoutSlots(play.inForce),
+        economy,
+      },
+    },
+  };
+}
+
+/** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
+export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
+  1: v1ToV2,
+  2: v2ToV3,
+  3: v3ToV4,
+  4: v4ToV5,
+  5: v5ToV6,
+});
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A save that can't be read, with why. */
+export class SaveError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "SaveError";
+  }
+}
+
+/**
+ * A save from a newer game than this one: not damaged, only unreadable here. The game must not
+ * write over it, so the newer game can still read it.
+ */
+export class NewerSaveError extends SaveError {
+  constructor(
+    /** The save's version. */
+    readonly version: number,
+    /** The newest version this game reads. */
+    readonly readable: number,
+  ) {
+    super(`the save is version ${version}, from a newer game than this (${readable})`);
+    this.name = "NewerSaveError";
+  }
+}
+
+/** Writes a run save as the text of a save file. */
+export function encodeRunSave(save: RunSave): string {
+  const data = JSON.stringify(save);
+  const sum = checksumOf(SAVE_FORMAT, SAVE_VERSION, data);
+  return `{"format":${JSON.stringify(SAVE_FORMAT)},"version":${SAVE_VERSION},"checksum":"${sum}","data":${data}}`;
+}
+
+/** The checksum of a save file: of its format, its version and its data as compact JSON. */
+export function checksumOf(format: string, version: number, data: string): string {
+  return checksum(`${format}\n${version}\n${data}`);
+}
+
+export interface DecodeOptions {
+  /** The migration steps. The game's own by default; tests give their own. */
+  readonly migrations?: Readonly<Record<number, Migration>>;
+  /** The version the game reads. `SAVE_VERSION` by default. */
+  readonly version?: number;
+}
+
+/**
+ * Reads the text of a save file for a run on `ladder`: checks the format, the version and the
+ * checksum, migrates older versions, and checks the data's shape. Throws a `SaveError` that says
+ * what is wrong, a `NewerSaveError` for a save from a newer game.
+ */
+export function decodeRunSave(text: string, ladder: Ladder, options: DecodeOptions = {}): RunSave {
+  const target = options.version ?? SAVE_VERSION;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new SaveError("the save isn't valid JSON", { cause: error });
+  }
+  try {
+    // The envelope first, which every version keeps: a newer game may have changed the data's
+    // shape, but not these fields or how the checksum is taken.
+    const file = readObject(parsed, "save", ["format", "version", "checksum", "data"]);
+    readChoice(file.format, "save.format", [SAVE_FORMAT]);
+    const version = readNumber(file.version, "save.version", { min: 0, integer: true });
+    const sum = readString(file.checksum, "save.checksum");
+    // Before the version counts: a damaged version number must not pass for a newer save.
+    if (sum !== checksumOf(SAVE_FORMAT, version, JSON.stringify(file.data))) {
+      throw new DataError("the save's checksum doesn't match its data");
+    }
+    if (version > target) throw new NewerSaveError(version, target);
+    const data = migrate(file.data, version, target, options.migrations ?? MIGRATIONS);
+    return readRunSave(data, ladder);
+  } catch (error) {
+    if (error instanceof SaveError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    throw new SaveError(message, { cause: error });
+  }
+}
+
+/** Brings `data` from `version` up to `target`, one step at a time. */
+export function migrate(
+  data: unknown,
+  version: number,
+  target: number,
+  migrations: Readonly<Record<number, Migration>>,
+): unknown {
+  if (version > target) throw new NewerSaveError(version, target);
+  let current = data;
+  for (let v = version; v < target; v++) {
+    const step = Object.hasOwn(migrations, v) ? migrations[v] : undefined;
+    if (step === undefined) throw new SaveError(`there is no way to read a version ${v} save`);
+    current = step(current);
+  }
+  return current;
+}
+
+/** Reads the current version's data. */
+function readRunSave(data: unknown, ladder: Ladder): RunSave {
+  const d = readObject(data, "save.data", ["run", "leg"]);
+  const run = readRunState(d.run, "save.data.run", ladder);
+  const leg = readNullable(d.leg, "save.data.leg", (value, path) => {
+    const l = readObject(value, path, ["draws", "play"]);
+    return {
+      draws: readNumber(l.draws, `${path}.draws`, {
+        min: 0,
+        max: MAX_STREAM_DRAWS,
+        integer: true,
+      }),
+      play: readPlaySnapshot(l.play, `${path}.play`),
+    };
+  });
+  if (leg !== null && run.status !== "playing") {
+    throw new DataError("save.data.leg: a run that is over has no leg in play");
+  }
+  // The shop is between legs: while it is open, no leg is in play.
+  if (leg !== null && run.shop !== null) {
+    throw new DataError("save.data.leg: a run in the shop has no leg in play");
+  }
+  // A leg starts only once its opponent is picked.
+  if (leg !== null && run.choice !== null && run.choice.picked === null) {
+    throw new DataError("save.data.leg: the leg is in play before its opponent was picked");
+  }
+  // The leg starts from the run's gold and score, and a reward never takes any away. Gold is only
+  // spent in the shop, between legs, so a leg never has less than its run brought into it.
+  if (leg !== null && leg.play.economy.gold < run.gold) {
+    throw new DataError("save.data.leg: the leg has less gold than the run brought into it");
+  }
+  if (leg !== null && leg.play.economy.score < run.score) {
+    throw new DataError("save.data.leg: the leg has a lower run score than the run brought");
+  }
+  return { run, leg };
+}
+
+/** The 32-bit FNV-1a hash of `text`'s UTF-16 code units, as eight hex digits. */
+export function checksum(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}

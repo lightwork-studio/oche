@@ -1,0 +1,79 @@
+# Contributing to Oche
+
+Oche is a private repository. Open a focused pull request against `main` for every change, and
+describe what changes for players, what you tested and how to undo it.
+
+## Local setup
+
+Use the Node.js version in `.node-version` and the pnpm version in `package.json`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm check
+```
+
+- `pnpm dev` starts the game with hot reload.
+- `pnpm play` builds it and opens the production build.
+- `pnpm check` runs lint (Biome), types, tests (Vitest), the build, a 50-run smoke simulation
+  (`pnpm sim:smoke`) and the browser tests (Playwright), the same as CI.
+- `pnpm e2e` runs only the browser tests, headless in Chromium.
+- `pnpm shots` runs only the scenario checks, which write a screenshot of every scenario to
+  `test-results/shots/`. `pnpm e2e` and `pnpm check` write them too.
+- `pnpm format` applies the formatter and import order.
+- `pnpm sim --runs 1000 --skill 1..5` plays whole runs headless with the balance bot and reports
+  the win rate per leg, the gold curves and each upgrade's pick-to-win rate (`src/sim/`, options
+  in `src/sim/args.ts`). Add `--probes 200` for the paired one-leg experiments in
+  `src/sim/probes.ts`. A run that throws is printed with its seed and the command to replay it.
+  It spreads the runs over worker threads (`--workers`); 1000 runs at each skill take about
+  1.5 minutes on a 16-thread desktop and about 12 minutes on one thread.
+
+## Browser tests and screenshots
+
+The browser tests in `e2e/` run against a test build (`vite build --mode test`). Dev and test
+builds expose a test hook, `window.__oche` (`src/testing/hook.ts`), that reads game state,
+injects input and steps time. Test builds freeze time, so a page only moves when a test calls
+`advance`. The production build leaves the hook out, and a test checks that.
+
+A scenario is a named starting state, loaded with `?scenario=<name>&seed=<seed>`. To add one,
+add an entry to `src/scenarios/registry.ts`. The browser tests then check that it renders the
+same pixels on every load, and save that picture to `test-results/shots/`, at a fixed 1280×720
+viewport, after the entry's `shotAtMs` of frozen time. Both `pnpm e2e` and `pnpm shots` write the
+screenshots and empty that folder first. `pnpm shots` runs only the scenario checks.
+
+The browser tests serve three builds on three ports, starting at 5181 by default. To run two
+checks at the same time, for example in two worktrees, give each its own base with
+`OCHE_E2E_PORT_BASE`:
+
+```sh
+OCHE_E2E_PORT_BASE=5281 pnpm check           # Git Bash
+$env:OCHE_E2E_PORT_BASE = 5281; pnpm check   # PowerShell
+```
+
+## Continuous integration
+
+Every pull request and every push to `main` runs the `check` job in `.github/workflows/ci.yml`.
+
+## Where changes belong
+
+The layout follows [the plan](docs/plan.md#architecture).
+
+- `src/core/` holds the game rules: board geometry, the throw model, the 501 match, the run,
+  economy, effects and content data. Core code is pure TypeScript with no DOM or Three.js, and it
+  takes all randomness from a seeded `Rng`, so a run replays exactly from its seed. Most tests
+  live here.
+- `src/sim/` holds the headless bot player and balance tooling.
+- `src/render/` holds the Three.js scene, camera and visual effects. `src/ui/` holds the HUD,
+  menus and shop. `src/audio/` holds the sound. These layers read core state and send input
+  through it. They never decide game outcomes.
+- `src/platform/` holds input devices, save files and the desktop bridge.
+- `src/testing/` and `src/scenarios/` hold the test hook and the scenarios. Only dev and test
+  builds include them.
+
+Content (upgrades, hazards, rule twists, opponents, venues) is data in `src/core/content/`.
+Everything players see must be our own work: names, characters, art, UI and copy. Never copy
+another game's content, and never parody real people. Record every third-party asset in
+[docs/assets.md](docs/assets.md).
+
+Read the [review workflow](docs/review-and-merge.md) before submitting changes. The work order is
+in the [roadmap](docs/roadmap.md).

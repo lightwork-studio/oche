@@ -1,0 +1,35 @@
+{
+  "name": "oche",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.21.0",
+  "scripts": {
+    "dev": "vite",
+    "play": "vite build && vite preview --open",
+    "build": "vite build",
+    "build:test": "vite build --mode test --outDir dist-test",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "shots": "playwright test --config playwright.config.shots.ts",
+    "sim": "vite build --ssr src/sim/cli.ts --outDir dist-sim --emptyOutDir --logLevel warn && node dist-sim/cli.js",
+    "sim:smoke": "pnpm sim --runs 10 --skill 1..5 --probes 1 --out test-results/sim/smoke.json",
+    "check:static": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm check:static && pnpm sim:smoke && pnpm e2e"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.19.5",
+    "@types/three": "0.187.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

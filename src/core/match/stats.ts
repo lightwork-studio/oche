@@ -1,0 +1,35 @@
+import { currentLeg, type MatchState } from "./match";
+
+/** How one player did in a leg. */
+export interface LegStats {
+  /** Darts thrown, including darts a visit timer counted as misses. */
+  readonly darts: number;
+  /** Points taken off the start score. */
+  readonly scored: number;
+  /** Points per visit of three darts: `scored / darts × 3`, or 0 before the first dart. */
+  readonly average: number;
+  /** The score the player checked out from, or null when they didn't win the leg. */
+  readonly checkout: number | null;
+}
+
+/**
+ * Each player's numbers for the leg in play (or the last leg, once the match is over), counting
+ * the visit being thrown as well as the finished ones.
+ */
+export function legStats(match: MatchState): readonly LegStats[] {
+  const leg = currentLeg(match);
+  const { startScore } = match.config;
+  return leg.scores.map((remaining, player) => {
+    const visits = leg.visits.filter((v) => v.player === player);
+    const current = leg.current?.player === player ? leg.current.darts.length : 0;
+    const darts = visits.reduce((n, v) => n + v.darts.length, current);
+    const scored = startScore - remaining;
+    const last = visits[visits.length - 1];
+    return {
+      darts,
+      scored,
+      average: darts === 0 ? 0 : (scored / darts) * 3,
+      checkout: leg.winner === player && last?.checkout ? last.scoreBefore : null,
+    };
+  });
+}

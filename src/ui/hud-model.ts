@@ -1,0 +1,703 @@
+import type { Hit } from "../core/board/hit-test";
+import type { Rarity } from "../core/content/schema";
+import type { PlaySummary } from "../core/play/play";
+import type { Risk } from "../core/run/choice";
+import type { RunStats } from "../core/run/run";
+import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
+
+/**
+ * What the HUD shows, worked out from the play summary as plain data. The HUD's DOM (`hud.ts`)
+ * only draws this, so the rules for what is on screen are tested here without a browser, and the
+ * test hook reads the same model the player sees.
+ */
+export interface HudModel {
+  /** One row per player, in player order. */
+  readonly players: readonly HudPlayer[];
+  /** Whose visit is on show, for the banner over the board. Null once the leg is over. */
+  readonly turn: { readonly name: string; readonly you: boolean } | null;
+  readonly visit: HudVisit;
+  /** The checkout route for the player's own visit, as dart labels, or null. */
+  readonly checkout: readonly string[] | null;
+  /** The player's visit timer, or null when it isn't their visit. */
+  readonly timer: HudTimer | null;
+  /** The player's gold, run score, hot streak and crowd, or null when no seat is human. */
+  readonly economy: HudEconomy | null;
+  /** The result card, once the leg is over. */
+  readonly result: HudResult | null;
+  /** Where the run is, over the board. Null outside a run. */
+  readonly run: HudRunBar | null;
+  /** The leg's hazards, each with how far it has built up. Empty without any. */
+  readonly hazards: readonly HudHazard[];
+  /** The rule twist of the leg at the oche, from the opponent card the player picked, or null. */
+  readonly twist: HudTwist | null;
+  /**
+   * A screen over the game that waits for the player: the title, the question before a new run
+   * replaces the saved one, the shop between legs, the next leg's opponent cards, or the run's
+   * summary.
+   */
+  readonly screen: HudScreen | null;
+  /** The pause menu, over everything else, while the game is paused. */
+  readonly pause: HudPause | null;
+  /**
+   * Whether the game can be paused now (Escape pauses it): in a run's leg, its shop or at its
+   * opponent cards.
+   */
+  readonly pausable: boolean;
+  /** A note on the run's save the player should know about, until they dismiss it. */
+  readonly notice: HudNotice | null;
+}
+
+/**
+ * Why the run's save needs a word with the player:
+ * - `newer`: the save is from a newer version of the game. It is kept, and runs aren't saved.
+ * - `unreadable`: neither the save nor its backup could be read, so there is no run to go on with.
+ * - `backup`: the latest save couldn't be read, so the run went on from the one before it.
+ */
+export type HudNoticeKind = "newer" | "unreadable" | "backup";
+
+export interface HudNotice {
+  readonly kind: HudNoticeKind;
+  readonly text: string;
+}
+
+/** A hazard of the leg, as the HUD lists it: its icon, its name and its level. */
+export interface HudHazard {
+  /** The hazard's ID, which picks its icon. */
+  readonly id: string;
+  readonly name: string;
+  /** How far it has built up, from 0 (not yet) to `cap`. */
+  readonly level: number;
+  /** The level it builds up to in this leg. */
+  readonly cap: number;
+  /** Whether it acts yet: from level 1 on. */
+  readonly active: boolean;
+  /** How the level reads, for example `Level 2 of 3`, or `Building` at level 0. */
+  readonly label: string;
+}
+
+/** A rule twist as the HUD and the cards show it. */
+export interface HudTwist {
+  readonly name: string;
+  /** What it does this leg, for example `701 to start`. */
+  readonly detail: string;
+}
+
+/** One of the two opponent cards, as the choice screen shows it. */
+export interface HudCard {
+  readonly risk: Risk;
+  /** `Riskier` or `Gentler`. */
+  readonly tag: string;
+  /** The key that picks it: `1` for the riskier card, `2` for the safer. */
+  readonly key: string;
+  readonly opponent: string;
+  /** The opponent's stats as they read: `Average` `62`, `Checkout` `27%`. */
+  readonly stats: readonly { readonly label: string; readonly value: string }[];
+  readonly twist: HudTwist & { readonly description: string };
+  /** The reward as it reads: `+40 gold for the win`. */
+  readonly reward: string;
+}
+
+/** Where the run is. */
+export interface HudRunBar {
+  /** The leg, for example `Leg 4 of 9`. */
+  readonly leg: string;
+  readonly venue: string;
+}
+
+export type HudScreen =
+  /** The title: continue the saved run when there is one, or start a new run. */
+  | HudTitle
+  /** Before a new run replaces the saved one: go ahead, or keep it. */
+  | {
+      readonly kind: "confirm";
+      readonly title: string;
+      readonly line: string;
+    }
+  /** The shop, between a won leg and the next. */
+  | HudShop
+  /** The next leg's two opponent cards, to pick one before it starts. */
+  | {
+      readonly kind: "choice";
+      readonly title: string;
+      readonly line: string;
+      /** The riskier card first, then the safer. */
+      readonly cards: readonly HudCard[];
+    }
+  /** The run is over. */
+  | {
+      readonly kind: "summary";
+      readonly won: boolean;
+      readonly title: string;
+      readonly line: string;
+      readonly rows: readonly { readonly label: string; readonly value: string }[];
+      /** The run's seed, to copy and play again. */
+      readonly seed: string;
+    };
+
+/** The title screen. */
+export interface HudTitle {
+  readonly kind: "title";
+  readonly title: string;
+  readonly line: string;
+  /** Where the saved run stands, which Continue picks up, or null when there is none. */
+  readonly resume: string | null;
+  /** Why the runs started here won't be saved, or null when they will. */
+  readonly note: string | null;
+}
+
+/**
+ * Why runs aren't saved: the slot holds a newer version's save (`newer`), or there is no storage
+ * to save in, or it refuses to keep them (`storage`).
+ */
+export type HudUnsaved = "newer" | "storage";
+
+/** The pause menu. */
+export interface HudPause {
+  readonly title: string;
+  /** Where the run stands. */
+  readonly line: string;
+  /** The run's seed, to copy and play again. */
+  readonly seed: string;
+  /** Why this run isn't saved, or null when it is. */
+  readonly note: string | null;
+}
+
+/**
+ * The shop: the gold, the counter, the staples, the player's upgrades and the buttons. Every item
+ * that can be bought has a key, `1` and up, offers first.
+ */
+export interface HudShop {
+  readonly kind: "shop";
+  readonly title: string;
+  /** Which leg comes next, where and against whom. */
+  readonly line: string;
+  readonly gold: number;
+  /** The slots, for example `2 of 4 slots`. */
+  readonly slots: string;
+  /** The counter, in order, sold offers included. */
+  readonly offers: readonly HudShopCard[];
+  readonly staples: readonly HudShopCard[];
+  /** The player's upgrades, slot by slot. */
+  readonly owned: readonly HudOwned[];
+  /** Slots still free. */
+  readonly free: number;
+  readonly reroll: { readonly label: string; readonly enabled: boolean };
+}
+
+/** One thing for sale. */
+export interface HudShopCard {
+  /**
+   * The item's number, `1` and up. The first nine are also the number keys that buy them
+   * (`shop-panel.ts`).
+   */
+  readonly key: string;
+  /** What buying it sends to the shop. */
+  readonly item: ShopItem;
+  /** Empty once sold. */
+  readonly name: string;
+  readonly rarity: Rarity | null;
+  /** The rarity as it reads, `Rare`. */
+  readonly rarityLabel: string;
+  readonly description: string;
+  /**
+   * `buy` when it can be bought, `gold` when the player can't pay, `slots` when every slot is
+   * taken, `sold` once bought.
+   */
+  readonly state: "buy" | NonNullable<ShopBlock> | "sold";
+  /** The button's label: the price, or why it can't be bought. */
+  readonly action: string;
+}
+
+/** One of the player's upgrades, with its sell button. */
+export interface HudOwned {
+  readonly slot: number;
+  readonly name: string;
+  readonly rarity: Rarity;
+  readonly description: string;
+  /** The sell button's label, with the gold it gives back. */
+  readonly sell: string;
+}
+
+/** The open shop, with the leg it comes before. */
+export interface HudShopInput {
+  readonly view: ShopView;
+  /** The leg the shop comes before, from 0. */
+  readonly leg: number;
+  readonly venue: string;
+  /** The leg's opponent, or null while the cards after the shop are still to pick from. */
+  readonly opponent: string | null;
+}
+
+/** What the HUD needs to know about the run being played. */
+export interface HudRunInput {
+  readonly stats: RunStats;
+  readonly seed: string;
+  /** The leg at the oche, from 0. */
+  readonly leg: number;
+  /** The venue of the leg at the oche. */
+  readonly venue: string;
+  /** The opponent at the oche. */
+  readonly opponent: string;
+  /** The screen on show, if any. */
+  readonly screen: HudScreen["kind"] | null;
+  /** Whether the game is paused. */
+  readonly paused: boolean;
+  /** Whether the game can be paused now. */
+  readonly pausable: boolean;
+  /** Whether the save slot holds a run to continue. */
+  readonly canContinue: boolean;
+  /** Why runs aren't saved, or null while they are. */
+  readonly unsaved: HudUnsaved | null;
+  /** The notice on show, if any. */
+  readonly notice: HudNoticeKind | null;
+  /** The shop while it is open, whether or not it is on show yet. */
+  readonly shop: HudShopInput | null;
+  /** The twist of the leg at the oche, or null. */
+  readonly twist: (HudTwist & { readonly description: string }) | null;
+  /** The next leg's opponent cards while they wait for the player's pick, or null. */
+  readonly choice: HudChoiceInput | null;
+  /** The gold the card picked for the leg at the oche pays for a win, or null without a card. */
+  readonly purse: number | null;
+}
+
+/** The next leg's opponent cards, waiting for the player's pick. */
+export interface HudChoiceInput {
+  /** The leg the cards are for, from 0. */
+  readonly leg: number;
+  /** Its venue. */
+  readonly venue: string;
+  readonly riskier: HudCardInput;
+  readonly safer: HudCardInput;
+}
+
+export interface HudCardInput {
+  readonly opponent: string;
+  readonly average: number;
+  /** From 0 to 1. */
+  readonly checkoutRate: number;
+  readonly twist: HudTwist & { readonly description: string };
+  readonly gold: number;
+}
+
+export interface HudPlayer {
+  readonly name: string;
+  readonly score: number;
+  /** Legs won since play started, across rematches. */
+  readonly legs: number;
+  /** Whether it is this player's visit on show. */
+  readonly active: boolean;
+  /** Whether this is the person at the keyboard. */
+  readonly you: boolean;
+}
+
+export interface HudVisit {
+  /** Whose visit it is. */
+  readonly name: string;
+  /** Whether it is the visit of the person at the keyboard. */
+  readonly you: boolean;
+  /** One label per dart of the visit: the dart's bed, `…` in the air, or "" not thrown yet. */
+  readonly slots: readonly string[];
+  /** Points the stuck darts of the visit scored. */
+  readonly total: number;
+  /** Darts still in the hand. */
+  readonly dartsLeft: number;
+  /** How the visit ended, when it ended early or won the leg. */
+  readonly status: "bust" | "checkout" | "time" | null;
+}
+
+export interface HudEconomy {
+  readonly gold: number;
+  readonly score: number;
+  /** The hot streak: its level out of its cap, and its multiplier as it reads, `×1.50`. */
+  readonly streak: { readonly level: number; readonly cap: number; readonly multiplier: string };
+  /** The crowd: how full it is, from 0 to 1, and its multiplier as it reads, `×1.30`. */
+  readonly crowd: { readonly fraction: number; readonly multiplier: string };
+}
+
+export interface HudTimer {
+  /** Whole seconds left, rounded up, so it reads 0 only once the time is up. */
+  readonly seconds: number;
+  /** Share of the visit's time left, from 1 down to 0. */
+  readonly fraction: number;
+  /** True in the last `URGENT_MS` of the visit. */
+  readonly urgent: boolean;
+}
+
+export interface HudResult {
+  /** Whether the person at the keyboard won. */
+  readonly won: boolean;
+  readonly title: string;
+  /** One sentence on how the leg was won. */
+  readonly line: string;
+  /** The legs won since play started, for example `2 – 1`, in player order. */
+  readonly legs: string;
+  /**
+   * The label of the card's button: `Rematch` for a single leg. In a run, `Next leg` after a win,
+   * `Run over` after a loss, and `Finish run` after winning the last leg.
+   */
+  readonly action: string;
+  /** The gold the picked opponent card paid for the win, as it reads, or null. */
+  readonly purse: string | null;
+  readonly rows: readonly {
+    readonly name: string;
+    readonly darts: number;
+    /** Points per three darts, to two decimals. */
+    readonly average: string;
+  }[];
+}
+
+/** The timer turns urgent in the visit's last five seconds. */
+export const URGENT_MS = 5000;
+
+/** How a dart reads on the HUD: T20, D16, 5, BULL, 25 or MISS. */
+export function dartLabel(hit: Pick<Hit, "ring" | "segment" | "score">): string {
+  switch (hit.ring) {
+    case "miss":
+      return "MISS";
+    case "bull":
+      return "BULL";
+    case "outer-bull":
+      return String(hit.score);
+    case "treble":
+      return `T${hit.segment}`;
+    case "double":
+      return `D${hit.segment}`;
+    case "single":
+      return String(hit.score);
+  }
+}
+
+export function hudModel(play: PlaySummary, run: HudRunInput | null = null): HudModel {
+  const over = play.phase === "leg-over";
+  const turnSeat = play.seats[play.turn];
+  const yourTurn = turnSeat?.kind === "human";
+  const players = play.scores.map((score, i) => ({
+    name: play.seats[i]?.name ?? `Player ${i + 1}`,
+    score,
+    legs: play.legsWon[i] ?? 0,
+    active: !over && i === play.turn,
+    you: play.seats[i]?.kind === "human",
+  }));
+  const throwing = play.phase === "aiming" || play.phase === "flight";
+
+  return {
+    players,
+    turn: over || turnSeat === undefined ? null : { name: turnSeat.name, you: yourTurn },
+    visit: visitOf(play, turnSeat?.name ?? "", yourTurn),
+    checkout:
+      yourTurn && throwing && play.checkout !== null ? play.checkout.map((d) => d.label) : null,
+    timer:
+      yourTurn && play.timer !== null && !over
+        ? {
+            seconds: Math.max(0, Math.ceil(play.timer.leftMs / 1000 - 1e-9)),
+            fraction: play.timer.totalMs > 0 ? play.timer.leftMs / play.timer.totalMs : 0,
+            urgent: play.timer.leftMs <= URGENT_MS,
+          }
+        : null,
+    economy: play.economy === null ? null : economyOf(play.economy),
+    result: play.result === null ? null : resultOf(play, play.result, run),
+    run: run === null ? null : runBarOf(run),
+    hazards: play.hazards.map((h) => ({
+      id: h.id,
+      name: h.name,
+      level: h.level,
+      cap: h.cap,
+      active: h.level > 0,
+      label: h.level > 0 ? `Level ${h.level} of ${h.cap}` : "Building",
+    })),
+    twist:
+      run?.twist == null || run.screen !== null
+        ? null
+        : { name: run.twist.name, detail: run.twist.detail },
+    screen: run === null ? null : screenOf(run),
+    pause: run?.paused === true ? pauseOf(run) : null,
+    pausable: run?.pausable === true,
+    notice: run?.notice == null ? null : { kind: run.notice, text: NOTICES[run.notice] },
+  };
+}
+
+const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
+  newer:
+    "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
+  unreadable: "Your saved run couldn't be read. The damaged save is kept.",
+  backup: "Your last save couldn't be read, so the run goes on from the save before it.",
+};
+
+function economyOf(e: NonNullable<PlaySummary["economy"]>): HudEconomy {
+  return {
+    gold: e.gold,
+    score: e.score,
+    streak: { level: e.streak.level, cap: e.streak.cap, multiplier: times(e.streak.multiplier) },
+    crowd: {
+      fraction: e.crowd.max > 0 ? e.crowd.level / e.crowd.max : 0,
+      multiplier: times(e.crowd.multiplier),
+    },
+  };
+}
+
+/** A multiplier as it reads: `×1.25`. */
+export function times(multiplier: number): string {
+  return `×${multiplier.toFixed(2)}`;
+}
+
+/** Where the run is: the leg at the oche, or the leg whose cards are on show. */
+function runBarOf(run: HudRunInput): HudRunBar {
+  const next = run.screen === "choice" ? run.choice : null;
+  const leg = next?.leg ?? run.leg;
+  return { leg: `Leg ${leg + 1} of ${run.stats.legs}`, venue: next?.venue ?? run.venue };
+}
+
+const RISK_TAGS: Readonly<Record<Risk, string>> = { riskier: "Riskier", safer: "Gentler" };
+
+/** The digit key that picks each card, on the top row or the keypad. The HUD listens for them. */
+export const RISK_KEYS: Readonly<Record<Risk, string>> = { riskier: "1", safer: "2" };
+
+function cardOf(risk: Risk, card: HudCardInput): HudCard {
+  return {
+    risk,
+    tag: RISK_TAGS[risk],
+    key: RISK_KEYS[risk],
+    opponent: card.opponent,
+    stats: [
+      { label: "Average", value: card.average.toFixed(0) },
+      { label: "Checkout", value: `${(card.checkoutRate * 100).toFixed(0)}%` },
+    ],
+    twist: { ...card.twist },
+    reward: `+${card.gold} gold for the win`,
+  };
+}
+
+/**
+ * Where the run stands: the leg at the oche, the shop before the next, or the next leg's cards
+ * still to pick from.
+ */
+function whereOf(run: HudRunInput): string {
+  const { legs } = run.stats;
+  if (run.shop !== null) {
+    return `In the shop, before leg ${run.shop.leg + 1} of ${legs} at ${run.shop.venue}.`;
+  }
+  if (run.choice !== null) {
+    return `Leg ${run.choice.leg + 1} of ${legs} at ${run.choice.venue}, your opponent still to choose.`;
+  }
+  return `Leg ${run.leg + 1} of ${legs} at ${run.venue}, against ${run.opponent}.`;
+}
+
+/** What the title and the pause menu say while runs aren't saved, by why. */
+const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
+  newer:
+    "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
+  storage: "This browser isn't keeping saves, so runs played here aren't saved.",
+};
+
+function pauseOf(run: HudRunInput): HudPause {
+  return {
+    title: "Paused",
+    line: whereOf(run),
+    seed: run.seed,
+    note: run.unsaved === null ? null : NOT_SAVING[run.unsaved],
+  };
+}
+
+function screenOf(run: HudRunInput): HudScreen | null {
+  const { stats } = run;
+  switch (run.screen) {
+    case null:
+      return null;
+    case "title":
+      return {
+        kind: "title",
+        title: "Oche",
+        line: "A darts run up the pub ladder, one leg of 501 at a time.",
+        resume: run.canContinue ? whereOf(run) : null,
+        note: run.unsaved === null ? null : NOT_SAVING[run.unsaved],
+      };
+    case "confirm":
+      return {
+        kind: "confirm",
+        title: "Start a new run?",
+        line: `It replaces your saved run: ${lowerFirst(whereOf(run))}`,
+      };
+    case "shop":
+      return run.shop === null ? null : shopOf(run.shop, stats.legs);
+    case "choice": {
+      const choice = run.choice;
+      if (choice === null) return null;
+      return {
+        kind: "choice",
+        title: "Who's up next?",
+        line: `Leg ${choice.leg + 1} of ${stats.legs} at ${choice.venue}. Take your pick.`,
+        cards: [cardOf("riskier", choice.riskier), cardOf("safer", choice.safer)],
+      };
+    }
+    case "summary": {
+      const won = stats.status === "won";
+      return {
+        kind: "summary",
+        won,
+        title: won ? "Run won" : "Run over",
+        line: won
+          ? `You beat all ${stats.legs} opponents.`
+          : `Knocked out on leg ${stats.legsPlayed} of ${stats.legs}, at ${stats.venue.name}.`,
+        rows: [
+          { label: "Legs won", value: `${stats.legsWon} of ${stats.legs}` },
+          {
+            label: "Venue reached",
+            value: `${stats.venue.name} (${stats.venue.index + 1} of ${stats.venues})`,
+          },
+          { label: "Darts", value: String(stats.darts) },
+          { label: "Average", value: stats.average.toFixed(2) },
+          { label: "Best visit", value: String(stats.bestVisit) },
+          {
+            label: "Checkouts",
+            value:
+              stats.bestCheckout === null
+                ? String(stats.checkouts)
+                : `${stats.checkouts} (best ${stats.bestCheckout})`,
+          },
+          { label: "Gold", value: String(stats.gold) },
+          { label: "Run score", value: String(stats.score) },
+        ],
+        seed: run.seed,
+      };
+    }
+  }
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+const RARITY_LABELS: Readonly<Record<Rarity, string>> = {
+  common: "Common",
+  uncommon: "Uncommon",
+  rare: "Rare",
+  legendary: "Legendary",
+};
+
+function shopOf(shop: HudShopInput, legs: number): HudShop {
+  const { view } = shop;
+  let keys = 0;
+  const card = (offer: ShopOfferView | null, item: ShopItem): HudShopCard => {
+    const key = String(++keys);
+    if (offer === null) {
+      return {
+        key,
+        item,
+        name: "",
+        rarity: null,
+        rarityLabel: "",
+        description: "",
+        state: "sold",
+        action: "Sold",
+      };
+    }
+    const price = `${offer.price} gold`;
+    return {
+      key,
+      item,
+      name: offer.name,
+      rarity: offer.rarity,
+      rarityLabel: RARITY_LABELS[offer.rarity],
+      description: offer.description,
+      state: offer.blocked ?? "buy",
+      action:
+        offer.blocked === "slots"
+          ? "Slots full"
+          : offer.blocked === "gold"
+            ? `${price} · too dear`
+            : `Yours for ${offer.price}`,
+    };
+  };
+  return {
+    kind: "shop",
+    title: "Shop",
+    line:
+      shop.opponent === null
+        ? `Before leg ${shop.leg + 1} of ${legs} at ${shop.venue}, your opponent still to choose.`
+        : `Before leg ${shop.leg + 1} of ${legs} at ${shop.venue}, against ${shop.opponent}.`,
+    gold: view.gold,
+    slots: `${view.slots.used} of ${view.slots.total} slots`,
+    offers: view.offers.map((o, i) => card(o, { offer: i })),
+    staples: view.staples.map((s) => card(s, { staple: s.id })),
+    owned: view.owned.map((o, slot) => ({
+      slot,
+      name: o.name,
+      rarity: o.rarity,
+      description: o.description,
+      sell: `Pawn for ${o.refund}`,
+    })),
+    free: Math.max(0, view.slots.total - view.slots.used),
+    reroll: {
+      label:
+        view.reroll.blocked === "rerolls" ? "No more rerolls" : `Reroll · ${view.reroll.cost} gold`,
+      enabled: view.reroll.blocked === null,
+    },
+  };
+}
+
+/** The result card's button in a run, after the leg the run has just recorded. */
+function runAction(run: HudRunInput): string {
+  switch (run.stats.status) {
+    case "playing":
+      return "Next leg";
+    case "won":
+      return "Finish run";
+    case "lost":
+      return "Run over";
+  }
+}
+
+function visitOf(play: PlaySummary, name: string, you: boolean): HudVisit {
+  const stuck = play.darts.filter((d) => d.stuck);
+  // Until it sticks, the match hasn't counted the dart in the air. Once the visit is over, the
+  // match already shows the next visit, so the slots are the darts in the board.
+  const throwing = play.phase === "aiming" || play.phase === "flight";
+  const slotCount = throwing ? stuck.length + play.dartsLeft : play.darts.length;
+  const slots = Array.from({ length: slotCount }, (_, i) => {
+    const dart = play.darts[i];
+    if (dart === undefined) return "";
+    return dart.stuck ? dartLabel(dart) : "…";
+  });
+  const last = stuck[stuck.length - 1];
+  const status =
+    last?.outcome === "bust"
+      ? "bust"
+      : last?.outcome === "checkout"
+        ? "checkout"
+        : last?.timedOut
+          ? "time"
+          : null;
+  return {
+    name,
+    you,
+    slots,
+    total: status === "bust" ? 0 : stuck.reduce((sum, d) => sum + d.score, 0),
+    dartsLeft: throwing ? slotCount - play.darts.length : 0,
+    status,
+  };
+}
+
+function resultOf(
+  play: PlaySummary,
+  result: NonNullable<PlaySummary["result"]>,
+  run: HudRunInput | null,
+): HudResult {
+  const winner = play.seats[result.winner];
+  const name = winner?.name ?? `Player ${result.winner + 1}`;
+  const won = winner?.kind === "human";
+  const stats = result.stats[result.winner];
+  const from = stats?.checkout == null ? "" : ` ${stats.checkout}`;
+  return {
+    won,
+    title: won ? "Leg won" : "Leg lost",
+    line: `${won ? "You" : name} checked out${from} in ${stats?.darts ?? 0} darts.`,
+    legs: play.legsWon.join(" – "),
+    action: run === null ? "Rematch" : runAction(run),
+    purse: won && run !== null && run.purse !== null ? `+${run.purse} gold for the win` : null,
+    rows: result.stats.map((s, i) => ({
+      name: play.seats[i]?.name ?? `Player ${i + 1}`,
+      darts: s.darts,
+      average: s.average.toFixed(2),
+    })),
+  };
+}

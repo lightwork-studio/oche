@@ -1,0 +1,494 @@
+import { type BoardModifiers, createBoardGeometry } from "../board/geometry";
+import type { Hit } from "../board/hit-test";
+import { assertLegRules, type Dart, type LegRules, type MatchEvent } from "../match/match";
+import {
+  assertDartRules,
+  assertHit,
+  type HitScorer,
+  type ScoredHit,
+  scoredHit,
+} from "../match/rules";
+import { assertConditions, type OcheConditions } from "../play/conditions";
+import type { Rng } from "../rng";
+import type { Reward } from "../run/economy";
+import { assertThrowParams, type ThrowParams } from "../throw/thrower";
+import type { Vec2 } from "../vec2";
+import {
+  type AppliedBends,
+  type DartInfo,
+  type Effect,
+  type EffectState,
+  freezeState,
+  type RewardContext,
+} from "./effect";
+
+/**
+ * The effect pipeline: runs the hooks of the active effects in a fixed order and carries their
+ * state.
+ *
+ * **Order.** Effects run by ascending `priority`. Effects with the same priority run in the order
+ * of their IDs, compared code unit by code unit (as `<` compares strings), never in the order
+ * they were added. So the same set of effects always runs the same way, and the effect with the
+ * highest priority has the last word:
+ * - Effects that scale stack: the helpers multiply ring widths and the scoring hooks multiply
+ *   scores, so ×1.5 and ×2 make ×3 in either order.
+ * - Effects that conflict are settled by priority: a "set" at a higher priority than a "scale"
+ *   overrides it, and of two effects that set the same thing the later one wins.
+ *
+ * **Scores are whole numbers.** After every scoring hook has run, the pipeline rounds the dart's
+ * score to the nearest whole number, halves rounding up (`Math.round`: 31.5 → 32, −2.5 → −2). A
+ * stack of multipliers is rounded once, at the end. So every score the match counts in play is
+ * whole, a start score of 301, 501 or 701 can always be finished, and the checkout solver, given
+ * `scorer`, plans with exactly the scores the match will count.
+ *
+ * **Who bent the rules.** While it scores a dart, the pipeline records which effects' offers made
+ * the dart's bends (`BendSources`): the effect that turned `forgiveBust` on, and each effect that
+ * added to `extraDarts`. A later hook that takes a bend back takes it from the latest offers
+ * first. After the match has counted the dart, each effect's `onDartLanded` gets `ctx.applied`:
+ * what the match used of its own offers. So of two "once per leg" effects that offer the same
+ * bend, only the one whose offer was used spends its charge.
+ *
+ * **Rewards are whole numbers too.** After every reward hook has run, the pipeline rounds the
+ * reward's gold and run score the same way and clamps them at 0, so a run's gold and score are
+ * always whole and never go down by a reward.
+ *
+ * **State.** Each effect has a state slot, keyed by its ID in `EffectStates`. The value hooks read
+ * it, and the events return the next one. The pipeline checks that every slot is plain JSON-safe
+ * data and freezes it. `EffectStates` is the part of a run to save: the effects themselves are
+ * rebuilt from content.
+ *
+ * **Frozen inputs.** Every hit and scored hit a hook is handed is frozen (a frozen copy, unless
+ * it already is frozen, as the solver's targets are), so a hook that changes its input throws
+ * instead of corrupting a cache or a caller that holds the same object.
+ *
+ * Errors from a hook, or a hook that returns something malformed, throw a `RangeError` that names
+ * the effect.
+ */
+export type EffectStates = Readonly<Record<string, EffectState>>;
+
+/** What the events need from the game. */
+export interface EventEnv {
+  /** The run's seeded `Rng`. */
+  readonly rng: Rng;
+  /** The match player whose run this is, or null when no player is the run's. */
+  readonly owner: number | null;
+}
+
+/** Which effects' offers made a scored dart's bends. Plain data. */
+export interface BendSources {
+  /** The effect that turned `forgiveBust` on, or null. */
+  readonly forgiveBust: string | null;
+  /** The effects that added to `extraDarts`, with how many each, in the order they ran. */
+  readonly extraDarts: readonly (readonly [id: string, darts: number])[];
+}
+
+/** A dart as the pipeline scored it: the rules count it, and its bends' sources. */
+export interface ScoredDart extends ScoredHit {
+  readonly sources: BendSources;
+}
+
+export const NO_SOURCES: BendSources = Object.freeze({
+  forgiveBust: null,
+  extraDarts: Object.freeze([]),
+});
+
+export interface EffectPipeline {
+  /** The active effects, in the order their hooks run. */
+  readonly effects: readonly Effect[];
+  /**
+   * A state slot for every active effect: the slot in `saved` when it has one, otherwise the
+   * effect's `initialState`. Slots of effects that aren't active are dropped. Throws a `RangeError`
+   * for a saved slot its effect's `assertState` refuses.
+   */
+  initialStates(saved?: EffectStates): EffectStates;
+  /** `base` changed by every `modifyBoard`. */
+  board(base: BoardModifiers, states: EffectStates): BoardModifiers;
+  /**
+   * `base` changed by every `modifyMatch`: the leg's rules, resolved before it starts. Throws a
+   * `RangeError` naming the effect for rules outside `LEG_RULE_LIMITS`.
+   */
+  match(base: LegRules, states: EffectStates): LegRules;
+  /** `base` changed by every `modifyConditions`. */
+  conditions(base: OcheConditions, states: EffectStates): OcheConditions;
+  /**
+   * `base` changed by every `modifySway`. `dart` is the player's next dart, or null when it isn't
+   * the player's visit.
+   */
+  throwParams(base: ThrowParams, states: EffectStates, dart: DartInfo | null): ThrowParams;
+  /** Where a dart released towards `point` lands, after every `modifyLanding` that applies. */
+  landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng): Vec2;
+  /** What the rules count for `hit`: every `scoreHit` that applies, then the whole-number round. */
+  score(hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart;
+  /**
+   * What one of the player's rewards pays: `base` after every `modifyReward`, with its gold and
+   * score rounded to whole numbers from 0. `ctx` is the context each hook gets, less its state.
+   */
+  reward(
+    base: Reward,
+    states: EffectStates,
+    ctx: Omit<RewardContext<EffectState>, "state">,
+  ): Reward;
+  /**
+   * `score` as a `HitScorer` for the dart in hand, for the checkout solver and the AI. The same
+   * states object and dart give the same scorer object, so the solver's cache finds it at once.
+   */
+  scorer(states: EffectStates, dart: DartInfo): HitScorer;
+  /**
+   * The states after one dart: `events` are what the match's `reduce` returned for it, `dart` is
+   * the dart as it was before, and `sources` are the bends' sources from `score`. Runs
+   * `onDartLanded`, then `onVisitEnd` and `onLegEnd` for the visit and leg the dart ended, in
+   * event order.
+   */
+  afterDart(
+    events: readonly MatchEvent[],
+    states: EffectStates,
+    dart: DartInfo,
+    env: EventEnv,
+    sources?: BendSources,
+  ): EffectStates;
+  /** The states after every `onRunStart`. */
+  runStarted(states: EffectStates, env: EventEnv): EffectStates;
+  /** The states after every `onRunEnd`. */
+  runEnded(states: EffectStates, env: EventEnv): EffectStates;
+}
+
+/** Orders effects as the pipeline runs them: by priority, then by ID. */
+export function compareEffects(a: Effect, b: Effect): number {
+  if (a.priority !== b.priority) return a.priority - b.priority;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Rounds a score to a whole number as the pipeline does: to the nearest, halves up. */
+export function wholeScore(score: number): number {
+  return Math.round(score) + 0; // + 0 turns -0 into 0
+}
+
+/**
+ * Builds the pipeline for a set of active effects. Throws a `RangeError` for an empty or repeated
+ * ID, a priority that isn't a finite number, an unknown scope or an initial state that isn't
+ * plain data.
+ */
+export function createPipeline(active: readonly Effect[]): EffectPipeline {
+  const initial = new Map<string, EffectState>();
+  for (const effect of active) {
+    if (typeof effect.id !== "string" || effect.id === "") {
+      throw new RangeError(`an effect needs an ID: ${String(effect.id)}`);
+    }
+    if (initial.has(effect.id)) throw new RangeError(`two effects have the ID "${effect.id}"`);
+    if (typeof effect.priority !== "number" || !Number.isFinite(effect.priority)) {
+      throw new RangeError(`effect "${effect.id}": priority must be finite: ${effect.priority}`);
+    }
+    const scope: unknown = effect.scope;
+    if (scope !== undefined && scope !== "player" && scope !== "everyone") {
+      throw new RangeError(`effect "${effect.id}": unknown scope ${String(scope)}`);
+    }
+    initial.set(
+      effect.id,
+      freezeState(effect.initialState, `effect "${effect.id}": initial state`),
+    );
+  }
+  const effects = Object.freeze([...active].sort(compareEffects));
+  const scoring = effects.some((e) => e.scoreHit !== undefined);
+
+  /** The effect's slot, or its frozen initial state when `states` has none. */
+  const stateOf = (states: EffectStates, effect: Effect): EffectState =>
+    Object.hasOwn(states, effect.id)
+      ? (states[effect.id] ?? null)
+      : (initial.get(effect.id) ?? null);
+  const applies = (effect: Effect, dart: DartInfo): boolean =>
+    dart.own || effect.scope === "everyone";
+
+  const score = (hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart => {
+    let scored = freezeScored(scoredHit(hit));
+    let forgiveBy: string | null = null;
+    const added: [string, number][] = [];
+    for (const effect of effects) {
+      if (effect.scoreHit === undefined || !applies(effect, dart)) continue;
+      const hook = effect.scoreHit.bind(effect);
+      const input = scored;
+      scored = guard(effect, "scoreHit", () => {
+        const out = hook(input, { state: stateOf(states, effect), dart });
+        assertScoredHit(out);
+        return freezeScored(out);
+      });
+      if (scored.forgiveBust !== input.forgiveBust) {
+        forgiveBy = scored.forgiveBust ? effect.id : null;
+      }
+      const change = scored.extraDarts - input.extraDarts;
+      if (change > 0) added.push([effect.id, change]);
+      for (let taken = -change; taken > 0; ) {
+        const last = added.pop();
+        if (last === undefined) break;
+        const keep = last[1] - taken;
+        taken -= last[1];
+        if (keep > 0) added.push([last[0], keep]);
+      }
+    }
+    const sources: BendSources =
+      forgiveBy === null && added.length === 0
+        ? NO_SOURCES
+        : Object.freeze({
+            forgiveBust: forgiveBy,
+            extraDarts: Object.freeze(added.map((a) => Object.freeze(a))),
+          });
+    return Object.freeze({
+      hit: Object.freeze({
+        ring: scored.hit.ring,
+        segment: scored.hit.segment,
+        score: wholeScore(scored.hit.score),
+      }),
+      canFinish: scored.canFinish,
+      forgiveBust: scored.forgiveBust,
+      extraDarts: scored.extraDarts,
+      sources,
+    });
+  };
+
+  /** Without scoring hooks a scorer depends on nothing, so there is just the one. */
+  const plainScorer: HitScorer = (hit) => score(hit, {}, NO_DART);
+  const scorers = new WeakMap<EffectStates, Map<string, HitScorer>>();
+
+  /** Runs one event hook of every effect that has it, and keeps what each returns. */
+  const dispatch = (
+    states: EffectStates,
+    hook: "onDartLanded" | "onVisitEnd" | "onLegEnd" | "onRunStart" | "onRunEnd",
+    call: (effect: Effect, state: EffectState) => EffectState | undefined,
+  ): EffectStates => {
+    let next: Record<string, EffectState> | null = null;
+    for (const effect of effects) {
+      if (effect[hook] === undefined) continue;
+      const before = stateOf(next ?? states, effect);
+      const after = guard(effect, hook, () =>
+        freezeState(call(effect, before), `the state ${hook} returned`),
+      );
+      next ??= { ...states };
+      next[effect.id] = after;
+    }
+    return next === null ? states : Object.freeze(next);
+  };
+
+  return {
+    effects,
+    initialStates(saved = {}) {
+      const states: Record<string, EffectState> = {};
+      for (const effect of effects) {
+        if (!Object.hasOwn(saved, effect.id)) {
+          states[effect.id] = stateOf({}, effect);
+          continue;
+        }
+        const state = freezeState(saved[effect.id], `the state of effect "${effect.id}"`);
+        if (effect.assertState !== undefined) {
+          const check = effect.assertState.bind(effect);
+          guard(effect, "assertState", () => check(state));
+        }
+        states[effect.id] = state;
+      }
+      return Object.freeze(states);
+    },
+    board(base, states) {
+      let m = base;
+      for (const effect of effects) {
+        if (effect.modifyBoard === undefined) continue;
+        const hook = effect.modifyBoard.bind(effect);
+        const input = m;
+        m = guard(effect, "modifyBoard", () => {
+          const out = hook(input, { state: stateOf(states, effect) });
+          createBoardGeometry(out);
+          return out;
+        });
+      }
+      return m;
+    },
+    match(base, states) {
+      let rules: LegRules = { startScore: base.startScore, dartsPerVisit: base.dartsPerVisit };
+      for (const effect of effects) {
+        if (effect.modifyMatch === undefined) continue;
+        const hook = effect.modifyMatch.bind(effect);
+        const input = Object.freeze({ ...rules });
+        rules = guard(effect, "modifyMatch", () => {
+          const out = hook(input, { state: stateOf(states, effect) });
+          assertLegRules(out);
+          return { startScore: out.startScore, dartsPerVisit: out.dartsPerVisit };
+        });
+      }
+      return Object.freeze(rules);
+    },
+    conditions(base, states) {
+      let c = base;
+      for (const effect of effects) {
+        if (effect.modifyConditions === undefined) continue;
+        const hook = effect.modifyConditions.bind(effect);
+        const input = c;
+        c = guard(effect, "modifyConditions", () => {
+          const out = hook(input, { state: stateOf(states, effect) });
+          assertConditions(out);
+          return out;
+        });
+      }
+      return c;
+    },
+    throwParams(base, states, dart) {
+      let params = base;
+      for (const effect of effects) {
+        if (effect.modifySway === undefined) continue;
+        const hook = effect.modifySway.bind(effect);
+        const input = params;
+        params = guard(effect, "modifySway", () => {
+          const out = hook(input, { state: stateOf(states, effect), dart });
+          assertThrowParams(out);
+          return out;
+        });
+      }
+      return params;
+    },
+    landing(point, states, dart, rng) {
+      let p = point;
+      for (const effect of effects) {
+        if (effect.modifyLanding === undefined || !applies(effect, dart)) continue;
+        const hook = effect.modifyLanding.bind(effect);
+        const input = p;
+        p = guard(effect, "modifyLanding", () => {
+          const out = hook(input, { state: stateOf(states, effect), dart, rng });
+          if (!Number.isFinite(out?.x) || !Number.isFinite(out?.y)) {
+            throw new RangeError(`the landing point must be finite: (${out?.x}, ${out?.y})`);
+          }
+          return out;
+        });
+      }
+      return p;
+    },
+    score,
+    reward(base, states, ctx) {
+      let reward: Reward = Object.freeze({ ...base });
+      for (const effect of effects) {
+        if (effect.modifyReward === undefined) continue;
+        const hook = effect.modifyReward.bind(effect);
+        const input = reward;
+        reward = guard(effect, "modifyReward", () => {
+          const out = hook(input, { ...ctx, state: stateOf(states, effect) });
+          if (out?.kind !== input.kind) {
+            throw new RangeError(`a reward hook can't change the kind: ${String(out?.kind)}`);
+          }
+          if (!Number.isFinite(out.gold) || !Number.isFinite(out.score)) {
+            throw new RangeError(`a reward must be finite: ${out.gold} gold, ${out.score} score`);
+          }
+          return Object.freeze({ kind: out.kind, gold: out.gold, score: out.score });
+        });
+      }
+      return Object.freeze({
+        kind: reward.kind,
+        gold: Math.max(0, wholeScore(reward.gold)),
+        score: Math.max(0, wholeScore(reward.score)),
+      });
+    },
+    scorer(states, dart) {
+      if (!scoring) return plainScorer;
+      let byDart = scorers.get(states);
+      if (byDart === undefined) {
+        byDart = new Map();
+        scorers.set(states, byDart);
+      }
+      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}`;
+      let scorer = byDart.get(key);
+      if (scorer === undefined) {
+        scorer = (hit) => score(hit, states, dart);
+        byDart.set(key, scorer);
+      }
+      return scorer;
+    },
+    afterDart(events, states, dart, env, sources = NO_SOURCES) {
+      let next = states;
+      for (const event of events) {
+        switch (event.type) {
+          case "dartThrown": {
+            const landed: Dart = event.dart;
+            next = dispatch(next, "onDartLanded", (e, state) =>
+              e.onDartLanded?.(landed, {
+                state,
+                rng: env.rng,
+                owner: env.owner,
+                dart,
+                applied: appliedTo(e.id, landed, sources),
+              }),
+            );
+            break;
+          }
+          case "visitEnded":
+            next = dispatch(next, "onVisitEnd", (e, state) =>
+              e.onVisitEnd?.(event.visit, { state, rng: env.rng, owner: env.owner }),
+            );
+            break;
+          case "legWon":
+            next = dispatch(next, "onLegEnd", (e, state) =>
+              e.onLegEnd?.(event.result, { state, rng: env.rng, owner: env.owner }),
+            );
+            break;
+          default:
+            break;
+        }
+      }
+      return next;
+    },
+    runStarted: (states, env) =>
+      dispatch(states, "onRunStart", (e, state) =>
+        e.onRunStart?.({ state, rng: env.rng, owner: env.owner }),
+      ),
+    runEnded: (states, env) =>
+      dispatch(states, "onRunEnd", (e, state) =>
+        e.onRunEnd?.({ state, rng: env.rng, owner: env.owner }),
+      ),
+  };
+}
+
+/** The pipeline with no effects: plain rules, apart from the whole-number scores. */
+export const NO_EFFECTS: EffectPipeline = createPipeline([]);
+
+/** A placeholder dart for scoring with no scoring hooks, which never read it. */
+const NO_DART: DartInfo = Object.freeze({
+  player: 0,
+  own: true,
+  leg: 0,
+  index: 0,
+  dartsAllowed: 1,
+  remaining: 0,
+});
+
+const NOTHING_APPLIED: AppliedBends = Object.freeze({ forgiveBust: false, extraDarts: 0 });
+
+/** What the match used of `id`'s offers for the counted `dart`. */
+function appliedTo(id: string, dart: Dart, sources: BendSources): AppliedBends {
+  const forgiveBust = dart.forgiven !== null && sources.forgiveBust === id;
+  let extraDarts = 0;
+  if (dart.addedDarts > 0) {
+    for (const [source, darts] of sources.extraDarts) if (source === id) extraDarts += darts;
+  }
+  return forgiveBust || extraDarts > 0 ? { forgiveBust, extraDarts } : NOTHING_APPLIED;
+}
+
+/** A frozen copy of a scored hit and its hit, so the next hook can't change them in place. */
+function freezeScored(s: ScoredHit): ScoredHit {
+  return Object.freeze({
+    hit: Object.isFrozen(s.hit) ? s.hit : Object.freeze({ ...s.hit }),
+    canFinish: s.canFinish,
+    forgiveBust: s.forgiveBust,
+    extraDarts: s.extraDarts,
+  });
+}
+
+function assertScoredHit(scored: ScoredHit): void {
+  if (typeof scored !== "object" || scored === null || typeof scored.hit !== "object") {
+    throw new RangeError(`a scored hit must have a hit: ${String(scored)}`);
+  }
+  assertHit(scored.hit);
+  assertDartRules(scored);
+}
+
+/** Runs one hook, and names the effect and hook in any error it throws. */
+function guard<T>(effect: Effect, hook: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new RangeError(`effect "${effect.id}" (${hook}): ${message}`, { cause: error });
+  }
+}

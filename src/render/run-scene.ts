@@ -1,0 +1,470 @@
+import { GAME_CONTENT } from "../core/content/game";
+import { type Ladder, legOf, PLACEHOLDER_LADDER, venueOf } from "../core/content/ladder";
+import { SHOP } from "../core/content/shop";
+import { currentPlayer } from "../core/match/match";
+import { DEFAULT_PLAY_TIMING } from "../core/play/play";
+import type { OpponentCard, Risk } from "../core/run/choice";
+import { awaitsChoice, PLAYER, runStats, twistInfo } from "../core/run/run";
+import { parseSeedInput } from "../core/run/seed";
+import { type RunSession, startRunSession } from "../core/run/session";
+import { shopView } from "../core/run/shop";
+import { runSaveSlot, saveRun } from "../platform/run-save";
+import {
+  browserSaveStorage,
+  type LoadResult,
+  type SaveResult,
+  type SaveStorage,
+} from "../platform/save-slot";
+import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
+import { type OcheGame, ocheScene } from "./throw-scene";
+import type { RunView, SceneFactory } from "./view";
+
+export interface RunSceneOptions {
+  /** The ladder the run climbs. The placeholder ladder by default. */
+  readonly ladder?: Ladder;
+  /**
+   * Where the run is saved: the page's `localStorage` by default, or null to keep nothing. The
+   * desktop build gives it the user data folder (M5.T1).
+   */
+  readonly storage?: SaveStorage | null;
+  /**
+   * The page, whose hiding saves the run at once, and whose losing the focus pauses it.
+   * `createRunScene` gives it the window. Null, the default for `createRunGame`, listens to
+   * nothing.
+   */
+  readonly page?: RunPage | null;
+  /**
+   * Where the page opens:
+   * - `title`, the default: the title screen.
+   * - `play`: past the title, straight into the saved run where it was (its leg, its shop, its
+   *   opponent cards or its summary), or into a new run on the page's seed when there is none to
+   *   go on with. Scenarios and tests use it to skip the title.
+   * - `paused`: as `play`, with the game paused, for the pause menu's scenario.
+   */
+  readonly start?: RunStart;
+}
+
+export type RunStart = "title" | "play" | "paused";
+
+/** The page the run is played in, as far as saving and pausing need it. */
+export interface RunPage {
+  /** Where the page's `visibilitychange`, `pagehide` and `blur` events arrive: the window. */
+  readonly events: EventTarget;
+  /** Whether the page is hidden now. */
+  hidden(): boolean;
+}
+
+/** How often the run is saved while the player aims, in milliseconds of play. */
+export const AIMING_SAVE_MS = 1000;
+
+/**
+ * How long a screen ignores its buttons and keys once it is on show, in milliseconds of the
+ * screen's time: the second click of a double click, or a key pressed twice, meant for the button
+ * that brought the screen up doesn't act on it. It covers the question before a new run (its
+ * "Start new run" sits where New run was), the shop and the opponent cards, and it starts again
+ * when the game resumes from a pause over one of them.
+ */
+export const SCREEN_GUARD_MS = 300;
+
+/**
+ * How long the opponent cards ignore a pick once they are on show: a key or click meant for the
+ * shop before them, a buy (1 to 5) or Continue (Enter) pressed twice, doesn't pick a card.
+ */
+export const CHOICE_GUARD_MS = SCREEN_GUARD_MS;
+
+/** The game a run scene plays, with what the page needs to save it at once. */
+export interface RunGame extends OcheGame {
+  /** Saves the run now if it moved on since the last save. */
+  flush(): void;
+}
+
+/**
+ * The game: a title screen, then a run up the ladder, one leg after another at the oche, saved as
+ * it goes.
+ *
+ * - **The title.** The page opens on the title screen, over the board. It loads the saved run
+ *   (`runSaveSlot`) first. **Continue** shows only when the slot holds a run still being played,
+ *   and picks it up where it was: in its leg, its shop or at its opponent cards. **New run** starts a run on the seed
+ *   the player typed in (`parseSeedInput`), or on a seed of the game's when they typed none: the
+ *   page's seed first, then numbered ones after it. A seed that isn't valid starts nothing. When
+ *   the slot holds a run that could be continued, New run asks first, and only replaces it once
+ *   the player says so; going back keeps it. For `SCREEN_GUARD_MS` after the question comes up,
+ *   its answer is ignored, so a double click on New run doesn't also answer it.
+ * - **Saves it can't use.** A save that can't be read is set aside by the slot. A save from a
+ *   newer version is left alone: the slot turns read-only, the title says so, and runs started
+ *   from it aren't saved, so nothing writes over the newer save. When the latest save couldn't be
+ *   read, or the save is from a newer version, a notice tells the player until they dismiss it.
+ *   So does a newer version writing the save while the run plays, which stops the saving.
+ * - **Play.** Each leg plays as in the throw scene. When it ends, the result card's button reads
+ *   "Next leg" after a win, and "Run over" after a loss (or "Finish run" after the last leg), which
+ *   shows the run's summary, with its seed. From the summary the player starts a new run on a new
+ *   seed, or goes back to the title.
+ * - **The shop.** "Next leg" opens the shop (`core/run/shop.ts`) first. The player buys, sells
+ *   and rerolls there, and its Continue button starts the next leg. For `SCREEN_GUARD_MS` after
+ *   it comes up, it ignores its buttons, so a press meant for the button before doesn't buy.
+ * - **Opponent choice.** When the next leg offers a choice, the shop's Continue button shows its
+ *   two opponent cards, and the leg starts once the player picks one, by mouse or keyboard. For
+ *   `CHOICE_GUARD_MS` after the cards come up a pick is ignored, so a press meant for the shop
+ *   doesn't pick.
+ * - **Pause.** In a run, in its leg, its shop or at its opponent cards, the player can pause,
+ *   and the game pauses by itself when the page loses the focus or is hidden. While paused nothing
+ *   steps: the frame loop takes no steps at all (`SceneView.paused`), so neither the leg nor a
+ *   screen's guard time moves, and the screens' buttons do nothing. The pause menu shows the run's seed, resumes, and
+ *   quits to the title, saving the run first.
+ * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
+ *   out or is cleared, when a leg ends, after everything done in the shop, when the shop closes,
+ *   when the next leg starts (with the card picked for it), and when it is paused or quit to the
+ *   title. While the player aims it is also saved
+ *   every `AIMING_SAVE_MS`, and at once when the page is hidden or left, so a reload doesn't give
+ *   back aiming time. The board behind the title, before any run starts, is never saved.
+ *
+ * After every button that puts the player at the oche (continue, new run, resume, the next leg),
+ * the player's clicks are held off for the rematch guard, so the second click of a double click
+ * doesn't throw.
+ */
+export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
+  return (ctx) => {
+    const page: RunPage = {
+      events: window,
+      hidden: () => document.visibilityState === "hidden",
+    };
+    return ocheScene(ctx, createRunGame(ctx.seed, { page, ...options }));
+  };
+}
+
+/** The run's game logic for `createRunScene`, without the scene. `seed` is the page's seed. */
+export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): RunGame {
+  const ladder = options.ladder ?? PLACEHOLDER_LADDER;
+  const content = GAME_CONTENT;
+  const table = SHOP;
+  const storage = options.storage === undefined ? browserSaveStorage(window) : options.storage;
+  const start = options.start ?? "title";
+  const sessionOptions = { ladder, content, shop: table };
+  const slot = runSaveSlot(storage, sessionOptions);
+  const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
+
+  const loaded = slot.load();
+  if (loaded.problems.length > 0) {
+    console.warn(`oche: the run save had problems: ${loaded.problems.join("; ")}`);
+  }
+  let saved: SaveResult | null = null;
+  let saves = 0;
+  let seeds = 0;
+  /** A seed for a new run: the page's seed first, then numbered ones, never `avoid`. */
+  const nextSeed = (avoid: string | null): string => {
+    for (;;) {
+      const n = seeds++;
+      const seed = n === 0 ? pageSeed : `${pageSeed}-${n}`;
+      if (seed !== avoid) return seed;
+    }
+  };
+
+  const fresh = loaded.status !== "loaded";
+  /**
+   * The run at the oche. Behind the title, before the player starts or loads a run, it is a run on
+   * the page's seed that is only on show: never played, never saved.
+   */
+  let session: RunSession =
+    loaded.status === "loaded"
+      ? loaded.value
+      : startRunSession(start === "title" ? pageSeed : nextSeed(null), sessionOptions);
+  /** Whether `session` is the player's run (loaded, or started on this page), not the preview. */
+  let started = !fresh || start !== "title";
+  /** Whether the slot holds `session`'s run: it was loaded from there, or saved there since. */
+  let inSlot = !fresh;
+  /** The screen between legs: the shop, then the next leg's cards, or none once both are done. */
+  const betweenScreen = (): RunView["screen"] =>
+    session.run.shop !== null ? "shop" : awaitsChoice(session.run) ? "choice" : null;
+  let screen: RunView["screen"] =
+    start === "title" ? "title" : session.run.status !== "playing" ? "summary" : betweenScreen();
+  /** The new run waiting for the player to say it may replace the saved one: its seed or null. */
+  let pending: { readonly seed: string | null } | null = null;
+  let paused = false;
+  let notice: HudNoticeKind | null = noticeFor(loaded);
+  /** Play since the last save, in milliseconds, and whether anything stepped. */
+  let unsavedMs = 0;
+  let dirty = false;
+  /** The screen whose time `screenMs` counts, and how long it has been on show. */
+  let shown: RunView["screen"] = null;
+  let screenMs = 0;
+  /** Whether `kind` is on show, not paused over, and past its guard time. */
+  const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
+    screen === kind && !paused && shown === kind && screenMs >= guard;
+
+  const save = (): void => {
+    const wasReadOnly = slot.readOnly;
+    saved = saveRun(slot, session);
+    saves++;
+    unsavedMs = 0;
+    dirty = false;
+    if (saved.ok) inSlot = true;
+    // A newer version wrote the save while this run played: from now on nothing is saved, and the
+    // slot holds that version's save rather than this run.
+    if (slot.readOnly) inSlot = false;
+    if (slot.readOnly && !wasReadOnly) notice = "newer";
+    // A newer version's save refuses every save, and the notice says so once.
+    if (!saved.ok && saved.reason !== "read-only") {
+      console.warn(`oche: the run wasn't saved: ${saved.message}`);
+    }
+  };
+  if (fresh && started) save();
+  const flush = (): void => {
+    if (dirty) save();
+  };
+  /**
+   * Why runs aren't saved, or null while they are: the slot holds a newer version's save, or
+   * there is no storage, or the last save found it refusing to keep anything.
+   */
+  const unsaved = (): HudUnsaved | null =>
+    slot.readOnly
+      ? "newer"
+      : storage === null || (saved !== null && !saved.ok && saved.reason === "storage")
+        ? "storage"
+        : null;
+  /** Whether the title offers to continue: the slot holds a run still being played. */
+  const canContinue = (): boolean => started && inSlot && session.run.status === "playing";
+  /** Whether the player is in a run's leg, its shop or its cards, and not paused already. */
+  const canPause = (): boolean =>
+    started && !paused && (screen === null || screen === "shop" || screen === "choice");
+  /** Starts a new run on `seed`, or on a seed of the game's, and puts the player at the oche. */
+  const begin = (seed: string | null): void => {
+    const avoid = started ? session.run.seed : null;
+    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions);
+    started = true;
+    inSlot = false;
+    pending = null;
+    screen = null;
+    save();
+    session.guard(guardMs);
+  };
+  const pause = (): void => {
+    if (!canPause()) return;
+    paused = true;
+    flush();
+  };
+
+  const page = options.page ?? null;
+  const onVisibility = (): void => {
+    if (page?.hidden()) {
+      flush();
+      pause();
+    }
+  };
+  page?.events.addEventListener("visibilitychange", onVisibility);
+  page?.events.addEventListener("pagehide", flush);
+  page?.events.addEventListener("blur", pause);
+  if (start === "paused") pause();
+
+  return {
+    get config() {
+      return session.config;
+    },
+    get state() {
+      return session.state;
+    },
+    get waiting() {
+      return screen !== null || paused;
+    },
+    get paused() {
+      return paused;
+    },
+    idle(dtMs) {
+      // Paused, the frame loop takes no steps; should anything call this, no time passes either.
+      if (paused) return;
+      if (screen !== shown) {
+        shown = screen;
+        screenMs = 0;
+      }
+      screenMs += dtMs;
+    },
+    step(input, dtMs) {
+      if (screen !== null || paused) return [];
+      shown = null;
+      const step = session.step({ ...input, rematch: false }, dtMs);
+      dirty = true;
+      unsavedMs += dtMs;
+      const { state } = session;
+      const aiming = state.phase === "aiming" && currentPlayer(state.match) === PLAYER;
+      if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS)) save();
+      return step.events;
+    },
+    flush,
+    resultAction() {
+      if (screen !== null || paused || session.state.phase !== "leg-over") return;
+      if (session.run.status !== "playing") {
+        screen = "summary";
+      } else if (betweenScreen() !== null) {
+        screen = betweenScreen();
+      } else {
+        session.nextLeg(guardMs);
+        save();
+      }
+    },
+    chooseOpponent(risk: Risk) {
+      if (!awaitsChoice(session.run)) return;
+      // Too soon after the cards came up: the press was meant for the screen before.
+      if (!ready("choice", CHOICE_GUARD_MS)) return;
+      session.choose(risk);
+      session.nextLeg(guardMs);
+      screen = null;
+      save();
+    },
+    continueRun() {
+      if (screen !== "title" || !canContinue()) return;
+      screen = betweenScreen();
+      shown = null;
+      session.guard(guardMs);
+    },
+    newRun(text = "") {
+      if (screen !== "title" && screen !== "summary") return;
+      const input = parseSeedInput(text);
+      if (input.kind === "invalid") return;
+      const seed = input.kind === "seed" ? input.seed : null;
+      if (screen === "title" && canContinue()) {
+        pending = { seed };
+        screen = "confirm";
+        shown = null;
+        return;
+      }
+      begin(seed);
+    },
+    confirmNewRun() {
+      // Too soon after the question came up: the press was meant for New run.
+      if (!ready("confirm") || pending === null) return;
+      begin(pending.seed);
+    },
+    back() {
+      if (screen !== "confirm") return;
+      pending = null;
+      screen = "title";
+    },
+    shopAction(action) {
+      if (!ready("shop")) return { ok: false, reason: "closed" };
+      const result = session.shop(action);
+      if (result.ok) save();
+      return result;
+    },
+    leaveShop() {
+      if (!ready("shop")) return;
+      if (awaitsChoice(session.run)) {
+        // The next leg's cards come after the shop: the leg starts once one is picked.
+        session.leaveShop();
+        screen = "choice";
+      } else {
+        session.nextLeg(guardMs);
+        screen = null;
+      }
+      save();
+    },
+    pause,
+    resume() {
+      if (!paused) return;
+      paused = false;
+      session.guard(guardMs);
+      // A screen under the pause menu starts its guard again, so the click that resumed doesn't
+      // act on it.
+      screenMs = 0;
+    },
+    quitToMenu() {
+      if (!paused && screen !== "summary") return;
+      if (started) save();
+      paused = false;
+      screen = "title";
+      shown = null;
+    },
+    dismissNotice() {
+      notice = null;
+    },
+    dispose() {
+      page?.events.removeEventListener("visibilitychange", onVisibility);
+      page?.events.removeEventListener("pagehide", flush);
+      page?.events.removeEventListener("blur", pause);
+    },
+    hudRun: () => {
+      const view = shopView(session.run, content, table);
+      const { leg } = session.run;
+      return {
+        stats: runStats(session.run, ladder),
+        seed: session.run.seed,
+        leg: session.leg,
+        venue: venueOf(ladder, session.leg).name,
+        opponent: session.config.seats[1]?.name ?? "",
+        screen,
+        paused,
+        pausable: canPause(),
+        canContinue: canContinue(),
+        unsaved: unsaved(),
+        notice,
+        twist: session.twist,
+        choice: choiceOf(session, ladder),
+        purse: session.card?.gold ?? null,
+        shop:
+          view === null
+            ? null
+            : {
+                view,
+                leg,
+                venue: venueOf(ladder, leg).name,
+                opponent: awaitsChoice(session.run) ? null : legOf(ladder, leg).opponent.name,
+              },
+      };
+    },
+    run: () => ({
+      seed: session.run.seed,
+      leg: session.leg,
+      status: session.run.status,
+      screen,
+      paused,
+      canContinue: canContinue(),
+      venue: venueOf(ladder, session.leg).id,
+      opponent: session.config.seats[1]?.name ?? "",
+      stats: runStats(session.run, ladder),
+      upgrades: [...session.run.upgrades],
+      effects: (session.config.effects?.effects ?? []).map((e) => e.id),
+      shop: shopView(session.run, content, table),
+      choice: session.run.choice,
+      twist: session.twist?.id ?? null,
+      loaded: {
+        status: loaded.status,
+        from: loaded.status === "loaded" ? loaded.from : null,
+        problems: [...loaded.problems],
+      },
+      saved,
+      saves,
+      notice,
+    }),
+  };
+}
+
+/** The next leg's opponent cards while they wait for the player's pick, as the HUD shows them. */
+function choiceOf(session: RunSession, ladder: Ladder): HudChoiceInput | null {
+  const { run } = session;
+  if (!awaitsChoice(run) || run.choice === null) return null;
+  const card = (c: OpponentCard): HudCardInput => ({
+    opponent: c.opponent.name,
+    average: c.opponent.profile.average,
+    checkoutRate: c.opponent.profile.checkoutRate,
+    twist: twistInfo(c.twist, session.content),
+    gold: c.gold,
+  });
+  return {
+    leg: run.leg,
+    venue: venueOf(ladder, run.leg).name,
+    riskier: card(run.choice.riskier),
+    safer: card(run.choice.safer),
+  };
+}
+
+/** The notice a load needs, if any. */
+function noticeFor(loaded: LoadResult<unknown>): HudNoticeKind | null {
+  switch (loaded.status) {
+    case "newer":
+      return "newer";
+    case "unreadable":
+      return "unreadable";
+    case "loaded":
+      return loaded.from === "backup" ? "backup" : null;
+    case "empty":
+      return null;
+  }
+}

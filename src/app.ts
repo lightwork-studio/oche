@@ -1,0 +1,148 @@
+import { type AudioOut, createAudio } from "./audio/audio";
+import { createRng } from "./core/rng";
+import { createInputTracker, type InputTracker } from "./platform/input";
+import { browserSettingsStore, type SettingsStore } from "./platform/settings";
+import {
+  type ClockMode,
+  type ManualLoop,
+  type RealtimeLoop,
+  startManualLoop,
+  startRealtimeLoop,
+} from "./render/loop";
+import type { SceneFactory, SceneView } from "./render/view";
+
+export interface AppOptions {
+  readonly seed: string;
+  readonly clock: ClockMode;
+}
+
+/** A running page: one scene, its input and its frame loop. */
+export interface App {
+  readonly root: HTMLElement;
+  readonly seed: string;
+  /** The running scene. */
+  readonly view: SceneView;
+  readonly input: InputTracker;
+  /** The player's settings, kept in `localStorage`. */
+  readonly settings: SettingsStore;
+  readonly audio: AudioOut;
+  readonly loop: RealtimeLoop | ManualLoop;
+  /**
+   * Settles once the scene's assets and the page's fonts have loaded and the scene has drawn
+   * again with them. Rejects if the scene fails to load.
+   */
+  readonly ready: Promise<void>;
+  /** Stops the loop and frees the scene, its input listeners, its canvas and the audio. */
+  dispose(): void;
+}
+
+/** Starts `scene` in `root`, sized to it, and keeps it sized as the window changes. */
+export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOptions): App {
+  const input = createInputTracker(root);
+  const settings = browserSettingsStore(window);
+  const audio = createAudio({ settings, target: window });
+  const services = { input, settings, audio };
+  const { view, loop } = startScene(root, scene, options, services);
+
+  const onResize = (): void => {
+    view.resize(root.clientWidth, root.clientHeight);
+    // A resize clears the canvas. Draw again so a frozen clock still shows the scene.
+    loop.redraw();
+  };
+  window.addEventListener("resize", onResize);
+
+  let disposed = false;
+  return {
+    root,
+    seed: options.seed,
+    view,
+    input,
+    settings,
+    audio,
+    loop,
+    ready: whenSceneReady(
+      view,
+      { redraw: () => (disposed ? undefined : loop.redraw()) },
+      document.fonts.ready,
+    ),
+    dispose() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      loop.stop();
+      window.removeEventListener("resize", onResize);
+      view.dispose();
+      disposeServices(services);
+    },
+  };
+}
+
+interface Services {
+  readonly input: InputTracker;
+  readonly settings: SettingsStore;
+  readonly audio: AudioOut;
+}
+
+function disposeServices({ input, settings, audio }: Services): void {
+  audio.dispose();
+  settings.dispose();
+  input.dispose();
+}
+
+/**
+ * Creates the scene and its loop. If that throws, it frees what it made, the input tracker, the
+ * settings and the audio.
+ */
+function startScene(
+  root: HTMLElement,
+  scene: SceneFactory,
+  options: AppOptions,
+  services: Services,
+): { view: SceneView; loop: RealtimeLoop | ManualLoop } {
+  let view: SceneView | null = null;
+  try {
+    view = scene({ root, seed: options.seed, rng: createRng(options.seed), ...services });
+    view.resize(root.clientWidth, root.clientHeight);
+    const loop = options.clock === "manual" ? startManualLoop(view) : startRealtimeLoop(view);
+    return { view, loop };
+  } catch (error) {
+    view?.dispose();
+    disposeServices(services);
+    throw error;
+  }
+}
+
+/**
+ * Waits for the scene's own assets and for `fonts`, then draws once more, so a frozen clock shows
+ * the loaded assets rather than the frame drawn before they arrived.
+ */
+export async function whenSceneReady(
+  view: Pick<SceneView, "ready">,
+  loop: Pick<RealtimeLoop | ManualLoop, "redraw">,
+  fonts: Promise<unknown>,
+): Promise<void> {
+  await Promise.all([view.ready, fonts]);
+  loop.redraw();
+}
+
+/**
+ * Starts the game for players. If the scene can't start, or its assets fail to load, it stops
+ * whatever did start and hands the reason to `report`, so the player sees an error rather than a
+ * blank or half-drawn screen. Resolves to the running app, or null when it failed.
+ */
+export async function launchApp(
+  start: () => App,
+  report: (message: string) => void,
+): Promise<App | null> {
+  let app: App | null = null;
+  try {
+    app = start();
+    await app.ready;
+    return app;
+  } catch (error) {
+    app?.dispose();
+    report(error instanceof Error ? error.message : String(error));
+    return null;
+  }
+}

@@ -1,0 +1,702 @@
+import { describe, expect, it } from "vitest";
+import type { PlaySummary } from "../core/play/play";
+import type { RunStats } from "../core/run/run";
+import type { ShopOfferView } from "../core/run/shop";
+import { dartLabel, type HudRunInput, type HudShopInput, hudModel } from "./hud-model";
+
+type Dart = PlaySummary["darts"][number];
+
+const dart = (
+  score: number,
+  outcome: Dart["outcome"] = "scored",
+  extra: Partial<Dart> = {},
+): Dart => ({
+  x: 0,
+  y: 0,
+  turnDeg: 0,
+  ring: "single",
+  segment: score,
+  score,
+  stuck: outcome !== null,
+  outcome,
+  timedOut: false,
+  ...extra,
+});
+
+/** The player against the AI, on the player's first visit, unless `changes` say otherwise. */
+function play(changes: Partial<PlaySummary> = {}): PlaySummary {
+  return {
+    phase: "aiming",
+    seats: [
+      { kind: "human", name: "You" },
+      { kind: "ai", name: "Regular" },
+    ],
+    scores: [501, 501],
+    player: 0,
+    turn: 0,
+    dartsLeft: 3,
+    visitTotal: 0,
+    legsWon: [0, 0],
+    checkout: null,
+    conditions: { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 },
+    spinDeg: 0,
+    hazards: [],
+    timer: { leftMs: 15_000, totalMs: 15_000 },
+    economy: null,
+    result: null,
+    aim: { x: 0, y: 0 },
+    reticle: { x: 0, y: 0 },
+    breath: { steadiness: 0, leftMs: 1800 },
+    darts: [],
+    ...changes,
+  };
+}
+
+describe("the HUD", () => {
+  it("labels each kind of dart", () => {
+    expect(dartLabel({ ring: "treble", segment: 20, score: 60 })).toBe("T20");
+    expect(dartLabel({ ring: "double", segment: 16, score: 32 })).toBe("D16");
+    expect(dartLabel({ ring: "single", segment: 5, score: 5 })).toBe("5");
+    expect(dartLabel({ ring: "bull", segment: null, score: 50 })).toBe("BULL");
+    expect(dartLabel({ ring: "outer-bull", segment: null, score: 25 })).toBe("25");
+    expect(dartLabel({ ring: "miss", segment: null, score: 0 })).toBe("MISS");
+  });
+
+  it("shows both players' scores and legs, and marks whose visit it is", () => {
+    const hud = hudModel(play({ scores: [321, 440], legsWon: [2, 1], turn: 1, player: 1 }));
+    expect(hud.players).toEqual([
+      { name: "You", score: 321, legs: 2, active: false, you: true },
+      { name: "Regular", score: 440, legs: 1, active: true, you: false },
+    ]);
+    expect(hud.turn).toEqual({ name: "Regular", you: false });
+    expect(hudModel(play()).turn).toEqual({ name: "You", you: true });
+  });
+
+  it("shows the visit: a slot per dart, the total of the darts that stuck, and darts left", () => {
+    // One dart stuck, one in the air: the match has counted only the first.
+    const hud = hudModel(
+      play({
+        phase: "flight",
+        scores: [441, 501],
+        dartsLeft: 2,
+        darts: [dart(60, "scored", { ring: "treble", segment: 20 }), dart(20, null)],
+      }),
+    );
+    expect(hud.visit).toEqual({
+      name: "You",
+      you: true,
+      slots: ["T20", "…", ""],
+      total: 60,
+      dartsLeft: 1,
+      status: null,
+    });
+    expect(hudModel(play()).visit).toMatchObject({ slots: ["", "", ""], total: 0, dartsLeft: 3 });
+  });
+
+  it("shows the player's gold, run score, hot streak and crowd, with their multipliers", () => {
+    const economy = {
+      gold: 42,
+      score: 1310,
+      crowd: { level: 65, max: 100, multiplier: 1.65 },
+      streak: { level: 2, cap: 4, multiplier: 1.5 },
+    };
+    expect(hudModel(play({ economy })).economy).toEqual({
+      gold: 42,
+      score: 1310,
+      streak: { level: 2, cap: 4, multiplier: "×1.50" },
+      crowd: { fraction: 0.65, multiplier: "×1.65" },
+    });
+    // Without a human seat there is no economy to show.
+    expect(hudModel(play()).economy).toBeNull();
+  });
+
+  it("keeps the ended visit's darts on show, and says how it ended", () => {
+    // After a visit the match already shows the next player's visit.
+    const over = (darts: Dart[]) =>
+      hudModel(play({ phase: "visit-over", player: 1, dartsLeft: 3, darts })).visit;
+    expect(over([dart(20), dart(5), dart(1)])).toMatchObject({
+      slots: ["20", "5", "1"],
+      total: 26,
+      dartsLeft: 0,
+      status: null,
+    });
+    expect(over([dart(20), dart(19, "bust")])).toMatchObject({
+      slots: ["20", "19"],
+      total: 0,
+      status: "bust",
+    });
+    expect(over([dart(32, "checkout", { ring: "double", segment: 16 })])).toMatchObject({
+      slots: ["D16"],
+      status: "checkout",
+    });
+    const miss = { ring: "miss", segment: null, timedOut: true } as const;
+    expect(over([dart(20), dart(0, "scored", miss), dart(0, "scored", miss)])).toMatchObject({
+      slots: ["20", "MISS", "MISS"],
+      total: 20,
+      status: "time",
+    });
+  });
+
+  it("shows the checkout route only while the player is throwing", () => {
+    const route = [
+      { label: "T20", aim: { x: 0, y: 103 } },
+      { label: "D20", aim: { x: 0, y: 166 } },
+    ];
+    expect(hudModel(play({ checkout: route })).checkout).toEqual(["T20", "D20"]);
+    expect(hudModel(play({ checkout: route, phase: "flight" })).checkout).toEqual(["T20", "D20"]);
+    expect(hudModel(play({ checkout: null })).checkout).toBeNull();
+    // The AI's route is its own business.
+    expect(hudModel(play({ checkout: route, turn: 1, player: 1 })).checkout).toBeNull();
+  });
+
+  it("counts the visit timer down in whole seconds and warns in the last five", () => {
+    const at = (leftMs: number) => hudModel(play({ timer: { leftMs, totalMs: 15_000 } })).timer;
+    expect(at(15_000)).toEqual({ seconds: 15, fraction: 1, urgent: false });
+    expect(at(14_001)).toMatchObject({ seconds: 15, urgent: false });
+    expect(at(14_000)).toMatchObject({ seconds: 14 });
+    expect(at(5001)).toMatchObject({ seconds: 6, urgent: false });
+    expect(at(5000)).toMatchObject({ seconds: 5, urgent: true });
+    expect(at(7500)?.fraction).toBe(0.5);
+    expect(at(0)).toEqual({ seconds: 0, fraction: 0, urgent: true });
+    // The AI has no timer.
+    expect(hudModel(play({ timer: null, turn: 1, player: 1 })).timer).toBeNull();
+  });
+
+  it("lists the leg's hazards with their names and levels, and none without any", () => {
+    expect(hudModel(play()).hazards).toEqual([]);
+    const hazards = hudModel(
+      play({
+        hazards: [
+          { id: "spinning-board", name: "Merry-Go-Round", level: 2, cap: 3 },
+          { id: "last-call", name: "Last Call", level: 0, cap: 3 },
+        ],
+      }),
+    ).hazards;
+    expect(hazards).toEqual([
+      {
+        id: "spinning-board",
+        name: "Merry-Go-Round",
+        level: 2,
+        cap: 3,
+        active: true,
+        label: "Level 2 of 3",
+      },
+      { id: "last-call", name: "Last Call", level: 0, cap: 3, active: false, label: "Building" },
+    ]);
+  });
+
+  it("shows a win with each player's darts and average, and hides the turn", () => {
+    const hud = hudModel(
+      play({
+        phase: "leg-over",
+        player: null,
+        scores: [0, 120],
+        legsWon: [1, 0],
+        timer: null,
+        result: {
+          winner: 0,
+          stats: [
+            { darts: 21, scored: 501, average: 71.571428, checkout: 40 },
+            { darts: 18, scored: 381, average: 63.5, checkout: null },
+          ],
+        },
+      }),
+    );
+    expect(hud.result).toEqual({
+      won: true,
+      title: "Leg won",
+      line: "You checked out 40 in 21 darts.",
+      legs: "1 – 0",
+      action: "Rematch",
+      purse: null,
+      rows: [
+        { name: "You", darts: 21, average: "71.57" },
+        { name: "Regular", darts: 18, average: "63.50" },
+      ],
+    });
+    expect(hud.run).toBeNull();
+    expect(hud.screen).toBeNull();
+    expect(hud.turn).toBeNull();
+    expect(hud.timer).toBeNull();
+    expect(hud.players.every((p) => !p.active)).toBe(true);
+  });
+
+  it("shows a loss with the opponent's checkout", () => {
+    const hud = hudModel(
+      play({
+        phase: "leg-over",
+        player: null,
+        turn: 1,
+        scores: [87, 0],
+        legsWon: [1, 1],
+        timer: null,
+        result: {
+          winner: 1,
+          stats: [
+            { darts: 15, scored: 414, average: 82.8, checkout: null },
+            { darts: 16, scored: 501, average: 93.9375, checkout: 32 },
+          ],
+        },
+      }),
+    );
+    expect(hud.result).toMatchObject({
+      won: false,
+      title: "Leg lost",
+      line: "Regular checked out 32 in 16 darts.",
+      legs: "1 – 1",
+    });
+  });
+});
+
+describe("the HUD in a run", () => {
+  const stats: RunStats = {
+    status: "playing",
+    legs: 9,
+    legsPlayed: 3,
+    legsWon: 3,
+    venue: { id: "harbour-bar", name: "The Harbour Bar", index: 1 },
+    venues: 3,
+    darts: 45,
+    average: 100.2,
+    bestVisit: 140,
+    checkouts: 3,
+    bestCheckout: 81,
+    gold: 214,
+    score: 3120,
+  };
+  const run = (changes: Partial<HudRunInput> = {}): HudRunInput => ({
+    stats,
+    seed: "pub-42",
+    leg: 3,
+    venue: "The Harbour Bar",
+    opponent: "Deckhand",
+    screen: null,
+    paused: false,
+    pausable: true,
+    canContinue: true,
+    unsaved: null,
+    notice: null,
+    shop: null,
+    twist: null,
+    choice: null,
+    purse: null,
+    ...changes,
+  });
+  const over = play({
+    phase: "leg-over",
+    player: null,
+    scores: [0, 120],
+    legsWon: [1, 0],
+    timer: null,
+    result: {
+      winner: 0,
+      stats: [
+        { darts: 15, scored: 501, average: 100.2, checkout: 81 },
+        { darts: 15, scored: 381, average: 76.2, checkout: null },
+      ],
+    },
+  });
+
+  it("shows the leg and the venue at the oche", () => {
+    expect(hudModel(play(), run()).run).toEqual({ leg: "Leg 4 of 9", venue: "The Harbour Bar" });
+  });
+
+  it("tells the player about a save it couldn't use, and nothing otherwise", () => {
+    expect(hudModel(play()).notice).toBeNull();
+    expect(hudModel(play(), run()).notice).toBeNull();
+    expect(hudModel(play(), run({ notice: "newer" })).notice).toEqual({
+      kind: "newer",
+      text: "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
+    });
+    expect(hudModel(play(), run({ notice: "unreadable" })).notice?.text).toBe(
+      "Your saved run couldn't be read. The damaged save is kept.",
+    );
+    expect(hudModel(play(), run({ notice: "backup" })).notice?.text).toBe(
+      "Your last save couldn't be read, so the run goes on from the save before it.",
+    );
+  });
+
+  it("labels the result card's button by where the run goes next", () => {
+    const action = (status: RunStats["status"]): string | undefined =>
+      hudModel(over, run({ stats: { ...stats, status } })).result?.action;
+    expect(action("playing")).toBe("Next leg");
+    expect(action("lost")).toBe("Run over");
+    expect(action("won")).toBe("Finish run");
+  });
+
+  it("names the gold a picked card paid on a won leg's result, and none otherwise", () => {
+    expect(hudModel(over, run({ purse: 40 })).result?.purse).toBe("+40 gold for the win");
+    // A leg without a card, a leg lost, and a single leg outside a run pay nothing.
+    expect(hudModel(over, run()).result?.purse).toBeNull();
+    const lost = play({
+      phase: "leg-over",
+      player: null,
+      scores: [120, 0],
+      legsWon: [0, 1],
+      timer: null,
+      result: { ...(over.result as NonNullable<typeof over.result>), winner: 1 },
+    });
+    expect(hudModel(lost, run({ purse: 40 })).result).toMatchObject({ won: false, purse: null });
+    expect(hudModel(over).result?.purse).toBeNull();
+  });
+
+  it("offers on the title to continue a saved run, naming its leg, venue and opponent", () => {
+    expect(hudModel(play(), run({ screen: "title" })).screen).toEqual({
+      kind: "title",
+      title: "Oche",
+      line: "A darts run up the pub ladder, one leg of 501 at a time.",
+      resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      note: null,
+    });
+  });
+
+  it("offers no Continue on the title without a run to continue, and says when runs aren't saved", () => {
+    expect(hudModel(play(), run({ screen: "title", canContinue: false })).screen).toMatchObject({
+      kind: "title",
+      resume: null,
+      note: null,
+    });
+    const readOnly = run({ screen: "title", canContinue: false, unsaved: "newer" });
+    expect(hudModel(play(), readOnly).screen).toMatchObject({
+      resume: null,
+      note: "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
+    });
+  });
+
+  it("asks before a new run replaces the saved one, naming where the saved run stands", () => {
+    expect(hudModel(play(), run({ screen: "confirm" })).screen).toEqual({
+      kind: "confirm",
+      title: "Start a new run?",
+      line: "It replaces your saved run: leg 4 of 9 at The Harbour Bar, against Deckhand.",
+    });
+  });
+
+  it("shows the pause menu over the leg with the run's seed, and only while paused", () => {
+    expect(hudModel(play(), run()).pause).toBeNull();
+    expect(hudModel(play(), run()).pausable).toBe(true);
+    expect(hudModel(play()).pausable).toBe(false);
+    const paused = hudModel(play(), run({ paused: true, pausable: false }));
+    expect(paused.pause).toEqual({
+      title: "Paused",
+      line: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      seed: "pub-42",
+      note: null,
+    });
+    expect(paused.pausable).toBe(false);
+    expect(hudModel(play(), run({ paused: true, unsaved: "newer" })).pause?.note).toBe(
+      "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
+    );
+  });
+
+  it("sums a lost run up: legs won, venue reached, darts, average, best visit, checkouts, gold and run score", () => {
+    const lost: RunStats = { ...stats, status: "lost", legsPlayed: 4 };
+    expect(hudModel(play(), run({ stats: lost, screen: "summary" })).screen).toEqual({
+      kind: "summary",
+      won: false,
+      title: "Run over",
+      line: "Knocked out on leg 4 of 9, at The Harbour Bar.",
+      rows: [
+        { label: "Legs won", value: "3 of 9" },
+        { label: "Venue reached", value: "The Harbour Bar (2 of 3)" },
+        { label: "Darts", value: "45" },
+        { label: "Average", value: "100.20" },
+        { label: "Best visit", value: "140" },
+        { label: "Checkouts", value: "3 (best 81)" },
+        { label: "Gold", value: "214" },
+        { label: "Run score", value: "3120" },
+      ],
+      seed: "pub-42",
+    });
+  });
+
+  it("sums a won run up, and a run without a checkout", () => {
+    const won: RunStats = { ...stats, status: "won", legsPlayed: 9, legsWon: 9 };
+    expect(hudModel(play(), run({ stats: won, screen: "summary" })).screen).toMatchObject({
+      won: true,
+      title: "Run won",
+      line: "You beat all 9 opponents.",
+    });
+    const none: RunStats = { ...stats, status: "lost", checkouts: 0, bestCheckout: null };
+    const screen = hudModel(play(), run({ stats: none, screen: "summary" })).screen;
+    expect(screen?.kind === "summary" && screen.rows.find((r) => r.label === "Checkouts")).toEqual({
+      label: "Checkouts",
+      value: "0",
+    });
+  });
+
+  /** A shop before the fifth leg: 35 gold, one slot of four free, and one offer sold. */
+  const shop: HudShopInput = {
+    leg: 4,
+    venue: "The Harbour Bar",
+    opponent: "Ferry Captain",
+    view: {
+      gold: 35,
+      slots: { used: 3, total: 4 },
+      offers: [
+        {
+          id: "chalked-fingers",
+          name: "Chalked Fingers",
+          description: "A pinch of chalk from the cue rack: the aim sways 15% less.",
+          rarity: "common",
+          price: 20,
+          blocked: null,
+        },
+        null,
+        {
+          id: "top-shelf-only",
+          name: "Top Shelf Only",
+          description:
+            "No cheap stuff: your trebles score half again, and your singles score nothing.",
+          rarity: "legendary",
+          price: 90,
+          blocked: "gold",
+        },
+      ],
+      staples: [
+        {
+          id: "fresh-flights",
+          name: "Fresh Flights",
+          description: "Less sway.",
+          rarity: "common",
+          price: 15,
+          blocked: null,
+        },
+      ],
+      owned: [
+        {
+          id: "tip-jar",
+          name: "Tip Jar",
+          description: "A checkout pays 10% of the gold you hold, up to 30 more.",
+          rarity: "rare",
+          refund: 27,
+        },
+      ],
+      reroll: { cost: 40, blocked: "gold" },
+    },
+  };
+
+  it("shows the shop: the gold, the counter, the staples, the upgrades and the buttons", () => {
+    const screen = hudModel(over, run({ screen: "shop", shop })).screen;
+    expect(screen).toEqual({
+      kind: "shop",
+      title: "Shop",
+      line: "Before leg 5 of 9 at The Harbour Bar, against Ferry Captain.",
+      gold: 35,
+      slots: "3 of 4 slots",
+      offers: [
+        {
+          key: "1",
+          item: { offer: 0 },
+          name: "Chalked Fingers",
+          rarity: "common",
+          rarityLabel: "Common",
+          description: "A pinch of chalk from the cue rack: the aim sways 15% less.",
+          state: "buy",
+          action: "Yours for 20",
+        },
+        {
+          key: "2",
+          item: { offer: 1 },
+          name: "",
+          rarity: null,
+          rarityLabel: "",
+          description: "",
+          state: "sold",
+          action: "Sold",
+        },
+        {
+          key: "3",
+          item: { offer: 2 },
+          name: "Top Shelf Only",
+          rarity: "legendary",
+          rarityLabel: "Legendary",
+          description:
+            "No cheap stuff: your trebles score half again, and your singles score nothing.",
+          state: "gold",
+          action: "90 gold · too dear",
+        },
+      ],
+      staples: [
+        {
+          key: "4",
+          item: { staple: "fresh-flights" },
+          name: "Fresh Flights",
+          rarity: "common",
+          rarityLabel: "Common",
+          description: "Less sway.",
+          state: "buy",
+          action: "Yours for 15",
+        },
+      ],
+      owned: [
+        {
+          slot: 0,
+          name: "Tip Jar",
+          rarity: "rare",
+          description: "A checkout pays 10% of the gold you hold, up to 30 more.",
+          sell: "Pawn for 27",
+        },
+      ],
+      free: 1,
+      reroll: { label: "Reroll · 40 gold", enabled: false },
+    });
+  });
+
+  it("says when the slots are full", () => {
+    const full: HudShopInput = {
+      ...shop,
+      view: {
+        ...shop.view,
+        slots: { used: 4, total: 4 },
+        offers: [{ ...(shop.view.offers[0] as ShopOfferView), blocked: "slots" }],
+      },
+    };
+    const screen = hudModel(over, run({ screen: "shop", shop: full })).screen;
+    expect(screen?.kind === "shop" && screen.offers[0]).toMatchObject({
+      state: "slots",
+      action: "Slots full",
+    });
+    expect(screen?.kind === "shop" && screen.free).toBe(0);
+  });
+
+  it("says when the visit can't reroll any more", () => {
+    const most: HudShopInput = {
+      ...shop,
+      view: { ...shop.view, reroll: { cost: 500_005, blocked: "rerolls" } },
+    };
+    const screen = hudModel(over, run({ screen: "shop", shop: most })).screen;
+    expect(screen?.kind === "shop" && screen.reroll).toEqual({
+      label: "No more rerolls",
+      enabled: false,
+    });
+  });
+
+  it("offers to continue a run saved in the shop, naming the leg it comes before", () => {
+    expect(hudModel(play(), run({ screen: "title", shop })).screen).toMatchObject({
+      kind: "title",
+      resume: "In the shop, before leg 5 of 9 at The Harbour Bar.",
+    });
+    expect(hudModel(over, run({ screen: "shop", shop, paused: true })).pause?.line).toBe(
+      "In the shop, before leg 5 of 9 at The Harbour Bar.",
+    );
+  });
+  const LONG_NIGHT = {
+    name: "Long Night",
+    detail: "701 to start",
+    description: "Nobody is going home.",
+  };
+  const choice = {
+    leg: 3,
+    venue: "The Harbour Bar",
+    riskier: {
+      opponent: "Net Mender",
+      average: 62,
+      checkoutRate: 0.27,
+      twist: LONG_NIGHT,
+      gold: 40,
+    },
+    safer: {
+      opponent: "Deckhand",
+      average: 56,
+      checkoutRate: 0.24,
+      twist: { name: "Side Bet", detail: "Money on the 15: +4 gold a dart", description: "Money." },
+      gold: 10,
+    },
+  };
+
+  it("shows the next leg's two cards: opponent and stats, twist and reward, riskier first", () => {
+    // The leg at the oche is the one just won; the bar shows the leg the cards are for.
+    const hud = hudModel(over, run({ leg: 2, venue: "The Back Room", screen: "choice", choice }));
+    expect(hud.run).toEqual({ leg: "Leg 4 of 9", venue: "The Harbour Bar" });
+    expect(hud.screen).toEqual({
+      kind: "choice",
+      title: "Who's up next?",
+      line: "Leg 4 of 9 at The Harbour Bar. Take your pick.",
+      cards: [
+        {
+          risk: "riskier",
+          tag: "Riskier",
+          key: "1",
+          opponent: "Net Mender",
+          stats: [
+            { label: "Average", value: "62" },
+            { label: "Checkout", value: "27%" },
+          ],
+          twist: LONG_NIGHT,
+          reward: "+40 gold for the win",
+        },
+        {
+          risk: "safer",
+          tag: "Gentler",
+          key: "2",
+          opponent: "Deckhand",
+          stats: [
+            { label: "Average", value: "56" },
+            { label: "Checkout", value: "24%" },
+          ],
+          twist: {
+            name: "Side Bet",
+            detail: "Money on the 15: +4 gold a dart",
+            description: "Money.",
+          },
+          reward: "+10 gold for the win",
+        },
+      ],
+    });
+    // No twist panel over the cards.
+    expect(hud.twist).toBeNull();
+  });
+
+  it("offers to continue a run saved before its pick, with the opponent still to choose", () => {
+    const hud = hudModel(over, run({ leg: 2, venue: "The Back Room", screen: "title", choice }));
+    expect(hud.screen).toMatchObject({
+      kind: "title",
+      resume: "Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+    });
+    // Paused over the cards, the menu says the same, and the cards' own screen stays under it.
+    const paused = hudModel(over, run({ leg: 2, screen: "choice", choice, paused: true }));
+    expect(paused.pause?.line).toBe(
+      "Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+    );
+    expect(paused.screen?.kind).toBe("choice");
+  });
+
+  it("says on the title and the pause menu when there is no storage to save in", () => {
+    const note = "This browser isn't keeping saves, so runs played here aren't saved.";
+    expect(hudModel(play(), run({ screen: "title", unsaved: "storage" })).screen).toMatchObject({
+      note,
+    });
+    expect(hudModel(play(), run({ paused: true, unsaved: "storage" })).pause?.note).toBe(note);
+  });
+
+  it("shows the leg's twist while it is played, and a leg of 701 from 701", () => {
+    const leg = play({
+      scores: [701, 701],
+      seats: [
+        { kind: "human", name: "You" },
+        { kind: "ai", name: "Net Mender" },
+      ],
+    });
+    const hud = hudModel(leg, run({ opponent: "Net Mender", twist: LONG_NIGHT }));
+    expect(hud.twist).toEqual({ name: "Long Night", detail: "701 to start" });
+    expect(hud.players.map((p) => [p.name, p.score])).toEqual([
+      ["You", 701],
+      ["Net Mender", 701],
+    ]);
+    // Above 170 there is no route out; from 170 down the route shows on the player's visit.
+    expect(hud.checkout).toBeNull();
+    const route = [
+      { label: "T20", aim: { x: 0, y: 103 } },
+      { label: "T20", aim: { x: 0, y: 103 } },
+      { label: "BULL", aim: { x: 0, y: 0 } },
+    ];
+    expect(hudModel(play({ scores: [170, 400], checkout: route }), run()).checkout).toEqual([
+      "T20",
+      "T20",
+      "BULL",
+    ]);
+    // A leg without a twist shows none.
+    expect(hudModel(leg, run()).twist).toBeNull();
+    expect(hudModel(leg).twist).toBeNull();
+  });
+});

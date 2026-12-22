@@ -1,0 +1,94 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PRODUCTION_DIR, TEST_BUILD_DIR } from "./paths";
+import { PRODUCTION_PORT } from "./ports";
+import { expect, test } from "./support";
+
+/**
+ * Strings that only test-only code contains: the hook's global, its error messages and the
+ * scenario boot's error box. Both builds come from Playwright's web servers, which run first.
+ */
+const TEST_ONLY_MARKERS = [
+  "__oche",
+  "the page failed to start",
+  "the page isn't ready yet",
+  "unknown scenario",
+  "boot-error",
+  "only test builds freeze it",
+  "this scene shows no board",
+  "a scripted input needs a scene with a board",
+  "throw-visit",
+  "leg-opponent",
+];
+
+/** The code a build ships to run: its scripts and pages. */
+function shippedCode(dir: string): { file: string; text: string }[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.(js|mjs|html)$/.test(file))
+    .map((file) => ({ file, text: readFileSync(join(dir, file), "utf8") }));
+}
+
+test.describe("production build", () => {
+  test("ships no trace of the test hook or the scenarios", () => {
+    const production = shippedCode(PRODUCTION_DIR);
+    expect(production.some((f) => f.file.endsWith(".js"))).toBe(true);
+    const testBuild = shippedCode(TEST_BUILD_DIR);
+
+    for (const marker of TEST_ONLY_MARKERS) {
+      // The same search finds the marker in the test build, so it would catch a leak.
+      expect(
+        testBuild.some((f) => f.text.includes(marker)),
+        `the test build contains "${marker}"`,
+      ).toBe(true);
+      const leaks = production.filter((f) => f.text.includes(marker)).map((f) => f.file);
+      expect(leaks, `production files that contain "${marker}"`).toEqual([]);
+    }
+  });
+
+  test("runs the game without the hook, even when the URL asks for a scenario", async ({
+    page,
+  }) => {
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/?scenario=board-default&seed=1`);
+    await expect(page.locator("#app canvas")).toBeVisible();
+    expect(await page.evaluate(() => "__oche" in window)).toBe(false);
+    await expect(page.getByTestId("startup-error")).toHaveCount(0);
+  });
+
+  test("starts a real leg against the AI, and a real click throws the player's first dart", async ({
+    page,
+  }) => {
+    // The same game the test build's main entry starts. e2e/leg.spec.ts plays its first leg to a
+    // result (past the title, through the `run-start` scenario). Here the clock is the browser's
+    // own, so game time follows the frames. On CI's software WebGL a frame can take about a second,
+    // and the loop moves the game at most 100 ms a frame (`MAX_FRAME_TIME_MS`), so a second of game
+    // time can take ten or more of wall time. The waits below are wall-clock limits on short spans
+    // of game time, and the test gets room for both.
+    test.setTimeout(90_000);
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+    // The title first, with nothing saved to continue.
+    await expect(page.getByTestId("title-name")).toHaveText("Oche");
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+    await page.getByTestId("new-run").click();
+    // The title goes with the next frame, and soon after a page load the software GPU can hold that
+    // up for longer than the default 5 s.
+    await expect(page.getByTestId("title")).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId("player-0")).toContainText("You");
+    await expect(page.getByTestId("player-1")).toContainText("Regular");
+    await expect(page.getByTestId("score-0")).toHaveText("501");
+    await expect(page.getByTestId("score-1")).toHaveText("501");
+    await expect(page.getByTestId("turn-name")).toHaveText("Your throw");
+    await expect(page.getByTestId("visit-timer")).toBeVisible();
+    await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[45]s$/);
+    await expect(page.getByTestId("darts-left")).toHaveAttribute("data-left", "3");
+    // Clicks are held off for half a second of game time after New run: wait until the timer shows
+    // a second gone.
+    await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, { timeout: 30_000 });
+
+    await page.mouse.move(640, 300);
+    await page.mouse.click(640, 300);
+    // The dart counts as thrown when it leaves the hand, before it lands.
+    await expect(page.getByTestId("darts-left")).toHaveAttribute("data-left", "2", {
+      timeout: 15_000,
+    });
+  });
+});

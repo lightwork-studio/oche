@@ -1,0 +1,131 @@
+import { MAX_SKILL, MIN_SKILL } from "./policy";
+import { PROBES, type Probe, playProbe, probeOf, probeSeed } from "./probes";
+import { type LegLog, type RunLog, type SimOptions, simulateRun } from "./run";
+
+/**
+ * A batch of simulated runs and probe legs, as a list of independent tasks. Each task is seeded
+ * from the base seed and its place, so any task plays the same alone, in any order, in any worker,
+ * and a run that throws can be replayed from its seed alone (`pnpm sim --replay <seed> --skill <n>`).
+ */
+export interface SimArgs {
+  /** Runs at each skill. */
+  readonly runs: number;
+  /** The skills to play, each from 1 to 5. */
+  readonly skills: readonly number[];
+  /** The base seed every run and probe seed is made from. */
+  readonly seed: string;
+  /** Legs for each variant of each probe, at each skill. 0 runs no probes. */
+  readonly probes: number;
+}
+
+export type SimTask =
+  | { readonly kind: "run"; readonly skill: number; readonly index: number }
+  | {
+      readonly kind: "probe";
+      readonly probe: string;
+      readonly variant: string;
+      readonly skill: number;
+      readonly index: number;
+    };
+
+export type TaskResult =
+  | { readonly kind: "run"; readonly task: SimTask; readonly ok: true; readonly log: RunLog }
+  | { readonly kind: "probe"; readonly task: SimTask; readonly ok: true; readonly log: LegLog }
+  | {
+      readonly kind: SimTask["kind"];
+      readonly task: SimTask;
+      readonly ok: false;
+      readonly seed: string;
+      readonly error: string;
+    };
+
+/** The seed of the `index`th run (from 0) at `skill`. */
+export function runSeed(base: string, skill: number, index: number): string {
+  return `${base}/s${skill}/${index}`;
+}
+
+/** Every task of a batch, in the order the report reads them: runs first, then probes. */
+export function planTasks(args: SimArgs, probes: readonly Probe[] = PROBES): SimTask[] {
+  assertArgs(args);
+  const tasks: SimTask[] = [];
+  for (const skill of args.skills) {
+    for (let index = 0; index < args.runs; index++) tasks.push({ kind: "run", skill, index });
+  }
+  for (const probe of args.probes > 0 ? probes : []) {
+    for (const variant of probe.variants) {
+      for (const skill of args.skills) {
+        for (let index = 0; index < args.probes; index++) {
+          tasks.push({ kind: "probe", probe: probe.id, variant: variant.id, skill, index });
+        }
+      }
+    }
+  }
+  return tasks;
+}
+
+/** The seed a task plays. */
+export function taskSeed(task: SimTask, base: string, probes: readonly Probe[] = PROBES): string {
+  return task.kind === "run"
+    ? runSeed(base, task.skill, task.index)
+    : probeSeed(base, probeOf(task.probe, probes), task.index);
+}
+
+/** Plays one task. A task that throws comes back as a failure with its seed and the error. */
+export function runTask(
+  task: SimTask,
+  base: string,
+  options: SimOptions = {},
+  probes: readonly Probe[] = PROBES,
+): TaskResult {
+  const seed = taskSeed(task, base, probes);
+  try {
+    if (task.kind === "run") {
+      return { kind: "run", task, ok: true, log: simulateRun(seed, task.skill, options) };
+    }
+    const probe = probeOf(task.probe, probes);
+    const variant = probe.variants.find((v) => v.id === task.variant);
+    if (variant === undefined) throw new RangeError(`probe ${probe.id} has no ${task.variant}`);
+    return {
+      kind: "probe",
+      task,
+      ok: true,
+      log: playProbe(probe, variant, seed, task.skill, options),
+    };
+  } catch (error) {
+    const text = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    return { kind: task.kind, task, ok: false, seed, error: text };
+  }
+}
+
+/** The longest base seed, which leaves room for what run and probe seeds add to it. */
+export const MAX_BASE_SEED = 120;
+
+/** The most runs or probe legs per skill a batch takes. */
+export const MAX_RUNS = 1_000_000;
+
+/** Throws a `RangeError` for arguments a batch can't take. */
+export function assertArgs(args: SimArgs): void {
+  for (const [value, what] of [
+    [args.runs, "runs"],
+    [args.probes, "probes"],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 0 || value > MAX_RUNS) {
+      throw new RangeError(`${what} must be a whole number from 0 to ${MAX_RUNS}: ${value}`);
+    }
+  }
+  if (args.skills.length === 0) throw new RangeError("give at least one skill");
+  for (const skill of args.skills) {
+    if (!Number.isInteger(skill) || skill < MIN_SKILL || skill > MAX_SKILL) {
+      throw new RangeError(
+        `skill must be a whole number from ${MIN_SKILL} to ${MAX_SKILL}: ${skill}`,
+      );
+    }
+  }
+  if (new Set(args.skills).size !== args.skills.length) {
+    throw new RangeError("a skill is listed twice");
+  }
+  // Run and probe seeds add their place to the base seed, and a run seed holds 200 characters.
+  if (args.seed === "" || args.seed.length > MAX_BASE_SEED) {
+    throw new RangeError(`the base seed must be 1 to ${MAX_BASE_SEED} characters`);
+  }
+}

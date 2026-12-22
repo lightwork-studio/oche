@@ -1,0 +1,485 @@
+import type { Page } from "@playwright/test";
+import { checksumOf, SAVE_FORMAT, SAVE_VERSION } from "../src/core/run/save";
+import type { Vec2 } from "../src/core/vec2";
+import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+
+type State = Awaited<ReturnType<typeof readState>>;
+type Game = NonNullable<State["game"]>;
+
+async function game(page: Page): Promise<Game> {
+  const { game } = await readState(page);
+  if (game === null) throw new Error("the page shows no game");
+  return game;
+}
+
+/** One dart through the hook: aim, hold the breath, click, and wait for it to stick. */
+async function throwDart(page: Page, at: Vec2): Promise<void> {
+  await page.evaluate((point) => {
+    const hook = window.__oche;
+    if (!hook) throw new Error("no test hook on this page");
+    const p = hook.boardToViewport(point);
+    hook.input({ type: "pointer-move", ...p });
+    hook.input({ type: "key-down", code: "Space", key: " " });
+    hook.advance(300);
+    hook.input({ type: "pointer-down", ...p, button: 0 });
+    hook.input({ type: "pointer-up", ...p, button: 0 });
+    hook.input({ type: "key-up", code: "Space", key: " " });
+    hook.advance(300);
+  }, at);
+}
+
+/**
+ * Past the time a screen ignores presses once it is on show (`SCREEN_GUARD_MS` and
+ * `CHOICE_GUARD_MS`, 300 ms), so a press meant for the screen before doesn't act on it.
+ */
+const GUARD_MS = 400;
+
+const TREBLE_20: Vec2 = { x: 0, y: 103 };
+/** Below the board, clear of every bed: a dart there scores nothing. */
+const WIDE: Vec2 = { x: 0, y: -235 };
+
+/**
+ * Plays the leg at the oche to its end: the player aims at `aim` (by default down the checkout
+ * route when there is one, otherwise at the treble 20), and waits out the opponent's visits.
+ */
+async function playLeg(page: Page, aim?: Vec2): Promise<Game> {
+  for (let step = 0; step < 800; step++) {
+    const g = await game(page);
+    if (g.phase === "leg-over") return g;
+    if (g.phase === "aiming" && g.turn === 0) {
+      await throwDart(page, aim ?? g.checkout?.[0]?.aim ?? TREBLE_20);
+    } else {
+      await advance(page, 500);
+    }
+  }
+  throw new Error("the leg didn't end");
+}
+
+/**
+ * Clicks the middle of `testId` with the real mouse, and checks the press never reaches the game.
+ * Waits for the button first: the HUD draws a new screen at the next display frame.
+ */
+async function clickButton(page: Page, testId: string): Promise<void> {
+  await expect(page.getByTestId(testId)).toBeVisible();
+  const box = await page.getByTestId(testId).boundingBox();
+  if (!box) throw new Error(`no ${testId} on screen`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  expect((await readState(page)).input.buttons, `a press on ${testId}`).toEqual([]);
+  await page.mouse.up();
+}
+
+/** A save as a newer version of the game might write it. */
+function newerSave(): string {
+  const version = SAVE_VERSION + 1;
+  const data = JSON.stringify({ shape: "new" });
+  const checksum = checksumOf(SAVE_FORMAT, version, data);
+  return JSON.stringify({ format: SAVE_FORMAT, version, checksum, data: JSON.parse(data) });
+}
+
+test.describe("the menus", () => {
+  test("go from the title through two legs and the shop to a game over", async ({ page }) => {
+    // Two whole legs through the hook, which can take a while on CI's software WebGL.
+    test.setTimeout(180_000);
+    await page.goto("/?seed=menu-e2e");
+    await waitForReady(page);
+
+    // The title, over the board. Nothing is saved, so there is nothing to continue, and New run
+    // has the focus.
+    await expect(page.getByTestId("title")).toBeVisible();
+    await expect(page.getByTestId("title-name")).toHaveText("Oche");
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+    await expect(page.getByTestId("new-run")).toBeFocused();
+    await expect(page.getByTestId("scoreboard")).toBeHidden();
+    expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: false });
+    expect(await page.evaluate(() => localStorage.getItem("oche.save.run"))).toBeNull();
+
+    // A seed that is too long is refused, with the reason, and Enter starts nothing.
+    const field = page.getByTestId("seed-input");
+    await field.fill("x".repeat(33));
+    await expect(page.getByTestId("seed-error")).toHaveText("A seed is at most 32 characters.");
+    await expect(page.getByTestId("new-run")).toBeDisabled();
+    await field.press("Enter");
+    await advance(page, 20);
+    expect((await readState(page)).run?.screen).toBe("title");
+
+    // An entered seed is trimmed. New run, with the mouse, starts the run on it.
+    await field.fill("  Pub Crawl 7  ");
+    await expect(page.getByTestId("seed-error")).toBeHidden();
+    await clickButton(page, "new-run");
+    await advance(page, 600);
+    await expect(page.getByTestId("title")).toBeHidden();
+    const start = await readState(page);
+    expect(start.run).toMatchObject({ seed: "Pub Crawl 7", leg: 0, screen: null, paused: false });
+    expect(start.game).toMatchObject({ phase: "aiming", turn: 0, darts: [] });
+    await expect(page.getByTestId("run-leg")).toHaveText("Leg 1 of 9");
+
+    // Leg 1, won against the ladder's weakest opponent.
+    const first = await playLeg(page);
+    expect(first.result?.winner).toBe(0);
+    await expect(page.getByTestId("result-action")).toHaveText("Next leg");
+    await clickButton(page, "result-action");
+    await advance(page, GUARD_MS);
+
+    // The shop: buy what the gold pays for, then on to the next leg.
+    await expect(page.getByTestId("shop")).toBeVisible();
+    const shop = (await readState(page)).hud?.screen;
+    if (shop?.kind !== "shop") throw new Error("the shop isn't on show");
+    const buy = [...shop.offers, ...shop.staples].find((c) => c.state === "buy");
+    if (buy !== undefined) {
+      await clickButton(page, `shop-buy-${buy.key}`);
+      await advance(page, 20);
+      expect((await readState(page)).run?.upgrades).toHaveLength(1);
+    }
+    await clickButton(page, "shop-continue");
+    await advance(page, GUARD_MS);
+    // Should the next leg have opponent cards, pick the safer one.
+    if ((await readState(page)).run?.screen === "choice") {
+      await clickButton(page, "card-safer");
+      await advance(page, GUARD_MS);
+    }
+    await advance(page, 200);
+    const second = await readState(page);
+    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: "Pool Shark" });
+    expect(second.game).toMatchObject({ darts: [], scores: [501, 501] });
+
+    // Leg 2, lost: every dart wide of the board.
+    const lost = await playLeg(page, WIDE);
+    expect(lost.result?.winner).toBe(1);
+    expect(lost.scores[0]).toBe(501);
+    await expect(page.getByTestId("result-action")).toHaveText("Run over");
+    await clickButton(page, "result-action");
+    await advance(page, 20);
+
+    // Game over: the summary, with the run's seed to copy.
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await expect(page.getByTestId("screen-title")).toHaveText("Run over");
+    await expect(page.getByTestId("screen-line")).toHaveText(
+      "Knocked out on leg 2 of 9, at The Back Room.",
+    );
+    await expect(page.getByTestId("summary-seed-value")).toHaveValue("Pub Crawl 7");
+    expect((await readState(page)).run).toMatchObject({
+      status: "lost",
+      screen: "summary",
+      stats: { legsWon: 1, legsPlayed: 2 },
+    });
+
+    // Escape backs out to the title, which has no run to continue: this one is over.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeVisible();
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+    expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: false });
+  });
+
+  test("pause with Escape or when the window loses the focus, and nothing moves until resumed", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(60_000);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(scenarioUrl("run-start", "pause-e2e"));
+    await waitForReady(page);
+    await throwDart(page, TREBLE_20);
+    await advance(page, 1000);
+    const before = await readState(page);
+    expect(before.game).toMatchObject({ phase: "aiming", turn: 0, dartsLeft: 2 });
+    await expect(page.getByTestId("pause")).toBeHidden();
+
+    // Escape pauses. The menu shows where the run stands and its seed, with Resume focused.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    await expect(page.getByTestId("pause-line")).toHaveText(
+      "Leg 1 of 9 at The Back Room, against Regular.",
+    );
+    await expect(page.getByTestId("pause-seed-value")).toHaveValue("pause-e2e");
+    await expect(page.getByTestId("resume")).toBeFocused();
+    const paused = await readState(page);
+    expect(paused.run).toMatchObject({ paused: true });
+
+    // Time doesn't move: no step, so the visit timer, the reticle's sway, the breath and the
+    // hazards all stand still. A press on the menu's background doesn't reach the game.
+    await advance(page, 5000);
+    await page.mouse.move(100, 100);
+    await page.mouse.down();
+    expect((await readState(page)).input.buttons).toEqual([]);
+    await page.mouse.up();
+    const still = await readState(page);
+    expect(still.clock.frame).toBe(paused.clock.frame);
+    expect(still.game).toEqual(paused.game);
+    expect(still.game?.timer?.leftMs).toBe(paused.game?.timer?.leftMs);
+    expect(still.game?.hazards).toEqual(paused.game?.hazards);
+
+    // Copy puts the seed on the clipboard.
+    await page.getByTestId("pause-seed-copy").click();
+    await expect(page.getByTestId("pause-seed-copy")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("pause-e2e");
+
+    // Settings open over the menu. Escape closes them, and only them.
+    await page.getByTestId("pause-settings").click();
+    await expect(page.getByTestId("settings-panel")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("settings-panel")).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeVisible();
+    expect((await readState(page)).run?.paused).toBe(true);
+
+    // Escape again backs out of the pause, and time moves on from where it stood.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeHidden();
+    const resumed = await readState(page);
+    expect(resumed.run?.paused).toBe(false);
+    expect(resumed.clock.frame).toBeGreaterThan(paused.clock.frame);
+    expect(resumed.game?.timer?.leftMs).toBeLessThan(paused.game?.timer?.leftMs ?? 0);
+    expect(resumed.game?.darts).toEqual(before.game?.darts);
+
+    // The window losing the focus pauses too.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    const blurred = await readState(page);
+    expect(blurred.run?.paused).toBe(true);
+    await advance(page, 3000);
+    expect((await readState(page)).game).toEqual(blurred.game);
+
+    // Resume with the mouse. The click's second press, on the board once the menu has gone,
+    // throws nothing; once the guard is over, a click throws.
+    const box = await page.getByTestId("resume").boundingBox();
+    if (!box) throw new Error("no Resume on screen");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await clickButton(page, "resume");
+    await advance(page, 17);
+    await expect(page.getByTestId("pause")).toBeHidden();
+    await page.mouse.click(x, y);
+    await advance(page, 50);
+    expect((await game(page)).darts).toHaveLength(1);
+    await advance(page, 500);
+    await page.mouse.click(x, y);
+    await advance(page, 20);
+    expect((await game(page)).darts).toHaveLength(2);
+  });
+
+  test("quit to the title saves first, Continue picks the run up, and New run asks before replacing it", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.goto("/?seed=quit-e2e");
+    await waitForReady(page);
+    // From the keyboard: Enter on the focused New run.
+    await expect(page.getByTestId("new-run")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await advance(page, 600);
+    expect((await readState(page)).run).toMatchObject({ seed: "quit-e2e", screen: null });
+    await throwDart(page, TREBLE_20);
+    await advance(page, 400);
+
+    // Pause and quit to the title. The run is saved as it stood.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    const before = await game(page);
+    await clickButton(page, "quit-to-menu");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeVisible();
+    await expect(page.getByTestId("continue-run")).toBeFocused();
+    await expect(page.getByTestId("title-resume")).toHaveText(
+      "Saved run: Leg 1 of 9 at The Back Room, against Regular.",
+    );
+    const saved = await page.evaluate(() => localStorage.getItem("oche.save.run"));
+    expect(saved).toContain('"seed":"quit-e2e"');
+    // Nothing moves behind the title.
+    await advance(page, 2000);
+    expect(await game(page)).toEqual(before);
+
+    // A double click on New run asks, and the second click, which lands on "Start new run" as the
+    // question comes up under the pointer, replaces nothing.
+    const newRun = await page.getByTestId("new-run").boundingBox();
+    if (!newRun) throw new Error("no New run on screen");
+    // Left of the middle, where the two buttons overlap.
+    const at = { x: newRun.x + newRun.width / 4, y: newRun.y + newRun.height / 2 };
+    await page.mouse.click(at.x, at.y);
+    await advance(page, 20);
+    await expect(page.getByTestId("confirm")).toBeVisible();
+    const yes = await page.getByTestId("confirm-new-run").boundingBox();
+    if (!yes) throw new Error("no Start new run on screen");
+    expect(at.x >= yes.x && at.x <= yes.x + yes.width).toBe(true);
+    expect(at.y >= yes.y && at.y <= yes.y + yes.height).toBe(true);
+    await page.mouse.click(at.x, at.y);
+    await advance(page, 20);
+    await expect(page.getByTestId("confirm")).toBeVisible();
+    expect((await readState(page)).run).toMatchObject({ seed: "quit-e2e", screen: "confirm" });
+    expect(await page.evaluate(() => localStorage.getItem("oche.save.run"))).toBe(saved);
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+
+    // New run asks first, with the focus on keeping the saved run. Escape keeps it.
+    await page.getByTestId("new-run").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("confirm")).toBeVisible();
+    await expect(page.getByTestId("confirm-line")).toHaveText(
+      "It replaces your saved run: leg 1 of 9 at The Back Room, against Regular.",
+    );
+    await expect(page.getByTestId("confirm-back")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeVisible();
+    // And so does the button.
+    await page.getByTestId("new-run").click();
+    await advance(page, 20);
+    await clickButton(page, "confirm-back");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("oche.save.run"))).toBe(saved);
+
+    // A reload finds the saved run on the title, as it stood when the player quit, to the step.
+    await page.reload();
+    await waitForReady(page);
+    expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: true });
+    expect(await game(page)).toEqual(before);
+
+    // Continue goes on from there.
+    await clickButton(page, "continue-run");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeHidden();
+    const continued = await game(page);
+    expect(continued.darts).toEqual(before.darts);
+    expect(continued.scores).toEqual(before.scores);
+    expect(continued.dartsLeft).toBe(2);
+    expect(continued.timer?.leftMs).toBeLessThan(before.timer?.leftMs ?? 0);
+
+    // Back to the title, where saying yes to New run replaces the run, on a seed of the game's.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await page.getByTestId("new-run").click();
+    await advance(page, GUARD_MS);
+    await clickButton(page, "confirm-new-run");
+    await advance(page, 20);
+    await expect(page.getByTestId("confirm")).toBeHidden();
+    const fresh = await readState(page);
+    expect(fresh.run).toMatchObject({ seed: "quit-e2e-1", leg: 0, screen: null });
+    expect(fresh.game).toMatchObject({ darts: [], scores: [501, 501] });
+    const replaced = await page.evaluate(() => localStorage.getItem("oche.save.run"));
+    expect(replaced).toContain('"seed":"quit-e2e-1"');
+  });
+
+  test("at the opponent cards, Escape pauses, and quitting and Continue bring the cards back", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("run-choice", "1"));
+    await waitForReady(page);
+    expect((await readState(page)).run).toMatchObject({
+      screen: "choice",
+      choice: { picked: null },
+    });
+    await advance(page, 200);
+
+    // Escape pauses over the cards. Paused, a pick does nothing, however long the pause.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    await expect(page.getByTestId("pause-line")).toHaveText(
+      "Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+    );
+    await page.keyboard.press("1");
+    await advance(page, 3000);
+    expect((await readState(page)).run).toMatchObject({ paused: true, choice: { picked: null } });
+
+    // Quitting saves the run at its cards; Continue brings them back, guarded again.
+    await clickButton(page, "quit-to-menu");
+    await advance(page, 20);
+    await expect(page.getByTestId("title-resume")).toHaveText(
+      "Saved run: Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+    );
+    await clickButton(page, "continue-run");
+    await advance(page, 20);
+    expect((await readState(page)).run).toMatchObject({ screen: "choice", paused: false });
+    await expect(page.getByTestId("card-safer")).toBeVisible();
+    await page.keyboard.press("2");
+    await advance(page, 20);
+    expect((await readState(page)).run?.choice?.picked).toBeNull();
+    await advance(page, GUARD_MS);
+    await clickButton(page, "card-safer");
+    await advance(page, 20);
+    expect((await readState(page)).run).toMatchObject({
+      screen: null,
+      opponent: "Deckhand",
+      choice: { picked: "safer" },
+    });
+  });
+
+  test("with storage blocked, the title and the pause menu say runs aren't saved", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new DOMException("blocked", "SecurityError");
+        },
+      });
+    });
+    await page.goto("/?seed=blocked-e2e");
+    await waitForReady(page);
+    const note = "This browser isn't keeping saves, so runs played here aren't saved.";
+    await expect(page.getByTestId("title-note")).toHaveText(note);
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+    await page.getByTestId("new-run").click();
+    await advance(page, 600);
+    await throwDart(page, TREBLE_20);
+    expect((await game(page)).darts).toHaveLength(1);
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-note")).toHaveText(note);
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("title-note")).toHaveText(note);
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+  });
+
+  test("a save from a newer version: the title says so, and the run played doesn't overwrite it", async ({
+    page,
+  }) => {
+    const newer = newerSave();
+    await page.addInitScript((text) => {
+      if (localStorage.getItem("oche.save.run") === null) {
+        localStorage.setItem("oche.save.run", text);
+      }
+    }, newer);
+    await page.goto("/?seed=newer-e2e");
+    await waitForReady(page);
+    expect((await readState(page)).run).toMatchObject({
+      screen: "title",
+      canContinue: false,
+      loaded: { status: "newer" },
+    });
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+    await expect(page.getByTestId("title-note")).toHaveText(
+      "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
+    );
+
+    // New run asks nothing: it replaces nothing. The run plays, unsaved.
+    await page.getByTestId("new-run").click();
+    await advance(page, 600);
+    await expect(page.getByTestId("confirm")).toBeHidden();
+    await throwDart(page, TREBLE_20);
+    expect((await game(page)).darts).toHaveLength(1);
+    expect((await readState(page)).run?.saved).toMatchObject({ ok: false, reason: "read-only" });
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-note")).toHaveText(
+      "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
+    );
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("continue-run")).toBeHidden();
+    expect(
+      await page.evaluate(() => ({
+        save: localStorage.getItem("oche.save.run"),
+        backup: localStorage.getItem("oche.save.run.backup"),
+      })),
+    ).toEqual({ save: newer, backup: null });
+  });
+});

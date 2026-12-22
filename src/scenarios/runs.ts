@@ -1,0 +1,174 @@
+import { checkoutSolver } from "../core/ai/checkout";
+import { createBoardGeometry } from "../core/board/geometry";
+import type { Hit } from "../core/board/hit-test";
+import { ECONOMY } from "../core/content/economy";
+import { GAME_CONTENT } from "../core/content/game";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { SHOP } from "../core/content/shop";
+import { NO_EFFECTS } from "../core/effects/pipeline";
+import { replay } from "../core/match/match";
+import { earn, startEconomy } from "../core/run/economy";
+import {
+  awaitsChoice,
+  chooseOpponent,
+  finishLeg,
+  PLAYER,
+  type RunState,
+  startRun,
+} from "../core/run/run";
+import { encodeRunSave } from "../core/run/save";
+import { openShop, type ShopAction, shopAct } from "../core/run/shop";
+import { RUN_SLOT } from "../platform/run-save";
+import { memorySaveStorage } from "../platform/save-slot";
+import { createRunScene } from "../render/run-scene";
+import type { SceneFactory } from "../render/view";
+
+const BEDS = checkoutSolver(createBoardGeometry()).targets;
+
+/** Darts in the usual notation, `|` between visits. */
+function darts(codes: string): Hit[] {
+  return codes
+    .split(/\s+/)
+    .filter((c) => c !== "" && c !== "|")
+    .map((c) => {
+      const target = BEDS.find((t) => t.label === c);
+      if (target === undefined) throw new Error(`no bed ${c}`);
+      return target.hit;
+    });
+}
+
+/**
+ * The player's legs as they went, each with the visits in throwing order. The player starts the
+ * even legs and the opponent the odd ones.
+ */
+const LEGS: readonly string[] = [
+  // Leg 1: 180, 137, 140, then 44 on S12 D16.
+  `T20 T20 T20 | S20 S1 S5 | T20 T19 S20 | T20 S20 S1 | T20 T20 S20 | S5 S20 S1 | S12 D16`,
+  // Leg 2: 100, 81, 140, 140, then 40 on D20.
+  `T20 S20 S5 | T20 S20 S20 | S20 T20 S1 | T20 S20 S1 | T19 S20 S5 | T20 T20 S20 | S20 S5 S1 |
+   T20 T20 S20 | S20 S1 S5 | D20`,
+  // Leg 3: 140, 121, 100, 100, then 40 on D20.
+  `T20 T20 S20 | S20 S20 S1 | T20 T19 S4 | T20 S20 S5 | T20 S20 S20 | S1 S20 S5 |
+   T20 S20 S20 | S20 S20 S20 | D20`,
+  // Leg 4: 125, 180, 140, then 56 on S16 D20.
+  `S20 S20 S20 | T20 T20 S5 | S20 S1 S5 | T20 T20 T20 | S20 S20 S1 | T20 T20 S20 | S5 S5 S5 |
+   S16 D20`,
+  // Leg 5, lost: the Ferry Captain checks out 141 while the player is on 330.
+  `S20 S20 S20 | T20 T20 T20 | S20 S1 S5 | T20 T20 T20 | T20 S20 S5 | T20 T19 D12`,
+];
+
+/**
+ * A run lost on its fifth leg, at the second venue, after four wins, with what its darts earned
+ * and the safer card's purse for the fourth.
+ */
+export function summaryRun(): RunState {
+  const ladder = PLACEHOLDER_LADDER;
+  let run = startRun("summary", ladder);
+  LEGS.forEach((codes, leg) => {
+    // At the Harbour Bar the player took the safer card, whose twists leave the leg at 501. What
+    // they paid on top is left out.
+    if (awaitsChoice(run)) run = chooseOpponent(run, "safer");
+    const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(codes));
+    const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
+    run = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, economy);
+  });
+  if (run.status !== "lost") throw new Error("the summary run should be lost");
+  return run;
+}
+
+/**
+ * The seed of the choice scenario's run: its fourth leg offers the Net Mender with a long night
+ * against the Deckhand with a bounty (`runs.test.ts` checks it).
+ */
+export const CHOICE_SEED = "choice-5";
+
+/**
+ * A run of `CHOICE_SEED` that has won its first `legs` legs (three by default, so it waits at the
+ * fourth leg's cards).
+ */
+export function choiceRun(legs = 3): RunState {
+  const ladder = PLACEHOLDER_LADDER;
+  let run = startRun(CHOICE_SEED, ladder);
+  LEGS.slice(0, legs).forEach((codes, leg) => {
+    const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(codes));
+    const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
+    run = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, economy);
+  });
+  return run;
+}
+
+/**
+ * A run saved after its third leg, opening on the fourth leg's two opponent cards at the Harbour
+ * Bar, past the title.
+ */
+export function choice(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: choiceRun(), leg: null }),
+  });
+  return createRunScene({ storage, start: "play" });
+}
+
+/** The run-end summary of a run lost on its fifth leg, at the Harbour Bar. */
+export function summary(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: summaryRun(), leg: null }),
+  });
+  return createRunScene({ storage, start: "play" });
+}
+
+/**
+ * A run in the shop after its first leg (the summary run's 180, 137, 140 and 44 out), with the gold
+ * that leg earned: the player has bought the Fat Wire off the counter and a Fresh Flights staple,
+ * which leaves the Deep Lungs to buy and the Top Shelf Only too dear.
+ */
+export function shopRun(): RunState {
+  const ladder = PLACEHOLDER_LADDER;
+  const start = startRun("shop-25", ladder);
+  const codes = LEGS[0] ?? "";
+  const { state: match, events } = replay({ firstStarter: 0 }, darts(codes));
+  const { economy } = earn(startEconomy(ECONOMY, start), ECONOMY, events, { owner: PLAYER });
+  let run = openShop(
+    finishLeg(start, match, start.effects, ladder, NO_EFFECTS, economy),
+    GAME_CONTENT,
+    SHOP,
+  );
+  const actions: ShopAction[] = [
+    { type: "buy", item: { offer: 1 } },
+    { type: "buy", item: { staple: "fresh-flights" } },
+  ];
+  for (const action of actions) {
+    const result = shopAct(run, action, GAME_CONTENT, SHOP);
+    if (!result.ok) throw new Error(`the shop run couldn't ${action.type}: ${result.reason}`);
+    run = result.run;
+  }
+  return run;
+}
+
+/** The shop before the second leg, with offers on the counter and two upgrades bought. */
+export function shop(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: shopRun(), leg: null }),
+  });
+  return createRunScene({ storage, start: "play" });
+}
+
+/**
+ * Past the title into play: the run saved in the page's storage, continued, or else a new run on
+ * the page's seed, saved there.
+ */
+export function start(): SceneFactory {
+  return createRunScene({ start: "play" });
+}
+
+/** The title, with the shop run saved to continue. */
+export function title(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: shopRun(), leg: null }),
+  });
+  return createRunScene({ storage });
+}
+
+/** The pause menu over a new run's first leg, which is saved nowhere. */
+export function paused(): SceneFactory {
+  return createRunScene({ storage: memorySaveStorage(), start: "paused" });
+}

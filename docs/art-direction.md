@@ -1,0 +1,329 @@
+# Art direction
+
+How Oche looks: the mood, the palette, the type, the shapes and the UI kit the HUD, the shop and
+the menus are built from. The kit lives in [`src/ui/kit.css`](../src/ui/kit.css), and the screens
+place it in [`src/ui/hud.css`](../src/ui/hud.css). [`src/ui/kit.test.ts`](../src/ui/kit.test.ts)
+checks that this page lists every token and component of the kit, that text and the focus ring meet
+the contrast targets below, and that the reference screenshots are here.
+
+## The mood: league night
+
+A local pub darts league on a weeknight. Not a stage, not a stadium: the back room of a pub, the
+board in its cabinet, the scores chalked up beside it, the next fixture pinned to the wall.
+
+- **Warm tungsten light.** Pools of amber from low bulbs over dark corners. The UI sits in that
+  light: warm, dark surfaces, and highlights in brass rather than white.
+- **Worn wood.** Panels are stained wood with a thin brass edge, like the cabinet and the bar
+  top. Big cards have a brass tack in each corner, like a notice pinned up.
+- **Chalkboard scores.** The scoreboard is slate in a wooden frame, and the scores are chalked by
+  hand. This is the one place the hand lettering goes, so the scores look like nothing else.
+- **Beer mats and fixture cards.** What the player picks from is printed on card stock: the
+  shop's offers are beer mats on the counter, and the next opponents are league fixture cards
+  with an enamel band across the top.
+- **Enamel league badges.** Small plates of coloured enamel with a brass rim: the leg number,
+  "Out" on the checkout route, the band on a fixture card.
+- **Hand-lettered signage.** Titles are painted signs: a heavy slab face with a dark shade under
+  it, as a signwriter would paint over a bar.
+- **Felt** is the green of the oche mat and the card table. The UI keeps green for the checkout
+  and the uncommon rarity, and always prints the word beside it, so it never has to tell red from
+  green by colour.
+
+**Readable first.** The scores, the visit timer, the darts left and the checkout route must read
+at a glance over the 3D board. Texture stays in the backgrounds and the frames, never in the
+numbers' strokes. The chalk is a light dusting, and every panel is opaque enough that what
+shows through it never decides whether its text reads.
+
+**Our own.** Everything here is original. Nothing borrows another game's look, layout, palette, type
+or wording, and no real brand, brewery, pub, league or person appears. A venue, a beer mat or a
+badge carries our own invented names only.
+
+### Writing tone
+
+The cast's voice and the banter come with M3.T3, which adds its guide here.
+
+## Palette
+
+Every colour that text or a control's state is drawn in is a token, and so is every surface and
+tint behind text. The tokens are named for what they do, so a palette swap changes the values and
+nothing else.
+
+### Surfaces
+
+| Token                | Value                    | Use                                                            |
+| -------------------- | ------------------------ | -------------------------------------------------------------- |
+| `--kit-backdrop`     | `rgba(9, 6, 4, 0.82)`    | The dark over the board behind a screen or a result card       |
+| `--kit-panel`        | `rgba(30, 20, 14, 0.92)` | Stained wood: the panels over the board                        |
+| `--kit-panel-strong` | `rgba(26, 18, 12, 0.97)` | The big cards (menus, shop, summary) and the settings          |
+| `--kit-wood`         | `#4a2f1d`                | The frames' wood                                               |
+| `--kit-wood-light`   | `#6e4729`                | The frames' lit edge                                           |
+| `--kit-wood-dark`    | `#2b1b10`                | The frames' shaded edge, the gear knob                         |
+| `--kit-slate`        | `#1d2521`                | The chalkboard                                                 |
+| `--kit-slate-deep`   | `#151b18`                | The chalkboard's lower half                                    |
+| `--kit-well`         | `rgba(0, 0, 0, 0.34)`    | Sunken tracks and fields: the timer, the crowd meter, the seed |
+| `--kit-card`         | `#efe3c7`                | Card stock: beer mats and fixture cards                        |
+| `--kit-card-shade`   | `#dfcfac`                | Card stock in shadow, at the foot of a card                    |
+| `--kit-key`          | `#fbf4e4`                | A key cap's face                                               |
+| `--kit-key-shade`    | `#e3d6ba`                | A key cap's lower face                                         |
+| `--kit-key-edge`     | `#8a7656`                | A key cap's rim and the side under it                          |
+
+Tints lie over a surface with text on top, so they count in the contrast checks:
+
+| Token              | Value                       | Use                                           |
+| ------------------ | --------------------------- | --------------------------------------------- |
+| `--kit-lamp`       | `rgba(255, 214, 160, 0.06)` | Lamplight on the top of a wooden panel        |
+| `--kit-haze`       | `rgba(242, 239, 229, 0.06)` | Wiped chalk on the slate, in two patches      |
+| `--kit-shine`      | `rgba(255, 255, 255, 0.12)` | The gloss on an enamel badge or plate         |
+| `--kit-tint`       | `rgba(244, 234, 214, 0.06)` | A quiet button, an upgrade's row              |
+| `--kit-tint-brass` | `rgba(232, 174, 71, 0.12)`  | A quiet button under the pointer or the focus |
+| `--kit-card-light` | `rgba(255, 255, 255, 0.35)` | Light on the top of a card                    |
+| `--kit-card-stain` | `rgba(120, 84, 40, 0.14)`   | A stain in the corner of a card               |
+| `--kit-banner`     | `rgba(14, 9, 6, 0.86)`      | The dark band behind a callout                |
+
+### Ink
+
+| Token                 | Value                       | Use                                                 |
+| --------------------- | --------------------------- | --------------------------------------------------- |
+| `--kit-ink`           | `#f4ead6`                   | Text on wood                                        |
+| `--kit-ink-soft`      | `rgba(244, 234, 214, 0.82)` | Secondary text: lines under titles, values          |
+| `--kit-ink-dim`       | `rgba(244, 234, 214, 0.64)` | Labels in small capitals, notes, what is not active |
+| `--kit-ink-faint`     | `rgba(244, 234, 214, 0.14)` | Fills only, never text                              |
+| `--kit-edge`          | `rgba(244, 234, 214, 0.13)` | Hairlines between groups                            |
+| `--kit-chalk`         | `#f2efe5`                   | Chalk on the slate: the scores, the visit           |
+| `--kit-chalk-dim`     | `rgba(242, 239, 229, 0.62)` | Chalk rubbed back: the player whose visit it isn't  |
+| `--kit-card-ink`      | `#2b1d12`                   | Print on card stock, and on key caps                |
+| `--kit-card-ink-soft` | `#5a4633`                   | Secondary print on card stock                       |
+| `--kit-card-edge`     | `rgba(43, 29, 18, 0.22)`    | Rules printed on card stock                         |
+
+### Accents
+
+| Token                | Value     | Use                                                                              |
+| -------------------- | --------- | -------------------------------------------------------------------------------- |
+| `--kit-brass`        | `#e8ae47` | The player's colour, the way on (primary buttons), rims and tacks                |
+| `--kit-brass-light`  | `#f7cd70` | Brass in the light: "Your throw", the checkout route, hover                      |
+| `--kit-brass-deep`   | `#7d5216` | Brass in shadow: the edge of a brass button or coin                              |
+| `--kit-brass-glint`  | `#fbdc8f` | The lit top of a brass button under the pointer or the focus                     |
+| `--kit-brass-low`    | `#d6962f` | The foot of a brass button                                                       |
+| `--kit-brass-ink`    | `#2a1806` | Text on brass                                                                    |
+| `--kit-gold`         | `#f8d46b` | Gold, the currency: the purse, prices on show, the gold float                    |
+| `--kit-rival`        | `#78aad6` | The opponent's colour: their name, their throw, a lost leg                       |
+| `--kit-alarm`        | `#ff8062` | Bust, out of time, an acting hazard, a seed that isn't valid, the "Sold" stamp   |
+| `--kit-good`         | `#a3d983` | Checkout                                                                         |
+| `--kit-crowd`        | `#ec8c5c` | The crowd meter                                                                  |
+| `--kit-claret`       | `#9a2e29` | Claret enamel: danger buttons, the riskier card's band, a twist's name on a card |
+| `--kit-claret-light` | `#b9443c` | Claret in the light                                                              |
+| `--kit-claret-glint` | `#be4840` | The lit top of a danger button under the pointer or the focus                    |
+| `--kit-navy`         | `#23455d` | Navy enamel: the league plate (leg and venue), the gentler card's band           |
+| `--kit-on-enamel`    | `#fbf3e2` | Text on claret or navy enamel                                                    |
+
+### Focus
+
+Keyboard focus is a ring with a thin gap inside it, so the ring stands off the control it goes
+round. On wood it is brass with a dark gap. On card stock brass doesn't show (1.3:1), so the ring
+is dark with a gap in the card's cream.
+
+| Token                  | Value     | Use                                      |
+| ---------------------- | --------- | ---------------------------------------- |
+| `--kit-focus`          | `#e8ae47` | The ring on wood, slate and the 3D scene |
+| `--kit-focus-gap`      | `#1a120c` | The gap inside it                        |
+| `--kit-focus-card`     | `#2b1d12` | The ring on card stock                   |
+| `--kit-focus-card-gap` | `#efe3c7` | The gap inside that one                  |
+
+### Rarity
+
+Each rarity has a light tone for marks on wood and a dark ink for print on card stock. The
+rarity's name is always printed beside its colour.
+
+| Rarity    | On wood           | On card stock         |
+| --------- | ----------------- | --------------------- |
+| Common    | `--kit-common`    | `--kit-common-ink`    |
+| Uncommon  | `--kit-uncommon`  | `--kit-uncommon-ink`  |
+| Rare      | `--kit-rare`      | `--kit-rare-ink`      |
+| Legendary | `--kit-legendary` | `--kit-legendary-ink` |
+
+### Contrast targets
+
+The targets are WCAG 2.2 AA: **4.5:1 for all text** (we hold small and large text to the same
+bar) and **3:1 for marks that carry state** (rarity edges, hazard pips, the crowd meter, the
+focus ring). A see-through surface sits over the 3D scene, which can be any colour, so each pair is
+checked twice, with the surface over black and over white, and the worse result counts. A surface
+is also checked with the tints that lie on it: a wooden panel with the lamplight and its grain, the
+slate with its haze, a card with its light and its stain, enamel with its gloss. `kit.test.ts`
+checks every pair in this table, and that no colour is written out in text, behind it or on an edge,
+apart from a short list of marks, edges and black shades that carry no dark text.
+`e2e/kit.spec.ts` checks the focus ring as the browser draws it.
+
+| Ink                                                                                          | On                                                         | Target |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------ |
+| `--kit-ink`, `--kit-ink-soft`, `--kit-ink-dim`, brass, brass light, gold, rival, alarm, good | `--kit-panel`, `--kit-panel-strong`                        | 4.5:1  |
+| `--kit-chalk`, `--kit-chalk-dim`, brass, brass light, rival, alarm, good                     | `--kit-slate`, `--kit-slate-deep`                          | 4.5:1  |
+| `--kit-card-ink`, `--kit-card-ink-soft`, claret, the four rarity inks                        | `--kit-card`, `--kit-card-shade`                           | 4.5:1  |
+| `--kit-brass-ink`                                                                            | brass, brass light, `--kit-brass-low`, `--kit-brass-glint` | 4.5:1  |
+| `--kit-on-enamel`                                                                            | claret, claret light, `--kit-claret-glint`, navy           | 4.5:1  |
+| `--kit-brass-light`                                                                          | navy                                                       | 4.5:1  |
+| `--kit-card-ink`                                                                             | `--kit-key`, `--kit-key-shade`                             | 4.5:1  |
+| `--kit-ink`, `--kit-ink-dim`                                                                 | `--kit-tint` on `--kit-panel-strong`                       | 4.5:1  |
+| `--kit-brass-light`                                                                          | `--kit-tint-brass` on `--kit-panel-strong`                 | 4.5:1  |
+| `--kit-ink`, brass, gold, rival, alarm, good                                                 | `--kit-banner`                                             | 4.5:1  |
+| `--kit-focus`                                                                                | `--kit-panel`, `--kit-panel-strong`, `--kit-focus-gap`     | 3:1    |
+| `--kit-focus-card`                                                                           | `--kit-card`, `--kit-card-shade`, `--kit-focus-card-gap`   | 3:1    |
+| the four rarity tones, alarm, crowd, brass                                                   | `--kit-panel`, `--kit-panel-strong`                        | 3:1    |
+
+Text that sits straight on the 3D scene (the controls line, the callout, the gold float) carries
+`--kit-shadow-text` or a dark banner behind it, so it reads on the brightest part of the board.
+
+### Colour-blind safety
+
+M5.T2 adds a colour-blind palette. The kit is built so that it only has to swap token values:
+
+- **The player and the rival** are brass and blue: the yellow–blue axis that red–green colour
+  blindness leaves intact, and the two also differ in lightness. Names and "Your throw" say whose
+  turn it is in words as well.
+- **Nothing is red against green alone.** Bust and checkout are words. The riskier and the gentler
+  card differ by their printed label, by hue (claret and navy, which differ in lightness too) and
+  by pattern (the riskier band is striped). A running-out timer turns striped as well as alarm
+  coloured, and shows its seconds. A rarity always prints its name. An acting hazard brightens
+  its name and fills its pips as well as colouring its icon.
+- **What M5.T2 swaps:** `--kit-alarm`, `--kit-good`, `--kit-claret`, `--kit-claret-light`,
+  `--kit-navy`, `--kit-rival` and the rarity tones and inks, keeping the contrast pairs above.
+  The board's own red and green rings are a scene matter (M3.T2).
+
+## Typography
+
+Three faces, all under the SIL Open Font License 1.1, which allows bundling them in a commercial,
+closed-source game. The files are in `src/ui/fonts/` and the build bundles them, so nothing
+loads from a network at runtime. Their licences are in `public/licenses/fonts/`, which every build
+copies beside the game. Each has a row in [assets.md](assets.md). The game loads
+every face before its first frame (`src/ui/fonts.ts`), so no screen draws in a fallback font. If a
+font fails to load, or hasn't answered after 3 seconds, the game starts without it: a wrong font is
+better than no game.
+
+| Token              | Face                                                       | Role                                                                                                 |
+| ------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--kit-font-sign`  | **Bevan** (Vernon Adams), as "Oche Sign"                   | Painted signage: the game's name, screen titles, callouts, offer and opponent names, the shop's gold |
+| `--kit-font-chalk` | **Caveat Brush** (Impallari Type), as "Oche Chalk"         | Chalk: the scores, the visit total, the saved run on the title                                       |
+| `--kit-font-ui`    | **Signika** (Anna Giedryś), as "Oche UI", 500, 600 and 700 | Everything else: labels, values, buttons, descriptions                                               |
+
+Why these: Bevan is a heavy slab with the warmth of a signwriter's brush, and it holds up in one
+word at a large size. Caveat Brush has a dry-brush stroke that passes for chalk while its numerals
+stay plain (a 1, a 4 and a 7 never get confused). Signika was drawn for signs and wayfinding, so it
+reads at 12u: open letters, a tall x-height, low contrast in the strokes and tabular figures of one
+width in all three weights. Its slightly flared, humanist shapes keep the warmth of the painted
+signs. It is narrow enough for the side panels. A system font stack would make the game look
+like a web page and change from machine to machine.
+
+**Rules.** The sign face is for one to four words at `--kit-text-l` or larger, never for
+sentences. The chalk face is for numbers and short notes on a slate, never on wood or card.
+Labels are small capitals in the UI face, tracked at about `0.14em`; buttons are capitals at
+`--kit-track-caps`. Figures are tabular wherever they change.
+
+### Type scale
+
+Sizes are in `--u`, a 720th of the window height, so the UI scales with the window.
+
+| Token              | Size  | Use                                               |
+| ------------------ | ----- | ------------------------------------------------- |
+| `--kit-text-2xs`   | 12u   | Small capitals: labels, rarity, key caps, badges  |
+| `--kit-text-xs`    | 13u   | Notes, the venue, small buttons                   |
+| `--kit-text-s`     | 14u   | Descriptions, hazards, the darts of a visit       |
+| `--kit-text-m`     | 16u   | Body, buttons, names                              |
+| `--kit-text-l`     | 19u   | "Your throw", offer names, stats on a card        |
+| `--kit-text-xl`    | 24u   | Opponent names                                    |
+| `--kit-text-2xl`   | 32u   | The shop's title and gold, menu titles            |
+| `--kit-text-3xl`   | 42u   | Result titles, the visit total, callouts          |
+| `--kit-text-4xl`   | 54u   | The scores                                        |
+| `--kit-text-5xl`   | 68u   | The game's name on the title                      |
+| `--kit-track-caps` | 0.1em | Letter spacing for capitals on buttons and badges |
+
+## Shapes, space and depth
+
+- **Radii.** `--kit-radius-s` (4u) for key caps, badges, slots and fields; `--kit-radius-m` (7u)
+  for panels and buttons; `--kit-radius-l` (12u) for card stock, which is cut rounder. Rewards
+  and switches are full pills.
+- **Frames.** The chalkboard's wooden frame is `--kit-frame` wide and painted with
+  `--kit-wood-frame`. Wood panels carry `--kit-grain`, a faint vertical grain.
+- **Card stock** has a rule printed just inside its edge, in the rarity's ink on a beer mat and in
+  `--kit-card-edge` on a fixture card.
+- **The visit's slots** are all one width and fit the widest labels, MISS and BULL, with room at
+  the sides. A visit of four darts has two rows of two, so its type stays as large.
+- **Marks.** The darts left are little chalk darts, hollow once thrown. Gold always comes with a
+  brass coin. A sold offer leaves an empty ring on the counter with a "Sold" stamp at an angle.
+  The title has a brass rule with a diamond under the name.
+- **Space.** `--kit-space-1` (4u), `--kit-space-2` (6u), `--kit-space-3` (8u), `--kit-space-4`
+  (12u), `--kit-space-5` (16u) and `--kit-space-6` (24u) for padding, margins and gaps.
+- **Depth.** `--kit-shadow-panel` lifts a panel off the scene, `--kit-shadow-lift` lifts a card
+  the pointer is on, `--kit-shadow-text` keeps text readable straight on the scene, and
+  `--kit-glow-focus` is the ring of keyboard focus, which card stock sets to its dark one.
+- **Chalk dust.** `--kit-chalk-dust` is a fine noise mask (an SVG filter, no file) over the chalk
+  numerals, light enough that the strokes stay solid.
+
+## Motion
+
+Only what the player touches moves: a button lifts by `--kit-lift` under the pointer and presses
+down by `--kit-press`, a fixture card lifts twice as far, and a switch slides. The card's printed
+frame also turns dark, so the pointer still shows when nothing moves. Keyboard focus
+doesn't move anything: it shows the ring of `--kit-glow-focus`, since a menu gives its first
+button the focus as it opens. Each takes
+`--kit-fast` with `--kit-ease`. With reduced motion on (the setting, or the system's when the
+setting is left alone), the HUD sets `data-reduced-motion`, and the kit sets `--kit-fast` to 0ms
+and `--kit-lift` and `--kit-press` to 0, so nothing slides or lifts. The callout and the gold
+float step with the game's clock and have their own reduced-motion rules in `hud.css`.
+
+## Components
+
+| Component        | Class                                       | What it is                                                                                               |
+| ---------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Panel            | `.hud-panel`                                | Stained wood with a brass hairline. Every panel over the board, the big cards, the settings.             |
+| Chalkboard       | `.hud-chalkboard`                           | Slate in a wooden frame: the scoreboard and the visit.                                                   |
+| Chalk numerals   | `.hud-chalk`                                | The chalk face with its dust: the scores and the visit total.                                            |
+| Primary button   | `.hud-action`                               | Brass enamel with dark text. The way on: Continue, Resume, New run, and "Yours for" on an offer.         |
+| Secondary button | `.hud-action` `.hud-action-quiet`           | A quiet outline that warms to brass on hover: Settings, Reroll, "Pawn for", Main menu.                   |
+| Danger button    | `.hud-action` `.hud-action-danger`          | Claret enamel, for a step that throws something away: starting a new run over a saved one.               |
+| Disabled button  | `.hud-action:disabled`                      | A dashed outline: a buy the player can't pay for.                                                        |
+| Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
+| Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
+| Key cap          | `.hud-key`                                  | A cream key with a dark side: the key that does the same as a click.                                     |
+
+The screens combine them: the result card, the summary and the menus are `.hud-panel.hud-card`
+boards with brass tacks; the league plate (`.hud-run`) is navy enamel with a brass rim; the
+switches and the volume knob in the settings are drawn in brass.
+
+## Reference screenshots
+
+Taken from the test build at 1280×720 (`?scenario=<name>&seed=1`).
+
+![The title: the painted name, the saved run chalked up, and the buttons](art-direction/title.png)
+
+_The title (`menu-title`): the name as a painted sign over a brass rule, the saved run chalked on
+a small board, Continue in brass and the rest quiet._
+
+![A leg: the chalkboard, the visit, the economy and the turn over the board](art-direction/hud.png)
+
+_A leg (`leg-hud`): the chalkboard scores, the visit with its chalk darts left and the checkout
+route behind an "Out" badge, the economy on wood, and the turn with its timer at the top._
+
+![A callout over the board](art-direction/callout.png)
+
+_A 180 (`leg-maximum`): the callout as a painted banner below the board's centre._
+
+![The shop: beer mats on the counter, staples, upgrades and the buttons](art-direction/shop.png)
+
+_The shop (`run-shop`): offers as beer mats with their rarity printed in ink, a sold offer
+stamped, the staples, the player's upgrades with their rarity edge, and Reroll and Continue with
+their key caps._
+
+![The opponent cards: a striped claret band for the riskier, navy for the gentler](art-direction/opponents.png)
+
+_The opponent cards (`run-choice`): fixture cards on card stock, the riskier with a striped
+claret band, the gentler with navy, and the reward stamped in brass._
+
+![The pause menu](art-direction/pause.png)
+
+_Pause (`run-paused`): the menu card over the dimmed leg, with the seed in a sunken field._
+
+![The run's summary](art-direction/summary.png)
+
+_The summary (`run-summary`): a lost run's title in the rival's blue, the table on wood._
+
+![The settings panel open over a leg](art-direction/settings.png)
+
+_The settings (`leg-hud`, gear pressed): brass switches and a brass volume knob._
