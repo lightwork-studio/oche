@@ -10,9 +10,8 @@
  *   pixels deep and easy to aim into. At 1080p a pixel is under 1 mm.
  * - **The throw in view.** The dart leaves the hand about 0.6 m in front of the eye, low and to
  *   the right. At 24° that point sits well inside the frame, so the dart's whole flight is on
- *   screen, and the first-person hand of a later task, nearer the eye, fits below it. In the 19°
- *   blockout view, a hand 0.45 m out at the same height would sit on the bottom edge. In a
- *   narrow window the release point moves in with the edge of the view (`releasePoint`).
+ *   screen, and the first-person hand fits below it (`hand/hand-view.ts`). In a narrow window the
+ *   release point moves in with the edge of the view (`releasePoint`).
  * - **Any window shape.** The view always shows `FRAME_HALF_WIDTH` either side of the board
  *   centre. In a window narrower than about 5:7 the vertical field of view widens until it does,
  *   so a tall or narrow window never crops the board.
@@ -34,14 +33,17 @@ export const FRAME_HALF_WIDTH = 0.36;
  * Where a dart leaves the hand in a landscape window, in the camera's frame (metres: +x right,
  * +y up, -z forward). `releasePoint` moves it in for narrower windows.
  */
-export const RELEASE_POINT = Object.freeze({ x: 0.1, y: -0.075, z: -0.6 });
+export const RELEASE_POINT = Object.freeze({ x: 0.1, y: -0.06, z: -0.6 });
 /** The release point stays within this share of the view's half-width and half-height. */
-export const RELEASE_INSET = 0.7;
+export const RELEASE_INSET = 0.6;
+/** How far the release point drops, in metres, for each metre a narrow view moves it in. */
+const NARROW_DROP = 0.36;
 
 /**
  * Where a dart leaves the hand in a view of `aspect` (width / height) and vertical field of view
  * `fovDeg`: `RELEASE_POINT`, pulled towards the middle when the view is too narrow or short for
- * it, so the dart always starts on screen.
+ * it, so the dart always starts on screen. A tall view has its room below the board, so there the
+ * point drops as it moves in, which keeps the hand off the board.
  */
 export function releasePoint(
   aspect: number,
@@ -51,11 +53,27 @@ export function releasePoint(
   const halfHeight = depth * Math.tan((fovDeg * Math.PI) / 360);
   const halfWidth = halfHeight * aspect;
   if (!(halfWidth > 0) || !(halfHeight > 0)) return RELEASE_POINT;
+  const x = Math.min(RELEASE_POINT.x, halfWidth * RELEASE_INSET);
+  const drop = (RELEASE_POINT.x - x) * NARROW_DROP;
   return {
-    x: Math.min(RELEASE_POINT.x, halfWidth * RELEASE_INSET),
-    y: -Math.min(-RELEASE_POINT.y, halfHeight * RELEASE_INSET),
+    x,
+    y: -Math.min(-RELEASE_POINT.y + drop, halfHeight * RELEASE_INSET),
     z: RELEASE_POINT.z,
   };
+}
+
+/**
+ * Where an opponent's dart comes from, in the camera's frame: beside the player on the left, just
+ * outside the view, at the height the player's own darts leave at. The hand on screen is the
+ * player's, so no other dart may leave from it.
+ */
+export function opponentReleasePoint(
+  aspect: number,
+  fovDeg: number,
+): { readonly x: number; readonly y: number; readonly z: number } {
+  const { y, z } = releasePoint(aspect, fovDeg);
+  const halfWidth = -z * Math.tan((fovDeg * Math.PI) / 360) * aspect;
+  return { x: -(halfWidth > 0 ? halfWidth : RELEASE_POINT.x) * 1.15, y, z };
 }
 
 /**

@@ -392,6 +392,32 @@ and `--kit-lift` and `--kit-press` to 0, so nothing slides or lifts. The callout
 float and the banter step with the game's clock and have their own reduced-motion rules in `hud.css`
 and `cast.css`: a line of banter then only fades, in place.
 
+## The hand and the darts
+
+The player's hand is the one part of the player on screen, so it says who they are: a league
+regular in the league's blue shirt, with a cream cuff turned back over a brass band and a brass
+button. It is carved rather than detailed, one soft shape with no lines drawn on it, lit from the
+upper left as if by the lamp over the board. It is built in code (`src/render/hand/`).
+
+- **Room.** The hand lives in the lower right corner. It never reaches the board, its numbers,
+  anywhere the reticle can aim, or a HUD panel, in any window from 16:9 to 2:3. In a tall window the
+  arm lies over to the right edge, above the line of help.
+- **Motion.** It brings a dart up, holds it, draws it back a little, lets go on the click and
+  follows through, then drops away for the next dart. A click never waits for it.
+- **The dart** leaves the hand at the hand's size, trailing a thin streak of brass light with a dark
+  edge, so it shows on every venue's surround.
+- **Landing marks** are drawn round the dart's point in chalk and brass with a dark edge, and are
+  gone in under a second. Each ring has its own shape, so none of them depends on colour: a puff of
+  specks for a single, two rings for a double, three rings and a burst for a treble, a dashed ring
+  for the outer bull, a flash and a sunburst for the bull, and a chalked cross with falling dust for
+  a miss.
+- **Reduced motion.** The hand stays in place and only opens and closes, the trail is left out, and
+  the marks stand still and fade.
+
+![The player's hand holding a dart, ready to throw](art-direction/hand.png)
+
+_The hand drawn back, ready to throw (`hand-rest`)._
+
 ## Components
 
 | Component        | Class                                       | What it is                                                                                               |
