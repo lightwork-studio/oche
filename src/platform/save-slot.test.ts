@@ -657,6 +657,32 @@ describe("the run save slot", () => {
     clock.mockRestore();
   });
 
+  it("doesn't write the backup again for a save that failed after it", () => {
+    const [a, b, c] = threeSaves();
+    const storage = memorySaveStorage({ [FILES.save]: a });
+    const { write } = storage;
+    const written: string[] = [];
+    let held = true;
+    storage.write = (name, text) => {
+      if (name === FILES.save && held) throw new Error("held");
+      written.push(name);
+      write(name, text);
+    };
+    const slot = runSaveSlot(storage, OPTIONS);
+    expect(slot.save(b)).toMatchObject({ ok: false, reason: "storage" });
+    expect(slot.save(b)).toMatchObject({ ok: false, reason: "storage" });
+    expect(written.splice(0)).toEqual([FILES.backup]);
+    expect(storage.files.get(FILES.backup)).toBe(a);
+    held = false;
+    expect(slot.save(b)).toEqual({ ok: true });
+    expect(written.splice(0)).toEqual([FILES.save]);
+    // The backup is still the save before the latest one, after this save and after the next.
+    expect(storage.files.get(FILES.backup)).toBe(a);
+    expect(slot.save(c)).toEqual({ ok: true });
+    expect(storage.files.get(FILES.backup)).toBe(b);
+    expect(storage.files.get(FILES.save)).toBe(c);
+  });
+
   it("never throws when storage is missing, blocked or full", () => {
     const [a, b] = threeSaves();
     const none = runSaveSlot(null, OPTIONS);

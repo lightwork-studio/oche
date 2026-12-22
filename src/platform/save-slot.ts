@@ -125,6 +125,8 @@ export function createSaveSlot<T>(
   const files = slotFiles(name);
   /** The text this slot last wrote or read successfully, which needn't be decoded again. */
   let known: string | null = null;
+  /** What this slot last wrote to the backup. */
+  let backedUp: string | null = null;
   let readOnly = false;
   let locked = false;
   /** How long the load or save under way may still wait for a file another program holds. */
@@ -257,8 +259,13 @@ export function createSaveSlot<T>(
           // Kept if there is room. Either way the backup still holds the last good save.
           keepCorrupt(previous, []);
         } else {
-          const failed = write(files.backup, previous);
-          if (failed !== null) return { ok: false, reason: "storage", message: failed };
+          // When the last try wrote the backup but not the save, the backup is right already, and
+          // the whole wait is left for the save.
+          if (backedUp !== previous) {
+            const failed = write(files.backup, previous);
+            if (failed !== null) return { ok: false, reason: "storage", message: failed };
+            backedUp = previous;
+          }
         }
       }
       const failed = write(files.save, text);
