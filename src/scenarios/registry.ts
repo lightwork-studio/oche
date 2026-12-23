@@ -402,6 +402,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./runs")).shopFull(),
   },
   {
+    name: "run-shop-three-slots",
+    description:
+      "The shop after the first leg with the All-Weathers: three slots, so the bonuses for a full set of four are out of reach.",
+    load: async () => (await import("./runs")).shopThreeSlots(),
+  },
+  {
     name: "run-choice",
     description:
       "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the gentler, with a side bet.",

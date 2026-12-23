@@ -239,7 +239,7 @@ export const NEW_PROFILE: Profile = Object.freeze({
 export const COUNTED_RUNS = 8;
 
 /** The number of the last run the profile has seen, or 0 before the first. */
-function lastRunNumber({ counted }: Profile): number {
+export function lastRunNumber({ counted }: Profile): number {
   return counted.runs.at(-1)?.run ?? counted.floor;
 }
 

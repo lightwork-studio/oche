@@ -180,19 +180,18 @@ describe("a run and the player's profile", () => {
         }
         game.pause?.();
         expect(JSON.parse(storage.files.get(RUN.save) ?? "").version).toBe(SAVE_VERSION);
-        expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
         const run = savedRun(storage);
         expect(run).toMatchObject({ seed: old.seed, style: old.style, gear: old.gear });
         expect(run.results.length).toBeGreaterThan(old.results.length);
         const after = savedProfile(storage);
         if (old.provisional || stillCounts(before, old)) {
+          expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
           expect(after.totals.runs).toBe(before.totals.runs + 1);
           expect(after.totals.darts).toBeGreaterThan(before.totals.darts);
           expect(after.style).toBe(old.style);
         } else {
-          // Its number is from before the reset in that profile's past.
-          const { totals, counted, styles, style } = before;
-          expect(after).toMatchObject({ totals, counted, styles, style });
+          // Its number is from before the reset in that profile's past: nothing to write.
+          expect(storage.files.get(PROFILE.save)).toBe(profile);
         }
         // And today's files load again.
         const again = createRunGame("again", { storage }).run();

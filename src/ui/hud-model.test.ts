@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { characterOf } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
+import { TRAITS } from "../core/content/schema";
+import { styleOf } from "../core/content/styles";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { calmConditions } from "../core/play/conditions";
 import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
+import { setProgress } from "../core/run/sets";
 import type { ShopOfferView } from "../core/run/shop";
 import { dartLabel, type HudRunInput, type HudShopInput, hudModel } from "./hud-model";
 import { stylesOf } from "./style-model";
@@ -405,7 +408,7 @@ describe("the HUD in a run", () => {
     expect(hudModel(play(), run({ notice: "backup" })).notice?.text).toBe(
       "Your last save couldn't be read, so the run goes on from the save before it.",
     );
-    for (const screen of ["title", "confirm"] as const) {
+    for (const screen of ["title", "confirm", "style"] as const) {
       expect(hudModel(play(), run({ notice: "locked", screen })).notice?.text).toBe(
         "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
       );
@@ -704,14 +707,35 @@ describe("the HUD in a run", () => {
           name: "The Kitty",
           owned: 2,
           bonuses: [
-            { count: 2, description: "Each dart that pays gold pays 1 more.", active: true },
-            { count: 4, description: "Checkouts pay 50% more gold.", active: false },
+            {
+              count: 2,
+              description: "Each dart that pays gold pays 1 more.",
+              active: true,
+              fits: true,
+            },
+            { count: 4, description: "Checkouts pay 50% more gold.", active: false, fits: true },
           ],
         },
       ],
       reroll: { cost: 40, blocked: "gold" },
     },
   };
+
+  it("says when a set takes more slots than the player has", () => {
+    const { gear } = styleOf("all-weathers");
+    const sets = setProgress(["pint-money", "tip-jar"], GAME_CONTENT, gear.slots);
+    const view = { ...shop.view, slots: { used: 2, total: gear.slots }, sets };
+    const { screen } = hudModel(over, run({ screen: "shop", shop: { ...shop, view } }));
+    if (screen?.kind !== "shop") throw new Error("the shop isn't on show");
+    expect(screen.sets).toHaveLength(TRAITS.length);
+    for (const { bonuses } of screen.sets) {
+      expect(bonuses.map((b) => [b.count, b.fits])).toEqual([
+        [2, true],
+        [4, false],
+      ]);
+      expect(bonuses[1]?.text).toBe("Out of reach: you have 3 slots");
+    }
+  });
 
   it("shows the shop: the gold, the counter, the staples, the upgrades and the buttons", () => {
     const screen = hudModel(over, run({ screen: "shop", shop })).screen;
@@ -807,8 +831,8 @@ describe("the HUD in a run", () => {
           full: 4,
           label: "2 of 4",
           bonuses: [
-            { count: 2, text: "Each dart that pays gold pays 1 more.", active: true },
-            { count: 4, text: "Checkouts pay 50% more gold.", active: false },
+            { count: 2, text: "Each dart that pays gold pays 1 more.", active: true, fits: true },
+            { count: 4, text: "Checkouts pay 50% more gold.", active: false, fits: true },
           ],
         },
       ],

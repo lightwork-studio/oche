@@ -221,7 +221,11 @@ slot, each level costs half the first price more than the one before, and pawnin
 everything paid. The run keeps only the levels above the first (`RunState.levels`). The traits and
 their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` works out which are in
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
-but without a state slot, so no save holds it and changing one never breaks a leg in play. What
+but without a state slot, so no save holds it and changing one never breaks a leg in play. A bonus that
+takes more upgrades than the run has slots shows as out of reach in the shop. An upgrade that pulls darts
+onto a ring reaches a few millimetres from the ring's edge on the player's own board, so it still catches
+some around a ring that a style or another upgrade has widened. Whatever is added, every upgrade has to
+change something with every style and beside the others (`styles-upgrades.test.ts`). What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
 unlocks narrow it. A run stores the set of upgrades that were unlocked when it
 started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
@@ -238,7 +242,8 @@ progression can raise the numbers of a run without a style of its own.
   leg's hazards are built with. Plain gear makes no effect at all, so a run with the _House Darts_
   plays, dart for dart, as it did before there were styles.
 - **The opponent** always has three darts and never feels the player's style. The 15 seconds and the
-  breath are for the visit, however many darts it has.
+  breath are for the visit, however many darts it has. Only the least time that effects leave for one
+  goes by the darts: 5 seconds for three, and as much a dart for two or four (`leastVisitMs`).
 - **Not every visit has three darts.** What goes by the player's own number: the visit on screen, the
   darts left, the hand, the checkout solver and the simulator's bots, an upgrade that adds a dart
   (_Spare Flight_), the effects that name the first or the last dart, and the base pay, since a style
@@ -248,8 +253,10 @@ progression can raise the numbers of a run without a style of its own.
   score that takes all of them, such as 200, shows no route.
 - **A 180 is three treble 20s.** The profile's tons, 180s and best visit count the first three darts
   of a visit (`src/core/run/tally.ts`), or four darts would make them ordinary. Two darts can't
-  score one, which is part of the _Old Pair_'s price. The callout comes when the first three darts or
-  the whole visit make exactly 180.
+  score one, which is part of the _Old Pair_'s price. The callout comes when a visit
+  whose first three darts, or all of them, make exactly 180 is over. It says the visit's total, so four
+  treble 20s are called as 240, and the camera goes for the dart that made the 180. A dart from
+  _Spare Flight_ is called in the same way.
 - **Choosing.** New run always asks, with the last style used already in focus, so somebody who
   just wants to play presses once more. A locked style shows what opens it and how far the player is.
   The question about a saved run comes first, and nothing is replaced before a style is picked.
@@ -325,7 +332,9 @@ from playing, and the game tells them.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
-  is open. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
+  is open. A player who did enough before the game had an unlock has it as soon as the profile is read
+  (`withMetUnlocks`), so nothing says it is new in the middle of a later run. It is written with the
+  profile's next change. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
   profile and for the names Steam has for them ([steam.md](steam.md)).
 - **Styles.** The profile keeps the runs won and lost with each starting style, and the style of the
   last run, which is the next one offered. Runs finished before there were styles count as the _House
@@ -388,8 +397,8 @@ can change freely too, and saves outlive it:
   and an opponent that are missing included, so nothing in it can have been changed;
 - a save dealt from other tables can't be compared with a draw that is gone. It must hold only what
   the content allows: hazards, twists, opponents and habits that exist, each once, and numbers in their
-  factories' ranges, which are what keeps a leg playable, together with a floor of five seconds under
-  a visit's time (`MIN_VISIT_TIME_MS`). It goes on as it was, and the next leg is dealt from today's
+  factories' ranges, which are what keeps a leg playable, together with a floor under a
+  visit's time, five seconds for three darts (`leastVisitMs`). It goes on as it was, and the next leg is dealt from today's
   tables.
 
 Naming other tables gives a tampered save the second, looser check. That is accepted: a save is a file
@@ -468,10 +477,10 @@ The cards, the announcement and the leg's first visit say so.
 A quirk takes hold when the darts are pulled out, and the HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
-`MIN_VISIT_TIME_MS`, and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
+five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
 A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
 takes its full second off the clock while the leg's hazards leave room for all of them above
-`MIN_VISIT_TIME_MS`, and an equal share of the room when they don't, so every treble still counts both
+that, and an equal share of the room when they don't, so every treble still counts both
 ways. The HUD says the time really lost.
 
 A quirk passes, so a check on a saved leg can't go by what it is doing at the time: a player on 1 loads

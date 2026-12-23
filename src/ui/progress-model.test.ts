@@ -7,7 +7,8 @@ import V1_PROFILE from "../core/meta/fixtures/profile-v1.save?raw";
 import { NEW_PROFILE, type Profile } from "../core/meta/profile";
 import { decodeProfile } from "../core/meta/profile-save";
 import { track } from "../core/meta/track";
-import { openStyles, UNLOCKS } from "../core/meta/unlocks";
+import { openStyles, UNLOCKS, withMetUnlocks } from "../core/meta/unlocks";
+import { TALLY_DARTS } from "../core/run/tally";
 import {
   bookOf,
   earnedInRun,
@@ -122,19 +123,19 @@ describe("the record book", () => {
 
   it("has a style as done as soon as it can be picked, also when no run earned it", () => {
     // Four runs of version 1, which had no styles, are enough for all three.
-    const profile = decodeProfile(V1_PROFILE);
-    expect(profile.unlocks.filter((e) => hasStyle(e.id))).toEqual([]);
+    const v1 = decodeProfile(V1_PROFILE);
+    expect(v1.unlocks.filter((e) => hasStyle(e.id))).toEqual([]);
+    const profile = withMetUnlocks(v1);
     const { goals } = bookOf(input({ profile })).unlocks;
     const done = goals.filter((g) => g.done && hasStyle(g.id)).map((g) => g.id);
     const open = openStyles(profile);
     expect(open).toHaveLength(STYLES.length);
     expect(done).toEqual(open.filter((id) => id !== FIRST_STYLE));
-    // An upgrade isn't in the shop before a run has earned it, so it isn't done either.
-    const darts = { ...NEW_PROFILE, totals: { ...NEW_PROFILE.totals, legsLost: 2 } };
-    const wind = bookOf(input({ profile: darts })).unlocks.goals.find(
-      (g) => g.id === "second-wind",
-    );
-    expect(wind?.done).toBe(false);
+  });
+
+  it("says that the visits count by their first three darts, whatever the style has", () => {
+    expect(TALLY_DARTS).toBe(3);
+    expect(bookOf(input()).statsLine).toContain("by their first three darts");
   });
 
   it("keeps the runs won with each style", () => {

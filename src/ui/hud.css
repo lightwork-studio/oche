@@ -1479,6 +1479,11 @@
   font-weight: 600;
 }
 
+/* One that takes more slots than there are. */
+.hud-set-bonus[data-fits="false"] {
+  font-style: italic;
+}
+
 /* The way on, at the bottom of the column with the sets. */
 .hud-shop-side {
   display: flex;

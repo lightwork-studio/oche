@@ -6,9 +6,14 @@
 export interface OcheConditions {
   /**
    * The human's time to throw a visit, in milliseconds of aiming. A change shortens or lengthens
-   * the visit in play from the next step. Effects never take it below `MIN_VISIT_TIME_MS`.
+   * the visit in play from the next step. Effects never take it below `leastVisitMs`.
    */
   readonly visitTimeMs: number;
+  /**
+   * The least time effects may leave the player for a visit (`leastVisitMs`). It follows from the
+   * player's darts a visit: effects read it and don't change it.
+   */
+  readonly leastVisitMs: number;
   /**
    * How fast the board turns, in degrees per second, clockwise as the player sees it (negative
    * turns it the other way). The board turns as a whole: its segments, numbers and darts go round
@@ -72,10 +77,11 @@ export const BULL_AIM = 25;
 /** The least `OcheConditions.rivalScatter`: a fifth of the profile's scatter. */
 const MIN_RIVAL_SCATTER = 0.2;
 
-/** The conditions of a leg without any effect, with this long for a visit. */
-export function calmConditions(visitTimeMs: number): OcheConditions {
+/** The conditions of a leg without any effect, with this long for a visit of `darts` darts. */
+export function calmConditions(visitTimeMs: number, darts = 3): OcheConditions {
   return {
     visitTimeMs,
+    leastVisitMs: leastVisitMs(darts),
     spinDegPerS: 0,
     aimLagMs: 0,
     flicker: 0,
@@ -90,12 +96,16 @@ export function calmConditions(visitTimeMs: number): OcheConditions {
 }
 
 /**
- * The least time effects leave the player for a visit, in milliseconds: enough to throw three darts
- * in a hurry. A stack of short clocks stops here, whatever their numbers and levels
- * (`EffectPipeline.conditions`). A boss's clock can go down to it, when the leg's hazards leave the
- * visit short, and then shares out what is above it among its trebles (`content/quirks.ts`).
+ * The least time effects leave the player for a visit of `darts` darts, in milliseconds: enough to
+ * throw them in a hurry, which is 5 seconds for three and as much a dart for any other number. A
+ * dart an upgrade adds in the visit adds nothing. A stack of short clocks stops here, whatever their
+ * numbers and levels (`EffectPipeline.conditions`). A boss's clock can go down to it, when the leg's
+ * hazards leave the visit short, and then shares out what is above it among its trebles
+ * (`content/quirks.ts`).
  */
-export const MIN_VISIT_TIME_MS = 5000;
+export function leastVisitMs(darts: number): number {
+  return (5000 * darts) / 3;
+}
 
 /** Throws a `RangeError` for conditions play can't use. */
 export function assertConditions(c: OcheConditions): void {

@@ -150,8 +150,9 @@ at skill 5.
 - **The target** is runs won within 10 points of each other at skill 4. So few runs are won there that
   this hardly tells the styles apart, so they were also set to win about as many legs.
 - **They play differently.** At skill 4 the Handful loses 917 darts to the clock in its 1,000 runs, the
-  House Darts 277, the All-Weathers 148 and the Old Pair 78. The Handful's fourth dart is worth most to a hand
-  that is quick and sure, the wide rings of the Old Pair to one that isn't in a hurry.
+  House Darts 277, the All-Weathers 148 and the Old Pair 78. The Handful
+  wins the most at skill 5, so its fourth dart seems worth most to a quick and sure hand. That the
+  Old Pair suits a player who takes their time is a guess: nothing here measures it.
 - What the clock costs is a guess of the bot's ([below](#the-outlier-report)), so the Handful is the
   one to look at again once the bot is fitted to real throws.
 - A balance pass that moves the ladder or an upgrade can move the styles apart: play this table again

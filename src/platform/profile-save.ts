@@ -11,7 +11,7 @@ import {
 } from "../core/meta/profile";
 import { decodeProfile, encodeProfile } from "../core/meta/profile-save";
 import { type EarnedNow, track } from "../core/meta/track";
-import { openUpgrades } from "../core/meta/unlocks";
+import { openUpgrades, withMetUnlocks } from "../core/meta/unlocks";
 import type { NewRun, RunState } from "../core/run/run";
 import { NewerSaveError } from "../core/run/save";
 import type { LegRecord } from "../core/run/tally";
@@ -52,6 +52,10 @@ export type ProfileNotice = "newer" | "unreadable" | "unreadable-lost" | "backup
  *
  * **Never ahead of the run.** While the run itself can't be saved, neither is what the profile counted
  * of it: a game that stops then goes on from the older run and the older profile, which agree.
+ *
+ * **Unlocks already met** when the file is read (`withMetUnlocks`) are the player's at once. They
+ * alone are no reason to write the file: they are in it with the next change, and until then every
+ * read finds them again.
  *
  * **Numbers.** A run started while the file is held, or a newer game's, can't know which number is
  * next. It gets a stand-in (`RunState.provisional`), and its own once the file was read (`numberOf`).
@@ -148,7 +152,7 @@ export function createProfileKeeper(
   });
   let loaded = slot.load();
   warnOf(loaded);
-  let profile: Profile = loaded.status === "loaded" ? loaded.value : NEW_PROFILE;
+  let profile: Profile = loaded.status === "loaded" ? withMetUnlocks(loaded.value) : NEW_PROFILE;
   let notice = noticeFor(loaded);
   let saved: SaveResult | null = null;
   let dirty = false;
@@ -176,8 +180,9 @@ export function createProfileKeeper(
     return known?.run ?? nextRunNumber(counted);
   };
 
-  /** Makes `file` the profile, with everything owed on top. */
-  const rebase = (file: Profile): void => {
+  /** Makes `read` the profile, with everything owed on top. */
+  const rebase = (read: Profile): void => {
+    const file = withMetUnlocks(read);
     let next = resetAt === null ? file : resetProfile(file, resetAt);
     // The runs that have their number come first, so none of the others gets it.
     const runs = [...owed.values()].sort(

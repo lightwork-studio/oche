@@ -5,7 +5,7 @@ import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, type MatchState, reduce, startMatch } from "../match/match";
-import { BULL_AIM, calmConditions, MIN_VISIT_TIME_MS, NO_AIM } from "../play/conditions";
+import { BULL_AIM, calmConditions, leastVisitMs, NO_AIM } from "../play/conditions";
 import {
   conditionsOf as conditionsAt,
   DEFAULT_OPPONENT,
@@ -369,7 +369,7 @@ describe("the bosses' house rules", () => {
         expect(step, `${base}`).toBeGreaterThan(100);
         expect(step, `${base}`).toBeCloseTo(Math.min(1000, (base - 5000) / 7));
       }
-      expect(time[7]).toBeGreaterThanOrEqual(MIN_VISIT_TIME_MS - 1e-6);
+      expect(time[7]).toBeGreaterThanOrEqual(leastVisitMs(3) - 1e-6);
     }
     // A clock below the floor already loses nothing more.
     const spent = { [id]: { rounds: 9, taken: 7, fed: false } };
@@ -634,7 +634,7 @@ describe("no quirk makes a leg impossible", () => {
             [id]: { rounds: 30, taken: 7, fed: true },
           };
           const { visitTimeMs, rivalScatter } = conditionsOf({ pipeline, states } as Leg);
-          expect(visitTimeMs, `${id}, ${effect.id}`).toBeGreaterThanOrEqual(MIN_VISIT_TIME_MS);
+          expect(visitTimeMs, `${id}, ${effect.id}`).toBeGreaterThanOrEqual(leastVisitMs(3));
           expect(rivalScatter).toBeGreaterThan(0.5);
         }
       }

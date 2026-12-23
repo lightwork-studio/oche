@@ -282,6 +282,7 @@ function setRow(set: HudSet): HTMLElement {
   for (const b of set.bonuses) {
     const bonus = el("div", "hud-set-bonus");
     bonus.dataset.active = String(b.active);
+    bonus.dataset.fits = String(b.fits);
     bonus.append(text(el("span", "hud-set-need"), String(b.count)), text(el("span"), b.text));
     row.append(bonus);
   }

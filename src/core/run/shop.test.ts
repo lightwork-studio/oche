@@ -799,7 +799,7 @@ describe("the shop as the player sees it", () => {
           refund: 7,
         },
       ],
-      sets: setProgress([], CONTENT),
+      sets: setProgress([], CONTENT, 3),
       reroll: { cost: 10, blocked: null },
     });
     const full = { ...run, upgrades: ["staple-a", "staple-a", "staple-a"] };

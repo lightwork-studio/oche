@@ -1,4 +1,5 @@
 import { ID_PATTERN } from "./schema";
+import { FULL_SET } from "./traits";
 
 /**
  * The starting styles: the set of darts the player begins a run with. All of it is data; what the
@@ -7,8 +8,8 @@ import { ID_PATTERN } from "./schema";
  * A style is a `Gear`: how many darts a visit has, how many upgrades fit in the case, how far the
  * hand sways, how wide the player's own rings are and how much of a hazard they feel. The first style
  * is the plain one (`PLAIN_GEAR`), open from the start, and bends nothing. Each of the others is
- * stronger at one thing and pays for it with another, and none is better for everybody: at skill 4 the
- * human bot wins about as many runs with each (`docs/simulator.md`, "The styles").
+ * stronger at one thing and pays for it with another: at skill 4 the human bot wins about as many runs
+ * with each (`docs/simulator.md`, "The styles").
  *
  * **Changing them.** A run keeps the gear it started with (`RunState.gear`), so the numbers here can
  * change under a saved run, and it plays on with its own. IDs are stable: a run and a profile keep
@@ -127,6 +128,7 @@ export function gearLines(gear: Gear): GearLine[] {
   };
   add(gear.darts, PLAIN_GEAR.darts, `${gear.darts} darts a visit`);
   add(gear.slots, PLAIN_GEAR.slots, `Room for ${gear.slots} upgrades`);
+  if (gear.slots < FULL_SET) lines.push({ text: `No full sets of ${FULL_SET}`, tone: "bad" });
   const rings = [
     ["Every ring", ["treble", "double", "outerBull", "bull"]],
     ["Trebles", ["treble"]],

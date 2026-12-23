@@ -308,6 +308,8 @@ export interface HudSet extends HudTrait {
     readonly count: number;
     readonly text: string;
     readonly active: boolean;
+    /** Whether the player has the slots for it. Without them the text says so instead. */
+    readonly fits: boolean;
   }[];
 }
 
@@ -656,7 +658,7 @@ const LOCKED_IN_RUN =
 function noticeOf(run: HudRunInput): HudNotice | null {
   const { notice, screen } = run;
   if (notice === null) return null;
-  const beforeRun = screen === "title" || screen === "confirm";
+  const beforeRun = screen === "title" || screen === "confirm" || screen === "style";
   const text = notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice];
   return { kind: notice, text };
 }
@@ -903,7 +905,7 @@ function buyAction(offer: ShopOfferView): HudPrice {
   }
 }
 
-function setOf(set: SetProgress): HudSet {
+function setOf(set: SetProgress, slots: number): HudSet {
   const full = Math.max(...set.bonuses.map((b) => b.count));
   return {
     id: set.trait,
@@ -911,7 +913,12 @@ function setOf(set: SetProgress): HudSet {
     owned: set.owned,
     full,
     label: `${set.owned} of ${full}`,
-    bonuses: set.bonuses.map((b) => ({ count: b.count, text: b.description, active: b.active })),
+    bonuses: set.bonuses.map(({ count, description, active, fits }) => ({
+      count,
+      text: fits ? description : `Out of reach: you have ${slots} slots`,
+      active,
+      fits,
+    })),
   };
 }
 
@@ -968,7 +975,7 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
       sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${o.refund} gold` },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
-    sets: view.sets.map(setOf),
+    sets: view.sets.map((set) => setOf(set, view.slots.total)),
     reroll:
       view.reroll.blocked === "rerolls"
         ? { text: "No more rerolls", gold: null, label: "No more rerolls", enabled: false }
