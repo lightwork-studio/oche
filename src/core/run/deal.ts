@@ -29,7 +29,7 @@ import {
  *   be exactly the ones this seed draws for this leg, so nothing in them can have been changed.
  * - **Dealt from other tables** (another key, or null for a save from before there were keys): the
  *   draw can't be repeated, so they must be something the content allows: hazards that are hazards,
- *   each once, opponents of the ladder at a strength the AI can play, twists that are twists, quirks
+ *   each once, opponents of the cast at a strength the AI can play, twists that are twists, quirks
  *   that are quirks, and numbers their factories take
  *   (`assertDeal`). The factories' ranges, and the floor under a visit's time (`MIN_VISIT_TIME_MS`),
  *   are what keeps a leg playable, so no such leg can crash the game or be impossible to finish. The
@@ -191,11 +191,11 @@ export function assertDeal(
     if (seen.has(id)) throw new DataError(`${path}.hazards: ${id} is in it twice`);
     seen.add(id);
   }
-  if (run.foe !== null) assertFoe(run.foe, `${path}.foe`, ladder, content);
+  if (run.foe !== null) assertFoe(run.foe, `${path}.foe`, content);
   if (run.choice === null) return null;
   const { riskier, safer } = run.choice;
-  assertCard(riskier, `${path}.choice.riskier`, ladder, content);
-  assertCard(safer, `${path}.choice.safer`, ladder, content);
+  assertCard(riskier, `${path}.choice.riskier`, content);
+  assertCard(safer, `${path}.choice.safer`, content);
   // The card a leg was played with is told from the other one by its twist and its opponent.
   if (riskier.twist.id === safer.twist.id) {
     throw new DataError(`${path}.choice: both cards have the twist ${safer.twist.id}`);
@@ -232,25 +232,19 @@ function assertOwnDraw(run: Dealt, path: string, ladder: Ladder): void {
 function assertFoe(
   { opponent, quirk }: DealtOpponent,
   path: string,
-  ladder: Ladder,
   content: ContentRegistry,
 ): void {
-  if (!everyoneOn(ladder).includes(opponent)) {
-    throw new DataError(`${path}.opponent: the ladder has no opponent ${opponent}`);
+  if (findCharacter(opponent) === null) {
+    throw new DataError(`${path}.opponent: the cast has nobody ${opponent}`);
   }
   if (quirk !== null && !isKind(content, quirk, "habit") && !isKind(content, quirk, "rule")) {
     throw new DataError(`${path}.quirk: ${quirk} is no quirk`);
   }
 }
 
-function assertCard(
-  card: OpponentCard,
-  path: string,
-  ladder: Ladder,
-  content: ContentRegistry,
-): void {
+function assertCard(card: OpponentCard, path: string, content: ContentRegistry): void {
   const { id, numbers } = card.twist;
-  assertFoe(card, path, ladder, content);
+  assertFoe(card, path, content);
   if (!isKind(content, id, "twist")) throw new DataError(`${path}.twist: ${id} is no twist`);
   fits(`${path}.twist`, () => content.createEffect(id, id, numbers));
 }

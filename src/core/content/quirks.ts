@@ -166,7 +166,7 @@ export const shutsNumber = defineFactory({
       scope,
       initialState: ALL_OPEN,
       scoreHit: (scored, { state }) =>
-        state.shut !== 0 && scored.hit.segment === state.shut ? worthless(scored) : scored,
+        state.shut !== 0 && scored.hit.segment === state.shut ? shutOut(scored) : scored,
       assertState: (state, leg) => {
         const { shut } = fieldsOf(state, ["shut"], "a shut number");
         const wanted = crowded(leg.visits.at(-1)?.darts ?? [], numbers.hits);
@@ -262,7 +262,7 @@ export const houseRule = defineFactory({
       scoreHit: (scored, { state }) =>
         scored.hit.segment !== null &&
         quarterShut(n.shutFrom, state.rounds).includes(scored.hit.segment)
-          ? worthless(scored)
+          ? shutOut(scored)
           : scored,
       modifyConditions: (c, { state }) => ({
         ...c,
@@ -281,8 +281,8 @@ export const houseRule = defineFactory({
         }
       },
       onDartLanded: (dart, { state, dart: info }) => {
-        const { ring, score } = dart.hit;
-        if (ring !== "treble" || score === 0 || !started(n.clockFrom, state.rounds)) return state;
+        const { ring } = dart.hit;
+        if (ring !== "treble" || !started(n.clockFrom, state.rounds)) return state;
         const taken = state.taken + (info.own ? -1 : 1);
         return { ...state, taken: Math.min(n.clockMost, Math.max(0, taken)) };
       },
@@ -297,9 +297,9 @@ export const houseRule = defineFactory({
     }),
 });
 
-/** `scored` with nothing for the dart: its number is shut. A dart that scores nothing can't finish. */
-function worthless<T extends { readonly hit: Hit; readonly canFinish: boolean }>(scored: T): T {
-  return { ...scored, hit: { ...scored.hit, score: 0 }, canFinish: false };
+/** `scored` as a miss: the dart's number is shut. So nothing that counts beds or points counts it. */
+function shutOut<T extends { readonly hit: Hit; readonly canFinish: boolean }>(scored: T): T {
+  return { ...scored, hit: { ring: "miss", segment: null, score: 0 }, canFinish: false };
 }
 
 function assertWhole(value: unknown, most: number, name: string): void {

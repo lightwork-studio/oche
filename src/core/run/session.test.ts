@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { jitter, spareDart, tally, trebleWidth } from "../content/fixtures";
 import { GAME_CONTENT } from "../content/game";
-import { drawHazards, type Ladder, PLACEHOLDER_LADDER } from "../content/ladder";
+import {
+  drawHazards,
+  drawPeople,
+  type Ladder,
+  opponentAt,
+  PLACEHOLDER_LADDER,
+} from "../content/ladder";
 import type { EffectFactory } from "../content/schema";
 import { SHOP } from "../content/shop";
 import { createPipeline, NO_EFFECTS } from "../effects/pipeline";
@@ -11,7 +17,7 @@ import { type PlayEvent, summarizePlay, throwParamsOf } from "../play/play";
 import { createRng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { autoplay, autoplayInput } from "./autoplay";
-import { drawChoice, type Risk } from "./choice";
+import { drawChoice, drawFoe, type Risk } from "./choice";
 import { dealKey } from "./deal";
 import {
   awaitsChoice,
@@ -56,7 +62,7 @@ function dartsOf(trace: Trace): string[] {
 }
 
 describe("a run", () => {
-  it("starts on the first of 9 legs across 3 venues, with no gold, run score or upgrades", () => {
+  it("starts on the first of 13 legs across 4 venues, with no gold, run score or upgrades", () => {
     const session = startRunSession("ladder", OPTIONS);
     expect(session.run).toEqual({
       seed: "ladder",
@@ -65,6 +71,7 @@ describe("a run", () => {
       unlocked: GAME_CONTENT.ofKind("upgrade").map((d) => d.id),
       ladder: LADDER.id,
       leg: 0,
+      legs: 13,
       status: "playing",
       results: [],
       effects: {},
@@ -74,15 +81,19 @@ describe("a run", () => {
       gold: 0,
       score: 0,
       shop: null,
+      foe: drawFoe(LADDER, "ladder", 0),
       choice: null,
       deal: dealKey(LADDER, GAME_CONTENT),
     });
     expect(session.run.hazards).toHaveLength(1);
     expect(session.state.match.config).toMatchObject({ players: 2, startScore: 501 });
-    expect(session.config.seats.map((s) => s.name)).toEqual(["You", "Walt"]);
+    expect(session.config.seats.map((s) => s.name)).toEqual([
+      "You",
+      opponentAt(session.run.foe?.opponent ?? "", { average: 40, checkoutRate: 0.15 }).name,
+    ]);
     expect(runStats(session.run, LADDER)).toMatchObject({
-      legs: 9,
-      venues: 3,
+      legs: 13,
+      venues: 4,
       venue: { id: "back-room", index: 0 },
     });
   });
@@ -138,7 +149,7 @@ describe("a run", () => {
         checkout: 141,
         tally: {
           venue: "back-room",
-          opponent: "regular",
+          opponent: drawPeople(LADDER, "ladder")[0]?.own,
           risk: null,
           bestVisit: 180,
           tons: 3,
@@ -164,7 +175,7 @@ describe("a run", () => {
       checkout: null,
       tally: {
         venue: "back-room",
-        opponent: LADDER.legs[1]?.opponent.id,
+        opponent: drawPeople(LADDER, "ladder")[1]?.own,
         risk: null,
         bestVisit: 0,
         tons: 0,
@@ -182,11 +193,11 @@ describe("a run", () => {
     expect(() => finishLeg(run, wonLeg(), {}, LADDER)).toThrow(/over/);
     expect(runStats(run, LADDER)).toEqual({
       status: "lost",
-      legs: 9,
+      legs: 13,
       legsPlayed: 2,
       legsWon: 1,
       venue: { id: "back-room", name: "The Back Room", index: 0 },
-      venues: 3,
+      venues: 4,
       darts: 15,
       average: (501 / 15) * 3,
       bestVisit: 180,
@@ -243,10 +254,10 @@ describe("a run", () => {
     expect(finishLeg(run, wonLeg(), {}, LADDER)).toMatchObject({ gold: 0, score: 0 });
   });
 
-  it("wins the run by winning the last leg, after a venue change every three legs", () => {
+  it("wins the run by winning the last leg, after every venue's boss", () => {
     let run: RunState = startRun("ladder", LADDER);
     const venues: string[] = [];
-    for (let leg = 0; leg < 9; leg++) {
+    for (let leg = 0; leg < 13; leg++) {
       expect(run).toMatchObject({ leg, status: "playing" });
       venues.push(runStats(run, LADDER).venue.id);
       if (awaitsChoice(run)) run = chooseOpponent(run, "safer");
@@ -256,9 +267,12 @@ describe("a run", () => {
       ...Array(3).fill("back-room"),
       ...Array(3).fill("harbour-bar"),
       ...Array(3).fill("ski-lodge"),
+      ...Array(4).fill("league-final"),
     ]);
-    expect(run).toMatchObject({ leg: 8, status: "won" });
-    expect(runStats(run, LADDER)).toMatchObject({ legsWon: 9, checkouts: 9 });
+    expect(run).toMatchObject({ leg: 12, status: "won" });
+    expect(runStats(run, LADDER)).toMatchObject({ legsWon: 13, checkouts: 13 });
+    // The bosses pay their purses, and the safer cards 10 gold each.
+    expect(run.gold).toBe(50 + 60 + 70 + 100 + 7 * 10);
   });
 
   it("records a won leg and moves on, and ends the run when a leg in play is lost", () => {
@@ -277,7 +291,10 @@ describe("a run", () => {
     expect(session.state.phase).toBe("leg-over");
     expect(session.save().leg).toBeNull();
     session.nextLeg(500);
-    expect(session.config.seats[1]?.name).toBe("Frankie");
+    const met = drawPeople(LADDER, "to-the-end")[1]?.own ?? "";
+    expect(session.config.seats[1]).toMatchObject(
+      opponentAt(met, { average: 45, checkoutRate: 0.18 }),
+    );
     expect(session.state).toMatchObject({ phase: "aiming", turn: 1, guardMs: 500 });
 
     // The player stops throwing: every visit times out, and the opponent wins the leg.
@@ -291,10 +308,12 @@ describe("a run", () => {
   });
 
   it("starts each leg with the player and the start alternating, against that leg's opponent", () => {
-    for (let leg = 0; leg < 9; leg++) {
-      const config = legConfig(LADDER, leg);
+    for (let leg = 0; leg < 13; leg++) {
+      const opponent = opponentAt("net-mender", { average: 60, checkoutRate: 0.26 });
+      const config = legConfig(leg, { opponent });
       expect(config.match.firstStarter).toBe(leg % 2);
-      expect(config.seats[1]?.name).toBe(LADDER.legs[leg]?.opponent.name);
+      expect(config.seats.map((s) => s.name)).toEqual(["You", opponent.name]);
+      expect(config.seats[1]).toEqual({ kind: "ai", ...opponent });
     }
   });
 });
@@ -446,7 +465,8 @@ describe("hazards in a run", () => {
     const bare: Ladder = {
       ...LADDER,
       id: "bare",
-      venues: LADDER.venues.map((v) => ({ id: v.id, name: v.name })),
+      venues: LADDER.venues.map(({ hazards: _, ...venue }) => venue),
+      legs: LADDER.legs.map(({ hazards: _, ...leg }) => leg),
     };
     const session = startRunSession("bare", { ladder: bare });
     expect(session.run.hazards).toEqual([]);
@@ -485,17 +505,20 @@ describe("the opponent choice", () => {
   it("offers two cards from the second venue on: a stronger rival and the leg's own opponent", () => {
     let run = startRun("cards", LADDER);
     const offered: boolean[] = [];
-    for (let leg = 0; leg < 9; leg++) {
+    const people = drawPeople(LADDER, "cards");
+    for (let leg = 0; leg < 13; leg++) {
       offered.push(run.choice !== null);
       const choice = run.choice;
+      // A leg has either cards or an opponent.
+      expect(run.foe === null).toBe(choice !== null);
       if (choice !== null) {
-        const { rival, opponent } = LADDER.legs[leg] ?? {};
-        if (rival === undefined || opponent === undefined) throw new Error("no rival");
+        const { rival, strength } = LADDER.legs[leg] ?? {};
+        if (rival === undefined || strength === undefined) throw new Error("no rival");
         // Each card has an opponent with stats, a rule twist and a reward.
-        expect(choice.riskier.opponent).toBe(rival.id);
-        expect(choice.safer.opponent).toBe(opponent.id);
-        expect(rival.profile.average).toBeGreaterThan(opponent.profile.average);
-        expect(rival.profile.checkoutRate).toBeGreaterThan(opponent.profile.checkoutRate);
+        expect(choice.riskier).toMatchObject({ ...rival, opponent: people[leg]?.rival });
+        expect(choice.safer).toMatchObject({ ...strength, opponent: people[leg]?.own });
+        expect(choice.riskier.average).toBeGreaterThan(choice.safer.average);
+        expect(choice.riskier.checkoutRate).toBeGreaterThan(choice.safer.checkoutRate);
         const { riskier, safer } = LADDER.cards ?? {};
         expect(riskier?.twists).toContain(choice.riskier.twist.id);
         expect(safer?.twists).toContain(choice.safer.twist.id);
@@ -506,8 +529,8 @@ describe("the opponent choice", () => {
       }
       run = finishLeg(run, wonLeg(leg % 2), {}, LADDER);
     }
-    // Not at the Back Room; at every leg of the Harbour Bar and the Ski Lodge.
-    expect(offered).toEqual([false, false, false, true, true, true, true, true, true]);
+    // Not at the Back Room, and never on a venue's last leg, where its boss waits.
+    expect(offered.flatMap((yes, leg) => (yes ? [leg] : []))).toEqual([3, 4, 6, 7, 9, 10, 11]);
   });
 
   it("draws the same cards for the same seed and leg, and every twist across seeds", () => {
@@ -515,7 +538,7 @@ describe("the opponent choice", () => {
     const seen = new Set<string>();
     const segments = new Set<number>();
     for (let n = 0; n < 60; n++) {
-      for (let leg = 3; leg < 9; leg++) {
+      for (const leg of [3, 4, 6, 7, 9, 10, 11]) {
         const choice = drawChoice(LADDER, `spread-${n}`, leg);
         // Some twists can be on either card, but never on both of a leg's.
         expect(choice?.riskier.twist.id).not.toBe(choice?.safer.twist.id);
@@ -584,7 +607,8 @@ describe("the opponent choice", () => {
     session.nextLeg(500);
     expect(session.between).toBe(false);
     expect(() => session.choose("safer")).toThrow(/already/);
-    const rival = LADDER.legs[3]?.rival;
+    const { opponent, quirk } = session.run.choice?.riskier ?? {};
+    const rival = opponentAt(opponent ?? "", { average: 60, checkoutRate: 0.26 });
     expect(session.config.seats[1]).toEqual({ kind: "ai", ...rival });
     expect(session.config.match.startScore).toBe(701);
     expect(session.state.match.legs[0]?.scores).toEqual([701, 701]);
@@ -596,7 +620,7 @@ describe("the opponent choice", () => {
       detail: "701 to start",
     });
     expect(session.config.effects?.effects.map((e) => e.id).sort()).toEqual(
-      [...session.run.hazards, "long-night"].sort(),
+      [...session.run.hazards, "long-night", ...(quirk == null ? [] : [quirk])].sort(),
     );
   });
 
@@ -828,7 +852,10 @@ describe("saving and resuming a run mid-leg", () => {
     );
     expect(between.run.leg).toBe(1);
     expect(between.state).toMatchObject({ phase: "aiming", turn: 1 });
-    expect(between.config.seats[1]?.name).toBe("Frankie");
+    expect(between.config.seats[1]).toMatchObject({
+      id: drawPeople(LADDER, "between")[1]?.own,
+      profile: { average: 45, checkoutRate: 0.18 },
+    });
   });
 
   it("shows a run that was over when saved, without playing on", () => {

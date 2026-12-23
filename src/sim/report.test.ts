@@ -10,7 +10,7 @@ const LADDER: Ladder = {
   venues: [{ id: "bar", name: "Bar" }],
   legs: [0, 1, 2].map(() => ({
     venue: "bar",
-    opponent: { id: "regular", name: "Regular", profile: { average: 40, checkoutRate: 0.2 } },
+    strength: { average: 40, checkoutRate: 0.2 },
   })),
 };
 
@@ -22,6 +22,8 @@ function run(seed: string, legs: readonly (readonly [boolean, boolean])[]): RunL
       won,
       risk: null,
       twist: null,
+      opponent: "regular",
+      quirk: null,
       hazards: [],
       upgrades: holds ? ["fat-wire"] : [],
       levels: {},

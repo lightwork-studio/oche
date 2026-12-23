@@ -48,16 +48,15 @@ function changed(text: string, change: (data: ReturnType<typeof JSON.parse>) => 
 }
 
 describe("a save from before the venues' own hazards", () => {
-  it("is of the version the game still writes, and goes on with the hazards it had", () => {
+  it("goes on with the hazards it had", () => {
     const raw = JSON.parse(BEFORE);
-    expect(raw.version).toBe(SAVE_VERSION);
     const { hazards } = raw.data.run;
     expect(hazards.length).toBeGreaterThan(0);
     for (const id of hazards) expect([...OLD, "last-call"]).toContain(id);
-    // Nothing is migrated. Its leg was dealt from other tables than today's, so it is no longer held
-    // to a deal it can't repeat, and is otherwise loaded as it says.
+    // Its leg was dealt from other tables than today's, so it isn't held to a deal it can't repeat.
     const save = decodeRunSave(BEFORE, LADDER);
-    expect(save).toEqual({ ...raw.data, run: { ...raw.data.run, deal: null } });
+    expect(save.run).toMatchObject({ hazards, deal: null });
+    expect(save.leg).toEqual(raw.data.leg);
     const session = resumeRunSession(save, OPTIONS);
     expect(session.config.hazards?.map((h) => h.id)).toEqual(hazards);
     expect(session.state.effects).toEqual(raw.data.leg.play.effects);
@@ -131,7 +130,7 @@ describe("a leg with a venue's own hazard", { timeout: 60_000 }, () => {
   });
 
   it("refuses a dart from a swinging board in a leg without a swell", () => {
-    const text = changed(BEFORE, (d) => {
+    const text = changed(encodeRunSave(decodeRunSave(BEFORE, LADDER)), (d) => {
       const { darts } = d.leg.play;
       expect(darts.length).toBeGreaterThan(0);
       darts[0].shift = { x: 5, y: 1 };

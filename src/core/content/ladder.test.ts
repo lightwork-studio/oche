@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { CAST } from "./cast";
 import { FIXTURE_CONTENT, FIXTURE_FACTORIES } from "./fixtures";
 import { GAME_CONTENT } from "./game";
 import {
   assertLadder,
   assertLadderContent,
   drawHazards,
+  drawPeople,
+  everyoneOn,
   type Ladder,
+  type LadderLeg,
   LEAGUE_FINAL_HAZARDS,
   legOf,
-  opponentById,
   PLACEHOLDER_LADDER,
   type VenueHazards,
   venueOf,
@@ -17,45 +20,69 @@ import { loadContent } from "./registry";
 import { VENUE_HAZARD_CONTENT } from "./venue-hazards";
 
 describe("the placeholder ladder", () => {
-  it("has 9 legs across 3 venues, 3 at each, in order", () => {
+  it("has 13 legs across 4 venues, in order, each venue with a boss at its end", () => {
     assertLadder(PLACEHOLDER_LADDER);
-    expect(PLACEHOLDER_LADDER.legs).toHaveLength(9);
+    expect(PLACEHOLDER_LADDER.legs).toHaveLength(13);
     expect(PLACEHOLDER_LADDER.venues.map((v) => v.id)).toEqual([
       "back-room",
       "harbour-bar",
       "ski-lodge",
+      "league-final",
     ]);
     expect(PLACEHOLDER_LADDER.legs.map((_, i) => venueOf(PLACEHOLDER_LADDER, i).index)).toEqual([
-      0, 0, 0, 1, 1, 1, 2, 2, 2,
+      0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3,
+    ]);
+    const bosses = PLACEHOLDER_LADDER.legs.flatMap((l, i) =>
+      l.opponent === undefined ? [] : [[i, l.opponent]],
+    );
+    expect(bosses).toEqual([
+      [2, "landlady"],
+      [5, "harbourmaster"],
+      [8, "lodge-keeper"],
+      [12, "chairwoman"],
     ]);
   });
 
-  it("finds every opponent by the ID saves name them by, their own leg's and the rivals'", () => {
-    for (const { opponent, rival } of PLACEHOLDER_LADDER.legs) {
-      expect(opponentById(PLACEHOLDER_LADDER, opponent.id)).toBe(opponent);
-      if (rival !== undefined) expect(opponentById(PLACEHOLDER_LADDER, rival.id)).toBe(rival);
-    }
-    expect(() => opponentById(PLACEHOLDER_LADDER, "nobody")).toThrow(/no opponent nobody/);
+  it("has a house rule for every boss, and nobody else has one", () => {
+    const waiting = PLACEHOLDER_LADDER.legs.flatMap((l) => l.opponent ?? []);
+    const ruled = [...CAST.values()].filter(
+      ({ quirk }) => quirk !== undefined && GAME_CONTENT.get(quirk).kind === "rule",
+    );
+    expect(ruled.map((c) => c.id).sort()).toEqual([...waiting].sort());
+    // Four rules of their own.
+    expect(new Set(ruled.map((c) => c.quirk)).size).toBe(4);
   });
 
-  it("puts a stronger opponent at every leg", () => {
-    const profiles = PLACEHOLDER_LADDER.legs.map((l) => l.opponent.profile);
-    for (let i = 1; i < profiles.length; i++) {
-      const [before, after] = [profiles[i - 1], profiles[i]];
-      expect(after?.average).toBeGreaterThan(before?.average ?? Number.POSITIVE_INFINITY);
-      expect(after?.checkoutRate).toBeGreaterThan(before?.checkoutRate ?? 1);
+  it("has about twenty regulars besides the bosses, and everybody in the cast plays", () => {
+    const everyone = everyoneOn(PLACEHOLDER_LADDER);
+    expect([...everyone].sort()).toEqual([...CAST.keys()].sort());
+    expect(everyone).toHaveLength(24);
+  });
+
+  it("makes every leg harder than the last one like it, whoever plays it", () => {
+    const own = PLACEHOLDER_LADDER.legs.filter((l) => l.opponent === undefined);
+    const bosses = PLACEHOLDER_LADDER.legs.filter((l) => l.opponent !== undefined);
+    for (const legs of [own, bosses]) {
+      for (let i = 1; i < legs.length; i++) {
+        const [before, after] = [legs[i - 1]?.strength, legs[i]?.strength];
+        expect(after?.average).toBeGreaterThan(before?.average ?? Number.POSITIVE_INFINITY);
+        expect(after?.checkoutRate).toBeGreaterThan(before?.checkoutRate ?? 1);
+      }
     }
-    const names = PLACEHOLDER_LADDER.legs.map((l) => l.opponent.name);
-    expect(new Set(names).size).toBe(names.length);
+    // A boss pays more than the safer card, the last one the most, and none has a second card.
+    const purses = bosses.map((l) => l.purse ?? 0);
+    expect(Math.min(...purses)).toBeGreaterThan(PLACEHOLDER_LADDER.cards?.riskier.gold ?? 1e9);
+    expect([...purses].sort((a, b) => a - b)).toEqual(purses);
+    expect(bosses.every((l) => l.rival === undefined)).toBe(true);
   });
 
   it("gives every venue a pool of the game's hazards, more of them and higher caps further up", () => {
     assertLadderContent(PLACEHOLDER_LADDER, GAME_CONTENT);
     const hazards = PLACEHOLDER_LADDER.venues.map((v) => v.hazards);
-    expect(hazards.map((h) => h?.perLeg)).toEqual([1, 2, 2]);
-    expect(hazards.map((h) => h?.maxLevel)).toEqual([2, 3, 4]);
-    // Every one of the twelve hazards turns up somewhere, the League Final's pool included.
-    const all = new Set([...hazards.flatMap((h) => h?.pool ?? []), ...LEAGUE_FINAL_HAZARDS.pool]);
+    expect(hazards.map((h) => h?.perLeg)).toEqual([1, 2, 2, 2]);
+    expect(hazards.map((h) => h?.maxLevel)).toEqual([2, 3, 4, 4]);
+    // Every one of the twelve hazards turns up somewhere.
+    const all = new Set(hazards.flatMap((h) => h?.pool ?? []));
     expect([...all].sort()).toEqual(
       GAME_CONTENT.ofKind("hazard")
         .map((d) => d.id)
@@ -66,9 +93,7 @@ describe("the placeholder ladder", () => {
   it("gives every venue one or two hazards of its own", () => {
     const own = new Set(VENUE_HAZARD_CONTENT.map((d) => d.id));
     const pools = PLACEHOLDER_LADDER.venues.map((v) => v.hazards?.pool ?? []);
-    const signatures = [...pools, LEAGUE_FINAL_HAZARDS.pool].map((pool) =>
-      pool.filter((id) => own.has(id)),
-    );
+    const signatures = pools.map((pool) => pool.filter((id) => own.has(id)));
     expect(signatures).toEqual([
       ["jukebox", "smoke-bank"],
       ["heavy-swell"],
@@ -78,18 +103,16 @@ describe("the placeholder ladder", () => {
     ]);
   });
 
-  it("has a pool ready for the League Final that a ladder with the venue accepts", () => {
-    const last: Ladder = {
-      ...PLACEHOLDER_LADDER,
-      venues: PLACEHOLDER_LADDER.venues.map((v, i, all) =>
-        i === all.length - 1 ? { ...v, hazards: LEAGUE_FINAL_HAZARDS } : v,
-      ),
-    };
-    expect(() => assertLadder(last)).not.toThrow();
-    expect(() => assertLadderContent(last, GAME_CONTENT)).not.toThrow();
-    const drawn = drawHazards(last, "final", 8);
-    expect(drawn).toHaveLength(2);
-    for (const id of drawn) expect(LEAGUE_FINAL_HAZARDS.pool).toContain(id);
+  it("plays the last leg under the spotlight, with one more hazard of the final's", () => {
+    const drawn = Array.from({ length: 20 }, (_, i) =>
+      drawHazards(PLACEHOLDER_LADDER, `final-${i}`, 12),
+    );
+    for (const ids of drawn) {
+      expect(ids).toHaveLength(2);
+      expect(ids).toContain("spotlight");
+      for (const id of ids) expect(LEAGUE_FINAL_HAZARDS.pool).toContain(id);
+    }
+    expect(new Set(drawn.map((ids) => ids.join())).size).toBeGreaterThan(1);
   });
 
   it("draws each leg's hazards from its venue's pool, the same for the same seed and leg", () => {
@@ -123,28 +146,31 @@ describe("the placeholder ladder", () => {
     );
     // The fixtures' "test-fog" is a hazard, and "test-wide-treble" is an upgrade.
     const fixtures = loadContent(FIXTURE_CONTENT, FIXTURE_FACTORIES);
-    const only = (pool: string[]): Ladder => {
-      // Without the cards, whose twists the fixtures don't have.
-      const { cards: _, ...ladder } = withPool(pool);
-      return {
-        ...ladder,
-        venues: ladder.venues.map((v, i) => (i === 0 ? v : { id: v.id, name: v.name })),
-      };
-    };
+    // Without people or cards, whose quirks and twists the fixtures don't have.
+    const only = (pool: string[]): Ladder => ({
+      id: "hazards-only",
+      venues: [{ id: "hall", name: "The Hall", hazards: { pool, perLeg: 1, maxLevel: 2 } }],
+      legs: [{ venue: "hall", strength: { average: 50, checkoutRate: 0.2 } }],
+    });
     expect(() => assertLadderContent(only(["test-fog"]), fixtures)).not.toThrow();
     expect(() => assertLadderContent(only(["test-wide-treble"]), fixtures)).toThrow(/no hazard/);
   });
 
-  it("offers a stronger rival at every leg from the second venue on, with cards of the game's twists", () => {
-    const rivals = PLACEHOLDER_LADDER.legs.map((l) => l.rival !== undefined);
-    expect(rivals).toEqual([false, false, false, true, true, true, true, true, true]);
-    for (const leg of PLACEHOLDER_LADDER.legs) {
-      if (leg.rival === undefined) continue;
-      expect(leg.rival.profile.average).toBeGreaterThan(leg.opponent.profile.average);
-      expect(leg.rival.profile.checkoutRate).toBeGreaterThan(leg.opponent.profile.checkoutRate);
+  it("offers a stronger rival at every leg from the second venue on but the bosses'", () => {
+    expect(PLACEHOLDER_LADDER.legs.map((l) => l.rival !== undefined)).toEqual([
+      ...[false, false, false],
+      ...[true, true, false],
+      ...[true, true, false],
+      ...[true, true, true, false],
+    ]);
+    for (const { rival, strength } of PLACEHOLDER_LADDER.legs) {
+      if (rival === undefined) continue;
+      expect(rival.average).toBeGreaterThan(strength.average);
+      expect(rival.checkoutRate).toBeGreaterThan(strength.checkoutRate);
     }
-    const names = PLACEHOLDER_LADDER.legs.flatMap((l) => [l.opponent.name, l.rival?.name ?? []]);
-    expect(new Set(names.flat()).size).toBe(names.flat().length);
+  });
+
+  it("has cards of the game's twists", () => {
     const cards = PLACEHOLDER_LADDER.cards;
     if (cards === undefined) throw new Error("the ladder has no cards");
     // Every twist of the game is on some card. Two cut both ways, so either card can carry them.
@@ -201,9 +227,73 @@ describe("the placeholder ladder", () => {
     }
   });
 
+  it("refuses a regular with a house rule", () => {
+    // Somebody without a rule may wait at a leg.
+    const legs = PLACEHOLDER_LADDER.legs;
+    const waiting = (id: string): Ladder => ({
+      ...PLACEHOLDER_LADDER,
+      venues: PLACEHOLDER_LADDER.venues.map((v) => ({
+        ...v,
+        regulars: (v.regulars ?? []).filter((r) => r !== id),
+      })),
+      legs: legs.map((l, i) => (i === 2 ? { ...l, opponent: id } : l)),
+    });
+    expect(() => assertLadderContent(waiting("regular"), GAME_CONTENT)).not.toThrow();
+    const regulars = ["regular", "pool-shark", "quiz-setter", "landlady"];
+    const drawn: Ladder = {
+      ...PLACEHOLDER_LADDER,
+      venues: PLACEHOLDER_LADDER.venues.map((v, i) => (i === 0 ? { ...v, regulars } : v)),
+      legs: legs.map((l, i) => (i === 2 ? { venue: l.venue, strength: l.strength } : l)),
+    };
+    expect(() => assertLadderContent(drawn, GAME_CONTENT)).toThrow(/landlady/);
+  });
+
   it("names leg and venue lookups past the end", () => {
-    expect(() => legOf(PLACEHOLDER_LADDER, 9)).toThrow(RangeError);
+    expect(() => legOf(PLACEHOLDER_LADDER, 13)).toThrow(RangeError);
     expect(() => venueOf(PLACEHOLDER_LADDER, -1)).toThrow(RangeError);
+  });
+});
+
+describe("who plays where", () => {
+  const seeds = Array.from({ length: 40 }, (_, i) => `people-${i}`);
+  const metBy = (seed: string): string[] =>
+    drawPeople(PLACEHOLDER_LADDER, seed).flatMap((leg) => [leg.own, leg.rival ?? []].flat());
+
+  it("draws the regulars of every leg from its venue's pool, and nobody twice in a run", () => {
+    for (const seed of seeds) {
+      const people = drawPeople(PLACEHOLDER_LADDER, seed);
+      expect(people).toHaveLength(13);
+      people.forEach(({ own, rival }, i) => {
+        const leg = legOf(PLACEHOLDER_LADDER, i);
+        const pool = venueOf(PLACEHOLDER_LADDER, i).regulars;
+        if (leg.opponent === undefined) expect(pool).toContain(own);
+        else expect(own).toBe(leg.opponent);
+        expect(rival !== null).toBe(leg.rival !== undefined);
+        if (rival !== null) expect(pool).toContain(rival);
+      });
+      expect(new Set(metBy(seed)).size).toBe(metBy(seed).length);
+    }
+  });
+
+  it("draws the same people for the same seed, and others for another", () => {
+    expect(drawPeople(PLACEHOLDER_LADDER, "again")).toEqual(
+      drawPeople(PLACEHOLDER_LADDER, "again"),
+    );
+    expect(new Set(seeds.map((s) => metBy(s).join())).size).toBe(seeds.length);
+  });
+
+  it("brings everybody to the oche sooner or later, some of them early in one run and late in another", () => {
+    const legsOf = new Map<string, Set<number>>();
+    for (const seed of seeds) {
+      drawPeople(PLACEHOLDER_LADDER, seed).forEach(({ own, rival }, i) => {
+        for (const id of [own, rival ?? []].flat()) {
+          legsOf.set(id, (legsOf.get(id) ?? new Set()).add(i));
+        }
+      });
+    }
+    expect([...legsOf.keys()].sort()).toEqual([...CAST.keys()].sort());
+    const far = [...legsOf.values()].filter((legs) => Math.max(...legs) - Math.min(...legs) >= 6);
+    expect(far.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -222,7 +312,17 @@ describe("assertLadder", () => {
   const base = PLACEHOLDER_LADDER;
   const leg = (venue: string, average = 50, checkoutRate = 0.2) => ({
     venue,
-    opponent: { id: "someone", name: "Someone", profile: { average, checkoutRate } },
+    strength: { average, checkoutRate },
+  });
+  /** The ladder with one leg changed. */
+  const change = (index: number, more: Partial<LadderLeg>): Ladder => ({
+    ...base,
+    legs: base.legs.map((l, i) => (i === index ? { ...l, ...more } : l)),
+  });
+  /** The ladder with one venue's regulars changed. */
+  const pool = (index: number, regulars: readonly string[]): Ladder => ({
+    ...base,
+    venues: base.venues.map((v, i) => (i === index ? { ...v, regulars } : v)),
   });
   const bad: [string, Ladder][] = [
     ["no legs", { ...base, legs: [] }],
@@ -237,51 +337,27 @@ describe("assertLadder", () => {
     ["a checkout rate of 1", { ...base, legs: [leg("back-room", 50, 1), ...base.legs.slice(1)] }],
     [
       "a rival no stronger than the leg's own opponent",
-      {
-        ...base,
-        legs: base.legs.map((l, i) =>
-          i === 3 ? { ...l, rival: { ...l.opponent, id: "twin", name: "Twin" } } : l,
-        ),
-      },
+      change(3, { rival: legOf(PLACEHOLDER_LADDER, 3).strength }),
     ],
+    ["a rival who finishes worse", change(3, { rival: { average: 90, checkoutRate: 0.1 } })],
+    ["a rival at a boss's leg", change(2, { rival: { average: 90, checkoutRate: 0.5 } })],
+    ["somebody who isn't in the cast", change(2, { opponent: "nobody" })],
+    ["a regular who isn't in the cast", pool(0, ["regular", "nobody"])],
+    ["a regular listed twice", pool(0, ["regular", "regular", "pool-shark"])],
+    ["somebody who waits at two legs", change(5, { opponent: "landlady" })],
+    ["a boss among the regulars", pool(0, ["regular", "pool-shark", "harbourmaster"])],
+    ["a venue with fewer regulars than its legs need", pool(0, ["regular"])],
     [
-      "a rival who finishes worse",
-      {
-        ...base,
-        legs: base.legs.map((l, i) =>
-          i === 3
-            ? {
-                ...l,
-                rival: { id: "slow", name: "Slow", profile: { average: 90, checkoutRate: 0.1 } },
-              }
-            : l,
-        ),
-      },
+      "a venue whose regulars may all have been met before",
+      pool(1, [...(base.venues[0]?.regulars ?? []), "deckhand", "tide-caller"]),
     ],
+    ["part of a purse", change(2, { purse: 1.5 })],
+    ["a purse past the top", change(2, { purse: 10_001 })],
+    ["a purse on a leg with cards", change(3, { purse: 10 })],
+    ["a leg that always has a hazard its venue doesn't", change(12, { hazards: ["thin-air"] })],
     [
-      "a rival with a blank name",
-      {
-        ...base,
-        legs: base.legs.map((l, i) => (i === 3 ? { ...l, rival: { ...l.rival, name: "" } } : l)),
-      } as Ladder,
-    ],
-    [
-      "an opponent with a bad ID",
-      {
-        ...base,
-        legs: base.legs.map((l, i) =>
-          i === 0 ? { ...l, opponent: { ...l.opponent, id: "The Regular" } } : l,
-        ),
-      },
-    ],
-    [
-      "one ID for two different opponents",
-      {
-        ...base,
-        legs: base.legs.map((l, i) =>
-          i === 1 ? { ...l, opponent: { ...l.opponent, id: "regular" } } : l,
-        ),
-      },
+      "a leg that always has more hazards than fit",
+      change(2, { hazards: ["jukebox", "last-call"] }),
     ],
     ["rivals without cards", withoutCards(base)],
     ["a card with no twists", cards(base, { safer: { twists: [], gold: 10 } })],
@@ -326,16 +402,7 @@ describe("assertLadder", () => {
     ],
     [
       "a blank name",
-      {
-        ...base,
-        legs: [
-          {
-            venue: "back-room",
-            opponent: { id: "blank", name: " ", profile: { average: 50, checkoutRate: 0.2 } },
-          },
-          ...base.legs.slice(1),
-        ],
-      },
+      { ...base, venues: base.venues.map((v, i) => (i === 0 ? { ...v, name: " " } : v)) },
     ],
   ];
   const hazards = (h: VenueHazards): Ladder => ({
