@@ -320,7 +320,9 @@ Text that sits straight on the 3D scene (the controls line, the callout, the gol
 
 ### Colour-blind safety
 
-M5.T2 adds a colour-blind palette. The kit is built so that it only has to swap token values:
+The settings have colour-blind safe colours. They swap a few token values for the whole HUD
+(`src/ui/palette.css`) and the colours of the board's rings (`safeRings` in `src/render/board/skins.ts`),
+and nothing else. With them off, nothing changes.
 
 - **The player and the rival** are brass and blue: the yellow–blue axis that red–green colour
   blindness leaves intact, and the two also differ in lightness. Names and "Your throw" say whose
@@ -330,9 +332,17 @@ M5.T2 adds a colour-blind palette. The kit is built so that it only has to swap 
   by pattern (the riskier band is striped). A running-out timer turns striped as well as alarm
   coloured, and shows its seconds. A rarity always prints its name. An acting hazard brightens
   its name and fills its pips as well as colouring its icon.
-- **What M5.T2 swaps:** `--kit-alarm`, `--kit-good`, `--kit-claret`, `--kit-claret-light`,
-  `--kit-navy`, `--kit-rival` and the rarity tones and inks, keeping the contrast pairs above.
-  The board's own ring colours are each skin's `rings` (see [Venues](#venues)).
+- **What the setting swaps:** the board's green and red rings become blue and orange on the classic board. The other
+  venues' boards already pass and stay. `--kit-alarm` becomes a rose and `--kit-good` a cyan, and the
+  rarity tones and inks go from dark to light as well as round the colours. In the player's dart case,
+  where a rarity is only the edge of a row, each also gets a line of its own: dotted, dashed or double.
+- **What stays:** brass and blue for whose turn it is, and claret and navy for the two cards. They pass as
+  they are.
+- **How it is measured.** `src/testing/colour-vision.ts` shows a colour as someone with full protanopia,
+  deuteranopia or tritanopia sees it, and measures how far apart two are (CIEDE2000, where about 2 can just be told
+  apart side by side). `palette.test.ts` and `skins.test.ts` hold every pair that means something
+  different to a least distance for all three. `kit.test.ts` holds the swapped colours to the
+  contrast targets above.
 
 ## Typography
 
@@ -381,6 +391,14 @@ Sizes are in `--u`, a 720th of the window height, so the UI scales with the wind
 | `--kit-text-5xl`   | 68u   | The game's name on the title                                                 |
 | `--kit-track-caps` | 0.1em | Letter spacing for capitals on buttons and badges                            |
 
+**Larger writing.** The settings have two larger sizes of it, for the whole HUD (`src/ui/text-size.css`).
+They only swap the tokens from `--kit-text-2xs` to `--kit-text-xl`: the smallest grow by a third, and what is
+large already stays. Where a screen has no room for that, it makes some: panels by the board are wider, the
+summary has its rows two to a line, the styles leave out where they come from in a squarer window, and what is for sale
+and the sets in the shop scroll between its head and its buttons. `e2e/text-size.spec.ts` looks for writing
+that is cut off, sticks out or lies over something, on the fullest screens in every size, in five
+windows from 800×600 to 3440×1440.
+
 ## Shapes, space and depth
 
 - **Radii.** `--kit-radius-s` (4u) for key caps, badges, slots and fields; `--kit-radius-m` (7u)
@@ -418,6 +436,39 @@ and `--kit-lift` and `--kit-press` to 0, so nothing slides or lifts. The callout
 float and the banter step with the game's clock and have their own reduced-motion rules in `hud.css`
 and `cast.css`: a line of banter then only fades, in place.
 
+### Everything that moves
+
+Reduced motion follows the system's setting until the player picks for themselves in the settings. This is
+every motion in the game and what becomes of it. A new one gets a row here, and a calmer form.
+
+| What moves                                | With reduced motion                                             | Where                                 |
+| ----------------------------------------- | --------------------------------------------------------------- | ------------------------------------- |
+| Buttons, cards and switches in the HUD    | Change at once, without a lift or a slide                       | `kit.css`                             |
+| Callouts, the gold float, banter          | Fade in place                                                   | `hud.css`, `cast.css`                 |
+| Camera: the punch-in and the push-in      | Gone                                                            | `moments.ts`                          |
+| Shake and hit-stop as a dart lands        | Gone                                                            | `juice.ts`                            |
+| The player's hand                         | In place or gone, and only opens and closes                     | `hand/hand-motion.ts`                 |
+| The streak behind a dart                  | Gone                                                            | `throw-vfx.ts`                        |
+| Landing marks                             | Stand still and fade                                            | `landing.ts`                          |
+| The change to the other thrower's board   | At once                                                         | `board/changeover.ts`                 |
+| Ice sliding with the rings                | At once                                                         | `hazards/ice.ts`                      |
+| The crowd                                 | Nobody sways, jumps or claps: they change their pose slowly     | `crowd/crowd-motion.ts`               |
+| Beer mats, flags, snow, confetti          | Gone                                                            | `crowd/crowd-view.ts`                 |
+| Back Room: smoke in the lamplight         | A quarter of the speed, half as thick                           | `venues/ambience.ts`                  |
+| Harbour Bar: the room's lean, the horizon | A fifth of the lean, at half the speed                          | `venues/ambience.ts`                  |
+| Ski Lodge: frost, fire, snow outside      | The frost stands still, the rest runs at a third of the speed   | `venues/ambience.ts`                  |
+| League Final: spots, bulbs, flashes       | The spots rest beside the board, the bulbs glow, no flash       | `venues/ambience.ts`, `league-final.ts` |
+| Power cut: the lights dip                 | A third as deep, and slower                                     | `flicker.ts`                          |
+| Smoke hazard, spotlight, jukebox          | No churn, no sweep over the room, no beat. They cover the same  | `hazards/hazard-show.ts`              |
+
+These **stay as they are**, because they are the game and not its dress. The rules decide where a dart
+lands with them, so a calmer picture would show the player something that isn't so:
+
+- the reticle's sway and drift, and how it follows the hand. The settings' sway assist makes it steadier;
+- a board that spins, swings or rides the heavy swell, and the darts in it;
+- a sticky floor that holds the aim back, and the smoke and the light as they move over the board;
+- a dart's flight, which is a quarter of a second.
+
 ## The hand and the darts
 
 The player's hand is the one part of the player on screen, so it says who they are: a league
@@ -426,8 +477,9 @@ button. It is carved rather than detailed, one soft shape with no lines drawn on
 upper left as if by the lamp over the board. It is built in code (`src/render/hand/`).
 
 - **Room.** The hand lives in the lower right corner. It never reaches the board, its numbers,
-  anywhere the reticle can aim, or a HUD panel, in any window from 16:9 to 2:3. In a tall window the
-  arm lies over to the right edge, above the line of help.
+  anywhere the reticle can aim, or a HUD panel, in any window from 16:9 to 2:3. In a window narrower than
+  about 4:3 the arm comes in from the right edge instead of from below, above the settings' button and
+  the line of help, and the hand is a little smaller where the board leaves it less room.
 - **Motion.** It brings a dart up, holds it, draws it back a little, lets go on the click and
   follows through, then drops away for the next dart. A click never waits for it.
 - **The dart** leaves the hand at the hand's size, trailing a thin streak of brass light with a dark
@@ -502,6 +554,8 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
 | List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |
+| Settings tab     | `.hud-settings-tab`                         | One of the settings' four pages, the open one in brass. The panel has one size, so the tabs stay put.    |
+| Binding          | `.hud-binding`                              | A sunken plate with the key or button a control is on. It turns brass while it waits for another.        |
 | Key cap          | `.hud-key`                                  | A cream key with a dark side: the key, or the gamepad's button, that does the same as a click.           |
 | Gamepad prompts  | `.hud-prompts`                              | A dark strip at the bottom right with the buttons that work on every screen, while a gamepad is in use.  |
 | Night            | `.hud-night-tier`                           | One of the three nights over the styles. The picked one is navy enamel with a white line inside.         |
