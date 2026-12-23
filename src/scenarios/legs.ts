@@ -153,6 +153,16 @@ export function ownBoard(): SceneFactory {
 }
 
 /**
+ * A leg with upgrades that change what fields score: the 5 is worth 15, trebles score 80% more, the
+ * bulls 40% more and singles nothing. The number beside the aim shows it. The mouse aims, and before
+ * it moves the aim is on the bull.
+ */
+export function changedScores(): SceneFactory {
+  const owned = ["friendly-neighbour", "top-shelf-only", "cannonballs"];
+  return createThrowScene({ effects: createPipeline(upgradeEffects(owned, GAME_CONTENT)) });
+}
+
+/**
  * The widest labels a visit has. The player opens with a dart in the cabinet and two bulls, gains the
  * Spare Flight's fourth dart and hits the bull again. After the opponent's visit they do the same
  * with three darts, the Spare Flight being spent.
