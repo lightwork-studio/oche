@@ -21,6 +21,7 @@ import {
   summarizePlay,
   throwParamsOf,
 } from "../core/play/play";
+import { reticleShown } from "../core/play/reticle-shown";
 import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import type { ShopAction, ShopResult } from "../core/run/shop";
@@ -572,6 +573,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
             throwParamsOf(state, config).breathe.budgetMs,
           ),
           active: play.phase === "aiming",
+          shown: reticleShown(state, config),
           visible: yours,
         });
         if (shaking) {

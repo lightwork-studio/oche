@@ -113,7 +113,7 @@ export interface HudHazard {
   readonly description: string;
   /**
    * Whether to spell the description out under the name: while the hazard is still building, which is
-   * when the player meets it, and nothing just earned needs the room.
+   * when the player meets it, and neither a result nor anything just earned needs the room.
    */
   readonly introduced: boolean;
 }
@@ -523,7 +523,8 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
       active: h.level > 0,
       label: h.level > 0 ? `Level ${h.level} of ${h.cap}` : "Building",
       description: GAME_CONTENT.has(h.id) ? GAME_CONTENT.get(h.id).description : "",
-      introduced: h.level === 0 && GAME_CONTENT.has(h.id) && earned.length === 0,
+      introduced:
+        h.level === 0 && GAME_CONTENT.has(h.id) && earned.length === 0 && play.result === null,
     })),
     twist:
       run?.twist == null || run.screen !== null

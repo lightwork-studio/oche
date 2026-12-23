@@ -198,6 +198,61 @@ test.describe("hazards", () => {
     }
   });
 
+  test("what the hazards do makes way for a callout that would reach it", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto(scenarioUrl("twist-head-start", "1"));
+    await waitForReady(page);
+    await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      const { clash, treble } = await page.evaluate(async (wordiest) => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const get = (id: string): HTMLElement => {
+          const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+          if (e === null) throw new Error(`the HUD has no ${id}`);
+          return e;
+        };
+        const [callout, words, notes] = [get("callout"), get("callout-text"), get("hazard-notes")];
+        notes.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+          const about = note.lastElementChild;
+          if (about !== null) about.textContent = wordiest[i]?.description ?? "";
+        });
+        const away = (): boolean => getComputedStyle(notes).visibility === "hidden";
+        const clash: string[] = [];
+        if (away()) clash.push("away without a callout");
+        let treble = false;
+        for (const [tone, text] of [
+          ["maximum", "ONE HUNDRED AND EIGHTY"],
+          ["checkout", "CHECKOUT 170"],
+          ["treble", "TREBLE 20"],
+          ["bull", "BULLSEYE"],
+          ["bust", "BUST"],
+        ] as const) {
+          // Time is frozen, so the HUD leaves it there.
+          callout.hidden = false;
+          callout.dataset.tone = tone;
+          words.textContent = text;
+          callout.style.setProperty("--enter", "1");
+          if (tone === "treble") treble = away();
+          // It pops in from larger than it stays. Before this it can hardly be seen.
+          for (const pop of ["0.4", "0.7", "1"]) {
+            callout.style.setProperty("--pop", pop);
+            const [a, b] = [callout.getBoundingClientRect(), notes.getBoundingClientRect()];
+            const over =
+              a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+            if (over && !away()) clash.push(`under "${text}" at ${pop}`);
+          }
+        }
+        callout.hidden = true;
+        if (away()) clash.push("still away after it");
+        return { clash, treble };
+      }, WORDIEST);
+      expect.soft(clash, `at ${width}×${height}`).toEqual([]);
+      // Where a treble's callout is clear of them, they don't come and go with every treble.
+      if (width / height > 6 / 5) expect.soft(treble, `at ${width}×${height}`).toBe(false);
+    }
+  });
+
   for (const { id, venue, cap, atMs } of VENUE_HAZARDS) {
     test(`${id} is on show at its cap in its venue, within the drawing budget`, async ({
       page,

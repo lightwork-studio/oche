@@ -796,6 +796,19 @@
   }
 }
 
+/* A big moment's callout is wide enough to reach them in every window but a tall one, and in a square
+   one any callout is. They make way while it is up. */
+.hud:has(> .hud-callout:is([data-tone="maximum"], [data-tone="checkout"]):not([hidden]))
+  .hud-hazard-notes {
+  visibility: hidden;
+}
+
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
+  .hud:has(> .hud-callout:not([hidden])) .hud-hazard-notes {
+    visibility: hidden;
+  }
+}
+
 /* The leg's rule twist, under the leg and venue: its name, and what it does this leg. */
 .hud-twist {
   width: calc(214 * var(--u));

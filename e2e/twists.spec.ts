@@ -1,6 +1,6 @@
 import { GAME_CONTENT } from "../src/core/content/game";
 import { twistDetail } from "../src/core/content/twists";
-import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
 /** Every twist's name, detail line and text, with the widest numbers a leg gives them. */
 const TWIST_TEXTS = GAME_CONTENT.ofKind("twist").map((def) => ({
@@ -31,6 +31,51 @@ test.describe("a leg's rule twist", () => {
     const next = (await readState(page)).game;
     expect(next).toMatchObject({ phase: "aiming", turn: 0, darts: [] });
     expect(next?.scores).toEqual(over?.scores);
+  });
+
+  test("Winner Stays On: the reticle fades while the darts come out, and moves out of sight", async ({
+    page,
+  }) => {
+    // Five looks at a frame, on a software GPU that draws about one a second.
+    test.setTimeout(120_000);
+    await page.goto(scenarioUrl("twist-stay-on", "1"));
+    await waitForReady(page);
+    const play = async () => {
+      const { game } = await readState(page);
+      if (game === null) throw new Error("the page shows no game");
+      return game;
+    };
+    const opacity = async (): Promise<number> => {
+      await drawFrame(page);
+      const reticle = page.getByTestId("reticle");
+      await expect(reticle).toBeVisible();
+      return reticle.evaluate((e) => Number(getComputedStyle(e).opacity));
+    };
+    let last = await play();
+    expect(last.phase).toBe("visit-over");
+    expect(await opacity()).toBe(1);
+    // On its way out just before the darts are pulled out.
+    await advance(page, 1300);
+    const going = await opacity();
+    expect(going).toBeGreaterThan(0);
+    expect(going).toBeLessThan(1);
+    // Gone at the step the next visit's sway takes over, which moves it.
+    let moved = 0;
+    for (let i = 0; i < 20 && last.phase === "visit-over"; i++) {
+      await advance(page, 1000 / 60);
+      const now = await play();
+      moved = Math.hypot(now.reticle.x - last.reticle.x, now.reticle.y - last.reticle.y);
+      last = now;
+    }
+    expect(last).toMatchObject({ phase: "aiming", turn: 0 });
+    expect(moved).toBeGreaterThan(5);
+    expect(await opacity()).toBe(0);
+    await advance(page, 80);
+    const coming = await opacity();
+    expect(coming).toBeGreaterThan(0);
+    expect(coming).toBeLessThan(1);
+    await advance(page, 120);
+    expect(await opacity()).toBe(1);
   });
 
   test("Quiet Night plays a Harbour Bar leg with no hazards on show", async ({ page }) => {
