@@ -80,7 +80,7 @@ describe.each(BOT_KINDS)(
       // The board swings by up to 32 mm. A bot that aimed where the bed hangs at rest would add most
       // of that to its misses.
       expect(miss).toBeLessThan(calm.miss + 4);
-      expect(timedOut).toBeLessThan(8);
+      expect(timedOut).toBe(0);
     });
 
     it("throws worse through the smoke and in the dark, and still throws", () => {
@@ -88,7 +88,7 @@ describe.each(BOT_KINDS)(
         const { miss, timedOut } = under(hazard, 800);
         expect(miss, hazard).toBeGreaterThan(calm.miss * 1.05);
         expect(miss, hazard).toBeLessThan(calm.miss * 2);
-        expect(timedOut, hazard).toBeLessThan(8);
+        expect(timedOut, hazard).toBe(0);
       }
     });
 

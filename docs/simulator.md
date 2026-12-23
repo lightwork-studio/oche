@@ -101,8 +101,16 @@ It holds nothing about the person. The game doesn't record one yet. When it does
 its numbers until a simulated log reads the same: the look (from the time before the mouse moves), the
 tolerance (from there to the click) and the aim error (from where the darts land). It needs at least
 100 darts thrown with more than 180 left. From 1,500 darts of a made-up player it finds the look and
-the aim error again to within about 10%, and a tolerance of 2 to 5 mm to within 20%. A wide one of 9 mm
-is only found to within about a third, because it hardly changes the pace (`fit.test.ts`).
+the aim error again to within about 10%.
+
+**It can't always tell the tolerance.** A steady hand is inside a wide tolerance the first time it looks,
+so a wider one changes nothing. At skills 4 and 5 that starts at 4 to 5 mm, about their own tolerance. So
+the fit also finds the narrowest and the widest tolerance that match the log's pace, and prints them. When the
+widest is more than twice the narrowest it says "THE LOG CAN'T TELL THE TOLERANCE" and takes the nearest
+skill's own, or the nearest to it that matches. Otherwise it found 2, 3 and 5 mm again to within 20%, and
+so with 9 mm at skills 1 to 3, where it can sometimes tell and sometimes not. `fit.test.ts` checks 2 and
+5 mm at skill 3, and 3, 5 and 9 mm at skills 4 and 5. What works through the tolerance, like Sticky Floor,
+is only as sure as this.
 
 The other numbers stay the nearest skill's. So the tolerance stands for everything that makes someone
 wait: a person who settles slowly comes out as a fussier one with the same pace.
@@ -144,7 +152,7 @@ things at 5 skills, 4 standard errors keep chance flags to well under one a repo
 **The check on itself.** Upgrades and twists that only pay gold can't change a dart, so their true lift
 is 0. They stay out of the medians and are never flagged. The report shows how far they scatter, in
 standard errors: about 1 means its uncertainty can be trusted. In a large report it comes out higher at
-skill 5 (1.5), because the fit adds lifts up and cards that work together are worth more than their
+skill 5 (1.6), because the fit adds lifts up and cards that work together are worth more than their
 sum. A card dealt from their trait that doesn't help them then looks a little worse than nothing: Same
 Again and Crowd Pleaser, gold cards of the bull trait, show about −2. So take a lift as right to within
 about 3 legs in 100, whatever its standard error. The rule's 4 leave room for that. It says how well the
@@ -158,8 +166,8 @@ then, how wrong it is about the time left) are guesses. With a third less or mor
 | Skills 1–5   | A third less                     | As it is set                        | A third more                          |
 | ------------ | -------------------------------- | ----------------------------------- | ------------------------------------- |
 | Last Call    | −9.6 / −7.9 / −1.8 / −3.3 / +0.3 | −18.1 / −14.6 / −6.9 / −3.6 / −1.1  | −19.7 / −20.4 / −14.4 / −7.9 / −3.7   |
-| Closing Time | −7.2 / −2.3 / −3.4 / −3.2 / −3.5 | −16.1 / −13.7 / −10.6 / −5.1 / −4.1 | −17.9 / −18.6 / −17.6 / −12.8 / −10.2 |
-| Gold Watch   | +2.0 / −0.5 / +1.7 / −0.4 / +0.5 | +3.2 / +1.6 / +2.3 / +0.3 / +0.6    | +11.1 / +6.2 / +5.3 / +0.7 / +1.0     |
+| Closing Time | −7.2 / −2.3 / −3.4 / −3.2 / −3.5 | −16.1 / −13.8 / −10.6 / −5.0 / −3.8 | −17.9 / −18.6 / −17.6 / −12.8 / −10.2 |
+| Gold Watch   | +2.0 / −0.5 / +1.7 / −0.4 / +0.5 | +3.2 / +1.5 / +2.3 / +0.3 / +0.1    | +11.1 / +6.2 / +5.3 / +0.7 / +1.0     |
 
 **So don't tune these on the simulator alone before it is fitted to real throws.** The report marks them
 with `~`.

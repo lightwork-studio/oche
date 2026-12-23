@@ -24,27 +24,54 @@ const share = (a: number, b: number): number => Math.abs(a / b - 1);
 
 describe("the fit to a person's throws", { timeout: 240_000 }, () => {
   it("finds a thrower between two skills again from 1,500 of their darts", () => {
-    // From someone who waits for the perfect moment to someone who hardly waits. The pace hardly tells
-    // one wide tolerance from another, so that one is found less exactly.
-    for (const [toleranceMm, within] of [
-      [2, 0.2],
-      [5, 0.2],
-      [9, 0.4],
-    ] as const) {
+    // From someone who waits for the perfect moment to someone who hardly waits.
+    for (const toleranceMm of [2, 5]) {
       const someone = { ...humanThrow(3), lookMs: 2000, aimErrorMm: 16, toleranceMm };
       const fit = fitTo(throwsOf(someone, 1500), "fit-test");
       const what = `tolerance ${toleranceMm}`;
       expect(fit.problems, what).toEqual([]);
+      expect(fit.toleranceTold, what).toBe(true);
       expect(share(fit.human.lookMs, someone.lookMs), what).toBeLessThan(0.1);
       expect(share(fit.human.aimErrorMm, someone.aimErrorMm), what).toBeLessThan(0.12);
-      expect(share(fit.human.toleranceMm, toleranceMm), what).toBeLessThan(within);
+      expect(share(fit.human.toleranceMm, toleranceMm), what).toBeLessThan(0.2);
       // And what it was fitted to reads the same.
       expect(share(fit.fitted.stillMs, fit.log.stillMs), what).toBeLessThan(0.03);
       expect(share(fit.fitted.watchMs, fit.log.watchMs), what).toBeLessThan(0.03);
       expect(share(fit.fitted.missMm, fit.log.missMm), what).toBeLessThan(0.03);
-      expect(formatFit(fit)).not.toContain("DON'T");
+      expect(formatFit(fit)).not.toMatch(/DON'T|CAN'T/);
     }
   });
+
+  it.each([4, 5])("finds a narrow tolerance again at skill %i", (skill) => {
+    const fit = fitTo(throwsOf({ ...humanThrow(skill), toleranceMm: 3 }, 1500), "fit-steady");
+    expect(fit.problems).toEqual([]);
+    expect(fit.toleranceTold).toBe(true);
+    expect(share(fit.human.toleranceMm, 3)).toBeLessThan(0.2);
+  });
+
+  // A steady hand is inside a wide tolerance the first time it looks, so its pace can't tell how wide.
+  it.each([
+    [4, 5],
+    [4, 9],
+    [5, 5],
+    [5, 9],
+  ])(
+    "says it can't tell the tolerance of skill %i at %i mm, and takes the skill's own",
+    (skill, toleranceMm) => {
+      const someone = { ...humanThrow(skill), toleranceMm };
+      const fit = fitTo(throwsOf(someone, 1500), "fit-steady");
+      expect(fit.problems).toEqual([]);
+      expect(fit.nearestSkill).toBe(skill);
+      expect(fit.toleranceTold).toBe(false);
+      const [from, to] = fit.tolerances ?? [0, 0];
+      expect(from).toBeLessThan(toleranceMm);
+      expect(to).toBeGreaterThan(2 * toleranceMm);
+      // Its own, or the narrowest that matches when its own is narrower still.
+      expect(fit.human.toleranceMm).toBe(Math.max(from, humanThrow(skill).toleranceMm));
+      expect(share(fit.human.aimErrorMm, someone.aimErrorMm)).toBeLessThan(0.12);
+      expect(formatFit(fit)).toMatch(/CAN'T TELL THE TOLERANCE.*own/);
+    },
+  );
 
   it("matches the pace of someone who settles slowly, by a narrower tolerance", () => {
     const slow = { ...humanThrow(3), settleMs: 1200 };

@@ -438,7 +438,8 @@ function throwDart(human: HumanThrow, plan: Plan, state: PlayState, config: Play
     light < TOO_DARK || coverOver(inFront(point, pose), conditions, state.timeMs) > TOO_HIDDEN;
   if (unseen && !late) return { aim, breathe, throw: false };
 
-  // It reads the sway ahead by a share of its reaction time, to steer and to click.
+  // It reads the sway ahead by a share of its reaction time, to steer and to click. Its hand goes on
+  // following a moving bed until then, so the sway off the bed is the same as with both where they are now.
   const params = throwParamsOf(state, config);
   const aheadMs = human.reactionMs * human.anticipation;
   const thrower =
@@ -455,11 +456,10 @@ function throwDart(human: HumanThrow, plan: Plan, state: PlayState, config: Play
     };
   }
 
-  const there = bedIn(aheadMs);
   const patience = human.patienceMs * (1 - HURRY_LOOK * plan.pressure);
   const tolerance = human.toleranceMm * (1 + plan.pressure + (now - plan.watchFrom) / patience);
   const ready = now - plan.watchFrom >= human.settleMs * (1 - HURRY_LOOK * plan.pressure);
-  if (late || (ready && Math.hypot(reticle.x - there.x, reticle.y - there.y) <= tolerance)) {
+  if (late || (ready && Math.hypot(reticle.x - bed.x, reticle.y - bed.y) <= tolerance)) {
     plan.clickAt = now + plan.reactionMs;
     // The hand is on the button: it steers no more.
     plan.correction = null;

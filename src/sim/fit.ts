@@ -32,6 +32,11 @@ import { practise, type ThrowRecord } from "./throw-log";
  * one and shoots up with a narrow one. But it only ever falls as the tolerance grows, so the tolerance
  * is closed in on from both sides. The best round is kept, whichever it was.
  *
+ * **When the log can't tell the tolerance.** Once a tolerance is wide enough for a steady hand, the
+ * first moment it looks for one is good enough, and a wider one changes nothing. So the fit also looks
+ * for the narrowest and the widest tolerance that match the log's watching (`Fit.tolerances`). When they
+ * are far apart, any number between them would be made up, so it takes the nearest skill's own.
+ *
  * **When it can't.** Some logs can't be matched: a hand that takes longer than the fussiest bot, or a
  * mouse that is never still, which hides when the look ended. Then `problems` says so, and the bot is
  * not to be used.
@@ -42,6 +47,10 @@ export interface Fit {
   /** The scoring darts it was fitted to. */
   readonly darts: number;
   readonly human: HumanThrow;
+  /** The narrowest and the widest tolerance in millimetres that match the log. Null without a match. */
+  readonly tolerances: readonly [number, number] | null;
+  /** Whether the log tells the tolerance. If not, the bot's is the nearest skill's, kept within `tolerances`. */
+  readonly toleranceTold: boolean;
   /** What the log reads and what the fitted bot's does. */
   readonly log: ThrowReading;
   readonly fitted: ThrowReading;
@@ -83,6 +92,10 @@ export const MATCHED = 0.06;
  */
 const LEAST_STILL_MS = 200;
 const RESTLESS = 0.1;
+/** The log can't tell the tolerance when the widest that fits it is over this many times the narrowest. */
+const TOLD = 2;
+/** The rounds that find each end of the tolerances that fit, to within a few percent. */
+const RANGE_ROUNDS = 6;
 
 const SCORING_BEDS: readonly Vec2[] = boardTargets(createBoardGeometry())
   .filter((t) => ["T20", "T19", "T18", "Bull"].includes(t.label))
@@ -136,13 +149,58 @@ export function fitThrows(throws: readonly ThrowRecord[], seed: string, fitDarts
     fitted = simulate(human);
     if (misfit(fitted, log) < misfit(best.fitted, log)) best = { human, fitted };
   }
+
+  // What the log leaves open. A short one leaves open more than the limit for a match.
+  const watchLimit = Math.max(MATCHED, 2 * watchErrorOf(scoring));
+  const watchOff = (toleranceMm: number): number =>
+    simulate({ ...best.human, toleranceMm }).watchMs / log.watchMs - 1;
+  const matched = Math.abs(best.fitted.watchMs / log.watchMs - 1) <= watchLimit;
+  const at = best.human.toleranceMm;
+  const tolerances = matched
+    ? ([
+        lastWithin(at, TOLERANCES[0], (mm) => watchOff(mm) <= watchLimit),
+        lastWithin(at, TOLERANCES[1], (mm) => watchOff(mm) >= -watchLimit),
+      ] as const)
+    : null;
+  const toleranceTold = tolerances === null || tolerances[1] <= TOLD * tolerances[0];
+  if (tolerances !== null && !toleranceTold) {
+    const toleranceMm = within(humanThrow(nearestSkill).toleranceMm, ...tolerances);
+    const once = simulate({ ...best.human, toleranceMm });
+    // The tolerance moves the misses a little too.
+    const aimErrorMm = best.human.aimErrorMm * (log.missMm / once.missMm);
+    const taken = { ...best.human, toleranceMm, aimErrorMm };
+    best = { human: taken, fitted: simulate(taken) };
+  }
   return {
     nearestSkill,
     darts: scoring.length,
     ...best,
+    tolerances,
+    toleranceTold,
     log,
-    problems: problemsOf(log, best.fitted),
+    // A tolerance the log can't tell is one that matches it, by how it was taken.
+    problems: problemsOf(log, best.fitted, toleranceTold ? watchLimit : Infinity),
   };
+}
+
+/** The value furthest from `from` towards `to` that `fits`, when everything nearer does too. */
+function lastWithin(from: number, to: number, fits: (value: number) => boolean): number {
+  if (fits(to)) return to;
+  let [good, bad] = [from, to];
+  for (let i = 0; i < RANGE_ROUNDS; i++) {
+    const middle = Math.sqrt(good * bad);
+    if (fits(middle)) good = middle;
+    else bad = middle;
+  }
+  return good;
+}
+
+/** The standard error of the darts' mean time from the look to the click, as a share of it. */
+function watchErrorOf(darts: readonly ThrowRecord[]): number {
+  const times = darts.map((t) => t.aimMs - t.stillMs);
+  const mean = times.reduce((a, b) => a + b, 0) / times.length;
+  const variance = times.reduce((s, t) => s + (t - mean) ** 2, 0) / (times.length - 1);
+  return Math.sqrt(variance / times.length) / Math.max(1, mean);
 }
 
 interface Tried {
@@ -173,11 +231,12 @@ function misfit(fitted: ThrowReading, log: ThrowReading): number {
   return Math.max(...READINGS.map(([key]) => Math.abs(fitted[key] / log[key] - 1)));
 }
 
-function problemsOf(log: ThrowReading, fitted: ThrowReading): string[] {
+function problemsOf(log: ThrowReading, fitted: ThrowReading, watchLimit: number): string[] {
   const restless = log.restless > RESTLESS;
   const off = READINGS.flatMap(([key, what]) => {
     const share = Math.round((fitted[key] / log[key] - 1) * 100);
-    if (Math.abs(share) <= MATCHED * 100 || (restless && key === "stillMs")) return [];
+    const limit = key === "watchMs" ? watchLimit : MATCHED;
+    if (Math.abs(share) <= limit * 100 || (restless && key === "stillMs")) return [];
     return `No bot matches ${what}: the nearest is ${Math.abs(share)}% ${share > 0 ? "above" : "below"} the log.`;
   });
   return [
@@ -223,6 +282,7 @@ export function formatFit(fit: Fit): string {
           "",
         ]),
     `Fitted to ${fit.darts} scoring darts. They land most like skill ${fit.nearestSkill}'s.`,
+    ...toleranceNote(fit),
     "",
     `  ${"".padEnd(34)} ${"log".padStart(8)} ${"bot".padStart(8)}`,
     row("still before the mouse moves, ms", log.stillMs, fitted.stillMs),
@@ -230,9 +290,25 @@ export function formatFit(fit: Fit): string {
     row("off the bed per axis, mm", log.missMm, fitted.missMm, 1),
     row("darts lost to the clock, %", log.lost * 100, fitted.lost * 100, 1),
     "",
-    `The bot's throw (HumanThrow in src/sim/human.ts), with lookMs, toleranceMm and aimErrorMm fitted:`,
+    `The bot's throw (HumanThrow in src/sim/human.ts), with ${fit.toleranceTold ? "lookMs, toleranceMm and aimErrorMm" : "lookMs and aimErrorMm"} fitted:`,
     JSON.stringify(human, null, 2),
   ].join("\n");
+}
+
+function toleranceNote({ human, nearestSkill, tolerances, toleranceTold }: Fit): string[] {
+  if (tolerances === null) return [];
+  const [from, to] = tolerances;
+  const range =
+    to < TOLERANCES[1]
+      ? `${from.toFixed(1)} to ${to.toFixed(1)} mm`
+      : `${from.toFixed(1)} mm and anything wider`;
+  if (toleranceTold) return [`Tolerances that match the log: ${range}.`];
+  const own = humanThrow(nearestSkill).toleranceMm;
+  const taken =
+    human.toleranceMm === own
+      ? `It is skill ${nearestSkill}'s own ${own} mm`
+      : `It is the ${human.toleranceMm.toFixed(1)} mm nearest to skill ${nearestSkill}'s own ${own} mm`;
+  return [`THE LOG CAN'T TELL THE TOLERANCE: ${range} match it. ${taken}, not a fit.`];
 }
 
 function gap(a: Vec2, b: Vec2): number {
