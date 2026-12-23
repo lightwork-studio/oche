@@ -255,7 +255,12 @@ describe("startRealtimeLoop", () => {
     let clock = 0;
     vi.stubGlobal("performance", { now: () => clock });
     const { view } = recordingView();
-    const slow = { ...view, render: () => void (clock += 4) };
+    const slow = {
+      ...view,
+      render() {
+        clock += 4;
+      },
+    };
     let room = true;
     const frames: [number, number][] = [];
     startRealtimeLoop(
