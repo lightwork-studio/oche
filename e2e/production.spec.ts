@@ -57,6 +57,26 @@ test.describe("production build", () => {
     await expect(page.getByTestId("startup-error")).toHaveCount(0);
   });
 
+  test("F3 shows how fast the game draws and how soon it started, and hides it again", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+    await expect(page.getByTestId("new-run")).toBeVisible({ timeout: 30_000 });
+    const meter = page.getByTestId("frame-meter");
+    await expect(meter).toHaveCount(0);
+    await page.keyboard.press("F3");
+    // It has something to say after two frames, and says it at most twice a second.
+    await expect(meter).toHaveText(
+      /^\d+ fps · \d+\.\d ms a frame, longest \d+\.\d ms\s+\d+\.\d ms of work a frame · 1280 × 720 pixels\s+First picture \d+\.\d\d s after the page opened$/,
+      { timeout: 30_000 },
+    );
+    // It takes no clicks away from the game.
+    await expect(meter).toHaveCSS("pointer-events", "none");
+    await page.keyboard.press("F3");
+    await expect(meter).toHaveCount(0);
+  });
+
   test("starts a real leg against the AI, and a real click throws the player's first dart", async ({
     page,
   }) => {

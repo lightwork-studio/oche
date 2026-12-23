@@ -119,7 +119,9 @@ function startScene(
     view = scene({ root, seed: options.seed, rng: createRng(options.seed), ...services });
     view.resize(root.clientWidth, root.clientHeight);
     const loop =
-      options.clock === "manual" ? startManualLoop(view) : startRealtimeLoop(view, queueFor(root), meter);
+      options.clock === "manual"
+        ? startManualLoop(view)
+        : startRealtimeLoop(view, queueFor(root), meter);
     return { view, loop };
   } catch (error) {
     view?.dispose();

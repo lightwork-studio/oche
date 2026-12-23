@@ -63,7 +63,7 @@ import type { Target } from "./targets";
  *   159. A strong player on T20 never has a nearly as good treble that leaves a finish, so it
  *   keeps T20 on 219 to 229.
  *
- * Fitting a profile takes a few hundred milliseconds the first time, and is cached. Call
+ * Fitting a profile takes up to a tenth of a second the first time, and is cached. Call
  * `prepareOpponent` when a match is set up, so the first dart doesn't stall a frame.
  *
  * Then the landing point is the aim point plus Gaussian scatter, two RNG draws per dart.
@@ -131,7 +131,7 @@ const BISECTION_STEPS = 32;
  * Fits the profile's scatter and ranks the scoring beds of `geometry` for it, so later throws
  * use cached results. The caches are kept per board (`boardGeometryKey`), so any geometry object
  * of the same board finds them. Call it when a match or leg is set up, and when the board changes:
- * the first fit takes a few hundred milliseconds. Returns the scatter.
+ * the first fit takes up to a tenth of a second. Returns the scatter.
  */
 export function prepareOpponent(
   profile: OpponentProfile,
@@ -330,9 +330,7 @@ export function scoringAverage(sigma: number): number {
 function averagesMoreThan(): (sigma: number, average: number) => boolean {
   let trebles = checkoutSolver(REGULATION_BOARD).targets.filter((t) => t.bed === "treble");
   return (sigma, average) => {
-    const enough = trebles.find(
-      (t) => 3 * expectedScore(t.aim, sigma, REGULATION_BOARD) > average,
-    );
+    const enough = trebles.find((t) => 3 * expectedScore(t.aim, sigma, REGULATION_BOARD) > average);
     if (enough === undefined) return false;
     trebles = [enough, ...trebles.filter((t) => t !== enough)];
     return true;

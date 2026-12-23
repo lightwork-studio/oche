@@ -12,6 +12,7 @@ import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
 import type { Zoom } from "./camera-move";
 import { withCrowd } from "./crowd";
+import { createPicture, type Picture } from "./picture";
 import {
   BOARD_CENTRE_HEIGHT,
   OCHE_DISTANCE,
@@ -20,7 +21,6 @@ import {
   type VenueId,
 } from "./venue";
 import { createVenue, DEFAULT_VENUE } from "./venues";
-import { createPicture, type Picture } from "./picture";
 import type { SceneContext, SceneFactory, SceneView } from "./view";
 
 /**

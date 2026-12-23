@@ -526,7 +526,8 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "benchmark",
-    description: "The game playing itself, run after run through every venue, for the measurements.",
+    description:
+      "The game playing itself, run after run through every venue, for the measurements.",
     load: async () => (await import("./benchmark")).benchmark(),
   },
 ];
