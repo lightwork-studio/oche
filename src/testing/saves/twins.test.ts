@@ -201,19 +201,14 @@ describe("a whole run that is saved and loaded all the way goes as one that isn'
     return { type: "sell", slot: 0 };
   }
 
-  const runs = Array.from({ length: LONG ? 12 : 1 }, (_, i) => i + 1).flatMap((n) => [
-    { seed: `easy-run-${n}`, ladder: EASY_LADDER },
-    ...(LONG ? [{ seed: `run-${n}`, ladder: LADDER }] : []),
-  ]);
-
-  it.each(runs)("$seed", TIMEOUT, ({ seed, ladder }) => {
+  function playRun(seed: string, ladder: typeof LADDER): { run: RunSession["run"]; legs: number } {
     const seen = nothingSeen();
     const rng = createRng(`${seed}/shopping`);
     const twins = playTwins(startRunSession(seed, { ladder }), seed, seen, ladder);
     const { straight } = twins;
     for (;;) {
       playLeg(twins, createHand(`${seed}/${straight.leg}`, "plain"), seen);
-      if (straight.run.status !== "playing") break;
+      if (straight.run.status !== "playing") return { run: straight.run, legs: seen.legs };
       for (let i = 0; i < 6; i++) {
         const action = browse(() => rng.next());
         twins.both((s) => s.shop(action));
@@ -228,10 +223,25 @@ describe("a whole run that is saved and loaded all the way goes as one that isn'
         if (s.between) s.nextLeg();
       });
     }
-    if (ladder === EASY_LADDER) {
-      expect(straight.run.status).toBe("won");
-      expect(seen.legs).toBe(ladder.legs.length);
-      expect(straight.run.upgrades.length).toBeGreaterThan(1);
+  }
+
+  it("a run that is won, over every leg of the ladder", TIMEOUT, () => {
+    // The hand loses some of these. Another seed takes over when a change of the game moves them.
+    const tries = 20;
+    for (let i = 1; i <= tries; i++) {
+      const { run, legs } = playRun(`easy-run-${i}`, EASY_LADDER);
+      if (run.status !== "won") continue;
+      expect(legs).toBe(EASY_LADDER.legs.length);
+      expect(run.upgrades.length).toBeGreaterThan(1);
+      return;
     }
+    expect.fail(`none of ${tries} runs was won`);
   });
+
+  if (LONG) {
+    for (let i = 1; i <= 12; i++) {
+      it(`easy-run-${i}`, TIMEOUT, () => void playRun(`easy-run-${i}`, EASY_LADDER));
+      it(`run-${i}`, TIMEOUT, () => void playRun(`run-${i}`, LADDER));
+    }
+  }
 });

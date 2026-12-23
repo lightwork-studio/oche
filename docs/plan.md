@@ -286,7 +286,7 @@ What to run, and when:
   ends of versions 8 and later have never moved. Those of 19 older saves have, by version 8's set bonuses
   and its board for each player.
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
-  files than `pnpm test`, in about ten minutes.
+  files than `pnpm test`, in about three minutes.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,

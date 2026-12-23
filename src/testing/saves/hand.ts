@@ -11,8 +11,9 @@ import type { Vec2 } from "../../core/vec2";
  *
  * What it does follows from its seed and the state of play alone, so a leg can be played again. It
  * plans with plain arithmetic and not with the game's checkout solver, because the recorded ends of
- * the old saves (`record.ts`) must not move when the solver learns something. `record.ts` also runs
- * it on the code of older versions, so it uses only what those have.
+ * the old saves (`record.ts`) must not move when the solver learns something. They do move when
+ * `plain` throws differently. `record.ts` also runs it on the code of older versions, so it uses only
+ * what those have.
  */
 export interface Hand {
   /** What the player does in this step. */

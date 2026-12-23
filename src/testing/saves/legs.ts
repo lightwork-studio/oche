@@ -34,8 +34,8 @@ export interface LegPlan {
 export interface Dimension {
   readonly name: string;
   readonly values: readonly string[];
-  /** How many of the values a leg has at once: 1 when left out. */
-  readonly atOnce?: number;
+  /** How many of the values a leg has at once. */
+  readonly atOnce: number;
   /** The leg with `value`. */
   put(leg: LegPlan, value: string): LegPlan;
 }
@@ -59,34 +59,30 @@ const RIVALS: Readonly<Record<string, LegPlan["rival"]>> = Object.freeze({
  * here: its name, its values from where the game lists them, and how a leg gets one.
  */
 export const DIMENSIONS: readonly Dimension[] = Object.freeze([
-  { name: "starter", values: ["player", "rival"], put: (leg, v) => ({ ...leg, starter: v }) },
-  { name: "hand", values: HANDS, put: (leg, v) => ({ ...leg, hand: v }) },
-  {
-    name: "rival",
-    values: Object.keys(RIVALS),
-    put: (leg, v) => ({ ...leg, rival: RIVALS[v] ?? leg.rival }),
-  },
-  { name: "upgrade", values: upgradesAtEveryLevel(), atOnce: UPGRADES_AT_ONCE, put: withUpgrade },
-  {
-    name: "hazard",
-    values: idsOf("hazard"),
-    atOnce: 2,
-    put: (leg, v) => ({ ...leg, hazards: [...leg.hazards, v] }),
-  },
-  {
-    name: "twist",
-    values: [...idsOf("twist"), NONE],
-    put: (leg, v) => ({ ...leg, twist: v === NONE ? null : v }),
-  },
-  { name: "quirk", values: [...idsOf("habit"), ...idsOf("rule")], put: withQuirk },
-] as readonly Dimension[]);
+  dimension("starter", ["player", "rival"], (leg, starter) => ({ ...leg, starter })),
+  dimension("hand", HANDS, (leg, hand) => ({ ...leg, hand })),
+  dimension("rival", Object.keys(RIVALS), (leg, v) => ({ ...leg, rival: RIVALS[v] ?? leg.rival })),
+  dimension("upgrade", upgradesAtEveryLevel(), withUpgrade, UPGRADES_AT_ONCE),
+  dimension("hazard", idsOf("hazard"), (leg, v) => ({ ...leg, hazards: [...leg.hazards, v] }), 2),
+  dimension("twist", [...idsOf("twist"), NONE], (leg, v) => ({
+    ...leg,
+    twist: v === NONE ? null : v,
+  })),
+  dimension("quirk", [...idsOf("habit"), ...idsOf("rule")], (leg, quirk) => ({ ...leg, quirk })),
+]);
+
+function dimension<const T extends string>(
+  name: string,
+  values: readonly T[],
+  put: (leg: LegPlan, value: T) => LegPlan,
+  atOnce = 1,
+): Dimension {
+  // Only its own values are ever put.
+  return { name, values, atOnce, put: put as Dimension["put"] };
+}
 
 function idsOf(kind: Parameters<typeof GAME_CONTENT.ofKind>[0]): string[] {
   return GAME_CONTENT.ofKind(kind).map((d) => d.id);
-}
-
-function withQuirk(leg: LegPlan, quirk: string): LegPlan {
-  return { ...leg, quirk };
 }
 
 /** Every upgrade once for each of its levels: `<id>@<level>`. */
@@ -122,24 +118,29 @@ export interface LegCase {
  * pack of cards, shuffled again each time it runs out, so every value comes up before any comes up
  * twice, and which ones meet changes from pack to pack.
  */
-export function legCases(count: number, dimensions = DIMENSIONS): LegCase[] {
-  const packs = dimensions.map((d) => ({ ...d, rng: createRng(`legs/${d.name}`), left: [""] }));
-  for (const pack of packs) pack.left = [];
+export function legCases(count: number): LegCase[] {
+  const packs = DIMENSIONS.map((d): Pack => ({ ...d, rng: createRng(`legs/${d.name}`), left: [] }));
   return Array.from({ length: count }, (_, i) => ({
     seed: `leg-${i + 1}`,
     picks: packs.flatMap((pack) =>
-      dealFrom(pack, pack.atOnce ?? 1).map((value) => [pack.name, value] as const),
+      dealFrom(pack, pack.atOnce).map((value) => [pack.name, value] as const),
     ),
   }));
 }
 
 /** How many legs it takes until every dimension has dealt each of its values. */
-export function legsToCoverAll(dimensions = DIMENSIONS): number {
-  return Math.max(...dimensions.map((d) => Math.ceil(d.values.length / (d.atOnce ?? 1)))) + 1;
+export function legsToCoverAll(): number {
+  return Math.max(...DIMENSIONS.map((d) => Math.ceil(d.values.length / d.atOnce))) + 1;
+}
+
+/** A dimension's values, shuffled, and what is left of them to deal. */
+interface Pack extends Dimension {
+  readonly rng: Rng;
+  readonly left: string[];
 }
 
 /** Takes `count` values from the pack that go together: never two levels of one upgrade. */
-function dealFrom(pack: { values: readonly string[]; left: string[]; rng: Rng }, count: number) {
+function dealFrom(pack: Pack, count: number): string[] {
   const dealt: string[] = [];
   const idOf = (value: string): string => value.split("@")[0] ?? value;
   while (dealt.length < count) {
@@ -161,7 +162,7 @@ function shuffled(values: readonly string[], rng: Rng): string[] {
 }
 
 /** The leg of `picks`. A dimension that isn't in it stays as in a plain leg. */
-export function planOf(picks: Picks, dimensions = DIMENSIONS): LegPlan {
+export function planOf(picks: Picks): LegPlan {
   const plain: LegPlan = {
     start: {},
     starter: "player",
@@ -174,9 +175,9 @@ export function planOf(picks: Picks, dimensions = DIMENSIONS): LegPlan {
     quirk: null,
   };
   return picks.reduce((leg, [name, value]) => {
-    const dimension = dimensions.find((d) => d.name === name);
-    if (dimension === undefined) throw new Error(`the legs have no dimension ${name}`);
-    return dimension.put(leg, value);
+    const found = DIMENSIONS.find((d) => d.name === name);
+    if (found === undefined) throw new Error(`the legs have no dimension ${name}`);
+    return found.put(leg, value);
   }, plain);
 }
 

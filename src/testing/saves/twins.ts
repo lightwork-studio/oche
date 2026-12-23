@@ -1,5 +1,4 @@
-import type { Ladder } from "../../core/content/ladder";
-import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
+import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import type { MatchEvent } from "../../core/match/match";
 import type { PlayEvent } from "../../core/play/play";
 import { createRng, type Rng } from "../../core/rng";
@@ -17,7 +16,7 @@ import type { Hand } from "./hand";
 export interface Twins {
   readonly straight: RunSession;
   /** Takes a step in both. */
-  step(hand: Hand, dtMs?: number): void;
+  step(hand: Hand): void;
   /** Does the same in both, such as something in the shop, and saves and loads after it. */
   both(act: (session: RunSession) => void): void;
 }
@@ -73,11 +72,11 @@ export function playTwins(
   let saved = reload(straight);
   return {
     straight,
-    step(hand, dtMs = STEP_MS) {
+    step(hand) {
       steps++;
       const input = hand.input(straight);
-      const a = straight.step(input, dtMs);
-      const b = saved.step(input, dtMs);
+      const a = straight.step(input, STEP_MS);
+      const b = saved.step(input, STEP_MS);
       if (a.events.length + b.events.length > 0) {
         const [want, got] = [JSON.stringify(a.events), JSON.stringify(b.events)];
         if (want !== got) throw new Error(`step ${steps} gave ${got}, not ${want}`);
@@ -98,10 +97,10 @@ export function playTwins(
 const ENDLESS = 200_000;
 
 /** Plays the leg at the oche to its end. */
-export function playLeg(twins: Twins, hand: Hand, seen: Seen, dtMs?: number): void {
+export function playLeg(twins: Twins, hand: Hand, seen: Seen): void {
   for (let i = 0; !twins.straight.between; i++) {
     if (i === ENDLESS) throw new Error("the leg never ends");
-    twins.step(hand, dtMs);
+    twins.step(hand);
   }
   seen.legs++;
 }
