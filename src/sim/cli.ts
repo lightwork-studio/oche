@@ -5,7 +5,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { parseCommand, USAGE } from "./args";
-import { planTasks, runTask, type SimArgs, type TaskResult } from "./batch";
+import { planTasks, runTask, type SimArgs, type TaskResult, unlockedOf } from "./batch";
 import { type Chunk, type ChunkDone, runPool } from "./pool";
 import { playProbe, probeOf } from "./probes";
 import { buildReport, exitCodeOf, formatReport } from "./report";
@@ -43,11 +43,11 @@ async function main(argv: readonly string[]): Promise<number> {
     return 0;
   }
   if (command.mode === "replay") {
-    const { seed, skill, probe, variant } = command;
+    const { seed, skill, profile, probe, variant } = command;
     try {
       const log =
         probe === null || variant === null
-          ? simulateRun(seed, skill)
+          ? simulateRun(seed, skill, { unlocked: unlockedOf(profile) })
           : playProbe(probeOf(probe), findVariant(probe, variant), seed, skill);
       console.log(JSON.stringify(log, null, 2));
       return 0;
@@ -89,9 +89,10 @@ function findVariant(probe: string, variant: string) {
 function runHere(args: SimArgs, count: number): TaskResult[] {
   const tasks = planTasks(args);
   const results: TaskResult[] = [];
+  const options = { unlocked: unlockedOf(args.profile) };
   const progress = progressMeter(count);
   for (const task of tasks) {
-    results.push(runTask(task, args.seed));
+    results.push(runTask(task, args.seed, options));
     progress(results.length);
   }
   return results;
@@ -122,8 +123,11 @@ function runInWorkers(args: SimArgs, count: number): Promise<TaskResult[]> {
 /** A worker: plays the chunks of tasks the main thread sends, and sends back their results. */
 function serve(args: SimArgs): void {
   const tasks = planTasks(args);
+  const options = { unlocked: unlockedOf(args.profile) };
   parentPort?.on("message", (chunk: Chunk) => {
-    const results = tasks.slice(chunk.from, chunk.to).map((task) => runTask(task, args.seed));
+    const results = tasks
+      .slice(chunk.from, chunk.to)
+      .map((task) => runTask(task, args.seed, options));
     parentPort?.postMessage({ ...chunk, results } satisfies ChunkDone<TaskResult>);
   });
 }

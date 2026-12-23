@@ -7,7 +7,7 @@ import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { NO_EFFECTS } from "../core/effects/pipeline";
 import { replay } from "../core/match/match";
-import { earn, startEconomy } from "../core/run/economy";
+import { type EconomyState, earn, startEconomy } from "../core/run/economy";
 import {
   awaitsChoice,
   chooseOpponent,
@@ -18,6 +18,7 @@ import {
 } from "../core/run/run";
 import { encodeRunSave } from "../core/run/save";
 import { closeShop, openShop, type ShopAction, shopAct } from "../core/run/shop";
+import type { LegWallet } from "../core/run/tally";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
@@ -57,6 +58,11 @@ const LEGS: readonly string[] = [
   `S20 S20 S20 | T20 T20 T20 | S20 S1 S5 | T20 T20 T20 | T20 S20 S5 | T20 T19 D12`,
 ];
 
+/** What the player holds after a leg without upgrades: all it paid is its base pay. */
+function heldAfter(run: RunState, { gold, score }: EconomyState): LegWallet {
+  return { gold, score, basePay: gold - run.gold };
+}
+
 /**
  * A run lost on its fifth leg, at the second venue, after four wins, with what its darts earned
  * and the safer card's purse for the fourth.
@@ -70,7 +76,7 @@ export function summaryRun(): RunState {
     if (awaitsChoice(run)) run = chooseOpponent(run, "safer");
     const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(codes));
     const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
-    run = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, economy);
+    run = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, heldAfter(run, economy));
   });
   if (run.status !== "lost") throw new Error("the summary run should be lost");
   return run;
@@ -92,7 +98,7 @@ export function choiceRun(legs = 3): RunState {
   LEGS.slice(0, legs).forEach((codes, leg) => {
     const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(codes));
     const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
-    run = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, economy);
+    run = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, heldAfter(run, economy));
   });
   return run;
 }
@@ -105,7 +111,7 @@ export function choice(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: encodeRunSave({ run: choiceRun(), leg: null }),
   });
-  return createRunScene({ storage, start: "play" });
+  return createRunScene({ storage, start: "play", profile: false });
 }
 
 /** The run-end summary of a run lost on its fifth leg, at the Harbour Bar. */
@@ -113,7 +119,7 @@ export function summary(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: encodeRunSave({ run: summaryRun(), leg: null }),
   });
-  return createRunScene({ storage, start: "play" });
+  return createRunScene({ storage, start: "play", profile: false });
 }
 
 /**
@@ -128,7 +134,7 @@ export function shopRun(): RunState {
   const { state: match, events } = replay({ firstStarter: 0 }, darts(codes));
   const { economy } = earn(startEconomy(ECONOMY, start), ECONOMY, events, { owner: PLAYER });
   let run = openShop(
-    finishLeg(start, match, start.effects, ladder, NO_EFFECTS, economy),
+    finishLeg(start, match, start.effects, ladder, NO_EFFECTS, heldAfter(start, economy)),
     GAME_CONTENT,
     SHOP,
   );
@@ -160,7 +166,7 @@ export function fullShopRun(): RunState {
     if (awaitsChoice(run)) run = chooseOpponent(run, "safer");
     const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(LEGS[leg] ?? ""));
     const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
-    const after = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, economy);
+    const after = finishLeg(run, match, run.effects, ladder, NO_EFFECTS, heldAfter(run, economy));
     run = openShop(after, GAME_CONTENT, SHOP);
     for (const offer of offers) {
       const result = shopAct(run, { type: "buy", item: { offer } }, GAME_CONTENT, SHOP);
@@ -176,7 +182,7 @@ export function shopFull(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: encodeRunSave({ run: fullShopRun(), leg: null }),
   });
-  return createRunScene({ storage, start: "play" });
+  return createRunScene({ storage, start: "play", profile: false });
 }
 
 /** The shop before the second leg, with offers on the counter and two upgrades bought. */
@@ -184,7 +190,7 @@ export function shop(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: encodeRunSave({ run: shopRun(), leg: null }),
   });
-  return createRunScene({ storage, start: "play" });
+  return createRunScene({ storage, start: "play", profile: false });
 }
 
 /**

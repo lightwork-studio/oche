@@ -16,10 +16,12 @@ import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
 import { onLeave } from "../platform/leaving";
 import { createPatience } from "../platform/patience";
+import { createProfileKeeper, type Renumbered } from "../platform/profile-save";
 import { runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
-import { type Haste, pageStorage, SAVE_WAIT_MS } from "../platform/storage";
+import { type Haste, pageStorage, SAVE_WAIT_MS, waitBudget } from "../platform/storage";
 import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
+import { createEarnedQueue } from "./earned";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
@@ -45,11 +47,17 @@ export interface RunSceneOptions {
    *   opponent cards or its summary), or into a new run on the page's seed when there is none to
    *   go on with. Scenarios and tests use it to skip the title.
    * - `paused`: as `play`, with the game paused, for the pause menu's scenario.
+   * - `book`: the record book, opened from the title, for its scenario.
    */
   readonly start?: RunStart;
+  /**
+   * Whether the run counts towards the player's profile, saved in the same storage: true by default.
+   * Without one everything is unlocked, and nothing is counted or earned, for scenarios.
+   */
+  readonly profile?: boolean;
 }
 
-export type RunStart = "title" | "play" | "paused";
+export type RunStart = "title" | "play" | "paused" | "book";
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
@@ -99,7 +107,7 @@ type SaveWait = "never" | "sometimes" | number;
 
 /** The game a run scene plays, with what the page needs to save it at once. */
 export interface RunGame extends OcheGame {
-  /** Saves the run now if it moved on since the last save. */
+  /** Saves the run, and the profile, now if they moved on since the last save. */
   flush(): void;
 }
 
@@ -157,6 +165,12 @@ export interface RunGame extends OcheGame {
  *   button. Only quitting to the title and leaving the page always wait: a save lost there is
  *   progress lost. While the game is paused, a timer tries again.
  *
+ * - **The profile.** The lifetime stats, unlocks and achievements (`core/meta/`) are in a file of
+ *   their own (`profile-save.ts`), brought up to date and saved after every save of the run. A new
+ *   run draws from what is unlocked as it starts. What is earned shows at the oche for a moment
+ *   (`earned.ts`), and in the run's summary. The title opens the record book, where the player reads
+ *   it all, and the settings can clear it.
+ *
  * After every button that puts the player at the oche (continue, new run, resume, the next leg),
  * the player's clicks are held off for the rematch guard, so the second click of a double click
  * doesn't throw.
@@ -178,9 +192,13 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const table = SHOP;
   const storage = options.storage === undefined ? pageStorage(window).saves : options.storage;
   const start = options.start ?? "title";
+  const inMenu = start === "title" || start === "book";
   const sessionOptions = { ladder, content, shop: table };
   const slot = runSaveSlot(storage, sessionOptions);
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
+  const patience = createPatience();
+  const keeper = options.profile === false ? null : createProfileKeeper(storage, content, patience);
+  const earned = createEarnedQueue();
 
   let loaded = slot.load();
   if (loaded.problems.length > 0) {
@@ -206,16 +224,21 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   let session: RunSession =
     loaded.status === "loaded"
       ? loaded.value
-      : startRunSession(start === "title" ? pageSeed : nextSeed(null), sessionOptions);
+      : inMenu
+        ? startRunSession(pageSeed, sessionOptions)
+        : startRunSession(nextSeed(null), sessionOptions, keeper?.newRun(0));
   /** Whether `session` is the player's run (loaded, or started on this page), not the preview. */
-  let started = !fresh || start !== "title";
+  let started = !fresh || !inMenu;
   /** Whether the slot holds `session`'s run: it was loaded from there, or saved there since. */
   let inSlot = !fresh;
   /** The screen between legs: the shop, then the next leg's cards, or none once both are done. */
   const betweenScreen = (): RunView["screen"] =>
     session.run.shop !== null ? "shop" : awaitsChoice(session.run) ? "choice" : null;
-  let screen: RunView["screen"] =
-    start === "title" ? "title" : session.run.status !== "playing" ? "summary" : betweenScreen();
+  let screen: RunView["screen"] = inMenu
+    ? start
+    : session.run.status !== "playing"
+      ? "summary"
+      : betweenScreen();
   /** The new run waiting for the player to say it may replace the saved one: its seed or null. */
   let pending: { readonly seed: string | null } | null = null;
   let paused = false;
@@ -225,7 +248,6 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   let dirty = false;
   /** Saves that failed since the last one that worked. */
   let failures = 0;
-  const patience = createPatience();
   /** Tries a failed save again while the game is paused, when nothing steps. */
   let pausedRetry: ReturnType<typeof setTimeout> | undefined;
   /** How long the title has waited since it last tried to read a locked save. */
@@ -237,9 +259,23 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
     screen === kind && !paused && shown === kind && screenMs >= guard;
 
+  /** Counts what is new of the player's run in their profile, and shows what it earned them. */
+  const track = (haste?: Haste): void => {
+    if (keeper === null || !started) return;
+    earned.add(keeper.track(session.run, session.record(), haste));
+  };
+  /** Gives the run its new number, once the profile was read that says which came before it. */
+  const renumber = (moved: Renumbered | null): void => {
+    if (moved === null || !started || session.run.number < moved.from) return;
+    session.renumber(session.run.number + moved.by);
+    dirty = true;
+  };
   const save = (wait: SaveWait = "sometimes"): void => {
     const wasReadOnly = slot.readOnly;
-    const haste = wait === "never" ? "quick" : wait === "sometimes" ? patience.haste() : wait;
+    const leftMs = typeof wait === "number" ? waitBudget(wait) : null;
+    const hasteNow = (): Haste | undefined =>
+      leftMs !== null ? leftMs() : wait === "never" ? "quick" : patience.haste();
+    const haste = hasteNow();
     saved = saveRun(slot, session, haste);
     // A slot that refuses the save doesn't touch the file.
     if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok);
@@ -258,6 +294,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (!saved.ok && saved.reason !== "read-only" && saved.reason !== "locked" && failures === 1) {
       console.warn(`oche: the run wasn't saved: ${saved.message}`);
     }
+    // After the run, which holds what the profile counts: whichever save the game stops at, the
+    // profile catches up from the run.
+    track(hasteNow());
     if (paused) retryWhilePaused();
   };
   /** How long after the last try a failed save is due again. */
@@ -271,6 +310,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     }, retryMs());
   };
   if (fresh && started) save();
+  // A run the profile is behind on, such as one from before there was a profile.
+  else track();
   /** Whether a save that failed is due again. */
   const retryDue = (): boolean => dirty && failures > 0 && unsavedMs >= retryMs();
   /**
@@ -301,6 +342,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     inSlot = true;
     dirty = false;
     failures = 0;
+    track(haste);
   };
   const flush = (): void => {
     if (dirty) save();
@@ -330,7 +372,11 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   /** Starts a new run on `seed`, or on a seed of the game's, and puts the player at the oche. */
   const begin = (seed: string | null): void => {
     const avoid = started ? session.run.seed : null;
-    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions);
+    // The last chance to find what the player has unlocked.
+    renumber(keeper?.read() ?? null);
+    const from = keeper?.newRun(started ? session.run.number : 0);
+    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, from);
+    earned.clear();
     started = true;
     inSlot = false;
     pending = null;
@@ -344,6 +390,13 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (!canPause()) return;
     paused = true;
     flush();
+    keeper?.save(patience.haste());
+  };
+  /** The notice about the run's save, or the profile's once that is dismissed. */
+  const noticeOnShow = (): HudNoticeKind | null => {
+    if (notice !== null) return notice;
+    const about = keeper?.notice ?? null;
+    return about === null ? null : `progress-${about}`;
   };
 
   const page = options.page ?? null;
@@ -358,6 +411,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   // It doesn't bubble, but the window sees it on its way down to the canvas.
   page?.events.addEventListener("webglcontextlost", pause, { capture: true });
   const stayed = page === null ? null : onLeave(page.events, "run", leave);
+  const profileStayed =
+    page === null ? null : onLeave(page.events, "profile", (leftMs) => keeper?.save(leftMs()));
   if (start === "paused") pause();
 
   return {
@@ -376,6 +431,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         case "choice":
           return venueIdOf(venueOf(ladder, session.run.leg).id);
         case "title":
+        case "book":
           // With a run to continue, the room on show is the one it goes on in.
           if (canContinue()) return null;
           return venueIdOf(venueOf(ladder, 0).id);
@@ -401,6 +457,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         screenMs = 0;
       }
       screenMs += dtMs;
+      renumber(keeper?.retry(dtMs, patience.haste()) ?? null);
       if (screen === "title" && slot.locked) {
         lockedMs += dtMs;
         if (lockedMs >= LOCKED_RETRY_MS) readLocked("quick");
@@ -412,10 +469,13 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     step(input, dtMs) {
       if (screen !== null || paused) return [];
       shown = null;
+      earned.step(dtMs);
       const step = session.step({ ...input, rematch: false }, dtMs);
       dirty = true;
       unsavedMs += dtMs;
       const { state } = session;
+      const still = state.phase === "visit-over" || state.phase === "leg-over";
+      renumber(keeper?.retry(dtMs, still ? patience.haste() : "quick") ?? null);
       const aiming = state.phase === "aiming" && currentPlayer(state.match) === PLAYER;
       if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS) || retryDue()) save("never");
       if (waitDue()) save();
@@ -426,6 +486,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       if (screen !== null || paused || session.state.phase !== "leg-over") return;
       if (session.run.status !== "playing") {
         screen = "summary";
+        // It lists all of it.
+        earned.clear();
       } else if (betweenScreen() !== null) {
         screen = betweenScreen();
       } else {
@@ -470,9 +532,21 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       begin(pending.seed);
     },
     back() {
-      if (screen !== "confirm") return;
+      if (screen !== "confirm" && screen !== "book") return;
       pending = null;
       screen = "title";
+    },
+    openBook() {
+      if (screen !== "title" || keeper === null) return;
+      screen = "book";
+    },
+    resetProgress() {
+      const done = keeper?.reset() ?? false;
+      if (done) earned.clear();
+      return done;
+    },
+    get earnedShown() {
+      return earned.shown;
     },
     shopAction(action) {
       if (!ready("shop")) return { ok: false, reason: "closed" };
@@ -509,7 +583,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       shown = null;
     },
     dismissNotice() {
-      notice = null;
+      // The run's comes first, then the profile's.
+      if (notice !== null) notice = null;
+      else keeper?.dismiss();
     },
     dispose() {
       clearTimeout(pausedRetry);
@@ -517,6 +593,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       page?.events.removeEventListener("blur", pause);
       page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
       stayed?.();
+      profileStayed?.();
     },
     hudRun: () => {
       const view = shopView(session.run, content, table);
@@ -532,7 +609,16 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         pausable: canPause(),
         canContinue: canContinue(),
         unsaved: unsaved(),
-        notice,
+        notice: noticeOnShow(),
+        progress:
+          keeper === null
+            ? null
+            : {
+                profile: keeper.profile,
+                run: session.run.number,
+                unsaved: keeper.unsaved,
+                toasts: earned.list,
+              },
         twist: session.twist,
         choice: choiceOf(session, ladder),
         purse: session.card?.gold ?? null,
@@ -570,7 +656,21 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       },
       saved,
       saves,
-      notice,
+      notice: noticeOnShow(),
+      number: session.run.number,
+      unlocked: [...session.run.unlocked],
+      profile:
+        keeper === null
+          ? null
+          : {
+              ...keeper.profile,
+              loaded: {
+                status: keeper.loaded.status,
+                from: keeper.loaded.status === "loaded" ? keeper.loaded.from : null,
+                problems: [...keeper.loaded.problems],
+              },
+              saved: keeper.saved,
+            },
     }),
   };
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { decodeProfile } from "../src/core/meta/profile-save";
 import { decodeRunSave } from "../src/core/run/save";
 import { LEAVE_WAIT_MS } from "../src/platform/leaving";
 import { PATIENCE_MS } from "../src/platform/patience";
@@ -153,6 +154,36 @@ describe("the last chance to save, while a file stays held", () => {
       expect(now() - before).toBeLessThanOrEqual(leaves ? LEAVE_WAIT_MS : SAVE_WAIT_MS);
     });
   }
+});
+
+describe("the player's profile, while a file stays held", () => {
+  it("is saved with the run, soon after the files are let go of, and as the page is left", () => {
+    const { game, scanner, play, waitInVain, leave } = heldGame();
+    const runs = (): number =>
+      decodeProfile(readFileSync(join(dir, "profile.save"), "utf8")).totals.runs;
+    expect(runs()).toBe(1);
+    const next = (): void => {
+      while (game.state.phase !== "leg-over") play(60);
+      game.resultAction();
+      game.newRun?.();
+    };
+    waitInVain(60_000);
+    next();
+    expect(runs()).toBe(1);
+    expect(game.run()?.profile?.totals.runs).toBe(2);
+    // Let go of: the leg at the oche tries again on its own.
+    scanner.untilMs = 0;
+    play(90);
+    expect(runs()).toBe(2);
+    expect(game.hudRun()?.progress?.unsaved).toBeNull();
+
+    waitInVain(60_000);
+    next();
+    waitInVain(150);
+    leave();
+    expect(runs()).toBe(3);
+    // It plays on for many saves, which takes a while on a busy machine.
+  }, 30_000);
 });
 
 describe("the time one save may take", () => {

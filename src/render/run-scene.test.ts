@@ -40,6 +40,14 @@ function copy(n: number): string {
   return name;
 }
 
+/** The run's files in `storage`, without the profile's. */
+function runFiles(storage: {
+  readonly files: ReadonlyMap<string, string>;
+}): Record<string, string> {
+  const names = [FILES.save, FILES.backup, ...FILES.corrupt];
+  return Object.fromEntries([...storage.files].filter(([name]) => names.includes(name)));
+}
+
 /** A save as a newer version of the game might write it. */
 function newerSave(): string {
   const version = SAVE_VERSION + 1;
@@ -479,7 +487,7 @@ describe("the run in the game", () => {
       const storage = memorySaveStorage();
       play(inRun("newer", { storage }), 900);
       storage.files.set(FILES.save, newerSave());
-      const before = Object.fromEntries(storage.files);
+      const before = runFiles(storage);
 
       const game = createRunGame("older", { storage });
       // The title says runs aren't saved, and offers nothing to continue.
@@ -513,7 +521,7 @@ describe("the run in the game", () => {
       game.quitToMenu?.();
       expect(game.run()).toMatchObject({ screen: "title", canContinue: false });
       // The newer save and its backup are as they were, and nothing was copied aside.
-      expect(Object.fromEntries(storage.files)).toEqual(before);
+      expect(runFiles(storage)).toEqual(before);
       // Refused saves aren't warned about one by one: the load's warning is the only one.
       expect(warn).toHaveBeenCalledTimes(1);
 
@@ -524,7 +532,7 @@ describe("the run in the game", () => {
         saved: { ok: false, reason: "read-only" },
       });
       play(skipped, 300);
-      expect(Object.fromEntries(storage.files)).toEqual(before);
+      expect(runFiles(storage)).toEqual(before);
     } finally {
       warn.mockRestore();
     }
@@ -964,7 +972,7 @@ describe("when another program holds the save", () => {
   function savedFiles(): Record<string, string> {
     const storage = memorySaveStorage();
     play(inRun("kept", { storage }), 900);
-    return Object.fromEntries(storage.files);
+    return runFiles(storage);
   }
 
   it("tries a failed save again soon in the leg, without waiting for the file", () => {
@@ -1209,7 +1217,7 @@ describe("when another program holds the save", () => {
       notice: null,
       loaded: { status: "loaded", from: "save" },
     });
-    expect(Object.fromEntries(storage.files)).toEqual(files);
+    expect(runFiles(storage)).toEqual(files);
     game.continueRun?.();
     play(game, 900);
     expect(game.run()?.saved).toEqual({ ok: true });
@@ -1232,13 +1240,13 @@ describe("when another program holds the save", () => {
     play(game, 900);
     page.fire("pagehide");
     expect(game.run()?.saved).toMatchObject({ ok: false, reason: "locked" });
-    expect(Object.fromEntries(storage.files)).toEqual(files);
+    expect(runFiles(storage)).toEqual(files);
     // Back on the title, that run is there to continue.
     game.pause?.();
     game.quitToMenu?.();
     idle(game, LOCKED_RETRY_MS + 2 * STEP);
     expect(game.run()).toMatchObject({ seed: "kept", canContinue: true, notice: null });
-    expect(Object.fromEntries(storage.files)).toEqual(files);
+    expect(runFiles(storage)).toEqual(files);
   });
 
   it("asks on the summary too, after a run that wasn't saved, and says so in the next one", () => {
@@ -1250,6 +1258,9 @@ describe("when another program holds the save", () => {
       idle(game, SCREEN_GUARD_MS + STEP);
       game.confirmNewRun?.();
       expect(game.run()).toMatchObject({ screen: null, notice: "locked" });
+      game.dismissNotice?.();
+      // The profile's file is held too, which is a notice of its own.
+      expect(game.run()?.notice).toBe("progress-locked");
       game.dismissNotice?.();
       finish(game, false);
       game.resultAction?.();
@@ -1270,7 +1281,7 @@ describe("when another program holds the save", () => {
     expect(game.hudRun()).toMatchObject({ unsaved: null });
     game.back?.();
     expect(game.run()).toMatchObject({ seed: "kept", screen: "title", canContinue: true });
-    expect(Object.fromEntries(storage.files)).toEqual(files);
+    expect(runFiles(storage)).toEqual(files);
   });
 
   it("starts a saved run from the summary at once when the held files held no run", () => {

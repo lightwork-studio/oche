@@ -36,6 +36,8 @@ import {
   legEffects,
   legOnlyIds,
   legSeed,
+  type NewRun,
+  PLAYER,
   type RunState,
   startRun,
   type TwistInfo,
@@ -51,6 +53,7 @@ import {
   type ShopResult,
   shopAct,
 } from "./shop";
+import { type LegRecord, type LegWallet, recordLeg } from "./tally";
 
 /**
  * A run being played: the run's state, plus the leg at the oche with its config and its stream.
@@ -129,6 +132,13 @@ export interface RunSession {
    * run is over, the shop is still open, the leg offers no choice, or a card is already picked.
    */
   choose(risk: Risk): void;
+  /**
+   * The record of the leg in play so far, of its finished visits (`recordLeg`), or null between legs.
+   * The run has the finished legs' (`RunState.results`).
+   */
+  record(): LegRecord | null;
+  /** Gives the run another number (`RunState.number`), for a profile that was read late. */
+  renumber(number: number): void;
   /** Holds off the player's clicks for `ms`, as after a rematch. */
   guard(ms: number): void;
   /** The run as plain data, to save. */
@@ -164,12 +174,19 @@ export interface RunSessionOptions {
   readonly shop?: ShopTable;
 }
 
-/** Starts a new run with `seed`, on its first leg. */
-export function startRunSession(seed: string, options: RunSessionOptions): RunSession {
+/**
+ * Starts a new run with `seed`, on its first leg. `start` is what it takes from the player's profile:
+ * its number, and the upgrades its shops may offer, every one of them when left out.
+ */
+export function startRunSession(
+  seed: string,
+  options: RunSessionOptions,
+  start: NewRun = {},
+): RunSession {
   assertLadder(options.ladder);
   assertLadderContent(options.ladder, options.content ?? GAME_CONTENT);
   assertShopTable(options.shop ?? SHOP, options.content ?? GAME_CONTENT);
-  const run = startRun(seed, options.ladder, options.pipeline, options.content);
+  const run = startRun(seed, options.ladder, options.pipeline, options.content, start);
   return createSession(run, null, options);
 }
 
@@ -231,6 +248,11 @@ function assertRunSlots(run: RunState, pipeline: EffectPipeline, content: Conten
 /** The effects of `pipeline` that have a state slot: all but the slotless. */
 function slotIds(pipeline: EffectPipeline): string[] {
   return pipeline.effects.filter((e) => e.slotless !== true).map((e) => e.id);
+}
+
+/** What the player holds in the leg that `state` plays, and its base pay. */
+function walletAt({ economy, basePay }: PlayState): LegWallet {
+  return { gold: economy.gold, score: economy.score, basePay: basePay.gold };
 }
 
 interface Oche {
@@ -407,9 +429,9 @@ function createSession(
       const step = stepPlay(oche.state, oche.config, { ...input, rematch: false }, dtMs, oche.rng);
       oche.state = step.state;
       if (step.events.some((e) => e.type === "legOver")) {
-        const { match, effects, economy } = step.state;
+        const { match, effects } = step.state;
         // The shop is shut during a leg, so the upgrades are the ones the leg was played with.
-        run = finishLeg(run, match, effects, ladder, ownOf(), economy, content);
+        run = finishLeg(run, match, effects, ladder, ownOf(), walletAt(step.state), content);
         if (run.status === "playing") run = openShop(run, content, table);
       }
       return { ...step, checkpoint: step.events.some(isCheckpoint) };
@@ -439,6 +461,13 @@ function createSession(
         throw new Error("the leg in play already has its opponent");
       }
       run = chooseOpponent(run, risk);
+    },
+    record() {
+      if (!oche.live || oche.index !== run.leg || run.status !== "playing") return null;
+      return recordLeg(run, oche.state.match, PLAYER, ladder, walletAt(oche.state));
+    },
+    renumber(number) {
+      run = { ...run, number };
     },
     guard(ms) {
       oche.state = { ...oche.state, guardMs: Math.max(oche.state.guardMs, ms) };

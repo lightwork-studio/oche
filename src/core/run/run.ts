@@ -11,11 +11,9 @@ import {
   type EffectStates,
   NO_EFFECTS,
 } from "../effects/pipeline";
-import { currentLeg, DEFAULT_MATCH_CONFIG, type MatchState } from "../match/match";
-import { legStats } from "../match/stats";
+import { DEFAULT_MATCH_CONFIG, type MatchState } from "../match/match";
 import {
   DataError,
-  readBoolean,
   readChoice,
   readList,
   readNullable,
@@ -36,7 +34,10 @@ import {
   type TwistPick,
 } from "./choice";
 import { assertDeal, dealLeg, hazardsInPlay, type LegNumbers, legNumbers } from "./deal";
-import { WALLET_MAX, type Wallet } from "./economy";
+import { WALLET_MAX } from "./economy";
+import { type LegRecord, type LegWallet, readLegRecord, recordLeg } from "./tally";
+
+export type { LegRecord } from "./tally";
 
 /**
  * A run: one climb up the ladder (`content/ladder.ts`), one leg at a time.
@@ -71,25 +72,26 @@ import { WALLET_MAX, type Wallet } from "./economy";
  *   against the picked card's opponent, with its twist among the leg's effects (`legEffects`) and
  *   its rules (`legConfig`). Winning the leg pays the card's gold into the run, before the shop.
  *
+ * - **Unlocks.** The run keeps which upgrades were unlocked when it started (`unlocked`), and its
+ *   shops offer only those (`offerPool`).
+ *
  * The state is plain, JSON-safe data, so it is saved as it is (`save.ts`).
  */
 export type RunStatus = "playing" | "won" | "lost";
 
-/** How the player did in one finished leg. */
-export interface LegRecord {
-  readonly won: boolean;
-  /** Darts the player threw, including darts the visit timer counted as misses. */
-  readonly darts: number;
-  /** Points the player took off the start score. */
-  readonly scored: number;
-  /** The player's highest-scoring visit, 0 when every visit scored nothing. */
-  readonly bestVisit: number;
-  /** The score the player checked out from, or null for a lost leg. */
-  readonly checkout: number | null;
-}
-
 export interface RunState {
   readonly seed: string;
+  /**
+   * Which of the player's runs this is, from 1. The profile (`meta/profile.ts`) knows a run by it, so
+   * that a run loaded again, or one from before the last, is never counted twice.
+   */
+  readonly number: number;
+  /**
+   * The content IDs of the upgrades that were unlocked when the run started, staples included, in
+   * the content's order. The shop offers these and no others, so an upgrade unlocked during the run,
+   * or added to the game since, changes nothing about its seed.
+   */
+  readonly unlocked: readonly string[];
   /** The ID of the ladder the run climbs. */
   readonly ladder: string;
   /** The leg in play, from 0. Once the run is over, the last leg played. */
@@ -146,17 +148,38 @@ export const MAX_SEED_LENGTH = 200;
 /** The player's seat in every leg. */
 export const PLAYER = 0;
 
+/** What a new run takes from the player's profile. */
+export interface NewRun {
+  /** The run's number (`RunState.number`). 1 when left out. */
+  readonly number?: number;
+  /** The upgrades that are unlocked (`RunState.unlocked`). Every upgrade there is when left out. */
+  readonly unlocked?: readonly string[];
+}
+
+/** The most runs a profile numbers. */
+export const MAX_RUN_NUMBER = 1_000_000_000;
+
 /**
  * Starts a run on the ladder's first leg. `pipeline` holds the effects active from the start, and
- * their `onRunStart` events run here. The ladder's hazards and twists come from `content`.
+ * their `onRunStart` events run here. The ladder's hazards and twists, and the upgrades, come from
+ * `content`. Throws a `RangeError` when `start` unlocks something that isn't an upgrade there.
  */
 export function startRun(
   seed: string,
   ladder: Ladder,
   pipeline: EffectPipeline = NO_EFFECTS,
   content: ContentRegistry = GAME_CONTENT,
+  start: NewRun = {},
 ): RunState {
   assertSeed(seed);
+  const { number = 1 } = start;
+  if (!Number.isInteger(number) || number < 1 || number > MAX_RUN_NUMBER) {
+    throw new RangeError(`a run's number must be a whole number from 1: ${number}`);
+  }
+  const upgrades = content.ofKind("upgrade").map((d) => d.id);
+  const stranger = start.unlocked?.find((id) => !upgrades.includes(id));
+  if (stranger !== undefined) throw new RangeError(`${stranger} isn't an upgrade to unlock`);
+  const unlocked = upgrades.filter((id) => start.unlocked?.includes(id) ?? true);
   const effects = pipeline.runStarted(pipeline.initialStates(), {
     rng: createRng(`${seed}/run-start`),
     owner: PLAYER,
@@ -164,6 +187,8 @@ export function startRun(
   const { hazards, choice, deal } = dealLeg(ladder, content, seed, 0);
   return {
     seed,
+    number,
+    unlocked,
     ladder: ladder.id,
     leg: 0,
     status: "playing",
@@ -331,8 +356,8 @@ export function withoutHazards(states: EffectStates, ids: readonly string[]): Ef
 /**
  * Records the leg in play, which `match` has finished, and moves the run on: to the next leg after
  * a win, or to its end after the last leg or a loss, when the effects' `onRunEnd` events run.
- * `effects` are the states the leg left, and `wallet` the gold and run score it ended with (the
- * run's own when left out). A win pays the picked opponent card's gold on top. The run keeps the
+ * `effects` are the states the leg left, and `wallet` the gold and run score it ended with and its
+ * base pay (the run's own, and none, when left out). A win pays the picked opponent card's gold on top. The run keeps the
  * states without the leg's hazards' and twist's (`withoutHazards`), and draws the next leg's
  * hazards and opponent cards, which `content` has. Throws if the run is over, the match isn't, or
  * the leg's opponent was never picked.
@@ -343,23 +368,14 @@ export function finishLeg(
   effects: EffectStates,
   ladder: Ladder,
   pipeline: EffectPipeline = NO_EFFECTS,
-  wallet: Wallet = run,
+  wallet: LegWallet = { gold: run.gold, score: run.score, basePay: 0 },
   content: ContentRegistry = GAME_CONTENT,
 ): RunState {
   if (run.status !== "playing") throw new Error("the run is over");
   if (match.winner === null) throw new Error("the leg isn't over");
   if (awaitsChoice(run)) throw new Error("the leg's opponent was never picked");
-  const won = match.winner === PLAYER;
-  const stats = legStats(match)[PLAYER];
-  if (stats === undefined) throw new Error("the leg has no player");
-  const visits = currentLeg(match).visits.filter((v) => v.player === PLAYER);
-  const record: LegRecord = {
-    won,
-    darts: stats.darts,
-    scored: stats.scored,
-    bestVisit: visits.reduce((best, v) => Math.max(best, v.scored), 0),
-    checkout: won ? stats.checkout : null,
-  };
+  const record = recordLeg(run, match, PLAYER, ladder, wallet);
+  const { won } = record;
   const results = [...run.results, record];
   const last = run.leg === ladder.legs.length - 1;
   const { score } = wallet;
@@ -462,6 +478,8 @@ export function readRunState(
 ): RunState {
   const r = readObject(value, path, [
     "seed",
+    "number",
+    "unlocked",
     "ladder",
     "leg",
     "status",
@@ -485,6 +503,13 @@ export function readRunState(
   const legs = ladder.legs.length;
   const run: RunState = {
     seed,
+    number: readNumber(r.number, `${path}.number`, { min: 1, max: MAX_RUN_NUMBER, integer: true }),
+    unlocked: readList(
+      r.unlocked,
+      `${path}.unlocked`,
+      (v, p) => readString(v, p, { pattern: ID_PATTERN }),
+      MAX_UNLOCKED,
+    ),
     ladder: ladderId,
     leg: readNumber(r.leg, `${path}.leg`, { min: 0, max: legs - 1, integer: true }),
     status: readChoice(r.status, `${path}.status`, ["playing", "won", "lost"] as const),
@@ -517,6 +542,8 @@ export function readRunState(
     choice: readNullable(r.choice, `${path}.choice`, readOpponentChoice),
     deal: readNullable(r.deal, `${path}.deal`, (v, p) => readString(v, p, { pattern: DEAL_KEY })),
   };
+  const twice = run.unlocked.find((id, i) => run.unlocked.indexOf(id) !== i);
+  if (twice !== undefined) throw new DataError(`${path}.unlocked has ${twice} twice`);
   const unowned = Object.keys(run.levels).find((id) => !run.upgrades.includes(id));
   if (unowned !== undefined) {
     throw new DataError(`${path}.levels: the run has a level of ${unowned}, which it doesn't own`);
@@ -553,6 +580,9 @@ export function readRunState(
   return { ...run, deal };
 }
 
+/** The most upgrades a save lists as unlocked, far past what the game has. */
+const MAX_UNLOCKED = 1000;
+
 /** A key as `dealKey` writes it: a checksum. */
 const DEAL_KEY = /^[0-9a-f]{8}$/;
 
@@ -585,19 +615,4 @@ function readShopVisit(value: unknown, path: string): ShopVisit {
       integer: true,
     }),
   };
-}
-
-function readLegRecord(value: unknown, path: string): LegRecord {
-  const r = readObject(value, path, ["won", "darts", "scored", "bestVisit", "checkout"]);
-  const record: LegRecord = {
-    won: readBoolean(r.won, `${path}.won`),
-    darts: readNumber(r.darts, `${path}.darts`, { min: 0, integer: true }),
-    scored: readNumber(r.scored, `${path}.scored`),
-    bestVisit: readNumber(r.bestVisit, `${path}.bestVisit`),
-    checkout: readNullable(r.checkout, `${path}.checkout`, readNumber),
-  };
-  if (record.won !== (record.checkout !== null)) {
-    throw new DataError(`${path}: a won leg has a checkout, and a lost one doesn't`);
-  }
-  return record;
 }

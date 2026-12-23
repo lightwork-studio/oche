@@ -10,6 +10,7 @@ import { hazardIcon } from "./hazard-icons";
 import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } from "./hud-model";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
+import { createEarnedNotes, createRecordBook } from "./progress-panel";
 import { createSettingsPanel } from "./settings-panel";
 import { createShopPanel } from "./shop-panel";
 import { twistIcon } from "./twist-icons";
@@ -32,9 +33,11 @@ import { twistIcon } from "./twist-icons";
  * - Top right in a run, the leg and the venue. Under it, the leg's rule twist, from the opponent
  *   card the player picked, and its detail ("701 to start"). Under that, the leg's hazards, each
  *   with its icon, its name and how far it has built up (pips filling up to its cap), dim until
- *   it acts.
+ *   it acts. Under those, for a moment, what the player just unlocked or achieved
+ *   (`progress-panel.ts`).
  * - In a run, the screens that wait for the player: the title and the question before a new run
- *   replaces the saved one (`menu-panel.ts`), the shop between legs (`shop-panel.ts`), the next
+ *   replaces the saved one (`menu-panel.ts`), the record book (`progress-panel.ts`), the shop between
+ *   legs (`shop-panel.ts`), the next
  *   leg's two opponent cards, and the run's summary at its end, with its seed and its buttons.
  *   They hide the rest of the HUD, and the cards all of it but the leg and venue. Over all of
  *   them, the pause menu while the game is paused (`menu-panel.ts`).
@@ -52,7 +55,7 @@ import { twistIcon } from "./twist-icons";
  *
  * **Escape** pauses the game in a leg or a shop, and backs out of what is open: it closes the
  * settings (and does nothing else), resumes from the pause menu, keeps the saved run at the
- * question before a new run, and goes from the summary to the title.
+ * question before a new run, and goes from the record book and the summary to the title.
  */
 export interface Hud {
   update(model: HudModel): void;
@@ -85,8 +88,15 @@ export interface HudOptions {
   readonly onNewRun?: (seed: string) => void;
   /** Called when the player says yes, the new run may replace the saved one. */
   readonly onConfirmNewRun?: () => void;
-  /** Called when the player keeps the saved run rather than start a new one. */
+  /** Called when the player keeps the saved run rather than start a new one, or closes the book. */
   readonly onBack?: () => void;
+  /** Called when the player opens the record book, on the title. */
+  readonly onOpenBook?: () => void;
+  /**
+   * Called when the player clears their stats, unlocks and achievements in the settings, and says
+   * whether it was done. The settings only offer it when it is given.
+   */
+  readonly onResetProgress?: () => boolean;
   /** Called when the player pauses the game. */
   readonly onPause?: () => void;
   /** Called when the player resumes from the pause menu. */
@@ -186,7 +196,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   hazardsHead.textContent = "Hazards";
   const hazardList = el("ul", "hud-hazard-list", "hazard-list");
   hazards.append(hazardsHead, hazardList);
-  right.append(runBar, twist, hazards);
+  const earned = createEarnedNotes();
+  right.append(runBar, twist, hazards, earned.element);
 
   const screen = el("div", "hud-screen", "run-screen");
   const screenCard = el("div", "hud-panel hud-card hud-screen-card");
@@ -203,6 +214,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const choice = el("div", "hud-choice", "opponent-cards");
   const cards = (["riskier", "safer"] as const).map((risk) => opponentCard(risk, pickCard));
   choice.append(...cards.map((c) => c.button));
+  const summaryEarned = el("div", "hud-summary-earned", "summary-earned");
   const summarySeed = createSeedBox("summary-seed");
   const screenButtons = el("div", "hud-screen-buttons");
   const newRun = button("hud-action", "summary-new-run", "New run", () => options.onNewRun?.(""));
@@ -210,7 +222,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     options.onQuitToMenu?.(),
   );
   screenButtons.append(newRun, mainMenu);
-  screenCard.append(screenTitle, screenLine, choice, summary, summarySeed.element, screenButtons);
+  screenCard.append(
+    screenTitle,
+    screenLine,
+    choice,
+    summary,
+    summaryEarned,
+    summarySeed.element,
+    screenButtons,
+  );
   screen.append(screenCard);
 
   const notice = el("div", "hud-panel hud-notice", "save-notice");
@@ -248,18 +268,23 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onResume: () => options.onResume?.(),
     onQuitToMenu: () => options.onQuitToMenu?.(),
     onSettings: () => panel.open(),
+    onOpenBook: () => options.onOpenBook?.(),
+  });
+  const book = createRecordBook(hud, {
+    onBack: () => options.onBack?.(),
+    blocked: () => panel.isOpen(),
   });
   // The notice about the save shows over the screens and the menus.
   hud.append(notice);
   // The settings come after the shop and the menus, so their gear stays on top of them.
-  const panel = createSettingsPanel(hud, options.settings);
+  const panel = createSettingsPanel(hud, options.settings, window, options.onResetProgress);
   // Escape, after the settings had their say: an Escape that closed them is spent.
   const onEscape = (e: KeyboardEvent): void => {
     if (e.key !== "Escape" || e.repeat || e.defaultPrevented || panel.isOpen()) return;
     const model = current;
     if (model === null) return;
     if (model.pause !== null) options.onResume?.();
-    else if (model.screen?.kind === "confirm") options.onBack?.();
+    else if (model.screen?.kind === "confirm" || model.screen?.kind === "book") options.onBack?.();
     else if (model.screen?.kind === "summary") options.onQuitToMenu?.();
     else if (model.pausable) options.onPause?.();
     else return;
@@ -470,6 +495,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       shop.update(model.screen?.kind === "shop" ? model.screen : null);
       menus.update(model.screen, model.pause);
+      book.update(model.screen?.kind === "book" ? model.screen : null);
+      earned.update(model.earned);
       const s = model.screen;
       screen.hidden = s?.kind !== "summary" && s?.kind !== "choice";
       if (s?.kind === "summary" || s?.kind === "choice") {
@@ -494,6 +521,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         }
         const summaryOn = s.kind === "summary";
         summary.hidden = !summaryOn;
+        summaryEarned.hidden = !summaryOn || s.earned.length === 0;
+        summaryEarned.replaceChildren(
+          ...(summaryOn ? s.earned : []).map((row) => {
+            const line = el("div");
+            line.append(text(el("b"), `${row.label}: `), row.value);
+            return line;
+          }),
+        );
         summarySeed.element.hidden = !summaryOn;
         screenButtons.hidden = !summaryOn;
         if (summaryOn) summarySeed.set(s.seed);
@@ -539,6 +574,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       unsubscribe();
       window.removeEventListener("keydown", onEscape);
       menus.dispose();
+      book.dispose();
       shop.dispose();
       panel.dispose();
       hud.remove();

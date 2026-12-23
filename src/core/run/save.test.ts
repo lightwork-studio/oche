@@ -30,6 +30,7 @@ import {
   v6ToV7,
   v7ToV8,
   v8ToV9,
+  v9ToV10,
 } from "./save";
 import { type RunSave, resumeRunSession, startRunSession } from "./session";
 
@@ -93,6 +94,13 @@ const STEP = 1000 / 60;
  *   opened with three visits in a row, for 140, 100 and 60, Osric answered with three of his own, for
  *   100, 100 and 26, and the player has thrown the first dart of the next, at 181 to Osric's 275. Its
  *   hazards that leg are the spinning board and the sticky floor, with the board turned 117.13°.
+ * - `run-v10.save` was written by version 10 in the player's seventh run, of the seed `fixture-v10-2`,
+ *   which can draw from 30 of the 42 upgrades. The test player had won the first four legs with 439
+ *   gold and a run score of 4809, buying the Silver Service, the Closing In, the Second Wind and the
+ *   Bull Market. Before the fifth leg, at the Harbour Bar, it picked the riskier card (the Tide
+ *   Caller, with Winner Stays On and 40 gold for the win), and it has thrown the first dart of a
+ *   visit. Its hazards that leg are the spinning board and the shrinking bull, both at level 1, with
+ *   the board turned 28.93°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -288,6 +296,18 @@ const FIXTURE_V9_NEXT_DARTS: readonly string[] = [
   "double 20 37.118,-162.205 dart:13/135 checkout:53/176",
 ];
 
+/** The same for `run-v10.save`, on a turning board with four upgrades, to the checkout. */
+const FIXTURE_V10_NEXT_DARTS: readonly string[] = [
+  "single 17 -36.460,-108.800 dart:3/49",
+  "single 20 70.127,86.773 dart:3/58",
+  "treble 20 91.136,52.652",
+  "single 20 101.104,41.554",
+  "single 1 119.078,-18.757",
+  "single 16 -12.839,92.573 dart:3/53",
+  "single 8 45.374,133.466 dart:3/27",
+  "double 20 116.554,-119.249 dart:7/135 checkout:40/111",
+];
+
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
 const V5_CHOICE = {
   riskier: {
@@ -336,14 +356,41 @@ function savedRun(seed = "save", steps = 1000): RunSave {
   return session.save();
 }
 
-/** The same as version 7 would hold it: without the upgrades' levels, the deal or its numbers. */
+/**
+ * The same as version 7 would hold it: without the upgrades' levels, the deal or its numbers, the
+ * run's number, what it can draw from or its legs' tallies.
+ */
 function savedRunV7() {
   const save = JSON.parse(JSON.stringify(savedRun()));
+  delete save.run.number;
+  delete save.run.unlocked;
+  for (const result of save.run.results) delete result.tally;
   delete save.run.levels;
   delete save.run.deal;
-  if (save.leg !== null) delete save.leg.numbers;
+  if (save.leg !== null) {
+    delete save.leg.numbers;
+    delete save.leg.play.basePay;
+  }
   return save;
 }
+
+/** A leg's tally, as version 10 keeps it. */
+const TALLY = {
+  venue: "back-room",
+  opponent: "regular",
+  risk: null,
+  bestVisit: 140,
+  tons: 1,
+  maximums: 0,
+  trebles: 4,
+  doubles: 1,
+  bulls: 0,
+  misses: 2,
+  busts: 1,
+  finish: "D16",
+  gold: 40,
+  basePay: 35,
+};
 
 /** A save file with `data` as it is, and a checksum that matches it. */
 function file(data: unknown, version = SAVE_VERSION): string {
@@ -374,13 +421,15 @@ describe("the save file", () => {
 
   // It plays every save on for 4000 steps: about 3 s alone, so the 5 s default is too tight
   // when the whole suite shares the machine.
-  it("keeps loading a save from every version, and plays on from it", { timeout: 20_000 }, () => {
+  it("keeps loading a save from every version, and plays on from it", { timeout: 60_000 }, () => {
     const won = (darts: number, bestVisit: number, checkout: number) => ({
       won: true,
       darts,
       scored: 501,
       bestVisit,
       checkout,
+      // None of these versions kept more of a leg (`v9ToV10`).
+      tally: null,
     });
     // What each fixture holds: the run so far, and the leg in play with one dart in the board.
     const expected = {
@@ -543,7 +592,7 @@ describe("the save file", () => {
     expect(theirs?.double).toEqual({ inner: 162, outer: 170 });
     // It saves as it was read, but for its cards' opponents, which version 7 names by ID, its
     // upgrades' levels, which version 8 added, and its leg's numbers, which version 9 added.
-    expect(v6.save()).toEqual(v8ToV9(v7ToV8(v6ToV7(JSON.parse(fixture(6)).data))));
+    expect(v6.save()).toEqual(v9ToV10(v8ToV9(v7ToV8(v6ToV7(JSON.parse(fixture(6)).data)))));
     expect(v6.config.seats[1]).toEqual({
       kind: "ai",
       id: "deckhand",
@@ -586,7 +635,7 @@ describe("the save file", () => {
     expect(v7.state.darts).toHaveLength(1);
     expect(v7.state.match.legs[0]?.scores).toEqual([61, 141]);
     // It saves as it was read, with its upgrades' levels (none) and its leg's numbers added.
-    expect(v7.save()).toEqual(v8ToV9(v7ToV8(JSON.parse(fixture(7)).data)));
+    expect(v7.save()).toEqual(v9ToV10(v8ToV9(v7ToV8(JSON.parse(fixture(7)).data))));
     autoplay(v7, 4000, STEP);
     expect(v7.run.results.length).toBeGreaterThan(6);
     expect(v7.run.gold).toBeGreaterThan(766);
@@ -625,7 +674,7 @@ describe("the save file", () => {
     // The Wide Lane at level 2 (50% wider) and the Double Act's 20% on top.
     expect(v8.state.geometry.rings.double.outer).toBeCloseTo(166 + 4 * 1.5 * 1.2, 9);
     // It saves as it was read, with its leg's numbers added.
-    expect(v8.save()).toEqual(v8ToV9(JSON.parse(fixture(8)).data));
+    expect(v8.save()).toEqual(v9ToV10(v8ToV9(JSON.parse(fixture(8)).data)));
     autoplay(v8, 4000, STEP);
     expect(v8.run.results.length).toBeGreaterThan(4);
     expect(v8.run.gold).toBeGreaterThan(226);
@@ -657,13 +706,63 @@ describe("the save file", () => {
     expect(v9Leg?.scores).toEqual([181, 275]);
     expect(v9.state.darts).toHaveLength(1);
     // It saves as it was read, but for the key of the tables that dealt it, once they change.
-    const v9Data = JSON.parse(fixture(9)).data;
+    const v9Data = v9ToV10(JSON.parse(fixture(9)).data) as RunSave;
     const { deal } = v9.run;
     expect([null, v9Data.run.deal]).toContain(deal);
     expect(v9.save()).toEqual({ ...v9Data, run: { ...v9Data.run, deal } });
     autoplay(v9, 4000, STEP);
     expect(v9.run.results.length).toBeGreaterThan(4);
     expect(v9.run.gold).toBeGreaterThan(472);
+
+    // Version 10 was saved mid-leg in the player's seventh run, which can't draw from every upgrade,
+    // with what each leg came to.
+    const v10 = resumeRunSession(decodeRunSave(fixture(10), LADDER), OPTIONS);
+    expect(v10.run).toMatchObject({
+      seed: "fixture-v10-2",
+      number: 7,
+      leg: 4,
+      status: "playing",
+      gold: 439,
+      score: 4809,
+      upgrades: ["silver-service", "closing-in", "second-wind", "bull-market"],
+      choice: { picked: "riskier" },
+    });
+    expect(v10.run.unlocked).toHaveLength(30);
+    expect(v10.run.unlocked).not.toContain("encore");
+    expect(v10.run.results[0]?.tally).toEqual({
+      venue: "back-room",
+      opponent: "regular",
+      risk: null,
+      bestVisit: 100,
+      tons: 3,
+      maximums: 0,
+      trebles: 4,
+      doubles: 1,
+      bulls: 0,
+      misses: 2,
+      busts: 1,
+      finish: "D1",
+      gold: 68,
+      basePay: 68,
+    });
+    // The upgrades it bought after that paid on top of the base pay.
+    expect(v10.run.results.map((leg) => [leg.tally?.gold, leg.tally?.basePay])).toEqual([
+      [68, 68],
+      [84, 70],
+      [102, 76],
+      [295, 245],
+    ]);
+    expect(v10.state.economy.gold - v10.run.gold).toBe(55);
+    expect(v10.state.basePay).toEqual({ gold: 35, crowd: 65, streak: 3 });
+    expect(v10.run.results[3]?.tally).toMatchObject({ venue: "harbour-bar", risk: "safer" });
+    // It saves as it was read, but for the key of the tables that dealt it, once they change.
+    const v10Data = JSON.parse(fixture(10)).data;
+    expect([null, v10Data.run.deal]).toContain(v10.run.deal);
+    expect(v10.save()).toEqual({ ...v10Data, run: { ...v10Data.run, deal: v10.run.deal } });
+    autoplay(v10, 4000, STEP);
+    expect(v10.run.results.length).toBeGreaterThan(4);
+    expect(v10.run.results[4]?.tally).toMatchObject({ opponent: "tide-caller", risk: "riskier" });
+    expect(v10.run.unlocked).toHaveLength(30);
     expect(Object.keys(FIXTURES)).toHaveLength(SAVE_VERSION);
   });
 
@@ -754,6 +853,12 @@ describe("the save file", () => {
     expect(next.economy).toEqual({ gold: 581, score: 7271, crowd: 74, streak: 4 });
   });
 
+  it("plays on from the version 10 fixture with the same darts and pay, on a turning board", () => {
+    const next = nextDarts(fixture(10), FIXTURE_V10_NEXT_DARTS.length, true);
+    expect(next.darts).toEqual(FIXTURE_V10_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 553, score: 6042, crowd: 74, streak: 4 });
+  });
+
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
     // The version 3 fixture is mid-leg at the Harbour Bar, where legs now offer a choice.
     const save = decodeRunSave(fixture(3), LADDER);
@@ -823,7 +928,7 @@ describe("the save file", () => {
       d.run.deal = dealKey(LADDER, GAME_CONTENT);
       d.run.hazards = hazards;
     };
-    const won = { won: true, darts: 9, scored: 501, bestVisit: 180, checkout: 141 };
+    const won = { won: true, darts: 9, scored: 501, bestVisit: 180, checkout: 141, tally: null };
     const cases: [string, (d: typeof data) => void, RegExp][] = [
       ["an unknown field", (d) => (d.run.extra = 1), /extra isn't a known field/],
       ["a missing field", (d) => delete d.run.gold, /gold is missing/],
@@ -897,6 +1002,17 @@ describe("the save file", () => {
       ["a fractional crowd", (d) => (d.leg.play.economy.crowd = 39.5), /crowd must be a whole/],
       ["a negative streak", (d) => (d.leg.play.economy.streak = -1), /streak must be at least 0/],
       ["an unknown meter", (d) => (d.leg.play.economy.mood = 1), /mood isn't a known field/],
+      ["a leg with no base pay", (d) => delete d.leg.play.basePay, /basePay is missing/],
+      [
+        "a base pay below 0",
+        (d) => (d.leg.play.basePay.gold = -5),
+        /basePay\.gold must be at least/,
+      ],
+      [
+        "a score in the base pay",
+        (d) => (d.leg.play.basePay.score = 1),
+        /score isn't a known field/,
+      ],
       ["a leg with less gold than its run", (d) => (d.leg.play.economy.gold = 77), /less gold/],
       [
         "a leg with a lower run score than its run",
@@ -934,6 +1050,39 @@ describe("the save file", () => {
       ],
       ["a key that isn't one", (d) => (d.run.deal = "today"), /deal has the wrong form/],
       ["no key", (d) => delete d.run.deal, /deal is missing/],
+      ["no number", (d) => delete d.run.number, /number is missing/],
+      ["a run before the first", (d) => (d.run.number = 0), /number must be at least 1/],
+      ["part of a run", (d) => (d.run.number = 1.5), /number must be a whole number/],
+      ["nothing said of what is unlocked", (d) => delete d.run.unlocked, /unlocked is missing/],
+      ["unlocked upgrades in no list", (d) => (d.run.unlocked = {}), /unlocked must be a list/],
+      ["an unlocked one in the wrong form", (d) => (d.run.unlocked[0] = "Bad Id"), /wrong form/],
+      ["one unlocked twice", (d) => d.run.unlocked.push(d.run.unlocked[0]), /twice/],
+      ["no tally", (d) => delete d.run.results[0].tally, /tally is missing/],
+      ["a tally of nothing", (d) => (d.run.results[0].tally = {}), /tally\.venue is missing/],
+      ...(
+        [
+          ["busts", -1, /busts must be at least 0/],
+          ["trebles", 0.5, /trebles must be a whole number/],
+          ["finish", "D21", /finish has the wrong form/],
+          ["risk", "both", /risk must be one of/],
+          ["opponent", "The Regular", /opponent has the wrong form/],
+          ["mood", 1, /mood isn't a known field/],
+        ] as const
+      ).map(([field, value, message]): [string, (d: typeof data) => void, RegExp] => [
+        `a tally with ${field} ${value}`,
+        (d) => (d.run.results[0].tally = { ...TALLY, [field]: value }),
+        message,
+      ]),
+      [
+        "a lost leg with a finish",
+        (d) => {
+          d.run.status = "lost";
+          d.leg = null;
+          d.run.leg = 0;
+          d.run.results = [{ ...d.run.results[0], won: false, checkout: null, tally: TALLY }];
+        },
+        /a lost leg has no finish/,
+      ],
       ["no numbers", (d) => delete d.leg.numbers, /numbers is missing/],
       [
         "numbers for a hazard the leg hasn't",
@@ -984,7 +1133,14 @@ describe("the save file", () => {
         "a shop in a lost run",
         (d) => {
           d.run.status = "lost";
-          d.run.results.push({ won: false, darts: 9, scored: 100, bestVisit: 60, checkout: null });
+          d.run.results.push({
+            won: false,
+            darts: 9,
+            scored: 100,
+            bestVisit: 60,
+            checkout: null,
+            tally: null,
+          });
         },
         /only open between legs/,
       ],
@@ -1594,7 +1750,14 @@ describe("the save file", () => {
       read((d) => {
         d.leg = null;
         d.run.status = "lost";
-        d.run.results.push({ won: false, darts: 9, scored: 100, bestVisit: 60, checkout: null });
+        d.run.results.push({
+          won: false,
+          darts: 9,
+          scored: 100,
+          bestVisit: 60,
+          checkout: null,
+          tally: null,
+        });
         d.run.choice.picked = picked;
       });
     expect(() => lost("safer")).not.toThrow();
@@ -1666,7 +1829,7 @@ function seedWithCards(riskier: string, safer: string): string {
 /** A run of `seed` on its fourth leg, dealt from today's tables, in play against the riskier card. */
 function legInPlay(seed: string): ReturnType<typeof resumeRunSession> {
   const { run } = startRunSession(seed, OPTIONS);
-  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
   const dealt = dealLeg(LADDER, GAME_CONTENT, seed, 3);
   const session = resumeRunSession(
     { run: { ...run, leg: 3, results: [won, won, won], ...dealt }, leg: null },
@@ -1681,6 +1844,58 @@ function legInPlay(seed: string): ReturnType<typeof resumeRunSession> {
 function swap(choice: { riskier: unknown; safer: unknown }): void {
   [choice.riskier, choice.safer] = [choice.safer, choice.riskier];
 }
+
+/** Every upgrade version 9 had, in its order: all of them could come up in any run. */
+const V9_UPGRADES = [
+  "fresh-flights",
+  "bar-towel",
+  "fat-wire",
+  "wide-lane",
+  "dinner-plate",
+  "bullseye-lens",
+  "chalk-line",
+  "plumb-bob",
+  "friendly-neighbour",
+  "old-faithful",
+  "lodestone-tips",
+  "needle-point",
+  "chalked-fingers",
+  "firm-grip",
+  "first-of-the-night",
+  "closing-in",
+  "deep-lungs",
+  "slow-pulse",
+  "second-wind",
+  "hot-hand",
+  "sea-legs",
+  "ice-in-the-veins",
+  "fast-start",
+  "day-shift",
+  "brass-barrels",
+  "house-rules",
+  "spare-flight",
+  "lucky-bounce",
+  "cannonballs",
+  "top-shelf-only",
+  "wild-double",
+  "pint-money",
+  "bull-market",
+  "prize-cheque",
+  "gold-watch",
+  "tab-runner",
+  "silver-service",
+  "same-again",
+  "tip-jar",
+  "crowd-pleaser",
+  "encore",
+  "golden-arrows",
+];
+
+/** What the leg of `run-v9.save` had paid, 472 gold after the run's 426, with its meters. */
+const V9_BASE_PAY = { gold: 46, crowd: 55, streak: 3 };
+
+/** What the shop offers after the version 9 fixture's leg, as version 9 drew it. */
+const V9_NEXT_OFFERS: readonly string[] = ["needle-point", "sea-legs", "prize-cheque"];
 
 describe("migrating old saves", () => {
   it("brings data up one version at a time, in order", () => {
@@ -1752,7 +1967,7 @@ describe("migrating old saves", () => {
     );
     // A whole version 1 file reads as the version 2 data brought on to the current version.
     const loaded = decodeRunSave(fixture(1), LADDER);
-    expect(loaded).toEqual(v8ToV9(v7ToV8(v5ToV6(v4ToV5(v3ToV4(v2ToV3(v2)))))));
+    expect(loaded).toEqual(v9ToV10(v8ToV9(v7ToV8(v5ToV6(v4ToV5(v3ToV4(v2ToV3(v2))))))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
   });
 
@@ -1800,7 +2015,7 @@ describe("migrating old saves", () => {
     expect(v2ToV3({ run: 5 })).toEqual({ run: 5 });
     // A whole version 2 file reads as the version 3 data brought on to the current version.
     const loaded = decodeRunSave(fixture(2), LADDER);
-    expect(loaded).toEqual(v8ToV9(v7ToV8(v5ToV6(v4ToV5(v3ToV4(v3))))));
+    expect(loaded).toEqual(v9ToV10(v8ToV9(v7ToV8(v5ToV6(v4ToV5(v3ToV4(v3)))))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
   });
 
@@ -1827,7 +2042,7 @@ describe("migrating old saves", () => {
     );
     // The whole version 3 file reads as the version 4 data, and saves as the current version.
     const loaded = decodeRunSave(fixture(3), LADDER);
-    expect(loaded).toEqual(v8ToV9(v7ToV8(v5ToV6(v4ToV5(v4)))));
+    expect(loaded).toEqual(v9ToV10(v8ToV9(v7ToV8(v5ToV6(v4ToV5(v4))))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
   });
 
@@ -1853,7 +2068,7 @@ describe("migrating old saves", () => {
     );
     // The whole version 4 file reads as the version 5 data brought on to the current version.
     const loaded = decodeRunSave(fixture(4), LADDER);
-    expect(loaded).toEqual(v8ToV9(v7ToV8(v5ToV6(v5))));
+    expect(loaded).toEqual(v9ToV10(v8ToV9(v7ToV8(v5ToV6(v5)))));
     expect(JSON.parse(encodeRunSave(loaded)).version).toBe(SAVE_VERSION);
     // The leg after its shop offers a choice now, but the save's run was already on its way to the
     // leg's own opponent: it plays them at 501, with no twist, and the legs after it offer cards.
@@ -1886,7 +2101,7 @@ describe("migrating old saves", () => {
         shop: { offers: [null, null], rerolls: 1 },
       },
     });
-    expect(decodeRunSave(fixture(4), LADDER)).toEqual(v8ToV9(v7ToV8(v6)));
+    expect(decodeRunSave(fixture(4), LADDER)).toEqual(v9ToV10(v8ToV9(v7ToV8(v6))));
     expect(JSON.parse(encodeRunSave(decodeRunSave(fixture(4), LADDER))).version).toBe(SAVE_VERSION);
   });
 
@@ -1991,10 +2206,10 @@ describe("migrating old saves", () => {
       expect(v5ToV6(data)).toEqual(data);
       const text = file(data, 5);
       const loaded = decodeRunSave(text, LADDER);
-      expect(loaded).toEqual(v8ToV9(v7ToV8(data)));
+      expect(loaded).toEqual(v9ToV10(v8ToV9(v7ToV8(data))));
       const saved = JSON.parse(encodeRunSave(loaded));
       expect(saved.version).toBe(SAVE_VERSION);
-      expect(saved.data).toEqual(v8ToV9(v7ToV8(JSON.parse(text).data)));
+      expect(saved.data).toEqual(v9ToV10(v8ToV9(v7ToV8(JSON.parse(text).data))));
     }
     // Data that isn't version 5's shape passes on as it is, and the reader rejects it.
     expect(v5ToV6([5])).toEqual([5]);
@@ -2023,7 +2238,7 @@ describe("migrating old saves", () => {
         },
       },
     });
-    expect(decodeRunSave(fixture(6), LADDER)).toEqual(v8ToV9(v7ToV8(v7)));
+    expect(decodeRunSave(fixture(6), LADDER)).toEqual(v9ToV10(v8ToV9(v7ToV8(v7))));
     // Cards still to pick from come along too.
     const { choice } = v6.run;
     const waiting = { run: { ...v6.run, choice: { ...choice, picked: null } }, leg: null };
@@ -2131,7 +2346,7 @@ describe("migrating old saves", () => {
     const data = savedRunV7();
     expect(data.run.choice).toBeNull();
     expect(v6ToV7(data)).toEqual(data);
-    expect(decodeRunSave(file(data, 6), LADDER)).toEqual(v8ToV9(v7ToV8(data)));
+    expect(decodeRunSave(file(data, 6), LADDER)).toEqual(v9ToV10(v8ToV9(v7ToV8(data))));
     // Data that isn't version 6's shape passes on as it is, and the reader rejects it.
     expect(v6ToV7([6])).toEqual([6]);
     expect(v6ToV7({ run: null })).toEqual({ run: null });
@@ -2145,7 +2360,7 @@ describe("migrating old saves", () => {
     const v8 = v7ToV8(v7) as typeof v7;
     expect(v8).toEqual({ ...v7, run: { ...v7.run, levels: {} } });
     expect(v7.run.levels).toBeUndefined();
-    expect(decodeRunSave(fixture(7), LADDER)).toEqual(v8ToV9(v8));
+    expect(decodeRunSave(fixture(7), LADDER)).toEqual(v9ToV10(v8ToV9(v8)));
     // Between legs too.
     expect(v7ToV8({ run: v7.run, leg: null })).toEqual({ run: v8.run, leg: null });
     // Levels version 7 never had are refused, even empty ones.
@@ -2160,6 +2375,53 @@ describe("migrating old saves", () => {
     expect(() => decodeRunSave(file({ run: null, leg: null }, 7), LADDER)).toThrow(
       /run must be an object/,
     );
+  });
+
+  it("brings a version 9 save to version 10: everything unlocked, its first run, and no tallies", () => {
+    const v9 = JSON.parse(fixture(9)).data;
+    const v10 = v9ToV10(v9) as typeof v9;
+    expect(v10).toEqual({
+      run: {
+        ...v9.run,
+        number: 1,
+        // Written out, as version 9 could draw them: the migration must hold when the content changes.
+        unlocked: V9_UPGRADES,
+        results: v9.run.results.map((r: object) => ({ ...r, tally: null })),
+      },
+      leg: {
+        ...v9.leg,
+        // Version 9 didn't say which part of the leg's pay was its upgrades', so all of it counts.
+        play: { ...v9.leg.play, basePay: V9_BASE_PAY },
+      },
+    });
+    expect(v9ToV10({ ...v9, leg: null })).toMatchObject({ leg: null });
+    expect(v9.run.unlocked).toBeUndefined();
+    expect(decodeRunSave(fixture(9), LADDER)).toMatchObject({
+      run: { number: 1, unlocked: V9_UPGRADES },
+    });
+    // The shop goes on from the pool version 9 drew from, so the run's next counter is the same.
+    const session = resumeRunSession(decodeRunSave(fixture(9), LADDER), OPTIONS);
+    for (let i = 0; i < 20_000 && !session.between; i++) {
+      session.step(autoplayInput(session), STEP);
+    }
+    expect(session.run.shop?.offers).toEqual(V9_NEXT_OFFERS);
+    // A save without a run, or with something else in its place, stays as it was and is refused as
+    // it is read.
+    expect(v9ToV10([9])).toEqual([9]);
+    expect(v9ToV10({ run: null })).toEqual({ run: null });
+    expect(() => decodeRunSave(file({ run: null, leg: null }, 9), LADDER)).toThrow(
+      /run must be an object/,
+    );
+    // Nothing version 9 wrote has the new fields, so a save with one was tampered with.
+    for (const field of ["number", "unlocked"]) {
+      const odd = { run: { ...v9.run, [field]: 1 }, leg: null };
+      expect(() => decodeRunSave(file(odd, 9), LADDER)).toThrow(/version 9 has no such field/);
+    }
+    const { basePay } = v10.leg.play;
+    const based = { run: v9.run, leg: { ...v9.leg, play: { ...v9.leg.play, basePay } } };
+    expect(() => decodeRunSave(file(based, 9), LADDER)).toThrow(/basePay: version 9 has no such/);
+    const tallied = { run: { ...v9.run, results: v10.run.results }, leg: v9.leg };
+    expect(() => decodeRunSave(file(tallied, 9), LADDER)).toThrow(/tally: version 9 has no such/);
   });
 
   it("brings a version 8 save to version 9: the leg keeps its cards, and gains the numbers it was played with", () => {
@@ -2178,7 +2440,7 @@ describe("migrating old saves", () => {
       },
     });
     expect(v8.run.deal).toBeUndefined();
-    expect(decodeRunSave(fixture(8), LADDER)).toEqual(v9);
+    expect(decodeRunSave(fixture(8), LADDER)).toEqual(v9ToV10(v9));
     // Every hazard and twist version 8 had, at the caps of its venues, the bounty on its own roll.
     const numbersOf = (leg: number, hazards: string[], riskier?: string, segment?: number) => {
       const card = (opponent: string, id: string, gold: number) => ({

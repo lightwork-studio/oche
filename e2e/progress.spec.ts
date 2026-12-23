@@ -1,0 +1,356 @@
+import type { Page } from "@playwright/test";
+import { CAST } from "../src/core/content/cast";
+import { ACHIEVEMENTS } from "../src/core/meta/achievements";
+import { NEW_PROFILE } from "../src/core/meta/profile";
+import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
+import {
+  advance,
+  expect as expectSoon,
+  readState,
+  scenarioUrl,
+  test,
+  waitForReady,
+} from "./support";
+
+/**
+ * What outlives a run: the record book, the notes of what was just earned, the summary's lines and
+ * the reset. The HUD draws a new screen with the next frame, and CI's software GPU can hold one up
+ * for longer than the default 5 s.
+ */
+const FRAME_WAIT_MS = 30_000;
+const expect = expectSoon.configure({ timeout: FRAME_WAIT_MS });
+
+const PROFILE_KEY = "oche.save.profile";
+const SIZES = [
+  [1280, 720],
+  [1024, 768],
+  [800, 600],
+  [600, 900],
+] as const;
+
+const longest = (texts: readonly string[]): string =>
+  texts.reduce((a, b) => (b.length > a.length ? b : a));
+/** The longest texts a note of something earned can hold, and an opponent's longest line. */
+const LONGEST = {
+  name: longest(ACHIEVEMENTS.map((a) => a.name)),
+  how: longest(ACHIEVEMENTS.map((a) => a.how)),
+  line: longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat())),
+};
+
+/** The profile the page has stored. */
+async function stored(page: Page) {
+  const text = await page.evaluate((key) => localStorage.getItem(key), PROFILE_KEY);
+  return text === null ? null : decodeProfile(text);
+}
+
+/** What of the parts of `selector` sticks out of the window or is wider than its box. */
+async function misfits(page: Page, selector: string): Promise<string[]> {
+  return page.evaluate((selector) => {
+    const root = document.querySelector(selector);
+    if (root === null) throw new Error(`no ${selector} on the page`);
+    const found: string[] = [];
+    const box = root.getBoundingClientRect();
+    if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
+      found.push(`${selector} leaves the window`);
+    }
+    for (const e of root.querySelectorAll<HTMLElement>("*")) {
+      // What is hidden has no box.
+      if (e.getClientRects().length === 0) continue;
+      const { left, right } = e.getBoundingClientRect();
+      const name = `${e.className}: ${e.textContent?.slice(0, 30)}`;
+      if (left < box.left - 1 || right > box.right + 1) found.push(`sticks out, ${name}`);
+      if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) found.push(`too wide, ${name}`);
+    }
+    return found;
+  }, selector);
+}
+
+test.describe("the record book", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  for (const [width, height] of SIZES) {
+    test(`fits a ${width}×${height} window, page by page, and each page scrolls to its end`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("record-book", "1"));
+      await waitForReady(page);
+      const book = page.getByTestId("book-page");
+      for (const tab of ["stats", "unlocks", "achievements"]) {
+        await page.getByTestId(`book-tab-${tab}`).click();
+        await expect(page.getByTestId(`book-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+        await expect(book).toHaveAttribute("data-page", tab);
+        expect(await misfits(page, ".hud-book"), tab).toEqual([]);
+        // The wheel scrolls the page and nothing else, and its last line comes into view.
+        await book.hover();
+        await page.mouse.wheel(0, 5000);
+        const last = tab === "stats" ? book.locator("tr").last() : book.locator("li").last();
+        await expect(last).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId("book-back")).toBeInViewport({ ratio: 1 });
+      }
+    });
+  }
+
+  test("opens from the title, turns its pages and closes with the keyboard alone", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("menu-title", "1"));
+    await waitForReady(page);
+    await expect(page.getByTestId("continue-run")).toBeFocused();
+    // Continue, New run, the seed, the record book.
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+    await expect(page.getByTestId("open-book")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    await expect(page.getByTestId("record-book")).toBeVisible();
+    await expect(page.getByTestId("title")).toBeHidden();
+    await expect(page.getByTestId("book-tab-stats")).toBeFocused();
+    expect((await readState(page)).run?.screen).toBe("book");
+
+    const book = page.getByTestId("book-page");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("book-tab-unlocks")).toBeFocused();
+    await expect(book).toHaveAttribute("data-page", "unlocks");
+    await expect(book.locator("li")).toHaveCount(16);
+    await page.keyboard.press("End");
+    await expect(book.locator("li").last()).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Home");
+    await expect(book.locator("li").first()).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("book-tab-achievements")).toBeFocused();
+    await expect(book.locator("li")).toHaveCount(25);
+
+    // Back on the title, where the focus was, with the run still there.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("record-book")).toBeHidden();
+    await expect(page.getByTestId("open-book")).toBeFocused();
+    expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: true });
+  });
+});
+
+test.describe("what the player earns", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  for (const [width, height] of SIZES) {
+    test(`shows at the oche clear of the board and the HUD at ${width}×${height}, and takes no mouse`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("leg-earned", "1"));
+      await waitForReady(page);
+      await advance(page, 1500);
+      const notes = page.locator(".hud-earned-note");
+      await expect(notes).toHaveCount(3);
+      const clash = await page.evaluate((longest) => {
+        const hook = window.__oche;
+        if (!hook) throw new Error("no test hook on this page");
+        // Time is frozen, so the HUD doesn't draw over what is set here before it is measured: the
+        // wordiest notes, and the opponent's longest line over their plate.
+        for (const note of document.querySelectorAll(".hud-earned-note")) {
+          for (const [part, words] of [
+            [".hud-goal-name", longest.name],
+            [".hud-goal-how", longest.how],
+          ] as const) {
+            const e = note.querySelector(part);
+            if (e !== null) e.textContent = words;
+          }
+        }
+        const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
+        if (banter === null) throw new Error("the HUD has no banter");
+        banter.hidden = false;
+        banter.textContent = longest.line;
+        // The whole board, numbers and all.
+        const board = Array.from({ length: 72 }, (_, i) => {
+          const a = (i / 72) * 2 * Math.PI;
+          const p = hook.boardToViewport({ x: 225 * Math.cos(a), y: 225 * Math.sin(a) });
+          return { x: p.x * innerWidth, y: p.y * innerHeight };
+        });
+        const parts = ["run-bar", "hazards", "turn", "scoreboard", "visit", "economy", "banter"];
+        const found: string[] = [];
+        for (const note of document.querySelectorAll(".hud-earned-note")) {
+          const b = note.getBoundingClientRect();
+          const name = note.textContent;
+          if (b.left < 0 || b.right > innerWidth || b.bottom > innerHeight) {
+            found.push(`${name} leaves the window`);
+          }
+          if (board.some((p) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom)) {
+            found.push(`${name} lies over the board`);
+          }
+          const under = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          if (under !== null && note.contains(under)) found.push(`${name} takes the mouse`);
+          for (const id of [...parts, "rival"]) {
+            const other = document.querySelector(`[data-testid="${id}"]`);
+            if (other === null) continue;
+            const o = other.getBoundingClientRect();
+            if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
+              found.push(`${name} lies over ${id}`);
+            }
+          }
+        }
+        return found;
+      }, LONGEST);
+      expect(clash).toEqual([]);
+      // Each comes with its sound.
+      expect((await readState(page)).sounds.filter((s) => s.name === "unlock")).toHaveLength(3);
+      // And goes again on its own.
+      await advance(page, 12_000);
+      await expect(notes).toHaveCount(0);
+    });
+
+    test(`is listed in the run's summary, which still fits, at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("run-summary-earned", "1"));
+      await waitForReady(page);
+      await expect(page.getByTestId("summary-earned")).toContainText("Unlocked: Prize Cheque");
+      await expect(page.getByTestId("summary-earned")).toContainText(
+        "Achieved: First Round's on Them",
+      );
+      expect(await misfits(page, ".hud-screen-card")).toEqual([]);
+    });
+  }
+
+  test("counts a lost run, unlocks for the next one, and is there after a reload", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    // One lost leg short of an unlock.
+    const before = encodeProfile({
+      ...NEW_PROFILE,
+      counted: { run: 1, legs: 1, over: true },
+      totals: { ...NEW_PROFILE.totals, runs: 1, runsLost: 1, legsLost: 1 },
+    });
+    // Once: a reload must find what the game wrote.
+    await page.goto(scenarioUrl("board-default", "1"));
+    await page.evaluate(([key, text]) => localStorage.setItem(key, text), [
+      PROFILE_KEY,
+      before,
+    ] as const);
+    await page.goto(scenarioUrl("run-start", "progress-e2e"));
+    await waitForReady(page);
+    const start = (await readState(page)).run;
+    expect(start?.number).toBe(2);
+    expect(start?.unlocked).not.toContain("second-wind");
+
+    // The player never throws, so every visit runs out and the leg is lost.
+    for (let i = 0; i < 120; i++) {
+      if ((await readState(page)).game?.phase === "leg-over") break;
+      await advance(page, 5000);
+    }
+    expect((await readState(page)).game?.result?.winner).toBe(1);
+    await advance(page, 1000);
+    await expect(page.getByTestId("earned-second-wind")).toContainText("Second Wind");
+    // The notes keep clear of the leg's result.
+    const [note, card] = await Promise.all(
+      [page.getByTestId("earned-second-wind"), page.locator(".hud-result .hud-card")].map((l) =>
+        l.boundingBox(),
+      ),
+    );
+    if (note == null || card == null) throw new Error("the note or the result isn't on screen");
+    expect(note.x).toBeGreaterThanOrEqual(card.x + card.width);
+    await page.getByTestId("result-action").click();
+    await advance(page, 400);
+    await expect(page.getByTestId("summary-earned")).toContainText("Unlocked: Second Wind");
+    await expect(page.getByTestId("earned-second-wind")).toHaveCount(0);
+    expect((await stored(page))?.totals).toMatchObject({ runs: 2, runsLost: 2, legsLost: 2 });
+
+    // The game as the player opens it.
+    await page.goto("/?seed=progress-e2e-2");
+    await waitForReady(page);
+    await page.getByTestId("open-book").click();
+    await advance(page, 20);
+    await page.getByTestId("book-tab-unlocks").click();
+    await expect(page.getByTestId("goal-second-wind")).toHaveAttribute("data-done", "true");
+    await page.getByTestId("book-back").click();
+    await advance(page, 20);
+    await page.getByTestId("new-run").click();
+    await advance(page, 400);
+    const next = (await readState(page)).run;
+    expect(next?.number).toBe(3);
+    expect(next?.unlocked).toContain("second-wind");
+  });
+});
+
+test.describe("resetting the progress", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  test("asks first, keeps everything on a no, and clears it on a yes", async ({ page }) => {
+    await page.goto(scenarioUrl("board-default", "1"));
+    const rich = encodeProfile({
+      ...NEW_PROFILE,
+      counted: { run: 4, legs: 1, over: true },
+      totals: { ...NEW_PROFILE.totals, runs: 4, runsLost: 4, legsWon: 6, darts: 900 },
+      unlocks: [{ id: "gold-watch", run: 1 }],
+      achievements: [{ id: "first-leg", run: 1 }],
+    });
+    await page.evaluate(([key, text]) => localStorage.setItem(key, text), [
+      PROFILE_KEY,
+      rich,
+    ] as const);
+    await page.goto("/?seed=reset-e2e");
+    await waitForReady(page);
+    await page.getByTestId("title-settings").click();
+    await page.getByTestId("reset-open").click();
+    // The focus is on the way out, and Escape takes it too, without closing the settings.
+    await expect(page.getByTestId("reset-keep")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("reset-question")).toBeHidden();
+    await expect(page.getByTestId("settings-panel")).toBeVisible();
+    await expect(page.getByTestId("reset-open")).toBeFocused();
+    expect(await stored(page)).toMatchObject({ totals: { darts: 900 } });
+
+    // With the keyboard: open the question, step back to Reset, and press it.
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("reset-keep")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByTestId("reset-confirm")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("reset-said")).toHaveText("Done. Your record book is empty.");
+    expect(await stored(page)).toMatchObject({
+      totals: NEW_PROFILE.totals,
+      unlocks: [],
+      achievements: [],
+    });
+    await page.keyboard.press("Escape");
+    await page.getByTestId("open-book").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("book-tab-unlocks")).toContainText("0 of 16");
+  });
+
+  for (const [width, height] of SIZES) {
+    test(`the settings fit a ${width}×${height} window with the question open`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("menu-title", "1"));
+      await waitForReady(page);
+      await page.getByTestId("title-settings").click();
+      await page.getByTestId("reset-open").click();
+      await expect(page.getByTestId("reset-question")).toBeVisible();
+      expect(await misfits(page, '[data-testid="settings-panel"]')).toEqual([]);
+    });
+  }
+});
+
+test("a damaged record book never stops the game, and the player is told", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto(scenarioUrl("board-default", "1"));
+  await page.evaluate((key) => localStorage.setItem(key, "{ not a profile"), PROFILE_KEY);
+  await page.goto("/?seed=damaged-e2e");
+  await waitForReady(page);
+  await expect(page.getByTestId("save-notice")).toContainText("Your record book couldn't be read");
+  await page.getByTestId("save-notice-dismiss").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("save-notice")).toBeHidden();
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  expect((await readState(page)).run).toMatchObject({ screen: null, number: 1 });
+  expect((await stored(page))?.totals.runs).toBe(1);
+  // The damaged file is kept.
+  expect(await page.evaluate((key) => localStorage.getItem(`${key}.corrupt.1`), PROFILE_KEY)).toBe(
+    "{ not a profile",
+  );
+});

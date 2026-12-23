@@ -77,7 +77,7 @@ const LATER: { ladder: Ladder; content: ContentRegistry } = {
   }),
 };
 
-const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
 
 /** A run of `seed` waiting at its fourth leg's cards, dealt from today's tables. */
 function atCards(seed: string): RunState {

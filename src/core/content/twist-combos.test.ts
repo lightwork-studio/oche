@@ -119,7 +119,7 @@ function runWith(
   { upgrades = [], hazards = [], seed = "twist" }: Partial<RunState> = {},
 ): RunState {
   const start = startRun(seed, LADDER);
-  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
   const card = (opponent: string, id: string) => ({
     opponent,
     twist: { id, numbers: id === "bounty-segment" ? { segment: 20 } : {} },

@@ -27,7 +27,7 @@ import {
 } from "./run";
 import { decodeRunSave, encodeRunSave } from "./save";
 import { type RunSession, resumeRunSession, startRunSession } from "./session";
-import { type ShopItem, shopView } from "./shop";
+import { openShop, type ShopItem, shopView } from "./shop";
 
 const STEP = 1000 / 60;
 const LADDER = PLACEHOLDER_LADDER;
@@ -60,6 +60,8 @@ describe("a run", () => {
     const session = startRunSession("ladder", OPTIONS);
     expect(session.run).toEqual({
       seed: "ladder",
+      number: 1,
+      unlocked: GAME_CONTENT.ofKind("upgrade").map((d) => d.id),
       ladder: LADDER.id,
       leg: 0,
       status: "playing",
@@ -127,7 +129,29 @@ describe("a run", () => {
     run = finishLeg(run, wonLeg(), {}, LADDER);
     expect(run).toMatchObject({ leg: 1, status: "playing" });
     expect(run.results).toEqual([
-      { won: true, darts: 9, scored: 501, bestVisit: 180, checkout: 141 },
+      {
+        won: true,
+        darts: 9,
+        scored: 501,
+        bestVisit: 180,
+        checkout: 141,
+        tally: {
+          venue: "back-room",
+          opponent: "regular",
+          risk: null,
+          bestVisit: 180,
+          tons: 3,
+          maximums: 2,
+          trebles: 8,
+          doubles: 1,
+          bulls: 0,
+          misses: 0,
+          busts: 0,
+          finish: "D12",
+          gold: 0,
+          basePay: 0,
+        },
+      },
     ]);
     run = finishLeg(run, lostLeg(), {}, LADDER);
     expect(run).toMatchObject({ leg: 1, status: "lost" });
@@ -137,6 +161,22 @@ describe("a run", () => {
       scored: 0,
       bestVisit: 0,
       checkout: null,
+      tally: {
+        venue: "back-room",
+        opponent: LADDER.legs[1]?.opponent.id,
+        risk: null,
+        bestVisit: 0,
+        tons: 0,
+        maximums: 0,
+        trebles: 0,
+        doubles: 0,
+        bulls: 0,
+        misses: 6,
+        busts: 0,
+        finish: null,
+        gold: 0,
+        basePay: 0,
+      },
     });
     expect(() => finishLeg(run, wonLeg(), {}, LADDER)).toThrow(/over/);
     expect(runStats(run, LADDER)).toEqual({
@@ -190,9 +230,14 @@ describe("a run", () => {
 
   it("keeps the gold and run score a lost leg ended with", () => {
     const run = startRun("lost", LADDER);
-    const lost = finishLeg(run, lostLeg(), {}, LADDER, NO_EFFECTS, { gold: 17, score: 450 });
+    const lost = finishLeg(run, lostLeg(), {}, LADDER, NO_EFFECTS, {
+      gold: 17,
+      score: 450,
+      basePay: 12,
+    });
     expect(lost).toMatchObject({ status: "lost", gold: 17, score: 450 });
     expect(runStats(lost, LADDER)).toMatchObject({ gold: 17, score: 450 });
+    expect(lost.results.at(-1)?.tally).toMatchObject({ gold: 17, basePay: 12 });
     // Without the leg's wallet, the run keeps its own.
     expect(finishLeg(run, wonLeg(), {}, LADDER)).toMatchObject({ gold: 0, score: 0 });
   });
@@ -250,6 +295,82 @@ describe("a run", () => {
       expect(config.match.firstStarter).toBe(leg % 2);
       expect(config.seats[1]?.name).toBe(LADDER.legs[leg]?.opponent.name);
     }
+  });
+});
+
+describe("what a run takes from the player's profile, and keeps for it", () => {
+  const ALL = GAME_CONTENT.ofKind("upgrade").map((d) => d.id);
+  const FEW = ALL.slice(0, 12);
+
+  /** Every counter of a run, up to its fourth leg, won on paper. */
+  function counters(session: RunSession): (readonly (string | null)[])[] {
+    const seen: (readonly (string | null)[])[] = [];
+    for (let leg = 0; leg < 4; leg++) {
+      let { run } = session;
+      if (run.choice !== null) run = { ...run, choice: { ...run.choice, picked: "safer" } };
+      const next = resumeRunSession(
+        { run: finishLeg(run, wonLeg(), {}, LADDER), leg: null },
+        OPTIONS,
+      );
+      // The shop opens when a session ends the leg, so it is rolled here for the run as it is.
+      const opened = openShop(next.run, GAME_CONTENT, SHOP);
+      seen.push(opened.shop?.offers ?? []);
+      session = next;
+    }
+    return seen;
+  }
+
+  it("starts with the number and the upgrades it is given, and refuses others", () => {
+    const { run } = startRunSession("meta", OPTIONS, { number: 12, unlocked: [...FEW].reverse() });
+    expect(run).toMatchObject({ number: 12, unlocked: FEW });
+    for (const number of [0, -1, 1.5, Number.NaN, 2_000_000_000]) {
+      expect(() => startRunSession("meta", OPTIONS, { number })).toThrow(/whole number from 1/);
+    }
+    expect(() => startRunSession("meta", OPTIONS, { unlocked: ["sticky-floor"] })).toThrow(
+      /sticky-floor isn't an upgrade/,
+    );
+  });
+
+  it("deals the same ladder from a seed whatever is unlocked, and the same shops from the same set", () => {
+    const all = startRunSession("meta", OPTIONS);
+    const few = startRunSession("meta", OPTIONS, { number: 3, unlocked: FEW });
+    expect(few.run).toEqual({ ...all.run, number: 3, unlocked: FEW });
+    expect(few.state).toEqual(all.state);
+    const fewCounters = counters(few);
+    expect(fewCounters.flat().every((id) => id !== null && FEW.includes(id))).toBe(true);
+    expect(counters(startRunSession("meta", OPTIONS, { unlocked: FEW }))).toEqual(fewCounters);
+    expect(counters(all)).not.toEqual(fewCounters);
+    // Three runs through the ladder's shops take their time on a busy machine.
+  }, 30_000);
+
+  it("keeps a record of the leg in play, which becomes the finished leg's", () => {
+    // The test player wins the first leg of this seed.
+    const session = startRunSession("fixture-v2", OPTIONS);
+    expect(session.record()).toMatchObject({ won: false, darts: 0, scored: 0, checkout: null });
+    let last = session.record();
+    let visits = 0;
+    for (let i = 0; i < 20_000 && !session.between; i++) {
+      session.step(autoplayInput(session), STEP);
+      const now = session.record();
+      if (now === null) break;
+      if (now.darts !== last?.darts) visits++;
+      expect(now.darts).toBeGreaterThanOrEqual(last?.darts ?? 0);
+      last = now;
+    }
+    expect(visits).toBeGreaterThan(3);
+    // Between legs there is none: the run has it.
+    expect(session.record()).toBeNull();
+    const [done] = session.run.results;
+    expect(done).toMatchObject({ won: true, checkout: 21, tally: { opponent: "regular" } });
+    expect(done?.darts).toBe(last?.darts);
+    expect(done?.tally?.gold).toBe(session.run.gold);
+  });
+
+  it("can be given another number, which it saves", () => {
+    const session = startRunSession("meta", OPTIONS);
+    session.renumber(9);
+    expect(session.run.number).toBe(9);
+    expect(session.save().run.number).toBe(9);
   });
 });
 
@@ -564,13 +685,19 @@ describe("the opponent choice", () => {
   it("pays the picked card's gold on a win, and nothing on a loss", () => {
     const at = runAt(seedWith("stay-on"), 3);
     const riskier = chooseOpponent(at, "riskier");
-    const wallet = { gold: 120, score: 900 };
+    const wallet = { gold: 120, score: 900, basePay: 80 };
     expect(finishLeg(riskier, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet)).toMatchObject({
       gold: 160,
       score: 900,
     });
     const safer = chooseOpponent(at, "safer");
-    expect(finishLeg(safer, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet).gold).toBe(130);
+    const paid = finishLeg(safer, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet);
+    expect(paid.gold).toBe(130);
+    // The card's gold is part of what the leg paid, and of its base pay.
+    expect(paid.results.at(-1)?.tally).toMatchObject({
+      gold: 130 - safer.gold,
+      basePay: 90,
+    });
     expect(finishLeg(riskier, lostLeg(), {}, LADDER, NO_EFFECTS, wallet)).toMatchObject({
       status: "lost",
       gold: 120,

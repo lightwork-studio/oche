@@ -3,13 +3,25 @@ import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import type { Effect } from "../core/effects/effect";
 import { createPipeline } from "../core/effects/pipeline";
-import { planTasks, runSeed, runTask, type SimArgs } from "./batch";
+import { NEW_PROFILE } from "../core/meta/profile";
+import { openUpgrades } from "../core/meta/unlocks";
+import { planTasks, runSeed, runTask, type SimArgs, unlockedOf } from "./batch";
 import { PROBES } from "./probes";
-import { exitCodeOf, formatReport } from "./report";
+import { exitCodeOf, formatReport, type SimReport } from "./report";
 import { simulateRun } from "./run";
 import { simulate } from "./simulate";
 
-const ARGS: SimArgs = { runs: 4, skills: [2, 5], seed: "report", probes: 1 };
+const ARGS: SimArgs = { runs: 4, skills: [2, 5], seed: "report", probes: 1, profile: "full" };
+
+/** An effect of the run's own that breaks when the first leg ends. */
+const broken: Effect = {
+  id: "broken",
+  priority: 0,
+  initialState: null,
+  onLegEnd: () => {
+    throw new Error("the effect broke");
+  },
+};
 
 describe("the simulator's report", { timeout: 60_000 }, () => {
   const report = simulate(ARGS);
@@ -97,18 +109,8 @@ describe("the simulator's report", { timeout: 60_000 }, () => {
 });
 
 describe("a run that throws", { timeout: 60_000 }, () => {
-  /** An effect of the run's own that breaks when the first leg ends. */
-  const broken: Effect = {
-    id: "broken",
-    priority: 0,
-    initialState: null,
-    onLegEnd: () => {
-      throw new Error("the effect broke");
-    },
-  };
-
   it("is reported with its seed and the command to replay it, and fails the batch", () => {
-    const args: SimArgs = { runs: 2, skills: [3], seed: "boom", probes: 0 };
+    const args: SimArgs = { runs: 2, skills: [3], seed: "boom", probes: 0, profile: "full" };
     const report = simulate(args, { pipeline: createPipeline([broken]) });
     expect(report.failures.map((f) => f.seed)).toEqual([
       runSeed("boom", 3, 0),
@@ -125,7 +127,7 @@ describe("a run that throws", { timeout: 60_000 }, () => {
 
 describe("a batch's tasks", { timeout: 60_000 }, () => {
   it("are the runs at each skill, then each probe variant's legs at each skill", () => {
-    const tasks = planTasks({ runs: 3, skills: [1, 4], seed: "x", probes: 2 });
+    const tasks = planTasks({ runs: 3, skills: [1, 4], seed: "x", probes: 2, profile: "full" });
     const runs = tasks.filter((t) => t.kind === "run");
     expect(runs).toHaveLength(6);
     const variants = PROBES.reduce((n, p) => n + p.variants.length, 0);
@@ -137,13 +139,46 @@ describe("a batch's tasks", { timeout: 60_000 }, () => {
     expect(result.ok && result.log).toEqual(simulateRun(runSeed("replay", 2, 1), 2));
   });
 
+  it("play a new player's runs from what is open at the start, and say how to replay them", () => {
+    const start = openUpgrades(NEW_PROFILE, GAME_CONTENT);
+    expect(unlockedOf("new")).toEqual(start);
+    expect(unlockedOf("full")).toEqual(GAME_CONTENT.ofKind("upgrade").map((d) => d.id));
+    const args: SimArgs = { runs: 8, skills: [5], seed: "profile", probes: 0, profile: "new" };
+    const bought = (report: SimReport): string[] =>
+      report.skills.flatMap((s) => s.upgrades.filter((u) => u.held.n > 0).map((u) => u.id));
+    const fresh = simulate(args);
+    expect(bought(fresh).length).toBeGreaterThan(5);
+    expect(bought(fresh).filter((id) => !start.includes(id))).toEqual([]);
+    expect(bought(simulate({ ...args, profile: "full" })).some((id) => !start.includes(id))).toBe(
+      true,
+    );
+    expect(formatReport(fresh)).toContain("a new player's upgrades");
+
+    const failed = simulate({ ...args, runs: 1 }, { pipeline: createPipeline([broken]) });
+    expect(formatReport(failed)).toContain(
+      'pnpm sim --replay "profile/s5/0" --skill 5 --profile new',
+    );
+  });
+
   it("refuse arguments a batch can't take", () => {
-    expect(() => planTasks({ runs: 1, skills: [6], seed: "x", probes: 0 })).toThrow(RangeError);
-    expect(() => planTasks({ runs: 1, skills: [], seed: "x", probes: 0 })).toThrow(RangeError);
-    expect(() => planTasks({ runs: -1, skills: [1], seed: "x", probes: 0 })).toThrow(RangeError);
-    expect(() => planTasks({ runs: 1, skills: [1, 1], seed: "x", probes: 0 })).toThrow(RangeError);
-    expect(() => planTasks({ runs: 1, skills: [1], seed: "", probes: 0 })).toThrow(RangeError);
+    expect(() =>
+      planTasks({ runs: 1, skills: [6], seed: "x", probes: 0, profile: "full" }),
+    ).toThrow(RangeError);
+    expect(() => planTasks({ runs: 1, skills: [], seed: "x", probes: 0, profile: "full" })).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      planTasks({ runs: -1, skills: [1], seed: "x", probes: 0, profile: "full" }),
+    ).toThrow(RangeError);
+    expect(() =>
+      planTasks({ runs: 1, skills: [1, 1], seed: "x", probes: 0, profile: "full" }),
+    ).toThrow(RangeError);
+    expect(() => planTasks({ runs: 1, skills: [1], seed: "", probes: 0, profile: "full" })).toThrow(
+      RangeError,
+    );
     const long = "s".repeat(121);
-    expect(() => planTasks({ runs: 1, skills: [1], seed: long, probes: 0 })).toThrow(RangeError);
+    expect(() =>
+      planTasks({ runs: 1, skills: [1], seed: long, probes: 0, profile: "full" }),
+    ).toThrow(RangeError);
   });
 });

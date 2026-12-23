@@ -73,6 +73,12 @@ function savedRun(dir: string): string {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
+/** The number of runs in the player's profile. */
+function runsInProfile(dir: string): number {
+  const text = readFileSync(join(dir, "saves", "profile.save"), "utf8");
+  return JSON.parse(text).data.totals.runs;
+}
+
 /** The darts of the visit in the save, as a restart will find them. */
 function dartsInSave(dir: string): number {
   const text = savedRun(dir);
@@ -181,13 +187,21 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     await quit(game);
     expect(game.errors).toEqual([]);
     const kept = savedRun(desktop.dir);
-    expect(readdirSync(join(desktop.dir, "saves")).sort()).toEqual(["run.backup.save", "run.save"]);
+    // The run with its backup, and the player's profile, which nothing has changed since it started.
+    expect(readdirSync(join(desktop.dir, "saves")).sort()).toEqual([
+      "profile.save",
+      "run.backup.save",
+      "run.save",
+    ]);
+    expect(runsInProfile(desktop.dir)).toBe(1);
 
     // A restart offers the run, with the dart thrown.
     game = await desktop.start();
     page = game.page;
     await expect(page.getByTestId("continue-run")).toBeVisible(FRAME);
     expect(savedRun(desktop.dir)).toBe(kept);
+    // Going on with a run doesn't count it again.
+    expect(runsInProfile(desktop.dir)).toBe(1);
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
     await page.getByTestId("continue-run").click();
     await expect(page.getByTestId("title")).toBeHidden(FRAME);

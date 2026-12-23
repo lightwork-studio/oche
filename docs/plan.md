@@ -112,9 +112,11 @@ src/
     match/     501 state machine: visits, busts, double out, legs
     ai/        opponent aim and scatter, checkout-route solver
     run/       legs, venues, gold, shop, opponent choice, hazards
+    meta/      the player's profile: lifetime stats, unlocks, achievements
     effects/   one hook pipeline for upgrades, hazards and rule twists
     content/   data: upgrades, hazards, twists, opponents, venues
     rng.ts
+    save-file.ts  the envelope every save comes in: format, version, checksum
   sim/         headless bot player and balance CLI
   render/      Three.js scene, camera, VFX
   ui/          HUD, shop, menus
@@ -206,16 +208,16 @@ their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` wo
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
 but without a state slot, so no save holds it and changing one never breaks a leg in play. What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
-unlocks and starting styles narrow it. When unlocks come (M4.T8), a run stores the set of upgrades it
-started with and rolls from that, so an unlock during a run changes nothing for its seed. That is a
-new field, so it needs a new save version.
+unlocks and starting styles narrow it. A run stores the set of upgrades that were unlocked when it
+started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
 
 **What a save is checked against.** A save names content by ID and is checked against today's content
 when it loads (`assertShopContent` in `src/core/run/shop.ts`, `resumeRunSession`, and each effect's
 `assertState`). So some changes to the data make saves unreadable. Each of these needs a new save
 version with a migration (`src/core/run/save.ts`):
 
-- removing or renaming an upgrade, or removing one of its levels;
+- removing or renaming an upgrade, or removing one of its levels. Every run lists the upgrades it can
+  draw from, so this touches every save, not only those of players who own it;
 - fewer charges a leg (`perLeg`) than a saved leg has spent;
 - fewer slots, or fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
@@ -237,6 +239,38 @@ player on 1 is refused when nothing finishes 1 any more.
 New content needs no new version either, so an older copy of the game that lacks it takes the save for
 a damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over
 it. That is accepted. A version is raised when the format changes.
+
+**Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
+stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
+version and migrations, in a save slot of its own (`src/platform/profile-save.ts`), so it has a
+backup, copies of what can't be read, and leaves a newer game's file alone, in the browser and in the
+desktop build. A profile that can't be read, or is held by another program, never stops the player
+from playing, and the game tells them.
+
+- **Counting.** The profile never counts what it sees happen, only what the run holds: each finished
+  leg keeps a tally (`src/core/run/tally.ts`), each run has a number, and the profile remembers the
+  last run and leg it counted. So nothing counts twice, and a profile that is behind its run, because
+  the game stopped between the two saves, catches up when the run loads. Tons, 180s and the best visit
+  count at the board's plain values, before upgrades change what a dart is worth.
+- **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
+  goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
+  earned, by lost runs too. Everything that isn't in the list is open. A new kind of thing to unlock,
+  such as a starting style, adds its kind and its entries. The IDs are stable, for the profile and for
+  a store's achievements later. The profile keeps IDs the game doesn't know, so adding or removing an
+  entry needs no new version. A new stat, or any other new field, does.
+- **What comes later.** A bank, permanent ranks and what they pay are new fields of the profile with
+  a new version and a migration. The numbers they can start from are kept already: all gold ever
+  earned, the base pay (`src/core/run/base-pay.ts`: what those legs would have paid without upgrades
+  and set bonuses, which a wage has to go by, or gold upgrades would pay twice), the runs started,
+  and each run's own number.
+- **Seeds and unlocks.** A seed decides the ladder's hazards, opponent cards and legs whatever is
+  unlocked. What the shops offer follows from the seed and the run's set of unlocked upgrades. So two
+  players with the same seed and the same set get the same run, and with different sets the same
+  opponents and other shops. A run on a typed seed draws from what its player has unlocked. A run that
+  is compared, such as the daily run (M6.T1), has to give everyone the same set instead:
+  `startRunSession(seed, options, { unlocked })` takes any, everything or only what a new player has.
+  It counts towards the player's profile like any other run.
+- **The simulator** plays with everything unlocked, or with a new player's set (`--profile new`).
 
 **A dealt leg keeps what it was dealt** (`src/core/run/deal.ts`). A leg's hazards, its opponent
 cards and their numbers are dealt from tables that change with every balance pass: the venues'

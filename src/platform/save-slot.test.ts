@@ -467,7 +467,7 @@ describe("the run save slot", () => {
   it("loads a won run and not its backup when the ladder has grown since, so it isn't won twice", () => {
     // The last leg, from a run that has won the eight before it: played until the player wins it.
     const last = PLACEHOLDER_LADDER.legs.length - 1;
-    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
     const storage = memorySaveStorage();
     const slot = runSaveSlot(storage, OPTIONS);
     let session: RunSession | null = null;

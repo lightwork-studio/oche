@@ -5,7 +5,13 @@ describe("the simulator's command line", () => {
   it("reads the task's own command", () => {
     expect(parseCommand(["--runs", "1000", "--skill", "1..5"])).toEqual({
       mode: "batch",
-      args: { runs: 1000, skills: [1, 2, 3, 4, 5], seed: DEFAULTS.seed, probes: 0 },
+      args: {
+        runs: 1000,
+        skills: [1, 2, 3, 4, 5],
+        seed: DEFAULTS.seed,
+        probes: 0,
+        profile: "full",
+      },
       workers: null,
       out: DEFAULTS.out,
     });
@@ -19,6 +25,7 @@ describe("the simulator's command line", () => {
         "3",
         "--seed",
         "abc",
+        "--profile=new",
         "--probes=5",
         "--workers",
         "2",
@@ -27,7 +34,7 @@ describe("the simulator's command line", () => {
       ]),
     ).toEqual({
       mode: "batch",
-      args: { runs: 10, skills: [3], seed: "abc", probes: 5 },
+      args: { runs: 10, skills: [3], seed: "abc", probes: 5, profile: "new" },
       workers: 2,
       out: "r.json",
     });
@@ -38,12 +45,17 @@ describe("the simulator's command line", () => {
       mode: "replay",
       seed: "oche/s3/7",
       skill: 3,
+      profile: "full",
       probe: null,
       variant: null,
     });
     expect(
       parseCommand(["--replay", "x", "--skill", "2", "--probe", "top-shelf", "--variant", "none"]),
     ).toMatchObject({ mode: "replay", probe: "top-shelf", variant: "none" });
+    expect(parseCommand(["--replay", "x", "--skill", "2", "--profile", "new"])).toMatchObject({
+      mode: "replay",
+      profile: "new",
+    });
   });
 
   it("reads skills as one, a range or a list", () => {
@@ -61,6 +73,7 @@ describe("the simulator's command line", () => {
       ["--skill", "6"],
       ["--skill", "1,1"],
       ["--workers", "0"],
+      ["--profile", "old"],
       ["--frobnicate", "1"],
       ["--runs", "1", "--runs", "2"],
       ["--replay", "x"],

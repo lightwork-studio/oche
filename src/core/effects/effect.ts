@@ -87,6 +87,11 @@ export interface Effect<S extends EffectState = EffectState> {
    */
   readonly slotless?: boolean;
   /**
+   * True for an effect the player owns: an upgrade's or a set bonus's. The base pay leaves it out
+   * (`run/base-pay.ts`).
+   */
+  readonly owned?: boolean;
+  /**
    * True for an effect that keeps the leg's hazards away: a run plays the leg it is active in
    * without them (`legEffects` in `run/run.ts`).
    */

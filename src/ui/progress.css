@@ -1,0 +1,312 @@
+/*
+ * The player's record book, the notes of what they just earned, and the question before the settings
+ * clear it all. Colours, type and shared components come from the UI kit (`kit.css`), as in hud.css.
+ */
+
+/* The book: a wide card whose page scrolls, so it is the same size whatever is on it. */
+.hud-book {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: calc(760 * var(--u));
+  max-width: calc(100% - 32 * var(--u));
+  height: min(calc(640 * var(--u)), calc(100% - 32 * var(--u)));
+  padding-top: calc(20 * var(--u));
+  padding-bottom: calc(18 * var(--u));
+}
+
+.hud-book > .hud-result-title {
+  font-size: var(--kit-text-2xl);
+}
+
+.hud-book-tabs {
+  display: flex;
+  gap: var(--kit-space-2);
+  margin-top: var(--kit-space-4);
+}
+
+/* A tab: a quiet plate, and a brass one for the page that is open. */
+.hud-book-tab {
+  flex: 1;
+  padding: calc(9 * var(--u)) var(--kit-space-3) var(--kit-space-3);
+  border: 1px solid var(--kit-edge);
+  border-radius: var(--kit-radius-m) var(--kit-radius-m) 0 0;
+  background: var(--kit-tint);
+  color: var(--kit-ink);
+  font: 700 var(--kit-text-s) / 1.1 var(--kit-font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background-color var(--kit-fast) var(--kit-ease),
+    color var(--kit-fast) var(--kit-ease);
+}
+
+.hud-book-tab:hover {
+  background: var(--kit-tint-brass);
+  color: var(--kit-brass-light);
+}
+
+.hud-book-tab[aria-selected="true"] {
+  border-color: var(--kit-brass-deep);
+  background: linear-gradient(180deg, var(--kit-brass-light), var(--kit-brass));
+  color: var(--kit-brass-ink);
+}
+
+.hud-book-count {
+  font-size: var(--kit-text-xs);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.hud-book-page {
+  flex: 1;
+  min-height: 0;
+  padding: var(--kit-space-3) var(--kit-space-5) var(--kit-space-5);
+  overflow-y: auto;
+  border: 1px solid var(--kit-edge);
+  border-radius: 0 0 var(--kit-radius-m) var(--kit-radius-m);
+  background: var(--kit-tint);
+  text-align: left;
+  scrollbar-color: var(--kit-brass-deep) transparent;
+  scrollbar-gutter: stable;
+}
+
+.hud-book-tab:focus-visible,
+.hud-book-page:focus-visible {
+  outline: none;
+  box-shadow: var(--kit-glow-focus);
+}
+
+.hud-book-line {
+  margin: var(--kit-space-3) 0 var(--kit-space-4);
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+}
+
+/* The stats: two columns of tables, in a box as high as they are, so the page scrolls down. */
+.hud-book-columns {
+  columns: 2;
+  column-gap: var(--kit-space-6);
+}
+
+.hud-book-stats {
+  padding: var(--kit-space-3) 0;
+  break-inside: avoid;
+}
+
+.hud-book-head {
+  margin: 0;
+  color: var(--kit-brass);
+  font: 400 var(--kit-text-l) / 1.2 var(--kit-font-sign);
+}
+
+.hud-book-stats .hud-stats {
+  margin-top: var(--kit-space-2);
+  font-size: var(--kit-text-s);
+}
+
+.hud-book-stats .hud-stats td {
+  padding: calc(5 * var(--u)) 0 var(--kit-space-1);
+}
+
+/* What there is to earn: a row each, with a rosette once it is done. */
+.hud-goals {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-goal {
+  display: grid;
+  grid-template-columns: auto 1fr calc(112 * var(--u));
+  align-items: center;
+  gap: var(--kit-space-4);
+  padding: var(--kit-space-3) 0;
+  border-top: 1px solid var(--kit-edge);
+}
+
+.hud-goal-mark {
+  color: var(--kit-ink-dim);
+}
+
+.hud-goal-mark svg {
+  display: block;
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-goal-name {
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.hud-goal-how {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+}
+
+.hud-goal-gives {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+  font-weight: 500;
+}
+
+.hud-goal-at {
+  text-align: right;
+}
+
+.hud-goal-progress {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 600;
+}
+
+.hud-goal-bar {
+  display: block;
+  height: calc(6 * var(--u));
+  margin-top: var(--kit-space-1);
+  overflow: hidden;
+  border-radius: calc(3 * var(--u));
+  background: var(--kit-well);
+}
+
+.hud-goal-fill {
+  display: block;
+  height: 100%;
+  background: var(--kit-brass);
+  transform-origin: left;
+}
+
+.hud .hud-book-back {
+  align-self: center;
+  margin-top: var(--kit-space-4);
+}
+
+/* The way into the book and the settings, side by side on the title. */
+.hud-menu-pair {
+  display: flex;
+  gap: calc(10 * var(--u));
+}
+
+.hud-menu-pair .hud-action {
+  flex: 1;
+  padding-left: var(--kit-space-3);
+  padding-right: var(--kit-space-3);
+  white-space: nowrap;
+}
+
+/* What was just earned: notes in the right column, clear of the board. They take no mouse. */
+.hud-earned {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--kit-space-2);
+}
+
+/* In a window taller than wide, the board reaches under the column: they stand in a row below it,
+   above the opponent's plate and its longest line. */
+@media (max-aspect-ratio: 1 / 1) {
+  .hud-earned {
+    position: fixed;
+    right: 0;
+    bottom: calc(210 * var(--u));
+    left: 0;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+  }
+}
+
+.hud-earned-note {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  width: calc(196 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-4) var(--kit-space-3) calc(10 * var(--u));
+  border-left: calc(4 * var(--u)) solid var(--kit-brass);
+}
+
+.hud-earned-note .hud-goal-name {
+  font-size: var(--kit-text-s);
+}
+
+.hud-earned-note .hud-goal-how {
+  font-size: var(--kit-text-2xs);
+}
+
+.hud-earned-note .hud-goal-mark {
+  color: var(--kit-brass);
+}
+
+.hud-earned-tag {
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* A row that is done. */
+.hud-goal[data-done="true"] .hud-goal-mark {
+  color: var(--kit-brass);
+}
+
+.hud-goal[data-done="true"] .hud-goal-name {
+  color: var(--kit-brass-light);
+}
+
+.hud-goal[data-done="true"] .hud-goal-progress {
+  color: var(--kit-good);
+}
+
+/* What the run earned, on its summary. */
+.hud-summary-earned {
+  margin-top: var(--kit-space-4);
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.hud-summary-earned b {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+/* The settings' reset, and the question before it. */
+.hud-reset {
+  margin-top: var(--kit-space-3);
+  padding-top: var(--kit-space-4);
+  border-top: 1px solid var(--kit-edge);
+}
+
+.hud .hud-reset .hud-action {
+  width: 100%;
+  margin-top: 0;
+  padding: var(--kit-space-3);
+  font-size: var(--kit-text-xs);
+}
+
+.hud-reset-ask {
+  color: var(--kit-ink);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.hud-reset-answers {
+  display: flex;
+  gap: var(--kit-space-3);
+  margin-top: var(--kit-space-3);
+}

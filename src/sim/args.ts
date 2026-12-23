@@ -1,18 +1,20 @@
 import type { SimArgs } from "./batch";
-import { assertArgs } from "./batch";
+import { assertArgs, SIM_PROFILES, type SimProfile } from "./batch";
 import { MAX_SKILL, MIN_SKILL } from "./policy";
 
 /**
  * The simulator's command line (`pnpm sim`):
  *
  * ```
- * pnpm sim [--runs 100] [--skill 1..5] [--seed oche] [--probes 0] [--workers auto] [--out <file>]
- * pnpm sim --replay <seed> --skill <n> [--probe <id> --variant <id>]
+ * pnpm sim [--runs 100] [--skill 1..5] [--seed oche] [--profile full] [--probes 0] [--workers auto]
+ *   [--out <file>]
+ * pnpm sim --replay <seed> --skill <n> [--profile full] [--probe <id> --variant <id>]
  * ```
  *
  * - `--runs`: runs at each skill.
  * - `--skill`: one skill (`3`), a range (`1..5`) or a list (`1,3,5`), each from 1 to 5.
  * - `--seed`: the base seed every run's seed is made from.
+ * - `--profile`: `full` for a player with every upgrade unlocked, `new` for one on their first run.
  * - `--probes`: legs for each variant of each probe, at each skill (`probes.ts`). 0 runs none.
  * - `--workers`: worker threads, or `auto` for one fewer than the machine's cores. The report is the
  *   same for any number.
@@ -32,6 +34,7 @@ export type Command =
       readonly mode: "replay";
       readonly seed: string;
       readonly skill: number;
+      readonly profile: SimProfile;
       readonly probe: string | null;
       readonly variant: string | null;
     }
@@ -41,11 +44,23 @@ export const DEFAULTS = Object.freeze({
   runs: 100,
   skills: "1..5",
   seed: "oche",
+  profile: "full",
   probes: 0,
   out: "test-results/sim/report.json",
 });
 
-const FLAGS = ["runs", "skill", "seed", "probes", "workers", "out", "replay", "probe", "variant"];
+const FLAGS = [
+  "runs",
+  "skill",
+  "seed",
+  "profile",
+  "probes",
+  "workers",
+  "out",
+  "replay",
+  "probe",
+  "variant",
+];
 
 /** Reads the command line's arguments (without the program). Throws a `RangeError` for bad ones. */
 export function parseCommand(argv: readonly string[]): Command {
@@ -80,7 +95,8 @@ export function parseCommand(argv: readonly string[]): Command {
     if ((probe === null) !== (variant === null)) {
       throw new RangeError("--probe and --variant go together");
     }
-    return { mode: "replay", seed: replay, skill, probe, variant };
+    const profile = parseProfile(flags.get("profile"));
+    return { mode: "replay", seed: replay, skill, profile, probe, variant };
   }
   for (const name of ["probe", "variant"]) {
     if (flags.has(name)) throw new RangeError(`--${name} only goes with --replay`);
@@ -91,6 +107,7 @@ export function parseCommand(argv: readonly string[]): Command {
     skills: parseSkills(flags.get("skill") ?? DEFAULTS.skills),
     seed: flags.get("seed") ?? DEFAULTS.seed,
     probes: parseCount(flags.get("probes") ?? String(DEFAULTS.probes), "--probes"),
+    profile: parseProfile(flags.get("profile")),
   };
   assertArgs(args);
   const workers = flags.get("workers") ?? "auto";
@@ -124,6 +141,14 @@ export function parseSkills(text: string): number[] {
   return skills;
 }
 
+function parseProfile(text: string = DEFAULTS.profile): SimProfile {
+  const profile = SIM_PROFILES.find((p) => p === text);
+  if (profile === undefined) {
+    throw new RangeError(`--profile takes ${SIM_PROFILES.join(" or ")}: ${text}`);
+  }
+  return profile;
+}
+
 function parseCount(text: string, what: string, min = 0): number {
   if (!/^\d+$/.test(text) || Number(text) < min) {
     throw new RangeError(`${what} takes a whole number from ${min}: ${text}`);
@@ -133,12 +158,13 @@ function parseCount(text: string, what: string, min = 0): number {
 
 export const USAGE = `Plays Oche runs headless with a bot and reports the balance.
 
-  pnpm sim [--runs ${DEFAULTS.runs}] [--skill ${DEFAULTS.skills}] [--seed ${DEFAULTS.seed}] [--probes ${DEFAULTS.probes}] [--workers auto] [--out ${DEFAULTS.out}]
-  pnpm sim --replay <seed> --skill <n> [--probe <id> --variant <id>]
+  pnpm sim [--runs ${DEFAULTS.runs}] [--skill ${DEFAULTS.skills}] [--seed ${DEFAULTS.seed}] [--profile ${DEFAULTS.profile}] [--probes ${DEFAULTS.probes}] [--workers auto] [--out ${DEFAULTS.out}]
+  pnpm sim --replay <seed> --skill <n> [--profile ${DEFAULTS.profile}] [--probe <id> --variant <id>]
 
   --runs     runs at each skill
   --skill    one skill (3), a range (1..5) or a list (1,3,5), from ${MIN_SKILL} to ${MAX_SKILL}
   --seed     the base seed every run's seed is made from
+  --profile  full: every upgrade is unlocked; new: only what a new player starts with
   --probes   legs for each variant of each paired probe, at each skill (0: none)
   --workers  worker threads, or auto; the report is the same for any number
   --out      where to write the JSON report; the summary is printed

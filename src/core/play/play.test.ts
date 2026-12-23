@@ -1150,6 +1150,13 @@ describe("the economy in a leg", () => {
     expect(() => restorePlay(c, crowded)).toThrow(/crowd is past its top of 100/);
     const hot = { ...snapshot, economy: { ...snapshot.economy, streak: 5 } };
     expect(() => restorePlay(c, hot)).toThrow(/hot streak is past its cap of 4/);
+    // The base pay goes with it, with meters of its own.
+    expect(snapshot.basePay).toEqual({ gold: 8, crowd: 42, streak: 0 });
+    expect(restorePlay(c, snapshot).basePay).toEqual(h.state.basePay);
+    const loud = { ...snapshot, basePay: { ...snapshot.basePay, crowd: 101 } };
+    expect(() => restorePlay(c, loud)).toThrow(/crowd is past its top of 100/);
+    const long = { ...snapshot, basePay: { ...snapshot.basePay, streak: 5 } };
+    expect(() => restorePlay(c, long)).toThrow(/hot streak is past its cap of 4/);
   });
 
   it("has no economy to show when nobody at the oche is the player", () => {

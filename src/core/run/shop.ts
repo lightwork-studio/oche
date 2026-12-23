@@ -28,9 +28,9 @@ import { type SetProgress, setEffects, setProgress } from "./sets";
  *   still have an upgrade to offer, then one of its upgrades, each as likely as the others but for
  *   the owned ones below, without putting back, until the counter holds `offers` or nothing is left
  *   to roll. So a rarity's odds are its weight's share whatever the content holds
- *   (`rarityChances`). What can be offered (`offerPool`): every upgrade in the content that isn't a
- *   staple and that the player doesn't own at its highest level, and no offer is on the counter
- *   twice.
+ *   (`rarityChances`). What can be offered (`offerPool`): every upgrade that was unlocked when the
+ *   run started (`RunState.unlocked`), isn't a staple and isn't owned at its highest level, and no
+ *   offer is on the counter twice.
  * - **Levels.** An upgrade the player owns that has a level left is an offer to raise it, and is
  *   `ownedWeight` times as likely as another of its rarity. Buying it raises it to the next level
  *   in the slot it has, so it is for sale with every slot taken too.
@@ -96,6 +96,9 @@ export function isStaple(table: ShopTable, id: string): boolean {
 /** The upgrades a run owns, with their levels. */
 export type Owned = Pick<RunState, "upgrades" | "levels">;
 
+/** What decides which upgrades a run can be offered: those it owns, and those it has unlocked. */
+export type Offerable = Owned & Pick<RunState, "unlocked">;
+
 /** The level the run has the upgrade `id` at: 0 when it doesn't own it. */
 export function ownedLevel(run: Owned, id: string): number {
   if (!run.upgrades.includes(id)) return 0;
@@ -147,17 +150,22 @@ export function rarityChances(
 }
 
 /**
- * The upgrades that can be on the counter for a run that owns `run`'s, in the content's order: all
- * but the staples, those owned at their highest level, and those of a rarity that is never rolled.
- * Everything that is rolled comes from here, so what else narrows the pool (upgrades still locked,
- * a style that has no use for some) is one more condition in this one place.
+ * The upgrades that can be on the counter for a run that owns `run`'s, in the content's order: those
+ * that were unlocked when it started, but the staples, those owned at their highest level, and those
+ * of a rarity that is never rolled. Everything that is rolled comes from here, so what else narrows
+ * the pool (a style that has no use for some) is one more condition in this one place.
  */
-export function offerPool(run: Owned, content: ContentRegistry, table: ShopTable): ContentDef[] {
+export function offerPool(
+  run: Offerable,
+  content: ContentRegistry,
+  table: ShopTable,
+): ContentDef[] {
   return content
     .ofKind("upgrade")
     .filter(
       (d) =>
         !isStaple(table, d.id) &&
+        run.unlocked.includes(d.id) &&
         ownedLevel(run, d.id) < maxLevel(d) &&
         table.weights[d.rarity] > 0,
     );
@@ -170,7 +178,7 @@ export function offerPool(run: Owned, content: ContentRegistry, table: ShopTable
  * as the others and an owned one `ownedWeight` times as likely.
  */
 export function rollOffers(
-  run: Pick<RunState, "seed" | "leg"> & Owned,
+  run: Pick<RunState, "seed" | "leg"> & Offerable,
   content: ContentRegistry,
   table: ShopTable,
   roll: number,
@@ -325,7 +333,7 @@ export function upgradeEffects(
       throw new RangeError(`${id} isn't an upgrade`);
     }
     const { numbers } = levelOf(content.get(id), ownedLevel({ upgrades, levels }, id));
-    return content.createEffect(id, ids[i], numbers);
+    return { ...content.createEffect(id, ids[i], numbers), owned: true };
   });
 }
 
@@ -366,7 +374,8 @@ export function withoutUpgrade(
  * places than `table` rolls offers, when the run's upgrades or its shop's counter name content that
  * isn't an upgrade, when an upgrade that isn't a staple is owned twice, when an upgrade is at a
  * level it doesn't have, or when the counter offers a staple, an upgrade owned at its highest level,
- * or one upgrade twice. Saves are checked with it when they resume.
+ * or one upgrade twice. So does an upgrade the run has unlocked that isn't one, and one it owns or is
+ * offered, staples aside, that it hasn't unlocked. Saves are checked with it when they resume.
  */
 export function assertShopContent(run: RunState, content: ContentRegistry, table: ShopTable): void {
   // The reader holds these to the most any table may have; the game's table holds them to its own.
@@ -381,8 +390,13 @@ export function assertShopContent(run: RunState, content: ContentRegistry, table
     );
   }
   const isUpgrade = (id: string): boolean => content.has(id) && content.get(id).kind === "upgrade";
+  for (const id of run.unlocked) {
+    if (!isUpgrade(id)) throw new RangeError(`the run unlocked ${id}, which isn't an upgrade`);
+  }
+  const unlocked = (id: string): boolean => isStaple(table, id) || run.unlocked.includes(id);
   run.upgrades.forEach((id, i) => {
     if (!isUpgrade(id)) throw new RangeError(`the run's upgrade ${id} isn't an upgrade`);
+    if (!unlocked(id)) throw new RangeError(`the run owns ${id}, which it hasn't unlocked`);
     if (!isStaple(table, id) && run.upgrades.indexOf(id) !== i) {
       throw new RangeError(`the run owns ${id} twice`);
     }
@@ -394,6 +408,7 @@ export function assertShopContent(run: RunState, content: ContentRegistry, table
   const offers = (run.shop?.offers ?? []).filter((o): o is string => o !== null);
   offers.forEach((id, i) => {
     if (!isUpgrade(id) || isStaple(table, id)) throw new RangeError(`the shop can't offer ${id}`);
+    if (!unlocked(id)) throw new RangeError(`the shop offers ${id}, which the run hasn't unlocked`);
     if (ownedLevel(run, id) >= maxLevel(content.get(id)) || offers.indexOf(id) !== i) {
       throw new RangeError(`the shop offers ${id}, which is owned or on offer twice`);
     }

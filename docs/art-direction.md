@@ -479,6 +479,9 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                             |
 | Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.             |
 | Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.        |
+| Record book      | `.hud-book`                                 | A wide card of three pages with tabs (`.hud-book-tab`), the open one in brass. The page scrolls.         |
+| Goal             | `.hud-goal`                                 | Something to earn: a padlock and a bar, or a brass rosette once it is done.                              |
+| Earned note      | `.hud-earned-note`                          | A small panel with a brass edge for what was just earned, beside the board, never over it.               |
 | Last word        | `.hud-last-word`                            | The opponent's portrait and closing line on the result card.                                             |
 
 The screens combine them: the result card, the summary and the menus are `.hud-panel.hud-card`

@@ -2,11 +2,15 @@ import * as nodeFs from "node:fs";
 import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { legWon, runWith } from "../src/core/meta/fixtures";
 import { autoplay } from "../src/core/run/autoplay";
 import { encodeRunSave } from "../src/core/run/save";
 import { startRunSession } from "../src/core/run/session";
+import { createPatience } from "../src/platform/patience";
+import { createProfileKeeper } from "../src/platform/profile-save";
 import { RUN_SLOT, runSaveSlot } from "../src/platform/run-save";
 import { type Haste, SAVE_WAIT_MS } from "../src/platform/storage";
 import { createFileStore, HELD_WAITS_MS, MAX_TEXT_BYTES, type WriteCalls } from "./file-store";
@@ -16,9 +20,14 @@ const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 let dir = "";
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "oche-store-"));
+  // What the game says of a file it couldn't read or write.
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 // Windows lets go of a held file a moment after the program that held it is gone.
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+});
 
 const store = (fs?: WriteCalls) =>
   createFileStore({ dir, extension: ".save", ...(fs === undefined ? {} : { fs }) });
@@ -181,6 +190,65 @@ describe("the file store", () => {
       expect(() => store().write(name, "x"), name).toThrow("isn't a file name");
     }
     expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+describe("the player's profile in the folder", () => {
+  const keeper = (fs?: WriteCalls) =>
+    createProfileKeeper(
+      store(fs),
+      GAME_CONTENT,
+      createPatience(() => 0),
+    );
+  /** A run with its first `legs` legs won. */
+  const won = (legs: number) => runWith(Array(legs).fill(legWon()), { number: 1 });
+
+  it("has files of its own beside the run's, and is there after a restart", () => {
+    const first = keeper();
+    first.track(won(1), null);
+    first.track(won(2), null);
+    runSaveSlot(store(), OPTIONS).save(threeSaves()[0]);
+    expect(readdirSync(dir).sort()).toEqual(["profile.backup.save", "profile.save", "run.save"]);
+    const again = keeper();
+    expect(again).toMatchObject({ notice: null, profile: first.profile });
+    expect(again.profile.totals.legsWon).toBe(2);
+  });
+
+  it("is never lost, wherever in a save the game crashes, and catches up from the run", () => {
+    let finished = false;
+    let crashes = 0;
+    for (let at = 0; !finished; at++) {
+      rmSync(dir, { recursive: true, force: true });
+      const before = keeper();
+      before.track(won(1), null);
+      before.track(won(2), null);
+      let made = 0;
+      const dying = keeper(
+        calls(() => {
+          if (made++ >= at) throw new Error("crashed");
+        }),
+      );
+      dying.track(won(3), null);
+      finished = dying.saved?.ok === true;
+      if (!finished) crashes++;
+      const found = keeper();
+      expect(found.loaded, `crashed at call ${at}`).toMatchObject({ from: "save" });
+      expect(found.profile.totals.legsWon, `crashed at call ${at}`).toBe(finished ? 3 : 2);
+      // The run was saved before it, and has the leg.
+      found.track(won(3), null);
+      expect(keeper().profile).toEqual(dying.profile);
+    }
+    expect(crashes).toBe(2 * 9);
+  });
+
+  it("falls back to the backup when its file is damaged, and keeps a copy", () => {
+    const first = keeper();
+    first.track(won(1), null);
+    first.track(won(2), null);
+    writeFileSync(join(dir, "profile.save"), "not a profile");
+    const found = keeper();
+    expect(found).toMatchObject({ notice: "backup", profile: { totals: { legsWon: 1 } } });
+    expect(readFileSync(join(dir, "profile.corrupt.1.save"), "utf8")).toBe("not a profile");
   });
 });
 

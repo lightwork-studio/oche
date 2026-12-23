@@ -21,6 +21,7 @@ const PLAIN: Record<PlainSound, true> = {
   checkout: true,
   maximum: true,
   gold: true,
+  unlock: true,
   buy: true,
   sell: true,
   reroll: true,

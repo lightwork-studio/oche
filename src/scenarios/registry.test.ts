@@ -45,7 +45,8 @@ describe("scenario registry", () => {
       expect(scenario.description.trim()).not.toBe("");
       expect(typeof (await scenario.load())).toBe("function");
     }
-  });
+    // The first load of each brings in its scene's code, which takes a while on a busy machine.
+  }, 60_000);
 
   it("finds scenarios by exact name only", () => {
     expect(findScenario("board-default")?.name).toBe("board-default");
