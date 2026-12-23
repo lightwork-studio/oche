@@ -30,6 +30,7 @@ import {
   isGameUrl,
 } from "./game-files";
 import { CHANNELS, type Reply } from "./ipc";
+import { leave } from "./leave";
 import { answerOn, isAnswered, pipeOf } from "./other-game";
 import { folderProblem } from "./user-data";
 import { windowTitle } from "./version";
@@ -127,7 +128,7 @@ if (problem !== null) {
  */
 async function leaveToOther(): Promise<void> {
   if (await isAnswered(pipeOf(USER_DATA))) {
-    app.exit(0);
+    await leave(app, 0);
     return;
   }
   fail(
@@ -141,7 +142,7 @@ const GO_ON = "Start Oche again to go on from your last save.";
 /** Tells the player why the game can't go on, and ends it once they have read it. */
 function fail(title: string, message: string): void {
   dialog.showErrorBox(title, message);
-  app.exit(1);
+  void leave(app, 1);
 }
 
 /** Serves the game's files, and shuts the page off from the network and the device. */
