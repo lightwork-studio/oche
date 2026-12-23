@@ -1,66 +1,131 @@
 import { GAME_CONTENT } from "../../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
 import { legLost, legWon, runWith } from "../../src/core/meta/fixtures";
-import type { Profile } from "../../src/core/meta/profile";
+import { NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
 import { decodeProfile } from "../../src/core/meta/profile-save";
 import type { RunState } from "../../src/core/run/run";
 import { decodeRunSave, encodeRunSave } from "../../src/core/run/save";
 import { createPatience } from "../../src/platform/patience";
-import { createProfileKeeper, type ProfileKeeper } from "../../src/platform/profile-save";
+import { createProfileKeeper } from "../../src/platform/profile-save";
 import { RUN_SLOT } from "../../src/platform/run-save";
-import { createSaveSlot, memorySaveStorage, type SaveSlot } from "../../src/platform/save-slot";
-import { type CloudSync, createCloudSync, SYNC_FILE } from "../steam/cloud-sync";
-import { CLOUD_FILE } from "../steam/config";
+import { createSaveSlot, memorySaveStorage } from "../../src/platform/save-slot";
+import type { TextStorage } from "../../src/platform/storage";
+import { createRunGame, type RunGame } from "../../src/render/run-scene";
+import type { SaveTexts } from "../steam/cloud-files";
+import { type CloudSync, createCloudSync, finishReplacing, SYNC_FILE } from "../steam/cloud-sync";
+import { createReplacement } from "../steam/replacement";
 
 /** The game stopped in the middle of what it did. */
 export class Stopped extends Error {}
 
 export type FakePc = ReturnType<typeof createPc>;
 
+/** Steam's side of the cloud, which all PCs share. */
+export interface CloudServer {
+  text: string | null;
+}
+
+/** What can go wrong while the game does something. Writes are counted from 0. */
+export interface Trouble {
+  /** The game stops at this write, before or after it is done. */
+  readonly stopAt?: number;
+  /** Another program holds a file: this write fails, and so do the ones after it. */
+  readonly failFrom?: number;
+  /** Until this one. */
+  readonly failUntil?: number;
+}
+
+/** One frame. */
+const STEP_MS = 1000 / 60;
+/** The run's saves are made as it goes on, so they never take the time of a whole run. */
+const MAX_STEPS = 60 * 600;
+
 /**
- * One of the player's PCs: its saves, Steam's copy of the cloud, and the parts of the game that write
- * the saves. `server` is Steam's side of the cloud, which all PCs share.
+ * One of the player's PCs: its saves, Steam's copy of the cloud, and the game on it. What the player
+ * does goes through the page's own game and its own code for the saves (`createRunGame`).
  */
-export function createPc(server: { text: string | null }, name: string) {
-  const saves = memorySaveStorage();
+export function createPc(server: CloudServer, name: string) {
+  const files = memorySaveStorage();
   const states = memorySaveStorage();
   const log: string[] = [];
   /** Steam's copy on this PC, and the server's text it last knew. */
-  const steam = { text: null as string | null, known: null as string | null };
-  let writesLeft = Number.POSITIVE_INFINITY;
+  const steam = { text: null as string | null, known: null as string | null, isFull: false };
   let starts = 0;
-  /** The game stops at a write, before or after it is done. */
-  const written = (write: () => void): void => {
-    if (writesLeft === 0) throw new Stopped();
-    write();
-    writesLeft--;
-    if (writesLeft === 0) throw new Stopped();
-  };
-  /** What the code under test makes of the failed write doesn't matter: the game has stopped. */
-  const stopping = (work: () => void): void => {
-    try {
-      work();
-    } catch (error) {
-      if (writesLeft > 0) throw error;
+  let pages = 0;
+  let write = 0;
+  let trouble: Trouble = {};
+  let hasStopped = false;
+  const written = (act: () => void): void => {
+    const n = write++;
+    if (hasStopped) throw new Stopped();
+    const { stopAt, failFrom, failUntil } = trouble;
+    if (failFrom !== undefined && n >= failFrom && n < (failUntil ?? Infinity)) {
+      throw new Error("EBUSY");
     }
-    if (writesLeft === 0) throw new Stopped();
-    writesLeft = Number.POSITIVE_INFINITY;
+    if (n === stopAt) hasStopped = true;
+    // Stopping at every other write, the write itself is still done.
+    if (n !== stopAt || n % 2 === 1) act();
+    if (hasStopped) throw new Stopped();
   };
-  let game: { sync: CloudSync; keeper: ProfileKeeper; slot: SaveSlot<unknown> } | null = null;
+  const troubled = (storage: TextStorage): TextStorage => ({
+    read: storage.read,
+    write: (file, text) => written(() => storage.write(file, text)),
+  });
+  /** Does `work` with `next` going wrong. What it makes of being stopped doesn't matter. */
+  const during = async (next: Trouble, work: () => void | Promise<void>): Promise<void> => {
+    [write, trouble, hasStopped] = [0, next, false];
+    let failure: unknown = null;
+    try {
+      await work();
+    } catch (error) {
+      failure = error;
+    }
+    trouble = {};
+    if (hasStopped) {
+      game = null;
+      hasStopped = false;
+      throw new Stopped();
+    }
+    if (failure !== null) throw failure;
+  };
+  let game: { readonly sync: CloudSync | null; readonly saves: TextStorage } | null = null;
   const playing = () => {
     if (game === null) throw new Error("the game isn't running");
     return game;
   };
+  /** The page from its load to its end, with `use` in between. */
+  const page = (use: (game: RunGame) => void): void => {
+    const events = new EventTarget();
+    const { saves } = playing();
+    const run = createRunGame(`${name}-page-${++pages}`, {
+      storage: saves,
+      start: "title",
+      page: { events, hidden: () => false },
+    });
+    use(run);
+    events.dispatchEvent(new Event("pagehide"));
+  };
+  /** The saves with their backups, as the page has them. */
+  const shownFiles = (): [string, string][] =>
+    ["run", "run.backup", "profile", "profile.backup"].flatMap((file) => {
+      const text = (game?.saves ?? files).read(file);
+      return text === null ? [] : [[file, text]];
+    });
 
   const pc = {
-    saves,
-    states,
+    name,
+    files: files.files,
+    states: states.files,
     steam,
     log,
-    /** Before it starts the game, Steam brings its copy up to date. If both changed, it asks. */
+    /**
+     * Before it starts the game, Steam brings its copy up to date. If both have changed, it asks the
+     * player which one to use, on all PCs.
+     */
     download(choice: "cloud" | "this PC" = "cloud"): void {
       if (server.text === steam.known) return;
       if (steam.text === steam.known || choice === "cloud") steam.text = server.text;
+      else server.text = steam.text;
       steam.known = server.text;
     },
     /** After the game has ended, Steam sends its copy, unless another PC was faster. */
@@ -70,54 +135,60 @@ export function createPc(server: { text: string | null }, name: string) {
       steam.known = steam.text;
     },
     /**
-     * Starts the game. With `stopAt` it stops at that write, counted from 0, by a `Stopped`. With
-     * `late` Steam takes too long.
+     * Starts the game: the sync, and then the page, up to its title. A sync that fails is in the log,
+     * and the page opens all the same. `sync: false` is a start without Steam.
      */
-    start({ stopAt = Number.POSITIVE_INFINITY, late = false } = {}): void {
-      game = null;
-      writesLeft = stopAt;
+    async start(options: Trouble & { readonly sync?: boolean } = {}): Promise<void> {
       starts++;
+      const replacement = createReplacement(troubled(files));
+      const { saves } = replacement;
       const sync = createCloudSync({
-        cloud: {
-          read: (file) => (file === CLOUD_FILE ? steam.text : null),
-          write: (_file, text) =>
-            written(() => {
-              steam.text = text;
-            }),
-        },
-        saves: {
-          read: (file) => saves.read(file),
-          write: (file, text) => written(() => saves.write(file, text)),
-        },
-        states: {
-          read: states.read,
-          write: (file, text) => written(() => states.write(file, text)),
-        },
+        files: replacement,
+        states: troubled(states),
         account: "me",
         session: `${name}-${starts}`,
         log: (message) => log.push(message),
+        upload: async (text) => {
+          if (steam.isFull) throw new Error("the cloud is full");
+          written(() => {
+            steam.text = text;
+          });
+        },
       });
-      stopping(() => sync.start(() => late));
-      pc.startWithoutSteam();
-      game = { ...playing(), sync };
+      const syncs = options.sync !== false;
+      game = { sync: syncs ? sync : null, saves };
+      await during(options, async () => {
+        try {
+          finishReplacing(replacement, troubled(states));
+          if (syncs) sync.start(steam.text);
+        } catch (error) {
+          log.push(`failed: ${(error as Error).message}`);
+        }
+      });
+      page(() => {});
+      await pc.send();
     },
-    /** Starts the game as the page does, with nothing between it and its files. */
-    startWithoutSteam(): void {
+    /** Steam gets what is saved. */
+    async send(next: Trouble = {}): Promise<void> {
+      await during(next, async () => {
+        try {
+          await playing().sync?.send();
+        } catch (error) {
+          log.push(`not sent: ${(error as Error).message}`);
+        }
+      });
+    },
+    /**
+     * Finishes a leg of the run, or of a new one on `seed` when there is none to go on with, without
+     * throwing its darts one by one.
+     */
+    playLeg(seed: string, darts: number, won = true): void {
+      const { saves } = playing();
       const slot = createSaveSlot(saves, RUN_SLOT, {
         decode: (text) => decodeRunSave(text, PLACEHOLDER_LADDER),
       });
       slot.load();
       const keeper = createProfileKeeper(saves, GAME_CONTENT, createPatience());
-      game = { sync: { start() {}, send() {} }, keeper, slot };
-    },
-    /** Steam gets what is saved, with the game stopping at write `stopAt`. */
-    send(stopAt = Number.POSITIVE_INFINITY): void {
-      writesLeft = stopAt;
-      stopping(() => playing().sync.send());
-    },
-    /** Finishes a leg of the run, or of a new one when there is none to go on with. */
-    playLeg(seed: string, darts: number, won = true): void {
-      const { keeper, slot } = playing();
       const saved = pc.run();
       const goesOn = saved?.status === "playing";
       const start = goesOn ? saved : keeper.newRun(saved?.number ?? 0);
@@ -136,20 +207,72 @@ export function createPc(server: { text: string | null }, name: string) {
       if (!result.ok) throw new Error(result.message);
       keeper.track(run, null);
     },
+    /**
+     * Throws `darts` darts in the page's own game, in the run or in a new one, and leaves the game in
+     * the middle of the leg. Says how many landed.
+     */
+    throwDarts(darts: number, isNew = false): number {
+      let landed = 0;
+      page((run) => {
+        const wait = (): void => {
+          for (let i = 0; i < 90; i++) run.idle?.(STEP_MS);
+        };
+        wait();
+        if (!isNew) run.continueRun?.();
+        for (const press of ["leaveShop", "chooseOpponent"] as const) {
+          wait();
+          if (run.waiting) run[press]?.("safer");
+        }
+        // With no run to go on with, that is still the title.
+        run.newRun?.();
+        wait();
+        run.confirmNewRun?.();
+        for (let i = 0; i < MAX_STEPS && landed < darts; i++) {
+          if (run.waiting || run.state.phase === "leg-over") break;
+          const throws = run.state.phase === "aiming" && run.state.phaseMs > 300;
+          const input = { aim: { x: 0, y: 103 }, breathe: false, throw: throws };
+          for (const event of run.step(input, STEP_MS)) {
+            if (event.type === "released" && event.player === 0) landed++;
+          }
+        }
+        // The last one still flies.
+        for (let i = 0; i < 60; i++) {
+          run.step({ aim: null, breathe: false, throw: false }, STEP_MS);
+        }
+      });
+      return landed;
+    },
     reset(): void {
-      playing().keeper.reset(pc.run()?.number ?? 0);
+      page((run) => {
+        if (!run.resetProgress?.()) throw new Error("the progress wasn't reset");
+      });
     },
     run(): RunState | null {
-      const text = saves.files.get("run");
-      return text === undefined ? null : decodeRunSave(text, PLACEHOLDER_LADDER).run;
+      const slot = createSaveSlot(memorySaveStorage(Object.fromEntries(shownFiles())), "run", {
+        decode: (text) => decodeRunSave(text, PLACEHOLDER_LADDER).run,
+      });
+      const loaded = slot.load();
+      return loaded.status === "loaded" ? loaded.value : null;
     },
     profile(): Profile {
-      return decodeProfile(saves.files.get("profile") ?? "");
+      const slot = createSaveSlot(memorySaveStorage(Object.fromEntries(shownFiles())), "profile", {
+        decode: decodeProfile,
+      });
+      const loaded = slot.load();
+      return loaded.status === "loaded" ? loaded.value : NEW_PROFILE;
     },
     darts: (): number => pc.profile().totals.darts,
+    /** The saves as the page has them. */
+    texts(): SaveTexts {
+      const { read } = game?.saves ?? files;
+      return { run: read("run"), profile: read("profile") };
+    },
+    /** Whether the game that runs has a cloud. */
+    isSyncing: (): boolean => game?.sync != null,
     /** The copies that conflicts kept of `file`. */
     kept: (file: "run" | "profile"): string[] =>
-      [...saves.files].filter(([key]) => key.startsWith(`${file}.conflict.`)).map(([, t]) => t),
+      [...files.files].filter(([key]) => key.startsWith(`${file}.conflict.`)).map(([, t]) => t),
+    /** The state of the sync is gone. */
     forget: () => states.files.delete(SYNC_FILE),
   };
   return pc;

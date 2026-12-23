@@ -15,10 +15,11 @@ export interface Upload {
 }
 
 /**
- * The most sessions a history goes back. A PC whose last sync is further back than that counts as
- * one with nothing in common, so its saves are joined the careful way (`mergeProfiles`).
+ * The most sessions a history goes back, a few kilobytes of them. A PC that has been offline for more
+ * starts than that has nothing in common with the others any more, so its saves are joined with theirs
+ * (`joinPairs`), which loses nothing earned.
  */
-export const MAX_SESSIONS = 100;
+export const MAX_SESSIONS = 500;
 
 const reach = (history: History, session: string): number =>
   history.find((u) => u.session === session)?.n ?? 0;
@@ -38,16 +39,6 @@ export function union(a: History, b: History, last?: Upload): History {
     sessions.set(session, Math.max(n, known));
   }
   return [...sessions].map(([session, n]) => ({ session, n })).slice(-MAX_SESSIONS);
-}
-
-/** Whether `point` is where `a` and `b` parted: both go on from it, and it has all they share. */
-export function isWhereTheyParted(point: History, a: History, b: History): boolean {
-  const head = point.at(-1);
-  return (
-    includes(a, head) &&
-    includes(b, head) &&
-    a.every(({ session, n }) => Math.min(n, reach(b, session)) <= reach(point, session))
-  );
 }
 
 export function readHistory(value: unknown, path: string): History {

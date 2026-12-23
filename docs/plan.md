@@ -286,7 +286,16 @@ from playing, and the game tells them.
   such as a starting style, adds its kind and its entries. The IDs are stable, for the profile and for
   the names Steam has for them ([steam.md](steam.md)).
 - **Two PCs.** Steam Cloud can bring together two profiles that were both played on.
-  `src/core/meta/merge.ts` joins them: what each counted since they were the same adds up.
+  `src/core/meta/merge.ts` joins them. One stays as it is, and takes from the other what it earned, its
+  better bests and each total where that is higher. Nothing is added up ([steam.md](steam.md)). Every
+  new field has to be joined there too, and has to survive it:
+  - something that only grows, such as a total, joins as the higher of the two;
+  - something the player earns and spends, such as gold in a bank, has to be stored as **two counters
+    that only grow, earned and spent**, never as a balance. The higher of two balances would bring back
+    what was spent;
+  - what was bought with it, such as a permanent rank, joins as the higher rank. Buying it and raising
+    `spent` have to be in one save. Two PCs that each bought something keep both and pay for the
+    dearer one, which errs on the player's side.
 - **Changing them.** What a change does to the players who have a profile already:
   - adding or removing an unlock or an achievement needs no new version, since the profile keeps IDs
     the game doesn't know. Renaming one needs a migration, or whoever earned it loses it;

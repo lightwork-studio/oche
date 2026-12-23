@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import type { RunState } from "../run/run";
 import { legLost, legWon, runWith } from "./fixtures";
-import { areStrangers, continuesProfile, descendsFrom, mergeProfiles } from "./merge";
+import { continuesProfile, isWithin, joinProfiles, resetSince } from "./merge";
 import {
-  COUNTED_RUNS,
-  countedOf,
   countRun,
   type Earned,
+  MAX_ENTRIES,
   NEW_PROFILE,
   type Profile,
   resetProfile,
@@ -31,139 +30,99 @@ const lost = (r: RunState): RunState => ({
 });
 const count = (profile: Profile, ...runs: RunState[]): Profile =>
   runs.reduce((p, r) => countRun(p, r, GAME_CONTENT), profile);
-const earned = (...ids: string[]): Earned[] => ids.map((id) => ({ id, run: 1 }));
+const earned = (number: number, ...ids: string[]): Earned[] =>
+  ids.map((id) => ({ id, run: number }));
 
-/** Merges, and has the profile's own reader check what comes out. */
-function merge(...args: Parameters<typeof mergeProfiles>): ReturnType<typeof mergeProfiles> {
-  const merged = mergeProfiles(...args);
-  expect(decodeProfile(encodeProfile(merged.profile))).toEqual(merged.profile);
-  return merged;
+/** Joins them, and has the profile's own reader check what comes out. */
+function join(stays: Profile, other: Profile): Profile {
+  const joined = joinProfiles(stays, other);
+  expect(decodeProfile(encodeProfile(joined))).toEqual(joined);
+  return joined;
 }
 
-describe("two profiles that parted from one", () => {
-  const base = count(NEW_PROFILE, lost(run(1, 2)));
+const shared = count(NEW_PROFILE, lost(run(1, 2)));
 
-  it("counts what each added, and what they share once", () => {
-    const ours = count(base, lost(run(2, 1)));
-    const theirs = count(base, lost(run(3, 3)));
-    const { profile } = merge(base, ours, theirs);
-    expect(profile).toEqual(count(base, lost(run(2, 1)), lost(run(3, 3))));
-    expect(profile.totals).toMatchObject({ runs: 3, runsLost: 3, legsWon: 6, legsLost: 3 });
-  });
+describe("two profiles that were both played on", () => {
+  const ours = count(shared, lost(run(2, 1)));
+  const theirs = count(shared, lost(run(2, 3, "theirs")), lost(run(3, 1)));
 
-  it("is the side that played on when the other didn't", () => {
-    const on = count(base, lost(run(2, 1)));
-    expect(merge(base, on, base).profile).toEqual(on);
-    expect(merge(base, base, on).profile).toEqual(on);
-  });
-
-  it("takes the better best, and everything either earned", () => {
-    const ours: Profile = {
-      ...base,
-      bests: { ...base.bests, visit: 180, leg: 9 },
-      achievements: earned("a", "b"),
-      unlocks: earned("x"),
-    };
-    const theirs: Profile = {
-      ...base,
-      bests: { ...base.bests, visit: 160, leg: 12, checkout: 170 },
-      achievements: earned("a", "c"),
-    };
-    const { profile } = merge(base, ours, theirs);
-    expect(profile.bests).toMatchObject({ visit: 180, leg: 9, checkout: 170 });
-    expect(profile.achievements.map((e) => e.id).sort()).toEqual(["a", "b", "c"]);
-    expect(profile.unlocks).toEqual(earned("x"));
-  });
-
-  it("keeps a reset, and what the other side earned after they parted", () => {
-    const before: Profile = { ...base, achievements: earned("old") };
-    const reset = resetProfile(before);
-    const on: Profile = { ...count(before, lost(run(2, 1))), achievements: earned("old", "new") };
-    for (const { profile } of [merge(before, reset, on), merge(before, on, reset)]) {
-      expect(profile.totals).toMatchObject({ runs: 1, legsWon: 1, legsLost: 1 });
-      expect(profile.achievements).toEqual(earned("new"));
-      expect(profile.finishes).toEqual({ D16: 1 });
+  it("adds nothing up: each total is the higher of the two", () => {
+    for (const joined of [join(ours, theirs), join(theirs, ours)]) {
+      expect(joined.totals).toEqual(theirs.totals);
+      expect(joined.finishes).toEqual(theirs.finishes);
+      expect(joined.opponents).toEqual(theirs.opponents);
     }
   });
 
-  it("never goes below nothing", () => {
-    const reset = resetProfile(base);
-    const { totals } = merge(base, reset, reset).profile;
-    expect(Object.values(totals)).toEqual(Object.values(totals).map(() => 0));
+  it("keeps the counted runs of the one that stays, so nothing of its own counts again", () => {
+    const joined = join(ours, theirs);
+    expect(joined.counted).toEqual(ours.counted);
+    expect(count(joined, lost(run(2, 1)))).toEqual(joined);
   });
-});
 
-describe("two profiles nobody knows the common part of", () => {
-  it("takes the higher of each, so nothing counts twice or gets less", () => {
-    const shared = count(NEW_PROFILE, lost(run(1, 2)));
-    const ours = count(shared, lost(run(2, 1)));
-    const theirs = count(shared, lost(run(3, 3)));
-    const { profile } = merge(null, ours, theirs);
-    expect(profile.totals).toMatchObject({ runs: 2, legsWon: 5, legsLost: 2 });
-    expect(profile.opponents.regular).toEqual({ won: 5, lost: 2 });
-    expect(profile.counted.runs.map((r) => r.run)).toEqual([1, 2, 3]);
+  it("takes the better best, with the shortest leg", () => {
+    const a: Profile = { ...ours, bests: { ...ours.bests, visit: 180, leg: 12 } };
+    const b: Profile = { ...theirs, bests: { ...theirs.bests, visit: 160, leg: 9, checkout: 170 } };
+    expect(join(a, b).bests).toMatchObject({ visit: 180, leg: 9, checkout: 170 });
+    const none: Profile = { ...b, bests: { ...b.bests, leg: null } };
+    expect(join(a, none).bests.leg).toBe(12);
+    expect(join(none, a).bests.leg).toBe(12);
   });
-});
 
-describe("the runs of both", () => {
-  it("gives one of two runs with the same number a new one", () => {
-    const ours = count(NEW_PROFILE, run(1, 2, "ours"));
-    const theirs = count(NEW_PROFILE, run(1, 1, "theirs"));
-    const kept = { number: 1, seed: "ours", from: "ours" } as const;
-    const { profile, number } = merge(NEW_PROFILE, ours, theirs, kept);
-    expect(number).toBe(2);
-    expect(profile.counted.runs.map((r) => [r.run, r.seed])).toEqual([
-      [1, "theirs"],
-      [2, "ours"],
+  it("loses no unlock and no achievement, and keeps the run it was first earned in", () => {
+    const a = { ...ours, achievements: earned(2, "both", "ours"), unlocks: earned(2, "x") };
+    const b = { ...theirs, achievements: earned(1, "both", "theirs"), unlocks: earned(3, "y") };
+    const joined = join(a, b);
+    expect(joined.achievements).toEqual([
+      ...earned(1, "both"),
+      ...earned(2, "ours"),
+      ...earned(1, "theirs"),
     ]);
-    // It goes on counting where it was.
-    const on = count(profile, { ...run(1, 3, "ours"), number: 2 });
-    expect(on.totals).toMatchObject({ runs: 2, legsWon: 4 });
+    expect(joined.unlocks).toEqual([...earned(2, "x"), ...earned(3, "y")]);
   });
 
-  it("goes on with a run played on both sides from the one it is kept from", () => {
-    const base = count(NEW_PROFILE, run(1, 1));
-    const ours = count(base, run(1, 2));
-    const theirs = count(base, run(1, 4));
-    for (const [from, legs] of [
-      ["ours", 2],
-      ["theirs", 4],
-    ] as const) {
-      const { profile, number } = merge(base, ours, theirs, { number: 1, seed: "run-1", from });
-      expect(number).toBe(1);
-      expect(countedOf(profile, run(1, 0))?.legs).toBe(legs);
-      // One leg together, one on this side, three on the other.
-      expect(profile.totals).toMatchObject({ runs: 1, legsWon: 5 });
-    }
-    expect(countedOf(merge(base, ours, theirs).profile, run(1, 0))?.legs).toBe(4);
-  });
-
-  it("lets the oldest runs go when there are too many, but never the kept one", () => {
-    const many = (first: number, name: string): Profile =>
-      count(
-        NEW_PROFILE,
-        ...Array.from({ length: COUNTED_RUNS }, (_, i) => run(first + i, 1, `${name}-${i}`)),
+  it("stays small enough for the profile's file", () => {
+    const table = (name: string) =>
+      Object.fromEntries(
+        Array.from({ length: MAX_ENTRIES }, (_, i) => [`${name}-${i}`, { won: 1, lost: 0 }]),
       );
-    const ours = many(1, "ours");
-    const theirs = many(20, "theirs");
-    const kept = { number: 1, seed: "ours-0", from: "ours" } as const;
-    const { profile, number } = merge(null, ours, theirs, kept);
-    expect(profile.counted.runs).toHaveLength(COUNTED_RUNS);
-    expect(number).toBe(28);
-    expect(profile.counted.runs.at(-1)).toMatchObject({ run: 28, seed: "ours-0", legs: 1 });
-    expect(profile.counted.floor).toBeLessThan(28);
+    const joined = join({ ...ours, opponents: table("a") }, { ...theirs, opponents: table("b") });
+    expect(joined.opponents).toEqual(table("a"));
   });
 
-  it("gives a run that was never counted a number that is free", () => {
-    const theirs = count(NEW_PROFILE, run(1, 1, "theirs"));
-    const kept = { number: 1, seed: "fresh", from: "ours" } as const;
-    expect(merge(NEW_PROFILE, NEW_PROFILE, theirs, kept).number).toBe(2);
-    expect(merge(NEW_PROFILE, NEW_PROFILE, theirs).number).toBeNull();
+  it("takes an opponent for one, whatever its name means in the language", () => {
+    const odd: Profile = { ...theirs, opponents: { constructor: { won: 3, lost: 1 } } };
+    expect(join({ ...ours, opponents: {} }, odd).opponents).toEqual(odd.opponents);
+  });
+});
+
+describe("what one profile has and the other lacks", () => {
+  it("is nothing for a profile that was played on", () => {
+    const on = count(shared, lost(run(2, 1)));
+    expect(isWithin(shared, on)).toBe(true);
+    expect(isWithin(on, shared)).toBe(false);
+  });
+
+  it("is anything earned, any better best and any higher total", () => {
+    const more: Partial<Profile>[] = [
+      { achievements: earned(1, "a") },
+      { unlocks: earned(1, "u") },
+      { bests: { ...shared.bests, leg: 9 } },
+      { totals: { ...shared.totals, bulls: shared.totals.bulls + 1 } },
+      { finishes: { ...shared.finishes, D1: 1 } },
+      { opponents: { ...shared.opponents, new: { won: 0, lost: 1 } } },
+    ];
+    for (const part of more) {
+      expect(isWithin({ ...shared, ...part }, shared), JSON.stringify(part)).toBe(false);
+    }
+    // The run something was earned in is nothing to lose.
+    const [early, late] = [earned(1, "a"), earned(2, "a")];
+    expect(isWithin({ ...shared, unlocks: early }, { ...shared, unlocks: late })).toBe(true);
   });
 });
 
 describe("telling two profiles' ages", () => {
-  const older = count(NEW_PROFILE, lost(run(1, 2)));
+  const older = shared;
   const newer = count(older, run(2, 1));
 
   it("knows one that was played on, also when a lost leg was won after all", () => {
@@ -172,20 +131,24 @@ describe("telling two profiles' ages", () => {
     const won = count(older, run(1, 3));
     expect(won.totals.runsLost).toBe(0);
     expect(continuesProfile(older, won)).toBe(true);
-    expect(continuesProfile({ ...older, achievements: earned("a") }, newer)).toBe(false);
+    expect(continuesProfile({ ...older, achievements: earned(1, "a") }, newer)).toBe(false);
   });
 
-  it("takes a reset for newer, but not a profile that lost its past", () => {
-    expect(descendsFrom(newer, resetProfile(newer))).toBe(true);
-    expect(descendsFrom(newer, NEW_PROFILE)).toBe(false);
-    expect(descendsFrom(newer, older)).toBe(false);
+  it("knows a reset, also once there was play after it", () => {
+    const reset = resetProfile(newer);
+    expect(resetSince(newer, reset)).toBe(true);
+    expect(resetSince(newer, count(reset, lost(run(3, 4))))).toBe(true);
+    expect(resetSince(reset, resetProfile(count(reset, run(3, 1))))).toBe(true);
   });
 
-  it("knows strangers only while both know all of their runs", () => {
-    const other = count(NEW_PROFILE, run(1, 1, "other"));
-    expect(areStrangers(older, other)).toBe(true);
-    // The same run, also under another number.
-    expect(areStrangers(older, count(NEW_PROFILE, run(7, 1, "run-1")))).toBe(false);
-    expect(areStrangers(resetProfile(older), other)).toBe(false);
+  it("takes neither play nor a lost past for a reset", () => {
+    expect(resetSince(older, newer)).toBe(false);
+    expect(resetSince(newer, older)).toBe(false);
+    expect(resetSince(newer, NEW_PROFILE)).toBe(false);
+    const long = Array.from({ length: 30 }, (_, i) => lost(run(3 + i, 1)));
+    expect(resetSince(newer, count(newer, ...long))).toBe(false);
+    const reset = resetProfile(newer);
+    expect(resetSince(reset, count(reset, ...long))).toBe(false);
+    expect(resetSince(NEW_PROFILE, NEW_PROFILE)).toBe(false);
   });
 });

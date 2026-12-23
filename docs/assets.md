@@ -27,12 +27,19 @@ Record where each asset came from, so its license can be checked again later.
 ## Steam's library
 
 The Windows package ships two files of the npm package `steamworks.js` 0.4.0, in
-`resources/steamworks.js/`. They come with `pnpm install` and aren't in this repository.
+`resources/steam/`. They come with `pnpm install` and aren't in this repository.
 
-| File                               | Source (URL)                                                                      | Author                       | License                                                                                      | Credit needed                                                                     |
-| ---------------------------------- | --------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `steamworksjs.win32-x64-msvc.node` | https://github.com/ceifa/steamworks.js                                            | Gabriel Francisco Dos Santos | MIT, with Rust libraries built in under MIT or Apache 2.0                                    | No (the license ships in `licenses/`; for the Rust ones see [steam.md](steam.md)) |
-| `steam_api64.dll`                  | Steamworks SDK, https://partner.steamgames.com/documentation/sdk_access_agreement | Valve                        | Steamworks SDK Access Agreement, which allows shipping its redistributable files with a game | No                                                                                |
+| File                               | Source (URL)                                                                      | Author                       | License                                                                                      | Credit needed                         |
+| ---------------------------------- | --------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `steamworksjs.win32-x64-msvc.node` | https://github.com/ceifa/steamworks.js                                            | Gabriel Francisco Dos Santos | MIT, with Rust libraries built in under MIT, ISC and BSL 1.0                                 | No (the licenses ship in `licenses/`) |
+| `steam_api64.dll`                  | Steamworks SDK, https://partner.steamgames.com/documentation/sdk_access_agreement | Valve                        | Steamworks SDK Access Agreement, which allows shipping its redistributable files with a game | No                                    |
+
+The library is built from Rust, with other Rust libraries in it.
+`electron/licenses/steamworks.js-rust.txt` has the license of each, and ships as
+`licenses/steamworks.js-rust.txt`. The list is what `cargo tree` gives for the package's own `Cargo.lock`
+at 0.4.0, without what only runs while it builds, plus Rust 1.80.0's standard library, which the file
+names as its compiler. The texts are from the published crates, and where a crate leaves its out, from
+its repository. A new version of the package needs a new list.
 
 ## Sound we made ourselves
 

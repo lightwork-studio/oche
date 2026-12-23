@@ -160,21 +160,21 @@ test("the package holds the game, its licences, Electron's and the Steam library
     "LICENSES.chromium.html",
     "licenses/three.txt",
     "licenses/steamworks.js.txt",
+    "licenses/steamworks.js-rust.txt",
     ...readdirSync("public/licenses/fonts").map((name) => `licenses/fonts/${name}`),
   ]) {
     expect(files, file).toContain(file);
   }
-  for (const licence of ["three.txt", "steamworks.js.txt"]) {
+  for (const licence of ["three.txt", "steamworks.js.txt", "steamworks.js-rust.txt"]) {
     expect(readFileSync(join(APP_DIR, "licenses", licence), "utf8")).toContain("MIT");
   }
-  // Real files beside the archive, since Windows can't load a library out of it, and only its own.
+  // Real files beside the archive, since Windows can't load a library out of it. All script is inside.
   const steam = files.filter((file) => file.includes("steam") && !file.endsWith("/"));
   expect(steam.sort()).toEqual([
+    "licenses/steamworks.js-rust.txt",
     "licenses/steamworks.js.txt",
-    "resources/steamworks.js/dist/win64/steam_api64.dll",
-    "resources/steamworks.js/dist/win64/steamworksjs.win32-x64-msvc.node",
-    "resources/steamworks.js/index.js",
-    "resources/steamworks.js/package.json",
+    "resources/steam/steam_api64.dll",
+    "resources/steam/steamworksjs.win32-x64-msvc.node",
   ]);
 });
 

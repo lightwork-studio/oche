@@ -1,375 +1,475 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
+import { NEW_PROFILE } from "../../src/core/meta/profile";
 import { encodeProfile } from "../../src/core/meta/profile-save";
-import { createRng } from "../../src/core/rng";
 import { decodeRunSave, encodeRunSave } from "../../src/core/run/save";
 import { encodeSaveFile } from "../../src/core/save-file";
-import { createRunGame } from "../../src/render/run-scene";
-import { createPc, type FakePc, Stopped } from "../testing/players-pcs";
+import { type CloudServer, createPc, type FakePc, Stopped } from "../testing/players-pcs";
 import { decodeCloudSaves, encodeCloudSaves } from "./cloud-files";
-import { MAX_CONFLICT_COPIES } from "./cloud-sync";
+import { MAX_CONFLICT_COPIES, SYNC_FILE } from "./cloud-sync";
 
 /** Two PCs of a player who won a leg of 20 darts on the first and then started the second. */
-function twoPcs() {
-  const server = { text: null as string | null };
+async function twoPcs() {
+  const server: CloudServer = { text: null };
   const [a, b] = [createPc(server, "a"), createPc(server, "b")];
-  a.start();
-  a.playLeg("first", 20);
-  a.send();
-  a.upload();
-  visit(b);
+  await visit(a, () => a.playLeg("first", 20));
+  await visit(b);
   return { server, a, b };
 }
 
 /** The game, started and left again on a PC that is online, with `play` in between. */
-function visit(pc: FakePc, play: () => void = () => {}): void {
+async function visit(pc: FakePc, play: () => void = () => {}): Promise<void> {
   pc.download();
-  pc.start();
+  await pc.start();
   play();
-  pc.send();
+  await pc.send();
   pc.upload();
+}
+
+/** The same without the internet. */
+async function offline(pc: FakePc, play: () => void): Promise<void> {
+  await pc.start();
+  play();
+  await pc.send();
 }
 
 /** Everything both sides of `pc` have, to see that nothing was touched. */
 const everything = (pc: FakePc) => ({
-  saves: [...pc.saves.files],
+  saves: [...pc.files],
+  states: [...pc.states],
   cloud: pc.steam.text,
 });
 
 /** `text`, a save file of any kind, as a game of a later version would write it. */
-function fromNewerGame(text: string): string {
-  const { format, version, data } = JSON.parse(text);
+function fromNewerGame(text: string | null | undefined): string {
+  const { format, version, data } = JSON.parse(text ?? "");
   return encodeSaveFile({ format, version: version + 1 }, { ...data, more: true });
 }
 
-const damaged = (text: string | null): string => (text ?? "").replace(/\d/, (d) => `${9 - +d}`);
+const damaged = (text: string | null | undefined): string =>
+  (text ?? "").replace(/\d/, (d) => `${9 - +d}`);
+const SAVES = ["run", "run.backup", "profile", "profile.backup"];
+const lastOf = (pc: FakePc): string => pc.log.at(-1) ?? "";
+const seedOf = (text: string): string => decodeRunSave(text, PLACEHOLDER_LADDER).run.seed;
 
-describe("one side has changed", () => {
-  it("gives a new PC the run and the profile", () => {
-    const { a, b } = twoPcs();
-    expect(b.saves.files.get("run")).toBe(a.saves.files.get("run"));
-    expect(b.saves.files.get("profile")).toBe(a.saves.files.get("profile"));
+// The page says in the console what it finds wrong with a save.
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// The first game made takes seconds on a busy PC.
+describe("one side has changed", { timeout: 30_000 }, () => {
+  it("gives a new PC the run and the profile", async () => {
+    const { a, b } = await twoPcs();
+    expect(b.texts()).toEqual(a.texts());
     expect(b.darts()).toBe(20);
   });
 
-  it("takes what was played elsewhere, and keeps the replaced saves as the backup", () => {
-    const { a, b } = twoPcs();
-    const before = b.saves.files.get("run");
-    visit(a, () => a.playLeg("", 15));
-    visit(b);
+  it("takes what was played elsewhere, and leaves no backup of what was there", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15));
+    await visit(b);
     expect(b.darts()).toBe(35);
     expect(b.run()?.results).toHaveLength(2);
-    expect(b.saves.files.get("run.backup")).toBe(before);
-    expect(b.kept("run")).toEqual([]);
-    expect(b.kept("profile")).toEqual([]);
+    for (const file of ["run", "profile"]) {
+      expect(b.files.get(`${file}.backup`)).toBe(b.files.get(file));
+    }
+    expect([...b.kept("run"), ...b.kept("profile")]).toEqual([]);
   });
 
-  it("sends what was played without Steam at the next start", () => {
-    const { a, b } = twoPcs();
-    a.startWithoutSteam();
+  it("sends what was played without Steam at the next start", async () => {
+    const { a, b } = await twoPcs();
+    await a.start({ sync: false });
     a.playLeg("", 15);
-    visit(a);
-    visit(b);
+    await visit(a);
+    await visit(b);
     expect(b.darts()).toBe(35);
   });
 
-  it("never lets an older copy of the cloud replace newer progress", () => {
-    const { a, b, server } = twoPcs();
+  it("never lets an older copy of the cloud replace newer progress", async () => {
+    const { a, b, server } = await twoPcs();
     const old = server.text;
-    visit(a, () => a.playLeg("", 15));
-    const run = a.saves.files.get("run");
+    await visit(a, () => a.playLeg("", 15));
+    const now = a.texts();
     // Steam brings the old copy back, for example because the player picked it when it asked.
     server.text = old;
-    visit(a);
-    expect(a.darts()).toBe(35);
-    expect(a.saves.files.get("run")).toBe(run);
+    await visit(a);
+    expect(a.texts()).toEqual(now);
     // The cloud has the newer one again.
-    visit(b);
-    expect(b.darts()).toBe(35);
+    await visit(b);
+    expect(b.texts()).toEqual(now);
   });
 
-  it("carries a reset to the other PC, with a copy of what it took away", () => {
-    const { a, b } = twoPcs();
-    const before = b.saves.files.get("profile");
-    visit(a, () => a.reset());
-    visit(b);
-    expect(b.darts()).toBe(0);
-    expect(b.kept("profile")).toEqual([before]);
-    visit(a);
-    expect(a.darts()).toBe(0);
+  it("still knows the common past after weeks offline and refused uploads", async () => {
+    const { a, b } = await twoPcs();
+    a.steam.isFull = true;
+    for (let i = 0; i < 40; i++) await offline(a, () => a.playLeg(`on-a-${i}`, 10, i % 3 > 0));
+    a.steam.isFull = false;
+    await visit(a);
+    await visit(b);
+    expect(b.darts()).toBe(20 + 400);
+    expect(b.texts()).toEqual(a.texts());
+    expect([...b.kept("run"), ...b.kept("profile")]).toEqual([]);
   });
 
-  it("writes nothing when nothing has changed", () => {
-    const { a } = twoPcs();
-    visit(a);
-    const files = [...a.saves.files, ...a.states.files];
-    const cloud = a.steam.text;
-    a.start();
-    a.send();
-    a.send();
-    expect([...a.saves.files, ...a.states.files]).toEqual(files);
-    expect(a.steam.text).toBe(cloud);
+  it("writes nothing when nothing has changed", async () => {
+    const { a, b } = await twoPcs();
+    for (const pc of [a, b]) {
+      await visit(pc);
+      const before = everything(pc);
+      await visit(pc);
+      await pc.send();
+      expect(everything(pc)).toEqual(before);
+    }
   });
 
-  it("carries a run in the middle of a leg over as it is", () => {
-    const { a, b } = twoPcs();
-    const file = "src/core/run/fixtures/run-v10.save";
-    const text = readFileSync(file, "utf8");
+  it("carries a run in the middle of a leg over as it is", async () => {
+    const { a, b } = await twoPcs();
+    const text = readFileSync("src/core/run/fixtures/run-v10.save", "utf8");
     expect(decodeRunSave(text, PLACEHOLDER_LADDER).leg).not.toBeNull();
-    visit(a, () => a.saves.write("run", text));
-    visit(b);
-    expect(b.saves.files.get("run")).toBe(text);
+    a.files.set("run", text);
+    a.steam.text = null;
+    a.forget();
+    await a.start();
+    expect(decodeCloudSaves(a.steam.text ?? "").run).toBe(text);
+    a.upload();
+    b.files.clear();
+    b.forget();
+    b.download();
+    await b.start();
+    expect(b.files.get("run")).toBe(text);
   });
 });
 
-describe("both sides have changed", () => {
-  it("adds up what both played, keeps the run that came further and a copy of the rest", () => {
-    const { a, b } = twoPcs();
-    b.start();
-    b.playLeg("", 30, false);
-    b.playLeg("on-b", 31);
-    const theirs = [b.saves.files.get("run"), b.saves.files.get("profile")];
-    visit(a, () => {
+describe("both sides have changed", { timeout: 30_000 }, () => {
+  it("keeps the side that counted more, adds nothing up, and keeps a copy of the rest", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => {
+      a.playLeg("", 15, false);
+      a.playLeg("on-a", 16);
+    });
+    await offline(b, () => {
+      b.playLeg("", 30, false);
+      b.playLeg("on-b", 31);
+    });
+    const ours = b.texts();
+    await visit(b);
+    expect(b.run()).toMatchObject({ seed: "on-b", number: 2, status: "playing" });
+    expect(b.darts()).toBe(20 + 30 + 31);
+    expect(b.texts().run).toBe(ours.run);
+    // Nothing of the other's but its run, which is why its pair is kept, whole.
+    expect(b.kept("run").map(seedOf)).toEqual(["on-a"]);
+    expect(b.kept("profile")).toEqual([a.texts().profile]);
+
+    await visit(a);
+    expect(a.texts()).toEqual(b.texts());
+  });
+
+  it("doesn't bring back a run that ended on the other PC", async () => {
+    const { a, b } = await twoPcs();
+    // The last save on the first PC is never sent: it was quit a few darts into a leg.
+    await a.start();
+    expect(a.throwDarts(4)).toBe(4);
+    await visit(b, () => {
+      b.playLeg("", 30, false);
+      b.playLeg("on-b", 31);
+    });
+    await visit(a);
+    expect(a.run()).toMatchObject({ seed: "on-b", status: "playing" });
+    expect(a.texts()).toEqual(b.texts());
+    // The other PC had counted that run to its end, so nothing of it is lost.
+    expect(a.kept("run")).toEqual([]);
+  });
+
+  it("still knows that a run is over when its end was long ago", async () => {
+    const { a, b } = await twoPcs();
+    await visit(b, () => {
+      b.playLeg("", 9, false);
+      // More runs than a profile remembers.
+      for (let i = 0; i < 12; i++) b.playLeg(`on-b-${i}`, 9, false);
+      b.playLeg("on-b", 9);
+    });
+    await offline(a, () => {
+      for (let i = 0; i < 4; i++) a.playLeg("", 100);
+    });
+    expect(a.darts()).toBeGreaterThan(b.darts());
+    await visit(a);
+    expect(a.run()).toMatchObject({ seed: "on-b", status: "playing" });
+    expect(a.darts()).toBe(420);
+  });
+
+  it("doesn't count the leg that a replaced run was in, now or later", async () => {
+    const { a, b } = await twoPcs();
+    await offline(a, () => expect(a.throwDarts(7)).toBe(7));
+    await visit(b, () => {
+      b.playLeg("", 30, false);
+      b.playLeg("on-b", 31);
+    });
+    for (const pc of [a, b, a]) {
+      await visit(pc);
+      expect(pc.darts()).toBe(20 + 30 + 31);
+    }
+  });
+
+  it("goes on with the run where it came further", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15));
+    await offline(b, () => {
+      for (const darts of [9, 10]) b.playLeg("", darts);
+    });
+    await visit(b);
+    expect(b.run()?.results).toHaveLength(3);
+    // One leg on the first PC, two on the second: the higher total, though the run is the other's.
+    expect(b.profile().totals).toMatchObject({ darts: 39, legsWon: 3, runs: 1 });
+    await visit(a);
+    expect(a.texts()).toEqual(b.texts());
+  });
+
+  it("lets a run that is over stay over, though it was played on elsewhere", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15, false));
+    await offline(b, () => {
+      for (const darts of [30, 31, 32]) b.playLeg("", darts);
+    });
+    await visit(b);
+    expect(b.run()).toMatchObject({ seed: "first", status: "lost" });
+    expect(b.darts()).toBe(20 + 30 + 31 + 32);
+    expect(b.kept("run").map(seedOf)).toEqual(["first"]);
+  });
+
+  it("counts nothing again, however often each PC is opened in turn", async () => {
+    const { a, b } = await twoPcs();
+    await offline(b, () => {
+      b.playLeg("", 30);
+      b.throwDarts(5);
+    });
+    await visit(a, () => {
+      a.throwDarts(7);
+      a.playLeg("", 15);
+    });
+    await visit(b);
+    await visit(a);
+    const settled = [a.texts(), b.texts()];
+    expect(settled[0]).toEqual(settled[1]);
+    for (let i = 0; i < 4; i++) for (const pc of [a, b]) await visit(pc);
+    expect([a.texts(), b.texts()]).toEqual(settled);
+    expect(a.profile().totals.legsWon).toBe(2);
+  });
+
+  it("joins two PCs that both had saves before they were ever synced", async () => {
+    const server: CloudServer = { text: null };
+    const [a, b] = [createPc(server, "a"), createPc(server, "b")];
+    await a.start({ sync: false });
+    a.playLeg("on-a", 20);
+    await b.start({ sync: false });
+    b.playLeg("on-b", 30);
+    for (const pc of [a, b, a]) await visit(pc);
+    expect(a.darts()).toBe(30);
+    expect(a.run()?.seed).toBe("on-b");
+    expect(a.texts()).toEqual(b.texts());
+    for (const pc of [a, b]) expect(pc.kept("run").map(seedOf)).toEqual(["on-a"]);
+  });
+
+  it("does no harm when nobody knows what both had in common", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15));
+    await offline(b, () => b.playLeg("", 30));
+    b.forget();
+    await visit(b);
+    await visit(a);
+    for (const pc of [a, b]) expect(pc.darts()).toBe(50);
+  });
+
+  it("keeps the newest copies when there are too many", async () => {
+    const { a, b } = await twoPcs();
+    for (let i = 0; i < 10; i++) {
+      for (const [pc, darts] of [
+        [b, 21],
+        [a, 20],
+      ] as const) {
+        const play = (): void => {
+          pc.playLeg("", 30, false);
+          pc.playLeg(`on-${pc.name}-${i}`, darts);
+        };
+        await (pc === b ? offline(pc, play) : visit(pc, play));
+      }
+      await visit(b);
+      await visit(a);
+    }
+    expect(b.kept("run")).toHaveLength(MAX_CONFLICT_COPIES);
+    expect(b.kept("profile")).toHaveLength(MAX_CONFLICT_COPIES);
+    const seeds = [8, 1, 2].map((n) => seedOf(b.files.get(`run.conflict.${n}`) ?? ""));
+    expect(seeds).toEqual(["on-a-7", "on-a-8", "on-a-9"]);
+  });
+});
+
+describe("a reset", { timeout: 30_000 }, () => {
+  it("reaches the other PC, which keeps a copy of what it took away", async () => {
+    const { a, b } = await twoPcs();
+    const before = b.texts();
+    await visit(a, () => a.reset());
+    await visit(b);
+    expect(b.darts()).toBe(0);
+    expect(b.kept("profile")).toEqual([before.profile]);
+    await visit(a);
+    expect(a.texts()).toEqual(b.texts());
+  });
+
+  it.each(["first", "last"] as const)(
+    "wins over what another PC played meanwhile, when it is sent %s",
+    async (order) => {
+      const { a, b } = await twoPcs();
+      await offline(a, () => {
+        a.reset();
+        // The run goes on without counting, and then there is a new one.
+        a.playLeg("", 8, false);
+        a.playLeg("after", 9);
+      });
+      await offline(b, () => {
+        b.playLeg("", 30, false);
+        b.playLeg("on-b", 31);
+      });
+      const theirs = b.texts();
+      for (const pc of order === "first" ? [a, b, a] : [b, a, b]) await visit(pc);
+      for (const pc of [a, b]) {
+        expect(pc.profile().totals).toMatchObject({ darts: 9, legsWon: 1, legsLost: 0 });
+        expect(pc.run()).toMatchObject({ seed: "after" });
+        await visit(pc);
+        expect(pc.darts()).toBe(9);
+      }
+      expect(b.kept("run")).toEqual([theirs.run]);
+      expect(b.kept("profile")).toEqual([theirs.profile]);
+    },
+  );
+});
+
+describe("files that can't be used", { timeout: 30_000 }, () => {
+  it("sends good saves over a damaged copy in the cloud, and keeps that", async () => {
+    const { a, b, server } = await twoPcs();
+    const bad = damaged(server.text);
+    server.text = bad;
+    const good = a.texts();
+    await visit(a);
+    expect(a.texts()).toEqual(good);
+    expect(decodeCloudSaves(server.text)).toMatchObject(good);
+    expect(a.files.get("cloud.corrupt")).toBe(bad);
+    await visit(b);
+    expect(b.texts()).toEqual(good);
+  });
+
+  it("takes the cloud's saves when the ones here are damaged, with their backups", async () => {
+    const { a } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15));
+    const good = a.texts();
+    for (const name of SAVES) a.files.set(name, "damaged");
+    await visit(a);
+    expect(a.texts()).toEqual(good);
+    expect(a.files.get("profile.corrupt.1")).toBe("damaged");
+  });
+
+  it("doesn't let an old backup replace the newer saves in the cloud", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15));
+    const good = a.texts();
+    a.files.set("run", "damaged");
+    a.files.set("profile", "damaged");
+    await visit(a);
+    await visit(b);
+    for (const pc of [a, b]) expect(pc.texts()).toEqual(good);
+  });
+
+  it("brings back what was lost while Steam was off", async () => {
+    const { a, b } = await twoPcs();
+    for (const name of SAVES) a.files.set(name, "damaged");
+    await a.start({ sync: false });
+    a.playLeg("after", 9);
+    expect(a.darts()).toBe(9);
+    await visit(a);
+    await visit(b);
+    for (const pc of [a, b]) expect(pc.darts()).toBe(20);
+    expect(b.texts()).toEqual(a.texts());
+  });
+
+  it("doesn't let a restored old folder replace a run that came further, or lose either", async () => {
+    const { a, b, server } = await twoPcs();
+    const old = [...a.files];
+    await visit(a, () => {
       a.playLeg("", 15);
       a.playLeg("", 16);
     });
-    const ours = a.saves.files.get("profile");
-
-    visit(b);
-    expect(b.darts()).toBe(20 + 30 + 31 + 15 + 16);
-    expect(b.profile().totals).toMatchObject({ runs: 2, legsWon: 4, legsLost: 1, runsLost: 1 });
-    expect(b.run()).toMatchObject({ seed: "first", number: 1, status: "playing" });
-    expect(b.run()?.results).toHaveLength(3);
-    expect(b.kept("run")).toEqual([theirs[0]]);
-    expect(b.kept("profile").sort()).toEqual([ours, theirs[1]].sort());
-
-    visit(a);
-    expect(a.profile()).toEqual(b.profile());
-    expect(a.run()).toEqual(b.run());
+    const good = a.texts();
+    // Only the saves are put back, or also what the bridge knows of the cloud.
+    for (const states of ["kept", "gone"]) {
+      a.files.clear();
+      for (const [name, text] of old) a.files.set(name, text);
+      if (states === "gone") a.forget();
+      await visit(a);
+      expect(a.texts(), states).toEqual(good);
+      expect(decodeCloudSaves(server.text ?? ""), states).toMatchObject(good);
+    }
+    await visit(b);
+    expect(b.texts()).toEqual(good);
   });
 
-  it("goes on counting the run that stays, under a number of its own", () => {
-    const { a, b } = twoPcs();
-    b.start();
-    b.playLeg("", 30, false);
-    b.playLeg("on-b", 31);
-    b.playLeg("", 32);
-    visit(a, () => {
+  it("doesn't send saves that have lost something, or that can't be read", async () => {
+    const { a } = await twoPcs();
+    await visit(a, () => {
       a.playLeg("", 15, false);
-      a.playLeg("on-a", 16);
+      a.playLeg("next", 16);
     });
-    visit(b, () => {
-      expect(b.run()).toMatchObject({ seed: "on-b", number: 3 });
-      b.playLeg("", 33);
-    });
-    expect(b.profile().totals).toMatchObject({ darts: 20 + 30 + 31 + 32 + 33 + 15 + 16, runs: 3 });
-    expect(b.kept("run").map((t) => decodeRunSave(t, PLACEHOLDER_LADDER).run.seed)).toEqual([
-      "on-a",
-    ]);
-  });
-
-  it("goes on counting it after the other PC has played more runs than a profile remembers", () => {
-    const { a, b } = twoPcs();
-    b.start();
-    for (const darts of [30, 31, 32]) b.playLeg("", darts);
-    visit(a, () => {
-      for (let i = 0; i < 12; i++) a.playLeg(`on-a-${i}`, 10, false);
-    });
-    visit(b, () => b.playLeg("", 33));
-    expect(b.run()?.number).toBeGreaterThan(b.profile().counted.floor);
-    expect(b.darts()).toBe(20 + 30 + 31 + 32 + 33 + 120);
-  });
-
-  it("keeps a run that is still being played rather than one that is over", () => {
-    const { a, b } = twoPcs();
-    b.start();
-    for (const darts of [30, 31, 32]) b.playLeg("", darts);
-    b.playLeg("", 33, false);
-    visit(a, () => a.playLeg("", 15));
-    visit(b);
-    expect(b.run()).toMatchObject({ status: "playing" });
-    expect(b.run()?.results).toHaveLength(2);
-    // The leg that ended the run on the other PC can still be won here, and counts as a new one.
-    visit(b, () => b.playLeg("", 16));
-    expect(b.darts()).toBe(20 + 30 + 31 + 32 + 33 + 15 + 16);
-  });
-
-  it("joins two PCs that both had saves before they were ever synced", () => {
-    const server = { text: null };
-    const [a, b] = [createPc(server, "a"), createPc(server, "b")];
-    a.startWithoutSteam();
-    a.playLeg("on-a", 20);
-    b.startWithoutSteam();
-    b.playLeg("on-b", 30);
-    visit(a);
-    visit(b);
-    visit(a);
-    expect(a.darts()).toBe(50);
-    expect(a.profile()).toEqual(b.profile());
-  });
-
-  it("counts nothing twice when nobody knows what both had in common", () => {
-    const { a, b } = twoPcs();
-    visit(a, () => a.playLeg("", 15));
-    b.start();
-    b.playLeg("", 30);
-    b.forget();
-    visit(b);
-    // The 20 they shared, and the higher of the 15 and the 30.
-    expect(b.darts()).toBe(50);
-    visit(a);
-    expect(a.darts()).toBe(50);
-  });
-
-  it("leaves a reset in force, and counts what the other PC played since", () => {
-    const { a, b } = twoPcs();
-    b.start();
-    b.playLeg("", 30, false);
-    b.playLeg("on-b", 31);
-    visit(a, () => a.reset());
-    visit(b);
-    expect(b.darts()).toBe(61);
-    visit(a);
-    expect(a.darts()).toBe(61);
-  });
-
-  it("makes room for the newest copies", () => {
-    const { a, b } = twoPcs();
-    for (let i = 0; i < 10; i++) {
-      b.start();
-      b.playLeg(`on-b-${i}`, 20, false);
-      visit(a, () => a.playLeg(`on-a-${i}`, 20, false));
-      visit(b);
-      visit(a);
-    }
-    const files = b.saves.files;
-    expect(b.kept("run")).toHaveLength(MAX_CONFLICT_COPIES);
-    const seeds = [1, 2].map(
-      (n) => decodeRunSave(files.get(`run.conflict.${n}`) ?? "", PLACEHOLDER_LADDER).run.seed,
-    );
-    expect(seeds).toEqual(["on-a-9", "on-a-8"]);
-    expect(b.darts()).toBe(20 + 400);
-  });
-
-  it("gives the page a run it goes on with, without counting anything again", () => {
-    const { a, b } = twoPcs();
-    b.start();
-    b.playLeg("", 30, false);
-    b.playLeg("on-b", 31);
-    b.playLeg("", 32);
-    visit(a, () => {
-      a.playLeg("", 15, false);
-      a.playLeg("on-a", 16);
-    });
-    visit(b);
-    const counted = b.profile().totals;
-    const game = createRunGame("page", { storage: b.saves, start: "title" });
-    game.flush();
-    expect(b.run()).toMatchObject({ seed: "on-b", number: 3 });
-    expect(b.profile().totals).toEqual(counted);
-  });
-});
-
-describe("files that can't be used", () => {
-  it("sends good saves over a damaged copy in the cloud, and keeps that", () => {
-    const { a, b } = twoPcs();
-    const bad = damaged(a.steam.text);
-    a.steam.text = bad;
-    a.start();
-    expect(a.darts()).toBe(20);
-    expect(decodeCloudSaves(a.steam.text ?? "").profile).toBe(a.saves.files.get("profile"));
-    expect(a.saves.files.get("cloud.conflict.1")).toBe(bad);
-    a.upload();
-    visit(b);
-    expect(b.darts()).toBe(20);
-  });
-
-  it("takes the cloud's saves when the ones here are damaged, with their backups", () => {
-    const { a } = twoPcs();
-    visit(a, () => a.playLeg("", 15));
-    for (const name of ["run", "run.backup", "profile", "profile.backup"]) {
-      a.saves.files.set(name, "damaged");
-    }
-    visit(a);
-    expect(a.darts()).toBe(35);
-    expect(a.run()?.results).toHaveLength(2);
-    expect(a.saves.files.get("profile.corrupt.1")).toBe("damaged");
-  });
-
-  it("doesn't let a backup replace the newer saves in the cloud", () => {
-    const { a, b } = twoPcs();
-    visit(a, () => a.playLeg("", 15));
-    a.saves.files.set("run", "damaged");
-    a.saves.files.set("profile", "damaged");
-    visit(a);
-    visit(b);
-    for (const pc of [a, b]) {
-      expect(pc.darts()).toBe(35);
-      expect(pc.run()?.results).toHaveLength(2);
-    }
-  });
-
-  it("brings back what was lost while Steam was off", () => {
-    const { a, b } = twoPcs();
-    for (const name of [...a.saves.files.keys()]) a.saves.files.set(name, "damaged");
-    a.startWithoutSteam();
-    a.saves.files.delete("run");
-    a.playLeg("after", 9);
-    expect(a.darts()).toBe(9);
-    visit(a);
-    expect(a.darts()).toBeGreaterThanOrEqual(20);
-    visit(b);
-    expect(b.darts()).toBe(a.darts());
-  });
-
-  it("doesn't send saves that have lost something, or that can't be read", () => {
-    const { a } = twoPcs();
-    visit(a);
     const cloud = a.steam.text;
-    const profile = a.saves.files.get("profile") ?? "";
-    a.saves.files.set("profile", encodeProfile({ ...a.profile(), achievements: [] }));
-    expect(() => a.send()).toThrow("lost something");
-    a.saves.files.set("profile", damaged(profile));
-    expect(() => a.send()).toThrow("checksum");
-    a.saves.files.set("profile", profile);
-    a.saves.files.set("run", damaged(a.saves.files.get("run") ?? ""));
-    expect(() => a.send()).toThrow("checksum");
+    const profile = a.files.get("profile") ?? "";
+    a.files.set("profile", encodeProfile(NEW_PROFILE));
+    await a.send();
+    expect(lastOf(a)).toContain("lost something");
+    a.files.set("profile", damaged(profile));
+    await a.send();
+    expect(lastOf(a)).toContain("checksum");
+    a.files.set("profile", profile);
+    a.files.set("run", damaged(a.files.get("run")));
+    await a.send();
+    expect(lastOf(a)).toContain("checksum");
     expect(a.steam.text).toBe(cloud);
   });
 
   it.each(["run", "profile"] as const)(
     "leaves both sides alone when the %s here is newer",
-    (file) => {
-      const { a, b } = twoPcs();
-      visit(b, () => b.playLeg("", 15));
+    async (file) => {
+      const { a, b } = await twoPcs();
+      await visit(b, () => b.playLeg("", 15));
       a.download();
-      a.saves.files.set(file, fromNewerGame(a.saves.files.get(file) ?? ""));
+      a.files.set(file, fromNewerGame(a.files.get(file)));
       const before = everything(a);
-      expect(() => a.start()).toThrow("newer game");
+      await a.start();
+      expect(lastOf(a)).toMatch(/^failed: .*newer/);
       expect(everything(a)).toEqual(before);
     },
   );
 
   it.each(["run", "profile", "file"] as const)(
     "leaves both sides alone when the cloud's %s is newer",
-    (part) => {
-      const { a, server } = twoPcs();
+    async (part) => {
+      const { a, server } = await twoPcs();
       const cloud = decodeCloudSaves(server.text ?? "");
       const history = [...cloud.history, { session: "newer", n: 1 }];
       server.text =
         part === "file"
-          ? fromNewerGame(server.text ?? "")
-          : encodeCloudSaves({ ...cloud, history, [part]: fromNewerGame(cloud[part] ?? "") });
+          ? fromNewerGame(server.text)
+          : encodeCloudSaves({ ...cloud, history, [part]: fromNewerGame(cloud[part]) });
       a.download();
       const before = everything(a);
-      expect(() => a.start()).toThrow("newer game");
+      await a.start();
+      expect(lastOf(a)).toMatch(/^failed: .*newer/);
       expect(everything(a)).toEqual(before);
     },
   );
 
-  it("leaves both sides alone when the cloud's run has an upgrade this version doesn't", () => {
-    const { a, server } = twoPcs();
+  it("leaves both sides alone when the cloud's run has an upgrade this version doesn't", async () => {
+    const { a, server } = await twoPcs();
     const cloud = decodeCloudSaves(server.text ?? "");
     const save = decodeRunSave(cloud.run ?? "", PLACEHOLDER_LADDER);
     const run = { ...save.run, unlocked: [...save.run.unlocked, "from-an-update"] };
@@ -377,144 +477,97 @@ describe("files that can't be used", () => {
     server.text = encodeCloudSaves({ ...cloud, history, run: encodeRunSave({ ...save, run }) });
     a.download();
     const before = everything(a);
-    expect(() => a.start()).toThrow("from-an-update");
+    await a.start();
+    expect(lastOf(a)).toContain("from-an-update");
     expect(everything(a)).toEqual(before);
   });
 
-  it("leaves both sides alone while another program holds a save", () => {
-    const { a, b } = twoPcs();
-    visit(b, () => b.playLeg("", 15));
+  it("leaves both sides alone when the state is from a newer game", async () => {
+    const { a, b } = await twoPcs();
+    await visit(b, () => b.playLeg("", 15));
     a.download();
+    a.states.set(SYNC_FILE, fromNewerGame(a.states.get(SYNC_FILE)));
     const before = everything(a);
-    const { read } = a.saves;
-    a.saves.read = (name) => {
-      if (name === "profile") throw new Error("EBUSY");
-      return read(name);
-    };
-    expect(() => a.start()).toThrow("EBUSY");
-    a.saves.read = read;
-    expect(everything(a)).toEqual(before);
-    a.start();
-    expect(a.darts()).toBe(35);
-  });
-
-  it("changes nothing when Steam took too long", () => {
-    const { a, b } = twoPcs();
-    visit(b, () => b.playLeg("", 15));
-    a.download();
-    const before = everything(a);
-    expect(() => a.start({ late: true })).toThrow("too long");
+    await a.start();
     expect(everything(a)).toEqual(before);
   });
 });
 
-describe("stopping in the middle", () => {
-  it("ends the same wherever a start with a conflict stops", () => {
-    const conflict = () => {
-      const { a, b } = twoPcs();
-      b.start();
-      b.playLeg("", 30, false);
-      b.playLeg("on-b", 31);
-      b.playLeg("", 32);
-      visit(a, () => {
-        a.playLeg("", 15, false);
-        a.playLeg("on-a", 16);
-      });
-      b.download();
-      return b;
-    };
-    const whole = conflict();
-    whole.start();
+describe("replacing the saves", { timeout: 60_000 }, () => {
+  /** A PC with a conflict before it: both were played on, and the other side's pair stays. */
+  const conflict = async () => {
+    const { a, b } = await twoPcs();
+    await offline(b, () => {
+      b.playLeg("", 15, false);
+      b.playLeg("on-b", 16);
+    });
+    await visit(a, () => {
+      a.playLeg("", 30, false);
+      a.playLeg("on-a", 31);
+      a.playLeg("", 32);
+    });
+    b.download();
+    return b;
+  };
+
+  it("ends the same wherever it stops, and shows the page the old pair or the new one", async () => {
+    const [whole, before] = [await conflict(), await conflict()];
+    const old = before.texts();
+    await whole.start();
+    expect(whole.run()?.seed).toBe("on-a");
     let stops = 0;
     for (; ; stops++) {
-      const b = conflict();
+      const b = await conflict();
+      const at = `stopped at ${stops}`;
       try {
-        b.start({ stopAt: stops });
+        await b.start({ stopAt: stops });
         break;
       } catch (error) {
         if (!(error instanceof Stopped)) throw error;
       }
-      // Once more in the same place, and then to the end.
-      try {
-        b.start({ stopAt: stops });
-      } catch (error) {
-        if (!(error instanceof Stopped)) throw error;
-      }
-      b.start();
-      expect(b.profile(), `stopped at ${stops}`).toEqual(whole.profile());
-      expect(b.run(), `stopped at ${stops}`).toEqual(whole.run());
-      expect(b.kept("run")).toEqual(whole.kept("run"));
+      // The next start has no Steam.
+      await b.start({ sync: false });
+      expect([old, whole.texts()], at).toContainEqual(b.texts());
+      // The one after that stops in the same place, and only then all goes well.
+      await b.start({ stopAt: stops }).catch((error) => expect(error).toBeInstanceOf(Stopped));
+      await b.start();
+      expect(b.texts(), at).toEqual(whole.texts());
+      expect(b.kept("run"), at).toEqual(whole.kept("run"));
+      expect(b.kept("profile"), at).toEqual(whole.kept("profile"));
+      for (const name of SAVES) expect(b.files.get(name), at).toBe(whole.files.get(name));
     }
-    // The three copies, the state and both saves with their backups, and the upload.
-    expect(stops).toBeGreaterThan(9);
+    // Two copies, the state twice, and both saves with their backups.
+    expect(stops).toBeGreaterThanOrEqual(8);
   });
 
-  /**
-   * A player with three PCs who is often offline, whose game often stops in the middle of a sync, and
-   * who picks either side when Steam asks. In the end every dart thrown counts once on all of them.
-   * After some tangles of uploads that Steam threw away, nobody knows what two copies have in common.
-   * Then fewer may count, but never more, and never less than a PC had shown.
-   */
-  it("counts every dart once, whatever happens in between", () => {
-    let exact = 0;
-    for (let round = 0; round < 30; round++) {
-      const rng = createRng(`pcs-${round}`);
-      const chance = (p: number): boolean => rng.next() < p;
-      const upTo = (n: number): number => Math.floor(rng.next() * n);
-      const { a, b, server } = twoPcs();
-      const pcs = [a, b, createPc(server, "c")];
-      visit(pcs[2] as FakePc);
-      let thrown = 20;
-      const orStopped = (work: () => void): boolean => {
-        try {
-          work();
-          return false;
-        } catch (error) {
-          if (error instanceof Stopped) return true;
-          throw error;
-        }
-      };
-      for (let step = 0; step < 20; step++) {
-        const pc = pcs[upTo(3)] as FakePc;
-        const before = pc.darts();
-        const online = chance(0.6);
-        if (online) pc.download(chance(0.5) ? "cloud" : "this PC");
-        if (chance(0.4)) orStopped(() => pc.start({ stopAt: upTo(9) }));
-        pc.start();
-        expect(pc.darts(), `round ${round}, step ${step}`).toBeGreaterThanOrEqual(before);
-        for (let leg = upTo(4); leg > 0; leg--) {
-          const darts = 9 + upTo(30);
-          pc.playLeg(`${step}-${leg}`, darts, chance(0.6));
-          thrown += darts;
-          const stopAt = chance(0.2) ? upTo(3) : undefined;
-          if (chance(0.7) && orStopped(() => pc.send(stopAt))) break;
-        }
-        if (online && chance(0.8)) pc.upload();
+  it("ends the same whichever writes fail, and shows the page one whole pair until then", async () => {
+    const [whole, before] = [await conflict(), await conflict()];
+    const old = before.texts();
+    await whole.start();
+    for (let failFrom = 0; failFrom < 9; failFrom++) {
+      for (const failUntil of [failFrom + 1, failFrom + 3, Number.POSITIVE_INFINITY]) {
+        const b = await conflict();
+        const at = `failed from ${failFrom} to ${failUntil}`;
+        await b.start({ failFrom, failUntil });
+        expect([old, whole.texts()], at).toContainEqual(b.texts());
+        await b.start();
+        expect(b.texts(), at).toEqual(whole.texts());
+        expect(b.kept("run"), at).toEqual(whole.kept("run"));
+        for (const name of SAVES) expect(b.files.get(name), at).toBe(whole.files.get(name));
       }
-      for (let i = 0; i < 3; i++) for (const pc of pcs) visit(pc);
-      const [first, ...others] = pcs.map((pc) => pc.profile());
-      for (const other of others) expect(other).toEqual(first);
-      const lost = pcs.some((pc) => pc.log.some((m) => m.includes("isn't known")));
-      if (lost) expect(a.darts(), `round ${round}`).toBeLessThanOrEqual(thrown);
-      else expect(a.darts(), `round ${round}`).toBe(thrown);
-      if (!lost) exact++;
     }
-    expect(exact).toBeGreaterThan(15);
-  }, 60_000);
-});
-
-it("keeps the run's own data when only its number changes", () => {
-  const { a, b } = twoPcs();
-  b.start();
-  b.playLeg("", 30, false);
-  b.playLeg("on-b", 31);
-  b.playLeg("", 32);
-  const before = decodeRunSave(b.saves.files.get("run") ?? "", PLACEHOLDER_LADDER);
-  visit(a, () => {
-    a.playLeg("", 15, false);
-    a.playLeg("on-a", 16);
   });
-  visit(b);
-  const run = { ...before.run, number: 3 };
-  expect(b.saves.files.get("run")).toBe(encodeRunSave({ ...before, run }));
+
+  it("goes on from the new pair while a file is still held", async () => {
+    const b = await conflict();
+    // The state is written after the two copies, and from then on nothing else is.
+    await b.start({ failFrom: 3 });
+    expect(b.run()?.seed).toBe("on-a");
+    b.playLeg("", 33);
+    await b.send();
+    expect(b.darts()).toBe(20 + 30 + 31 + 32 + 33);
+    await b.start({ sync: false });
+    expect(b.run()?.results).toHaveLength(3);
+    expect(b.darts()).toBe(20 + 30 + 31 + 32 + 33);
+  });
 });

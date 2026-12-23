@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  type History,
-  includes,
-  isWhereTheyParted,
-  MAX_SESSIONS,
-  readHistory,
-  union,
-} from "./history";
+import { type History, includes, MAX_SESSIONS, readHistory, union } from "./history";
 
 /** A history from `a1 b2`: the uploads up to a's first and b's second. */
 const history = (text: string): History =>
@@ -32,18 +25,6 @@ describe("histories", () => {
     const next = union(long, [], { session: "new", n: 1 });
     expect(next).toHaveLength(MAX_SESSIONS);
     expect(next.at(-1)).toEqual({ session: "new", n: 1 });
-  });
-
-  it("finds where two copies parted", () => {
-    const [ours, theirs] = [history("a1 b2 a2"), history("a1 b2 c1")];
-    const real = [union(history("a1 b2"), [], { session: "d", n: 1 }), history("a1 b2 c1 d1")];
-    expect(isWhereTheyParted(history("a1 b2"), history("a1 b2 d1"), theirs)).toBe(true);
-    // Too early: they share b's uploads too.
-    expect(isWhereTheyParted(history("a1"), history("a1 b2 d1"), theirs)).toBe(false);
-    // One of the two doesn't go on from it.
-    expect(isWhereTheyParted(history("a1 b2 c1"), history("a1 b2 d1"), theirs)).toBe(false);
-    expect(isWhereTheyParted([], ours, theirs)).toBe(false);
-    expect(isWhereTheyParted(history("a1 b2 d1"), real[0] ?? [], real[1] ?? [])).toBe(true);
   });
 
   it("refuses a damaged one", () => {

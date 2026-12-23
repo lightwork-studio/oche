@@ -1,0 +1,108 @@
+import { expect, it } from "vitest";
+import { GAME_CONTENT } from "../../src/core/content/game";
+import { legLost, legWon, runWith } from "../../src/core/meta/fixtures";
+import { countRun, NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
+import { encodeProfile } from "../../src/core/meta/profile-save";
+import type { RunState } from "../../src/core/run/run";
+import { encodeRunSave } from "../../src/core/run/save";
+import {
+  type Finished,
+  finishedIn,
+  goesOnFrom,
+  holdsMore,
+  joinPairs,
+  MAX_FINISHED,
+  type Pair,
+  readPair,
+} from "./pair";
+
+const run = (number: number, seed: string, legs: number, isLost = false): RunState => ({
+  ...runWith(
+    [...Array.from({ length: legs }, () => legWon()), ...(isLost ? [legLost()] : [])],
+    {},
+    seed,
+  ),
+  number,
+  ...(isLost ? { status: "lost" as const, leg: legs } : {}),
+});
+const count = (profile: Profile, ...runs: RunState[]): Profile =>
+  runs.reduce((p, r) => countRun(p, r, GAME_CONTENT), profile);
+/** What a PC has after all of `runs`, the last of them in its file. */
+const pairOf = (...runs: RunState[]): Pair => {
+  const last = runs.at(-1);
+  return readPair({
+    run: last === undefined ? null : encodeRunSave({ run: last, leg: null }),
+    profile: encodeProfile(count(NEW_PROFILE, ...runs)),
+  });
+};
+/** Joins them both ways round, which gives the same, and says which run stays. */
+function join(a: Pair, b: Pair, known: Finished = []) {
+  const finished = finishedIn([known], [a, b]);
+  const [one, other] = [joinPairs(a, b, finished), joinPairs(b, a, finished)];
+  expect(one.pair.texts).toEqual(other.pair.texts);
+  expect(one.replaced?.texts).toEqual(other.replaced?.texts);
+  return { ...one, stays: one.pair.save?.run };
+}
+
+it("reads a profile with everything counted that its run holds", () => {
+  const texts = {
+    run: encodeRunSave({ run: run(1, "a", 2), leg: null }),
+    profile: encodeProfile(count(NEW_PROFILE, run(1, "a", 1))),
+  };
+  expect(readPair(texts).profile.totals.legsWon).toBe(2);
+  expect(readPair({ ...texts, profile: null }).profile.totals.legsWon).toBe(2);
+});
+
+it("goes on with the run that came further, and never with one that is over elsewhere", () => {
+  expect(join(pairOf(run(1, "a", 1)), pairOf(run(1, "a", 3))).stays?.results).toHaveLength(3);
+  const over = pairOf(run(1, "a", 1, true));
+  expect(join(over, pairOf(run(1, "a", 3))).stays?.status).toBe("lost");
+  // Another PC than these two saw its end.
+  const [dead, less] = [pairOf(run(1, "a", 4)), pairOf(run(1, "b", 1))];
+  expect(join(dead, less).stays?.seed).toBe("a");
+  expect(join(dead, less, ["1 a"]).stays?.seed).toBe("b");
+});
+
+it("goes on with the PC that has seen the other's run, though it has thrown less", () => {
+  const long = pairOf(run(1, "x", 5, true), run(2, "a", 1));
+  const seen = pairOf(run(2, "a", 1), run(3, "b", 0));
+  expect(long.profile.totals.darts).toBeGreaterThan(seen.profile.totals.darts);
+  expect(join(long, seen).stays?.seed).toBe("b");
+});
+
+it("goes on with the one that counted more when neither knows the other's run", () => {
+  const [more, less] = [pairOf(run(1, "a", 3)), pairOf(run(1, "b", 2))];
+  expect(join(more, less)).toMatchObject({ stays: { seed: "a" }, replaced: less });
+  // With as much on both sides it is still the same one everywhere.
+  join(pairOf(run(1, "a", 2)), pairOf(run(1, "b", 2)));
+});
+
+it("prefers any run to none", () => {
+  const none = pairOf(run(1, "x", 5));
+  const without = readPair({ ...none.texts, run: null });
+  expect(join(without, pairOf(run(2, "a", 1))).stays?.seed).toBe("a");
+});
+
+it("keeps the replaced pair only when something of it would be lost", () => {
+  const [old, on] = [pairOf(run(1, "a", 1)), pairOf(run(1, "a", 2))];
+  expect(holdsMore(old, on, [])).toBe(false);
+  expect(holdsMore(on, old, [])).toBe(true);
+  expect(join(old, on).replaced).toBeNull();
+  // Lower totals, but a run of its own.
+  expect(join(pairOf(run(1, "b", 1)), on).replaced?.save?.run.seed).toBe("b");
+});
+
+it("knows a pair that was played on", () => {
+  const old = pairOf(run(1, "a", 1));
+  expect(goesOnFrom(pairOf(run(1, "a", 2)), old)).toBe(true);
+  expect(goesOnFrom(pairOf(run(1, "a", 1, true), run(2, "b", 0)), old)).toBe(true);
+  expect(goesOnFrom(old, pairOf(run(1, "a", 2)))).toBe(false);
+  expect(goesOnFrom(readPair({ ...old.texts, run: null }), old)).toBe(false);
+});
+
+it("remembers the last finished runs", () => {
+  const many = Array.from({ length: MAX_FINISHED }, (_, i) => `${i} old`);
+  const finished = finishedIn([many], [pairOf(run(7, "a", 1, true), run(8, "b", 1))]);
+  expect(finished).toHaveLength(MAX_FINISHED);
+  expect(finished.at(-1)).toBe("7 a");
+});

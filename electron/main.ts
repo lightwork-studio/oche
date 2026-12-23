@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -11,8 +11,9 @@ import {
   protocol,
   screen,
   session,
+  utilityProcess,
 } from "electron";
-import type { Haste } from "../src/platform/storage";
+import type { Haste, TextStorage } from "../src/platform/storage";
 import {
   contentSize,
   createDisplayController,
@@ -34,8 +35,8 @@ import { CHANNELS, type Reply } from "./ipc";
 import { leave } from "./leave";
 import { answerOn, isAnswered, pipeOf } from "./other-game";
 import { type SteamBridge, startSteam } from "./steam/bridge";
+import { createSteamClient } from "./steam/client";
 import { steamAppId } from "./steam/config";
-import { openSteamworks } from "./steam/steamworks";
 import { folderProblem } from "./user-data";
 import { windowTitle } from "./version";
 
@@ -49,10 +50,12 @@ import { windowTitle } from "./version";
 const GAME_DIR = join(import.meta.dirname, "../dist");
 const PRELOAD = join(import.meta.dirname, "preload.cjs");
 
-// `steamworks.js`, with its native library. The package has it beside the game's own archive.
-const STEAMWORKS_DIR = app.isPackaged
-  ? join(process.resourcesPath, "steamworks.js")
-  : join(import.meta.dirname, "../node_modules/steamworks.js");
+// The process that talks to Steam, and the native library it loads. The package has that beside the
+// game's own archive.
+const STEAM_WORKER = join(import.meta.dirname, "steam.js");
+const STEAM_LIBRARY = app.isPackaged
+  ? join(process.resourcesPath, "steam")
+  : join(import.meta.dirname, "../node_modules/steamworks.js/dist/win64");
 
 // The player's folder. A development run has its own, so it never touches real saves, and
 // `--user-data-dir` gives a test its own too. Chromium's caches stay out of the way in `browser/`.
@@ -127,7 +130,7 @@ if (problem !== null) {
   void app.whenReady().then(async () => {
     await guardSession();
     // Before the page reads its saves, so that it finds the ones from the player's other PCs.
-    openGame(display, openSteam());
+    openGame(display, await openSteam());
   });
 }
 
@@ -186,13 +189,18 @@ async function guardSession(): Promise<void> {
 }
 
 /** Connects to Steam, unless there is no app ID, as for now (`steam/config.ts`). */
-function openSteam(): SteamBridge {
+function openSteam(): Promise<SteamBridge> {
   return startSteam({
-    appId: steamAppId(process.env),
-    open: (appId) => openSteamworks(STEAMWORKS_DIR, appId),
+    appId: steamAppId(process.env, app.isPackaged),
+    open: (appId) =>
+      createSteamClient(
+        utilityProcess.fork(STEAM_WORKER, [STEAM_LIBRARY, String(appId)], {
+          serviceName: "Oche Steam",
+        }),
+      ),
     saves,
     states: createFileStore({ dir: join(USER_DATA, "steam"), extension: ".json" }),
-    session: randomUUID(),
+    session: randomBytes(6).toString("hex"),
     log: (message) => console.warn(`oche: Steam: ${message}`),
   });
 }
@@ -283,6 +291,11 @@ function openGame({ options: display, unread }: StoredDisplay, steam: SteamBridg
     });
   });
 
+  const storeFor = (area: unknown): TextStorage => {
+    if (area === "saves") return steam.saves;
+    if (area === "settings") return settings;
+    throw new Error("there is no such folder");
+  };
   answer(CHANNELS.storageRead, (area, name, haste) =>
     storeFor(area).read(text(name), hasteOf(haste)),
   );
@@ -322,12 +335,6 @@ function answer(channel: string, handle: (...args: readonly unknown[]) => unknow
 function fromGame(event: IpcMainEvent): boolean {
   const frame = event.senderFrame;
   return frame !== null && frame.parent === null && isGameUrl(frame.url);
-}
-
-function storeFor(area: unknown): typeof saves {
-  if (area === "saves") return saves;
-  if (area === "settings") return settings;
-  throw new Error("there is no such folder");
 }
 
 function hasteOf(value: unknown): Haste | undefined {
