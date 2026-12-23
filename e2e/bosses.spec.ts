@@ -7,6 +7,7 @@ import { quirkDetail, quirkStatus } from "../src/core/content/quirks";
 import { twistDetail } from "../src/core/content/twists";
 import { BULL_AIM } from "../src/core/play/conditions";
 import type { Vec2 } from "../src/core/vec2";
+import { NOTICES } from "../src/ui/hud-model";
 import {
   advance,
   drawFrame,
@@ -341,90 +342,106 @@ test.describe("a habit", () => {
         .sort((a, b) => b.description.length - a.description.length)
         .slice(0, 2),
     };
-    for (const [width, height] of SIZES) {
+    for (const [width, height, notice] of SIZES.flatMap(
+      ([w, h]) =>
+        [
+          [w, h, null],
+          [w, h, wordiest(Object.values(NOTICES))],
+        ] as const,
+    )) {
       await page.setViewportSize({ width, height });
       await drawFrame(page);
-      const found = await page.evaluate(({ quirks, first, line, twist, hazards }) => {
-        const hook = window.__oche;
-        if (!hook) throw new Error("no test hook on this page");
-        const get = (id: string): HTMLElement => {
-          const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-          if (e === null) throw new Error(`the HUD has no ${id}`);
-          return e;
-        };
-        get("banter").hidden = false;
-        get("banter").textContent = line;
-        get("twist-detail").textContent = twist;
-        // As in the leg's first visit, when the banner says who throws first.
-        get("turn-first").hidden = false;
-        get("turn-first").textContent = first;
-        document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
-          const [name, about] = note.children;
-          if (name === undefined || about === undefined) throw new Error("the note is empty");
-          name.textContent = hazards[i]?.name ?? "";
-          about.textContent = hazards[i]?.description ?? "";
-        });
-        // The whole board, numbers and all. In a squarer window it reaches under the columns on both
-        // sides, and there they stay clear of the trebles and what is inside them.
-        const radius = innerWidth * 3 > innerHeight * 4 ? 225 : 107;
-        const board = Array.from({ length: 72 }, (_, i) => {
-          const a = (i / 72) * 2 * Math.PI;
-          const p = hook.boardToViewport({ x: radius * Math.cos(a), y: radius * Math.sin(a) });
-          return { x: p.x * innerWidth, y: p.y * innerHeight };
-        });
-        const parts = [
-          "run-bar",
-          "twist",
-          "quirk",
-          "hazards",
-          "hazard-notes",
-          "turn",
-          "scoreboard",
-          "visit",
-          "economy",
-          "rival",
-          "banter",
-          "settings-button",
-        ];
-        const found = new Set<string>();
-        for (const quirk of quirks) {
-          // A boss brings no twist.
-          get("twist").hidden = quirk.rule;
-          get("quirk").dataset.rule = String(quirk.rule);
-          get("quirk-name").textContent = quirk.name;
-          get("quirk-about").textContent = quirk.about;
-          get("quirk-detail").textContent = quirk.detail;
-          const status = get("quirk-status");
-          status.hidden = false;
-          status.replaceChildren(
-            ...quirk.status.map((text) => {
-              const e = document.createElement("div");
-              e.textContent = text;
-              return e;
-            }),
-          );
-          for (const id of ["quirk", "hazards", "hazard-notes"]) {
-            const b = get(id).getBoundingClientRect();
-            const what = `${quirk.name}: ${id}`;
-            if (b.width === 0 || b.height === 0) found.add(`${what} isn't there`);
-            if (b.left < 0 || b.right > innerWidth || b.bottom > innerHeight) {
-              found.add(`${what} leaves the window`);
-            }
-            if (board.some((p) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom)) {
-              found.add(`${what} lies over the board`);
-            }
-            for (const other of parts) {
-              if (other === id || getComputedStyle(get(other)).visibility === "hidden") continue;
-              const o = get(other).getBoundingClientRect();
-              if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
-                found.add(`${what} lies over ${other}`);
+      const found = await page.evaluate(
+        ({ quirks, first, line, twist, hazards, notice }) => {
+          const hook = window.__oche;
+          if (!hook) throw new Error("no test hook on this page");
+          const get = (id: string): HTMLElement => {
+            const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+            if (e === null) throw new Error(`the HUD has no ${id}`);
+            return e;
+          };
+          get("save-notice").hidden = notice === null;
+          get("save-notice-text").textContent = notice;
+          get("banter").hidden = false;
+          get("banter").textContent = line;
+          get("twist-detail").textContent = twist;
+          // As in the leg's first visit, when the banner says who throws first.
+          get("turn-first").hidden = false;
+          get("turn-first").textContent = first;
+          document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+            const [name, about] = note.children;
+            if (name === undefined || about === undefined) throw new Error("the note is empty");
+            name.textContent = hazards[i]?.name ?? "";
+            about.textContent = hazards[i]?.description ?? "";
+          });
+          // The whole board, numbers and all. In a squarer window it reaches under the columns on both
+          // sides, and there they stay clear of the trebles and what is inside them.
+          const radius = innerWidth * 3 > innerHeight * 4 ? 225 : 107;
+          const board = Array.from({ length: 72 }, (_, i) => {
+            const a = (i / 72) * 2 * Math.PI;
+            const p = hook.boardToViewport({ x: radius * Math.cos(a), y: radius * Math.sin(a) });
+            return { x: p.x * innerWidth, y: p.y * innerHeight };
+          });
+          const parts = [
+            "run-bar",
+            "twist",
+            "quirk",
+            "hazards",
+            "hazard-notes",
+            "turn",
+            "scoreboard",
+            "visit",
+            "economy",
+            "rival",
+            "banter",
+            "settings-button",
+            "save-notice",
+          ];
+          const found = new Set<string>();
+          for (const quirk of quirks) {
+            // A boss brings no twist.
+            get("twist").hidden = quirk.rule;
+            get("quirk").dataset.rule = String(quirk.rule);
+            get("quirk-name").textContent = quirk.name;
+            get("quirk-about").textContent = quirk.about;
+            get("quirk-detail").textContent = quirk.detail;
+            const status = get("quirk-status");
+            status.hidden = false;
+            status.replaceChildren(
+              ...quirk.status.map((text) => {
+                const e = document.createElement("div");
+                e.textContent = text;
+                return e;
+              }),
+            );
+            for (const id of ["quirk", "hazards", "hazard-notes"]) {
+              const b = get(id).getBoundingClientRect();
+              const what = `${quirk.name}: ${id}`;
+              if (b.width === 0 || b.height === 0) found.add(`${what} isn't there`);
+              if (b.left < 0 || b.right > innerWidth || b.bottom > innerHeight) {
+                found.add(`${what} leaves the window`);
+              }
+              if (
+                board.some((p) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom)
+              ) {
+                found.add(`${what} lies over the board`);
+              }
+              for (const other of parts) {
+                if (other === id || getComputedStyle(get(other)).visibility === "hidden") continue;
+                const o = get(other).getBoundingClientRect();
+                if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
+                  found.add(`${what} lies over ${other}`);
+                }
               }
             }
           }
-        }
-        return [...found];
-      }, words);
-      expect.soft(found, `at ${width}×${height}`).toEqual([]);
+          return [...found];
+        },
+        { ...words, notice },
+      );
+      expect
+        .soft(found, `at ${width}×${height}${notice === null ? "" : " with a notice"}`)
+        .toEqual([]);
     }
   });
 

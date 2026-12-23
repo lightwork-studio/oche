@@ -103,7 +103,8 @@ export type Hat =
   | "goggles"
   | "felt"
   | "earflaps"
-  | "bowler";
+  | "bowler"
+  | "mob-cap";
 export type Brows = "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
 export type Eyes = "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
 export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
@@ -142,6 +143,7 @@ export type Prop =
   | "ledger"
   | "tray"
   | "cup"
+  | "speech"
   | "gavel";
 
 /** What a character's data has to keep to, so it fits the scoreboard, the card and the note. */
@@ -1218,7 +1220,8 @@ export const CAST: Cast = loadCast([
       head: "wide",
       skin: "#f0c2a4",
       shade: "#d19d7d",
-      hair: { style: "curls", colour: "#cfcbc6" },
+      hair: { style: "bob", colour: "#cfcbc6" },
+      hat: { style: "mob-cap", colour: "#f4ead0", trim: "#5d7f5a" },
       brows: "soft",
       eyes: "closed",
       nose: "bulb",
@@ -1277,6 +1280,7 @@ export const CAST: Cast = loadCast([
       mouth: "smirk",
       beard: { style: "trim", colour: "#2b2630" },
       outfit: { style: "blazer", colour: "#8c2f45", trim: "#f3e8d2" },
+      prop: "speech",
     },
     banter: {
       goodVisit: [

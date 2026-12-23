@@ -352,6 +352,17 @@ const HATS: Readonly<Record<Hat, (colour: string, trim: string, f: Face) => Part
     inked("M36 29Q60 22 84 29V38Q60 32 36 38Z", t, FINE),
     inked("M22 36Q26 30 36 35Q60 29 84 35Q94 30 98 36Q96 45 84 43Q60 36 36 43Q24 45 22 36Z", c),
   ],
+  // A kitchen cap: all puff, gathered by a ribbon.
+  "mob-cap": (c, t) => [
+    inked("M31 38Q14 36 21 24Q18 10 36 11Q44 -1 60 5Q76 -1 84 11Q102 10 99 24Q106 36 89 38Z", c),
+    line("M42 16Q40 26 44 32M60 10V30M78 16Q80 26 76 32", t, FINE),
+    inked("M31 33Q60 24 89 33V41Q60 33 31 41Z", t),
+    inked(
+      "M28 46Q30 37 38 40Q44 34 50 38Q56 33 60 37Q64 33 70 38Q76 34 82 40Q90 37 92 46Q60 38 28 46Z",
+      c,
+      FINE,
+    ),
+  ],
 };
 
 const BROWS: Readonly<Record<Brows, (colour: string, f: Face) => Part[]>> = {
@@ -824,6 +835,16 @@ const PROPS: Readonly<Record<Prop, (f: Face) => { behind: Part[]; front: Part[] 
       line("M80 74Q70 74 74 86T86 94M108 74Q118 74 114 86T102 94", BRASS, 2.6),
       inked("M78 68H110Q110 96 98 100V108H106V118H82V108H90V100Q78 96 78 68Z", BRASS),
       line("M85 75Q85 86 89 92", WHITE, 3),
+    ],
+  }),
+  // An acceptance speech, unrolled as far as it goes.
+  speech: () => ({
+    behind: [],
+    front: [
+      inked("M92 42H114V108H92Z", WHITE),
+      line("M97 52H109M97 60H106M97 68H109M97 76H107M97 84H109M97 92H104", INK, 1.8),
+      inked("M87 34H119V44H87Z", "#e8d9b0", FINE),
+      inked("M87 104H119V114H87Z", "#e8d9b0", FINE),
     ],
   }),
   // A gavel, raised.

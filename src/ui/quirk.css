@@ -47,9 +47,10 @@
 }
 
 /*
- * In a squarer window the board reaches under the column, and the notes stand at its foot. So the
- * panel is short there: its name, and what it is doing now or else what to do about it. The rest is
- * on the opponent's card and on the boss's announcement.
+ * In a squarer window the board reaches under the column, and the notes stand at its foot. In any
+ * window a notice about the save or notes of something earned need the room. So the panel is short
+ * then: its name, and what it is doing now or else what to do about it. The rest is on the opponent's
+ * card and on the boss's announcement.
  */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-quirk-about,
@@ -58,9 +59,29 @@
   }
 }
 
-/* In a tall one there is room for it in the corner below the board, above the settings' button. */
+.hud:has(.hud-earned-note) .hud-quirk-about,
+.hud:has(> .hud-notice:not([hidden])) .hud-quirk-about {
+  display: none;
+}
+
+.hud:has(.hud-earned-note) .hud-quirk:has(.hud-quirk-status:not([hidden])) .hud-quirk-detail,
+.hud:has(> .hud-notice:not([hidden]))
+  .hud-quirk:has(.hud-quirk-status:not([hidden]))
+  .hud-quirk-detail {
+  display: none;
+}
+
+/* Under a twist and a habit, the notes of something earned have room for their names alone. */
+@media (min-aspect-ratio: 4 / 3) {
+  .hud-twist:not([hidden]) ~ .hud-quirk:not([hidden]) ~ .hud-earned .hud-goal-how {
+    display: none;
+  }
+}
+
+/* In a tall one there is room for it in the corner below the board, above the settings' button, unless
+   a notice is up, which is as wide as the window there. */
 @media (max-aspect-ratio: 2 / 3) {
-  .hud-quirk {
+  .hud:not(:has(> .hud-notice:not([hidden]))) .hud-quirk {
     position: fixed;
     right: calc(24 * var(--u));
     bottom: calc(68 * var(--u));
