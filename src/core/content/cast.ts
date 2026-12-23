@@ -26,6 +26,11 @@ export interface Character {
   readonly role: string;
   /** One dry sentence about them, for their opponent card. */
   readonly about: string;
+  /**
+   * What is special about playing them: the ID of a habit, or for a boss a house rule
+   * (`quirks.ts`). Left out for somebody who just plays.
+   */
+  readonly quirk?: string;
   readonly look: Look;
   readonly banter: Banter;
 }
@@ -97,7 +102,8 @@ export type Hat =
   | "bobble"
   | "goggles"
   | "felt"
-  | "earflaps";
+  | "earflaps"
+  | "bowler";
 export type Brows = "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
 export type Eyes = "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
 export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
@@ -119,7 +125,8 @@ export type Outfit =
   | "racer"
   | "rope"
   | "cardigan"
-  | "vest";
+  | "vest"
+  | "chain";
 export type Prop =
   | "cue"
   | "pencil"
@@ -129,7 +136,13 @@ export type Prop =
   | "whistle"
   | "pearls"
   | "ladle"
-  | "spanner";
+  | "spanner"
+  | "tickets"
+  | "cards"
+  | "ledger"
+  | "tray"
+  | "cup"
+  | "gavel";
 
 /** What a character's data has to keep to, so it fits the scoreboard, the card and the note. */
 export const CAST_LIMITS = Object.freeze({
@@ -143,7 +156,7 @@ export const CAST_LIMITS = Object.freeze({
   line: 62,
 });
 
-/** The cast, by ID, in the order the ladder meets them. */
+/** The cast, by ID: the people of each venue, in the ladder's order. */
 export type Cast = ReadonlyMap<string, Character>;
 
 /**
@@ -212,6 +225,7 @@ export const CAST: Cast = loadCast([
     name: "Walt",
     role: "The regular",
     about: "Same stool since before there were stools.",
+    quirk: "same-old-double",
     look: {
       backdrop: { pattern: "rays", colour: "#c98a3c", mark: "#dba457" },
       build: "stout",
@@ -317,6 +331,7 @@ export const CAST: Cast = loadCast([
     name: "Peg",
     role: "The landlady",
     about: "Her pub, her rules, her last crisps.",
+    quirk: "last-orders",
     look: {
       backdrop: { pattern: "stripes", colour: "#7d3148", mark: "#8f4059" },
       build: "stout",
@@ -362,6 +377,107 @@ export const CAST: Cast = loadCast([
         "Fine. But you're not getting a free one.",
         "Out you go, then, before I change my mind.",
         "You'll do. Don't let it go to your head.",
+      ],
+    },
+  },
+  {
+    id: "raffle-seller",
+    name: "Len",
+    role: "The raffle seller",
+    about: "Every ticket's a winner. Almost none of them win.",
+    look: {
+      backdrop: { pattern: "dots", colour: "#d98f3f", mark: "#e6a75d" },
+      build: "stout",
+      head: "square",
+      skin: "#e8b48e",
+      shade: "#c9926c",
+      hair: { style: "mop", colour: "#a9a59b" },
+      brows: "raised",
+      eyes: "wink",
+      nose: "broad",
+      mouth: "beam",
+      outfit: { style: "waistcoat", colour: "#3f5f8a", trim: "#f2e7cb" },
+      prop: "tickets",
+    },
+    banter: {
+      goodVisit: [
+        "That's the lucky dip, that is.",
+        "Drawn fresh from the hat!",
+        "I've a strip of those left. Any takers?",
+      ],
+      bust: [
+        "Not a winning ticket, sadly.",
+        "No refunds. Not even for me.",
+        "Better luck in the next draw.",
+      ],
+      yourGoodVisit: [
+        "You must have bought the whole book.",
+        "That's the meat tray gone, then.",
+        "Pink ticket, was it? It's always pink.",
+      ],
+      yourBust: [
+        "Hard luck. Another strip?",
+        "So close. They all say that.",
+        "Somebody has to not win. It's how it works.",
+      ],
+      win: [
+        "And the winner is... well, me.",
+        "It's all for the new roof. Honest.",
+        "Prizes to be collected by closing.",
+      ],
+      lose: [
+        "First prize! It's a tin of biscuits.",
+        "Check your number. Yes. It's you.",
+        "Fair draw. I'd have fixed it otherwise.",
+      ],
+    },
+  },
+  {
+    id: "quiz-setter",
+    name: "Moira",
+    role: "The quiz setter",
+    about: "The answer sheet is final. So is she.",
+    look: {
+      backdrop: { pattern: "rays", colour: "#3d7a80", mark: "#4f8f94" },
+      build: "slim",
+      head: "pointed",
+      skin: "#f4d0b8",
+      shade: "#d8a98d",
+      hair: { style: "bob", colour: "#8c2f3f" },
+      brows: "cocked",
+      eyes: "narrow",
+      nose: "long",
+      mouth: "smirk",
+      glasses: "round",
+      outfit: { style: "cardigan", colour: "#6a4a7c", trim: "#eadcc0" },
+      prop: "cards",
+    },
+    banter: {
+      goodVisit: ["Correct.", "I'll accept that answer. It's mine.", "And a bonus for neatness."],
+      bust: [
+        "I'll have to rule that out.",
+        "The question was badly worded.",
+        "Nobody got that one, to be fair.",
+      ],
+      yourGoodVisit: [
+        "Hm. Phones away, please.",
+        "Correct. I'd like to see your working.",
+        "You've had these questions before.",
+      ],
+      yourBust: [
+        "Incorrect, I'm afraid.",
+        "So confident. So wrong.",
+        "I can only take your first answer.",
+      ],
+      win: [
+        "Pens down, everybody.",
+        "The marks are in. You may weep.",
+        "The setter's decision is final.",
+      ],
+      lose: [
+        "A full sheet. I'm quite cross.",
+        "I'll make it harder next week.",
+        "And your team name was good, too.",
       ],
     },
   },
@@ -423,6 +539,7 @@ export const CAST: Cast = loadCast([
     name: "Nell",
     role: "The net mender",
     about: "Drops a stitch about once a decade.",
+    quirk: "shuts-number",
     look: {
       backdrop: { pattern: "stripes", colour: "#58735f", mark: "#698570" },
       build: "stout",
@@ -524,6 +641,7 @@ export const CAST: Cast = loadCast([
     name: "Osric",
     role: "The tide caller",
     about: "Shouts at the sea twice a day. It listens.",
+    quirk: "unlucky-number",
     look: {
       backdrop: { pattern: "moon", colour: "#2b4d63", mark: "#e6dcb6" },
       build: "broad",
@@ -577,6 +695,7 @@ export const CAST: Cast = loadCast([
     name: "Desmond",
     role: "The harbourmaster",
     about: "Will need that in triplicate, please.",
+    quirk: "closed-for-inspection",
     look: {
       backdrop: { pattern: "dots", colour: "#a9553c", mark: "#bb6a50" },
       build: "stout",
@@ -685,6 +804,7 @@ export const CAST: Cast = loadCast([
     name: "Milo",
     role: "The lift attendant",
     about: "Has said 'mind the bar' nine million times.",
+    quirk: "copycat",
     look: {
       backdrop: { pattern: "peaks", colour: "#8fb8c9", mark: "#e7f0f0" },
       build: "slim",
@@ -883,6 +1003,7 @@ export const CAST: Cast = loadCast([
     name: "Anselm",
     role: "The lodge keeper",
     about: "There's soup. There is always soup.",
+    quirk: "second-helpings",
     look: {
       backdrop: { pattern: "rays", colour: "#8a5a34", mark: "#9e6d44" },
       build: "broad",
@@ -973,6 +1094,376 @@ export const CAST: Cast = loadCast([
         "Congratulations. (whispered)",
         "You may cheer. In the valley.",
         "Go safely. And on your toes.",
+      ],
+    },
+  },
+  // The League Final: the committee.
+  {
+    id: "treasurer",
+    name: "Cuthbert",
+    role: "The treasurer",
+    about: "Knows what the biscuits cost. Each biscuit.",
+    quirk: "shuts-number",
+    look: {
+      backdrop: { pattern: "stripes", colour: "#8a8f5a", mark: "#9ba06c" },
+      build: "slim",
+      head: "long",
+      skin: "#efc7a6",
+      shade: "#cfa07d",
+      hair: { style: "sides", colour: "#b9b3a6" },
+      hat: { style: "bowler", colour: "#34323d", trim: "#6b4a3a" },
+      brows: "worried",
+      eyes: "narrow",
+      nose: "hook",
+      mouth: "flat",
+      beard: { style: "trim", colour: "#b9b3a6" },
+      outfit: { style: "greatcoat", colour: "#4a4452", trim: "#d0a94f" },
+      prop: "ledger",
+    },
+    banter: {
+      goodVisit: [
+        "In credit, for once.",
+        "That goes straight in the savings.",
+        "Money well spent. And I spent none.",
+      ],
+      bust: [
+        "An unplanned expense.",
+        "That was coming out of the tea fund.",
+        "I'll find that penny if it takes all night.",
+      ],
+      yourGoodVisit: [
+        "And who, pray, is paying for that?",
+        "Extravagant. Very extravagant.",
+        "I'll need a receipt.",
+      ],
+      yourBust: [
+        "Overdrawn, I see.",
+        "You can't spend what you haven't got.",
+        "A false economy, that.",
+      ],
+      win: [
+        "The books balance. How lovely.",
+        "Paid in full. By you.",
+        "That concludes the accounts.",
+      ],
+      lose: [
+        "A loss. I'll have to write you off.",
+        "You've cleaned out the biscuit tin.",
+        "Sound investment. Not mine, sadly.",
+      ],
+    },
+  },
+  {
+    id: "minute-taker",
+    name: "Maud",
+    role: "The minute taker",
+    about: "Everything you say is already written down.",
+    look: {
+      backdrop: { pattern: "dots", colour: "#b77a86", mark: "#c98f99" },
+      build: "slim",
+      head: "round",
+      skin: "#8f5f42",
+      shade: "#734831",
+      hair: { style: "bun", colour: "#2e2320" },
+      brows: "level",
+      eyes: "wide",
+      nose: "button",
+      mouth: "wry",
+      glasses: "half-moon",
+      outfit: { style: "blouse", colour: "#e4d7b8", trim: "#7b3f4a" },
+      prop: "pencil",
+    },
+    banter: {
+      goodVisit: [
+        "For the record: rather good.",
+        "I've underlined that one.",
+        "Let the minutes show I was smiling.",
+      ],
+      bust: [
+        "Strike that, please.",
+        "We needn't write that down.",
+        "There was a pause. A long one.",
+      ],
+      yourGoodVisit: [
+        "Noted. Twice. I hardly believe it.",
+        "Could you spell that for me?",
+        "A gasp was heard. It was mine.",
+      ],
+      yourBust: [
+        "Noted, with regret.",
+        "The room fell silent, I've put.",
+        "I'll write that you slipped.",
+      ],
+      win: [
+        "Meeting closed. I'll send you a copy.",
+        "Any corrections? No. Good.",
+        "It is written, so it happened.",
+      ],
+      lose: [
+        "Outcome: you. All in favour.",
+        "I'll need a fresh page for you.",
+        "You're in the minutes now. For good.",
+      ],
+    },
+  },
+  {
+    id: "sandwich-steward",
+    name: "Agnes",
+    role: "The sandwich steward",
+    about: "Egg or ham. There is no third option.",
+    quirk: "same-old-double",
+    look: {
+      backdrop: { pattern: "waves", colour: "#c9a94a", mark: "#d9bd68" },
+      build: "stout",
+      head: "wide",
+      skin: "#f0c2a4",
+      shade: "#d19d7d",
+      hair: { style: "curls", colour: "#cfcbc6" },
+      brows: "soft",
+      eyes: "closed",
+      nose: "bulb",
+      mouth: "smile",
+      outfit: { style: "overalls", colour: "#5d7f5a", trim: "#f4ead0" },
+      prop: "tray",
+    },
+    banter: {
+      goodVisit: [
+        "Fresh this morning, that one.",
+        "Crusts off and everything.",
+        "That'll keep you going till supper.",
+      ],
+      bust: [
+        "Oh, I've dropped the tray.",
+        "A bit soggy, that one.",
+        "Somebody's sat on the egg ones.",
+      ],
+      yourGoodVisit: [
+        "Goodness. You can have a second.",
+        "That's a big plate for one person.",
+        "You've got mustard on that, dear.",
+      ],
+      yourBust: [
+        "Bitten off a bit much there, love.",
+        "There's always the crisps.",
+        "Never on an empty stomach, dear.",
+      ],
+      win: [
+        "That's the last one gone. Sorry, love.",
+        "Plates to the hatch, please.",
+        "Take one for the bus.",
+      ],
+      lose: [
+        "You have it, dear. You're only small.",
+        "I'll wrap up what's left for you.",
+        "Clean plate. That's what I like to see.",
+      ],
+    },
+  },
+  {
+    id: "vice-chair",
+    name: "Percy",
+    role: "The vice chair",
+    about: "Has had the acceptance speech ready since spring.",
+    look: {
+      backdrop: { pattern: "peaks", colour: "#6d5a8c", mark: "#8a77a8" },
+      build: "broad",
+      head: "long",
+      skin: "#c58a62",
+      shade: "#a56c47",
+      hair: { style: "swept", colour: "#2b2630" },
+      brows: "raised",
+      eyes: "hooded",
+      nose: "long",
+      mouth: "smirk",
+      beard: { style: "trim", colour: "#2b2630" },
+      outfit: { style: "blazer", colour: "#8c2f45", trim: "#f3e8d2" },
+    },
+    banter: {
+      goodVisit: [
+        "When I'm chair, they'll all be like that.",
+        "Did the committee see that? Do tell them.",
+        "Leadership. That's what that was.",
+      ],
+      bust: [
+        "That was delegated. Badly.",
+        "I shall form a working group.",
+        "I was pushed. Politically.",
+      ],
+      yourGoodVisit: [
+        "Charming. Are you standing next year?",
+        "I'd have done it with more dignity.",
+        "Good. I shall say it was my idea.",
+      ],
+      yourBust: [
+        "I'd never have let that happen.",
+        "A shame. I do so nearly care.",
+        "We'll put that to a vote, shall we?",
+      ],
+      win: [
+        "I'd like to thank myself.",
+        "A landslide. Do sit down.",
+        "One step nearer the big chair.",
+      ],
+      lose: [
+        "I demand a recount.",
+        "Always the vice. Never the chair.",
+        "I resign. No, I don't. Well done.",
+      ],
+    },
+  },
+  {
+    id: "trophy-polisher",
+    name: "Gideon",
+    role: "The trophy polisher",
+    about: "Breathes on the cup. Then wipes off the breath.",
+    quirk: "unlucky-number",
+    look: {
+      backdrop: { pattern: "moon", colour: "#35505a", mark: "#f0d98a" },
+      build: "broad",
+      head: "pear",
+      skin: "#5d3a28",
+      shade: "#47291b",
+      hair: { style: "bald", colour: "#d8d4cb" },
+      brows: "soft",
+      eyes: "wide",
+      nose: "broad",
+      mouth: "hush",
+      beard: { style: "full", colour: "#d8d4cb" },
+      outfit: { style: "bowling", colour: "#4d7a74", trim: "#ecdcae" },
+      prop: "cup",
+    },
+    banter: {
+      goodVisit: [
+        "Oh, she shone at that one.",
+        "I could see my face in it.",
+        "The cup liked that. I can tell.",
+      ],
+      bust: [
+        "A smudge. A terrible smudge.",
+        "Don't look, my lovely. Don't look.",
+        "I'll be all night buffing that out.",
+      ],
+      yourGoodVisit: [
+        "Oh! Mind the handles.",
+        "She turned to look at you.",
+        "That wants a frame round it.",
+      ],
+      yourBust: [
+        "Fingerprints. All over it.",
+        "That's taken the shine off.",
+        "Shh. She's sensitive.",
+      ],
+      win: [
+        "She stays with me, then. Good.",
+        "Home on the shelf by bedtime.",
+        "I'll dust off a place for you. Behind.",
+      ],
+      lose: [
+        "You'll hold her with gloves, won't you?",
+        "Two hands. Please. Two hands.",
+        "Your name will look well on her.",
+      ],
+    },
+  },
+  {
+    id: "first-reserve",
+    name: "Linus",
+    role: "The first reserve",
+    about: "Has warmed up for eleven finals. Warm by now.",
+    quirk: "copycat",
+    look: {
+      backdrop: { pattern: "rays", colour: "#5b8f6a", mark: "#73a581" },
+      build: "slim",
+      head: "round",
+      skin: "#f0c4a0",
+      shade: "#d09c76",
+      hair: { style: "quiff", colour: "#c4672c" },
+      brows: "worried",
+      eyes: "dots",
+      nose: "button",
+      mouth: "gap",
+      outfit: { style: "racer", colour: "#2f6f9c", trim: "#f4d35e" },
+      prop: "headphones",
+    },
+    banter: {
+      goodVisit: [
+        "Was that me? That was me!",
+        "I've seen it done so many times.",
+        "Coach! Coach, did you see? Oh. No coach.",
+      ],
+      bust: [
+        "I'm only the reserve.",
+        "I'll go back to the bench, shall I?",
+        "That looked easier from over there.",
+      ],
+      yourGoodVisit: [
+        "Ooh, I'll have to try that one.",
+        "I was just about to do that!",
+        "I've got a notebook for things like that.",
+      ],
+      yourBust: [
+        "Do you need a reserve? I'm free.",
+        "I'd have done the same. I'm about to.",
+        "Happens on the bench all the time.",
+      ],
+      win: [
+        "Does this mean I'm in the team?",
+        "I kept the receipt for this shirt!",
+        "Nobody told me what to do if I won.",
+      ],
+      lose: [
+        "That's all right. I know the bench.",
+        "I'll be ready next time. I'm always ready.",
+        "At least I got my shirt dirty.",
+      ],
+    },
+  },
+  {
+    id: "chairwoman",
+    name: "Hortense",
+    role: "The chair",
+    about: "All in favour? She wasn't asking.",
+    quirk: "any-other-business",
+    look: {
+      backdrop: { pattern: "stripes", colour: "#3a2f4f", mark: "#4c3f66" },
+      build: "broad",
+      head: "long",
+      skin: "#d9ab8a",
+      shade: "#b98869",
+      hair: { style: "beehive", colour: "#dcd8d2" },
+      brows: "stern",
+      eyes: "hooded",
+      nose: "hook",
+      mouth: "flat",
+      outfit: { style: "chain", colour: "#5a2338", trim: "#e2b64c" },
+      prop: "gavel",
+    },
+    banter: {
+      goodVisit: [
+        "Motion carried.",
+        "Let us not applaud. We have a schedule.",
+        "The chair is pleased. Briefly.",
+      ],
+      bust: [
+        "The chair did not see that.",
+        "That item is withdrawn.",
+        "We shall not speak of it again.",
+      ],
+      yourGoodVisit: [
+        "The chair recognises that throw.",
+        "Out of order, but rather good.",
+        "Very well. You have the floor.",
+      ],
+      yourBust: ["Overruled.", "Sit down. You're out of time.", "That proposal has no support."],
+      win: [
+        "Meeting adjourned.",
+        "All those against? I thought not.",
+        "Thank you for your apologies.",
+      ],
+      lose: [
+        "The motion passes. So does the cup.",
+        "Then the chair is yours. Sit straight.",
+        "Order! Order. Oh, let them cheer.",
       ],
     },
   },

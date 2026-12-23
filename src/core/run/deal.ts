@@ -1,24 +1,36 @@
 import { checksum } from "../checksum";
-import { drawHazards, type Ladder, opponentById, venueOf } from "../content/ladder";
+import { findCharacter } from "../content/cast";
+import { drawHazards, everyoneOn, type Ladder, venueOf } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
+import type { ContentKind } from "../content/schema";
 import { DataError, readNumber, readObject } from "../plain";
-import { drawChoice, type OpponentCard, type OpponentChoice, pickedCard } from "./choice";
+import {
+  type DealtOpponent,
+  drawChoice,
+  drawFoe,
+  facing,
+  type OpponentCard,
+  type OpponentChoice,
+  pickedCard,
+} from "./choice";
 
 /**
- * What a leg is dealt: its hazards and its two opponent cards, drawn from the tables when the run
- * reaches the leg, and the numbers its hazards and its twist are built with once it starts.
+ * What a leg is dealt: its hazards, and its opponent or its two opponent cards, drawn from the tables
+ * when the run reaches the leg, and the numbers its hazards, its twist and its opponent's quirk are
+ * built with once it starts.
  *
- * **A dealt leg keeps what it was dealt.** The tables (the venues' hazards and caps, the legs'
- * opponents, the card pools and rewards, the hazards' and twists' numbers) change with every balance
+ * **A dealt leg keeps what it was dealt.** The tables (the venues' people, hazards and caps, the legs'
+ * strengths, the card pools and rewards, who has which quirk, the effects' numbers) change with every balance
  * pass and every new piece of content, and a run saved before such a change has to go on with what
- * it had. So the run keeps the drawn hazards and cards (`RunState`), a leg in play keeps its numbers
+ * it had. So the run keeps the drawn hazards, opponent and cards (`RunState`), a leg in play keeps its numbers
  * (`RunSave.leg.numbers`), and the run says which tables dealt the leg (`RunState.deal`):
  *
- * - **Dealt from today's tables** (`deal` is `dealKey`): the hazards, the cards and the numbers must
+ * - **Dealt from today's tables** (`deal` is `dealKey`): the hazards, the opponent, the cards and the numbers must
  *   be exactly the ones this seed draws for this leg, so nothing in them can have been changed.
  * - **Dealt from other tables** (another key, or null for a save from before there were keys): the
  *   draw can't be repeated, so they must be something the content allows: hazards that are hazards,
- *   each once, opponents of the ladder, twists that are twists, and numbers their factories take
+ *   each once, opponents of the ladder at a strength the AI can play, twists that are twists, quirks
+ *   that are quirks, and numbers their factories take
  *   (`assertDeal`). The factories' ranges, and the floor under a visit's time (`MIN_VISIT_TIME_MS`),
  *   are what keeps a leg playable, so no such leg can crash the game or be impossible to finish. The
  *   leg after it is dealt from today's tables again. A leg that hasn't started keeps its hazards and
@@ -29,7 +41,7 @@ import { drawChoice, type OpponentCard, type OpponentChoice, pickedCard } from "
  * further than that. What the check keeps out is damage and content that doesn't exist or fit.
  *
  * So a change to the tables needs no new save version. These still do: removing or renaming a
- * hazard, a twist or an opponent that a save can hold, changing an effect's factory, its state or
+ * hazard, a twist, a quirk or an opponent that a save can hold, changing an effect's factory, its state or
  * which numbers it has, whether a twist clears the hazards, narrowing a number's range past one in
  * use, a shorter ladder, or another ladder ID. A longer ladder needs none: a run in play goes on up it, and a run already won
  * stays won, on the ladder it was played on (`readRunState`).
@@ -43,6 +55,7 @@ export interface Dealt {
   readonly seed: string;
   readonly leg: number;
   readonly hazards: readonly string[];
+  readonly foe: DealtOpponent | null;
   readonly choice: OpponentChoice | null;
 }
 
@@ -50,28 +63,31 @@ export interface Dealt {
  * The edition of the code that deals from the tables. It goes up by one when that code makes
  * something else of the same tables, because then a leg dealt by the old code no longer matches the
  * new one's though the key would be the same. It covers:
- * - the draw: how `drawHazards` and `drawChoice` pick, and their streams' names;
- * - `legNumbers`: the values a leg's hazards and twist start with, the cap among them.
+ * - the draw: how `drawHazards`, `drawPeople`, `drawFoe` and `drawChoice` pick, and their streams'
+ *   names;
+ * - `legNumbers`: the values a leg's hazards, twist and quirk start with, the cap among them.
  *
  * Which numbers a leg has (`hazardsInPlay`, `clearsHazards`) is checked against today's content even
  * for a leg from other tables, so changing that needs a new save version instead.
  *
  * `deal.test.ts` pins a draw and its numbers, and says so.
  */
-const DRAW_EDITION = 1;
+const DRAW_EDITION = 2;
 
 const keys = new WeakMap<Ladder, WeakMap<ContentRegistry, string>>();
 
 /**
  * Names the tables legs are dealt from: the checksum of everything on the ladder and in the content
- * that a leg's hazards, cards or numbers come from. The same tables always have the same key.
+ * that a leg's hazards, opponents, cards or numbers come from. The same tables always have the same key.
  */
 export function dealKey(ladder: Ladder, content: ContentRegistry): string {
   const known = keys.get(ladder)?.get(content);
   if (known !== undefined) return known;
   const pools = ladder.venues.flatMap((v) => v.hazards?.pool ?? []);
   const twists = [...(ladder.cards?.riskier.twists ?? []), ...(ladder.cards?.safer.twists ?? [])];
-  const effects = [...new Set([...pools, ...twists])].sort().map((id) => {
+  const people = everyoneOn(ladder).map((id) => [id, findCharacter(id)?.quirk ?? null] as const);
+  const quirks = people.flatMap(([, quirk]) => quirk ?? []);
+  const effects = [...new Set([...pools, ...twists, ...quirks])].sort().map((id) => {
     if (!content.has(id)) return [id];
     const { type, numbers } = content.get(id).effect;
     return [id, type, numbers];
@@ -79,8 +95,9 @@ export function dealKey(ladder: Ladder, content: ContentRegistry): string {
   const key = checksum(
     canonical([
       DRAW_EDITION,
-      ladder.venues.map((v) => [v.id, v.hazards ?? null]),
-      ladder.legs.map((l) => [l.venue, l.opponent.id, l.rival?.id ?? null]),
+      ladder.venues.map((v) => [v.id, v.hazards ?? null, v.regulars ?? null]),
+      ladder.legs,
+      people,
       ladder.cards ?? null,
       effects,
     ]),
@@ -106,9 +123,10 @@ export function dealLeg(
   content: ContentRegistry,
   seed: string,
   index: number,
-): Pick<Dealt, "hazards" | "choice"> & { readonly deal: string } {
+): Pick<Dealt, "hazards" | "foe" | "choice"> & { readonly deal: string } {
   return {
     hazards: drawHazards(ladder, seed, index),
+    foe: drawFoe(ladder, seed, index),
     choice: drawChoice(ladder, seed, index),
     deal: dealKey(ladder, content),
   };
@@ -128,16 +146,17 @@ export function hazardsInPlay(
 }
 
 /**
- * The numbers the leg's hazards and twist start with today: the content's, with the venue's cap for
- * a hazard and the numbers the card rolled for its twist.
+ * The numbers the leg's hazards, twist and quirk start with today: the content's, with the venue's cap
+ * for a hazard and the numbers the card rolled for its twist.
  */
 export function legNumbers(
-  run: Pick<Dealt, "leg" | "hazards" | "choice">,
+  run: Pick<Dealt, "leg" | "hazards" | "foe" | "choice">,
   ladder: Ladder,
   content: ContentRegistry,
 ): LegNumbers {
   const cap = venueOf(ladder, run.leg).hazards?.maxLevel ?? 0;
   const twist = pickedCard(run.choice)?.twist;
+  const quirk = facing(run)?.quirk ?? null;
   return {
     ...Object.fromEntries(
       hazardsInPlay(run, content).map((id) => [id, { ...content.get(id).effect.numbers, cap }]),
@@ -145,14 +164,15 @@ export function legNumbers(
     ...(twist === undefined
       ? {}
       : { [twist.id]: { ...content.get(twist.id).effect.numbers, ...twist.numbers } }),
+    ...(quirk === null ? {} : { [quirk]: { ...content.get(quirk).effect.numbers } }),
   };
 }
 
 /**
- * Checks that the hazards and the cards a saved run holds were dealt to it, or could have been (see
+ * Checks that the hazards, the opponent and the cards a saved run holds were dealt to it, or could have been (see
  * above), and returns the key it goes on with: today's, or null for a leg from other tables. Among
- * those, no hazards or no cards pass too: a save from before they existed had its leg in play
- * without. Throws a `DataError` naming the problem.
+ * those, no hazards pass too, and one opponent where the leg now offers cards: a save from before they
+ * existed had its leg in play so. Throws a `DataError` naming the problem.
  */
 export function assertDeal(
   run: Dealt,
@@ -171,6 +191,7 @@ export function assertDeal(
     if (seen.has(id)) throw new DataError(`${path}.hazards: ${id} is in it twice`);
     seen.add(id);
   }
+  if (run.foe !== null) assertFoe(run.foe, `${path}.foe`, ladder, content);
   if (run.choice === null) return null;
   const { riskier, safer } = run.choice;
   assertCard(riskier, `${path}.choice.riskier`, ladder, content);
@@ -193,6 +214,9 @@ function assertOwnDraw(run: Dealt, path: string, ladder: Ladder): void {
       `${path}.hazards: leg ${run.leg + 1} has the hazards ${drawn.join(", ") || "none"}, not ${run.hazards.join(", ") || "none"}`,
     );
   }
+  if (canonical(run.foe) !== canonical(drawFoe(ladder, run.seed, run.leg))) {
+    throw new DataError(`${path}.foe: this isn't who leg ${run.leg + 1} is against`);
+  }
   const own = drawChoice(ladder, run.seed, run.leg);
   if (own === null && run.choice === null) return;
   if (own === null) throw new DataError(`${path}.choice: leg ${run.leg + 1} offers no choice`);
@@ -205,6 +229,20 @@ function assertOwnDraw(run: Dealt, path: string, ladder: Ladder): void {
   }
 }
 
+function assertFoe(
+  { opponent, quirk }: DealtOpponent,
+  path: string,
+  ladder: Ladder,
+  content: ContentRegistry,
+): void {
+  if (!everyoneOn(ladder).includes(opponent)) {
+    throw new DataError(`${path}.opponent: the ladder has no opponent ${opponent}`);
+  }
+  if (quirk !== null && !isKind(content, quirk, "habit") && !isKind(content, quirk, "rule")) {
+    throw new DataError(`${path}.quirk: ${quirk} is no quirk`);
+  }
+}
+
 function assertCard(
   card: OpponentCard,
   path: string,
@@ -212,14 +250,14 @@ function assertCard(
   content: ContentRegistry,
 ): void {
   const { id, numbers } = card.twist;
-  fits(`${path}.opponent`, () => opponentById(ladder, card.opponent));
+  assertFoe(card, path, ladder, content);
   if (!isKind(content, id, "twist")) throw new DataError(`${path}.twist: ${id} is no twist`);
   fits(`${path}.twist`, () => content.createEffect(id, id, numbers));
 }
 
 /**
  * Reads the numbers a leg in play was started with (`RunSave.leg.numbers`), for `run` as already
- * read: exactly the leg's hazards and twist, each with exactly the numbers its factory takes, in
+ * read: exactly the leg's hazards, twist and quirk, each with exactly the numbers its factory takes, in
  * range, and the card's own rolls. For a leg dealt from today's tables they must be today's numbers.
  */
 export function readLegNumbers(
@@ -254,7 +292,7 @@ export function readLegNumbers(
   return numbers;
 }
 
-function isKind(content: ContentRegistry, id: string, kind: "hazard" | "twist"): boolean {
+function isKind(content: ContentRegistry, id: string, kind: ContentKind): boolean {
   return content.has(id) && content.get(id).kind === kind;
 }
 

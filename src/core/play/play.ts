@@ -446,6 +446,7 @@ export function stepPlay(
           rng,
           scorer,
           conditions.rivalScatter,
+          conditions.rivalAim,
         );
         // It aims at its bed where the bed will be when the dart sticks.
         const lead = poseIn(next, conditions, config.flightMs);

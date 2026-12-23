@@ -1,7 +1,8 @@
 import type { Effect, EffectScope } from "../effects/effect";
 
 /**
- * The content schema: upgrades, hazards, rule twists and set bonuses as data.
+ * The content schema: upgrades, hazards, rule twists, set bonuses and the opponents'
+ * habits and house rules (`content/quirks.ts`) as data.
  *
  * Every piece of content is a `ContentDef`: what players see (name, description, rarity, tags)
  * plus an `EffectDef`, which names an effect factory by `type` and gives it its numbers. Factories
@@ -13,7 +14,14 @@ import type { Effect, EffectScope } from "../effects/effect";
  * `loadContent` (`registry.ts`) checks a content set when it loads, and reports every problem.
  */
 
-export const CONTENT_KINDS = Object.freeze(["upgrade", "hazard", "twist", "bonus"] as const);
+export const CONTENT_KINDS = Object.freeze([
+  "upgrade",
+  "hazard",
+  "twist",
+  "bonus",
+  "habit",
+  "rule",
+] as const);
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
 export const RARITIES = Object.freeze(["common", "uncommon", "rare", "legendary"] as const);

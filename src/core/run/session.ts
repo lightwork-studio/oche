@@ -1,12 +1,6 @@
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
-import {
-  assertLadder,
-  assertLadderContent,
-  drawHazards,
-  type Ladder,
-  opponentById,
-} from "../content/ladder";
+import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
@@ -28,7 +22,7 @@ import {
   stepPlay,
 } from "../play/play";
 import { createRngStream, type RngStream } from "../rng";
-import { type OpponentCard, pickedCard, type Risk } from "./choice";
+import { type DealtOpponent, facing, type OpponentCard, pickedCard, type Risk } from "./choice";
 import { type LegNumbers, legNumbers } from "./deal";
 import {
   awaitsChoice,
@@ -39,7 +33,9 @@ import {
   legOnlyIds,
   legSeed,
   type NewRun,
+  opponentOf,
   PLAYER,
+  type QuirkInfo,
   type RunState,
   startRun,
   type TwistInfo,
@@ -102,6 +98,10 @@ export interface RunSession {
    * player has for a visit now, with their upgrades and the hazards counted in.
    */
   readonly twist: TwistInfo | null;
+  /** Who the leg at the oche is against, as they were dealt. It stays with the finished leg. */
+  readonly foe: DealtOpponent;
+  /** The habit or house rule of the opponent at the oche, or null for one who has none. */
+  readonly quirk: QuirkInfo | null;
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
   twistOf(card: OpponentCard): TwistInfo;
   /**
@@ -158,8 +158,8 @@ export interface RunSave {
     /** Numbers the leg's stream has drawn. */
     readonly draws: number;
     /**
-     * The numbers the leg's hazards and twist started with, by effect ID. The leg goes on with them,
-     * whatever numbers the content gives them by now.
+     * The numbers the leg's hazards, twist and quirk started with, by effect ID. The leg goes on with
+     * them, whatever numbers the content gives them by now.
      */
     readonly numbers: LegNumbers;
     readonly play: PlaySnapshot;
@@ -223,8 +223,8 @@ export function resumeRunSession(save: RunSave, options: RunSessionOptions): Run
   assertRunSlots(save.run, options.pipeline ?? NO_EFFECTS, content);
   // A version 1 save between legs has no hazards for the next leg: it draws them now. A save from
   // before the choice (version 4 and earlier) has no cards for the leg it was at, in play, in the
-  // shop or between legs, and draws none: the run was already on its way to the leg's own opponent,
-  // and goes on there with no twist. The legs after it draw their cards as they come.
+  // shop or between legs, and draws none: the run was already on its way to one opponent
+  // (`v10ToV11`), and goes on there with no twist. The legs after it draw their cards as they come.
   const run =
     save.leg === null && save.run.status === "playing" && save.run.hazards.length === 0
       ? { ...save.run, hazards: drawHazards(options.ladder, save.run.seed, save.run.leg) }
@@ -264,6 +264,8 @@ interface Oche {
   readonly index: number;
   readonly config: PlayConfig;
   readonly twist: TwistInfo | null;
+  readonly foe: DealtOpponent;
+  readonly quirk: QuirkInfo | null;
   readonly card: OpponentCard | null;
   readonly numbers: LegNumbers;
   readonly rng: RngStream;
@@ -292,35 +294,36 @@ function createSession(
     return upgrades.length === 0 ? pipeline : createPipeline([...pipeline.effects, ...upgrades]);
   };
   /**
-   * How the run's leg in play, `index`, plays, and its twist: with the run's own effects, the leg's
-   * hazards, and the picked card's opponent and twist, with these numbers.
+   * How the run's leg in play, `index`, plays, against whom and with which twist: with the run's own
+   * effects, the leg's hazards, the picked card's twist and the opponent's quirk, with these numbers.
+   * Until a card is picked, the leg on show is against the safer one's opponent.
    */
   const setupOf = (
     index: number,
     numbers: LegNumbers,
-  ): { config: PlayConfig; twist: TwistInfo | null; card: OpponentCard | null } => {
-    const leg = legEffects(run, ladder, ownOf(), content, numbers);
-    const card = pickedCard(run.choice);
-    const config = legConfig(ladder, index, leg.pipeline, leg.hazards, {
-      ...(card === null ? {} : { opponent: opponentById(ladder, card.opponent) }),
-      states: withoutHazards(run.effects, legOnlyIds(run)),
-    });
-    return { config, twist: leg.twist, card };
+  ): Pick<Oche, "config" | "twist" | "foe" | "quirk" | "card"> => {
+    const { pipeline, hazards, twist, quirk } = legEffects(run, ladder, ownOf(), content, numbers);
+    const foe = facing(run) ?? run.choice?.safer;
+    if (foe === undefined) throw new Error(`leg ${index + 1} has no opponent`);
+    const states = withoutHazards(run.effects, legOnlyIds(run));
+    const config = legConfig(index, { opponent: opponentOf(foe), states }, pipeline, hazards);
+    return { config, twist, foe, quirk, card: pickedCard(run.choice) };
   };
 
   const begin = (index: number, live: boolean): Oche => {
     const numbers = legNumbers(run, ladder, content);
-    const { config, twist, card } = setupOf(index, numbers);
+    const setup = setupOf(index, numbers);
     const rng = createRngStream(legSeed(run, index));
     const effects = withoutHazards(run.effects, legOnlyIds(run));
-    const state = startPlay(config, rng, [], effects, run);
-    return { index, config, twist, card, numbers, rng, state, live };
+    const state = startPlay(setup.config, rng, [], effects, run);
+    return { index, ...setup, numbers, rng, state, live };
   };
 
   let oche: Oche;
   if (saved !== null) {
     const { numbers } = saved;
-    const { config, twist, card } = setupOf(run.leg, numbers);
+    const setup = setupOf(run.leg, numbers);
+    const { config, card } = setup;
     // `restorePlay` replays the match with the snapshot's starter, so it must be the leg's own.
     if (saved.play.firstStarter !== (config.match.firstStarter ?? 0)) {
       throw new RangeError(
@@ -367,7 +370,7 @@ function createSession(
     }
     // Every effect of the leg gets its state slot when the leg starts and keeps it to the leg's
     // end, so the slots name exactly the leg's effects: the run's own, one for each upgrade it owns
-    // (a further copy as `<id>#2`), the hazards and the twist. Another slot, or an effect without
+    // (a further copy as `<id>#2`), the hazards, the twist and the quirk. Another slot, or an effect without
     // one, means the darts weren't thrown with the upgrades the run has. The set bonuses have no
     // slot: they follow from the upgrades, so a leg goes on with those the game gives now.
     const ids = slotIds(config.effects ?? NO_EFFECTS);
@@ -388,9 +391,7 @@ function createSession(
     }
     oche = {
       index: run.leg,
-      config,
-      twist,
-      card,
+      ...setup,
       numbers,
       rng: createRngStream(legSeed(run, run.leg), saved.draws),
       state: restorePlay(config, saved.play),
@@ -423,6 +424,12 @@ function createSession(
       const { id } = oche.twist;
       const { visitTimeMs } = conditionsOf(oche.state, oche.config);
       return twistInfo({ id, numbers: oche.numbers[id] ?? {} }, content, visitTimeMs);
+    },
+    get foe() {
+      return oche.foe;
+    },
+    get quirk() {
+      return oche.quirk;
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.

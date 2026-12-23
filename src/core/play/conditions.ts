@@ -54,10 +54,23 @@ export interface OcheConditions {
   /**
    * How much wider an AI opponent's darts scatter: 1 for as wide as their profile says. The AI has
    * no eyes for the smoke, no breath to lose and no hand that follows the jukebox, so this is how
-   * those hazards reach it. It aims at the same beds.
+   * those hazards reach it. It aims at the same beds. Below 1 they throw better than their profile
+   * (a boss's house rule).
    */
   readonly rivalScatter: number;
+  /**
+   * The number an AI opponent throws at when it plays for score, whatever its best bed is: 1 to 20,
+   * `BULL_AIM`, or `NO_AIM` to choose for itself.
+   */
+  readonly rivalAim: number;
 }
+
+/** `OcheConditions.rivalAim` for an opponent who chooses for themselves. */
+export const NO_AIM = 0;
+/** `OcheConditions.rivalAim` for the bull. */
+export const BULL_AIM = 25;
+/** The least `OcheConditions.rivalScatter`: a fifth of the profile's scatter. */
+const MIN_RIVAL_SCATTER = 0.2;
 
 /** The conditions of a leg without any effect, with this long for a visit. */
 export function calmConditions(visitTimeMs: number): OcheConditions {
@@ -72,6 +85,7 @@ export function calmConditions(visitTimeMs: number): OcheConditions {
     ice: 0,
     rivalIce: 0,
     rivalScatter: 1,
+    rivalAim: NO_AIM,
   };
 }
 
@@ -113,7 +127,13 @@ export function assertConditions(c: OcheConditions): void {
       throw new RangeError(`ice must be from 0 to below 1: ${ice}`);
     }
   }
-  if (!Number.isFinite(c.rivalScatter) || c.rivalScatter < 1) {
-    throw new RangeError(`the rival's scatter must be finite and at least 1: ${c.rivalScatter}`);
+  if (!Number.isFinite(c.rivalScatter) || c.rivalScatter < MIN_RIVAL_SCATTER) {
+    throw new RangeError(
+      `the rival's scatter must be finite and at least ${MIN_RIVAL_SCATTER}: ${c.rivalScatter}`,
+    );
+  }
+  const aims = c.rivalAim === BULL_AIM || (c.rivalAim >= NO_AIM && c.rivalAim <= 20);
+  if (!Number.isInteger(c.rivalAim) || !aims) {
+    throw new RangeError(`the rival's aim must be a number of the board: ${c.rivalAim}`);
   }
 }

@@ -3,6 +3,7 @@ import { type BoardGeometry, createBoardGeometry } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
 import { currentLeg, type MatchState } from "../match/match";
 import { type DartOutcome, type HitScorer, scoreDart, scoredHit } from "../match/rules";
+import { BULL_AIM, NO_AIM } from "../play/conditions";
 import type { Rng } from "../rng";
 import type { Vec2 } from "../vec2";
 import {
@@ -69,7 +70,8 @@ import type { Target } from "./targets";
  *
  * With effects that change how its darts score, the AI takes the effect pipeline's `HitScorer`.
  * Routes, setups and the bust checks then use the scores and finishers the match will count (see
- * `checkout.ts`). The scoring beds are still ranked by their plain expected score.
+ * `checkout.ts`). The scoring beds are still ranked by their plain expected score, without those
+ * that score nothing because an effect has shut them.
  */
 
 export interface OpponentProfile {
@@ -148,7 +150,8 @@ export function prepareOpponent(
  *
  * `spread` makes this dart scatter that much wider than the profile does, for a rival whom the
  * leg's hazards trouble (`OcheConditions.rivalScatter`). They throw worse and don't know it: they
- * aim where they would without it, so the beds aren't ranked again for every spread.
+ * aim where they would without it, so the beds aren't ranked again for every spread. `favour` is the
+ * number they throw at when they play for score (`OcheConditions.rivalAim`).
  */
 export function opponentThrow(
   state: MatchState,
@@ -157,6 +160,7 @@ export function opponentThrow(
   rng: Rng,
   scorer: HitScorer = scoredHit,
   spread = 1,
+  favour = NO_AIM,
 ): OpponentDart {
   const leg = currentLeg(state);
   const visit = leg.current;
@@ -170,6 +174,7 @@ export function opponentThrow(
     geometry,
     opponentScatter(profile),
     scorer,
+    favour,
   );
   const sigma = choice.sigma * spread;
   const landing = sampleLanding(choice.target.aim, sigma, rng);
@@ -178,7 +183,8 @@ export function opponentThrow(
 
 /**
  * Where to aim with `remaining` to go and `dartsLeft` darts left in the visit, with the beds
- * scored by `scorer` (by default the plain rules).
+ * scored by `scorer` (by default the plain rules). In the "score" mode, `favour` is thrown at instead
+ * of the best bed, at its treble or the bull, unless that would bust or scores nothing.
  */
 export function chooseAim(
   remaining: number,
@@ -186,6 +192,7 @@ export function chooseAim(
   geometry: BoardGeometry,
   scatter: OpponentScatter,
   scorer: HitScorer = scoredHit,
+  favour = NO_AIM,
 ): OpponentAim {
   if (!Number.isInteger(dartsLeft) || dartsLeft < 1) {
     throw new RangeError(`darts left must be a whole number from 1: ${dartsLeft}`);
@@ -221,8 +228,23 @@ export function chooseAim(
     }
   }
 
-  const target = scoringTarget(remaining, dartsLeft, solver, scatter.scoring, outcomeOf);
+  const target =
+    favouredTarget(favour, solver, outcomeOf) ??
+    scoringTarget(remaining, dartsLeft, solver, scatter.scoring, outcomeOf);
   return { mode: "score", target, route: null, sigma: scatter.scoring };
+}
+
+/** The treble of the number `favour`, or the bull, if a dart in it would score. Null otherwise. */
+function favouredTarget(
+  favour: number,
+  solver: CheckoutSolver,
+  outcomeOf: (target: Target) => DartOutcome,
+): Target | null {
+  if (favour === NO_AIM) return null;
+  const label = favour === BULL_AIM ? "bull" : `T${favour}`;
+  const target = solver.targets.find((t) => t.label === label);
+  if (target === undefined || solver.scored(target).hit.score <= 0) return null;
+  return outcomeOf(target).kind === "scored" ? target : null;
 }
 
 /** The bed to play for score with, as described for the "score" mode above. */
@@ -236,8 +258,11 @@ function scoringTarget(
   const { geometry } = solver;
   const ranking = scoringRanking(geometry, sigma);
   const safe = (r: RankedTarget) => outcomeOf(r.target).kind === "scored";
-  let pool = ranking.primary.filter(safe);
-  if (pool.length === 0) pool = ranking.others().filter(safe);
+  const pays = (r: RankedTarget) => safe(r) && solver.scored(r.target).hit.score > 0;
+  let pool = ranking.primary.filter(pays);
+  if (pool.length === 0) pool = ranking.others().filter(pays);
+  // Nothing open is safe, so a shut bed, which can't bust, is the best that is left.
+  if (pool.length === 0) pool = [...ranking.primary, ...ranking.others()].filter(safe);
   const first = pool[0];
   // Every bed would bust: nothing beats the best scoring bed.
   if (first === undefined) return bestScoringTarget(geometry, sigma);

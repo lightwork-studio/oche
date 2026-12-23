@@ -346,6 +346,12 @@ const HATS: Readonly<Record<Hat, (colour: string, trim: string, f: Face) => Part
     ),
     inked("M29 36Q60 26 91 36Q95 44 90 49Q60 39 30 49Q25 44 29 36Z", t),
   ],
+  // Round and hard, with a band and a curled brim.
+  bowler: (c, t) => [
+    inked("M37 36Q34 6 60 6T83 36Z", c),
+    inked("M36 29Q60 22 84 29V38Q60 32 36 38Z", t, FINE),
+    inked("M22 36Q26 30 36 35Q60 29 84 35Q94 30 98 36Q96 45 84 43Q60 36 36 43Q24 45 22 36Z", c),
+  ],
 };
 
 const BROWS: Readonly<Record<Brows, (colour: string, f: Face) => Part[]>> = {
@@ -635,6 +641,26 @@ const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>
     line("M44 95V124M76 95V124", WHITE, 2),
     inked("M46 90Q60 96 74 90L76 99Q60 106 44 99Z", "#39415c", FINE),
   ],
+  // The chain of office, link by link, over a high collar.
+  chain: (_c, t) => [
+    inked("M44 86Q60 95 76 86L79 97Q60 106 41 97Z", "#f3e8d2", FINE),
+    inked(
+      [
+        [31, 100],
+        [37, 107],
+        [44, 113],
+        [76, 113],
+        [83, 107],
+        [89, 100],
+      ]
+        .map(([x = 0, y = 0]) => oval(x, y, 4.4))
+        .join(""),
+      t,
+      FINE,
+    ),
+    inked(oval(60, 115, 8), t),
+    flat(oval(60, 115, 3.6), "#a13d31"),
+  ],
 };
 
 /** Behind the person, and in front of them. */
@@ -746,6 +772,67 @@ const PROPS: Readonly<Record<Prop, (f: Face) => { behind: Part[]; front: Part[] 
   spanner: () => ({
     behind: [
       inked("M14 120L20 60Q8 54 10 40L20 46L28 42L28 30Q40 36 38 50Q36 60 30 61L26 122Z", STEEL),
+    ],
+    front: [],
+  }),
+  // A strip torn off the roll, held up high.
+  tickets: () => ({
+    behind: [],
+    front: [
+      inked("M6 30L26 26L30 58L22 90L26 122H4L2 92L10 60Z", "#f2a7a0", FINE),
+      line("M8 45L28 42M10 60L30 58M6 75L26 74M2 92L22 90M3 107L24 106", INK, 1.8),
+      flat(
+        `${oval(17, 36, 2.4)}${oval(19, 51, 2.4)}${oval(18, 67, 2.4)}${oval(14, 83, 2.4)}`,
+        "#a13d31",
+      ),
+    ],
+  }),
+  // The questions, fanned out in the hand.
+  cards: () => ({
+    behind: [],
+    front: [
+      inked("M88 74L104 66L118 100L102 108Z", "#e8d9b0", FINE),
+      inked("M80 78L98 74L106 110L88 114Z", WHITE, FINE),
+      line("M85 84L97 81.4M86.6 91L98.6 88.4M88.2 98L96 96.4", INK, 1.8),
+    ],
+  }),
+  // The accounts, under the arm.
+  ledger: () => ({
+    behind: [],
+    front: [
+      inked("M2 78L30 72L38 116L10 122Z", "#7a2f2a"),
+      inked("M30 72L35 74L43 114L38 116Z", WHITE, FINE),
+      line("M9 88L27 84M11 97L29 93", BRASS, 3),
+    ],
+  }),
+  // A plate of sandwiches, cut in triangles, held up on one hand.
+  tray: () => ({
+    behind: [],
+    front: [
+      inked("M4 88L14 70L24 88ZM20 88L30 68L40 88Z", "#f3dfae", FINE),
+      line("M8 82H20M24 81H36", "#6f9a4e", 3),
+      inked("M0 87H46Q44 96 34 96H12Q2 96 0 87Z", STEEL),
+      line("M23 97V122", INK, 9),
+      line("M23 97V122", "#f4ead0", 5),
+    ],
+  }),
+  // The trophy itself.
+  cup: () => ({
+    behind: [],
+    front: [
+      line("M80 74Q70 74 74 86T86 94M108 74Q118 74 114 86T102 94", INK, 6),
+      line("M80 74Q70 74 74 86T86 94M108 74Q118 74 114 86T102 94", BRASS, 2.6),
+      inked("M78 68H110Q110 96 98 100V108H106V118H82V108H90V100Q78 96 78 68Z", BRASS),
+      line("M85 75Q85 86 89 92", WHITE, 3),
+    ],
+  }),
+  // A gavel, raised.
+  gavel: () => ({
+    behind: [
+      line("M104 122L98 58", INK, 8),
+      line("M104 122L98 58", WOOD, 4.4),
+      inked("M82 42L112 36L116 56L86 62Z", WOOD),
+      inked("M80 40L87 39L91 63L84 64ZM108 34L115 33L119 57L112 58Z", "#b07b3f", FINE),
     ],
     front: [],
   }),
