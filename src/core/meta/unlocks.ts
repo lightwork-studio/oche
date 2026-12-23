@@ -79,9 +79,7 @@ export function isOpen(profile: Profile, kind: UnlockKind, id: string): boolean 
  */
 export function openStyles(profile: Profile): string[] {
   const done = UNLOCKS.filter((u) => progressOf(profile, u.condition).done).map((u) => u.id);
-  return STYLES.map((s) => s.id).filter(
-    (id) => isOpen(profile, "style", id) || done.includes(id),
-  );
+  return STYLES.map((s) => s.id).filter((id) => isOpen(profile, "style", id) || done.includes(id));
 }
 
 /**

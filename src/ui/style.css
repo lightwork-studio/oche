@@ -24,7 +24,7 @@
 /* In a squarer window two to a row. */
 @media (max-aspect-ratio: 3 / 2) {
   .hud-styles {
-    width: calc(700 * var(--u));
+    width: calc(860 * var(--u));
     padding-top: calc(16 * var(--u));
     padding-bottom: calc(14 * var(--u));
   }
@@ -116,6 +116,14 @@
   border-top: 1px dashed var(--kit-card-edge);
   font-size: var(--kit-text-s);
   font-weight: 700;
+}
+
+/* Two rows of cards under each other need them low, where the window is no higher than it is wide. */
+@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) {
+  .hud-style-lines {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .hud-style-line {

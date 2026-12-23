@@ -85,6 +85,20 @@ function dartsInSave(dir: string): number {
   return text === "" ? 0 : (JSON.parse(text).data.leg.play.actions?.length ?? 0);
 }
 
+/**
+ * Starts a run from the title with the style that is offered. The screen takes no pick in its first
+ * moment, so the click is made again until it counts: a run that has begun has no cards to click.
+ */
+async function newRun(page: Page): Promise<void> {
+  await page.getByTestId("new-run").click(FRAME);
+  const card = page.locator('[data-testid="style-cards"] [data-first="true"]');
+  await expect(card).toBeVisible(FRAME);
+  await expect(async () => {
+    if (await card.isVisible()) await card.click({ timeout: 10_000 });
+    await expect(card).toBeHidden({ timeout: 10_000 });
+  }).toPass(FRAME);
+}
+
 async function throwDart(page: Page, left: string): Promise<void> {
   const box = await page.locator("#app canvas").boundingBox();
   if (box === null) throw new Error("the game draws nothing");
@@ -173,7 +187,7 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     await expect(page.getByTestId("title-name")).toHaveText("Oche", FRAME);
     await expect(page.getByTestId("continue-run")).toBeHidden();
     await shot(page, "title");
-    await page.getByTestId("new-run").click();
+    await newRun(page);
     await expect(page.getByTestId("title")).toBeHidden(FRAME);
     await expect(page.getByTestId("darts-left")).toHaveAttribute("data-left", "3");
     // Clicks are held off for the first half second of a leg.
@@ -251,7 +265,7 @@ test("starts the page again after a crash, and ends with a message after another
   await withDesktop(async (desktop) => {
     desktop.put("settings/display.json", WINDOWED);
     const game = await desktop.start();
-    await game.page.getByTestId("new-run").click(FRAME);
+    await newRun(game.page);
     await expect.poll(() => savedRun(desktop.dir), FRAME).not.toBe("");
     const crash = async (page: Page): Promise<void> => {
       const cdp = await page.context().newCDPSession(page);
@@ -298,7 +312,7 @@ test("saves the run while a virus scanner opens every new file for a moment", as
       await expect(page.getByTestId("pause-note")).toContainText("can't write its saves", FRAME);
       held.release();
     };
-    await page.getByTestId("new-run").click(FRAME);
+    await newRun(page);
     await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, FRAME);
     const scanner = await scanNewFiles(join(desktop.dir, "saves"), 60);
 
@@ -436,7 +450,7 @@ test("pauses when the window loses the focus, and stays paused when it comes bac
     // Playwright tells pages they always have the focus. This page has to feel the real one.
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-    await page.getByTestId("new-run").click(FRAME);
+    await newRun(page);
     await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, FRAME);
     await expect(page.getByTestId("pause")).toBeHidden();
     minimizeWindow(pid, true);
@@ -710,7 +724,7 @@ test("says on the title when the saves folder can't be written, and plays on", a
     // And a folder where the settings' file should be.
     mkdirSync(join(desktop.dir, "settings", "settings.json"));
     const { page } = await desktop.start();
-    await page.getByTestId("new-run").click(FRAME);
+    await newRun(page);
     await expect(page.getByTestId("title")).toBeHidden(FRAME);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("pause-note")).toHaveText(

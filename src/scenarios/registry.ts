@@ -505,6 +505,19 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./progress")).summaryEarned(),
   },
   {
+    name: "style-choice",
+    description:
+      "The starting styles for a new run: four cards with what each gives and costs, the last used one in focus, and a locked one with what opens it.",
+    load: async () => (await import("./progress")).styleChoice(),
+  },
+  {
+    name: "leg-four-darts",
+    description:
+      "A leg with a style of four darts a visit: three are in the board, and the visit has a slot for each.",
+    shotAtMs: 2900,
+    load: async () => (await import("./progress")).fourDarts(),
+  },
+  {
     name: "record-book",
     description:
       "The record book of a player some runs in, opened from the title: the lifetime stats, with the unlocks and the achievements a tab away.",

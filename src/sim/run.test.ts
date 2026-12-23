@@ -44,6 +44,21 @@ describe("a simulated run", { timeout: 60_000 }, () => {
     expect(simulateRun("other", 3)).not.toEqual(same);
   });
 
+  it("is played with the starting style it is told to", () => {
+    const plain = simulateRun("styled", 4);
+    expect(simulateRun("styled", 4, { style: "house-darts" })).toEqual(plain);
+    const four = simulateRun("styled", 4, { style: "handful" });
+    const two = simulateRun("styled", 4, { style: "old-pair" });
+    expect(four).not.toEqual(plain);
+    // The first leg is the same one, thrown with four darts a visit, with two, or with three.
+    const perVisit = (log: typeof plain): number => log.legs[0]?.darts[0] ?? 0;
+    expect(new Set([four, two, plain].map(perVisit)).size).toBeGreaterThan(1);
+    expect(simulateRun("styled", 4, { style: "handful" })).toEqual(four);
+    // One slot less than the others have.
+    const small = simulateRun("styled", 5, { style: "all-weathers" });
+    expect(small.legs.every((l) => l.upgrades.length <= 3)).toBe(true);
+  });
+
   it("goes further up the ladder the higher the skill", () => {
     const legsWon = (skill: number): number =>
       Array.from({ length: 3 }, (_, i) => simulateRun(`ladder-${i}`, skill)).reduce(

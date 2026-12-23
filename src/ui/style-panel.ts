@@ -25,12 +25,12 @@ export interface StylePanelOptions {
   readonly blocked: () => boolean;
 }
 
-/** How far each arrow key moves the focus along the cards. */
-const STEPS: Readonly<Record<string, number>> = {
-  ArrowLeft: -1,
-  ArrowUp: -1,
-  ArrowRight: 1,
-  ArrowDown: 1,
+/** How far each arrow key moves the focus, in cards along a row or in rows. */
+const STEPS: Readonly<Record<string, { readonly by: "card" | "row"; readonly to: 1 | -1 }>> = {
+  ArrowLeft: { by: "card", to: -1 },
+  ArrowRight: { by: "card", to: 1 },
+  ArrowUp: { by: "row", to: -1 },
+  ArrowDown: { by: "row", to: 1 },
 };
 
 /** The sign before a line, by what it does for the player. */
@@ -62,17 +62,27 @@ export function createStylePanel(
   let buttons: HTMLButtonElement[] = [];
   let last = "";
 
+  /** Where the focus is along the cards, or -1. */
+  const focusedCard = (): number =>
+    (buttons as (Element | null)[]).indexOf(win.document.activeElement);
+
   const choose = (style: HudStyleCard | undefined): void => {
     if (style !== undefined && style.lock === null) options.onChoose(style.id);
   };
   const draw = (styles: HudStyles): void => {
     title.textContent = styles.title;
     line.textContent = styles.line;
-    const at = buttons.findIndex((b) => b === win.document.activeElement);
+    const at = focusedCard();
     buttons = styles.cards.map((style) => styleCard(style, () => choose(style)));
     list.replaceChildren(...buttons);
     // A card drawn again keeps the focus it had.
     buttons[at]?.focus();
+  };
+
+  /** How many cards one row down is, as the window's shape has them stand; 1 when they all share one. */
+  const rowStep = (): number => {
+    const across = buttons.filter((b) => b.offsetTop === buttons[0]?.offsetTop).length;
+    return across === buttons.length ? 1 : across;
   };
 
   const onKey = (e: KeyboardEvent): void => {
@@ -95,9 +105,10 @@ export function createStylePanel(
     if (byKey !== undefined) {
       choose(byKey);
     } else if (step !== undefined) {
-      const from = buttons.findIndex((b) => b === focused);
+      const from = focusedCard();
       const first = cards.findIndex((c) => c.first);
-      const to = from < 0 ? first : (from + step + buttons.length) % buttons.length;
+      const by = step.to * (step.by === "row" ? rowStep() : 1);
+      const to = from < 0 ? first : (from + by + buttons.length) % buttons.length;
       buttons[to]?.focus();
     } else {
       return;
@@ -139,10 +150,7 @@ function styleCard(style: HudStyleCard, onPick: () => void): HTMLButtonElement {
   b.setAttribute("aria-label", style.label);
   if (style.lock !== null) b.setAttribute("aria-disabled", "true");
   const head = el("span", "hud-style-head");
-  head.append(
-    text(el("span", "hud-style-tag"), style.tag),
-    text(el("span", "hud-key"), style.key),
-  );
+  head.append(text(el("span", "hud-style-tag"), style.tag), text(el("span", "hud-key"), style.key));
   const lines = el("span", "hud-style-lines");
   lines.append(
     ...style.lines.map(({ text: words, tone }) => {

@@ -536,7 +536,9 @@ describe("the HUD in a run", () => {
 
   it("names the run's style in its summary", () => {
     const summary = hudModel(play(), run({ screen: "summary", style: "old-pair" })).screen;
-    expect(summary).toMatchObject({ rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}] });
+    expect(summary).toMatchObject({
+      rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}],
+    });
   });
 
   it("offers the starting styles while the game asks for one", () => {

@@ -303,13 +303,12 @@ export interface LegSetup {
 }
 
 /**
- * How the run plays leg `index`: the player against `setup.opponent`, with
- * `pipeline`'s effects, of which `hazards` are the leg's hazards (`legEffects` makes both). The
- * leg's rules are 501 with three darts a visit after every `modifyMatch` (a twist's start score, the
- * style's darts a visit, the rival's head start, a visit that keeps a player at the oche), resolved
- * here, once, from the
- * states the effects bring into the leg (`setup.states`), so they hold for the whole leg and a saved
- * leg replays under them.
+ * How the run plays leg `index`: the player against `setup.opponent`, with `pipeline`'s effects, of
+ * which `hazards` are the leg's hazards (`legEffects` makes both). The leg's rules are 501 with three
+ * darts a visit after every `modifyMatch` (a twist's start score, the style's darts a visit, the
+ * rival's head start, a visit that keeps a player at the oche), resolved here, once, from the states
+ * the effects bring into the leg (`setup.states`), so they hold for the whole leg and a saved leg
+ * replays under them.
  */
 export function legConfig(
   index: number,
@@ -376,8 +375,9 @@ export interface TwistInfo {
 
 /**
  * The effects of the run's leg in play: the run's own (`base`), the leg's hazards built from
- * `content`, at the strength the run's gear lets through, unless its twist keeps them away, the twist of the picked opponent card and the
- * opponent's quirk. `numbers` are the ones these are played with: today's for a leg that starts now
+ * `content` unless its twist keeps them away, the twist of the picked opponent card and the
+ * opponent's quirk. The player feels the hazards at the share their gear lets through
+ * (`Gear.hazards`). `numbers` are the ones these are played with: today's for a leg that starts now
  * (`legNumbers`), a saved leg's own for one that goes on. Throws a `RangeError` for a hazard, a
  * twist or a quirk `content` doesn't have.
  */

@@ -1,5 +1,5 @@
-import { type RunGame, SCREEN_GUARD_MS } from "../render/run-scene";
 import { FIXED_STEP_MS } from "../render/loop";
+import { type RunGame, SCREEN_GUARD_MS } from "../render/run-scene";
 
 /**
  * Picks a starting style for a new run once the game asks for it, as the last press before it starts:

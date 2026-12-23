@@ -129,6 +129,16 @@ describe("cues from match events", () => {
     expect(cuesFor(other("T20"), SEATS).callout?.text).toBe("TREBLE 20");
   });
 
+  it("calls a 180 in the first three darts of a longer visit, and none that takes all four", () => {
+    const visit = (codes: readonly string[]) => {
+      const throwDart = match([], { visitDarts: [4] });
+      return codes.map((code) => cuesFor(throwDart(code), SEATS)).at(-1)?.callout?.text;
+    };
+    expect(visit(["T20", "T20", "T20", "S20"])).toBe(MAXIMUM_TEXT);
+    expect(visit(["S20", "T20", "T20", "T20"])).toBe("TREBLE 20");
+    expect(visit(["T20", "T20", "S20", "S20"])).toBeUndefined();
+  });
+
   it("calls a bust with its sound and no hit-stop, over the treble that caused it", () => {
     // The player is on 41 after 180, 180 and 100, the AI missing in between.
     const throwDart = match([

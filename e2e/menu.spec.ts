@@ -4,6 +4,7 @@ import type { Vec2 } from "../src/core/vec2";
 import {
   advance,
   expect as expectSoon,
+  pickStyle,
   readState,
   scenarioUrl,
   test,
@@ -120,10 +121,12 @@ test.describe("the menus", () => {
     await advance(page, 20);
     expect((await readState(page)).run?.screen).toBe("title");
 
-    // An entered seed is trimmed. New run, with the mouse, starts the run on it.
+    // An entered seed is trimmed. New run and a style, with the mouse, start the run on it.
     await field.fill("  Pub Crawl 7  ");
     await expect(page.getByTestId("seed-error")).toBeHidden();
     await clickButton(page, "new-run");
+    await advance(page, GUARD_MS);
+    await clickButton(page, "style-house-darts");
     await advance(page, 600);
     await expect(page.getByTestId("title")).toBeHidden();
     const start = await readState(page);
@@ -374,6 +377,13 @@ test.describe("the menus", () => {
     await clickButton(page, "confirm-new-run");
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeHidden();
+    // Nothing is replaced until the style is picked.
+    expect((await readState(page)).run).toMatchObject({ seed: "quit-e2e", screen: "style" });
+    expect(await page.evaluate(() => localStorage.getItem("oche.save.run"))).toContain(
+      '"seed":"quit-e2e"',
+    );
+    await pickStyle(page);
+    await advance(page, 20);
     const fresh = await readState(page);
     expect(fresh.run).toMatchObject({ seed: "quit-e2e-1", leg: 0, screen: null });
     expect(fresh.game).toMatchObject({ darts: [], scores: [501, 501] });
@@ -442,6 +452,7 @@ test.describe("the menus", () => {
     await expect(page.getByTestId("title-note")).toHaveText(note);
     await expect(page.getByTestId("continue-run")).toBeHidden();
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     await advance(page, 600);
     await throwDart(page, TREBLE_20);
     expect((await game(page)).darts).toHaveLength(1);
@@ -477,6 +488,7 @@ test.describe("the menus", () => {
 
     // New run asks nothing: it replaces nothing. The run plays, unsaved.
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     await advance(page, 600);
     await expect(page.getByTestId("confirm")).toBeHidden();
     await throwDart(page, TREBLE_20);

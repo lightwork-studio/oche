@@ -138,14 +138,7 @@ export interface RunView {
  * at it, or the run's summary.
  */
 export type RunScreen =
-  | "title"
-  | "confirm"
-  | "style"
-  | "book"
-  | "shop"
-  | "choice"
-  | "boss"
-  | "summary";
+  "title" | "confirm" | "style" | "book" | "shop" | "choice" | "boss" | "summary";
 
 /** What the juice is doing now (see `juice.ts`). */
 export interface JuiceSummary {

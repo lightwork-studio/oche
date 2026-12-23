@@ -14,8 +14,8 @@ import { PATIENCE_MS } from "../platform/patience";
 import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
-import { pickStyle } from "../testing/pick-style";
 import { type Haste, SAVE_WAIT_MS } from "../platform/storage";
+import { pickStyle } from "../testing/pick-style";
 import { EARNED_MS } from "./earned";
 import { createRunGame, LOCKED_RETRY_MS, type RunGame, SCREEN_GUARD_MS } from "./run-scene";
 
@@ -110,6 +110,30 @@ describe("a run and the player's profile", () => {
     expect(game.run()?.number).toBe(3);
     expect(game.run()?.unlocked).toContain("second-wind");
     expect(game.run()?.unlocked).toEqual(openUpgrades(savedProfile(storage), GAME_CONTENT));
+  });
+
+  it("starts only with a style that is open, and offers the last one first the next time", () => {
+    const before = { ...NEW_PROFILE, totals: { ...NEW_PROFILE.totals, darts: 300 } };
+    const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+    const game = createRunGame("one", { storage });
+    game.newRun?.();
+    expect(game.hudRun()?.styles).toMatchObject({
+      last: "house-darts",
+      open: ["house-darts", "handful"],
+    });
+    pickStyle(game, "old-pair");
+    expect(game.run()).toMatchObject({ screen: "style", saves: 0 });
+    pickStyle(game, "handful");
+    expect(game.run()).toMatchObject({ screen: null, style: "handful" });
+    expect(savedProfile(storage)).toMatchObject({ style: "handful", styles: {} });
+    lose(game);
+    expect(savedProfile(storage).styles).toEqual({ handful: { won: 0, lost: 1 } });
+    // One press more than New run, after a reload too.
+    const again = createRunGame("two", { storage });
+    again.newRun?.();
+    expect(again.hudRun()?.styles?.last).toBe("handful");
+    pickStyle(again);
+    expect(again.run()).toMatchObject({ number: 2, style: "handful", screen: null });
   });
 
   it("shows what was earned at the oche for a moment, then in the summary of that run", () => {

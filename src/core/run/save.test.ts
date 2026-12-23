@@ -2904,10 +2904,7 @@ describe("migrating old saves", () => {
     const copy = JSON.parse(fixture(12)).data;
     copy.leg = null;
     copy.run.gear = { ...copy.run.gear, darts: 5, slots: 6, sway: 0.5 };
-    const session = resumeRunSession(
-      decodeRunSave(file(copy, SAVE_VERSION), LADDER),
-      OPTIONS,
-    );
+    const session = resumeRunSession(decodeRunSave(file(copy, SAVE_VERSION), LADDER), OPTIONS);
     expect(session.config.match.visitDarts).toEqual([5]);
     expect(session.run.gear).toMatchObject({ darts: 5, slots: 6, sway: 0.5 });
     expect(session.save().run.gear).toEqual(copy.run.gear);

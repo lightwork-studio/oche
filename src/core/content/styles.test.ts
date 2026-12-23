@@ -58,7 +58,9 @@ describe("the starting styles", () => {
       { text: "3 darts a visit", tone: "plain" },
       { text: "Room for 3 upgrades", tone: "bad" },
     ]);
-    expect(gearLines({ ...PLAIN_GEAR, treble: 0.9, double: 0.9, outerBull: 0.9, bull: 0.9 })).toEqual([
+    expect(
+      gearLines({ ...PLAIN_GEAR, treble: 0.9, double: 0.9, outerBull: 0.9, bull: 0.9 }),
+    ).toEqual([
       { text: "3 darts a visit", tone: "plain" },
       { text: "Room for 4 upgrades", tone: "plain" },
       { text: "Every ring 10% narrower", tone: "bad" },

@@ -1,7 +1,16 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
 import { readBoard } from "./board-pixels";
-import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
+import {
+  advance,
+  expect,
+  pickStyle,
+  readState,
+  scenarioUrl,
+  sendInput,
+  test,
+  waitForReady,
+} from "./support";
 
 /**
  * The four venues, each with moments of its signature hazard to look at, in milliseconds: at its
@@ -293,6 +302,7 @@ test.describe("venues", () => {
       ready = now;
     }
     await page.getByTestId("summary-new-run").click();
+    await pickStyle(page);
     await advance(page, 100);
     await expect
       .poll(async () => (await readState(page)).venue, { timeout: 30_000 })

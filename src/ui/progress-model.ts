@@ -164,7 +164,13 @@ export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
   };
 }
 
-export function goalOf(id: string, name: string, how: string, done: boolean, at: Progress): HudGoal {
+export function goalOf(
+  id: string,
+  name: string,
+  how: string,
+  done: boolean,
+  at: Progress,
+): HudGoal {
   // One earned stays earned, whatever the stats say now.
   const progress = done
     ? "Done"
@@ -290,7 +296,9 @@ export function toastsOf(progress: HudProgressInput): HudEarned[] {
     if (kind === "unlock") {
       const name = unlockName(id);
       if (name === null) return [];
-      const detail = hasStyle(id) ? "To start your next run with" : "In the shop from your next run";
+      const detail = hasStyle(id)
+        ? "To start your next run with"
+        : "In the shop from your next run";
       return [{ key, kind, id, tag: "Unlocked", name, detail }];
     }
     const def = ACHIEVEMENTS.find((a) => a.id === id);

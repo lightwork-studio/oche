@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { TestState } from "../src/testing/hook";
-import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
 
 async function game(page: Page): Promise<NonNullable<TestState["game"]>> {
   const { game } = await readState(page);
@@ -107,6 +107,7 @@ test.describe("juice", () => {
     await page.goto("/?seed=settings-e2e");
     await waitForReady(page);
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     expect((await readState(page)).settings).toEqual({
       volume: 70,
       effects: 100,

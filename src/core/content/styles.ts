@@ -146,7 +146,10 @@ export function gearLines(gear: Gear): GearLine[] {
     add(gear.sway, 1, `Aim sways ${percent(gear.sway)} ${more ? "more" : "less"}`, false);
   }
   if (gear.hazards !== 1) {
-    const text = gear.hazards === 0 ? "Hazards don't touch you" : `Hazards hit you ${percent(gear.hazards)} softer`;
+    const text =
+      gear.hazards === 0
+        ? "Hazards don't touch you"
+        : `Hazards hit you ${percent(gear.hazards)} softer`;
     add(gear.hazards, 1, text, false);
   }
   const order = { good: 0, plain: 1, bad: 2 };
@@ -162,7 +165,12 @@ function percent(scale: number): string {
 export function gearProblem(gear: Gear): string | null {
   for (const [field, { min, max, whole }] of Object.entries(GEAR_LIMITS)) {
     const value = gear[field as keyof Gear];
-    if (!Number.isFinite(value) || value < min || value > max || (whole && !Number.isInteger(value))) {
+    if (
+      !Number.isFinite(value) ||
+      value < min ||
+      value > max ||
+      (whole && !Number.isInteger(value))
+    ) {
       return `${field} must be ${whole ? "a whole number " : ""}from ${min} to ${max}: ${value}`;
     }
   }

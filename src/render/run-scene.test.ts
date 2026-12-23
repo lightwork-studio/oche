@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { findCheckout } from "../core/ai/checkout";
 import { characterOf } from "../core/content/cast";
 import { drawHazards, drawPeople, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { STYLES, styleOf } from "../core/content/styles";
 import { currentLeg, currentPlayer, dartsLeft } from "../core/match/match";
 import {
   checksumOf,
@@ -187,6 +188,69 @@ describe("the run in the game", () => {
     again.newRun?.("pub night");
     pickStyle(again);
     expect(again.run()?.effects).toEqual(game.run()?.effects);
+  });
+
+  it("asks for a style before a new run, the last one first, and starts with the pick", () => {
+    const storage = memorySaveStorage();
+    const game = createRunGame("page-seed", { storage, profile: false });
+    game.newRun?.("pub night");
+    expect(game.run()).toMatchObject({ screen: "style", saves: 0 });
+    expect(game.waiting).toBe(true);
+    expect(game.hudRun()?.styles).toEqual({
+      last: "house-darts",
+      open: STYLES.map((s) => s.id),
+      profile: null,
+    });
+    // The second click of a double click on New run lands on a card, and is ignored.
+    game.chooseStyle?.("handful");
+    idle(game, SCREEN_GUARD_MS - STEP);
+    game.chooseStyle?.("handful");
+    expect(game.run()).toMatchObject({ screen: "style", saves: 0 });
+    // Going back keeps everything as it was, and asking again starts the guard again.
+    game.back?.();
+    expect(game.run()).toMatchObject({ screen: "title", saves: 0 });
+    game.chooseStyle?.("handful");
+    game.newRun?.("pub night");
+    game.chooseStyle?.("handful");
+    expect(game.run()?.screen).toBe("style");
+    idle(game, SCREEN_GUARD_MS);
+    game.chooseStyle?.("borrowed");
+    expect(game.run()?.screen).toBe("style");
+    game.chooseStyle?.("handful");
+    expect(game.run()).toMatchObject({ seed: "pub night", style: "handful", screen: null });
+    expect(game.state.match.config.visitDarts).toEqual([4]);
+    expect(
+      decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER).run,
+    ).toMatchObject({ style: "handful", gear: styleOf("handful").gear });
+  });
+
+  it("asks for the style after the question, and keeps the saved run until the pick", () => {
+    const storage = memorySaveStorage();
+    play(inRun("kept", { storage }), 900);
+    const before = storage.files.get(FILES.save);
+    const game = createRunGame("kept", { storage });
+    game.newRun?.("fresh start");
+    idle(game, SCREEN_GUARD_MS);
+    game.confirmNewRun?.();
+    expect(game.run()).toMatchObject({ screen: "style", seed: "kept", canContinue: true });
+    expect(storage.files.get(FILES.save)).toBe(before);
+    // Back is the title, with the run still there.
+    game.back?.();
+    expect(game.run()).toMatchObject({ screen: "title", seed: "kept", canContinue: true });
+    expect(storage.files.get(FILES.save)).toBe(before);
+  });
+
+  it("goes back from the styles to the summary they were opened on", () => {
+    const storage = memorySaveStorage({ [FILES.save]: lostRunSave() });
+    const game = inRun("lost", { storage });
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("style");
+    game.back?.();
+    expect(game.run()).toMatchObject({ screen: "summary", seed: "lost" });
+    game.quitToMenu?.();
+    game.newRun?.();
+    game.back?.();
+    expect(game.run()?.screen).toBe("title");
   });
 
   it("starts past the title with a new run when nothing is saved, and saves it at once", () => {

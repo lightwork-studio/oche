@@ -5,7 +5,11 @@ import { stylesOf } from "./style-model";
 
 describe("the starting styles on screen", () => {
   it("show a new player one to start with, and how to get each of the others", () => {
-    const { cards } = stylesOf({ last: "house-darts", open: ["house-darts"], profile: NEW_PROFILE });
+    const { cards } = stylesOf({
+      last: "house-darts",
+      open: ["house-darts"],
+      profile: NEW_PROFILE,
+    });
     expect(cards.map((c) => c.id)).toEqual(STYLES.map((s) => s.id));
     expect(cards.map((c) => c.key)).toEqual(["1", "2", "3", "4"]);
     expect(cards.map((c) => c.tag)).toEqual(["Yours", "Locked", "Locked", "Locked"]);
@@ -32,7 +36,11 @@ describe("the starting styles on screen", () => {
     expect(cards.map((c) => c.tag)).toEqual(["Yours", "Last used", "Locked", "Yours"]);
     expect(cards.map((c) => c.record)).toEqual(["0 of 5 runs won", "1 of 4 runs won", null, null]);
     expect(cards.map((c) => c.first)).toEqual([false, true, false, false]);
-    expect(cards[2]?.lock).toEqual({ how: "Throw 300 darts", progress: "120 of 300", fraction: 0.4 });
+    expect(cards[2]?.lock).toEqual({
+      how: "Throw 300 darts",
+      progress: "120 of 300",
+      fraction: 0.4,
+    });
     expect(cards[2]?.label).toMatch(
       /^The Handful, locked\. 4 darts a visit\. .*To unlock: Throw 300 darts, 120 of 300\.$/,
     );

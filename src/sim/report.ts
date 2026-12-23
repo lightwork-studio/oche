@@ -1,9 +1,9 @@
 import { characterOf } from "../core/content/cast";
 import type { Ladder, LadderLeg } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
+import { FIRST_STYLE, styleOf } from "../core/content/styles";
 import type { Risk } from "../core/run/choice";
 import type { SimArgs, SimTask, TaskResult } from "./batch";
-import { FIRST_STYLE, styleOf } from "../core/content/styles";
 import { type BotKind, DEFAULT_BOT } from "./bots";
 import { DEALT, type DealtLeg } from "./dealt";
 import { formatOutliers, type OutlierReport, outlierReport } from "./outliers";
