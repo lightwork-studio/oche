@@ -30,6 +30,16 @@ await build({
     extraFiles: [
       { from: "public/licenses", to: "licenses" },
       { from: "node_modules/three/LICENSE", to: "licenses/three.txt" },
+      { from: "node_modules/steamworks.js/LICENSE", to: "licenses/steamworks.js.txt" },
+    ],
+    // Windows can only load a native library from a real file, so it isn't in the archive. Without a
+    // Steam app ID it is never loaded (`steam/config.ts`).
+    extraResources: [
+      {
+        from: "node_modules/steamworks.js",
+        to: "steamworks.js",
+        filter: ["index.js", "package.json", "dist/win64/*.node", "dist/win64/*.dll"],
+      },
     ],
     electronDownload: { checksums },
     electronLanguages: ["en-US"],

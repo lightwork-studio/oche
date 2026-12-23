@@ -24,6 +24,16 @@ Record where each asset came from, so its license can be checked again later.
 | `src/ui/fonts/signika-latin-600-normal.woff2`      | Signika SemiBold, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
 | `src/ui/fonts/signika-latin-700-normal.woff2`      | Signika Bold, font version 2.003, Latin subset as packaged by Fontsource 5.3.1 (`@fontsource/signika`); upstream https://github.com/google/fonts/tree/main/ofl/signika     | Anna Giedryś (The Signika Project Authors) | SIL OFL 1.1 (`public/licenses/fonts/OFL-signika.txt`)     | No (the license file ships with the font) |
 
+## Steam's library
+
+The Windows package ships two files of the npm package `steamworks.js` 0.4.0, in
+`resources/steamworks.js/`. They come with `pnpm install` and aren't in this repository.
+
+| File                               | Source (URL)                                                                      | Author                       | License                                                                                      | Credit needed                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `steamworksjs.win32-x64-msvc.node` | https://github.com/ceifa/steamworks.js                                            | Gabriel Francisco Dos Santos | MIT, with Rust libraries built in under MIT or Apache 2.0                                    | No (the license ships in `licenses/`; for the Rust ones see [steam.md](steam.md)) |
+| `steam_api64.dll`                  | Steamworks SDK, https://partner.steamgames.com/documentation/sdk_access_agreement | Valve                        | Steamworks SDK Access Agreement, which allows shipping its redistributable files with a game | No                                                                                |
+
 ## Sound we made ourselves
 
 The game ships no audio files and uses no recordings, samples or loops from anyone. Our own code

@@ -4,8 +4,8 @@ import type { Condition } from "./stats";
  * The achievements: feats worth a line in the league's book. Some come on the first night, some take
  * a season. Every one of them can be earned by playing better or longer, alone and offline.
  *
- * The IDs are stable: a profile keeps them, and a store's achievements will be mapped to them. Names
- * and texts can change freely.
+ * The IDs are stable: a profile keeps them, and Steam's own are mapped to them
+ * (`electron/steam/achievements.ts`). Names and texts can change freely.
  */
 export interface AchievementDef {
   readonly id: string;

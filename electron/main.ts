@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -32,6 +33,9 @@ import {
 import { CHANNELS, type Reply } from "./ipc";
 import { leave } from "./leave";
 import { answerOn, isAnswered, pipeOf } from "./other-game";
+import { type SteamBridge, startSteam } from "./steam/bridge";
+import { steamAppId } from "./steam/config";
+import { openSteamworks } from "./steam/steamworks";
 import { folderProblem } from "./user-data";
 import { windowTitle } from "./version";
 
@@ -44,6 +48,11 @@ import { windowTitle } from "./version";
 // The build puts this file in `dist-electron/`, next to the web build's `dist/`.
 const GAME_DIR = join(import.meta.dirname, "../dist");
 const PRELOAD = join(import.meta.dirname, "preload.cjs");
+
+// `steamworks.js`, with its native library. The package has it beside the game's own archive.
+const STEAMWORKS_DIR = app.isPackaged
+  ? join(process.resourcesPath, "steamworks.js")
+  : join(import.meta.dirname, "../node_modules/steamworks.js");
 
 // The player's folder. A development run has its own, so it never touches real saves, and
 // `--user-data-dir` gives a test its own too. Chromium's caches stay out of the way in `browser/`.
@@ -117,7 +126,8 @@ if (problem !== null) {
   Menu.setApplicationMenu(null);
   void app.whenReady().then(async () => {
     await guardSession();
-    openGame(display);
+    // Before the page reads its saves, so that it finds the ones from the player's other PCs.
+    openGame(display, openSteam());
   });
 }
 
@@ -175,7 +185,19 @@ async function guardSession(): Promise<void> {
   );
 }
 
-function openGame({ options: display, unread }: StoredDisplay): void {
+/** Connects to Steam, unless there is no app ID, as for now (`steam/config.ts`). */
+function openSteam(): SteamBridge {
+  return startSteam({
+    appId: steamAppId(process.env),
+    open: (appId) => openSteamworks(STEAMWORKS_DIR, appId),
+    saves,
+    states: createFileStore({ dir: join(USER_DATA, "steam"), extension: ".json" }),
+    session: randomUUID(),
+    log: (message) => console.warn(`oche: Steam: ${message}`),
+  });
+}
+
+function openGame({ options: display, unread }: StoredDisplay, steam: SteamBridge): void {
   const primary = screen.getPrimaryDisplay();
   const windowed = currentResolution({ ...display, mode: "windowed" }, primary);
   const window = new BrowserWindow({
@@ -229,6 +251,9 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   screen.on("display-added", refresh);
   screen.on("display-removed", refresh);
   window.on("close", controller.close);
+  // From here on the page saves for the last time, and the game ends. Nothing is synced now.
+  window.on("close", steam.close);
+  app.on("before-quit", steam.close);
   window.on("closed", () => {
     clearTimeout(settling);
     screen.removeAllListeners();
@@ -237,6 +262,7 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   /** Ends a game that can't go on. */
   const stop = (message: string): void => {
     window.hide();
+    steam.close();
     fail("Oche has stopped", message);
   };
 
@@ -260,9 +286,10 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   answer(CHANNELS.storageRead, (area, name, haste) =>
     storeFor(area).read(text(name), hasteOf(haste)),
   );
-  answer(CHANNELS.storageWrite, (area, name, content, haste) =>
-    storeFor(area).write(text(name), text(content), hasteOf(haste)),
-  );
+  answer(CHANNELS.storageWrite, (area, name, content, haste) => {
+    storeFor(area).write(text(name), text(content), hasteOf(haste));
+    if (area === "saves") steam.saved(text(name));
+  });
   answer(CHANNELS.displayGet, () => controller.state());
   answer(CHANNELS.displaySet, (patch) => controller.set(patch));
   ipcMain.on(CHANNELS.quit, (event) => {
