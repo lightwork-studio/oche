@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../core/content/game";
+import { hasStyle, styleOf } from "../core/content/styles";
 import { ACHIEVEMENTS } from "../core/meta/achievements";
 import { legLost, legWon, runWith } from "../core/meta/fixtures";
 import { NEW_PROFILE, type Profile } from "../core/meta/profile";
@@ -57,6 +58,16 @@ describe("the record book", () => {
       expect(goal.how.length, goal.id).toBeGreaterThan(5);
     }
     expect(book.unlocks.goals[0]).toEqual({
+      id: "old-pair",
+      name: "The Old Pair",
+      how: "Win legs on 3 different doubles",
+      gives: expect.stringMatching(/^A starting style\. .*2 darts a visit\.$/),
+      rarity: null,
+      done: false,
+      progress: "0 of 3",
+      fraction: 0,
+    });
+    expect(book.unlocks.goals.find((g) => g.id === "prize-cheque")).toEqual({
       id: "prize-cheque",
       name: GAME_CONTENT.get("prize-cheque").name,
       how: "Win 2 legs",
@@ -107,6 +118,17 @@ describe("the record book", () => {
     expect(book.achievements.goals.find((g) => g.id === "leg-12")?.progress).toBe("Best 15");
   });
 
+  it("keeps the runs won with each style", () => {
+    const styles = { "house-darts": { won: 2, lost: 9 }, handful: { won: 0, lost: 1 } };
+    const book = bookOf(input({ profile: { ...NEW_PROFILE, styles } }));
+    expect(book.stats.find((g) => g.title === "Runs won by style")?.rows).toEqual([
+      { label: "House Darts", value: "2 of 11" },
+      { label: "The Old Pair", value: "–" },
+      { label: "The Handful", value: "0 of 1" },
+      { label: "The All-Weathers", value: "–" },
+    ]);
+  });
+
   it("says why what is earned now isn't kept", () => {
     for (const unsaved of ["newer", "locked", "storage"] as const) {
       expect(bookOf(input({ unsaved })).note).toBe(PROGRESS_NOT_SAVING[unsaved]);
@@ -121,6 +143,7 @@ describe("what was just earned", () => {
       { key: 5, kind: "achievement", id: "first-leg" },
       { key: 6, kind: "unlock", id: "from-another-game" },
       { key: 7, kind: "achievement", id: "from-another-game" },
+      { key: 8, kind: "unlock", id: "handful" },
     ] as const;
     expect(toastsOf(input({ toasts }))).toEqual([
       {
@@ -139,12 +162,21 @@ describe("what was just earned", () => {
         name: "First Round's on Them",
         detail: "Win a leg",
       },
+      {
+        key: 8,
+        kind: "unlock",
+        id: "handful",
+        tag: "Unlocked",
+        name: "The Handful",
+        detail: "To start your next run with",
+      },
     ]);
   });
 
   it("is summed up at the end of its own run, a few names of each kind", () => {
     const profile = played();
-    const name = (id: string): string => GAME_CONTENT.get(id).name;
+    const name = (id: string): string =>
+      hasStyle(id) ? styleOf(id).name : GAME_CONTENT.get(id).name;
     expect(earnedInRun(input({ profile, run: 2 }))).toEqual([
       { label: "Unlocked", value: `${name("prize-cheque")}, ${name("second-wind")}` },
     ]);

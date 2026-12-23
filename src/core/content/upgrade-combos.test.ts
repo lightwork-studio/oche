@@ -28,7 +28,7 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { maxLevel } from "./schema";
-import { SHOP } from "./shop";
+import { PLAIN_GEAR } from "./styles";
 import { UPGRADE_CONTENT } from "./upgrades";
 
 /**
@@ -58,7 +58,7 @@ function randomSets(count: number, seed: string): string[][] {
   const rng = createRng(seed);
   return Array.from({ length: count }, () => {
     const pool = [...IDS];
-    return Array.from({ length: SHOP.slots }, () => {
+    return Array.from({ length: PLAIN_GEAR.slots }, () => {
       const [id] = pool.splice(Math.floor(rng.next() * pool.length), 1);
       return id ?? "";
     });
@@ -69,7 +69,7 @@ function randomSets(count: number, seed: string): string[][] {
 function subsetsOf(ids: readonly string[]): string[][] {
   const sets: string[][] = [[]];
   for (const id of ids) {
-    for (const set of sets.filter((s) => s.length < SHOP.slots)) sets.push([...set, id]);
+    for (const set of sets.filter((s) => s.length < PLAIN_GEAR.slots)) sets.push([...set, id]);
   }
   return sets;
 }
@@ -539,7 +539,7 @@ describe("a leg with any upgrades", () => {
     const base: Reward = { kind: "dart", gold: best, score: 50 };
     const meters = { streak: ECONOMY.streak.cap, crowd: 100, gold: 1_000_000 };
     const economy = IDS.filter((id) => GAME_CONTENT.get(id).tags.includes("economy"));
-    const sets = subsetsOf(economy).filter((s) => s.length === SHOP.slots);
+    const sets = subsetsOf(economy).filter((s) => s.length === PLAIN_GEAR.slots);
     let most = 0;
     for (const set of sets) {
       const pipeline = owning(set, topLevels(set));

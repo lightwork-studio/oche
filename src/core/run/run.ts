@@ -5,6 +5,7 @@ import { quirkDescription, quirkDetail } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN, MAX_LEVELS } from "../content/schema";
 import { SHOP_LIMITS } from "../content/shop";
+import { FIRST_STYLE, type Gear, styleOf } from "../content/styles";
 import { twistDetail } from "../content/twists";
 import {
   createPipeline,
@@ -40,6 +41,7 @@ import {
 } from "./choice";
 import { assertDeal, dealLeg, hazardsInPlay, type LegNumbers, legNumbers } from "./deal";
 import { WALLET_MAX } from "./economy";
+import { readGear, readStyle } from "./style";
 import { type LegRecord, type LegWallet, readLegRecord, recordLeg } from "./tally";
 
 export type { LegRecord } from "./tally";
@@ -82,6 +84,10 @@ export type { LegRecord } from "./tally";
  *   against the picked card's opponent, with its twist among the leg's effects (`legEffects`) and
  *   its rules (`legConfig`). Winning the leg pays the card's gold into the run, before the shop.
  *
+ * - **Style.** The run starts with one of the starting styles (`content/styles.ts`), and keeps its
+ *   numbers (`gear`): the player's darts a visit, their sway and rings, the upgrade slots and how much
+ *   of a hazard they feel (`style.ts`).
+ *
  * - **Unlocks.** The run keeps which upgrades were unlocked when it started (`unlocked`), and its
  *   shops offer only those (`offerPool`).
  *
@@ -108,6 +114,14 @@ export interface RunState {
    * or added to the game since, changes nothing about its seed.
    */
   readonly unlocked: readonly string[];
+  /** The ID of the starting style the player began the run with. */
+  readonly style: string;
+  /**
+   * What the player plays the run with: the style's numbers as the run started with them. The run goes
+   * by these, not by the style's, so a style that changes, or something that raises a number for good,
+   * leaves the runs begun before it as they are.
+   */
+  readonly gear: Gear;
   /** The ID of the ladder the run climbs. */
   readonly ladder: string;
   /**
@@ -182,6 +196,8 @@ export interface NewRun {
   readonly provisional?: boolean;
   /** The upgrades that are unlocked (`RunState.unlocked`). Every upgrade there is when left out. */
   readonly unlocked?: readonly string[];
+  /** The starting style the player picked, by ID. The first one when left out. */
+  readonly style?: string;
 }
 
 /** The most runs a profile numbers. */
@@ -190,7 +206,8 @@ export const MAX_RUN_NUMBER = 1_000_000_000;
 /**
  * Starts a run on the ladder's first leg. `pipeline` holds the effects active from the start, and
  * their `onRunStart` events run here. The ladder's hazards and twists, and the upgrades, come from
- * `content`. Throws a `RangeError` when `start` unlocks something that isn't an upgrade there.
+ * `content`. Throws a `RangeError` when `start` unlocks something that isn't an upgrade there, or
+ * names a style there isn't.
  */
 export function startRun(
   seed: string,
@@ -208,6 +225,7 @@ export function startRun(
   const stranger = start.unlocked?.find((id) => !upgrades.includes(id));
   if (stranger !== undefined) throw new RangeError(`${stranger} isn't an upgrade to unlock`);
   const unlocked = upgrades.filter((id) => start.unlocked?.includes(id) ?? true);
+  const { id: style, gear } = styleOf(start.style ?? FIRST_STYLE);
   const effects = pipeline.runStarted(pipeline.initialStates(), {
     rng: createRng(`${seed}/run-start`),
     owner: PLAYER,
@@ -218,6 +236,8 @@ export function startRun(
     number,
     provisional: start.provisional ?? false,
     unlocked,
+    style,
+    gear,
     ladder: ladder.id,
     legs: ladder.legs.length,
     leg: 0,
@@ -285,8 +305,9 @@ export interface LegSetup {
 /**
  * How the run plays leg `index`: the player against `setup.opponent`, with
  * `pipeline`'s effects, of which `hazards` are the leg's hazards (`legEffects` makes both). The
- * leg's rules are 501 with three darts a visit after every `modifyMatch` (a twist's start score,
- * the rival's head start, a visit that keeps a player at the oche), resolved here, once, from the
+ * leg's rules are 501 with three darts a visit after every `modifyMatch` (a twist's start score, the
+ * style's darts a visit, the rival's head start, a visit that keeps a player at the oche), resolved
+ * here, once, from the
  * states the effects bring into the leg (`setup.states`), so they hold for the whole leg and a saved
  * leg replays under them.
  */
@@ -296,7 +317,7 @@ export function legConfig(
   pipeline: EffectPipeline = NO_EFFECTS,
   hazards: readonly HazardInfo[] = [],
 ): PlayConfig {
-  const { rivalHeadStart, ...rules } = pipeline.match(
+  const { ownDarts, rivalHeadStart, ...rules } = pipeline.match(
     DEFAULT_MATCH_CONFIG,
     pipeline.initialStates(setup.states),
   );
@@ -308,6 +329,8 @@ export function legConfig(
     seats: [HUMAN_SEAT, { kind: "ai", ...setup.opponent }],
     match: {
       ...rules,
+      // The player's seat comes first, and whoever has no number of their own has the leg's.
+      ...(ownDarts === undefined ? {} : { visitDarts: [ownDarts] }),
       ...(rivalHeadStart === undefined ? {} : { headStart: [0, rivalHeadStart] }),
       firstStarter: starterOf(index),
     },
@@ -353,7 +376,7 @@ export interface TwistInfo {
 
 /**
  * The effects of the run's leg in play: the run's own (`base`), the leg's hazards built from
- * `content`, unless its twist keeps them away, the twist of the picked opponent card and the
+ * `content`, at the strength the run's gear lets through, unless its twist keeps them away, the twist of the picked opponent card and the
  * opponent's quirk. `numbers` are the ones these are played with: today's for a leg that starts now
  * (`legNumbers`), a saved leg's own for one that goes on. Throws a `RangeError` for a hazard, a
  * twist or a quirk `content` doesn't have.
@@ -381,7 +404,10 @@ export function legEffects(
     if (def.kind !== "hazard") throw new RangeError(`${id} isn't a hazard`);
     return { id, name: def.name, cap: numbers[id]?.cap ?? 0 };
   });
-  const effects = inPlay.map((id) => content.createEffect(id, id, numbers[id]));
+  const effects = inPlay.map((id) => {
+    const felt = (content.get(id).effect.strength ?? 1) * run.gear.hazards;
+    return content.createEffect(id, id, numbers[id], felt);
+  });
   let twist: TwistInfo | null = null;
   if (card !== null) {
     const played = { id: card.twist.id, numbers: numbers[card.twist.id] ?? card.twist.numbers };
@@ -555,6 +581,8 @@ export function readRunState(
     "number",
     "provisional",
     "unlocked",
+    "style",
+    "gear",
     "ladder",
     "legs",
     "leg",
@@ -591,6 +619,8 @@ export function readRunState(
       (v, p) => readString(v, p, { pattern: ID_PATTERN }),
       MAX_UNLOCKED,
     ),
+    style: readStyle(r.style, `${path}.style`),
+    gear: readGear(r.gear, `${path}.gear`),
     ladder: ladderId,
     legs,
     leg: readNumber(r.leg, `${path}.leg`, { min: 0, max: legs - 1, integer: true }),

@@ -38,7 +38,7 @@ import {
   shutNumbers,
 } from "./quirks";
 import { maxLevel } from "./schema";
-import { SHOP } from "./shop";
+import { PLAIN_GEAR } from "./styles";
 import { UPGRADE_CONTENT } from "./upgrades";
 
 /** The time for a visit, before anything changes it. */
@@ -549,7 +549,7 @@ function builds(count: number): Effect[][] {
   const sets = Array.from({ length: count }, () => {
     const pool = UPGRADE_CONTENT.map((d) => d.id);
     const ids = Array.from(
-      { length: SHOP.slots },
+      { length: PLAIN_GEAR.slots },
       () => pool.splice(rng.int(0, pool.length - 1), 1)[0] ?? "",
     );
     const levels = Object.fromEntries(

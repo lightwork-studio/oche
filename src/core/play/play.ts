@@ -38,6 +38,7 @@ import {
   replay,
   startMatch,
   type Visit,
+  visitDartsOf,
   visitTotal,
 } from "../match/match";
 import type { HitScorer } from "../match/rules";
@@ -556,7 +557,7 @@ function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig):
   if (seat?.kind !== "ai" || remaining === undefined || winner !== null) return false;
   const visit = current?.player === player ? current : null;
   const index = visit?.darts.length ?? 0;
-  const dartsAllowed = visit?.dartsAllowed ?? match.config.dartsPerVisit;
+  const dartsAllowed = visit?.dartsAllowed ?? visitDartsOf(match.config, player);
   const info = { player, own: false, leg, index, dartsAllowed, remaining };
   return followsFavour(
     remaining,
@@ -926,7 +927,7 @@ function countDart(
     owner: ownerOf(config),
     pipeline,
     states: state.effects,
-    dartsPerVisit: state.match.config.dartsPerVisit,
+    dartsPerVisit: visitDartsOf(state.match.config, player),
   });
   const effects = pipeline.afterDart(
     step.events,
@@ -1148,7 +1149,7 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
   leg.scores.forEach((remaining, player) => {
     if (remaining !== 1) return;
     const own = player === ownerOf(config);
-    const { dartsPerVisit: dartsAllowed } = match.config;
+    const dartsAllowed = visitDartsOf(match.config, player);
     const info = { player, own, leg: leg.index, index: 0, dartsAllowed, remaining };
     // They may have left it before a state shut their way out for a while (a quirk's does), so a way
     // out with every state as at the start of a leg is enough.

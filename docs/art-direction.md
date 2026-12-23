@@ -500,6 +500,7 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.        |
 | Record book      | `.hud-book`                                 | A wide card of three pages with tabs (`.hud-book-tab`), the open one in brass. The page scrolls.         |
 | Goal             | `.hud-goal`                                 | Something to earn: a padlock and a bar, or a brass rosette once it is done.                              |
+| Style card       | `.hud-style`                                | A starting style on card stock: green ink for what it gives, claret for its price, a padlock if locked.  |
 | Earned note      | `.hud-earned-note`                          | A small panel with a brass edge for what was just earned, beside the board, never over it.               |
 | Last word        | `.hud-last-word`                            | The opponent's portrait and closing line on the result card.                                             |
 

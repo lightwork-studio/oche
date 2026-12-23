@@ -1,6 +1,6 @@
 import { GAME_CONTENT } from "../core/content/game";
 import { maxLevel } from "../core/content/schema";
-import { SHOP } from "../core/content/shop";
+import { PLAIN_GEAR } from "../core/content/styles";
 import { UPGRADE_CONTENT } from "../core/content/upgrades";
 import { createRng } from "../core/rng";
 import { type Probe, playProbe } from "./probes";
@@ -32,7 +32,7 @@ export function stressLegs(count: number, seed: string, skills: readonly number[
     const legSeed = `${seed}/stress/${i}`;
     const rng = createRng(legSeed);
     const pool = UPGRADE_CONTENT.map((d) => d.id);
-    const upgrades = Array.from({ length: SHOP.slots }, () => {
+    const upgrades = Array.from({ length: PLAIN_GEAR.slots }, () => {
       const [id] = pool.splice(Math.floor(rng.next() * pool.length), 1);
       return id ?? "";
     });

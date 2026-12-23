@@ -1,5 +1,5 @@
 import type { CrowdReaction, MissSurface, SoundCue } from "../audio/cues";
-import type { MatchEvent } from "../core/match/match";
+import type { MatchEvent, Visit } from "../core/match/match";
 import type { PlayEvent, Seat } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { Vec2 } from "../core/vec2";
@@ -141,8 +141,8 @@ export const NO_CUES: Cues = Object.freeze({
  * - `dartThrown`: a thunk and a shake by ring. A treble or the bull that scores also gets a
  *   callout ("TREBLE 20", "BULLSEYE") and a hit-stop.
  * - `bust`: the bust sound and "BUST".
- * - `visitEnded` with a total of 180: the maximum sound, "ONE HUNDRED AND EIGHTY" and a longer
- *   hit-stop.
+ * - `visitEnded` with a total of 180, or with 180 from its first three darts when it has more: the
+ *   maximum sound, "ONE HUNDRED AND EIGHTY" and a longer hit-stop.
  * - `legWon`: the checkout sound, "CHECKOUT 96" with the score the visit finished from, and the
  *   longest hit-stop.
  *
@@ -195,6 +195,12 @@ function crowdFor(callout: Callout | null): CrowdReaction | null {
   return CROWD_REACTIONS[callout.tone][callout.you ? "you" : "them"];
 }
 
+/** Whether a visit is a 180, in all or with its first three darts. */
+function isMaximum({ darts, scored, scoreBefore }: Visit): boolean {
+  const third = darts[2];
+  return scored === 180 || (third !== undefined && scoreBefore - third.scoreAfter === 180);
+}
+
 interface MatchCue {
   readonly player: number;
   readonly sound: SoundCue | null;
@@ -230,7 +236,7 @@ function matchCue(event: MatchEvent): MatchCue | null {
       };
     case "visitEnded": {
       const { visit } = event;
-      if (visit.bust !== null || visit.checkout || visit.scored !== 180) return null;
+      if (visit.bust !== null || visit.checkout || !isMaximum(visit)) return null;
       return {
         player: visit.player,
         sound: { name: "maximum" },

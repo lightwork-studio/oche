@@ -2,6 +2,7 @@ import { findCharacter } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
 import { everyoneOn, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import type { Rarity } from "../core/content/schema";
+import { gearLines, hasStyle, STYLES, styleOf } from "../core/content/styles";
 import { ACHIEVEMENTS } from "../core/meta/achievements";
 import type { Profile } from "../core/meta/profile";
 import {
@@ -135,15 +136,18 @@ export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
     stats: statGroups(profile),
     unlocks: goalsOf(
       UNLOCKS.map((u) => {
-        const def = GAME_CONTENT.get(u.id);
         const done = profile.unlocks.some((e) => e.id === u.id);
-        return {
-          ...goalOf(u.id, def.name, u.how, done, progressOf(profile, u.condition)),
-          gives: def.description,
-          rarity: def.rarity,
-        };
+        const goal = (name: string): HudGoal =>
+          goalOf(u.id, name, u.how, done, progressOf(profile, u.condition));
+        if (u.kind === "style") {
+          const { name, gear } = styleOf(u.id);
+          const gives = gearLines(gear).map((l) => l.text);
+          return { ...goal(name), gives: `A starting style. ${gives.join(", ")}.` };
+        }
+        const def = GAME_CONTENT.get(u.id);
+        return { ...goal(def.name), gives: def.description, rarity: def.rarity };
       }),
-      "Upgrades the shop can offer once you have earned them, from your next run on.",
+      "Styles to start with, and upgrades the shop can offer, from your next run on.",
     ),
     achievements: goalsOf(
       ACHIEVEMENTS.map((a) =>
@@ -160,7 +164,7 @@ export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
   };
 }
 
-function goalOf(id: string, name: string, how: string, done: boolean, at: Progress): HudGoal {
+export function goalOf(id: string, name: string, how: string, done: boolean, at: Progress): HudGoal {
   // One earned stays earned, whatever the stats say now.
   const progress = done
     ? "Done"
@@ -249,6 +253,10 @@ function statGroups(profile: Profile): HudStatGroup[] {
       ],
     },
     {
+      title: "Runs won by style",
+      rows: STYLES.map(({ id, name }) => ({ label: name, value: styleRecord(profile, id) ?? "–" })),
+    },
+    {
       title: "Opponents",
       rows: [
         { label: "Beaten so far", value: `${statOf(profile, "opponents-beaten")} of ${everyone}` },
@@ -265,6 +273,13 @@ function count(value: number): string {
   return String(value).replace(/\B(?=(\d{3})+$)/g, ",");
 }
 
+/** The runs finished with a style: `2 of 9`, or null before the first. */
+export function styleRecord(profile: Profile, id: string): string | null {
+  const tally = Object.hasOwn(profile.styles, id) ? profile.styles[id] : undefined;
+  const runs = tally === undefined ? 0 : tally.won + tally.lost;
+  return tally === undefined || runs === 0 ? null : `${count(tally.won)} of ${count(runs)}`;
+}
+
 function legs(n: number): string {
   return `${count(n)} ${n === 1 ? "leg" : "legs"}`;
 }
@@ -273,15 +288,22 @@ function legs(n: number): string {
 export function toastsOf(progress: HudProgressInput): HudEarned[] {
   return progress.toasts.flatMap(({ key, kind, id }): HudEarned[] => {
     if (kind === "unlock") {
-      if (!GAME_CONTENT.has(id)) return [];
-      const { name } = GAME_CONTENT.get(id);
-      return [{ key, kind, id, tag: "Unlocked", name, detail: "In the shop from your next run" }];
+      const name = unlockName(id);
+      if (name === null) return [];
+      const detail = hasStyle(id) ? "To start your next run with" : "In the shop from your next run";
+      return [{ key, kind, id, tag: "Unlocked", name, detail }];
     }
     const def = ACHIEVEMENTS.find((a) => a.id === id);
     return def === undefined
       ? []
       : [{ key, kind, id, tag: "Achievement", name: def.name, detail: def.how }];
   });
+}
+
+/** The name of an unlocked style or upgrade, or null for one the game doesn't know. */
+function unlockName(id: string): string | null {
+  if (hasStyle(id)) return styleOf(id).name;
+  return GAME_CONTENT.has(id) ? GAME_CONTENT.get(id).name : null;
 }
 
 /** The most names the summary lists of each kind. */
@@ -300,9 +322,7 @@ export function earnedInRun({ profile, run }: HudProgressInput): HudStatGroup["r
   return [
     ...line(
       "Unlocked",
-      ids(profile.unlocks).flatMap((id) =>
-        GAME_CONTENT.has(id) ? [GAME_CONTENT.get(id).name] : [],
-      ),
+      ids(profile.unlocks).flatMap((id) => unlockName(id) ?? []),
     ),
     ...line(
       "Achieved",

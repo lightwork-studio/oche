@@ -1,6 +1,7 @@
 import type { ContentRegistry } from "../content/registry";
+import { FIRST_STYLE, STYLES } from "../content/styles";
 import type { Profile } from "./profile";
-import type { Condition } from "./stats";
+import { type Condition, progressOf } from "./stats";
 
 /**
  * What the player unlocks by playing. Everything the game has that isn't in this list is open from
@@ -11,14 +12,18 @@ import type { Condition } from "./stats";
  * first hours: this is variety, not a wall. A run draws from what was open when it started
  * (`RunState.unlocked`).
  *
- * To lock something else (a starting style), add its kind to `UnlockKind` and entries here, and ask
- * `isOpen`. IDs are stable: a profile keeps them.
+ * Starting styles are unlocked in the same way (`openStyles`), and are open for the next run started.
+ * To lock something else, add its kind to `UnlockKind` and entries here, and ask `isOpen`. IDs are
+ * stable: a profile keeps them.
  */
-export type UnlockKind = "upgrade";
+export type UnlockKind = "upgrade" | "style";
 
 export interface UnlockDef {
   readonly kind: UnlockKind;
-  /** The content ID of what it opens. Unique among all unlocks, whatever their kind. */
+  /**
+   * The ID of what it opens: an upgrade's in the content, or a style's. Unique among all unlocks,
+   * whatever their kind, as a profile keeps it alone.
+   */
   readonly id: string;
   readonly condition: Condition;
   /** What the player has to do, as they read it. */
@@ -28,7 +33,14 @@ export interface UnlockDef {
 const upgrade = (id: string, how: string, condition: Condition): UnlockDef =>
   Object.freeze({ kind: "upgrade", id, how, condition: Object.freeze(condition) });
 
+const style = (id: string, how: string, condition: Condition): UnlockDef =>
+  Object.freeze({ kind: "style", id, how, condition: Object.freeze(condition) });
+
 export const UNLOCKS: readonly UnlockDef[] = Object.freeze([
+  // A set for whoever finds the doubles, one for whoever keeps throwing, one for whoever comes back.
+  style("old-pair", "Win legs on 3 different doubles", { stat: "doubles-used", atLeast: 3 }),
+  style("handful", "Throw 300 darts", { stat: "darts", atLeast: 300 }),
+  style("all-weathers", "Finish 3 runs, won or lost", { stat: "runs-finished", atLeast: 3 }),
   upgrade("prize-cheque", "Win 2 legs", { stat: "legsWon", atLeast: 2 }),
   upgrade("gold-watch", "Throw 100 darts", { stat: "darts", atLeast: 100 }),
   upgrade("second-wind", "Lose 2 legs", { stat: "legsLost", atLeast: 2 }),
@@ -58,6 +70,26 @@ export function isOpen(profile: Profile, kind: UnlockKind, id: string): boolean 
   return (
     !UNLOCKS.some((u) => u.kind === kind && u.id === id) || profile.unlocks.some((e) => e.id === id)
   );
+}
+
+/**
+ * The starting styles that are open to a player with `profile`, by ID, in the game's order: also one
+ * whose condition holds and that no run has earned yet, for a player who did it before there were
+ * styles. They pick one before the run that would earn it for them.
+ */
+export function openStyles(profile: Profile): string[] {
+  const done = UNLOCKS.filter((u) => progressOf(profile, u.condition).done).map((u) => u.id);
+  return STYLES.map((s) => s.id).filter(
+    (id) => isOpen(profile, "style", id) || done.includes(id),
+  );
+}
+
+/**
+ * The style a new run is offered with first: the one the player last started a run with, or the first
+ * one when they haven't, or can't any more.
+ */
+export function lastStyle(profile: Profile): string {
+  return openStyles(profile).includes(profile.style) ? profile.style : FIRST_STYLE;
 }
 
 /** The upgrades of `content` that are open to a player with `profile`, for a new run. */

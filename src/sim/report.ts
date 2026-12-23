@@ -3,6 +3,7 @@ import type { Ladder, LadderLeg } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
 import type { Risk } from "../core/run/choice";
 import type { SimArgs, SimTask, TaskResult } from "./batch";
+import { FIRST_STYLE, styleOf } from "../core/content/styles";
 import { type BotKind, DEFAULT_BOT } from "./bots";
 import { DEALT, type DealtLeg } from "./dealt";
 import { formatOutliers, type OutlierReport, outlierReport } from "./outliers";
@@ -536,7 +537,7 @@ export function formatReport(report: SimReport): string {
   const out: string[] = [];
   const { args } = report;
   out.push(
-    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays${(args.hurry ?? 1) === 1 ? "" : `, and minds the clock ${args.hurry} times as much as usual`}.`,
+    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}, with ${styleOf(args.style ?? FIRST_STYLE).name}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays${(args.hurry ?? 1) === 1 ? "" : `, and minds the clock ${args.hurry} times as much as usual`}.`,
   );
   for (const s of args.runs > 0 ? report.skills : []) {
     out.push("");
@@ -723,12 +724,13 @@ export function exitCodeOf(report: SimReport): number {
 /** The command that plays a failed task again alone. */
 export function replayCommand(
   f: Failure,
-  args: Pick<SimArgs, "profile" | "bot" | "hurry">,
+  args: Pick<SimArgs, "profile" | "style" | "bot" | "hurry">,
 ): string {
-  const { profile, bot = DEFAULT_BOT, hurry = 1 } = args;
+  const { profile, style = FIRST_STYLE, bot = DEFAULT_BOT, hurry = 1 } = args;
   const run = [
     `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`,
     ...(profile === "full" ? [] : [`--profile ${profile}`]),
+    ...(style === FIRST_STYLE ? [] : [`--style ${style}`]),
     ...(bot === DEFAULT_BOT ? [] : [`--bot ${bot}`]),
     ...(hurry === 1 ? [] : [`--hurry ${hurry}`]),
   ].join(" ");

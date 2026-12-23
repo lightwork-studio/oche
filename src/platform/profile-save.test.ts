@@ -421,7 +421,15 @@ describe("a profile another program holds", () => {
         legsLost: v1.totals.legsLost + 1,
       },
       // The first of the two was the fifth run they finished, with their second lost leg.
-      unlocks: [...v1.unlocks, { id: "second-wind", run: 9 }, { id: "crowd-pleaser", run: 9 }],
+      // It is the first since there are styles, too, and they had done enough for all of them.
+      unlocks: [
+        ...v1.unlocks,
+        { id: "old-pair", run: 9 },
+        { id: "handful", run: 9 },
+        { id: "all-weathers", run: 9 },
+        { id: "second-wind", run: 9 },
+        { id: "crowd-pleaser", run: 9 },
+      ],
     });
     expect(saved(storage)).toEqual(keeper.profile);
     expect(storage.files.get(FILES.backup)).toBe(V1_PROFILE);
@@ -519,7 +527,7 @@ describe("resetting the profile", () => {
     expect(saved(storage)).toEqual(keeper.profile);
     expect(storage.files.get(FILES.backup)).toBe(V1_PROFILE);
     expect(openUpgrades(keeper.profile, GAME_CONTENT)).toHaveLength(
-      GAME_CONTENT.ofKind("upgrade").length - UNLOCKS.length,
+      GAME_CONTENT.ofKind("upgrade").length - UNLOCKS.filter((u) => u.kind === "upgrade").length,
     );
     // The run in play goes on, but it was the old profile's.
     expect(keeper.track(runWith([legWon()], { number: 8 }, SEED), null)).toEqual([]);

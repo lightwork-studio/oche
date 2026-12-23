@@ -2,6 +2,7 @@ import type { Hit } from "../core/board/hit-test";
 import { findCharacter } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
 import type { Rarity, Trait } from "../core/content/schema";
+import { styleOf } from "../core/content/styles";
 import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
@@ -19,6 +20,7 @@ import {
   type ProgressNoticeKind,
   toastsOf,
 } from "./progress-model";
+import { type HudStyles, type HudStylesInput, stylesOf } from "./style-model";
 
 /**
  * What the HUD shows, worked out from the play summary as plain data. The HUD's DOM (`hud.ts`)
@@ -201,6 +203,8 @@ export type HudScreen =
       readonly title: string;
       readonly line: string;
     }
+  /** The starting styles, to pick one for a new run. */
+  | HudStyles
   /** The record book: the player's stats, unlocks and achievements. */
   | HudBook
   /** The shop, between a won leg and the next. */
@@ -400,6 +404,10 @@ export interface HudRunInput {
   readonly opening: boolean;
   /** What the opponent's quirk is doing now. */
   readonly quirkNow: readonly string[];
+  /** The ID of the style the run was started with. */
+  readonly style: string;
+  /** The starting styles while the player picks one for a new run, or null. */
+  readonly styles: HudStylesInput | null;
   /** The screen on show, if any. */
   readonly screen: HudScreen["kind"] | null;
   /** Whether the game is paused. */
@@ -779,6 +787,8 @@ function screenOf(run: HudRunInput): HudScreen | null {
             : null,
         note: notSaving(run),
       };
+    case "style":
+      return run.styles === null ? null : stylesOf(run.styles);
     case "book":
       return run.progress == null ? null : bookOf(run.progress);
     case "confirm":
@@ -830,6 +840,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
           ? `You beat all ${stats.legs} opponents.`
           : `Knocked out on leg ${stats.legsPlayed} of ${stats.legs}, at ${stats.venue.name}.`,
         rows: [
+          { label: "Style", value: styleOf(run.style).name },
           { label: "Legs won", value: `${stats.legsWon} of ${stats.legs}` },
           {
             label: "Venue reached",

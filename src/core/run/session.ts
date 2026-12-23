@@ -53,6 +53,7 @@ import {
   type ShopResult,
   shopAct,
 } from "./shop";
+import { gearEffects } from "./style";
 import { type LegRecord, type LegWallet, recordLeg } from "./tally";
 
 /**
@@ -65,8 +66,10 @@ import { type LegRecord, type LegWallet, recordLeg } from "./tally";
  * **The shop.** When a won leg leaves the run in play, the session opens the shop at once
  * (`shop.ts`), before the next leg. The player buys, sells and rerolls through `shop`, and
  * `leaveShop` or
- * `nextLeg` closes it. Each leg is played with the run's own effects (`pipeline`), an effect for
- * each upgrade the run owns when the leg starts, and their set bonuses (`ownedEffects`).
+ * `nextLeg` closes it. Each leg is played with the run's own effects (`pipeline`), those of the
+ * style the run started with (`gearEffects`), an effect for each upgrade the run owns when the leg
+ * starts, and their set bonuses (`ownedEffects`). The style is in the run and not in the options,
+ * because a saved run says its own.
  *
  * **Opponent choice.** A leg with a rival waits for the player to pick one of its two opponent
  * cards (`choose`), once the shop has closed, before `nextLeg` can start it (`choice.ts`). The leg
@@ -294,10 +297,10 @@ function createSession(
   const content = options.content ?? GAME_CONTENT;
   const table = options.shop ?? SHOP;
   let run = start;
-  /** The run's own effects and those of the upgrades it owns now: every leg's, but hazards. */
+  /** The run's own effects, its style's and those of the upgrades it owns now: every leg's, but hazards. */
   const ownOf = (): EffectPipeline => {
-    const upgrades = ownedEffects(run, content);
-    return upgrades.length === 0 ? pipeline : createPipeline([...pipeline.effects, ...upgrades]);
+    const more = [...gearEffects(run.gear), ...ownedEffects(run, content)];
+    return more.length === 0 ? pipeline : createPipeline([...pipeline.effects, ...more]);
   };
   /**
    * How the run's leg in play, `index`, plays, against whom and with which twist: with the run's own

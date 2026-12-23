@@ -1,0 +1,201 @@
+/*
+ * The starting styles, as the player picks one for a new run: four cards of card stock on a wide
+ * wooden card. Colours, type and shared components come from the UI kit (`kit.css`), as in hud.css.
+ */
+
+.hud-styles {
+  box-sizing: border-box;
+  width: calc(1040 * var(--u));
+  max-width: calc(100% - 32 * var(--u));
+  padding: calc(22 * var(--u)) calc(24 * var(--u)) calc(18 * var(--u));
+}
+
+.hud-styles > .hud-result-title {
+  font-size: var(--kit-text-2xl);
+}
+
+.hud-style-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--kit-space-5);
+  margin-top: var(--kit-space-5);
+}
+
+/* In a squarer window two to a row. */
+@media (max-aspect-ratio: 3 / 2) {
+  .hud-styles {
+    width: calc(700 * var(--u));
+    padding-top: calc(16 * var(--u));
+    padding-bottom: calc(14 * var(--u));
+  }
+
+  .hud-style-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--kit-space-4);
+    margin-top: var(--kit-space-4);
+  }
+}
+
+.hud-style {
+  --band: var(--kit-navy);
+  --rule: var(--kit-card-edge);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+  overflow: hidden;
+  padding: 0 calc(16 * var(--u)) var(--kit-space-5);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--kit-fast) var(--kit-ease),
+    box-shadow var(--kit-fast) var(--kit-ease);
+}
+
+.hud-style:hover {
+  --rule: var(--kit-card-ink);
+  transform: translateY(calc(2 * var(--kit-lift)));
+  box-shadow:
+    inset 0 0 0 calc(5 * var(--u)) var(--kit-card),
+    inset 0 0 0 calc(6.5 * var(--u)) var(--rule),
+    var(--kit-shadow-lift);
+}
+
+.hud-style:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 calc(5 * var(--u)) var(--kit-card),
+    inset 0 0 0 calc(6.5 * var(--u)) var(--rule),
+    0 0 0 calc(3 * var(--u)) var(--kit-focus),
+    var(--kit-shadow-lift);
+}
+
+/* One that isn't open lies flat: the pointer lifts nothing. */
+.hud-style[data-locked="true"] {
+  --band: var(--kit-card-ink-soft);
+  cursor: default;
+}
+
+.hud-style[data-locked="true"]:hover {
+  --rule: var(--kit-card-edge);
+  transform: none;
+}
+
+.hud-style-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 calc(-16 * var(--u));
+  padding: calc(8 * var(--u)) calc(16 * var(--u)) calc(7 * var(--u));
+  background: var(--band);
+  color: var(--kit-on-enamel);
+  font-size: var(--kit-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hud-style-name {
+  font: 400 var(--kit-text-l) / 1.15 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+}
+
+.hud-style-about {
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* What it does, a line each with a sign before it. */
+.hud-style-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-1);
+  padding-top: var(--kit-space-3);
+  border-top: 1px dashed var(--kit-card-edge);
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+}
+
+.hud-style-line {
+  display: flex;
+  gap: var(--kit-space-2);
+}
+
+.hud-style-line[data-tone="good"] {
+  color: var(--kit-uncommon-ink);
+}
+
+.hud-style-line[data-tone="bad"] {
+  color: var(--kit-claret);
+}
+
+.hud-style-sign {
+  flex: none;
+  width: calc(10 * var(--u));
+  text-align: center;
+}
+
+.hud-style-record {
+  margin-top: auto;
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+}
+
+/* What opens a locked one, and how far the player is. */
+.hud-style-lock {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--kit-space-2) var(--kit-space-3);
+  margin-top: auto;
+  padding-top: var(--kit-space-3);
+  border-top: 1px dashed var(--kit-card-edge);
+  color: var(--kit-card-ink);
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.hud-style-padlock svg {
+  display: block;
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-style-how {
+  display: flex;
+  flex-direction: column;
+}
+
+.hud-style-progress {
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+}
+
+.hud-style-bar {
+  grid-column: 1 / -1;
+  height: calc(6 * var(--u));
+  overflow: hidden;
+  border-radius: calc(3 * var(--u));
+  background: var(--kit-card-shade);
+}
+
+.hud-style-fill {
+  display: block;
+  height: 100%;
+  background: var(--kit-brass-deep);
+  transform-origin: left;
+}
+
+.hud .hud-style-back {
+  margin-top: var(--kit-space-4);
+}

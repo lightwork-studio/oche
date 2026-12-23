@@ -1,5 +1,6 @@
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN } from "../content/schema";
+import { FIRST_STYLE } from "../content/styles";
 import {
   DataError,
   readChoice,
@@ -72,6 +73,10 @@ export interface Profile {
   readonly finishes: Readonly<Record<string, number>>;
   /** The legs won and lost against each opponent, by ID. */
   readonly opponents: Readonly<Record<string, Tally>>;
+  /** The runs won and lost with each starting style, by ID. */
+  readonly styles: Readonly<Record<string, Tally>>;
+  /** The style of the last run started, by ID, which the next one is offered with (`lastStyle`). */
+  readonly style: string;
   /** What the player unlocked, in order (`unlocks.ts`). What is open from the start isn't in it. */
   readonly unlocks: readonly Earned[];
   /** What the player achieved, in order (`achievements.ts`). */
@@ -103,7 +108,7 @@ export interface CountedRun {
 /** The totals that add up dart by dart, whether the leg is finished or not. */
 export type DartTotals = Pick<Totals, (typeof DART_TOTALS)[number]>;
 
-/** Legs won and lost. */
+/** Legs, or runs, won and lost. */
 export interface Tally {
   readonly won: number;
   readonly lost: number;
@@ -221,6 +226,8 @@ export const NEW_PROFILE: Profile = Object.freeze({
   bests: NO_BESTS,
   finishes: Object.freeze({}),
   opponents: Object.freeze({}),
+  styles: Object.freeze({}),
+  style: FIRST_STYLE,
   unlocks: Object.freeze([]),
   achievements: Object.freeze([]),
 });
@@ -297,13 +304,13 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
   if (counted === null) {
     const { number, seed } = run;
     counted = { run: number, seed, legs: 0, over: null, left: null, lostTo: null };
-    next = addTo(next, { runs: 1 });
+    next = { ...addTo(next, { runs: 1 }), style: run.style };
   }
   const again = run.results[counted.legs - 1];
   if (counted.over === "lost" && again?.won === true) {
     // The player went back to before the leg that ended the run, and won it this time. The leg itself
     // may have been won before that, and then it is counted already.
-    next = addTo(next, { runsLost: -1 });
+    next = addRun(next, run.style, { lost: -1 });
     const lost = counted.left !== null;
     if (lost) next = takeBackLoss(next, counted.lostTo);
     counted = { ...counted, legs: counted.legs - (lost ? 1 : 0), over: null, lostTo: null };
@@ -322,7 +329,7 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
     // A loss of a leg that was won before leaves that as it was.
     const lostAgain = run.status === "lost" && counted.legs === legs;
     counted = { ...counted, over: run.status, left: lostAgain ? null : counted.left };
-    next = addTo(next, run.status === "won" ? { runsWon: 1 } : { runsLost: 1 });
+    next = addRun(next, run.style, run.status === "won" ? { won: 1 } : { lost: 1 });
   }
   const { bests } = next;
   return {
@@ -473,6 +480,19 @@ function addTo(profile: Profile, more: Partial<Totals>): Profile {
   return { ...profile, totals };
 }
 
+/** `profile` with a run with `style` more, or fewer, won or lost. */
+function addRun(profile: Profile, style: string, more: Partial<Tally>): Profile {
+  const { won = 0, lost = 0 } = more;
+  const before = own(profile.styles, style) ?? { won: 0, lost: 0 };
+  return {
+    ...addTo(profile, { runsWon: won, runsLost: lost }),
+    styles: withEntry(profile.styles, style, {
+      won: sum(before.won, won),
+      lost: sum(before.lost, lost),
+    }),
+  };
+}
+
 /** `table` with `entry` under `key`, unless it is full and has none yet. */
 function withEntry<T>(
   table: Readonly<Record<string, T>>,
@@ -499,6 +519,8 @@ export function readProfile(value: unknown, path: string): Profile {
     "bests",
     "finishes",
     "opponents",
+    "styles",
+    "style",
     "unlocks",
     "achievements",
   ]);
@@ -516,13 +538,17 @@ export function readProfile(value: unknown, path: string): Profile {
       ),
     },
     finishes: readTable(p.finishes, `${path}.finishes`, BED_PATTERN, readCount),
-    opponents: readTable(p.opponents, `${path}.opponents`, ID_PATTERN, (v, at) => {
-      const r = readObject(v, at, ["won", "lost"]);
-      return { won: readCount(r.won, `${at}.won`), lost: readCount(r.lost, `${at}.lost`) };
-    }),
+    opponents: readTable(p.opponents, `${path}.opponents`, ID_PATTERN, readTally),
+    styles: readTable(p.styles, `${path}.styles`, ID_PATTERN, readTally),
+    style: readString(p.style, `${path}.style`, { pattern: ID_PATTERN }),
     unlocks: readEarned(p.unlocks, `${path}.unlocks`),
     achievements: readEarned(p.achievements, `${path}.achievements`),
   };
+}
+
+function readTally(value: unknown, path: string): Tally {
+  const r = readObject(value, path, ["won", "lost"]);
+  return { won: readCount(r.won, `${path}.won`), lost: readCount(r.lost, `${path}.lost`) };
 }
 
 function readCounted(value: unknown, path: string): Profile["counted"] {

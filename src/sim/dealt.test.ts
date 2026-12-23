@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { maxLevel } from "../core/content/schema";
-import { SHOP } from "../core/content/shop";
+import { PLAIN_GEAR } from "../core/content/styles";
 import { runTask } from "./batch";
 import { type DealtLeg, dealtSeed, playDealt } from "./dealt";
 
@@ -23,7 +23,7 @@ describe("a dealt leg", { timeout: 60_000 }, () => {
 
   it("holds a case and a card the game could have, and hazards of its venue", () => {
     for (const leg of legs) {
-      expect(leg.upgrades.length).toBeLessThanOrEqual(SHOP.slots);
+      expect(leg.upgrades.length).toBeLessThanOrEqual(PLAIN_GEAR.slots);
       expect(new Set(leg.upgrades).size).toBe(leg.upgrades.length);
       for (const [id, level] of Object.entries(leg.levels)) {
         expect(leg.upgrades).toContain(id);

@@ -29,8 +29,9 @@ export {
  * (`v5ToV6`), version 7 the opponents' IDs in place of their names and stats (`v6ToV7`), version 8
  * the upgrades' levels (`v7ToV8`), version 9 which tables dealt the leg and the numbers it is played
  * with (`v8ToV9`), so that a change to those tables needs no new version (`deal.ts`), version 10
- * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`), and version 11 who
- * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`).
+ * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`), version 11 who
+ * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`), and
+ * version 12 the style the run was started with, and its numbers (`v11ToV12`).
  *
  * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
  * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
@@ -40,7 +41,7 @@ export {
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -634,6 +635,39 @@ function v11Strength(opponent: string) {
   return { average, checkoutRate, quirk: null };
 }
 
+/**
+ * What every run was played with up to version 11, as the first style has it in version 12. Kept here
+ * and not read from the styles, so the migration stays as it was written when they change.
+ */
+const V12_STYLE = "house-darts";
+const V12_GEAR = Object.freeze({
+  darts: 3,
+  slots: 4,
+  sway: 1,
+  treble: 1,
+  double: 1,
+  outerBull: 1,
+  bull: 1,
+  hazards: 1,
+});
+
+/**
+ * Version 11 to 12, the starting styles (M4.T4): the run gains the style it was started with and that
+ * style's numbers (`RunState.style`, `RunState.gear`). Up to version 11 everybody threw three plain
+ * darts a visit and had four slots, which is what the first style is, so the run goes on exactly as it
+ * was. Either field, which version 11 never wrote, is rejected with a `DataError`, and data that isn't
+ * shaped like version 11 is passed on as it is, for the reader to reject.
+ */
+export function v11ToV12(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  for (const field of ["style", "gear"]) {
+    if (Object.hasOwn(data.run, field)) {
+      throw new DataError(`save.data.run.${field}: version 11 has no such field`);
+    }
+  }
+  return { ...data, run: { ...data.run, style: V12_STYLE, gear: { ...V12_GEAR } } };
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -646,6 +680,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   8: v8ToV9,
   9: v9ToV10,
   10: v10ToV11,
+  11: v11ToV12,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

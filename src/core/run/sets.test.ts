@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { TRAITS, type Trait } from "../content/schema";
-import { SHOP } from "../content/shop";
+import { PLAIN_GEAR } from "../content/styles";
 import { bonusId, TRAIT_DEFS } from "../content/traits";
 import { UPGRADE_CONTENT } from "../content/upgrades";
 import { createPipeline } from "../effects/pipeline";
@@ -24,7 +24,7 @@ describe("the set traits", () => {
     for (const def of TRAIT_DEFS) {
       expect(def.bonuses.map((b) => b.count)).toEqual([2, 4]);
       for (const b of def.bonuses) {
-        expect(b.count).toBeLessThanOrEqual(SHOP.slots);
+        expect(b.count).toBeLessThanOrEqual(PLAIN_GEAR.slots);
         expect(GAME_CONTENT.get(bonusId(def.id, b.count)).kind).toBe("bonus");
       }
     }

@@ -3,7 +3,7 @@ import { type BoardModifiers, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import { jukebox, jukeboxTune } from "../core/content/venue-hazards";
 import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
-import { dartsLeft } from "../core/match/match";
+import { dartsLeft, visitDartsOf } from "../core/match/match";
 import {
   boardPose,
   DEFAULT_OPPONENT,
@@ -149,12 +149,17 @@ export interface OcheGame {
   chooseOpponent?(risk: Risk): void;
   /**
    * The New run button, on the title or the summary, with the seed the player typed in (empty
-   * for one of the game's).
+   * for one of the game's). The player picks their starting style next.
    */
   newRun?(seed?: string): void;
   /** Yes to the question whether the new run may replace the saved one. */
   confirmNewRun?(): void;
-  /** Backs out of the question whether the new run may replace the saved one, or of the record book. */
+  /** Picks the starting style with the ID `style` on its screen, and starts the new run with it. */
+  chooseStyle?(style: string): void;
+  /**
+   * Backs out of the question whether the new run may replace the saved one, of the starting styles, or
+   * of the record book.
+   */
   back?(): void;
   /** The title's Record book button. */
   openBook?(): void;
@@ -314,6 +319,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onStepUp: () => game.stepUp?.(),
       onNewRun: (seed) => game.newRun?.(seed),
       onConfirmNewRun: () => game.confirmNewRun?.(),
+      onChooseStyle: (style) => game.chooseStyle?.(style),
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
       ...(game.resetProgress === undefined
@@ -346,7 +352,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         darts.push(dart);
       }
     };
-    ensureDarts(Math.max(1, game.state.match.config.dartsPerVisit));
+    ensureDarts(Math.max(1, visitDartsOf(game.state.match.config, 0)));
 
     const boardOrigin = stage.board.object.position;
     /** The board's outer edge now, in metres. A new leg's board can be larger. */

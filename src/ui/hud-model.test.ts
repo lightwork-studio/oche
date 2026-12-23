@@ -7,6 +7,7 @@ import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
 import type { ShopOfferView } from "../core/run/shop";
 import { dartLabel, type HudRunInput, type HudShopInput, hudModel } from "./hud-model";
+import { stylesOf } from "./style-model";
 
 type Dart = PlaySummary["darts"][number];
 
@@ -341,6 +342,8 @@ describe("the HUD in a run", () => {
     leg: 3,
     venue: "The Harbour Bar",
     opponent: "Deckhand",
+    style: "house-darts",
+    styles: null,
     foe: {
       id: "deckhand",
       opponent: "Deckhand",
@@ -516,6 +519,7 @@ describe("the HUD in a run", () => {
       title: "Run over",
       line: "Knocked out on leg 4 of 13, at The Harbour Bar.",
       rows: [
+        { label: "Style", value: "House Darts" },
         { label: "Legs won", value: "3 of 13" },
         { label: "Venue reached", value: "The Harbour Bar (2 of 4)" },
         { label: "Darts", value: "45" },
@@ -528,6 +532,17 @@ describe("the HUD in a run", () => {
       seed: "pub-42",
       earned: [],
     });
+  });
+
+  it("names the run's style in its summary", () => {
+    const summary = hudModel(play(), run({ screen: "summary", style: "old-pair" })).screen;
+    expect(summary).toMatchObject({ rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}] });
+  });
+
+  it("offers the starting styles while the game asks for one", () => {
+    const styles = { last: "handful", open: ["house-darts", "handful"], profile: null };
+    expect(hudModel(play(), run({ screen: "style", styles })).screen).toEqual(stylesOf(styles));
+    expect(hudModel(play(), run({ screen: "style" })).screen).toBeNull();
   });
 
   it("shows the record book, what was just earned, and what the run earned in its summary", () => {
@@ -545,7 +560,7 @@ describe("the HUD in a run", () => {
     expect(at({ screen: "book" }).screen).toMatchObject({
       kind: "book",
       title: "Record book",
-      unlocks: { count: "2 of 16" },
+      unlocks: { count: "2 of 19" },
     });
     // Only at the oche: a screen that is up has its own say.
     expect(at({}).earned.map((e) => e.name)).toEqual(["Sea Legs"]);

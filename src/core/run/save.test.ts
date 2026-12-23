@@ -35,6 +35,7 @@ import {
   v8ToV9,
   v9ToV10,
   v10ToV11,
+  v11ToV12,
 } from "./save";
 import { type RunSave, resumeRunSession, startRunSession } from "./session";
 
@@ -119,6 +120,13 @@ const STEP = 1000 / 60;
  *   of its fourth visit, into the treble 20 while the 20 is shut, at 221 to Desmond's 201. Its hazards
  *   that leg are the spinning board and the shrinking bull, both at level 1, with the board turned
  *   34.18°.
+ * - `run-v12.save` was written by version 12 in the player's eleventh run, of the seed
+ *   `fixture-v12-2`, started with the Handful, so a visit has four darts. The test player had won the
+ *   first four legs with 490 gold and a run score of 6141, buying the Firm Grip, the Hot Hand, the
+ *   First of the Night and the House Rules. Before the fifth leg, at the Harbour Bar, it picked the
+ *   riskier card (Osric, who shuts an unlucky number, with a rowdy house and 40 gold for the win), and
+ *   it has thrown three darts of a visit, with the fourth to come, at 161 to Osric's 432. Its hazards
+ *   that leg are the spinning board and the heavy swell, both at level 1, with the board turned 43.75°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -358,6 +366,37 @@ const FIXTURE_V11_NEXT_DARTS: readonly string[] = [
   "treble 20 3.984,-106.472 dart:7/101",
 ];
 
+/** The same for `run-v12.save`, whose player throws four darts a visit and their opponent three. */
+const FIXTURE_V12_NEXT_DARTS: readonly string[] = [
+  "single 20 77.631,62.847 dart:2/47",
+  "single 5 73.478,82.138",
+  "single 5 78.862,44.174",
+  "single 20 54.149,2.662",
+  "single 20 114.476,2.751 dart:3/55",
+  "single 20 118.147,-12.091 dart:3/55",
+  "treble 17 -99.104,-11.857 dart:11/142",
+  "outer-bull null -5.083,-7.230 dart:9/72",
+  "treble 1 56.419,-73.103",
+  "single 20 81.322,-82.439",
+  "single 1 23.020,-86.355",
+  "single 9 103.694,-86.042 dart:3/30",
+];
+
+/** The style of every run before version 12, as `v11ToV12` gives it. */
+const V12_STYLE = {
+  style: "house-darts",
+  gear: {
+    darts: 3,
+    slots: 4,
+    sway: 1,
+    treble: 1,
+    double: 1,
+    outerBull: 1,
+    bull: 1,
+    hazards: 1,
+  },
+} as const;
+
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
 const V5_CHOICE = {
   riskier: {
@@ -380,13 +419,13 @@ const V5_CHOICE = {
 } as const;
 
 /**
- * Data of version 10 as it reads today: as version 11 has it, and a run in play goes on up today's
+ * Data of version 10 as it reads today: as version 12 has it, and a run in play goes on up today's
  * ladder.
  */
 function fromV10(data: unknown): unknown {
-  const v11 = v10ToV11(data) as { run: { status: string } };
-  const { run } = v11;
-  return run.status === "playing" ? { ...v11, run: { ...run, legs: LADDER.legs.length } } : v11;
+  const v12 = v11ToV12(v10ToV11(data)) as { run: { status: string } };
+  const { run } = v12;
+  return run.status === "playing" ? { ...v12, run: { ...run, legs: LADDER.legs.length } } : v12;
 }
 
 /** The same for data of version 9. */
@@ -435,6 +474,8 @@ function savedRunV7() {
   delete save.run.number;
   delete save.run.provisional;
   delete save.run.unlocked;
+  delete save.run.style;
+  delete save.run.gear;
   for (const result of save.run.results) delete result.tally;
   delete save.run.levels;
   delete save.run.deal;
@@ -970,7 +1011,8 @@ describe("the save file", () => {
     // It saves as it was read, but for the key of the tables that dealt it, once they change.
     const { data } = JSON.parse(text);
     expect([null, data.run.deal]).toContain(save.run.deal);
-    expect(session.save()).toEqual({ ...data, run: { ...data.run, deal: save.run.deal } });
+    const { deal } = save.run;
+    expect(session.save()).toEqual({ ...data, run: { ...data.run, ...V12_STYLE, deal } });
     // Three rounds are over, so the fourth quarter after the first is shut: the one with the 20.
     expect(session.quirk).toMatchObject({ id: "closed-for-inspection", rule: true });
     expect(session.shut).toEqual([20, 1, 18, 4, 13]);
@@ -978,6 +1020,26 @@ describe("the save file", () => {
     const next = nextDarts(text, FIXTURE_V11_NEXT_DARTS.length, true);
     expect(next.darts).toEqual(FIXTURE_V11_NEXT_DARTS);
     expect(next.economy).toEqual({ gold: 616, score: 6328, crowd: 40, streak: 1 });
+  });
+
+  it("plays on from the version 12 fixture with its style's four darts, on a board bent by it", () => {
+    const text = fixture(12);
+    const save = decodeRunSave(text, LADDER);
+    const { data } = JSON.parse(text);
+    expect(save.run).toMatchObject({ number: 11, leg: 4, style: "handful" });
+    expect(save.run.gear).toEqual(data.run.gear);
+    const session = resumeRunSession(save, OPTIONS);
+    expect(session.save()).toEqual({ ...data, run: { ...data.run, deal: save.run.deal } });
+    expect(session.config.match.visitDarts).toEqual([4]);
+    // The fourth dart is still to come, in the player's own visit.
+    const { current } = currentLeg(session.state.match);
+    expect(current).toMatchObject({ player: 0 });
+    expect(current?.darts).toHaveLength(3);
+    session.step(autoplayInput(session), STEP);
+    expect(currentLeg(session.state.match).current?.player).toBe(0);
+    const next = nextDarts(text, 12, true);
+    expect(next.darts).toEqual(FIXTURE_V12_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 556, score: 7151, crowd: 70, streak: 4 });
   });
 
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
@@ -2791,6 +2853,64 @@ describe("migrating old saves", () => {
     expect(() => decodeRunSave(file({ run: null, leg: null }, 10), LADDER)).toThrow(
       /run must be an object/,
     );
+  });
+
+  it("brings a version 11 save to version 12: the run was played with the house darts", () => {
+    const v11 = JSON.parse(fixture(11)).data;
+    expect(v11ToV12(v11)).toEqual({ ...v11, run: { ...v11.run, ...V12_STYLE } });
+    expect(decodeRunSave(fixture(11), LADDER).run).toMatchObject(V12_STYLE);
+    // Later versions may tune the styles, but not what an old run was played with.
+    for (const field of ["style", "gear"] as const) {
+      const odd = { ...v11, run: { ...v11.run, [field]: V12_STYLE[field] } };
+      expect(() => decodeRunSave(file(odd, 11), LADDER), field).toThrow(
+        `${field}: version 11 has no such field`,
+      );
+    }
+    // Data that isn't version 11's shape passes on as it is, and the reader rejects it.
+    expect(v11ToV12([11])).toEqual([11]);
+    expect(v11ToV12({ run: null })).toEqual({ run: null });
+  });
+
+  it("refuses a style the game doesn't have, and gear out of its range", () => {
+    const good = JSON.parse(fixture(12)).data;
+    const refuse = (change: (run: typeof good.run) => void, message: RegExp) => {
+      const copy = JSON.parse(JSON.stringify(good));
+      change(copy.run);
+      expect(() => decodeRunSave(file(copy, SAVE_VERSION), LADDER)).toThrow(message);
+    };
+    refuse((run) => delete run.style, /style is missing/);
+    refuse((run) => (run.style = "borrowed"), /run\.style: the game has no style borrowed/);
+    refuse((run) => (run.style = "constructor"), /the game has no style constructor/);
+    refuse((run) => (run.style = 4), /style must be text/);
+    refuse((run) => delete run.gear, /gear is missing/);
+    refuse((run) => delete run.gear.sway, /gear\.sway is missing/);
+    refuse((run) => (run.gear.luck = 1), /luck isn't a known field/);
+    refuse((run) => (run.gear.darts = 0), /gear\.darts must be at least 1/);
+    refuse((run) => (run.gear.darts = 7), /gear\.darts must be at most 6/);
+    refuse((run) => (run.gear.darts = 3.5), /gear\.darts must be a whole/);
+    refuse((run) => (run.gear.slots = 0), /gear\.slots must be at least 1/);
+    refuse((run) => (run.gear.sway = 0), /gear\.sway must be at least/);
+    refuse((run) => (run.gear.treble = 9), /gear\.treble must be at most/);
+    refuse((run) => (run.gear.hazards = -1), /gear\.hazards must be at least 0/);
+    // A leg with more darts in its visit than the gear gives can't have been played.
+    const fewer = JSON.parse(JSON.stringify(good));
+    fewer.run.gear.darts = 2;
+    expect(() =>
+      resumeRunSession(decodeRunSave(file(fewer, SAVE_VERSION), LADDER), OPTIONS),
+    ).toThrow();
+  });
+
+  it("goes on with the gear the run was started with, whatever its style gives today", () => {
+    const copy = JSON.parse(fixture(12)).data;
+    copy.leg = null;
+    copy.run.gear = { ...copy.run.gear, darts: 5, slots: 6, sway: 0.5 };
+    const session = resumeRunSession(
+      decodeRunSave(file(copy, SAVE_VERSION), LADDER),
+      OPTIONS,
+    );
+    expect(session.config.match.visitDarts).toEqual([5]);
+    expect(session.run.gear).toMatchObject({ darts: 5, slots: 6, sway: 0.5 });
+    expect(session.save().run.gear).toEqual(copy.run.gear);
   });
 
   it("brings a version 8 save to version 9: the leg keeps its cards, and gains the numbers it was played with", () => {

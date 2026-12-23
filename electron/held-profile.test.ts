@@ -16,6 +16,7 @@ import { LEAVE_WAIT_MS } from "../src/platform/leaving";
 import { PROFILE_SLOT } from "../src/platform/profile-save";
 import { RUN_SLOT } from "../src/platform/run-save";
 import { createRunGame, type RunGame } from "../src/render/run-scene";
+import { pickStyle } from "../src/testing/pick-style";
 import { createFileStore } from "./file-store";
 import { type HeldFiles, HOLDING_FS, holdOne } from "./testing/held-files";
 
@@ -88,6 +89,7 @@ function newRun(game: RunGame): void {
   game.newRun?.();
   idle(game, 400);
   game.confirmNewRun?.();
+  pickStyle(game);
   expect(game.run()?.screen).toBeNull();
 }
 function toTitle(game: RunGame): void {
@@ -260,6 +262,7 @@ describe("the profile, while another program holds the files", () => {
       finish(game, "lose");
       game.resultAction();
       game.newRun?.();
+      pickStyle(game);
       expect(game.run()).toMatchObject({ number: 6, screen: null });
       expect(files.profile().legsLost).toBe(0);
 
