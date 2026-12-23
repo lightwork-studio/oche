@@ -111,11 +111,7 @@ test.describe("a leg against the AI", () => {
           // The AI's dart flies like the player's, with the player's reticle hidden.
           sawOpponent = true;
           expect(game.darts.at(-1)?.stuck).toBe(false);
-          // The HUD shows it with the next frame, and so soon after the page load the software GPU can
-          // hold that up for longer than the default 5 s.
-          await expect(page.getByTestId("turn-name")).toHaveText("Moira's throw", {
-            timeout: 30_000,
-          });
+          await expect(page.getByTestId("turn-name")).toHaveText("Moira's throw");
           await expect(page.getByTestId("reticle")).toBeHidden();
           await expectHudOnScreen(page);
         }

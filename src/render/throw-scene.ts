@@ -415,9 +415,12 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     function warmUp(): void {
       const { renderer } = stage;
       // All the shaders first, so the graphics driver works on them side by side. A draw waits for
-      // its own, one after the other.
-      stage.compile();
-      show.compile(renderer);
+      // its own, one after the other. Only a driver that says it can do so gets them all at once: a
+      // software GPU doesn't, and now and then stood still for seconds later on.
+      if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+        stage.compile();
+        show.compile(renderer);
+      }
       const viewport = renderer.getViewport(new THREE.Vector4());
       renderer.setViewport(0, 0, 1, 1);
       const path = pathFor(0, { x: 0, y: 0 });
