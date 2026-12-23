@@ -250,6 +250,32 @@ describe("startRealtimeLoop", () => {
     expect(drawn).toBe(2);
   });
 
+  it("tells its watch when each frame it draws started, and how long the game took over it", () => {
+    const display = fakeDisplay();
+    let clock = 0;
+    vi.stubGlobal("performance", { now: () => clock });
+    const { view } = recordingView();
+    const slow = { ...view, render: () => void (clock += 4) };
+    let room = true;
+    const frames: [number, number][] = [];
+    startRealtimeLoop(
+      slow,
+      { hasRoom: () => room, drawn() {}, limit: 1 },
+      { frame: (atMs, workMs) => frames.push([atMs, workMs]) },
+    );
+    display.frameAt(0);
+    display.frameAt(20);
+    room = false;
+    display.frameAt(40);
+    room = true;
+    display.frameAt(60);
+    expect(frames).toEqual([
+      [0, 4],
+      [20, 4],
+      [60, 4],
+    ]);
+  });
+
   it("takes no steps while the view is paused, keeps drawing, and doesn't jump on resume", () => {
     const display = fakeDisplay();
     const { view, log, steps } = recordingView();
