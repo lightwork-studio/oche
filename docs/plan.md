@@ -76,11 +76,11 @@ Final lists will be kept as data in `src/core/content/`.
 - **Opponents (about 20, plus 4 bosses):** each has two stats, scoring and finishing, plus banter
   lines and a portrait.
 
-### Scoring and leaderboard
+### Scoring
 
 A run score adds up points per dart, times a streak, times the crowd, plus effect bonuses.
 The end of the run applies multipliers for control scheme, hints off and difficulty. A daily
-seeded run gets a global leaderboard.
+seeded run keeps a local best score. A global leaderboard may come later (see the roadmap).
 
 ## Tech
 
@@ -93,7 +93,7 @@ seeded run gets a global leaderboard.
   electron-builder.
 - **Tests:** Vitest for the core, Playwright for smoke tests of the web build, and a headless
   Monte Carlo simulator for balance.
-- **Leaderboard (M6.T2):** a Cloudflare Worker with D1. Any infrastructure goes through our
+- **Leaderboard (postponed):** a Cloudflare Worker with D1. Any infrastructure goes through our
   infrastructure code. The server validates daily runs by replaying the seed and inputs.
 
 ### Architecture

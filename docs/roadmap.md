@@ -11,7 +11,9 @@ Steam-side work that only the maintainer can do.
 ## How tasks move
 
 - `[ ]` is open. `[x]` is merged, and the line ends with the PR number. The PR that finishes a
-  task ticks its own line, and in a task PR that is the only change this file may get.
+  task ticks its own line, and in a task PR that is the only change this file may get. The numbers
+  of M0.T1 to M2.T9 and of M3.T1 are from before this repository was published, so they don't match
+  its pull requests.
 - A task PR's title starts with its ID and a colon (for example `M1.T2: …`).
 - A PR that needs the maintainer carries the label `waiting-on-maintainer`, and its description
   ends with the question. Only an answer from the maintainer releases it (see
@@ -33,14 +35,15 @@ Steam-side work that only the maintainer can do.
 
 One agent session, the lead, works through this file until M6 is merged or nothing is eligible
 (step 7). It hands each task to subagents and merges the result under
-[review-and-merge.md](review-and-merge.md) (or the owner's `merge-request` skill):
+[review-and-merge.md](review-and-merge.md):
 
 1. **Fix a red `main` first.** If the newest finished `check` on `main` failed, re-run it once.
    If it fails again, the next PR is the fix or revert, titled `Fix main: …`.
-2. **Continue open work.** An open PR whose title starts with a task ID, or with `Fix main:`, is
-   that task's work, unless it waits on the maintainer. Continue it instead of starting the task
-   again. A task with an open PR is never handed to a new builder. This is also how a new lead
-   resumes after a lost session.
+2. **Continue open work.** An open PR from the maintainer's account and a branch in this repository,
+   whose title starts with a task ID or with `Fix main:`, is that task's work, unless it waits on the
+   maintainer. Continue it instead of starting the task again. A task with such a PR is never handed
+   to a new builder. This is also how a new lead resumes after a lost session. PRs from anyone else
+   don't count, and they don't hold a task back.
 3. **Otherwise take the next task:** the first `[ ]` task in file order that isn't a checkpoint, has
    no open PR, and whose prerequisites are merged. A task whose last PR was closed without merging
    waits for the maintainer: the lead asks in chat and lists it in step 7, and when the maintainer
@@ -63,8 +66,7 @@ One agent session, the lead, works through this file until M6 is merged or nothi
    - has had two rounds of review or CI fail without converging. The count starts again after
      the maintainer answers.
 
-   A waiting task holds back every task that comes after it, so ask as early as possible. For
-   example, start M6.T2's infra plan alongside M6.T1, so the wait overlaps other work.
+   A waiting task holds back every task that comes after it, so ask as early as possible.
 6. **Propose, don't weaken.** If an acceptance criterion is wrong or can't be tested, propose the
    corrected criterion in the PR and handle it as in step 5.
 7. **End when done or stalled.** The loop ends when M6 is merged, or when no task is eligible and
@@ -151,7 +153,7 @@ The goal is a complete roguelike run from start to finish with placeholder conte
     streak multiplier, and a run score. All values are data.
   - HUD readouts for gold, hot streak and crowd.
 - [x] **M2.T4** Shop. _after: M2.T3_ #18
-  - Offers rolled by rarity weight from the run seed, plus staples that are always in stock.
+  - Offers rolled by rarity weight from the run seed, plus staples that never sell out.
     Buying, rising reroll costs, selling for a refund, and a slot limit.
   - Shop UI with screenshots. Tests cover the economy rules.
 - [x] **M2.T5** First 15 upgrades. _after: M2.T4_ #20
@@ -262,11 +264,7 @@ The goal is that it runs as a proper Windows game.
 
 - [ ] **M6.T1** Daily run. _after: M4.T7_
   - One seed per day and a local best score for it.
-- [ ] **M6.T2** Online leaderboard. _after: M6.T1_ _(Additional review: network and leaderboard. Needs the
-  maintainer to OK the infra plan.)_
-  - A Cloudflare Worker with D1, set up through the infra repo.
-  - The server replays each run's seed and inputs before it accepts a score.
-- [ ] **M6.T3** Bug hunt. _after: every task of M3–M5, M6.T1, M6.T2_
+- [ ] **M6.T3** Bug hunt. _after: every task of M3–M5, M6.T1_
   - Play full runs on every difficulty and style through the test hook and the simulator.
   - Record every bug found in `docs/bug-bash.md`, with a priority and a way to reproduce it.
 - [ ] **M6.T4** Bug fixes. _after: M6.T3_
@@ -278,6 +276,16 @@ The goal is that it runs as a proper Windows game.
   - A store description draft in `docs/store/`.
 - [ ] **M6.T6** Version 1.0.0-rc. _after: every other task_
   - A changelog, a version shown in game, and a release build artifact.
+
+## Postponed
+
+The maintainer took this out of the release candidate on 2026-12-23. It isn't part of M6, and nothing waits
+for it. No task may add network features for it.
+
+- **M6.T2** Online leaderboard. _(Additional review: network and leaderboard. Needs the maintainer to OK
+  the infrastructure plan.)_
+  - A Cloudflare Worker with D1, set up through our infrastructure code.
+  - The server replays each run's seed and inputs before it accepts a score.
 
 ## After M6 (the maintainer)
 
