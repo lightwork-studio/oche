@@ -383,6 +383,31 @@ export const scenarios: readonly Scenario[] = [
       "The summary of a run lost on its fifth leg, at the second venue: legs won, venue reached, darts, average, best visit and checkouts.",
     load: async () => (await import("./runs")).summary(),
   },
+  {
+    name: "run-summary-earned",
+    description:
+      "The summary of a new player's first run, with what it unlocked and achieved under the numbers.",
+    load: async () => (await import("./progress")).summaryEarned(),
+  },
+  {
+    name: "record-book",
+    description:
+      "The record book of a player some runs in, opened from the title: the lifetime stats, with the unlocks and the achievements a tab away.",
+    load: async () => (await import("./progress")).recordBook(),
+  },
+  {
+    name: "leg-earned",
+    description:
+      "The notes of what the player just earned, in the right column at the oche, clear of the board: three at once.",
+    shotAtMs: 1500,
+    load: async () => (await import("./progress")).legEarned(),
+  },
+  {
+    name: "leg-earned-twist",
+    description: "The same notes under a twist and two hazards, the fullest the right column gets.",
+    shotAtMs: 1500,
+    load: async () => (await import("./progress")).twistEarned(),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {

@@ -1,3 +1,7 @@
+import { GAME_CONTENT } from "../core/content/game";
+import type { ContentRegistry } from "../core/content/registry";
+import { NEW_PROFILE } from "../core/meta/profile";
+import { openUpgrades } from "../core/meta/unlocks";
 import { MAX_SKILL, MIN_SKILL } from "./policy";
 import { PROBES, type Probe, playProbe, probeOf, probeSeed } from "./probes";
 import { type LegLog, type RunLog, type SimOptions, simulateRun } from "./run";
@@ -16,6 +20,26 @@ export interface SimArgs {
   readonly seed: string;
   /** Legs for each variant of each probe, at each skill. 0 runs no probes. */
   readonly probes: number;
+  /** What the runs can draw from. */
+  readonly profile: SimProfile;
+}
+
+/**
+ * Whose runs they are: a player's who has unlocked everything (`full`), or one's who has just started
+ * and has only what is open from the first run (`new`). It changes the shops' offers and nothing
+ * else, so the probes, which have no shop, play the same for both.
+ */
+export const SIM_PROFILES = ["full", "new"] as const;
+export type SimProfile = (typeof SIM_PROFILES)[number];
+
+/** The upgrades a run of `profile` starts with unlocked. */
+export function unlockedOf(
+  profile: SimProfile,
+  content: ContentRegistry = GAME_CONTENT,
+): readonly string[] {
+  return profile === "new"
+    ? openUpgrades(NEW_PROFILE, content)
+    : content.ofKind("upgrade").map((d) => d.id);
 }
 
 export type SimTask =
@@ -112,6 +136,9 @@ export function assertArgs(args: SimArgs): void {
     if (!Number.isInteger(value) || value < 0 || value > MAX_RUNS) {
       throw new RangeError(`${what} must be a whole number from 0 to ${MAX_RUNS}: ${value}`);
     }
+  }
+  if (!SIM_PROFILES.includes(args.profile)) {
+    throw new RangeError(`the profile is ${SIM_PROFILES.join(" or ")}: ${args.profile}`);
   }
   if (args.skills.length === 0) throw new RangeError("give at least one skill");
   for (const skill of args.skills) {

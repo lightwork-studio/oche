@@ -10,8 +10,8 @@ import { UI_FONTS } from "./fonts";
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 const KIT = read("./kit.css");
 const CAST = read("./cast.css");
-/** The stylesheets that use the kit: the HUD, and the cast in it. */
-const HUD = `${read("./hud.css")}\n${CAST}`;
+/** The stylesheets that use the kit: the HUD, and the cast and the record book in it. */
+const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}`;
 const DOC = read("../../docs/art-direction.md");
 const ASSETS = read("../../docs/assets.md");
 

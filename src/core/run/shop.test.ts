@@ -94,6 +94,17 @@ const TABLE: ShopTable = {
 
 const LADDER = PLACEHOLDER_LADDER;
 
+/** Every upgrade of `content`, as unlocked for a run. */
+const allOf = (content: ContentRegistry): string[] => content.ofKind("upgrade").map((d) => d.id);
+
+/** `rollOffers` for a run with every upgrade of `content` unlocked. */
+const roll = (
+  run: Omit<Parameters<typeof rollOffers>[0], "unlocked">,
+  content: ContentRegistry,
+  table: ShopTable,
+  n: number,
+): string[] => rollOffers({ ...run, unlocked: allOf(content) }, content, table, n);
+
 /** A run after its first leg won, with `gold` and `upgrades`, in the shop before the second. */
 function inShop(
   gold: number,
@@ -104,9 +115,10 @@ function inShop(
   const run: RunState = {
     ...startRun(seed, LADDER),
     leg: 1,
-    results: [{ won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 }],
+    results: [{ won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null }],
     gold,
     upgrades,
+    unlocked: allOf(CONTENT),
   };
   return openShop(run, CONTENT, table);
 }
@@ -137,9 +149,7 @@ describe("the counter", () => {
     const others = ["other-1", "other-2", "other-3", "other-4"].map((s) => inShop(0, [], s));
     expect(others.some((r) => JSON.stringify(r.shop?.offers) !== JSON.stringify(a))).toBe(true);
     const legs = [1, 2, 3, 4].map((leg) =>
-      JSON.stringify(
-        rollOffers({ seed: "same", leg, upgrades: [], levels: {} }, CONTENT, TABLE, 0),
-      ),
+      JSON.stringify(roll({ seed: "same", leg, upgrades: [], levels: {} }, CONTENT, TABLE, 0)),
     );
     expect(new Set(legs).size).toBeGreaterThan(1);
   });
@@ -161,7 +171,7 @@ describe("the counter", () => {
     const counts: Record<string, number> = {};
     const runs = 8000;
     for (let i = 0; i < runs; i++) {
-      const [id] = rollOffers({ seed: `w${i}`, leg: 1, upgrades: [], levels: {} }, one, table, 0);
+      const [id] = roll({ seed: `w${i}`, leg: 1, upgrades: [], levels: {} }, one, table, 0);
       counts[id ?? "none"] = (counts[id ?? "none"] ?? 0) + 1;
     }
     const share = (r: Rarity): number => (counts[`only-${r}`] ?? 0) / runs;
@@ -193,7 +203,7 @@ describe("the counter", () => {
     const counts: Record<string, number> = {};
     const runs = 8000;
     for (let i = 0; i < runs; i++) {
-      const [id] = rollOffers({ seed: `m${i}`, leg: 1, upgrades: [], levels: {} }, many, table, 0);
+      const [id] = roll({ seed: `m${i}`, leg: 1, upgrades: [], levels: {} }, many, table, 0);
       counts[id ?? "none"] = (counts[id ?? "none"] ?? 0) + 1;
     }
     const commons = Object.entries(counts).filter(([id]) => id.startsWith("common-"));
@@ -235,7 +245,7 @@ describe("the counter", () => {
     const counts: Partial<Record<Rarity, number>> = {};
     const runs = 6000;
     for (let i = 0; i < runs; i++) {
-      const [id] = rollOffers(
+      const [id] = roll(
         { seed: `g${i}`, leg: 1, upgrades: [], levels: {} },
         GAME_CONTENT,
         table,
@@ -253,12 +263,7 @@ describe("the counter", () => {
   it("never offers a rarity weighted 0", () => {
     const table = { ...TABLE, weights: { ...TABLE.weights, common: 0, legendary: 0 } };
     for (let i = 0; i < 200; i++) {
-      const offers = rollOffers(
-        { seed: `z${i}`, leg: 1, upgrades: [], levels: {} },
-        CONTENT,
-        table,
-        0,
-      );
+      const offers = roll({ seed: `z${i}`, leg: 1, upgrades: [], levels: {} }, CONTENT, table, 0);
       expect(offers.sort()).toEqual(["rare-a", "uncommon-a"]);
     }
   });
@@ -266,7 +271,7 @@ describe("the counter", () => {
   it("never offers a staple, an owned upgrade, or the same upgrade twice", () => {
     for (let i = 0; i < 300; i++) {
       const owned = i % 2 === 0 ? ["common-a", "rare-a"] : [];
-      const offers = rollOffers(
+      const offers = roll(
         { seed: `d${i}`, leg: 1 + (i % 5), upgrades: owned, levels: {} },
         CONTENT,
         TABLE,
@@ -379,6 +384,7 @@ describe("levels", () => {
   /** In the shop with `upgrades` and `levels`, and the levelled upgrade on the counter. */
   const shopWith = (gold: number, upgrades: readonly string[], levels = {}): RunState => ({
     ...inShop(gold, upgrades),
+    unlocked: allOf(LEVELLED),
     levels,
     shop: { offers: ["grower", "rare-a", null], rerolls: 0 },
   });
@@ -450,7 +456,7 @@ describe("levels", () => {
       let n = 0;
       for (let i = 0; i < runs; i++) {
         const seed = `lvl${i}`;
-        const [id] = rollOffers({ seed, leg: 1, upgrades, levels }, LEVELLED, table, 0);
+        const [id] = roll({ seed, leg: 1, upgrades, levels }, LEVELLED, table, 0);
         if (id === "grower") n += 1;
       }
       return n / runs;
@@ -463,7 +469,7 @@ describe("levels", () => {
     // The odds of its rarity stay the same, and it is never on the counter twice.
     for (let i = 0; i < 200; i++) {
       const run = { seed: `once${i}`, leg: 1, upgrades: ["grower"], levels: {} };
-      const offers = rollOffers(run, LEVELLED, { ...TABLE, offers: 6 }, 0);
+      const offers = roll(run, LEVELLED, { ...TABLE, offers: 6 }, 0);
       expect(new Set(offers).size).toBe(offers.length);
       expect(offers).toContain("grower");
     }
@@ -513,7 +519,11 @@ describe("levels", () => {
 describe("what the counter can offer", () => {
   it("is every upgrade but the staples, those at their top level and those never rolled", () => {
     const ids = (run: Partial<Owned>, table = TABLE) =>
-      offerPool({ upgrades: [], levels: {}, ...run }, LEVELLED, table).map((d) => d.id);
+      offerPool(
+        { upgrades: [], levels: {}, unlocked: allOf(LEVELLED), ...run },
+        LEVELLED,
+        table,
+      ).map((d) => d.id);
     const all = ["common-a", "common-b", "uncommon-a", "rare-a", "legendary-a", "grower"];
     expect(ids({})).toEqual(all);
     expect(ids({ upgrades: ["rare-a", "grower"], levels: { grower: 2 } })).toEqual(
@@ -521,6 +531,44 @@ describe("what the counter can offer", () => {
     );
     expect(ids({ upgrades: ["grower"], levels: { grower: 3 } })).not.toContain("grower");
     expect(ids({}, { ...TABLE, weights: { ...TABLE.weights, common: 0 } })).toEqual(all.slice(2));
+  });
+
+  it("is only what was unlocked when the run started, on every counter the run rolls", () => {
+    const unlocked = ["common-a", "rare-a", "staple-a"];
+    const run = { ...inShop(500), unlocked };
+    expect(offerPool(run, CONTENT, TABLE).map((d) => d.id)).toEqual(["common-a", "rare-a"]);
+    const seen = new Set<string>();
+    for (let n = 0; n < 50; n++) {
+      const offers = rollOffers({ ...run, seed: `locked-${n}` }, CONTENT, TABLE, 0);
+      // Two upgrades can't fill three places, and a locked one never fills the third.
+      expect(offers).toHaveLength(2);
+      for (const id of offers) seen.add(id);
+    }
+    expect([...seen].sort()).toEqual(["common-a", "rare-a"]);
+    const rerolled = shopAct(openShop(run, CONTENT, TABLE), { type: "reroll" }, CONTENT, TABLE);
+    expect(rerolled.ok && rerolled.run.shop?.offers.filter((o) => o !== null).sort()).toEqual([
+      "common-a",
+      "rare-a",
+    ]);
+    // A staple is always there, whatever is unlocked.
+    const staple = shopAct(run, { type: "buy", item: { staple: "staple-b" } }, CONTENT, TABLE);
+    expect(staple).toMatchObject({ ok: true, run: { upgrades: ["staple-b"] } });
+  });
+
+  it("refuses a saved run that owns or is offered what it hasn't unlocked, or unlocked no upgrade", () => {
+    const run = { ...inShop(0, ["common-a", "staple-b"]), unlocked: ["common-a", "rare-a"] };
+    const check = (changed: Partial<RunState>) => () =>
+      assertShopContent(
+        { ...run, shop: { offers: ["rare-a"], rerolls: 0 }, ...changed },
+        CONTENT,
+        TABLE,
+      );
+    expect(check({})).not.toThrow();
+    expect(check({ upgrades: ["common-b"] })).toThrow(/owns common-b, which it hasn't unlocked/);
+    expect(check({ shop: { offers: ["common-b"], rerolls: 0 } })).toThrow(
+      /offers common-b, which the run hasn't unlocked/,
+    );
+    expect(check({ unlocked: [...run.unlocked, "nothing"] })).toThrow(/unlocked nothing/);
   });
 });
 
@@ -547,7 +595,7 @@ describe("rerolling", () => {
     const bought = run.shop?.offers[0] ?? "";
     run = act(run, buyOffer(0));
     run = act(run, { type: "reroll" });
-    expect(run.shop?.offers).toEqual(rollOffers(run, CONTENT, TABLE, 1));
+    expect(run.shop?.offers).toEqual(roll(run, CONTENT, TABLE, 1));
     expect(run.shop?.offers).not.toContain(bought);
     expect(run.shop?.offers).not.toContain(null);
     expect(run.shop?.offers).toHaveLength(3);
@@ -767,7 +815,11 @@ describe("upgrades as effects", () => {
 
 describe("the game's shop", () => {
   it("rolls its counter from the game's own upgrades, by the game's table", () => {
-    const run = openShop({ ...inShop(0), shop: null }, GAME_CONTENT, SHOP);
+    const run = openShop(
+      { ...inShop(0), unlocked: allOf(GAME_CONTENT), shop: null },
+      GAME_CONTENT,
+      SHOP,
+    );
     expect(run.shop?.offers).toHaveLength(SHOP.offers);
     for (const id of run.shop?.offers ?? []) {
       expect(GAME_CONTENT.get(id ?? "").kind).toBe("upgrade");

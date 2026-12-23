@@ -102,5 +102,5 @@ export function twistSession(name: TwistScenario): RunSession {
 /** A leg under the twist `name`. */
 export function twistLeg(name: TwistScenario): SceneFactory {
   const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(twistSession(name).save()) });
-  return createRunScene({ storage, start: "play" });
+  return createRunScene({ storage, start: "play", profile: false });
 }

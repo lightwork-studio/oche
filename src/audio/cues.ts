@@ -16,6 +16,7 @@ export type PlainSound =
   | "checkout"
   | "maximum"
   | "gold"
+  | "unlock"
   | "buy"
   | "sell"
   | "reroll"

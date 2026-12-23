@@ -4,12 +4,16 @@ import { LEAVE_WAIT_MS, onLeave } from "./leaving";
 const leave = (page: EventTarget): boolean => page.dispatchEvent(new Event("pagehide"));
 
 describe("leaving the page", () => {
-  it("stores the run before the settings, whichever asked first, out of one budget", () => {
+  it("stores the run, then the profile, then the settings, whichever asked first, out of one budget", () => {
     let now = 1000;
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
     const page = new EventTarget();
     const stored: [string, number][] = [];
     onLeave(page, "settings", (leftMs) => stored.push(["settings", leftMs()]));
+    onLeave(page, "profile", (leftMs) => {
+      stored.push(["profile", leftMs()]);
+      now += 50;
+    });
     onLeave(page, "run", (leftMs) => {
       stored.push(["run", leftMs()]);
       now += 300;
@@ -17,7 +21,8 @@ describe("leaving the page", () => {
     leave(page);
     expect(stored.splice(0)).toEqual([
       ["run", LEAVE_WAIT_MS],
-      ["settings", LEAVE_WAIT_MS - 300],
+      ["profile", LEAVE_WAIT_MS - 300],
+      ["settings", LEAVE_WAIT_MS - 350],
     ]);
     // A page can come back and be left again.
     now += 60_000;

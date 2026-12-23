@@ -6,7 +6,8 @@ import type { HudPause, HudScreen, HudTitle } from "./hud-model";
  * The menus over the board, in the HUD's style (`hud.css`):
  *
  * - **The title**: the game's name, Continue when there is a saved run to go on with (with where
- *   it stands), New run with a field for a seed (left empty, the game picks one), and Settings.
+ *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
+ *   (`progress-panel.ts`) and Settings.
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
  *   build adds Quit game, since a fullscreen window has no close button.
  * - **The question** before a new run replaces the saved one: start the new run, or keep the
@@ -36,6 +37,7 @@ export interface MenuPanelOptions {
   readonly onResume: () => void;
   readonly onQuitToMenu: () => void;
   readonly onSettings: () => void;
+  readonly onOpenBook: () => void;
 }
 
 export function createMenuPanel(
@@ -51,6 +53,9 @@ export function createMenuPanel(
   const continueRun = button("hud-action hud-menu-button", "continue-run", "Continue", () =>
     options.onContinue(),
   );
+  const uncounted = el("div", "hud-menu-hint", "title-uncounted");
+  uncounted.id = "hud-menu-uncounted";
+  continueRun.setAttribute("aria-describedby", uncounted.id);
   const seedLabel = el("label", "hud-menu-seed");
   const seedName = text(el("span", "hud-menu-seed-name"), "Seed");
   const seedField = el("input", "hud-menu-seed-input", "seed-input");
@@ -61,6 +66,11 @@ export function createMenuPanel(
   seedLabel.append(seedName, seedField);
   const seedError = el("div", "hud-menu-error", "seed-error");
   seedError.setAttribute("role", "alert");
+  const seedHint = el("div", "hud-menu-hint", "seed-hint");
+  seedHint.id = "hud-menu-seed-hint";
+  seedHint.textContent =
+    "A seed brings everyone the same opponents. The shop also depends on what you've unlocked.";
+  seedField.setAttribute("aria-describedby", seedHint.id);
   const newRun = button("hud-action hud-menu-button", "new-run", "New run", () => startNewRun());
   const titleSettings = button(
     "hud-action hud-action-quiet hud-menu-button",
@@ -68,21 +78,31 @@ export function createMenuPanel(
     "Settings",
     () => options.onSettings(),
   );
+  const openBook = button(
+    "hud-action hud-action-quiet hud-menu-button",
+    "open-book",
+    "Record book",
+    () => options.onOpenBook(),
+  );
+  const titlePair = el("div", "hud-menu-pair");
+  titlePair.append(openBook, titleSettings);
   const titleNote = el("div", "hud-menu-note", "title-note");
   title.card.append(
     name,
     tagline,
     resume,
     continueRun,
+    uncounted,
     newRun,
     seedLabel,
+    seedHint,
     seedError,
-    titleSettings,
+    titlePair,
     titleNote,
   );
   const desktop = desktopBridge(win);
   if (desktop !== null) {
-    titleSettings.after(
+    titlePair.after(
       button("hud-action hud-action-quiet hud-menu-button", "quit-game", "Quit game", () =>
         desktop.quit(),
       ),
@@ -146,6 +166,8 @@ export function createMenuPanel(
   const checkSeed = (): boolean => {
     const input = parseSeedInput(seedField.value);
     const invalid = input.kind === "invalid";
+    // The reason takes the hint's place.
+    seedHint.hidden = invalid;
     seedError.hidden = !invalid;
     seedError.textContent = invalid ? input.reason : "";
     seedField.setAttribute("aria-invalid", String(invalid));
@@ -167,6 +189,8 @@ export function createMenuPanel(
 
   /** Which menu is on show, so the focus moves only when that changes. */
   let shown: "title" | "confirm" | "pause" | null = null;
+  /** Whether the record book was on show, which the title opened. */
+  let inBook = false;
   let last = "";
 
   return {
@@ -198,14 +222,18 @@ export function createMenuPanel(
       }
       if (next === shown) return;
       const from = shown;
+      const fromBook = inBook;
       shown = next;
+      inBook = screen?.kind === "book";
       // A run started from the title clears the seed typed for it.
-      if ((from === "title" || from === "confirm") && next === null) {
+      if ((from === "title" || from === "confirm") && next === null && !inBook) {
         seedField.value = "";
         checkSeed();
       }
       blurInside();
-      if (next === "title") (continueRun.hidden ? newRun : continueRun).focus();
+      // Back from the book, the focus is where it was.
+      if (next === "title")
+        (fromBook ? openBook : continueRun.hidden ? newRun : continueRun).focus();
       if (next === "confirm") keep.focus();
       if (next === "pause") resumeButton.focus();
     },
@@ -222,6 +250,8 @@ export function createMenuPanel(
     resume.hidden = model.resume === null;
     resume.textContent = model.resume === null ? "" : `Saved run: ${model.resume}`;
     continueRun.hidden = model.resume === null;
+    uncounted.hidden = model.uncounted === null;
+    uncounted.textContent = model.uncounted ?? "";
     // With a run to continue, that is the way on; otherwise a new run is.
     newRun.classList.toggle("hud-action-quiet", model.resume !== null);
     titleNote.hidden = model.note === null;

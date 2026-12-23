@@ -1,6 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import * as nodeFs from "node:fs";
 import { chmodSync } from "node:fs";
 import { dirname } from "node:path";
+import type { WriteCalls } from "../file-store";
 
 /** Files another program holds, until the test lets go of them. */
 export interface HeldFiles {
@@ -38,6 +40,39 @@ export async function holdFiles(
   const child = await powershellThatSays("held", script);
   return { release: () => child.kill() };
 }
+
+/** What `holdOne` holds, for `HOLDING_FS`. */
+const heldOnes = new Set<string>();
+
+/**
+ * Holds `file` and nothing beside it, which `holdFiles` can't do outside of Windows: there, only a
+ * whole folder can be kept from having its files replaced. So a store that is to notice has to be made
+ * with `HOLDING_FS`, which refuses it as Windows does.
+ */
+export async function holdOne(file: string, block: "all" | "writes"): Promise<HeldFiles> {
+  if (process.platform === "win32") return holdFiles([file], block);
+  const unread = block === "all" ? await holdFiles([file], "all") : null;
+  heldOnes.add(file);
+  return {
+    release() {
+      if (heldOnes.delete(file)) unread?.release();
+    },
+  };
+}
+
+/** The file system for a store whose files `holdOne` holds. */
+export const HOLDING_FS: WriteCalls = {
+  mkdir: (dir) => nodeFs.mkdirSync(dir, { recursive: true }),
+  open: (path) => nodeFs.openSync(path, "w"),
+  write: (fd, data, offset) => nodeFs.writeSync(fd, data, offset),
+  sync: nodeFs.fsyncSync,
+  close: nodeFs.closeSync,
+  rename(from, to) {
+    if (heldOnes.has(to)) throw Object.assign(new Error(`EPERM: ${to} is held`), { code: "EPERM" });
+    nodeFs.renameSync(from, to);
+  },
+  remove: (path) => nodeFs.rmSync(path, { force: true }),
+};
 
 /**
  * Opens every new `.tmp` file in the folder `dir` once for `ms` milliseconds, as a virus scanner

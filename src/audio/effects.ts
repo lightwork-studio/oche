@@ -445,6 +445,21 @@ export const EFFECTS = {
       coin(out, rate, 0.07, 1.12, 1);
     },
   },
+  unlock: {
+    seconds: 1.5,
+    peak: 0.34,
+    room: 0.08,
+    build(out, rate) {
+      // A key turns in the trophy cabinet, and three small bells go up.
+      addModes(out, rate, 0, [
+        [1450, 0.03, 0.5],
+        [2600, 0.02, 0.35],
+      ]);
+      bell(out, rate, 0.08, 784, 0.7, 0.6);
+      bell(out, rate, 0.2, 988, 0.7, 0.6);
+      bell(out, rate, 0.32, 1319, 1, 0.8);
+    },
+  },
   buy: {
     seconds: 1.1,
     peak: 0.42,

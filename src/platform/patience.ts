@@ -16,19 +16,23 @@ export const PATIENCE_MS = 10_000;
 export interface Patience {
   /** How long the next write may wait. */
   haste(): Haste | undefined;
-  /** Says whether a write with `haste` worked. */
-  tried(haste: Haste | undefined, worked: boolean): void;
+  /**
+   * Says whether a write with `haste` worked, of the file `of` when several share this: one that works
+   * says nothing about the others. A read that had to wait in vain counts as well.
+   */
+  tried(haste: Haste | undefined, worked: boolean, of?: string): void;
 }
 
 /** `now` is the time in milliseconds, for tests that keep their own. */
 export function createPatience(now: () => number = () => performance.now()): Patience {
-  /** When a write last waited in vain, or null once one has worked. */
-  let vainAt: number | null = null;
+  /** When a write of each file last waited in vain, until one of it has worked. */
+  const vainAt = new Map<string, number>();
   return {
-    haste: () => (vainAt !== null && now() - vainAt < PATIENCE_MS ? "quick" : undefined),
-    tried(haste, worked) {
-      if (worked) vainAt = null;
-      else if (haste !== "quick") vainAt = now();
+    haste: () =>
+      [...vainAt.values()].some((at) => now() - at < PATIENCE_MS) ? "quick" : undefined,
+    tried(haste, worked, of = "") {
+      if (worked) vainAt.delete(of);
+      else if (haste !== "quick") vainAt.set(of, now());
     },
   };
 }

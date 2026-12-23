@@ -112,9 +112,11 @@ src/
     match/     501 state machine: visits, busts, double out, legs
     ai/        opponent aim and scatter, checkout-route solver
     run/       legs, venues, gold, shop, opponent choice, hazards
+    meta/      the player's profile: lifetime stats, unlocks, achievements
     effects/   one hook pipeline for upgrades, hazards and rule twists
     content/   data: upgrades, hazards, twists, opponents, venues
     rng.ts
+    save-file.ts  the envelope every save comes in: format, version, checksum
   sim/         headless bot player and balance CLI
   render/      Three.js scene, camera, VFX
   ui/          HUD, shop, menus
@@ -206,16 +208,16 @@ their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` wo
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
 but without a state slot, so no save holds it and changing one never breaks a leg in play. What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
-unlocks and starting styles narrow it. When unlocks come (M4.T8), a run stores the set of upgrades it
-started with and rolls from that, so an unlock during a run changes nothing for its seed. That is a
-new field, so it needs a new save version.
+unlocks and starting styles narrow it. A run stores the set of upgrades that were unlocked when it
+started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
 
 **What a save is checked against.** A save names content by ID and is checked against today's content
 when it loads (`assertShopContent` in `src/core/run/shop.ts`, `resumeRunSession`, and each effect's
 `assertState`). So some changes to the data make saves unreadable. Each of these needs a new save
 version with a migration (`src/core/run/save.ts`):
 
-- removing or renaming an upgrade, or removing one of its levels;
+- removing or renaming an upgrade, or removing one of its levels. Every run lists the upgrades it can
+  draw from, so this touches every save, not only those of players who own it;
 - fewer charges a leg (`perLeg`) than a saved leg has spent;
 - fewer slots, or fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
@@ -237,6 +239,66 @@ player on 1 is refused when nothing finishes 1 any more.
 New content needs no new version either, so an older copy of the game that lacks it takes the save for
 a damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over
 it. That is accepted. A version is raised when the format changes.
+
+**Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
+stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
+version and migrations, in a save slot of its own (`src/platform/profile-save.ts`), so it has a
+backup, copies of what can't be read, and leaves a newer game's file alone, in the browser and in the
+desktop build. A profile that can't be read, or is held by another program, never stops the player
+from playing, and the game tells them.
+
+- **Counting.** The profile never counts what it sees happen, only what the run holds: each finished
+  leg keeps a tally (`src/core/run/tally.ts`), each run has a number, and the profile remembers how
+  much it counted of each of the last eight runs, and a floor under them that a reset raises to the
+  run in play. A run at or under the floor doesn't count any more: the ninth-last run, should its save
+  come back, and the run a reset came in. It can be played on, and the title says so at Continue. The
+  profile keeps the runs' seeds too, so a second run that got the same number, because the saved one
+  couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
+  counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
+  its run, because the game stopped between the two saves, catches up when the run loads, from the run
+  and from its backup. A leg the player leaves for a new run counts its finished visits. A lost leg
+  that is won after going back to an older save counts as won, and a won one stays won. When a lost leg
+  is won after all, or one the player left is finished, the higher number of each kind of dart counts.
+  A leg that was won first, or lost twice, keeps what was counted the first time. Tons, 180s and the
+  best visit count at the board's plain values, before upgrades change what a dart is worth.
+- **Two files.** The run is saved first and the profile after it, and while the run can't be stored
+  the profile isn't either, so it never knows of a leg the player gets to play again. A run started
+  while the profile can't be read has a stand-in for its number, says so in its save
+  (`RunState.provisional`), and gets its own once the profile is read. So does a run from a version 9
+  save, which had none. When the file isn't the one the game last read or wrote, because another tab
+  wrote it, the game loads it and counts what it hasn't saved yet on top.
+- **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
+  goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
+  earned, by lost runs too. Everything that isn't in the list is open. A new kind of thing to unlock,
+  such as a starting style, adds its kind and its entries. The IDs are stable, for the profile and for
+  a store's achievements later.
+- **Changing them.** What a change does to the players who have a profile already:
+  - adding or removing an unlock or an achievement needs no new version, since the profile keeps IDs
+    the game doesn't know. Renaming one needs a migration, or whoever earned it loses it;
+  - changing a condition needs no version. What was earned stays earned, and a condition a player
+    already meets is earned the next time a run is counted;
+  - locking an upgrade that was open takes it from every player who hasn't met its condition;
+  - renaming an opponent splits their tally in two, unless a migration moves it;
+  - a new stat or any other new field needs a new version with a migration, and so does changing what
+    a stat means, since the old counts stay in it;
+  - how many runs and entries a profile may hold (`COUNTED_RUNS`, `MAX_ENTRIES`) is part of the
+    format, since the reader refuses more. Lowering one makes profiles that hold more unreadable,
+    unless a migration cuts them down. Raising one needs a new version as well, though no old profile
+    has to change: an older game would take a fuller file for a damaged one, set it aside and start
+    again, where a newer version makes it leave the file alone.
+- **What comes later.** A bank, permanent ranks and what they pay are new fields of the profile with
+  a new version and a migration. The numbers they can start from are kept already: all gold ever
+  earned, the base pay (`src/core/run/base-pay.ts`: what those legs would have paid without upgrades
+  and set bonuses, which a wage has to go by, or gold upgrades would pay twice), the runs started,
+  and each run's own number.
+- **Seeds and unlocks.** A seed decides the ladder's hazards, opponent cards and legs whatever is
+  unlocked. What the shops offer follows from the seed and the run's set of unlocked upgrades. So two
+  players with the same seed and the same set get the same run, and with different sets the same
+  opponents and other shops. A run on a typed seed draws from what its player has unlocked. A run that
+  is compared, such as the daily run (M6.T1), has to give everyone the same set instead:
+  `startRunSession(seed, options, { unlocked })` takes any, everything or only what a new player has.
+  It counts towards the player's profile like any other run.
+- **The simulator** plays with everything unlocked, or with a new player's set (`--profile new`).
 
 **A dealt leg keeps what it was dealt** (`src/core/run/deal.ts`). A leg's hazards, its opponent
 cards and their numbers are dealt from tables that change with every balance pass: the venues'

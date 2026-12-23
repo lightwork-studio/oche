@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
+import { ACHIEVEMENTS } from "../core/meta/achievements";
+import { legLost, legWon, runWith } from "../core/meta/fixtures";
+import { NEW_PROFILE, type Profile } from "../core/meta/profile";
+import { track } from "../core/meta/track";
+import { UNLOCKS } from "../core/meta/unlocks";
+import {
+  bookOf,
+  earnedInRun,
+  type HudBook,
+  type HudProgressInput,
+  PROGRESS_NOT_SAVING,
+  SUMMARY_NAMES,
+  toastsOf,
+} from "./progress-model";
+
+const input = (changed: Partial<HudProgressInput> = {}): HudProgressInput => ({
+  profile: NEW_PROFILE,
+  run: 1,
+  counts: true,
+  unsaved: null,
+  toasts: [],
+  ...changed,
+});
+
+/** A profile after three runs: two lost on their second leg, and one two legs in. */
+function played(): Profile {
+  const runs = [
+    runWith([legWon({ checkout: 121 }), legLost({ opponent: "pool-shark" })], { number: 1 }),
+    runWith([legWon({ darts: 21 }, { finish: "BULL" }), legLost()], { number: 2 }),
+    runWith([legWon(), legWon({}, { maximums: 1, bestVisit: 180 })], { number: 3 }),
+  ];
+  return runs.reduce((p, run) => track(p, run, null, GAME_CONTENT).profile, NEW_PROFILE);
+}
+
+const rows = (book: HudBook): Record<string, string> =>
+  Object.fromEntries(book.stats.flatMap((g) => g.rows.map((r) => [r.label, r.value])));
+
+describe("the record book", () => {
+  it("opens empty for a new player, with everything there is to earn and how", () => {
+    const book = bookOf(input());
+    expect(book.note).toBeNull();
+    expect(rows(book)).toMatchObject({
+      "Runs started": "0",
+      "Best visit": "–",
+      "Best leg of 501": "–",
+      Average: "–",
+      "Favourite double": "–",
+      "Doubles won on": "0 of 21",
+      "Beaten most": "–",
+    });
+    expect(book.unlocks.count).toBe(`0 of ${UNLOCKS.length}`);
+    expect(book.achievements.count).toBe(`0 of ${ACHIEVEMENTS.length}`);
+    for (const goal of [...book.unlocks.goals, ...book.achievements.goals]) {
+      expect(goal, goal.id).toMatchObject({ done: false, fraction: 0 });
+      expect(goal.how.length, goal.id).toBeGreaterThan(5);
+    }
+    expect(book.unlocks.goals[0]).toEqual({
+      id: "prize-cheque",
+      name: GAME_CONTENT.get("prize-cheque").name,
+      how: "Win 2 legs",
+      gives: GAME_CONTENT.get("prize-cheque").description,
+      rarity: GAME_CONTENT.get("prize-cheque").rarity,
+      done: false,
+      progress: "0 of 2",
+      fraction: 0,
+    });
+    expect(book.achievements.goals.find((g) => g.id === "leg-12")?.progress).toBe("Not yet");
+  });
+
+  it("tells the player's own story", () => {
+    const book = bookOf(input({ profile: played() }));
+    expect(rows(book)).toMatchObject({
+      "Runs started": "3",
+      "Legs won": "4",
+      "Legs lost": "2",
+      "Best visit": "180",
+      "Highest checkout": "121",
+      "Best leg of 501": "15 darts",
+      "Visits of 180": "1",
+      "Favourite double": "D16, 3 legs",
+      "Doubles won on": "2 of 21",
+      "Points scored": "2,804",
+      "Beaten most": expect.stringMatching(/, 4 legs$/),
+      "Lost to most": expect.stringMatching(/, 1 leg$/),
+    });
+    // The ones still to do come first, and both stay in the game's order.
+    const { goals, count } = book.unlocks;
+    expect(goals.filter((g) => g.done).map((g) => g.id)).toEqual([
+      "prize-cheque",
+      "gold-watch",
+      "second-wind",
+      // Two tons in each leg won and one in each lost: ten.
+      "brass-barrels",
+      "encore",
+    ]);
+    expect(goals.slice(-5).every((g) => g.done && g.progress === "Done")).toBe(true);
+    const todo = goals.filter((g) => !g.done).map((g) => g.id);
+    expect(goals.slice(0, todo.length).map((g) => g.id)).toEqual(todo);
+    expect(todo).toEqual(UNLOCKS.map((u) => u.id).filter((id) => todo.includes(id)));
+    expect(count).toBe(`5 of ${UNLOCKS.length}`);
+    expect(goals.find((g) => g.id === "hot-hand")).toMatchObject({
+      progress: "30 of 40",
+      fraction: 0.75,
+    });
+    expect(book.achievements.goals.find((g) => g.id === "leg-12")?.progress).toBe("Best 15");
+  });
+
+  it("says why what is earned now isn't kept", () => {
+    for (const unsaved of ["newer", "locked", "storage"] as const) {
+      expect(bookOf(input({ unsaved })).note).toBe(PROGRESS_NOT_SAVING[unsaved]);
+    }
+  });
+});
+
+describe("what was just earned", () => {
+  it("says what it is, and leaves out what the game doesn't know", () => {
+    const toasts = [
+      { key: 4, kind: "unlock", id: "encore" },
+      { key: 5, kind: "achievement", id: "first-leg" },
+      { key: 6, kind: "unlock", id: "from-another-game" },
+      { key: 7, kind: "achievement", id: "from-another-game" },
+    ] as const;
+    expect(toastsOf(input({ toasts }))).toEqual([
+      {
+        key: 4,
+        kind: "unlock",
+        id: "encore",
+        tag: "Unlocked",
+        name: GAME_CONTENT.get("encore").name,
+        detail: "In the shop from your next run",
+      },
+      {
+        key: 5,
+        kind: "achievement",
+        id: "first-leg",
+        tag: "Achievement",
+        name: "First Round's on Them",
+        detail: "Win a leg",
+      },
+    ]);
+  });
+
+  it("is summed up at the end of its own run, a few names of each kind", () => {
+    const profile = played();
+    const name = (id: string): string => GAME_CONTENT.get(id).name;
+    expect(earnedInRun(input({ profile, run: 2 }))).toEqual([
+      { label: "Unlocked", value: `${name("prize-cheque")}, ${name("second-wind")}` },
+    ]);
+    expect(earnedInRun(input({ profile, run: 9 }))).toEqual([]);
+
+    const many = { ...profile, unlocks: UNLOCKS.map(({ id }) => ({ id, run: 3 })) };
+    const [unlocked] = earnedInRun(input({ profile: many, run: 3 }));
+    const shown = UNLOCKS.slice(0, SUMMARY_NAMES).map((u) => name(u.id));
+    expect(unlocked?.value).toBe(`${shown.join(", ")}, and ${UNLOCKS.length - SUMMARY_NAMES} more`);
+  });
+});

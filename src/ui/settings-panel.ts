@@ -1,12 +1,14 @@
 import { desktopBridge } from "../platform/desktop";
 import type { SettingsStore } from "../platform/settings";
 import { createDisplaySettings } from "./display-settings";
+import { createResetProgress } from "./reset-progress";
 import { settingRow, toggle } from "./setting-rows";
 
 /**
  * The settings panel: a gear button in the bottom right corner of the HUD that opens a small panel
  * with the mixer (the master volume, then the effects, the music and the crowd under it), a mute
  * switch and reduced motion, and in the desktop build the display options (`display-settings.ts`).
+ * In the game it also clears the player's progress, after a question (`reset-progress.ts`).
  * Changes apply at once and are kept, a volume once its slider rests. When they can't be kept, a
  * note says so.
  *
@@ -34,6 +36,8 @@ export function createSettingsPanel(
   parent: HTMLElement,
   settings: SettingsStore,
   win: Window = window,
+  /** Clears the player's progress, and says whether it did. Left out, the panel doesn't offer it. */
+  onResetProgress?: () => boolean,
 ): SettingsPanel {
   const box = el("div", "hud-settings", "settings");
 
@@ -67,6 +71,7 @@ export function createSettingsPanel(
   const notKept = el("div", "hud-setting-note hud-settings-not-kept", "settings-not-kept");
   notKept.setAttribute("role", "status");
   notKept.textContent = "Oche can't save your settings here, so they only last until you close it.";
+  const reset = onResetProgress === undefined ? null : createResetProgress(onResetProgress);
 
   panel.append(
     title,
@@ -76,6 +81,7 @@ export function createSettingsPanel(
     note,
     ...(display?.rows ?? []),
     notKept,
+    ...(reset === null ? [] : [reset.element]),
   );
   // The gear comes first, for the tab order. The stylesheet draws the panel above it.
   box.append(gear, panel);
@@ -111,6 +117,7 @@ export function createSettingsPanel(
     panel.hidden = !open;
     box.dataset.open = String(open);
     gear.setAttribute("aria-expanded", String(open));
+    reset?.close();
     if (open) sliders[0]?.input.focus();
     else blurInside();
   };
@@ -119,12 +126,13 @@ export function createSettingsPanel(
     if (focused instanceof HTMLElement && box.contains(focused)) focused.blur();
   };
   /** The stops Tab cycles through while the panel is open. */
-  const stops: readonly HTMLElement[] = [
+  const stops = (): readonly HTMLElement[] => [
     gear,
     ...sliders.map((s) => s.input),
     mute.input,
     motion.input,
     ...(display?.stops ?? []),
+    ...(reset?.stops() ?? []),
   ];
   gear.addEventListener("click", () => setOpen(!open));
 
@@ -135,11 +143,14 @@ export function createSettingsPanel(
     e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
+      // At the question, Escape is a no to it.
+      if (reset?.back() === true) return;
       setOpen(false);
       blurInside();
     } else if (e.key === "Tab" && open) {
-      const at = stops.indexOf(document.activeElement as HTMLElement);
-      const next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
+      const all = stops();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length];
       if (next !== undefined) {
         e.preventDefault();
         next.focus();

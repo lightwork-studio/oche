@@ -1,4 +1,5 @@
 import type { AudioOut } from "../audio/audio";
+import type { Profile } from "../core/meta/profile";
 import type { PlaySummary } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { OpponentChoice } from "../core/run/choice";
@@ -112,13 +113,25 @@ export interface RunView {
   readonly saves: number;
   /** The notice about the save on show, or null. */
   readonly notice: HudNoticeKind | null;
+  /** Which of the player's runs this is, from 1. */
+  readonly number: number;
+  /** The content IDs of the upgrades the run can draw from. */
+  readonly unlocked: readonly string[];
+  /** The player's profile, with how it was found and saved, or null without one. */
+  readonly profile:
+    | (Profile & {
+        readonly loaded: RunView["loaded"];
+        readonly saved: SaveResult | null;
+      })
+    | null;
 }
 
 /**
  * A screen that waits for the player: the title, the question whether a new run may replace the
- * saved one, the shop between legs, the next leg's opponent cards, or the run's summary.
+ * saved one, the record book, the shop between legs, the next leg's opponent cards, or the run's
+ * summary.
  */
-export type RunScreen = "title" | "confirm" | "shop" | "choice" | "summary";
+export type RunScreen = "title" | "confirm" | "book" | "shop" | "choice" | "summary";
 
 /** What the juice is doing now (see `juice.ts`). */
 export interface JuiceSummary {

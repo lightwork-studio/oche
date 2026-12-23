@@ -14,7 +14,10 @@ import type { RunSession } from "./session";
  *
  * The balance simulator's bot (M2.T9) is the real one. This one only has to play legs to the end.
  */
-export function autoplayInput(session: RunSession, throwAfterMs = 400): PlayInput {
+export function autoplayInput(
+  session: Pick<RunSession, "state" | "config">,
+  throwAfterMs = 400,
+): PlayInput {
   const { state } = session;
   const player = currentPlayer(state.match);
   if (state.phase !== "aiming" || player !== PLAYER) {

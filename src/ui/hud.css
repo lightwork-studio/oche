@@ -976,6 +976,15 @@
   border-color: var(--kit-alarm);
 }
 
+.hud-menu-hint {
+  margin-top: var(--kit-space-2);
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-2xs);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+}
+
 .hud-menu-error {
   margin-top: var(--kit-space-2);
   color: var(--kit-alarm);

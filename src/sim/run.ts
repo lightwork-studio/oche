@@ -96,7 +96,10 @@ export interface RunLog {
   readonly score: number;
 }
 
-export interface SimOptions extends Partial<RunSessionOptions> {}
+export interface SimOptions extends Partial<RunSessionOptions> {
+  /** The upgrades the run can draw from (`RunState.unlocked`): all of them when left out. */
+  readonly unlocked?: readonly string[];
+}
 
 /** The fixed step of the player's aiming: the game's 60 steps a second. */
 export const AIM_STEP_MS = 1000 / 60;
@@ -110,7 +113,11 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
   const ladder = options.ladder ?? PLACEHOLDER_LADDER;
   const content = options.content ?? GAME_CONTENT;
   const table = options.shop ?? SHOP;
-  const session = startRunSession(seed, { ...options, ladder, content, shop: table });
+  const session = startRunSession(
+    seed,
+    { ...options, ladder, content, shop: table },
+    options.unlocked === undefined ? {} : { unlocked: options.unlocked },
+  );
   const throwBot = createThrowBot(policy, createRng(`${seed}/bot/throw`));
   const shopRng = createRng(`${seed}/bot/shop`);
   const cardRng = createRng(`${seed}/bot/card`);

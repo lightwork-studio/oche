@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { characterOf } from "../core/content/cast";
+import { NEW_PROFILE } from "../core/meta/profile";
 import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
 import type { ShopOfferView } from "../core/run/shop";
@@ -347,6 +348,12 @@ describe("the HUD in a run", () => {
     expect(hudModel(play(), run({ notice: "unreadable" })).notice?.text).toBe(
       "Your saved run couldn't be read. The damaged save is kept.",
     );
+    // It doesn't say so when there was no room for it.
+    for (const notice of ["unreadable-lost", "progress-unreadable-lost"] as const) {
+      const text = hudModel(play(), run({ notice })).notice?.text ?? "";
+      expect(text).toMatch(/couldn't be read.*Oche couldn't keep a copy/);
+      expect(text).not.toContain("is kept");
+    }
     expect(hudModel(play(), run({ notice: "backup" })).notice?.text).toBe(
       "Your last save couldn't be read, so the run goes on from the save before it.",
     );
@@ -393,8 +400,23 @@ describe("the HUD in a run", () => {
       title: "Oche",
       line: "A darts run up the pub ladder, one leg of 501 at a time.",
       resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      uncounted: null,
       note: null,
     });
+  });
+
+  it("says at Continue that the saved run no longer counts, when it doesn't", () => {
+    const title = (changes: Partial<HudRunInput>, counts = false) => {
+      const progress = { profile: NEW_PROFILE, run: 1, counts, unsaved: null, toasts: [] };
+      return hudModel(play(), run({ screen: "title", progress, ...changes })).screen;
+    };
+    expect(title({})).toMatchObject({
+      resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      uncounted: "This run no longer counts in your record book.",
+    });
+    expect(title({}, true)).toMatchObject({ uncounted: null });
+    expect(title({ canContinue: false })).toMatchObject({ resume: null, uncounted: null });
+    expect(title({ progress: null })).toMatchObject({ uncounted: null });
   });
 
   it("offers no Continue on the title without a run to continue, and says when runs aren't saved", () => {
@@ -459,7 +481,62 @@ describe("the HUD in a run", () => {
         { label: "Run score", value: "3120" },
       ],
       seed: "pub-42",
+      earned: [],
     });
+  });
+
+  it("shows the record book, what was just earned, and what the run earned in its summary", () => {
+    const profile = {
+      ...NEW_PROFILE,
+      unlocks: [
+        { id: "encore", run: 3 },
+        { id: "sea-legs", run: 4 },
+      ],
+      achievements: [{ id: "first-leg", run: 4 }],
+    };
+    const toasts = [{ key: 1, kind: "unlock", id: "sea-legs" }] as const;
+    const progress = { profile, run: 4, counts: true, unsaved: null, toasts };
+    const at = (changes: Partial<HudRunInput>) => hudModel(play(), run({ progress, ...changes }));
+    expect(at({ screen: "book" }).screen).toMatchObject({
+      kind: "book",
+      title: "Record book",
+      unlocks: { count: "2 of 16" },
+    });
+    // Only at the oche: a screen that is up has its own say.
+    expect(at({}).earned.map((e) => e.name)).toEqual(["Sea Legs"]);
+    for (const screen of ["title", "book", "shop", "choice", "summary"] as const) {
+      expect(at({ screen }).earned, screen).toEqual([]);
+    }
+    expect(at({ screen: "summary", stats: { ...stats, status: "lost" } }).screen).toMatchObject({
+      earned: [
+        { label: "Unlocked", value: "Sea Legs" },
+        { label: "Achieved", value: "First Round's on Them" },
+      ],
+    });
+    // Without a profile, as in some scenes, there is nothing to show.
+    expect(hudModel(play(), run({ screen: "book" })).screen).toBeNull();
+    expect(hudModel(play(), run()).earned).toEqual([]);
+  });
+
+  it("says when what the player earns isn't kept, unless the run itself isn't either", () => {
+    const note = (changes: Partial<HudRunInput>): string | null | undefined => {
+      const progress = {
+        profile: NEW_PROFILE,
+        run: 1,
+        counts: true,
+        unsaved: "storage",
+        toasts: [],
+      } as const;
+      return hudModel(play(), run({ progress, paused: true, ...changes })).pause?.note;
+    };
+    expect(note({})).toBe("Oche can't write your record book here, so what you earn isn't kept.");
+    expect(note({ unsaved: "storage" })).toBe(
+      "Oche can't write its saves here, so the runs you play aren't kept.",
+    );
+    expect(note({ progress: null })).toBeNull();
+    expect(hudModel(play(), run({ notice: "progress-unreadable" })).notice?.text).toBe(
+      "Your record book couldn't be read, so your stats, unlocks and achievements start again. The damaged file is kept.",
+    );
   });
 
   it("sums a won run up, and a run without a checkout", () => {

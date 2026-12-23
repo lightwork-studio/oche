@@ -1,7 +1,7 @@
 import type { Ladder } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
 import type { Risk } from "../core/run/choice";
-import type { SimArgs, SimTask, TaskResult } from "./batch";
+import type { SimArgs, SimProfile, SimTask, TaskResult } from "./batch";
 import { PROBES, type Probe, type ProbeComparison } from "./probes";
 import type { LegLog, RunLog } from "./run";
 
@@ -495,7 +495,7 @@ export function formatReport(report: SimReport): string {
   const out: string[] = [];
   const { args } = report;
   out.push(
-    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}.`,
+    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}.`,
   );
   for (const s of report.skills) {
     out.push("");
@@ -665,7 +665,7 @@ export function formatReport(report: SimReport): string {
     out.push(`${report.failures.length} tasks threw. Replay each with the command shown:`);
     for (const f of report.failures) {
       out.push(`- ${f.task.kind} seed "${f.seed}" (skill ${f.task.skill}): ${firstLine(f.error)}`);
-      out.push(`  ${replayCommand(f)}`);
+      out.push(`  ${replayCommand(f, args.profile)}`);
     }
   }
   return out.join("\n");
@@ -677,10 +677,12 @@ export function exitCodeOf(report: SimReport): number {
 }
 
 /** The command that plays a failed task again alone. */
-export function replayCommand(f: Failure): string {
+export function replayCommand(f: Failure, profile: SimProfile): string {
+  const run = `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`;
+  const from = profile === "full" ? run : `${run} --profile ${profile}`;
   return f.task.kind === "run"
-    ? `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`
-    : `pnpm sim --replay "${f.seed}" --skill ${f.task.skill} --probe ${f.task.probe} --variant ${f.task.variant}`;
+    ? from
+    : `${from} --probe ${f.task.probe} --variant ${f.task.variant}`;
 }
 
 function firstLine(text: string): string {

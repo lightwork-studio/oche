@@ -1,55 +1,44 @@
-import { checksum } from "../checksum";
 import { GAME_CONTENT } from "../content/game";
 import type { Ladder } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
-import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
+import { DataError, readNullable, readNumber, readObject } from "../plain";
 import { readPlaySnapshot } from "../play/snapshot";
 import { MAX_STREAM_DRAWS } from "../rng";
+import { decodeSaveFile, encodeSaveFile, type Migration } from "../save-file";
 import { readLegNumbers } from "./deal";
 import { WALLET_MAX } from "./economy";
 import { readRunState } from "./run";
 import type { RunSave } from "./session";
 
+export {
+  checksumOf,
+  type Migration,
+  migrate,
+  NewerSaveError,
+  SaveError,
+} from "../save-file";
+
 /**
- * The run save file: a run as text, and back.
+ * The run save file: a run as text, and back. The file is a save envelope (`save-file.ts`) whose
+ * `data` is the `RunSave`.
  *
- * A file is one JSON object:
+ * `MIGRATIONS` holds a step from each version to the next. Version 1 is the first; version 2 added
+ * the economy (`v1ToV2`), version 3 the hazards (`v2ToV3`), version 4 the shop (`v3ToV4`), version 5
+ * the opponent choice (`v4ToV5`), version 6 the first real upgrades in place of the placeholders
+ * (`v5ToV6`), version 7 the opponents' IDs in place of their names and stats (`v6ToV7`), version 8
+ * the upgrades' levels (`v7ToV8`), version 9 which tables dealt the leg and the numbers it is played
+ * with (`v8ToV9`), so that a change to those tables needs no new version (`deal.ts`), and version 10
+ * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`).
  *
- * ```json
- * { "format": "oche-run", "version": 1, "checksum": "1a2b3c4d", "data": { "run": …, "leg": … } }
- * ```
- *
- * - `format` names what the file is, so a file of anything else is never read as a run.
- * - `version` is the version of `data`'s shape. It goes up by one with every change to the shape,
- *   and `MIGRATIONS` holds a step from each earlier version to the next, so an old save is brought
- *   up to date one version at a time before it is read. Version 1 is the first; version 2 added
- *   the economy (`v1ToV2`), version 3 the hazards (`v2ToV3`), version 4 the shop (`v3ToV4`),
- *   version 5 the opponent choice (`v4ToV5`), version 6 the first real upgrades in place of the
- *   placeholders (`v5ToV6`), version 7 the opponents' IDs in place of their names and stats
- *   (`v6ToV7`), version 8 the upgrades' levels (`v7ToV8`), and version 9 which tables dealt the leg
- *   and the numbers it is played with (`v8ToV9`), so that a change to those tables needs no new
- *   version (`deal.ts`). A save from a later version than the game knows can't be read, and reading
- *   one throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
- *   The file's envelope is the contract every version keeps: the four fields `format`, `version`,
- *   `checksum` and `data`, and the checksum as `checksumOf` takes it. So any version can tell a
- *   newer save from a damaged one: a save is only counted as newer once its checksum matches, and
- *   a damaged version number fails the checksum and counts as damaged.
- * - `checksum` is the FNV-1a hash of the format, the version and `data` written as compact JSON
- *   (`checksumOf`), so a file that was damaged but still parses (a changed digit, a lost field) is
- *   caught. It is checked before migrating, against the data as that version wrote it. Whitespace
- *   around the JSON doesn't matter.
- * - `data` is the `RunSave`. Reading it checks every field (`readRunState`, `readPlaySnapshot`).
- *   That a leg in play replays under the rules is checked when the session resumes it
- *   (`resumeRunSession`), so a loader should resume a save before trusting it.
+ * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
+ * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
+ * resume a save before trusting it.
  *
  * Every save that ever shipped keeps loading: `fixtures/` holds a save from each version, and the
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 9;
-
-/** A step that brings `data` from one version up to the next. */
-export type Migration = (data: unknown) => unknown;
+export const SAVE_VERSION = 10;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -443,6 +432,107 @@ function isV8Card(
   );
 }
 
+/**
+ * The upgrades version 9 sold, staples included, which a version 9 run could be offered. Kept here,
+ * not read from the content, so the migration stays as it was written when upgrades are added.
+ */
+const V9_UPGRADES: readonly string[] = Object.freeze([
+  "fresh-flights",
+  "bar-towel",
+  "fat-wire",
+  "wide-lane",
+  "dinner-plate",
+  "bullseye-lens",
+  "chalk-line",
+  "plumb-bob",
+  "friendly-neighbour",
+  "old-faithful",
+  "lodestone-tips",
+  "needle-point",
+  "chalked-fingers",
+  "firm-grip",
+  "first-of-the-night",
+  "closing-in",
+  "deep-lungs",
+  "slow-pulse",
+  "second-wind",
+  "hot-hand",
+  "sea-legs",
+  "ice-in-the-veins",
+  "fast-start",
+  "day-shift",
+  "brass-barrels",
+  "house-rules",
+  "spare-flight",
+  "lucky-bounce",
+  "cannonballs",
+  "top-shelf-only",
+  "wild-double",
+  "pint-money",
+  "bull-market",
+  "prize-cheque",
+  "gold-watch",
+  "tab-runner",
+  "silver-service",
+  "same-again",
+  "tip-jar",
+  "crowd-pleaser",
+  "encore",
+  "golden-arrows",
+]);
+
+/**
+ * Version 9 to 10, unlocks and lifetime stats (M4.T8). A version 9 save gains:
+ * - `unlocked` with every upgrade version 9 had (`V9_UPGRADES`), because every one of them was open
+ *   to every run then. So the run goes on with the same shops as before the update;
+ * - `number` as 1, and `provisional`: version 9 numbered no runs. The profile (`meta/profile.ts`) gives
+ *   it a number of its own as it is loaded, which needn't be 1: the file may have been held at the first
+ *   start after the update, and another run played meanwhile;
+ * - `tally` as null for each finished leg: version 9 kept a leg's darts, its best visit and its
+ *   checkout, but not the rest, so the profile counts only what is certain;
+ * - `basePay` for a leg in play, as the leg's economy is: its meters, and all the gold it has paid so
+ *   far. Version 9 didn't keep which part of that was the upgrades'. From the next dart on it is kept.
+ *
+ * A field version 9 never wrote is rejected with a `DataError`, since the reader would take it for
+ * version 10's own, and data that isn't shaped like version 9 is passed on as it is, for the reader
+ * to reject.
+ */
+export function v9ToV10(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  for (const field of ["unlocked", "number", "provisional"]) {
+    if (Object.hasOwn(data.run, field)) {
+      throw new DataError(`save.data.run.${field}: version 9 has no such field`);
+    }
+  }
+  const { results } = data.run;
+  const run = {
+    ...data.run,
+    number: 1,
+    provisional: true,
+    unlocked: [...V9_UPGRADES],
+    results: Array.isArray(results)
+      ? results.map((result: unknown, i) => {
+          if (!isRecord(result)) return result;
+          if (Object.hasOwn(result, "tally")) {
+            throw new DataError(`save.data.run.results[${i}].tally: version 9 has no such field`);
+          }
+          return { ...result, tally: null };
+        })
+      : results,
+  };
+  const { leg } = data;
+  if (!isRecord(leg) || !isRecord(leg.play)) return { ...data, run };
+  if (Object.hasOwn(leg.play, "basePay")) {
+    throw new DataError("save.data.leg.play.basePay: version 9 has no such field");
+  }
+  const { economy } = leg.play;
+  if (!isRecord(economy)) return { ...data, run };
+  const { gold, crowd, streak } = economy;
+  const paid = Math.max(0, Number(gold) - Number(data.run.gold));
+  const basePay = { gold: paid, crowd, streak };
+  return { ...data, run, leg: { ...leg, play: { ...leg.play, basePay } } };
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -453,46 +543,16 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   6: v6ToV7,
   7: v7ToV8,
   8: v8ToV9,
+  9: v9ToV10,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A save that can't be read, with why. */
-export class SaveError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "SaveError";
-  }
-}
-
-/**
- * A save from a newer game than this one: not damaged, only unreadable here. The game must not
- * write over it, so the newer game can still read it.
- */
-export class NewerSaveError extends SaveError {
-  constructor(
-    /** The save's version. */
-    readonly version: number,
-    /** The newest version this game reads. */
-    readonly readable: number,
-  ) {
-    super(`the save is version ${version}, from a newer game than this (${readable})`);
-    this.name = "NewerSaveError";
-  }
-}
-
 /** Writes a run save as the text of a save file. */
 export function encodeRunSave(save: RunSave): string {
-  const data = JSON.stringify(save);
-  const sum = checksumOf(SAVE_FORMAT, SAVE_VERSION, data);
-  return `{"format":${JSON.stringify(SAVE_FORMAT)},"version":${SAVE_VERSION},"checksum":"${sum}","data":${data}}`;
-}
-
-/** The checksum of a save file: of its format, its version and its data as compact JSON. */
-export function checksumOf(format: string, version: number, data: string): string {
-  return checksum(`${format}\n${version}\n${data}`);
+  return encodeSaveFile({ format: SAVE_FORMAT, version: SAVE_VERSION }, save);
 }
 
 export interface DecodeOptions {
@@ -510,49 +570,13 @@ export interface DecodeOptions {
  * what is wrong, a `NewerSaveError` for a save from a newer game.
  */
 export function decodeRunSave(text: string, ladder: Ladder, options: DecodeOptions = {}): RunSave {
-  const target = options.version ?? SAVE_VERSION;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    throw new SaveError("the save isn't valid JSON", { cause: error });
-  }
-  try {
-    // The envelope first, which every version keeps: a newer game may have changed the data's
-    // shape, but not these fields or how the checksum is taken.
-    const file = readObject(parsed, "save", ["format", "version", "checksum", "data"]);
-    readChoice(file.format, "save.format", [SAVE_FORMAT]);
-    const version = readNumber(file.version, "save.version", { min: 0, integer: true });
-    const sum = readString(file.checksum, "save.checksum");
-    // Before the version counts: a damaged version number must not pass for a newer save.
-    if (sum !== checksumOf(SAVE_FORMAT, version, JSON.stringify(file.data))) {
-      throw new DataError("the save's checksum doesn't match its data");
-    }
-    if (version > target) throw new NewerSaveError(version, target);
-    const data = migrate(file.data, version, target, options.migrations ?? MIGRATIONS);
-    return readRunSave(data, ladder, options.content ?? GAME_CONTENT);
-  } catch (error) {
-    if (error instanceof SaveError) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    throw new SaveError(message, { cause: error });
-  }
-}
-
-/** Brings `data` from `version` up to `target`, one step at a time. */
-export function migrate(
-  data: unknown,
-  version: number,
-  target: number,
-  migrations: Readonly<Record<number, Migration>>,
-): unknown {
-  if (version > target) throw new NewerSaveError(version, target);
-  let current = data;
-  for (let v = version; v < target; v++) {
-    const step = Object.hasOwn(migrations, v) ? migrations[v] : undefined;
-    if (step === undefined) throw new SaveError(`there is no way to read a version ${v} save`);
-    current = step(current);
-  }
-  return current;
+  const format = {
+    format: SAVE_FORMAT,
+    version: options.version ?? SAVE_VERSION,
+    migrations: options.migrations ?? MIGRATIONS,
+  };
+  const content = options.content ?? GAME_CONTENT;
+  return decodeSaveFile(text, format, (data) => readRunSave(data, ladder, content));
 }
 
 /** Reads the current version's data. */

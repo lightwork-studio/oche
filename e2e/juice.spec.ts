@@ -198,9 +198,12 @@ test.describe("juice", () => {
     expect(after.input.keys).toEqual([]);
     expect(after.game?.breath).toEqual(before.breath);
 
-    // Tab stays in the dialog: on to reduce motion, the gear, and round to the volume.
+    // Tab stays in the dialog: on to reduce motion, resetting the progress, the gear, and round
+    // to the volume.
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("reduced-motion")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId("reset-open")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("settings-button")).toBeFocused();
     await page.keyboard.press("Tab");

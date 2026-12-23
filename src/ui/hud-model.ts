@@ -6,6 +6,17 @@ import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
+import {
+  bookOf,
+  earnedInRun,
+  type HudBook,
+  type HudEarned,
+  type HudProgressInput,
+  PROGRESS_NOT_SAVING,
+  PROGRESS_NOTICES,
+  type ProgressNoticeKind,
+  toastsOf,
+} from "./progress-model";
 
 /**
  * What the HUD shows, worked out from the play summary as plain data. The HUD's DOM (`hud.ts`)
@@ -50,8 +61,10 @@ export interface HudModel {
    * opponent cards.
    */
   readonly pausable: boolean;
-  /** A note on the run's save the player should know about, until they dismiss it. */
+  /** A note on the run's save, or the profile's, the player should know about, until they dismiss it. */
   readonly notice: HudNotice | null;
+  /** What the player just unlocked or achieved, while it shows. Empty while a screen is up. */
+  readonly earned: readonly HudEarned[];
 }
 
 /** Whose visit it is, and whose board they throw at. */
@@ -71,8 +84,11 @@ export interface HudTurn {
  * - `unreadable`: neither the save nor its backup could be read, so there is no run to go on with.
  * - `backup`: the latest save couldn't be read, so the run went on from the one before it.
  * - `locked`: there is a save, but another program holds its file. The title keeps trying.
+ *
+ * The kinds that start with `progress-` say the same of the player's profile.
  */
-export type HudNoticeKind = "newer" | "unreadable" | "backup" | "locked";
+export type HudNoticeKind =
+  "newer" | "unreadable" | "unreadable-lost" | "backup" | "locked" | ProgressNoticeKind;
 
 export interface HudNotice {
   readonly kind: HudNoticeKind;
@@ -145,6 +161,8 @@ export type HudScreen =
       readonly title: string;
       readonly line: string;
     }
+  /** The record book: the player's stats, unlocks and achievements. */
+  | HudBook
   /** The shop, between a won leg and the next. */
   | HudShop
   /** The next leg's two opponent cards, to pick one before it starts. */
@@ -162,6 +180,8 @@ export type HudScreen =
       readonly title: string;
       readonly line: string;
       readonly rows: readonly { readonly label: string; readonly value: string }[];
+      /** What the run unlocked and achieved, a row for each. Empty when it was neither. */
+      readonly earned: readonly { readonly label: string; readonly value: string }[];
       /** The run's seed, to copy and play again. */
       readonly seed: string;
     };
@@ -173,6 +193,8 @@ export interface HudTitle {
   readonly line: string;
   /** Where the saved run stands, which Continue picks up, or null when there is none. */
   readonly resume: string | null;
+  /** Says that the saved run doesn't count in the record book any more, or null when it does. */
+  readonly uncounted: string | null;
   /** Why the runs started here won't be saved, or null when they will. */
   readonly note: string | null;
 }
@@ -332,6 +354,8 @@ export interface HudRunInput {
   readonly choice: HudChoiceInput | null;
   /** The gold the card picked for the leg at the oche pays for a win, or null without a card. */
   readonly purse: number | null;
+  /** The player's profile, or null or left out when the run doesn't count towards one. */
+  readonly progress?: HudProgressInput | null;
 }
 
 /** The next leg's opponent cards, waiting for the player's pick. */
@@ -498,6 +522,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     pause: run?.paused === true ? pauseOf(run) : null,
     pausable: run?.pausable === true,
     notice: run === null ? null : noticeOf(run),
+    earned: run?.progress == null || run.screen !== null ? [] : toastsOf(run.progress),
   };
 }
 
@@ -515,9 +540,12 @@ export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
   newer:
     "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
   unreadable: "Your saved run couldn't be read. The damaged save is kept.",
+  "unreadable-lost":
+    "Your saved run couldn't be read. Oche couldn't keep a copy of the damaged save, so the next run replaces it.",
   backup: "Your last save couldn't be read, so the run goes on from the save before it.",
   locked:
     "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
+  ...PROGRESS_NOTICES,
 };
 
 /** `locked` once a run plays, which the player chose to start without saving. */
@@ -605,12 +633,19 @@ const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
   storage: "Oche can't write its saves here, so the runs you play aren't kept.",
 };
 
+/** Why the run isn't saved or, when it is, why what it earns isn't. Null when both are. */
+function notSaving({ unsaved, progress }: HudRunInput): string | null {
+  if (unsaved !== null) return NOT_SAVING[unsaved];
+  const why = progress?.unsaved ?? null;
+  return why === null ? null : PROGRESS_NOT_SAVING[why];
+}
+
 function pauseOf(run: HudRunInput): HudPause {
   return {
     title: "Paused",
     line: whereOf(run),
     seed: run.seed,
-    note: run.unsaved === null ? null : NOT_SAVING[run.unsaved],
+    note: notSaving(run),
   };
 }
 
@@ -625,8 +660,14 @@ function screenOf(run: HudRunInput): HudScreen | null {
         title: "Oche",
         line: "A darts run up the pub ladder, one leg of 501 at a time.",
         resume: run.canContinue ? whereOf(run) : null,
-        note: run.unsaved === null ? null : NOT_SAVING[run.unsaved],
+        uncounted:
+          run.canContinue && run.progress?.counts === false
+            ? "This run no longer counts in your record book."
+            : null,
+        note: notSaving(run),
       };
+    case "book":
+      return run.progress == null ? null : bookOf(run.progress);
     case "confirm":
       if (run.unsaved === "locked") {
         return {
@@ -680,6 +721,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
           { label: "Gold", value: String(stats.gold) },
           { label: "Run score", value: String(stats.score) },
         ],
+        earned: run.progress == null ? [] : earnedInRun(run.progress),
         seed: run.seed,
       };
     }

@@ -7,7 +7,7 @@ import { waitBudget } from "./storage";
 export const LEAVE_WAIT_MS = 400;
 
 /** What is stored as the page is left, the most important first. */
-const ORDER = ["run", "settings"] as const;
+const ORDER = ["run", "profile", "settings"] as const;
 export type LeaveKind = (typeof ORDER)[number];
 
 /** Stores something. `leftMs` says how long it may still wait for held files. */
@@ -27,8 +27,8 @@ const pages = new WeakMap<EventTarget, LeavePage>();
 
 /**
  * Calls `save` as `page` is left (`pagehide`), until the returned function is called. It is the
- * last chance to store anything. The run goes first and then the settings, whichever asked first,
- * and they share one budget of `LEAVE_WAIT_MS`.
+ * last chance to store anything. The run goes first, then the profile and then the settings,
+ * whichever asked first, and they share one budget of `LEAVE_WAIT_MS`.
  */
 export function onLeave(page: EventTarget, kind: LeaveKind, save: LeaveSave): () => void {
   let known = pages.get(page);

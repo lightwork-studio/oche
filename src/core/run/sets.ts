@@ -48,6 +48,10 @@ export function setEffects(upgrades: readonly string[], content: ContentRegistry
   return setProgress(upgrades, content).flatMap((set) =>
     set.bonuses
       .filter((b) => b.active)
-      .map((b) => ({ ...content.createEffect(bonusId(set.trait, b.count)), slotless: true })),
+      .map((b) => ({
+        ...content.createEffect(bonusId(set.trait, b.count)),
+        slotless: true,
+        owned: true,
+      })),
   );
 }

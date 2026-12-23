@@ -467,7 +467,7 @@ describe("the run save slot", () => {
   it("loads a won run and not its backup when the ladder has grown since, so it isn't won twice", () => {
     // The last leg, from a run that has won the eight before it: played until the player wins it.
     const last = PLACEHOLDER_LADDER.legs.length - 1;
-    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
     const storage = memorySaveStorage();
     const slot = runSaveSlot(storage, OPTIONS);
     let session: RunSession | null = null;
@@ -711,7 +711,9 @@ describe("the run save slot", () => {
     expect([...hastes]).toEqual(["quick"]);
     hastes.clear();
     slot.load();
-    expect([...hastes]).toEqual([undefined]);
+    expect(hastes.size).toBeGreaterThan(0);
+    for (const haste of hastes) expect(haste).toBeGreaterThan(SAVE_WAIT_MS / 2);
+    for (const haste of hastes) expect(haste).toBeLessThanOrEqual(SAVE_WAIT_MS);
   });
 
   it("shares one wait between all the files of a save", () => {
@@ -804,6 +806,52 @@ describe("the run save slot", () => {
     expect(files.get(FILES.backup)).toBe(a);
     const loaded = runSaveSlot(full, OPTIONS).load();
     expect(loaded).toMatchObject({ status: "loaded", from: "save" });
+  });
+
+  it("says whether it could keep a copy of what it couldn't read", () => {
+    const load = (files: Record<string, string>) =>
+      runSaveSlot(memorySaveStorage(files), OPTIONS).load();
+    expect(load({ [FILES.save]: "{", [FILES.backup]: "}" })).toMatchObject({ kept: true });
+    // Room for one of the two.
+    const most = Object.fromEntries(FILES.corrupt.slice(1).map((name, i) => [name, `old ${i}`]));
+    expect(load({ ...most, [FILES.save]: "{" })).toMatchObject({
+      status: "unreadable",
+      kept: true,
+    });
+    expect(load({ ...most, [FILES.save]: "{", [FILES.backup]: "}" })).toMatchObject({
+      status: "unreadable",
+      kept: false,
+    });
+  });
+
+  it("notices when someone else wrote the save, and looks into the backup without touching it", () => {
+    const storage = memorySaveStorage({ x: "1", "x.backup": "0" });
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text === "damaged") throw new Error("damaged");
+        return text;
+      },
+    });
+    slot.load();
+    expect(slot.look()).toBe("same");
+    expect(slot.peekBackup()).toBe("0");
+    slot.save("2");
+    expect(slot.look()).toBe("same");
+    storage.files.set("x", "3");
+    expect(slot.look()).toBe("changed");
+    slot.load();
+    expect(slot.look()).toBe("same");
+    // Gone, it says nothing new, and a damaged one it has seen isn't news either.
+    storage.files.delete("x");
+    expect(slot.look()).toBe("same");
+    storage.files.set("x", "damaged");
+    expect(slot.look()).toBe("changed");
+    slot.load();
+    expect(slot.look()).toBe("same");
+    storage.files.set("x.backup", "damaged");
+    const before = new Map(storage.files);
+    expect(slot.peekBackup()).toBeNull();
+    expect(storage.files).toEqual(before);
   });
 
   it("runs the full decode on load but only the quick check on save", () => {

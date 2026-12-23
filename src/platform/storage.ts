@@ -35,6 +35,11 @@ export function waitBudget(ms: number, now: () => number = () => performance.now
   return () => Math.max(0, until - now());
 }
 
+/** `haste` for several reads and writes that share it: a budget, or `quick` for each of them. */
+export function sharedHaste(haste: Haste = SAVE_WAIT_MS): () => Haste {
+  return haste === "quick" ? () => haste : waitBudget(haste);
+}
+
 export interface PageStorage {
   /** The save slots' files, or null when there is nowhere to keep them. */
   readonly saves: TextStorage | null;

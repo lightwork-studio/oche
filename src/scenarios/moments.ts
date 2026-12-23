@@ -136,11 +136,14 @@ export function runWon(): SceneFactory {
     const storage = memorySaveStorage({
       [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, numbers: {}, play } }),
     });
-    const scene = scripted(createRunScene({ ladder: FINAL, storage, start: "play" }), {
-      aims: [{ fromMs: 0, at: bed("D20").aim }],
-      breathe: { fromMs: 200, toMs: 1400 },
-      throwsAtMs: [1200],
-    });
+    const scene = scripted(
+      createRunScene({ ladder: FINAL, storage, start: "play", profile: false }),
+      {
+        aims: [{ fromMs: 0, at: bed("D20").aim }],
+        breathe: { fromMs: 200, toMs: 1400 },
+        throwsAtMs: [1200],
+      },
+    );
     return scene(ctx);
   };
 }

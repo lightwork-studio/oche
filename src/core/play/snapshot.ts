@@ -13,6 +13,7 @@ import {
   readObject,
   readPoint,
 } from "../plain";
+import type { BasePay } from "../run/base-pay";
 import { type EconomyState, WALLET_MAX } from "../run/economy";
 import type { SwayWave } from "../throw/sway";
 import type { ThrowerState } from "../throw/thrower";
@@ -72,6 +73,7 @@ export function readPlaySnapshot(value: unknown, path: string): PlaySnapshot {
     "actions",
     "effects",
     "economy",
+    "basePay",
     "inForce",
     "thrower",
     "aim",
@@ -93,6 +95,7 @@ export function readPlaySnapshot(value: unknown, path: string): PlaySnapshot {
     actions: readList(s.actions, `${path}.actions`, readAction, MAX_ACTIONS),
     effects: readEffectStates(s.effects, `${path}.effects`),
     economy: readEconomy(s.economy, `${path}.economy`),
+    basePay: readBasePay(s.basePay, `${path}.basePay`),
     inForce: readEffectStates(s.inForce, `${path}.inForce`),
     thrower: readThrower(s.thrower, `${path}.thrower`),
     aim: readPoint(s.aim, `${path}.aim`, SNAPSHOT_LIMITS.pointMm),
@@ -137,6 +140,13 @@ export function readEconomy(value: unknown, path: string): EconomyState {
     crowd: whole(e.crowd, `${path}.crowd`, SNAPSHOT_LIMITS.meter),
     streak: whole(e.streak, `${path}.streak`, SNAPSHOT_LIMITS.meter),
   };
+}
+
+/** The leg's base pay: whole numbers from 0. */
+function readBasePay(value: unknown, path: string): BasePay {
+  const fields = readObject(value, path, ["gold", "crowd", "streak"]);
+  const { gold, crowd, streak } = readEconomy({ ...fields, score: 0 }, path);
+  return { gold, crowd, streak };
 }
 
 /** How far the board has turned: degrees from 0 up to 360. */

@@ -36,6 +36,7 @@ import {
 import type { HitScorer } from "../match/rules";
 import { type LegStats, legStats } from "../match/stats";
 import type { Rng } from "../rng";
+import { type BasePay, earnBase, startBasePay } from "../run/base-pay";
 import {
   type EconomyState,
   type EconomySummary,
@@ -115,7 +116,8 @@ import { assertConditions, type OcheConditions } from "./conditions";
  * which play starts from what the run brings, and the crowd and the hot streak, which start fresh
  * with every leg, a rematch's included. Every dart the match counts for the player pays and moves
  * the meters by the config's economy table, through the effects' reward hooks, and the `landed`
- * and `timedOut` events carry the rewards it paid. Darts given as history pay nothing.
+ * and `timedOut` events carry the rewards it paid. Darts given as history pay nothing. Beside it, the
+ * state keeps what the leg would have paid without the player's upgrades (`run/base-pay.ts`).
  *
  * The state is plain data and `stepPlay` is deterministic: the same config, seed and inputs give
  * the same leg, the AI's darts included.
@@ -273,6 +275,8 @@ export interface PlayState {
   readonly effects: EffectStates;
   /** The player's gold, run score, crowd and hot streak. */
   readonly economy: EconomyState;
+  /** What the leg would have paid without the player's upgrades (`run/base-pay.ts`). */
+  readonly basePay: BasePay;
   /**
    * The states in force: `effects` as they were when play started or the darts were last pulled
    * out. The board, the conditions and the hazards' levels come from these.
@@ -373,6 +377,7 @@ export function startPlay(
     spinDeg: 0,
     effects: states,
     economy,
+    basePay: startBasePay(economyOf(config)),
     inForce: states,
     match,
     thrower: startThrower(handOf(config, match, states, boards, economy.crowd), rng),
@@ -466,7 +471,8 @@ export function stepPlay(
       const match = startMatch({ ...matchOptions(config), firstStarter: starter }).state;
       const economy = startEconomy(economyOf(config), next.economy);
       // A new leg starts on a board at rest, as the first did.
-      const fresh = nextVisit({ ...next, economy, spinDeg: 0 }, match, config, rng);
+      const basePay = startBasePay(economyOf(config));
+      const fresh = nextVisit({ ...next, economy, basePay, spinDeg: 0 }, match, config, rng);
       return {
         state: { ...fresh, guardMs: config.rematchGuardMs },
         events: [{ type: "cleared" }, { type: "rematch", starter }],
@@ -811,6 +817,12 @@ function countDart(
     pipeline,
     states: state.effects,
   });
+  const basePay = earnBase(state.basePay, economyOf(config), step.events, {
+    owner: ownerOf(config),
+    pipeline,
+    states: state.effects,
+    dartsPerVisit: state.match.config.dartsPerVisit,
+  });
   const effects = pipeline.afterDart(
     step.events,
     state.effects,
@@ -824,6 +836,7 @@ function countDart(
       match: step.state,
       effects,
       economy: earned.economy,
+      basePay,
       record: countLegs(state.record, step.events),
     },
     events: step.events,
@@ -960,6 +973,7 @@ export interface PlaySnapshot {
   readonly actions: readonly MatchAction[];
   readonly effects: EffectStates;
   readonly economy: EconomyState;
+  readonly basePay: BasePay;
   readonly inForce: EffectStates;
   readonly thrower: ThrowerState;
   readonly aim: Vec2;
@@ -983,6 +997,7 @@ export function snapshotPlay(state: PlayState): PlaySnapshot {
       actions: matchActions(state.match),
       effects: state.effects,
       economy: state.economy,
+      basePay: state.basePay,
       inForce: state.inForce,
       thrower: state.thrower,
       aim: state.aim,
@@ -1037,11 +1052,13 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
 
   if (snapshot.turn >= players) throw new RangeError(`no player ${snapshot.turn} in this leg`);
   const table = economyOf(config);
-  if (snapshot.economy.crowd > table.crowd.max) {
-    throw new RangeError(`the crowd is past its top of ${table.crowd.max}`);
-  }
-  if (snapshot.economy.streak > table.streak.cap) {
-    throw new RangeError(`the hot streak is past its cap of ${table.streak.cap}`);
+  for (const { crowd, streak } of [snapshot.economy, snapshot.basePay]) {
+    if (crowd > table.crowd.max) {
+      throw new RangeError(`the crowd is past its top of ${table.crowd.max}`);
+    }
+    if (streak > table.streak.cap) {
+      throw new RangeError(`the hot streak is past its cap of ${table.streak.cap}`);
+    }
   }
   if (snapshot.record.length !== players) {
     throw new RangeError(`the record must have a count for each of the ${players} players`);
@@ -1088,6 +1105,7 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
     spinDeg: snapshot.spinDeg,
     effects,
     economy: { ...snapshot.economy },
+    basePay: { ...snapshot.basePay },
     inForce,
     match,
     thrower: snapshot.thrower,

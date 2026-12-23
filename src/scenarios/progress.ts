@@ -1,0 +1,76 @@
+import { GAME_CONTENT } from "../core/content/game";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
+import { encodeProfile } from "../core/meta/profile-save";
+import { track } from "../core/meta/track";
+import { dealLeg } from "../core/run/deal";
+import { type RunState, startRun } from "../core/run/run";
+import { encodeRunSave } from "../core/run/save";
+import { PROFILE_SLOT } from "../platform/profile-save";
+import { RUN_SLOT } from "../platform/run-save";
+import { memorySaveStorage } from "../platform/save-slot";
+import { createRunScene } from "../render/run-scene";
+import type { SceneFactory } from "../render/view";
+import { choiceRun, summaryRun } from "./runs";
+import { twistSession } from "./twists";
+
+/** The player's profile on screen: the record book, what was just earned, and a run's harvest. */
+
+const runFile = (run: RunState): string => encodeRunSave({ run, leg: null });
+
+/** The profile of a player who has lost six runs on their fifth leg and is three legs into another. */
+export function regular(): Profile {
+  const lost = summaryRun();
+  const runs = [...Array(6).fill(lost), choiceRun()];
+  return runs.reduce<Profile>(
+    (profile, run, i) => track(profile, { ...run, number: i + 1 }, null, GAME_CONTENT).profile,
+    NEW_PROFILE,
+  );
+}
+
+/** The record book of a regular, with their seventh run saved to go back to. */
+export function recordBook(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: runFile({ ...choiceRun(), number: 7 }),
+    [PROFILE_SLOT]: encodeProfile(regular()),
+  });
+  return createRunScene({ storage, start: "book" });
+}
+
+/** The summary of a new player's first run, which earned them a lot. */
+export function summaryEarned(): SceneFactory {
+  const storage = memorySaveStorage({ [RUN_SLOT]: runFile(summaryRun()) });
+  return createRunScene({ storage, start: "play" });
+}
+
+/**
+ * A new player's run at the start of its second leg, whose first (the choice run's) the profile
+ * hasn't counted yet: what it earned them comes up at once.
+ */
+export function legEarned(): SceneFactory {
+  const [first] = choiceRun().results;
+  if (first === undefined) throw new Error("the choice run has no first leg");
+  const start = startRun("earned", PLACEHOLDER_LADDER);
+  const run: RunState = {
+    ...start,
+    leg: 1,
+    results: [first],
+    ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, start.seed, 1),
+  };
+  return newlyEarned(runFile(run), start);
+}
+
+/** The same under the fullest right column there is: a leg with a twist and two hazards. */
+export function twistEarned(): SceneFactory {
+  const session = twistSession("head-start");
+  return newlyEarned(encodeRunSave(session.save()), { ...session.run, results: [] });
+}
+
+/** The run in `file`, with a profile that has only counted that it started, as `start`. */
+function newlyEarned(file: string, start: RunState): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: file,
+    [PROFILE_SLOT]: encodeProfile(countRun(NEW_PROFILE, start, GAME_CONTENT)),
+  });
+  return createRunScene({ storage, start: "play" });
+}

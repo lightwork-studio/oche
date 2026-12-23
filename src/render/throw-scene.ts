@@ -137,8 +137,17 @@ export interface OcheGame {
   newRun?(seed?: string): void;
   /** Yes to the question whether the new run may replace the saved one. */
   confirmNewRun?(): void;
-  /** Backs out of the question whether the new run may replace the saved one. */
+  /** Backs out of the question whether the new run may replace the saved one, or of the record book. */
   back?(): void;
+  /** The title's Record book button. */
+  openBook?(): void;
+  /** Clears the player's stats, unlocks and achievements, and says whether it did. */
+  resetProgress?(): boolean;
+  /**
+   * How many unlocks and achievements have come on show so far. The scene plays their sound when it
+   * goes up.
+   */
+  readonly earnedShown?: number;
   /** Pauses the game, when it is in a leg, a shop or at the opponent cards. */
   pause?(): void;
   /** The pause menu's Resume. */
@@ -269,6 +278,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     let steps = 0;
     /** What the leg's sounds last saw of it. */
     let watch: SoundWatch | null = null;
+    /** What the player earned whose sound has played. */
+    let earnedHeard = game.earnedShown ?? 0;
 
     const canvas = stage.renderer.domElement;
     canvas.style.touchAction = "none";
@@ -282,6 +293,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onNewRun: (seed) => game.newRun?.(seed),
       onConfirmNewRun: () => game.confirmNewRun?.(),
       onBack: () => game.back?.(),
+      onOpenBook: () => game.openBook?.(),
+      ...(game.resetProgress === undefined
+        ? {}
+        : { onResetProgress: () => game.resetProgress?.() ?? false }),
       onPause: () => game.pause?.(),
       onResume: () => game.resume?.(),
       onQuitToMenu: () => game.quitToMenu?.(),
@@ -431,6 +446,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const watched = watchSounds(watch, { state, config, events, breathe, reducedMotion });
         watch = watched.watch;
         for (const sound of [...cues.sounds, ...watched.cues]) audio.play(sound, clockMs);
+        const earned = game.earnedShown ?? 0;
+        if (earned > earnedHeard) audio.play({ name: "unlock" }, clockMs);
+        earnedHeard = earned;
         if (cues.crowd !== null) audio.react(cues.crowd, clockMs);
         juice = applyCues(juice, cues, { reducedMotion, shakeRng });
         if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
