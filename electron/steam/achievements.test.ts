@@ -104,16 +104,17 @@ describe("the sender", () => {
     expect(steam.asked).toHaveLength(asked);
   });
 
-  it("names one that Steam never takes, once, and only after a few tries", async () => {
+  it("names those that Steam never takes, once and in one line, and only after a few tries", async () => {
     const steam = createFakeSteam(["TWO"]);
-    createAchievementSender(steam, names, log).send(holding("one", "two"));
+    const three = { ...names, three: "THREE" };
+    createAchievementSender(steam, three, log).send(holding("one", "two", "three"));
     const isAsked = () => steam.asked.filter((name) => name === "ONE").length >= REFUSALS_TO_LOG;
     while (!isAsked()) {
       expect(log).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
     }
     await vi.advanceTimersByTimeAsync(60 * LAST_RETRY_MS);
-    expect(log.mock.calls).toEqual([[expect.stringContaining("the achievement ONE:")]]);
+    expect(log.mock.calls).toEqual([[expect.stringContaining("these achievements: ONE, THREE.")]]);
   });
 
   it("blames no achievement when it is Steam that fails", async () => {

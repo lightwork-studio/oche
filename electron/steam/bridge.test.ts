@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeProfile } from "../../src/core/meta/profile-save";
 import { memorySaveStorage } from "../../src/platform/save-slot";
-import type { TextStorage } from "../../src/platform/storage";
 import { createRunGame } from "../../src/render/run-scene";
+import type { FileStore } from "../file-store";
 import { createFakeSteam, type FakeSteam } from "../testing/fake-steam";
 import { createPc } from "../testing/players-pcs";
 import { SEND_AFTER_MS, SEND_WITHIN_MS, START_LIMIT_MS, startSteam } from "./bridge";
@@ -26,9 +26,10 @@ async function pc(steam: FakeSteam, appId: number | null = 1234, seed = "run") {
   await player.start({ sync: false });
   player.playLeg(seed, 20);
   const { files } = player;
-  const saves: TextStorage = {
+  const saves: FileStore = {
     read: (name) => files.get(name) ?? null,
     write: (name, text) => void files.set(name, text),
+    remove: (name) => void files.delete(name),
   };
   const states = memorySaveStorage();
   const log: string[] = [];

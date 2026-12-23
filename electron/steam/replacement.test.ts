@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { memorySaveStorage } from "../../src/platform/save-slot";
+import type { FileStore } from "../file-store";
 import { createReplacement } from "./replacement";
 
 const OLD = { run: "old run", "run.backup": "older run", profile: "old profile" };
@@ -9,12 +10,16 @@ const NEW = { run: "new run", profile: "new profile" };
 function pc() {
   const files = memorySaveStorage(OLD);
   const held = new Set<string>();
-  const { write } = files;
-  files.write = (name, text) => {
+  const change = (name: string, act: () => void): void => {
     if (held.has(name)) throw new Error("EBUSY");
-    write(name, text);
+    act();
   };
-  return { files, held, replacement: createReplacement(files) };
+  const store: FileStore = {
+    read: files.read,
+    write: (name, text) => change(name, () => files.write(name, text)),
+    remove: (name) => change(name, () => files.files.delete(name)),
+  };
+  return { files, held, store, replacement: createReplacement(store) };
 }
 const all = { ...NEW, "run.backup": NEW.run, "profile.backup": NEW.profile };
 
@@ -27,11 +32,36 @@ it("replaces both saves and their backups", () => {
   expect(replacement.left()).toBeNull();
 });
 
-it("leaves the files alone that there is no new text for", () => {
-  const { files, replacement } = pc();
-  replacement.carryOut(replacement.plan({ ...NEW, run: null }), { ...NEW, run: null });
+it("removes a save the new pair doesn't have, with its backup, though one is held at first", () => {
+  const { files, held, store, replacement } = pc();
+  const without = { ...NEW, run: null };
+  held.add("run");
+  const plan = replacement.plan(without);
+  replacement.carryOut(plan, without);
+  expect(files.files.has("run.backup")).toBe(false);
   expect(files.files.get("run")).toBe(OLD.run);
-  expect(files.files.get("run.backup")).toBe(OLD["run.backup"]);
+  expect(replacement.saves.read("run")).toBeNull();
+  expect(replacement.left()).toEqual({ run: OLD.run });
+  held.clear();
+  // The next start, which only knows the plan.
+  const next = createReplacement(store);
+  next.carryOut(plan, without);
+  expect(Object.fromEntries(files.files)).toEqual({
+    profile: NEW.profile,
+    "profile.backup": NEW.profile,
+  });
+  expect(next.left()).toBeNull();
+});
+
+it("leaves a run alone that the page has begun since", () => {
+  const { files, held, replacement } = pc();
+  held.add("run");
+  const without = { ...NEW, run: null };
+  replacement.carryOut(replacement.plan(without), without);
+  held.clear();
+  replacement.saves.write("run", "begun since");
+  replacement.goOn();
+  expect(files.files.get("run")).toBe("begun since");
 });
 
 it("shows the new texts while a file is held, and writes them later", () => {
@@ -48,7 +78,7 @@ it("shows the new texts while a file is held, and writes them later", () => {
 });
 
 it("never writes over what the page has saved since", () => {
-  const { files, held, replacement } = pc();
+  const { files, held, store, replacement } = pc();
   held.add("run");
   const plan = replacement.plan(NEW);
   replacement.carryOut(plan, NEW);
@@ -57,7 +87,7 @@ it("never writes over what the page has saved since", () => {
   replacement.goOn();
   expect(files.files.get("run")).toBe("played on");
   // Nor does the next start, which only knows the plan.
-  const next = createReplacement(files);
+  const next = createReplacement(store);
   next.carryOut(plan, NEW);
   expect(files.files.get("run")).toBe("played on");
   expect(next.left()).toBeNull();

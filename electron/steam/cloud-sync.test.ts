@@ -403,6 +403,47 @@ describe("files that can't be used", { timeout: 30_000 }, () => {
     expect(a.darts()).toBe(35);
   });
 
+  it("takes a finished run away from the other PC, though its file is gone here", async () => {
+    /** PC B, before it hears that the run it has too is over. */
+    const unaware = async () => {
+      const { a, b } = await twoPcs();
+      await a.start({ sync: false });
+      a.playLeg("", 15, false);
+      for (const name of ["run", "run.backup"]) a.files.delete(name);
+      await visit(a);
+      b.download();
+      return b;
+    };
+    const b = await unaware();
+    const old = b.texts();
+    await b.start();
+    const whole = b.texts();
+    expect(b.run()).toBeNull();
+    expect(b.darts()).toBe(35);
+    expect(Object.fromEntries(b.files)).not.toHaveProperty("run");
+    expect(Object.fromEntries(b.files)).not.toHaveProperty(["run.backup"]);
+    b.playLeg("next", 9);
+    expect(b.run()).toMatchObject({ seed: "next", number: 2 });
+    // Wherever that stops, the page has the old pair or the new one, and the next start ends it.
+    let stops = 0;
+    for (; ; stops++) {
+      const pc = await unaware();
+      const at = `stopped at ${stops}`;
+      try {
+        await pc.start({ stopAt: stops });
+        break;
+      } catch (error) {
+        if (!(error instanceof Stopped)) throw error;
+      }
+      await pc.start({ sync: false });
+      expect([old, whole], at).toContainEqual(pc.texts());
+      await pc.start();
+      expect(pc.texts(), at).toEqual(whole);
+    }
+    // The state twice, and both saves with their backups.
+    expect(stops).toBeGreaterThanOrEqual(6);
+  });
+
   it("doesn't let an old backup replace the newer saves in the cloud", async () => {
     const { a, b } = await twoPcs();
     await visit(a, () => a.playLeg("", 15));

@@ -181,7 +181,7 @@ function referee(pcs: readonly FakePc[]) {
       }
       shown.set(pc, now);
     },
-    /** Files of the saves are damaged, and with them what only they knew. */
+    /** Files of the saves are damaged or gone, and with them what only they knew. */
     damages(pc: FakePc) {
       known.set(pc, { ...of(pc), over: new Set() });
     },
@@ -257,7 +257,10 @@ async function live(life: Life, seed: string): Promise<void> {
     let isWhole = true;
     if (life.damage && chance(0.25)) {
       const files = [...pc.files.keys()].filter((f) => /^(run|profile)(\.backup)?$/.test(f));
-      for (const file of files) if (chance(0.5)) pc.files.set(file, `${pc.files.get(file)}!`);
+      for (const file of files) {
+        if (chance(0.35)) pc.files.set(file, `${pc.files.get(file)}!`);
+        else if (chance(0.25)) pc.files.delete(file);
+      }
       judge.damages(pc);
       isWhole = false;
     }

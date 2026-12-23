@@ -2,6 +2,7 @@ import { PROFILE_SLOT } from "../../src/platform/profile-save";
 import { RUN_SLOT } from "../../src/platform/run-save";
 import { slotFiles } from "../../src/platform/save-slot";
 import type { Haste, TextStorage } from "../../src/platform/storage";
+import type { FileStore } from "../file-store";
 import type { Replacing, SaveTexts } from "./cloud-files";
 
 /**
@@ -14,7 +15,8 @@ import type { Replacing, SaveTexts } from "./cloud-files";
  * the next start, unless the page has written the file since.
  *
  * The backups are replaced too, by the same texts. The page counts what a backup holds, and an old
- * one would bring back play that made way.
+ * one would bring back play that made way. A save the new pair doesn't have is removed with its
+ * backup, or a finished run could be gone on with.
  */
 export interface Replacement {
   /** The saves as the page is to read and write them. */
@@ -29,14 +31,17 @@ export interface Replacement {
   left(): Replacing | null;
 }
 
-export function createReplacement(files: TextStorage): Replacement {
-  /** What is still to be written, by file. */
-  const waiting = new Map<string, { readonly was: string | null; readonly text: string }>();
+export function createReplacement(files: FileStore): Replacement {
+  /** What is still to be written, by file, or to be removed where the text is null. */
+  const waiting = new Map<string, { readonly was: string | null; readonly text: string | null }>();
   const goOn = (haste?: Haste): void => {
     for (const [name, { was, text }] of waiting) {
       try {
         // Anything else in it was written after this, by a page that had read the new text.
-        if (files.read(name, haste) === was) files.write(name, text, haste);
+        if (files.read(name, haste) === was) {
+          if (text === null) files.remove(name, haste);
+          else files.write(name, text, haste);
+        }
         waiting.delete(name);
       } catch {
         // Held, or there is no room.
@@ -45,7 +50,10 @@ export function createReplacement(files: TextStorage): Replacement {
   };
   return {
     saves: {
-      read: (name, haste) => waiting.get(name)?.text ?? files.read(name, haste),
+      read(name, haste) {
+        const next = waiting.get(name);
+        return next === undefined ? files.read(name, haste) : next.text;
+      },
       write(name, text, haste) {
         files.write(name, text, haste);
         waiting.delete(name);
@@ -70,11 +78,11 @@ export function createReplacement(files: TextStorage): Replacement {
   };
 }
 
-/** Every file that holds `texts`: each save, and its backup before it. */
-function filesOf({ run, profile }: SaveTexts): Readonly<Record<string, string>> {
-  const of = (slot: string, text: string | null): Record<string, string> => {
+/** What every file is to hold for `texts`, or null for none: each save, and its backup before it. */
+function filesOf({ run, profile }: SaveTexts): Replacing {
+  const of = (slot: string, text: string | null): Replacing => {
     const { save, backup } = slotFiles(slot);
-    return text === null ? {} : { [backup]: text, [save]: text };
+    return { [backup]: text, [save]: text };
   };
   return { ...of(RUN_SLOT, run), ...of(PROFILE_SLOT, profile) };
 }

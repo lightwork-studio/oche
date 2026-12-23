@@ -11,6 +11,7 @@ import { RUN_SLOT } from "../../src/platform/run-save";
 import { createSaveSlot, memorySaveStorage } from "../../src/platform/save-slot";
 import type { TextStorage } from "../../src/platform/storage";
 import { createRunGame, type RunGame } from "../../src/render/run-scene";
+import type { FileStore } from "../file-store";
 import type { SaveTexts } from "../steam/cloud-files";
 import { type CloudSync, createCloudSync, finishReplacing, SYNC_FILE } from "../steam/cloud-sync";
 import { createReplacement } from "../steam/replacement";
@@ -67,9 +68,10 @@ export function createPc(server: CloudServer, name: string) {
     if (n !== stopAt || n % 2 === 1) act();
     if (hasStopped) throw new Stopped();
   };
-  const troubled = (storage: TextStorage): TextStorage => ({
+  const troubled = (storage: ReturnType<typeof memorySaveStorage>): FileStore => ({
     read: storage.read,
     write: (file, text) => written(() => storage.write(file, text)),
+    remove: (file) => written(() => storage.files.delete(file)),
   });
   /** Does `work` with `next` going wrong. What it makes of being stopped doesn't matter. */
   const during = async (next: Trouble, work: () => void | Promise<void>): Promise<void> => {

@@ -19,7 +19,7 @@ export interface AchievementSender {
  * profile. Everything is sent again at each start, so what was earned without Steam arrives later.
  * Steam takes none until it has loaded the player's stats, a moment after the start, so what it
  * refuses is tried again. One it keeps refusing, since it isn't set up in Steamworks under that name,
- * is named once by `log`. There is one call at a time, so a save for the cloud never waits for all of
+ * is named once by `log`, with any others. There is one call at a time, so a save for the cloud never waits for all of
  * them.
  */
 export function createAchievementSender(
@@ -30,6 +30,8 @@ export function createAchievementSender(
   const confirmed = new Set<string>();
   /** How often Steam has refused each name. A call that fails says nothing about the name. */
   const refusals = new Map<string, number>();
+  /** The refused names that the log doesn't have yet. */
+  let refused: string[] = [];
   let waiting: readonly string[] = [];
   let timer: NodeJS.Timeout | undefined;
   let waitMs = FIRST_RETRY_MS;
@@ -44,8 +46,7 @@ export function createAchievementSender(
     }
     const times = (refusals.get(name) ?? 0) + 1;
     refusals.set(name, times);
-    if (times === REFUSALS_TO_LOG && !closed)
-      log(`Steam doesn't take the achievement ${name}: is it published in Steamworks?`);
+    if (times === REFUSALS_TO_LOG) refused.push(name);
     return false;
   };
   const left = (): string[] => waiting.filter((name) => !confirmed.has(name));
@@ -62,6 +63,13 @@ export function createAchievementSender(
       if (await taken(name)) confirmed.add(name);
     }
     busy = false;
+    if (refused.length > 0 && !closed) {
+      log(
+        `Steam doesn't take these achievements: ${refused.join(", ")}. ` +
+          "They aren't published in Steamworks, or Steam hasn't loaded your stats.",
+      );
+      refused = [];
+    }
     if (closed || left().length === 0) return;
     timer = setTimeout(attempt, waitMs);
     waitMs = Math.min(waitMs * 2, LAST_RETRY_MS);

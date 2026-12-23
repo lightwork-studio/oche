@@ -41,8 +41,10 @@ When the game is registered:
    `pnpm steam:test --app <the ID>`. **That plays on the game's real cloud file.** Don't start the game
    itself on any PC from the first of these tests until `--clean`, and clean up straight after them:
    it puts back what was there before the first test, and anything played in between is gone.
-6. Then start the packaged build once from Steam itself. The log says `on, as app <the ID>`, and Steam
-   stops showing the game as running after it quits.
+6. Then start the packaged build from Steam itself, on two real PCs. The log says
+   `on, as app <the ID>`, and Steam stops showing the game as running after it quits. Play on the first
+   PC, wait three seconds and quit, and wait until Steam has synced. The second PC then offers the same
+   run. This is what decides whether saves travel between PCs.
 
 The package holds Valve's `steam_api64.dll`. Valve's SDK agreement allows shipping it with a game,
 and using the SDK means accepting that agreement. Whoever publishes the game does that. The licenses
@@ -52,8 +54,9 @@ of everything else in the library are in the package ([assets.md](assets.md)).
 
 A profile's achievements are the truth. The bridge only sends them, and nothing Steam has changes the
 profile. All of them are sent again after each start, so what was earned without Steam arrives later,
-and what Steam doesn't take is tried again while the game runs. The log names one that Steam keeps
-refusing, which is most likely missing or misspelled in Steamworks. A reset of the profile doesn't take
+and what Steam doesn't take is tried again while the game runs. The log names those that Steam keeps
+refusing: they are missing or misspelled in Steamworks, or Steam hasn't loaded the player's stats. A
+reset of the profile doesn't take
 them away on Steam.
 
 A new achievement needs a line in `STEAM_ACHIEVEMENTS` and an entry in Steamworks. A test fails
@@ -104,9 +107,9 @@ lost.
 
 **What makes way** is kept beside the saves when it holds anything more, such as a run in play that
 came further than on the PC where it ended. The PC that finds the conflict keeps it, run and profile
-under one number: `run.conflict.1.save` with `profile.conflict.1.save`, and so on. There are eight at most, and
-then the oldest makes room. The usual backups hold the new pair then, so the page can't count old play
-again from them.
+under one number: `run.conflict.1.save` with `profile.conflict.1.save`, and so on. There are eight at
+most, and then the oldest makes room. The usual backups hold the new pair then, so the page can't
+count old play again from them. When the new pair has no run, the old run's files are removed.
 
 **Replacing two files** can't be done in one step, so the bridge writes down what it replaces first,
 in `steam/sync.json`. If the game stops or a file is held, the page gets the new pair all the same,
@@ -153,8 +156,13 @@ that back later. The terminal shows what the bridge does, in lines that begin wi
 4. **Leaves the PC.** Quit the game. Steam stops showing Spacewar as running. Then open
    [Steam's list of cloud files](https://store.steampowered.com/account/remotestorage) in a browser:
    under Spacewar there is an `oche-saves.json` from just now. If you have a second real PC, start
-   `pnpm steam:test` there as well: it offers the same run. Clean up on that one first, and on this one
-   last, since this one knows what you had before.
+   `pnpm steam:test` there as well: it should offer the same run. If the file isn't in the list, or the
+   second PC doesn't offer the run, that may be because the test starts the game outside Steam. Steam
+   syncs before and after a session, and it isn't known whether that holds for such a start. The
+   packaged build started from Steam decides it, once the game is registered.
+
+   Clean up on the second PC first. Then wait until Steam's list shows that change, and only then
+   clean up on this one, which knows what you had before.
 5. **Conflict.** Win a leg as PC 2, wait three seconds and quit. Play another leg on PC 1 with
    `pnpm steam:test --offline`, quit, and start `pnpm steam:test`. The terminal says
    `both this PC and another one were played on`. The title offers one of the two runs, the stats show

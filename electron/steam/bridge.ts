@@ -2,6 +2,7 @@ import { decodeProfile } from "../../src/core/meta/profile-save";
 import { PROFILE_SLOT } from "../../src/platform/profile-save";
 import { RUN_SLOT } from "../../src/platform/run-save";
 import type { TextStorage } from "../../src/platform/storage";
+import type { FileStore } from "../file-store";
 import { type AchievementSender, createAchievementSender } from "./achievements";
 import type { SteamClient } from "./client";
 import { type CloudSync, createCloudSync, finishReplacing } from "./cloud-sync";
@@ -34,7 +35,7 @@ export interface SteamOptions {
   /** Starts what talks to Steam as `appId`. */
   readonly open: (appId: number) => SteamClient;
   /** The folder of the player's saves. */
-  readonly saves: TextStorage;
+  readonly saves: FileStore;
   /** The bridge's own folder. */
   readonly states: TextStorage;
   /** A name for this start of the game that no other has. */
