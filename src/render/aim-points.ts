@@ -9,6 +9,7 @@ import type { AimedPoints } from "../core/play/aimed-points";
  *   and goes to the other side where the window ends.
  * - A field worth more than its plain score is brass with a triangle up, one worth less is coral with
  *   a triangle down, and one worth its plain score is cream without a triangle. A bust is a word.
+ * - It is small and a little see-through, so the board and the aim stay what the eye goes to.
  * - A dark outline, as the reticle has, keeps it readable on any field and through smoke.
  *
  * Sizes are in 720ths of the window height, like the reticle's. The colours and the type are the UI
@@ -25,12 +26,15 @@ export interface AimPointsOverlay {
 const SVG = "http://www.w3.org/2000/svg";
 const SHADOW = "rgb(10, 8, 6)";
 /** How far the number's near corner is from the aim point, across and up. */
-const AWAY = { x: 27, y: 17 };
-const FONT = 20;
+const AWAY = { x: 24, y: 13 };
+const FONT = 13;
+/** How strong it is: a side note, and fainter still where the field is worth its plain score. */
+const STRONG = "0.85";
+const FAINT = "0.6";
 /** The triangle's width, with the gap to the number. */
-const MARK = 14;
+const MARK = 9;
 /** The widest it gets: a mark with four digits, or "Bust". */
-const WIDEST = 62;
+const WIDEST = 42;
 /** The least space to the window's edge. */
 const EDGE = 6;
 
@@ -69,11 +73,11 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
   const mark = document.createElementNS(SVG, "path");
   const text = document.createElementNS(SVG, "text");
   text.dataset.testid = "aim-points";
-  text.style.cssText = `font:700 ${FONT}px var(--kit-font-ui)`;
+  text.style.cssText = `font:600 ${FONT}px var(--kit-font-ui)`;
   for (const part of [mark, text]) {
     part.setAttribute("paint-order", "stroke");
     part.setAttribute("stroke", SHADOW);
-    part.setAttribute("stroke-width", "4.5");
+    part.setAttribute("stroke-width", "2.5");
     part.setAttribute("stroke-linejoin", "round");
     group.appendChild(part);
   }
@@ -95,9 +99,10 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
     text.textContent = bust ? "Bust" : String(points.points);
     const ink = bust || change < 0 ? "--kit-alarm" : change > 0 ? "--kit-brass-light" : "--kit-ink";
     group.style.fill = `var(${ink})`;
+    group.style.opacity = bust || change !== 0 ? STRONG : FAINT;
     group.dataset.change = bust ? "bust" : change > 0 ? "more" : change < 0 ? "less" : "none";
     mark.style.display = change === 0 ? "none" : "";
-    mark.setAttribute("d", change > 0 ? "M0 -2H10L5 -11Z" : "M0 -11H10L5 -2Z");
+    mark.setAttribute("d", change > 0 ? "M0 -1.5H6.5L3.25 -7.5Z" : "M0 -7.5H6.5L3.25 -1.5Z");
     // The mark is always the number's left neighbour, on either side of the aim.
     const room = change === 0 ? 0 : MARK;
     text.setAttribute("text-anchor", left ? "end" : "start");
