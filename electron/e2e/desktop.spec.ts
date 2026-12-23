@@ -49,8 +49,11 @@ const WINDOWED = JSON.stringify({
   vsync: true,
 });
 
-/** How often the game is started while it runs. */
-const SECOND_STARTS = { rounds: 3, atOnce: 8 };
+/**
+ * How often the game is started while it runs. When a second start ended too early, 12 of 200 crashed
+ * on CI with eight at a time, and 2 of 200 one by one. At that rate 64 miss it about once in 50 runs.
+ */
+const SECOND_STARTS = { rounds: 8, atOnce: 8 };
 
 /** What the sound test hears of the game: the worker's sounds, and what is played of them. */
 interface Heard {
@@ -588,7 +591,7 @@ test("leaves the game to one that runs, and says so when another program holds i
     expect(titleOf(game.pid)).toMatch(/^Oche \d+\.\d+\.\d+ \([0-9a-f]{7}\+?\)$/);
 
     // A second start ends without a word, and the first goes on. Ending too early crashes only some
-    // of them, mostly on a busy PC, so there are many, a few at a time (`electron/leave.ts`).
+    // starts, so there are many (`electron/leave.ts`).
     const codes: (number | null)[] = [];
     for (let round = 0; round < SECOND_STARTS.rounds; round++) {
       const starts = Array.from({ length: SECOND_STARTS.atOnce }, () => desktop.launch("."));
