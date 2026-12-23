@@ -69,13 +69,13 @@ test.describe("juice", () => {
     await expect(page.getByTestId("callout")).toBeHidden();
   });
 
-  test("the longest total a caller can have to say fits every window", async ({ page }) => {
-    for (const [width, height] of [
-      [1280, 720],
-      [1024, 768],
-      [800, 600],
-      [600, 900],
-    ] as const) {
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [800, 600],
+    [600, 900],
+  ] as const) {
+    test(`the longest total a caller can have to say fits ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto(scenarioUrl("leg-maximum", "1"));
       await waitForReady(page);
@@ -89,11 +89,11 @@ test.describe("juice", () => {
         return { left, right, line, font: Number.parseFloat(getComputedStyle(text).fontSize) };
       });
       // A 180 itself stays on one line.
-      expect(box.line, `${width}×${height}`).toBeLessThan(2 * box.font);
-      expect(box.left, `${width}×${height}`).toBeGreaterThanOrEqual(0);
-      expect(box.right, `${width}×${height}`).toBeLessThanOrEqual(width);
-    }
-  });
+      expect(box.line).toBeLessThan(2 * box.font);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width);
+    });
+  }
 
   test("with the system asking for reduced motion, a 180 has its sounds and callout but no hit-stop or shake", async ({
     page,
