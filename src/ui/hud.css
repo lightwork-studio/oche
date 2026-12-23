@@ -444,6 +444,9 @@
   .hud-turn {
     left: auto;
     right: calc(24 * var(--u));
+    /* With a line on who throws first and one on whose board it is, it just clears the column under it. */
+    padding-top: calc(7 * var(--u));
+    padding-bottom: calc(9 * var(--u));
     transform: none;
   }
 }
@@ -853,7 +856,7 @@
    opponent cards hide the banner, and the column stays at the top there, clear of the cards. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-turn:not([hidden]) ~ .hud-right {
-    top: calc(118 * var(--u));
+    top: calc(116 * var(--u));
   }
 }
 

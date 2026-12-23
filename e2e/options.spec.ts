@@ -27,8 +27,8 @@ const expect = expectSoon.configure({ timeout: 30_000 });
 const hint = (page: Page) => page.getByTestId("controls-hint");
 const said = (page: Page) => page.getByTestId("bindings-said");
 
-/** The colour the board's treble ring has on screen beside the 1: a green bed on the usual board. */
-async function trebleOne(page: Page): Promise<{ green: number; blue: number }> {
+/** The colour of the double 5 on screen: a green bed on the usual board, and clear of the reticle. */
+async function doubleFive(page: Page): Promise<{ green: number; blue: number }> {
   await drawFrame(page);
   const png = (await stableScreenshot(page)).toString("base64");
   return page.evaluate(async (base64) => {
@@ -44,7 +44,7 @@ async function trebleOne(page: Page): Promise<{ green: number; blue: number }> {
     if (ctx === null) throw new Error("no 2D context");
     ctx.drawImage(image, 0, 0);
     const turn = Math.PI / 10;
-    const at = hook.boardToViewport({ x: 103 * Math.sin(turn), y: 103 * Math.cos(turn) });
+    const at = hook.boardToViewport({ x: -166 * Math.sin(turn), y: 166 * Math.cos(turn) });
     const pixel = ctx.getImageData(at.x * image.width, at.y * image.height, 1, 1).data;
     return { green: pixel[1] ?? 0, blue: pixel[2] ?? 0 };
   }, png);
@@ -133,7 +133,7 @@ test("the safe colours change the board and the HUD at once, and back", async ({
     page
       .getByTestId("hud")
       .evaluate((e) => getComputedStyle(e).getPropertyValue("--kit-alarm").trim());
-  const [usual, before] = [await alarm(), await trebleOne(page)];
+  const [usual, before] = [await alarm(), await doubleFive(page)];
   expect(before.green).toBeGreaterThan(before.blue);
   const turn = async (): Promise<void> => {
     await page.getByTestId("settings-button").click();
@@ -147,7 +147,7 @@ test("the safe colours change the board and the HUD at once, and back", async ({
   await expect.poll(alarm).not.toBe(usual);
   await expect
     .poll(async () => {
-      const { green, blue } = await trebleOne(page);
+      const { green, blue } = await doubleFive(page);
       return blue - green;
     })
     .toBeGreaterThan(30);
@@ -155,7 +155,7 @@ test("the safe colours change the board and the HUD at once, and back", async ({
   await expect.poll(alarm).toBe(usual);
   await expect
     .poll(async () => {
-      const { green, blue } = await trebleOne(page);
+      const { green, blue } = await doubleFive(page);
       return green - blue;
     })
     .toBeGreaterThan(10);
