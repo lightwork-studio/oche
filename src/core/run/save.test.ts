@@ -841,6 +841,31 @@ describe("the save file", () => {
       ["a fractional position", (d) => (d.leg.draws = 1.5), /draws must be a whole number/],
       ["a leg in a lost run", (d) => (d.run.status = "lost"), /results|over/],
       ["an unknown ring", (d) => (d.leg.play.actions[0].hit.ring = "wire"), /ring/],
+      // Half a point would leave a score that no dart ever takes to 0.
+      ...([0.5, -20, SNAPSHOT_LIMITS.dartScore + 1, "20"] as const).flatMap(
+        (score): [string, (d: typeof data) => void, RegExp][] => [
+          [
+            `a counted dart of ${JSON.stringify(score)}`,
+            (d) => (d.leg.play.actions[0].hit.score = score),
+            /actions\[0\]\.hit\.score must be/,
+          ],
+          [
+            `a dart in the board of ${JSON.stringify(score)}`,
+            (d) => (d.leg.play.darts[0].hit.score = score),
+            /darts\[0\]\.hit\.score must be/,
+          ],
+          [
+            `points of ${JSON.stringify(score)}`,
+            (d) => (d.leg.play.darts[0].points = score),
+            /darts\[0\]\.points must be/,
+          ],
+        ],
+      ),
+      [
+        "a rule that isn't yes or no",
+        (d) => (d.leg.play.actions[0].rules = { canLeaveOne: 1 }),
+        /canLeaveOne must be/,
+      ],
       ["a breath past full", (d) => (d.leg.play.thrower.breath.steadiness = 2), /steadiness/],
       ["an unknown phase", (d) => (d.leg.play.phase = "paused"), /phase/],
       ["a dart with no landing", (d) => delete d.leg.play.darts[0].landing, /landing is missing/],

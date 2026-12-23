@@ -564,8 +564,8 @@ describe("rerolling", () => {
   });
 
   it("stops at the most rerolls a save holds, so the run can always be saved", () => {
-    // One reroll short of the most, with gold to spare. No hazards, so the run reads back as is.
-    const open = { ...inShop(WALLET_MAX), hazards: [] };
+    // One reroll short of the most, with gold to spare. No hazards, as before there were any.
+    const open = { ...inShop(WALLET_MAX), hazards: [], deal: null };
     const near: RunState = {
       ...open,
       shop: { offers: open.shop?.offers ?? [], rerolls: MAX_REROLLS - 1 },

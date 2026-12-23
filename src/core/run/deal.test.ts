@@ -9,7 +9,7 @@ import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
 import { autoplayInput } from "./autoplay";
 import { drawChoice } from "./choice";
 import { dealKey, dealLeg, hazardsInPlay, legNumbers } from "./deal";
-import type { RunState } from "./run";
+import { type RunState, runStats } from "./run";
 import { checksumOf, decodeRunSave, encodeRunSave, SAVE_FORMAT, SAVE_VERSION } from "./save";
 import { type RunSession, resumeRunSession, startRunSession } from "./session";
 
@@ -134,8 +134,8 @@ function file(data: unknown): string {
 describe("the deal", () => {
   it("draws the same leg from the same tables as when this was written", () => {
     // A small ladder of its own, so a balance pass doesn't move it. If this fails, the draw itself
-    // changed: raise `DRAW_EDITION` in deal.ts, so saved legs aren't held to the new draw, and
-    // update the draw here.
+    // or the numbers a leg starts with changed: raise `DRAW_EDITION` in deal.ts, so saved legs
+    // aren't held to the new ones, and update them here.
     const ladder: Ladder = {
       ...LADDER,
       venues: LADDER.venues.map((v) => ({
@@ -157,6 +157,52 @@ describe("the deal", () => {
       const card = (c?: { twist: { id: string; numbers: object }; gold: number }) =>
         `${c?.twist.id} ${Object.values(c?.twist.numbers ?? {}).join()} ${c?.gold}`;
       return [hazards.join(), card(choice?.riskier), card(choice?.safer)].join(" | ");
+    });
+    // The numbers each of those legs would start with on its riskier card, by effect. The content
+    // is pinned too, so tuning it doesn't move them.
+    const content = withNumbers({
+      "power-cut": { cap: 3, visitsPerLevel: 2, flickerPerLevel: 0.3 },
+      "last-call": { cap: 3, visitsPerLevel: 2, factor: 0.8 },
+      "sticky-floor": { cap: 3, visitsPerLevel: 2, lagMsPerLevel: 120 },
+      "long-night": { startScore: 701 },
+      "stay-on": { points: 100 },
+      "bounty-segment": { segment: 20, gold: 4, score: 0 },
+      "quiet-night": { width: 0.75 },
+    });
+    const numbers = [0, 1, 2, 3].map((n) => {
+      const seed = `pin-${n}`;
+      const dealt = dealLeg(ladder, content, seed, 5);
+      const choice = dealt.choice && { ...dealt.choice, picked: "riskier" as const };
+      const run = { ...startRunSession(seed, { ladder }).run, leg: 5, ...dealt, choice };
+      return legNumbers(run, ladder, content);
+    });
+    const powerCut = { cap: 2, visitsPerLevel: 2, flickerPerLevel: 0.3 };
+    const lastCall = { cap: 2, visitsPerLevel: 2, factor: 0.8 };
+    const stickyFloor = { cap: 2, visitsPerLevel: 2, lagMsPerLevel: 120 };
+    expect(numbers).toEqual([
+      { "last-call": lastCall, "sticky-floor": stickyFloor, "stay-on": { points: 100 } },
+      { "power-cut": powerCut, "last-call": lastCall, "long-night": { startScore: 701 } },
+      {
+        "power-cut": powerCut,
+        "sticky-floor": stickyFloor,
+        "bounty-segment": { segment: 2, gold: 4, score: 0 },
+      },
+      { "power-cut": powerCut, "last-call": lastCall, "stay-on": { points: 100 } },
+    ]);
+    // A twist that clears the hazards leaves them out of the leg's numbers.
+    const cleared: RunState = {
+      ...startRunSession("pin-0", { ladder }).run,
+      leg: 5,
+      ...dealLeg(ladder, content, "pin-0", 5),
+    };
+    if (cleared.choice === null) throw new Error("the leg has no cards");
+    const quiet = {
+      ...cleared.choice,
+      riskier: { ...cleared.choice.riskier, twist: { id: "quiet-night", numbers: {} } },
+      picked: "riskier" as const,
+    };
+    expect(legNumbers({ ...cleared, choice: quiet }, ladder, content)).toEqual({
+      "quiet-night": { width: 0.75 },
     });
     expect(drawn).toEqual([
       "last-call,sticky-floor | stay-on  40 | bounty-segment 12 10",
@@ -230,6 +276,63 @@ describe("the deal", () => {
   });
 });
 
+describe("a run won before the ladder grew", () => {
+  const LAST = LADDER.legs.length - 1;
+  const top = LADDER.legs[LAST];
+  if (top === undefined) throw new Error("the ladder has no legs");
+  /** The ladder with a tenth and an eleventh leg, at a venue of their own. */
+  const LONGER: Ladder = {
+    ...LADDER,
+    venues: [...LADDER.venues, { id: "town-hall", name: "The Town Hall" }],
+    legs: [...LADDER.legs, { ...top, venue: "town-hall" }, { ...top, venue: "town-hall" }],
+  };
+  const wonAt = (leg: number): RunState => {
+    const { run } = startRunSession("won", { ladder: LADDER });
+    const dealt = dealLeg(LADDER, GAME_CONTENT, "won", leg);
+    return {
+      ...run,
+      leg,
+      status: "won",
+      results: Array.from({ length: leg + 1 }, () => won),
+      ...dealt,
+      choice: dealt.choice && { ...dealt.choice, picked: "safer" },
+    };
+  };
+
+  it("stays won on the longer ladder, with the legs and venues it was won on", () => {
+    const run = wonAt(LAST);
+    const text = encodeRunSave({ run, leg: null });
+    expect(decodeRunSave(text, LADDER).run).toEqual(run);
+    const read = decodeRunSave(text, LONGER);
+    expect(read).toEqual({ run: { ...run, deal: null }, leg: null });
+    expect(runStats(read.run, LONGER)).toEqual(runStats(run, LADDER));
+    expect(runStats(read.run, LONGER)).toMatchObject({ legs: 9, legsWon: 9, venues: 3 });
+    // There is no next leg to go on to, so it can't be won a second time.
+    const session = resumeRunSession(read, { ladder: LONGER });
+    expect(session.between).toBe(true);
+    expect(() => session.nextLeg()).toThrow(/no next leg/);
+    // Saved again, and read again, it is the same.
+    expect(decodeRunSave(encodeRunSave(session.save()), LONGER)).toEqual(read);
+  });
+
+  it("still has to have won every leg, and to end on the last one of the tables that dealt it", () => {
+    const read = (run: RunState, ladder = LONGER) =>
+      decodeRunSave(encodeRunSave({ run, leg: null }), ladder);
+    const lost = { ...won, won: false, checkout: null };
+    const run = wonAt(LAST);
+    expect(() => read({ ...run, results: [...run.results.slice(0, -1), lost] })).toThrow(/won/);
+    expect(() => read({ ...run, results: run.results.slice(1) })).toThrow(/results/);
+    // Today's tables have nine legs, so a run they dealt isn't won after eight.
+    expect(() => read(wonAt(LAST - 1), LADDER)).toThrow(/a won run ends on the last leg/);
+  });
+
+  it("goes on up the longer ladder when it was still in play", () => {
+    const run: RunState = { ...wonAt(LAST), status: "playing", results: Array(LAST).fill(won) };
+    const read = decodeRunSave(encodeRunSave({ run, leg: null }), LONGER);
+    expect(runStats(read.run, LONGER)).toMatchObject({ status: "playing", legs: 11, venues: 4 });
+  });
+});
+
 describe("a leg saved before the tables changed", () => {
   it.each(TWISTS)("goes on dart for dart from a save, today and after any change: %s", (twist) => {
     const straight = playing(twist, 900);
@@ -292,6 +395,8 @@ describe("a leg saved before the tables changed", () => {
     const cases: [string, (d: Data) => void, RegExp | null][] = [
       ["another reward", (d) => (d.run.choice[risk].gold = 5000), null],
       ["another hazard", (d) => rename(d, d.run.hazards[0], "last-call"), null],
+      ["no hazards", (d) => drop(d, ...d.run.hazards), null],
+      ["no cards", (d) => without(d), null],
       ["an easier number", (d) => (d.leg.numbers["stay-on"].points = 60), null],
       ["a number out of range", (d) => (d.leg.numbers["stay-on"].points = 1), /points/],
       ["a number missing", (d) => delete d.leg.numbers["stay-on"].points, /points is missing/],
@@ -326,6 +431,20 @@ describe("a leg saved before the tables changed", () => {
       else expect(read, `${what}, before`).toThrow(message);
     }
 
+    /** Takes effects out of the leg, wherever the save names them. */
+    function drop(d: Data, ...ids: string[]): void {
+      d.run.hazards = d.run.hazards.filter((id: string) => !ids.includes(id));
+      for (const slots of [d.leg.numbers, d.leg.play.effects, d.leg.play.inForce]) {
+        for (const id of ids) delete slots[id];
+      }
+    }
+
+    /** Takes the leg's cards away, and its twist with them. */
+    function without(d: Data): void {
+      drop(d, "stay-on");
+      d.run.choice = null;
+    }
+
     /** Swaps the leg's hazard `from` for `to`, wherever the save names it. */
     function rename(d: Data, from: string, to: string): void {
       d.run.hazards = d.run.hazards.map((id: string) => (id === from ? to : id));
@@ -337,6 +456,16 @@ describe("a leg saved before the tables changed", () => {
         delete slots[from];
       }
     }
+  });
+
+  it("says what is missing when a leg of today's tables has none of its hazards or cards", () => {
+    const { seed } = seedWith("stay-on");
+    const run = atCards(seed);
+    const read = (change: Partial<RunState>) =>
+      decodeRunSave(encodeRunSave({ run: { ...run, ...change }, leg: null }), LADDER);
+    expect(() => read({ hazards: [] })).toThrow(/leg 4 has the hazards .*, not none/);
+    expect(() => read({ choice: null })).toThrow(/leg 4 offers a choice, but the run has none/);
+    expect(() => read({ hazards: [], choice: null, deal: null })).not.toThrow();
   });
 
   it("needs a migration when content a save can hold is gone, which loading it says", () => {

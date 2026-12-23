@@ -162,6 +162,16 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
     expect(targetOf("wild-double", 57, 3)).toBe("T19");
   });
 
+  it("goes for the single 1 at every skill where that finishes the leg", () => {
+    const pipeline = createPipeline([GAME_CONTENT.createEffect("any-way-home")]);
+    const info = { player: 0, own: true, leg: 0, index: 0, dartsAllowed: 3, remaining: 1 };
+    const scorer = pipeline.scorer(pipeline.initialStates(), info);
+    for (const { skill } of SKILLS) {
+      const target = chooseTarget(skillPolicy(skill), 1, 1, board, scorer, scorer);
+      expect(target.label, `skill ${skill}`).toBe("S1");
+    }
+  });
+
   it("goes for the bull at skills 4 and 5 once its upgrades make the bull pay more", () => {
     const own = (ids: string[], remaining: number) => {
       const pipeline = createPipeline(ids.map((id) => GAME_CONTENT.createEffect(id, id)));

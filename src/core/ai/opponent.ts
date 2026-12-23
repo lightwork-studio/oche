@@ -187,7 +187,7 @@ export function chooseAim(
   const solver = checkoutSolver(geometry, scorer);
   const outcomeOf = (target: Target) => {
     const { hit, canFinish } = solver.scored(target);
-    return scoreDart(remaining, hit, canFinish);
+    return scoreDart(remaining, hit, canFinish, solver.finishesOne);
   };
 
   const route = solver.find(remaining, dartsLeft);

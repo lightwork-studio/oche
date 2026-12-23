@@ -6,7 +6,7 @@ import type { Hit, Ring } from "../board/hit-test";
  * A dart takes its `score` off the player's remaining score. The dart busts when the remaining
  * score would
  * - go below 0 (`below-zero`),
- * - land on exactly 1 (`one-left`), or
+ * - land on exactly 1 (`one-left`), which no dart can finish, or
  * - reach 0 on a dart that isn't a double (`no-double`).
  *
  * A dart that reaches exactly 0 on a double or the bull (50) is a checkout and wins the leg. The
@@ -22,12 +22,19 @@ import type { Hit, Ring } from "../board/hit-test";
  * dart follows `scoredHit(hit)`: only a double or the bull finishes, and nothing is forgiven or
  * added.
  *
+ * **Leaving 1.** The rule against it exists because 1 can't be finished. Where effects let a single
+ * finish, a single 1 can, so a dart may leave 1 (`canLeaveOne`) as long as some bed of the player's
+ * board scores exactly 1 for them and may finish. A player whose singles score nothing, or whose 1
+ * is worth more, still busts on 1, because they could never get off it. `finishesFromOne`
+ * (`src/core/ai/checkout.ts`) is that check, for play and for the solver alike.
+ *
  * The rules compare remaining scores exactly. With regulation or other whole-number values every
  * score is a whole number. A board with fractional values can leave a fractional remaining score:
- * only exactly 1 is a bust then, and the leg can only be won by reaching exactly 0. A negative score
- * raises the remaining score and never busts by itself. In play, the effect pipeline rounds every
- * dart's score to a whole number before the match counts it (`src/core/effects/pipeline.ts`), so a
- * multiplier such as ×1.5 or a fractional segment value never leaves a score nobody can finish.
+ * only exactly 1 is a bust then (unless it may be left), and the leg can only be won by reaching
+ * exactly 0. A negative score raises the remaining score and never busts by itself. In play, the
+ * effect pipeline rounds every dart's score to a whole number before the match counts it
+ * (`src/core/effects/pipeline.ts`), so a multiplier such as ×1.5 or a fractional segment value
+ * never leaves a score nobody can finish.
  */
 export type BustReason = "below-zero" | "one-left" | "no-double";
 
@@ -68,6 +75,11 @@ export interface DartRules {
    * checks out adds none.
    */
   readonly extraDarts: number;
+  /**
+   * Whether the dart may leave exactly 1, because 1 can be finished (see "Leaving 1" above). When it
+   * is false, leaving 1 busts (`one-left`).
+   */
+  readonly canLeaveOne: boolean;
 }
 
 /** A dart as the rules count it: the hit, with its score after effects, and its rules. */
@@ -80,17 +92,25 @@ export type HitScorer = (hit: Hit) => ScoredHit;
 
 /** A hit under the plain rules: it finishes in a finishing ring, and forgives and adds nothing. */
 export function scoredHit(hit: Hit): ScoredHit {
-  return { hit, canFinish: isFinishingRing(hit.ring), forgiveBust: false, extraDarts: 0 };
+  return {
+    hit,
+    canFinish: isFinishingRing(hit.ring),
+    forgiveBust: false,
+    extraDarts: 0,
+    canLeaveOne: false,
+  };
 }
 
 /**
- * Applies one dart to a remaining score. `canFinish` says whether reaching 0 checks out, by
- * default when the dart is in a finishing ring. Throws a `RangeError` for a malformed hit or score.
+ * Applies one dart to a remaining score. `canFinish` says whether reaching 0 checks out, by default
+ * when the dart is in a finishing ring, and `canLeaveOne` whether it may leave 1. Throws a
+ * `RangeError` for a malformed hit or score.
  */
 export function scoreDart(
   remaining: number,
   hit: Hit,
   canFinish: boolean = isFinishingRing(hit.ring),
+  canLeaveOne = false,
 ): DartOutcome {
   assertFinite(remaining, "remaining score");
   assertHit(hit);
@@ -99,7 +119,7 @@ export function scoreDart(
   if (after === 0) {
     return canFinish ? { kind: "checkout" } : { kind: "bust", reason: "no-double" };
   }
-  if (after === 1) return { kind: "bust", reason: "one-left" };
+  if (after === 1 && !canLeaveOne) return { kind: "bust", reason: "one-left" };
   return { kind: "scored", remaining: after };
 }
 
@@ -110,6 +130,9 @@ export function assertDartRules(rules: DartRules): void {
   }
   if (typeof rules.forgiveBust !== "boolean") {
     throw new RangeError(`forgiveBust must be true or false: ${String(rules.forgiveBust)}`);
+  }
+  if (typeof rules.canLeaveOne !== "boolean") {
+    throw new RangeError(`canLeaveOne must be true or false: ${String(rules.canLeaveOne)}`);
   }
   if (!Number.isSafeInteger(rules.extraDarts) || rules.extraDarts < 0) {
     throw new RangeError(`extra darts must be a whole number from 0: ${rules.extraDarts}`);

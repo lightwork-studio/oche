@@ -1,7 +1,7 @@
 import type { Hit, Ring } from "../board/hit-test";
 import { freezeState } from "../effects/effect";
 import type { EffectStates } from "../effects/pipeline";
-import type { MatchAction } from "../match/match";
+import { LEG_RULE_LIMITS, type MatchAction } from "../match/match";
 import { assertHit } from "../match/rules";
 import {
   DataError,
@@ -53,6 +53,12 @@ export const SNAPSHOT_LIMITS = Object.freeze({
   wallet: WALLET_MAX,
   /** The crowd and the hot streak. `restorePlay` holds them to the economy table's own tops. */
   meter: 1_000_000,
+  /**
+   * What one dart scores: as much as the longest leg an effect may set. A dart scores a whole number
+   * from 0 after every effect, so a save with half a point, which would leave a score nobody can
+   * finish, was never played.
+   */
+  dartScore: LEG_RULE_LIMITS.startScore,
 });
 
 /**
@@ -140,6 +146,11 @@ function readTurn(value: unknown, path: string): number {
   return deg;
 }
 
+/** What a dart scored: a whole number from 0. */
+function readPoints(value: unknown, path: string): number {
+  return readNumber(value, path, { min: 0, max: SNAPSHOT_LIMITS.dartScore, integer: true });
+}
+
 function readHit(value: unknown, path: string): Hit {
   const h = readObject(value, path, ["ring", "segment", "score"]);
   const hit: Hit = {
@@ -147,7 +158,7 @@ function readHit(value: unknown, path: string): Hit {
     segment: readNullable(h.segment, `${path}.segment`, (v, p) =>
       readNumber(v, p, { min: 1, max: 20, integer: true }),
     ),
-    score: readNumber(h.score, `${path}.score`),
+    score: readPoints(h.score, `${path}.score`),
   };
   assertHit(hit);
   return hit;
@@ -158,7 +169,12 @@ function readAction(value: unknown, path: string): MatchAction {
   readChoice(a.type, `${path}.type`, ["throw"] as const);
   const hit = readHit(a.hit, `${path}.hit`);
   if (a.rules === undefined) return { type: "throw", hit };
-  const r = readObject(a.rules, `${path}.rules`, [], ["canFinish", "forgiveBust", "extraDarts"]);
+  const r = readObject(
+    a.rules,
+    `${path}.rules`,
+    [],
+    ["canFinish", "canLeaveOne", "forgiveBust", "extraDarts"],
+  );
   return {
     type: "throw",
     hit,
@@ -166,6 +182,9 @@ function readAction(value: unknown, path: string): MatchAction {
       ...(r.canFinish === undefined
         ? {}
         : { canFinish: readBoolean(r.canFinish, `${path}.rules.canFinish`) }),
+      ...(r.canLeaveOne === undefined
+        ? {}
+        : { canLeaveOne: readBoolean(r.canLeaveOne, `${path}.rules.canLeaveOne`) }),
       ...(r.forgiveBust === undefined
         ? {}
         : { forgiveBust: readBoolean(r.forgiveBust, `${path}.rules.forgiveBust`) }),
@@ -230,7 +249,7 @@ function readThrownDart(value: unknown, path: string): ThrownDart {
     landing: readPoint(d.landing, `${path}.landing`, SNAPSHOT_LIMITS.pointMm),
     turnDeg: readTurn(d.turnDeg, `${path}.turnDeg`),
     hit: readHit(d.hit, `${path}.hit`),
-    points: readNullable(d.points, `${path}.points`, readNumber),
+    points: readNullable(d.points, `${path}.points`, readPoints),
     stuck: readBoolean(d.stuck, `${path}.stuck`),
     outcome: readNullable(d.outcome, `${path}.outcome`, (v, p) => readChoice(v, p, OUTCOMES)),
     timedOut: readBoolean(d.timedOut, `${path}.timedOut`),

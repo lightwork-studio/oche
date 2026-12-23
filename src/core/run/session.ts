@@ -11,6 +11,9 @@ import type { ContentRegistry } from "../content/registry";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
 import {
+  baseConditions,
+  conditionsOf,
+  DEFAULT_PLAY_TIMING,
   type PlayConfig,
   type PlayEvent,
   type PlayInput,
@@ -36,6 +39,7 @@ import {
   type RunState,
   startRun,
   type TwistInfo,
+  twistInfo,
   withoutHazards,
 } from "./run";
 import {
@@ -88,8 +92,13 @@ export interface RunSession {
    * step a leg that is only on show (a run resumed after its end).
    */
   step(input: PlayInput, dtMs: number): PlayStep & { readonly checkpoint: boolean };
-  /** The twist of the leg at the oche, or null when it has none. */
+  /**
+   * The twist of the leg at the oche, or null when it has none. Its detail line has the time the
+   * player has for a visit now, with their upgrades and the hazards counted in.
+   */
   readonly twist: TwistInfo | null;
+  /** The twist of an opponent card, with the time for a visit it would leave the player. */
+  twistOf(card: OpponentCard): TwistInfo;
   /**
    * The opponent card picked for the leg at the oche, or null for a leg without one. It stays with
    * the finished leg, so its result can name the card's reward.
@@ -370,7 +379,20 @@ function createSession(
       return oche.state;
     },
     get twist() {
-      return oche.twist;
+      if (oche.twist === null) return null;
+      const { id } = oche.twist;
+      const { visitTimeMs } = conditionsOf(oche.state, oche.config);
+      return twistInfo({ id, numbers: oche.numbers[id] ?? {} }, content, visitTimeMs);
+    },
+    twistOf({ twist }) {
+      // The clock as the leg would start with it: the hazards haven't built up yet.
+      const effect = content.createEffect(twist.id, twist.id, twist.numbers);
+      const effects = createPipeline([...ownOf().effects, effect]);
+      const { visitTimeMs } = effects.conditions(
+        baseConditions(DEFAULT_PLAY_TIMING),
+        effects.initialStates(),
+      );
+      return twistInfo(twist, content, visitTimeMs);
     },
     get card() {
       return oche.card;

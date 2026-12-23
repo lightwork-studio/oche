@@ -209,6 +209,10 @@ describe("the rule twists", () => {
     }
   });
 
+  it("quiet night: says that the board is narrower for both", () => {
+    expect(GAME_CONTENT.get("quiet-night").description).toMatch(/narrower for you both/);
+  });
+
   it("read as one line with the numbers their card rolled", () => {
     const detail = (id: string, numbers: Record<string, number> = {}) =>
       twistDetail(GAME_CONTENT.get(id), numbers);
@@ -218,6 +222,11 @@ describe("the rule twists", () => {
     expect(detail("bounty-segment", { segment: 17 })).toBe("Money on the 17: +4 gold a dart");
     expect(detail("closing-time")).toBe("9 seconds a visit");
     expect(detail("closing-time", { ms: 7500 })).toBe("7.5 seconds a visit");
+    // With what else touches the clock counted in, when that is known.
+    const clock = (ms: number) => twistDetail(GAME_CONTENT.get("closing-time"), {}, ms);
+    expect(clock(14_000)).toBe("14 seconds a visit");
+    expect(clock(9000 * 0.8 ** 2)).toBe("5.8 seconds a visit");
+    expect(twistDetail(GAME_CONTENT.get("long-night"), {}, 14_000)).toBe("701 to start");
     expect(detail("head-start")).toBe("Your rival starts 60 points ahead");
     expect(detail("stay-on")).toBe("Score 100 or more to throw again");
     expect(detail("quiet-night")).toBe("No hazards, rings 25% narrower");

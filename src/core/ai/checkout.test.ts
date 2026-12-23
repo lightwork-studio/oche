@@ -28,6 +28,7 @@ import {
   doubleSplits,
   findCheckout,
   findCheckoutAcross,
+  finishesFromOne,
 } from "./checkout";
 
 const REGULATION = createBoardGeometry();
@@ -430,6 +431,24 @@ describe("findCheckout with scoring effects", () => {
     expect(labels(77, 2)).toEqual(["T20", "S17"]);
     // The usual rules have no use for it: 18 is a double 9 there.
     expect(findCheckout(18, 3, REGULATION)?.darts.map((d) => d.label)).toEqual(["D9"]);
+  });
+
+  it("may leave 1 where a bed scores 1 and may finish, and nowhere else", () => {
+    const anyBed = (hit: Hit): ScoredHit => ({ ...scoredHit(hit), canFinish: hit.score > 0 });
+    const worth = (factor: number) => (hit: Hit) =>
+      anyBed(hit.ring === "single" ? { ...hit, score: hit.score * factor } : hit);
+    expect(finishesFromOne(REGULATION, scoredHit)).toBe(false);
+    expect(finishesFromOne(REGULATION, anyBed)).toBe(true);
+    // A single 1 that scores nothing, or 2, doesn't finish 1. On a board whose 1 counts for 5,
+    // nothing does.
+    expect(finishesFromOne(REGULATION, worth(0))).toBe(false);
+    expect(finishesFromOne(REGULATION, worth(2))).toBe(false);
+    const noOne = createBoardGeometry(setSegmentValue(NO_MODIFIERS, 1, 5));
+    expect(finishesFromOne(noOne, anyBed)).toBe(false);
+
+    expect(findCheckout(1, 3, REGULATION, anyBed)?.darts.map((d) => d.label)).toEqual(["S1"]);
+    expect(findCheckout(1, 3, REGULATION, worth(2))).toBeNull();
+    expect(findCheckout(1, 3, REGULATION)).toBeNull();
   });
 
   it("plans with the scores the match counts, rounded, and every route wins the leg", () => {

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
-import { autoplay } from "../core/run/autoplay";
+import { autoplay, autoplayInput } from "../core/run/autoplay";
+import { dealLeg } from "../core/run/deal";
 import { checksumOf, encodeRunSave, SAVE_FORMAT, SAVE_VERSION } from "../core/run/save";
-import { type RunSession, startRunSession } from "../core/run/session";
+import { type RunSession, resumeRunSession, startRunSession } from "../core/run/session";
 import { RUN_SLOT, runSaveSlot, saveRun } from "./run-save";
 import {
   createSaveSlot,
@@ -460,6 +462,44 @@ describe("the run save slot", () => {
     expect(fallback.value.run).toMatchObject(migrated);
     expect(storage.files.get(FILES.backup)).toBe(V8_SAVE);
     expect(storage.files.get(copy(1))).toBe(truncated(updated));
+  });
+
+  it("loads a won run and not its backup when the ladder has grown since, so it isn't won twice", () => {
+    // The last leg, from a run that has won the eight before it: played until the player wins it.
+    const last = PLACEHOLDER_LADDER.legs.length - 1;
+    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+    const storage = memorySaveStorage();
+    const slot = runSaveSlot(storage, OPTIONS);
+    let session: RunSession | null = null;
+    for (let n = 0; n < 40 && session?.run.status !== "won"; n++) {
+      const { run } = startRunSession(`won-${n}`, OPTIONS);
+      const dealt = dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, run.seed, last);
+      const results = Array(last).fill(won);
+      const at = { ...run, leg: last, results, gold: 200, ...dealt };
+      session = resumeRunSession({ run: at, leg: null }, OPTIONS);
+      session.choose("safer");
+      session.nextLeg();
+      // Saved as the game does, after every dart.
+      for (let i = 0; i < 60_000 && session.state.phase !== "leg-over"; i++) {
+        if (session.step(autoplayInput(session), STEP).checkpoint) saveRun(slot, session);
+      }
+    }
+    expect(session?.run.status).toBe("won");
+    const files = [FILES.save, FILES.backup].map((name) =>
+      JSON.parse(storage.files.get(name) ?? ""),
+    );
+    // The backup is the leg before the winning dart: loading it would let the run be won again.
+    expect(files.map((f) => f.data.run.status)).toEqual(["won", "playing"]);
+
+    const top = PLACEHOLDER_LADDER.legs[last];
+    if (top === undefined) throw new Error("the ladder has no last leg");
+    const longer = { ...PLACEHOLDER_LADDER, legs: [...PLACEHOLDER_LADDER.legs, top] };
+    const loaded = runSaveSlot(storage, { ladder: longer }).load();
+    expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (loaded.status !== "loaded") throw new Error("expected the won run");
+    expect(loaded.value.run).toMatchObject({ status: "won", leg: last });
+    expect(loaded.value.between).toBe(true);
+    expect(() => loaded.value.nextLeg()).toThrow();
   });
 
   it("falls back to the backup for a save whose checksum fails", () => {

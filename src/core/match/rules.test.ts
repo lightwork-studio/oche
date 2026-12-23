@@ -90,12 +90,23 @@ describe("scoreDart", () => {
     expect(scoreDart(61, treble(20), true)).toEqual({ kind: "bust", reason: "one-left" });
   });
 
+  it("busts on leaving 1, unless the dart's rules say that 1 can be finished", () => {
+    expect(scoreDart(21, single(20))).toEqual({ kind: "bust", reason: "one-left" });
+    expect(scoreDart(21, single(20), true)).toEqual({ kind: "bust", reason: "one-left" });
+    expect(scoreDart(21, single(20), true, true)).toEqual({ kind: "scored", remaining: 1 });
+    expect(scoreDart(1, single(1), true, true)).toEqual({ kind: "checkout" });
+    // From 1, everything else is a bust as ever.
+    expect(scoreDart(1, single(2), true, true)).toEqual({ kind: "bust", reason: "below-zero" });
+    expect(scoreDart(1, single(1), false, true)).toEqual({ kind: "bust", reason: "no-double" });
+  });
+
   it("gives plain rules for a hit: a finishing ring finishes, nothing forgiven or added", () => {
     expect(scoredHit(double(20))).toEqual({
       hit: double(20),
       canFinish: true,
       forgiveBust: false,
       extraDarts: 0,
+      canLeaveOne: false,
     });
     expect(scoredHit(treble(20)).canFinish).toBe(false);
     expect(scoredHit(BULL).canFinish).toBe(true);
@@ -112,6 +123,9 @@ describe("scoreDart", () => {
     );
     expect(() => assertDartRules({ ...plain, forgiveBust: "yes" as unknown as boolean })).toThrow(
       RangeError,
+    );
+    expect(() => assertDartRules({ ...plain, canLeaveOne: 1 as unknown as boolean })).toThrow(
+      /canLeaveOne/,
     );
   });
 

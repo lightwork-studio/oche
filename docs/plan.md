@@ -97,6 +97,10 @@ seeded run keeps a local best score. A global leaderboard may come later (see th
   Monte Carlo simulator for balance.
 - **Leaderboard (postponed):** a Cloudflare Worker with D1. Any infrastructure goes through our
   infrastructure code. The server validates daily runs by replaying the seed and inputs.
+- **Ranked runs need a content version (M6.T1, M6.T2):** a run that crosses an update keeps the
+  hazards, cards and leg numbers it was dealt before it, and takes the new ones after. The seed and
+  the inputs alone can't replay such a run. So a ranked run needs a content version, and M6.T1 has
+  to say what happens to a run that crosses from one to the next.
 
 ### Architecture
 
@@ -217,10 +221,10 @@ version with a migration (`src/core/run/save.ts`):
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
 - removing or renaming a hazard, a twist or an opponent;
-- building a hazard or a twist with another factory, giving its factory other numbers, or narrowing a
-  number's range past one a saved leg can hold;
-- another ladder ID or fewer legs (more legs only refuse the save of a run already won, which holds
-  nothing but its summary);
+- building a hazard or a twist with another factory, giving its factory's numbers other names, or
+  narrowing a number's range past one a saved leg can hold;
+- another ladder ID or fewer legs. More legs need none: a run in play goes on up the longer ladder,
+  and a run already won stays won, with the legs and venues of the ladder it was won on;
 - a lower cap for the hot streak, or a lower maximum for the crowd.
 
 These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
@@ -235,17 +239,26 @@ numbers. So those can change freely too, and saves outlive it:
 - the run keeps the hazards and cards it drew, a leg in play keeps the numbers its hazards and twist
   started with (`leg.numbers`), and the run names the tables that dealt it (`run.deal`, a checksum of
   them);
-- a save dealt from today's tables must hold exactly what its seed draws for the leg, so nothing in
-  it can have been changed;
+- a leg that hasn't started yet, in the shop or at its cards, keeps its hazards and cards, but takes
+  today's twist numbers, hazard numbers and caps when it starts. Only what a card rolled for itself,
+  such as Side Bet's segment, stays;
+- a save dealt from today's tables must hold exactly what its seed draws for the leg, hazards and
+  cards that are missing included, so nothing in it can have been changed;
 - a save dealt from other tables can't be compared with a draw that is gone. It must hold only what
   the content allows: hazards, twists and opponents that exist, each once, and numbers in their
-  factories' ranges, which are what keeps a leg playable. It goes on as it was, and the next leg is
-  dealt from today's tables.
+  factories' ranges, which are what keeps a leg playable, together with a floor of five seconds under
+  a visit's time (`MIN_VISIT_TIME_MS`). It goes on as it was, and the next leg is dealt from today's
+  tables.
 
 Naming other tables gives a tampered save the second, looser check. That is accepted: a save is a file
 on the player's machine, its checksum is no secret, and whoever forges it can already give themselves
-any gold and any upgrades. A change to the way a leg is drawn, rather than to the tables, raises
-`DRAW_EDITION`, and `deal.test.ts` fails until it is.
+any gold and any upgrades. A change to the code that deals a leg, rather than to the tables, raises
+`DRAW_EDITION`: the draws themselves, the numbers a leg starts with (`legNumbers`), and which hazards
+are in play under a twist (`hazardsInPlay`, `Effect.clearsHazards`). `deal.test.ts` pins them and
+fails until it is raised.
+
+What the darts of a saved leg scored is checked as well: whole numbers from 0, as play counts them,
+and never a player left on 1 in a leg where nothing finishes 1. So no save holds a leg that can't end.
 
 **Hazards.** A hazard is an effect (`src/core/content/hazards.ts`) whose state counts the
 player's visits in the leg and keeps a level, from 0 up to a cap, rising one level every few
@@ -276,7 +289,10 @@ that lives for its leg only. _Happy Hour_, _Side Bet_ and _Rowdy House_ change w
 set through `modifyMatch`, which the leg resolves once before its first dart. _Closing Time_ caps the
 visit timer, _Any Way Home_ lets every ring finish for both players, and _Quiet Night_ narrows the
 rings and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
-from whatever score is left and whatever may finish, so a twist needs nothing of its own there. No
+from whatever score is left and whatever may finish, so a twist needs nothing of its own there. Under
+_Any Way Home_ a dart may also leave 1, for the player and the rival, as long as one of their beds
+scores exactly 1 and may finish (`finishesFromOne`): with singles that score nothing, 1 is still a
+bust. _Closing Time_ shows the time the player really has, with their upgrades and the hazards. No
 twist can make a leg impossible, alone or with any upgrades and hazards, and its card says so when
 the finish is harder to hit (`src/core/content/twist-combos.test.ts`). The HUD shows the twist in
 force, with its icon.

@@ -23,9 +23,10 @@ import type { Vec2 } from "../vec2";
  *   a board hook: it is the `spinDegPerS` condition below. Whose board it changes is a matter of
  *   scope (below).
  * - `modifyMatch`: the leg's match rules (`LegRules`: the start score, the darts per visit, the
- *   rival's head start and what a visit takes to stay at the oche), before the leg starts. The run resolves them once per leg (`legConfig` in `run/run.ts`), from
- *   the states the effects bring into the leg, and they hold for the whole leg, so a saved leg
- *   replays under the same rules. A rule twist sets a short leg of 301 or a long night of 701 here.
+ *   rival's head start and what a visit takes to stay at the oche), before the leg starts. The run
+ *   resolves them once per leg (`legConfig` in `run/run.ts`), from the states the effects bring into
+ *   the leg, and they hold for the whole leg, so a saved leg replays under the same rules. A rule
+ *   twist sets a short leg of 301 or a long night of 701 here.
  * - `modifyConditions`: the conditions at the oche (`OcheConditions`): the visit time, how fast
  *   the board turns, how far the aim lags the mouse, and how hard the lights flicker. Play reads
  *   them every step.
@@ -174,6 +175,11 @@ export interface DartInfo {
   readonly dartsAllowed: number;
   /** The player's score before this dart. */
   readonly remaining: number;
+  /**
+   * Whether the dart may leave 1, because one of the player's beds scores exactly 1 and may finish
+   * (`finishesFromOne`). False when left out, as in every leg without a twist for it.
+   */
+  readonly canLeaveOne?: boolean;
 }
 
 export interface StateContext<S> {

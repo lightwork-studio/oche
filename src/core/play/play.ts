@@ -1,4 +1,9 @@
-import { type CheckoutRoute, findCheckout, findCheckoutAcross } from "../ai/checkout";
+import {
+  type CheckoutRoute,
+  findCheckout,
+  findCheckoutAcross,
+  finishesFromOne,
+} from "../ai/checkout";
 import { type OpponentProfile, opponentThrow, prepareOpponent } from "../ai/opponent";
 import {
   type BoardGeometry,
@@ -487,7 +492,8 @@ export function conditionsOf(state: PlayState, config: PlayConfig): OcheConditio
   return pipelineOf(config).conditions(baseConditions(config), state.inForce);
 }
 
-function baseConditions(config: PlayConfig): OcheConditions {
+/** The conditions at the oche before any effect. */
+export function baseConditions(config: Pick<PlayConfig, "visitTimeMs">): OcheConditions {
   return { visitTimeMs: config.visitTimeMs, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
 }
 
@@ -641,6 +647,19 @@ function dartInfoOf(match: MatchState, config: PlayConfig, player: number): Dart
 }
 
 /**
+ * Whether the dart `info` may leave its player 1: whether they could finish from 1 on the board they
+ * throw at, scored as it would be with 1 left.
+ */
+function mayLeaveOne(
+  config: PlayConfig,
+  effects: EffectStates,
+  geometry: BoardGeometry,
+  info: DartInfo,
+): boolean {
+  return finishesFromOne(geometry, pipelineOf(config).scorer(effects, { ...info, remaining: 1 }));
+}
+
+/**
  * The last answer of `checkoutRoute` for each dart in hand, by its scorer: play asks every frame,
  * and a route across a change of scoring is worked out only once per dart.
  */
@@ -769,13 +788,16 @@ function countDart(
   const player = currentPlayer(state.match);
   if (player === null) throw new Error("no visit is in play");
   const pipeline = pipelineOf(config);
-  const info = dartInfo(state, config, player);
+  const next = dartInfo(state, config, player);
+  const canLeaveOne = mayLeaveOne(config, state.effects, state.geometry, next);
+  const info: DartInfo = { ...next, canLeaveOne };
   const scored = pipeline.score(hit, state.effects, info);
   const step = reduce(state.match, {
     type: "throw",
     hit: scored.hit,
     rules: {
       canFinish: scored.canFinish,
+      canLeaveOne: scored.canLeaveOne,
       forgiveBust: scored.forgiveBust,
       extraDarts: noExtraDarts ? 0 : scored.extraDarts,
     },
@@ -984,8 +1006,8 @@ export function snapshotPlay(state: PlayState): PlaySnapshot {
  * It replays the match from the snapshot's actions, rebuilds the boards from the config and the
  * states in force, and fits the AI as `startPlay` does. Throws if the snapshot doesn't fit the
  * config: an action the rules reject, a player who doesn't exist, a phase that doesn't match
- * the match (a dart in the air with none thrown, a finished leg still being aimed at), or a meter
- * past the economy table's top.
+ * the match (a dart in the air with none thrown, a finished leg still being aimed at), a player on 1
+ * in a leg where 1 can't be finished, or a meter past the economy table's top.
  */
 export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlayState {
   assertPlayConfig(config);
@@ -1001,6 +1023,16 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
     legBeforeShown(match, config, snapshot.phase),
   );
   const boards = resolveBoards(config, inForce);
+  const leg = currentLeg(match);
+  leg.scores.forEach((remaining, player) => {
+    if (remaining !== 1) return;
+    const own = player === ownerOf(config);
+    const { dartsPerVisit: dartsAllowed } = match.config;
+    const info = { player, own, leg: leg.index, index: 0, dartsAllowed, remaining };
+    if (!mayLeaveOne(config, effects, boardFor(boards, player).geometry, info)) {
+      throw new RangeError(`player ${player} has 1 left, which no bed of theirs finishes`);
+    }
+  });
   assertThrowParams(handOf(config, match, effects, boards, snapshot.economy.crowd));
 
   if (snapshot.turn >= players) throw new RangeError(`no player ${snapshot.turn} in this leg`);

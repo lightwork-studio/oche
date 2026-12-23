@@ -53,9 +53,9 @@ export interface OpponentDef {
    * game with it shipped. Their name and strength may. A saved leg without cards takes the opponent
    * the ladder has there today.
    *
-   * A saved leg keeps its cards, so opponents can move to other legs or roles, and legs and opponents
-   * can be added, without breaking a save (`run/deal.ts`). Removing or renaming one that a save can
-   * hold needs a new save version and a migration (`run/save.ts`).
+   * A saved leg keeps its cards, so opponents can move to other legs or roles, and legs and
+   * opponents can be added, without breaking a save (`run/deal.ts`). Removing or renaming one that
+   * a save can hold needs a new save version and a migration (`run/save.ts`).
    */
   readonly id: string;
   /** The name players see. */
@@ -77,7 +77,7 @@ export interface LadderLeg {
 
 /** What the two opponent cards of a leg with a rival carry besides their opponents. */
 export interface CardTable {
-  /** The rival's card: a harsher twist and a bigger reward. */
+  /** The rival's card: a twist meant to be harsher and a bigger reward. */
   readonly riskier: CardTier;
   /** The leg's own opponent's card: a milder twist and a smaller reward. */
   readonly safer: CardTier;
@@ -154,12 +154,15 @@ function leg(
  * to level 2; a leg at the Harbour Bar has two, up to level 3, and the board may turn; a leg at
  * the Ski Lodge has two of five, up to level 4, and the numbers may swap.
  *
- * From the second venue on, every leg offers a choice. The rival averages 6 more than the leg's
- * own opponent and finishes 3 points more often, a little stronger than the next leg's opponent. The
- * riskier card carries a harsher twist and pays 40 gold for the win, and more for the twists that
- * cost the player most; the safer card carries a milder one and pays 10. Some twists can be on either
- * card, because they cut both ways. A leg earns about 90 gold from its darts at the Harbour Bar, so
- * the rival's purse is worth about half a leg.
+ * From the second venue on, every leg offers a choice. The rival averages 6 more than the leg's own
+ * opponent and finishes 3 points more often, a little stronger than the next leg's opponent. The
+ * riskier card carries a twist meant to be harsher and pays 40 gold for the win, and more for the
+ * twists that look like costing the player most; the safer card carries a milder one and pays 10.
+ * Some twists can be on either card, because they cut both ways. These are first guesses: in small
+ * samples Long Night and Winner Stays On weren't harder for a skill 4 bot than a plain leg, and no
+ * bot ever loses a dart to the timer, so the simulator can't rate Closing Time. M4.T7 balances
+ * them. A leg earns about 90 gold from its darts at the Harbour Bar, so the rival's purse is worth
+ * about half a leg.
  */
 export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   id: "placeholder-1",
@@ -229,12 +232,12 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
  * Throws a `RangeError` for a ladder a run can't climb: no legs, an ID in the wrong form, a venue
  * listed twice or never played, a leg at an unknown venue, legs of a venue that aren't together or
  * out of the venues' order, a blank name, an opponent ID used for two different opponents, an
- * opponent profile outside what the AI can fit, venue
- * hazards that don't add up (a hazard listed twice, more per leg than the pool has, a cap out of
- * range), a rival no stronger than the leg's own opponent, or a rival without a card table, or a
- * card table that doesn't add up (an empty twist pool or one with a twist twice, no twist left for the
- * safer card, a reward out of range or for a twist the card can't carry, a roll that isn't a whole
- * range). Whether the hazards and twists exist is `assertLadderContent`'s check.
+ * opponent profile outside what the AI can fit, venue hazards that don't add up (a hazard listed
+ * twice, more per leg than the pool has, a cap out of range), a rival no stronger than the leg's
+ * own opponent, or a rival without a card table, or a card table that doesn't add up (an empty
+ * twist pool or one with a twist twice, no twist left for the safer card, a reward out of range or
+ * for a twist the card can't carry, a roll that isn't a whole range). Whether the hazards and
+ * twists exist is `assertLadderContent`'s check.
  */
 export function assertLadder(ladder: Ladder): void {
   if (!ID_PATTERN.test(ladder.id)) throw new RangeError(`bad ladder ID: ${ladder.id}`);

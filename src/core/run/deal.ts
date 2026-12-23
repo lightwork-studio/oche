@@ -19,8 +19,10 @@ import { drawChoice, type OpponentCard, type OpponentChoice, pickedCard } from "
  * - **Dealt from other tables** (another key, or null for a save from before there were keys): the
  *   draw can't be repeated, so they must be something the content allows: hazards that are hazards,
  *   each once, opponents of the ladder, twists that are twists, and numbers their factories take
- *   (`assertDeal`). The factories' ranges are what keeps a leg playable, so no such leg can crash the
- *   game or be impossible to finish. The leg after it is dealt from today's tables again.
+ *   (`assertDeal`). The factories' ranges, and the floor under a visit's time (`MIN_VISIT_TIME_MS`),
+ *   are what keeps a leg playable, so no such leg can crash the game or be impossible to finish. The
+ *   leg after it is dealt from today's tables again. A leg that hasn't started keeps its hazards and
+ *   cards, and takes today's numbers and caps when it does.
  *
  * A save is a file on the player's own machine and holds no secret. Someone who works out the
  * checksum can already write themselves any gold and any upgrades; naming other tables gets them no
@@ -28,8 +30,9 @@ import { drawChoice, type OpponentCard, type OpponentChoice, pickedCard } from "
  *
  * So a change to the tables needs no new save version. These still do: removing or renaming a
  * hazard, a twist or an opponent that a save can hold, changing an effect's factory, its state or
- * the names of its numbers, narrowing a number's range past one in use, a shorter ladder, or another
- * ladder ID. (A longer ladder only refuses the save of a run already won, which holds its summary.)
+ * the names of its numbers, narrowing a number's range past one in use, a shorter ladder, or
+ * another ladder ID. A longer ladder needs none: a run in play goes on up it, and a run already won
+ * stays won, on the ladder it was played on (`readRunState`).
  */
 
 /** The effects' numbers of a leg, by effect ID, then by number. */
@@ -44,9 +47,15 @@ export interface Dealt {
 }
 
 /**
- * Goes up by one when a draw itself changes: how `drawHazards` or `drawChoice` picks from the same
- * tables, or a stream's name. Then a leg dealt by the old draw no longer matches the new one's
- * though the tables are the same (`deal.test.ts` pins a draw, and says so).
+ * The edition of the code that deals from the tables. It goes up by one when that code makes
+ * something else of the same tables, because then a leg dealt by the old code no longer matches the
+ * new one's though the key would be the same. It covers:
+ * - the draw: how `drawHazards` and `drawChoice` pick, and their streams' names;
+ * - `legNumbers`: which numbers a leg's hazards and twist start with, the cap among them;
+ * - `hazardsInPlay`, and which twists' effects have `clearsHazards`, which decide the hazards that a
+ *   leg has numbers for.
+ *
+ * `deal.test.ts` pins a draw and its numbers, and says so.
  */
 const DRAW_EDITION = 1;
 
@@ -140,9 +149,9 @@ export function legNumbers(
 
 /**
  * Checks that the hazards and the cards a saved run holds were dealt to it, or could have been (see
- * above), and returns the key it goes on with: today's, or null for a leg from other tables. No
- * hazards or no cards always pass: a save from before they existed had its leg in play without.
- * Throws a `DataError` naming the problem.
+ * above), and returns the key it goes on with: today's, or null for a leg from other tables. Among
+ * those, no hazards or no cards pass too: a save from before they existed had its leg in play
+ * without. Throws a `DataError` naming the problem.
  */
 export function assertDeal(
   run: Dealt,
@@ -178,14 +187,17 @@ export function assertDeal(
 /** Checks a leg dealt from today's tables: the same seed and leg must draw the same again. */
 function assertOwnDraw(run: Dealt, path: string, ladder: Ladder): void {
   const drawn = drawHazards(ladder, run.seed, run.leg);
-  if (run.hazards.length > 0 && run.hazards.join() !== drawn.join()) {
+  if (run.hazards.join() !== drawn.join()) {
     throw new DataError(
-      `${path}.hazards: leg ${run.leg + 1} has the hazards ${drawn.join(", ") || "none"}, not ${run.hazards.join(", ")}`,
+      `${path}.hazards: leg ${run.leg + 1} has the hazards ${drawn.join(", ") || "none"}, not ${run.hazards.join(", ") || "none"}`,
     );
   }
-  if (run.choice === null) return;
   const own = drawChoice(ladder, run.seed, run.leg);
+  if (own === null && run.choice === null) return;
   if (own === null) throw new DataError(`${path}.choice: leg ${run.leg + 1} offers no choice`);
+  if (run.choice === null) {
+    throw new DataError(`${path}.choice: leg ${run.leg + 1} offers a choice, but the run has none`);
+  }
   const { riskier, safer } = run.choice;
   if (canonical([riskier, safer]) !== canonical([own.riskier, own.safer])) {
     throw new DataError(`${path}.choice: these aren't leg ${run.leg + 1}'s opponent cards`);

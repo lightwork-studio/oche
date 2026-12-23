@@ -35,9 +35,9 @@ import {
  *
  * Darts are fed in as `Hit`s, straight from `hitTest` or after the effect pipeline has scored them.
  * A dart that misses the board scores 0. The throw action can carry the dart's `DartRules`, which
- * effects use to bend the rules for that dart: let it finish from another ring, forgive its bust,
- * or add darts to the visit. Rules left out are the plain ones (`scoredHit`). The rules are part of
- * the action, so the match stays plain data and still replays from its actions.
+ * effects use to bend the rules for that dart: let it finish from another ring, leave 1, forgive
+ * its bust, or add darts to the visit. Rules left out are the plain ones (`scoredHit`). The rules
+ * are part of the action, so the match stays plain data and still replays from its actions.
  */
 
 /** How many legs win the match. */
@@ -341,15 +341,18 @@ export function replay(options: Partial<MatchConfig>, darts: readonly ReplayDart
 }
 
 /**
- * The action that throws a recorded dart again with the same result: its hit, plus the rules
- * that made a difference to it. A dart that reached 0 may finish if it checked out and may not
- * if it bust, a forgiven bust is forgiven, and the darts it added are added. So replaying the
- * actions of every dart of a match rebuilds the match.
+ * The action that throws a recorded dart again with the same result: its hit, plus the rules that
+ * made a difference to it. A dart that reached 0 may finish if it checked out and may not if it
+ * bust, one that left 1 may leave it, a forgiven bust is forgiven, and the darts it added are
+ * added. So replaying the actions of every dart of a match rebuilds the match.
  */
 export function dartAction(dart: Dart): MatchAction {
   const rules: { -readonly [K in keyof DartRules]?: DartRules[K] } = {};
   // Whether it may finish only matters for a dart that reaches exactly 0.
   if (dart.scoreBefore - dart.hit.score === 0) rules.canFinish = dart.outcome === "checkout";
+  if (dart.scoreBefore - dart.hit.score === 1 && dart.outcome === "scored") {
+    if (dart.forgiven === null) rules.canLeaveOne = true;
+  }
   if (dart.forgiven !== null) rules.forgiveBust = true;
   if (dart.addedDarts > 0) rules.extraDarts = dart.addedDarts;
   return { type: "throw", hit: dart.hit, rules };
@@ -400,7 +403,7 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
   const { player } = visit;
 
   const scoreBefore = scoreOf(leg, player);
-  const scored = scoreDart(scoreBefore, hit, rules.canFinish);
+  const scored = scoreDart(scoreBefore, hit, rules.canFinish, rules.canLeaveOne);
   const forgiven = scored.kind === "bust" && rules.forgiveBust ? scored.reason : null;
   const outcome: DartOutcome =
     forgiven === null ? scored : { kind: "scored", remaining: scoreBefore };

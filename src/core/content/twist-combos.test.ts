@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { checkoutSolver, findCheckout } from "../ai/checkout";
+import { chooseAim, opponentScatter } from "../ai/opponent";
 import { type BoardGeometry, createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline } from "../effects/pipeline";
 import { currentLeg, type Dart, reduce, startMatch } from "../match/match";
 import {
+  DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
   type PlayConfig,
+  type PlayState,
+  restorePlay,
+  snapshotPlay,
   startPlay,
+  stepPlay,
+  summarizePlay,
   throwParamsOf,
 } from "../play/play";
 import { createRng } from "../rng";
@@ -238,6 +245,37 @@ describe("Closing Time with what else touches the clock", () => {
     expect(time(mix("gold-watch", "closing-time"))).toBe(14_000);
   });
 
+  it("shows the time the player really has, on the card and in the HUD", () => {
+    const details = (upgrades: string[], hazards: string[] = []) => {
+      const session = sessionWith("closing-time", { upgrades, hazards });
+      const card = session.run.choice?.riskier;
+      if (card === undefined) throw new Error("the leg has no cards");
+      return [session.twistOf(card).detail, session.twist?.detail];
+    };
+    expect(details([])).toEqual(Array(2).fill("9 seconds a visit"));
+    expect(details(["gold-watch"])).toEqual(Array(2).fill("14 seconds a visit"));
+    // The rest of the line's twists don't depend on the clock.
+    const other = sessionWith("long-night", { upgrades: ["gold-watch"] });
+    expect(other.twist?.detail).toBe("701 to start");
+  });
+
+  it("follows Last Call down in the HUD as the leg goes on", () => {
+    // Last Call cuts the full fifteen seconds: to 12 and 9.6, then below the nine at its cap.
+    const session = sessionWith("closing-time", { hazards: ["last-call"], seed: "clock-8" });
+    const seen = new Set<string>();
+    for (let i = 0; i < 60_000 && session.state.phase !== "leg-over"; i++) {
+      session.step(autoplayInput(session), STEP);
+      const { timer } = summarizePlay(session.state, session.config);
+      const detail = session.twist?.detail ?? "";
+      if (timer !== null) {
+        const shown = Math.round(timer.totalMs / 100) / 10;
+        expect(detail).toBe(`${shown} seconds a visit`);
+      }
+      seen.add(detail);
+    }
+    expect([...seen]).toEqual(["9 seconds a visit", "7.7 seconds a visit"]);
+  });
+
   it("never makes last call worse than last call is alone", () => {
     for (let cap = 0; cap <= MAX_HAZARD_LEVEL; cap++) {
       const deep = builtUp("last-call", cap);
@@ -339,6 +377,103 @@ describe("Any Way Home with what else touches the finish", () => {
     // Without it 20 is a double 10, and 180 no finish at all.
     expect(findCheckout(20, 3, board)?.darts.map((d) => d.label)).toEqual(["D10"]);
     expect(findCheckout(180, 3, board)).toBeNull();
+  });
+
+  /** A leg between the player and the AI from `left`, under the game's effects `ids`. */
+  const legFrom = (left: number, ids: readonly string[]): PlayConfig => ({
+    board: NO_MODIFIERS,
+    throw: {
+      ...DEFAULT_THROW_PARAMS,
+      sway: { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 },
+      scatterMm: 0,
+    },
+    effects: mix(...ids),
+    seats: [HUMAN_SEAT, DEFAULT_OPPONENT],
+    match: { startScore: left },
+    ...DEFAULT_PLAY_TIMING,
+  });
+  /** The leg after the player's darts in these beds, thrown with a still hand. */
+  const thrown = (config: PlayConfig, ...beds: string[]): PlayState => {
+    const rng = createRng("leave-one");
+    let state = startPlay(config, rng);
+    for (const bed of beds) {
+      const aim = checkoutSolver(createBoardGeometry()).targets.find((t) => t.label === bed)?.aim;
+      if (aim === undefined) throw new Error(`no bed ${bed}`);
+      state = stepPlay(state, config, { aim, breathe: false, throw: true }, STEP, rng).state;
+      for (let t = 0; t < config.flightMs + STEP; t += STEP) {
+        const idle = { aim: null, breathe: false, throw: false };
+        state = stepPlay(state, config, idle, STEP, rng).state;
+      }
+    }
+    return state;
+  };
+  const scoreOf = (state: PlayState): number | undefined => currentLeg(state.match).scores[0];
+
+  it("lets the player leave 1 and finish it on the single 1, with the hint for it", () => {
+    const config = legFrom(21, ["any-way-home"]);
+    const left = thrown(config, "S20");
+    expect(scoreOf(left)).toBe(1);
+    expect(left.phase).toBe("aiming");
+    expect(summarizePlay(left, config).checkout?.map((d) => d.label)).toEqual(["S1"]);
+    expect(thrown(config, "S20", "S1").match.winner).toBe(0);
+    // Anything more than the 1 busts, back to the visit's start.
+    expect(scoreOf(thrown(config, "S20", "S5"))).toBe(21);
+    // A usual leg busts on 1, whatever finish upgrades the player has.
+    for (const ids of [[], ["wild-double"], ["wild-double", "house-rules"]]) {
+      const usual = thrown(legFrom(21, ids), "S20");
+      expect([scoreOf(usual), usual.phase], ids.join()).toEqual([21, "visit-over"]);
+    }
+  });
+
+  it("still busts on 1 for a player whose single 1 doesn't score 1, but not for the rival", () => {
+    // Top Shelf Only makes every single score nothing, so nothing would ever take the 1 off.
+    const ids = ["any-way-home", "top-shelf-only"];
+    const top = GAME_CONTENT.get("top-shelf-only").effect.numbers;
+    expect(top.single).toBe(0);
+    const pipeline = mix(...ids);
+    const states = pipeline.initialStates();
+    const board = createBoardGeometry();
+    const mine = pipeline.scorer(states, own(1));
+    const theirs = pipeline.scorer(states, { ...own(1), own: false, player: 1 });
+    expect(checkoutSolver(board, mine).finishesOne).toBe(false);
+    expect(checkoutSolver(board, theirs).finishesOne).toBe(true);
+    const d10 = pipeline.score({ ring: "double", segment: 10, score: 20 }, states, own(21)).hit;
+    const config = legFrom(d10.score + 1, ids);
+    const bust = thrown(config, "D10");
+    expect([scoreOf(bust), bust.phase]).toEqual([d10.score + 1, "visit-over"]);
+  });
+
+  it("lets the rival leave 1, and take it off", () => {
+    const pipeline = mix("any-way-home");
+    const scorer = pipeline.scorer(pipeline.initialStates(), { ...own(1), own: false, player: 1 });
+    const board = createBoardGeometry();
+    const scatter = opponentScatter({ average: 60, checkoutRate: 0.3 });
+    const aim = chooseAim(1, 1, board, scatter, scorer);
+    expect([aim.mode, aim.target.label]).toEqual(["checkout", "S1"]);
+    // Under the usual rules there is nothing to finish 1 with.
+    expect(chooseAim(1, 1, board, scatter).mode).not.toBe("checkout");
+  });
+
+  it("gives a Spare Flight's dart to a visit that leaves 1", () => {
+    const ids = ["any-way-home", "spare-flight"];
+    const left = thrown(legFrom(61, ids), "S20", "S20", "S20");
+    expect([scoreOf(left), left.phase]).toEqual([1, "aiming"]);
+    expect(currentLeg(left.match).current?.dartsAllowed).toBe(4);
+    const usual = thrown(legFrom(61, ["spare-flight"]), "S20", "S20", "S20");
+    expect([scoreOf(usual), usual.phase]).toEqual([61, "visit-over"]);
+  });
+
+  it("brings a leg with 1 left back from a save, and refuses one that nobody could finish", () => {
+    const config = legFrom(21, ["any-way-home"]);
+    const saved = JSON.parse(JSON.stringify(snapshotPlay(thrown(config, "S20"))));
+    expect(saved.actions.at(-1).rules).toEqual({ canLeaveOne: true });
+    expect(scoreOf(restorePlay(config, saved))).toBe(1);
+    // The same darts in a leg whose 1 can't be finished: it would never end.
+    const plain = legFrom(21, []);
+    const { effects, inForce } = snapshotPlay(startPlay(plain, createRng("plain")));
+    expect(() => restorePlay(plain, { ...saved, effects, inForce })).toThrow(
+      /player 0 has 1 left, which no bed of theirs finishes/,
+    );
   });
 
   it("steadies Ice in the Veins on every score one dart can finish now", () => {

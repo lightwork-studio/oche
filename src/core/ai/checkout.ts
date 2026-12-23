@@ -11,7 +11,8 @@ import { boardTargets, type Target } from "./targets";
  * given (`boardTargets`), so it follows that board's segment values and order, and rings removed
  * by a modifier are never part of a route. Each dart of a route is checked with the real rules
  * (`scoreDart`): every dart but the last must score without busting, and the last must check out,
- * which means reaching exactly 0 on a double or the bull.
+ * which means reaching exactly 0 on a double or the bull. A setup dart may leave 1 only where a bed
+ * finishes from it (`finishesFromOne`), as the rules have it.
  *
  * Preference, in this order:
  * 1. **Fewest darts**, with one exception: when the best of the shortest routes ends on the bull
@@ -94,6 +95,11 @@ export interface CheckoutSolver {
   readonly geometry: BoardGeometry;
   /** Every bed of the board, as `boardTargets` lists them, with their plain hits. */
   readonly targets: readonly Target[];
+  /**
+   * Whether a bed takes exactly 1 to 0 and may finish, so a dart may leave 1. Never under the plain
+   * rules.
+   */
+  readonly finishesOne: boolean;
   /** What the rules count for a dart in `target`'s bed, under this solver's scorer. */
   scored(target: Target): ScoredHit;
   /** The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null. */
@@ -163,6 +169,14 @@ export function findCheckout(
   return checkoutSolver(geometry, scorer).find(remaining, dartsLeft);
 }
 
+/**
+ * Whether 1 can be finished on this board, with the beds scored by `scorer`: whether some bed scores
+ * exactly 1 and may finish. Then, and only then, a dart may leave 1 (`DartRules.canLeaveOne`).
+ */
+export function finishesFromOne(geometry: BoardGeometry, scorer: HitScorer): boolean {
+  return checkoutSolver(geometry, scorer).finishesOne;
+}
+
 /** How darts score from `upTo` left down to the next step. */
 export interface ScoringStep {
   readonly upTo: number;
@@ -193,6 +207,7 @@ export function findCheckoutAcross(
   if (below.every((b) => b.solver === top)) return top.find(remaining, dartsLeft);
   const solverAt = (left: number): CheckoutSolver =>
     below.find((b) => left <= b.upTo)?.solver ?? top;
+  const canLeaveOne = solverAt(1).finishesOne;
 
   const known = new Map<string, Route | null>();
   /** The preferred route of exactly `count` darts from `left`. With `noBull`, none ends on the bull. */
@@ -211,7 +226,7 @@ export function findCheckoutAcross(
     } else {
       for (const first of solver.targets) {
         const { hit, canFinish } = solver.scored(first);
-        const outcome = scoreDart(left, hit, canFinish);
+        const outcome = scoreDart(left, hit, canFinish, canLeaveOne);
         if (outcome.kind !== "scored") continue;
         const rest = best(outcome.remaining, count - 1, noBull);
         if (rest === null) continue;
@@ -292,9 +307,10 @@ function createSolver(
     if (list === undefined) finishersByScore.set(hit.score, [t]);
     else list.push(t);
   }
+  const finishesOne = finishersByScore.has(1);
   const outcomeOf = (remaining: number, t: Target) => {
     const { hit, canFinish } = scored(t);
-    return scoreDart(remaining, hit, canFinish);
+    return scoreDart(remaining, hit, canFinish, finishesOne);
   };
 
   const penaltyOf = (darts: readonly Target[]): number[] =>
@@ -360,6 +376,7 @@ function createSolver(
   return {
     geometry,
     targets,
+    finishesOne,
     scored,
     find,
     setupPenalty: (t) => setup[t.index] ?? Number.POSITIVE_INFINITY,

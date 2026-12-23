@@ -18,7 +18,8 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  *
  * **No twist makes a leg impossible,** alone or with any upgrades and hazards: every start score is
  * at least 2, no ring disappears, and the timer never goes below what the hazards leave of it by
- * itself. A twist that makes the finish harder to hit says so (`twists.test.ts` holds them to it).
+ * itself, nor below the floor every leg has (`MIN_VISIT_TIME_MS`). A twist that makes the finish
+ * harder to hit says so (`twists.test.ts` holds them to it).
  *
  * Each factory's numbers are the twist's data. A leg in play keeps the numbers it started with, in
  * its save too (`run/deal.ts`), so they can change without breaking one. A number a card rolls
@@ -328,7 +329,7 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "twist",
     name: "Quiet Night",
     description:
-      "Nobody in, so nothing goes wrong. But it's the narrow board: trebles and the finish are harder to hit.",
+      "Nobody in, so nothing goes wrong. But the board is narrower for you both: trebles and the finish are harder to hit.",
     rarity: "common",
     tags: ["board", "hazards"],
     effect: { type: "quiet-leg", numbers: { width: 0.75 } },
@@ -361,9 +362,15 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
 
 /**
  * One line on what a twist does in this leg, with the numbers its card rolled, for the card and
- * the HUD: `701 to start`, `Money on the 17: +4 gold a dart`.
+ * the HUD: `701 to start`, `Money on the 17: +4 gold a dart`. `visitTimeMs` is the time the player
+ * really has for a visit, when it is known: upgrades and hazards change the clock too, and a twist
+ * about the clock shows what is left of it after all of them.
  */
-export function twistDetail(def: ContentDef, rolled: Readonly<Record<string, number>>): string {
+export function twistDetail(
+  def: ContentDef,
+  rolled: Readonly<Record<string, number>>,
+  visitTimeMs?: number,
+): string {
   const n = { ...def.effect.numbers, ...rolled };
   switch (def.effect.type) {
     case "start-score":
@@ -373,7 +380,7 @@ export function twistDetail(def: ContentDef, rolled: Readonly<Record<string, num
     case "bounty":
       return `Money on the ${n.segment}: +${n.gold} gold a dart`;
     case "short-clock":
-      return `${seconds(n.ms ?? 0)} seconds a visit`;
+      return `${seconds(visitTimeMs ?? n.ms ?? 0)} seconds a visit`;
     case "head-start":
       return `Your rival starts ${n.points} points ahead`;
     case "stay-on":

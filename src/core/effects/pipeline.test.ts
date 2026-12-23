@@ -373,8 +373,14 @@ describe("scoring effects", () => {
       canFinish: true,
       forgiveBust: true,
       extraDarts: 0,
+      canLeaveOne: false,
       sources: { forgiveBust: "forgive", extraDarts: [] },
     });
+    // Whether 1 may be left comes with the dart, and no effect changes it.
+    const leaving = { ...OWN, canLeaveOne: true };
+    expect(pipeline.score(single(20), states, leaving).canLeaveOne).toBe(true);
+    expect(pipeline.scorer(states, OWN)(single(20)).canLeaveOne).toBe(false);
+    expect(pipeline.scorer(states, leaving)(single(20)).canLeaveOne).toBe(true);
     expect(pipeline.score(single(20), states, OWN).canFinish).toBe(false);
     // With its charge spent, the bust is no longer forgiven.
     expect(pipeline.score(single(20), { ...states, forgive: { left: 0 } }, OWN).forgiveBust).toBe(

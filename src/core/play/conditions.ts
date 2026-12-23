@@ -6,7 +6,7 @@
 export interface OcheConditions {
   /**
    * The human's time to throw a visit, in milliseconds of aiming. A change shortens or lengthens
-   * the visit in play from the next step.
+   * the visit in play from the next step. Effects never take it below `MIN_VISIT_TIME_MS`.
    */
   readonly visitTimeMs: number;
   /**
@@ -28,6 +28,13 @@ export interface OcheConditions {
    */
   readonly flicker: number;
 }
+
+/**
+ * The least time effects leave the player for a visit, in milliseconds: enough to throw three darts
+ * in a hurry. A stack of short clocks stops here, whatever their numbers and levels
+ * (`EffectPipeline.conditions`). Nothing the game deals today gets down to it.
+ */
+export const MIN_VISIT_TIME_MS = 5000;
 
 /** Throws a `RangeError` for conditions play can't use. */
 export function assertConditions(c: OcheConditions): void {

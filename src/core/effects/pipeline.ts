@@ -14,7 +14,7 @@ import {
   type ScoredHit,
   scoredHit,
 } from "../match/rules";
-import { assertConditions, type OcheConditions } from "../play/conditions";
+import { assertConditions, MIN_VISIT_TIME_MS, type OcheConditions } from "../play/conditions";
 import type { Rng } from "../rng";
 import type { Reward } from "../run/economy";
 import { assertThrowParams, type ThrowParams } from "../throw/thrower";
@@ -120,7 +120,10 @@ export interface EffectPipeline {
    * `RangeError` naming the effect for rules outside `LEG_RULE_LIMITS`.
    */
   match(base: LegRules, states: EffectStates): LegRules;
-  /** `base` changed by every `modifyConditions`. */
+  /**
+   * `base` changed by every `modifyConditions`, with the visit time held at `MIN_VISIT_TIME_MS` or
+   * more, or at `base`'s own when that is shorter.
+   */
   conditions(base: OcheConditions, states: EffectStates): OcheConditions;
   /**
    * `base` changed by every `modifySway`. `dart` is the player's next dart, or null when it isn't
@@ -278,6 +281,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
             forgiveBust: forgiveBy,
             extraDarts: Object.freeze(added.map((a) => Object.freeze(a))),
           });
+    // Not an effect's to change: it follows from what the beds score and may finish.
+    const canLeaveOne = dart.canLeaveOne === true;
     return Object.freeze({
       hit: Object.freeze({
         ring: scored.hit.ring,
@@ -287,6 +292,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       canFinish: scored.canFinish,
       forgiveBust: scored.forgiveBust,
       extraDarts: scored.extraDarts,
+      canLeaveOne,
       sources,
     });
   };
@@ -374,7 +380,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
           return out;
         });
       }
-      return c;
+      const least = Math.min(base.visitTimeMs, MIN_VISIT_TIME_MS);
+      return c.visitTimeMs < least ? { ...c, visitTimeMs: least } : c;
     },
     throwParams(base, states, dart, canWin = () => false, crowd = 0) {
       let params = base;
@@ -437,7 +444,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         byDart = new Map();
         scorers.set(states, byDart);
       }
-      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}`;
+      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}|${dart.canLeaveOne === true}`;
       let scorer = byDart.get(key);
       if (scorer === undefined) {
         scorer = (hit) => score(hit, states, dart);
@@ -521,6 +528,7 @@ function freezeScored(s: ScoredHit): ScoredHit {
     canFinish: s.canFinish,
     forgiveBust: s.forgiveBust,
     extraDarts: s.extraDarts,
+    canLeaveOne: s.canLeaveOne,
   });
 }
 

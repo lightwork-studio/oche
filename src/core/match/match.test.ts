@@ -819,6 +819,23 @@ describe("rules a dart's effects bend", () => {
     ).toBeNull();
   });
 
+  it("lets a dart leave 1 when its rules say it can, and replays that from the match", () => {
+    const start = startMatch({ startScore: 21, players: 1 }).state;
+    expect(currentLeg(throwWith(start, "S20").state).visits[0]?.bust).toBe("one-left");
+    const left = throwWith(start, "S20", { canLeaveOne: true });
+    expect(ofType(left.events, "bust")).toEqual([]);
+    expect(currentLeg(left.state).scores).toEqual([1]);
+    const won = throwWith(left.state, "S1", { canFinish: true, canLeaveOne: true }).state;
+    expect(won.winner).toBe(0);
+    // Only the dart that left 1 needs the rule.
+    const actions = matchActions(won);
+    expect(actions.map((a) => a.rules)).toEqual([{ canLeaveOne: true }, { canFinish: true }]);
+    expect(replay({ startScore: 21, players: 1 }, actions).state).toEqual(won);
+    // A forgiven bust on 1 left the score as it was, and is replayed as that.
+    const forgiven = throwWith(start, "S20", { forgiveBust: true }).state;
+    expect(matchActions(forgiven)[0]?.rules).toEqual({ forgiveBust: true });
+  });
+
   it("replays from a JSON copy of actions that carry rules", () => {
     const actions: MatchAction[] = [
       { type: "throw", hit: dart("T20"), rules: { extraDarts: 1 } },
