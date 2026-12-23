@@ -565,7 +565,7 @@ describe("the HUD in a run", () => {
       "Tuesday Night",
       "0 spare legs  ·  no hints",
     ]);
-    expect(plate(termsOf("saturday", false), 0)).toEqual(["Saturday Night", "no hints"]);
+    expect(plate(termsOf("saturday", false), 0)).toEqual(["Saturday Night", "No hints"]);
   });
 
   it("has no checkout route in a run without hints", () => {

@@ -45,10 +45,10 @@ export function factorOf(factor: number): string {
 
 /** What the night of the leg in play comes with, in as few words as the plate has room for. */
 export function nightRules({ terms, spares }: Terms): string {
-  return [
-    ...(terms.spares === 0 ? [] : [`${spares} spare leg${spares === 1 ? "" : "s"}`]),
-    ...(terms.hints ? [] : ["no hints"]),
-  ].join("  ·  ");
+  const hints = terms.hints ? "" : "no hints";
+  if (terms.spares === 0) return hints === "" ? "" : "No hints";
+  const left = `${spares} spare leg${spares === 1 ? "" : "s"}`;
+  return hints === "" ? left : `${left}  ·  ${hints}`;
 }
 
 /** The night in the run's summary, with the spare legs left: `Tuesday Night · 2 spare legs · no hints`. */

@@ -79,7 +79,7 @@ test.describe("the night of a run", () => {
     await drawFrame(page);
     expect((await readState(page)).run).toMatchObject({ screen: null, leg: 0 });
     await expect(page.getByTestId("run-night")).toHaveText("Saturday Night");
-    await expect(page.getByTestId("run-rules")).toHaveText("no hints");
+    await expect(page.getByTestId("run-rules")).toHaveText("No hints");
     expect(await savedTerms(page)).toEqual(SATURDAY_BARE);
 
     // After a reload it is the same run, and the next one is offered the same night.
@@ -89,7 +89,7 @@ test.describe("the night of a run", () => {
     await advance(page, 20);
     await drawFrame(page);
     await expect(page.getByTestId("run-night")).toHaveText("Saturday Night");
-    await expect(page.getByTestId("run-rules")).toHaveText("no hints");
+    await expect(page.getByTestId("run-rules")).toHaveText("No hints");
     expect(await savedTerms(page)).toEqual(SATURDAY_BARE);
     await page.keyboard.press("Escape");
     await advance(page, 20);
