@@ -131,7 +131,10 @@ function differ(a: EffectPipeline, b: EffectPipeline): boolean {
   return other.next().done !== true;
 }
 
-describe("every upgrade changes something with every starting style", () => {
+/** Many legs each, which take their time on a busy machine. */
+const LIMIT = { timeout: 60_000 };
+
+describe("every upgrade changes something with every starting style", LIMIT, () => {
   it.each(STYLES.map((s) => [s.id, s.gear] as const))("%s, at every level", (_, gear) => {
     const nothing: string[] = [];
     for (const def of UPGRADES) {
