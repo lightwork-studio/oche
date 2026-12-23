@@ -79,8 +79,15 @@ Final lists will be kept as data in `src/core/content/`.
   or hazard resistance.
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
-- **Opponents (about 20, plus 4 bosses):** each has two stats, scoring and finishing, plus banter
-  lines and a portrait.
+- **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
+  scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
+  for one double, and is put off when you hit that number), _Shuts Up Shop_ (a number you hit twice
+  scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
+  (throws at whatever number your last dart hit).
+- **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
+  yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
+  _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
+  _Any Other Business_ (the chair brings back all three, one after another).
 
 ### Scoring
 
@@ -227,11 +234,12 @@ version with a migration (`src/core/run/save.ts`):
 - fewer slots, or fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
-- removing or renaming a hazard, a twist or an opponent;
-- building a hazard or a twist with another factory, adding, removing or renaming one of its factory's
+- removing or renaming a hazard, a twist, a habit or a house rule, or removing an opponent;
+- building one of the first four with another factory, adding, removing or renaming one of its factory's
   numbers, or narrowing a number's range past one a saved leg can hold;
 - whether a twist clears the hazards (`Effect.clearsHazards`), or any other change to which numbers a
-  leg gets, since a saved leg must hold numbers for exactly the hazards today's content has in play;
+  leg gets, since a saved leg must hold numbers for exactly what today's content has in play: its hazards, its
+  twist, and its opponent's habit or house rule;
 - another ladder ID or fewer legs. More legs need none: a run in play goes on up the longer ladder,
   and a run already won stays won, with the legs and venues of the ladder it was won on;
 - a lower cap for the hot streak, or a lower maximum for the crowd.
@@ -313,20 +321,22 @@ from playing, and the game tells them.
 - **The simulator** plays with everything unlocked, or with a new player's set (`--profile new`).
 
 **A dealt leg keeps what it was dealt** (`src/core/run/deal.ts`). A leg's hazards, its opponent
-cards and their numbers are dealt from tables that change with every balance pass: the venues'
-hazard pools and caps, the legs' opponents, the card pools and rewards, the hazards' and twists'
-numbers. So those can change freely too, and saves outlive it:
+cards or its one opponent, and their numbers are dealt from tables that change with every balance
+pass: the venues' hazard pools and caps, their regulars, the legs' strengths and purses, who has which
+habit, the card pools and rewards, the hazards', twists', habits' and house rules' numbers. So those
+can change freely too, and saves outlive it:
 
-- the run keeps the hazards and cards it drew, a leg in play keeps the numbers its hazards and twist
-  started with (`leg.numbers`), and the run names the tables that dealt it (`run.deal`, a checksum of
+- the run keeps the hazards it drew, its cards or its opponent (`run.foe`: who, how strong, with which
+  habit or rule and for how much gold), a leg in play keeps the numbers its hazards, its twist and
+  that habit or rule started with (`leg.numbers`), and the run names the tables that dealt it (`run.deal`, a checksum of
   them);
 - a leg that hasn't started yet, in the shop or at its cards, keeps its hazards and cards, but takes
-  today's twist numbers, hazard numbers and caps when it starts. Only what a card rolled for itself,
+  today's caps and the numbers of today's hazards, twists, habits and rules when it starts. Only what a card rolled for itself,
   such as Side Bet's segment, stays;
-- a save dealt from today's tables must hold exactly what its seed draws for the leg, hazards and
-  cards that are missing included, so nothing in it can have been changed;
+- a save dealt from today's tables must hold exactly what its seed draws for the leg, hazards, cards
+  and an opponent that are missing included, so nothing in it can have been changed;
 - a save dealt from other tables can't be compared with a draw that is gone. It must hold only what
-  the content allows: hazards, twists and opponents that exist, each once, and numbers in their
+  the content allows: hazards, twists, opponents and habits that exist, each once, and numbers in their
   factories' ranges, which are what keeps a leg playable, together with a floor of five seconds under
   a visit's time (`MIN_VISIT_TIME_MS`). It goes on as it was, and the next leg is dealt from today's
   tables.
@@ -351,8 +361,8 @@ at level 0, which is when the player meets it. The power cut's flicker is slow d
 at most two in any second and never to black, and gentler with reduced motion (`src/render/flicker.ts`).
 
 The six any venue may have are in `src/core/content/hazards.ts`, the venues' own in
-`src/core/content/venue-hazards.ts`, and how they all build up in `hazard-build-up.ts`. The League
-Final's pool waits in `ladder.ts` (`LEAGUE_FINAL_HAZARDS`) for its legs in M4.T5.
+`src/core/content/venue-hazards.ts`, and how they all build up in `hazard-build-up.ts`. The last leg
+always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
 
 - **A moving board is a transform, not a geometry.** Its pose (`src/core/play/board-motion.ts`) is a
   turn about its own centre (`spinDeg`) and a shift of that centre, which the swell works out from the
@@ -378,11 +388,39 @@ Final's pool waits in `ladder.ts` (`LEAGUE_FINAL_HAZARDS`) for its legs in M4.T5
   printed on it follow the player's strength for both, since there is only one board. Nothing sets it
   yet: it is there for a stat or a style that resists hazards.
 
-**Opponent choice and rule twists.** From the second venue on, every leg offers two opponent
-cards before it starts (`src/core/run/choice.ts`), after the shop: a won leg goes to the shop,
+**The ladder.** 13 legs over 4 venues (`src/core/content/ladder.ts`): three each, and four at the
+League Final. The last leg of a venue is its boss's. Everybody else is drawn from the venue's regulars
+by the run's seed (`drawPeople`), and nobody turns up twice in a run. **Strength belongs to the leg, not to the person:** the average and the
+checkout rate rise from leg to leg whoever is drawn, so a venue can get more regulars without a balance
+pass. A regular can be in the pools of two venues. A boss has no second card and no twist, since the
+house rule is one, and pays a purse. Their leg waits at an announcement until the player steps up: who
+they are, the rule and the purse. The throw changes hands every leg, and the player has it in the first.
+The cards, the announcement and the leg's first visit say so.
+
+**Habits and house rules.** What makes somebody more than an average is a quirk
+(`src/core/content/quirks.ts`), an effect that is active in the leg they play. The cast names it
+(`Character.quirk`).
+
+- A **habit** is how somebody plays, and has an answer that wins legs.
+  `src/sim/quirk-answers.test.ts` plays each with a bot that knows the answer and one that ignores it,
+  and holds the answer to at least 5 legs more in 100. Both habits and
+  rules reach the rival's aim, scatter and finish, and the numbers that are shut, through
+  `modifyConditions`.
+- A **house rule** belongs to a boss. All of them come from one factory with three pieces: a shut
+  quarter, a fed rival and a clock that trebles move. Each piece has the round it starts in, so a new
+  rule is a new set of numbers.
+
+A quirk takes hold when the darts are pulled out, and the HUD says all the time what it is and what it
+is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
+twist beside it: a shut number opens again and the bull never shuts, the clock keeps
+`MIN_VISIT_TIME_MS`, and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
+A dart in a shut number counts as a miss.
+
+**Opponent choice and rule twists.** From the second venue on, every leg but a boss's offers two
+opponent cards before it starts (`src/core/run/choice.ts`), after the shop: a won leg goes to the shop,
 then to the next leg's cards, then to the leg. Each card names an opponent with its average and
 checkout rate, a rule twist and a gold reward paid on a win, before the next shop. The riskier
-card has the leg's rival, a stronger opponent from the ladder, a harsher twist and the bigger
+card has the leg's rival, who throws better, a harsher twist and the bigger
 reward; the gentler card has the leg's own opponent, a gentler twist and a small reward. The ladder
 holds the rivals, each tier's twist pool, the rewards, what a harsh twist pays on top and the ranges a
 twist's numbers are rolled from (`src/core/content/ladder.ts`). A twist that cuts both ways can be in
@@ -446,17 +484,22 @@ scatter σ, calibrated so that the scoring and finishing stats match measured tr
 hit rates. The simulator fits σ.
 
 **The cast.** An opponent on the ladder is a character from the cast
-(`src/core/content/cast.ts`) with an average and a checkout rate. The character is data: a name, a role, the parts and colours of a
+(`src/core/content/cast.ts`) at the average and checkout rate of the leg. The character is data: a name, a role, a habit or none, the parts and colours of a
 portrait, and lines for a good visit, a bust and the end of a leg. The UI draws the portrait as SVG
 (`src/ui/portrait.ts`). The renderer picks the line (`src/render/banter.ts`) from the page's seed
 with a generator of its own, so banter never moves a dart. The voices are described in
 [art-direction.md](art-direction.md#writing-tone).
 
-The ladder refers to a character by ID, which never changes, so names, drawings and strengths can.
-In a save, only opponent cards store the ID. A saved leg without cards takes the opponent the ladder
-has there today. A saved leg with cards keeps them, so opponents can move to other legs or roles and
-new ones can join. Removing one that a save can hold needs a new save version and a migration
-(`src/core/run/save.ts`).
+The ladder refers to a character by ID, which never changes, so names, drawings and habits can. In a
+save, every leg stores who is on it, on its cards or as its one opponent. So people can move to other
+venues, get another habit or lose one, and new ones can join, and a saved leg goes on against the
+person it started with. **A new regular** is one entry in the cast and their ID in a venue's `regulars`.
+**A new boss** is an entry with a house rule, and their ID on a leg. Removing one needs a new save
+version and a migration (`src/core/run/save.ts`).
+
+Saves up to version 10 were made on a ladder of nine legs. Version 11 has the opponent of a leg without
+cards, and the migration gives such a leg the person the old ladder had there. A run in play goes on up
+the longer ladder from the leg it is at. A run won or lost keeps the ladder it ended on for its summary.
 
 ## Milestones
 
