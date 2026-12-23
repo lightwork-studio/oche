@@ -4,6 +4,7 @@ import type { Hit } from "../core/board/hit-test";
 import { jukebox, jukeboxTune } from "../core/content/venue-hazards";
 import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
 import { dartsLeft, visitDartsOf } from "../core/match/match";
+import { createAimedPoints } from "../core/play/aimed-points";
 import {
   boardPose,
   DEFAULT_OPPONENT,
@@ -29,6 +30,7 @@ import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { createUiSounds } from "../ui/ui-sounds";
+import { aimPointsShown, createAimPointsOverlay } from "./aim-points";
 import {
   BANTER_START,
   type BanterState,
@@ -312,6 +314,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
 
     const overlay = createReticleOverlay(root);
     cleanups.push(() => overlay.dispose());
+    const aimPoints = createAimPointsOverlay(root);
+    cleanups.push(() => aimPoints.dispose());
+    const pointsNow = createAimedPoints();
     const hud = createHud(root, {
       onResultAction: () => game.resultAction(),
       onContinueRun: () => game.continueRun?.(),
@@ -603,18 +608,25 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         }
         stage.render();
         show.renderHand(stage.renderer, stage.camera);
+        const aimAt = stage.boardToViewport(play.aim);
+        const shown = reticleShown(state, config);
         overlay.draw({
           reticle: stage.boardToViewport(play.reticle),
-          aim: stage.boardToViewport(play.aim),
+          aim: aimAt,
           steadiness: play.breath.steadiness,
           breathLeft: breathShare(
             play.breath.leftMs,
             throwParamsOf(state, config).breathe.budgetMs,
           ),
           active: play.phase === "aiming",
-          shown: reticleShown(state, config),
+          shown,
           visible: yours,
         });
+        aimPoints.draw(
+          yours ? pointsNow(state, config, board) : null,
+          aimAt,
+          aimPointsShown(state, play.conditions, shown),
+        );
         if (shaking) {
           stage.camera.quaternion.copy(rest);
           stage.camera.updateMatrixWorld();
@@ -632,6 +644,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         paths.clear();
         show.resize(stage.camera.aspect, stage.camera.fov);
         overlay.resize(width, height);
+        aimPoints.resize(width, height);
       },
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),

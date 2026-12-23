@@ -160,6 +160,7 @@ export const shutsNumber = defineFactory({
       priority,
       scope,
       initialState: ALL_OPEN,
+      changesPoints: true,
       scoreHit: (scored, { state }) =>
         scored.hit.segment !== null && state.shut.includes(scored.hit.segment)
           ? shutOut(scored)
@@ -261,6 +262,7 @@ export const houseRule = defineFactory({
       priority,
       scope,
       initialState: HOUSE_RULE_START,
+      changesPoints: n.shutFrom > 0,
       scoreHit: (scored, { state }) =>
         scored.hit.segment !== null &&
         quarterShut(n.shutFrom, state.rounds).includes(scored.hit.segment)
