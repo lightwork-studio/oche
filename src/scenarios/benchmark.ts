@@ -68,21 +68,28 @@ function player(game: OcheGame, seed: string) {
         bookRead = !bookRead;
         return;
       case "book":
-        return game.back?.();
+        game.back?.();
+        return;
       case "confirm":
-        return game.confirmNewRun?.();
+        game.confirmNewRun?.();
+        return;
       case "shop":
-        return game.leaveShop?.();
+        game.leaveShop?.();
+        return;
       case "choice": {
         const risk: Risk = picks++ % 2 === 0 ? "riskier" : "safer";
-        return game.chooseOpponent?.(risk);
+        game.chooseOpponent?.(risk);
+        return;
       }
       case "boss":
-        return game.stepUp?.();
+        game.stepUp?.();
+        return;
       case "summary":
-        return game.quitToMenu?.();
+        game.quitToMenu?.();
+        return;
       case "result":
-        return game.resultAction();
+        game.resultAction();
+        return;
     }
   };
 
