@@ -116,7 +116,8 @@ The other numbers stay the nearest skill's. So the tolerance stands for everythi
 wait: a person who settles slowly comes out as a fussier one with the same pace.
 
 **When it says "DON'T USE THIS FIT"**, a reading is still more than 6% off, or the mouse is never still,
-so that the log can't tell looking from watching. The command then exits with 1. A hand that trembles by
+so that the log can't tell looking from watching. The command then exits with 1. A short log is allowed a
+little more for its pace, and so is one that can't tell the tolerance. A hand that trembles by
 a millimetre or two does no harm: a mouse counts as moving once it is 6 mm away (`MOVED_MM` in
 `throw-log.ts`).
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NO_MODIFIERS } from "../core/board/geometry";
 import { createRng } from "../core/rng";
 import type { ThrowBot } from "./bot";
-import { fitThrows, formatFit, MIN_FIT_DARTS } from "./fit";
+import { fitThrows, formatFit, MATCHED, MIN_FIT_DARTS } from "./fit";
 import { createHumanBot, type HumanThrow, humanThrow } from "./human";
 import { skillPolicy } from "./policy";
 import { practise, type ThrowRecord } from "./throw-log";
@@ -111,6 +111,18 @@ describe("the fit to a person's throws", { timeout: 240_000 }, () => {
     const slow = throwsOf(humanThrow(3), 800).map((t) => ({ ...t, aimMs: t.aimMs + 9000 }));
     const patient = fitTo(slow, "fit-patient");
     expect(patient.problems.join()).toContain("No bot matches the time from there to the click");
+  });
+
+  // Someone who clicks a little sooner than any bot, so that the pace is only just off.
+  it("never takes a tolerance as found when the pace is only just off", () => {
+    const steady = throwsOf({ ...humanThrow(5), toleranceMm: 20 }, 1500);
+    const sooner = steady.map((t) => ({ ...t, aimMs: t.stillMs + (t.aimMs - t.stillMs) * 0.94 }));
+    const fit = fitTo(sooner, "fit-quick");
+    const off = share(fit.fitted.watchMs, fit.log.watchMs);
+    expect(off).toBeGreaterThan(MATCHED);
+    expect(off).toBeLessThan(MATCHED + 0.005);
+    expect(fit.toleranceTold).toBe(false);
+    expect(formatFit(fit)).toMatch(/^DON'T USE THIS FIT/);
   });
 
   it("refuses a log too short to say anything", () => {

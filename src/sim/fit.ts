@@ -96,6 +96,8 @@ const RESTLESS = 0.1;
 const TOLD = 2;
 /** The rounds that find each end of the tolerances that fit, to within a few percent. */
 const RANGE_ROUNDS = 6;
+/** How much further off, as a share, the pace may be when the tolerance was taken and not fitted. */
+const EDGE = 0.02;
 
 const SCORING_BEDS: readonly Vec2[] = boardTargets(createBoardGeometry())
   .filter((t) => ["T20", "T19", "T18", "Bull"].includes(t.label))
@@ -162,7 +164,7 @@ export function fitThrows(throws: readonly ThrowRecord[], seed: string, fitDarts
         lastWithin(at, TOLERANCES[1], (mm) => watchOff(mm) >= -watchLimit),
       ] as const)
     : null;
-  const toleranceTold = tolerances === null || tolerances[1] <= TOLD * tolerances[0];
+  const toleranceTold = tolerances !== null && tolerances[1] <= TOLD * tolerances[0];
   if (tolerances !== null && !toleranceTold) {
     const toleranceMm = within(humanThrow(nearestSkill).toleranceMm, ...tolerances);
     const once = simulate({ ...best.human, toleranceMm });
@@ -178,8 +180,8 @@ export function fitThrows(throws: readonly ThrowRecord[], seed: string, fitDarts
     tolerances,
     toleranceTold,
     log,
-    // A tolerance the log can't tell is one that matches it, by how it was taken.
-    problems: problemsOf(log, best.fitted, toleranceTold ? watchLimit : Infinity),
+    // A tolerance taken from the edge of the range matched before the aim error was set for it.
+    problems: problemsOf(log, best.fitted, watchLimit + (tolerances && !toleranceTold ? EDGE : 0)),
   };
 }
 
@@ -234,10 +236,10 @@ function misfit(fitted: ThrowReading, log: ThrowReading): number {
 function problemsOf(log: ThrowReading, fitted: ThrowReading, watchLimit: number): string[] {
   const restless = log.restless > RESTLESS;
   const off = READINGS.flatMap(([key, what]) => {
-    const share = Math.round((fitted[key] / log[key] - 1) * 100);
+    const share = fitted[key] / log[key] - 1;
     const limit = key === "watchMs" ? watchLimit : MATCHED;
-    if (Math.abs(share) <= limit * 100 || (restless && key === "stillMs")) return [];
-    return `No bot matches ${what}: the nearest is ${Math.abs(share)}% ${share > 0 ? "above" : "below"} the log.`;
+    if (Math.abs(share) <= limit || (restless && key === "stillMs")) return [];
+    return `No bot matches ${what}: the nearest is ${Math.abs(share * 100).toFixed(1)}% ${share > 0 ? "above" : "below"} the log.`;
   });
   return [
     ...(restless
