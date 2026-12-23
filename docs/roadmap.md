@@ -20,10 +20,12 @@ Steam-side work that only the maintainer can do.
   [review-and-merge.md](review-and-merge.md#maintainer-approval)).
 - A task waits only for the tasks in its `after:` list, so work from several milestones can run at
   the same time. When several tasks are eligible, the first in file order goes first.
-- Tasks that can make an older save unreadable run one at a time, because each one may add the next
-  save version. These are M3.T3, M4.T1–M4.T8 and M6.T1, and any other task that changes the save
-  format or the content a save is checked against (the ladder, its pools, opponents, card rewards
-  and content IDs).
+- Tasks that can make an older save unreadable merge one at a time, because each one may add the next
+  save version. The next one may be built on top of the one before as soon as that is in review, and
+  then takes over every later change to it. Its pull request targets `main`, and its review starts once
+  the one before is merged and `main` is brought in. These are M3.T3,
+  M4.T1–M4.T8 and M6.T1, and any other task that changes the save format or the content a save is
+  checked against (the ladder, its pools, opponents, card rewards and content IDs).
 - Each task lists acceptance criteria that tests prove. Every visible task adds screenshots to its
   PR.
 - **Checkpoints** are playtests by the maintainer. They don't block later tasks. An agent ticks a
@@ -48,23 +50,24 @@ One agent session, the lead, works through this file until M6 is merged or nothi
    no open PR, and whose prerequisites are merged. A task whose last PR was closed without merging
    waits for the maintainer: the lead asks in chat and lists it in step 7, and when the maintainer
    says to retry, it reopens that PR or starts a new one, as they say. Tasks whose prerequisites are
-   all merged and that touch different areas may be built in parallel, across milestones too, except
-   those that [run one at a time](#how-tasks-move). The lead merges them one at a time, and each
-   later one is rebased and checked again.
+   all merged and that touch different areas may be built in parallel, across milestones too. Of the
+   tasks that [change saves](#how-tasks-move), the next one may start while the one before is in review,
+   which then counts as merged for its `after:` list. The lead merges them one at a time, and each
+   later one is brought up to date with `main` and checked again.
 4. **Build and review with separate agents.** A builder subagent implements the task, proves the
    acceptance criteria and opens the PR. A different subagent, which didn't build it, reviews the
-   final head, plus a second focused reviewer where
+   finished change, plus a second focused reviewer where
    [review-and-merge.md](review-and-merge.md#changes-that-need-additional-review) requires one.
-   Reviewers only report. The builder fixes the findings, and any substantive push gets a fresh
-   review. Only the lead merges.
+   Reviewers only report. The builder fixes the findings, and the fixes are checked as described
+   under [Review rounds](review-and-merge.md#review-rounds). Only the lead merges.
 5. **Stop and ask instead of guessing.** Label the PR `waiting-on-maintainer`, write the question
    in its description, ask in chat, and carry on with other eligible tasks, when the task:
    - needs an account, a credential or money;
    - needs a change to the plan's scope or a task's acceptance criteria;
    - makes a gate change that needs approval (see
      [review-and-merge.md](review-and-merge.md#gate-changes));
-   - has had two rounds of review or CI fail without converging. The count starts again after
-     the maintainer answers.
+   - still has a blocking finding after the third round of review, or has had two rounds of CI fail
+     without converging. The count starts again after the maintainer answers.
 
    A waiting task holds back every task that comes after it, so ask as early as possible.
 6. **Propose, don't weaken.** If an acceptance criterion is wrong or can't be tested, propose the
