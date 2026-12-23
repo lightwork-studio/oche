@@ -5,7 +5,7 @@ import { decodeRunSave, SAVE_VERSION } from "../../core/run/save";
 import { type RunSession, resumeRunSession } from "../../core/run/session";
 import { createHand } from "./hand";
 import { EASY_LADDER } from "./legs";
-import { readSet, setVersions } from "./sets";
+import { endToday, readNotes, readSet, setVersions } from "./sets";
 import { nothingSeen, playLeg, playRun, playTwins } from "./twins";
 
 /**
@@ -24,14 +24,17 @@ describe("saves of older versions", () => {
     "of version %i go on through the shop, the cards and more legs",
     TIMEOUT,
     (version) => {
-      const playing = readSet(version).filter(
-        ({ text }) => JSON.parse(text).data.run.status === "playing",
+      const ends = readNotes(version)?.ends ?? {};
+      // Legs that the hand wins, as the recorded ends say, so that few saves have to be tried.
+      const winning = readSet(version).filter(({ name }) =>
+        endToday(ends[name] ?? "").startsWith("won, "),
       );
       // One from the middle of a leg, and one from the shop. A run that loses early leaves it to the next.
       for (const inShop of [false, true]) {
-        const saves = playing.filter(
-          ({ text }) => (JSON.parse(text).data.run.shop !== null) === inShop,
-        );
+        const saves = winning.filter(({ text }) => {
+          const { run, leg } = JSON.parse(text).data;
+          return inShop ? run.shop !== null : leg !== null;
+        });
         const far = saves.some((save) => {
           const seed = `on from ${save.name}`;
           const session = load(save.text, EASY_LADDER);

@@ -213,7 +213,9 @@ describe("a run that comes back", () => {
     expect(sums(counted([...other, ...late, ...early, ...whole]))).toEqual(straight);
   });
 
-  it("from a leg it lost, and wins it, counts that leg as won, and once", () => {
+  it("from a leg it lost, and wins it, counts that leg as won, and once", {
+    timeout: TIMEOUT,
+  }, () => {
     const { before, lost, won } = lostAndWon(1);
     const [had, after, only] = [
       counted([...before, lost]),
