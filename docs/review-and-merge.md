@@ -28,13 +28,14 @@ A change to copy or comments only can use an author check instead, unless any of
 ### Review rounds
 
 Findings are graded: **P0** is broken or unsafe, **P1** is an unmet acceptance criterion or a serious
-bug, **P2** is a real bug or gap, and **P3** is a small thing. P0 to P2 block the merge.
+bug, **P2** is a bug or gap that players or later work would notice, and **P3** is a small thing,
+minor bugs included. P0 to P2 block the merge.
 
 1. **The whole change.** One reviewer, plus a second, focused one for
    [changes that need additional review](#changes-that-need-additional-review). Every finding is
    fixed in the same pull request before it merges, small ones too. Nothing is put off to a later task
    because it is small. The exception is a finding that turns out to be mistaken. The PR says why,
-   and the reviewer checks that in the next round.
+   and the reviewer who raised it confirms that before the merge.
 2. **The fixes.** The same reviewers check what changed since the first round. If one is no longer
    available, another independent reviewer takes their place, not the lead. This can run at the same
    time as CI.

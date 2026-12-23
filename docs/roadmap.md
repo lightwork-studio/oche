@@ -66,8 +66,8 @@ One agent session, the lead, works through this file until M6 is merged or nothi
    - needs a change to the plan's scope or a task's acceptance criteria;
    - makes a gate change that needs approval (see
      [review-and-merge.md](review-and-merge.md#gate-changes));
-   - still has a blocking finding after the third round of review, or fails CI twice for the same
-     cause after a fix. The count starts again after the maintainer answers.
+   - still has a blocking finding after the third round of review, or has had two rounds of CI fail
+     without converging. The count starts again after the maintainer answers.
 
    A waiting task holds back every task that comes after it, so ask as early as possible.
 6. **Propose, don't weaken.** If an acceptance criterion is wrong or can't be tested, propose the
