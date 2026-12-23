@@ -853,7 +853,7 @@
    opponent cards hide the banner, and the column stays at the top there, clear of the cards. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-turn:not([hidden]) ~ .hud-right {
-    top: calc(122 * var(--u));
+    top: calc(118 * var(--u));
   }
 }
 

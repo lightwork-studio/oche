@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { BINDINGS, PAD, useBindings } from "./bindings";
+import { BINDINGS, PAD, useBindings, useKeyLayout } from "./bindings";
 import { createControls, SAID_MS, type Scheme, STICK_REACH } from "./controls";
 import { createPadTracker, type PadState } from "./gamepad";
 import { createInputTracker } from "./input";
@@ -129,6 +129,17 @@ describe("controls the player has moved", () => {
     for (let i = 1; i <= 10; i++) pointer("pointermove", 120, 60 - 3 * i, 1000 + 10 * i);
     key("keyup", "KeyF", 1105);
     expect(step().throw).toBe(true);
+  });
+
+  it("lose no press to the names of the keys, which the browser tells late", () => {
+    const { step, page, values } = setup();
+    page.pad = true;
+    step();
+    values[PAD.rightTrigger] = 1;
+    useKeyLayout(new Map([["KeyQ", "a"]]));
+    const { throw: thrown } = step();
+    useKeyLayout(null);
+    expect(thrown).toBe(true);
   });
 
   it("don't take a press for the button they had before", () => {

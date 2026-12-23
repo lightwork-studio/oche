@@ -74,6 +74,15 @@ export async function resizeTo(
   await expect.poll(picture, { timeout: 30_000 }).toEqual({ ...size });
 }
 
+/** Turns the open settings to one of their pages. */
+export async function settingsPage(
+  page: Page,
+  to: "sound" | "picture" | "game" | "controls",
+): Promise<void> {
+  await page.getByTestId(`settings-tab-${to}`).click();
+  await expect(page.getByTestId(`settings-page-${to}`)).toBeVisible();
+}
+
 /** Those of the HUD's `parts` that the hand's footprint reaches into, by test ID. */
 export async function coveredHud(
   page: Page,

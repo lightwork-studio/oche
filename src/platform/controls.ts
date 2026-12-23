@@ -1,7 +1,7 @@
 import type { Vec2 } from "../core/vec2";
 import {
   bindingOf,
-  bindingsRevision,
+  bindingsInUse,
   type Control,
   mouseCode,
   type PadKind,
@@ -173,7 +173,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     code !== null && bindingOf("throw").keys.includes(code);
   let clicks = throwPresses();
   let triggers = pads.presses("throw");
-  let bound = bindingsRevision();
+  let bound = bindingsInUse();
 
   let stick: Sample[] = [];
   let armed = true;
@@ -277,8 +277,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   return {
     poll() {
       pads.poll();
-      if (bound !== bindingsRevision()) {
-        bound = bindingsRevision();
+      if (bound !== bindingsInUse()) {
+        bound = bindingsInUse();
         startOver();
       }
       const touched = pads.touches;

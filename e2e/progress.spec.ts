@@ -13,6 +13,7 @@ import {
   pickStyle,
   readState,
   scenarioUrl,
+  settingsPage,
   test,
   waitForReady,
 } from "./support";
@@ -404,6 +405,7 @@ test.describe("resetting the progress", () => {
     await page.goto("/?seed=reset-e2e");
     await waitForReady(page);
     await page.getByTestId("title-settings").click();
+    await settingsPage(page, "game");
     await page.getByTestId("reset-open").click();
     // The focus is on the way out, and Escape takes it too, without closing the settings.
     await expect(page.getByTestId("reset-keep")).toBeFocused();
@@ -453,6 +455,7 @@ test.describe("resetting the progress", () => {
       expect((await readState(page)).run?.paused).toBe(true);
     }
     await page.getByTestId(`${where}-settings`).click();
+    await settingsPage(page, "game");
     await expect(page.getByTestId("reset-open")).toBeVisible();
   }
 
@@ -573,6 +576,7 @@ test.describe("resetting the progress", () => {
       await page.goto(scenarioUrl("menu-title", "1"));
       await waitForReady(page);
       await page.getByTestId("title-settings").click();
+      await settingsPage(page, "game");
       const was = await boxOf(page, "reset-open");
       await page.getByTestId("reset-open").click();
       await expect(page.getByTestId("reset-question")).toBeVisible();

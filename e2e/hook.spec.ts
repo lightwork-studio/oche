@@ -30,6 +30,10 @@ test.describe("test hook in the test build", () => {
         muted: false,
         reducedMotion: false,
         throwing: "click",
+        swayAssist: "off",
+        textSize: "normal",
+        colours: "usual",
+        bindings: {},
       },
     });
 

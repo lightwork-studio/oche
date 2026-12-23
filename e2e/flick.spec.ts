@@ -6,6 +6,7 @@ import {
   pickStyle,
   readState,
   sendInput,
+  settingsPage,
   test,
   waitForReady,
 } from "./support";
@@ -23,6 +24,7 @@ async function atTheOche(page: Page): Promise<void> {
   await page.goto("/?seed=flick");
   await waitForReady(page);
   await page.getByTestId("title-settings").click();
+  await settingsPage(page, "game");
   await page.getByTestId("flick").click();
   await page.keyboard.press("Escape");
   await page.getByTestId("new-run").click();
@@ -119,6 +121,7 @@ test.describe("the Flick controls", () => {
     expect((await game(page))?.phase).toBe("flight");
     await advance(page, 1000);
     await page.getByTestId("settings-button").click();
+    await settingsPage(page, "game");
     await page.getByTestId("flick").click();
     await page.keyboard.press("Escape");
     await advance(page, 50);

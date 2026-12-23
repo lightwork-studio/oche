@@ -91,6 +91,11 @@ export function useBindings(table: BindingTable): void {
   revision++;
 }
 
+/** The table in use. It is another one only once something in it has changed. */
+export function bindingsInUse(): BindingTable {
+  return inUse;
+}
+
 /** What `control` is on now. */
 export function bindingOf(control: Control): Binding {
   return inUse[control];

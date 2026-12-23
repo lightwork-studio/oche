@@ -520,6 +520,7 @@ test("switches between a window and fullscreen, changes the resolution, and keep
     const chosen = () => size().evaluate((el: HTMLSelectElement) => el.selectedOptions[0]?.text);
 
     await page.getByTestId("title-settings").click(FRAME);
+    await page.getByTestId("settings-tab-picture").click(FRAME);
     await expect(fullscreen()).not.toBeChecked();
     await expect(page.getByTestId("vsync")).toBeChecked();
     await expect(page.getByTestId("vsync-note")).toHaveText(
@@ -559,8 +560,9 @@ test("switches between a window and fullscreen, changes the resolution, and keep
     // VSync waits for a restart, and says so.
     await page.getByTestId("vsync").uncheck();
     await expect(page.getByTestId("vsync-note")).toHaveText("Restart the game to turn VSync off.");
-    await page.getByTestId("volume").fill("35");
     await shot(page, "options-fullscreen");
+    await page.getByTestId("settings-tab-sound").click(FRAME);
+    await page.getByTestId("volume").fill("35");
 
     // F11 goes back to the window, at the size it had.
     await page.keyboard.press("Escape");
@@ -592,6 +594,7 @@ test("switches between a window and fullscreen, changes the resolution, and keep
     console.log(`without VSync a click took ${Date.now() - clicked} ms`);
     await expect(page.getByTestId("volume")).toHaveValue("36");
     expect((await measure()).window).toBe(windowed);
+    await page.getByTestId("settings-tab-picture").click(CLICK_WITHOUT_VSYNC);
     expect(await chosen()).toBe(windowed);
     await expect(page.getByTestId("vsync")).not.toBeChecked();
     // VSync is off now where it counts: in the process that draws.
@@ -640,6 +643,7 @@ test("leaves the game to one that runs, and says so when another program holds i
     const game = await desktop.start();
     const { page } = game;
     await page.getByTestId("title-settings").click(FRAME);
+    await page.getByTestId("settings-tab-picture").click(FRAME);
     await expect(page.getByTestId("fullscreen")).toBeChecked();
     await page.getByTestId("vsync").uncheck();
     await expect(page.getByTestId("settings-not-kept")).toBeVisible(FRAME);
@@ -664,7 +668,7 @@ test("leaves the game to one that runs, and says so when another program holds i
       codes.push(...(await Promise.all(starts.map((start) => start.closed()))));
     }
     expect(codes).toEqual(codes.map(() => 0));
-    await expect(page.getByTestId("volume")).toBeVisible();
+    await expect(page.getByTestId("fullscreen")).toBeVisible();
     await game.kill();
 
     // The same lock, but no game.
