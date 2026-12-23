@@ -165,9 +165,10 @@ const ON_40 = visits(`
 export function bossBeaten(): SceneFactory {
   return (ctx) => {
     const { run, config } = startRunSession(BEATEN_SEED, { ladder: BOSS_FIRST });
-    const states = config.effects?.initialStates();
-    const play = snapshotPlay(startPlay(config, createRng(BEATEN_SEED), ON_40, states));
     const quirk = config.effects?.effects[0]?.id ?? "";
+    // The boss has had four visits, and none of their trebles is still on the clock.
+    const states = { [quirk]: { rounds: 4, taken: 0, fed: false } };
+    const play = snapshotPlay(startPlay(config, createRng(BEATEN_SEED), ON_40, states));
     const numbers = { [quirk]: { ...GAME_CONTENT.get(quirk).effect.numbers } };
     const session = resumeRunSession(
       { run, leg: { draws: 8, numbers, play } },
