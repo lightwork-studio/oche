@@ -1,3 +1,4 @@
+import type { Scheme } from "./controls";
 import { onLeave } from "./leaving";
 import { createPatience } from "./patience";
 import { type Haste, pageStorage, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storage";
@@ -28,6 +29,8 @@ export interface Settings {
    * picks, and then it follows the system's reduced-motion setting.
    */
   readonly reducedMotion: boolean | null;
+  /** How the player throws: with a click, or with a flick (`controls.ts`). */
+  readonly throwing: Scheme;
 }
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -37,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   crowd: 80,
   muted: false,
   reducedMotion: null,
+  throwing: "click",
 });
 
 /** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
@@ -70,6 +74,7 @@ export function parseSettings(raw: string | null): Settings {
       typeof stored.reducedMotion === "boolean" || stored.reducedMotion === null
         ? stored.reducedMotion
         : DEFAULT_SETTINGS.reducedMotion,
+    throwing: stored.throwing === "flick" ? "flick" : DEFAULT_SETTINGS.throwing,
   };
 }
 
@@ -86,6 +91,7 @@ export function serializeSettings(settings: Settings): string {
     crowd: settings.crowd,
     muted: settings.muted,
     reducedMotion: settings.reducedMotion,
+    throwing: settings.throwing,
   });
 }
 
@@ -107,6 +113,7 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
     crowd: clampVolume(next.crowd),
     muted: next.muted === true,
     reducedMotion: next.reducedMotion ?? null,
+    throwing: next.throwing === "flick" ? "flick" : "click",
   };
 }
 

@@ -32,6 +32,7 @@ import {
   type PlayEvent,
   type PlayInput,
   type PlayState,
+  PUSH_LIMIT_MM,
   restorePlay,
   type Seat,
   snapshotPlay,
@@ -198,6 +199,42 @@ describe("a leg at the oche", () => {
     expect(stuck).toMatchObject({ stuck: true, outcome: "scored", landing: flying?.landing });
     expect(summarizePlay(h.state, config()).scores).toEqual([501 - (flying?.hit.score ?? 0)]);
     expect(h.events.map((e) => e.type)).toEqual(["released", "landed"]);
+  });
+
+  it("pushes a dart off the reticle by the throw's own error, and leaves the aim alone", () => {
+    const still = config({ throw: STILL });
+    const h = harness(still);
+    h.wait(300, { aim: T20 });
+    h.step({ aim: T20, throw: true, push: { x: 6, y: -20 } });
+    const [dart] = h.state.darts;
+    expect(dart?.landing.x).toBeCloseTo(T20.x + 6, 6);
+    expect(dart?.landing.y).toBeCloseTo(T20.y - 20, 6);
+    expect(h.state.aim).toEqual(T20);
+  });
+
+  it("throws the same dart with no push as before there was one", () => {
+    const [plain, unpushed] = [undefined, { x: 0, y: 0 }].map((push) => {
+      const h = harness();
+      h.wait(300, { aim: T20 });
+      h.step({ aim: T20, throw: true, ...(push && { push }) });
+      return h.state.darts;
+    });
+    expect(unpushed).toEqual(plain);
+  });
+
+  it("keeps a push within reach, and refuses one that isn't a number", () => {
+    const landing = (push: Vec2): Vec2 | undefined => {
+      const h = harness(config({ throw: STILL }));
+      h.step({ aim: { x: 0, y: 0 }, throw: true, push });
+      return h.state.darts[0]?.landing;
+    };
+    const far = landing({ x: 0, y: -9000 });
+    expect(Math.hypot(far?.x ?? 0, far?.y ?? 0)).toBeCloseTo(PUSH_LIMIT_MM, 6);
+    for (const push of [
+      { x: Number.NaN, y: 0 },
+      { x: 0, y: Number.POSITIVE_INFINITY },
+    ])
+      expect(() => landing(push)).toThrow(RangeError);
   });
 
   it("ignores a click while a dart is in the air", () => {

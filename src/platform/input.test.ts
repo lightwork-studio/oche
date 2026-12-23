@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInputTracker } from "./input";
+import { createInputTracker, type PointerSample } from "./input";
 
 function setup() {
   const root = Object.assign(new EventTarget(), {
@@ -34,5 +34,76 @@ describe("input tracker", () => {
     tracker.dispose();
     pointer("pointerdown", 0);
     expect(tracker.presses(0)).toBe(1);
+  });
+
+  it("tells every place a fast mouse was, in window heights with up counting up", () => {
+    const { root, win, tracker } = setup();
+    const heard: PointerSample[] = [];
+    const stop = tracker.onPointer?.((e) => heard.push(e));
+    const event = (type: string, x: number, y: number, button = -1, between: object[] = []) =>
+      Object.assign(new Event(type), {
+        button,
+        clientX: x,
+        clientY: y,
+        getCoalescedEvents: () => between,
+      });
+    root.dispatchEvent(event("pointerdown", 50, 50, 0));
+    root.dispatchEvent(
+      event("pointermove", 50, 20, -1, [
+        { clientX: 50, clientY: 40, timeStamp: 7 },
+        { clientX: 50, clientY: 20, timeStamp: 9 },
+      ]),
+    );
+    win.dispatchEvent(event("pointerup", 50, 20, 0));
+    expect(heard.map(({ type, button, x, y }) => [type, button, x, y])).toEqual([
+      ["down", 0, 0.5, -0.5],
+      ["move", -1, 0.5, -0.4],
+      ["move", -1, 0.5, -0.2],
+      ["up", 0, 0.5, -0.2],
+    ]);
+    expect(heard.slice(1, 3).map((e) => e.atMs)).toEqual([7, 9]);
+    stop?.();
+    root.dispatchEvent(event("pointerdown", 50, 50, 0));
+    expect(heard).toHaveLength(4);
+  });
+
+  it("gives a push up when the window loses the focus", () => {
+    const { win, tracker, pointer } = setup();
+    const heard: string[] = [];
+    tracker.onPointer?.((e) => heard.push(e.type));
+    pointer("pointerdown", 0);
+    win.dispatchEvent(new Event("blur"));
+    expect(heard).toEqual(["down", "cancel"]);
+    expect(tracker.snapshot().buttons).toEqual([]);
+  });
+
+  it("counts real use only, not a move of the page under a still mouse", () => {
+    const { win, tracker, pointer } = setup();
+    pointer("pointermove", -1, 50, 50);
+    const before = tracker.touches ?? 0;
+    pointer("pointermove", -1, 50, 50);
+    expect(tracker.touches).toBe(before);
+    pointer("pointermove", -1, 51, 50);
+    win.dispatchEvent(Object.assign(new Event("keydown"), { code: "KeyA" }));
+    expect(tracker.touches).toBe(before + 2);
+  });
+
+  it("holds the pointer for a throw, but not for a press on a button", () => {
+    const { root } = setup();
+    const held: number[] = [];
+    const press = (inside: boolean): void => {
+      const e = Object.assign(new Event("pointerdown"), { button: 0, clientX: 1, clientY: 1 });
+      Object.assign(e, { pointerId: inside ? 2 : 1 });
+      Object.defineProperty(e, "target", {
+        value: {
+          closest: () => (inside ? {} : null),
+          setPointerCapture: (id: number) => held.push(id),
+        },
+      });
+      root.dispatchEvent(e);
+    };
+    press(false);
+    press(true);
+    expect(held).toEqual([1]);
   });
 });
