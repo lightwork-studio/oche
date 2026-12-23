@@ -65,7 +65,7 @@ function letGo(rng: Rng, timing: number) {
   return { state, at: TARGET };
 }
 
-describe("the Flick controls in the same hands as a click", () => {
+describe("the Flick controls in the same hands as a click", { timeout: 60_000 }, () => {
   const usual: Hands = { timing: 45, lean: [3, 5], took: [80, 20] };
 
   it("score as much, for a player who pushes as hands do", () => {

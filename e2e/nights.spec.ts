@@ -37,7 +37,7 @@ const SATURDAY_BARE = {
   tier: "saturday",
   hints: false,
   spares: 0,
-  tierScore: 2,
+  tierScore: 2.5,
   hintsScore: 1.25,
   wage: 1,
 };
@@ -73,7 +73,7 @@ test.describe("the night of a run", () => {
     await page.keyboard.press("Space");
     await advance(page, 20);
     await drawFrame(page);
-    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×2.5");
+    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×3.125");
     await page.keyboard.press("1");
     await advance(page, 20);
     await drawFrame(page);
@@ -168,10 +168,10 @@ test.describe("what a night does on screen", () => {
     const rows = page.getByTestId("run-summary").locator("tr");
     await expect(rows.filter({ hasText: "Night" })).toContainText("Saturday Night · no hints");
     const points = await rows.filter({ hasText: "Points" }).textContent();
-    expect(points).toContain("Saturday ×2, no hints ×1.25");
+    expect(points).toContain("Saturday ×2.5, no hints ×1.25");
     const plain = Number(/\d+/.exec(points ?? "")?.[0]);
     await expect(rows.filter({ hasText: "Run score" })).toContainText(
-      String(Math.round(plain * 2.5)),
+      String(Math.round(plain * 3.125)),
     );
   });
 });

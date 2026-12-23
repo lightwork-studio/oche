@@ -73,7 +73,7 @@ export const TIERS: readonly TierDef[] = Object.freeze([
     opponents: { average: 1.08, checkoutRate: 1.1 },
     hazards: 1,
     spares: 0,
-    score: 2,
+    score: 2.5,
     wage: 1,
   }),
 ]);

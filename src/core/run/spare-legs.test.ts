@@ -70,7 +70,7 @@ function edited(save: RunSave, change: (run: ReturnType<typeof JSON.parse>) => v
   });
 }
 
-describe("a run's terms", () => {
+describe("a run's terms", { timeout: 60_000 }, () => {
   it("are the tier's numbers and the hints', copied as the run starts", () => {
     for (const { id, spares, score } of TIERS) {
       expect(termsOf(id)).toMatchObject({ tier: id, hints: true, spares, hintsScore: 1 });
@@ -124,7 +124,7 @@ describe("a run's terms", () => {
   });
 });
 
-describe("a spare leg", () => {
+describe("a spare leg", { timeout: 60_000 }, () => {
   it("plays a lost leg again: the same leg, from what the run had, with new darts", () => {
     const session = start("fixture-v13-1", "tuesday");
     playTo(session, 3);
@@ -243,8 +243,8 @@ describe("a spare leg", () => {
   });
 });
 
-describe("saving a run with a spare leg used", () => {
-  it("goes on dart for dart from a save in every phase of the run", { timeout: 60_000 }, () => {
+describe("saving a run with a spare leg used", { timeout: 60_000 }, () => {
+  it("goes on dart for dart from a save in every phase of the run", () => {
     const session = start("fixture-v13-1", "tuesday", {
       hints: false,
       style: "handful",

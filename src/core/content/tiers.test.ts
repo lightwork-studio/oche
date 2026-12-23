@@ -89,7 +89,12 @@ describe("the difficulty tiers", () => {
         "1 spare leg",
         "Run score ×1.5",
       ],
-      ["Opponents score 8% more", "Hazards build up 1 level more", "No spare legs", "Run score ×2"],
+      [
+        "Opponents score 8% more",
+        "Hazards build up 1 level more",
+        "No spare legs",
+        "Run score ×2.5",
+      ],
     ]);
   });
 });

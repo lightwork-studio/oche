@@ -24,7 +24,7 @@ describe("the night of a new run on screen", () => {
     expect(factor("tuesday", false)).toBe("Run score ×1.25");
     expect(factor("thursday", true)).toBe("Run score ×1.5");
     expect(factor("thursday", false)).toBe("Run score ×1.875");
-    expect(factor("saturday", false)).toBe("Run score ×2.5");
+    expect(factor("saturday", false)).toBe("Run score ×3.125");
     expect(nightOf("tuesday", false).hints).toEqual({
       on: false,
       label: "Checkout hints",

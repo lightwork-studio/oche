@@ -114,7 +114,7 @@ describe("counting legs played again", () => {
 
   it("takes the best run score with the run's factors", () => {
     const run = { ...runWith([W], { tier: "saturday", hints: false }), score: 1000 };
-    expect(count(NEW_PROFILE, run).bests.score).toBe(2500);
+    expect(count(NEW_PROFILE, run).bests.score).toBe(3125);
   });
 });
 
