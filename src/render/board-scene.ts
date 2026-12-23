@@ -70,6 +70,11 @@ export interface Stage {
   readonly reflections: THREE.Texture;
   render(): void;
   /**
+   * Has the graphics driver start on the shaders of everything in the scene, shown or not, in the
+   * background where it can.
+   */
+  compile(): void;
+  /**
    * Enlarges the picture about a point of the board, for the frames drawn until it is called with
    * null. `boardToViewport` and `viewportToBoard` go with the picture while it lasts. So a scene
    * zooms only while it draws, and reads the pointer through the resting view.
@@ -221,6 +226,9 @@ function buildStage(
     reflections: environment.texture,
     render() {
       renderer.render(scene, camera);
+    },
+    compile() {
+      renderer.compile(scene, camera);
     },
     zoom(zoom) {
       camera.clearViewOffset();

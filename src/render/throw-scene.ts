@@ -412,6 +412,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
      */
     function warmUp(): void {
       const { renderer } = stage;
+      // All the shaders first, so the graphics driver works on them side by side. A draw waits for
+      // its own, one after the other.
+      stage.compile();
+      show.compile(renderer);
       const viewport = renderer.getViewport(new THREE.Vector4());
       renderer.setViewport(0, 0, 1, 1);
       const path = pathFor(0, { x: 0, y: 0 });
