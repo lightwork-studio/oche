@@ -3,6 +3,7 @@ import { checksum } from "../checksum";
 import { GAME_CONTENT } from "../content/game";
 import { drawHazards, PLACEHOLDER_LADDER } from "../content/ladder";
 import { UPGRADE_CONTENT } from "../content/upgrades";
+import { currentLeg } from "../match/match";
 import { summarizePlay, throwParamsOf } from "../play/play";
 import { SNAPSHOT_LIMITS } from "../play/snapshot";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
@@ -101,6 +102,13 @@ const STEP = 1000 / 60;
  *   Caller, with Winner Stays On and 40 gold for the win), and it has thrown the first dart of a
  *   visit. Its hazards that leg are the spinning board and the shrinking bull, both at level 1, with
  *   the board turned 28.93°.
+ * - `run-v10-swell.save` was written by version 10 too, after the venues got hazards of their own and
+ *   a dart kept how far the board had swung (`ThrownDart.shift`), which came without a new version.
+ *   The test player had won the first three legs of the seed `fixture-v10-swell-1` with 314 gold and a
+ *   run score of 4050, buying nothing. Before the fourth leg, at the Harbour Bar, it picked the safer
+ *   card (the Deckhand, with a happy hour), and it has thrown two darts of its third visit, at 181 to
+ *   the Deckhand's 340. Its hazards that leg are the shrinking bull and the heavy swell, both at
+ *   level 1, and the board has swung under both darts.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -111,7 +119,7 @@ const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   eager: true,
 });
 
-function fixture(version: number): string {
+function fixture(version: number | "10-swell"): string {
   const text = FIXTURES[`./fixtures/run-v${version}.save`];
   if (text === undefined) throw new Error(`there is no save fixture for version ${version}`);
   return text;
@@ -306,6 +314,22 @@ const FIXTURE_V10_NEXT_DARTS: readonly string[] = [
   "single 16 -12.839,92.573 dart:3/53",
   "single 8 45.374,133.466 dart:3/27",
   "double 20 116.554,-119.249 dart:7/135 checkout:40/111",
+];
+
+/** The same for `run-v10-swell.save`, on a board that swings further by the end, to the checkout. */
+const FIXTURE_V10_SWELL_NEXT_DARTS: readonly string[] = [
+  "single 20 6.459,110.915 dart:3/47",
+  "single 19 -36.577,-111.229",
+  "single 7 -67.679,-108.836",
+  "treble 7 -50.975,-82.860",
+  "single 20 -1.157,112.276 dart:4/56",
+  "treble 20 -9.992,100.078 dart:14/168",
+  "treble 20 -15.007,104.655 dart:14/174",
+  "single 19 -14.418,-87.569",
+  "single 3 -1.661,-87.388",
+  "treble 7 -47.423,-94.043",
+  "single 5 -45.501,132.409 dart:4/17",
+  "double 8 -172.475,-43.858 dart:12/55 checkout:51/37",
 ];
 
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
@@ -765,7 +789,13 @@ describe("the save file", () => {
     expect(v10.run.results.length).toBeGreaterThan(4);
     expect(v10.run.results[4]?.tally).toMatchObject({ opponent: "tide-caller", risk: "riskier" });
     expect(v10.run.unlocked).toHaveLength(30);
-    expect(Object.keys(FIXTURES)).toHaveLength(SAVE_VERSION);
+    const versions = Array.from(
+      { length: SAVE_VERSION },
+      (_, i) => `./fixtures/run-v${i + 1}.save`,
+    );
+    expect(Object.keys(FIXTURES).sort()).toEqual(
+      [...versions, "./fixtures/run-v10-swell.save"].sort(),
+    );
   });
 
   it("plays on from the version 1 fixture with the same darts as when it was recorded", () => {
@@ -859,6 +889,25 @@ describe("the save file", () => {
     const next = nextDarts(fixture(10), FIXTURE_V10_NEXT_DARTS.length, true);
     expect(next.darts).toEqual(FIXTURE_V10_NEXT_DARTS);
     expect(next.economy).toEqual({ gold: 553, score: 6042, crowd: 74, streak: 4 });
+  });
+
+  it("plays on from the version 10 fixture on a swinging board with the same darts and pay", () => {
+    const save = decodeRunSave(fixture("10-swell"), LADDER);
+    expect(save).toEqual(JSON.parse(fixture("10-swell")).data);
+    const session = resumeRunSession(save, OPTIONS);
+    expect(session.save()).toEqual(save);
+    expect(session.run.hazards).toEqual(["shrinking-bull", "heavy-swell"]);
+    const built = { visits: 2, level: 1 };
+    expect(session.state.inForce).toMatchObject({ "heavy-swell": built });
+    expect(currentLeg(session.state.match).current?.darts).toHaveLength(2);
+    // Each dart keeps where the board hung when it stuck.
+    expect(session.state.darts.map((d) => [d.stuck, d.shift])).toEqual([
+      [true, { x: expect.closeTo(6.382, 3), y: expect.closeTo(1.632, 3) }],
+      [true, { x: expect.closeTo(2.584, 3), y: expect.closeTo(2.397, 3) }],
+    ]);
+    const next = nextDarts(fixture("10-swell"), FIXTURE_V10_SWELL_NEXT_DARTS.length, true);
+    expect(next.darts).toEqual(FIXTURE_V10_SWELL_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 465, score: 5155, crowd: 78, streak: 0 });
   });
 
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {

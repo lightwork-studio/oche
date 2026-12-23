@@ -79,8 +79,8 @@ import { assertConditions, calmConditions, type OcheConditions } from "./conditi
  *
  * **Effects.** The config's effect pipeline (`src/core/effects`) acts on the leg, and the state
  * carries each effect's state slot (`effects`):
- * - what the player sees of the effects (the board, the conditions and the hazards' levels) comes
- *   from the states in force (`inForce`): `effects` as they were when play started or the darts
+ * - what the player sees of the effects (the board, the conditions, the hazards' levels and what
+ *   the hazards do to the player's hand) comes from the states in force (`inForce`): `effects` as they were when play started or the darts
  *   were last pulled out. A change to the states (a hazard that builds up at the end of a visit,
  *   or starts again when the leg ends) takes hold when the darts are pulled out, so the board
  *   never changes under the darts on show, and the finished leg keeps its board and levels;
@@ -97,7 +97,8 @@ import { assertConditions, calmConditions, type OcheConditions } from "./conditi
  *   lags the mouse, how much wider the AI scatters, and what only the renderer reads (the lights'
  *   flicker, smoke, the dark, ice);
  * - the player's sway, breath and scatter are `config.throw` after the sway effects, applied every
- *   step, so an effect that changes during a visit takes hold at once;
+ *   step, so an upgrade that changes during a visit takes hold at once. A hazard's change waits
+ *   until the darts are pulled out, as above, so the reticle doesn't jump as the last dart lands;
  * - a released dart, the player's or the AI's, lands where the landing effects put it, and is
  *   hit-tested there when it sticks;
  * - when a dart sticks, the scoring effects decide what the match counts and with which rules;
@@ -290,7 +291,8 @@ export interface PlayState {
   readonly basePay: BasePay;
   /**
    * The states in force: `effects` as they were when play started or the darts were last pulled
-   * out. The board, the conditions and the hazards' levels come from these.
+   * out. The board, the conditions, the hazards' levels and what they do to the hand come from
+   * these.
    */
   readonly inForce: EffectStates;
   readonly match: MatchState;
@@ -391,7 +393,7 @@ export function startPlay(
     basePay: startBasePay(economyOf(config)),
     inForce: states,
     match,
-    thrower: startThrower(handOf(config, match, states, boards, economy.crowd), rng),
+    thrower: startThrower(handOf(config, match, states, states, boards, economy.crowd), rng),
     aim: { x: 0, y: 0 },
     darts: [],
     turn,
@@ -516,6 +518,11 @@ export function conditionsOf(state: PlayState, config: PlayConfig): OcheConditio
   return pipelineOf(config).conditions(baseConditions(config), state.inForce);
 }
 
+/** How much of the treble's and the double's width ice has taken on the board `player` throws at. */
+export function iceOn(conditions: OcheConditions, config: PlayConfig, player: number): number {
+  return player === ownerOf(config) ? conditions.ice : conditions.rivalIce;
+}
+
 /** The conditions at the oche before any effect. */
 export function baseConditions(config: Pick<PlayConfig, "visitTimeMs">): OcheConditions {
   return calmConditions(config.visitTimeMs);
@@ -635,7 +642,8 @@ export function boardFor(boards: readonly SeatBoard[], player: number): SeatBoar
 
 /** The player's hand now: `config.throw` after the sway effects. */
 export function throwParamsOf(state: PlayState, config: PlayConfig): ThrowParams {
-  return handOf(config, state.match, state.effects, state.boards, state.economy.crowd);
+  const { match, effects, inForce, boards, economy } = state;
+  return handOf(config, match, effects, inForce, boards, economy.crowd);
 }
 
 /**
@@ -646,6 +654,7 @@ function handOf(
   config: PlayConfig,
   match: MatchState,
   effects: EffectStates,
+  inForce: EffectStates,
   boards: readonly SeatBoard[],
   crowd: number,
 ): ThrowParams {
@@ -659,7 +668,7 @@ function handOf(
       boardFor(boards, dart.player).geometry,
       pipeline.scorer(effects, dart),
     ) !== null;
-  return pipeline.throwParams(config.throw, effects, dart, canWin, crowd);
+  return pipeline.throwParams(config.throw, effects, dart, canWin, crowd, inForce);
 }
 
 /** The run's player's next dart, or null when the visit in play isn't theirs. */
@@ -771,13 +780,14 @@ function seatOf(config: PlayConfig, player: number): Seat {
 function nextVisit(state: PlayState, match: MatchState, config: PlayConfig, rng: Rng): PlayState {
   const boards = nextBoards(state, config);
   const turn = currentPlayer(match) ?? state.turn;
+  const { effects, economy } = state;
   return {
     ...state,
     ...boardFor(boards, turn),
     boards,
-    inForce: state.effects,
+    inForce: effects,
     match,
-    thrower: startThrower(handOf(config, match, state.effects, boards, state.economy.crowd), rng),
+    thrower: startThrower(handOf(config, match, effects, effects, boards, economy.crowd), rng),
     darts: [],
     turn,
     phase: "aiming",
@@ -1094,7 +1104,7 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
       throw new RangeError(`player ${player} has 1 left, which no bed of theirs finishes`);
     }
   });
-  assertThrowParams(handOf(config, match, effects, boards, snapshot.economy.crowd));
+  assertThrowParams(handOf(config, match, effects, inForce, boards, snapshot.economy.crowd));
 
   if (snapshot.turn >= players) throw new RangeError(`no player ${snapshot.turn} in this leg`);
   const table = economyOf(config);

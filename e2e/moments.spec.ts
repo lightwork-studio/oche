@@ -327,7 +327,7 @@ test.describe("big moments", () => {
       for (const ms of [200, 200, 300, 600]) {
         const now = await gpuWork(page, ms);
         most = {
-          made: now.made,
+          ...now,
           draws: Math.max(most.draws, now.draws),
           triangles: Math.max(most.triangles, now.triangles),
         };

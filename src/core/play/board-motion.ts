@@ -40,18 +40,20 @@ export function onBoard(point: Vec2, pose: BoardPose): Vec2 {
  * its reach a second.
  */
 const ROLL = Object.freeze({ long: 0.72, longMs: 6200, short: 0.28, shortMs: 3700 });
-const HEAVE = Object.freeze({ share: 0.3, ms: 4900 });
+/** How far a swell heaves the board up and down, as a share of how far it swings across. */
+export const HEAVE_SHARE = 0.3;
+const HEAVE_MS = 4900;
 
 /**
  * How far a board that swings by up to `swellMm` to either side has swung at `timeMs` of the leg.
  * It is smooth in time and depends on nothing but the leg's clock, so a saved leg goes on with the
- * same waves. Never more than `swellMm` across, and 0.3 of it up and down.
+ * same waves. Never more than `swellMm` across, and `HEAVE_SHARE` of it up and down.
  */
 export function swellShift(swellMm: number, timeMs: number): Vec2 {
   if (swellMm === 0) return NO_SHIFT;
   const wave = (ms: number): number => Math.sin((2 * Math.PI * timeMs) / ms);
   return {
     x: swellMm * (ROLL.long * wave(ROLL.longMs) + ROLL.short * wave(ROLL.shortMs)),
-    y: swellMm * HEAVE.share * wave(HEAVE.ms),
+    y: swellMm * HEAVE_SHARE * wave(HEAVE_MS),
   };
 }

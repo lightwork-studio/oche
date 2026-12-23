@@ -44,10 +44,13 @@ export interface OcheConditions {
    */
   readonly dark: number;
   /**
-   * How much of the treble's and the double's width ice has taken, from 0 to below 1. It is only
-   * drawn: the rings themselves are the board's.
+   * How much of the treble's and the double's width ice has taken on the player's board, from 0 to
+   * below 1. It is only drawn: the rings themselves are the board's. `iceOn` in `play.ts` picks
+   * between this and `rivalIce`.
    */
   readonly ice: number;
+  /** The same on the board everyone else throws at, where a hazard has its full strength. */
+  readonly rivalIce: number;
   /**
    * How much wider an AI opponent's darts scatter: 1 for as wide as their profile says. The AI has
    * no eyes for the smoke, no breath to lose and no hand that follows the jukebox, so this is how
@@ -67,6 +70,7 @@ export function calmConditions(visitTimeMs: number): OcheConditions {
     smoke: 0,
     dark: 0,
     ice: 0,
+    rivalIce: 0,
     rivalScatter: 1,
   };
 }
@@ -104,8 +108,10 @@ export function assertConditions(c: OcheConditions): void {
   if (!Number.isFinite(c.swellMm) || c.swellMm < 0) {
     throw new RangeError(`swell must be finite and at least 0: ${c.swellMm}`);
   }
-  if (!Number.isFinite(c.ice) || c.ice < 0 || c.ice >= 1) {
-    throw new RangeError(`ice must be from 0 to below 1: ${c.ice}`);
+  for (const ice of [c.ice, c.rivalIce]) {
+    if (!Number.isFinite(ice) || ice < 0 || ice >= 1) {
+      throw new RangeError(`ice must be from 0 to below 1: ${ice}`);
+    }
   }
   if (!Number.isFinite(c.rivalScatter) || c.rivalScatter < 1) {
     throw new RangeError(`the rival's scatter must be finite and at least 1: ${c.rivalScatter}`);

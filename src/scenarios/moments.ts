@@ -1,5 +1,6 @@
 import { NO_MODIFIERS } from "../core/board/geometry";
 import { type Ladder, opponentById, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import type { EffectStates } from "../core/effects/pipeline";
 import {
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
@@ -65,27 +66,32 @@ export function free(): SceneFactory {
   return createThrowScene({ throw: STEADY, history: ON_40 });
 }
 
-/** When `movedIn` moves, in milliseconds of play. */
+/** When `moving` moves, in milliseconds of play. */
 const MOVES_AT_MS = 300;
 
-/** A leg that moves from the Back Room to the League Final right after it starts, then a 180. */
-export function movedIn(): SceneFactory {
+/** A leg that moves from the Back Room to `venue` right after it starts, without getting it ready. */
+export function moving(
+  venue: VenueId,
+  options: Pick<PlayConfig, "effects" | "hazards"> & { readonly effectStates?: EffectStates } = {},
+): SceneFactory {
+  const { effectStates, ...rest } = options;
   const config: PlayConfig = {
     board: NO_MODIFIERS,
     throw: STEADY,
-    seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt("league-final") }],
+    seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
     match: {},
     ...DEFAULT_PLAY_TIMING,
+    ...rest,
   };
-  const scene: SceneFactory = (ctx) => {
-    let state = startPlay(config, ctx.rng);
+  return (ctx) => {
+    let state = startPlay(config, ctx.rng, [], effectStates);
     return ocheScene(ctx, {
       config,
       get state() {
         return state;
       },
       get venue() {
-        return state.timeMs < MOVES_AT_MS ? "back-room" : "league-final";
+        return state.timeMs < MOVES_AT_MS ? "back-room" : venue;
       },
       waiting: false,
       step(input, dtMs) {
@@ -98,7 +104,11 @@ export function movedIn(): SceneFactory {
       run: () => null,
     });
   };
-  return scripted(scene, {
+}
+
+/** A leg that moves from the Back Room to the League Final right after it starts, then a 180. */
+export function movedIn(): SceneFactory {
+  return scripted(moving("league-final"), {
     aims: [{ fromMs: 0, at: bed("T20").aim }],
     throwsAtMs: [500, 1000, 1500],
   });

@@ -241,13 +241,15 @@ rarities, traits, set bonuses, names and texts, more charges, and new upgrades o
 play goes on with the new numbers. The one exception is what a single 1 scores: a leg saved with a
 player on 1 is refused when nothing finishes 1 any more.
 
-A dart of a leg with the _Heavy Swell_ also keeps how far the board had swung when it stuck
-(`ThrownDart.shift`). The field is only written in such a leg and refused in any other, so it came
-without a new version.
+New content needs no new version, so an older copy of the game that lacks it takes the save for a
+damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over it.
+That is accepted.
 
-New content needs no new version either, so an older copy of the game that lacks it takes the save for
-a damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over
-it. That is accepted. A version is raised when the format changes.
+Any change to the format raises the version, with one exception: a new optional field needs none if it
+can't appear without content that older builds refuse anyway. Such a save was never one they could
+read, and every other save looks as it did. The loader has to refuse the field without that content. How
+far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
+a _Heavy Swell_ has built up, and refused at any other time.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
@@ -364,12 +366,15 @@ Final's pool waits in `ladder.ts` (`LEAGUE_FINAL_HAZARDS`) for its legs in M4.T5
   Neither changes where a dart lands. With reduced motion the same points are covered at the same
   moments, so the leg is as hard, but the smoke doesn't churn, the light doesn't sweep the room and
   the jukebox glows without a beat.
+- **A change waits for the darts.** A level that goes up as a visit ends takes hold when the darts are
+  pulled out (`PlayState.inForce`): the board, the picture and the player's hand change together,
+  while no reticle is on show to jump (`src/core/play/visit-end.test.ts`).
 - **The rival feels them too.** The ice is on their board and the swell moves it for both. The AI has
   no eyes, breath or swaying hand, so the smoke, the dark, the thin air, the jukebox and the waves
   reach it as a wider scatter (`OcheConditions.rivalScatter`).
 - **Strength.** Every hazard has one factor for its effect on the player (`EffectDef.strength`, 1 when
   left out, from 0 to 1): a player at half strength feels level 2 as level 1. The level, the pips and
-  the save don't change, and the rival always feels all of it. How the board moves and the numbers
+  the save don't change, and the rival always feels all of it, so each board shows its own ice. How the board moves and the numbers
   printed on it follow the player's strength for both, since there is only one board. Nothing sets it
   yet: it is there for a stat or a style that resists hazards.
 

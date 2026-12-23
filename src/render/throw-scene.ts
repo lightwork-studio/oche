@@ -53,6 +53,7 @@ import {
 import { lightLevel } from "./flicker";
 import { flightScale } from "./hand/hand-view";
 import { createHazardShow } from "./hazards/hazard-show";
+import { iceOnShow } from "./hazards/ice";
 import {
   applyCues,
   calloutView,
@@ -502,7 +503,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           timeMs: state.timeMs,
           light: level,
           reducedMotion,
-          geometry: state.geometry,
+          ice: iceOnShow(state, config, reducedMotion),
           tune: jukeboxTune(state.inForce[jukebox.type]),
         });
         const playing = play.phase !== "leg-over" && !game.waiting;

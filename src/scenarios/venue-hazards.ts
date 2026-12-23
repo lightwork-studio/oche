@@ -7,6 +7,8 @@ import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
 import { createThrowScene } from "../render/throw-scene";
 import type { VenueId } from "../render/venue";
 import type { SceneFactory } from "../render/view";
+import { STEADY } from "./legs";
+import { moving } from "./moments";
 import { scripted } from "./scripted-input";
 import { opponentAt } from "./venues";
 
@@ -56,6 +58,39 @@ export function atCap(id: VenueHazardId, level?: number): SceneFactory {
       breathe: { fromMs: 300, toMs: 1500 },
     },
   );
+}
+
+/**
+ * A leg with all twelve hazards, each one of the player's visits short of level 1: the player throws
+ * the visit that builds them up, and one more after the rival's. In the Ski Lodge, or with `moved` in
+ * the League Final, which the leg moves to from the Back Room right after it starts.
+ */
+export function buildingUp(moved = false): SceneFactory {
+  const cap = 4;
+  const all = GAME_CONTENT.ofKind("hazard").map(({ id, name }) => ({
+    info: { id, name, cap },
+    effect: GAME_CONTENT.createEffect(id, id, { cap, visitsPerLevel: 2 }),
+  }));
+  const leg = {
+    effects: createPipeline(all.map((h) => h.effect)),
+    hazards: all.map((h) => h.info),
+    effectStates: Object.fromEntries(
+      all.map(({ effect }) => [effect.id, { ...(effect.initialState as HazardState), visits: 1 }]),
+    ),
+  };
+  const venue = "ski-lodge";
+  const scene = moved
+    ? moving("league-final", leg)
+    : createThrowScene({
+        venue,
+        throw: STEADY,
+        seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
+        ...leg,
+      });
+  return scripted(scene, {
+    aims: [{ fromMs: 0, at: { x: 0, y: 103 } }],
+    throwsAtMs: [500, 1000, 1500, 8500, 9000, 9500],
+  });
 }
 
 /** The hazard `id` at the start of a leg, when the HUD says what it does. */

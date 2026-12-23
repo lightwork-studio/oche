@@ -25,8 +25,9 @@ import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
  * content or whoever builds the effect says less: at half strength, level 2 does to the player what
  * level 1 does at full strength. The level itself, its pips and its state don't change, so a saved
  * leg goes on whatever the strength is. The rival always feels the whole level, on the board they
- * throw at and in how wide they scatter (`rivalScatter`). What both sides share follows the player's
- * strength, because there is one of it: how the board moves, and the numbers printed on it.
+ * throw at, in the ice drawn on it and in how wide they scatter (`onRival`). What both sides share
+ * follows the player's strength, because there is one of it: how the board moves, and the numbers
+ * printed on it.
  */
 
 /** A hazard's state: the player's visits counted this leg, and the level they built up to. */
@@ -128,8 +129,12 @@ export function steppedHazard<const N extends string>(spec: {
     numbers: Readonly<Record<N, number>>,
     visits: number,
   ) => ThrowParams;
-  /** How much wider the rival's darts scatter for each level, whatever the player's strength. */
-  readonly rivalScatter?: (numbers: Readonly<Record<N, number>>) => number;
+  /** Changes what the rival feels, by the whole level, whatever the player's strength. */
+  readonly onRival?: (
+    c: OcheConditions,
+    level: number,
+    numbers: Readonly<Record<NoInfer<N>, number>>,
+  ) => OcheConditions;
 }): EffectFactory {
   return defineFactory({
     type: spec.type,
@@ -138,8 +143,7 @@ export function steppedHazard<const N extends string>(spec: {
     numbers: { ...BUILD_UP, ...spec.numbers },
     create: ({ id, priority, scope, numbers, strength = 1 }) => {
       const own = numbers as Readonly<Record<N, number>>;
-      const { modifyBoard, modifyConditions, modifySway } = spec;
-      const rival = spec.rivalScatter?.(own) ?? 0;
+      const { modifyBoard, modifyConditions, modifySway, onRival } = spec;
       return defineEffect<HazardState>({
         id,
         priority,
@@ -153,22 +157,23 @@ export function steppedHazard<const N extends string>(spec: {
                 return level > 0 ? modifyBoard(m, level, own) : m;
               },
             }),
-        ...(modifyConditions === undefined && spec.rivalScatter === undefined
+        ...(modifyConditions === undefined && onRival === undefined
           ? {}
           : {
               modifyConditions: (c, { state }) => {
                 const level = state.level * strength;
                 const felt = level > 0 && modifyConditions ? modifyConditions(c, level, own) : c;
-                const wider = state.level * rival;
-                return wider > 0 ? { ...felt, rivalScatter: felt.rivalScatter + wider } : felt;
+                return state.level > 0 && onRival ? onRival(felt, state.level, own) : felt;
               },
             }),
         ...(modifySway === undefined
           ? {}
           : {
-              modifySway: (p, { state }) => {
-                const level = state.level * strength;
-                return level > 0 ? modifySway(p, level, own, state.visits) : p;
+              // As the board does, the hand changes when the darts are pulled out, not when the
+              // last one lands: the reticle is still on show then, and would jump.
+              modifySway: (p, { inForce }) => {
+                const level = inForce.level * strength;
+                return level > 0 ? modifySway(p, level, own, inForce.visits) : p;
               },
             }),
         assertState: (state) => assertBuiltUp(state, numbers),

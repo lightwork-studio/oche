@@ -93,6 +93,7 @@ describe("the venues' own hazards", () => {
     }
     // The ice on show is what the rings have lost.
     expect(1 - conditions.ice).toBeCloseTo(0.91 ** 3, 9);
+    expect(conditions.rivalIce).toBe(conditions.ice);
   });
 
   it("thin air: a shorter breath at each level, and nothing else of the hand", () => {
@@ -142,12 +143,13 @@ describe("a hazard's strength", () => {
     for (const { id } of HAZARD_CONTENT) {
       if (id === "jukebox" || id === "shuffled-numbers") continue;
       const [half, one, two] = [at(id, 2, 0.5), at(id, 1), at(id, 2)];
-      const { rivalScatter: _, ...felt } = half.conditions;
+      const { rivalScatter: _, rivalIce: __, ...felt } = half.conditions;
       expect(one.conditions, id).toMatchObject(felt);
       expect(half.hand, id).toEqual(one.hand);
       expect(half.mine, id).toEqual(one.mine);
       // The rival feels all of it, and the level the HUD shows and the save keeps doesn't change.
       expect(half.conditions.rivalScatter, id).toBe(two.conditions.rivalScatter);
+      expect(half.conditions.rivalIce, id).toBe(two.conditions.rivalIce);
       expect(half.theirs, id).toEqual(two.theirs);
       expect(half.states, id).toEqual(two.states);
     }
@@ -167,9 +169,10 @@ describe("a hazard's strength", () => {
   it("takes the hazard away from the player at 0, and never from the rival", () => {
     for (const { id } of HAZARD_CONTENT) {
       const [none, full] = [at(id, 3, 0), at(id, 3)];
-      const { rivalScatter, ...felt } = none.conditions;
+      const { rivalScatter, rivalIce, ...felt } = none.conditions;
       expect(BASE, id).toMatchObject(felt);
       expect(rivalScatter, id).toBe(full.conditions.rivalScatter);
+      expect(rivalIce, id).toBe(full.conditions.rivalIce);
       expect(none.hand, id).toEqual(DEFAULT_THROW_PARAMS);
       expect(none.mine, id).toEqual(createBoardGeometry());
     }

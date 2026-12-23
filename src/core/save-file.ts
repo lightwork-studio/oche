@@ -10,10 +10,12 @@ import { DataError, readChoice, readNumber, readObject, readString } from "./pla
  * ```
  *
  * - `format` names what the file is, so a file of anything else is never read as this one.
- * - `version` is the version of `data`'s shape. It goes up by one with every change to the shape, and
- *   the format's migrations hold a step from each earlier version to the next, so an old file is
- *   brought up to date one version at a time before it is read. A file from a later version than the
- *   game knows throws a `NewerSaveError`, so the game can keep it as it is for the newer game.
+ * - `version` is the version of `data`'s shape. It goes up by one with every change to the shape but
+ *   one: a new optional field that can only appear beside content older builds refuse anyway. A file
+ *   without that content is then the same as before, and one with it was never theirs to read. The
+ *   format's migrations hold a step from each earlier version to the next, so an old file is brought
+ *   up to date one version at a time before it is read. A file from a later version than the game
+ *   knows throws a `NewerSaveError`, so the game can keep it as it is for the newer game.
  * - `checksum` is the FNV-1a hash of the format, the version and `data` written as compact JSON
  *   (`checksumOf`), so a file that was damaged but still parses (a changed digit, a lost field) is
  *   caught. It is checked before migrating, against the data as that version wrote it. Whitespace

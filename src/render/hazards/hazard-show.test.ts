@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createBoardGeometry, NO_MODIFIERS, scaleRing } from "../../core/board/geometry";
 import { hitTest } from "../../core/board/hit-test";
+import { GAME_CONTENT } from "../../core/content/game";
+import { createPipeline } from "../../core/effects/pipeline";
 import {
   LIGHT_POOL,
   lightCentre,
@@ -10,18 +12,42 @@ import {
   SMOKE_BANK,
   smokeCentre,
 } from "../../core/play/cover";
+import {
+  conditionsOf,
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  startPlay,
+  stepPlay,
+} from "../../core/play/play";
+import { createRng } from "../../core/rng";
+import { DEFAULT_THROW_PARAMS } from "../../core/throw/thrower";
+import { CHANGEOVER_MS } from "../board/changeover";
 import { createHazardShow, type HazardView, JUKEBOX_LIGHTS, jukeboxGlow } from "./hazard-show";
-import { iceBands, iceGeometry } from "./ice";
+import {
+  bandsOnShow,
+  createIceMesh,
+  type IceBand,
+  type IceOnShow,
+  iceBands,
+  iceOnShow,
+} from "./ice";
 
 const CENTRE = new THREE.Vector3(0, 1.73, 0);
 const EYE = new THREE.Vector3(0, 1.7, 2.37);
 
+/** `ice` on `geometry`, at rest. */
+const lying = (ice: number, geometry = createBoardGeometry()): IceOnShow => {
+  const board = { geometry, ice };
+  return { from: board, to: board, share: 1 };
+};
+
 const view = (changes: Partial<HazardView> = {}): HazardView => ({
-  conditions: { smoke: 0, dark: 0, ice: 0 },
+  conditions: { smoke: 0, dark: 0 },
+  ice: lying(0),
   timeMs: 0,
   light: 1,
   reducedMotion: false,
-  geometry: createBoardGeometry(),
   tune: null,
   ...changes,
 });
@@ -59,7 +85,7 @@ describe("the hazards' picture", () => {
     const { show, find, uniforms } = build();
     for (const reducedMotion of [false, true]) {
       for (const timeMs of [1000, 3300, 4500, 21_700]) {
-        show.show(view({ conditions: { smoke: 0.8, dark: 0, ice: 0 }, timeMs, reducedMotion }));
+        show.show(view({ conditions: { smoke: 0.8, dark: 0 }, timeMs, reducedMotion }));
         const smoke = find("smoke-bank");
         expect(smoke.visible).toBe(true);
         const want = smokeCentre(timeMs);
@@ -81,7 +107,7 @@ describe("the hazards' picture", () => {
     const { show, find, uniforms } = build();
     for (const reducedMotion of [false, true]) {
       for (const timeMs of [0, 1900, 8000]) {
-        show.show(view({ conditions: { smoke: 0, dark: 0.9, ice: 0 }, timeMs, reducedMotion }));
+        show.show(view({ conditions: { smoke: 0, dark: 0.9 }, timeMs, reducedMotion }));
         const middle = behind(find("spotlight-dark"), new THREE.Vector3());
         expect(middle.x).toBeCloseTo(0, 6);
         expect(middle.y).toBeCloseTo(0, 6);
@@ -123,20 +149,24 @@ describe("the hazards' picture", () => {
   it("keeps the ice on the board, and lays it again only for another board", () => {
     const { show, face, find } = build();
     const iced = createBoardGeometry(scaleRing(NO_MODIFIERS, "double", 0.7));
-    const conditions = { smoke: 0, dark: 0, ice: 0.3 };
-    show.show(view({ conditions, geometry: iced }));
     const ice = find("ring-ice");
     expect(ice.parent).toBe(face);
     const { geometry } = ice;
-    show.show(view({ conditions, geometry: iced, timeMs: 500 }));
+    const at = geometry.getAttribute("position") as THREE.BufferAttribute;
+    show.show(view({ ice: lying(0.3, iced) }));
+    expect(ice.visible).toBe(true);
+    const { version } = at;
+    show.show(view({ ice: lying(0.3, iced), timeMs: 500 }));
+    expect(at.version).toBe(version);
+    show.show(view({ ice: lying(0.4, iced) }));
+    expect(at.version).toBeGreaterThan(version);
+    // The mesh the GPU has from the start, moved.
     expect(ice.geometry).toBe(geometry);
-    show.show(view({ conditions: { ...conditions, ice: 0.4 }, geometry: iced }));
-    expect(ice.geometry).not.toBe(geometry);
   });
 
   it("warms every part up and puts it back, and takes its ice off the board when freed", () => {
     const { show, face, find } = build();
-    show.show(view({ conditions: { smoke: 1, dark: 0, ice: 0 } }));
+    show.show(view({ conditions: { smoke: 1, dark: 0 } }));
     const names = ["smoke-bank", "spotlight-dark", "jukebox-glow", "ring-ice"];
     const seen = () => names.map((n) => find(n).visible);
     let during: boolean[] = [];
@@ -144,6 +174,13 @@ describe("the hazards' picture", () => {
       during = seen();
     });
     expect(during).toEqual([true, true, true, true]);
+    for (const name of names) {
+      // Nothing keeps a part out of the draw: not the view's edge, nor a mesh without a triangle.
+      expect(find(name).frustumCulled, name).toBe(false);
+      expect(find(name).geometry.index?.count, name).toBeGreaterThan(0);
+    }
+    // The ice's colours carry how thick it is, which is a shader of its own.
+    expect(find("ring-ice").geometry.getAttribute("color").itemSize).toBe(4);
     expect(seen()).toEqual([true, false, false, false]);
     show.dispose();
     expect(face.children).toEqual([]);
@@ -158,15 +195,15 @@ describe("the ice", () => {
     for (const factor of [0.91, 0.69, 0.57]) {
       const board = iced(factor);
       const plain = createBoardGeometry();
-      const bands = iceBands(board, 1 - factor);
+      const bands = iceBands({ geometry: board, ice: 1 - factor });
       expect(bands).toHaveLength(4);
       const { treble, double } = plain.rings;
       const ends = [treble.inner, treble.outer, double.inner, double.outer];
       bands.forEach((band, i) => {
         expect(band.far).toBeCloseTo(ends[i] ?? 0, 6);
       });
-      const mesh = iceGeometry(bands);
-      const at = mesh.getAttribute("position");
+      const { geometry } = createIceMesh(bands);
+      const at = geometry.getAttribute("position");
       const mids = bands.map(({ ring, far }) => (ring + far) / 2);
       for (const r of mids) {
         const { ring } = hitTest({ x: r * Math.sin(0.05), y: r * Math.cos(0.05) }, board);
@@ -182,9 +219,88 @@ describe("the ice", () => {
     }
   });
 
-  it("isn't there without the hazard, and is the same on every load", () => {
-    expect(iceBands(iced(1), 0)).toEqual([]);
-    const lay = () => [...iceGeometry(iceBands(iced(0.7), 0.3)).getAttribute("position").array];
-    expect(lay()).toEqual(lay());
+  it("has no width without the hazard, and is the same on every load, moved there or made there", () => {
+    for (const { ring, far } of iceBands({ geometry: iced(1), ice: 0 })) expect(far).toBe(ring);
+    const bands = iceBands({ geometry: iced(0.7), ice: 0.3 });
+    const made = createIceMesh(bands).geometry.getAttribute("position").array;
+    const moved = createIceMesh(iceBands({ geometry: iced(0.9), ice: 0.1 }));
+    moved.lay(bands);
+    expect([...moved.geometry.getAttribute("position").array]).toEqual([...made]);
+  });
+
+  /** Every step of the first `ms` of a leg with ice at level 3, which the player feels at `strength`. */
+  function leg(strength: number, ms: number) {
+    const id = "iced-rings";
+    const config: PlayConfig = {
+      board: NO_MODIFIERS,
+      throw: DEFAULT_THROW_PARAMS,
+      seats: [
+        HUMAN_SEAT,
+        { kind: "ai", name: "Walt", profile: { average: 40, checkoutRate: 0.1 } },
+      ],
+      match: {},
+      ...DEFAULT_PLAY_TIMING,
+      visitTimeMs: 1000,
+      effects: createPipeline([GAME_CONTENT.createEffect(id, id, { cap: 3 }, strength)]),
+    };
+    const rng = createRng("ice");
+    const states = [startPlay(config, rng, [], { [id]: { visits: 6, level: 3 } })];
+    for (let t = 0; t < ms; t += 1000 / 60) {
+      const last = states[states.length - 1];
+      if (last === undefined) break;
+      const nobody = { aim: null, breathe: false, throw: false };
+      states.push(stepPlay(last, config, nobody, 1000 / 60, rng).state);
+    }
+    return { config, states };
+  }
+
+  /** Where the rings of a board ended before the ice: the same on both players' boards. */
+  const PLAIN = iceBands({ geometry: createBoardGeometry(), ice: 0 }).map((b) => b.ring);
+
+  it("covers what the thrower's own board has lost, for a player who feels less of it too", () => {
+    for (const strength of [1, 0.5, 0]) {
+      const { config, states } = leg(strength, 12_000);
+      const turns = new Set<number>();
+      for (const state of states) {
+        const ice = iceOnShow(state, config, true);
+        turns.add(state.turn);
+        const factor = 0.91 ** (state.turn === 0 ? 3 * strength : 3);
+        expect(ice.to.ice).toBeCloseTo(1 - factor, 9);
+        bandsOnShow(ice).forEach((band, i) => {
+          expect(band.far, `strength ${strength}`).toBeCloseTo(PLAIN[i] ?? 0, 6);
+        });
+      }
+      expect(turns.size).toBe(2);
+      const { ice, rivalIce } = conditionsOf(states[0] as (typeof states)[0], config);
+      expect(ice === rivalIce).toBe(strength === 1);
+    }
+  });
+
+  it("slides with the rings from one player's board to the other's", () => {
+    const { config, states } = leg(0.5, 12_000);
+    const start = states.findIndex((s) => s.turn === 1);
+    const [mine, theirs] = [states[start - 1], states[start]].map((s) => {
+      if (s === undefined) throw new Error("the rival never came up");
+      return iceBands({ geometry: s.geometry, ice: 0 }).map((b) => b.ring);
+    });
+    let last: readonly IceBand[] | null = null;
+    let between = 0;
+    for (const state of states.slice(start, start + Math.ceil(CHANGEOVER_MS / (1000 / 60)) + 2)) {
+      const show = iceOnShow(state, config, false);
+      const bands = bandsOnShow(show);
+      bands.forEach((band, i) => {
+        // On the ring's edge as it is drawn: as far along as the face and the wires.
+        const [a, b] = [mine?.[i] ?? 0, theirs?.[i] ?? 0];
+        expect(band.ring).toBeCloseTo(a + (b - a) * show.share, 9);
+        expect(band.far).toBeCloseTo(PLAIN[i] ?? 0, 6);
+        if (last !== null) expect(Math.abs(band.ring - (last[i]?.ring ?? 0))).toBeLessThan(0.1);
+      });
+      if (show.share > 0 && show.share < 1) between++;
+      last = bands;
+    }
+    expect(between).toBeGreaterThan(15);
+    // With reduced motion it is there at once, as the rings are.
+    const first = states[start];
+    if (first !== undefined) expect(iceOnShow(first, config, true).share).toBe(1);
   });
 });

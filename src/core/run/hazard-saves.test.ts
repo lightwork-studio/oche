@@ -107,10 +107,27 @@ describe("a leg with a venue's own hazard", { timeout: 60_000 }, () => {
     const text = encodeRunSave(session.save());
     const load = (saved: string) => resumeRunSession(decodeRunSave(saved, LADDER), OPTIONS);
     expect(load(text).state.darts).toEqual(session.state.darts);
-    const far = changed(text, (d) => (d.leg.play.darts[0].shift = { x: 73, y: 0 }));
-    expect(() => load(far)).toThrow(/shift/);
-    const odd = changed(text, (d) => (d.leg.play.darts[0].shift = { x: "far", y: 0 }));
-    expect(() => load(odd)).toThrow(/shift/);
+    const put = (shift: unknown) => changed(text, (d) => (d.leg.play.darts[0].shift = shift));
+    expect(() => load(put({ x: 73, y: 0 }))).toThrow(/shift\.x/);
+    // The board heaves up and down 0.3 of as far as it swings across.
+    for (const y of [21.5, -21.5]) expect(() => load(put({ x: 72, y }))).not.toThrow();
+    for (const y of [21.7, -21.7]) expect(() => load(put({ x: 0, y }))).toThrow(/shift\.y/);
+    expect(() => load(put({ x: "far", y: 0 }))).toThrow(/shift/);
+    // A dart without one is fine at any level.
+    const plain = changed(text, (d) => delete d.leg.play.darts[0].shift);
+    expect(() => load(plain)).not.toThrow();
+  });
+
+  it("refuses a dart from a swinging board while the swell hasn't built up", () => {
+    const session = legWith("heavy-swell");
+    const stuck = () => session.state.darts.some((d) => d.stuck);
+    for (let i = 0; i < 20_000 && !stuck(); i++) playOn(session, 1);
+    expect(session.state.inForce).toMatchObject({ "heavy-swell": { level: 0 } });
+    const text = encodeRunSave(session.save());
+    const load = (saved: string) => resumeRunSession(decodeRunSave(saved, LADDER), OPTIONS);
+    expect(load(text).state.darts).toEqual(session.state.darts);
+    const swung = changed(text, (d) => (d.leg.play.darts[0].shift = { x: 5, y: 1 }));
+    expect(() => load(swung)).toThrow(/swell hasn't built up/);
   });
 
   it("refuses a dart from a swinging board in a leg without a swell", () => {

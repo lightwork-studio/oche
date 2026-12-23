@@ -353,6 +353,18 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./venue-hazards")).introduced("heavy-swell"),
   },
   {
+    name: "hazards-build-up",
+    description:
+      "All twelve hazards in one leg at the Ski Lodge, a visit short of their first level. Played on, they build up together.",
+    load: async () => (await import("./venue-hazards")).buildingUp(),
+  },
+  {
+    name: "hazards-build-up-moved",
+    description: "The same in the League Final, right after the leg has moved there.",
+    shotAtMs: 400,
+    load: async () => (await import("./venue-hazards")).buildingUp(true),
+  },
+  {
     name: "run-start",
     description:
       "Straight past the title into play: the run saved in the page's storage, continued, or else a new run on the URL's seed, saved there. Tests start runs here.",

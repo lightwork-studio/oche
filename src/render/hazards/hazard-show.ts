@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import type { BoardGeometry } from "../../core/board/geometry";
-import { boardGeometryKey } from "../../core/board/geometry";
+import { createBoardGeometry } from "../../core/board/geometry";
 import type { JukeboxTune } from "../../core/content/venue-hazards";
 import type { OcheConditions } from "../../core/play/conditions";
 import {
@@ -15,7 +14,7 @@ import {
 import { createRng } from "../../core/rng";
 import { MM } from "../board/board-mesh";
 import { WALL_Z } from "../venue";
-import { iceBands, iceGeometry } from "./ice";
+import { bandsOnShow, createIceMesh, type IcedBoard, type IceOnShow, iceBands } from "./ice";
 
 /**
  * What the leg's hazards look like where the board and the room don't show them already: the ice on
@@ -35,20 +34,25 @@ export interface HazardShow {
   readonly object: THREE.Object3D;
   /** Sets up the frame that is about to be drawn. */
   show(view: HazardView): void;
-  /** Draws every part once, so the GPU has the shaders before a hazard first acts. */
+  /**
+   * Draws every part once, just as a hazard will, so the GPU has the shaders, the textures and the
+   * buffers before one first acts in the middle of a leg. In another room the shaders are others:
+   * the stage compiles them for all that is in the scene, on show or not, as it moves there
+   * (`Stage.setVenue`), which is why no part may change its material or its attributes later.
+   */
   warmUp(draw: () => void): void;
   dispose(): void;
 }
 
 export interface HazardView {
-  readonly conditions: Pick<OcheConditions, "smoke" | "dark" | "ice">;
+  readonly conditions: Pick<OcheConditions, "smoke" | "dark">;
+  /** The ice on the board on show. It slides with the rings as the turn changes. */
+  readonly ice: IceOnShow;
   /** The leg's clock. */
   readonly timeMs: number;
   /** The room's light, from 0 to 1 (`flicker.ts`). */
   readonly light: number;
   readonly reducedMotion: boolean;
-  /** The board on show. */
-  readonly geometry: BoardGeometry;
   /** The record that is playing, or null while no jukebox does. */
   readonly tune: JukeboxTune | null;
 }
@@ -160,6 +164,7 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * half.x, 2 * half.y), material);
     mesh.name = name;
     mesh.visible = false;
+    mesh.frustumCulled = false;
     const share = z / (eye.z - centre.z);
     mesh.scale.setScalar(MM * (1 - share));
     object.add(mesh);
@@ -210,6 +215,7 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
       fragmentShader: DARK_FRAGMENT,
     }),
   );
+  smoke.at(0, 0);
   dark.at(0, 0);
 
   const glowUniforms = {
@@ -228,12 +234,14 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
   );
   glow.name = "jukebox-glow";
   glow.visible = false;
+  glow.frustumCulled = false;
   glow.position.set(centre.x, centre.y, WALL_Z + 0.006);
   object.add(glow);
 
   // Lit like the board under it, so it dims in a power cut without being told.
+  const iced = createIceMesh(iceBands({ geometry: createBoardGeometry(), ice: 0.3 }));
   const ice = new THREE.Mesh(
-    new THREE.BufferGeometry(),
+    iced.geometry,
     new THREE.MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
@@ -244,12 +252,13 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
   );
   ice.name = "ring-ice";
   ice.visible = false;
+  ice.frustumCulled = false;
   ice.receiveShadow = true;
   face.add(ice);
-  let frozen = "";
+  let laid: IceOnShow | null = null;
 
   const show = (view: HazardView): void => {
-    const { conditions, timeMs, light, reducedMotion, geometry, tune } = view;
+    const { conditions, timeMs, light, reducedMotion, tune } = view;
 
     smoke.mesh.visible = conditions.smoke > 0;
     if (smoke.mesh.visible) {
@@ -274,14 +283,10 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
       glowUniforms.strength.value = light * jukeboxGlow(tune, timeMs, reducedMotion);
     }
 
-    ice.visible = conditions.ice > 0;
-    if (ice.visible) {
-      const key = `${conditions.ice} ${boardGeometryKey(geometry)}`;
-      if (key !== frozen) {
-        frozen = key;
-        ice.geometry.dispose();
-        ice.geometry = iceGeometry(iceBands(geometry, conditions.ice));
-      }
+    ice.visible = view.ice.from.ice > 0 || view.ice.to.ice > 0;
+    if (ice.visible && !sameIce(laid, view.ice)) {
+      laid = view.ice;
+      iced.lay(bandsOnShow(view.ice));
     }
   };
 
@@ -307,6 +312,13 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
       object.clear();
     },
   };
+}
+
+function sameIce(a: IceOnShow | null, b: IceOnShow): boolean {
+  if (a === null || a.share !== b.share) return false;
+  const same = (x: IcedBoard, y: IcedBoard): boolean =>
+    x.geometry === y.geometry && x.ice === y.ice;
+  return same(a.to, b.to) && same(a.from, b.from);
 }
 
 /** Soft noise that tiles: a few layers of smooth random values, the same on every load. */

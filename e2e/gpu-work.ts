@@ -4,6 +4,10 @@ import type { Page } from "@playwright/test";
 export interface GpuWork {
   /** Shaders linked, textures and buffers made. */
   readonly made: number;
+  /** Shader programs linked, of `made`. */
+  readonly programs: number;
+  /** Textures made, of `made`, and images loaded into one. */
+  readonly textures: number;
   readonly draws: number;
   readonly triangles: number;
 }
@@ -11,7 +15,7 @@ export interface GpuWork {
 /** Counts what the page asks of the GPU, over every pass, from its next load on. */
 export async function countGpuWork(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const work = { made: 0, draws: 0, triangles: 0 };
+    const work = { made: 0, programs: 0, textures: 0, draws: 0, triangles: 0 };
     Object.assign(window, { gpuWork: work });
     const { prototype } = WebGL2RenderingContext;
     for (const name of ["linkProgram", "texStorage2D", "createBuffer"] as const) {
@@ -19,7 +23,18 @@ export async function countGpuWork(page: Page): Promise<void> {
       Object.assign(prototype, {
         [name](this: WebGL2RenderingContext, ...args: unknown[]) {
           work.made++;
+          if (name === "linkProgram") work.programs++;
+          if (name === "texStorage2D") work.textures++;
           return make.apply(this, args);
+        },
+      });
+    }
+    for (const name of ["texImage2D", "texSubImage2D"] as const) {
+      const load = prototype[name] as (...args: unknown[]) => unknown;
+      Object.assign(prototype, {
+        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
+          work.textures++;
+          return load.apply(this, args);
         },
       });
     }
@@ -56,6 +71,8 @@ export async function gpuWork(page: Page, ms: number): Promise<GpuWork> {
     await settled();
     return {
       made: total.made,
+      programs: total.programs,
+      textures: total.textures,
       draws: total.draws - before.draws,
       triangles: total.triangles - before.triangles,
     };

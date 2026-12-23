@@ -779,6 +779,23 @@
   }
 }
 
+/* A notice about the save takes that corner, so while one is up they stand in a row above it, as what
+   the player earns does. Wider there, so that each is three lines at most and stays off the board. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  .hud:has(> .hud-notice:not([hidden])) .hud-hazard-notes {
+    right: 0;
+    bottom: calc(124 * var(--u));
+    left: 0;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) .hud-hazard-about {
+    width: calc(340 * var(--u));
+  }
+}
+
 /* The leg's rule twist, under the leg and venue: its name, and what it does this leg. */
 .hud-twist {
   width: calc(214 * var(--u));

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { REGULATION } from "../src/core/board/geometry";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
+import { NOTICES } from "../src/ui/hud-model";
 import { readBoard } from "./board-pixels";
 import { countGpuWork, gpuWork } from "./gpu-work";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
@@ -27,12 +28,19 @@ const LONGEST_LINE = [...CAST.values()]
   .flatMap((c) => Object.values(c.banter).flat())
   .reduce((a, b) => (b.length > a.length ? b : a));
 
+/** The longest notice about a save. */
+const LONGEST_NOTICE = Object.values(NOTICES).reduce((a, b) => (b.length > a.length ? b : a));
+
 /** Windows of every shape, the squarest of which bring the board up to the right column. */
 const SIZES = [
   [1280, 720],
+  [1080, 720],
+  [1200, 900],
+  [1280, 1024],
   [1024, 768],
   [800, 600],
   [600, 900],
+  [540, 960],
   [960, 1040],
   [800, 800],
   [768, 1024],
@@ -105,73 +113,88 @@ test.describe("hazards", () => {
   test("what the hazards do fits beside the board and the HUD in every window", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     // A leg with a twist and two hazards, all still building: as much as the right column holds.
     await page.goto(scenarioUrl("twist-head-start", "1"));
     await waitForReady(page);
     await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
-      const clash = await page.evaluate(
-        async ({ wordiest, line }) => {
-          const hook = window.__oche;
-          if (!hook) throw new Error("no test hook on this page");
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const get = (id: string): DOMRect => {
-            const e = document.querySelector(`[data-testid="${id}"]`);
-            if (e === null) throw new Error(`the HUD has no ${id}`);
-            return e.getBoundingClientRect();
-          };
-          document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
-            const [name, about] = note.children;
-            if (name === undefined || about === undefined) throw new Error("the note is empty");
-            name.textContent = wordiest[i]?.name ?? "";
-            about.textContent = wordiest[i]?.description ?? "";
-          });
-          const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
-          if (banter === null) throw new Error("the HUD has no banter");
-          banter.hidden = false;
-          banter.textContent = line;
-          const box = get("hazard-notes");
-          const found: string[] = [];
-          if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) {
-            found.push("leaves the window");
-          }
-          for (let i = 0; i < 72; i++) {
-            const a = (i / 72) * 2 * Math.PI;
-            const p = hook.boardToViewport({ x: 225 * Math.cos(a), y: 225 * Math.sin(a) });
-            const [x, y] = [p.x * innerWidth, p.y * innerHeight];
-            if (x > box.left && x < box.right && y > box.top && y < box.bottom) {
-              found.push("lies over the board");
-              break;
+      for (const notice of [null, LONGEST_NOTICE]) {
+        const clash = await page.evaluate(
+          async ({ wordiest, line, notice }) => {
+            const hook = window.__oche;
+            if (!hook) throw new Error("no test hook on this page");
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const get = (id: string): DOMRect => {
+              const e = document.querySelector(`[data-testid="${id}"]`);
+              if (e === null) throw new Error(`the HUD has no ${id}`);
+              return e.getBoundingClientRect();
+            };
+            document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+              const [name, about] = note.children;
+              if (name === undefined || about === undefined) throw new Error("the note is empty");
+              name.textContent = wordiest[i]?.name ?? "";
+              about.textContent = wordiest[i]?.description ?? "";
+            });
+            const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
+            if (banter === null) throw new Error("the HUD has no banter");
+            banter.hidden = false;
+            banter.textContent = line;
+            // A notice about the save. Time is frozen, so the HUD leaves it there.
+            const word = document.querySelector<HTMLElement>('[data-testid="save-notice"]');
+            const text = word?.querySelector('[data-testid="save-notice-text"]');
+            if (!word || !text) throw new Error("the HUD has no notice");
+            word.hidden = notice === null;
+            text.textContent = notice ?? "";
+            const box = get("hazard-notes");
+            const found: string[] = [];
+            if (box.width === 0 || box.height === 0) found.push("isn't there");
+            if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) {
+              found.push("leaves the window");
             }
-          }
-          for (const id of [
-            "run-bar",
-            "twist",
-            "hazards",
-            "turn",
-            "scoreboard",
-            "visit",
-            "economy",
-            "rival",
-            "banter",
-            "settings-button",
-          ]) {
-            const o = get(id);
-            if (
-              box.left < o.right &&
-              box.right > o.left &&
-              box.top < o.bottom &&
-              box.bottom > o.top
-            )
-              found.push(`lies over ${id}`);
-          }
-          return found;
-        },
-        { wordiest: WORDIEST, line: LONGEST_LINE },
-      );
-      expect.soft(clash, `at ${width}×${height}`).toEqual([]);
+            for (let i = 0; i < 72; i++) {
+              const a = (i / 72) * 2 * Math.PI;
+              const p = hook.boardToViewport({ x: 225 * Math.cos(a), y: 225 * Math.sin(a) });
+              const [x, y] = [p.x * innerWidth, p.y * innerHeight];
+              if (x > box.left && x < box.right && y > box.top && y < box.bottom) {
+                found.push("lies over the board");
+                break;
+              }
+            }
+            for (const id of [
+              "run-bar",
+              "twist",
+              "hazards",
+              "turn",
+              "scoreboard",
+              "visit",
+              "economy",
+              "rival",
+              "banter",
+              "settings-button",
+              "save-notice",
+            ]) {
+              // The opponent makes way for a notice.
+              const shown = document.querySelector(`[data-testid="${id}"]`);
+              if (shown !== null && getComputedStyle(shown).visibility === "hidden") continue;
+              const o = get(id);
+              if (
+                box.left < o.right &&
+                box.right > o.left &&
+                box.top < o.bottom &&
+                box.bottom > o.top
+              )
+                found.push(`lies over ${id}`);
+            }
+            return found;
+          },
+          { wordiest: WORDIEST, line: LONGEST_LINE, notice },
+        );
+        expect
+          .soft(clash, `at ${width}×${height}${notice === null ? "" : " with a notice"}`)
+          .toEqual([]);
+      }
     }
   });
 
@@ -199,6 +222,46 @@ test.describe("hazards", () => {
       expect(work.draws).toBeGreaterThan(20);
       expect(work.draws).toBeLessThan(300);
       expect(work.triangles).toBeLessThan(500_000);
+    });
+  }
+
+  for (const [scenario, room] of [
+    ["hazards-build-up", "ski-lodge"],
+    ["hazards-build-up-moved", "league-final"],
+  ] as const) {
+    test(`${scenario}: no hazard makes the GPU compile or load anything as it sets in`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await countGpuWork(page);
+      await page.goto(scenarioUrl(scenario, "1"));
+      await waitForReady(page);
+      await advance(page, 400);
+      // The first frame in a room can take a software GPU a while.
+      await expect.poll(async () => (await readState(page)).venue, { timeout: 30_000 }).toBe(room);
+      const levels = async (): Promise<readonly number[]> =>
+        ((await readState(page)).game?.hazards ?? []).map((h) => h.level);
+      const count = GAME_CONTENT.ofKind("hazard").length;
+      expect(count).toBe(12);
+      // Two darts in, with nothing built up yet.
+      const before = await gpuWork(page, 1000);
+      expect(await levels()).toEqual(Array(count).fill(0));
+      // The third dart, the change of turn as they all set in, the rival's visit and the next one.
+      const seen = new Set<string>();
+      for (const ms of [1600, 250, 100, 100, 1200, 2000, 2500, 1200]) {
+        const { programs, textures } = await gpuWork(page, ms);
+        const { game, clock } = await readState(page);
+        if (game === null) throw new Error("the page shows no game");
+        seen.add(`${game.turn} ${(await levels()).join("")}`);
+        expect({ programs, textures }, `after ${clock.timeMs} ms`).toEqual({
+          programs: before.programs,
+          textures: before.textures,
+        });
+      }
+      // Both players have thrown with every hazard at its first level.
+      expect([...seen]).toEqual(
+        expect.arrayContaining([`0 ${"1".repeat(12)}`, `1 ${"1".repeat(12)}`]),
+      );
     });
   }
 

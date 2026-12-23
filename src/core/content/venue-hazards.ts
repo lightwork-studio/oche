@@ -1,5 +1,6 @@
 import { scaleRing } from "../board/geometry";
 import { type EffectState, PRIORITY } from "../effects/effect";
+import type { OcheConditions } from "../play/conditions";
 import { type HazardState, steppedHazard } from "./hazard-build-up";
 import type { ContentDef, EffectFactory, NumberSpec } from "./schema";
 
@@ -18,11 +19,17 @@ const RIVAL = {
   rivalPerLevel: { min: 0, max: 0.2 },
 } as const satisfies Record<string, NumberSpec>;
 
+const widerRival = (
+  c: OcheConditions,
+  level: number,
+  n: Readonly<Record<keyof typeof RIVAL, number>>,
+): OcheConditions => ({ ...c, rivalScatter: c.rivalScatter + level * n.rivalPerLevel });
+
 /**
  * Jukebox: the player's hand sways in time with the record, and the record changes with every visit
  * of theirs: a quick one, on which the sway runs `quick` faster at each level, then a slow one, on
  * which it runs `slow` slower and swings `swing` wider. The tempo holds for the whole visit, so
- * the hand never jumps.
+ * the hand never jumps while the reticle is on show.
  */
 export const jukebox = steppedHazard({
   type: "jukebox",
@@ -33,7 +40,7 @@ export const jukebox = steppedHazard({
     swing: { min: 0, max: 0.5 },
     ...RIVAL,
   },
-  rivalScatter: (n) => n.rivalPerLevel,
+  onRival: widerRival,
   modifySway: (p, level, n, visits) => {
     const { amplitudeMm, frequencyHz } = p.sway;
     return {
@@ -71,7 +78,7 @@ export const smokeBank = steppedHazard({
   type: "smoke-bank",
   priority: PRIORITY.add,
   numbers: { smokePerLevel: { min: 0, max: 1 }, ...RIVAL },
-  rivalScatter: (n) => n.rivalPerLevel,
+  onRival: widerRival,
   modifyConditions: (c, level, n) => ({
     ...c,
     smoke: Math.min(1, c.smoke + level * n.smokePerLevel),
@@ -83,7 +90,7 @@ export const heavySwell = steppedHazard({
   type: "heavy-swell",
   priority: PRIORITY.add,
   numbers: { mmPerLevel: { min: 0, max: 12 }, ...RIVAL },
-  rivalScatter: (n) => n.rivalPerLevel,
+  onRival: widerRival,
   modifyConditions: (c, level, n) => ({ ...c, swellMm: c.swellMm + level * n.mmPerLevel }),
 });
 
@@ -99,7 +106,9 @@ export const icedRings = steppedHazard({
     const scale = n.factor ** level;
     return scaleRing(scaleRing(m, "treble", scale), "double", scale);
   },
+  // The ice on show is what the board of the one who throws has lost.
   modifyConditions: (c, level, n) => ({ ...c, ice: 1 - (1 - c.ice) * n.factor ** level }),
+  onRival: (c, level, n) => ({ ...c, rivalIce: 1 - (1 - c.rivalIce) * n.factor ** level }),
 });
 
 /** Thin air: the breath the player has for a visit lasts `factor` as long at each level. */
@@ -107,7 +116,7 @@ export const thinAir = steppedHazard({
   type: "thin-air",
   priority: PRIORITY.scale,
   numbers: { factor: { min: 0.3, max: 1 }, ...RIVAL },
-  rivalScatter: (n) => n.rivalPerLevel,
+  onRival: widerRival,
   modifySway: (p, level, n) => ({
     ...p,
     breathe: { ...p.breathe, budgetMs: p.breathe.budgetMs * n.factor ** level },
@@ -119,7 +128,7 @@ export const spotlight = steppedHazard({
   type: "spotlight",
   priority: PRIORITY.add,
   numbers: { darkPerLevel: { min: 0, max: 1 }, ...RIVAL },
-  rivalScatter: (n) => n.rivalPerLevel,
+  onRival: widerRival,
   modifyConditions: (c, level, n) => ({
     ...c,
     dark: Math.min(1, c.dark + level * n.darkPerLevel),

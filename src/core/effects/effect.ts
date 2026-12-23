@@ -33,7 +33,8 @@ import type { Vec2 } from "../vec2";
  * - `modifySway`: the player's `ThrowParams`: sway amplitude and frequency, the breath budget per
  *   visit and the release scatter. The sway's pattern is drawn per visit by the thrower and isn't
  *   part of it. The context has the player's next dart, whether it can win the leg and how loud the
- *   crowd is, so a hook can steady the hand on a finish, say.
+ *   crowd is, so a hook can steady the hand on a finish, say. It also has the state in force, which
+ *   a hazard goes by, so that the hand changes with the board, between visits.
  * - `modifyLanding`: where a released dart lands, before it is hit-tested (a pull, a bounce). The
  *   point is where the player sees it, in front of the board, not a point of the board: on a
  *   turning board they differ by the board's turn, and the dart is hit-tested after it.
@@ -202,6 +203,12 @@ export interface DartContext<S> extends StateContext<S> {
 }
 
 export interface SwayContext<S> extends StateContext<S> {
+  /**
+   * The slot as it was when the darts were last pulled out (`PlayState.inForce`). A change that
+   * mustn't take hold before the next visit goes by this one: when the last dart of a visit lands,
+   * `state` is already the next visit's, while the reticle is still on show.
+   */
+  readonly inForce: S;
   /**
    * The next dart of the player's visit in play, or null when it isn't the player's visit (the
    * opponent's turn, or the leg is over).

@@ -62,6 +62,7 @@ describe("the board as the turn changes", () => {
       const seen = all.slice(start, start + steps).map((s) => boardOnShow(s, false));
       expect(seen[0]?.from.rings).toEqual(from.rings);
       expect(seen[0]?.to.rings).toEqual(to.rings);
+      expect(seen[0]?.fromPlayer).toBe(1 - turn);
       expect(seen[0]?.share).toBeLessThan(0.05);
       // It only moves on, a little at a time, and ends on the next thrower's board.
       for (const [i, s] of seen.entries()) {
@@ -78,7 +79,12 @@ describe("the board as the turn changes", () => {
 
   it("is on the next thrower's board at once with reduced motion", () => {
     for (const s of states(config(), 20_000)) {
-      expect(boardOnShow(s, true)).toEqual({ from: s.geometry, to: s.geometry, share: 1 });
+      expect(boardOnShow(s, true)).toEqual({
+        from: s.geometry,
+        to: s.geometry,
+        fromPlayer: s.turn,
+        share: 1,
+      });
     }
   });
 

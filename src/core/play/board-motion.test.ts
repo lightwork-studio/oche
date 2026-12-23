@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { heavySwell } from "../content/venue-hazards";
 import { type BoardPose, inFront, NO_SHIFT, onBoard, swellShift } from "./board-motion";
 import { movedOn } from "./play";
 import { SNAPSHOT_LIMITS } from "./snapshot";
@@ -74,7 +75,9 @@ describe("the swell", () => {
 
   it("isn't there without the hazard, and never swings past what a save may hold", () => {
     expect(swellShift(0, 1234)).toBe(NO_SHIFT);
-    // The most the hazard's numbers allow: 12 mm a level, six levels.
-    expect(12 * 6).toBeLessThanOrEqual(SNAPSHOT_LIMITS.shiftMm);
+    // The most the hazard's numbers allow.
+    const { mmPerLevel, cap } = heavySwell.numbers;
+    const furthest = (mmPerLevel?.max ?? Number.NaN) * (cap?.max ?? Number.NaN);
+    expect(furthest).toBeLessThanOrEqual(SNAPSHOT_LIMITS.shiftMm);
   });
 });
