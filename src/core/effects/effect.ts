@@ -97,6 +97,12 @@ export interface Effect<S extends EffectState = EffectState> {
    * without them (`legEffects` in `run/run.ts`).
    */
   readonly clearsHazards?: boolean;
+  /**
+   * True for an effect that can change how many points the player's darts take off, by `scoreHit` or by
+   * what the board's numbers are worth. While one is active the scene shows what the aimed field scores
+   * (`play/aimed-points.ts`). An effect that only bends the rules of a dart leaves it out.
+   */
+  readonly changesPoints?: boolean;
   /** The state slot when the effect becomes active. `null` for an effect without memory. */
   readonly initialState: S;
   /**

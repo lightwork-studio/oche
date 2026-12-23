@@ -19,6 +19,13 @@ export interface Hit {
 
 const MULTIPLIER = { single: 1, double: 2, treble: 3 } as const;
 
+/** What `hit`'s field scores on a regulation board, whatever this board and the effects make of it. */
+export function plainScore({ ring, segment }: Hit): number {
+  if (ring === "bull") return BULL_SCORE;
+  if (ring === "outer-bull") return OUTER_BULL_SCORE;
+  return ring === "miss" || segment === null ? 0 : segment * MULTIPLIER[ring];
+}
+
 /**
  * Finds what a point on the board scores. The point is in board space (millimetres, centre at the
  * origin, +y up).

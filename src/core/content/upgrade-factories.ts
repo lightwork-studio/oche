@@ -119,6 +119,7 @@ export const segmentValue = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     modifyBoard: (m) => setSegmentValue(m, numbers.segment, numbers.value),
   }),
 });
@@ -137,6 +138,7 @@ export const trebleTrade = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     modifyBoard: (m) => scaleRing(m, "treble", numbers.width),
     scoreHit: (s) =>
       s.hit.ring === "treble" ? { ...s, hit: { ...s.hit, score: s.hit.score * numbers.score } } : s,
@@ -398,6 +400,7 @@ export const ringScore = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     scoreHit: (s) => {
       const factor = ofRing(numbers, s.hit.ring);
       return factor === null || factor === 1
@@ -421,6 +424,7 @@ export const earlyScore = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     scoreSteps: [numbers.above],
     scoreHit: (s, { dart }) => {
       const factor = dart.remaining > numbers.above ? ofRing(numbers, s.hit.ring) : null;

@@ -210,6 +210,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./legs")).ownBoard(),
   },
   {
+    name: "leg-changed-scores",
+    description:
+      "Upgrades that change what fields score, and the number beside the aim that shows it: more for trebles, bulls and the 5, nothing for singles. It fades as smoke drifts over the aim. The mouse aims.",
+    load: async () => (await import("./legs")).changedScores(),
+  },
+  {
     name: "leg-wide-labels",
     description:
       "A visit of four darts with the widest labels: a miss and three bulls. Played on, the next visit is a miss and two bulls.",
