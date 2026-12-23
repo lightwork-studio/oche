@@ -282,6 +282,46 @@ async function kept(page: Page, cdp: CDPSession): Promise<Kept> {
   };
 }
 
+/** What the page asked its worker to make, all of it sounds, and how much of that is there. */
+interface Jobs {
+  asked: number;
+  done: number;
+}
+
+/** Counts the worker's jobs, from the page's next load on. */
+async function countJobs(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const jobs: Jobs = { asked: 0, done: 0 };
+    Object.assign(window, { jobs });
+    const { postMessage } = Worker.prototype;
+    const heard = new WeakSet<Worker>();
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      jobs.asked++;
+      if (!heard.has(this)) this.addEventListener("message", () => jobs.done++);
+      heard.add(this);
+      Reflect.apply(postMessage, this, args);
+    };
+  });
+}
+
+/**
+ * Waits until the page has made all of its sounds, 7 MB and more of them. Its worker starts on them
+ * with the page, and on a busy machine it is still at it after two runs.
+ */
+async function allSoundsMade(page: Page): Promise<void> {
+  const jobs = () => page.evaluate(() => (window as unknown as { jobs: Jobs }).jobs);
+  await expect.poll(async () => (await jobs()).asked).toBeGreaterThan(0);
+  await expect
+    .poll(
+      async () => {
+        const { asked, done } = await jobs();
+        return asked - done;
+      },
+      { timeout: 120_000 },
+    )
+    .toBe(0);
+}
+
 interface Played {
   /** The frames that drew something, and the most that one of them asked of the GPU. */
   readonly frames: number;
@@ -376,6 +416,7 @@ test.describe("the benchmark", () => {
 
   test("runs keep to the frame budget and leave nothing behind in memory", async ({ page }) => {
     test.setTimeout(420_000);
+    await countJobs(page);
     await open(page, "benchmark");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
@@ -387,6 +428,7 @@ test.describe("the benchmark", () => {
     await onlyCount(page, true);
 
     const first = await playToRun(page, 3);
+    await allSoundsMade(page);
     const afterTwo = await kept(page, cdp);
     const rest = await playToRun(page, 11);
     const afterTen = await kept(page, cdp);
