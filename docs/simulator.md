@@ -138,10 +138,10 @@ everything unlocked and the seed `oche`:
 
 | Style            | Runs won, skill 4 | Legs a run | Runs won, skill 5 | Legs a run | Runs won, skill 3 | Legs a run |
 | ---------------- | ----------------- | ---------- | ----------------- | ---------- | ----------------- | ---------- |
-| House Darts      | 5.1%              | 6.4        | 18.0%             | 8.5        | 0.3%              | 3.3        |
-| The Old Pair     | 4.6%              | 6.0        | 16.0%             | 8.2        | 0.0%              | 3.1        |
-| The Handful      | 3.6%              | 5.7        | 22.7%             | 8.9        | 0.3%              | 4.2        |
-| The All-Weathers | 4.0%              | 6.4        | 15.3%             | 8.4        | 0.0%              | 3.6        |
+| House Darts      | 5.6%              | 6.6        | 20.7%             | 8.6        | 0.0%              | 3.3        |
+| The Old Pair     | 5.9%              | 6.2        | 20.0%             | 8.5        | 0.0%              | 3.1        |
+| The Handful      | 4.2%              | 5.8        | 24.0%             | 8.9        | 0.7%              | 4.2        |
+| The All-Weathers | 4.6%              | 6.4        | 15.7%             | 8.4        | 0.0%              | 3.7        |
 
 1,000 runs a style at skill 4 and 300 at the others (`pnpm sim --runs 1000 --skill 4 --style <id>`).
 "Legs a run" is the legs won. The standard error of a win rate is about 0.7 points at skill 4 and 2.3
@@ -149,10 +149,13 @@ at skill 5.
 
 - **The target** is runs won within 10 points of each other at skill 4. So few runs are won there that
   this hardly tells the styles apart, so they were also set to win about as many legs.
-- **They play differently.** At skill 4 the Handful loses 917 darts to the clock in its 1,000 runs, the
-  House Darts 277, the All-Weathers 148 and the Old Pair 78. The Handful
+- **They play differently.** At skill 4 the Handful loses 932 darts to the clock in its 1,000 runs, the
+  House Darts 275, the All-Weathers 149 and the Old Pair 72. The Handful
   wins the most at skill 5, so its fourth dart seems worth most to a quick and sure hand. That the
   Old Pair suits a player who takes their time is a guess: nothing here measures it.
+- **For the balance task (M4.T7):** two of the three styles a player has to unlock don't beat the one they
+  start with. At skill 4 the Handful and the All-Weathers win fewer runs than the House Darts, and the
+  Old Pair about as many. Different is enough for a style, but an unlock should feel like more than that.
 - What the clock costs is a guess of the bot's ([below](#the-outlier-report)), so the Handful is the
   one to look at again once the bot is fitted to real throws.
 - A balance pass that moves the ladder or an upgrade can move the styles apart: play this table again
