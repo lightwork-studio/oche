@@ -58,7 +58,7 @@ export function runWith(
   const leg = status === "playing" ? results.length : results.length - 1;
   return {
     ...run,
-    ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, run.seed, leg),
+    ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, run.seed, leg, results),
     results,
     status,
     leg,

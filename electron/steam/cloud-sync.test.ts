@@ -127,9 +127,9 @@ describe("one side has changed", { timeout: 30_000 }, () => {
     }
   });
 
-  it("carries a run in the middle of a leg over as it is", async () => {
+  it.each([10, 11])("carries a version %i run in the middle of a leg over as it is", async (v) => {
     const { a, b } = await twoPcs();
-    const text = readFileSync("src/core/run/fixtures/run-v10.save", "utf8");
+    const text = readFileSync(`src/core/run/fixtures/run-v${v}.save`, "utf8");
     expect(decodeRunSave(text, PLACEHOLDER_LADDER).leg).not.toBeNull();
     a.files.set("run", text);
     a.steam.text = null;
