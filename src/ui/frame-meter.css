@@ -1,0 +1,15 @@
+/* The frame-time read-out (F3). A tool, not a part of the game's look, so it is plain and small. */
+.frame-meter {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 10;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font: 500 13px / 1.45 "Oche UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: pre;
+  pointer-events: none;
+}

@@ -29,11 +29,15 @@ export interface SceneView {
   update(dtMs: number): void;
   /**
    * True while the game is paused. The frame loop then takes no steps at all, so nothing moves
-   * (no dart, timer, hazard or hit-stop), and the time that passes is dropped. It still draws.
+   * (no dart, timer, hazard or hit-stop), and the time that passes is dropped. It still calls
+   * `render`.
    * Scenes that never pause leave it out.
    */
   paused?(): boolean;
-  /** Draws the current state. Rendering never changes state. */
+  /**
+   * Draws the current state, or leaves what is on screen when that shows it already. Rendering never
+   * changes state.
+   */
   render(): void;
   /** Matches the drawing buffer to the root element's new size in CSS pixels. */
   resize(width: number, height: number): void;

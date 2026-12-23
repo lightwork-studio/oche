@@ -12,6 +12,7 @@ import {
   startRealtimeLoop,
 } from "./render/loop";
 import type { SceneFactory, SceneView } from "./render/view";
+import { createFrameMeter, type FrameMeter } from "./ui/frame-meter";
 
 export interface AppOptions {
   readonly seed: string;
@@ -48,7 +49,9 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
     page: { events: document, hidden: () => document.visibilityState === "hidden" },
   });
   const services = { input, settings, audio };
-  const { view, loop } = startScene(root, scene, options, services);
+  // With its clock frozen a page has no frame times.
+  const meter = options.clock === "manual" ? null : createFrameMeter(root);
+  const { view, loop } = startScene(root, scene, options, services, meter);
 
   const onResize = (): void => {
     view.resize(root.clientWidth, root.clientHeight);
@@ -79,6 +82,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
       }
       disposed = true;
       loop.stop();
+      meter?.dispose();
       window.removeEventListener("resize", onResize);
       stopDisplay?.();
       view.dispose();
@@ -101,23 +105,25 @@ function disposeServices({ input, settings, audio }: Services): void {
 
 /**
  * Creates the scene and its loop. If that throws, it frees what it made, the input tracker, the
- * settings and the audio.
+ * settings, the audio and the meter.
  */
 function startScene(
   root: HTMLElement,
   scene: SceneFactory,
   options: AppOptions,
   services: Services,
+  meter: FrameMeter | null,
 ): { view: SceneView; loop: RealtimeLoop | ManualLoop } {
   let view: SceneView | null = null;
   try {
     view = scene({ root, seed: options.seed, rng: createRng(options.seed), ...services });
     view.resize(root.clientWidth, root.clientHeight);
     const loop =
-      options.clock === "manual" ? startManualLoop(view) : startRealtimeLoop(view, queueFor(root));
+      options.clock === "manual" ? startManualLoop(view) : startRealtimeLoop(view, queueFor(root), meter);
     return { view, loop };
   } catch (error) {
     view?.dispose();
+    meter?.dispose();
     disposeServices(services);
     throw error;
   }
