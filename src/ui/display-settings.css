@@ -8,9 +8,14 @@
   color: var(--kit-brass);
 }
 
-/* With these rows the panel is as tall as a window gets, so all of its rows stand a little closer. */
+/* With these rows the panel is as tall as a window gets, so all of its rows stand a little closer, and it
+   is wide enough for its notes to take a line each. */
+.hud-settings-panel:has(.hud-select) {
+  width: calc(372 * var(--u));
+}
+
 .hud-settings-panel:has(.hud-select) .hud-setting {
-  padding: calc(7.5 * var(--u)) 0;
+  padding: calc(6.5 * var(--u)) 0;
 }
 
 /* A list to pick from, in a sunken field. */

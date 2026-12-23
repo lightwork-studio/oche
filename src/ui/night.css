@@ -119,7 +119,7 @@
 }
 
 /* The announcement and the cards reach further than the board does, so there the plate is narrow. */
-.hud:has(.hud-screen:not([hidden]) > .hud-screen-card) .hud-run {
+.hud:has(.hud-screen:not([hidden]) > .hud-screen-card) .hud-run:not([hidden]) {
   display: block;
 }
 

@@ -168,6 +168,7 @@ test.describe("what a night does on screen", () => {
     const rows = page.getByTestId("run-summary").locator("tr");
     await expect(rows.filter({ hasText: "Night" })).toContainText("Saturday Night · no hints");
     const points = await rows.filter({ hasText: "Points" }).textContent();
+    await expect(page.getByTestId("run-bar")).toBeHidden();
     expect(points).toContain("Saturday ×2.5, no hints ×1.25");
     const plain = Number(/\d+/.exec(points ?? "")?.[0]);
     await expect(rows.filter({ hasText: "Run score" })).toContainText(

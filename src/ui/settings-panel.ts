@@ -67,8 +67,7 @@ export function createSettingsPanel(
 
   const flick = toggle("Flick to throw", "flick");
   const flickNote = el("div", "hud-setting-note", "flick-note");
-  flickNote.textContent =
-    "Hold the button, push up and let go, or flick the right stick up. A straight, quick push flies true.";
+  flickNote.textContent = "Hold, push up and let go. Straight and quick flies true.";
   const mute = toggle("Mute", "mute");
   const motion = toggle("Reduce motion", "reduced-motion");
   const note = el("div", "hud-setting-note");
