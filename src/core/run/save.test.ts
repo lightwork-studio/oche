@@ -89,8 +89,8 @@ const STEP = 1000 / 60;
  *   the Second Wind, so the first bonuses of the Double Act and the Cool Heads are in force. Before
  *   the fifth leg, at the Harbour Bar, it picked the riskier card (Osric, with a long night of 701
  *   and 40 gold for the win), and it has thrown the first dart of its third visit, at 301 to
- *   Osric's 541, with the Spare Flight's charge spent. Its hazards that leg are the spinning board and the
- *   sticky floor, both at level 1, with the board turned 34.18°.
+ *   Osric's 541, with the Spare Flight's charge spent. Its hazards that leg are the spinning board
+ *   and the sticky floor, both at level 1, with the board turned 34.18°.
  * - `run-v9.save` was written by version 9 after the test player had won the first four legs of the
  *   seed `fixture-v9-43` with 426 gold and a run score of 5985, buying the Wide Lane (raised to level
  *   3), the Dinner Plate, the Tab Runner and the Crowd Pleaser. Before the fifth leg, at the Harbour
@@ -427,7 +427,8 @@ function savedRun(seed = "save", steps = 1000): RunSave {
 
 /**
  * The same as version 7 would hold it: without the upgrades' levels, the deal or its numbers, the
- * leg's opponent, the ladder's length, the run's number, what it can draw from or its legs' tallies. Its seed draws a hazard version 7 had.
+ * leg's opponent, the ladder's length, the run's number, what it can draw from or its legs'
+ * tallies. Its seed draws a hazard version 7 had.
  */
 function savedRunV7() {
   const save = JSON.parse(JSON.stringify(savedRun("save-v7")));

@@ -71,10 +71,11 @@ export type { LegRecord } from "./tally";
  *   play starts each leg with them, the leg's darts add to them (`economy.ts`), and the run keeps
  *   what the leg ended with. The crowd and the hot streak belong to the leg, and start fresh with
  *   each one.
- * - **The shop.** After a won leg, and before the next one, the player visits the shop
- *   (`shop.ts`), which the run holds while it is open (`shop`): what is on the counter and how often
- *   the player rerolled. The upgrades the player buys there (`upgrades`), at the levels they raised
- *   them to (`levels`), are active from the next leg on, with their set bonuses (`sets.ts`). Gold is only spent in the shop, between legs, so it never falls during a leg.
+ * - **The shop.** After a won leg, and before the next one, the player visits the shop (`shop.ts`),
+ *   which the run holds while it is open (`shop`): what is on the counter and how often the player
+ *   rerolled. The upgrades the player buys there (`upgrades`), at the levels they raised them to
+ *   (`levels`), are active from the next leg on, with their set bonuses (`sets.ts`). Gold is only
+ *   spent in the shop, between legs, so it never falls during a leg.
  * - **Opponent choice.** A leg with a rival offers two opponent cards (`choice.ts`), drawn when the
  *   run reaches the leg and kept in the run (`choice`) with the player's pick, which comes after
  *   the shop. The leg starts only once the player has picked (`chooseOpponent`), and is played
@@ -415,8 +416,8 @@ export function twistInfo(
 
 /**
  * `states` without the slots of `ids`, the effects of one leg (`legOnlyIds`). A hazard builds up
- * over one leg, and a twist and a quirk last one leg, so their states never leave the leg: each leg starts
- * them afresh, and the run keeps only its own effects'.
+ * over one leg, and a twist and a quirk last one leg, so their states never leave the leg: each leg
+ * starts them afresh, and the run keeps only its own effects'.
  */
 export function withoutHazards(states: EffectStates, ids: readonly string[]): EffectStates {
   if (!ids.some((id) => Object.hasOwn(states, id))) return states;
@@ -429,10 +430,11 @@ export function withoutHazards(states: EffectStates, ids: readonly string[]): Ef
  * Records the leg in play, which `match` has finished, and moves the run on: to the next leg after
  * a win, or to its end after the last leg or a loss, when the effects' `onRunEnd` events run.
  * `effects` are the states the leg left, and `wallet` the gold and run score it ended with and its
- * base pay (the run's own, and none, when left out). A win pays the gold of the picked opponent card,
- * or the leg's purse, on top. The run keeps the states without the leg's hazards', twist's and quirk's
- * (`withoutHazards`), and draws the next leg's hazards and opponent or opponent cards, which `content` has. Throws if the run is over, the match isn't, or
- * the leg's opponent was never picked.
+ * base pay (the run's own, and none, when left out). A win pays the gold of the picked opponent
+ * card, or the leg's purse, on top. The run keeps the states without the leg's hazards', twist's
+ * and quirk's (`withoutHazards`), and draws the next leg's hazards and opponent or opponent cards,
+ * which `content` has. Throws if the run is over, the match isn't, or the leg's opponent was never
+ * picked.
  */
 export function finishLeg(
   run: RunState,
@@ -535,11 +537,11 @@ function assertSeed(seed: string): void {
  * Reads a `RunState` from data of unknown shape, such as a parsed save, for a run on `ladder`.
  * Checks the shape, the ranges, and that the results fit the status: a run in play has won every
  * leg before the one in play, a won run won them all, and a lost run lost its last. A run in play
- * climbs the whole ladder. One that is over keeps its own number of legs, unless today's tables dealt
- * its last: the ladder may have been shorter, and a run once won stays won. The hazards, the opponent
- * and the opponent cards must be ones the leg was dealt (`assertDeal`), or no hazards: a version 1
- * save had its leg in play before there were any. A leg has one opponent or two cards. A card is picked once the leg was played. Throws a
- * `DataError` naming the problem.
+ * climbs the whole ladder. One that is over keeps its own number of legs, unless today's tables
+ * dealt its last: the ladder may have been shorter, and a run once won stays won. The hazards, the
+ * opponent and the opponent cards must be ones the leg was dealt (`assertDeal`), or no hazards: a
+ * version 1 save had its leg in play before there were any. A leg has one opponent or two cards. A
+ * card is picked once the leg was played. Throws a `DataError` naming the problem.
  */
 export function readRunState(
   value: unknown,

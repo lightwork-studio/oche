@@ -11,7 +11,8 @@ import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE } from "../venue";
  * Where a piece is follows from its fanfare's age alone, so a moment always looks the same. Every
  * piece keeps to the sides: none of them ever passes in front of the board.
  *
- * To give another moment a fanfare, add it to `FANFARES` and `FIRST_PIECE`, and start it (`Moments.celebrate` in `moments.ts`).
+ * To give another moment a fanfare, add it to `FANFARES` and `FIRST_PIECE`, and start it
+ * (`Moments.celebrate` in `moments.ts`).
  */
 
 export type FanfareStyle = "beer-mats" | "signal-flags" | "snow" | "confetti";

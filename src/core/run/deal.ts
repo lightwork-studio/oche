@@ -19,14 +19,16 @@ import {
  * when the run reaches the leg, and the numbers its hazards, its twist and its opponent's quirk are
  * built with once it starts.
  *
- * **A dealt leg keeps what it was dealt.** The tables (the venues' people, hazards and caps, the legs'
- * strengths, the card pools and rewards, who has which quirk, the effects' numbers) change with every balance
- * pass and every new piece of content, and a run saved before such a change has to go on with what
- * it had. So the run keeps the drawn hazards, opponent and cards (`RunState`), a leg in play keeps its numbers
- * (`RunSave.leg.numbers`), and the run says which tables dealt the leg (`RunState.deal`):
+ * **A dealt leg keeps what it was dealt.** The tables (the venues' people, hazards and caps, the
+ * legs' strengths, the card pools and rewards, who has which quirk, the effects' numbers) change
+ * with every balance pass and every new piece of content, and a run saved before such a change has
+ * to go on with what it had. So the run keeps the drawn hazards, opponent and cards (`RunState`), a
+ * leg in play keeps its numbers (`RunSave.leg.numbers`), and the run says which tables dealt the
+ * leg (`RunState.deal`):
  *
- * - **Dealt from today's tables** (`deal` is `dealKey`): the hazards, the opponent, the cards and the numbers must
- *   be exactly the ones this seed draws for this leg, so nothing in them can have been changed.
+ * - **Dealt from today's tables** (`deal` is `dealKey`): the hazards, the opponent, the cards and
+ *   the numbers must be exactly the ones this seed draws for this leg, so nothing in them can have
+ *   been changed.
  * - **Dealt from other tables** (another key, or null for a save from before there were keys): the
  *   draw can't be repeated, so they must be something the content allows: hazards that are hazards,
  *   each once, opponents of the cast at a strength the AI can play, twists that are twists, quirks
@@ -41,10 +43,11 @@ import {
  * further than that. What the check keeps out is damage and content that doesn't exist or fit.
  *
  * So a change to the tables needs no new save version. These still do: removing or renaming a
- * hazard, a twist, a quirk or an opponent that a save can hold, changing an effect's factory, its state or
- * which numbers it has, whether a twist clears the hazards, narrowing a number's range past one in
- * use, a shorter ladder, or another ladder ID. A longer ladder needs none: a run in play goes on up it, and a run already won
- * stays won, on the ladder it was played on (`readRunState`).
+ * hazard, a twist, a quirk or an opponent that a save can hold, changing an effect's factory, its
+ * state or which numbers it has, whether a twist clears the hazards, narrowing a number's range
+ * past one in use, a shorter ladder, or another ladder ID. A longer ladder needs none: a run in
+ * play goes on up it, and a run already won stays won, on the ladder it was played on
+ * (`readRunState`).
  */
 
 /** The effects' numbers of a leg, by effect ID, then by number. */
@@ -78,7 +81,8 @@ const keys = new WeakMap<Ladder, WeakMap<ContentRegistry, string>>();
 
 /**
  * Names the tables legs are dealt from: the checksum of everything on the ladder and in the content
- * that a leg's hazards, opponents, cards or numbers come from. The same tables always have the same key.
+ * that a leg's hazards, opponents, cards or numbers come from. The same tables always have the same
+ * key.
  */
 export function dealKey(ladder: Ladder, content: ContentRegistry): string {
   const known = keys.get(ladder)?.get(content);
@@ -169,10 +173,10 @@ export function legNumbers(
 }
 
 /**
- * Checks that the hazards, the opponent and the cards a saved run holds were dealt to it, or could have been (see
- * above), and returns the key it goes on with: today's, or null for a leg from other tables. Among
- * those, no hazards pass too, and one opponent where the leg now offers cards: a save from before they
- * existed had its leg in play so. Throws a `DataError` naming the problem.
+ * Checks that the hazards, the opponent and the cards a saved run holds were dealt to it, or could
+ * have been (see above), and returns the key it goes on with: today's, or null for a leg from other
+ * tables. Among those, no hazards pass too, and one opponent where the leg now offers cards: a save
+ * from before they existed had its leg in play so. Throws a `DataError` naming the problem.
  */
 export function assertDeal(
   run: Dealt,
@@ -251,8 +255,9 @@ function assertCard(card: OpponentCard, path: string, content: ContentRegistry):
 
 /**
  * Reads the numbers a leg in play was started with (`RunSave.leg.numbers`), for `run` as already
- * read: exactly the leg's hazards, twist and quirk, each with exactly the numbers its factory takes, in
- * range, and the card's own rolls. For a leg dealt from today's tables they must be today's numbers.
+ * read: exactly the leg's hazards, twist and quirk, each with exactly the numbers its factory
+ * takes, in range, and the card's own rolls. For a leg dealt from today's tables they must be
+ * today's numbers.
  */
 export function readLegNumbers(
   value: unknown,

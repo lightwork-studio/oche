@@ -36,8 +36,8 @@ import { crowdLevel } from "./sound-cues";
 
 /**
  * The big moments: what the camera, the crowd and the air in the room do about a 180, a checkout, a
- * bust, a beaten boss, a won run, and a finish that is on. It only watches the game. It draws nothing at random
- * and moves in the game's fixed steps, so a moment always looks the same.
+ * bust, a beaten boss, a won run, and a finish that is on. It only watches the game. It draws
+ * nothing at random and moves in the game's fixed steps, so a moment always looks the same.
  *
  * The crowd's reactions come from the juice's `Cues.crowd`, the ones the sound plays, so what is
  * seen and what is heard agree.

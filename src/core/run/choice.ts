@@ -14,8 +14,8 @@ import { createRng, type Rng } from "../rng";
  *
  * - **The riskier card** is somebody at the rival's strength, above the leg's own, with a twist from
  *   the card table's riskier pool and its bigger reward, plus what the table adds for a harsh twist.
- * - **The safer card** is somebody at the leg's own strength, with a twist from the safer pool, never the one the
- *   riskier card has, and its smaller reward.
+ * - **The safer card** is somebody at the leg's own strength, with a twist from the safer pool,
+ *   never the one the riskier card has, and its smaller reward.
  *
  * Each card carries one rule twist (`content/twists.ts`), active for that leg only, and a reward:
  * gold paid into the run when the player wins the leg, on top of what their darts earned. Neither

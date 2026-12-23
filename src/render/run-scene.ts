@@ -131,12 +131,12 @@ export interface RunGame extends OcheGame {
  *
  * - **The title.** The page opens on the title screen, over the board. It loads the saved run
  *   (`runSaveSlot`) first. **Continue** shows only when the slot holds a run still being played,
- *   and picks it up where it was: in its leg, its shop or at its opponent cards. **New run** starts a run on the seed
- *   the player typed in (`parseSeedInput`), or on a seed of the game's when they typed none: the
- *   page's seed first, then numbered ones after it. A seed that isn't valid starts nothing. When
- *   the slot holds a run that could be continued, New run asks first, and only replaces it once
- *   the player says so; going back keeps it. For `SCREEN_GUARD_MS` after the question comes up,
- *   its answer is ignored, so a double click on New run doesn't also answer it.
+ *   and picks it up where it was: in its leg, its shop or at its opponent cards. **New run** starts
+ *   a run on the seed the player typed in (`parseSeedInput`), or on a seed of the game's when they
+ *   typed none: the page's seed first, then numbered ones after it. A seed that isn't valid starts
+ *   nothing. When the slot holds a run that could be continued, New run asks first, and only
+ *   replaces it once the player says so; going back keeps it. For `SCREEN_GUARD_MS` after the
+ *   question comes up, its answer is ignored, so a double click on New run doesn't also answer it.
  * - **Saves it can't use.** A save that can't be read is set aside by the slot. A save from a
  *   newer version is left alone: the slot turns read-only, the title says so, and runs started
  *   from it aren't saved, so nothing writes over the newer save. When the latest save couldn't be
@@ -161,12 +161,12 @@ export interface RunGame extends OcheGame {
  *   their house rule, over the leg, which starts once the player steps up (`stepUp`). The screen
  *   ignores its button at first, as the others do, and comes back on a reload until the leg has
  *   started.
- * - **Pause.** In a run, in its leg, its shop, at its opponent cards or a boss's screen, the player can pause,
- *   and the game pauses by itself when the page loses the focus or is hidden, or when the graphics
- *   card loses the picture, so the turn's timer doesn't run on behind a frozen one. While paused
- *   nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so neither the leg nor a
- *   screen's guard time moves, and the screens' buttons do nothing. The pause menu shows the run's seed, resumes, and
- *   quits to the title, saving the run first.
+ * - **Pause.** In a run, in its leg, its shop, at its opponent cards or a boss's screen, the player
+ *   can pause, and the game pauses by itself when the page loses the focus or is hidden, or when
+ *   the graphics card loses the picture, so the turn's timer doesn't run on behind a frozen one.
+ *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
+ *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
+ *   menu shows the run's seed, resumes, and quits to the title, saving the run first.
  * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
  *   out or is cleared, when a leg ends, after everything done in the shop, when the shop closes,
  *   when the next leg starts (with the card picked for it), and when it is paused or quit to the
