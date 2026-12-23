@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
+import { CONTENT_KINDS, type ContentKind, maxLevel } from "../../core/content/schema";
+import { SHOP } from "../../core/content/shop";
 import { currentLeg } from "../../core/match/match";
 import { PLAYER } from "../../core/run/run";
 import { type RunSession, resumeRunSession, startRunSession } from "../../core/run/session";
+import { isStaple } from "../../core/run/shop";
 import { createHand } from "./hand";
 import {
   DIMENSIONS,
@@ -41,6 +44,18 @@ const legOf = (seed: string, plan: LegPlan): RunSession =>
 
 function twinLeg(seed: string, plan: LegPlan, seen: Seen): void {
   playLeg(playTwins(legOf(seed, plan), seed, seen), createHand(seed, plan.hand), seen);
+}
+
+const levelled = (id: string, level: number): string => `${id}@${level}`;
+
+/** The content the leg at the oche is really played with, each at its level. */
+function contentAt({ run, state, config, twist, quirk }: RunSession): string[] {
+  const inPlay = (id: string): boolean => Object.hasOwn(state.effects, id);
+  const others = [...(config.hazards ?? []), twist, quirk].flatMap((thing) => thing?.id ?? []);
+  return [
+    ...run.upgrades.filter(inPlay).map((id) => levelled(id, run.levels[id] ?? 1)),
+    ...others.filter(inPlay).map((id) => levelled(id, 1)),
+  ];
 }
 
 const named = (picks: Picks): string => picks.map(([what, value]) => `${what} ${value}`).join(", ");
@@ -89,12 +104,38 @@ describe("a leg that is saved and loaded all the way goes as one that isn't", ()
     });
   }
 
-  it("has every value of every dimension", () => {
+  it("is dealt every value of every dimension, and each makes another leg of it", () => {
     for (const { name, values } of DIMENSIONS) {
       const played = new Set(
         cases.flatMap(({ picks }) => picks.filter(([d]) => d === name).map(([, value]) => value)),
       );
       expect([...played].sort(), name).toEqual([...values].sort());
+      const plans = new Set(values.map((value) => JSON.stringify(planOf([[name, value]]))));
+      expect(plans.size, name).toBe(values.length);
+    }
+  });
+
+  /** Content that the legs don't get as such, and why. */
+  const LEFT_OUT: Partial<Record<ContentKind, string>> = {
+    bonus: "the set bonuses follow from the upgrades a leg has",
+  };
+
+  it("plays all the content there is, at every level", () => {
+    // Asked of the legs at the oche, so that a dimension that puts nothing into its leg fails.
+    const played = new Set(
+      cases.flatMap(({ seed, picks }) => contentAt(legOf(seed, planOf(picks)))),
+    );
+    for (const kind of CONTENT_KINDS) {
+      if (LEFT_OUT[kind] !== undefined) continue;
+      const all = GAME_CONTENT.ofKind(kind).flatMap((def) =>
+        Array.from({ length: isStaple(SHOP, def.id) ? 1 : maxLevel(def) }, (_, i) =>
+          levelled(def.id, i + 1),
+        ),
+      );
+      expect(
+        all.filter((thing) => !played.has(thing)),
+        `no leg is played with this ${kind}: give it a line in DIMENSIONS, or say in LEFT_OUT why not`,
+      ).toEqual([]);
     }
   });
 

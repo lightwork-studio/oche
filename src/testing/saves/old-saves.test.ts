@@ -16,6 +16,8 @@ import { endToday, FIRST_SET, readNotes, readSet, setVersions } from "./sets";
 
 const LADDER = PLACEHOLDER_LADDER;
 const TIMEOUT = { timeout: 120_000 };
+/** The saves of a set that one test checks. */
+const PART = 16;
 const load = (text: string): RunSession =>
   resumeRunSession(decodeRunSave(text, LADDER), { ladder: LADDER });
 
@@ -62,29 +64,46 @@ describe("saves of older versions", () => {
     ).toEqual(versions);
   });
 
-  it.each(setVersions())("of version %i load and keep what they had", TIMEOUT, (version) => {
+  /** The sets in parts, so that no test takes long. */
+  const parts = setVersions().flatMap((version) => {
     const saves = readSet(version);
-    expect(
-      problemsIn(saves, (save) => changesIn(save, version)),
-      NOT_THE_ENDS,
-    ).toEqual([]);
+    return Array.from({ length: Math.ceil(saves.length / PART) }, (_, i) => ({
+      version,
+      from: i * PART + 1,
+      saves: saves.slice(i * PART, (i + 1) * PART),
+    }));
   });
 
-  it.each(setVersions())("of version %i end as they did", TIMEOUT, (version) => {
-    const saves = readSet(version);
-    const ends = readNotes(version)?.ends ?? {};
-    expect(Object.keys(ends).sort()).toEqual(saves.map((s) => s.name).sort());
-    const problems = problemsIn(saves, (save) => {
-      const [now, end] = [endOf(save), endToday(ends[save.name] ?? "")];
-      return now === end ? [] : [`ends ${now}, not ${end}`];
-    });
-    if (problems.length === 0) return;
-    const kept = problemsIn(saves, (save) => changesIn(save, version)).length === 0;
-    expect(problems, kept ? ENDS_ONLY : NOT_THE_ENDS).toEqual([]);
-  });
+  it.each(parts)(
+    "of version $version load and keep what they had (from $from)",
+    TIMEOUT,
+    ({ version, saves }) => {
+      expect(
+        problemsIn(saves, (save) => changesIn(save, version)),
+        NOT_THE_ENDS,
+      ).toEqual([]);
+    },
+  );
+
+  it.each(parts)(
+    "of version $version end as they did (from $from)",
+    TIMEOUT,
+    ({ version, saves }) => {
+      const ends = readNotes(version)?.ends ?? {};
+      const problems = problemsIn(saves, (save) => {
+        const [now, end] = [endOf(save), endToday(ends[save.name] ?? "")];
+        return now === end ? [] : [`ends ${now}, not ${end}`];
+      });
+      if (problems.length === 0) return;
+      const kept = problemsIn(saves, (save) => changesIn(save, version)).length === 0;
+      expect(problems, kept ? ENDS_ONLY : NOT_THE_ENDS).toEqual([]);
+    },
+  );
 
   it.each(setVersions())("of version %i say what wrote them, and why an end moved", (version) => {
     const { commit, core, ends = {} } = readNotes(version) ?? {};
+    const names = readSet(version).map((save) => save.name);
+    expect(Object.keys(ends).sort()).toEqual(names.sort());
     expect(core).toMatch(/^[0-9a-f]{40}$/);
     if (commit !== null) expect(commit).toMatch(/^[0-9a-f]{10}$/);
     for (const [name, end] of Object.entries(ends)) {

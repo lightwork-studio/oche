@@ -282,8 +282,13 @@ What to run, and when:
   something else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields
   into `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the
   set is played with. It doesn't replace a set: until the version is released, `--replace` does, and from
-  then on the set stands for the files players have. `pnpm saves:add <commit>` records one with older
-  code. `ends.json` keeps the commit and Git's hash of the `src/core` that wrote each set.
+  then on the set stands for the files players have. `ends.json` keeps the commit and Git's hash of the
+  `src/core` that wrote each set.
+- `pnpm saves:add <commit>` records a set with older code. The ends it writes are that code's. Where today's
+  code plays a leg differently, as it does for some of versions 6 and 7, the tests fail until
+  `pnpm saves:ends` has written down today's end and why.
+- Nothing, when the ladder gets more legs. That needs no new version, and a run in play goes on up the
+  longer ladder, which the tests expect.
 - `pnpm saves:ends` when only the ends of old saves differ, and the change is meant to do that: a leg in
   play goes on with today's upgrades and set bonuses, and a leg that hasn't started takes today's numbers.
   It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They

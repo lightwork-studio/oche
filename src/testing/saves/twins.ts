@@ -86,8 +86,14 @@ export function playTwins(
         if (want !== got) throw new Error(`step ${steps} gave ${got}, not ${want}`);
         look(straight, a.events, seen);
       }
+      if (a.checkpoint !== b.checkpoint) {
+        throw new Error(`step ${steps} says ${b.checkpoint} to a save, not ${a.checkpoint}`);
+      }
       if (a.checkpoint) hand.next();
-      if (a.checkpoint || rng.next() < 1 / STEPS_PER_STRAY_SAVE) saved = reload(saved);
+      // The player's clicks are held off for a moment as a leg starts, and a save keeps that too.
+      const held = straight.state.guardMs > 0 && steps % 10 === 0;
+      const stray = rng.next() < 1 / STEPS_PER_STRAY_SAVE;
+      if (a.checkpoint || held || stray) saved = reload(saved);
     },
     both(act) {
       act(straight);

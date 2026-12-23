@@ -104,6 +104,7 @@ describe("a damaged save", () => {
   function readRun(text: string): string {
     const { slot } = slotOn({ run: text });
     const load = slot.load();
+    if (load.status === "newer") throw new NewerSaveError(SAVE_VERSION + 1, SAVE_VERSION);
     // The slot says why it refused a save, but not with which error.
     if (load.status !== "loaded") throw new SaveError(load.problems.join("; "));
     return encodeRunSave(load.value.save());
@@ -127,6 +128,26 @@ describe("a damaged save", () => {
     }
     expect(taken).toEqual([]);
   });
+
+  it.each(files)(
+    "isn't a newer game's because its version number changed: $name",
+    ({ text, read }) => {
+      const raised = text.replace(/"version":(\d+)/, (_, v) => `"version":${Number(v) + 100}`);
+      expect(raised).not.toBe(text);
+      const refusal = (() => {
+        try {
+          return read(raised);
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(refusal).toBeInstanceOf(SaveError);
+      expect(refusal).not.toBeInstanceOf(NewerSaveError);
+      // With a checksum that fits, it is one.
+      const { format, version, data } = JSON.parse(text);
+      expect(() => read(sealed(version + 100, data, format))).toThrow(NewerSaveError);
+    },
+  );
 
   const broken = brokenWaysOf(PLAYING, edited(PLAYING, "gold", -1));
 
