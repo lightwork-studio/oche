@@ -7,6 +7,7 @@ import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
+import type { CalloutTone } from "../render/juice";
 import {
   bookOf,
   earnedInRun,
@@ -45,6 +46,11 @@ export interface HudModel {
   readonly result: HudResult | null;
   /** Where the run is, over the board. Null outside a run. */
   readonly run: HudRunBar | null;
+  /**
+   * The biggest moment called out since the last darts were pulled out, or null. The notes on what the
+   * hazards do make way for it until the visit is over.
+   */
+  readonly called: CalloutTone | null;
   /** The leg's hazards, each with how far it has built up. Empty without any. */
   readonly hazards: readonly HudHazard[];
   /** The rule twist of the leg at the oche, from the opponent card the player picked, or null. */
@@ -113,7 +119,7 @@ export interface HudHazard {
   readonly description: string;
   /**
    * Whether to spell the description out under the name: while the hazard is still building, which is
-   * when the player meets it, and nothing just earned needs the room.
+   * when the player meets it, and neither a result nor anything just earned needs the room.
    */
   readonly introduced: boolean;
 }
@@ -475,7 +481,12 @@ export function dartLabel(hit: Pick<Hit, "ring" | "segment" | "score">): string 
   }
 }
 
-export function hudModel(play: PlaySummary, run: HudRunInput | null = null): HudModel {
+/** The HUD for `play` in `run`, with the biggest moment `called` out in the visit so far, if any. */
+export function hudModel(
+  play: PlaySummary,
+  run: HudRunInput | null = null,
+  called: CalloutTone | null = null,
+): HudModel {
   const over = play.phase === "leg-over";
   const turnSeat = play.seats[play.turn];
   const yourTurn = turnSeat?.kind === "human";
@@ -515,6 +526,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     economy: play.economy === null ? null : economyOf(play.economy),
     result: play.result === null ? null : resultOf(play, play.result, run),
     run: run === null ? null : runBarOf(run),
+    called,
     hazards: play.hazards.map((h) => ({
       id: h.id,
       name: h.name,
@@ -523,7 +535,8 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
       active: h.level > 0,
       label: h.level > 0 ? `Level ${h.level} of ${h.cap}` : "Building",
       description: GAME_CONTENT.has(h.id) ? GAME_CONTENT.get(h.id).description : "",
-      introduced: h.level === 0 && GAME_CONTENT.has(h.id) && earned.length === 0,
+      introduced:
+        h.level === 0 && GAME_CONTENT.has(h.id) && earned.length === 0 && play.result === null,
     })),
     twist:
       run?.twist == null || run.screen !== null

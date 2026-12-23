@@ -75,6 +75,22 @@ const PRIORITY: Readonly<Record<CalloutTone, number>> = {
 };
 
 /**
+ * The biggest callout since the last darts were pulled out, after a step with `events` and `cues`, or
+ * null for none. What makes way for a callout stays away until the visit is over, so that it doesn't
+ * come back for the moment between the callout's end and the darts'.
+ */
+export function calledInVisit(
+  called: CalloutTone | null,
+  events: readonly PlayEvent[],
+  cues: Pick<Cues, "callout">,
+): CalloutTone | null {
+  const before = events.some((e) => e.type === "cleared") ? null : called;
+  const tone = cues.callout?.tone ?? null;
+  if (before === null || tone === null) return tone ?? before;
+  return PRIORITY[tone] > PRIORITY[before] ? tone : before;
+}
+
+/**
  * How the crowd takes the big moments: it is the player's crowd. It cheers their 180s and
  * checkouts, claps politely for the opponent's, and groans at a bust, louder at the player's.
  */

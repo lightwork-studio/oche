@@ -473,6 +473,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       hazards.hidden = model.hazards.length === 0 || summaryShown || choiceShown;
       const met = model.hazards.filter((h) => h.introduced);
       hazardNotes.hidden = hazards.hidden || met.length === 0;
+      // They make way for a callout where it would reach them, which is up to the window's shape.
+      if (model.called === null) delete hazardNotes.dataset.called;
+      else hazardNotes.dataset.called = model.called;
       hazardNotes.replaceChildren(
         ...met.map((h) => {
           const note = el("p", "hud-panel hud-hazard-about", `hazard-about-${h.id}`);

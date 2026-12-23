@@ -21,6 +21,8 @@ export interface ReticleView {
   readonly breathLeft: number;
   /** Dimmer while a dart is in the air or the visit is over. */
   readonly active: boolean;
+  /** How much of it shows, 0 to 1: it fades while the darts come out for another visit of theirs. */
+  readonly shown: number;
   /** Hidden while it isn't the player's visit. */
   readonly visible: boolean;
 }
@@ -71,6 +73,7 @@ export function createReticleOverlay(root: HTMLElement): ReticleOverlay {
     draw(view) {
       svg.style.display = view.visible ? "" : "none";
       if (!view.visible) return;
+      svg.style.opacity = f(clamp01(view.shown));
       // One unit is a 720th of the window height.
       const u = size.height / 720;
       const alpha = view.active ? 1 : 0.4;

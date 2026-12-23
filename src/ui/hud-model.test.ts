@@ -228,6 +228,15 @@ describe("the HUD", () => {
     }
   });
 
+  it("doesn't say what a hazard does beside a result, which needs the room", () => {
+    const hazards = [{ id: "last-call", name: "Last Call", level: 0, cap: 3 }];
+    const stats = { darts: 21, scored: 501, average: 71.57, checkout: 40 };
+    const result = { winner: 0, stats: [stats, { ...stats, checkout: null }] };
+    const over = play({ phase: "leg-over", player: null, timer: null, hazards, result });
+    expect(hudModel(play({ hazards })).hazards[0]?.introduced).toBe(true);
+    expect(hudModel(over).hazards[0]?.introduced).toBe(false);
+  });
+
   it("shows a win with each player's darts and average, and hides the turn", () => {
     const hud = hudModel(
       play({

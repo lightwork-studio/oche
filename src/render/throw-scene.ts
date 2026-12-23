@@ -21,6 +21,7 @@ import {
   summarizePlay,
   throwParamsOf,
 } from "../core/play/play";
+import { reticleShown } from "../core/play/reticle-shown";
 import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import type { ShopAction, ShopResult } from "../core/run/shop";
@@ -56,6 +57,8 @@ import { createHazardShow } from "./hazards/hazard-show";
 import { iceOnShow } from "./hazards/ice";
 import {
   applyCues,
+  type CalloutTone,
+  calledInVisit,
   calloutView,
   cuesFor,
   frozen,
@@ -276,6 +279,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       stage.board.swing(pose.shift);
     };
     let juice: JuiceState = JUICE_START;
+    /** The biggest callout of the visit whose darts are in the board, or null. */
+    let called: CalloutTone | null = null;
     // Its own stream, so the shake never takes numbers from the game's.
     const shakeRng = createRng(`${ctx.seed}/shake`);
     let banter: BanterState = BANTER_START;
@@ -442,6 +447,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           moments.reset();
           hushCrowd();
           juice = JUICE_START;
+          called = null;
         }
         const snapshot = input.snapshot();
         const aim = snapshot.pointer === null ? null : stage.viewportToBoard(snapshot.pointer);
@@ -470,6 +476,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         earnedHeard = earned;
         if (cues.crowd !== null) audio.react(cues.crowd, clockMs);
         juice = applyCues(juice, cues, { reducedMotion, shakeRng });
+        called = calledInVisit(called, events, cues);
         if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
         banter = say(banter, banterMoment(events, config.seats), ctx.seed);
       },
@@ -572,13 +579,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
             throwParamsOf(state, config).breathe.budgetMs,
           ),
           active: play.phase === "aiming",
+          shown: reticleShown(state, config),
           visible: yours,
         });
         if (shaking) {
           stage.camera.quaternion.copy(rest);
           stage.camera.updateMatrixWorld();
         }
-        hud.update(hudModel(play, game.hudRun()));
+        hud.update(hudModel(play, game.hudRun(), called));
         hud.callout(calloutView(juice));
         hud.banter(banterView(banter));
         const gold = goldView(juice);
@@ -596,7 +604,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       viewportToBoard: (point) => stage.viewportToBoard(point),
       venue: () => stage.venue,
       play: () => summarizePlay(game.state, game.config),
-      hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun()),
+      hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun(), called),
       run: () => game.run(),
       juice: () => {
         const c = juice.callout;

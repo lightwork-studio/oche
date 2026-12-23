@@ -353,6 +353,13 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./venue-hazards")).introduced("heavy-swell"),
   },
   {
+    name: "hazard-checked-out",
+    description:
+      "A short leg the player checks out while its hazard is still building, with the checkout called out.",
+    shotAtMs: 2200,
+    load: async () => (await import("./venue-hazards")).checkedOut(),
+  },
+  {
     name: "hazards-build-up",
     description:
       "All twelve hazards in one leg at the Ski Lodge, a visit short of their first level. Played on, they build up together.",
