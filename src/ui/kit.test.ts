@@ -11,7 +11,7 @@ const read = (path: string): string => readFileSync(new URL(path, import.meta.ur
 const KIT = read("./kit.css");
 const CAST = read("./cast.css");
 /** The stylesheets that use the kit: the HUD, and the cast and the record book in it. */
-const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}`;
+const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}\n${read("./quirk.css")}`;
 const DOC = read("../../docs/art-direction.md");
 const ASSETS = read("../../docs/assets.md");
 

@@ -9,20 +9,16 @@ import {
   findCharacter,
   loadCast,
 } from "./cast";
-import { PLACEHOLDER_LADDER } from "./ladder";
+import { GAME_CONTENT } from "./game";
+import { everyoneOn, PLACEHOLDER_LADDER } from "./ladder";
 
-const LADDER_OPPONENTS = PLACEHOLDER_LADDER.legs.flatMap((leg) =>
-  leg.rival === undefined ? [leg.opponent] : [leg.opponent, leg.rival],
-);
+const PEOPLE = everyoneOn(PLACEHOLDER_LADDER);
 
 describe("the cast", () => {
   it("has a character for every opponent on the ladder, rivals included, and nobody twice", () => {
-    for (const { id, name } of LADDER_OPPONENTS) {
-      expect(CAST.has(id), id).toBe(true);
-      expect(name).toBe(characterOf(id).name);
-    }
-    expect(new Set(LADDER_OPPONENTS.map((o) => o.id)).size).toBe(LADDER_OPPONENTS.length);
-    expect(new Set(LADDER_OPPONENTS.map((o) => o.name)).size).toBe(LADDER_OPPONENTS.length);
+    for (const id of PEOPLE) expect(CAST.has(id), id).toBe(true);
+    expect(new Set(PEOPLE).size).toBe(PEOPLE.length);
+    expect(new Set(PEOPLE.map((id) => characterOf(id).name)).size).toBe(PEOPLE.length);
     // The opponent of a leg outside a run is one of them too.
     expect(DEFAULT_OPPONENT.kind === "ai" && CAST.has(DEFAULT_OPPONENT.id ?? "")).toBe(true);
   });
@@ -44,6 +40,27 @@ describe("the cast", () => {
       }
     }
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("keeps the IDs that saves and profiles know people by", () => {
+    // Never change or remove one: a profile counts who was beaten by them.
+    const known = [
+      ...["regular", "pool-shark", "landlady", "deckhand", "net-mender", "ferry-captain"],
+      ...["tide-caller", "harbourmaster", "lamp-keeper", "lift-attendant", "piste-basher"],
+      ...["ski-instructor", "mountain-guide", "lodge-keeper", "avalanche-warden"],
+    ];
+    for (const id of known) expect(CAST.has(id), id).toBe(true);
+  });
+
+  it("gives some of them a habit the game has, each habit to more than one", () => {
+    const people = [...CAST.values()];
+    const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
+    expect(habits).toHaveLength(4);
+    for (const id of habits) {
+      expect(people.filter((c) => c.quirk === id).length, id).toBeGreaterThanOrEqual(2);
+    }
+    // And most just play.
+    expect(people.filter((c) => c.quirk === undefined).length).toBeGreaterThanOrEqual(10);
   });
 
   it("finds a character by ID, and nobody for an unknown one or none", () => {

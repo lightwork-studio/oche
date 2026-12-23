@@ -79,9 +79,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
     stat: "best-leg",
     atMost: 12,
   }),
-  feat("everyone", "Hands Shaken All Round", "Beat 15 different opponents", {
+  feat("everyone", "Hands Shaken All Round", "Beat all 24 people of the league", {
     stat: "opponents-beaten",
-    atLeast: 15,
+    atLeast: 24,
   }),
   feat("every-double", "Once Round the Outside", "Win a leg on every double and on the bull", {
     stat: "doubles-used",

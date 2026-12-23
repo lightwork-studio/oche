@@ -10,7 +10,8 @@ import type { DealtLeg } from "./dealt";
 import { type Estimate, fitLine } from "./regression";
 
 /**
- * What every upgrade, level, set, twist and hazard is worth in legs won, and which of them stand out.
+ * What every upgrade, level, set, twist, habit, house rule and hazard is worth in legs won, and which of
+ * them stand out.
  *
  * **The lift** of an item is how many more legs in 100 the bot wins with it than without it, the rest
  * of the leg being equal. It comes from the dealt legs (`dealt.ts`), with one linear fit per skill
@@ -21,10 +22,13 @@ import { type Estimate, fitLine } from "./regression";
  * - An upgrade's lift is its first level's. `<upgrade>:up` is what each further level adds, on average.
  * - A set's lift is what its bonus adds to the same cards without the bonus.
  * - A hazard's is what it costs over a whole leg, at the levels it builds up to on the way.
+ * - A habit's or a house rule's is what it is worth to face somebody as strong who has it, for a bot
+ *   that answers it (`answers.ts`). A habit can win legs: it is there to be used against its owner.
  *
  * **The rule for a flag.** An item is an outlier when it is more than `FAR_POINTS` legs in 100 and
  * more than `SURE` standard errors from the middle of its group. The groups are the upgrades of a
- * rarity, the levels, the smaller and the full sets, the twists, and the hazards, and the middle is
+ * rarity, the levels, the smaller and the full sets, the twists, the habits, the house rules, and the
+ * hazards, and the middle is
  * the median of those that touch the darts. An item is also flagged when it works the wrong way round
  * by the same two limits: an upgrade that loses legs, or a hazard that wins them.
  *
@@ -45,7 +49,9 @@ export const FAR_POINTS = 4;
 export const SURE = 4;
 export const FINE_POINTS = FAR_POINTS / SURE;
 
-export type OutlierKind = "upgrade" | "level" | "set" | "full-set" | "twist" | "hazard";
+export type OutlierKind = "upgrade" | "level" | "set" | "full-set" | Leg;
+/** What a leg is played under, rather than what the player owns. */
+type Leg = "twist" | "habit" | "rule" | "hazard";
 export type Flag = "high" | "low" | "wrong-way";
 
 export interface OutlierReport {
@@ -143,7 +149,7 @@ function itemsOf(content: ContentRegistry, ladder: Ladder): Item[] {
         };
       }),
     ),
-    ...(["twist", "hazard"] as const).flatMap((kind) =>
+    ...(["twist", "habit", "rule", "hazard"] as const).flatMap((kind) =>
       content
         .ofKind(kind)
         .filter((d) => kind !== "hazard" || drawn.has(d.id))
@@ -155,8 +161,7 @@ function itemsOf(content: ContentRegistry, ladder: Ladder): Item[] {
             group: kind,
             control: onlyPays(d, content),
             clock: worksOnClock(d, content),
-            count: (leg) =>
-              Number(kind === "twist" ? leg.twist === d.id : leg.hazards.includes(d.id)),
+            count: (leg) => Number([leg.twist, leg.quirk, ...leg.hazards].includes(d.id)),
           }),
         ),
     ),
@@ -181,9 +186,13 @@ function onlyPays(def: ContentDef, content: ContentRegistry): boolean {
 /** Whether the content changes how long a visit may take. */
 function worksOnClock(def: ContentDef, content: ContentRegistry): boolean {
   const pipeline = createPipeline([content.createEffect(def.id, def.id)]);
-  // A hazard does nothing before it has built up.
+  // A hazard does nothing before it has built up, nor a house rule before the first treble.
   const states =
-    def.kind === "hazard" ? { [def.id]: { visits: 2, level: 1 } } : pipeline.initialStates();
+    def.kind === "hazard"
+      ? { [def.id]: { visits: 2, level: 1 } }
+      : def.kind === "rule"
+        ? { [def.id]: { rounds: 9, taken: 1, fed: false } }
+        : pipeline.initialStates();
   const calm = calmConditions(DEFAULT_PLAY_TIMING.visitTimeMs);
   return pipeline.conditions(calm, states).visitTimeMs !== calm.visitTimeMs;
 }
@@ -219,6 +228,8 @@ export function outlierReport(
       set: needed("set"),
       "full-set": needed("full-set"),
       twist: needed("twist"),
+      habit: needed("habit"),
+      rule: needed("rule"),
       hazard: needed("hazard"),
     },
     notDealt: content
@@ -292,10 +303,14 @@ function skillRows(
 
 function flagOf(kind: OutlierKind, { value, standardError }: Estimate, middle: number | null) {
   const stands = (off: number): boolean => off > FAR_POINTS && off > SURE * standardError;
-  if (kind === "hazard" ? stands(value) : kind !== "twist" && stands(-value)) return "wrong-way";
+  if (kind === "hazard" ? stands(value) : !isOfLeg(kind) && stands(-value)) return "wrong-way";
   if (middle === null) return null;
   if (stands(value - middle)) return "high";
   return stands(middle - value) ? "low" : null;
+}
+
+function isOfLeg(kind: OutlierKind): kind is Leg {
+  return ["twist", "habit", "rule", "hazard"].includes(kind);
 }
 
 function median(values: readonly number[]): number | null {
@@ -316,6 +331,8 @@ const KINDS: readonly (readonly [OutlierKind, string])[] = [
   ["set", "Small sets, over the same cards without the bonus"],
   ["full-set", "Full sets, over the same cards without the last bonus"],
   ["twist", "Twists"],
+  ["habit", "Habits, with the bot's answer to each"],
+  ["rule", "House rules, with the bot's answer to each"],
   ["hazard", "Hazards"],
 ];
 
@@ -323,10 +340,10 @@ const KINDS: readonly (readonly [OutlierKind, string])[] = [
 const CLOCK_WARNING =
   "How much the bot hurries is a guess, and with a third less or more of it (--hurry) Last Call at skill 3 costs 2 to 14 legs in 100 and Closing Time 3 to 18. Don't tune these on the simulator alone before it is fitted to real throws.";
 
-/** What a flag is called. A twist or a hazard is meant to cost legs, so a high one is a mild one. */
+/** What a flag is called. What a leg is played under is meant to cost legs, so a high one is a mild one. */
 function flagWord(row: Pick<OutlierRow, "kind">, flag: Flag): string {
   if (flag === "wrong-way") return "WRONG WAY";
-  if (row.kind === "twist" || row.kind === "hazard") {
+  if (isOfLeg(row.kind)) {
     return flag === "high" ? "TOO MILD" : "TOO HARSH";
   }
   return flag === "high" ? "TOO STRONG" : "TOO WEAK";

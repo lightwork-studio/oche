@@ -379,10 +379,13 @@ describe("the checkout hint with any upgrades", () => {
       const hits = hitsOf(createBoardGeometry());
       const at = (left: number): string =>
         JSON.stringify(
-          hits.map((hit) => {
-            const scored = pipeline.score(hit, states, own(left));
-            return [scored.hit.score, scored.canFinish];
-          }),
+          // Somebody's habit changes what their own darts finish on, not the player's.
+          [own(left), { ...own(left), player: 1, own: false }].flatMap((dart) =>
+            hits.map((hit) => {
+              const scored = pipeline.score(hit, states, dart);
+              return [scored.hit.score, scored.canFinish];
+            }),
+          ),
         );
       const changes: number[] = [];
       let below = at(2);

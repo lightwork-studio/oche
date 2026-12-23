@@ -1,6 +1,7 @@
 import { NO_MODIFIERS } from "../board/geometry";
 import { GAME_CONTENT } from "../content/game";
-import { type Ladder, legOf, type OpponentDef, venueOf } from "../content/ladder";
+import { type Ladder, type OpponentDef, opponentAt, venueOf } from "../content/ladder";
+import { quirkDescription, quirkDetail } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN, MAX_LEVELS } from "../content/schema";
 import { SHOP_LIMITS } from "../content/shop";
@@ -27,10 +28,13 @@ import { readEffectStates, SNAPSHOT_LIMITS } from "../play/snapshot";
 import { createRng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import {
+  type DealtOpponent,
+  facing,
   type OpponentChoice,
   pick,
   pickedCard,
   type Risk,
+  readFoe,
   readOpponentChoice,
   type TwistPick,
 } from "./choice";
@@ -47,7 +51,11 @@ export type { LegRecord } from "./tally";
  *   the last leg wins the run. Losing any leg ends the run.
  * - Every leg is a single leg between the player (player 0) and the leg's opponent, from 501
  *   unless a twist sets another start score. The player starts the first leg, and the start
- *   alternates from leg to leg.
+ *   alternates from leg to leg (`starterOf`).
+ * - **Opponents.** The run draws who it meets from the venues' people (`drawPeople`), and keeps who
+ *   the leg in play is against, how strong they are and their quirk (`foe`, or the cards below). A
+ *   quirk (`content/quirks.ts`) is one of the leg's effects. A venue's last leg is against its boss,
+ *   and pays a purse of its own.
  * - **Seeded.** The run's seed decides everything random in it. Each leg draws from its own
  *   stream, seeded from the run's seed and the leg's number (`legSeed`), so a leg plays the same
  *   whatever happened in the legs before it, and however many numbers they drew.
@@ -63,10 +71,11 @@ export type { LegRecord } from "./tally";
  *   play starts each leg with them, the leg's darts add to them (`economy.ts`), and the run keeps
  *   what the leg ended with. The crowd and the hot streak belong to the leg, and start fresh with
  *   each one.
- * - **The shop.** After a won leg, and before the next one, the player visits the shop
- *   (`shop.ts`), which the run holds while it is open (`shop`): what is on the counter and how often
- *   the player rerolled. The upgrades the player buys there (`upgrades`), at the levels they raised
- *   them to (`levels`), are active from the next leg on, with their set bonuses (`sets.ts`). Gold is only spent in the shop, between legs, so it never falls during a leg.
+ * - **The shop.** After a won leg, and before the next one, the player visits the shop (`shop.ts`),
+ *   which the run holds while it is open (`shop`): what is on the counter and how often the player
+ *   rerolled. The upgrades the player buys there (`upgrades`), at the levels they raised them to
+ *   (`levels`), are active from the next leg on, with their set bonuses (`sets.ts`). Gold is only
+ *   spent in the shop, between legs, so it never falls during a leg.
  * - **Opponent choice.** A leg with a rival offers two opponent cards (`choice.ts`), drawn when the
  *   run reaches the leg and kept in the run (`choice`) with the player's pick, which comes after
  *   the shop. The leg starts only once the player has picked (`chooseOpponent`), and is played
@@ -101,6 +110,11 @@ export interface RunState {
   readonly unlocked: readonly string[];
   /** The ID of the ladder the run climbs. */
   readonly ladder: string;
+  /**
+   * The legs in the climb: the ladder's while the run is played, so a run goes on up a ladder that
+   * has grown since. Once the run is over it stays what it was then, for the summary.
+   */
+  readonly legs: number;
   /** The leg in play, from 0. Once the run is over, the last leg played. */
   readonly leg: number;
   readonly status: RunStatus;
@@ -127,9 +141,14 @@ export interface RunState {
   /** The shop while the player is in it, between a won leg and the next, otherwise null. */
   readonly shop: ShopVisit | null;
   /**
+   * Who the leg in play is against, or the last leg once the run is over. Null on a leg with opponent
+   * cards, which say it (`choice`): exactly one of the two is null. `facing` gives whichever it is.
+   */
+  readonly foe: DealtOpponent | null;
+  /**
    * The opponent cards of the leg in play, or of the last leg once the run is over, with the
    * player's pick. Null on a leg without a rival, and on a leg a save from before the choice
-   * (version 4 and earlier) had in play, which goes on against the leg's own opponent with no twist.
+   * (version 4 and earlier) had in play, which goes on against one opponent with no twist.
    */
   readonly choice: OpponentChoice | null;
   /**
@@ -193,13 +212,14 @@ export function startRun(
     rng: createRng(`${seed}/run-start`),
     owner: PLAYER,
   });
-  const { hazards, choice, deal } = dealLeg(ladder, content, seed, 0);
+  const { hazards, foe, choice, deal } = dealLeg(ladder, content, seed, 0);
   return {
     seed,
     number,
     provisional: start.provisional ?? false,
     unlocked,
     ladder: ladder.id,
+    legs: ladder.legs.length,
     leg: 0,
     status: "playing",
     results: [],
@@ -210,6 +230,7 @@ export function startRun(
     gold: 0,
     score: 0,
     shop: null,
+    foe,
     choice,
     deal,
   };
@@ -230,10 +251,23 @@ export function awaitsChoice(run: RunState): boolean {
   return run.status === "playing" && run.choice !== null && run.choice.picked === null;
 }
 
-/** The content IDs of the effects that belong to the leg in play only: its hazards and its twist. */
+/**
+ * The content IDs of the effects that belong to the leg in play only: its hazards, its twist and its
+ * opponent's quirk.
+ */
 export function legOnlyIds(run: RunState): readonly string[] {
   const twist = pickedCard(run.choice)?.twist;
-  return twist === undefined ? run.hazards : [...run.hazards, twist.id];
+  const quirk = facing(run)?.quirk ?? null;
+  return [
+    ...run.hazards,
+    ...(twist === undefined ? [] : [twist.id]),
+    ...(quirk === null ? [] : [quirk]),
+  ];
+}
+
+/** The player who throws first in leg `index`: the run's player in the first, then by turns. */
+export function starterOf(index: number): number {
+  return index % 2;
 }
 
 /** The seed of leg `index`'s stream. */
@@ -241,16 +275,15 @@ export function legSeed(run: Pick<RunState, "seed">, index: number): string {
   return `${run.seed}/leg-${index}`;
 }
 
-/** What a leg is played with beyond the ladder: who the opponent is, and the effects' states. */
+/** What a leg is played with beyond its effects: who the opponent is, and the effects' states. */
 export interface LegSetup {
-  /** The opponent, when not the leg's own: the picked card's. */
-  readonly opponent?: OpponentDef;
+  readonly opponent: OpponentDef;
   /** The states the effects bring into the leg, which the match rules are resolved from. */
   readonly states?: EffectStates;
 }
 
 /**
- * How the run plays leg `index`: the player against its opponent (or `setup.opponent`), with
+ * How the run plays leg `index`: the player against `setup.opponent`, with
  * `pipeline`'s effects, of which `hazards` are the leg's hazards (`legEffects` makes both). The
  * leg's rules are 501 with three darts a visit after every `modifyMatch` (a twist's start score,
  * the rival's head start, a visit that keeps a player at the oche), resolved here, once, from the
@@ -258,13 +291,11 @@ export interface LegSetup {
  * leg replays under them.
  */
 export function legConfig(
-  ladder: Ladder,
   index: number,
+  setup: LegSetup,
   pipeline: EffectPipeline = NO_EFFECTS,
   hazards: readonly HazardInfo[] = [],
-  setup: LegSetup = {},
 ): PlayConfig {
-  const opponent = setup.opponent ?? legOf(ladder, index).opponent;
   const { rivalHeadStart, ...rules } = pipeline.match(
     DEFAULT_MATCH_CONFIG,
     pipeline.initialStates(setup.states),
@@ -274,14 +305,40 @@ export function legConfig(
     throw: DEFAULT_THROW_PARAMS,
     effects: pipeline,
     hazards,
-    seats: [HUMAN_SEAT, { kind: "ai", ...opponent }],
+    seats: [HUMAN_SEAT, { kind: "ai", ...setup.opponent }],
     match: {
       ...rules,
       ...(rivalHeadStart === undefined ? {} : { headStart: [0, rivalHeadStart] }),
-      firstStarter: index % 2,
+      firstStarter: starterOf(index),
     },
     ...DEFAULT_PLAY_TIMING,
   };
+}
+
+/** Who `foe` is and how strong, as a leg is played against them. */
+export function opponentOf({ opponent, average, checkoutRate }: DealtOpponent): OpponentDef {
+  return opponentAt(opponent, { average, checkoutRate });
+}
+
+/** An opponent's habit or house rule, as the card and the HUD name it. */
+export interface QuirkInfo {
+  /** The quirk's content ID. */
+  readonly id: string;
+  /** Whether it is a boss's house rule rather than a habit. */
+  readonly rule: boolean;
+  readonly name: string;
+  readonly description: string;
+  /** What to do about it, with its numbers (`quirkDetail`). */
+  readonly detail: string;
+}
+
+/** A quirk as players read it. Throws a `RangeError` for one `content` doesn't have. */
+export function quirkInfo(id: string, content: ContentRegistry): QuirkInfo {
+  const def = content.get(id);
+  if (def.kind !== "habit" && def.kind !== "rule") throw new RangeError(`${id} isn't a quirk`);
+  const { name } = def;
+  const description = quirkDescription(def);
+  return { id, rule: def.kind === "rule", name, description, detail: quirkDetail(def) };
 }
 
 /** The twist of the leg in play, as the card and the HUD name it. */
@@ -296,10 +353,10 @@ export interface TwistInfo {
 
 /**
  * The effects of the run's leg in play: the run's own (`base`), the leg's hazards built from
- * `content`, unless its twist keeps them away, and the twist of the picked opponent card. `numbers`
- * are the ones the hazards and the twist are played with: today's for a leg that starts now
- * (`legNumbers`), a saved leg's own for one that goes on. Throws a `RangeError` for a hazard or
- * twist `content` doesn't have.
+ * `content`, unless its twist keeps them away, the twist of the picked opponent card and the
+ * opponent's quirk. `numbers` are the ones these are played with: today's for a leg that starts now
+ * (`legNumbers`), a saved leg's own for one that goes on. Throws a `RangeError` for a hazard, a
+ * twist or a quirk `content` doesn't have.
  */
 export function legEffects(
   run: RunState,
@@ -311,10 +368,12 @@ export function legEffects(
   readonly pipeline: EffectPipeline;
   readonly hazards: readonly HazardInfo[];
   readonly twist: TwistInfo | null;
+  readonly quirk: QuirkInfo | null;
 } {
   const card = pickedCard(run.choice);
-  if (run.hazards.length === 0 && card === null) {
-    return { pipeline: base, hazards: [], twist: null };
+  const quirkId = facing(run)?.quirk ?? null;
+  if (run.hazards.length === 0 && card === null && quirkId === null) {
+    return { pipeline: base, hazards: [], twist: null, quirk: null };
   }
   const inPlay = hazardsInPlay(run, content);
   const hazards = inPlay.map((id): HazardInfo => {
@@ -329,7 +388,12 @@ export function legEffects(
     twist = twistInfo(played, content);
     effects.push(content.createEffect(played.id, played.id, played.numbers));
   }
-  return { pipeline: createPipeline([...base.effects, ...effects]), hazards, twist };
+  let quirk: QuirkInfo | null = null;
+  if (quirkId !== null) {
+    quirk = quirkInfo(quirkId, content);
+    effects.push(content.createEffect(quirkId, quirkId, numbers[quirkId]));
+  }
+  return { pipeline: createPipeline([...base.effects, ...effects]), hazards, twist, quirk };
 }
 
 /**
@@ -353,8 +417,8 @@ export function twistInfo(
 
 /**
  * `states` without the slots of `ids`, the effects of one leg (`legOnlyIds`). A hazard builds up
- * over one leg, and a twist lasts one leg, so their states never leave the leg: each leg starts
- * them afresh, and the run keeps only its own effects'.
+ * over one leg, and a twist and a quirk last one leg, so their states never leave the leg: each leg
+ * starts them afresh, and the run keeps only its own effects'.
  */
 export function withoutHazards(states: EffectStates, ids: readonly string[]): EffectStates {
   if (!ids.some((id) => Object.hasOwn(states, id))) return states;
@@ -367,10 +431,11 @@ export function withoutHazards(states: EffectStates, ids: readonly string[]): Ef
  * Records the leg in play, which `match` has finished, and moves the run on: to the next leg after
  * a win, or to its end after the last leg or a loss, when the effects' `onRunEnd` events run.
  * `effects` are the states the leg left, and `wallet` the gold and run score it ended with and its
- * base pay (the run's own, and none, when left out). A win pays the picked opponent card's gold on top. The run keeps the
- * states without the leg's hazards' and twist's (`withoutHazards`), and draws the next leg's
- * hazards and opponent cards, which `content` has. Throws if the run is over, the match isn't, or
- * the leg's opponent was never picked.
+ * base pay (the run's own, and none, when left out). A win pays the gold of the picked opponent
+ * card, or the leg's purse, on top. The run keeps the states without the leg's hazards', twist's
+ * and quirk's (`withoutHazards`), and draws the next leg's hazards and opponent or opponent cards,
+ * which `content` has. Throws if the run is over, the match isn't, or the leg's opponent was never
+ * picked.
  */
 export function finishLeg(
   run: RunState,
@@ -389,12 +454,12 @@ export function finishLeg(
   const results = [...run.results, record];
   const last = run.leg === ladder.legs.length - 1;
   const { score } = wallet;
-  const purse = won ? (pickedCard(run.choice)?.gold ?? 0) : 0;
+  const purse = won ? (facing(run)?.gold ?? 0) : 0;
   const gold = Math.min(WALLET_MAX, wallet.gold + purse);
   const kept = withoutHazards(effects, legOnlyIds(run));
   if (won && !last) {
     const leg = run.leg + 1;
-    const dealt = dealLeg(ladder, content, run.seed, leg);
+    const dealt = dealLeg(ladder, content, run.seed, leg, results);
     return { ...run, leg, results, effects: kept, gold, score, ...dealt };
   }
   return {
@@ -413,13 +478,13 @@ export function finishLeg(
 /** How the run went, for the run-end summary. */
 export interface RunStats {
   readonly status: RunStatus;
-  /** Legs in the run: the ladder's, or those of a won run, whose ladder may have grown since. */
+  /** Legs in the climb (`RunState.legs`). */
   readonly legs: number;
   readonly legsPlayed: number;
   readonly legsWon: number;
   /** The venue of the leg in play, or of the last leg played. */
   readonly venue: { readonly id: string; readonly name: string; readonly index: number };
-  /** Venues in the run: the ladder's, or those a won run went through. */
+  /** Venues in the climb. */
   readonly venues: number;
   /** Darts the player threw in the finished legs. */
   readonly darts: number;
@@ -442,14 +507,13 @@ export function runStats(run: RunState, ladder: Ladder): RunStats {
   const darts = sum(run.results.map((r) => r.darts));
   const scored = sum(run.results.map((r) => r.scored));
   const checkouts = run.results.flatMap((r) => (r.checkout === null ? [] : [r.checkout]));
-  const won = run.status === "won";
   return {
     status: run.status,
-    legs: won ? run.results.length : ladder.legs.length,
+    legs: run.legs,
     legsPlayed: run.results.length,
     legsWon: run.results.filter((r) => r.won).length,
     venue: { id: venue.id, name: venue.name, index: venue.index },
-    venues: won ? venue.index + 1 : ladder.venues.length,
+    venues: venueOf(ladder, run.legs - 1).index + 1,
     darts,
     average: darts === 0 ? 0 : (scored / darts) * 3,
     bestVisit: run.results.reduce((best, r) => Math.max(best, r.bestVisit), 0),
@@ -473,12 +537,12 @@ function assertSeed(seed: string): void {
 /**
  * Reads a `RunState` from data of unknown shape, such as a parsed save, for a run on `ladder`.
  * Checks the shape, the ranges, and that the results fit the status: a run in play has won every
- * leg before the one in play, a won run won them all, and a lost run lost its last. A won run ends
- * on the ladder's last leg, unless other tables dealt it: its ladder may have been shorter, and a
- * run once won stays won. The hazards and the opponent cards must be ones the leg was dealt
- * (`assertDeal`), or none: a version 1 save had its leg in play before there were hazards, and a
- * version 4 save before there was a choice. A card is picked once the leg was played. Throws a
- * `DataError` naming the problem.
+ * leg before the one in play, a won run won them all, and a lost run lost its last. A run in play
+ * climbs the whole ladder. One that is over keeps its own number of legs, unless today's tables
+ * dealt its last: the ladder may have been shorter, and a run once won stays won. The hazards, the
+ * opponent and the opponent cards must be ones the leg was dealt (`assertDeal`), or no hazards: a
+ * version 1 save had its leg in play before there were any. A leg has one opponent or two cards. A
+ * card is picked once the leg was played. Throws a `DataError` naming the problem.
  */
 export function readRunState(
   value: unknown,
@@ -492,6 +556,7 @@ export function readRunState(
     "provisional",
     "unlocked",
     "ladder",
+    "legs",
     "leg",
     "status",
     "results",
@@ -502,6 +567,7 @@ export function readRunState(
     "gold",
     "score",
     "shop",
+    "foe",
     "choice",
     "deal",
   ]);
@@ -511,7 +577,10 @@ export function readRunState(
   if (ladderId !== ladder.id) {
     throw new DataError(`${path}.ladder is ${ladderId}, but the game has ${ladder.id}`);
   }
-  const legs = ladder.legs.length;
+  const today = ladder.legs.length;
+  const status = readChoice(r.status, `${path}.status`, ["playing", "won", "lost"] as const);
+  const climbed = readNumber(r.legs, `${path}.legs`, { min: 1, max: today, integer: true });
+  const legs = status === "playing" ? today : climbed;
   const run: RunState = {
     seed,
     number: readNumber(r.number, `${path}.number`, { min: 1, max: MAX_RUN_NUMBER, integer: true }),
@@ -523,8 +592,9 @@ export function readRunState(
       MAX_UNLOCKED,
     ),
     ladder: ladderId,
+    legs,
     leg: readNumber(r.leg, `${path}.leg`, { min: 0, max: legs - 1, integer: true }),
-    status: readChoice(r.status, `${path}.status`, ["playing", "won", "lost"] as const),
+    status,
     results: readList(r.results, `${path}.results`, readLegRecord, legs),
     effects: readEffectStates(r.effects, `${path}.effects`),
     hazards: readList(
@@ -551,6 +621,7 @@ export function readRunState(
       integer: true,
     }),
     shop: readNullable(r.shop, `${path}.shop`, readShopVisit),
+    foe: readNullable(r.foe, `${path}.foe`, readFoe),
     choice: readNullable(r.choice, `${path}.choice`, readOpponentChoice),
     deal: readNullable(r.deal, `${path}.deal`, (v, p) => readString(v, p, { pattern: DEAL_KEY })),
   };
@@ -570,10 +641,16 @@ export function readRunState(
       throw new DataError(`${path}.results[${i}]: the leg should be ${lost ? "lost" : "won"}`);
     }
   });
+  if ((run.foe === null) === (run.choice === null)) {
+    throw new DataError(`${path}: a leg has either an opponent or two opponent cards`);
+  }
   const deal = assertDeal(run, run.deal, path, ladder, content);
-  // From other tables (`deal` is null) the ladder may have had fewer legs than today's.
-  if (run.status === "won" && deal !== null && run.leg !== legs - 1) {
+  if (run.status === "won" && run.leg !== legs - 1) {
     throw new DataError(`${path}: a won run ends on the last leg`);
+  }
+  // From other tables (`deal` is null) the ladder may have had fewer legs than today's.
+  if (deal !== null && legs !== today) {
+    throw new DataError(`${path}.legs: the ladder has ${today} legs, not ${legs}`);
   }
   // The shop opens after a won leg, before the next, so never before the first leg or after the end.
   if (run.shop !== null && (run.status !== "playing" || run.leg === 0)) {

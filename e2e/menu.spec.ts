@@ -129,7 +129,7 @@ test.describe("the menus", () => {
     const start = await readState(page);
     expect(start.run).toMatchObject({ seed: "Pub Crawl 7", leg: 0, screen: null, paused: false });
     expect(start.game).toMatchObject({ phase: "aiming", turn: 0, darts: [] });
-    await expect(page.getByTestId("run-leg")).toHaveText("Leg 1 of 9");
+    await expect(page.getByTestId("run-leg")).toHaveText("Leg 1 of 13");
 
     // Leg 1, won against the ladder's weakest opponent.
     const first = await playLeg(page);
@@ -157,7 +157,7 @@ test.describe("the menus", () => {
     }
     await advance(page, 200);
     const second = await readState(page);
-    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: "Frankie" });
+    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: "Len" });
     expect(second.game).toMatchObject({ darts: [], scores: [501, 501] });
 
     // Leg 2, lost: every dart wide of the board.
@@ -172,7 +172,7 @@ test.describe("the menus", () => {
     await expect(page.getByTestId("run-screen")).toBeVisible();
     await expect(page.getByTestId("screen-title")).toHaveText("Run over");
     await expect(page.getByTestId("screen-line")).toHaveText(
-      "Knocked out on leg 2 of 9, at The Back Room.",
+      "Knocked out on leg 2 of 13, at The Back Room.",
     );
     await expect(page.getByTestId("summary-seed-value")).toHaveValue("Pub Crawl 7");
     expect((await readState(page)).run).toMatchObject({
@@ -207,7 +207,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("pause")).toBeVisible();
     await expect(page.getByTestId("pause-line")).toHaveText(
-      "Leg 1 of 9 at The Back Room, against Walt.",
+      "Leg 1 of 13 at The Back Room, against Moira.",
     );
     await expect(page.getByTestId("pause-seed-value")).toHaveValue("pause-e2e");
     await expect(page.getByTestId("resume")).toBeFocused();
@@ -300,7 +300,7 @@ test.describe("the menus", () => {
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("continue-run")).toBeFocused();
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 1 of 9 at The Back Room, against Walt.",
+      "Saved run: Leg 1 of 13 at The Back Room, against Moira.",
     );
     const saved = await page.evaluate(() => localStorage.getItem("oche.save.run"));
     expect(saved).toContain('"seed":"quit-e2e"');
@@ -334,7 +334,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeVisible();
     await expect(page.getByTestId("confirm-line")).toHaveText(
-      "It replaces your saved run: leg 1 of 9 at The Back Room, against Walt.",
+      "It replaces your saved run: leg 1 of 13 at The Back Room, against Moira.",
     );
     await expect(page.getByTestId("confirm-back")).toBeFocused();
     await page.keyboard.press("Escape");
@@ -397,7 +397,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("pause")).toBeVisible();
     await expect(page.getByTestId("pause-line")).toHaveText(
-      "Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+      "Leg 4 of 13 at The Harbour Bar, your opponent still to choose.",
     );
     await page.keyboard.press("1");
     await advance(page, 3000);
@@ -407,7 +407,7 @@ test.describe("the menus", () => {
     await clickButton(page, "quit-to-menu");
     await advance(page, 20);
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+      "Saved run: Leg 4 of 13 at The Harbour Bar, your opponent still to choose.",
     );
     await clickButton(page, "continue-run");
     await advance(page, 20);

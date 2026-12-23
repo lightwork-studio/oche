@@ -71,11 +71,11 @@ describe("the HUD", () => {
   it("shows both players' scores and legs, and marks whose visit it is", () => {
     const hud = hudModel(play({ scores: [321, 440], legsWon: [2, 1], turn: 1, player: 1 }));
     expect(hud.players).toEqual([
-      { name: "You", score: 321, legs: 2, active: false, you: true },
-      { name: "Regular", score: 440, legs: 1, active: true, you: false },
+      { name: "You", score: 321, legs: 2, active: false, you: true, first: false },
+      { name: "Regular", score: 440, legs: 1, active: true, you: false, first: false },
     ]);
-    expect(hud.turn).toEqual({ name: "Regular", you: false, board: null });
-    expect(hudModel(play()).turn).toEqual({ name: "You", you: true, board: null });
+    expect(hud.turn).toEqual({ name: "Regular", you: false, board: null, first: null });
+    expect(hudModel(play()).turn).toEqual({ name: "You", you: true, board: null, first: null });
   });
 
   it("shows the visit: a slot per dart, the total of the darts that stuck, and darts left", () => {
@@ -322,11 +322,11 @@ describe("the HUD", () => {
 describe("the HUD in a run", () => {
   const stats: RunStats = {
     status: "playing",
-    legs: 9,
+    legs: 13,
     legsPlayed: 3,
     legsWon: 3,
     venue: { id: "harbour-bar", name: "The Harbour Bar", index: 1 },
-    venues: 3,
+    venues: 4,
     darts: 45,
     average: 100.2,
     bestVisit: 140,
@@ -341,6 +341,17 @@ describe("the HUD in a run", () => {
     leg: 3,
     venue: "The Harbour Bar",
     opponent: "Deckhand",
+    foe: {
+      id: "deckhand",
+      opponent: "Deckhand",
+      average: 56,
+      checkoutRate: 0.24,
+      quirk: null,
+      gold: 10,
+    },
+    starts: false,
+    opening: false,
+    quirkNow: [],
     screen: null,
     paused: false,
     pausable: true,
@@ -369,7 +380,7 @@ describe("the HUD in a run", () => {
   });
 
   it("shows the leg and the venue at the oche", () => {
-    expect(hudModel(play(), run()).run).toEqual({ leg: "Leg 4 of 9", venue: "The Harbour Bar" });
+    expect(hudModel(play(), run()).run).toEqual({ leg: "Leg 4 of 13", venue: "The Harbour Bar" });
   });
 
   it("tells the player about a save it couldn't use, and nothing otherwise", () => {
@@ -433,7 +444,7 @@ describe("the HUD in a run", () => {
       kind: "title",
       title: "Oche",
       line: "A darts run up the pub ladder, one leg of 501 at a time.",
-      resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      resume: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       uncounted: null,
       note: null,
     });
@@ -445,7 +456,7 @@ describe("the HUD in a run", () => {
       return hudModel(play(), run({ screen: "title", progress, ...changes })).screen;
     };
     expect(title({})).toMatchObject({
-      resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      resume: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       uncounted: "This run no longer counts in your record book.",
     });
     expect(title({}, true)).toMatchObject({ uncounted: null });
@@ -470,7 +481,7 @@ describe("the HUD in a run", () => {
     expect(hudModel(play(), run({ screen: "confirm" })).screen).toEqual({
       kind: "confirm",
       title: "Start a new run?",
-      line: "It replaces your saved run: leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      line: "It replaces your saved run: leg 4 of 13 at The Harbour Bar, against Deckhand.",
     });
     // While the saved run can't be read, it can't be named, and nothing replaces it.
     expect(hudModel(play(), run({ screen: "confirm", unsaved: "locked" })).screen).toEqual({
@@ -487,7 +498,7 @@ describe("the HUD in a run", () => {
     const paused = hudModel(play(), run({ paused: true, pausable: false }));
     expect(paused.pause).toEqual({
       title: "Paused",
-      line: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      line: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       seed: "pub-42",
       note: null,
     });
@@ -503,10 +514,10 @@ describe("the HUD in a run", () => {
       kind: "summary",
       won: false,
       title: "Run over",
-      line: "Knocked out on leg 4 of 9, at The Harbour Bar.",
+      line: "Knocked out on leg 4 of 13, at The Harbour Bar.",
       rows: [
-        { label: "Legs won", value: "3 of 9" },
-        { label: "Venue reached", value: "The Harbour Bar (2 of 3)" },
+        { label: "Legs won", value: "3 of 13" },
+        { label: "Venue reached", value: "The Harbour Bar (2 of 4)" },
         { label: "Darts", value: "45" },
         { label: "Average", value: "100.20" },
         { label: "Best visit", value: "140" },
@@ -574,11 +585,11 @@ describe("the HUD in a run", () => {
   });
 
   it("sums a won run up, and a run without a checkout", () => {
-    const won: RunStats = { ...stats, status: "won", legsPlayed: 9, legsWon: 9 };
+    const won: RunStats = { ...stats, status: "won", legsPlayed: 13, legsWon: 13 };
     expect(hudModel(play(), run({ stats: won, screen: "summary" })).screen).toMatchObject({
       won: true,
       title: "Run won",
-      line: "You beat all 9 opponents.",
+      line: "You beat all 13 opponents.",
     });
     const none: RunStats = { ...stats, status: "lost", checkouts: 0, bestCheckout: null };
     const screen = hudModel(play(), run({ stats: none, screen: "summary" })).screen;
@@ -593,6 +604,7 @@ describe("the HUD in a run", () => {
     expect(hudModel(play({ board: "house", turn: 1, player: 1 })).turn).toEqual({
       name: "Regular",
       you: false,
+      first: null,
       board: "House board",
     });
   });
@@ -689,7 +701,7 @@ describe("the HUD in a run", () => {
     expect(screen).toEqual({
       kind: "shop",
       title: "Shop",
-      line: "Before leg 5 of 9 at The Harbour Bar, against Ferry Captain.",
+      line: "Before leg 5 of 13 at The Harbour Bar, against Ferry Captain.",
       gold: 35,
       slots: "3 of 4 slots",
       offers: [
@@ -850,10 +862,10 @@ describe("the HUD in a run", () => {
   it("offers to continue a run saved in the shop, naming the leg it comes before", () => {
     expect(hudModel(play(), run({ screen: "title", shop })).screen).toMatchObject({
       kind: "title",
-      resume: "In the shop, before leg 5 of 9 at The Harbour Bar.",
+      resume: "In the shop, before leg 5 of 13 at The Harbour Bar.",
     });
     expect(hudModel(over, run({ screen: "shop", shop, paused: true })).pause?.line).toBe(
-      "In the shop, before leg 5 of 9 at The Harbour Bar.",
+      "In the shop, before leg 5 of 13 at The Harbour Bar.",
     );
   });
   const LONG_NIGHT = {
@@ -865,11 +877,13 @@ describe("the HUD in a run", () => {
   const choice = {
     leg: 3,
     venue: "The Harbour Bar",
+    starts: false,
     riskier: {
       id: "net-mender",
       opponent: "Nell",
       average: 62,
       checkoutRate: 0.27,
+      quirk: null,
       twist: LONG_NIGHT,
       gold: 40,
     },
@@ -879,6 +893,7 @@ describe("the HUD in a run", () => {
       opponent: "Deckhand",
       average: 56,
       checkoutRate: 0.24,
+      quirk: null,
       twist: {
         id: "bounty-segment",
         name: "Side Bet",
@@ -892,11 +907,12 @@ describe("the HUD in a run", () => {
   it("shows the next leg's two cards: opponent and stats, twist and reward, riskier first", () => {
     // The leg at the oche is the one just won; the bar shows the leg the cards are for.
     const hud = hudModel(over, run({ leg: 2, venue: "The Back Room", screen: "choice", choice }));
-    expect(hud.run).toEqual({ leg: "Leg 4 of 9", venue: "The Harbour Bar" });
+    expect(hud.run).toEqual({ leg: "Leg 4 of 13", venue: "The Harbour Bar" });
     expect(hud.screen).toEqual({
       kind: "choice",
       title: "Who's up next?",
-      line: "Leg 4 of 9 at The Harbour Bar. Take your pick.",
+      line: "Leg 4 of 13 at The Harbour Bar. Take your pick.",
+      first: "Your opponent has the first throw. It changes hands every leg.",
       cards: [
         {
           risk: "riskier",
@@ -913,6 +929,7 @@ describe("the HUD in a run", () => {
             { label: "Average", value: "62" },
             { label: "Checkout", value: "27%" },
           ],
+          habit: null,
           twist: LONG_NIGHT,
           reward: "+40 gold for the win",
         },
@@ -926,6 +943,7 @@ describe("the HUD in a run", () => {
             { label: "Average", value: "56" },
             { label: "Checkout", value: "24%" },
           ],
+          habit: null,
           twist: {
             id: "bounty-segment",
             name: "Side Bet",
@@ -940,16 +958,121 @@ describe("the HUD in a run", () => {
     expect(hud.twist).toBeNull();
   });
 
+  const HABIT = {
+    id: "unlucky-13",
+    rule: false,
+    name: "Unlucky 13",
+    description: "Can't stand the 13.",
+    detail: "Put a dart in the 13",
+  };
+  const RULE = {
+    id: "last-orders",
+    rule: true,
+    name: "Last Orders",
+    description: "Every treble takes time off your visits.",
+    detail: "2 seconds a treble",
+  };
+
+  it("says who throws first, and why, until the first visit is over", () => {
+    const first = (you: boolean, opening: boolean, turn: number) => {
+      const hud = hudModel(play({ turn, player: turn }), run({ starts: you, opening }));
+      return [hud.turn?.first, ...hud.players.map((p) => p.first)];
+    };
+    const why = "First throw. It changes hands every leg.";
+    expect(first(true, true, 0)).toEqual([why, true, false]);
+    expect(first(false, true, 1)).toEqual([why, false, true]);
+    // The mark by the score stays, and the reason goes with the first visit.
+    expect(first(true, false, 0)).toEqual([null, true, false]);
+    expect(first(false, false, 1)).toEqual([null, false, true]);
+    // Not outside a run, where nothing alternates by leg.
+    const single = hudModel(play());
+    expect([single.turn?.first, single.players.map((p) => p.first)]).toEqual([
+      null,
+      [false, false],
+    ]);
+    // The cards say it before the leg.
+    const line = (starts: boolean) =>
+      hudModel(over, run({ screen: "choice", choice: { ...choice, starts } })).screen;
+    expect(line(true)).toMatchObject({
+      first: "You have the first throw. It changes hands every leg.",
+    });
+    expect(line(false)).toMatchObject({
+      first: "Your opponent has the first throw. It changes hands every leg.",
+    });
+  });
+
+  it("shows an opponent's habit on their card, and beside the leg with what it is doing", () => {
+    const cards = { ...choice, riskier: { ...choice.riskier, quirk: HABIT } };
+    expect(hudModel(over, run({ screen: "choice", choice: cards })).screen).toMatchObject({
+      cards: [{ habit: { ...HABIT, label: "Habit" } }, { habit: null }],
+    });
+    const facing = (changes: Partial<HudRunInput>) =>
+      hudModel(play(), run({ foe: { ...run().foe, quirk: HABIT }, ...changes })).quirk;
+    expect(facing({})).toEqual({ ...HABIT, label: "Habit", status: [] });
+    expect(facing({ quirkNow: ["Rattled for a visit"] })?.status).toEqual(["Rattled for a visit"]);
+    // Nobody's without one, and not over a screen.
+    expect(hudModel(play(), run()).quirk).toBeNull();
+    expect(facing({ screen: "title" })).toBeNull();
+  });
+
+  it("announces a boss with their rule, and names them in the result", () => {
+    const foe = {
+      id: "landlady",
+      opponent: "Peg",
+      average: 50,
+      checkoutRate: 0.21,
+      quirk: RULE,
+      gold: 50,
+    };
+    const leg = { leg: 2, venue: "The Back Room", opponent: "Peg", foe, starts: true };
+    expect(hudModel(play(), run({ ...leg, screen: "boss" })).screen).toEqual({
+      kind: "boss",
+      title: "Peg is waiting",
+      line: "Leg 3 of 13, and the boss of The Back Room.",
+      first: "You have the first throw. It changes hands every leg.",
+      opponent: "Peg",
+      character: {
+        id: "landlady",
+        name: "Peg",
+        role: characterOf("landlady").role,
+        about: characterOf("landlady").about,
+      },
+      stats: [
+        { label: "Average", value: "50" },
+        { label: "Checkout", value: "21%" },
+      ],
+      rule: { ...RULE, label: "House rule" },
+      reward: "+50 gold for the win",
+    });
+    expect(hudModel(play(), run({ ...leg, leg: 12, screen: "boss" })).screen).toMatchObject({
+      line: "The last leg, and the boss of The Back Room.",
+    });
+    expect(hudModel(play(), run({ ...leg })).quirk?.label).toBe("House rule");
+    const won = play({
+      phase: "leg-over",
+      player: null,
+      result: {
+        winner: 0,
+        stats: [
+          { darts: 15, scored: 501, average: 100.2, checkout: 40 },
+          { darts: 12, scored: 200, average: 50, checkout: null },
+        ],
+      },
+    });
+    expect(hudModel(won, run({ ...leg, purse: 50 })).result?.title).toBe("Peg beaten");
+    expect(hudModel(won, run()).result?.title).not.toMatch(/beaten/);
+  });
+
   it("offers to continue a run saved before its pick, with the opponent still to choose", () => {
     const hud = hudModel(over, run({ leg: 2, venue: "The Back Room", screen: "title", choice }));
     expect(hud.screen).toMatchObject({
       kind: "title",
-      resume: "Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+      resume: "Leg 4 of 13 at The Harbour Bar, your opponent still to choose.",
     });
     // Paused over the cards, the menu says the same, and the cards' own screen stays under it.
     const paused = hudModel(over, run({ leg: 2, screen: "choice", choice, paused: true }));
     expect(paused.pause?.line).toBe(
-      "Leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+      "Leg 4 of 13 at The Harbour Bar, your opponent still to choose.",
     );
     expect(paused.screen?.kind).toBe("choice");
   });

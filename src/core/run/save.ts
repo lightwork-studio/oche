@@ -1,6 +1,7 @@
 import { GAME_CONTENT } from "../content/game";
 import type { Ladder } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
+import { ID_PATTERN } from "../content/schema";
 import { DataError, readNullable, readNumber, readObject } from "../plain";
 import { readPlaySnapshot } from "../play/snapshot";
 import { MAX_STREAM_DRAWS } from "../rng";
@@ -27,8 +28,9 @@ export {
  * the opponent choice (`v4ToV5`), version 6 the first real upgrades in place of the placeholders
  * (`v5ToV6`), version 7 the opponents' IDs in place of their names and stats (`v6ToV7`), version 8
  * the upgrades' levels (`v7ToV8`), version 9 which tables dealt the leg and the numbers it is played
- * with (`v8ToV9`), so that a change to those tables needs no new version (`deal.ts`), and version 10
- * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`).
+ * with (`v8ToV9`), so that a change to those tables needs no new version (`deal.ts`), version 10
+ * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`), and version 11 who
+ * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`).
  *
  * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
  * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
@@ -38,7 +40,7 @@ export {
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -533,6 +535,105 @@ export function v9ToV10(data: unknown): unknown {
   return { ...data, run, leg: { ...leg, play: { ...leg.play, basePay } } };
 }
 
+/** The legs of version 10's ladder, which earlier versions had too. */
+const V10_LEGS = 9;
+
+/**
+ * The strengths version 10's opponents played at, by ID, and the leg's own opponent for each leg.
+ * Kept here, not read from the ladder, so the migration stays as it was written.
+ */
+const V10_OPPONENTS: Readonly<Record<string, readonly [average: number, checkoutRate: number]>> =
+  Object.freeze({
+    regular: [40, 0.15],
+    "pool-shark": [46, 0.18],
+    landlady: [52, 0.21],
+    deckhand: [56, 0.24],
+    "net-mender": [62, 0.27],
+    "ferry-captain": [61, 0.27],
+    "tide-caller": [67, 0.3],
+    harbourmaster: [66, 0.3],
+    "lamp-keeper": [72, 0.33],
+    "lift-attendant": [70, 0.32],
+    "piste-basher": [76, 0.35],
+    "ski-instructor": [75, 0.35],
+    "mountain-guide": [81, 0.38],
+    "lodge-keeper": [80, 0.38],
+    "avalanche-warden": [86, 0.41],
+  });
+const V10_OWN_OPPONENTS: readonly string[] = Object.freeze([
+  "regular",
+  "pool-shark",
+  "landlady",
+  "deckhand",
+  "ferry-captain",
+  "harbourmaster",
+  "lift-attendant",
+  "ski-instructor",
+  "lodge-keeper",
+]);
+
+/**
+ * Version 10 to 11, opponents and bosses (M4.T5): the ladder has 13 legs instead of 9, and a run draws
+ * who it meets, so the ladder no longer says who a leg is against or how strong they are. A version 10
+ * save gains:
+ * - `foe`, for a leg without cards: the opponent the leg had, at the strength they had then
+ *   (`V10_OPPONENTS`). That is also a leg an even older save had in play before there were cards;
+ * - for each card, its opponent's strength then;
+ * - `quirk` as null for all of them: nobody had a habit or a house rule. So the leg goes on as it was
+ *   dealt, and the legs after it are drawn from today's ladder, on up to its last;
+ * - `legs` as 9, which a run that is over keeps: won, it stays won, and lost on leg 4, it was lost on
+ *   leg 4 of 9. A run in play gets today's number as it is read (`readRunState`).
+ *
+ * A field version 10 never wrote is rejected with a `DataError`, as are an opponent and a leg it never
+ * had. Data that isn't shaped like version 10 is passed on as it is, for the reader to reject.
+ */
+export function v10ToV11(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  for (const field of ["foe", "legs"]) {
+    if (Object.hasOwn(data.run, field)) {
+      throw new DataError(`save.data.run.${field}: version 10 has no such field`);
+    }
+  }
+  const { leg, choice } = data.run;
+  if (typeof leg === "number" && leg >= V10_LEGS) {
+    throw new DataError(`save.data.run.leg: version 10 has ${V10_LEGS} legs`);
+  }
+  let foe: unknown = null;
+  let cards: unknown = choice;
+  if (choice === null) {
+    const opponent = typeof leg === "number" ? V10_OWN_OPPONENTS[leg] : undefined;
+    if (opponent !== undefined) foe = { opponent, ...v11Strength(opponent), gold: 0 };
+  } else if (isRecord(choice)) {
+    const next: Record<string, unknown> = { ...choice };
+    for (const risk of ["riskier", "safer"]) {
+      const card = choice[risk];
+      const path = `save.data.run.choice.${risk}`;
+      if (!isRecord(card)) continue;
+      for (const field of ["average", "checkoutRate", "quirk"]) {
+        if (Object.hasOwn(card, field)) {
+          throw new DataError(`${path}.${field}: version 10 has no such field`);
+        }
+      }
+      // An opponent in the wrong form is left for the reader, which says so.
+      if (typeof card.opponent !== "string" || !ID_PATTERN.test(card.opponent)) {
+        next[risk] = { ...card, ...v11Strength("regular") };
+        continue;
+      }
+      if (!Object.hasOwn(V10_OPPONENTS, card.opponent)) {
+        throw new DataError(`${path}.opponent: version 10 has no opponent ${card.opponent}`);
+      }
+      next[risk] = { ...card, ...v11Strength(card.opponent) };
+    }
+    cards = next;
+  }
+  return { ...data, run: { ...data.run, legs: V10_LEGS, foe, choice: cards } };
+}
+
+function v11Strength(opponent: string) {
+  const [average, checkoutRate] = V10_OPPONENTS[opponent] ?? [];
+  return { average, checkoutRate, quirk: null };
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -544,6 +645,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   7: v7ToV8,
   8: v8ToV9,
   9: v9ToV10,
+  10: v10ToV11,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -560,7 +662,7 @@ export interface DecodeOptions {
   readonly migrations?: Readonly<Record<number, Migration>>;
   /** The version the game reads. `SAVE_VERSION` by default. */
   readonly version?: number;
-  /** The content the run's hazards and twists come from. The game's (`GAME_CONTENT`) by default. */
+  /** The content the run's hazards, twists and quirks come from. The game's (`GAME_CONTENT`) by default. */
   readonly content?: ContentRegistry;
 }
 

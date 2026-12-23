@@ -22,6 +22,7 @@ const PLAIN: Record<PlainSound, true> = {
   maximum: true,
   gold: true,
   unlock: true,
+  "boss-beaten": true,
   buy: true,
   sell: true,
   reroll: true,

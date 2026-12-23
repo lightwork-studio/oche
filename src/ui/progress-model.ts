@@ -1,6 +1,6 @@
 import { findCharacter } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
-import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { everyoneOn, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import type { Rarity } from "../core/content/schema";
 import { ACHIEVEMENTS } from "../core/meta/achievements";
 import type { Profile } from "../core/meta/profile";
@@ -202,7 +202,7 @@ function statGroups(profile: Profile): HudStatGroup[] {
     const [top] = [...opponents].sort((a, b) => b[what] - a[what]);
     return top === undefined || top[what] === 0 ? "–" : `${top.name}, ${legs(top[what])}`;
   };
-  const everyone = PLACEHOLDER_LADDER.legs.reduce((n, l) => n + (l.rival === undefined ? 1 : 2), 0);
+  const everyone = everyoneOn(PLACEHOLDER_LADDER).length;
   return [
     {
       title: "Runs",
@@ -244,7 +244,7 @@ function statGroups(profile: Profile): HudStatGroup[] {
         { label: "Trebles", value: count(totals.trebles) },
         { label: "Doubles", value: count(totals.doubles) },
         { label: "Bulls and outer bulls", value: count(totals.bulls) },
-        { label: "Darts in the wall", value: count(totals.misses) },
+        { label: "Misses and shut numbers", value: count(totals.misses) },
         { label: "Busts", value: count(totals.busts) },
       ],
     },

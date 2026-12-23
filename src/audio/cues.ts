@@ -15,6 +15,7 @@ export type PlainSound =
   | "bust"
   | "checkout"
   | "maximum"
+  | "boss-beaten"
   | "gold"
   | "unlock"
   | "buy"

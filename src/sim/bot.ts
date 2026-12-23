@@ -6,7 +6,7 @@ import { createBoardCache } from "../core/board/board-cache";
 import type { BoardGeometry } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import type { DartInfo } from "../core/effects/effect";
-import { type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
+import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
 import { type HitScorer, scoredHit } from "../core/match/rules";
 import { coverOver } from "../core/play/cover";
@@ -106,12 +106,17 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
   };
 }
 
-/** Where the bot with `policy` aims the dart in its hand. The player's visit must be in play. */
-export function targetNow(
-  policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
-  state: PlayState,
-  config: PlayConfig,
-): Target {
+/** The dart in the bot's hand, and how the leg's effects score a bed for it. */
+export interface InHand {
+  readonly remaining: number;
+  readonly dartsLeft: number;
+  readonly scorer: HitScorer;
+  /** The same without the player's own upgrades: the rules on the wall. */
+  readonly house: HitScorer;
+}
+
+/** The dart in the bot's hand. The player's visit must be in play. */
+export function dartInHand(state: PlayState, config: PlayConfig): InHand {
   const leg = currentLeg(state.match);
   const visit = leg.current;
   if (visit === null) throw new Error("no visit is in play");
@@ -126,13 +131,34 @@ export function targetNow(
   };
   const pipeline = pipelineOf(config);
   const scorer = pipeline.scorer(state.effects, info);
-  const house = pipeline.scorer(state.effects, { ...info, own: false });
-  const dartsLeft = visit.dartsAllowed - visit.darts.length;
+  const house = houseRules(pipeline).scorer(state.effects, info);
+  return { remaining, dartsLeft: visit.dartsAllowed - visit.darts.length, scorer, house };
+}
+
+/** Where the bot with `policy` aims the dart in its hand. The player's visit must be in play. */
+export function targetNow(
+  policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
+  state: PlayState,
+  config: PlayConfig,
+): Target {
+  const { remaining, dartsLeft, scorer, house } = dartInHand(state, config);
   return chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
 }
 
 function pipelineOf(config: PlayConfig): EffectPipeline {
   return config.effects ?? NO_EFFECTS;
+}
+
+const houses = new WeakMap<EffectPipeline, EffectPipeline>();
+
+/** The leg's effects without the player's own upgrades: what a player reads off the wall. */
+function houseRules(pipeline: EffectPipeline): EffectPipeline {
+  let house = houses.get(pipeline);
+  if (house === undefined) {
+    house = createPipeline(pipeline.effects.filter((e) => e.owned !== true));
+    houses.set(pipeline, house);
+  }
+  return house;
 }
 
 /** One step of lining up `lining`'s dart: where to point, whether to breathe, whether to click. */
@@ -190,8 +216,9 @@ function aimAndRelease(
 /**
  * Where the bot aims its next dart, on the board at rest, by its policy's `planning` (see
  * `policy.ts`), with `remaining` to go and `dartsLeft` in the visit. `scorer` is how the leg's
- * effects score each bed for this dart, and `house` how they do for everyone: the rules on the wall,
- * without the player's own upgrades. A naive bot forgets its upgrades but plays by the leg's rules.
+ * effects score each bed for this dart, and `house` how they do without the player's own upgrades: the
+ * rules on the wall. A naive bot forgets its upgrades but plays by the leg's rules. No bot throws for
+ * score at a number that is shut.
  */
 export function chooseTarget(
   policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
@@ -212,7 +239,7 @@ export function chooseTarget(
     planning === "naive"
       ? findCheckout(remaining, dartsLeft, geometry, house)
       : findCheckout(remaining, dartsLeft, geometry, scorer);
-  return route?.darts[0] ?? treble20(geometry);
+  return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer);
 }
 
 /**
@@ -265,6 +292,16 @@ function bestPaying(geometry: BoardGeometry, sigma: number, scorer: HitScorer): 
     if (best === null || total > best.total) best = { target, total };
   }
   return best?.target ?? treble20(geometry);
+}
+
+/** The treble 20, or the best treble that scores anything when its number is shut. */
+function openTreble(geometry: BoardGeometry, scorer: HitScorer): Target {
+  const first = treble20(geometry);
+  const worth = (target: Target): number => scorer(target.hit).hit.score;
+  if (worth(first) > 0) return first;
+  return boardTargets(geometry)
+    .filter((t) => t.bed === first.bed)
+    .reduce((best, t) => (worth(t) > worth(best) ? t : best), first);
 }
 
 /** The treble 20 wherever the board has it, or its first treble, or its first bed. */

@@ -1,4 +1,5 @@
-import type { Ladder } from "../core/content/ladder";
+import { characterOf } from "../core/content/cast";
+import type { Ladder, LadderLeg } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
 import type { Risk } from "../core/run/choice";
 import type { SimArgs, SimTask, TaskResult } from "./batch";
@@ -66,6 +67,8 @@ export interface SkillReport {
   readonly cards: Readonly<Record<Risk, Rate>>;
   /** Each twist over every leg it was played in. */
   readonly twists: Readonly<Record<string, Rate>>;
+  /** Each habit and house rule over every leg against somebody with it. */
+  readonly quirks: Readonly<Record<string, Rate>>;
   readonly upgrades: readonly UpgradeRow[];
   readonly deadEnds: DeadEndReport;
   /** The bot's darts the visit timer counted as misses, over every leg. */
@@ -269,6 +272,7 @@ function skillReport(
 ): SkillReport {
   const legs = runs.flatMap((r) => r.legs);
   const twists = twistRates(legs);
+  const quirks = ratesBy(legs, (l) => l.quirk);
   const legRows = ladder.legs.map((def, i): LegRow => {
     const here = legs.filter((l) => l.leg === i);
     const shops = runs.flatMap((r) => r.shops.filter((s) => s.leg === i));
@@ -276,8 +280,7 @@ function skillReport(
     return {
       leg: i + 1,
       venue: venue?.name ?? def.venue,
-      opponent:
-        def.rival === undefined ? def.opponent.name : `${def.opponent.name} / ${def.rival.name}`,
+      opponent: whoPlays(def),
       played: rate(here),
       cards: cardRates(here),
       twists: twistRates(here),
@@ -306,6 +309,7 @@ function skillReport(
     legs: legRows,
     cards: cardRates(legs),
     twists,
+    quirks,
     upgrades: upgradeRows(runs, legs, ladder, content),
     deadEnds: deadEnds(legs),
     timedOut: legs.reduce((n, l) => n + l.timedOut, 0),
@@ -465,8 +469,24 @@ function cardRates(legs: readonly LegLog[]): Record<Risk, Rate> {
 }
 
 function twistRates(legs: readonly LegLog[]): Record<string, Rate> {
-  const ids = [...new Set(legs.flatMap((l) => (l.twist === null ? [] : [l.twist])))].sort();
-  return Object.fromEntries(ids.map((id) => [id, rate(legs.filter((l) => l.twist === id))]));
+  return ratesBy(legs, (l) => l.twist);
+}
+
+/** The win rate for each ID that `of` gives, over the legs it gives it for. */
+function ratesBy(
+  legs: readonly LegLog[],
+  of: (leg: LegLog) => string | null,
+): Record<string, Rate> {
+  const ids = [...new Set(legs.flatMap((l) => of(l) ?? []))].sort();
+  return Object.fromEntries(ids.map((id) => [id, rate(legs.filter((l) => of(l) === id))]));
+}
+
+/** Who a leg is against: its boss, or how strong its regulars are, the riskier card's last. */
+function whoPlays({ opponent, strength, rival }: LadderLeg): string {
+  if (opponent !== undefined) return characterOf(opponent).name;
+  return rival === undefined
+    ? `Regular at ${strength.average}`
+    : `Regular at ${strength.average} / ${rival.average}`;
 }
 
 function averages(legs: readonly LegLog[]): LegRow["average"] {
@@ -565,13 +585,15 @@ export function formatReport(report: SimReport): string {
     out.push(
       `Cards: riskier picked ${s.cards.riskier.n} times, won ${pct(s.cards.riskier.rate)}; gentler picked ${s.cards.safer.n} times, won ${pct(s.cards.safer.rate)}. (Riskier/Gentler above: picks, win %.)`,
     );
-    out.push(
-      `Twists: ${
-        Object.entries(s.twists)
-          .map(([id, r]) => `${id} ${r.won}/${r.n} (${pct(r.rate)})`)
-          .join(", ") || "none played"
-      }`,
-    );
+    for (const [what, rates] of [
+      ["Twists", s.twists],
+      ["Habits and house rules", s.quirks],
+    ] as const) {
+      const cells = Object.entries(rates).map(
+        ([id, r]) => `${id} ${r.won}/${r.n} (${pct(r.rate)})`,
+      );
+      out.push(`${what}: ${cells.join(", ") || "none played"}`);
+    }
     out.push("");
     out.push(
       "Upgrades. Raw rates are skewed by survivorship (an upgrade bought late only shows up in runs that got far), so read the matched lifts: 1 means no effect.",

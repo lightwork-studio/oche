@@ -217,7 +217,7 @@ The goal is the full v1 content set, tuned.
 - [x] **M4.T3** Rule twists to 10. _after: M3.T1_ #10
 - [ ] **M4.T4** Starting styles. _after: M4.T8_
   - Four styles that change dart count, sway, ring sizes or hazard resistance, with unlock conditions.
-- [ ] **M4.T5** Opponents and bosses. _after: M3.T2, M3.T3_
+- [x] **M4.T5** Opponents and bosses. _after: M3.T2, M3.T3_ #20
   - About 20 opponents and 4 bosses with signature behaviour.
   - The ladder grows to 12–15 legs across 4 venues.
 - [ ] **M4.T6** Difficulty and controls. _after: M3.T4, M4.T8_

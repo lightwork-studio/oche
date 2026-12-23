@@ -1,0 +1,174 @@
+/*
+ * Habits and house rules in the HUD (`quirk-panel.ts`): the panel beside the leg, the line on an
+ * opponent card and the screen that announces a boss. The colours are the UI kit's (`kit.css`), and
+ * kit.test.ts checks this file as it does `hud.css`.
+ */
+
+/* Beside the leg, over the hazards and as wide. A boss's rule has a claret edge. */
+.hud-quirk {
+  width: calc(214 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-4) calc(10 * var(--u));
+}
+
+.hud-quirk[data-rule="true"] {
+  border-left: calc(4 * var(--u)) solid var(--kit-alarm);
+}
+
+.hud-quirk-name {
+  margin-top: calc(4 * var(--u));
+  color: var(--kit-gold);
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.hud-quirk-about {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.hud-quirk-detail {
+  margin-top: calc(4 * var(--u));
+  color: var(--kit-ink);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* What it is doing now. */
+.hud-quirk-status {
+  margin-top: calc(6 * var(--u));
+  color: var(--kit-alarm);
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/*
+ * In a squarer window the board reaches under the column, and the notes stand at its foot. In any
+ * window a notice about the save or notes of something earned need the room. So the panel is short
+ * then: its name, and what it is doing now or else what to do about it. The rest is on the opponent's
+ * card and on the boss's announcement.
+ */
+@media (max-aspect-ratio: 4 / 3) {
+  .hud-quirk-about,
+  .hud-quirk:has(.hud-quirk-status:not([hidden])) .hud-quirk-detail {
+    display: none;
+  }
+}
+
+.hud:has(.hud-earned-note) .hud-quirk-about,
+.hud:has(> .hud-notice:not([hidden])) .hud-quirk-about {
+  display: none;
+}
+
+.hud:has(.hud-earned-note) .hud-quirk:has(.hud-quirk-status:not([hidden])) .hud-quirk-detail,
+.hud:has(> .hud-notice:not([hidden]))
+  .hud-quirk:has(.hud-quirk-status:not([hidden]))
+  .hud-quirk-detail {
+  display: none;
+}
+
+/* Under a twist and a habit, the notes of something earned have room for their names alone. */
+@media (min-aspect-ratio: 4 / 3) {
+  .hud-twist:not([hidden]) ~ .hud-quirk:not([hidden]) ~ .hud-earned .hud-goal-how {
+    display: none;
+  }
+}
+
+/* In a tall one there is room for it in the corner below the board, above the settings' button, unless
+   a notice is up, which is as wide as the window there. */
+@media (max-aspect-ratio: 2 / 3) {
+  .hud:not(:has(> .hud-notice:not([hidden]))) .hud-quirk {
+    position: fixed;
+    right: calc(24 * var(--u));
+    bottom: calc(68 * var(--u));
+  }
+}
+
+/* In the leg's first visit, under the name: who throws first, and why. */
+.hud-turn-first {
+  margin-top: calc(4 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 600;
+}
+
+/* On the cards' screen and a boss's: the same, under the title. */
+.hud-screen-first {
+  margin-top: calc(3 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* On an opponent card, between their numbers and the twist. */
+.hud-habit {
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* The boss's announcement: their card, the rule beside it, and the button. */
+.hud-screen[data-kind="boss"] .hud-screen-card {
+  width: calc(520 * var(--u));
+}
+
+.hud-boss {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-4);
+  margin-top: var(--kit-space-5);
+  text-align: left;
+}
+
+.hud-boss-who {
+  --rule: var(--kit-card-edge);
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-5);
+  padding: var(--kit-space-5);
+}
+
+.hud-boss-who .hud-portrait {
+  width: calc(120 * var(--u));
+  height: calc(120 * var(--u));
+}
+
+.hud-boss-who .hud-opponent-stats {
+  margin-top: var(--kit-space-3);
+}
+
+.hud-boss-rule {
+  padding-left: var(--kit-space-4);
+  border-left: calc(4 * var(--u)) solid var(--kit-alarm);
+}
+
+.hud-boss-rule-name {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-gold);
+  font: 400 var(--kit-text-xl) / 1.1 var(--kit-font-sign);
+}
+
+.hud-boss-rule-about {
+  margin-top: calc(4 * var(--u));
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.hud-boss-rule-detail {
+  margin-top: calc(4 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.hud-boss-reward {
+  align-self: center;
+}

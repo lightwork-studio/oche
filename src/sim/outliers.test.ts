@@ -12,6 +12,7 @@ const UPGRADES = GAME_CONTENT.ofKind("upgrade").map((d) => d.id);
 const TWISTS = GAME_CONTENT.ofKind("twist").map((d) => d.id);
 /** The hazards some venue has, so that legs are dealt them. */
 const HAZARDS = [...new Set(PLACEHOLDER_LADDER.venues.flatMap((v) => v.hazards?.pool ?? []))];
+const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((d) => d.id);
 const pick = (from: readonly string[], rng: Rng): string => from[rng.int(0, from.length - 1)] ?? "";
 
 /** Made-up legs, won by a chance in 100 that starts at `50` and moves by the `worth` of all it holds. */
@@ -27,14 +28,16 @@ function madeUp(count: number, worth: Readonly<Record<string, number>>): DealtLe
     const leg = rng.int(0, PLACEHOLDER_LADDER.legs.length - 1);
     const twist = rng.next() < 0.5 ? pick(TWISTS, rng) : null;
     const hazards = rng.next() < 0.5 ? [pick(HAZARDS, rng)] : [];
+    const quirk = rng.next() < 0.5 ? pick(QUIRKS, rng) : null;
     const held = [...upgrades, ...Object.keys(levels).map((id) => `${id}:up`), ...hazards];
-    const chance = [...held, ...(twist === null ? [] : [twist])].reduce(
+    const chance = [...held, twist ?? [], quirk ?? []].flat().reduce(
       (c, id) => c + (worth[id] ?? 0),
       // Later legs are harder, which must not end up in what they hold.
       54 - leg,
     );
     const won = rng.next() * 100 < chance;
-    return { won, leg, upgrades, levels, theme: null, sets: [], bonuses: false, twist, hazards };
+    const played = { theme: null, sets: [], bonuses: false, twist, quirk, hazards };
+    return { won, leg, upgrades, levels, ...played };
   });
 }
 
@@ -56,6 +59,8 @@ describe("the outlier report", { timeout: 60_000 }, () => {
       "deep-lungs": -15,
       "last-call": -20,
       "sticky-floor": 15,
+      copycat: 14,
+      "last-orders": -14,
     };
     const report = reportOf(madeUp(60_000, worth));
     for (const [id, lift] of Object.entries(worth)) {
@@ -68,6 +73,8 @@ describe("the outlier report", { timeout: 60_000 }, () => {
       "deep-lungs": "wrong-way",
       "last-call": "low",
       "sticky-floor": "wrong-way",
+      copycat: "high",
+      "last-orders": "low",
     });
     expect(report.skills[0]?.controlSpread).toBeLessThan(1.8);
   });
@@ -90,15 +97,23 @@ describe("the outlier report", { timeout: 60_000 }, () => {
   it("marks what works on the clock, and names a hazard no venue has", () => {
     const report = reportOf(madeUp(500, {}));
     const clock = report.skills[0]?.items.filter((i) => i.clock).map((i) => i.id);
-    expect(clock?.sort()).toEqual(["closing-time", "gold-watch", "last-call"]);
+    expect(clock?.sort()).toEqual([
+      "any-other-business",
+      "closing-time",
+      "gold-watch",
+      "last-call",
+      "last-orders",
+    ]);
     const missing = GAME_CONTENT.ofKind("hazard").filter((d) => !HAZARDS.includes(d.id));
     expect(report.notDealt).toEqual(missing.map((d) => d.name));
     for (const { id } of missing) expect(() => row(report, id)).toThrow();
   });
 
-  it("calls a hazard too mild or too harsh, and an upgrade too strong or too weak", () => {
+  it("calls a hazard, a habit and a house rule too mild or too harsh, and lists every one", () => {
     const log = madeUp(30_000, {
       ...Object.fromEntries(HAZARDS.map((id) => [id, -12])),
+      copycat: 16,
+      "last-orders": -16,
       "sticky-floor": 0,
       "last-call": -30,
     });
@@ -116,6 +131,9 @@ describe("the outlier report", { timeout: 60_000 }, () => {
     expect(text).toMatch(/- Sticky Floor: skill 3 TOO MILD/);
     expect(text).toMatch(/- Last Call: skill 3 TOO HARSH/);
     expect(text).toMatch(/last-call .*~-\d/);
+    expect(text).toMatch(/- Copycat: skill 3 TOO MILD/);
+    expect(text).toMatch(/- Last Orders: skill 3 TOO HARSH/);
+    for (const id of QUIRKS) expect(text).toMatch(new RegExp(`^${id} .*[+-]\\d`, "m"));
   });
 
   it("takes what only pays gold as a control, out of the middle and never flagged", () => {

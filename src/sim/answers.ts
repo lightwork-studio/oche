@@ -1,0 +1,118 @@
+import { boardTargets, type Target } from "../core/ai/targets";
+import type { BoardGeometry } from "../core/board/geometry";
+import { GAME_CONTENT } from "../core/content/game";
+import { shutNumbers } from "../core/content/quirks";
+import { currentLeg } from "../core/match/match";
+import type { HitScorer } from "../core/match/rules";
+import type { PlayConfig, PlayState } from "../core/play/play";
+import { PLAYER } from "../core/run/run";
+import { chooseTarget, dartInHand, type InHand, targetNow } from "./bot";
+import type { SkillPolicy } from "./policy";
+
+/**
+ * What the human bot does about the opponent's habit or a boss's house rule. It goes by what the card
+ * and the HUD say, as somebody would who has read them, and knows nothing else: neither the state a
+ * quirk keeps nor when a rule is due.
+ *
+ * - **Copycat**: the last dart of a visit goes to a poor number among poor ones, and they follow it.
+ * - **Unlucky Number**: one dart a visit in it, until one is.
+ * - **Same Old Double**: the same with their double, once they can finish.
+ * - **Second Helpings**: no second dart at a number this visit has hit already. Under **Any Other
+ *   Business** the same from the moment a part of the board shuts, since feeding comes after that.
+ * - **Shuts Up Shop**, **Closed for Inspection**: nothing here. No bot aims for points at a number that
+ *   is shut (`chooseTarget`), and the shut ones are dark on the board.
+ * - **Last Orders**: nothing here either. The bot feels the shorter clock (`human.ts`), and goes for
+ *   trebles as it is.
+ *
+ * None of them comes before the bot's own finish. With `FINISH` or less to go it plays that, but for a
+ * dart that keeps the opponent from theirs.
+ */
+export type AimChoice = (
+  policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
+  state: PlayState,
+  config: PlayConfig,
+) => Target;
+
+/** The highest score three darts can finish. */
+const FINISH = 170;
+/** With this or less one dart can finish. */
+const ONE_DART = 40;
+
+interface Situation extends InHand {
+  readonly state: PlayState;
+  /** What the opponent has left. */
+  readonly theirs: number;
+  /** The numbers this visit has hit so far. */
+  readonly hit: readonly number[];
+  readonly bed: (label: string) => Target | null;
+  /** The bot's best bed for points among the numbers this visit hasn't hit. */
+  readonly spread: () => Target;
+}
+
+/** Where to aim against a quirk, or null to play on as ever. */
+type Answer = (at: Situation) => Target | null;
+
+/** The number a habit is about, as its card says it. */
+const segmentOf = (id: string): number => GAME_CONTENT.get(id).effect.numbers.segment ?? 0;
+
+export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
+  copycat: ({ dartsLeft, remaining, theirs, bed }) =>
+    dartsLeft === 1 && remaining > FINISH && theirs > FINISH ? bed("T6") : null,
+  "unlucky-number": ({ hit, remaining, bed }) => {
+    const unlucky = segmentOf("unlucky-number");
+    return remaining > FINISH && !hit.includes(unlucky) ? bed(`T${unlucky}`) : null;
+  },
+  "same-old-double": ({ hit, remaining, dartsLeft, theirs, bed }) => {
+    const double = segmentOf("same-old-double");
+    if (theirs > FINISH || hit.includes(double)) return null;
+    const finishing = remaining <= ONE_DART && dartsLeft === 1;
+    return finishing || remaining < 3 * double + 12 ? null : bed(`T${double}`);
+  },
+  "second-helpings": ({ remaining, spread }) => (remaining > FINISH ? spread() : null),
+  "any-other-business": ({ state, remaining, spread }) => {
+    const id = "any-other-business";
+    const shut = shutNumbers(GAME_CONTENT.get(id), state.inForce[id] ?? null);
+    return remaining > FINISH && shut.length > 0 ? spread() : null;
+  },
+});
+
+/** Where a bot that has read the card aims the dart in its hand. The player's visit must be in play. */
+export const answering: AimChoice = (policy, state, config) => {
+  const id = config.effects?.effects.find((e) => Object.hasOwn(ANSWERS, e.id))?.id;
+  const answer = id === undefined ? undefined : ANSWERS[id];
+  if (answer === undefined) return targetNow(policy, state, config);
+  const { geometry } = state;
+  const hand = dartInHand(state, config);
+  const leg = currentLeg(state.match);
+  const hit = (leg.current?.darts ?? []).flatMap((d) => d.hit.segment ?? []);
+  const without =
+    (scorer: HitScorer): HitScorer =>
+    (h) => {
+      const scored = scorer(h);
+      const again = h.segment !== null && hit.includes(h.segment);
+      return again ? { ...scored, hit: { ...scored.hit, score: 0 } } : scored;
+    };
+  const at: Situation = {
+    ...hand,
+    state,
+    theirs: leg.scores[1 - PLAYER] ?? 0,
+    hit,
+    bed: (label) => openBed(geometry, label, hand.scorer),
+    spread: () =>
+      chooseTarget(
+        policy,
+        hand.remaining,
+        hand.dartsLeft,
+        geometry,
+        without(hand.scorer),
+        without(hand.house),
+      ),
+  };
+  return answer(at) ?? targetNow(policy, state, config);
+};
+
+/** The bed `label`, or null when the board hasn't it or a dart in it scores nothing. */
+function openBed(geometry: BoardGeometry, label: string, scorer: HitScorer): Target | null {
+  const bed = boardTargets(geometry).find((t) => t.label === label);
+  return bed !== undefined && scorer(bed.hit).hit.score > 0 ? bed : null;
+}

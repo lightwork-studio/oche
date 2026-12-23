@@ -1,4 +1,4 @@
-import { type Ladder, legOf, venueOf } from "../content/ladder";
+import { type Ladder, venueOf } from "../content/ladder";
 import { ID_PATTERN } from "../content/schema";
 import { currentLeg, type Dart, type MatchState } from "../match/match";
 import { plainVisit } from "../match/plain-score";
@@ -12,7 +12,7 @@ import {
   readObject,
   readString,
 } from "../plain";
-import { type OpponentChoice, pickedCard, RISKS, type Risk } from "./choice";
+import { type Against, facing, RISKS, type Risk } from "./choice";
 import type { Wallet } from "./economy";
 
 /**
@@ -63,11 +63,11 @@ export interface LegTally {
   readonly busts: number;
   /** The bed the player won the leg on (`bedOf`), or null for a lost leg. */
   readonly finish: string | null;
-  /** Gold the leg paid: its darts', and the picked card's for a win. */
+  /** Gold the leg paid: its darts', and for a win the picked card's or the leg's purse. */
   readonly gold: number;
   /**
    * The base pay: what `gold` would have been without the player's upgrades and set bonuses
-   * (`base-pay.ts`), the picked card's gold included.
+   * (`base-pay.ts`), the picked card's gold or the leg's purse included.
    */
   readonly basePay: number;
 }
@@ -108,7 +108,7 @@ export const BED_PATTERN = /^(?:[SDT](?:[1-9]|1\d|20)|25|BULL)$/;
  * leg's base pay.
  */
 export function recordLeg(
-  run: { readonly leg: number; readonly gold: number; readonly choice: OpponentChoice | null },
+  run: Against & { readonly leg: number; readonly gold: number },
   match: MatchState,
   player: number,
   ladder: Ladder,
@@ -122,8 +122,9 @@ export function recordLeg(
   const plain = visits.map((v) => plainVisit(v, match.config.dartsPerVisit));
   const hits = (...rings: Dart["hit"]["ring"][]): number =>
     darts.filter((d) => rings.includes(d.hit.ring)).length;
-  const card = pickedCard(run.choice);
-  const prize = won ? (card?.gold ?? 0) : 0;
+  const foe = facing(run);
+  if (foe === null) throw new Error("the leg's opponent was never picked");
+  const prize = won ? foe.gold : 0;
   const last = darts[darts.length - 1];
   return {
     won,
@@ -133,7 +134,7 @@ export function recordLeg(
     checkout: won ? stats.checkout : null,
     tally: {
       venue: venueOf(ladder, run.leg).id,
-      opponent: card?.opponent ?? legOf(ladder, run.leg).opponent.id,
+      opponent: foe.opponent,
       risk: run.choice?.picked ?? null,
       bestVisit: Math.max(0, ...plain),
       tons: plain.filter((points) => points >= TON).length,

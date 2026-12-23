@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
-import { PLACEHOLDER_LADDER } from "../content/ladder";
+import { everyoneOn, PLACEHOLDER_LADDER } from "../content/ladder";
 import { RARITIES, TRAITS } from "../content/schema";
 import { SHOP } from "../content/shop";
 import { type RunState, startRun } from "../run/run";
@@ -13,9 +13,7 @@ import { track } from "./track";
 import { isOpen, openUpgrades, UNLOCKS } from "./unlocks";
 
 /** Everyone a run on the ladder can meet. */
-const OPPONENTS = PLACEHOLDER_LADDER.legs.flatMap(({ opponent, rival }) =>
-  rival === undefined ? [opponent.id] : [opponent.id, rival.id],
-);
+const OPPONENTS = everyoneOn(PLACEHOLDER_LADDER);
 
 const see = (profile: Profile, run: RunState, inPlay = null as Parameters<typeof track>[2]) =>
   track(profile, run, inPlay, GAME_CONTENT);

@@ -1,24 +1,31 @@
-import { type Ladder, legOf, MAX_CARD_GOLD, type OpponentDef } from "../content/ladder";
+import type { OpponentProfile } from "../ai/opponent";
+import { characterOf } from "../content/cast";
+import { isStrength, type Ladder, legOf, MAX_CARD_GOLD, peopleAt } from "../content/ladder";
 import { ID_PATTERN } from "../content/schema";
 import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
 import { createRng, type Rng } from "../rng";
 
 /**
+ * Who a leg is against. A leg without a rival has one opponent (`drawFoe`), whom the run draws from
+ * the venue's regulars, or who always waits there: a boss. Beating them pays the leg's purse.
+ *
  * The opponent choice: on a leg with a rival (`LadderLeg.rival`), the player picks one of two
  * opponent cards before the leg starts.
  *
- * - **The riskier card** is the rival, stronger than the leg's own opponent, with a twist from the
- *   card table's riskier pool and its bigger reward, plus what the table adds for a harsh twist.
- * - **The safer card** is the leg's own opponent, with a twist from the safer pool, never the one the
- *   riskier card has, and its smaller reward.
+ * - **The riskier card** is somebody at the rival's strength, above the leg's own, with a twist from
+ *   the card table's riskier pool and its bigger reward, plus what the table adds for a harsh twist.
+ * - **The safer card** is somebody at the leg's own strength, with a twist from the safer pool,
+ *   never the one the riskier card has, and its smaller reward.
  *
  * Each card carries one rule twist (`content/twists.ts`), active for that leg only, and a reward:
  * gold paid into the run when the player wins the leg, on top of what their darts earned. Neither
- * the crowd, the hot streak nor any reward hook changes it.
+ * the crowd, the hot streak nor any reward hook changes it. A card's opponent may have a habit
+ * (`content/quirks.ts`), which the card says.
  *
  * **Seeded.** The cards are drawn when the run reaches the leg, from a stream of their own
  * (`<seed>/leg-<index>/opponents`), so they take nothing from the leg's stream or the hazards', and
- * the same seed always offers the same cards. The run keeps them (`RunState.choice`) with the
+ * the same seed always offers the same cards. Who is on them comes from the run's draw of people
+ * (`peopleAt`). The run keeps them (`RunState.choice`) with the
  * player's pick, so a save holds the cards offered, the card chosen and so the twist in force
  * (`deal.ts` says how a saved leg's cards are checked).
  */
@@ -34,15 +41,18 @@ export interface TwistPick {
   readonly numbers: Readonly<Record<string, number>>;
 }
 
-export interface OpponentCard {
-  /**
-   * The opponent's ID on the ladder (`opponentById`). Only the ID, so a save outlives a new name
-   * or another strength.
-   */
+/** Who a leg is played against, as it was dealt: somebody of the cast, how strong, and their quirk. */
+export interface DealtOpponent extends OpponentProfile {
+  /** The opponent's ID in the cast, not their name, so a save outlives a new one. */
   readonly opponent: string;
-  readonly twist: TwistPick;
+  /** The content ID of their habit or house rule (`content/quirks.ts`), or null for none. */
+  readonly quirk: string | null;
   /** Gold paid into the run when the player wins the leg. */
   readonly gold: number;
+}
+
+export interface OpponentCard extends DealtOpponent {
+  readonly twist: TwistPick;
 }
 
 /** The two cards of a leg with a rival, and the one the player picked, if any yet. */
@@ -53,28 +63,59 @@ export interface OpponentChoice {
   readonly picked: Risk | null;
 }
 
+function dealt(
+  id: string,
+  { average, checkoutRate }: OpponentProfile,
+  gold: number,
+): DealtOpponent {
+  return { opponent: id, average, checkoutRate, quirk: characterOf(id).quirk ?? null, gold };
+}
+
 /**
- * The cards of leg `index` (from 0) of a run with `seed`, unpicked, or null for a leg without a
- * rival. The riskier card draws its twist first, then rolls that twist's numbers, then the safer
+ * The one opponent of leg `index` (from 0) of a run with `seed`, which has `met` those people before
+ * (`peopleAt`), or null for a leg with cards.
+ */
+export function drawFoe(
+  ladder: Ladder,
+  seed: string,
+  index: number,
+  met: readonly string[] = [],
+): DealtOpponent | null {
+  const leg = legOf(ladder, index);
+  if (leg.rival !== undefined) return null;
+  return dealt(peopleAt(ladder, seed, index, met).own, leg.strength, leg.purse ?? 0);
+}
+
+/**
+ * The cards of leg `index` (from 0) of a run with `seed`, which has `met` those people before
+ * (`peopleAt`), unpicked, or null for a leg without a rival. The riskier card draws its twist first, then rolls that twist's numbers, then the safer
  * card does the same, all from the leg's own card stream.
  */
-export function drawChoice(ladder: Ladder, seed: string, index: number): OpponentChoice | null {
+export function drawChoice(
+  ladder: Ladder,
+  seed: string,
+  index: number,
+  met: readonly string[] = [],
+): OpponentChoice | null {
   const leg = legOf(ladder, index);
   const cards = ladder.cards;
   if (leg.rival === undefined || cards === undefined) return null;
   const rng = createRng(`${seed}/leg-${index}/opponents`);
-  const card = (opponent: OpponentDef, risk: Risk, taken?: string): OpponentCard => {
+  const card = (
+    who: string,
+    profile: OpponentProfile,
+    risk: Risk,
+    taken?: string,
+  ): OpponentCard => {
     const tier = cards[risk];
     const pool = tier.twists.filter((id) => id !== taken);
     const id = pool[rng.int(0, pool.length - 1)] ?? "";
-    return {
-      opponent: opponent.id,
-      twist: { id, numbers: rolled(ladder, id, rng) },
-      gold: tier.gold + (tier.extra?.[id] ?? 0),
-    };
+    const gold = tier.gold + (tier.extra?.[id] ?? 0);
+    return { ...dealt(who, profile, gold), twist: { id, numbers: rolled(ladder, id, rng) } };
   };
-  const riskier = card(leg.rival, "riskier");
-  const safer = card(leg.opponent, "safer", riskier.twist.id);
+  const people = peopleAt(ladder, seed, index, met);
+  const riskier = card(people.rival ?? "", leg.rival, "riskier");
+  const safer = card(people.own, leg.strength, "safer", riskier.twist.id);
   return { riskier, safer, picked: null };
 }
 
@@ -91,6 +132,18 @@ function rolled(ladder: Ladder, id: string, rng: Rng): Readonly<Record<string, n
 /** The card the player picked, or null when the leg has no choice or they haven't picked yet. */
 export function pickedCard(choice: OpponentChoice | null): OpponentCard | null {
   return choice?.picked == null ? null : choice[choice.picked];
+}
+
+/** What a run says about who its leg is against. One of the two is null. */
+export interface Against {
+  /** The opponent of a leg without cards. */
+  readonly foe: DealtOpponent | null;
+  readonly choice: OpponentChoice | null;
+}
+
+/** Who the leg is against, or null until the player has picked a card. */
+export function facing({ foe, choice }: Against): DealtOpponent | null {
+  return foe ?? pickedCard(choice);
 }
 
 /** `choice` with `risk` picked. Throws if there is no choice or it was already made. */
@@ -117,8 +170,29 @@ export function readOpponentChoice(value: unknown, path: string): OpponentChoice
   };
 }
 
+const FOE_FIELDS = ["opponent", "average", "checkoutRate", "quirk", "gold"] as const;
+
+/** Reads a `DealtOpponent` from data of unknown shape: its shape and ranges, as with the cards. */
+export function readFoe(value: unknown, path: string): DealtOpponent {
+  return foeOf(readObject(value, path, FOE_FIELDS), path);
+}
+
+function foeOf(c: Readonly<Record<string, unknown>>, path: string): DealtOpponent {
+  const foe = {
+    opponent: readString(c.opponent, `${path}.opponent`, { pattern: ID_PATTERN }),
+    average: readNumber(c.average, `${path}.average`, { min: 1, max: 180 }),
+    checkoutRate: readNumber(c.checkoutRate, `${path}.checkoutRate`, { min: 0, max: 1 }),
+    quirk: readNullable(c.quirk, `${path}.quirk`, (v, p) =>
+      readString(v, p, { pattern: ID_PATTERN }),
+    ),
+    gold: readNumber(c.gold, `${path}.gold`, { min: 0, max: MAX_CARD_GOLD, integer: true }),
+  };
+  if (!isStrength(foe)) throw new DataError(`${path} has a strength nobody can play at`);
+  return foe;
+}
+
 function readCard(value: unknown, path: string): OpponentCard {
-  const c = readObject(value, path, ["opponent", "twist", "gold"]);
+  const c = readObject(value, path, [...FOE_FIELDS, "twist"]);
   const t = readObject(c.twist, `${path}.twist`, ["id", "numbers"]);
   if (typeof t.numbers !== "object" || t.numbers === null || Array.isArray(t.numbers)) {
     throw new DataError(`${path}.twist.numbers must be an object`);
@@ -137,9 +211,8 @@ function readCard(value: unknown, path: string): OpponentCard {
     });
   }
   return {
-    opponent: readString(c.opponent, `${path}.opponent`, { pattern: ID_PATTERN }),
+    ...foeOf(c, path),
     twist: { id: readString(t.id, `${path}.twist.id`, { pattern: ID_PATTERN }), numbers },
-    gold: readNumber(c.gold, `${path}.gold`, { min: 0, max: MAX_CARD_GOLD, integer: true }),
   };
 }
 

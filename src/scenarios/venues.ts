@@ -1,13 +1,20 @@
-import { type OpponentDef, opponentById, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { type OpponentDef, opponentAt as playing } from "../core/content/ladder";
 import { HUMAN_SEAT } from "../core/play/play";
 import { createThrowScene } from "../render/throw-scene";
 import type { VenueId } from "../render/venue";
 import type { SceneFactory } from "../render/view";
 
-/** The first opponent the ladder has at `venue`, or its strongest while it has no legs there. */
+/** Somebody who plays at each venue, and how strong, so its scenes stay the same as the ladder grows. */
+const LOCALS: Readonly<Record<VenueId, OpponentDef>> = {
+  "back-room": playing("regular", { average: 40, checkoutRate: 0.15 }),
+  "harbour-bar": playing("deckhand", { average: 56, checkoutRate: 0.24 }),
+  "ski-lodge": playing("lift-attendant", { average: 70, checkoutRate: 0.32 }),
+  "league-final": playing("avalanche-warden", { average: 86, checkoutRate: 0.41 }),
+};
+
+/** The opponent of the scenes at `venue`. */
 export function opponentAt(venue: VenueId): OpponentDef {
-  const leg = PLACEHOLDER_LADDER.legs.find((l) => l.venue === venue);
-  return leg?.opponent ?? opponentById(PLACEHOLDER_LADDER, "avalanche-warden");
+  return LOCALS[venue];
 }
 
 /** The start of a leg at `venue`, against an opponent from there. */

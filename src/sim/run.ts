@@ -47,6 +47,9 @@ export interface LegLog {
   readonly risk: Risk | null;
   /** The twist in force, by content ID, or null. */
   readonly twist: string | null;
+  /** Who the leg was against, by ID, and their habit or house rule, by content ID, or null. */
+  readonly opponent: string;
+  readonly quirk: string | null;
   /** The hazards of the leg, by content ID. */
   readonly hazards: readonly string[];
   /** The upgrades the leg was played with, by content ID, in slot order. */
@@ -57,7 +60,7 @@ export interface LegLog {
   readonly goldStart: number;
   /** Gold the player's darts and bonuses earned in the leg. */
   readonly earned: number;
-  /** The card's reward paid for a win. */
+  /** The card's reward, or the leg's purse, paid for a win. */
   readonly purse: number;
   /** Gold held once the leg was over, the reward included, before the shop. */
   readonly goldEnd: number;
@@ -180,6 +183,7 @@ export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
   const hazards = (session.config.hazards ?? []).map((h) => h.id);
   const risk = session.run.choice?.picked ?? null;
   const twist = session.twist?.id ?? null;
+  const { opponent, quirk } = session.foe;
   const deadEnds = new DeadEnds(session.config);
   let deadEndVisits = 0;
   let visitsSeen = -1;
@@ -216,6 +220,8 @@ export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
     won,
     risk,
     twist,
+    opponent,
+    quirk,
     hazards,
     upgrades,
     levels,
