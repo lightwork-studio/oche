@@ -3,13 +3,22 @@ import "./hud.css";
 import "./cast.css";
 import "./focus.css";
 import "./palette.css";
+import "./text-size.css";
 import { RISKS, type Risk } from "../core/run/choice";
 import type { ShopAction } from "../core/run/shop";
-import { type Control, isKey, padLabel, pickOf } from "../platform/bindings";
+import {
+  bindingsRevision,
+  type Control,
+  isKey,
+  keyLabel,
+  padLabel,
+  pickOf,
+} from "../platform/bindings";
 import type { ControlsView, MenuPress } from "../platform/controls";
 import type { SettingsStore } from "../platform/settings";
 import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
+import type { ListenPad } from "./binding-rows";
 import { hintOf, promptsOf } from "./controls-model";
 import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
@@ -140,6 +149,8 @@ export interface HudOptions {
   readonly onShop?: (action: ShopAction) => void;
   /** Called when the player leaves the shop for the next leg. */
   readonly onLeaveShop?: () => void;
+  /** Hands the gamepad's next button to the settings, when they ask for one. */
+  readonly listenPad?: ListenPad;
   /** Called when an arrow key or the gamepad moves the focus. */
   readonly onFocusMove?: () => void;
   readonly settings: SettingsStore;
@@ -332,7 +343,10 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   // The notice about the save shows over the screens and the menus.
   hud.append(notice, prompts);
   // The settings come after the shop and the menus, so their gear stays on top of them.
-  const panel = createSettingsPanel(hud, options.settings, window, options.onResetProgress);
+  const panel = createSettingsPanel(hud, options.settings, window, {
+    onResetProgress: options.onResetProgress,
+    listenPad: options.listenPad,
+  });
   const focus = createFocusSystem({
     floating: notice,
     ...(options.onFocusMove === undefined ? {} : { onMove: options.onFocusMove }),
@@ -369,13 +383,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     else return false;
     return true;
   };
-  // Escape, after the settings had their say: an Escape that closed them is spent.
+  // Escape, and the keys the player put beside it, after the settings had their say: one that closed them
+  // is spent.
   const onEscape = (e: KeyboardEvent): void => {
-    if (!isKey(e, "back") || e.repeat || e.defaultPrevented || panel.isOpen()) return;
-    if (!goBack()) {
-      if (current?.pausable !== true) return;
-      options.onPause?.();
-    }
+    if (e.repeat || e.defaultPrevented || panel.isOpen()) return;
+    const pauses = isKey(e, "pause");
+    if (isKey(e, "back") && goBack()) e.preventDefault();
+    else if (pauses && current?.pause != null) options.onResume?.();
+    else if (pauses && current?.pausable === true) options.onPause?.();
+    else return;
     e.preventDefault();
   };
   window.addEventListener("keydown", onEscape);
@@ -424,13 +440,18 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       const hint = hintOf(view);
       const waits = current !== null && (current.screen !== null || current.pause !== null);
       const back = panel.isOpen() || (waits && !NO_WAY_BACK.has(current?.screen?.kind));
-      const pages = current?.screen?.kind === "book" && current.pause === null && !panel.isOpen();
+      const book = current?.screen?.kind === "book" && current.pause === null;
+      const pages = book || panel.isOpen();
       const shown = gamepad && (waits || panel.isOpen() || current?.result != null);
       const buttons = shown ? promptsOf(view.pad, { back, pages }) : [];
-      const key = JSON.stringify([view.device, view.pad, hint, buttons]);
+      const key = JSON.stringify([view.device, view.pad, hint, buttons, bindingsRevision()]);
       if (key === lastControls) return;
       lastControls = key;
       hud.dataset.device = view.device;
+      panel.showControls(view.pad);
+      for (const cap of hud.querySelectorAll<HTMLElement>(".hud-key[data-control]")) {
+        cap.textContent = keyLabel(cap.dataset.control as Control);
+      }
       for (const control of CAPPED) {
         hud.style.setProperty(`--pad-${control}`, JSON.stringify(padLabel(control, view.pad)));
       }
@@ -628,6 +649,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
           const item = el("li", "hud-hazard", `hazard-${h.id}`);
           item.dataset.active = String(h.active);
           item.dataset.level = String(h.level);
+          if (h.introduced) item.dataset.noted = "true";
           item.title = `${h.label}. ${h.description}`;
           const icon = el("span", "hud-hazard-icon");
           icon.append(hazardIcon(h.id));

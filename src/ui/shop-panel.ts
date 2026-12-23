@@ -1,5 +1,5 @@
 import type { ShopAction } from "../core/run/shop";
-import { type Control, isKey, pickOf } from "../platform/bindings";
+import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
 import type { FocusLayer } from "./focus";
 import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
 import { traitIcon } from "./trait-icons";
@@ -75,17 +75,18 @@ export function createShopPanel(
   const staples = el("div", "hud-shop-staples", "shop-staples");
   const ownedLabel = el("div", "hud-shop-label", "shop-slots");
   const owned = el("ul", "hud-shop-owned", "shop-owned");
-  const sets = el("ul", "hud-shop-sets", "shop-sets");
+  const sets = el("ul", "hud-shop-sets hud-scrolls", "shop-sets");
+  sets.setAttribute("aria-label", "Sets");
 
   const foot = el("div", "hud-shop-foot");
   const reroll = button("hud-action hud-action-quiet", "shop-reroll", () =>
     options.onShop({ type: "reroll" }),
   );
   const leave = button("hud-action", "shop-continue", () => leaveShop());
-  leave.append(text(el("span"), "Continue"), keyHint("Enter", "onward"));
+  leave.append(text(el("span"), "Continue"), keyHint("onward"));
   foot.append(reroll, leave);
 
-  const goods = el("div", "hud-shop-goods");
+  const goods = el("div", "hud-shop-goods hud-scrolls");
   goods.append(
     text(el("div", "hud-shop-label"), "On the counter"),
     offers,
@@ -104,6 +105,13 @@ export function createShopPanel(
 
   let current: HudShop | null = null;
   let last = "";
+
+  // Longer than their place, which the largest writing makes them, the sets take the focus to be scrolled.
+  const readable = new ResizeObserver(() => {
+    if (sets.scrollHeight > sets.clientHeight + 1) sets.tabIndex = 0;
+    else sets.removeAttribute("tabindex");
+  });
+  readable.observe(sets);
 
   const leaveShop = (): void => {
     blurInside();
@@ -169,7 +177,7 @@ export function createShopPanel(
       );
       sets.replaceChildren(...model.sets.map(setRow));
       fill(reroll, model.reroll);
-      reroll.append(keyHint("R", "reroll"));
+      reroll.append(keyHint("reroll"));
       reroll.disabled = !model.reroll.enabled;
     },
     layer: {
@@ -184,6 +192,7 @@ export function createShopPanel(
     },
     dispose() {
       win.removeEventListener("keydown", onKey);
+      readable.disconnect();
       box.remove();
     },
   };
@@ -202,7 +211,7 @@ export function createShopPanel(
     }
     const top = el("div", "hud-offer-top");
     top.append(text(el("span", "hud-offer-rarity"), c.rarityLabel));
-    if (NUMBER_KEY.test(c.key)) top.append(keyHint(c.key));
+    if (NUMBER_KEY.test(c.key)) top.append(keyCap(c.key));
     const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, () =>
       options.onShop({ type: "buy", item: c.item }),
     );
@@ -303,14 +312,19 @@ function setRow(set: HudSet): HTMLElement {
 }
 
 /**
- * A small key cap, such as `1` or `Enter`, that says which key does the same. With a gamepad it says which
- * button is `control`'s instead, or goes when there is none (`focus.css`).
+ * A small key cap, such as `Enter`, that says which key does the same (`hud.ts` keeps it up to date). With a
+ * gamepad it says which button is `control`'s instead, and a cap without a control goes (`focus.css`).
  */
-function keyHint(key: string, control?: Control): HTMLElement {
-  const hint = text(el("kbd", "hud-key"), key);
-  if (control !== undefined) hint.dataset.control = control;
-  hint.setAttribute("aria-hidden", "true");
+function keyHint(control: Control): HTMLElement {
+  const hint = keyCap(keyLabel(control));
+  hint.dataset.control = control;
   return hint;
+}
+
+function keyCap(key: string): HTMLElement {
+  const cap = text(el("kbd", "hud-key"), key);
+  cap.setAttribute("aria-hidden", "true");
+  return cap;
 }
 
 /**

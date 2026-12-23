@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { useBindings } from "../platform/bindings";
 import type { ControlsView } from "../platform/controls";
+import { NO_CHANGES, rebind, tableOf } from "../platform/remap";
 import { hintOf, promptsOf } from "./controls-model";
 
 const view = (changed: Partial<ControlsView> = {}): ControlsView => ({
@@ -11,7 +13,22 @@ const view = (changed: Partial<ControlsView> = {}): ControlsView => ({
   ...changed,
 });
 
+afterEach(() => useBindings(tableOf(NO_CHANGES)));
+
 describe("the line under the board", () => {
+  it("names what the player has put them on", () => {
+    const rebound = rebind(NO_CHANGES, "throw", "hand", "KeyF");
+    const both = rebound.ok ? rebind(rebound.changes, "breathe", "hand", "Mouse2") : rebound;
+    const all = both.ok ? rebind(both.changes, "throw", "pad", 0) : both;
+    if (!all.ok) throw new Error(all.why);
+    useBindings(tableOf(all.changes));
+    expect(hintOf(view()).text).toBe(
+      "Move to aim  ·  F to throw  ·  Hold the right button to steady your breath",
+    );
+    expect(hintOf(view({ scheme: "flick" })).text).toContain("Hold F, push up and let go");
+    expect(hintOf(view({ device: "gamepad" })).text).toContain("A to throw");
+  });
+
   it("names what the player holds: the mouse and the keyboard, or their own gamepad's buttons", () => {
     expect(hintOf(view()).text).toBe(
       "Move to aim  ·  Click to throw  ·  Hold Space to steady your breath",

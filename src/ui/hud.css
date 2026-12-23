@@ -853,7 +853,7 @@
    opponent cards hide the banner, and the column stays at the top there, clear of the cards. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-turn:not([hidden]) ~ .hud-right {
-    top: calc(116 * var(--u));
+    top: calc(122 * var(--u));
   }
 }
 
@@ -1876,7 +1876,6 @@
 }
 
 .hud-settings-panel {
-  width: calc(260 * var(--u));
   padding: calc(14 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
   background-color: var(--kit-panel-strong);
   cursor: default;

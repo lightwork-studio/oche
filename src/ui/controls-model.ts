@@ -1,4 +1,4 @@
-import { keyLabel, type PadKind, padLabel } from "../platform/bindings";
+import { bindingOf, type Control, keyLabel, type PadKind, padLabel } from "../platform/bindings";
 import type { ControlsView } from "../platform/controls";
 
 /**
@@ -39,10 +39,31 @@ export function hintOf({ device, pad, scheme, said }: ControlsView): HudHint {
         ]
       : [
           "Move to aim",
-          scheme === "flick" ? "Hold the button, push up and let go to throw" : "Click to throw",
-          `Hold ${keyLabel("breathe")} to steady your breath`,
+          scheme === "flick"
+            ? `Hold ${heldName("throw")}, push up and let go to throw`
+            : `${pressName("throw")} to throw`,
+          `Hold ${heldName("breathe")} to steady your breath`,
         ];
   return { text: parts.join("  ·  "), about: null };
+}
+
+const LEFT_BUTTON = "Mouse0";
+const MOUSE_BUTTONS: Readonly<Record<string, string>> = {
+  Mouse1: "the middle button",
+  Mouse2: "the right button",
+};
+
+/** A press on `control`'s key or mouse button, as the start of a line. The left button is just a click. */
+function pressName(control: Control): string {
+  return bindingOf(control).keys[0] === LEFT_BUTTON ? "Click" : keyLabel(control);
+}
+
+/** `control`'s key or mouse button, as what is held down. */
+function heldName(control: Control): string {
+  const [code = ""] = bindingOf(control).keys;
+  // Nobody has to say which button of the mouse the usual one is, unless it isn't the usual thing on it.
+  if (code === LEFT_BUTTON) return control === "throw" ? "the button" : "the left button";
+  return MOUSE_BUTTONS[code] ?? keyLabel(control);
 }
 
 /**

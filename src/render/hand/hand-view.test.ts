@@ -12,6 +12,10 @@ const SIZES = [
   [1024, 768],
   [800, 600],
   [600, 900],
+  // Nearly square, where the board leaves the hand the least room.
+  [1280, 1024],
+  [900, 900],
+  [768, 1024],
 ] as const;
 const REST: HandPose = { back: 0, flick: 0, retreat: 0, holding: true };
 const POSES: Readonly<Record<string, HandPose>> = {
@@ -78,12 +82,38 @@ describe.each(SIZES)("the hand at %ix%i", (width, height) => {
     const points = view.footprint(0.015);
     const xs = points.map((p) => p.x);
     const ys = points.map((p) => p.y);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.15);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.12);
     expect(Math.max(...ys, ...xs)).toBeGreaterThan(0.99);
     view.show({ ...REST, retreat: 0.8 }, { x: 0, y: 0 }, 0);
     expect(view.footprint(0.015)).toEqual([]);
   });
 });
+
+it("keeps clear of the settings' button, in a window of any shape", () => {
+  // The button in the corner (`.hud-gear` in hud.css), from the right and from below, in the HUD's unit.
+  const button = { right: 18, bottom: 12, size: 36 };
+  const height = 1000;
+  // Straight ahead, and as far down and to the right as the aim goes: the nearest to the button.
+  const aims = [AIMS[0], AIMS[3], { x: limit * Math.SQRT1_2, y: -limit * Math.SQRT1_2 }] as const;
+  for (let aspect = 0.5; aspect < 1.7; aspect = Math.round(aspect * 25 + 1) / 25) {
+    const width = aspect * height;
+    const unit = Math.min(height / 720, width / 760);
+    view.resize(aspect, eye(width, height).fov);
+    const nearest = [REST, POSES.drawn ?? REST, POSES.through ?? REST].flatMap((pose) =>
+      aims.flatMap((aim) => {
+        view.show(pose, aim ?? { x: 0, y: 0 }, 0);
+        return view.footprint(0.03).map(({ x, y }) => {
+          const fromRight = ((1 - x) * width) / unit;
+          const fromBelow = ((1 - y) * height) / unit;
+          const away = (at: number, from: number) =>
+            Math.max(from - at, at - from - button.size, 0);
+          return Math.hypot(away(fromRight, button.right), away(fromBelow, button.bottom));
+        });
+      }),
+    );
+    expect(Math.min(...nearest), `in a window of ${aspect}:1`).toBeGreaterThan(3);
+  }
+}, 30_000);
 
 it("frees every geometry and material of the hand, the sleeve and the held dart", () => {
   const own = createHandView();

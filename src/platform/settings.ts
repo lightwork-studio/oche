@@ -1,7 +1,7 @@
 import type { Scheme } from "./controls";
-import { type BindingChanges, NO_CHANGES, readChanges } from "./remap";
 import { onLeave } from "./leaving";
 import { createPatience } from "./patience";
+import { type BindingChanges, NO_CHANGES, readChanges } from "./remap";
 import { type Haste, pageStorage, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storage";
 
 /**

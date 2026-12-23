@@ -72,10 +72,23 @@ describe("the colour-blind safe palette", () => {
     expect(closest(pairs("common", "uncommon", "rare", "legendary"))).toBeLessThan(5);
   });
 
+  it("gives each rarity in the dart case an edge of its own, not only a colour", () => {
+    const styles = ["uncommon", "rare", "legendary"].map(
+      (rarity) =>
+        new RegExp(
+          `\\.hud-owned\\[data-rarity="${rarity}"\\] \\{[^}]*border-left-style: (\\w+)`,
+        ).exec(PALETTE)?.[1],
+    );
+    // A common one has the plain line.
+    expect(new Set(["solid", ...styles]).size).toBe(4);
+    expect(styles).not.toContain(undefined);
+  });
+
   it("only swaps colours of the kit, and only while it is on", () => {
     expect(SWAPS.size).toBeGreaterThan(5);
     for (const token of SWAPS.keys()) expect(USUAL.has(token), token).toBe(true);
     const rules = PALETTE.replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]+(?=\{)/g) ?? [];
-    expect(rules.map((r) => r.trim())).toEqual(['[data-colours="safe"] .hud']);
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule.trim()).toMatch(/^\[data-colours="safe"\] \.hud/);
   });
 });

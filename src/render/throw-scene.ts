@@ -341,6 +341,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (cue !== null) audio.play(cue, steps * FIXED_STEP_MS);
       },
       onLeaveShop: () => game.leaveShop?.(),
+      listenPad: (heard) => controls.listen(heard),
       onFocusMove: () => audio.play({ name: "hover" }, steps * FIXED_STEP_MS),
       settings,
     });

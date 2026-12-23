@@ -1,0 +1,166 @@
+/*
+ * The larger sizes of the HUD's writing, for the players who pick one in the settings. They only swap the
+ * kit's sizes (`kit.css`), and the small ones grow the most: what is large already reads, and has no room to
+ * grow. What a screen has to give up for them is under it. `e2e/text-size.spec.ts` looks for writing that
+ * is cut off or runs into something, on every screen in every size.
+ */
+[data-text-size="large"] .hud {
+  --kit-text-2xs: calc(14 * var(--u));
+  --kit-text-xs: calc(15 * var(--u));
+  --kit-text-s: calc(16 * var(--u));
+  --kit-text-m: calc(18 * var(--u));
+  --kit-text-l: calc(21 * var(--u));
+  --kit-text-xl: calc(25 * var(--u));
+}
+
+[data-text-size="largest"] .hud {
+  --kit-text-2xs: calc(16 * var(--u));
+  --kit-text-xs: calc(17 * var(--u));
+  --kit-text-s: calc(18 * var(--u));
+  --kit-text-m: calc(20 * var(--u));
+  --kit-text-l: calc(23 * var(--u));
+  --kit-text-xl: calc(27 * var(--u));
+}
+
+/*
+ * What the screens give up. A leg's notes on the right are wider, and shorter for it. A hazard with a note
+ * leaves the list until the note goes: it has the name too, and the hazard doesn't build up before.
+ */
+[data-text-size="large"] :is(.hud-hazards, .hud-twist, .hud-hazard-about, .hud-quirk) {
+  width: calc(246 * var(--u));
+}
+
+[data-text-size="largest"] :is(.hud-hazards, .hud-twist, .hud-hazard-about, .hud-quirk) {
+  width: calc(268 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard[data-noted],
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-hazards:not(:has(.hud-hazard:not([data-noted]))) {
+  display: none;
+}
+
+/* The banner over that column is higher in a squarer window. */
+@media (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
+    top: calc(136 * var(--u));
+  }
+}
+
+/* The run's summary has its rows two to a line. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-screen[data-kind="summary"]
+  .hud-screen-card {
+  width: min(calc(860 * var(--u)), calc(100% - 128 * var(--u)));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--kit-space-6);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary tr {
+  display: flex;
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary td:last-child {
+  flex: 1;
+  padding-left: var(--kit-space-4);
+}
+
+/* The styles' card is as wide as the window lets it. With the largest writing in a squarer window the
+   styles leave out where they come from, and keep what they do. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-styles {
+  width: calc(1180 * var(--u));
+  padding-top: calc(14 * var(--u));
+  padding-bottom: calc(12 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-style-cards {
+  margin-top: var(--kit-space-4);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud .hud-style-back {
+  margin-top: var(--kit-space-3);
+}
+
+@media (max-aspect-ratio: 8 / 5) {
+  [data-text-size="largest"] .hud-style-about {
+    display: none;
+  }
+}
+
+/*
+ * The shop keeps its head and its two ways on where they are, and what is for sale and the sets scroll
+ * between them where they need more than there is. A focus that moves brings what it is on into view.
+ */
+@media (min-aspect-ratio: 1 / 1) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    width: min(calc(1248 * var(--u)), calc(100% - 32 * var(--u)));
+    padding-top: var(--kit-space-4);
+    overflow: hidden;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-heading {
+    display: flex;
+    align-items: baseline;
+    gap: var(--kit-space-4);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) calc(330 * var(--u));
+    gap: var(--kit-space-4);
+    min-height: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-side {
+    min-height: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) :is(.hud-shop-goods, .hud-shop-sets) {
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: var(--kit-space-3);
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
+    position: static;
+    margin-right: calc(44 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-line {
+    padding-right: calc(124 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-text {
+    -webkit-line-clamp: 6;
+  }
+}
+
+@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 8 / 5) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr) calc(300 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud-offer:not(.hud-staple)
+    .hud-offer-buy {
+    margin-right: calc(-6 * var(--u));
+    margin-left: calc(-6 * var(--u));
+    letter-spacing: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-staple {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name top buy"
+      "text text text";
+  }
+}

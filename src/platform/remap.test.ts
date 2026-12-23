@@ -10,7 +10,7 @@ import {
 } from "./remap";
 
 /** Rebinds in turn, each of which has to work. */
-function after(...steps: [Control, Device, string | number][]): BindingChanges {
+function following(...steps: [Control, Device, string | number][]): BindingChanges {
   return steps.reduce((changes, [control, device, input]) => {
     const step = rebind(changes, control, device, input);
     if (!step.ok) throw new Error(`${control} can't be on ${input}: ${step.why}`);
@@ -26,7 +26,7 @@ describe("rebinding", () => {
   });
 
   it("puts a control on a key, a mouse button or a gamepad's button, and back", () => {
-    const changed = after(
+    const changed = following(
       ["throw", "hand", "KeyF"],
       ["breathe", "hand", "Mouse2"],
       ["reroll", "pad", PAD.leftStick],
@@ -57,7 +57,7 @@ describe("rebinding", () => {
 
   it("sends a control back to its own key when it can't have the other's", () => {
     // Pausing gave up nothing but Escape, which only pauses and goes back.
-    const step = rebind(after(["up", "hand", "KeyP"]), "pause", "hand", "KeyP");
+    const step = rebind(following(["up", "hand", "KeyP"]), "pause", "hand", "KeyP");
     expect(step).toMatchObject({ ok: true, moved: ["up"] });
     expect(step.ok && keys(step.changes, "up")).toEqual(["ArrowUp"]);
   });
@@ -69,12 +69,12 @@ describe("rebinding", () => {
       why: "always",
       by: "confirm",
     });
-    const moved = after(["breathe", "hand", "KeyB"]);
+    const moved = following(["breathe", "hand", "KeyB"]);
     expect(rebind(moved, "pause", "hand", "KeyB")).toMatchObject({ ok: true, moved: ["breathe"] });
-    const both = after(["throw", "hand", "Space"]);
+    const both = following(["throw", "hand", "Space"]);
     expect(rebind(both, "breathe", "hand", "Escape")).toMatchObject({ ok: false, by: "pause" });
     // Every way the breath could go is taken: its own Space by the throw.
-    const stuck = after(["throw", "hand", "Space"], ["breathe", "hand", "KeyB"]);
+    const stuck = following(["throw", "hand", "Space"], ["breathe", "hand", "KeyB"]);
     expect(rebind(stuck, "pause", "hand", "KeyB")).toEqual({
       ok: false,
       why: "taken",

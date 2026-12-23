@@ -24,3 +24,17 @@
   --kit-rare-ink: #0b4aa8;
   --kit-legendary-ink: #99124f;
 }
+
+/* In the dart case an upgrade's rarity is only the edge of its row, so there each has a line of its own too. */
+[data-colours="safe"] .hud-owned[data-rarity="uncommon"] {
+  border-left-style: dotted;
+}
+
+[data-colours="safe"] .hud-owned[data-rarity="rare"] {
+  border-left-style: dashed;
+}
+
+[data-colours="safe"] .hud-owned[data-rarity="legendary"] {
+  border-left-width: calc(6 * var(--u));
+  border-left-style: double;
+}

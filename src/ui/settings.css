@@ -1,0 +1,140 @@
+/*
+ * The settings' pages: the tabs over them, and the rows of keys and buttons. The panel, its rows and its
+ * switches are in hud.css. Colours, type and shared components come from the UI kit (`kit.css`).
+ */
+
+/* One size for every page, so the tabs stay put. A page that needs more, with the largest writing, scrolls. */
+.hud-settings-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: calc(400 * var(--u));
+  height: calc(524 * var(--u));
+}
+
+.hud-settings-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--kit-space-1);
+  margin-bottom: var(--kit-space-2);
+  border-bottom: 1px solid var(--kit-brass-deep);
+}
+
+/* A tab: a quiet plate, and a brass one for the page that is open. */
+.hud-settings-tab {
+  flex: 1 1 auto;
+  padding: calc(7 * var(--u)) var(--kit-space-2) var(--kit-space-2);
+  border: 1px solid var(--kit-edge);
+  border-bottom: none;
+  border-radius: var(--kit-radius-m) var(--kit-radius-m) 0 0;
+  background: var(--kit-tint);
+  color: var(--kit-ink);
+  font: 700 var(--kit-text-s) / 1.1 var(--kit-font-ui);
+  cursor: pointer;
+}
+
+.hud-settings-tab:hover {
+  background: var(--kit-tint-brass);
+  color: var(--kit-brass-light);
+}
+
+.hud-settings-tab[aria-selected="true"] {
+  border-color: var(--kit-brass-deep);
+  background: linear-gradient(180deg, var(--kit-brass-light), var(--kit-brass));
+  color: var(--kit-brass-ink);
+}
+
+.hud-settings-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--kit-glow-focus);
+}
+
+.hud-settings-page {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Room for the focus ring, which would be cut at the page's edge. */
+  margin: 0 calc(-6 * var(--u));
+  padding: calc(4 * var(--u)) calc(6 * var(--u));
+  scrollbar-color: var(--kit-brass-deep) transparent;
+  scrollbar-width: thin;
+}
+
+/* The reset stands at the bottom of its page. Its question grows upwards from there, so "Keep it" takes the
+   place of the button that asked. */
+.hud-settings-page:not([hidden]):has(> .hud-reset) {
+  display: flex;
+  flex-direction: column;
+}
+
+.hud-settings-page > .hud-reset {
+  margin-top: auto;
+}
+
+.hud-bindings {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.hud-binding-rows {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: calc(3 * var(--u)) var(--kit-space-3);
+  align-items: center;
+}
+
+.hud-binding-head {
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+  font-weight: 500;
+  text-align: center;
+}
+
+.hud-binding-name {
+  font-size: var(--kit-text-s);
+}
+
+/* What a control is on: a sunken plate that lights up while it waits for a key. */
+.hud-binding {
+  min-width: 0;
+  padding: calc(2 * var(--u)) var(--kit-space-2);
+  border: 1px solid var(--kit-edge);
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-well);
+  color: var(--kit-ink);
+  font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
+  cursor: pointer;
+}
+
+.hud-binding:hover {
+  color: var(--kit-brass-light);
+}
+
+.hud-binding:focus-visible {
+  border-color: var(--kit-brass);
+  box-shadow: var(--kit-glow-focus);
+  outline: none;
+}
+
+.hud-binding[data-waiting="true"] {
+  border-color: var(--kit-brass-deep);
+  border-style: dashed;
+  background: var(--kit-brass);
+  color: var(--kit-brass-ink);
+}
+
+/* Room for the longest answer, so nothing under it moves as it changes. */
+.hud-binding-said {
+  min-height: 2.7em;
+  margin-top: var(--kit-space-3);
+  color: var(--kit-ink-soft);
+}
+
+.hud-bindings .hud-action {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: calc(6 * var(--u)) var(--kit-space-5);
+  font-size: var(--kit-text-s);
+}
