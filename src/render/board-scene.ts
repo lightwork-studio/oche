@@ -20,6 +20,7 @@ import {
   type VenueId,
 } from "./venue";
 import { createVenue, DEFAULT_VENUE } from "./venues";
+import { createPicture, type Picture } from "./picture";
 import type { SceneContext, SceneFactory, SceneView } from "./view";
 
 /**
@@ -43,7 +44,9 @@ export function createBoardScene(
         timeMs += dtMs;
       },
       render() {
-        stage.showRoom({ timeMs, level: 1, reducedMotion: settings.reducedMotion() });
+        const reducedMotion = settings.reducedMotion();
+        if (!stage.picture.needs(timeMs, reducedMotion)) return;
+        stage.showRoom({ timeMs, level: 1, reducedMotion });
         stage.render();
       },
       venue: () => stage.venue,
@@ -68,6 +71,11 @@ export interface Stage {
   readonly geometry: BoardGeometry;
   /** The room reflection, for metal that should mirror the same room as the wire. */
   readonly reflections: THREE.Texture;
+  /**
+   * What the canvas shows, for a scene to leave out the frames that would draw it again. It is lost
+   * when the canvas gets another size, the room changes or the graphics card loses it.
+   */
+  readonly picture: Picture;
   render(): void;
   /**
    * Has the graphics driver start on the shaders of everything in the scene, shown or not, in the
@@ -159,6 +167,9 @@ function buildStage(
   renderer.shadowMap.type = THREE.PCFShadowMap;
   root.appendChild(renderer.domElement);
 
+  const picture = createPicture();
+  renderer.domElement.addEventListener("webglcontextrestored", picture.lose);
+
   const scene = new THREE.Scene();
   const background = new THREE.Color();
   scene.background = background;
@@ -224,6 +235,7 @@ function buildStage(
       return board.geometry;
     },
     reflections: environment.texture,
+    picture,
     render() {
       renderer.render(scene, camera);
     },
@@ -245,6 +257,7 @@ function buildStage(
     },
     setVenue(id) {
       if (id === venue.id && bodyRadius() === fitted) return false;
+      picture.lose();
       const ready = prepared;
       prepared = null;
       const old = venue;
@@ -302,6 +315,7 @@ function buildStage(
       return venue.swingRadius ?? 0;
     },
     resize(width, height) {
+      picture.lose();
       renderer.setPixelRatio(scenePixelRatio(window, height));
       renderer.setSize(width, height);
       camera.aspect = width / Math.max(height, 1);

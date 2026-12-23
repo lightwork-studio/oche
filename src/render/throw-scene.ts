@@ -525,6 +525,13 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         });
         const play = summarizePlay(state, config);
         const reducedMotion = settings.reducedMotion();
+        const { waiting, paused = false } = game;
+        // Everything drawn from here on moves in steps, or follows from one of these. Only the HUD
+        // answers at once, as when the player dismisses a notice in the pause menu.
+        if (!stage.picture.needs(steps, state, config, waiting, paused, reducedMotion)) {
+          hud.update(hudModel(play, game.hudRun(), called));
+          return;
+        }
         const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);
         // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
         // power cut is part of the leg.
