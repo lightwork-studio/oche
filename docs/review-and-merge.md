@@ -27,17 +27,23 @@ A change to copy or comments only can use an author check instead, unless any of
 
 ### Review rounds
 
+Findings are graded: **P0** is broken or unsafe, **P1** is an unmet acceptance criterion or a serious
+bug, **P2** is a real bug or gap, and **P3** is a small thing. P0 to P2 block the merge.
+
 1. **The whole change.** One reviewer, plus a second, focused one for
    [changes that need additional review](#changes-that-need-additional-review). Every finding is
-   fixed in the same pull request before it merges, small ones too, or gets an answer in the PR that
-   says why not. Nothing is put off to a later task because it is small.
-2. **The fixes.** The same reviewers, or others who didn't write them, check what changed since the
-   first round. This can run at the same time as CI.
-3. **Another round** follows only when the one before had a blocking finding (P0 to P2), or when what
-   changed since then touches save data, a gate file or anything else that needs additional review.
-   Otherwise the lead checks the last fixes, unless they wrote them.
+   fixed in the same pull request before it merges, small ones too. Nothing is put off to a later task
+   because it is small. The exception is a finding that turns out to be mistaken. The PR says why,
+   and the reviewer checks that in the next round.
+2. **The fixes.** The same reviewers check what changed since the first round. If one is no longer
+   available, another independent reviewer takes their place, not the lead. This can run at the same
+   time as CI.
+3. **Another round** follows when the one before had a blocking finding, or when what changed since
+   then touches save data, a gate file or anything else that needs additional review. Otherwise the
+   lead checks the last fixes. If the lead wrote them, a reviewer does.
 
-A fix for a bug comes with a test that fails without it, in every round.
+A fix for a bug comes with a test that fails without it, in every round. Any other substantive change
+after a round, a resolved conflict included, gets another round.
 
 A review still covers the head when the only later changes are non-substantive: bringing in `main`
 without conflicts, or ticking the task's own roadmap line.
@@ -48,7 +54,9 @@ Before a squash merge, run `git fetch origin main` and verify all of these for t
 
 1. **CI passed.** The latest `check` run for this head succeeded. Pending, skipped or cancelled
    doesn't count. One re-run of a failure that looks flaky is allowed, and it is noted in the PR.
-2. **Feedback is resolved.** Every review comment and finding has an answer in the PR.
+2. **Feedback is resolved.** Every review comment and finding has an answer in the PR. The
+   [review rounds](#review-rounds) are complete for this head, and the PR says who checked the last
+   change and at which commit.
 3. **The base is current.** `git merge-base --is-ancestor origin/main <head>` succeeds. If it
    doesn't, merge anyway only when both of these hold:
    - With `mb=$(git merge-base origin/main <head>)`, the lists from
