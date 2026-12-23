@@ -16,8 +16,9 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
 `--profile new` plays the runs with a new player's upgrades. `--style` takes a starting style's ID,
-whether or not that player would have it open, and goes with `--outliers` and `--replay` too. Without it the bots play the first one, the plain _House Darts_. Every command gives the same numbers for
-the same `--seed`, however many worker threads it uses.
+whether or not that player would have it open, and goes with `--outliers` and `--replay` too. Without
+it the bots play the first one, the plain _House Darts_. Every command gives the same numbers for the
+same `--seed`, however many worker threads it uses.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
 
 ## The two bots
