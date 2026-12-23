@@ -308,7 +308,7 @@ export function opponentScatter(profile: OpponentProfile): OpponentScatter {
   let scatter = scatterCache.get(key);
   if (scatter === undefined) {
     scatter = Object.freeze({
-      scoring: fitSigma(scoringAverage, profile.average, "average"),
+      scoring: fitSigma(scoringAverage, profile.average, "average", averagesMoreThan()),
       finishing: fitSigma(doubleRate, profile.checkoutRate, "checkout rate"),
     });
     scatterCache.set(key, scatter);
@@ -320,6 +320,23 @@ export function opponentScatter(profile: OpponentProfile): OpponentScatter {
 export function scoringAverage(sigma: number): number {
   const target = bestScoringTarget(REGULATION_BOARD, sigma);
   return 3 * expectedScore(target.aim, sigma, REGULATION_BOARD);
+}
+
+/**
+ * Whether `scoringAverage(sigma)` is more than `average`, found with less work: one treble that
+ * scores that much settles it, and the one that did last time is mostly the one that does again. It
+ * leaves the ranking cache alone, which would otherwise keep every σ a fit tried for good.
+ */
+function averagesMoreThan(): (sigma: number, average: number) => boolean {
+  let trebles = checkoutSolver(REGULATION_BOARD).targets.filter((t) => t.bed === "treble");
+  return (sigma, average) => {
+    const enough = trebles.find(
+      (t) => 3 * expectedScore(t.aim, sigma, REGULATION_BOARD) > average,
+    );
+    if (enough === undefined) return false;
+    trebles = [enough, ...trebles.filter((t) => t !== enough)];
+    return true;
+  };
 }
 
 /** Chance that a dart aimed at the middle of D20 on the regulation board lands in D20. */
@@ -419,9 +436,15 @@ function highestFinish(solver: CheckoutSolver): number {
 
 /**
  * The σ at which a falling curve takes the value `wanted`, by bisection on log σ over
- * `SIGMA_RANGE`. Throws when the value is out of the curve's reach.
+ * `SIGMA_RANGE`. Throws when the value is out of the curve's reach. `isAbove` answers whether the
+ * curve is above a value at a σ, for a curve that can say so faster than it can be worked out.
  */
-function fitSigma(curve: (sigma: number) => number, wanted: number, what: string): number {
+function fitSigma(
+  curve: (sigma: number) => number,
+  wanted: number,
+  what: string,
+  isAbove = (sigma: number, value: number): boolean => curve(sigma) > value,
+): number {
   let lo = Math.log(SIGMA_RANGE.min);
   let hi = Math.log(SIGMA_RANGE.max);
   const top = curve(SIGMA_RANGE.min);
@@ -431,7 +454,7 @@ function fitSigma(curve: (sigma: number) => number, wanted: number, what: string
   }
   for (let i = 0; i < BISECTION_STEPS; i++) {
     const mid = (lo + hi) / 2;
-    if (curve(Math.exp(mid)) > wanted) lo = mid;
+    if (isAbove(Math.exp(mid), wanted)) lo = mid;
     else hi = mid;
   }
   return Math.exp((lo + hi) / 2);
