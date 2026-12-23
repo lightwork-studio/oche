@@ -16,7 +16,7 @@ import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
 import { onLeave } from "../platform/leaving";
 import { createPatience } from "../platform/patience";
-import { createProfileKeeper, type Renumbered } from "../platform/profile-save";
+import { createProfileKeeper } from "../platform/profile-save";
 import { runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
 import { type Haste, pageStorage, SAVE_WAIT_MS, waitBudget } from "../platform/storage";
@@ -166,7 +166,8 @@ export interface RunGame extends OcheGame {
  *   progress lost. While the game is paused, a timer tries again.
  *
  * - **The profile.** The lifetime stats, unlocks and achievements (`core/meta/`) are in a file of
- *   their own (`profile-save.ts`), brought up to date and saved after every save of the run. A new
+ *   their own (`profile-save.ts`), brought up to date and saved after every save of the run, and
+ *   from the run and its backup as they are loaded. A new
  *   run draws from what is unlocked as it starts. What is earned shows at the oche for a moment
  *   (`earned.ts`), and in the run's summary. The title opens the record book, where the player reads
  *   it all, and the settings can clear it.
@@ -259,16 +260,47 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
     screen === kind && !paused && shown === kind && screenMs >= guard;
 
-  /** Counts what is new of the player's run in their profile, and shows what it earned them. */
-  const track = (haste?: Haste): void => {
+  /**
+   * Counts what is new of the player's run in their profile, and shows what it earned them. `stored`
+   * says whether the run is saved as it is.
+   */
+  const track = (haste?: Haste, stored = true): void => {
     if (keeper === null || !started) return;
-    earned.add(keeper.track(session.run, session.record(), haste));
+    earned.add(keeper.track(session.run, session.record(), haste, stored));
   };
-  /** Gives the run its new number, once the profile was read that says which came before it. */
-  const renumber = (moved: Renumbered | null): void => {
-    if (moved === null || !started || session.run.number < moved.from) return;
-    session.renumber(session.run.number + moved.by);
-    dirty = true;
+  /** Gives `played` its own number in place of a stand-in, if the profile can say it by now. */
+  const settle = (played: RunSession): boolean => {
+    const number = keeper?.numberOf(played.run) ?? null;
+    if (number !== null) played.renumber(number);
+    return number !== null;
+  };
+  /**
+   * After the profile's file was read late: the run gets its number and is saved with it, and only
+   * then the profile, so the two always agree on which run it is.
+   */
+  const profileRead = (wait: SaveWait): void => {
+    if (settle(session)) save(wait);
+    else keeper?.save(wait === "never" ? "quick" : patience.haste());
+  };
+  /**
+   * Counts what the slot's runs hold and the profile doesn't, because the game stopped before it was
+   * saved: of the run just loaded, and of the one it replaced, which is still the backup right after.
+   */
+  const catchUp = (haste?: Haste): void => {
+    if (keeper === null) return;
+    const before =
+      loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste) : null;
+    // A backup with a stand-in was counted when the run after it got its number.
+    if (
+      before !== null &&
+      before.run.number !== session.run.number &&
+      (session.run.provisional || !before.run.provisional)
+    ) {
+      settle(before);
+      keeper.leave(before.run, before.record());
+    }
+    if (settle(session)) save();
+    else track(haste);
   };
   const save = (wait: SaveWait = "sometimes"): void => {
     const wasReadOnly = slot.readOnly;
@@ -295,8 +327,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       console.warn(`oche: the run wasn't saved: ${saved.message}`);
     }
     // After the run, which holds what the profile counts: whichever save the game stops at, the
-    // profile catches up from the run.
-    track(hasteNow());
+    // profile catches up from the run. And not while the run can't be stored, or the profile would
+    // know of legs the player gets to play again.
+    track(hasteNow(), saved.ok || saved.reason !== "storage");
     if (paused) retryWhilePaused();
   };
   /** How long after the last try a failed save is due again. */
@@ -311,7 +344,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   };
   if (fresh && started) save();
   // A run the profile is behind on, such as one from before there was a profile.
-  else track();
+  else if (started) catchUp();
   /** Whether a save that failed is due again. */
   const retryDue = (): boolean => dirty && failures > 0 && unsavedMs >= retryMs();
   /**
@@ -337,12 +370,14 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (loaded.status === "locked") return;
     notice = noticeFor(loaded);
     if (loaded.status !== "loaded") return;
+    // The run played meanwhile gives way to it.
+    if (started) keeper?.leave(session.run, session.record());
     session = loaded.value;
     started = true;
     inSlot = true;
     dirty = false;
     failures = 0;
-    track(haste);
+    catchUp(haste);
   };
   const flush = (): void => {
     if (dirty) save();
@@ -372,8 +407,15 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   /** Starts a new run on `seed`, or on a seed of the game's, and puts the player at the oche. */
   const begin = (seed: string | null): void => {
     const avoid = started ? session.run.seed : null;
-    // The last chance to find what the player has unlocked.
-    renumber(keeper?.read() ?? null);
+    // The last chance to find what the player has unlocked, and to keep what the profile hasn't of
+    // the run that makes way.
+    keeper?.read();
+    if (started) {
+      if (settle(session)) dirty = true;
+      flush();
+      keeper?.leave(session.run, session.record());
+    }
+    keeper?.save(patience.haste());
     const from = keeper?.newRun(started ? session.run.number : 0);
     session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, from);
     earned.clear();
@@ -457,7 +499,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         screenMs = 0;
       }
       screenMs += dtMs;
-      renumber(keeper?.retry(dtMs, patience.haste()) ?? null);
+      if (keeper?.retry(dtMs, patience.haste())) profileRead("sometimes");
       if (screen === "title" && slot.locked) {
         lockedMs += dtMs;
         if (lockedMs >= LOCKED_RETRY_MS) readLocked("quick");
@@ -475,7 +517,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       unsavedMs += dtMs;
       const { state } = session;
       const still = state.phase === "visit-over" || state.phase === "leg-over";
-      renumber(keeper?.retry(dtMs, still ? patience.haste() : "quick") ?? null);
+      if (keeper?.retry(dtMs, still ? patience.haste() : "quick")) {
+        profileRead(still ? "sometimes" : "never");
+      }
       const aiming = state.phase === "aiming" && currentPlayer(state.match) === PLAYER;
       if (step.checkpoint || (aiming && unsavedMs >= AIMING_SAVE_MS) || retryDue()) save("never");
       if (waitDue()) save();
@@ -541,7 +585,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       screen = "book";
     },
     resetProgress() {
-      const done = keeper?.reset() ?? false;
+      const done = keeper?.reset(started ? session.run.number : 0) ?? false;
       if (done) earned.clear();
       return done;
     },
@@ -704,7 +748,7 @@ function noticeFor(loaded: LoadResult<unknown>): HudNoticeKind | null {
     case "newer":
       return "newer";
     case "unreadable":
-      return "unreadable";
+      return loaded.kept ? "unreadable" : "unreadable-lost";
     case "locked":
       return "locked";
     case "loaded":

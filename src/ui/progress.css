@@ -207,23 +207,57 @@
 
 /* What was just earned: notes in the right column, clear of the board. They take no mouse. */
 .hud-earned {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--kit-space-2);
 }
 
-/* In a window taller than wide, the board reaches under the column: they stand in a row below it,
-   above the opponent's plate and its longest line. */
-@media (max-aspect-ratio: 1 / 1) {
+/* A leg's end earns the most, so they stand out over the backdrop of its result, beside the card. */
+.hud-earned[data-over="true"] {
+  z-index: 1;
+}
+
+/* In a squarer window the column starts lower (`.hud-right`), and under a twist and two hazards there is
+   no room left in it, or the board reaches under it: they stand in the corner below, with their names
+   alone. Beside the result's card there is no room for them, but in a row under it. Both keep clear of
+   the settings' button. */
+@media (max-aspect-ratio: 4 / 3) {
   .hud-earned {
     position: fixed;
+    right: calc(12 * var(--u));
+    bottom: calc(60 * var(--u));
+  }
+
+  .hud-earned:not([data-over="true"]) .hud-goal-how {
+    display: none;
+  }
+
+  .hud-earned[data-over="true"] {
+    right: calc(48 * var(--u));
+    bottom: calc(24 * var(--u));
+    left: 0;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+  }
+}
+
+/* In a window taller than wide they stand in a row below the board, above the opponent's plate and its
+   longest line. */
+@media (max-aspect-ratio: 1 / 1) {
+  .hud-earned {
     right: 0;
     bottom: calc(210 * var(--u));
     left: 0;
     flex-direction: row;
     align-items: stretch;
     justify-content: center;
+  }
+
+  .hud-earned:not([data-over="true"]) .hud-goal-how {
+    display: block;
   }
 }
 

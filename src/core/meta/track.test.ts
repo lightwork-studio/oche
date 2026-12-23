@@ -7,7 +7,7 @@ import { type RunState, startRun } from "../run/run";
 import { isStaple } from "../run/shop";
 import { ACHIEVEMENTS } from "./achievements";
 import { legLost, legWon, runWith } from "./fixtures";
-import { NEW_PROFILE, type Profile, withLegInPlay } from "./profile";
+import { NEW_PROFILE, type Profile, resetProfile, withLegInPlay } from "./profile";
 import { favouriteDouble, lifetimeAverage, progressOf, statOf } from "./stats";
 import { track } from "./track";
 import { isOpen, openUpgrades, UNLOCKS } from "./unlocks";
@@ -188,13 +188,23 @@ describe("keeping track", () => {
     const { profile } = see(NEW_PROFILE, runWith(legs));
     expect(profile.totals.trebles).toBe(30);
     const inPlay = legWon({ won: false, checkout: null }, { finish: null, trebles: 10 });
-    expect(withLegInPlay(profile, inPlay).totals.trebles).toBe(40);
+    expect(withLegInPlay(profile, runWith(legs), inPlay).totals.trebles).toBe(40);
     expect(ids(see(profile, runWith(legs), inPlay).earned)).toContain("hot-hand");
     // Back in an older save, the third leg is played again.
     expect(ids(see(profile, runWith(legs.slice(0, 2)), inPlay).earned)).not.toContain("hot-hand");
-    // And a run from before the last one adds nothing.
-    const later = see(profile, runWith([], { number: 2 })).profile;
-    expect(ids(see(later, runWith(legs), inPlay).earned)).not.toContain("hot-hand");
+    // And a run from before a reset adds nothing.
+    const later = resetProfile(profile, 1);
+    expect(see(later, runWith(legs), inPlay)).toEqual({ profile: later, earned: [] });
+  });
+
+  it("counts a leg the player leaves for good, and earns what that makes", () => {
+    const inPlay = legWon({ won: false, checkout: null }, { finish: null, trebles: 40 });
+    const left = track(NEW_PROFILE, runWith([]), inPlay, GAME_CONTENT, true);
+    expect(left.profile.totals).toMatchObject({ trebles: 40, legsWon: 0, legsLost: 0 });
+    expect(ids(left.earned)).toContain("hot-hand");
+    // Back in the run, the same visits don't count twice.
+    const back = see(left.profile, runWith([]), inPlay);
+    expect(back).toEqual({ profile: left.profile, earned: [] });
   });
 
   it("changes nothing for a run in play: what it can draw from was set as it started", () => {

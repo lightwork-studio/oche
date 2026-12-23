@@ -61,6 +61,7 @@ describe("a run", () => {
     expect(session.run).toEqual({
       seed: "ladder",
       number: 1,
+      provisional: false,
       unlocked: GAME_CONTENT.ofKind("upgrade").map((d) => d.id),
       ladder: LADDER.id,
       leg: 0,
@@ -366,11 +367,14 @@ describe("what a run takes from the player's profile, and keeps for it", () => {
     expect(done?.tally?.gold).toBe(session.run.gold);
   });
 
-  it("can be given another number, which it saves", () => {
-    const session = startRunSession("meta", OPTIONS);
+  it("can start with a stand-in for its number, which it saves, and get its own later", () => {
+    const session = startRunSession("meta", OPTIONS, { number: 2, provisional: true });
+    expect(session.save().run).toMatchObject({ number: 2, provisional: true });
+    const read = decodeRunSave(encodeRunSave(session.save()), LADDER);
+    expect(read.run).toMatchObject({ number: 2, provisional: true });
     session.renumber(9);
-    expect(session.run.number).toBe(9);
-    expect(session.save().run.number).toBe(9);
+    expect(session.run).toMatchObject({ number: 9, provisional: false });
+    expect(session.save().run).toMatchObject({ number: 9, provisional: false });
   });
 });
 

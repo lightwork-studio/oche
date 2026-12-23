@@ -14,6 +14,7 @@ import {
 import { DEFAULT_MATCH_CONFIG, type MatchState } from "../match/match";
 import {
   DataError,
+  readBoolean,
   readChoice,
   readList,
   readNullable,
@@ -87,6 +88,12 @@ export interface RunState {
    */
   readonly number: number;
   /**
+   * Whether `number` is only a stand-in: the run started while the profile couldn't be read, so
+   * nobody knew which number was next. It gets its own once the profile is read, and isn't counted
+   * for good before.
+   */
+  readonly provisional: boolean;
+  /**
    * The content IDs of the upgrades that were unlocked when the run started, staples included, in
    * the content's order. The shop offers these and no others, so an upgrade unlocked during the run,
    * or added to the game since, changes nothing about its seed.
@@ -152,6 +159,8 @@ export const PLAYER = 0;
 export interface NewRun {
   /** The run's number (`RunState.number`). 1 when left out. */
   readonly number?: number;
+  /** Whether the number is a stand-in (`RunState.provisional`). False when left out. */
+  readonly provisional?: boolean;
   /** The upgrades that are unlocked (`RunState.unlocked`). Every upgrade there is when left out. */
   readonly unlocked?: readonly string[];
 }
@@ -188,6 +197,7 @@ export function startRun(
   return {
     seed,
     number,
+    provisional: start.provisional ?? false,
     unlocked,
     ladder: ladder.id,
     leg: 0,
@@ -479,6 +489,7 @@ export function readRunState(
   const r = readObject(value, path, [
     "seed",
     "number",
+    "provisional",
     "unlocked",
     "ladder",
     "leg",
@@ -504,6 +515,7 @@ export function readRunState(
   const run: RunState = {
     seed,
     number: readNumber(r.number, `${path}.number`, { min: 1, max: MAX_RUN_NUMBER, integer: true }),
+    provisional: readBoolean(r.provisional, `${path}.provisional`),
     unlocked: readList(
       r.unlocked,
       `${path}.unlocked`,

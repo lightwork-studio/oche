@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { PLACEHOLDER_LADDER } from "../content/ladder";
 import { autoplayInput } from "../run/autoplay";
+import { MAX_RUN_NUMBER } from "../run/run";
 import { startRunSession } from "../run/session";
 import { legLost, legWon, runWith } from "./fixtures";
 import {
+  COUNTED_RUNS,
+  countLeft,
   countRun,
+  MAX_ENTRIES,
   NEW_PROFILE,
+  nextRunNumber,
   type Profile,
   readProfile,
   resetProfile,
@@ -20,7 +25,10 @@ describe("counting a run", () => {
   it("counts a run as it starts, each leg as it ends, and its end", () => {
     const started = count(NEW_PROFILE, runWith([]));
     expect(started.totals).toEqual({ ...NEW_PROFILE.totals, runs: 1 });
-    expect(started.counted).toEqual({ run: 1, legs: 0, over: false });
+    expect(started.counted).toEqual({
+      floor: 0,
+      runs: [{ run: 1, legs: 0, over: null, left: null }],
+    });
 
     const one = count(started, runWith([legWon()]));
     expect(one.totals).toEqual({
@@ -77,7 +85,10 @@ describe("counting a run", () => {
       regular: { won: 1, lost: 0 },
       deckhand: { won: 0, lost: 1 },
     });
-    expect(two.counted).toEqual({ run: 1, legs: 2, over: true });
+    // What was counted of the lost leg is kept, should the player get to play it again.
+    expect(two.counted.runs).toEqual([
+      { run: 1, legs: 2, over: "lost", left: expect.objectContaining({ darts: 18, gold: 30 }) },
+    ]);
   });
 
   it("counts a run once, however often and in whatever pieces it is counted", () => {
@@ -111,12 +122,108 @@ describe("counting a run", () => {
     expect(on.totals).toMatchObject({ legsWon: 4, darts: 60 });
   });
 
-  it("counts the next run by its number, and never one from before", () => {
+  it("counts the next run by its number, and goes on with the one before should it come back", () => {
     const first = count(NEW_PROFILE, runWith([legWon(), legLost()], { number: 1 }));
     const second = count(first, runWith([legWon()], { number: 2 }));
     expect(second.totals).toMatchObject({ runs: 2, legsWon: 2, legsLost: 1, runsLost: 1 });
-    expect(second.counted).toEqual({ run: 2, legs: 1, over: false });
-    expect(count(second, runWith([legWon(), legWon(), legWon()], { number: 1 }))).toBe(second);
+    expect(second.counted.runs).toMatchObject([
+      { run: 1, legs: 2, over: "lost" },
+      { run: 2, legs: 1, over: null, left: null },
+    ]);
+    // The backup of the first run holds nothing new.
+    for (const legs of [[legWon()], [legWon(), legLost()]]) {
+      expect(count(second, runWith(legs, { number: 1 }))).toEqual(second);
+    }
+    // A run whose file was held as the second one started is still being played.
+    const third = count(second, runWith([legWon(), legWon()], { number: 3 }));
+    const back = count(third, runWith([legWon(), legWon(), legWon()], { number: 2 }));
+    expect(back.totals).toMatchObject({ runs: 3, legsWon: 6 });
+    expect(nextRunNumber(back)).toBe(4);
+  });
+
+  it("lets go of a run once enough have come after it, and never counts it again", () => {
+    let profile = NEW_PROFILE;
+    for (let number = 1; number <= COUNTED_RUNS + 2; number++) {
+      profile = count(profile, runWith([legWon()], { number }));
+    }
+    expect(profile.counted.floor).toBe(2);
+    expect(profile.counted.runs.map((r) => r.run)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(count(profile, runWith([legWon(), legWon()], { number: 2 }))).toBe(profile);
+    const third = count(profile, runWith([legWon(), legWon()], { number: 3 }));
+    expect(third.totals).toMatchObject({ runs: 10, legsWon: 11 });
+  });
+
+  it("puts a lost run right when the player went back to before the loss and won", () => {
+    const lost = count(NEW_PROFILE, runWith([legWon(), legLost()]));
+    expect(lost.totals).toMatchObject({ runsLost: 1, legsLost: 1, darts: 33 });
+    // Back in the leg, nothing changes until it is decided again.
+    expect(count(lost, runWith([legWon()]))).toEqual(lost);
+    const won = count(lost, runWith([legWon(), legWon()]));
+    expect(won.totals).toMatchObject({ runs: 1, runsLost: 0, legsWon: 2, legsLost: 0 });
+    expect(won.opponents).toEqual({ regular: { won: 2, lost: 0 } });
+    // The leg's darts count once: the most that was thrown in it, either way.
+    expect(won.totals).toMatchObject({ darts: 15 + 18, gold: 120 });
+    const all = PLACEHOLDER_LADDER.legs.map(() => legWon());
+    expect(count(won, runWith(all)).totals).toMatchObject({ runsWon: 1, runsLost: 0, legsWon: 9 });
+    // Lost once more, it is the same loss.
+    expect(count(lost, runWith([legWon(), legLost()]))).toEqual(lost);
+  });
+
+  it("counts a leg once when it is won, then lost, then won again from older saves", () => {
+    const two = count(NEW_PROFILE, runWith([legWon(), legWon()]));
+    const lost = count(two, runWith([legWon(), legLost()]));
+    expect(lost.totals).toMatchObject({ runsLost: 1, legsWon: 2, legsLost: 0 });
+    const on = count(lost, runWith([legWon(), legWon(), legWon()]));
+    expect(on.totals).toMatchObject({ runsLost: 0, legsWon: 3, legsLost: 0, darts: 45 });
+    expect(on.opponents).toEqual({ regular: { won: 3, lost: 0 } });
+  });
+
+  it("counts the visits of a leg the player left, once, whatever becomes of the run", () => {
+    const run = runWith([legWon()]);
+    const one = count(NEW_PROFILE, run);
+    const inPlay = legLost({ gold: 12, basePay: 10, busts: 1 });
+    const left = countLeft(one, run, inPlay);
+    expect(left.totals).toMatchObject({ darts: 33, busts: 1, gold: 72, basePay: 60 });
+    // It isn't a leg won or lost, and the run isn't over.
+    expect(left.totals).toMatchObject({ legsWon: 1, legsLost: 0, runsLost: 0 });
+    expect(countLeft(left, run, inPlay)).toEqual(left);
+    expect(count(left, run)).toEqual(left);
+    // The run comes back after all: only the rest of the leg is new.
+    expect(withLegInPlay(left, run, inPlay).totals).toEqual(left.totals);
+    const whole = count(left, runWith([legWon(), legWon({ darts: 24 }, { busts: 3 })]));
+    expect(whole.totals).toMatchObject({ darts: 15 + 24, busts: 3, legsWon: 2, gold: 120 });
+    // A leg that was counted, or a run that is over, has nothing left in play.
+    expect(countLeft(whole, run, inPlay)).toBe(whole);
+    const over = count(NEW_PROFILE, runWith([legLost()]));
+    expect(countLeft(over, runWith([legLost()]), inPlay)).toBe(over);
+  });
+
+  it("counts whole numbers it can read back, whatever a save holds", () => {
+    const huge = Number.MAX_VALUE;
+    const odd = legWon(
+      { darts: huge, scored: 1e300, checkout: 170.4 },
+      { trebles: huge, gold: huge, bestVisit: 1e200 },
+    );
+    const run = runWith([odd, odd, legWon({ darts: 0, scored: 600, checkout: -5 })]);
+    const profile = count(NEW_PROFILE, run);
+    expect(readProfile(JSON.parse(JSON.stringify(profile)), "profile")).toEqual(profile);
+    expect(profile.totals.darts).toBe(Number.MAX_SAFE_INTEGER);
+    expect(profile.bests).toMatchObject({ checkout: 170, leg: 1 });
+
+    // No opponent more than the reader takes.
+    const crowd = Object.fromEntries(
+      Array.from({ length: MAX_ENTRIES }, (_, i) => [`stranger-${i}`, { won: 1, lost: 0 }]),
+    );
+    const full = count({ ...NEW_PROFILE, opponents: crowd }, runWith([legWon()]));
+    expect(readProfile(JSON.parse(JSON.stringify(full)), "profile")).toEqual(full);
+    expect(full.totals.legsWon).toBe(1);
+  });
+
+  it("numbers the next run even after the last number there is", () => {
+    const end = { ...NEW_PROFILE, counted: { floor: MAX_RUN_NUMBER, runs: [] } };
+    expect(nextRunNumber(end)).toBe(MAX_RUN_NUMBER);
+    expect(resetProfile(end, MAX_RUN_NUMBER)).toEqual(end);
+    expect(count(end, runWith([legWon()], { number: nextRunNumber(end) }))).toBe(end);
   });
 
   it("counts a won run", () => {
@@ -186,7 +293,7 @@ describe("counting a run", () => {
     const rich = legWon({}, { gold: 200, basePay: 70 });
     const two = count(one, { ...runWith([rich], { number: 2 }), gold: 5 });
     expect(two.totals).toMatchObject({ gold: 60 + 30 + 200, basePay: 50 + 25 + 70, runs: 2 });
-    expect(two.counted.run).toBe(2);
+    expect(two.counted.runs.map((r) => r.run)).toEqual([1, 2]);
   });
 
   it("agrees with the darts of a run that was played", () => {
@@ -216,10 +323,11 @@ describe("counting a run", () => {
 
   it("looks at the leg in play without counting it", () => {
     const inPlay = legWon({ won: false, checkout: null }, { finish: null, bestVisit: 180 });
-    const seen = withLegInPlay(NEW_PROFILE, inPlay);
+    const started = count(NEW_PROFILE, runWith([]));
+    const seen = withLegInPlay(started, runWith([]), inPlay);
     expect(seen.totals).toMatchObject({ darts: 15, trebles: 5, legsWon: 0, legsLost: 0 });
     expect(seen.bests.visit).toBe(180);
-    expect(seen.counted).toEqual(NEW_PROFILE.counted);
+    expect(seen.counted).toEqual(started.counted);
   });
 });
 
@@ -231,14 +339,17 @@ describe("resetting the profile", () => {
       unlocks: [{ id: "encore", run: 4 }],
       achievements: [{ id: "first-leg", run: 4 }],
     };
-    const reset = resetProfile(played);
-    expect(reset).toEqual({ ...NEW_PROFILE, counted: { run: 5, legs: 0, over: true } });
+    const reset = resetProfile(played, 4);
+    expect(reset).toEqual({ ...NEW_PROFILE, counted: { floor: 4, runs: [] } });
     const on = runWith([legWon(), legWon(), legWon()], { number: 4 });
     expect(count(reset, on)).toEqual(reset);
     // The next run counts from nothing.
-    const next = count(reset, runWith([legWon()], { number: 6 }));
+    expect(nextRunNumber(reset)).toBe(5);
+    const next = count(reset, runWith([legWon()], { number: 5 }));
     expect(next.totals).toMatchObject({ runs: 1, legsWon: 1, darts: 15 });
     expect(next.bests.run).toBe(1);
+    // Nor does a run the profile hasn't seen yet, when it is the one in play.
+    expect(resetProfile(NEW_PROFILE, 9).counted.floor).toBe(9);
   });
 });
 
@@ -287,7 +398,18 @@ describe("reading a profile", () => {
       ["an unlock twice", (p) => p.unlocks.push(p.unlocks[0]), /unlocks has encore twice/],
       ["an unlock with no run", (p) => delete p.unlocks[0].run, /run is missing/],
       ["achievements in words", (p) => (p.achievements = "all"), /achievements must be a list/],
-      ["no end", (p) => (p.counted.over = 1), /counted\.over must be/],
+      ["an odd end", (p) => (p.counted.runs[0].over = 1), /runs\[0\]\.over must be/],
+      [
+        "a run twice",
+        (p) => p.counted.runs.push(p.counted.runs[0]),
+        /runs\[1\]\.run comes after 3/,
+      ],
+      ["a run under the floor", (p) => (p.counted.floor = 3), /runs\[0\]\.run comes after 3/],
+      [
+        "half a leg left",
+        (p) => (p.counted.runs[0].left = { darts: 3 }),
+        /left\.scored is missing/,
+      ],
       ["an unknown field", (p) => (p.bank = 5), /bank isn't a known field/],
       ["nothing", (p) => delete p.counted, /counted is missing/],
     ];

@@ -806,6 +806,52 @@ describe("the run save slot", () => {
     expect(loaded).toMatchObject({ status: "loaded", from: "save" });
   });
 
+  it("says whether it could keep a copy of what it couldn't read", () => {
+    const load = (files: Record<string, string>) =>
+      runSaveSlot(memorySaveStorage(files), OPTIONS).load();
+    expect(load({ [FILES.save]: "{", [FILES.backup]: "}" })).toMatchObject({ kept: true });
+    // Room for one of the two.
+    const most = Object.fromEntries(FILES.corrupt.slice(1).map((name, i) => [name, `old ${i}`]));
+    expect(load({ ...most, [FILES.save]: "{" })).toMatchObject({
+      status: "unreadable",
+      kept: true,
+    });
+    expect(load({ ...most, [FILES.save]: "{", [FILES.backup]: "}" })).toMatchObject({
+      status: "unreadable",
+      kept: false,
+    });
+  });
+
+  it("notices when someone else wrote the save, and looks into the backup without touching it", () => {
+    const storage = memorySaveStorage({ x: "1", "x.backup": "0" });
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text === "damaged") throw new Error("damaged");
+        return text;
+      },
+    });
+    slot.load();
+    expect(slot.changed()).toBe(false);
+    expect(slot.peekBackup()).toBe("0");
+    slot.save("2");
+    expect(slot.changed()).toBe(false);
+    storage.files.set("x", "3");
+    expect(slot.changed()).toBe(true);
+    slot.load();
+    expect(slot.changed()).toBe(false);
+    // Gone, it says nothing new, and a damaged one it has seen isn't news either.
+    storage.files.delete("x");
+    expect(slot.changed()).toBe(false);
+    storage.files.set("x", "damaged");
+    expect(slot.changed()).toBe(true);
+    slot.load();
+    expect(slot.changed()).toBe(false);
+    storage.files.set("x.backup", "damaged");
+    const before = new Map(storage.files);
+    expect(slot.peekBackup()).toBeNull();
+    expect(storage.files).toEqual(before);
+  });
+
   it("runs the full decode on load but only the quick check on save", () => {
     const decoded: string[] = [];
     const checked: string[] = [];

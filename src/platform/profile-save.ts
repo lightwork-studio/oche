@@ -1,5 +1,11 @@
 import type { ContentRegistry } from "../core/content/registry";
-import { NEW_PROFILE, type Profile, resetProfile } from "../core/meta/profile";
+import {
+  MAX_ENTRIES,
+  NEW_PROFILE,
+  nextRunNumber,
+  type Profile,
+  resetProfile,
+} from "../core/meta/profile";
 import { decodeProfile, encodeProfile } from "../core/meta/profile-save";
 import { type EarnedNow, track } from "../core/meta/track";
 import { openUpgrades } from "../core/meta/unlocks";
@@ -20,7 +26,7 @@ export const PROFILE_RETRY_MS = 1000;
 export type ProfileUnsaved = "newer" | "locked" | "storage";
 
 /** What the player should be told about their profile's file. */
-export type ProfileNotice = "newer" | "unreadable" | "backup" | "locked";
+export type ProfileNotice = "newer" | "unreadable" | "unreadable-lost" | "backup" | "locked";
 
 /**
  * The player's profile while the game runs: loaded from its own save slot (`save-slot.ts`, so with a
@@ -28,15 +34,24 @@ export type ProfileNotice = "newer" | "unreadable" | "backup" | "locked";
  * the run, and saved after it.
  *
  * It never stands in the way of playing, and never throws:
- * - **Unreadable**, both the file and its backup: a new profile starts, the slot keeps copies, and
- *   the player is told. The run in play counts again from its first leg, which it holds.
+ * - **Unreadable**, both the file and its backup: a new profile starts, the slot keeps copies while
+ *   it has room, and the player is told. The run in play counts again from its first leg, which it
+ *   holds.
  * - **From a newer game**: the file is left as it is, and what is earned here is only kept until the
  *   page closes.
  * - **Held by another program**: nothing is written over it. A new profile counts meanwhile, and once
  *   the file can be read, the runs played meanwhile are counted again on top of what is in it
- *   (`retry`). The runs started meanwhile couldn't know which number was next, so they get new ones,
- *   after the profile's: `retry` says by how much, for the run in play.
+ *   (`read`).
+ * - **Written by another window**: what this one hasn't saved yet is counted on top of what is in the
+ *   file, in the same way.
  * - **Can't be written**: it is tried again every `PROFILE_RETRY_MS`, and with every change.
+ *
+ * **Never ahead of the run.** While the run itself can't be saved, neither is what the profile counted
+ * of it: a game that stops then goes on from the older run and the older profile, which agree.
+ *
+ * **Numbers.** A run started while the file is held, or a newer game's, can't know which number is
+ * next. It gets a stand-in (`RunState.provisional`), and its own once the file was read (`numberOf`).
+ * The number of any other run never changes.
  */
 export interface ProfileKeeper {
   readonly profile: Profile;
@@ -50,26 +65,60 @@ export interface ProfileKeeper {
   dismiss(): void;
   /** What a new run starts with: the next number after `after` and every run counted, and the unlocks. */
   newRun(after: number): NewRun;
-  /** Counts what is new of `run` and its leg in play, saves the profile if it changed, and says what was earned. */
-  track(run: RunState, inPlay: LegRecord | null, haste?: Haste): readonly EarnedNow[];
+  /**
+   * The run's own number, for a run that has a stand-in. Null for any other run, and while the file
+   * can't say it. Whoever holds the run gives it the number, and saves it before the profile.
+   */
+  numberOf(run: RunState): number | null;
+  /**
+   * Counts what is new of `run` and its leg in play, saves the profile if it changed, and says what
+   * was earned. `runSaved` says whether the run could be stored as it is.
+   */
+  track(
+    run: RunState,
+    inPlay: LegRecord | null,
+    haste?: Haste,
+    runSaved?: boolean,
+  ): readonly EarnedNow[];
+  /**
+   * Counts the run and the visits of its leg in play for good, as another run takes its place. It
+   * doesn't save.
+   */
+  leave(run: RunState, inPlay: LegRecord | null): void;
   /** Saves the profile if it has changed since it was last saved. */
   save(haste?: Haste): void;
   /**
-   * Moves on by `dtMs`, and once `PROFILE_RETRY_MS` are over tries again what failed. Gives how far
-   * the numbers of the runs from `from` on moved, once a held file was read, or null.
+   * Moves on by `dtMs`, and once `PROFILE_RETRY_MS` are over tries again what failed. Says whether it
+   * read a held file, as `read` does.
    */
-  retry(dtMs: number, haste: Haste | undefined): Renumbered | null;
-  /** Reads a held file now. As `retry`. */
-  read(haste?: Haste): Renumbered | null;
-  /** Clears the profile, and says whether it did: not while its file is a newer game's, or held. */
-  reset(): boolean;
+  retry(dtMs: number, haste: Haste | undefined): boolean;
+  /**
+   * Reads a held file now, and says whether it could. It doesn't save, since the run at the oche may
+   * get its number first (`numberOf`).
+   */
+  read(haste?: Haste): boolean;
+  /**
+   * Clears the profile, and says whether it did: not while its file is a newer game's, or held.
+   * `run` is the number of the run the player is in, or 0: nothing of it counts any more.
+   */
+  reset(run: number): boolean;
 }
 
-export interface Renumbered {
-  /** The number of the first run that moved. */
-  readonly from: number;
-  /** What to add to it, and to every one after it. */
-  readonly by: number;
+/** A run counted since the last save, as it was last seen. */
+interface OwedRun {
+  readonly run: RunState;
+  /** The leg the player left it in, or null. */
+  readonly left: LegRecord | null;
+}
+
+/** Something earned since the last save, in the run with the key `of`. */
+interface FreshlyEarned extends EarnedNow {
+  readonly of: string;
+}
+
+/** Tells the runs of a page apart, also those whose number is only a stand-in. */
+function keyOf({ number, provisional, seed }: RunState): string {
+  return `${provisional ? "stand-in" : "run"} ${number} ${seed}`;
 }
 
 export function createProfileKeeper(
@@ -90,67 +139,109 @@ export function createProfileKeeper(
   let dirty = false;
   let warned = false;
   let sinceMs = 0;
-  /** The runs counted while the file was held, by number, as they were last seen. */
-  const owed = new Map<number, RunState>();
-  /** The number of the first run started while the file was held, or null. */
-  let startedHeld: number | null = null;
+  /** Whether `profile` goes on from the player's file, and not from a new one while that is held. */
+  let based = !slot.locked;
+  /** Whether the run was stored as the profile last counted it. */
+  let runStored = true;
 
-  const save = (haste?: Haste): void => {
-    // A held file is read before anything is saved over it (`read`).
-    if (!dirty || slot.locked) return;
+  // What isn't in the file yet, to count it again on top of a file that says something else.
+  const owed = new Map<string, OwedRun>();
+  let fresh: readonly FreshlyEarned[] = [];
+  /** The floor of a reset, or null for none. */
+  let resetAt: number | null = null;
+  /** The numbers given to runs that had a stand-in, by their key. */
+  const numbers = new Map<string, number>();
+
+  /** Makes `file` the profile, with everything owed on top. */
+  const rebase = (file: Profile): void => {
+    let next = resetAt === null ? file : resetProfile(file, resetAt);
+    // The runs that have their number come first, so none of the others gets it.
+    const runs = [...owed.values()].sort(
+      (a, b) =>
+        Number(a.run.provisional) - Number(b.run.provisional) || a.run.number - b.run.number,
+    );
+    owed.clear();
+    for (const { run, left } of runs) {
+      const number = run.provisional ? nextRunNumber(next) : run.number;
+      const own: RunState = { ...run, number, provisional: false };
+      if (run.provisional) numbers.set(keyOf(run), number);
+      next = track(next, own, left, content, true).profile;
+      owed.set(keyOf(own), { run: own, left });
+      fresh = fresh.map((e) => (e.of === keyOf(run) ? { ...e, of: keyOf(own) } : e));
+    }
+    // What was earned in the middle of a leg that isn't over. What the file lacks beyond that, another
+    // window has reset.
+    for (const { kind, id, of } of fresh) {
+      const run = owed.get(of)?.run.number;
+      const list = kind === "unlock" ? "unlocks" : "achievements";
+      if (run === undefined || run <= next.counted.floor || next[list].length >= MAX_ENTRIES)
+        continue;
+      if (next[list].some((e) => e.id === id)) continue;
+      next = { ...next, [list]: [...next[list], { id, run }] };
+    }
+    profile = next;
+    dirty = !same(next, file);
+  };
+
+  /** Reads the file, which is held or changed, and goes on from it. Says whether it could be read. */
+  const reload = (haste?: Haste): boolean => {
+    const wasLocked = slot.locked;
+    sinceMs = 0;
+    const result = slot.load(haste);
+    if (result.status === "locked") {
+      if (!wasLocked) notice = "locked";
+      return false;
+    }
+    loaded = result;
+    warnOf(loaded);
+    if (wasLocked || loaded.status === "newer") notice = noticeFor(loaded);
+    if (loaded.status === "newer") return true;
+    // Once the profile goes on from the file, only a newer text of the file itself says more.
+    if (loaded.status === "loaded" && (loaded.from === "save" || !based)) rebase(loaded.value);
+    else if (!based) rebase(NEW_PROFILE);
+    else dirty = true;
+    based = true;
+    return true;
+  };
+
+  const write = (haste?: Haste): void => {
     const wasReadOnly = slot.readOnly;
-    saved = slot.save(encodeProfile(profile), haste);
+    if (!wasReadOnly && slot.changed(haste)) reload(haste);
+    if (slot.locked) return;
+    saved = dirty ? slot.save(encodeProfile(profile), haste) : { ok: true };
     if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok);
     sinceMs = 0;
     dirty = !saved.ok;
     if (slot.readOnly && !wasReadOnly) notice = "newer";
-    if (saved.ok) warned = false;
-    else if (!warned && (saved.reason === "storage" || saved.reason === "invalid")) {
+    if (saved.ok) {
+      warned = false;
+      owed.clear();
+      fresh = [];
+      resetAt = null;
+    } else if (!warned && (saved.reason === "storage" || saved.reason === "invalid")) {
       warned = true;
       console.warn(`oche: the profile wasn't saved: ${saved.message}`);
     }
   };
+  const save = (haste?: Haste): void => {
+    // A held file is read before anything is saved over it (`read`).
+    if (dirty && !slot.locked && runStored) write(haste);
+  };
+  const read = (haste?: Haste): boolean => slot.locked && reload(haste);
 
-  const read = (haste?: Haste): Renumbered | null => {
-    if (!slot.locked) return null;
-    sinceMs = 0;
-    loaded = slot.load(haste);
-    if (loaded.status === "locked") return null;
-    warnOf(loaded);
-    notice = noticeFor(loaded);
-    const meanwhile = profile;
-    // Nothing in the file to add to: what counted meanwhile is the profile.
-    const base = loaded.status === "loaded" ? loaded.value : null;
-    let moved: Renumbered | null = null;
-    if (base !== null) {
-      if (startedHeld !== null && startedHeld <= base.counted.run) {
-        moved = { from: startedHeld, by: base.counted.run - startedHeld + 1 };
-      }
-      const numberOf = (run: number): number =>
-        moved !== null && run >= moved.from ? run + moved.by : run;
-      profile = base;
-      for (const run of [...owed.values()].sort((a, b) => a.number - b.number)) {
-        const again = track(profile, { ...run, number: numberOf(run.number) }, null, content);
-        profile = again.profile;
-      }
-      // What was earned in the middle of a leg that was never finished.
-      const missing = (kind: "unlocks" | "achievements") => {
-        const have = new Set(profile[kind].map((e) => e.id));
-        return meanwhile[kind]
-          .filter((e) => !have.has(e.id))
-          .map((e) => ({ id: e.id, run: numberOf(e.run) }));
-      };
-      profile = {
-        ...profile,
-        unlocks: [...profile.unlocks, ...missing("unlocks")],
-        achievements: [...profile.achievements, ...missing("achievements")],
-      };
+  const count = (run: RunState, inPlay: LegRecord | null, left: boolean): readonly EarnedNow[] => {
+    const key = keyOf(run);
+    const before = owed.get(key);
+    const leftBefore =
+      before?.run.results.length === run.results.length ? (before?.left ?? null) : null;
+    owed.set(key, { run, left: left ? inPlay : leftBefore });
+    const next = track(profile, run, inPlay, content, left);
+    if (!same(next.profile, profile)) {
+      profile = next.profile;
+      dirty = true;
     }
-    dirty = owed.size > 0;
-    owed.clear();
-    startedHeld = null;
-    save(haste);
-    return moved;
+    fresh = [...fresh, ...next.earned.map((e) => ({ ...e, of: key }))];
+    return next.earned;
   };
 
   return {
@@ -166,7 +257,8 @@ export function createProfileKeeper(
     get unsaved() {
       if (slot.readOnly) return "newer";
       if (slot.locked) return "locked";
-      return storage === null || (saved !== null && !saved.ok) ? "storage" : null;
+      const failed = (saved !== null && !saved.ok) || (dirty && !runStored);
+      return storage === null || failed ? "storage" : null;
     },
     get notice() {
       return notice;
@@ -175,43 +267,56 @@ export function createProfileKeeper(
       notice = null;
     },
     newRun(after) {
-      const number = Math.max(after, profile.counted.run) + 1;
-      if (slot.locked) {
-        startedHeld ??= number;
-        // The player may have dismissed it for the run before.
-        notice = "locked";
-      }
-      return { number, unlocked: openUpgrades(profile, content) };
+      if (!slot.locked && !slot.readOnly && slot.changed()) reload();
+      // The player may have dismissed it for the run before.
+      if (slot.locked) notice = "locked";
+      return {
+        number: nextRunNumber(profile, after),
+        provisional: slot.locked || slot.readOnly,
+        unlocked: openUpgrades(profile, content),
+      };
     },
-    track(run, inPlay, haste) {
-      if (slot.locked) owed.set(run.number, run);
-      const next = track(profile, run, inPlay, content);
-      if (JSON.stringify(next.profile) !== JSON.stringify(profile)) {
-        profile = next.profile;
-        dirty = true;
-      }
+    numberOf(run) {
+      if (!run.provisional || slot.locked || slot.readOnly) return null;
+      return numbers.get(keyOf(run)) ?? nextRunNumber(profile);
+    },
+    track(run, inPlay, haste, runSaved = true) {
+      runStored = runSaved;
+      const now = count(run, inPlay, false);
       save(haste);
-      return next.earned;
+      return now;
+    },
+    leave(run, inPlay) {
+      count(run, inPlay, true);
     },
     save,
     retry(dtMs, haste) {
-      if (!dirty && !slot.locked) return null;
+      if (!dirty && !slot.locked) return false;
       sinceMs += dtMs;
-      if (sinceMs < PROFILE_RETRY_MS) return null;
+      if (sinceMs < PROFILE_RETRY_MS) return false;
       if (slot.locked) return read(haste);
       if (!slot.readOnly) save(haste);
-      return null;
+      return false;
     },
     read,
-    reset() {
+    reset(run) {
+      if (!slot.locked && !slot.readOnly && slot.changed()) reload();
       if (slot.readOnly || slot.locked) return false;
-      profile = resetProfile(profile);
+      profile = resetProfile(profile, run);
+      resetAt = profile.counted.floor;
+      owed.clear();
+      fresh = [];
       dirty = true;
-      save();
+      // Nothing of the run counts any more, so it doesn't matter whether that is stored.
+      write();
       // A newer game's file came up as this was saved: it is as it was.
       return !slot.readOnly;
     },
   };
+}
+
+function same(a: Profile, b: Profile): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function warnOf(loaded: LoadResult<Profile>): void {
@@ -223,9 +328,10 @@ function warnOf(loaded: LoadResult<Profile>): void {
 function noticeFor(loaded: LoadResult<Profile>): ProfileNotice | null {
   switch (loaded.status) {
     case "newer":
-    case "unreadable":
     case "locked":
       return loaded.status;
+    case "unreadable":
+      return loaded.kept ? "unreadable" : "unreadable-lost";
     case "loaded":
       return loaded.from === "backup" ? "backup" : null;
     case "empty":

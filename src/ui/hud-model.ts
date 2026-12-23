@@ -87,7 +87,8 @@ export interface HudTurn {
  *
  * The kinds that start with `progress-` say the same of the player's profile.
  */
-export type HudNoticeKind = "newer" | "unreadable" | "backup" | "locked" | ProgressNoticeKind;
+export type HudNoticeKind =
+  "newer" | "unreadable" | "unreadable-lost" | "backup" | "locked" | ProgressNoticeKind;
 
 export interface HudNotice {
   readonly kind: HudNoticeKind;
@@ -537,6 +538,8 @@ export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
   newer:
     "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
   unreadable: "Your saved run couldn't be read. The damaged save is kept.",
+  "unreadable-lost":
+    "Your saved run couldn't be read. Oche couldn't keep a copy of the damaged save, so the next run replaces it.",
   backup: "Your last save couldn't be read, so the run goes on from the save before it.",
   locked:
     "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",

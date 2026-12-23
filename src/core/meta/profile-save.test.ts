@@ -53,7 +53,16 @@ describe("the profile's file", () => {
     expect(Object.keys(FIXTURES)).toHaveLength(PROFILE_VERSION);
     const v1 = decodeProfile(fixture(1));
     expect(v1).toMatchObject({
-      counted: { run: 5, legs: 4, over: false },
+      counted: {
+        floor: 0,
+        runs: [
+          { run: 1, legs: 6, over: "lost", left: { darts: 18, busts: 1 } },
+          { run: 2, legs: 5, over: "lost", left: { darts: 13, busts: 4 } },
+          { run: 3, legs: 9, over: "won", left: null },
+          { run: 4, legs: 5, over: "lost", left: { darts: 21, busts: 3 } },
+          { run: 5, legs: 4, over: null, left: null },
+        ],
+      },
       totals: { runs: 5, runsWon: 1, runsLost: 3, legsWon: 26, legsLost: 3, darts: 416 },
       bests: { visit: 180, checkout: 161, leg: 11, run: 9, score: 9830 },
       opponents: { "ferry-captain": { won: 0, lost: 2 }, "avalanche-warden": { won: 1, lost: 0 } },

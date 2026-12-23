@@ -87,7 +87,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
     stat: "doubles-used",
     atLeast: 21,
   }),
-  feat("checkout-170", "They Heard It Next Door", "Check out from 170", {
+  feat("checkout-170", "They Heard It Next Door", "Check out from 170 or more", {
     stat: "best-checkout",
     atLeast: 170,
   }),

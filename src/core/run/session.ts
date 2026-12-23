@@ -137,7 +137,10 @@ export interface RunSession {
    * The run has the finished legs' (`RunState.results`).
    */
   record(): LegRecord | null;
-  /** Gives the run another number (`RunState.number`), for a profile that was read late. */
+  /**
+   * Gives the run its own number (`RunState.number`) in place of a stand-in (`RunState.provisional`),
+   * once the profile could be read.
+   */
   renumber(number: number): void;
   /** Holds off the player's clicks for `ms`, as after a rematch. */
   guard(ms: number): void;
@@ -467,7 +470,7 @@ function createSession(
       return recordLeg(run, oche.state.match, PLAYER, ladder, walletAt(oche.state));
     },
     renumber(number) {
-      run = { ...run, number };
+      run = { ...run, number, provisional: false };
     },
     guard(ms) {
       oche.state = { ...oche.state, guardMs: Math.max(oche.state.guardMs, ms) };

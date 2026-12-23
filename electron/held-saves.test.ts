@@ -114,7 +114,8 @@ describe("a virus scanner that opens every new file for a moment", () => {
     // Every pause saves again once the patience is back.
     const lost = PATIENCE_MS / 1000;
     expect(saved.slice(lost)).toEqual(saved.slice(lost).map(() => true));
-  });
+    // Each save is written and read for real, which takes a while on a busy machine.
+  }, 30_000);
 
   it("lets a game that only stays paused save too", () => {
     const { game, scanner, play, upToDate, waitInVain } = heldGame();

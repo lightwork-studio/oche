@@ -15,7 +15,8 @@ import { type Haste, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storag
  *   nothing, so the backup stays a different save.
  * - `run.corrupt.1` to `run.corrupt.8`: copies of saves that couldn't be read, kept for inspection,
  *   the first free number for each new one. A copy is never written over, and text already kept is
- *   not kept again. Once all eight are taken, further unreadable saves aren't kept.
+ *   not kept again. Once all eight are taken, further unreadable saves aren't kept, and a load
+ *   says so (`kept`).
  *
  * **Loading** reads the latest save, and falls back to the backup when it can't be read. When
  * neither can be read, the game starts fresh: both files are copied to `.corrupt` files and left
@@ -38,6 +39,10 @@ import { type Haste, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storag
  * fails. A latest save that can't be read is copied to a `.corrupt` file, not to the backup, so the
  * backup keeps the last good save.
  *
+ * **Another window** may write the slot's files too: the browser's tabs share one storage. A save goes
+ * over what is there. An owner that has something to add to instead of a whole new save, as the
+ * profile has, asks `changed` first, and loads again.
+ *
  * Neither loading nor saving throws. A storage that is missing gives an empty load, a blocked one a
  * locked load, and any that can't write a failed save, and the game plays on.
  */
@@ -53,8 +58,15 @@ export type LoadResult<T> =
       readonly value: T;
       readonly problems: readonly string[];
     }
-  /** There are saves, but neither could be read. They are kept as `.corrupt` copies. */
-  | { readonly status: "unreadable"; readonly problems: readonly string[] }
+  /**
+   * There are saves, but neither could be read. `kept` says whether each has its `.corrupt` copy:
+   * there may be no room for another, or no way to write it.
+   */
+  | {
+      readonly status: "unreadable";
+      readonly kept: boolean;
+      readonly problems: readonly string[];
+    }
   /** A save is from a newer game. It is left as it is, and the slot is read-only. */
   | { readonly status: "newer"; readonly problems: readonly string[] }
   /** There is a save that can't be read now. Saves are refused until a load has read it. */
@@ -80,6 +92,16 @@ export interface SaveSlot<T> {
   /** Whether saves are refused, because the last load found a save it couldn't read yet. */
   readonly locked: boolean;
   load(haste?: Haste): LoadResult<T>;
+  /**
+   * What the backup holds, or null when there is none that can be read. It only looks: it keeps no
+   * copies and changes nothing about how the slot saves.
+   */
+  peekBackup(haste?: Haste): T | null;
+  /**
+   * Whether the save isn't the one this slot last read or wrote, so someone else wrote it. A save that
+   * is gone, or can't be read now, hasn't changed.
+   */
+  changed(haste?: Haste): boolean;
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   save(text: string, haste?: Haste): SaveResult;
 }
@@ -125,6 +147,8 @@ export function createSaveSlot<T>(
   const files = slotFiles(name);
   /** The text this slot last wrote or read successfully, which needn't be decoded again. */
   let known: string | null = null;
+  /** The text the save had when this slot last read or wrote it, whether it could be used or not. */
+  let seen: string | null = null;
   /** What this slot last wrote to the backup. */
   let backedUp: string | null = null;
   let readOnly = false;
@@ -158,21 +182,22 @@ export function createSaveSlot<T>(
   };
   /**
    * Keeps a copy of unreadable `text` in the first free `.corrupt` file, unless one already holds
-   * it. Never writes over a copy.
+   * it. Never writes over a copy. Says whether there is one now.
    */
-  const keepCorrupt = (text: string, problems: string[]): void => {
+  const keepCorrupt = (text: string, problems: string[]): boolean => {
     for (const file of files.corrupt) {
       const failures = problems.length;
       const kept = read(file, problems);
       // A copy that can't be read may still be there: it isn't a free number.
       if (problems.length > failures) continue;
-      if (kept === text) return;
+      if (kept === text) return true;
       if (kept !== null) continue;
       const failed = write(file, text);
       if (failed !== null) problems.push(`${file}: can't be written: ${failed}`);
-      return;
+      return failed === null;
     }
     problems.push(`all ${files.corrupt.length} copies of unreadable saves are taken`);
+    return false;
   };
   /** Reads the save or its backup for a load, or gives null when it is there but can't be read. */
   const open = (file: string, problems: string[]): { readonly text: string | null } | null => {
@@ -198,9 +223,11 @@ export function createSaveSlot<T>(
     load(hurry) {
       haste = () => hurry;
       const problems: string[] = [];
+      let kept = true;
       const save = open(files.save, problems);
       if (save === null) return { status: "locked", problems };
       const latest = save.text;
+      seen = latest;
       if (latest !== null) {
         const decoded = tryDecode(latest);
         if (decoded.ok) {
@@ -209,7 +236,7 @@ export function createSaveSlot<T>(
         }
         if (decoded.newer) return newer(files.save, decoded.message, problems);
         problems.push(`${files.save}: ${decoded.message}`);
-        keepCorrupt(latest, problems);
+        kept = keepCorrupt(latest, problems);
       }
       const older = open(files.backup, problems);
       if (older === null) return { status: "locked", problems };
@@ -219,9 +246,23 @@ export function createSaveSlot<T>(
         if (decoded.ok) return { status: "loaded", from: "backup", value: decoded.value, problems };
         if (decoded.newer) return newer(files.backup, decoded.message, problems);
         problems.push(`${files.backup}: ${decoded.message}`);
-        keepCorrupt(backup, problems);
+        kept = keepCorrupt(backup, problems) && kept;
       }
-      return { status: latest === null && backup === null ? "empty" : "unreadable", problems };
+      return latest === null && backup === null
+        ? { status: "empty", problems }
+        : { status: "unreadable", kept, problems };
+    },
+    peekBackup(hurry) {
+      haste = () => hurry;
+      const text = read(files.backup, []);
+      if (text === null) return null;
+      const decoded = tryDecode(text);
+      return decoded.ok ? decoded.value : null;
+    },
+    changed(hurry) {
+      haste = () => hurry;
+      const text = read(files.save, []);
+      return text !== null && text !== seen;
     },
     save(text, hurry) {
       haste = hurry === "quick" ? () => hurry : waitBudget(hurry ?? SAVE_WAIT_MS);
@@ -247,6 +288,7 @@ export function createSaveSlot<T>(
       // The same text again: the backup keeps the save before it.
       if (previous === text) {
         known = text;
+        seen = text;
         return { ok: true };
       }
       if (previous !== null) {
@@ -271,6 +313,7 @@ export function createSaveSlot<T>(
       const failed = write(files.save, text);
       if (failed !== null) return { ok: false, reason: "storage", message: failed };
       known = text;
+      seen = text;
       return { ok: true };
     },
   };

@@ -107,6 +107,8 @@ export const PROGRESS_NOTICES = {
     "Your record book is from a newer version of Oche. It is kept as it is, and what you earn here won't be saved.",
   "progress-unreadable":
     "Your record book couldn't be read, so your stats, unlocks and achievements start again. The damaged file is kept.",
+  "progress-unreadable-lost":
+    "Your record book couldn't be read, so your stats, unlocks and achievements start again. Oche couldn't keep a copy of the damaged file.",
   "progress-backup":
     "Your latest record book couldn't be read, so Oche went back to the one before it.",
   "progress-locked":
@@ -114,6 +116,12 @@ export const PROGRESS_NOTICES = {
 } as const;
 
 export type ProgressNoticeKind = keyof typeof PROGRESS_NOTICES;
+
+/**
+ * How long the question before a reset ignores its answers once it is up, in milliseconds. Of real time, since the
+ * game may be paused behind the settings.
+ */
+export const RESET_GUARD_MS = 300;
 
 /** The record book. */
 export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {

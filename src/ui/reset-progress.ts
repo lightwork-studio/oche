@@ -1,8 +1,12 @@
 import "./progress.css";
+import { RESET_GUARD_MS } from "./progress-model";
 /**
  * The settings' way to start over: a button, then a question in its place, since there is no way back.
- * The focus starts on keeping the progress, and so does Escape. Once it is done, or can't be, a line
- * says so.
+ * The focus starts on keeping the progress, and Escape keeps it too. Once it is done, or can't be, a
+ * line says so.
+ *
+ * The question comes up under the pointer that asked for it. So "Keep it" comes first, on the left,
+ * and for `RESET_GUARD_MS` neither answer does anything: the second click of a double click isn't one.
  */
 export interface ResetProgress {
   readonly element: HTMLElement;
@@ -14,14 +18,20 @@ export interface ResetProgress {
   close(): void;
 }
 
-export function createResetProgress(onReset: () => boolean): ResetProgress {
+export function createResetProgress(
+  onReset: () => boolean,
+  now: () => number = () => performance.now(),
+): ResetProgress {
   const element = document.createElement("div");
   element.className = "hud-reset";
   element.dataset.testid = "reset-progress";
   const open = button("hud-action hud-action-quiet", "reset-open", "Reset progress", () => {
     ask(true);
+    askedAt = now();
     keep.focus();
   });
+  let askedAt = 0;
+  const ready = (): boolean => now() - askedAt >= RESET_GUARD_MS;
   const question = document.createElement("div");
   question.setAttribute("role", "group");
   question.setAttribute("aria-label", "Reset progress?");
@@ -33,6 +43,7 @@ export function createResetProgress(onReset: () => boolean): ResetProgress {
   const answers = document.createElement("div");
   answers.className = "hud-reset-answers";
   const yes = button("hud-action hud-action-danger", "reset-confirm", "Reset", () => {
+    if (!ready()) return;
     const done = onReset();
     ask(false);
     element.append(said);
@@ -42,10 +53,11 @@ export function createResetProgress(onReset: () => boolean): ResetProgress {
     open.focus();
   });
   const keep = button("hud-action hud-action-quiet", "reset-keep", "Keep it", () => {
+    if (!ready()) return;
     ask(false);
     open.focus();
   });
-  answers.append(yes, keep);
+  answers.append(keep, yes);
   question.append(text, answers);
   const said = document.createElement("div");
   said.className = "hud-setting-note";
@@ -60,7 +72,7 @@ export function createResetProgress(onReset: () => boolean): ResetProgress {
 
   return {
     element,
-    stops: () => (question.isConnected ? [yes, keep] : [open]),
+    stops: () => (question.isConnected ? [keep, yes] : [open]),
     back() {
       if (!question.isConnected) return false;
       ask(false);

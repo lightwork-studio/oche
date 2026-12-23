@@ -12,6 +12,7 @@ import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
 import type { SceneFactory } from "../render/view";
 import { choiceRun, summaryRun } from "./runs";
+import { twistSession } from "./twists";
 
 /** The player's profile on screen: the record book, what was just earned, and a run's harvest. */
 
@@ -56,8 +57,19 @@ export function legEarned(): SceneFactory {
     results: [first],
     ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, start.seed, 1),
   };
+  return newlyEarned(runFile(run), start);
+}
+
+/** The same under the fullest right column there is: a leg with a twist and two hazards. */
+export function twistEarned(): SceneFactory {
+  const session = twistSession("head-start");
+  return newlyEarned(encodeRunSave(session.save()), { ...session.run, results: [] });
+}
+
+/** The run in `file`, with a profile that has only counted that it started, as `start`. */
+function newlyEarned(file: string, start: RunState): SceneFactory {
   const storage = memorySaveStorage({
-    [RUN_SLOT]: runFile(run),
+    [RUN_SLOT]: file,
     [PROFILE_SLOT]: encodeProfile(countRun(NEW_PROFILE, start, GAME_CONTENT)),
   });
   return createRunScene({ storage, start: "play" });

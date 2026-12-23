@@ -497,6 +497,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       menus.update(model.screen, model.pause);
       book.update(model.screen?.kind === "book" ? model.screen : null);
       earned.update(model.earned);
+      // Not over the pause menu, which can come up over the result.
+      earned.element.dataset.over = String(model.result !== null && model.pause === null);
       const s = model.screen;
       screen.hidden = s?.kind !== "summary" && s?.kind !== "choice";
       if (s?.kind === "summary" || s?.kind === "choice") {

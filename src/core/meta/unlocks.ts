@@ -39,7 +39,7 @@ export const UNLOCKS: readonly UnlockDef[] = Object.freeze([
     atLeast: 8,
   }),
   upgrade("same-again", "Score 4,000 points", { stat: "scored", atLeast: 4000 }),
-  upgrade("lucky-bounce", "Bust 8 times", { stat: "busts", atLeast: 8 }),
+  upgrade("lucky-bounce", "Bust 3 times", { stat: "busts", atLeast: 3 }),
   upgrade("house-rules", "Win 8 legs", { stat: "legsWon", atLeast: 8 }),
   upgrade("crowd-pleaser", "Finish 5 runs, won or lost", { stat: "runs-finished", atLeast: 5 }),
   upgrade("encore", "Score 180 with three darts, upgrades not counted", {

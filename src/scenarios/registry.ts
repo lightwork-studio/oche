@@ -402,6 +402,12 @@ export const scenarios: readonly Scenario[] = [
     shotAtMs: 1500,
     load: async () => (await import("./progress")).legEarned(),
   },
+  {
+    name: "leg-earned-twist",
+    description: "The same notes under a twist and two hazards, the fullest the right column gets.",
+    shotAtMs: 1500,
+    load: async () => (await import("./progress")).twistEarned(),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {

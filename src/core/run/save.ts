@@ -486,7 +486,7 @@ const V9_UPGRADES: readonly string[] = Object.freeze([
  * - `unlocked` with every upgrade version 9 had (`V9_UPGRADES`), because every one of them was open
  *   to every run then. So the run goes on with the same shops as before the update;
  * - `number` as 1, the first run the profile (`meta/profile.ts`) knows. A profile never comes before
- *   version 10, so there is nothing it could be mistaken for;
+ *   version 10, so there is nothing it could be mistaken for. So it is the run's own (`provisional` is false);
  * - `tally` as null for each finished leg: version 9 kept a leg's darts, its best visit and its
  *   checkout, but not the rest, so the profile counts only what is certain;
  * - `basePay` for a leg in play, as the leg's economy is: its meters, and all the gold it has paid so
@@ -498,7 +498,7 @@ const V9_UPGRADES: readonly string[] = Object.freeze([
  */
 export function v9ToV10(data: unknown): unknown {
   if (!isRecord(data) || !isRecord(data.run)) return data;
-  for (const field of ["unlocked", "number"]) {
+  for (const field of ["unlocked", "number", "provisional"]) {
     if (Object.hasOwn(data.run, field)) {
       throw new DataError(`save.data.run.${field}: version 9 has no such field`);
     }
@@ -507,6 +507,7 @@ export function v9ToV10(data: unknown): unknown {
   const run = {
     ...data.run,
     number: 1,
+    provisional: false,
     unlocked: [...V9_UPGRADES],
     results: Array.isArray(results)
       ? results.map((result: unknown, i) => {

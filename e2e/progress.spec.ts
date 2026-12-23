@@ -3,6 +3,7 @@ import { CAST } from "../src/core/content/cast";
 import { ACHIEVEMENTS } from "../src/core/meta/achievements";
 import { NEW_PROFILE } from "../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
+import { RESET_GUARD_MS } from "../src/ui/progress-model";
 import {
   advance,
   expect as expectSoon,
@@ -26,6 +27,11 @@ const SIZES = [
   [1024, 768],
   [800, 600],
   [600, 900],
+] as const;
+/** Windows about as wide as tall, where the board and the right column meet. */
+const SQUARES = [
+  [900, 800],
+  [760, 740],
 ] as const;
 
 const longest = (texts: readonly string[]): string =>
@@ -133,12 +139,20 @@ test.describe("the record book", () => {
 test.describe("what the player earns", () => {
   test.describe.configure({ timeout: 120_000 });
 
-  for (const [width, height] of SIZES) {
-    test(`shows at the oche clear of the board and the HUD at ${width}×${height}, and takes no mouse`, async ({
+  const places = [
+    ...SIZES.map(([width, height]) => ({ width, height, scenario: "leg-earned" })),
+    ...[...SIZES, ...SQUARES].map(([width, height]) => ({
+      width,
+      height,
+      scenario: "leg-earned-twist",
+    })),
+  ];
+  for (const { width, height, scenario } of places) {
+    test(`shows at the oche clear of the board and the HUD at ${width}×${height}, and takes no mouse (${scenario})`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
-      await page.goto(scenarioUrl("leg-earned", "1"));
+      await page.goto(scenarioUrl(scenario, "1"));
       await waitForReady(page);
       await advance(page, 1500);
       const notes = page.locator(".hud-earned-note");
@@ -167,7 +181,16 @@ test.describe("what the player earns", () => {
           const p = hook.boardToViewport({ x: 225 * Math.cos(a), y: 225 * Math.sin(a) });
           return { x: p.x * innerWidth, y: p.y * innerHeight };
         });
-        const parts = ["run-bar", "hazards", "turn", "scoreboard", "visit", "economy", "banter"];
+        const parts = [
+          "run-bar",
+          "twist",
+          "hazards",
+          "turn",
+          "scoreboard",
+          "visit",
+          "economy",
+          "banter",
+        ];
         const found: string[] = [];
         for (const note of document.querySelectorAll(".hud-earned-note")) {
           const b = note.getBoundingClientRect();
@@ -180,7 +203,7 @@ test.describe("what the player earns", () => {
           }
           const under = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
           if (under !== null && note.contains(under)) found.push(`${name} takes the mouse`);
-          for (const id of [...parts, "rival"]) {
+          for (const id of [...parts, "rival", "settings-button"]) {
             const other = document.querySelector(`[data-testid="${id}"]`);
             if (other === null) continue;
             const o = other.getBoundingClientRect();
@@ -195,10 +218,12 @@ test.describe("what the player earns", () => {
       // Each comes with its sound.
       expect((await readState(page)).sounds.filter((s) => s.name === "unlock")).toHaveLength(3);
       // And goes again on its own.
-      await advance(page, 12_000);
+      await advance(page, 40_000);
       await expect(notes).toHaveCount(0);
     });
+  }
 
+  for (const [width, height] of SIZES) {
     test(`is listed in the run's summary, which still fits, at ${width}×${height}`, async ({
       page,
     }) => {
@@ -220,7 +245,7 @@ test.describe("what the player earns", () => {
     // One lost leg short of an unlock.
     const before = encodeProfile({
       ...NEW_PROFILE,
-      counted: { run: 1, legs: 1, over: true },
+      counted: { floor: 1, runs: [] },
       totals: { ...NEW_PROFILE.totals, runs: 1, runsLost: 1, legsLost: 1 },
     });
     // Once: a reload must find what the game wrote.
@@ -243,14 +268,46 @@ test.describe("what the player earns", () => {
     expect((await readState(page)).game?.result?.winner).toBe(1);
     await advance(page, 1000);
     await expect(page.getByTestId("earned-second-wind")).toContainText("Second Wind");
-    // The notes keep clear of the leg's result.
-    const [note, card] = await Promise.all(
-      [page.getByTestId("earned-second-wind"), page.locator(".hud-result .hud-card")].map((l) =>
-        l.boundingBox(),
-      ),
-    );
-    if (note == null || card == null) throw new Error("the note or the result isn't on screen");
-    expect(note.x).toBeGreaterThanOrEqual(card.x + card.width);
+    // As many as there can be stand over the result's backdrop, not dimmed by it, and clear of its
+    // card, whatever the window.
+    for (const [width, height] of [...SIZES, ...SQUARES]) {
+      await page.setViewportSize({ width, height });
+      const wrong = await page.evaluate((longest) => {
+        const list = document.querySelector(".hud-earned");
+        const card = document.querySelector(".hud-result .hud-card")?.getBoundingClientRect();
+        const gear = document
+          .querySelector('[data-testid="settings-button"]')
+          ?.getBoundingClientRect();
+        if (list === null || card === undefined || gear === undefined) {
+          throw new Error("the leg has no result");
+        }
+        const own = list.children.length;
+        while (list.children.length < 3) list.append(list.children[0]?.cloneNode(true) ?? "");
+        const found: string[] = [];
+        for (const note of list.querySelectorAll<HTMLElement>(".hud-earned-note")) {
+          const how = note.querySelector(".hud-goal-how");
+          if (how !== null) how.textContent = longest.how;
+          const b = note.getBoundingClientRect();
+          if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) {
+            found.push("leaves the window");
+          }
+          for (const o of [card, gear]) {
+            if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
+              found.push(`lies over the ${o === card ? "card" : "settings' button"}`);
+            }
+          }
+          // It takes no mouse, so what is on top only shows while it does.
+          note.style.pointerEvents = "auto";
+          const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          note.style.pointerEvents = "";
+          if (!note.contains(top)) found.push("is under the backdrop");
+        }
+        for (const extra of [...list.children].slice(own)) extra.remove();
+        return found;
+      }, LONGEST);
+      expect(wrong, `${width}×${height}`).toEqual([]);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId("result-action").click();
     await advance(page, 400);
     await expect(page.getByTestId("summary-earned")).toContainText("Unlocked: Second Wind");
@@ -281,7 +338,7 @@ test.describe("resetting the progress", () => {
     await page.goto(scenarioUrl("board-default", "1"));
     const rich = encodeProfile({
       ...NEW_PROFILE,
-      counted: { run: 4, legs: 1, over: true },
+      counted: { floor: 4, runs: [] },
       totals: { ...NEW_PROFILE.totals, runs: 4, runsLost: 4, legsWon: 6, darts: 900 },
       unlocks: [{ id: "gold-watch", run: 1 }],
       achievements: [{ id: "first-leg", run: 1 }],
@@ -302,11 +359,12 @@ test.describe("resetting the progress", () => {
     await expect(page.getByTestId("reset-open")).toBeFocused();
     expect(await stored(page)).toMatchObject({ totals: { darts: 900 } });
 
-    // With the keyboard: open the question, step back to Reset, and press it.
+    // With the keyboard: open the question, step on to Reset, and press it.
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("reset-keep")).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
     await expect(page.getByTestId("reset-confirm")).toBeFocused();
+    await page.waitForTimeout(RESET_GUARD_MS);
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("reset-said")).toHaveText("Done. Your record book is empty.");
     expect(await stored(page)).toMatchObject({
@@ -318,6 +376,36 @@ test.describe("resetting the progress", () => {
     await page.getByTestId("open-book").click();
     await advance(page, 20);
     await expect(page.getByTestId("book-tab-unlocks")).toContainText("0 of 16");
+  });
+
+  test("isn't answered by the second click of a double click, wherever that lands", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("record-book", "1"));
+    await waitForReady(page);
+    await page.getByTestId("book-back").click();
+    await advance(page, 20);
+    await page.getByTestId("title-settings").click();
+    const open = page.getByTestId("reset-open");
+    const darts = async () => (await readState(page)).run?.profile?.totals.darts;
+    const before = await darts();
+    expect(before).toBeGreaterThan(0);
+    for (const part of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+      const box = await open.boundingBox();
+      if (box === null) throw new Error("the reset isn't on screen");
+      await page.mouse.dblclick(box.x + box.width * part, box.y + box.height / 2);
+      await expect(page.getByTestId("reset-question")).toBeVisible();
+      expect(await darts(), `${part}`).toBe(before);
+      // "Keep it" is the one under the pointer on the left, where a slower second click lands.
+      const [keep, yes] = await Promise.all(
+        ["reset-keep", "reset-confirm"].map((id) => page.getByTestId(id).boundingBox()),
+      );
+      expect(keep?.x ?? 0).toBeLessThan(yes?.x ?? 0);
+      await page.waitForTimeout(RESET_GUARD_MS);
+      await page.getByTestId("reset-keep").click();
+      await expect(open).toBeVisible();
+      expect(await darts(), `${part}`).toBe(before);
+    }
   });
 
   for (const [width, height] of SIZES) {

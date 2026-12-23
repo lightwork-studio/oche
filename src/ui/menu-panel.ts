@@ -63,6 +63,11 @@ export function createMenuPanel(
   seedLabel.append(seedName, seedField);
   const seedError = el("div", "hud-menu-error", "seed-error");
   seedError.setAttribute("role", "alert");
+  const seedHint = el("div", "hud-menu-hint", "seed-hint");
+  seedHint.id = "hud-menu-seed-hint";
+  seedHint.textContent =
+    "A seed brings everyone the same opponents. The shop also depends on what you've unlocked.";
+  seedField.setAttribute("aria-describedby", seedHint.id);
   const newRun = button("hud-action hud-menu-button", "new-run", "New run", () => startNewRun());
   const titleSettings = button(
     "hud-action hud-action-quiet hud-menu-button",
@@ -86,6 +91,7 @@ export function createMenuPanel(
     continueRun,
     newRun,
     seedLabel,
+    seedHint,
     seedError,
     titlePair,
     titleNote,
@@ -156,6 +162,8 @@ export function createMenuPanel(
   const checkSeed = (): boolean => {
     const input = parseSeedInput(seedField.value);
     const invalid = input.kind === "invalid";
+    // The reason takes the hint's place.
+    seedHint.hidden = invalid;
     seedError.hidden = !invalid;
     seedError.textContent = invalid ? input.reason : "";
     seedField.setAttribute("aria-invalid", String(invalid));

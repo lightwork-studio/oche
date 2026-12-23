@@ -248,16 +248,34 @@ desktop build. A profile that can't be read, or is held by another program, neve
 from playing, and the game tells them.
 
 - **Counting.** The profile never counts what it sees happen, only what the run holds: each finished
-  leg keeps a tally (`src/core/run/tally.ts`), each run has a number, and the profile remembers the
-  last run and leg it counted. So nothing counts twice, and a profile that is behind its run, because
-  the game stopped between the two saves, catches up when the run loads. Tons, 180s and the best visit
-  count at the board's plain values, before upgrades change what a dart is worth.
+  leg keeps a tally (`src/core/run/tally.ts`), each run has a number, and the profile remembers how
+  much it counted of each of the last eight runs, and a floor under them that a reset raises to the
+  run in play. So nothing counts twice, a run that comes back after a later one goes on counting, and
+  a profile that is behind its run, because the game stopped between the two saves, catches up when
+  the run loads, from the run and from its backup. A lost leg that is won after going back to an older
+  save counts as won, and a won one stays won. A leg the player leaves for a new run counts its
+  finished visits. Tons, 180s and the best visit count at the board's plain values, before upgrades
+  change what a dart is worth.
+- **Two files.** The run is saved first and the profile after it, and while the run can't be stored
+  the profile isn't either, so it never knows of a leg the player gets to play again. A run started
+  while the profile can't be read has a stand-in for its number, says so in its save
+  (`RunState.provisional`), and gets its own once the profile is read. When the file isn't the one the
+  game last read or wrote, because another tab wrote it, the game loads it and counts what it hasn't
+  saved yet on top.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. Everything that isn't in the list is open. A new kind of thing to unlock,
   such as a starting style, adds its kind and its entries. The IDs are stable, for the profile and for
-  a store's achievements later. The profile keeps IDs the game doesn't know, so adding or removing an
-  entry needs no new version. A new stat, or any other new field, does.
+  a store's achievements later.
+- **Changing them.** What a change does to the players who have a profile already:
+  - adding or removing an unlock or an achievement needs no new version, since the profile keeps IDs
+    the game doesn't know. Renaming one needs a migration, or whoever earned it loses it;
+  - changing a condition needs no version. What was earned stays earned, and a condition a player
+    already meets is earned the next time a run is counted;
+  - locking an upgrade that was open takes it from every player who hasn't met its condition;
+  - renaming an opponent splits their tally in two, unless a migration moves it;
+  - a new stat or any other new field needs a new version with a migration, and so does changing what
+    a stat means, since the old counts stay in it.
 - **What comes later.** A bank, permanent ranks and what they pay are new fields of the profile with
   a new version and a migration. The numbers they can start from are kept already: all gold ever
   earned, the base pay (`src/core/run/base-pay.ts`: what those legs would have paid without upgrades

@@ -348,6 +348,12 @@ describe("the HUD in a run", () => {
     expect(hudModel(play(), run({ notice: "unreadable" })).notice?.text).toBe(
       "Your saved run couldn't be read. The damaged save is kept.",
     );
+    // It doesn't say so when there was no room for it.
+    for (const notice of ["unreadable-lost", "progress-unreadable-lost"] as const) {
+      const text = hudModel(play(), run({ notice })).notice?.text ?? "";
+      expect(text).toMatch(/couldn't be read.*Oche couldn't keep a copy/);
+      expect(text).not.toContain("is kept");
+    }
     expect(hudModel(play(), run({ notice: "backup" })).notice?.text).toBe(
       "Your last save couldn't be read, so the run goes on from the save before it.",
     );

@@ -363,6 +363,7 @@ function savedRun(seed = "save", steps = 1000): RunSave {
 function savedRunV7() {
   const save = JSON.parse(JSON.stringify(savedRun()));
   delete save.run.number;
+  delete save.run.provisional;
   delete save.run.unlocked;
   for (const result of save.run.results) delete result.tally;
   delete save.run.levels;
@@ -720,6 +721,7 @@ describe("the save file", () => {
     expect(v10.run).toMatchObject({
       seed: "fixture-v10-2",
       number: 7,
+      provisional: false,
       leg: 4,
       status: "playing",
       gold: 439,
@@ -2384,6 +2386,7 @@ describe("migrating old saves", () => {
       run: {
         ...v9.run,
         number: 1,
+        provisional: false,
         // Written out, as version 9 could draw them: the migration must hold when the content changes.
         unlocked: V9_UPGRADES,
         results: v9.run.results.map((r: object) => ({ ...r, tally: null })),
@@ -2413,7 +2416,7 @@ describe("migrating old saves", () => {
       /run must be an object/,
     );
     // Nothing version 9 wrote has the new fields, so a save with one was tampered with.
-    for (const field of ["number", "unlocked"]) {
+    for (const field of ["number", "provisional", "unlocked"]) {
       const odd = { run: { ...v9.run, [field]: 1 }, leg: null };
       expect(() => decodeRunSave(file(odd, 9), LADDER)).toThrow(/version 9 has no such field/);
     }
