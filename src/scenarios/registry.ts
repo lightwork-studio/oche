@@ -65,7 +65,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "venue-league-final",
     description:
-      "A leg at the League Final, which isn't on the ladder yet: the curtain, the bulbs, the follow spots and a camera flash.",
+      "A leg at the League Final: the curtain, the bulbs, the follow spots and a camera flash.",
     shotAtMs: 3100,
     load: async () => (await import("./venues")).venueLeg("league-final"),
   },
@@ -408,6 +408,55 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./runs")).choice(),
   },
   {
+    name: "boss-back-room",
+    description:
+      "The first boss announced before the leg: Peg, her house rule and what beating her pays, over the Back Room.",
+    load: async () => (await import("./bosses")).announced("landlady"),
+  },
+  {
+    name: "boss-league-final",
+    description:
+      "The last boss announced before the last leg: Hortense, whose rule brings back the other three.",
+    load: async () => (await import("./bosses")).announced("chairwoman"),
+  },
+  {
+    name: "rule-last-orders",
+    description:
+      "A leg under Peg's house rule: her trebles have cut the player's visit timer, and the HUD says by how much.",
+    load: async () => (await import("./bosses")).houseRule("landlady"),
+  },
+  {
+    name: "rule-closed-for-inspection",
+    description:
+      "A leg under Desmond's house rule: a quarter of the board shut and in shade, the 20 in it, and a dart in the board.",
+    load: async () => (await import("./bosses")).houseRule("harbourmaster"),
+  },
+  {
+    name: "rule-second-helpings",
+    description:
+      "A leg under Anselm's house rule: he throws, well fed by two of the player's darts in one number.",
+    load: async () => (await import("./bosses")).houseRule("lodge-keeper"),
+  },
+  {
+    name: "rule-any-other-business",
+    description:
+      "Late in the last leg under Hortense's house rule: a quarter shut, the clock cut and her well fed, the most the HUD says about a rule.",
+    load: async () => (await import("./bosses")).houseRule("chairwoman"),
+  },
+  {
+    name: "habit-shuts-up-shop",
+    description:
+      "A leg against Nell, whose habit has shut the number the player hit twice: in shade on the board, and named in the HUD.",
+    load: async () => (await import("./bosses")).habit(),
+  },
+  {
+    name: "moment-boss-beaten",
+    description:
+      "The player checks out against a boss: the bell, the whole room up and more in the air than for any other leg.",
+    shotAtMs: 4300,
+    load: async () => (await import("./bosses")).bossBeaten(),
+  },
+  {
     name: "twist-closing-time",
     description:
       "Closing Time: the player's first visit of a leg, with the shorter visit timer running down.",
@@ -470,7 +519,8 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "leg-earned-twist",
-    description: "The same notes under a twist and two hazards, the fullest the right column gets.",
+    description:
+      "The same notes under a habit, a twist and two hazards, the fullest the right column gets.",
     shotAtMs: 1500,
     load: async () => (await import("./progress")).twistEarned(),
   },

@@ -4,7 +4,7 @@ import { findCharacter } from "../content/cast";
 import { GAME_CONTENT } from "../content/game";
 import { drawHazards, drawPeople, PLACEHOLDER_LADDER } from "../content/ladder";
 import { UPGRADE_CONTENT } from "../content/upgrades";
-import { currentLeg } from "../match/match";
+import { currentLeg, type MatchAction, replay } from "../match/match";
 import { summarizePlay, throwParamsOf } from "../play/play";
 import { SNAPSHOT_LIMITS } from "../play/snapshot";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
@@ -12,6 +12,7 @@ import { autoplay, autoplayInput } from "./autoplay";
 import { drawChoice, drawFoe } from "./choice";
 import { dealKey, dealLeg } from "./deal";
 import { WALLET_MAX } from "./economy";
+import { finishLeg, runStats } from "./run";
 import {
   checksumOf,
   decodeRunSave,
@@ -111,6 +112,13 @@ const STEP = 1000 / 60;
  *   card (the Deckhand, with a happy hour), and it has thrown two darts of its third visit, at 181 to
  *   the Deckhand's 340. Its hazards that leg are the shrinking bull and the heavy swell, both at
  *   level 1, and the board has swung under both darts.
+ * - `run-v11.save` was written by version 11 in the player's ninth run, of the seed `fixture-v11-1`.
+ *   The test player had won the first five legs with 573 gold and a run score of 5655, buying the
+ *   Plumb Bob, the Fat Wire, the Closing In and the Silver Service. The sixth leg is the boss's of the
+ *   Harbour Bar, Desmond, whose house rule shuts a quarter of the board. It has thrown the first dart
+ *   of its fourth visit, into the treble 20 while the 20 is shut, at 221 to Desmond's 201. Its hazards
+ *   that leg are the spinning board and the shrinking bull, both at level 1, with the board turned
+ *   34.18°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -332,6 +340,22 @@ const FIXTURE_V10_SWELL_NEXT_DARTS: readonly string[] = [
   "treble 7 -47.423,-94.043",
   "single 5 -45.501,132.409 dart:4/17",
   "double 8 -172.475,-43.858 dart:12/55 checkout:51/37",
+];
+
+/** The same for `run-v11.save`, against a boss whose rule shuts a quarter of the board. */
+const FIXTURE_V11_NEXT_DARTS: readonly string[] = [
+  "treble 20 59.706,76.772",
+  "treble 20 70.731,72.242",
+  "single 19 -84.746,-29.244",
+  "single 19 -96.311,-14.090",
+  "treble 19 -101.900,13.751",
+  "single 20 93.253,2.130 dart:1/25",
+  "single 20 91.974,-10.394 dart:1/25",
+  "treble 20 105.704,-20.377 dart:6/77",
+  "single 19 -56.389,71.308",
+  "single 1 70.297,-98.801",
+  "single 4 -14.093,-65.402",
+  "treble 20 3.984,-106.472 dart:7/101",
 ];
 
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
@@ -931,6 +955,30 @@ describe("the save file", () => {
     expect(next.economy).toEqual({ gold: 465, score: 5155, crowd: 78, streak: 0 });
   });
 
+  it("plays on from the version 11 fixture against a boss, under his house rule, with the same darts and pay", () => {
+    const text = fixture(11);
+    const save = decodeRunSave(text, LADDER);
+    expect(save.run).toMatchObject({
+      number: 9,
+      leg: 5,
+      legs: 13,
+      choice: null,
+      foe: { opponent: "harbourmaster", quirk: "closed-for-inspection", gold: 60 },
+    });
+    const session = resumeRunSession(save, OPTIONS);
+    // It saves as it was read, but for the key of the tables that dealt it, once they change.
+    const { data } = JSON.parse(text);
+    expect([null, data.run.deal]).toContain(save.run.deal);
+    expect(session.save()).toEqual({ ...data, run: { ...data.run, deal: save.run.deal } });
+    // Three rounds are over, so the fourth quarter after the first is shut: the one with the 20.
+    expect(session.quirk).toMatchObject({ id: "closed-for-inspection", rule: true });
+    expect(session.shut).toEqual([20, 1, 18, 4, 13]);
+    expect(currentLeg(session.state.match).current?.darts.map((d) => d.hit.score)).toEqual([0]);
+    const next = nextDarts(text, FIXTURE_V11_NEXT_DARTS.length, true);
+    expect(next.darts).toEqual(FIXTURE_V11_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 616, score: 6328, crowd: 40, streak: 1 });
+  });
+
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
     // The version 3 fixture is mid-leg against the Harbourmaster, who has a house rule now. They
     // had none then, and played at another strength.
@@ -952,6 +1000,122 @@ describe("the save file", () => {
     expect(session.run.gold).toBe(session.state.economy.gold);
     // A win moves on to a leg that offers a choice again.
     expect(session.run.choice !== null).toBe(session.run.results[5]?.won);
+  });
+
+  it("plays a run from the ladder of nine legs on up today's, whichever leg it was saved at", () => {
+    const { data } = JSON.parse(fixture(10));
+    const won = data.run.results[0];
+    const cards = (riskier: string, safer: string) => ({
+      riskier: { opponent: riskier, twist: { id: "stay-on", numbers: {} }, gold: 40 },
+      safer: { opponent: safer, twist: { id: "quiet-night", numbers: {} }, gold: 10 },
+      picked: null,
+    });
+    /** The run as version 10 saved it between legs, before leg `leg` (from 0). */
+    const waitingAt = (leg: number, choice: unknown) => ({
+      run: {
+        ...data.run,
+        leg,
+        results: Array.from({ length: leg }, () => won),
+        hazards: ["last-call", "power-cut"],
+        choice,
+      },
+      leg: null,
+    });
+    // The last leg of the nine, against the opponents it had then.
+    const text = file(waitingAt(8, cards("avalanche-warden", "lodge-keeper")), 10);
+    const session = resumeRunSession(decodeRunSave(text, LADDER), OPTIONS);
+    expect(session.run).toMatchObject({ leg: 8, legs: 13, status: "playing" });
+    session.choose("safer");
+    session.nextLeg();
+    expect(session.config.seats[1]).toMatchObject({
+      id: "lodge-keeper",
+      profile: { average: 80, checkoutRate: 0.38 },
+    });
+    expect(session.quirk).toBeNull();
+    // Won, it is no longer the end: the League Final comes next, dealt from today's ladder.
+    const { state } = replay({ firstStarter: 0 }, wonDarts());
+    const next = finishLeg(session.run, state, {}, LADDER);
+    expect(next).toMatchObject({ leg: 9, status: "playing" });
+    expect(next).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, 9));
+    // An earlier leg's cards go on as they were, and nobody of the rest is met at another strength.
+    for (const leg of [3, 5, 6]) {
+      const at = decodeRunSave(file(waitingAt(leg, cards("net-mender", "deckhand")), 10), LADDER);
+      const up = resumeRunSession(at, OPTIONS);
+      up.choose("riskier");
+      up.nextLeg();
+      expect(up.config.seats[1]).toMatchObject({ id: "net-mender", profile: { average: 62 } });
+      const further = finishLeg(up.run, state, {}, LADDER);
+      expect(further).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, leg + 1));
+      expect(further.legs).toBe(13);
+    }
+  });
+
+  it("keeps a run that ended on the nine legs as it ended: won on nine, or lost on one of nine", () => {
+    const { data } = JSON.parse(fixture(10));
+    const won = data.run.results[0];
+    const lost = { ...won, won: false, checkout: null, tally: null };
+    const over = (status: string, leg: number, results: unknown[], choice = data.run.choice) =>
+      decodeRunSave(
+        file({ run: { ...data.run, status, leg, results, choice }, leg: null }, 10),
+        LADDER,
+      );
+    const nine = Array.from({ length: 9 }, () => won);
+    const winner = over("won", 8, nine);
+    expect(winner.run).toMatchObject({ status: "won", leg: 8, legs: 9 });
+    expect(runStats(winner.run, LADDER)).toMatchObject({
+      status: "won",
+      legs: 9,
+      legsWon: 9,
+      venues: 3,
+      venue: { id: "ski-lodge" },
+    });
+    // It is still over after another save.
+    const again = decodeRunSave(encodeRunSave({ run: winner.run, leg: null }), LADDER);
+    expect(again).toEqual(winner);
+    expect(resumeRunSession(again, OPTIONS).between).toBe(true);
+    const loser = over("lost", 4, [won, won, won, won, lost]);
+    expect(runStats(loser.run, LADDER)).toMatchObject({ status: "lost", legs: 9, legsWon: 4 });
+    // Won on fewer legs than its ladder had, or on nine of today's, it was tampered with.
+    expect(() => over("won", 4, nine.slice(0, 5))).toThrow(/a won run ends on the last leg/);
+    const today = JSON.parse(JSON.stringify(winner));
+    today.run = { ...today.run, ...dealLeg(LADDER, GAME_CONTENT, today.run.seed, 8) };
+    expect(() => decodeRunSave(file(today), LADDER)).toThrow(/the ladder has 13 legs, not 9/);
+  });
+
+  it("refuses an opponent the leg wasn't dealt, even under a matching checksum", () => {
+    const data = JSON.parse(JSON.stringify(savedRun("foe")));
+    const read = (change: (d: typeof data) => void): RunSave => {
+      const copy = JSON.parse(JSON.stringify(data));
+      change(copy);
+      return decodeRunSave(file(copy), LADDER);
+    };
+    expect(() => read(() => {})).not.toThrow();
+    const own = drawPeople(LADDER, "foe")[0]?.own;
+    expect(data.run.foe.opponent).toBe(own);
+    const cases: [string, (d: typeof data) => void, RegExp][] = [
+      ["somebody else", (d) => (d.run.foe.opponent = "landlady"), /isn't who leg 1 is against/],
+      ["a weaker one", (d) => (d.run.foe.average = 5), /isn't who leg 1 is against/],
+      ["one who pays", (d) => (d.run.foe.gold = 500), /isn't who leg 1 is against/],
+      ["another habit", (d) => (d.run.foe.quirk = "copycat"), /isn't who leg 1 is against/],
+      ["nobody", (d) => (d.run.foe = null), /either an opponent or two opponent cards/],
+      ["no strength at all", (d) => (d.run.foe.average = 181), /average must be at most/],
+      ["a bad ID", (d) => (d.run.foe.opponent = "Peg!"), /wrong form/],
+      ["a field missing", (d) => delete d.run.foe.quirk, /foe.quirk is missing/],
+      // From other tables it isn't held to a draw, but still has to be somebody with a real quirk.
+      [
+        "nobody we know",
+        (d) => Object.assign(d.run, { deal: null, foe: { ...d.run.foe, opponent: "me" } }),
+        /the cast has nobody me/,
+      ],
+      [
+        "a quirk that is none",
+        (d) => Object.assign(d.run, { deal: null, foe: { ...d.run.foe, quirk: "fat-wire" } }),
+        /fat-wire is no quirk/,
+      ],
+    ];
+    for (const [what, change, message] of cases) {
+      expect(() => read(change), what).toThrow(message);
+    }
   });
 
   it("rejects a file that isn't JSON, is cut short, or isn't a run save", () => {
@@ -1919,6 +2083,18 @@ function seedWithCards(riskier: string, safer: string): string {
   throw new Error(`no seed offers ${riskier} and ${safer}`);
 }
 
+/** The darts of a leg the player starts and wins in nine: 180, 180, then 141 out. */
+function wonDarts(): MatchAction[] {
+  const hit = (ring: "treble" | "double" | "miss", segment: number | null, score: number) =>
+    ({ type: "throw", hit: { ring, segment, score } }) as MatchAction;
+  const t20 = hit("treble", 20, 60);
+  const miss = hit("miss", null, 0);
+  const visit = [t20, t20, t20];
+  const missed = [miss, miss, miss];
+  const out = [t20, hit("treble", 19, 57), hit("double", 12, 24)];
+  return [...visit, ...missed, ...visit, ...missed, ...out];
+}
+
 /** A run of `seed` on its fourth leg, dealt from today's tables, in play against the riskier card. */
 function legInPlay(seed: string): ReturnType<typeof resumeRunSession> {
   const { run } = startRunSession(seed, OPTIONS);
@@ -2518,6 +2694,93 @@ describe("migrating old saves", () => {
     expect(() => decodeRunSave(file(based, 9), LADDER)).toThrow(/basePay: version 9 has no such/);
     const tallied = { run: { ...v9.run, results: v10.run.results }, leg: v9.leg };
     expect(() => decodeRunSave(file(tallied, 9), LADDER)).toThrow(/tally: version 9 has no such/);
+  });
+
+  it("brings a version 10 save to version 11: everybody at the strength they had, and nine legs", () => {
+    // Written out, as version 10 had them: the migration must hold when the ladder changes.
+    const strengths = {
+      regular: [40, 0.15],
+      "pool-shark": [46, 0.18],
+      landlady: [52, 0.21],
+      deckhand: [56, 0.24],
+      "net-mender": [62, 0.27],
+      "ferry-captain": [61, 0.27],
+      "tide-caller": [67, 0.3],
+      harbourmaster: [66, 0.3],
+      "lamp-keeper": [72, 0.33],
+      "lift-attendant": [70, 0.32],
+      "piste-basher": [76, 0.35],
+      "ski-instructor": [75, 0.35],
+      "mountain-guide": [81, 0.38],
+      "lodge-keeper": [80, 0.38],
+      "avalanche-warden": [86, 0.41],
+    } as const;
+    const v10 = JSON.parse(fixture(10)).data;
+    const { riskier, safer } = v10.run.choice;
+    const plain = { quirk: null };
+    expect(v10ToV11(v10)).toEqual({
+      ...v10,
+      run: {
+        ...v10.run,
+        legs: 9,
+        foe: null,
+        choice: {
+          riskier: { ...riskier, ...plain, average: 67, checkoutRate: 0.3 },
+          safer: { ...safer, ...plain, average: 61, checkoutRate: 0.27 },
+          picked: "riskier",
+        },
+      },
+    });
+    for (const [id, [average, checkoutRate]] of Object.entries(strengths)) {
+      const choice = { riskier: { ...riskier, opponent: id }, safer, picked: null };
+      const up = v10ToV11({ run: { ...v10.run, choice }, leg: null }) as typeof v10;
+      expect(up.run.choice.riskier).toMatchObject({ opponent: id, average, checkoutRate });
+      expect(findCharacter(id)).not.toBeNull();
+    }
+    // A leg without cards was against the leg's own opponent.
+    const own = Array.from({ length: 9 }, (_, leg) => {
+      const up = v10ToV11({ run: { ...v10.run, leg, choice: null }, leg: null }) as typeof v10;
+      const [average, checkoutRate] = strengths[up.run.foe.opponent as keyof typeof strengths];
+      expect(up.run.foe).toEqual({
+        opponent: up.run.foe.opponent,
+        average,
+        checkoutRate,
+        quirk: null,
+        gold: 0,
+      });
+      return up.run.foe.opponent;
+    });
+    expect(own).toEqual([
+      "regular",
+      "pool-shark",
+      "landlady",
+      "deckhand",
+      "ferry-captain",
+      "harbourmaster",
+      "lift-attendant",
+      "ski-instructor",
+      "lodge-keeper",
+    ]);
+    // What version 10 never wrote is refused.
+    const refuse = (change: (run: typeof v10.run) => void, message: RegExp) => {
+      const copy = JSON.parse(JSON.stringify(v10));
+      change(copy.run);
+      expect(() => decodeRunSave(file(copy, 10), LADDER)).toThrow(message);
+    };
+    refuse((run) => (run.foe = null), /foe: version 10 has no such field/);
+    refuse((run) => (run.legs = 13), /legs: version 10 has no such field/);
+    refuse((run) => (run.leg = 9), /version 10 has 9 legs/);
+    refuse((run) => (run.choice.safer.average = 20), /safer.average: version 10 has no such/);
+    refuse((run) => (run.choice.safer.opponent = "treasurer"), /has no opponent treasurer/);
+    refuse((run) => (run.choice.safer.opponent = "constructor"), /has no opponent constructor/);
+    refuse((run) => (run.choice.safer.opponent = 7), /opponent must be text/);
+    refuse((run) => (run.choice = "x"), /choice must be an object/);
+    // Data that isn't version 10's shape passes on as it is, and the reader rejects it.
+    expect(v10ToV11([10])).toEqual([10]);
+    expect(v10ToV11({ run: null })).toEqual({ run: null });
+    expect(() => decodeRunSave(file({ run: null, leg: null }, 10), LADDER)).toThrow(
+      /run must be an object/,
+    );
   });
 
   it("brings a version 8 save to version 9: the leg keeps its cards, and gains the numbers it was played with", () => {

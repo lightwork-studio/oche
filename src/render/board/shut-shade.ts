@@ -44,7 +44,7 @@ export function shutWedges(geometry: BoardGeometry, shut: readonly number[]): Fl
         point(to, inner),
       ];
       // The angles run clockwise, so this order faces the player.
-      at.push(...a, ...b, ...c, ...a, ...c, ...d);
+      at.push(...a, ...c, ...b, ...a, ...d, ...c);
     }
   }
   return new Float32Array(at);

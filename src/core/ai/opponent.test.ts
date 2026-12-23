@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createBoardGeometry, NO_MODIFIERS, setSegmentValue } from "../board/geometry";
-import { hitTest } from "../board/hit-test";
+import { type Hit, hitTest } from "../board/hit-test";
 import { trebleMultiplier, treblesFinish } from "../content/fixtures";
 import type { EffectFactory } from "../content/schema";
 import { createPipeline } from "../effects/pipeline";
 import { currentLeg, type MatchState, reduce, startMatch } from "../match/match";
-import { scoreDart } from "../match/rules";
+import { scoreDart, scoredHit } from "../match/rules";
+import { BULL_AIM, NO_AIM } from "../play/conditions";
 import { createRng, type Rng } from "../rng";
 import { findCheckout } from "./checkout";
 import {
@@ -180,6 +181,35 @@ describe("opponent aim", () => {
     const t19 = sampled(weak.aim);
     const t20 = sampled({ x: 0, y: 103 });
     expect(t19.mean - t20.mean).toBeGreaterThan(4 * Math.hypot(t19.se, t20.se));
+  });
+
+  it("throws at a number it is given instead of its best bed, when it plays for score", () => {
+    const scatter = opponentScatter(STRONG);
+    const aim = (left: number, favour: number, darts = 3) =>
+      chooseAim(left, darts, board, scatter, undefined, favour);
+    expect(aim(501, NO_AIM).target.label).toBe("T20");
+    for (let n = 1; n <= 20; n++) expect(aim(501, n).target.label).toBe(`T${n}`);
+    expect(aim(501, BULL_AIM).target.label).toBe("Bull");
+    // Not when it would bust, and not in place of a finish.
+    expect(aim(15, 19, 1).target.label).not.toBe("T19");
+    expect(aim(40, 5)).toMatchObject({ mode: "checkout", target: { label: "D20" } });
+  });
+
+  it("plays for score on what is open, when some numbers score nothing", () => {
+    const shut = [20, 19];
+    const scorer = (hit: Hit) => {
+      const scored = scoredHit(hit);
+      return hit.segment !== null && shut.includes(hit.segment)
+        ? { ...scored, hit: { ring: "miss" as const, segment: null, score: 0 }, canFinish: false }
+        : scored;
+    };
+    const aim = chooseAim(501, 3, board, opponentScatter(STRONG), scorer);
+    expect(aim.mode).toBe("score");
+    expect(shut).not.toContain(aim.target.hit.segment);
+    expect(aim.target.hit.score).toBeGreaterThan(40);
+    // A number it is given that is shut is no use either.
+    const given = chooseAim(501, 3, board, opponentScatter(STRONG), scorer, 20);
+    expect(given.target.label).toBe(aim.target.label);
   });
 
   it("aims at the first dart of the solver's route when on a finish", () => {

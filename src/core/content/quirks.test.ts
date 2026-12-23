@@ -264,11 +264,10 @@ describe("the bosses' house rules", () => {
     };
     expect(doing(0)).toEqual({ shut: false, fed: false, clock: false });
     expect(doing(1)).toEqual({ shut: true, fed: false, clock: false });
-    expect(doing(3)).toMatchObject({ shut: true, clock: false });
-    expect(doing(4)).toMatchObject({ shut: true, fed: true, clock: false });
-    expect(doing(5)).toMatchObject({ shut: true, clock: true });
+    expect(doing(2)).toEqual({ shut: true, fed: true, clock: false });
+    expect(doing(3)).toEqual({ shut: true, fed: true, clock: true });
     expect(quirkDetail(GAME_CONTENT.get("any-other-business"))).toBe(
-      "Round 2: a quarter of the board shut. Round 4: two darts in a number feed your rival. Round 6: trebles move your clock",
+      "Round 2: a quarter of the board shut. Round 3: two darts in a number feed your rival. Round 4: trebles move your clock",
     );
   });
 });
