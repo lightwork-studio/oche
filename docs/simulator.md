@@ -12,13 +12,17 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --outliers 40000 --hurry 1.33`            | Any of these with a bot that hurries more or less                         |
 | `pnpm sim --form 1500 --skill 3 --throws log.jsonl` | Writes a bot's throws to a [throw log](#fitting-the-bot-to-a-real-person) |
 | `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles)                          |
+| `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-nights)                          |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
 `--profile new` plays the runs with a new player's upgrades. `--style` takes a starting style's ID,
 whether or not that player would have it open, and goes with `--outliers` and `--replay` too. Without
-it the bots play the first one, the plain _House Darts_. Every command gives the same numbers for the
-same `--seed`, however many worker threads it uses.
+it the bots play the first one, the plain _House Darts_. `--tier` takes a night's ID and goes with whole
+runs and `--replay`. Without it the bots play the ladder as it is written and the first lost leg ends the
+run, as every report before the nights did. The outlier report refuses it: it plays single legs
+against a rival as strong as the bot, whatever the night. Every command gives the same numbers for the same `--seed`, however many
+worker threads it uses.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
 
 ## The two bots

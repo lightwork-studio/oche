@@ -219,7 +219,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const runLeg = el("div", "hud-run-leg", "run-leg");
   const runVenue = el("div", "hud-run-venue", "run-venue");
   const runNight = el("div", "hud-run-night", "run-night");
-  runBar.append(runLeg, runVenue, runNight);
+  const runRules = el("div", "hud-run-night", "run-rules");
+  runBar.append(runNight, runLeg, runRules, runVenue);
   const twist = el("div", "hud-panel hud-twist", "twist");
   const twistHead = text(el("div", "hud-hazards-head"), "Twist");
   const twistTitle = twistTitleOf("hud-twist-name", "twist-name");
@@ -594,6 +595,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         runLeg.textContent = model.run.leg;
         runVenue.textContent = model.run.venue;
         runNight.textContent = model.run.night;
+        runRules.textContent = model.run.rules;
       }
       if (summaryShown || choiceShown) turn.hidden = true;
 

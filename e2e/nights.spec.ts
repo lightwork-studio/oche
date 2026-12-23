@@ -78,7 +78,8 @@ test.describe("the night of a run", () => {
     await advance(page, 20);
     await drawFrame(page);
     expect((await readState(page)).run).toMatchObject({ screen: null, leg: 0 });
-    await expect(page.getByTestId("run-night")).toHaveText("Saturday Night · no hints");
+    await expect(page.getByTestId("run-night")).toHaveText("Saturday Night");
+    await expect(page.getByTestId("run-rules")).toHaveText("no hints");
     expect(await savedTerms(page)).toEqual(SATURDAY_BARE);
 
     // After a reload it is the same run, and the next one is offered the same night.
@@ -87,7 +88,8 @@ test.describe("the night of a run", () => {
     await page.getByTestId("continue-run").click();
     await advance(page, 20);
     await drawFrame(page);
-    await expect(page.getByTestId("run-night")).toHaveText("Saturday Night · no hints");
+    await expect(page.getByTestId("run-night")).toHaveText("Saturday Night");
+    await expect(page.getByTestId("run-rules")).toHaveText("no hints");
     expect(await savedTerms(page)).toEqual(SATURDAY_BARE);
     await page.keyboard.press("Escape");
     await advance(page, 20);
@@ -109,7 +111,8 @@ test.describe("the night of a run", () => {
     await page.keyboard.press("Enter");
     await advance(page, 20);
     await drawFrame(page);
-    await expect(page.getByTestId("run-night")).toHaveText("Thursday Night · 1 spare leg");
+    await expect(page.getByTestId("run-night")).toHaveText("Thursday Night");
+    await expect(page.getByTestId("run-rules")).toHaveText("1 spare leg");
     expect(await savedTerms(page)).toMatchObject({ tier: "thursday", hints: true, spares: 1 });
   });
 
@@ -127,7 +130,8 @@ test.describe("what a night does on screen", () => {
   test("a lost leg with a spare says so, and is played again with one fewer", async ({ page }) => {
     await page.goto(scenarioUrl("run-spare-leg", "1"));
     await waitForReady(page);
-    await expect(page.getByTestId("run-night")).toHaveText("Tuesday Night · 2 spare legs");
+    await expect(page.getByTestId("run-night")).toHaveText("Tuesday Night");
+    await expect(page.getByTestId("run-rules")).toHaveText("2 spare legs");
     await advance(page, 4000);
     await drawFrame(page);
     await expect(page.getByTestId("result-spare")).toHaveText(
@@ -139,7 +143,8 @@ test.describe("what a night does on screen", () => {
     await drawFrame(page);
     expect((await readState(page)).game).toMatchObject({ phase: "aiming", scores: [501, 501] });
     expect((await readState(page)).run).toMatchObject({ screen: null, leg: 0 });
-    await expect(page.getByTestId("run-night")).toHaveText("Tuesday Night · 1 spare leg");
+    await expect(page.getByTestId("run-night")).toHaveText("Tuesday Night");
+    await expect(page.getByTestId("run-rules")).toHaveText("1 spare leg");
   });
 
   test("without hints no checkout route shows, on a score that has one", async ({ page }) => {

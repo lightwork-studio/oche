@@ -101,13 +101,26 @@
   }
 }
 
-/* Beside the leg, on the league plate. */
+/* On the league plate, left of the leg and the venue, so the plate is no higher for it. */
+.hud-run {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: var(--kit-space-5);
+}
+
 .hud-run-night {
-  margin-top: calc(2 * var(--u));
   color: var(--kit-on-enamel);
+  text-align: left;
+  white-space: nowrap;
   font-size: var(--kit-text-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+
+/* The announcement and the cards reach further than the board does, so there the plate is narrow. */
+.hud:has(.hud-screen:not([hidden])) .hud-run-night {
+  display: none;
 }
 
 /* The result card of a leg that a spare leg covers. */

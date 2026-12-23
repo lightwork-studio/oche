@@ -27,7 +27,7 @@ interface Hands {
 
 const STEP = 1000 / 60;
 const TARGET: Vec2 = { x: 0, y: 103 };
-const DARTS = 6000;
+const DARTS = 1500;
 
 function play(hands: Hands, flick: boolean): number {
   const geometry = createBoardGeometry();

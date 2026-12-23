@@ -121,11 +121,13 @@ test.describe("the menus", () => {
     await advance(page, 20);
     expect((await readState(page)).run?.screen).toBe("title");
 
-    // An entered seed is trimmed. New run and a style, with the mouse, start the run on it.
+    // An entered seed is trimmed. New run and a style, with the mouse, start the run on it. It is played on
+    // the night without spare legs, so the first loss ends it.
     await field.fill("  Pub Crawl 7  ");
     await expect(page.getByTestId("seed-error")).toBeHidden();
     await clickButton(page, "new-run");
     await advance(page, GUARD_MS);
+    await clickButton(page, "night-saturday");
     await clickButton(page, "style-house-darts");
     await advance(page, 600);
     await expect(page.getByTestId("title")).toBeHidden();

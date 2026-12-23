@@ -115,6 +115,7 @@ test.describe("juice", () => {
       crowd: 80,
       muted: false,
       reducedMotion: false,
+      throwing: "click",
     });
     const panel = page.getByTestId("settings-panel");
     await expect(panel).toBeHidden();
@@ -149,6 +150,7 @@ test.describe("juice", () => {
       crowd: 0,
       muted: false,
       reducedMotion: true,
+      throwing: "click",
     });
 
     await page.keyboard.press("Escape");
@@ -167,6 +169,7 @@ test.describe("juice", () => {
       crowd: 0,
       muted: false,
       reducedMotion: true,
+      throwing: "click",
     });
     await expect(page.getByTestId("hud")).toHaveAttribute("data-reduced-motion", "true");
     await page.getByTestId("settings-button").click();
@@ -199,8 +202,10 @@ test.describe("juice", () => {
     expect(after.input.keys).toEqual([]);
     expect(after.game?.breath).toEqual(before.breath);
 
-    // Tab stays in the dialog: on to reduce motion, resetting the progress, the gear, and round
-    // to the volume.
+    // Tab stays in the dialog: on to the flick, reduce motion, resetting the progress, the gear, and
+    // round to the volume.
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId("flick")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("reduced-motion")).toBeFocused();
     await page.keyboard.press("Tab");

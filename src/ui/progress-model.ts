@@ -3,6 +3,7 @@ import { GAME_CONTENT } from "../core/content/game";
 import { everyoneOn, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import type { Rarity } from "../core/content/schema";
 import { gearLines, hasStyle, STYLES, styleOf } from "../core/content/styles";
+import { TIERS } from "../core/content/tiers";
 import { ACHIEVEMENTS } from "../core/meta/achievements";
 import type { Profile } from "../core/meta/profile";
 import {
@@ -263,6 +264,10 @@ function statGroups(profile: Profile): HudStatGroup[] {
       rows: STYLES.map(({ id, name }) => ({ label: name, value: styleRecord(profile, id) ?? "–" })),
     },
     {
+      title: "Runs won by night",
+      rows: TIERS.map(({ id, name }) => ({ label: name, value: record(profile.tiers, id) ?? "–" })),
+    },
+    {
       title: "Opponents",
       rows: [
         { label: "Beaten so far", value: `${statOf(profile, "opponents-beaten")} of ${everyone}` },
@@ -281,7 +286,12 @@ function count(value: number): string {
 
 /** The runs finished with a style: `2 of 9`, or null before the first. */
 export function styleRecord(profile: Profile, id: string): string | null {
-  const tally = Object.hasOwn(profile.styles, id) ? profile.styles[id] : undefined;
+  return record(profile.styles, id);
+}
+
+/** The runs won of those finished with `id`: `2 of 9`, or null before the first. */
+function record(tallies: Profile["styles"], id: string): string | null {
+  const tally = Object.hasOwn(tallies, id) ? tallies[id] : undefined;
   const runs = tally === undefined ? 0 : tally.won + tally.lost;
   return tally === undefined || runs === 0 ? null : `${count(tally.won)} of ${count(runs)}`;
 }

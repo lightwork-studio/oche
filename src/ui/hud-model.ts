@@ -3,13 +3,14 @@ import { findCharacter } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
 import type { Rarity, Trait } from "../core/content/schema";
 import { styleOf } from "../core/content/styles";
+import { tierOf } from "../core/content/tiers";
 import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
-import { nightLine, scoreRows, spareNote } from "./night-model";
+import { nightLine, nightRules, scoreRows, spareNote } from "./night-model";
 import {
   bookOf,
   earnedInRun,
@@ -196,8 +197,10 @@ export interface HudRunBar {
   /** The leg, for example `Leg 4 of 9`. */
   readonly leg: string;
   readonly venue: string;
-  /** The night it is played on, with the spare legs left: `Tuesday Night · 2 spare legs`. */
+  /** The night it is played on. */
   readonly night: string;
+  /** The spare legs left and whether the hints are off: `2 spare legs · no hints`. Empty for neither. */
+  readonly rules: string;
 }
 
 export type HudScreen =
@@ -696,7 +699,8 @@ function runBarOf(run: HudRunInput): HudRunBar {
   return {
     leg: `Leg ${leg + 1} of ${run.stats.legs}`,
     venue: next?.venue ?? run.venue,
-    night: nightLine(run.stats),
+    night: tierOf(run.stats.terms.tier).name,
+    rules: nightRules(run.stats),
   };
 }
 

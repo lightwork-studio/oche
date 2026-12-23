@@ -11,6 +11,7 @@ test.describe("test hook in the test build", () => {
       seed: "abc-42",
       clock: { mode: "manual", frame: 0, timeMs: 0 },
       input: { pointer: null, buttons: [], keys: [] },
+      controls: null,
       venue: "back-room",
       game: null,
       hud: null,
@@ -28,6 +29,7 @@ test.describe("test hook in the test build", () => {
         crowd: 80,
         muted: false,
         reducedMotion: false,
+        throwing: "click",
       },
     });
 

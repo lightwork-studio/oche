@@ -393,6 +393,7 @@ describe("the HUD in a run", () => {
       leg: "Leg 4 of 13",
       venue: "The Harbour Bar",
       night: "Thursday Night",
+      rules: "",
     });
   });
 
@@ -553,13 +554,18 @@ describe("the HUD in a run", () => {
   });
 
   it("tells the night and the spare legs left beside the leg", () => {
-    const night = (terms: RunTerms, spares: number) =>
-      hudModel(play(), run({ stats: { ...stats, terms, spares } })).run?.night;
-    expect(night(PLAIN_TERMS, 0)).toBe("Thursday Night");
-    expect(night(termsOf("tuesday"), 2)).toBe("Tuesday Night  ·  2 spare legs");
-    expect(night(termsOf("tuesday"), 1)).toBe("Tuesday Night  ·  1 spare leg");
-    expect(night(termsOf("tuesday"), 0)).toBe("Tuesday Night  ·  no spare legs left");
-    expect(night(termsOf("saturday"), 0)).toBe("Saturday Night");
+    const plate = (terms: RunTerms, spares: number) => {
+      const bar = hudModel(play(), run({ stats: { ...stats, terms, spares } })).run;
+      return [bar?.night, bar?.rules];
+    };
+    expect(plate(PLAIN_TERMS, 0)).toEqual(["Thursday Night", ""]);
+    expect(plate(termsOf("tuesday"), 2)).toEqual(["Tuesday Night", "2 spare legs"]);
+    expect(plate(termsOf("tuesday"), 1)).toEqual(["Tuesday Night", "1 spare leg"]);
+    expect(plate(termsOf("tuesday", false), 0)).toEqual([
+      "Tuesday Night",
+      "0 spare legs  ·  no hints",
+    ]);
+    expect(plate(termsOf("saturday", false), 0)).toEqual(["Saturday Night", "no hints"]);
   });
 
   it("has no checkout route in a run without hints", () => {
@@ -1012,6 +1018,7 @@ describe("the HUD in a run", () => {
       leg: "Leg 4 of 13",
       venue: "The Harbour Bar",
       night: "Thursday Night",
+      rules: "",
     });
     expect(hud.screen).toEqual({
       kind: "choice",
