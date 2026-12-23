@@ -1,4 +1,60 @@
+import type { Page } from "@playwright/test";
+import { REGULATION } from "../src/core/board/geometry";
+import { CAST } from "../src/core/content/cast";
+import { GAME_CONTENT } from "../src/core/content/game";
+import { NOTICES } from "../src/ui/hud-model";
+import { readBoard } from "./board-pixels";
+import { countGpuWork, gpuWork } from "./gpu-work";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+
+/** The venues' own hazards, each with its room and how far it builds up there. */
+const VENUE_HAZARDS = [
+  { id: "jukebox", venue: "back-room", cap: 2, atMs: 1900 },
+  { id: "smoke-bank", venue: "back-room", cap: 2, atMs: 4300 },
+  { id: "heavy-swell", venue: "harbour-bar", cap: 3, atMs: 1700 },
+  { id: "iced-rings", venue: "ski-lodge", cap: 4, atMs: 1900 },
+  { id: "thin-air", venue: "ski-lodge", cap: 4, atMs: 1900 },
+  { id: "spotlight", venue: "league-final", cap: 4, atMs: 2400 },
+] as const;
+
+/** The two hazards with the most to say. */
+const WORDIEST = GAME_CONTENT.ofKind("hazard")
+  .map(({ name, description }) => ({ name, description }))
+  .sort((a, b) => b.description.length - a.description.length)
+  .slice(0, 2);
+
+/** The longest line an opponent has to say, over their plate. */
+const LONGEST_LINE = [...CAST.values()]
+  .flatMap((c) => Object.values(c.banter).flat())
+  .reduce((a, b) => (b.length > a.length ? b : a));
+
+/** The longest notice about a save. */
+const LONGEST_NOTICE = Object.values(NOTICES).reduce((a, b) => (b.length > a.length ? b : a));
+
+/** Windows of every shape, the squarest of which bring the board up to the right column. */
+const SIZES = [
+  [1280, 720],
+  [1080, 720],
+  [1200, 900],
+  [1280, 1024],
+  [1024, 768],
+  [800, 600],
+  [600, 900],
+  [540, 960],
+  [960, 1040],
+  [800, 800],
+  [768, 1024],
+  [760, 740],
+] as const;
+
+/** Hides everything over the 3D scene: the HUD and the reticle. */
+async function hideOverlays(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: `#app > :not(canvas[data-engine]), #app > :not(canvas[data-engine]) * {
+      visibility: hidden !important;
+    }`,
+  });
+}
 
 test.describe("hazards", () => {
   test("the HUD lists the leg's hazards with an icon, a name and a level", async ({ page }) => {
@@ -38,12 +94,257 @@ test.describe("hazards", () => {
     expect(game.hazards).toHaveLength(1);
     const [hazard] = game.hazards;
     if (hazard === undefined) throw new Error("no hazard");
-    expect(["last-call", "sticky-floor", "power-cut"]).toContain(hazard.id);
+    expect(["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank"]).toContain(
+      hazard.id,
+    );
     expect(hazard).toMatchObject({ level: 0, cap: 2 });
     const item = page.getByTestId(`hazard-${hazard.id}`);
     await expect(item).toBeVisible();
     await expect(item).toContainText(hazard.name);
     await expect(item).toHaveAttribute("data-active", "false");
-    await expect(item).toHaveAttribute("title", "Building");
+    // Here the player meets it, so the HUD says what it does.
+    const { description } = GAME_CONTENT.get(hazard.id);
+    await expect(item).toHaveAttribute("title", `Building. ${description}`);
+    const about = page.getByTestId(`hazard-about-${hazard.id}`);
+    await expect(about).toHaveText(`${hazard.name}${description}`);
+    await expect(about).toBeVisible();
   });
+
+  test("what the hazards do fits beside the board and the HUD in every window", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    // A leg with a twist and two hazards, all still building: as much as the right column holds.
+    await page.goto(scenarioUrl("twist-head-start", "1"));
+    await waitForReady(page);
+    await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      for (const notice of [null, LONGEST_NOTICE]) {
+        const clash = await page.evaluate(
+          async ({ wordiest, line, notice }) => {
+            const hook = window.__oche;
+            if (!hook) throw new Error("no test hook on this page");
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const get = (id: string): DOMRect => {
+              const e = document.querySelector(`[data-testid="${id}"]`);
+              if (e === null) throw new Error(`the HUD has no ${id}`);
+              return e.getBoundingClientRect();
+            };
+            document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+              const [name, about] = note.children;
+              if (name === undefined || about === undefined) throw new Error("the note is empty");
+              name.textContent = wordiest[i]?.name ?? "";
+              about.textContent = wordiest[i]?.description ?? "";
+            });
+            const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
+            if (banter === null) throw new Error("the HUD has no banter");
+            banter.hidden = false;
+            banter.textContent = line;
+            // A notice about the save. Time is frozen, so the HUD leaves it there.
+            const word = document.querySelector<HTMLElement>('[data-testid="save-notice"]');
+            const text = word?.querySelector('[data-testid="save-notice-text"]');
+            if (!word || !text) throw new Error("the HUD has no notice");
+            word.hidden = notice === null;
+            text.textContent = notice ?? "";
+            const box = get("hazard-notes");
+            const found: string[] = [];
+            if (box.width === 0 || box.height === 0) found.push("isn't there");
+            if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) {
+              found.push("leaves the window");
+            }
+            for (let i = 0; i < 72; i++) {
+              const a = (i / 72) * 2 * Math.PI;
+              const p = hook.boardToViewport({ x: 225 * Math.cos(a), y: 225 * Math.sin(a) });
+              const [x, y] = [p.x * innerWidth, p.y * innerHeight];
+              if (x > box.left && x < box.right && y > box.top && y < box.bottom) {
+                found.push("lies over the board");
+                break;
+              }
+            }
+            for (const id of [
+              "run-bar",
+              "twist",
+              "hazards",
+              "turn",
+              "scoreboard",
+              "visit",
+              "economy",
+              "rival",
+              "banter",
+              "settings-button",
+              "save-notice",
+            ]) {
+              // The opponent makes way for a notice.
+              const shown = document.querySelector(`[data-testid="${id}"]`);
+              if (shown !== null && getComputedStyle(shown).visibility === "hidden") continue;
+              const o = get(id);
+              if (
+                box.left < o.right &&
+                box.right > o.left &&
+                box.top < o.bottom &&
+                box.bottom > o.top
+              )
+                found.push(`lies over ${id}`);
+            }
+            return found;
+          },
+          { wordiest: WORDIEST, line: LONGEST_LINE, notice },
+        );
+        expect
+          .soft(clash, `at ${width}×${height}${notice === null ? "" : " with a notice"}`)
+          .toEqual([]);
+      }
+    }
+  });
+
+  for (const { id, venue, cap, atMs } of VENUE_HAZARDS) {
+    test(`${id} is on show at its cap in its venue, within the drawing budget`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await countGpuWork(page);
+      await page.goto(scenarioUrl(`hazard-${id}`, "1"));
+      await waitForReady(page);
+      await advance(page, atMs - 200);
+      const work = await gpuWork(page, 200);
+      const { game, venue: room } = await readState(page);
+      if (game === null) throw new Error("the page shows no game");
+      expect(room).toBe(venue);
+      const { name } = GAME_CONTENT.get(id);
+      expect(game.hazards).toEqual([{ id, name, level: cap, cap }]);
+      const item = page.getByTestId(`hazard-${id}`);
+      await expect(item).toContainText(name);
+      await expect(item.locator("svg")).toHaveCount(1);
+      await expect(item.locator('[data-full="true"]')).toHaveCount(cap);
+      // Its lines are for when the player meets it.
+      await expect(page.getByTestId(`hazard-about-${id}`)).toHaveCount(0);
+      expect(work.draws).toBeGreaterThan(20);
+      expect(work.draws).toBeLessThan(300);
+      expect(work.triangles).toBeLessThan(500_000);
+    });
+  }
+
+  for (const [scenario, room] of [
+    ["hazards-build-up", "ski-lodge"],
+    ["hazards-build-up-moved", "league-final"],
+  ] as const) {
+    test(`${scenario}: no hazard makes the GPU compile or load anything as it sets in`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await countGpuWork(page);
+      await page.goto(scenarioUrl(scenario, "1"));
+      await waitForReady(page);
+      await advance(page, 400);
+      // The first frame in a room can take a software GPU a while.
+      await expect.poll(async () => (await readState(page)).venue, { timeout: 30_000 }).toBe(room);
+      const levels = async (): Promise<readonly number[]> =>
+        ((await readState(page)).game?.hazards ?? []).map((h) => h.level);
+      const count = GAME_CONTENT.ofKind("hazard").length;
+      expect(count).toBe(12);
+      // Two darts in, with nothing built up yet.
+      const before = await gpuWork(page, 1000);
+      expect(await levels()).toEqual(Array(count).fill(0));
+      // The third dart, the change of turn as they all set in, the rival's visit and the next one.
+      const seen = new Set<string>();
+      for (const ms of [1600, 250, 100, 100, 1200, 2000, 2500, 1200]) {
+        const { programs, textures } = await gpuWork(page, ms);
+        const { game, clock } = await readState(page);
+        if (game === null) throw new Error("the page shows no game");
+        seen.add(`${game.turn} ${(await levels()).join("")}`);
+        expect({ programs, textures }, `after ${clock.timeMs} ms`).toEqual({
+          programs: before.programs,
+          textures: before.textures,
+        });
+      }
+      // Both players have thrown with every hazard at its first level.
+      expect([...seen]).toEqual(
+        expect.arrayContaining([`0 ${"1".repeat(12)}`, `1 ${"1".repeat(12)}`]),
+      );
+    });
+  }
+
+  test("heavy swell draws the board where play has it, darts and all", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(scenarioUrl("hazard-heavy-swell", "1"));
+    await waitForReady(page);
+    await hideOverlays(page);
+    let furthest = 0;
+    let now = 0;
+    for (const moment of [1700, 4700]) {
+      await advance(page, moment - now);
+      now = moment;
+      const { game } = await readState(page);
+      if (game === null) throw new Error("the page shows no game");
+      furthest = Math.max(furthest, Math.abs(game.boardShift.x));
+      const { treble, double } = await readBoard(page, game.boardShift);
+      // The segments the two darts stick in are left out.
+      for (const [rings, inner, outer] of [
+        [treble, REGULATION.trebleInner, REGULATION.trebleOuter],
+        [double, REGULATION.doubleInner, REGULATION.doubleOuter],
+      ] as const) {
+        for (const ring of rings) {
+          if ([0, 18, 126, 144, 162].includes(ring.deg)) continue;
+          const where = `the ring at ${ring.deg}° after ${moment} ms`;
+          expect(Math.abs(ring.inner - inner), where).toBeLessThan(2.5);
+          expect(Math.abs(ring.outer - outer), where).toBeLessThan(2.5);
+        }
+      }
+    }
+    // Far enough that a board drawn at rest would fail above.
+    expect(furthest).toBeGreaterThan(10);
+  });
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`spotlight leaves every number readable in the dark (${reducedMotion})`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(scenarioUrl("hazard-spotlight", "1"));
+      await waitForReady(page);
+      await hideOverlays(page);
+      let now = 0;
+      for (const moment of [2400, 5500, 8500, 11_500, 14_000]) {
+        await advance(page, moment - now);
+        now = moment;
+        for (const { deg, contrast } of (await readBoard(page)).numbers) {
+          expect(contrast, `the number at ${deg}° after ${moment} ms`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+
+    test(`the smoke leaves every number readable for most of a visit (${reducedMotion})`, async ({
+      page,
+    }) => {
+      // A dozen screenshots, on a software GPU that draws about a frame a second.
+      test.setTimeout(150_000);
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(scenarioUrl("hazard-smoke-bank", "1"));
+      await waitForReady(page);
+      await hideOverlays(page);
+      const hidden = new Map<number, number>();
+      let worst = 0;
+      await advance(page, 1000);
+      for (let second = 2; second <= 14; second++) {
+        await advance(page, 1000);
+        let covered = 0;
+        for (const { deg, contrast } of (await readBoard(page)).numbers) {
+          if (contrast >= 3) {
+            hidden.set(deg, 0);
+            continue;
+          }
+          covered++;
+          const seconds = (hidden.get(deg) ?? 0) + 1;
+          hidden.set(deg, seconds);
+          expect(seconds, `seconds the number at ${deg}° is hidden`).toBeLessThanOrEqual(3);
+        }
+        worst = Math.max(worst, covered);
+      }
+      // It does hide some on its way across, and never the whole board.
+      expect(worst).toBeGreaterThan(0);
+      expect(worst).toBeLessThan(12);
+    });
+  }
 });

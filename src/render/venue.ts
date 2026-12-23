@@ -25,6 +25,12 @@ export const WALL_Z = -0.062;
 /** The four venues. A ladder's venues refer to their scenes by these IDs. */
 export type VenueId = "back-room" | "harbour-bar" | "ski-lodge" | "league-final";
 
+/** How far something has moved across the wall, in metres. */
+export interface Shift {
+  readonly x: number;
+  readonly y: number;
+}
+
 /** What the room shows in one frame. */
 export interface RoomMoment {
   /**
@@ -37,6 +43,8 @@ export interface RoomMoment {
   readonly reducedMotion: boolean;
   /** How far the board is turned from rest, in degrees clockwise. */
   readonly boardTurnDeg: number;
+  /** How far the board has swung from where it hangs, in metres. Not at all when left out. */
+  readonly boardShift?: Shift;
   /** What the crowd is up to (`crowd/`). At rest when left out. */
   readonly crowd?: CrowdMoment;
 }
@@ -66,9 +74,15 @@ export interface Venue {
   /**
    * The z of the first surface a dart that misses the board meets at (x, y), in metres from the
    * board's centre: the surround or the wall. It only says how deep the drawn dart sticks. Where a
-   * dart lands is the core's decision, the same at every venue.
+   * dart lands is the core's decision, the same at every venue. `shift` is how far the board has
+   * swung by then, for a surround that swings with it.
    */
-  surfaceZAt(x: number, y: number): number;
+  surfaceZAt(x: number, y: number, shift?: Shift): number;
+  /**
+   * How far out from the board's centre things swing with it, in metres. Left out where only the
+   * board does.
+   */
+  readonly swingRadius?: number;
   /** Sets the lights, what moves and the signature hazard for one frame. A pure function of `at`. */
   show(at: RoomMoment): void;
   /** Frees every geometry, material, texture and light the venue owns. */

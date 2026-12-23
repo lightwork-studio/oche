@@ -6,6 +6,7 @@ import {
   assertLadderContent,
   drawHazards,
   type Ladder,
+  LEAGUE_FINAL_HAZARDS,
   legOf,
   opponentById,
   PLACEHOLDER_LADDER,
@@ -13,6 +14,7 @@ import {
   venueOf,
 } from "./ladder";
 import { loadContent } from "./registry";
+import { VENUE_HAZARD_CONTENT } from "./venue-hazards";
 
 describe("the placeholder ladder", () => {
   it("has 9 legs across 3 venues, 3 at each, in order", () => {
@@ -52,13 +54,42 @@ describe("the placeholder ladder", () => {
     const hazards = PLACEHOLDER_LADDER.venues.map((v) => v.hazards);
     expect(hazards.map((h) => h?.perLeg)).toEqual([1, 2, 2]);
     expect(hazards.map((h) => h?.maxLevel)).toEqual([2, 3, 4]);
-    // Every one of the six hazards turns up somewhere.
-    const all = new Set(hazards.flatMap((h) => h?.pool ?? []));
+    // Every one of the twelve hazards turns up somewhere, the League Final's pool included.
+    const all = new Set([...hazards.flatMap((h) => h?.pool ?? []), ...LEAGUE_FINAL_HAZARDS.pool]);
     expect([...all].sort()).toEqual(
       GAME_CONTENT.ofKind("hazard")
         .map((d) => d.id)
         .sort(),
     );
+  });
+
+  it("gives every venue one or two hazards of its own", () => {
+    const own = new Set(VENUE_HAZARD_CONTENT.map((d) => d.id));
+    const pools = PLACEHOLDER_LADDER.venues.map((v) => v.hazards?.pool ?? []);
+    const signatures = [...pools, LEAGUE_FINAL_HAZARDS.pool].map((pool) =>
+      pool.filter((id) => own.has(id)),
+    );
+    expect(signatures).toEqual([
+      ["jukebox", "smoke-bank"],
+      ["heavy-swell"],
+      ["iced-rings", "thin-air"],
+      // The jukebox comes along to the final.
+      ["spotlight", "jukebox"],
+    ]);
+  });
+
+  it("has a pool ready for the League Final that a ladder with the venue accepts", () => {
+    const last: Ladder = {
+      ...PLACEHOLDER_LADDER,
+      venues: PLACEHOLDER_LADDER.venues.map((v, i, all) =>
+        i === all.length - 1 ? { ...v, hazards: LEAGUE_FINAL_HAZARDS } : v,
+      ),
+    };
+    expect(() => assertLadder(last)).not.toThrow();
+    expect(() => assertLadderContent(last, GAME_CONTENT)).not.toThrow();
+    const drawn = drawHazards(last, "final", 8);
+    expect(drawn).toHaveLength(2);
+    for (const id of drawn) expect(LEAGUE_FINAL_HAZARDS.pool).toContain(id);
   });
 
   it("draws each leg's hazards from its venue's pool, the same for the same seed and leg", () => {

@@ -13,7 +13,7 @@ import {
   replay,
   startMatch,
 } from "../match/match";
-import type { OcheConditions } from "../play/conditions";
+import { calmConditions, type OcheConditions } from "../play/conditions";
 import {
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
@@ -89,7 +89,7 @@ const D20: Hit = { ring: "double", segment: 20, score: 40 };
 const BULL: Hit = { ring: "bull", segment: null, score: 50 };
 const OUTER_BULL: Hit = { ring: "outer-bull", segment: null, score: 25 };
 
-const ROUGH: OcheConditions = { visitTimeMs: 15_000, spinDegPerS: 14, aimLagMs: 200, flicker: 0 };
+const ROUGH: OcheConditions = { ...calmConditions(15_000), spinDegPerS: 14, aimLagMs: 200 };
 
 /** What `base` pays under `pipeline` for `hit`, with the meters at `streak` and `crowd`. */
 function rewardOf(

@@ -306,6 +306,65 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./hazards")).powerCut(),
   },
   {
+    name: "hazard-jukebox",
+    description:
+      "The Back Room's jukebox at its cap, on a quick record: its lights glow on the wall round the cabinet.",
+    shotAtMs: 1900,
+    load: async () => (await import("./venue-hazards")).atCap("jukebox"),
+  },
+  {
+    name: "hazard-smoke-bank",
+    description:
+      "The Back Room's smoke at its cap, with the bank halfway over the board and two darts in it.",
+    shotAtMs: 4300,
+    load: async () => (await import("./venue-hazards")).atCap("smoke-bank"),
+  },
+  {
+    name: "hazard-heavy-swell",
+    description:
+      "The Harbour Bar's swell at its cap: the board swung to one side in its lifebuoy, with two darts in it.",
+    shotAtMs: 1700,
+    load: async () => (await import("./venue-hazards")).atCap("heavy-swell"),
+  },
+  {
+    name: "hazard-iced-rings",
+    description:
+      "The Ski Lodge's black ice at its cap: the treble and the double narrowed, with ice where they were.",
+    shotAtMs: 1900,
+    load: async () => (await import("./venue-hazards")).atCap("iced-rings"),
+  },
+  {
+    name: "hazard-thin-air",
+    description:
+      "The Ski Lodge's thin air at its cap: the breath run out after two darts of the visit.",
+    shotAtMs: 1900,
+    load: async () => (await import("./venue-hazards")).atCap("thin-air"),
+  },
+  {
+    name: "hazard-spotlight",
+    description:
+      "The League Final's spotlight at its cap: one pool of light on the board, and the rest of the hall in the dark.",
+    shotAtMs: 2400,
+    load: async () => (await import("./venue-hazards")).atCap("spotlight"),
+  },
+  {
+    name: "hazard-introduced",
+    description: "A hazard at the start of a leg, where the HUD says what it does.",
+    load: async () => (await import("./venue-hazards")).introduced("heavy-swell"),
+  },
+  {
+    name: "hazards-build-up",
+    description:
+      "All twelve hazards in one leg at the Ski Lodge, a visit short of their first level. Played on, they build up together.",
+    load: async () => (await import("./venue-hazards")).buildingUp(),
+  },
+  {
+    name: "hazards-build-up-moved",
+    description: "The same in the League Final, right after the leg has moved there.",
+    shotAtMs: 400,
+    load: async () => (await import("./venue-hazards")).buildingUp(true),
+  },
+  {
     name: "run-start",
     description:
       "Straight past the title into play: the run saved in the page's storage, continued, or else a new run on the URL's seed, saved there. Tests start runs here.",

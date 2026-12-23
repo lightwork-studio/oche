@@ -18,6 +18,8 @@ export const CHANGEOVER_MS = 320;
 export interface BoardOnShow {
   readonly from: BoardGeometry;
   readonly to: BoardGeometry;
+  /** Whose board `from` is. `to` is the board of the player whose turn it is. */
+  readonly fromPlayer: number;
   /** How far the rings have come from `from` to `to`, from 0 to 1. */
   readonly share: number;
 }
@@ -26,15 +28,18 @@ export function boardOnShow(state: PlayState, reducedMotion: boolean): BoardOnSh
   const to = state.geometry;
   const { visits } = currentLeg(state.match);
   const last = visits[visits.length - 1];
-  const from = last === undefined ? undefined : state.boards[last.player]?.geometry;
+  const fromPlayer = last?.player ?? state.turn;
+  const from = state.boards[fromPlayer]?.geometry;
   const changing =
     !reducedMotion &&
     state.phase === "aiming" &&
     state.darts.length === 0 &&
     state.phaseMs < CHANGEOVER_MS;
-  if (from === undefined || from === to || !changing) return { from: to, to, share: 1 };
+  if (from === undefined || from === to || !changing) {
+    return { from: to, to, fromPlayer: state.turn, share: 1 };
+  }
   const t = state.phaseMs / CHANGEOVER_MS;
-  return { from, to, share: t * t * (3 - 2 * t) };
+  return { from, to, fromPlayer, share: t * t * (3 - 2 * t) };
 }
 
 /** How far out the double of the widest of the players' boards reaches, in millimetres. */

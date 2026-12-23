@@ -9,11 +9,13 @@ import {
 } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
+import { heavySwell } from "../content/venue-hazards";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
 import {
   baseConditions,
   conditionsOf,
   DEFAULT_PLAY_TIMING,
+  hazardLevel,
   type PlayConfig,
   type PlayEvent,
   type PlayInput,
@@ -334,6 +336,19 @@ function createSession(
       (saved.play.spinDeg !== 0 || saved.play.darts.some((d) => d.turnDeg !== 0))
     ) {
       throw new RangeError(`leg ${run.leg + 1} has no spinning board, but its board has turned`);
+    }
+    // And only a swell swings it, once it has built up: the darts on show were all thrown under the
+    // states in force. That a dart has no shift is never wrong: the board may have hung straight.
+    if (saved.play.darts.some((d) => d.shift !== undefined)) {
+      const swell = config.hazards?.find(
+        ({ id }) => content.get(id).effect.type === heavySwell.type,
+      );
+      if (swell === undefined) {
+        throw new RangeError(`leg ${run.leg + 1} has no swell, but its board has swung`);
+      }
+      if (hazardLevel(saved.play.inForce[swell.id]) === 0) {
+        throw new RangeError(`leg ${run.leg + 1}'s swell hasn't built up, but its board has swung`);
+      }
     }
     // The leg was played with the picked card's twist, or with none when it had no card (a leg a
     // version 4 save had in play, or one without a rival). The two cards never have the

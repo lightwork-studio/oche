@@ -129,7 +129,7 @@ export interface EffectPipeline {
    * `base` changed by every `modifySway`. `dart` is the player's next dart, or null when it isn't
    * the player's visit. `canWin` says whether that dart can win the leg (`SwayContext`), and is only
    * called by an effect that asks. Without it, it can't. `crowd` is the crowd meter's level, 0
-   * without it.
+   * without it. `inForce` are the states in force (`SwayContext.inForce`), `states` without it.
    */
   throwParams(
     base: ThrowParams,
@@ -137,6 +137,7 @@ export interface EffectPipeline {
     dart: DartInfo | null,
     canWin?: () => boolean,
     crowd?: number,
+    inForce?: EffectStates,
   ): ThrowParams;
   /** Where a dart released towards `point` lands, after every `modifyLanding` that applies. */
   landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng): Vec2;
@@ -347,7 +348,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         const hook = effect.modifyBoard.bind(effect);
         const input = m;
         m = guard(effect, "modifyBoard", () => {
-          const out = hook(input, { state: stateOf(states, effect) });
+          const out = hook(input, { state: stateOf(states, effect), own });
           createBoardGeometry(out);
           return out;
         });
@@ -383,14 +384,20 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       const least = Math.min(base.visitTimeMs, MIN_VISIT_TIME_MS);
       return c.visitTimeMs < least ? { ...c, visitTimeMs: least } : c;
     },
-    throwParams(base, states, dart, canWin = () => false, crowd = 0) {
+    throwParams(base, states, dart, canWin = () => false, crowd = 0, inForce = states) {
       let params = base;
       for (const effect of effects) {
         if (effect.modifySway === undefined) continue;
         const hook = effect.modifySway.bind(effect);
         const input = params;
         params = guard(effect, "modifySway", () => {
-          const out = hook(input, { state: stateOf(states, effect), dart, canWin, crowd });
+          const out = hook(input, {
+            state: stateOf(states, effect),
+            inForce: stateOf(inForce, effect),
+            dart,
+            canWin,
+            crowd,
+          });
           assertThrowParams(out);
           return out;
         });

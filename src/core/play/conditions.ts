@@ -27,6 +27,52 @@ export interface OcheConditions {
    * limits (`render/flicker.ts`).
    */
   readonly flicker: number;
+  /**
+   * How far the board swings with the waves, in millimetres to either side (`swellShift`), 0 for a
+   * board that hangs straight. The board swings as a whole, as it turns, and play hit-tests a dart
+   * where it sticks on the board where it hangs by then.
+   */
+  readonly swellMm: number;
+  /**
+   * How thick the bank of smoke is that drifts over the board, from 0 (none) to 1. Play never reads
+   * it. `cover.ts` says where the bank is, for the renderer, the simulator's bot and the tests.
+   */
+  readonly smoke: number;
+  /**
+   * How dark the room is outside the pool of light that sweeps the board, from 0 (as bright as in
+   * it) to 1. Play never reads it. `cover.ts` says where the pool is.
+   */
+  readonly dark: number;
+  /**
+   * How much of the treble's and the double's width ice has taken on the player's board, from 0 to
+   * below 1. It is only drawn: the rings themselves are the board's. `iceOn` in `play.ts` picks
+   * between this and `rivalIce`.
+   */
+  readonly ice: number;
+  /** The same on the board everyone else throws at, where a hazard has its full strength. */
+  readonly rivalIce: number;
+  /**
+   * How much wider an AI opponent's darts scatter: 1 for as wide as their profile says. The AI has
+   * no eyes for the smoke, no breath to lose and no hand that follows the jukebox, so this is how
+   * those hazards reach it. It aims at the same beds.
+   */
+  readonly rivalScatter: number;
+}
+
+/** The conditions of a leg without any effect, with this long for a visit. */
+export function calmConditions(visitTimeMs: number): OcheConditions {
+  return {
+    visitTimeMs,
+    spinDegPerS: 0,
+    aimLagMs: 0,
+    flicker: 0,
+    swellMm: 0,
+    smoke: 0,
+    dark: 0,
+    ice: 0,
+    rivalIce: 0,
+    rivalScatter: 1,
+  };
 }
 
 /**
@@ -50,7 +96,24 @@ export function assertConditions(c: OcheConditions): void {
   if (!Number.isFinite(c.aimLagMs) || c.aimLagMs < 0) {
     throw new RangeError(`aim lag must be finite and at least 0: ${c.aimLagMs}`);
   }
-  if (!Number.isFinite(c.flicker) || c.flicker < 0 || c.flicker > 1) {
-    throw new RangeError(`flicker must be from 0 to 1: ${c.flicker}`);
+  for (const [what, value] of [
+    ["flicker", c.flicker],
+    ["smoke", c.smoke],
+    ["dark", c.dark],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError(`${what} must be from 0 to 1: ${value}`);
+    }
+  }
+  if (!Number.isFinite(c.swellMm) || c.swellMm < 0) {
+    throw new RangeError(`swell must be finite and at least 0: ${c.swellMm}`);
+  }
+  for (const ice of [c.ice, c.rivalIce]) {
+    if (!Number.isFinite(ice) || ice < 0 || ice >= 1) {
+      throw new RangeError(`ice must be from 0 to below 1: ${ice}`);
+    }
+  }
+  if (!Number.isFinite(c.rivalScatter) || c.rivalScatter < 1) {
+    throw new RangeError(`the rival's scatter must be finite and at least 1: ${c.rivalScatter}`);
   }
 }

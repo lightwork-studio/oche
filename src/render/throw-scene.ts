@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { type BoardModifiers, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
+import { jukebox, jukeboxTune } from "../core/content/venue-hazards";
 import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
 import { dartsLeft } from "../core/match/match";
 import {
+  boardPose,
   DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
   type HazardInfo,
@@ -12,6 +14,7 @@ import {
   type PlayEvent,
   type PlayInput,
   type PlayState,
+  poseOf,
   type Seat,
   startPlay,
   stepPlay,
@@ -43,11 +46,14 @@ import {
   dartPoses,
   type FlightPath,
   flightPath,
+  moveWithBoard,
   placeDarts,
-  turnWithBoard,
+  swingWithBoard,
 } from "./dart";
 import { lightLevel } from "./flicker";
 import { flightScale } from "./hand/hand-view";
+import { createHazardShow } from "./hazards/hazard-show";
+import { iceOnShow } from "./hazards/ice";
 import {
   applyCues,
   calloutView,
@@ -260,12 +266,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     let pressesSeen = input.presses(0);
     /**
      * Puts the thrower's board on the stage: rebuilt when it changed, sliding there when the turn
-     * changed, turned as far as it has.
+     * changed, turned and swung as far as it has.
      */
     const showBoard = (): void => {
       const { from, to, share } = boardOnShow(game.state, settings.reducedMotion());
       stage.board.slide(from, to, share, widestRadius(game.state));
-      stage.board.turn(game.state.spinDeg);
+      const pose = boardPose(game.state, game.config);
+      stage.board.turn(pose.turnDeg);
+      stage.board.swing(pose.shift);
     };
     let juice: JuiceState = JUICE_START;
     // Its own stream, so the shake never takes numbers from the game's.
@@ -334,9 +342,17 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       centre: boardOrigin,
       surfaceZ: (x, y) => stage.surfaceZAt(x, y),
       bodyRadius,
+      swingRadius: () => stage.swingRadius,
     });
     cleanups.push(() => show.dispose());
     stage.scene.add(show.object);
+    const hazards = createHazardShow({
+      centre: boardOrigin,
+      eye: stage.camera.position,
+      face: stage.board.face,
+    });
+    cleanups.push(() => hazards.dispose());
+    stage.scene.add(hazards.object);
     const from = new THREE.Vector3();
     /** The camera's resting turn, kept while a shake draws a frame. */
     const rest = new THREE.Quaternion();
@@ -357,7 +373,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       stage.camera.localToWorld(from);
       const x = landing.x * MM;
       const y = landing.y * MM;
-      surface.set(boardOrigin.x + x, boardOrigin.y + y, boardOrigin.z + stage.surfaceZAt(x, y));
+      // As the board will hang when the dart sticks, not as it does now.
+      const depth = stage.surfaceZAt(x, y, game.state.darts[index]?.shift);
+      surface.set(boardOrigin.x + x, boardOrigin.y + y, boardOrigin.z + depth);
       const path = flightPath(from, surface);
       paths.set(index, { landing, path });
       return path;
@@ -386,7 +404,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         darts.map(() => ({ landing: { x: 0, y: 0 }, progress: 0.5, roll: 0 })),
         () => path,
       );
-      show.warmUp(renderer, path, () => stage.render());
+      show.warmUp(renderer, path, () => hazards.warmUp(() => stage.render()));
       for (const dart of darts) dart.visible = false;
       paths.clear();
       renderer.setViewport(viewport);
@@ -431,9 +449,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const events = game.step({ aim, breathe, throw: asked }, dtMs);
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
-        const landed = cuesFor(events, config.seats, (landing) =>
-          missSurface(landing, state.geometry, game.venue, widestRadius(state)),
-        );
+        const landed = cuesFor(events, config.seats, (landing) => {
+          const { shift } = boardPose(state, config);
+          return missSurface(landing, state.geometry, game.venue, widestRadius(state), shift);
+        });
         const runWon = events.some((e) => e.type === "legOver") && game.run()?.status === "won";
         const cues = runWon ? withRunWon(landed) : landed;
         const { aspect } = stage.camera;
@@ -479,6 +498,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           crowd: moments.crowd,
         });
         show.setLight(level);
+        hazards.show({
+          conditions: play.conditions,
+          timeMs: state.timeMs,
+          light: level,
+          reducedMotion,
+          ice: iceOnShow(state, config, reducedMotion),
+          tune: jukeboxTune(state.inForce[jukebox.type]),
+        });
         const playing = play.phase !== "leg-over" && !game.waiting;
         const yours = yourVisit() && playing;
         // Over the board the cursor would hide what is under it, and the reticle shows the aim
@@ -490,8 +517,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           if (pose === null) paths.delete(i);
         });
         // Each dart is posed where it landed, on a path kept while it stays in, and a dart in a
-        // turning board then turns with it, as far as the board has turned since it stuck
-        // (`dartPoint`). A dart that missed the board, in the cabinet, stays where it is.
+        // moving board then moves with it, as far as the board has turned and swung since it stuck
+        // (`dartPoint`). A dart in a surround that swings with the board swings too, and one that
+        // missed both, in the cabinet, stays where it is.
         placeDarts(darts, poses, pathFor);
         // The player's dart leaves at the size of the hand on screen (`hand-view.ts`).
         const { aspect } = stage.camera;
@@ -500,19 +528,22 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           model.scale.setScalar(sizeAt(poses[i]?.progress ?? 1));
         });
         const radius = bodyRadius();
+        const board = boardPose(state, config);
         state.darts.forEach((dart, i) => {
           const model = darts[i];
-          const inBoard = Math.hypot(dart.landing.x, dart.landing.y) * MM <= radius;
-          if (model !== undefined && dart.stuck && inBoard) {
-            turnWithBoard(model, boardOrigin, state.spinDeg - dart.turnDeg);
-          }
+          if (model === undefined || !dart.stuck) return;
+          const then = poseOf(dart);
+          const { x, y } = dart.landing;
+          const away = Math.hypot(x - then.shift.x, y - then.shift.y) * MM;
+          if (away <= radius) moveWithBoard(model, boardOrigin, then, board);
+          else if (away <= stage.swingRadius) swingWithBoard(model, then.shift, board.shift);
         });
         const last = state.darts.length - 1;
         const lastPath = paths.get(last)?.path;
         show.pose({
           reticle: play.reticle,
           thrown: state.darts.length,
-          spinDeg: state.spinDeg,
+          board,
           flight:
             lastPath === undefined
               ? null

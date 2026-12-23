@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { type BoardGeometry, boardGeometryKey } from "../../core/board/geometry";
+import { NO_SHIFT } from "../../core/play/board-motion";
+import type { Vec2 } from "../../core/vec2";
 import {
   boardBody,
   boardFaces,
@@ -115,6 +117,18 @@ export interface BoardMesh {
   turn(deg: number): void;
   /** How far the drawn board is turned now, in degrees clockwise. */
   readonly turnDeg: number;
+  /**
+   * Hangs the drawn board `shift` millimetres from where it hangs at rest, as a swinging board's
+   * pose says. Like a turn it leaves `object`, and so board space, where it is.
+   */
+  swing(shift: Vec2): void;
+  /** How far the drawn board has swung now, in millimetres. */
+  readonly shift: Vec2;
+  /**
+   * What turns and swings with the board, in millimetres of the board at rest with the face at
+   * z = 0. A hazard's own picture on the board goes in it, and whoever adds it frees it.
+   */
+  readonly face: THREE.Object3D;
   /** Frees every geometry, material and texture the board owns. */
   dispose(): void;
 }
@@ -128,6 +142,7 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
   mm.scale.setScalar(MM);
   object.add(mm);
   let turnDeg = 0;
+  let shift: Vec2 = NO_SHIFT;
 
   let skin = CLASSIC_SKIN;
   const faceMaterials = Object.fromEntries(
@@ -365,6 +380,17 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
     get turnDeg() {
       return turnDeg;
     },
+    swing(to) {
+      if (!Number.isFinite(to.x) || !Number.isFinite(to.y)) {
+        throw new RangeError(`the board's swing must be finite: (${to.x}, ${to.y})`);
+      }
+      shift = to;
+      mm.position.set(to.x * MM, to.y * MM, 0);
+    },
+    get shift() {
+      return shift;
+    },
+    face: mm,
     dispose() {
       if (disposed) {
         return;

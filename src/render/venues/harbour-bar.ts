@@ -20,7 +20,11 @@ import { drawBoards, drawHalo } from "./surfaces";
  *
  * **Signature hazard: the swell.** The bar rides the waves. The lamp over the board and the two
  * lanterns swing, so the light and every shadow slide from side to side, and the horizon tips in the
- * portholes. The board itself stays where it is.
+ * portholes. That is only the room: the board hangs still.
+ *
+ * In a leg with the Heavy Swell hazard the board does swing, and the lifebuoy with it: the ring, its
+ * line and the backing are one piece with the board, so the gap round it never closes. How far is
+ * the leg's to say (`RoomMoment.boardShift`), not this room's.
  */
 
 /** The lifebuoy: the gap between the board and the ring, and the ring's thickness. */
@@ -35,6 +39,8 @@ const LAMP_SWING = 0.3;
 const LANTERN_SWING = 0.17;
 /** How far the horizon tips in the portholes, in radians. */
 const HORIZON_ROLL = 0.2;
+
+const AT_REST = Object.freeze({ x: 0, y: 0 });
 
 const PORTHOLES = { x: 0.68, y: -0.3, radius: 0.12 };
 const LANTERNS = { x: 0.42, y: 0.19, z: 0.16, cord: 0.6 };
@@ -74,7 +80,10 @@ export function createHarbourBar({ boardRadius, createCanvas }: VenueOptions): V
   wall.position.set(0, 2, WALL_Z);
   wall.receiveShadow = true;
 
-  // The lifebuoy round the board, its bands painted along the ring.
+  // The lifebuoy round the board, its bands painted along the ring. It swings with the board.
+  const float = new THREE.Group();
+  float.name = "float";
+  room.add(float);
   const tubeAt = boardRadius + BUOY_GAP + BUOY_TUBE;
   const backing = kit.mesh(
     new THREE.CylinderGeometry(tubeAt, tubeAt, BACKING_DEPTH, 64),
@@ -100,6 +109,7 @@ export function createHarbourBar({ boardRadius, createCanvas }: VenueOptions): V
   const line = kit.mesh(new THREE.TubeGeometry(grabLine(tubeAt + BUOY_TUBE), 160, 0.006, 6), rope);
   line.position.set(0, centre, WALL_Z + BUOY_TUBE * 0.7);
   line.castShadow = true;
+  float.add(backing, buoy, line);
 
   // The portholes: brass rims with bolts, and the night sea behind the glass.
   const brass = own(
@@ -199,15 +209,17 @@ export function createHarbourBar({ boardRadius, createCanvas }: VenueOptions): V
     background: 0x04090c,
     environmentIntensity: 0.22,
     crowd: CROWD,
-    surfaceZAt(x, y) {
-      const r = Math.hypot(x, y);
+    swingRadius: tubeAt + BUOY_TUBE,
+    surfaceZAt(x, y, shift = AT_REST) {
+      const r = Math.hypot(x - shift.x, y - shift.y);
       const off = r - tubeAt;
       if (Math.abs(off) < BUOY_TUBE) {
         return WALL_Z + BUOY_TUBE + Math.sqrt(BUOY_TUBE ** 2 - off ** 2);
       }
       return r < tubeAt ? WALL_Z + BACKING_DEPTH : WALL_Z;
     },
-    show({ timeMs, level, reducedMotion }) {
+    show({ timeMs, level, reducedMotion, boardShift = AT_REST }) {
+      float.position.set(boardShift.x, boardShift.y, 0);
       const lean = swell(timeMs, reducedMotion);
       lamp.light.position.x = lean * LAMP_SWING;
       for (const { pivot, glow, x } of lanterns) {

@@ -136,7 +136,7 @@ describe("the base pay", () => {
 describe("the base pay of a run", () => {
   /** Plays a run that owns `upgrades` from the start, and buys nothing. */
   function play(upgrades: readonly string[]): RunSession {
-    const run: RunState = { ...startRun("fixture-v10-2", PLACEHOLDER_LADDER), upgrades };
+    const run: RunState = { ...startRun("base-pay-2", PLACEHOLDER_LADDER), upgrades };
     const session = resumeRunSession({ run, leg: null }, OPTIONS);
     autoplay(session, 400_000, STEP, () => {}, "riskier");
     return session;

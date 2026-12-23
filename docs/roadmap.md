@@ -212,7 +212,7 @@ The goal is the full v1 content set, tuned.
 
 - [x] **M4.T1** Upgrades to about 40. _after: M3.T1_ #7
   - Rarity tiers, set traits with set bonuses, and levels for a few.
-- [ ] **M4.T2** Hazards to 12. _after: M3.T2_
+- [x] **M4.T2** Hazards to 12. _after: M3.T2_ #17
   - Each venue gets signature hazards.
 - [x] **M4.T3** Rule twists to 10. _after: M3.T1_ #10
 - [ ] **M4.T4** Starting styles. _after: M4.T8_

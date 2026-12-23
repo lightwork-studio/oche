@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
 import type { TestState } from "../src/testing/hook";
+import { countGpuWork, gpuWork } from "./gpu-work";
 import {
   advance,
   coveredHud,
@@ -88,67 +89,6 @@ async function colours(page: Page, points: readonly Vec2[]): Promise<number[][]>
 
 const isRed = ([r = 0, g = 0, b = 0]: readonly number[] = []): boolean =>
   r > 1.6 * g && r > 1.6 * b;
-
-interface GpuWork {
-  /** Shaders linked, textures and buffers made. */
-  readonly made: number;
-  readonly draws: number;
-  readonly triangles: number;
-}
-
-/** Counts what the page asks of the GPU, over every pass, from its next load on. */
-async function countGpuWork(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const work = { made: 0, draws: 0, triangles: 0 };
-    Object.assign(window, { gpuWork: work });
-    const { prototype } = WebGL2RenderingContext;
-    for (const name of ["linkProgram", "texStorage2D", "createBuffer"] as const) {
-      const make = prototype[name] as (...args: unknown[]) => unknown;
-      Object.assign(prototype, {
-        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
-          work.made++;
-          return make.apply(this, args);
-        },
-      });
-    }
-    /** `counts` finds the corners and the instances of a draw among its arguments. */
-    const watch = (
-      name: "drawArrays" | "drawElements" | "drawArraysInstanced" | "drawElementsInstanced",
-      counts: (args: number[]) => [number | undefined, number | undefined],
-    ): void => {
-      const draw = prototype[name] as (...args: number[]) => void;
-      Object.assign(prototype, {
-        [name](this: WebGL2RenderingContext, ...args: number[]) {
-          const [corners = 0, instances = 1] = counts(args);
-          work.draws++;
-          work.triangles += (corners / 3) * instances;
-          draw.apply(this, args);
-        },
-      });
-    };
-    watch("drawArrays", (a) => [a[2], 1]);
-    watch("drawElements", (a) => [a[1], 1]);
-    watch("drawArraysInstanced", (a) => [a[2], a[3]]);
-    watch("drawElementsInstanced", (a) => [a[1], a[4]]);
-  });
-}
-
-/** Moves on by `ms`, and says what the page has made on the GPU by then and what the frame drew. */
-async function gpuWork(page: Page, ms: number): Promise<GpuWork> {
-  return page.evaluate(async (ms) => {
-    const total = (window as unknown as { gpuWork: GpuWork }).gpuWork;
-    const settled = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await settled();
-    const before = { ...total };
-    window.__oche?.advance(ms);
-    await settled();
-    return {
-      made: total.made,
-      draws: total.draws - before.draws,
-      triangles: total.triangles - before.triangles,
-    };
-  }, ms);
-}
 
 test.describe("big moments", () => {
   test("a 180 punches the camera in and has the crowd cheer with the sound, then all is calm", async ({
@@ -387,7 +327,7 @@ test.describe("big moments", () => {
       for (const ms of [200, 200, 300, 600]) {
         const now = await gpuWork(page, ms);
         most = {
-          made: now.made,
+          ...now,
           draws: Math.max(most.draws, now.draws),
           triangles: Math.max(most.triangles, now.triangles),
         };

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { turnPoint } from "../core/board/geometry";
+import type { BoardPose } from "../core/play/board-motion";
+import { movedOn, poseOf } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import { MM } from "./board/board-mesh";
 import { type FlightPath, flightPoint } from "./dart";
@@ -64,7 +65,8 @@ export interface ThrowVfx {
 export interface ThrowVfxView {
   readonly trail: Trail | null;
   readonly marks: readonly Landing[];
-  readonly spinDeg: number;
+  /** Where the board hangs now. */
+  readonly board: BoardPose;
   readonly reducedMotion: boolean;
   /** Where the player's eye is, in the world. */
   readonly eye: THREE.Vector3;
@@ -77,9 +79,12 @@ export interface ThrowVfxOptions {
   readonly surfaceZ: (x: number, y: number) => number;
   /** The board's outer edge now, in metres. */
   readonly bodyRadius: () => number;
+  /** How far out the surround swings with the board, in metres (`Stage.swingRadius`). 0 left out. */
+  readonly swingRadius?: () => number;
 }
 
-export function createThrowVfx({ centre, surfaceZ, bodyRadius }: ThrowVfxOptions): ThrowVfx {
+export function createThrowVfx(options: ThrowVfxOptions): ThrowVfx {
+  const { centre, surfaceZ, bodyRadius, swingRadius = () => 0 } = options;
   const positions = new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 4 * 3), 3);
   const colours = new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 4 * 4), 4);
   positions.setUsage(THREE.DynamicDrawUsage);
@@ -202,10 +207,13 @@ export function createThrowVfx({ centre, surfaceZ, bodyRadius }: ThrowVfxOptions
   };
 
   const at = new THREE.Vector3();
-  const drawMark = (mark: Landing, spinDeg: number, reducedMotion: boolean): void => {
-    const inBoard = Math.hypot(mark.at.x, mark.at.y) * MM <= bodyRadius();
-    // A mark in the board turns with it, as the dart does.
-    const point: Vec2 = inBoard ? turnPoint(mark.at, spinDeg - mark.turnDeg) : mark.at;
+  const drawMark = (mark: Landing, board: BoardPose, reducedMotion: boolean): void => {
+    const then = poseOf(mark);
+    const away = Math.hypot(mark.at.x - then.shift.x, mark.at.y - then.shift.y) * MM;
+    const inBoard = away <= bodyRadius();
+    // A mark in the board moves with it, as the dart does, and one in the surround swings with it.
+    const now = inBoard ? board : { turnDeg: then.turnDeg, shift: board.shift };
+    const point: Vec2 = inBoard || away <= swingRadius() ? movedOn(mark.at, then, now) : mark.at;
     const x = point.x * MM;
     const y = point.y * MM;
     const z = surfaceZ(x, y) + (inBoard ? MARK_LIFT : MISS_LIFT);
@@ -255,12 +263,12 @@ export function createThrowVfx({ centre, surfaceZ, bodyRadius }: ThrowVfxOptions
 
   return {
     object: mesh,
-    draw({ trail, marks, spinDeg, reducedMotion, eye }) {
+    draw({ trail, marks, board, reducedMotion, eye }) {
       const before = quads;
       quads = 0;
       // The dart moves without the streak behind it when motion is reduced.
       if (trail !== null && !reducedMotion) drawTrail(trail, eye);
-      for (const mark of marks) drawMark(mark, spinDeg, reducedMotion);
+      for (const mark of marks) drawMark(mark, board, reducedMotion);
       mesh.visible = quads > 0;
       geometry.setDrawRange(0, quads * 6);
       if (quads === 0 && before === 0) return;

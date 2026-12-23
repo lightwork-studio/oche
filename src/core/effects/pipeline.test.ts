@@ -20,6 +20,7 @@ import {
 } from "../content/fixtures";
 import type { EffectFactory } from "../content/schema";
 import { type Dart, reduce, startMatch } from "../match/match";
+import { calmConditions } from "../play/conditions";
 import { createRng } from "../rng";
 import type { Reward } from "../run/economy";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
@@ -182,7 +183,7 @@ describe("sway effects", () => {
 });
 
 describe("condition effects", () => {
-  const BASE = { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+  const BASE = calmConditions(15_000);
   const turn = (id: string, degPerS: number, priority: number = PRIORITY.add): Effect => ({
     id,
     priority,

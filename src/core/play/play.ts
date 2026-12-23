@@ -10,7 +10,6 @@ import {
   type BoardModifiers,
   createBoardGeometry,
   normalizeDeg,
-  turnPoint,
 } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
 import { characterOf } from "../content/cast";
@@ -56,7 +55,8 @@ import {
   type ThrowParams,
 } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
-import { assertConditions, type OcheConditions } from "./conditions";
+import { type BoardPose, inFront, NO_SHIFT, onBoard, swellShift } from "./board-motion";
+import { assertConditions, calmConditions, type OcheConditions } from "./conditions";
 
 /**
  * A leg at the oche: the player's throws and the opponent's fed into the leg's match, one fixed
@@ -79,8 +79,8 @@ import { assertConditions, type OcheConditions } from "./conditions";
  *
  * **Effects.** The config's effect pipeline (`src/core/effects`) acts on the leg, and the state
  * carries each effect's state slot (`effects`):
- * - what the player sees of the effects (the board, the conditions and the hazards' levels) comes
- *   from the states in force (`inForce`): `effects` as they were when play started or the darts
+ * - what the player sees of the effects (the board, the conditions, the hazards' levels and what
+ *   the hazards do to the player's hand) comes from the states in force (`inForce`): `effects` as they were when play started or the darts
  *   were last pulled out. A change to the states (a hazard that builds up at the end of a visit,
  *   or starts again when the leg ends) takes hold when the darts are pulled out, so the board
  *   never changes under the darts on show, and the finished leg keeps its board and levels;
@@ -93,10 +93,12 @@ import { assertConditions, type OcheConditions } from "./conditions";
  *   and the AI's caches are kept per board, so nothing is worked out again. The AI is fitted to a
  *   new board then, while the board is empty, not when its dart is due;
  * - the conditions (`conditions.ts`) are the config's visit time after the condition effects,
- *   read every step: the visit timer, how fast the board turns, how far the aim lags the mouse,
- *   and the lights' flicker, which only the renderer reads;
+ *   read every step: the visit timer, how fast the board turns, how far it swings, how far the aim
+ *   lags the mouse, how much wider the AI scatters, and what only the renderer reads (the lights'
+ *   flicker, smoke, the dark, ice);
  * - the player's sway, breath and scatter are `config.throw` after the sway effects, applied every
- *   step, so an effect that changes during a visit takes hold at once;
+ *   step, so an upgrade that changes during a visit takes hold at once. A hazard's change waits
+ *   until the darts are pulled out, as above, so the reticle doesn't jump as the last dart lands;
  * - a released dart, the player's or the AI's, lands where the landing effects put it, and is
  *   hit-tested there when it sticks;
  * - when a dart sticks, the scoring effects decide what the match counts and with which rules;
@@ -111,6 +113,10 @@ import { assertConditions, type OcheConditions } from "./conditions";
  * turned back by the board's turn at that moment, so a dart scores the bed it is drawn in. Once it
  * has stuck it turns with the board (`dartPoint`). The AI aims at its bed where the bed will be
  * when its dart sticks, and the checkout hint's aim points lead the same way (`leadAim`).
+ *
+ * **A swinging board.** In a heavy swell the board's centre moves too, by a wave of the leg's clock
+ * (`swellShift`). Turn and swing together are the board's pose (`board-motion.ts`): everything above
+ * goes through it, so the two work together as each does alone.
  *
  * **Economy.** The state carries the player's economy (`run/economy.ts`): the gold and run score,
  * which play starts from what the run brings, and the crowd and the hot streak, which start fresh
@@ -234,6 +240,12 @@ export interface ThrownDart {
    */
   readonly turnDeg: number;
   /**
+   * How far the board had swung when the dart stuck, or will have while it is in the air, as
+   * `turnDeg` is for its turn. Left out on a board that hangs straight, so only a leg with a swell
+   * has it in its save.
+   */
+  readonly shift?: Vec2;
+  /**
    * What the board scores where the dart is in the board. While it is in the air, what it will
    * score if the board keeps turning as it does.
    */
@@ -279,7 +291,8 @@ export interface PlayState {
   readonly basePay: BasePay;
   /**
    * The states in force: `effects` as they were when play started or the darts were last pulled
-   * out. The board, the conditions and the hazards' levels come from these.
+   * out. The board, the conditions, the hazards' levels and what they do to the hand come from
+   * these.
    */
   readonly inForce: EffectStates;
   readonly match: MatchState;
@@ -380,7 +393,7 @@ export function startPlay(
     basePay: startBasePay(economyOf(config)),
     inForce: states,
     match,
-    thrower: startThrower(handOf(config, match, states, boards, economy.crowd), rng),
+    thrower: startThrower(handOf(config, match, states, states, boards, economy.crowd), rng),
     aim: { x: 0, y: 0 },
     darts: [],
     turn,
@@ -426,16 +439,23 @@ export function stepPlay(
       if (seat.kind === "ai") {
         if (next.phaseMs < config.opponentBeatMs) return { state: next, events: [] };
         const scorer = scorerFor(next, config, player);
-        const thrown = opponentThrow(next.match, next.geometry, seat.profile, rng, scorer);
+        const thrown = opponentThrow(
+          next.match,
+          next.geometry,
+          seat.profile,
+          rng,
+          scorer,
+          conditions.rivalScatter,
+        );
         // It aims at its bed where the bed will be when the dart sticks.
-        const lead = stickTurn(next, conditions, config);
+        const lead = poseIn(next, conditions, config.flightMs);
         return release(
           next,
           config,
           conditions,
           player,
-          turnPoint(thrown.aim, lead),
-          turnPoint(thrown.landing, lead),
+          inFront(thrown.aim, lead),
+          inFront(thrown.landing, lead),
           rng,
         );
       }
@@ -498,9 +518,14 @@ export function conditionsOf(state: PlayState, config: PlayConfig): OcheConditio
   return pipelineOf(config).conditions(baseConditions(config), state.inForce);
 }
 
+/** How much of the treble's and the double's width ice has taken on the board `player` throws at. */
+export function iceOn(conditions: OcheConditions, config: PlayConfig, player: number): number {
+  return player === ownerOf(config) ? conditions.ice : conditions.rivalIce;
+}
+
 /** The conditions at the oche before any effect. */
 export function baseConditions(config: Pick<PlayConfig, "visitTimeMs">): OcheConditions {
-  return { visitTimeMs: config.visitTimeMs, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+  return calmConditions(config.visitTimeMs);
 }
 
 /** `deg` turned on by `degPerS` for `dtMs`, wrapped into [0, 360). */
@@ -508,29 +533,56 @@ function turnedBy(deg: number, degPerS: number, dtMs: number): number {
   return degPerS === 0 ? deg : normalizeDeg(deg + (degPerS * dtMs) / 1000);
 }
 
-/** How far the board will have turned when a dart released now sticks. */
-function stickTurn(state: PlayState, conditions: OcheConditions, config: PlayConfig): number {
-  return turnedBy(state.spinDeg, conditions.spinDegPerS, config.flightMs);
+/** Where the board will hang in `delayMs`, if it keeps turning as it does. */
+function poseIn(state: PlayState, conditions: OcheConditions, delayMs: number): BoardPose {
+  return {
+    turnDeg: turnedBy(state.spinDeg, conditions.spinDegPerS, delayMs),
+    shift: swellShift(conditions.swellMm, state.timeMs + delayMs),
+  };
+}
+
+/** Where the board hangs now: how far it has turned and swung. */
+export function boardPose(state: PlayState, config: PlayConfig): BoardPose {
+  return poseIn(state, conditionsOf(state, config), 0);
+}
+
+/** The board's pose when `dart` stuck. */
+export function poseOf(dart: Pick<ThrownDart, "turnDeg" | "shift">): BoardPose {
+  return { turnDeg: dart.turnDeg, shift: dart.shift ?? NO_SHIFT };
+}
+
+/** `pose` as a dart keeps it. */
+function stuckIn({ turnDeg, shift }: BoardPose): Pick<ThrownDart, "turnDeg" | "shift"> {
+  return shift === NO_SHIFT ? { turnDeg } : { turnDeg, shift };
 }
 
 /**
  * Where to aim, in front of the board, to hit `point` of the board at rest with a dart released
- * now: the point turned to where it will be when the dart sticks. Without a turning board, the
- * point itself.
+ * now, or `delayMs` from now: the point moved to where it will be when the dart sticks. On a board
+ * that doesn't move, the point itself.
  */
-export function leadAim(state: PlayState, config: PlayConfig, point: Vec2): Vec2 {
-  return turnPoint(point, stickTurn(state, conditionsOf(state, config), config));
+export function leadAim(state: PlayState, config: PlayConfig, point: Vec2, delayMs = 0): Vec2 {
+  const conditions = conditionsOf(state, config);
+  return inFront(point, poseIn(state, conditions, delayMs + config.flightMs));
 }
 
 /**
- * Where a dart of the visit is now, in front of the board: where it landed, turned on with the
- * board since it stuck. A dart in the air is on its way to where it lands. The renderer turns the
- * dart models in the board the same way (`turnWithBoard`), leaving a dart that missed the board
+ * Where a dart of the visit is now, in front of the board: where it landed, moved on with the
+ * board since it stuck. A dart in the air is on its way to where it lands. The renderer moves the
+ * dart models in the board the same way (`moveWithBoard`), leaving a dart that missed the board
  * where it is.
  */
-export function dartPoint(state: PlayState, dart: ThrownDart): Vec2 {
+export function dartPoint(state: PlayState, config: PlayConfig, dart: ThrownDart): Vec2 {
   if (!dart.stuck) return dart.landing;
-  return turnPoint(dart.landing, state.spinDeg - dart.turnDeg);
+  return movedOn(dart.landing, poseOf(dart), boardPose(state, config));
+}
+
+/** Where `point` of a board in pose `from` is once the board is in pose `to`. */
+export function movedOn(point: Vec2, from: BoardPose, to: BoardPose): Vec2 {
+  // One turn by the difference, so a board that hasn't turned since moves nothing.
+  const { shift } = from;
+  const still = { turnDeg: 0, shift };
+  return inFront(onBoard(point, still), { turnDeg: to.turnDeg - from.turnDeg, shift: to.shift });
 }
 
 /**
@@ -590,7 +642,8 @@ export function boardFor(boards: readonly SeatBoard[], player: number): SeatBoar
 
 /** The player's hand now: `config.throw` after the sway effects. */
 export function throwParamsOf(state: PlayState, config: PlayConfig): ThrowParams {
-  return handOf(config, state.match, state.effects, state.boards, state.economy.crowd);
+  const { match, effects, inForce, boards, economy } = state;
+  return handOf(config, match, effects, inForce, boards, economy.crowd);
 }
 
 /**
@@ -601,6 +654,7 @@ function handOf(
   config: PlayConfig,
   match: MatchState,
   effects: EffectStates,
+  inForce: EffectStates,
   boards: readonly SeatBoard[],
   crowd: number,
 ): ThrowParams {
@@ -614,7 +668,7 @@ function handOf(
       boardFor(boards, dart.player).geometry,
       pipeline.scorer(effects, dart),
     ) !== null;
-  return pipeline.throwParams(config.throw, effects, dart, canWin, crowd);
+  return pipeline.throwParams(config.throw, effects, dart, canWin, crowd, inForce);
 }
 
 /** The run's player's next dart, or null when the visit in play isn't theirs. */
@@ -726,13 +780,14 @@ function seatOf(config: PlayConfig, player: number): Seat {
 function nextVisit(state: PlayState, match: MatchState, config: PlayConfig, rng: Rng): PlayState {
   const boards = nextBoards(state, config);
   const turn = currentPlayer(match) ?? state.turn;
+  const { effects, economy } = state;
   return {
     ...state,
     ...boardFor(boards, turn),
     boards,
-    inForce: state.effects,
+    inForce: effects,
     match,
-    thrower: startThrower(handOf(config, match, state.effects, boards, state.economy.crowd), rng),
+    thrower: startThrower(handOf(config, match, effects, effects, boards, economy.crowd), rng),
     darts: [],
     turn,
     phase: "aiming",
@@ -756,12 +811,12 @@ function release(
 ): PlayStep {
   const info = dartInfo(state, config, player);
   const landing = pipelineOf(config).landing(towards, state.effects, info, rng);
-  const turnDeg = stickTurn(state, conditions, config);
+  const pose = poseIn(state, conditions, config.flightMs);
   const dart: ThrownDart = {
     reticle,
     landing,
-    turnDeg,
-    hit: hitTest(turnPoint(landing, -turnDeg), state.geometry),
+    ...stuckIn(pose),
+    hit: hitTest(onBoard(landing, pose), state.geometry),
     points: null,
     stuck: false,
     outcome: null,
@@ -861,13 +916,13 @@ function nextBoards(state: PlayState, config: PlayConfig): readonly SeatBoard[] 
 function land(state: PlayState, config: PlayConfig, rng: Rng): PlayStep {
   const flying = state.darts[state.darts.length - 1];
   if (flying === undefined || flying.stuck) throw new Error("no dart is in the air");
-  // It scores the bed it sticks in, on the board as it has turned by now.
-  const turnDeg = state.spinDeg;
-  const hit = hitTest(turnPoint(flying.landing, -turnDeg), state.geometry);
+  // It scores the bed it sticks in, on the board where it hangs by now.
+  const pose = boardPose(state, config);
+  const hit = hitTest(onBoard(flying.landing, pose), state.geometry);
   const counted = countDart(state, config, hit, rng);
   const dart: ThrownDart = {
     ...flying,
-    turnDeg,
+    ...stuckIn(pose),
     hit,
     points: counted.points,
     stuck: true,
@@ -895,6 +950,7 @@ function timeOut(state: PlayState, config: PlayConfig, player: number, rng: Rng)
   const events: MatchEvent[] = [];
   const rewards: Reward[] = [];
   let misses = 0;
+  const pose = stuckIn(boardPose(state, config));
   while (dartsLeft(next.match) > 0 && !events.some((e) => e.type === "visitEnded")) {
     const counted = countDart(next, config, MISS, rng, true);
     next = counted.state;
@@ -904,7 +960,7 @@ function timeOut(state: PlayState, config: PlayConfig, player: number, rng: Rng)
     darts.push({
       reticle: state.aim,
       landing: state.aim,
-      turnDeg: state.spinDeg,
+      ...pose,
       hit: MISS,
       points: counted.points,
       stuck: true,
@@ -1048,7 +1104,7 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
       throw new RangeError(`player ${player} has 1 left, which no bed of theirs finishes`);
     }
   });
-  assertThrowParams(handOf(config, match, effects, boards, snapshot.economy.crowd));
+  assertThrowParams(handOf(config, match, effects, inForce, boards, snapshot.economy.crowd));
 
   if (snapshot.turn >= players) throw new RangeError(`no player ${snapshot.turn} in this leg`);
   const table = economyOf(config);
@@ -1179,6 +1235,8 @@ export interface PlaySummary {
   readonly conditions: OcheConditions;
   /** How far the board has turned, clockwise, in degrees from 0 up to 360. */
   readonly spinDeg: number;
+  /** How far the board has swung from where it hangs, in millimetres. */
+  readonly boardShift: Vec2;
   /**
    * The leg's hazards, in the config's order, with the level each has built up to, as in force:
    * a level gained at the end of a visit shows once the darts are pulled out, and a finished leg
@@ -1208,6 +1266,8 @@ export interface PlaySummary {
     readonly y: number;
     /** How far the board had turned when it stuck (`ThrownDart.turnDeg`). */
     readonly turnDeg: number;
+    /** How far the board had swung when it stuck (`ThrownDart.shift`), if it did. */
+    readonly shift?: Vec2;
     readonly ring: Hit["ring"];
     readonly segment: number | null;
     /** What the match counted for the dart (`ThrownDart.points`), or the board's score in flight. */
@@ -1256,6 +1316,7 @@ export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary
         : route.darts.map((t) => ({ label: t.label, aim: { ...leadAim(state, config, t.aim) } })),
     conditions: { ...conditions },
     spinDeg: state.spinDeg,
+    boardShift: { ...swellShift(conditions.swellMm, state.timeMs) },
     hazards: (config.hazards ?? []).map((h) => ({
       id: h.id,
       name: h.name,
@@ -1281,6 +1342,7 @@ export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary
       x: d.landing.x,
       y: d.landing.y,
       turnDeg: d.turnDeg,
+      ...(d.shift === undefined ? {} : { shift: { ...d.shift } }),
       ring: d.hit.ring,
       segment: d.hit.segment,
       score: d.points ?? d.hit.score,

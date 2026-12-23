@@ -72,6 +72,12 @@ export interface EffectDef {
   readonly scope?: EffectScope;
   /** A value for every number the factory declares, and nothing else. */
   readonly numbers: Readonly<Record<string, number>>;
+  /**
+   * For a hazard, how hard it hits the player: the share of its level they feel, from 0 (nothing)
+   * to 1, which is also what leaving it out means. The rival always feels all of it
+   * (`content/hazards.ts`). It isn't one of the `numbers`, so a saved leg goes on whatever it is.
+   */
+  readonly strength?: number;
 }
 
 /** The allowed values of one number: finite, from `min` to `max`, whole when `integer`. */
@@ -88,6 +94,8 @@ export interface EffectArgs<N extends string = string> {
   readonly priority: number;
   readonly scope: EffectScope;
   readonly numbers: Readonly<Record<N, number>>;
+  /** `EffectDef.strength`: 1 when left out. Only the hazards' factories read it. */
+  readonly strength?: number;
 }
 
 /** Builds effects of one kind from content numbers. */

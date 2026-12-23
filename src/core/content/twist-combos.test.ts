@@ -6,6 +6,7 @@ import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline } from "../effects/pipeline";
 import { currentLeg, type Dart, reduce, startMatch } from "../match/match";
+import { calmConditions } from "../play/conditions";
 import {
   DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
@@ -27,7 +28,7 @@ import { type RunSession, resumeRunSession } from "../run/session";
 import { ownedEffects } from "../run/shop";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
-import { MAX_HAZARD_LEVEL, PLACEHOLDER_LADDER } from "./ladder";
+import { LEAGUE_FINAL_HAZARDS, MAX_HAZARD_LEVEL, PLACEHOLDER_LADDER } from "./ladder";
 import { maxLevel } from "./schema";
 import { SHOP } from "./shop";
 import { UPGRADE_CONTENT } from "./upgrades";
@@ -40,6 +41,13 @@ import { UPGRADE_CONTENT } from "./upgrades";
 const LADDER = PLACEHOLDER_LADDER;
 const TWISTS = GAME_CONTENT.ofKind("twist").map((d) => d.id);
 const HAZARDS = GAME_CONTENT.ofKind("hazard").map((d) => d.id);
+/** How far the venues that deal a hazard let it build up, at most. */
+const deepest = (id: string): number =>
+  Math.max(
+    ...[...LADDER.venues.map((v) => v.hazards), LEAGUE_FINAL_HAZARDS].map((h) =>
+      h?.pool.includes(id) ? h.maxLevel : 0,
+    ),
+  );
 const UPGRADES = UPGRADE_CONTENT.map((d) => d.id);
 const STEP = 1000 / 60;
 
@@ -55,11 +63,14 @@ function topped(ids: readonly string[]): Effect[] {
 const mix = (...ids: string[]): EffectPipeline =>
   createPipeline(ids.map((id) => GAME_CONTENT.createEffect(id)));
 
-/** The deepest a hazard goes at a cap of `cap`: its slot after more visits than any leg takes. */
-function builtUp(id: string, cap: number): { effect: Effect; state: never } {
+/**
+ * The deepest a hazard goes at a cap of `cap`: its slot after more visits than any leg takes, and
+ * `more`, for the hazards that change from one visit to the next.
+ */
+function builtUp(id: string, cap: number, more = 0): { effect: Effect; state: never } {
   const effect = GAME_CONTENT.createEffect(id, id, { cap });
   let state = effect.initialState;
-  for (let i = 0; i < cap * 20; i++) {
+  for (let i = 0; i < cap * 20 + more; i++) {
     const visit = { player: 0 } as never;
     state = effect.onVisitEnd?.(visit, { state, rng: createRng("deep"), owner: 0 }) ?? state;
   }
@@ -163,23 +174,40 @@ describe("no twist makes a leg impossible", () => {
 
   it.each(TWISTS)("%s leaves a board, a hand and a clock to play with, with every hazard", (id) => {
     for (const set of [[], ["needle-point"], ...randomSets(20, `room-${id}`)]) {
-      for (const hazard of HAZARDS) {
-        const deep = builtUp(hazard, MAX_HAZARD_LEVEL);
+      for (const [hazard, cap, more] of HAZARDS.flatMap((h) => [
+        [h, MAX_HAZARD_LEVEL, 0] as const,
+        [h, deepest(h), 1] as const,
+      ])) {
+        // A quiet night keeps the hazards away, so its board has none of theirs.
+        const deep = builtUp(hazard, id === "quiet-night" ? 0 : cap, more);
         const twist = GAME_CONTENT.createEffect(id);
         const pipeline = createPipeline([...topped(set), deep.effect, twist]);
         const states = pipeline.initialStates({ [hazard]: deep.state });
-        const what = `${id}, ${hazard}, ${set.join(" + ")}`;
+        const what = `${id}, ${hazard} at ${cap}, ${set.join(" + ")}`;
         const { rings } = createBoardGeometry(pipeline.board(NO_MODIFIERS, states));
-        // A dart's tip is about two millimetres. The bull is the hazards' own to shrink.
-        expect(widthOf(rings.double), what).toBeGreaterThan(5);
-        expect(widthOf(rings.treble), what).toBeGreaterThan(4);
+        // A dart's tip is about two millimetres. The bull is the hazards' own to shrink. The ice
+        // could take the rings further at a cap no venue has, and still leaves them wider than a tip.
+        const beyond = hazard === "iced-rings" && cap > deepest(hazard);
+        expect(widthOf(rings.double), what).toBeGreaterThan(beyond ? 4 : 5);
+        expect(widthOf(rings.treble), what).toBeGreaterThan(beyond ? 3 : 4);
         const alone = createPipeline([deep.effect]);
-        const base = { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+        const base = calmConditions(15_000);
         const { visitTimeMs } = pipeline.conditions(base, states);
         const hazardOnly = alone.conditions(base, { [hazard]: deep.state }).visitTimeMs;
         expect(visitTimeMs, what).toBeGreaterThanOrEqual(Math.min(hazardOnly, 9000));
         const hand = pipeline.throwParams(DEFAULT_THROW_PARAMS, states, own(), () => false, 100);
-        expect(hand.sway.amplitudeMm, what).toBeLessThanOrEqual(36 * 1.4 + 1e-9);
+        const { amplitudeMm, frequencyHz } = hand.sway;
+        if (hazard === "jukebox") {
+          // It swings the hand wider only as it slows it down, so the reticle never crosses a bed
+          // much faster than the quick record makes it.
+          const pace =
+            DEFAULT_THROW_PARAMS.sway.amplitudeMm * DEFAULT_THROW_PARAMS.sway.frequencyHz;
+          expect(amplitudeMm * frequencyHz, what).toBeLessThanOrEqual(
+            pace * 1.4 * (1 + cap * 0.18),
+          );
+        } else {
+          expect(amplitudeMm, what).toBeLessThanOrEqual(36 * 1.4 + 1e-9);
+        }
       }
     }
   });
@@ -233,10 +261,7 @@ describe("no twist makes a leg impossible", () => {
 
 describe("Closing Time with what else touches the clock", () => {
   const time = (pipeline: EffectPipeline, states = pipeline.initialStates()): number =>
-    pipeline.conditions(
-      { visitTimeMs: DEFAULT_PLAY_TIMING.visitTimeMs, spinDegPerS: 0, aimLagMs: 0, flicker: 0 },
-      states,
-    ).visitTimeMs;
+    pipeline.conditions(calmConditions(DEFAULT_PLAY_TIMING.visitTimeMs), states).visitTimeMs;
 
   it("leaves the Gold Watch its five seconds, on top of the nine", () => {
     expect(time(mix())).toBe(15_000);

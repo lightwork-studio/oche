@@ -1,6 +1,7 @@
 import type { MissSurface, SoundCue } from "../audio/cues";
 import type { BoardGeometry } from "../core/board/geometry";
 import { ECONOMY } from "../core/content/economy";
+import { NO_SHIFT } from "../core/play/board-motion";
 import {
   conditionsOf,
   hazardLevel,
@@ -121,16 +122,18 @@ export function watchSounds(
 
 /**
  * What a dart that scored nothing hit: the board's wire number ring, or what is round the board.
- * `roomFor` is the widest double the board's body holds, as in `boardBody`.
+ * `roomFor` is the widest double the board's body holds, as in `boardBody`, and `shift` how far the
+ * board had swung.
  */
 export function missSurface(
   landing: Vec2,
   geometry: BoardGeometry,
   venue: VenueId,
   roomFor = 0,
+  shift: Vec2 = NO_SHIFT,
 ): MissSurface {
   const { radius } = boardBody(geometry, roomFor);
-  if (Math.hypot(landing.x, landing.y) <= radius) return "metal";
+  if (Math.hypot(landing.x - shift.x, landing.y - shift.y) <= radius) return "metal";
   return surroundOf(venue)(landing.x * MM, landing.y * MM, radius * MM);
 }
 

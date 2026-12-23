@@ -10,14 +10,14 @@ import {
 import type { Effect, EffectState } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { currentLeg, type LegResult, replay, type Visit } from "../match/match";
-import type { OcheConditions } from "../play/conditions";
+import { calmConditions, type OcheConditions } from "../play/conditions";
 import { createRng } from "../rng";
 import { GAME_CONTENT } from "./game";
 import { HAZARD_CONTENT, type HazardState, type ShuffleState } from "./hazards";
 
 const IDENTITY: readonly number[] = Array.from({ length: 20 }, (_, i) => i);
 const SHUFFLED: readonly number[] = [5, ...IDENTITY.slice(1, 5), 0, ...IDENTITY.slice(6)];
-const BASE: OcheConditions = { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+const BASE: OcheConditions = calmConditions(15_000);
 const FOUND = checkoutSolver(createBoardGeometry()).targets.find((t) => t.label === "S20");
 if (FOUND === undefined) throw new Error("no S20");
 const S20 = FOUND.hit;
@@ -56,7 +56,7 @@ function buildUp(effect: Effect, visits: number, seed = "build"): EffectState[] 
 const levels = (states: EffectState[]) => states.map((s) => (s as HazardState).level);
 
 describe("the hazards", () => {
-  it("are the first six, as hazard content the game loads", () => {
+  it("are twelve, the first six and the venues' own, as hazard content the game loads", () => {
     expect(GAME_CONTENT.ofKind("hazard").map((d) => [d.id, d.name])).toEqual([
       ["spinning-board", "Merry-Go-Round"],
       ["shrinking-bull", "Worn-Down Bull"],
@@ -64,8 +64,14 @@ describe("the hazards", () => {
       ["sticky-floor", "Sticky Floor"],
       ["shuffled-numbers", "Wrong Numbers"],
       ["last-call", "Last Call"],
+      ["jukebox", "Jukebox"],
+      ["smoke-bank", "Smoke Break"],
+      ["heavy-swell", "Heavy Swell"],
+      ["iced-rings", "Black Ice"],
+      ["thin-air", "Thin Air"],
+      ["spotlight", "Spotlight"],
     ]);
-    expect(HAZARD_CONTENT).toHaveLength(6);
+    expect(HAZARD_CONTENT).toHaveLength(12);
   });
 
   it("start each leg absent, build up a level every two of the player's visits, and stop at the cap", () => {

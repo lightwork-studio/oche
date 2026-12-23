@@ -99,12 +99,18 @@ export interface Stage {
    * `0.45 + 0.55 × level` of its own. So the light reaching the screen, before tone mapping, is
    * about `level × (0.45 + 0.55 × level)` of full: 0.11 at a level of 0.2.
    */
-  showRoom(at: Omit<RoomMoment, "boardTurnDeg">): void;
+  showRoom(at: Omit<RoomMoment, "boardTurnDeg" | "boardShift">): void;
   /**
    * How far out from the board's face the first surface at (x, y) is, in metres from the board's
-   * centre: the face itself, or what the venue has around it. Where a drawn dart sticks.
+   * centre: the face itself, or what the venue has around it. Where a drawn dart sticks. `shift` is
+   * how far the board has swung by then, in millimetres, and as far as it has now when left out.
    */
-  surfaceZAt(x: number, y: number): number;
+  surfaceZAt(x: number, y: number, shift?: Vec2): number;
+  /**
+   * How far out from the board's centre the room swings with it, in metres: the surround's edge
+   * where it does, 0 where only the board swings.
+   */
+  readonly swingRadius: number;
   resize(width: number, height: number): void;
   /** Where a board point (millimetres) appears: 0,0 at the top left, 1,1 at the bottom right. */
   boardToViewport(point: Vec2): { x: number; y: number };
@@ -271,6 +277,7 @@ function buildStage(
         level: light,
         reducedMotion,
         boardTurnDeg: board.turnDeg,
+        boardShift: { x: board.shift.x * MM, y: board.shift.y * MM },
         ...(crowd === undefined ? {} : { crowd }),
       });
       // The room's glow and the eye's exposure sag with the lights, so the whole room darkens, not
@@ -278,7 +285,14 @@ function buildStage(
       scene.environmentIntensity = venue.environmentIntensity * light;
       renderer.toneMappingExposure = fullExposure * (0.45 + 0.55 * light);
     },
-    surfaceZAt: (x, y) => (Math.hypot(x, y) <= bodyRadius() ? 0 : venue.surfaceZAt(x, y)),
+    surfaceZAt(x, y, at = board.shift) {
+      const shift = { x: at.x * MM, y: at.y * MM };
+      const onBoard = Math.hypot(x - shift.x, y - shift.y) <= bodyRadius();
+      return onBoard ? 0 : venue.surfaceZAt(x, y, shift);
+    },
+    get swingRadius() {
+      return venue.swingRadius ?? 0;
+    },
     resize(width, height) {
       renderer.setPixelRatio(scenePixelRatio(window, height));
       renderer.setSize(width, height);
