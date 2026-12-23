@@ -304,6 +304,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
 
     const canvas = stage.renderer.domElement;
     canvas.style.touchAction = "none";
+    // A setting may change the picture while the game stands still, in the pause menu.
+    cleanups.push(settings.subscribe(stage.picture.lose));
 
     const overlay = createReticleOverlay(root);
     cleanups.push(() => overlay.dispose());
@@ -510,7 +512,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
         banter = say(banter, banterMoment(events, config.seats), ctx.seed);
       },
-      render() {
+      render(again = false) {
         showBoard();
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
@@ -528,9 +530,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const { waiting, paused = false } = game;
         // Everything drawn from here on moves in steps, or follows from one of these. Only the HUD
         // answers at once, as when the player dismisses a notice in the pause menu.
-        if (!stage.picture.needs(steps, state, config, waiting, paused, reducedMotion)) {
+        const changed = stage.picture.needs(steps, state, config, waiting, paused, reducedMotion);
+        if (!changed && !again) {
           hud.update(hudModel(play, game.hudRun(), called));
-          return;
+          return false;
         }
         const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);
         // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
@@ -630,6 +633,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const gold = goldView(juice);
         hud.gold(gold === null ? null : { ...gold, ...stage.boardToViewport(gold.at) });
         stage.zoom(null);
+        return true;
       },
       resize(width, height) {
         stage.resize(width, height);

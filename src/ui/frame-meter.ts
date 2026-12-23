@@ -9,45 +9,78 @@ const EVERY_MS = 500;
 /** How far back its numbers look, in milliseconds. */
 export const LOOK_BACK_MS = 5000;
 
-/** What the last `LOOK_BACK_MS` of frames were like. All times are in milliseconds. */
+/**
+ * What a PC that keeps up shows: the game moves in 60 steps a second, so it has 60 new pictures a
+ * second on any display that shows as many.
+ */
+const FULL_SPEED = 60;
+
+/** What the last `LOOK_BACK_MS` were like. All times are in milliseconds. */
 export interface FrameTimes {
+  /** The pictures drawn a second. Those left out because nothing had changed don't count. */
   readonly fps: number;
-  /** The mean time from one frame to the next, and the longest. */
+  /** The mean time from one picture to the next, and the longest. */
   readonly mean: number;
   readonly longest: number;
-  /** The mean time the game worked on a frame, before the graphics card draws it. */
+  /** The mean time the game worked on a picture, before the graphics card draws it. */
   readonly work: number;
+  /** How often a second the browser asked for a picture: the display's rate, with VSync. */
+  readonly asked: number;
 }
 
-export interface FrameLog {
-  /** Notes a frame that started at `atMs` and took the game `workMs`. */
-  add(atMs: number, workMs: number): void;
-  /** What the frames were like, or null before there are two. */
+export interface FrameLog extends FrameWatch {
+  /** What the frames were like, or null while no two were drawn. */
   times(): FrameTimes | null;
 }
 
 export function createFrameLog(): FrameLog {
-  let frames: { readonly atMs: number; readonly workMs: number }[] = [];
+  let turns: { readonly atMs: number; readonly workMs: number; readonly drew: boolean }[] = [];
   return {
-    add(atMs, workMs) {
-      frames.push({ atMs, workMs });
+    frame(atMs, workMs, drew) {
+      turns.push({ atMs, workMs, drew });
       const from = atMs - LOOK_BACK_MS;
-      if ((frames[0]?.atMs ?? atMs) < from) frames = frames.filter((f) => f.atMs >= from);
+      if ((turns[0]?.atMs ?? atMs) < from) turns = turns.filter((t) => t.atMs >= from);
     },
     times() {
-      const first = frames[0];
-      const last = frames.at(-1);
-      if (first === undefined || last === undefined || last.atMs <= first.atMs) return null;
-      const gaps = frames.slice(1).map((f, i) => f.atMs - (frames[i]?.atMs ?? f.atMs));
-      const mean = (last.atMs - first.atMs) / gaps.length;
+      const drawn = turns.filter((t) => t.drew);
+      const span = (of: typeof turns): number => (of.at(-1)?.atMs ?? 0) - (of[0]?.atMs ?? 0);
+      if (span(drawn) <= 0) return null;
+      const gaps = drawn.slice(1).map((t, i) => t.atMs - (drawn[i]?.atMs ?? t.atMs));
+      const mean = span(drawn) / gaps.length;
       return {
         fps: 1000 / mean,
         mean,
         longest: Math.max(...gaps),
-        work: frames.reduce((sum, f) => sum + f.workMs, 0) / frames.length,
+        work: drawn.reduce((sum, t) => sum + t.workMs, 0) / drawn.length,
+        asked: ((turns.length - 1) * 1000) / span(turns),
       };
     },
   };
+}
+
+/** The read-out's lines. `firstMs` is when the page first showed something, from its start. */
+export function meterText(
+  times: FrameTimes | null,
+  canvas: { readonly width: number; readonly height: number } | null,
+  firstMs: number | null,
+): string {
+  const ms = (value: number): string => `${value.toFixed(1)} ms`;
+  const first = firstMs === null ? "–" : `${(firstMs / 1000).toFixed(2)} s`;
+  return [
+    ...(times === null
+      ? ["No new pictures"]
+      : [
+          `${times.fps.toFixed(0)} fps, ${FULL_SPEED} is full speed · asked for ${times.asked.toFixed(0)} a second`,
+          `${ms(times.mean)} a picture, longest ${ms(times.longest)} · ${ms(times.work)} of work each`,
+        ]),
+    `${canvas?.width ?? 0} × ${canvas?.height ?? 0} pixels · first picture after ${first}`,
+  ].join("\n");
+}
+
+/** When the browser first showed something of the page: the game's first frame, or null before it. */
+function firstPictureMs(): number | null {
+  const [entry] = performance.getEntriesByName("first-contentful-paint", "paint");
+  return entry?.startTime ?? null;
 }
 
 export interface FrameMeter extends FrameWatch {
@@ -55,26 +88,15 @@ export interface FrameMeter extends FrameWatch {
 }
 
 /**
- * The frame-time read-out: how many frames a second the game draws, how evenly, how much work each
- * is, in how many pixels, and how soon after its page opened the game had its first picture on
- * screen. It is hidden until `FRAME_METER_KEY` is pressed, and costs next to nothing until then.
+ * The frame-time read-out: how many pictures a second the game draws, how evenly, how much work each
+ * is, in how many pixels, and how soon after its page opened the first one was on screen. It is
+ * hidden until `FRAME_METER_KEY` is pressed, and costs next to nothing until then.
  */
 export function createFrameMeter(root: HTMLElement, win: Window = window): FrameMeter {
-  /** Whether a frame was drawn, and when the first one was on screen, from the page's start. */
-  let drawn = false;
-  let firstMs: number | null = null;
   let shown: { readonly box: HTMLElement; readonly log: FrameLog; drawnAt: number } | null = null;
 
   const draw = (box: HTMLElement, log: FrameLog): void => {
-    const times = log.times();
-    const canvas = root.querySelector("canvas");
-    box.textContent = [
-      times === null
-        ? "Measuring"
-        : `${times.fps.toFixed(0)} fps · ${times.mean.toFixed(1)} ms a frame, longest ${times.longest.toFixed(1)} ms`,
-      `${times?.work.toFixed(1) ?? "–"} ms of work a frame · ${canvas?.width ?? 0} × ${canvas?.height ?? 0} pixels`,
-      `First picture ${((firstMs ?? 0) / 1000).toFixed(2)} s after the page opened`,
-    ].join("\n");
+    box.textContent = meterText(log.times(), root.querySelector("canvas"), firstPictureMs());
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.code !== FRAME_METER_KEY || e.repeat) return;
@@ -95,12 +117,9 @@ export function createFrameMeter(root: HTMLElement, win: Window = window): Frame
   win.addEventListener("keydown", onKey);
 
   return {
-    frame(atMs, workMs) {
-      // A frame's picture is on screen by the time the next one starts.
-      if (drawn) firstMs ??= atMs;
-      drawn = true;
+    frame(atMs, workMs, drew) {
       if (shown === null) return;
-      shown.log.add(atMs, workMs);
+      shown.log.frame(atMs, workMs, drew);
       if (atMs - shown.drawnAt < EVERY_MS) return;
       shown.drawnAt = atMs;
       draw(shown.box, shown.log);

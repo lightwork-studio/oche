@@ -35,10 +35,10 @@ export interface SceneView {
    */
   paused?(): boolean;
   /**
-   * Draws the current state, or leaves what is on screen when that shows it already. Rendering never
-   * changes state.
+   * Draws the current state, and says whether it did: it leaves what is on screen when that shows the
+   * state already, unless it is asked to draw it `again`. Rendering never changes state.
    */
-  render(): void;
+  render(again?: boolean): boolean;
   /** Matches the drawing buffer to the root element's new size in CSS pixels. */
   resize(width: number, height: number): void;
   /** Frees GPU resources and removes the canvas. */

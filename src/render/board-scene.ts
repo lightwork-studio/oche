@@ -37,23 +37,29 @@ export function createBoardScene(
 ): SceneFactory {
   return ({ root, settings }: SceneContext): SceneView => {
     const stage = createStage(root, modifiers, venue);
+    // A setting may change the picture while its state stays the same.
+    const unsubscribe = settings.subscribe(stage.picture.lose);
     let timeMs = 0;
     return {
       update(dtMs) {
         // Nothing moves on a bare board, only in the room around it.
         timeMs += dtMs;
       },
-      render() {
+      render(again = false) {
         const reducedMotion = settings.reducedMotion();
-        if (!stage.picture.needs(timeMs, reducedMotion)) return;
+        if (!stage.picture.needs(timeMs, reducedMotion) && !again) return false;
         stage.showRoom({ timeMs, level: 1, reducedMotion });
         stage.render();
+        return true;
       },
       venue: () => stage.venue,
       resize: (width, height) => stage.resize(width, height),
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),
-      dispose: () => stage.dispose(),
+      dispose() {
+        unsubscribe();
+        stage.dispose();
+      },
     };
   };
 }

@@ -3,7 +3,7 @@
  * The browser keeps the last picture on screen until the next one.
  *
  * The game moves in fixed steps (`loop.ts`), so nothing new is there to draw while it is paused, and
- * on most frames of a display faster than 60 Hz.
+ * on most frames of a display faster than 60 Hz. The loop can still ask for the same picture again.
  */
 export interface Picture {
   /**
