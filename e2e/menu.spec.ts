@@ -289,6 +289,10 @@ test.describe("the menus", () => {
     // From the keyboard: Enter on the focused New run.
     await expect(page.getByTestId("new-run")).toBeFocused();
     await page.keyboard.press("Enter");
+    // And Enter once more, on the style that is offered.
+    await advance(page, GUARD_MS);
+    await expect(page.getByTestId("style-house-darts")).toBeFocused();
+    await page.keyboard.press("Enter");
     await advance(page, 600);
     expect((await readState(page)).run).toMatchObject({ seed: "quit-e2e", screen: null });
     await throwDart(page, TREBLE_20);

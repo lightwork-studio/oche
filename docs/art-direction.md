@@ -21,7 +21,7 @@ board in its cabinet, the scores chalked up beside it, the next fixture pinned t
   hand. This is the one place the hand lettering goes, so the scores look like nothing else.
 - **Beer mats and fixture cards.** What the player picks from is printed on card stock: the
   shop's offers are beer mats on the counter, and the next opponents are league fixture cards
-  with an enamel band across the top.
+  with an enamel band across the top. The starting styles are cards of the same kind.
 - **Enamel league badges.** Small plates of coloured enamel with a brass rim: the leg number,
   "Out" on the checkout route, the band on a fixture card.
 - **Hand-lettered signage.** Titles are painted signs: a heavy slab face with a dark shade under

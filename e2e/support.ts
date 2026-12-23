@@ -41,7 +41,7 @@ export async function advance(page: Page, ms: number): Promise<void> {
  */
 export async function pickStyle(page: Page, style = "house-darts"): Promise<void> {
   const card = page.getByTestId(`style-${style}`);
-  // The screen comes with the next frame, which a software GPU can hold up.
+  await advance(page, 20);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await advance(page, 310);
   await card.click();

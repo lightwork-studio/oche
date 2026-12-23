@@ -11,10 +11,13 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --form 100000 --with last-call`           | The same with upgrades, twists or hazards in force, by their IDs          |
 | `pnpm sim --outliers 40000 --hurry 1.33`            | Any of these with a bot that hurries more or less                         |
 | `pnpm sim --form 1500 --skill 3 --throws log.jsonl` | Writes a bot's throws to a [throw log](#fitting-the-bot-to-a-real-person) |
+| `pnpm sim --runs 1000 --skill 4 --style handful`    | Any of these with another [starting style](#the-styles)                   |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
-`--profile new` plays the runs with a new player's upgrades. Every command gives the same numbers for
+`--profile new` plays the runs with a new player's upgrades. `--style` takes a starting style's ID,
+whether or not that player would have it open, and goes with `--outliers`, `--form` and `--replay`
+too. Without it the bots play the first one, the plain _House Darts_. Every command gives the same numbers for
 the same `--seed`, however many worker threads it uses.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
 
@@ -128,6 +131,32 @@ little more for its pace, and so is one that can't tell the tolerance. A hand th
 a millimetre or two does no harm: a mouse counts as moving once it is 6 mm away (`MOVED_MM` in
 `throw-log.ts`).
 
+## The styles
+
+What the four starting styles (`src/core/content/styles.ts`) are worth to the human bot, with
+everything unlocked and the seed `oche`:
+
+| Style            | Runs won, skill 4 | Legs a run | Runs won, skill 5 | Legs a run | Runs won, skill 3 | Legs a run |
+| ---------------- | ----------------- | ---------- | ----------------- | ---------- | ----------------- | ---------- |
+| House Darts      | 5.1%              | 6.4        | 18.0%             | 8.5        | 0.3%              | 3.3        |
+| The Old Pair     | 4.6%              | 6.0        | 16.0%             | 8.2        | 0.0%              | 3.1        |
+| The Handful      | 3.6%              | 5.7        | 22.7%             | 8.9        | 0.3%              | 4.2        |
+| The All-Weathers | 4.0%              | 6.4        | 15.3%             | 8.4        | 0.0%              | 3.6        |
+
+1,000 runs a style at skill 4 and 300 at the others (`pnpm sim --runs 1000 --skill 4 --style <id>`).
+"Legs a run" is the legs won. The standard error of a win rate is about 0.7 points at skill 4 and 2.3
+at skill 5.
+
+- **The target** is runs won within 10 points of each other at skill 4. So few runs are won there that
+  this hardly tells the styles apart, so they were also set to win about as many legs.
+- **They play differently.** At skill 4 the Handful loses 917 darts to the clock in its 1,000 runs, the
+  House Darts 277, the All-Weathers 148 and the Old Pair 78. The Handful's fourth dart is worth most to a hand
+  that is quick and sure, the wide rings of the Old Pair to one that isn't in a hurry.
+- What the clock costs is a guess of the bot's ([below](#the-outlier-report)), so the Handful is the
+  one to look at again once the bot is fitted to real throws.
+- A balance pass that moves the ladder or an upgrade can move the styles apart: play this table again
+  after one.
+
 ## The outlier report
 
 `pnpm sim --outliers <legs>` says what each upgrade, level, set, twist, habit, house rule and hazard is
@@ -138,7 +167,9 @@ JSON file.
 the bot buys good upgrades next to other good ones. So the report plays single legs with everything
 drawn at random (`dealt.ts`): the leg of the ladder, the upgrades and their levels, the twist, the
 hazards, the rival's habit or house rule, and whether set bonuses work. A house rule can be on any leg here,
-but has no twist beside it. It deals from everything, whatever the `--profile`. Nobody has to survive to be
+but has no twist beside it. It deals from everything, whatever the `--profile`. Every leg is played with
+the `--style` given, so a report for each says whether an upgrade or a hazard is out of line for one of
+them only. Nobody has to survive to be
 counted. The rival is as strong as the bot, so about half the legs are won and a difference has room to
 show both ways.
 

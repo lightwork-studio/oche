@@ -145,7 +145,7 @@ test.describe("the record book", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("book-tab-unlocks")).toBeFocused();
     await expect(book).toHaveAttribute("data-page", "unlocks");
-    await expect(book.locator("li")).toHaveCount(16);
+    await expect(book.locator("li")).toHaveCount(19);
     await page.keyboard.press("End");
     await expect(book.locator("li").last()).toBeInViewport({ ratio: 0.99 });
     await page.keyboard.press("Home");

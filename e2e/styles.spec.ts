@@ -238,6 +238,7 @@ test.describe("the choice of a starting style", () => {
     await page.goto("/?seed=styles-kept");
     await waitForReady(page);
     await page.getByTestId("new-run").click();
+    await advance(page, 20);
     await expect(page.getByTestId("style-handful")).toBeFocused({ timeout: 30_000 });
     await pickStyle(page, "all-weathers");
     await advance(page, 20);
@@ -290,7 +291,8 @@ test.describe("what a style changes on screen", () => {
   test("the run's summary names it", async ({ page }) => {
     await page.goto(scenarioUrl("run-summary", "1"));
     await waitForReady(page);
-    await expect(page.getByTestId("summary")).toContainText("Style");
-    await expect(page.getByTestId("summary")).toContainText("House Darts");
+    const row = page.getByTestId("run-summary").locator("tr").first();
+    await expect(row).toContainText("Style");
+    await expect(row).toContainText("House Darts");
   });
 });
