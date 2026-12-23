@@ -16,14 +16,103 @@ concurrency:
 # separate jobs, with the browser tests split into shards. It also builds and tests the Windows game
 # (`desktop`), which `pnpm check` leaves out. The `check` job passes only when all of them pass.
 jobs:
-  desktop:
-    name: measure ${{ matrix.main }}
+  static:
+    name: lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Check lint, types, unit tests and build
+        run: pnpm check:static
+
+  e2e:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      # Let every shard finish, so a failing run reports all of its failing tests.
       fail-fast: false
       matrix:
-        main: [before, after]
+        # The shard count comes from the length of this list (strategy.job-total below), so the
+        # shards always cover every test.
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Find the Playwright version
+        id: playwright
+        shell: bash
+        run: |
+          version="$(pnpm exec playwright --version | cut -d' ' -f2)"
+          if [ -z "$version" ]; then
+            echo "::error::could not read the Playwright version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium for e2e tests
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run this shard of the browser tests
+        shell: bash
+        env:
+          JOB_INDEX: ${{ strategy.job-index }}
+          JOB_TOTAL: ${{ strategy.job-total }}
+        run: pnpm e2e --shard="$((JOB_INDEX + 1))/$JOB_TOTAL"
+      - name: Upload e2e results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  sim:
+    name: smoke simulation (50 runs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # 50 whole runs (10 at each skill) and one leg of every probe variant, headless. It fails
+      # when any run throws, and prints the seed and the command to replay it.
+      - name: Run the smoke simulation
+        run: pnpm sim:smoke
+
+  # Windows runners are slow and have no GPU, so this job does only what needs Windows.
+  desktop:
+    name: Windows build
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -42,13 +131,59 @@ jobs:
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
           key: electron-${{ runner.os }}-${{ hashFiles('node_modules/electron/package.json', 'node_modules/electron-builder/package.json') }}
-      - name: Take main's way to end a second start
-        if: matrix.main == 'before'
-        shell: bash
-        run: cp electron/main.before.txt electron/main.ts
       - name: Build the Windows zip
         run: pnpm desktop:zip
-      - name: Measure
+      - name: Test the packaged game
+        run: pnpm e2e:desktop
+      # Every run builds the zip and tests what is in it. Only this copy is left out on pull
+      # requests: it is about 140 MB, and nobody needs one for every push. Anyone signed in to GitHub
+      # can download it, so the game's window title names the commit. The file is a zip already.
+      - name: Upload the Windows zip
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist-desktop/*.zip
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
+      - name: Upload desktop test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-results
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # The merge rules and tooling read this job. It always runs, and it passes only when every job
+  # it needs succeeded: a failed, cancelled or skipped job fails it.
+  check:
+    if: always()
+    needs: [static, e2e, sim, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        shell: bash
         env:
-          MAIN: ${{ matrix.main }}
-        run: pnpm exec playwright test --config playwright.config.desktop.ts measure
+          STATIC_RESULT: ${{ needs.static.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          SIM_RESULT: ${{ needs.sim.result }}
+          DESKTOP_RESULT: ${{ needs.desktop.result }}
+        run: |
+          echo "static: $STATIC_RESULT"
+          echo "e2e: $E2E_RESULT"
+          echo "sim: $SIM_RESULT"
+          echo "desktop: $DESKTOP_RESULT"
+          if [ "$STATIC_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+            echo "::error::static is '$STATIC_RESULT' and e2e is '$E2E_RESULT'; both must be 'success'"
+            exit 1
+          fi
+          if [ "$SIM_RESULT" != "success" ]; then
+            echo "::error::sim is '$SIM_RESULT'; it must be 'success'"
+            exit 1
+          fi
+          if [ "$DESKTOP_RESULT" != "success" ]; then
+            echo "::error::desktop is '$DESKTOP_RESULT'; it must be 'success'"
+            exit 1
+          fi
