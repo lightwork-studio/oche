@@ -10,6 +10,7 @@ import {
   reduce,
   startMatch,
 } from "../match/match";
+import { calmConditions } from "../play/conditions";
 import {
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
@@ -418,10 +419,10 @@ describe("the sway and breathe upgrades", () => {
 
   it("Sea Legs slows a turning board and the aim's lag by 60%, and changes nothing without them", () => {
     const pipeline = owning("sea-legs");
-    const calm = { visitTimeMs: 20_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+    const calm = calmConditions(20_000);
     expect(pipeline.conditions(calm, {})).toEqual(calm);
     // After the hazards added theirs: 14 degrees a second, 200 ms and a shorter clock.
-    const rough = { visitTimeMs: 12_000, spinDegPerS: 14, aimLagMs: 200, flicker: 0.5 };
+    const rough = { ...calmConditions(12_000), spinDegPerS: 14, aimLagMs: 200, flicker: 0.5 };
     const eased = pipeline.conditions(rough, {});
     expect(eased.spinDegPerS).toBeCloseTo(5.6, 9);
     expect(eased.aimLagMs).toBeCloseTo(80, 9);
@@ -429,7 +430,7 @@ describe("the sway and breathe upgrades", () => {
   });
 
   it("Gold Watch gives 5 more seconds for each visit", () => {
-    const calm = { visitTimeMs: 20_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+    const calm = calmConditions(20_000);
     expect(owning("gold-watch").conditions(calm, {})).toEqual({ ...calm, visitTimeMs: 25_000 });
     // All five of them with Last Call too, at each of its levels: it only shortens the rest.
     const { visitsPerLevel = 0 } = GAME_CONTENT.get("last-call").effect.numbers;

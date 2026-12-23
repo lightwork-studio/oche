@@ -213,9 +213,9 @@ describe("a spinning board", () => {
     const dart = h.state.darts[0];
     if (dart === undefined) throw new Error("no dart");
     // Where it stuck, at first.
-    expect(dartPoint(h.state, dart)).toEqual(dart.landing);
+    expect(dartPoint(h.state, h.config, dart)).toEqual(dart.landing);
     h.wait(500);
-    const now = dartPoint(h.state, dart);
+    const now = dartPoint(h.state, h.config, dart);
     const turned = turnPoint(dart.landing, h.state.spinDeg - dart.turnDeg);
     expect(now).toEqual(turned);
     // Turned back by the board's turn, it is still in the bed it scored.
@@ -321,11 +321,11 @@ describe("shuffled numbers", () => {
 
 describe("the board under the darts on show", () => {
   /** Every dart in the board scores the bed it is drawn in, on the board as it is shown now. */
-  const expectDrawnAsScored = (state: PlayState): number => {
+  const expectDrawnAsScored = (state: PlayState, c: PlayConfig): number => {
     let seen = 0;
     for (const dart of state.darts) {
       if (!dart.stuck || dart.timedOut) continue;
-      const drawn = turnPoint(dartPoint(state, dart), -state.spinDeg);
+      const drawn = turnPoint(dartPoint(state, c, dart), -state.spinDeg);
       expect(hitTest(drawn, state.geometry)).toEqual(dart.hit);
       seen++;
     }
@@ -349,7 +349,7 @@ describe("the board under the darts on show", () => {
     expect(h.state.darts.map((d) => d.hit)).toEqual([T20, T20, T20]);
     let checks = 0;
     while (h.state.phase === "visit-over") {
-      checks += expectDrawnAsScored(h.state);
+      checks += expectDrawnAsScored(h.state, c);
       h.step();
     }
     expect(checks).toBeGreaterThan(200);
@@ -385,7 +385,7 @@ describe("the board under the darts on show", () => {
     expect(h.state.effects["shuffled-numbers"]).toMatchObject({ level: 0 });
     let checks = 0;
     for (let i = 0; i < 300; i++) {
-      checks += expectDrawnAsScored(h.state);
+      checks += expectDrawnAsScored(h.state, c);
       expect(h.state.geometry).toBe(geometry);
       expect(h.state.board).toBe(board);
       expect(h.summary.hazards.map((x) => x.level)).toEqual([2, 2, 2]);
@@ -408,7 +408,7 @@ describe("the board under the darts on show", () => {
     expect(restored.geometry).toEqual(h.state.geometry);
     expect(restored.inForce).toEqual(h.state.inForce);
     expect(restored.effects).toEqual(h.state.effects);
-    expectDrawnAsScored(restored);
+    expectDrawnAsScored(restored, c);
   });
 });
 

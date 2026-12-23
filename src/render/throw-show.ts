@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { BoardPose } from "../core/play/board-motion";
 import type { PlayEvent, PlayPhase } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { FlightPath } from "./dart";
@@ -50,7 +51,8 @@ export interface ShowView {
   readonly reticle: Vec2;
   /** Darts thrown this visit. */
   readonly thrown: number;
-  readonly spinDeg: number;
+  /** Where the board hangs now. */
+  readonly board: BoardPose;
   /** The path of the visit's last dart, and how far along it the dart is, or null for none. */
   readonly flight: Trail | null;
   /** How long a dart flies, in milliseconds. */
@@ -78,6 +80,8 @@ export interface ThrowShowOptions {
   readonly surfaceZ: (x: number, y: number) => number;
   /** The board's outer edge now, in metres. */
   readonly bodyRadius: () => number;
+  /** How far out the surround swings with the board, in metres (`Stage.swingRadius`). 0 left out. */
+  readonly swingRadius?: () => number;
 }
 
 export function createThrowShow(options: ThrowShowOptions): ThrowShow {
@@ -113,7 +117,7 @@ export function createThrowShow(options: ThrowShowOptions): ThrowShow {
       vfx.draw({
         trail: flight === null ? null : { ...flight, progress: flight.progress + past },
         marks: landings.marks,
-        spinDeg: view.spinDeg,
+        board: view.board,
         reducedMotion: reduced,
         eye: view.eye,
       });
@@ -136,7 +140,7 @@ export function createThrowShow(options: ThrowShowOptions): ThrowShow {
       vfx.draw({
         trail: { path, progress: 0.6, sizeAt: () => 1 },
         marks: [{ id: 1, ring: "bull", at: centre, turnDeg: 0, ageMs: 100 }],
-        spinDeg: 0,
+        board: { turnDeg: 0, shift: centre },
         reducedMotion: false,
         eye: options.centre,
       });

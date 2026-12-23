@@ -74,7 +74,7 @@ test.describe("a leg against the AI", () => {
   }) => {
     // A whole leg through the hook, which can take a while on CI's software WebGL.
     test.setTimeout(120_000);
-    await page.goto(scenarioUrl("run-start", "leg-e2e"));
+    await page.goto(scenarioUrl("run-start", "leg-e2e-2"));
     await waitForReady(page);
     const start = await read(page);
     expect(start.game).toMatchObject({

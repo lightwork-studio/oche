@@ -197,7 +197,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const hazardList = el("ul", "hud-hazard-list", "hazard-list");
   hazards.append(hazardsHead, hazardList);
   const earned = createEarnedNotes();
-  right.append(runBar, twist, hazards, earned.element);
+  const hazardNotes = el("div", "hud-hazard-notes", "hazard-notes");
+  right.append(runBar, twist, hazards, hazardNotes, earned.element);
 
   const screen = el("div", "hud-screen", "run-screen");
   const screenCard = el("div", "hud-panel hud-card hud-screen-card");
@@ -470,12 +471,21 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       twistDetail.textContent = model.twist?.detail ?? "";
 
       hazards.hidden = model.hazards.length === 0 || summaryShown || choiceShown;
+      const met = model.hazards.filter((h) => h.introduced);
+      hazardNotes.hidden = hazards.hidden || met.length === 0;
+      hazardNotes.replaceChildren(
+        ...met.map((h) => {
+          const note = el("p", "hud-panel hud-hazard-about", `hazard-about-${h.id}`);
+          note.append(text(el("strong"), h.name), text(el("span"), h.description));
+          return note;
+        }),
+      );
       hazardList.replaceChildren(
         ...model.hazards.map((h) => {
           const item = el("li", "hud-hazard", `hazard-${h.id}`);
           item.dataset.active = String(h.active);
           item.dataset.level = String(h.level);
-          item.title = h.label;
+          item.title = `${h.label}. ${h.description}`;
           const icon = el("span", "hud-hazard-icon");
           icon.append(hazardIcon(h.id));
           const name = text(el("span", "hud-hazard-name"), h.name);

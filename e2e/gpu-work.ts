@@ -1,0 +1,63 @@
+import type { Page } from "@playwright/test";
+
+/** What a page has asked of the GPU. */
+export interface GpuWork {
+  /** Shaders linked, textures and buffers made. */
+  readonly made: number;
+  readonly draws: number;
+  readonly triangles: number;
+}
+
+/** Counts what the page asks of the GPU, over every pass, from its next load on. */
+export async function countGpuWork(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const work = { made: 0, draws: 0, triangles: 0 };
+    Object.assign(window, { gpuWork: work });
+    const { prototype } = WebGL2RenderingContext;
+    for (const name of ["linkProgram", "texStorage2D", "createBuffer"] as const) {
+      const make = prototype[name] as (...args: unknown[]) => unknown;
+      Object.assign(prototype, {
+        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
+          work.made++;
+          return make.apply(this, args);
+        },
+      });
+    }
+    /** `counts` finds the corners and the instances of a draw among its arguments. */
+    const watch = (
+      name: "drawArrays" | "drawElements" | "drawArraysInstanced" | "drawElementsInstanced",
+      counts: (args: number[]) => [number | undefined, number | undefined],
+    ): void => {
+      const draw = prototype[name] as (...args: number[]) => void;
+      Object.assign(prototype, {
+        [name](this: WebGL2RenderingContext, ...args: number[]) {
+          const [corners = 0, instances = 1] = counts(args);
+          work.draws++;
+          work.triangles += (corners / 3) * instances;
+          draw.apply(this, args);
+        },
+      });
+    };
+    watch("drawArrays", (a) => [a[2], 1]);
+    watch("drawElements", (a) => [a[1], 1]);
+    watch("drawArraysInstanced", (a) => [a[2], a[3]]);
+    watch("drawElementsInstanced", (a) => [a[1], a[4]]);
+  });
+}
+
+/** Moves on by `ms`, and says what the page has made on the GPU by then and what the frame drew. */
+export async function gpuWork(page: Page, ms: number): Promise<GpuWork> {
+  return page.evaluate(async (ms) => {
+    const total = (window as unknown as { gpuWork: GpuWork }).gpuWork;
+    const settled = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await settled();
+    const before = { ...total };
+    window.__oche?.advance(ms);
+    await settled();
+    return {
+      made: total.made,
+      draws: total.draws - before.draws,
+      triangles: total.triangles - before.triangles,
+    };
+  }, ms);
+}

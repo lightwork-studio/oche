@@ -50,6 +50,8 @@ export const SNAPSHOT_LIMITS = Object.freeze({
   legMs: 7 * 86_400_000,
   /** How far from the board's centre a point may be, in millimetres. Aim stops at 320. */
   pointMm: 10_000,
+  /** How far the board may have swung when a dart stuck, in millimetres. The most a swell can. */
+  shiftMm: 72,
   /** Gold and run score, far past anything a run earns: where the economy stops them. */
   wallet: WALLET_MAX,
   /** The crowd and the hot streak. `restorePlay` holds them to the economy table's own tops. */
@@ -244,20 +246,20 @@ function readThrower(value: unknown, path: string): ThrowerState {
 }
 
 function readThrownDart(value: unknown, path: string): ThrownDart {
-  const d = readObject(value, path, [
-    "reticle",
-    "landing",
-    "turnDeg",
-    "hit",
-    "points",
-    "stuck",
-    "outcome",
-    "timedOut",
-  ]);
+  const d = readObject(
+    value,
+    path,
+    ["reticle", "landing", "turnDeg", "hit", "points", "stuck", "outcome", "timedOut"],
+    // Only a dart thrown at a swinging board has it.
+    ["shift"],
+  );
   return {
     reticle: readPoint(d.reticle, `${path}.reticle`, SNAPSHOT_LIMITS.pointMm),
     landing: readPoint(d.landing, `${path}.landing`, SNAPSHOT_LIMITS.pointMm),
     turnDeg: readTurn(d.turnDeg, `${path}.turnDeg`),
+    ...(d.shift === undefined
+      ? {}
+      : { shift: readPoint(d.shift, `${path}.shift`, SNAPSHOT_LIMITS.shiftMm) }),
     hit: readHit(d.hit, `${path}.hit`),
     points: readNullable(d.points, `${path}.points`, readPoints),
     stuck: readBoolean(d.stuck, `${path}.stuck`),

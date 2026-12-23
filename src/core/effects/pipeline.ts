@@ -347,7 +347,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         const hook = effect.modifyBoard.bind(effect);
         const input = m;
         m = guard(effect, "modifyBoard", () => {
-          const out = hook(input, { state: stateOf(states, effect) });
+          const out = hook(input, { state: stateOf(states, effect), own });
           createBoardGeometry(out);
           return out;
         });

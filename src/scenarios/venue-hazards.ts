@@ -1,0 +1,64 @@
+import { GAME_CONTENT } from "../core/content/game";
+import type { HazardState } from "../core/content/hazards";
+import { LEAGUE_FINAL_HAZARDS, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { createPipeline } from "../core/effects/pipeline";
+import { HUMAN_SEAT } from "../core/play/play";
+import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
+import { createThrowScene } from "../render/throw-scene";
+import type { VenueId } from "../render/venue";
+import type { SceneFactory } from "../render/view";
+import { scripted } from "./scripted-input";
+import { opponentAt } from "./venues";
+
+/** A venue's own hazard, and the venue it is at home in. */
+export const VENUE_HAZARDS = {
+  jukebox: "back-room",
+  "smoke-bank": "back-room",
+  "heavy-swell": "harbour-bar",
+  "iced-rings": "ski-lodge",
+  "thin-air": "ski-lodge",
+  spotlight: "league-final",
+} as const satisfies Record<string, VenueId>;
+export type VenueHazardId = keyof typeof VENUE_HAZARDS;
+
+/** The level a hazard builds up to at `venue`. */
+export function capAt(venue: VenueId): number {
+  const own = PLACEHOLDER_LADDER.venues.find((v) => v.id === venue)?.hazards;
+  return (own ?? LEAGUE_FINAL_HAZARDS).maxLevel;
+}
+
+/**
+ * The hazard `id` in its venue, built up as far as it gets there (or to `level`), with two darts in
+ * the board and the third being lined up with the hand the player has.
+ */
+export function atCap(id: VenueHazardId, level?: number): SceneFactory {
+  const venue = VENUE_HAZARDS[id];
+  const cap = capAt(venue);
+  const built = level ?? cap;
+  const { visitsPerLevel = 1 } = GAME_CONTENT.get(id).effect.numbers;
+  const state: HazardState = { visits: built * visitsPerLevel, level: built };
+  return scripted(
+    createThrowScene({
+      venue,
+      throw: { ...DEFAULT_THROW_PARAMS, scatterMm: 0 },
+      seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
+      effects: createPipeline([GAME_CONTENT.createEffect(id, id, { cap })]),
+      hazards: [{ id, name: GAME_CONTENT.get(id).name, cap }],
+      effectStates: { [id]: state },
+    }),
+    {
+      aims: [
+        { fromMs: 0, at: { x: 0, y: 103 } },
+        { fromMs: 1100, at: { x: 60, y: -84 } },
+        { fromMs: 1700, at: { x: 20, y: 90 } },
+      ],
+      throwsAtMs: [700, 1400],
+      breathe: { fromMs: 300, toMs: 1500 },
+    },
+  );
+}
+
+/** The hazard `id` at the start of a leg, when the HUD says what it does. */
+export function introduced(id: VenueHazardId): SceneFactory {
+  return atCap(id, 0);
+}

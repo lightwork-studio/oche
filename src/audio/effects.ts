@@ -831,6 +831,227 @@ export const EFFECTS = {
       bell(out, rate, 0.36, 932, 1.8, 1);
     },
   },
+  "hazard/jukebox": {
+    seconds: 1.7,
+    peak: 0.36,
+    room: 0.05,
+    build(out, rate) {
+      // A coin drops, the needle crackles, and a record starts up to its speed.
+      coin(out, rate, 0, 0.8, 0.5);
+      for (const [i, at] of [0.3, 0.36, 0.45, 0.49, 0.58].entries()) {
+        addNoise(out, rate, {
+          at,
+          filter: "high",
+          cutoff: 2600,
+          seed: 111 + i,
+          gain: 0.22,
+          attack: 0.0005,
+          decay: 0.012,
+        });
+      }
+      for (const [at, hz, toHz] of [
+        [0.55, 150, 220],
+        [0.85, 262, 277],
+        [1.1, 330, 330],
+      ] as const) {
+        addTone(out, rate, {
+          at,
+          hz,
+          toHz,
+          glide: 0.2,
+          vibrato: { hz: 6, depth: 0.012 },
+          harmonics: [1, 0.4, 0.25, 0.1],
+          gain: 0.5,
+          attack: 0.02,
+          hold: 0.08,
+          decay: 0.3,
+        });
+      }
+    },
+  },
+  "hazard/smoke-bank": {
+    seconds: 1.7,
+    peak: 0.34,
+    room: 0.04,
+    build(out, rate) {
+      // A match struck, catching, and a long breath out.
+      addNoise(out, rate, {
+        at: 0,
+        filter: "band",
+        cutoff: 2400,
+        toCutoff: 5200,
+        q: 1.1,
+        seed: 121,
+        gain: 0.8,
+        attack: 0.03,
+        decay: 0.16,
+      });
+      addNoise(out, rate, {
+        at: 0.16,
+        filter: "band",
+        cutoff: 1500,
+        toCutoff: 600,
+        q: 0.8,
+        seed: 122,
+        gain: 0.5,
+        attack: 0.04,
+        decay: 0.3,
+      });
+      addNoise(out, rate, {
+        at: 0.62,
+        filter: "band",
+        cutoff: 1250,
+        toCutoff: 520,
+        q: 1.5,
+        seed: 123,
+        gain: 0.7,
+        attack: 0.22,
+        hold: 0.1,
+        decay: 0.6,
+      });
+    },
+  },
+  "hazard/heavy-swell": {
+    seconds: 2.4,
+    peak: 0.42,
+    room: 0.06,
+    build(out, rate) {
+      // A big wave against the wall, and the timbers groaning after it.
+      addNoise(out, rate, {
+        at: 0,
+        filter: "low",
+        cutoff: 260,
+        toCutoff: 1100,
+        q: 0.8,
+        seed: 131,
+        gain: 1,
+        attack: 0.45,
+        hold: 0.1,
+        decay: 1.1,
+      });
+      addModes(out, rate, 0.5, [
+        [62, 0.5, 0.9],
+        [124, 0.28, 0.4],
+      ]);
+      addSaw(out, rate, {
+        at: 0.75,
+        hz: 66,
+        toHz: 92,
+        filter: "band",
+        cutoff: 480,
+        toCutoff: 760,
+        q: 6,
+        gain: 0.7,
+        attack: 0.25,
+        hold: 0.25,
+        decay: 0.55,
+      });
+    },
+  },
+  "hazard/iced-rings": {
+    seconds: 1.5,
+    peak: 0.36,
+    room: 0.1,
+    build(out, rate) {
+      // Ice running over wire: a string of hard ticks, each higher, and one long crack.
+      [0, 0.09, 0.16, 0.21, 0.25, 0.28].forEach((at, i) => {
+        addModes(
+          out,
+          rate,
+          at,
+          [
+            [2100 + 420 * i, 0.12, 0.4],
+            [4700 + 610 * i, 0.07, 0.25],
+          ],
+          0.55,
+        );
+      });
+      addNoise(out, rate, {
+        at: 0.42,
+        filter: "band",
+        cutoff: 5200,
+        toCutoff: 1500,
+        q: 1.4,
+        seed: 141,
+        gain: 0.8,
+        attack: 0.001,
+        decay: 0.22,
+      });
+      addTone(out, rate, {
+        at: 0.42,
+        hz: 1900,
+        toHz: 380,
+        glide: 0.3,
+        gain: 0.4,
+        attack: 0.002,
+        decay: 0.4,
+      });
+    },
+  },
+  "hazard/thin-air": {
+    seconds: 2,
+    peak: 0.34,
+    room: 0.08,
+    build(out, rate) {
+      // Wind over a ridge, whistling up and falling away.
+      addNoise(out, rate, {
+        at: 0,
+        filter: "band",
+        cutoff: 620,
+        toCutoff: 1700,
+        q: 7,
+        seed: 151,
+        gain: 1,
+        attack: 0.5,
+        hold: 0.15,
+        decay: 0.9,
+      });
+      addTone(out, rate, {
+        at: 0.35,
+        hz: 760,
+        toHz: 1080,
+        glide: 0.6,
+        vibrato: { hz: 5, depth: 0.03 },
+        gain: 0.12,
+        attack: 0.3,
+        hold: 0.1,
+        decay: 0.7,
+      });
+    },
+  },
+  "hazard/spotlight": {
+    seconds: 1.4,
+    peak: 0.4,
+    room: 0.12,
+    build(out, rate) {
+      // The big switch of a stage lamp, and its hum coming up in the empty hall.
+      addModes(out, rate, 0, [
+        [140, 0.22, 1],
+        [410, 0.1, 0.6],
+        [1320, 0.05, 0.4],
+      ]);
+      addNoise(out, rate, {
+        at: 0,
+        filter: "band",
+        cutoff: 2600,
+        q: 0.8,
+        seed: 161,
+        gain: 0.6,
+        attack: 0.0006,
+        decay: 0.03,
+      });
+      addTone(out, rate, {
+        at: 0.08,
+        hz: 96,
+        toHz: 100,
+        harmonics: [1, 0.5, 0.3, 0.2, 0.12],
+        gain: 0.35,
+        attack: 0.3,
+        hold: 0.2,
+        decay: 0.7,
+      });
+    },
+  },
   "hazard/other": {
     seconds: 1.4,
     peak: 0.38,

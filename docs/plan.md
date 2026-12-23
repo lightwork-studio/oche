@@ -62,10 +62,14 @@ Final lists will be kept as data in `src/core/content/`.
   - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.
   - Rule benders: _Lucky Bounce_ (one bust per leg doesn't count), _Wild Double_ (any treble can
     also finish).
-- **Hazards (about 12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
-  _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Jukebox_ (the sway
-  rhythm changes), _Smoke_ (part of the board is hidden), _Wobbly Table_ (the board tilts), _Wrong
-  Numbers_ (the numbers swap places), _Last Call_ (the timer is shorter).
+- **Hazards (12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
+  _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Wrong Numbers_ (the
+  numbers swap places) and _Last Call_ (the timer is shorter) can turn up in several venues. The
+  other six are at home in one: _Jukebox_ (the sway keeps time with the record) and _Smoke Break_
+  (smoke drifts over the board) in the Back Room, _Heavy Swell_ (the board swings with the waves) at
+  the Harbour Bar, _Black Ice_ (the trebles and doubles ice over) and _Thin Air_ (the breath runs
+  short) at the Ski Lodge, and _Spotlight_ (the board is dark outside one pool of light) at the
+  League Final.
 - **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
   pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
   Start_ (the rival starts 60 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
@@ -162,7 +166,7 @@ interface Effect<S extends EffectState> {
   modifyBoard?(m: BoardModifiers, ctx): BoardModifiers; // ring widths, order, values, rotation
   modifySway?(p: ThrowParams, ctx): ThrowParams; // amplitude, frequency, breath budget, scatter
   modifyLanding?(p: Vec2, ctx): Vec2; // drift, pull, bounce, in front of the board (with the Rng)
-  modifyConditions?(c: OcheConditions, ctx): OcheConditions; // visit time, spin, aim lag, flicker
+  modifyConditions?(c: OcheConditions, ctx): OcheConditions; // visit time, spin, swell, smoke
   modifyMatch?(r: LegRules, ctx): LegRules; // the leg's start score and darts a visit, set once
   scoreHit?(s: ScoredHit, ctx): ScoredHit; // score, and may it finish, forgive a bust, add darts
   onDartLanded?(d: Dart, ctx): S; // the events return the effect's next state
@@ -187,8 +191,9 @@ it never changes under the darts on show, and a finished leg keeps its board. Pl
 again then if the modifiers come out different, and the solver, the AI's tables and the
 renderer's meshes are cached by the geometry's value, so an unchanged board costs nothing. The
 conditions at the oche (`OcheConditions`) come from the same states and are read every step: how
-long a visit may take, how fast the board turns, how far the reticle lags the aim, and how
-strongly the lights flicker. A save checks each effect's state slot with the effect's own
+long a visit may take, how fast the board turns and how far it swings, how far the reticle lags the
+aim, how strongly the lights flicker, how thick the smoke, the dark and the ice are, and how much
+wider the rival scatters. A save checks each effect's state slot with the effect's own
 `assertState`.
 
 **A board for each player.** Upgrades that change the board have the scope `player`, so play keeps
@@ -235,6 +240,10 @@ These can change freely: ring widths, sway, breath, what darts and upgrades pay,
 rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
 play goes on with the new numbers. The one exception is what a single 1 scores: a leg saved with a
 player on 1 is refused when nothing finishes 1 any more.
+
+A dart of a leg with the _Heavy Swell_ also keeps how far the board had swung when it stuck
+(`ThrownDart.shift`). The field is only written in such a leg and refused in any other, so it came
+without a new version.
 
 New content needs no new version either, so an older copy of the game that lacks it takes the save for
 a damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over
@@ -335,11 +344,34 @@ player's visits in the leg and keeps a level, from 0 up to a cap, rising one lev
 visits and gone when the leg ends. Each venue lists its hazard pool, how many a leg draws and the
 cap (`src/core/content/ladder.ts`). A leg's hazards are drawn from their own stream of the run's
 seed when the run reaches it, and kept in the run so a saved leg goes on with the same ones. The
-HUD lists them with an icon, a name and a level. A turning board is a transform, not a geometry:
-play keeps the turn (`spinDeg`), hit-tests a dart where it stuck turned back into board space,
-and the renderer turns the drawn board by the same angle, so what is drawn and what is scored
-agree; the dart models stuck in it turn with it. The power cut's flicker is slow dips of light,
+HUD lists them with an icon, a name and a level, and says what each does while it is still building,
+at level 0, which is when the player meets it. The power cut's flicker is slow dips of light,
 at most two in any second and never to black, and gentler with reduced motion (`src/render/flicker.ts`).
+
+The six any venue may have are in `src/core/content/hazards.ts`, the venues' own in
+`src/core/content/venue-hazards.ts`, and how they all build up in `hazard-build-up.ts`. The League
+Final's pool waits in `ladder.ts` (`LEAGUE_FINAL_HAZARDS`) for its legs in M4.T5.
+
+- **A moving board is a transform, not a geometry.** Its pose (`src/core/play/board-motion.ts`) is a
+  turn about its own centre (`spinDeg`) and a shift of that centre, which the swell works out from the
+  leg's clock alone. The aim that leads it, the hit test, the darts stuck in it, the AI, the
+  simulator's bot and the drawn board all go through that one pose, so what is drawn and what is
+  scored agree however a board turns, swings, shrinks and shuffles at once.
+  `src/core/content/hazard-combos.test.ts` plays a leg out with every pair of hazards.
+- **What covers the board** is worked out in one place too (`src/core/play/cover.ts`), from the leg's
+  clock. A pass of smoke hides a number for at most three seconds and then leaves it clear for longer
+  than the shortest visit. The dark takes less than half the light, so every number still reads in it.
+  Neither changes where a dart lands. With reduced motion the same points are covered at the same
+  moments, so the leg is as hard, but the smoke doesn't churn, the light doesn't sweep the room and
+  the jukebox glows without a beat.
+- **The rival feels them too.** The ice is on their board and the swell moves it for both. The AI has
+  no eyes, breath or swaying hand, so the smoke, the dark, the thin air, the jukebox and the waves
+  reach it as a wider scatter (`OcheConditions.rivalScatter`).
+- **Strength.** Every hazard has one factor for its effect on the player (`EffectDef.strength`, 1 when
+  left out, from 0 to 1): a player at half strength feels level 2 as level 1. The level, the pips and
+  the save don't change, and the rival always feels all of it. How the board moves and the numbers
+  printed on it follow the player's strength for both, since there is only one board. Nothing sets it
+  yet: it is there for a stat or a style that resists hazards.
 
 **Opponent choice and rule twists.** From the second venue on, every leg offers two opponent
 cards before it starts (`src/core/run/choice.ts`), after the shop: a won leg goes to the shop,

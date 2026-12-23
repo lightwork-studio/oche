@@ -28,6 +28,8 @@ export interface Landing {
   readonly at: Vec2;
   /** How far the board had turned then, in degrees. */
   readonly turnDeg: number;
+  /** How far it had swung then, if it did (`ThrownDart.shift`). */
+  readonly shift?: Vec2;
   readonly ageMs: number;
 }
 
@@ -64,9 +66,10 @@ export function addLandings(state: LandingState, events: readonly PlayEvent[]): 
   let next = state;
   for (const event of events) {
     if (event.type !== "landed") continue;
-    const { hit, landing, turnDeg } = event.dart;
+    const { hit, landing, turnDeg, shift } = event.dart;
     const id = next.count + 1;
-    const mark: Landing = { id, ring: hit.ring, at: landing, turnDeg, ageMs: 0 };
+    const swung = shift === undefined ? {} : { shift };
+    const mark: Landing = { id, ring: hit.ring, at: landing, turnDeg, ...swung, ageMs: 0 };
     next = { marks: [...next.marks, mark], count: id };
   }
   return next;

@@ -8,6 +8,7 @@ import {
   reduce,
   startMatch,
 } from "../match/match";
+import { calmConditions } from "../play/conditions";
 import { createRng } from "../rng";
 import { type EconomyState, earn, type Reward, startEconomy } from "../run/economy";
 import { ECONOMY } from "./economy";
@@ -188,7 +189,7 @@ describe("the rule twists", () => {
   });
 
   it("closing time: nine seconds a visit instead of fifteen, for the player", () => {
-    const conditions = { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+    const conditions = calmConditions(15_000);
     expect(twist("closing-time").conditions(conditions, {})).toEqual({
       ...conditions,
       visitTimeMs: 9000,

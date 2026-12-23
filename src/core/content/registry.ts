@@ -44,9 +44,15 @@ export interface ContentRegistry {
    * same content is active more than once; it defaults to the content ID. `numbers` replaces some
    * of the content's numbers, such as the cap a venue puts on a hazard, and is checked as the
    * content's are: a number the factory doesn't take, or one out of its range, throws a
-   * `RangeError`.
+   * `RangeError`. `strength` replaces the content's own (`EffectDef.strength`), for a player whom a
+   * hazard hits less hard.
    */
-  createEffect(id: string, instanceId?: string, numbers?: Readonly<Record<string, number>>): Effect;
+  createEffect(
+    id: string,
+    instanceId?: string,
+    numbers?: Readonly<Record<string, number>>,
+    strength?: number,
+  ): Effect;
 }
 
 /** Content that failed its checks. `problems` lists each one, and the message lists them all. */
@@ -72,7 +78,7 @@ const CONTENT_FIELDS = new Set([
   "levels",
 ]);
 const LEVEL_FIELDS = new Set(["description", "numbers"]);
-const EFFECT_FIELDS = new Set(["type", "priority", "scope", "numbers"]);
+const EFFECT_FIELDS = new Set(["type", "priority", "scope", "numbers", "strength"]);
 const SCOPES = new Set(["player", "everyone"]);
 
 /**
@@ -101,7 +107,11 @@ export function loadContent(input: unknown, factories: readonly EffectFactory[])
     def: ContentDef,
     instanceId: string,
     overrides?: Readonly<Record<string, number>>,
+    strength = def.effect.strength ?? 1,
   ): Effect => {
+    if (!isStrength(strength)) {
+      throw new RangeError(`${def.id}: strength must be from 0 to 1: ${strength}`);
+    }
     const factory = byType.get(def.effect.type);
     if (factory === undefined) throw new RangeError(`unknown effect type ${def.effect.type}`);
     let numbers = def.effect.numbers;
@@ -116,6 +126,7 @@ export function loadContent(input: unknown, factories: readonly EffectFactory[])
       priority: def.effect.priority ?? factory.priority,
       scope: def.effect.scope ?? factory.scope,
       numbers,
+      strength,
     });
   };
 
@@ -144,7 +155,8 @@ export function loadContent(input: unknown, factories: readonly EffectFactory[])
     get,
     has: (id) => byId.has(id),
     ofKind: (kind) => all.filter((d) => d.kind === kind),
-    createEffect: (id, instanceId = id, numbers) => create(get(id), instanceId, numbers),
+    createEffect: (id, instanceId = id, numbers, strength) =>
+      create(get(id), instanceId, numbers, strength),
   };
 }
 
@@ -213,6 +225,9 @@ function checkEntry(
   checkTraits(entry.traits, problem);
   checkLevels(entry.levels, problem);
   checkEffect(entry.effect, factories, problem);
+  if (isRecord(entry.effect) && entry.effect.strength !== undefined && entry.kind !== "hazard") {
+    problem("effect.strength is only for a hazard");
+  }
 
   if (problems.length > before) return null;
   // A frozen copy, so the registry can't be changed through the data it was given.
@@ -293,6 +308,9 @@ function checkEffect(
   if (effect.scope !== undefined && !SCOPES.has(effect.scope as string)) {
     problem(`effect.scope must be player or everyone: ${show(effect.scope)}`);
   }
+  if (effect.strength !== undefined && !isStrength(effect.strength)) {
+    problem(`effect.strength must be from 0 to 1: ${show(effect.strength)}`);
+  }
   const factory = typeof effect.type === "string" ? factories.get(effect.type) : undefined;
   if (factory === undefined) {
     problem(`effect.type names no known effect: ${show(effect.type)}`);
@@ -341,6 +359,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+function isStrength(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0 && value <= 1;
 }
 
 function includes<T extends string>(list: readonly T[], value: unknown): value is T {

@@ -145,6 +145,10 @@ export function prepareOpponent(
  * Chooses the next dart for the player in turn and throws it: the aim point, the landing point
  * and what it scores. Pure apart from the two RNG draws for the scatter. Throws when no visit is
  * in play.
+ *
+ * `spread` makes this dart scatter that much wider than the profile does, for a rival whom the
+ * leg's hazards trouble (`OcheConditions.rivalScatter`). They throw worse and don't know it: they
+ * aim where they would without it, so the beds aren't ranked again for every spread.
  */
 export function opponentThrow(
   state: MatchState,
@@ -152,6 +156,7 @@ export function opponentThrow(
   profile: OpponentProfile,
   rng: Rng,
   scorer: HitScorer = scoredHit,
+  spread = 1,
 ): OpponentDart {
   const leg = currentLeg(state);
   const visit = leg.current;
@@ -166,8 +171,9 @@ export function opponentThrow(
     opponentScatter(profile),
     scorer,
   );
-  const landing = sampleLanding(choice.target.aim, choice.sigma, rng);
-  return { ...choice, aim: choice.target.aim, landing, hit: hitTest(landing, geometry) };
+  const sigma = choice.sigma * spread;
+  const landing = sampleLanding(choice.target.aim, sigma, rng);
+  return { ...choice, sigma, aim: choice.target.aim, landing, hit: hitTest(landing, geometry) };
 }
 
 /**

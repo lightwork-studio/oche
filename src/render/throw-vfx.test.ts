@@ -22,7 +22,7 @@ afterEach(() => {
 const NOTHING: ThrowVfxView = {
   trail: null,
   marks: [],
-  spinDeg: 0,
+  board: { turnDeg: 0, shift: { x: 0, y: 0 } },
   reducedMotion: false,
   eye: EYE,
 };
@@ -116,10 +116,18 @@ describe("the marks", () => {
     vfx.draw({ ...NOTHING, marks: [single(0, 100)] });
     expect(middle(corners(vfx)).x).toBeCloseTo(0, 1);
     expect(middle(corners(vfx)).y).toBeCloseTo(CENTRE.y + 0.1, 1);
-    vfx.draw({ ...NOTHING, marks: [single(0, 100)], spinDeg: 90 });
+    vfx.draw({
+      ...NOTHING,
+      marks: [single(0, 100)],
+      board: { turnDeg: 90, shift: { x: 0, y: 0 } },
+    });
     expect(middle(corners(vfx)).x).toBeCloseTo(0.1, 1);
     // A miss beside the board stays on the wall.
-    vfx.draw({ ...NOTHING, marks: [single(0, 300)], spinDeg: 90 });
+    vfx.draw({
+      ...NOTHING,
+      marks: [single(0, 300)],
+      board: { turnDeg: 90, shift: { x: 0, y: 0 } },
+    });
     expect(middle(corners(vfx)).y).toBeCloseTo(CENTRE.y + 0.3, 1);
   });
 

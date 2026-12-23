@@ -44,6 +44,44 @@ const ICONS: Readonly<Record<string, readonly Shape[]>> = {
     { path: "M8 3c0 4.5 7.8 5.6 7.8 9S8 16.5 8 21M16 3c0 4.5-7.8 5.6-7.8 9S16 16.5 16 21" },
     { path: "M9.8 19.6h4.4L12 17.4z" },
   ],
+  // An arched jukebox with a record in its window.
+  jukebox: [
+    { path: "M5 21V10a7 7 0 0 1 14 0v11z" },
+    { circle: [12, 10, 3.2] },
+    { circle: [12, 10, 0.7], fill: true },
+    { path: "M8.5 16.5h7M8.5 18.7h7" },
+  ],
+  // A cigarette with its smoke curling up.
+  "smoke-bank": [
+    { path: "M3 17.5h14v3H3zM13.5 17.5v3" },
+    { path: "M19.8 20.5v-3c0-2.4-3.6-2.2-3.6-4.6 0-2 2.6-2.2 2.6-4.4" },
+    { path: "M15.6 9.2c0-2.3-3.6-2.3-3.6-4.6 0-.7.3-1.2.7-1.6" },
+  ],
+  // Three waves, one over the other.
+  "heavy-swell": [
+    { path: "M2.5 8c2.4 0 2.4-2.6 4.8-2.6S9.6 8 12 8s2.4-2.6 4.7-2.6S19.1 8 21.5 8" },
+    { path: "M2.5 13.3c2.4 0 2.4-2.6 4.8-2.6s2.3 2.6 4.7 2.6 2.4-2.6 4.7-2.6 2.4 2.6 4.8 2.6" },
+    { path: "M2.5 18.6c2.4 0 2.4-2.6 4.8-2.6s2.3 2.6 4.7 2.6 2.4-2.6 4.7-2.6 2.4 2.6 4.8 2.6" },
+  ],
+  // A snowflake.
+  "iced-rings": [
+    { path: "M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5" },
+    { path: "M9.5 4 12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5" },
+    { path: "M3.7 10.6l3.4-.9-.9-3.4M20.3 13.4l-3.4.9.9 3.4" },
+    { path: "M6.2 17.7l.9-3.4-3.4-.9M17.8 6.3l-.9 3.4 3.4.9" },
+  ],
+  // A peak with thin breath over it.
+  "thin-air": [
+    { path: "M2.5 20.5 9.5 9l3.4 5.6 2-3.1 6.6 9z" },
+    { path: "M3.5 6.5h8.2a1.9 1.9 0 1 0-1.9-1.9" },
+    { path: "M14 8h5.5" },
+  ],
+  // A lamp throwing its cone down.
+  spotlight: [
+    { path: "M8.5 3h7l1 4.5h-9z" },
+    { path: "M8 9.5 4 19M16 9.5 20 19" },
+    { path: "M4 19c0 1.3 3.6 2.3 8 2.3s8-1 8-2.3-3.6-2.3-8-2.3-8 1-8 2.3z" },
+  ],
 };
 
 /** For a hazard without its own icon: a warning sign. */

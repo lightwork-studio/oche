@@ -1,5 +1,6 @@
 import type { Hit } from "../core/board/hit-test";
 import { findCharacter } from "../core/content/cast";
+import { GAME_CONTENT } from "../core/content/game";
 import type { Rarity, Trait } from "../core/content/schema";
 import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
@@ -108,6 +109,13 @@ export interface HudHazard {
   readonly active: boolean;
   /** How the level reads, for example `Level 2 of 3`, or `Building` at level 0. */
   readonly label: string;
+  /** What it does, as the content says it. */
+  readonly description: string;
+  /**
+   * Whether to spell the description out under the name: while the hazard is still building, which is
+   * when the player meets it, and nothing just earned needs the room.
+   */
+  readonly introduced: boolean;
 }
 
 /** A rule twist as the HUD and the cards show it. */
@@ -471,6 +479,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
   const over = play.phase === "leg-over";
   const turnSeat = play.seats[play.turn];
   const yourTurn = turnSeat?.kind === "human";
+  const earned = run?.progress == null || run.screen !== null ? [] : toastsOf(run.progress);
   const players = play.scores.map((score, i) => ({
     name: play.seats[i]?.name ?? `Player ${i + 1}`,
     score,
@@ -513,6 +522,8 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
       cap: h.cap,
       active: h.level > 0,
       label: h.level > 0 ? `Level ${h.level} of ${h.cap}` : "Building",
+      description: GAME_CONTENT.has(h.id) ? GAME_CONTENT.get(h.id).description : "",
+      introduced: h.level === 0 && GAME_CONTENT.has(h.id) && earned.length === 0,
     })),
     twist:
       run?.twist == null || run.screen !== null
@@ -522,7 +533,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     pause: run?.paused === true ? pauseOf(run) : null,
     pausable: run?.pausable === true,
     notice: run === null ? null : noticeOf(run),
-    earned: run?.progress == null || run.screen !== null ? [] : toastsOf(run.progress),
+    earned,
   };
 }
 

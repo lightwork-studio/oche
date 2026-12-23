@@ -3,14 +3,16 @@ import { chooseAim } from "../core/ai/opponent";
 import { expectedOver } from "../core/ai/scatter";
 import { boardTargets, type Target } from "../core/ai/targets";
 import { createBoardCache } from "../core/board/board-cache";
-import { type BoardGeometry, turnPoint } from "../core/board/geometry";
+import type { BoardGeometry } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import type { DartInfo } from "../core/effects/effect";
 import { type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
 import { type HitScorer, scoredHit } from "../core/match/rules";
+import { coverOver } from "../core/play/cover";
 import {
   conditionsOf,
+  leadAim,
   type PlayConfig,
   type PlayInput,
   type PlayState,
@@ -81,12 +83,19 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
         const scorer = pipeline.scorer(state.effects, info);
         const house = pipeline.scorer(state.effects, { ...info, own: false });
         const target = chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
+        // It finds a bed it can't see less exactly: up to twice as far off when it is hidden.
+        const hidden = coverOver(
+          leadAim(state, config, target.aim),
+          conditionsOf(state, config),
+          state.timeMs,
+        );
+        const aimErrorMm = policy.aimErrorMm * (1 + hidden);
         lining = {
           key,
           target,
           point: {
-            x: target.aim.x + rng.gaussian(0, policy.aimErrorMm),
-            y: target.aim.y + rng.gaussian(0, policy.aimErrorMm),
+            x: target.aim.x + rng.gaussian(0, aimErrorMm),
+            y: target.aim.y + rng.gaussian(0, aimErrorMm),
           },
           reactionMs: Math.max(0, rng.gaussian(policy.reactionMs, policy.reactionJitterMs)),
           clickAtMs: null,
@@ -110,10 +119,8 @@ function aimAndRelease(
 ): PlayInput {
   const conditions = conditionsOf(state, config);
   const params = throwParamsOf(state, config);
-  // Where the bed will be when a dart released now sticks: ahead of a turning board.
-  const turnAt = (delayMs: number): number =>
-    state.spinDeg + (conditions.spinDegPerS * (delayMs + config.flightMs)) / 1000;
-  const aim = turnPoint(lining.point, turnAt(0));
+  // Where the bed will be when a dart released now sticks: ahead of a moving board.
+  const aim = leadAim(state, config, lining.point);
   const now = state.phaseMs;
   const breatheHeld = (distance: number): boolean => {
     switch (policy.breathe) {
@@ -139,7 +146,7 @@ function aimAndRelease(
     aheadMs > 0
       ? reticleAt(stepThrower(state.thrower, params, breathe, aheadMs), params, state.aim)
       : reticle;
-  const there = aheadMs > 0 ? turnPoint(lining.point, turnAt(aheadMs)) : aim;
+  const there = aheadMs > 0 ? leadAim(state, config, lining.point, aheadMs) : aim;
   const distance = Math.hypot(ahead.x - there.x, ahead.y - there.y);
 
   const visit = currentLeg(state.match).current;

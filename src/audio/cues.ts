@@ -91,6 +91,12 @@ export const HAZARD_SOUNDS: Readonly<Record<string, EffectId>> = Object.freeze({
   "sticky-floor": "hazard/sticky-floor",
   "shuffled-numbers": "hazard/shuffled-numbers",
   "last-call": "hazard/last-call",
+  jukebox: "hazard/jukebox",
+  "smoke-bank": "hazard/smoke-bank",
+  "heavy-swell": "hazard/heavy-swell",
+  "iced-rings": "hazard/iced-rings",
+  "thin-air": "hazard/thin-air",
+  spotlight: "hazard/spotlight",
 });
 
 /** Which made sound answers `cue`. */

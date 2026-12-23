@@ -28,8 +28,8 @@ import type { Vec2 } from "../vec2";
  *   the leg, and they hold for the whole leg, so a saved leg replays under the same rules. A rule
  *   twist sets a short leg of 301 or a long night of 701 here.
  * - `modifyConditions`: the conditions at the oche (`OcheConditions`): the visit time, how fast
- *   the board turns, how far the aim lags the mouse, and how hard the lights flicker. Play reads
- *   them every step.
+ *   the board turns and how far it swings, how far the aim lags the mouse, how much wider the rival
+ *   scatters, and what is only drawn: the flicker, smoke, dark and ice. Play reads them every step.
  * - `modifySway`: the player's `ThrowParams`: sway amplitude and frequency, the breath budget per
  *   visit and the release scatter. The sway's pattern is drawn per visit by the thrower and isn't
  *   part of it. The context has the player's next dart, whether it can win the leg and how loud the
@@ -114,7 +114,7 @@ export interface Effect<S extends EffectState = EffectState> {
    * is left.
    */
   readonly scoreSteps?: readonly number[];
-  modifyBoard?(m: BoardModifiers, ctx: StateContext<S>): BoardModifiers;
+  modifyBoard?(m: BoardModifiers, ctx: BoardContext<S>): BoardModifiers;
   modifyMatch?(rules: LegRules, ctx: StateContext<S>): LegRules;
   modifyConditions?(c: OcheConditions, ctx: StateContext<S>): OcheConditions;
   modifySway?(params: ThrowParams, ctx: SwayContext<S>): ThrowParams;
@@ -190,6 +190,11 @@ export interface DartInfo {
 export interface StateContext<S> {
   /** This effect's own state slot. */
   readonly state: S;
+}
+
+export interface BoardContext<S> extends StateContext<S> {
+  /** Whether it is the board the run's player throws at, rather than everyone else's. */
+  readonly own: boolean;
 }
 
 export interface DartContext<S> extends StateContext<S> {

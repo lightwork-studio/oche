@@ -8,9 +8,9 @@ import { ID_PATTERN } from "./schema";
  * The ladder a run climbs: its legs in order, each at a venue against an opponent.
  *
  * This is the placeholder ladder for M2: nine legs across three venues, three legs at each, with
- * opponents that get stronger with every leg. Each venue has a pool of hazards, and each of its
- * legs draws some of them, capped by the venue. The venues get their scenes and signature hazards
- * in M3.T2, and the ladder grows to 12–15 legs across four venues with bosses in M4.T5. The venues'
+ * opponents that get stronger with every leg. Each venue has a pool of hazards, one or two of them
+ * its own (`venue-hazards.ts`), and each of its legs draws some of them, capped by the venue. The
+ * ladder grows to 12–15 legs across four venues with bosses in M4.T5. The venues'
  * names here are working names, our own. The opponents are characters of the cast (`cast.ts`):
  * the ladder says how strong each one plays, the cast who they are.
  *
@@ -125,6 +125,16 @@ function hazards(pool: readonly string[], perLeg: number, maxLevel: number): Ven
   return Object.freeze({ pool: Object.freeze([...pool]), perLeg, maxLevel });
 }
 
+/**
+ * The League Final's hazards, for its legs in M4.T5: the hall has its scene, but no leg yet. The
+ * power cut stays away, since the spotlight already takes the lights.
+ */
+export const LEAGUE_FINAL_HAZARDS: VenueHazards = hazards(
+  ["spotlight", "jukebox", "spinning-board", "shuffled-numbers", "shrinking-bull", "last-call"],
+  2,
+  4,
+);
+
 /** The character `id` of the cast, playing at this strength. */
 function opponent(id: string, average: number, checkoutRate: number): OpponentDef {
   const { name } = characterOf(id);
@@ -150,9 +160,10 @@ function leg(
  * their darts at a double, a pub player a new player should beat. The last averages 80 and finishes
  * 38 %, a county player who takes a good run to beat.
  *
- * Hazards pile up venue by venue: a leg in the Back Room has one of three gentle hazards, built up
- * to level 2; a leg at the Harbour Bar has two, up to level 3, and the board may turn; a leg at
- * the Ski Lodge has two of five, up to level 4, and the numbers may swap.
+ * Hazards pile up venue by venue: a leg in the Back Room has one of five gentle hazards, built up
+ * to level 2, the jukebox and the smoke among them; a leg at the Harbour Bar has two of five, up to
+ * level 3, and the board may turn or swing with the waves; a leg at the Ski Lodge has two of seven,
+ * up to level 4, where the numbers may swap, the rings ice over and the air is thin.
  *
  * From the second venue on, every leg offers a choice. The rival averages 6 more than the leg's own
  * opponent and finishes 3 points more often, a little stronger than the next leg's opponent. The
@@ -170,18 +181,30 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     Object.freeze({
       id: "back-room",
       name: "The Back Room",
-      hazards: hazards(["last-call", "sticky-floor", "power-cut"], 1, 2),
+      hazards: hazards(["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank"], 1, 2),
     }),
     Object.freeze({
       id: "harbour-bar",
       name: "The Harbour Bar",
-      hazards: hazards(["spinning-board", "shrinking-bull", "sticky-floor", "power-cut"], 2, 3),
+      hazards: hazards(
+        ["spinning-board", "shrinking-bull", "sticky-floor", "power-cut", "heavy-swell"],
+        2,
+        3,
+      ),
     }),
     Object.freeze({
       id: "ski-lodge",
       name: "The Ski Lodge",
       hazards: hazards(
-        ["shuffled-numbers", "spinning-board", "shrinking-bull", "last-call", "power-cut"],
+        [
+          "shuffled-numbers",
+          "spinning-board",
+          "shrinking-bull",
+          "last-call",
+          "power-cut",
+          "iced-rings",
+          "thin-air",
+        ],
         2,
         4,
       ),

@@ -62,6 +62,15 @@ the shape round the board, the wall's colour and the second light.
   stronger. The smoke is a neutral grey, so the darts' flights stand out in it. A hazard
   moves slowly, it calms down with reduced motion, and the camera flashes, at most two in any
   second, then stop.
+- **The hazards of a leg are something else.** The table's are the room's own and always there. A
+  leg's _Smoke Break_, _Spotlight_, _Black Ice_ or _Heavy Swell_ (`src/core/content/venue-hazards.ts`)
+  builds up while it is played, works against the throw and is listed in the HUD. They are drawn in
+  [`src/render/hazards/`](../src/render/hazards/), over the room's, and may cover more: the smoke
+  hides a number, but for three seconds at most and never the whole board, and the spotlight's dark
+  leaves every number at 3:1 or better. `e2e/hazards.spec.ts` checks both, with reduced motion too.
+  The ice lies only on what the rings have lost, so it never covers a bed that scores. In a swell the
+  lifebuoy swings with the board. The jukebox lights the wall behind the cabinet, pink for a quick
+  record and blue for a slow one, in beats of a second or longer.
 - **Skins** are in [`src/render/board/skins.ts`](../src/render/board/skins.ts). They change colours
   only. A ring stands off the beds beside it by 3:1, the light and dark beds off each other and
   the numbers off the surround by 7:1. Each skin has its two ring colours in one place, for

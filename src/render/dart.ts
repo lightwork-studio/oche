@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { BoardPose } from "../core/play/board-motion";
+import type { Vec2 } from "../core/vec2";
 import { MM } from "./board/board-mesh";
 
 /**
@@ -186,6 +188,30 @@ export function turnWithBoard(dart: THREE.Object3D, centre: THREE.Vector3, deg: 
   dart.position.sub(centre).applyQuaternion(turning).add(centre);
   dart.quaternion.premultiply(turning);
 }
+
+/**
+ * Moves a posed dart on with the board it stuck in: from the board's pose then, `from`, to its pose
+ * now, `to`. `centre` is where the board's centre hangs at rest, in the world. It is `movedOn` for
+ * the drawn dart, tilt and roll included.
+ */
+export function moveWithBoard(
+  dart: THREE.Object3D,
+  centre: THREE.Vector3,
+  from: BoardPose,
+  to: BoardPose,
+): void {
+  hung.set(from.shift.x * MM, from.shift.y * MM, 0).add(centre);
+  turnWithBoard(dart, hung, to.turnDeg - from.turnDeg);
+  swingWithBoard(dart, from.shift, to.shift);
+}
+
+/** Moves a dart as far as the board has swung, for one that stuck in what hangs with it. */
+export function swingWithBoard(dart: THREE.Object3D, from: Vec2, to: Vec2): void {
+  dart.position.x += (to.x - from.x) * MM;
+  dart.position.y += (to.y - from.y) * MM;
+}
+
+const hung = new THREE.Vector3();
 
 /** The unit direction of travel at progress `t` along an arc of height `arc` from `a` to `b`. */
 function tangentAt(

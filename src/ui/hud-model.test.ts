@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { characterOf } from "../core/content/cast";
+import { GAME_CONTENT } from "../core/content/game";
 import { NEW_PROFILE } from "../core/meta/profile";
+import { calmConditions } from "../core/play/conditions";
 import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
 import type { ShopOfferView } from "../core/run/shop";
@@ -41,7 +43,8 @@ function play(changes: Partial<PlaySummary> = {}): PlaySummary {
     visitTotal: 0,
     legsWon: [0, 0],
     checkout: null,
-    conditions: { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 },
+    conditions: calmConditions(15_000),
+    boardShift: { x: 0, y: 0 },
     spinDeg: 0,
     hazards: [],
     timer: { leftMs: 15_000, totalMs: 15_000 },
@@ -190,6 +193,7 @@ describe("the HUD", () => {
         ],
       }),
     ).hazards;
+    const about = (id: string) => GAME_CONTENT.get(id).description;
     expect(hazards).toEqual([
       {
         id: "spinning-board",
@@ -198,9 +202,30 @@ describe("the HUD", () => {
         cap: 3,
         active: true,
         label: "Level 2 of 3",
+        description: about("spinning-board"),
+        introduced: false,
       },
-      { id: "last-call", name: "Last Call", level: 0, cap: 3, active: false, label: "Building" },
+      {
+        id: "last-call",
+        name: "Last Call",
+        level: 0,
+        cap: 3,
+        active: false,
+        label: "Building",
+        description: about("last-call"),
+        introduced: true,
+      },
     ]);
+  });
+
+  it("says what a hazard does while it builds, and stops once it acts", () => {
+    for (const { id, name, description } of GAME_CONTENT.ofKind("hazard")) {
+      const at = (level: number) =>
+        hudModel(play({ hazards: [{ id, name, level, cap: 3 }] })).hazards[0];
+      expect(description.length, id).toBeGreaterThan(20);
+      expect(at(0), id).toMatchObject({ description, introduced: true });
+      expect(at(1), id).toMatchObject({ description, introduced: false });
+    }
   });
 
   it("shows a win with each player's darts and average, and hides the turn", () => {

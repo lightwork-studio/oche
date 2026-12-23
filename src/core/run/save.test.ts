@@ -358,10 +358,10 @@ function savedRun(seed = "save", steps = 1000): RunSave {
 
 /**
  * The same as version 7 would hold it: without the upgrades' levels, the deal or its numbers, the
- * run's number, what it can draw from or its legs' tallies.
+ * run's number, what it can draw from or its legs' tallies. Its seed draws a hazard version 7 had.
  */
 function savedRunV7() {
-  const save = JSON.parse(JSON.stringify(savedRun()));
+  const save = JSON.parse(JSON.stringify(savedRun("save-v7")));
   delete save.run.number;
   delete save.run.provisional;
   delete save.run.unlocked;
