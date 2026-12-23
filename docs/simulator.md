@@ -29,6 +29,13 @@ choice, shopping and card picks (`policy.ts`).
 - **The quick bot** (`bot.ts`) points at its bed at once and throws after 0.3 to 1.5 seconds. It hardly
   notices the clock, a dragging aim or the lights. It is kept to compare old numbers with new ones.
 
+**Habits and house rules.** The human bot has read the card and the HUD, and plays by them
+(`answers.ts`): it leaves a copycat a poor number, throws a dart at the unlucky one or at the double
+somebody holds out for, and spreads its darts when two in a number feed the rival. It knows nothing the
+screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
+else about them. `quirk-answers.test.ts` holds each answer to at least 5 more legs in 100 than the same
+bot wins without it. _Last Orders_ needs none: it asks for trebles, and the bot feels its clock.
+
 ## The human bot's throw
 
 The comment at the top of `human.ts` describes a dart step by step, and `HumanThrow` documents every
@@ -123,14 +130,15 @@ a millimetre or two does no harm: a mouse counts as moving once it is 6 mm away 
 
 ## The outlier report
 
-`pnpm sim --outliers <legs>` says what each upgrade, level, set, twist and hazard is worth in legs
-won, at each skill, and flags what stands out. It joins the usual report, in the summary and in the
+`pnpm sim --outliers <legs>` says what each upgrade, level, set, twist, habit, house rule and hazard is
+worth in legs won, at each skill, and flags what stands out. It joins the usual report, in the summary and in the
 JSON file.
 
 **Dealt legs.** Runs answer this badly. An upgrade bought late shows up only in runs that got far, and
 the bot buys good upgrades next to other good ones. So the report plays single legs with everything
 drawn at random (`dealt.ts`): the leg of the ladder, the upgrades and their levels, the twist, the
-hazards, and whether set bonuses work. It deals from everything, whatever the `--profile`. Nobody has to survive to be
+hazards, the rival's habit or house rule, and whether set bonuses work. A house rule can be on any leg here,
+but has no twist beside it. It deals from everything, whatever the `--profile`. Nobody has to survive to be
 counted. The rival is as strong as the bot, so about half the legs are won and a difference has room to
 show both ways.
 
@@ -139,14 +147,17 @@ show both ways.
 right for wins and losses. An upgrade is measured at level 1 against an empty slot, a further level
 against the one below, and a set bonus against the same cards without it.
 
+A habit or a house rule is measured with the bot's answer to it, against the same rival without one. So a
+habit can win legs, and mostly does: it is there to be used against its owner.
+
 A hazard troubles both players, so its lift is what it costs the bot less what it costs the rival. One
 that hits the rival harder comes out as a gain, however much it spoils the bot's darts.
 
 **The rule.** A thing is flagged when it is more than 4 legs in 100 **and** more than 4 standard errors
 from the middle (the median) of its group: the upgrades of its rarity, the further levels, the small
-sets, the full sets, the twists or the hazards. An upgrade is then TOO STRONG or TOO WEAK. A twist or a
-hazard is meant to cost legs, so it is TOO MILD or TOO HARSH. It is also flagged by the same two limits
-when it works the wrong way round: an upgrade that loses legs or a hazard that wins them. With about 80
+sets, the full sets, the twists, the habits, the house rules or the hazards. An upgrade is then TOO
+STRONG or TOO WEAK. Anything a leg is played under is meant to cost legs, so it is TOO MILD or TOO HARSH. It is also flagged by the same two limits
+when it works the wrong way round: an upgrade that loses legs or a hazard that wins them. With about 90
 things at 5 skills, 4 standard errors keep chance flags to well under one a report. The rule is
 `FAR_POINTS` and `SURE` in `outliers.ts`.
 
@@ -159,7 +170,7 @@ Again and Crowd Pleaser, gold cards of the bull trait, show about −2. So take 
 about 3 legs in 100, whatever its standard error. The rule's 4 leave room for that. It says how well the
 lift of _this bot_ is known, not how well the bot stands for a person.
 
-**What works on the clock is much less sure than that.** Last Call, Closing Time and the Gold Watch
+**What works on the clock is much less sure than that.** Last Call, Closing Time, a boss's clock and the Gold Watch
 work through the bot's hurry, and its three numbers (when it starts to hurry, how much worse it aims
 then, how wrong it is about the time left) are guesses. With a third less or more of all three
 (`--hurry 0.67` and `--hurry 1.33`, 40,000 legs a skill, standard errors about 1), they come out as:

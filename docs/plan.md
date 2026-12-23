@@ -404,7 +404,7 @@ The cards, the announcement and the leg's first visit say so.
 (`Character.quirk`).
 
 - A **habit** is how somebody plays, and has an answer that wins legs.
-  `src/sim/quirk-answers.test.ts` plays each with a bot that knows the answer and one that ignores it,
+  `src/sim/quirk-answers.test.ts` plays each with the simulator's human bot, once with its answer and once without,
   and holds the answer to at least 5 legs more in 100. Both habits and
   rules reach the rival's aim, scatter and finish, and the numbers that are shut, through
   `modifyConditions`.
