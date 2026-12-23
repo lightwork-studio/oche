@@ -119,9 +119,15 @@ function referee(pcs: readonly FakePc[]) {
       (r) => r?.seed === run.seed && r.results.length >= run.results.length,
     );
     const counted = pc.profile().counted.runs.find((r) => r.seed === run.seed);
-    const known = Math.max(counted?.legs ?? -1, of(pc).ended.get(run.seed) ?? -1);
+    // What was counted of the leg after those it has won here: that it was won too, or how often it was lost.
+    const won = run.results.filter((r) => r.won).length;
+    const lost = run.results.filter((r) => r.leg === won).length;
+    const isCounted =
+      counted !== undefined &&
+      (counted.legs > won || (counted.legs === won && counted.losses.length >= lost));
+    const known = of(pc).ended.get(run.seed) ?? -1;
     const hasRoom = kept.every((texts) => texts.length < MAX_CONFLICT_COPIES);
-    const isLost = !had && known < run.results.length && hasRoom;
+    const isLost = !had && !isCounted && known < run.results.length && hasRoom;
     expect(isLost, `${at}: ${run.seed}`).toBe(false);
   };
   /** Nothing shows more than was played. */
@@ -283,8 +289,9 @@ async function live(life: Life, seed: string): Promise<void> {
         else {
           const darts = 9 + upTo(30);
           const won = chance(0.65);
+          const tier = chance(0.5) ? "tuesday" : undefined;
           judge.plays(pc, at, () => {
-            pc.playLeg(`${pc.name}-${step}-${session}-${play}`, darts, won);
+            pc.playLeg(`${pc.name}-${step}-${session}-${play}`, darts, won, tier);
             return darts;
           });
         }

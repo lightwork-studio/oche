@@ -103,6 +103,34 @@ it("keeps a run in play that came further than where it is over", () => {
   expect(join(later, pairOf(run(1, "a", 3))).replaced).toBeNull();
 });
 
+it("knows a lost leg that is played again from one that was won", () => {
+  const spare = (...results: readonly ("won" | "lost")[]): RunState => ({
+    ...runWith(
+      results.map((r) => (r === "won" ? legWon() : legLost())),
+      { tier: "tuesday" },
+      "a",
+    ),
+    number: 1,
+  });
+  const [once, twice, won] = [
+    pairOf(spare("won", "lost")),
+    pairOf(spare("won", "lost", "lost")),
+    pairOf(spare("won", "lost", "won")),
+  ];
+  // Two PCs that went on to another run each know as much of this one as they counted.
+  const later = (pair: Pair): Pair => {
+    const { run: last } = pair.save as NonNullable<Pair["save"]>;
+    return pairOf(last, run(2, "b", 5));
+  };
+  expect(holdsMore(twice, later(once))).toBe(true);
+  expect(holdsMore(won, later(once))).toBe(true);
+  expect(holdsMore(once, later(twice))).toBe(false);
+  expect(holdsMore(once, later(won))).toBe(false);
+  expect(goesOnFrom(later(once), once)).toBe(true);
+  expect(goesOnFrom(later(once), pairOf(spare("won")))).toBe(true);
+  expect(goesOnFrom(later(once), twice)).toBe(false);
+});
+
 it("doesn't bring a finished run back in the place of none", () => {
   const ended = pairOf(run(1, "a", 2), run(1, "a", 2, true));
   const without = readPair({ run: null, profile: encodeProfile(ended.profile) });
