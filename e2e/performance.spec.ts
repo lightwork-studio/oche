@@ -249,6 +249,8 @@ interface Played {
   readonly most: FrameWork;
   /** The venues, screens and results it went through. */
   readonly seen: string[];
+  /** Where the HUD still showed another turn or score than the game had, one frame later. */
+  readonly behind: string[];
 }
 
 /** Lets the benchmark play on until it starts its run number `run`. */
@@ -259,17 +261,29 @@ function playToRun(page: Page, run: number): Promise<Played> {
     const total = (window as unknown as { gpuWork: FrameWork }).gpuWork;
     const seen = new Set<string>();
     const most = { draws: 0, triangles: 0 };
+    const behind: string[] = [];
+    const shown = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent;
     let frames = 0;
     for (;;) {
       const state = hook.state();
       if (state.run === null || state.game === null) throw new Error("no run to play");
-      if (state.run.number >= run) return { frames, most, seen: [...seen].sort() };
+      if (state.run.number >= run) {
+        return { frames, most, seen: [...seen].sort(), behind };
+      }
       const at = state.run.screen ?? (state.game.phase === "leg-over" ? "result" : "leg");
       seen.add(at === "leg" ? `leg at ${state.venue}` : at);
       const before = { ...total };
       // A leg is long and its frames are alike, but every screen gets a frame or two.
       hook.advance(at === "leg" ? 4000 : 700);
       await new Promise((r) => requestAnimationFrame(r));
+      const { hud, run: now } = hook.state();
+      const turn = document.querySelector('[data-testid="turn"]')?.getAttribute("data-you");
+      if (
+        (hud?.turn && turn !== String(hud.turn.you)) ||
+        hud?.players.some((player, i) => shown(`score-${i}`) !== String(player.score))
+      ) {
+        behind.push(`run ${now?.number}, leg ${now?.leg}`);
+      }
       const draws = total.draws - before.draws;
       if (draws > 0) frames++;
       most.draws = Math.max(most.draws, draws);
@@ -357,6 +371,8 @@ test.describe("the benchmark", () => {
     expect(first.seen).toEqual(everywhere);
     expect(rest.seen).toEqual(everywhere);
     expectInBudget(most, "the benchmark's frames");
+    // A frame that is left out must not leave the HUD behind.
+    expect([...first.behind, ...rest.behind], "where the HUD was behind the game").toEqual([]);
     expect(grown(afterTwo, afterTen), "what grew between the second run and the tenth").toEqual([]);
 
     // The check has to notice a game that keeps things: here the state after each of eight runs, one
