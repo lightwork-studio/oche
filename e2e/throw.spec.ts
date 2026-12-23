@@ -112,7 +112,7 @@ test.describe("throwing at the board", () => {
   test("shows what the aimed field scores with upgrades that change it, while a dart can be thrown", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     await page.goto(scenarioUrl("leg-changed-scores", "1"));
     await waitForReady(page);
     const number = page.getByTestId("aim-points");
@@ -135,6 +135,12 @@ test.describe("throwing at the board", () => {
 
     await aimAt(TREBLE_20);
     await expect(number).toBeVisible(soon);
+    // The smoke comes over the aim, and hides the number with the field.
+    const strength = () => number.evaluate((text) => Number(text.closest("svg")?.style.opacity));
+    await expect.poll(strength, soon).toBeGreaterThan(0.95);
+    await advance(page, 4300);
+    await expect.poll(strength, soon).toBeLessThan(0.5);
+
     await clickAt(page, TREBLE_20);
     await advance(page, 50);
     expect((await readGame(page)).phase).toBe("flight");

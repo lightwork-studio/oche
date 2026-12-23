@@ -212,7 +212,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "leg-changed-scores",
     description:
-      "Upgrades that change what fields score, and the number beside the aim that shows it: more for trebles, bulls and the 5, nothing for singles. The mouse aims.",
+      "Upgrades that change what fields score, and the number beside the aim that shows it: more for trebles, bulls and the 5, nothing for singles. It fades as smoke drifts over the aim. The mouse aims.",
     load: async () => (await import("./legs")).changedScores(),
   },
   {
