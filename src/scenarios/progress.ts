@@ -6,6 +6,7 @@ import { track } from "../core/meta/track";
 import { dealLeg } from "../core/run/deal";
 import { type RunState, startRun } from "../core/run/run";
 import { encodeRunSave } from "../core/run/save";
+import { termsOf } from "../core/run/terms";
 import { PROFILE_SLOT } from "../platform/profile-save";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
@@ -67,9 +68,10 @@ export function recordBook(): SceneFactory {
   return createRunScene({ storage, start: "book" });
 }
 
-/** The summary of a new player's first run, which earned them a lot. */
+/** The summary of a new player's first run, on the hardest night without hints, which earned them a lot. */
 export function summaryEarned(): SceneFactory {
-  const storage = memorySaveStorage({ [RUN_SLOT]: runFile(summaryRun()) });
+  const run = { ...summaryRun(), terms: termsOf("saturday", false) };
+  const storage = memorySaveStorage({ [RUN_SLOT]: runFile(run) });
   return createRunScene({ storage, start: "play" });
 }
 

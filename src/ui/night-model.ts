@@ -43,10 +43,13 @@ export function factorOf(factor: number): string {
   return `×${Number(factor.toFixed(3))}`;
 }
 
-/** The night beside the leg, with the spare legs left: `Tuesday Night · 2 spare legs`. */
+/** The night beside the leg, with the spare legs left: `Tuesday Night · 2 spare legs · no hints`. */
 export function nightLine({ terms, spares }: Terms): string {
-  const { name } = tierOf(terms.tier);
-  return terms.spares === 0 ? name : `${name}  ·  ${spareLegs(spares)}`;
+  return [
+    tierOf(terms.tier).name,
+    ...(terms.spares === 0 ? [] : [spareLegs(spares)]),
+    ...(terms.hints ? [] : ["no hints"]),
+  ].join("  ·  ");
 }
 
 /** What a run says of its night. */

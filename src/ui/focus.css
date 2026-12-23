@@ -13,6 +13,13 @@
   outline-color: var(--kit-focus-card);
 }
 
+/* A slider's handle is small, so its whole row says that it is the one. */
+.hud[data-device="gamepad"] .hud-setting:has(input[type="range"]:focus) {
+  outline: calc(2 * var(--u)) solid var(--kit-focus);
+  outline-offset: calc(2 * var(--u));
+  border-radius: var(--kit-radius-s);
+}
+
 /* The keyboard's key caps make way for the gamepad's buttons, or go where it has none. */
 .hud[data-device="gamepad"] .hud-key:not([data-control], .hud-pad-key) {
   display: none;
@@ -34,14 +41,14 @@
   content: var(--pad-reroll);
 }
 
-/* The buttons that work on every screen, where the controls line is during a leg. */
+/* The buttons that work on every screen, under the lowest thing any of them has. */
 .hud-prompts {
   position: absolute;
   right: calc(64 * var(--u));
-  bottom: calc(10 * var(--u));
+  bottom: calc(2 * var(--u));
   display: flex;
   gap: var(--kit-space-4);
-  padding: var(--kit-space-1) var(--kit-space-4);
+  padding: calc(2 * var(--u)) var(--kit-space-4);
   border-radius: var(--kit-radius-m);
   background: var(--kit-panel-strong);
   color: var(--kit-ink-soft);

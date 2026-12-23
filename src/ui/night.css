@@ -43,12 +43,12 @@
   color: var(--kit-brass-light);
 }
 
-/* The picked one is an enamel plate, so it differs by more than its colour. */
+/* The picked one is an enamel plate with its white line, so it differs by more than its colour, and
+   nobody takes it for the one with the focus. */
 .hud-night-tier[aria-pressed="true"] {
-  border-color: var(--kit-brass);
   background: linear-gradient(180deg, var(--kit-shine), transparent 55%), var(--kit-navy);
   color: var(--kit-on-enamel);
-  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--kit-brass);
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--kit-on-enamel);
 }
 
 .hud-night-tier:focus-visible {
@@ -86,6 +86,19 @@
 .hud-night-factor {
   color: var(--kit-brass-light);
   font-weight: 700;
+}
+
+/* A window about as high as it is wide has room for two rows of cards only without the small talk. */
+@media (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 5 / 4) {
+  .hud-styles > .hud-result-line,
+  .hud-night-about,
+  .hud-style-about {
+    display: none;
+  }
+
+  .hud-night-does {
+    margin-top: var(--kit-space-2);
+  }
 }
 
 /* Beside the leg, on the league plate. */

@@ -45,12 +45,18 @@ export function hintOf({ device, pad, scheme, said }: ControlsView): HudHint {
   return { text: parts.join("  ·  "), about: null };
 }
 
-/** The buttons that work on every screen, for a player with a gamepad: `A Select`, `B Back`. */
+/**
+ * The buttons that work on a screen, for a player with a gamepad: `A Select`, `B Back`, and where there are
+ * pages to turn, `LB RB Page`.
+ */
 export function promptsOf(
   pad: PadKind,
-  back: boolean,
+  { back, pages }: { readonly back: boolean; readonly pages: boolean },
 ): readonly { readonly button: string; readonly text: string }[] {
   return [
+    ...(pages
+      ? [{ button: `${padLabel("pageLeft", pad)} ${padLabel("pageRight", pad)}`, text: "Page" }]
+      : []),
     { button: padLabel("confirm", pad), text: "Select" },
     ...(back ? [{ button: padLabel("back", pad), text: "Back" }] : []),
   ];

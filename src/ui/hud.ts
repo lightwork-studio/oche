@@ -418,8 +418,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       const hint = hintOf(view);
       const waits = current !== null && (current.screen !== null || current.pause !== null);
       const back = panel.isOpen() || (waits && !NO_WAY_BACK.has(current?.screen?.kind));
+      const pages = current?.screen?.kind === "book" && current.pause === null && !panel.isOpen();
       const shown = gamepad && (waits || panel.isOpen() || current?.result != null);
-      const buttons = shown ? promptsOf(view.pad, back) : [];
+      const buttons = shown ? promptsOf(view.pad, { back, pages }) : [];
       const key = JSON.stringify([view.device, view.pad, hint, buttons]);
       if (key === lastControls) return;
       lastControls = key;

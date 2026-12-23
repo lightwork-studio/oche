@@ -199,7 +199,8 @@ export interface OcheGame {
  *
  * Input goes through the player's controls (`platform/controls.ts`): the mouse and the keyboard or the
  * gamepad, with a click or a flick. The mouse aims where its line of sight meets the board face. The
- * scene only turns that into a `PlayInput` per step; the core decides where each dart lands and what it scores, the AI's darts included. The reticle
+ * scene only turns that into a `PlayInput` per step; the core decides where each dart lands and what it
+ * scores, the AI's darts included. The reticle
  * shows only on the player's own visits. The HUD's rematch button asks for the next leg.
  *
  * The juice (`juice.ts`) reacts to each step's events: sounds, the crowd, callouts, a camera shake
@@ -626,6 +627,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           ),
           active: play.phase === "aiming",
           shown: reticleShown(state, config),
+          gripped: controls.view.gripped,
           visible: yours,
         });
         if (shaking) {

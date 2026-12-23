@@ -4,6 +4,7 @@
  * - A broken ring with a centre dot marks where the dart would go: the swaying reticle. The ring
  *   draws in as the breath settles and warms from bone to amber.
  * - An arc outside the ring shows the breath left in this visit.
+ * - While the player holds a dart to flick it, the ring closes and an arrow over it says which way.
  * - A faint cross marks the aim point itself, where the mouse is, so the player can see the sway
  *   they are fighting.
  *
@@ -19,6 +20,8 @@ export interface ReticleView {
   readonly steadiness: number;
   /** Share of the visit's breath left, 0 to 1. */
   readonly breathLeft: number;
+  /** Whether the player holds the dart to push it: a flick is on its way. */
+  readonly gripped: boolean;
   /** Dimmer while a dart is in the air or the visit is over. */
   readonly active: boolean;
   /** How much of it shows, 0 to 1: it fades while the darts come out for another visit of theirs. */
@@ -62,6 +65,8 @@ export function createReticleOverlay(root: HTMLElement): ReticleOverlay {
   const ring = node("path", round);
   const dotHalo = node("circle", { fill: SHADOW });
   const dot = node("circle", {});
+  const arrowHalo = node("path", { ...round, stroke: SHADOW, "stroke-linejoin": "round" });
+  const arrow = node("path", { ...round, "stroke-linejoin": "round" });
   root.appendChild(svg);
   let size = { width: 1, height: 1 };
 
@@ -94,8 +99,9 @@ export function createReticleOverlay(root: HTMLElement): ReticleOverlay {
       // The ring draws in as the breath settles, but never inside the outer bull's size on screen,
       // so it stays readable over the bull.
       const radius = (16 - 3 * s) * u;
+      const gap = view.gripped ? 0 : GAP;
       const arcs = [0, 1, 2, 3]
-        .map((q) => arcPath(x, y, radius, (q * Math.PI) / 2 + GAP, ((q + 1) * Math.PI) / 2 - GAP))
+        .map((q) => arcPath(x, y, radius, (q * Math.PI) / 2 + gap, ((q + 1) * Math.PI) / 2 - gap))
         .join("");
       ringHalo.setAttribute("d", arcs);
       set(ringHalo, { "stroke-width": f(5 * u), "stroke-opacity": f(0.75 * alpha) });
@@ -120,6 +126,16 @@ export function createReticleOverlay(root: HTMLElement): ReticleOverlay {
         "stroke-width": f(4.5 * u),
         "stroke-opacity": f(0.5 * alpha),
       });
+      const tip = y - breathRadius - 14 * u;
+      const chevron = `M${f(x - 7 * u)} ${f(tip + 7 * u)}L${f(x)} ${f(tip)}L${f(x + 7 * u)} ${f(tip + 7 * u)}`;
+      for (const [part, width] of [
+        [arrowHalo, 6],
+        [arrow, 3],
+      ] as const) {
+        part.setAttribute("d", view.gripped ? chevron : "");
+        set(part, { "stroke-width": f(width * u), "stroke-opacity": f(alpha) });
+      }
+      arrow.setAttribute("stroke", `rgb(${tint})`);
       const left = clamp01(view.breathLeft);
       const top = -Math.PI / 2;
       // A full circle can't be one SVG arc, so a full breath stops just short of closing.
