@@ -233,6 +233,35 @@ test.describe("the shop", () => {
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2 });
   });
 
+  test("says that a full set is out of reach with three slots, and fits every window", async ({
+    page,
+  }) => {
+    for (const [width, height] of [
+      [1280, 720],
+      [1024, 768],
+      [800, 600],
+      [600, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("run-shop-three-slots", "1"));
+      await waitForReady(page);
+      await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 2 of 3 slots");
+      const sets = page.getByTestId("shop-sets").locator(":scope > *");
+      await expect(sets).toHaveCount(5);
+      for (const set of await sets.all()) {
+        const bonuses = set.locator(".hud-set-bonus");
+        await expect(bonuses.nth(0)).toHaveAttribute("data-fits", "true");
+        await expect(bonuses.nth(0)).not.toContainText("Out of reach");
+        await expect(bonuses.nth(1)).toHaveAttribute("data-fits", "false");
+        await expect(bonuses.nth(1)).toContainText("Out of reach: you have 3 slots");
+      }
+      expect(await shopFit(page), `${width}×${height}`).toEqual(FITS);
+    }
+    await page.goto(scenarioUrl("run-shop-full", "1"));
+    await waitForReady(page);
+    await expect(page.getByTestId("shop-sets")).not.toContainText("Out of reach");
+  });
+
   // The whole shop is on one screen in every window the game is checked in, even with the wordiest
   // upgrades the game has on the counter and in the case.
   for (const { width, height, scrolls } of [

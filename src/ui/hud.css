@@ -1775,6 +1775,11 @@
 .hud-callout[data-tone="maximum"] {
   --tone: var(--kit-gold);
   --tone-shade: #5a360c;
+  /* A longer total than 180 takes a second line in a narrow window. */
+  width: max-content;
+  max-width: calc(100% - 24 * var(--u));
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .hud-callout[data-tone="bust"] {
