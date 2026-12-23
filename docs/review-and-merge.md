@@ -13,9 +13,10 @@ A visible change needs screenshots in the PR, taken from the build. Push them to
 `pr-screenshots` branch under `pr-<number>/`. Link each one in the description as
 `https://github.com/lightwork-studio/oche/blob/pr-screenshots/pr-<number>/<file>.png?raw=true`.
 
-An independent reviewer reviews the final commit with its relevant callers and tests. The author
-can't do this review. Resolve blocking findings before merging. The PR records the validation, the
-review scope and findings, each review and CI round, the risk, and how to revert or recover.
+An independent reviewer reviews the finished change with its relevant callers and tests. The author
+can't do this review. Later changes are checked as described under [Review rounds](#review-rounds).
+Resolve blocking findings before merging. The PR records the validation, the review scope and
+findings, each review and CI round, the risk, and how to revert or recover.
 
 A change to copy or comments only can use an author check instead, unless any of these hold:
 
@@ -24,9 +25,22 @@ A change to copy or comments only can use an author check instead, unless any of
   `@ts-nocheck`;
 - it skips or focuses a test, with `.skip`, `.only` or `.todo`.
 
-A review still covers the head when the only later changes are non-substantive: a rebase onto
-`main` without conflicts, or ticking the task's own roadmap line. Anything else after the review
-gets reviewed again.
+### Review rounds
+
+1. **The whole change.** One reviewer, plus a second, focused one for
+   [changes that need additional review](#changes-that-need-additional-review). Every finding is
+   fixed in the same pull request before it merges, small ones too, or gets an answer in the PR that
+   says why not. Nothing is put off to a later task because it is small.
+2. **The fixes.** The same reviewers, or others who didn't write them, check what changed since the
+   first round. This can run at the same time as CI.
+3. **Another round** follows only when the one before had a blocking finding (P0 to P2), or when what
+   changed since then touches save data, a gate file or anything else that needs additional review.
+   Otherwise the lead checks the last fixes, unless they wrote them.
+
+A fix for a bug comes with a test that fails without it, in every round.
+
+A review still covers the head when the only later changes are non-substantive: bringing in `main`
+without conflicts, or ticking the task's own roadmap line.
 
 ## Merging
 
