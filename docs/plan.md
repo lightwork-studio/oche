@@ -101,9 +101,9 @@ seeded run keeps a local best score. A global leaderboard may come later (see th
   first-person hand, the venue and the effects. A plain HTML/CSS overlay holds the HUD, shop and
   menus (Preact if it grows). Plain Web Audio
   plays the sound, which our own code makes (see [Sound](#sound)).
-- **Desktop shell:** Electron with `steamworks.js` for Steam (achievements, cloud saves,
-  overlay). This is the best-trodden path for TypeScript games on Steam. Packaging uses
-  electron-builder.
+- **Desktop shell:** Electron with `steamworks.js` for Steam (achievements and cloud saves, see
+  [steam.md](steam.md); no overlay so far). This is the best-trodden path for TypeScript games on
+  Steam. Packaging uses electron-builder.
 - **Tests:** Vitest for the core, Playwright for smoke tests of the web build, and a headless
   Monte Carlo simulator for balance.
 - **Leaderboard (postponed):** a Cloudflare Worker with D1. Any infrastructure goes through our
@@ -132,8 +132,9 @@ src/
   render/      Three.js scene, camera, VFX
   ui/          HUD, shop, menus
   audio/       the sound: effects, music and crowd made in a worker, and the mixer
-  platform/    input (mouse, gamepad), save files, Steam bridge
+  platform/    input (mouse, gamepad), save files
 electron/      desktop shell
+  steam/       the Steam bridge: achievements and cloud saves
 ```
 
 ### Sound
@@ -291,7 +292,18 @@ from playing, and the game tells them.
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. Everything that isn't in the list is open. A new kind of thing to unlock,
   such as a starting style, adds its kind and its entries. The IDs are stable, for the profile and for
-  a store's achievements later.
+  the names Steam has for them ([steam.md](steam.md)).
+- **Two PCs.** Steam Cloud can bring together two profiles that were both played on.
+  `src/core/meta/merge.ts` joins them. One stays as it is, and takes from the other what it earned, its
+  better bests and each total where that is higher. Nothing is added up ([steam.md](steam.md)). Every
+  new field has to be joined there too, and has to survive it:
+  - something that only grows, such as a total, joins as the higher of the two;
+  - something the player earns and spends, such as gold in a bank, has to be stored as **two counters
+    that only grow, earned and spent**, never as a balance. The higher of two balances would bring back
+    what was spent;
+  - what was bought with it, such as a permanent rank, joins as the higher rank. Buying it and raising
+    `spent` have to be in one save. Two PCs that each bought something keep both and pay for the
+    dearer one, which errs on the player's side.
 - **Changing them.** What a change does to the players who have a profile already:
   - adding or removing an unlock or an achievement needs no new version, since the profile keeps IDs
     the game doesn't know. Renaming one needs a migration, or whoever earned it loses it;
@@ -310,7 +322,8 @@ from playing, and the game tells them.
   a new version and a migration. The numbers they can start from are kept already: all gold ever
   earned, the base pay (`src/core/run/base-pay.ts`: what those legs would have paid without upgrades
   and set bonuses, which a wage has to go by, or gold upgrades would pay twice), the runs started,
-  and each run's own number.
+  and each run's own number. Whatever can be spent needs a rule for joining two PCs' profiles, since
+  both may have spent it.
 - **Seeds and unlocks.** A seed decides the ladder's hazards, opponent cards and legs whatever is
   unlocked. What the shops offer follows from the seed and the run's set of unlocked upgrades. So two
   players with the same seed and the same set get the same run, and with different sets the same

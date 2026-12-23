@@ -20,11 +20,13 @@
     "sim:smoke": "pnpm sim --runs 10 --skill 1..5 --probes 1 --out test-results/sim/smoke.json && node dist-sim/cli.js --runs 10 --skill 1..5 --probes 1 --bot quick --out test-results/sim/smoke-quick.json",
     "desktop": "pnpm build && node electron/build.ts && electron .",
     "desktop:zip": "pnpm build && node electron/build.ts && node electron/package.ts",
+    "steam:test": "node electron/steam-test.ts",
     "e2e:desktop": "playwright test --config playwright.config.desktop.ts",
     "check:static": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "check": "pnpm check:static && pnpm sim:smoke && pnpm e2e"
   },
   "dependencies": {
+    "steamworks.js": "0.4.0",
     "three": "0.187.0"
   },
   "devDependencies": {
