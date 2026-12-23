@@ -63,11 +63,11 @@ test.describe("a run", () => {
       leg: 0,
       status: "playing",
       screen: null,
-      opponent: "Walt",
+      opponent: "Moira",
       loaded: { status: "empty" },
       saved: { ok: true },
     });
-    await expect(page.getByTestId("run-leg")).toHaveText("Leg 1 of 9");
+    await expect(page.getByTestId("run-leg")).toHaveText("Leg 1 of 13");
     await expect(page.getByTestId("run-venue")).toHaveText("The Back Room");
 
     // The player's first visit, the opponent's, and the first dart of the player's next.
@@ -111,7 +111,7 @@ test.describe("a run", () => {
     });
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 1 of 9 at The Back Room, against Walt.",
+      "Saved run: Leg 1 of 13 at The Back Room, against Moira.",
     );
     // Continue is the way on, so it has the focus.
     await expect(page.getByTestId("continue-run")).toBeFocused();

@@ -39,7 +39,7 @@ test.describe("the shop", () => {
     test.setTimeout(120_000);
     await page.goto(scenarioUrl("run-start", "shop-e2e"));
     await waitForReady(page);
-    expect((await readState(page)).run).toMatchObject({ leg: 0, opponent: "Walt" });
+    expect((await readState(page)).run).toMatchObject({ leg: 0, opponent: "Moira" });
 
     // Win the first leg against the ladder's weakest opponent: aim down the checkout route when
     // there is one, otherwise at the treble 20.
@@ -68,7 +68,7 @@ test.describe("the shop", () => {
     await expect(page.getByTestId("shop")).toBeVisible();
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold));
     await expect(page.getByTestId("shop-line")).toHaveText(
-      "Before leg 2 of 9 at The Back Room, against Frankie.",
+      "Before leg 2 of 13 at The Back Room, against Frankie.",
     );
     await expect(page.getByTestId("shop")).toContainText("On tap all night");
     await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 0 of 4 slots");

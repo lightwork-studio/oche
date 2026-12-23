@@ -46,6 +46,27 @@
   line-height: 1.25;
 }
 
+/*
+ * In a squarer window the board reaches under the column, and the notes stand at its foot. So the
+ * panel is short there: its name, and what it is doing now or else what to do about it. The rest is
+ * on the opponent's card and on the boss's announcement.
+ */
+@media (max-aspect-ratio: 4 / 3) {
+  .hud-quirk-about,
+  .hud-quirk:has(.hud-quirk-status:not([hidden])) .hud-quirk-detail {
+    display: none;
+  }
+}
+
+/* In a tall one there is room for it in the corner below the board, above the settings' button. */
+@media (max-aspect-ratio: 2 / 3) {
+  .hud-quirk {
+    position: fixed;
+    right: calc(24 * var(--u));
+    bottom: calc(68 * var(--u));
+  }
+}
+
 /* In the leg's first visit, under the name: who throws first, and why. */
 .hud-turn-first {
   margin-top: calc(4 * var(--u));

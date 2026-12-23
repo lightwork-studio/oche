@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { characterOf } from "../src/core/content/cast";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { PRODUCTION_DIR, TEST_BUILD_DIR } from "./paths";
 import { PRODUCTION_PORT } from "./ports";
 import { expect, test } from "./support";
@@ -87,7 +89,13 @@ test.describe("production build", () => {
     // up for longer than the default 5 s.
     await expect(page.getByTestId("title")).toBeHidden({ timeout: 30_000 });
     await expect(page.getByTestId("player-0")).toContainText("You");
-    await expect(page.getByTestId("player-1")).toContainText("Walt");
+    // One of the venue's regulars, drawn by the run's own seed.
+    const regulars = (PLACEHOLDER_LADDER.venues[0]?.regulars ?? []).map(
+      (id) => characterOf(id).name,
+    );
+    await expect(page.getByTestId("player-1")).toContainText(
+      new RegExp(`^(${regulars.join("|")})`),
+    );
     await expect(page.getByTestId("score-0")).toHaveText("501");
     await expect(page.getByTestId("score-1")).toHaveText("501");
     await expect(page.getByTestId("turn-name")).toHaveText("Your throw");

@@ -169,9 +169,13 @@ export function bossBeaten(): SceneFactory {
     const play = snapshotPlay(startPlay(config, createRng(BEATEN_SEED), ON_40, states));
     const quirk = config.effects?.effects[0]?.id ?? "";
     const numbers = { [quirk]: { ...GAME_CONTENT.get(quirk).effect.numbers } };
-    const storage = memorySaveStorage({
-      [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, numbers, play } }),
-    });
+    const session = resumeRunSession(
+      { run, leg: { draws: 8, numbers, play } },
+      { ladder: BOSS_FIRST, content: GAME_CONTENT },
+    );
+    // Under way: a boss is announced only before their leg's first moment.
+    session.step(NOTHING, STEP_MS);
+    const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(session.save()) });
     const scene = scripted(
       createRunScene({ ladder: BOSS_FIRST, storage, start: "play", profile: false }),
       {

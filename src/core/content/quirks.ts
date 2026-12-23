@@ -489,7 +489,7 @@ export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectSt
     case "unlucky-number":
       return (now as FlagState).on ? ["Rattled for a visit"] : [];
     case "same-old-double":
-      return (now as FlagState).on ? ["No finish next visit"] : [];
+      return (now as FlagState).on ? ["Put off: no finish"] : [];
     case "shuts-number": {
       const { shut } = inForce as ShutState;
       return shut === 0 ? [] : [`The ${shut} is shut`];
@@ -499,7 +499,7 @@ export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectSt
       const lines: string[] = [];
       const shut = quarterShut(n.shutFrom ?? 0, rounds);
       if (shut.length > 0) lines.push(`Shut: ${shut.join(", ")}`);
-      if ((now as HouseRuleState).fed) lines.push("Well fed: throws better next visit");
+      if ((now as HouseRuleState).fed) lines.push("Well fed: throws far better");
       if (taken > 0) lines.push(`${seconds(taken * (n.clockMs ?? 0))} off your clock`);
       return lines;
     }

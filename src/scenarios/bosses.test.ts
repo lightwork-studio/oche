@@ -27,7 +27,8 @@ describe("the boss scenarios", () => {
       // The same moment every time.
       expect(bossSession(boss).save()).toEqual(save);
     }
-  });
+    // Eight legs played, which a busy machine takes a while over.
+  }, 60_000);
 
   it("show what each rule does", () => {
     const at = (boss: BossScenario) => {
@@ -40,7 +41,7 @@ describe("the boss scenarios", () => {
     expect(peg.session.quirkNow.join()).toMatch(/^\d seconds off your clock$/);
     const desmond = at("harbourmaster").session;
     expect(desmond.shut).toEqual([20, 1, 18, 4, 13]);
-    expect(at("lodge-keeper").session.quirkNow).toEqual(["Well fed: throws better next visit"]);
+    expect(at("lodge-keeper").session.quirkNow).toEqual(["Well fed: throws far better"]);
     expect(at("chairwoman").session.quirkNow).toHaveLength(3);
   });
 

@@ -416,7 +416,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        r.legs.textContent = p.first ? `Legs ${p.legs}  ·  throws first` : `Legs ${p.legs}`;
+        r.legs.textContent = p.first ? `Legs ${p.legs}  ·  starts` : `Legs ${p.legs}`;
         r.score.textContent = String(p.score);
       });
 

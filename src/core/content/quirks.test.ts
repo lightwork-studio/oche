@@ -172,7 +172,7 @@ describe("the same old double", () => {
       expect(finishes(leg, 0, 32)).toEqual(["D16"]);
     }
     for (let left = 2; left <= 50; left++) expect(finishes(hit, 1, left)).toEqual([]);
-    expect(statusOf("same-old-double", hit)).toEqual(["No finish next visit"]);
+    expect(statusOf("same-old-double", hit)).toEqual(["Put off: no finish"]);
     // For their next visit only.
     expect(finishes(play(hit, "T20 T20 T20"), 1, 32)).toEqual(["D16"]);
   });
@@ -239,7 +239,7 @@ describe("the bosses' house rules", () => {
     // Two trips to the bull feed nobody: it is no number.
     expect(scatter("Bull Bull S5")).toBe(1);
     expect(statusOf("second-helpings", legAfter("second-helpings", "T20 T20 S5"))).toEqual([
-      "Well fed: throws better next visit",
+      "Well fed: throws far better",
     ]);
   });
 
