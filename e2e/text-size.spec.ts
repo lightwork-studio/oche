@@ -72,3 +72,32 @@ for (const [scenario, tabs] of Object.entries(SCREENS)) {
     }
   });
 }
+
+test("the arrow keys get to all of a shop that the largest writing makes too long", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() =>
+    localStorage.setItem("oche.settings", JSON.stringify({ version: 1, textSize: "largest" })),
+  );
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  const sets = page.getByTestId("shop-sets");
+  const lastSet = sets.locator("li").last();
+  const lastOwned = page.getByTestId("shop-owned").locator("li").last();
+  await expect(lastSet).not.toBeInViewport({ ratio: 0.9 });
+  await expect(lastOwned).not.toBeInViewport({ ratio: 0.9 });
+  // Down the counter to the last of the player's upgrades, all of which comes into view.
+  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
+  await page.getByTestId("shop-owned").locator("button").last().focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowDown");
+  await expect(lastOwned).toBeInViewport({ ratio: 0.9 });
+  // The sets take the focus to be scrolled, and let it go at their end.
+  await sets.focus();
+  await expect(sets).toBeFocused();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+  await expect(lastSet).toBeInViewport({ ratio: 0.9 });
+  await expect(sets).not.toBeFocused();
+});

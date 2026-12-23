@@ -626,4 +626,5 @@ _The summary (`run-summary`): a lost run's title in the rival's blue, the table 
 
 ![The settings panel open over a leg](art-direction/settings.png)
 
-_The settings (`leg-hud`, gear pressed): the mixer's brass knobs over the brass switches._
+_The settings (`leg-hud`, gear pressed, on Controls): four pages under brass tabs, and every control with its key and its
+gamepad button._
