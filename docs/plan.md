@@ -221,15 +221,22 @@ version with a migration (`src/core/run/save.ts`):
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
 - removing or renaming a hazard, a twist or an opponent;
-- building a hazard or a twist with another factory, giving its factory's numbers other names, or
-  narrowing a number's range past one a saved leg can hold;
+- building a hazard or a twist with another factory, adding, removing or renaming one of its factory's
+  numbers, or narrowing a number's range past one a saved leg can hold;
+- whether a twist clears the hazards (`Effect.clearsHazards`), or any other change to which numbers a
+  leg gets, since a saved leg must hold numbers for exactly the hazards today's content has in play;
 - another ladder ID or fewer legs. More legs need none: a run in play goes on up the longer ladder,
   and a run already won stays won, with the legs and venues of the ladder it was won on;
 - a lower cap for the hot streak, or a lower maximum for the crowd.
 
 These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
 rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
-play goes on with the new numbers.
+play goes on with the new numbers. The one exception is what a single 1 scores: a leg saved with a
+player on 1 is refused when nothing finishes 1 any more.
+
+New content needs no new version either, so an older copy of the game that lacks it takes the save for
+a damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over
+it. That is accepted. A version is raised when the format changes.
 
 **A dealt leg keeps what it was dealt** (`src/core/run/deal.ts`). A leg's hazards, its opponent
 cards and their numbers are dealt from tables that change with every balance pass: the venues'
@@ -253,9 +260,9 @@ numbers. So those can change freely too, and saves outlive it:
 Naming other tables gives a tampered save the second, looser check. That is accepted: a save is a file
 on the player's machine, its checksum is no secret, and whoever forges it can already give themselves
 any gold and any upgrades. A change to the code that deals a leg, rather than to the tables, raises
-`DRAW_EDITION`: the draws themselves, the numbers a leg starts with (`legNumbers`), and which hazards
-are in play under a twist (`hazardsInPlay`, `Effect.clearsHazards`). `deal.test.ts` pins them and
-fails until it is raised.
+`DRAW_EDITION`: the draws themselves, and the values of the numbers a leg starts with (`legNumbers`).
+`deal.test.ts` pins them and fails until it is raised. Which numbers a leg has is another matter: that
+needs a new save version, as listed above.
 
 What the darts of a saved leg scored is checked as well: whole numbers from 0, as play counts them,
 and never a player left on 1 in a leg where nothing finishes 1. So no save holds a leg that can't end.

@@ -339,7 +339,7 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "twist",
     name: "Any Way Home",
     description:
-      "It's late and nobody is fussy. You and your rival can finish in any bed, not just the outer ring.",
+      "It's late and nobody is fussy. You and your rival can finish in any bed, and leaving one is fine.",
     rarity: "common",
     tags: ["rules", "finish"],
     effect: {

@@ -30,8 +30,8 @@ import { drawChoice, type OpponentCard, type OpponentChoice, pickedCard } from "
  *
  * So a change to the tables needs no new save version. These still do: removing or renaming a
  * hazard, a twist or an opponent that a save can hold, changing an effect's factory, its state or
- * the names of its numbers, narrowing a number's range past one in use, a shorter ladder, or
- * another ladder ID. A longer ladder needs none: a run in play goes on up it, and a run already won
+ * which numbers it has, whether a twist clears the hazards, narrowing a number's range past one in
+ * use, a shorter ladder, or another ladder ID. A longer ladder needs none: a run in play goes on up it, and a run already won
  * stays won, on the ladder it was played on (`readRunState`).
  */
 
@@ -51,9 +51,10 @@ export interface Dealt {
  * something else of the same tables, because then a leg dealt by the old code no longer matches the
  * new one's though the key would be the same. It covers:
  * - the draw: how `drawHazards` and `drawChoice` pick, and their streams' names;
- * - `legNumbers`: which numbers a leg's hazards and twist start with, the cap among them;
- * - `hazardsInPlay`, and which twists' effects have `clearsHazards`, which decide the hazards that a
- *   leg has numbers for.
+ * - `legNumbers`: the values a leg's hazards and twist start with, the cap among them.
+ *
+ * Which numbers a leg has (`hazardsInPlay`, `clearsHazards`) is checked against today's content even
+ * for a leg from other tables, so changing that needs a new save version instead.
  *
  * `deal.test.ts` pins a draw and its numbers, and says so.
  */

@@ -205,10 +205,10 @@
    is a fifth of brass over the panel, mixed to an opaque colour: a see-through rounded border
    anti-aliased its corners differently from one load to the next.
 
-   Every panel is drawn in a layer of its own (`will-change`). Chromium anti-aliases a whole layer by
-   multisampling once it holds a few drawn lines, such as the hazard and twist icons. With all the HUD
-   in one layer, a panel's edge and shadow came out a colour level or two different depending on
-   whether they were painted before or after the icons, so two loads of a picture could differ. */
+   Every panel is drawn in a layer of its own (`will-change`). With all the HUD in one layer, what was
+   painted before a panel could change the anti-aliasing of its edge and shadow by a few colour
+   levels, so two loads of a picture could differ. On Linux, Chromium switches a whole layer to
+   multisampling once it holds a few drawn lines, such as the hazard and twist icons. */
 .hud-panel {
   will-change: transform;
   border: 1px solid #45321a;
