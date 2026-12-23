@@ -231,6 +231,7 @@ test.describe("hazards", () => {
           // Time is frozen, so the HUD leaves it there.
           callout.hidden = false;
           callout.dataset.tone = tone;
+          notes.dataset.called = tone;
           words.textContent = text;
           callout.style.setProperty("--enter", "1");
           if (tone === "treble") treble = away();
@@ -244,7 +245,8 @@ test.describe("hazards", () => {
           }
         }
         callout.hidden = true;
-        if (away()) clash.push("still away after it");
+        delete notes.dataset.called;
+        if (away()) clash.push("still away after the visit");
         return { clash, treble };
       }, WORDIEST);
       expect.soft(clash, `at ${width}×${height}`).toEqual([]);
@@ -252,6 +254,56 @@ test.describe("hazards", () => {
       if (width / height > 6 / 5) expect.soft(treble, `at ${width}×${height}`).toBe(false);
     }
   });
+
+  for (const [what, scenario, tone, end] of [
+    ["a 180", "hazards-build-up", "maximum", "aiming"],
+    ["a checkout", "hazard-checked-out", "checkout", "leg-over"],
+  ] as const) {
+    test(`what the hazards do doesn't come back after ${what} in the visit that ends it`, async ({
+      page,
+    }) => {
+      test.setTimeout(150_000);
+      await page.goto(scenarioUrl(scenario, "1"));
+      await waitForReady(page);
+      await expect(page.getByTestId("hazard-notes")).toBeVisible();
+      const played = await page.evaluate(
+        async ([tone, end]) => {
+          const hook = window.__oche;
+          const notes = document.querySelector<HTMLElement>('[data-testid="hazard-notes"]');
+          if (!hook || notes === null) throw new Error("the page shows no hazards");
+          const step = (): ReturnType<typeof hook.state> => {
+            hook.advance(1000 / 60);
+            return hook.state();
+          };
+          const shown = async (): Promise<boolean> => {
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return !notes.hidden && getComputedStyle(notes).visibility !== "hidden";
+          };
+          hook.advance(1600);
+          let state = step();
+          for (let i = 0; i < 60 && state.juice?.callout?.tone !== tone; i++) state = step();
+          if (state.juice?.callout?.tone !== tone) throw new Error(`no ${tone} was called`);
+          const during = await shown();
+          while (state.juice?.callout) state = step();
+          // The darts are still in the board, with the callout gone. Then the visit is over.
+          const { phase } = state.game ?? {};
+          const after = [await shown()];
+          let steps = 0;
+          for (; steps < 60 && state.game?.phase !== end; steps++) {
+            state = step();
+            if (steps % 4 === 3) after.push(await shown());
+          }
+          after.push(await shown());
+          return { during, phase, after, steps, end: state.game?.phase };
+        },
+        [tone, end] as const,
+      );
+      expect(played).toMatchObject({ during: false, phase: "visit-over", end });
+      // There is a gap to come back in.
+      expect(played.steps).toBeGreaterThan(5);
+      expect(played.after).toEqual(played.after.map(() => false));
+    });
+  }
 
   for (const { id, venue, cap, atMs } of VENUE_HAZARDS) {
     test(`${id} is on show at its cap in its venue, within the drawing budget`, async ({

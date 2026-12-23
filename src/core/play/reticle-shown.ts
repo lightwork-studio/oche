@@ -9,18 +9,19 @@ export const RETICLE_FADE_MS = 160;
  * player throws again (Winner Stays On, or a leg without a rival) the reticle would jump as their
  * darts come out. It fades out just before and back in after, and is gone at the moment it moves.
  *
- * It is always drawn where a dart would go, also while it fades, and nothing in play waits for it:
- * the sway, and where a dart thrown meanwhile lands, are what they would be without it. When the turn
- * passes, the reticle leaves or comes with the turn, and this stays at 1.
+ * Nothing in play waits for it. The next visit is open as soon as the darts are out, so a dart can be
+ * thrown while the reticle still comes back: it goes where the reticle is, and the fade runs on as the
+ * dart flies. When the turn passes, the reticle leaves or comes with the turn, and this stays at 1.
  */
 export function reticleShown(state: PlayState, config: Pick<PlayConfig, "visitPauseMs">): number {
-  const { match, phase, phaseMs, turn, darts } = state;
+  const { match, phase, phaseMs, visitClockMs, turn, darts } = state;
   const share = (ms: number): number => Math.min(1, Math.max(0, ms / RETICLE_FADE_MS));
   if (phase === "visit-over") {
     return currentPlayer(match) === turn ? share(config.visitPauseMs - phaseMs) : 1;
   }
-  if (phase === "aiming" && darts.length === 0) {
-    return currentLeg(match).visits.at(-1)?.player === turn ? share(phaseMs) : 1;
-  }
-  return 1;
+  // Up to the landing of the visit's first dart, whose flight has a clock of its own.
+  const opening =
+    phase === "aiming" ? darts.length === 0 : phase === "flight" && darts.length === 1;
+  if (!opening || currentLeg(match).visits.at(-1)?.player !== turn) return 1;
+  return share(phase === "flight" ? visitClockMs + phaseMs : phaseMs);
 }

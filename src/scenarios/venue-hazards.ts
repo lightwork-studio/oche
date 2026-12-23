@@ -7,7 +7,7 @@ import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
 import { createThrowScene } from "../render/throw-scene";
 import type { VenueId } from "../render/venue";
 import type { SceneFactory } from "../render/view";
-import { STEADY } from "./legs";
+import { bed, STEADY, visits } from "./legs";
 import { moving } from "./moments";
 import { scripted } from "./scripted-input";
 import { opponentAt } from "./venues";
@@ -91,6 +91,35 @@ export function buildingUp(moved = false): SceneFactory {
     aims: [{ fromMs: 0, at: { x: 0, y: 103 } }],
     throwsAtMs: [500, 1000, 1500, 8500, 9000, 9500],
   });
+}
+
+/**
+ * A short leg the player checks out in the visit that would build its hazard up: 121, on the treble
+ * 20, the treble 15 and the double 8.
+ */
+export function checkedOut(): SceneFactory {
+  const [id, venue, cap] = ["heavy-swell", "harbour-bar", 3] as const;
+  const effect = GAME_CONTENT.createEffect(id, id, { cap, visitsPerLevel: 2 });
+  return scripted(
+    createThrowScene({
+      venue,
+      throw: STEADY,
+      seats: [HUMAN_SEAT, { kind: "ai", ...opponentAt(venue) }],
+      match: { startScore: 301 },
+      history: visits("T20 T20 T20 | S20 S5 S1"),
+      effects: createPipeline([effect]),
+      hazards: [{ id, name: GAME_CONTENT.get(id).name, cap }],
+      effectStates: { [id]: { ...(effect.initialState as HazardState), visits: 1 } },
+    }),
+    {
+      aims: [
+        { fromMs: 0, at: bed("T20").aim },
+        { fromMs: 800, at: bed("T15").aim },
+        { fromMs: 1300, at: bed("D8").aim },
+      ],
+      throwsAtMs: [500, 1000, 1500],
+    },
+  );
 }
 
 /** The hazard `id` at the start of a leg, when the HUD says what it does. */

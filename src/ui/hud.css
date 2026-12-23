@@ -797,14 +797,13 @@
 }
 
 /* A big moment's callout is wide enough to reach them in every window but a tall one, and in a square
-   one any callout is. They make way while it is up. */
-.hud:has(> .hud-callout:is([data-tone="maximum"], [data-tone="checkout"]):not([hidden]))
-  .hud-hazard-notes {
+   one any callout is. They make way for it until the visit is over. */
+.hud-hazard-notes:is([data-called="maximum"], [data-called="checkout"]) {
   visibility: hidden;
 }
 
 @media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
-  .hud:has(> .hud-callout:not([hidden])) .hud-hazard-notes {
+  .hud-hazard-notes[data-called] {
     visibility: hidden;
   }
 }

@@ -6,8 +6,10 @@ import { createRng } from "../core/rng";
 import {
   applyCues,
   CALLOUT_MS,
+  type CalloutTone,
   CROWD_REACTIONS,
   type Cues,
+  calledInVisit,
   calloutView,
   cuesFor,
   frozen,
@@ -212,6 +214,31 @@ describe("cues from match events", () => {
     ];
     expect(cuesFor(events, SEATS)).toBe(NO_CUES);
     expect(cuesFor([], SEATS)).toBe(NO_CUES);
+  });
+});
+
+describe("calledInVisit", () => {
+  const callout = (tone: CalloutTone) => ({ callout: { text: "", tone, you: true } });
+  const CLEARED: PlayEvent[] = [{ type: "cleared" }];
+
+  it("keeps the visit's biggest callout until the darts are pulled out", () => {
+    let called = calledInVisit(null, [], NO_CUES);
+    expect(called).toBeNull();
+    for (const [tone, biggest] of [
+      ["treble", "treble"],
+      ["maximum", "maximum"],
+      ["bull", "maximum"],
+      ["checkout", "checkout"],
+    ] as const) {
+      called = calledInVisit(called, [], callout(tone));
+      expect(called).toBe(biggest);
+      // It outlasts the callout itself.
+      called = calledInVisit(called, [], NO_CUES);
+      expect(called).toBe(biggest);
+    }
+    expect(calledInVisit(called, [{ type: "legOver", winner: 0 }], NO_CUES)).toBe("checkout");
+    expect(calledInVisit(called, CLEARED, NO_CUES)).toBeNull();
+    expect(calledInVisit(called, CLEARED, callout("treble"))).toBe("treble");
   });
 });
 

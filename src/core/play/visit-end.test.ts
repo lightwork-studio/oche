@@ -99,13 +99,16 @@ describe("the start of a visit", { timeout: 30_000 }, () => {
   const shown = (state: PlayState, config: PlayConfig): number =>
     state.turn === 0 && state.phase !== "leg-over" ? reticleShown(state, config) : 0;
 
-  /** Plays until the darts came out `count` times for another visit of the player's. */
-  function pullOuts(config: PlayConfig, seed: string, count: number) {
+  /**
+   * Plays until the darts came out `count` times for another visit of the player's, who throws once
+   * they have aimed for more than `aimMs`.
+   */
+  function pullOuts(config: PlayConfig, seed: string, count: number, aimMs = 300) {
     const rng = createRng(seed);
     let state = startPlay(config, rng);
     const seen: { jump: number; shown: number }[] = [];
     for (let i = 0; i < 40_000 && seen.length < count; i++) {
-      const release = state.phase === "aiming" && state.turn === 0 && state.phaseMs > 300;
+      const release = state.phase === "aiming" && state.turn === 0 && state.phaseMs > aimMs;
       const input = { aim: AIM, breathe: false, throw: release };
       const { state: next } = stepPlay(state, config, input, STEP, rng);
       if (state.turn === 0 && next.turn === 0) {
@@ -131,6 +134,16 @@ describe("the start of a visit", { timeout: 30_000 }, () => {
       expect(seen).toHaveLength(5);
       // It does jump, so on show it would be seen to.
       expect(Math.max(...seen.map((s) => s.jump))).toBeGreaterThan(10);
+    },
+  );
+
+  it.each([0, 20, 60, 120])(
+    "it fades in all the same when the player throws after %i ms, with the dart in the air",
+    (aimMs) => {
+      const config = configOf("happy-hour", [HUMAN_SEAT]);
+      // The visits' first darts leave before the reticle is back.
+      expect(aimMs + 2 * STEP).toBeLessThan(RETICLE_FADE_MS);
+      expect(pullOuts(config, "visit-start:quick", 5, aimMs)).toHaveLength(5);
     },
   );
 
