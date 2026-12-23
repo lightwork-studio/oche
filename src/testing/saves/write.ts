@@ -80,6 +80,7 @@ async function replay(why: string | undefined, names: readonly string[]): Promis
   const notes = readNotes();
   let moved = 0;
   let written = 0;
+  let refused = 0;
   for (const [version, set] of Object.entries(notes)) {
     const text = brotliDecompressSync(readFileSync(join(SETS, `run-v${version}.br`))).toString();
     const ends: { [save: string]: End } = {};
@@ -88,7 +89,16 @@ async function replay(why: string | undefined, names: readonly string[]): Promis
       const end = set.ends[save.name];
       if (end === undefined) throw new Error(`ends.json has no end for ${save.name}`);
       ends[save.name] = end;
-      const now = endOf(save);
+      let now: string;
+      try {
+        now = endOf(save);
+      } catch (error) {
+        refused++;
+        console.error(
+          `${save.name}\n  is refused: ${error instanceof Error ? error.message : error}`,
+        );
+        continue;
+      }
       const known = typeof end === "string" ? end : end.now;
       if (now === known) continue;
       moved++;
@@ -105,8 +115,13 @@ async function replay(why: string | undefined, names: readonly string[]): Promis
     }
     notes[version] = { ...set, ends };
   }
+  console.log(`${moved} saves end differently now, ${written} of them to write down`);
+  if (refused > 0) {
+    console.error(`${refused} saves are refused: the game has to load them, so nothing is written`);
+    process.exitCode = 1;
+    return;
+  }
   if (written > 0) writeNotes(notes);
-  console.log(`${moved} saves end differently now, ${written} written down`);
   if (moved > written) {
     console.log(
       'if the change means that, write them down: pnpm saves:ends "<why>" [part of a name]',
