@@ -1,8 +1,10 @@
 import { type AudioOut, createAudio } from "./audio/audio";
 import { createRng } from "./core/rng";
+import { readKeyLayout, useBindings } from "./platform/bindings";
 import { desktopBridge } from "./platform/desktop";
 import { browserPads, type PadTracker } from "./platform/gamepad";
 import { createInputTracker, type InputTracker } from "./platform/input";
+import { tableOf } from "./platform/remap";
 import { browserSettingsStore, type SettingsStore } from "./platform/settings";
 import { createFrameQueue, type FrameQueue } from "./render/frame-queue";
 import {
@@ -43,6 +45,10 @@ export interface App {
 export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOptions): App {
   const input = createInputTracker(root);
   const settings = browserSettingsStore(window);
+  const bind = (): void => useBindings(tableOf(settings.get().bindings));
+  bind();
+  settings.subscribe(bind);
+  void readKeyLayout(navigator);
   const audio = createAudio({
     settings,
     target: window,

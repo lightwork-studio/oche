@@ -1,5 +1,12 @@
 import type { Vec2 } from "../core/vec2";
-import { BINDINGS, type Control, type PadKind, STICKS, THROW_BUTTON } from "./bindings";
+import {
+  bindingOf,
+  bindingsRevision,
+  type Control,
+  mouseCode,
+  type PadKind,
+  STICKS,
+} from "./bindings";
 import { type FlickResult, flickResult, readFlick, type Sample } from "./flick";
 import type { PadTracker } from "./gamepad";
 import type { InputTracker } from "./input";
@@ -10,7 +17,7 @@ import type { InputTracker } from "./input";
  * At the oche (`step`) it is one throw input, whatever it came from: where the player points, whether they
  * hold their breath, and a throw. There are two ways to throw, and the player picks one in the settings:
  *
- * - **Click:** the mouse button or the right trigger throws at once.
+ * - **Click:** the mouse button, a key of the player's choice or the right trigger throws at once.
  * - **Flick:** a push throws (`flick.ts`). While the mouse button is held the aim stands still, so the
  *   push doesn't move it, and after the throw it stays where it was: what the push moved the mouse is
  *   worked off bit by bit as the player aims again (`CATCH_UP`).
@@ -32,8 +39,16 @@ export interface Controls {
   lost(): boolean;
   /** What the player does at the oche in one step. */
   step(dtMs: number, at: OcheView): ThrowInput;
-  /** What the gamepad pressed in the menus since the last call. */
-  menu(): readonly MenuPress[];
+  /**
+   * What the gamepad pressed in the menus since the last call. `waits` says that a screen is up, so a
+   * button that also throws at the oche throws nothing by what it does there.
+   */
+  menu(waits?: boolean): readonly MenuPress[];
+  /**
+   * Hands the next button of the gamepad to `heard`, once, in place of what it does: the settings ask for
+   * one to put a control on. Null stops waiting for it.
+   */
+  listen(heard: ((button: number) => void) | null): void;
   readonly view: ControlsView;
 }
 
@@ -151,8 +166,14 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let stickAim: Vec2 | null = null;
   /** Whether the player may throw, as of the last step. */
   let open = false;
-  let clicks = input.presses(THROW_BUTTON);
+  /** How often what throws has been pressed. */
+  const throwPresses = (): number =>
+    bindingOf("throw").keys.reduce((n, code) => n + input.presses(code), 0);
+  const throws = (code: string | null): boolean =>
+    code !== null && bindingOf("throw").keys.includes(code);
+  let clicks = throwPresses();
   let triggers = pads.presses("throw");
+  let bound = bindingsRevision();
 
   let stick: Sample[] = [];
   let armed = true;
@@ -161,7 +182,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let saidMs = 0;
 
   const stopListening = input.onPointer?.((event) => {
-    if (event.button === THROW_BUTTON && event.type === "down") {
+    if (event.type === "down" && throws(event.code)) {
       if (!open || scheme() !== "flick") return;
       grip = { samples: [event], at: aimPointer() };
       released = null;
@@ -171,7 +192,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     if (event.type === "move") {
       grip.samples.push(event);
       while ((grip.samples[0]?.atMs ?? 0) < event.atMs - KEPT_MS) grip.samples.shift();
-    } else if (event.type === "up" && event.button === THROW_BUTTON) {
+    } else if (event.type === "up" && throws(event.code)) {
       grip.samples.push(event);
       const flick = readFlick(grip.samples, MOUSE_PUSH, event.atMs);
       const pointer = input.snapshot().pointer;
@@ -236,9 +257,30 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     return by > (was ? MOVE_OFF : MOVE_AT) && by > across;
   };
 
+  let heard: ((button: number) => void) | null = null;
+  let heardDowns = 0;
+  /**
+   * A press before the controls moved to other buttons was never one of what they do now, and neither is
+   * the one the settings were given: a direction it holds down waits until it is let go.
+   */
+  const startOver = (): void => {
+    clicks = throwPresses();
+    triggers = pads.presses("throw");
+    grip = null;
+    for (const press of PRESSES) seen.set(press, pads.presses(press));
+    for (const move of MOVES) {
+      seen.set(move, pads.presses(move));
+      if (pads.held(move)) holding.set(move, Number.POSITIVE_INFINITY);
+    }
+  };
+
   return {
     poll() {
       pads.poll();
+      if (bound !== bindingsRevision()) {
+        bound = bindingsRevision();
+        startOver();
+      }
       const touched = pads.touches;
       const handled = input.touches ?? 0;
       const pushed = (["left", "right"] as const).some((side) => {
@@ -269,8 +311,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     step(dtMs, at) {
       open = at.open;
       const flicking = scheme() === "flick";
-      const clicked = input.presses(THROW_BUTTON) > clicks;
-      clicks = input.presses(THROW_BUTTON);
+      const clicked = throwPresses() > clicks;
+      clicks = throwPresses();
       const triggered = pads.presses("throw") > triggers;
       triggers = pads.presses("throw");
       if (!open || !flicking) {
@@ -308,17 +350,33 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
         const pointer = grip === null ? aimPointer() : grip.at;
         aim = pointer === null ? null : at.toBoard(pointer);
       }
-      const { keys } = input.snapshot();
+      const { keys, buttons } = input.snapshot();
+      const down = [...keys, ...buttons.map(mouseCode)];
       return {
         aim,
-        breathe: BINDINGS.breathe.keys.some((k) => keys.includes(k)) || pads.held("breathe"),
+        breathe: bindingOf("breathe").keys.some((k) => down.includes(k)) || pads.held("breathe"),
         throw: open && (flicking ? thrown !== null : clicked || triggered),
         push: thrown?.push ?? NO_PUSH,
         pressed: clicked || triggered || thrown !== null,
       };
     },
-    menu() {
+    listen(next) {
+      heard = next;
+      heardDowns = pads.downs;
+    },
+    menu(waits = false) {
       const presses: MenuPress[] = [];
+      if (heard !== null) {
+        const button = pads.downs > heardDowns ? pads.lastButton : null;
+        startOver();
+        if (button !== null) {
+          const tell = heard;
+          heard = null;
+          tell(button);
+        }
+        return presses;
+      }
+      if (waits) triggers = pads.presses("throw");
       for (const press of PRESSES) {
         const count = pads.presses(press);
         if (count > (seen.get(press) ?? 0)) presses.push(press);

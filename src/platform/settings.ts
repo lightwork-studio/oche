@@ -1,4 +1,5 @@
 import type { Scheme } from "./controls";
+import { type BindingChanges, NO_CHANGES, readChanges } from "./remap";
 import { onLeave } from "./leaving";
 import { createPatience } from "./patience";
 import { type Haste, pageStorage, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storage";
@@ -31,7 +32,29 @@ export interface Settings {
   readonly reducedMotion: boolean | null;
   /** How the player throws: with a click, or with a flick (`controls.ts`). */
   readonly throwing: Scheme;
+  /** What the player changed of the keys and buttons (`remap.ts`). */
+  readonly bindings: BindingChanges;
+  /** The colours of the board's rings and the HUD: the usual ones, or some that nobody mixes up. */
+  readonly colours: Colours;
+  /** How large the HUD's writing is. */
+  readonly textSize: TextSize;
+  /** How much steadier the player's hand is than the game's own (`SWAY_LEFT`). */
+  readonly swayAssist: SwayAssist;
 }
+
+export const COLOURS = ["usual", "safe"] as const;
+export type Colours = (typeof COLOURS)[number];
+export const TEXT_SIZES = ["normal", "large", "largest"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+export const SWAY_ASSISTS = ["off", "some", "strong"] as const;
+export type SwayAssist = (typeof SWAY_ASSISTS)[number];
+
+/** The share of the sway that is left with each sway assist. */
+export const SWAY_LEFT: Readonly<Record<SwayAssist, number>> = Object.freeze({
+  off: 1,
+  some: 0.6,
+  strong: 0.25,
+});
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   volume: 70,
@@ -41,6 +64,10 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   muted: false,
   reducedMotion: null,
   throwing: "click",
+  bindings: NO_CHANGES,
+  colours: "usual",
+  textSize: "normal",
+  swayAssist: "off",
 });
 
 /** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
@@ -75,7 +102,15 @@ export function parseSettings(raw: string | null): Settings {
         ? stored.reducedMotion
         : DEFAULT_SETTINGS.reducedMotion,
     throwing: stored.throwing === "flick" ? "flick" : DEFAULT_SETTINGS.throwing,
+    bindings: readChanges(stored.bindings),
+    colours: oneOf(COLOURS, stored.colours, DEFAULT_SETTINGS.colours),
+    textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_SETTINGS.textSize),
+    swayAssist: oneOf(SWAY_ASSISTS, stored.swayAssist, DEFAULT_SETTINGS.swayAssist),
   };
+}
+
+function oneOf<T>(all: readonly T[], value: unknown, fallback: T): T {
+  return all.find((one) => one === value) ?? fallback;
 }
 
 function storedVolume(value: unknown, fallback: number): number {
@@ -92,6 +127,10 @@ export function serializeSettings(settings: Settings): string {
     muted: settings.muted,
     reducedMotion: settings.reducedMotion,
     throwing: settings.throwing,
+    bindings: settings.bindings,
+    colours: settings.colours,
+    textSize: settings.textSize,
+    swayAssist: settings.swayAssist,
   });
 }
 
@@ -114,6 +153,10 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
     muted: next.muted === true,
     reducedMotion: next.reducedMotion ?? null,
     throwing: next.throwing === "flick" ? "flick" : "click",
+    bindings: next.bindings ?? NO_CHANGES,
+    colours: oneOf(COLOURS, next.colours, DEFAULT_SETTINGS.colours),
+    textSize: oneOf(TEXT_SIZES, next.textSize, DEFAULT_SETTINGS.textSize),
+    swayAssist: oneOf(SWAY_ASSISTS, next.swayAssist, DEFAULT_SETTINGS.swayAssist),
   };
 }
 

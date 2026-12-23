@@ -1,5 +1,5 @@
 import type { Vec2 } from "../core/vec2";
-import { BINDINGS, type Control, type PadKind, padKind } from "./bindings";
+import { bindingOf, type Control, type PadKind, padKind } from "./bindings";
 
 /**
  * The gamepad, read from the browser's Gamepad API. A gamepad sends no events, so somebody has to look:
@@ -21,6 +21,10 @@ export interface PadTracker {
   held(control: Control): boolean;
   /** How often one of `control`'s buttons has gone down since the page started. */
   presses(control: Control): number;
+  /** The button that went down last, by its number, or null before the first. */
+  readonly lastButton: number | null;
+  /** How often any button has gone down. */
+  readonly downs: number;
   /** How often the pad has been touched: a button pressed or a stick moved out of its middle. */
   readonly touches: number;
 }
@@ -54,6 +58,8 @@ export function createPadTracker(source: PadSource): PadTracker {
   let sticks = { left: CENTRE, right: CENTRE };
   let current: { readonly index: number; readonly id: string } | null = null;
   let touches = 0;
+  let lastButton: number | null = null;
+  let downs = 0;
 
   const letGo = (): void => {
     down.clear();
@@ -86,6 +92,8 @@ export function createPadTracker(source: PadSource): PadTracker {
           down.add(i);
           counts.set(i, (counts.get(i) ?? 0) + 1);
           touches++;
+          downs++;
+          lastButton = i;
         } else down.delete(i);
       });
       const before = sticks;
@@ -104,8 +112,14 @@ export function createPadTracker(source: PadSource): PadTracker {
       return current === null ? null : padKind(current.id);
     },
     stick: (side) => sticks[side],
-    held: (control) => BINDINGS[control].pad.some((b) => down.has(b)),
-    presses: (control) => BINDINGS[control].pad.reduce((n, b) => n + (counts.get(b) ?? 0), 0),
+    held: (control) => bindingOf(control).pad.some((b) => down.has(b)),
+    presses: (control) => bindingOf(control).pad.reduce((n, b) => n + (counts.get(b) ?? 0), 0),
+    get lastButton() {
+      return lastButton;
+    },
+    get downs() {
+      return downs;
+    },
     get touches() {
       return touches;
     },

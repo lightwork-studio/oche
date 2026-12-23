@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { PAD } from "./bindings";
+import { afterEach, describe, expect, it } from "vitest";
+import { BINDINGS, PAD, useBindings } from "./bindings";
 import { createControls, SAID_MS, type Scheme, STICK_REACH } from "./controls";
 import { createPadTracker, type PadState } from "./gamepad";
 import { createInputTracker } from "./input";
+import { tableOf } from "./remap";
 
 const STEP = 1000 / 60;
 
@@ -52,8 +53,10 @@ function setup(scheme: Scheme = "click") {
     Object.defineProperty(event, "timeStamp", { value: atMs });
     (type === "pointerup" ? win : root).dispatchEvent(event);
   };
-  const key = (type: "keydown" | "keyup", code: string): void => {
-    win.dispatchEvent(Object.assign(new Event(type), { code }));
+  const key = (type: "keydown" | "keyup", code: string, atMs = nowMs): void => {
+    const event = Object.assign(new Event(type), { code });
+    Object.defineProperty(event, "timeStamp", { value: atMs });
+    win.dispatchEvent(event);
   };
   /** Grips at `x`, `y` and pushes up by `length` pixels within `ms`, then lets go. */
   const flick = (x: number, y: number, ms = 100, length = 30, lean = 0): void => {
@@ -99,6 +102,82 @@ describe("throwing with a click", () => {
     page.pad = true;
     values[PAD.leftTrigger] = 1;
     expect(step().breathe).toBe(true);
+  });
+});
+
+describe("controls the player has moved", () => {
+  afterEach(() => useBindings(BINDINGS));
+
+  it("throw with a key and breathe with a mouse button", () => {
+    useBindings(tableOf({ throw: { hand: "KeyF" }, breathe: { hand: "Mouse0" } }));
+    const { step, key, pointer } = setup();
+    step();
+    key("keydown", "KeyF");
+    expect(step().throw).toBe(true);
+    pointer("pointerdown", 100, 50);
+    expect(step()).toMatchObject({ throw: false, breathe: true });
+    pointer("pointerup", 100, 50);
+    expect(step().breathe).toBe(false);
+  });
+
+  it("flick with a key held down, as with the mouse button", () => {
+    useBindings(tableOf({ throw: { hand: "KeyF" } }));
+    const { step, key, pointer } = setup("flick");
+    step();
+    pointer("pointermove", 120, 60, 1000);
+    key("keydown", "KeyF", 1000);
+    for (let i = 1; i <= 10; i++) pointer("pointermove", 120, 60 - 3 * i, 1000 + 10 * i);
+    key("keyup", "KeyF", 1105);
+    expect(step().throw).toBe(true);
+  });
+
+  it("don't take a press for the button they had before", () => {
+    const { step, controls, page, values } = setup();
+    page.pad = true;
+    const press = (button: number): void => {
+      values[button] = 1;
+      controls.poll();
+      values[button] = 0;
+      controls.poll();
+    };
+    for (let i = 0; i < 3; i++) press(PAD.west);
+    step();
+    controls.menu();
+    useBindings(
+      tableOf({ throw: { pad: PAD.west }, confirm: { pad: PAD.west }, reroll: { pad: 0 } }),
+    );
+    expect(step().throw).toBe(false);
+    expect(controls.menu()).toEqual([]);
+    press(PAD.west);
+    // On a screen it selects, and doesn't also throw once the screen is gone.
+    expect(controls.menu(true)).toEqual(["confirm"]);
+    expect(step().throw).toBe(false);
+    press(PAD.west);
+    expect(step().throw).toBe(true);
+  });
+
+  it("hand the next button to whoever listens, and do nothing by it", () => {
+    const { step, controls, page, values } = setup();
+    page.pad = true;
+    step();
+    controls.menu();
+    const heard: number[] = [];
+    controls.listen((button) => heard.push(button));
+    expect(controls.menu()).toEqual([]);
+    values[PAD.down] = 1;
+    controls.poll();
+    expect(controls.menu()).toEqual([]);
+    expect(heard).toEqual([PAD.down]);
+    // Still held, it doesn't start to move the focus either.
+    for (let i = 0; i < 60; i++) step();
+    expect(controls.menu()).toEqual([]);
+    values[PAD.down] = 0;
+    step();
+    controls.menu();
+    values[PAD.down] = 1;
+    step();
+    expect(controls.menu()).toEqual(["down"]);
+    expect(heard).toHaveLength(1);
   });
 });
 

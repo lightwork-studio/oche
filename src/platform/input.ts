@@ -1,3 +1,5 @@
+import { bindingOf, mouseCode } from "./bindings";
+
 /** The player's input at one moment, in a form that is safe to copy and compare. */
 export interface InputSnapshot {
   /**
@@ -14,15 +16,17 @@ export interface InputSnapshot {
 export interface InputTracker {
   snapshot(): InputSnapshot;
   /**
-   * How many times `button` has been pressed over the game since the tracker started. A game that
-   * remembers the last count sees every click, even one pressed and let go between two steps.
+   * How many times a key or a mouse button, by its name in the table (`bindings.ts`), has been pressed over
+   * the game since the tracker started. A game that remembers the last count sees every press, even one
+   * let go between two steps. A key held down counts once, and one pressed on a control is the control's.
    */
-  presses(button: number): number;
+  presses(code: string): number;
   /** How often the mouse or the keyboard has been used: moved, or a button or key pressed. */
   readonly touches?: number;
   /**
    * Calls `listener` for everything the pointer does over the game, and wherever it goes while a button
    * that was pressed there is held. Every place a fast mouse was between two frames comes on its own.
+   * A key goes down and up where the pointer is, so it can hold on to something as a button does.
    */
   onPointer?(listener: (event: PointerSample) => void): () => void;
   dispose(): void;
@@ -31,8 +35,8 @@ export interface InputTracker {
 /** One thing the pointer did. */
 export interface PointerSample {
   readonly type: "move" | "down" | "up" | "cancel";
-  /** The button that went down or up, as a `PointerEvent.button` value. -1 for a move. */
-  readonly button: number;
+  /** The mouse button or key that went down or up, by its name in the table. Null for a move. */
+  readonly code: string | null;
   /** The place in window heights from the top left of the game, with +y up, so both axes measure alike. */
   readonly x: number;
   readonly y: number;
@@ -52,6 +56,14 @@ export function normalizePointer(
   };
 }
 
+/** The keys that open a search in some browsers. */
+const SEARCHES: ReadonlySet<string> = new Set(["Slash", "Quote"]);
+
+/** Whether the player has something at the oche on a key or a mouse button. */
+function inPlay(code: string): boolean {
+  return bindingOf("throw").keys.includes(code) || bindingOf("breathe").keys.includes(code);
+}
+
 /**
  * Tracks pointer and keyboard state from DOM events: pointer events over `root`, keys on
  * `target`. Releasing focus clears held keys and buttons, so nothing sticks after an alt-tab.
@@ -60,21 +72,24 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
   let pointer: { x: number; y: number } | null = null;
   const buttons = new Set<number>();
   const keys = new Set<string>();
-  const pressCounts = new Map<number, number>();
+  const pressCounts = new Map<string, number>();
+  const count = (code: string): void => {
+    pressCounts.set(code, (pressCounts.get(code) ?? 0) + 1);
+  };
 
   const listeners = new Set<(event: PointerSample) => void>();
   let touches = 0;
-  const tell = (type: PointerSample["type"], e: PointerEvent, button: number): void => {
-    if (listeners.size === 0) return;
+  /** Where the pointer was last, as the listeners measure it, for the keys. */
+  let lastPlace = { x: 0, y: 0 };
+  const tell = (type: PointerSample["type"], e: PointerEvent, code: string | null): void => {
     const { left, top, height } = root.getBoundingClientRect();
     const unit = height > 0 ? height : 1;
-    const sample = {
-      type,
-      button,
-      x: (e.clientX - left) / unit,
-      y: -(e.clientY - top) / unit,
-      atMs: e.timeStamp,
-    };
+    lastPlace = { x: (e.clientX - left) / unit, y: -(e.clientY - top) / unit };
+    const sample = { type, code, ...lastPlace, atMs: e.timeStamp };
+    for (const listener of [...listeners]) listener(sample);
+  };
+  const tellKey = (type: "down" | "up", e: KeyboardEvent): void => {
+    const sample = { type, code: e.code, ...lastPlace, atMs: e.timeStamp };
     for (const listener of [...listeners]) listener(sample);
   };
 
@@ -87,13 +102,13 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
   const onPointerMove = (e: PointerEvent): void => {
     place(e);
     const all = e.getCoalescedEvents?.() ?? [];
-    for (const one of all.length > 0 ? all : [e]) tell("move", one, -1);
+    for (const one of all.length > 0 ? all : [e]) tell("move", one, null);
   };
   const onPointerDown = (e: PointerEvent): void => {
     place(e);
     touches++;
     buttons.add(e.button);
-    pressCounts.set(e.button, (pressCounts.get(e.button) ?? 0) + 1);
+    count(mouseCode(e.button));
     // So a push out of the window is seen to its end. A control keeps its own way with the pointer: a
     // press that leaves a button before it is let go must not count. A made-up pointer can't be held.
     const target = e.target as Element | null;
@@ -102,29 +117,44 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
         target?.setPointerCapture?.(e.pointerId);
       } catch {}
     }
-    tell("down", e, e.button);
+    tell("down", e, mouseCode(e.button));
   };
   const onPointerUp = (e: PointerEvent): void => {
     buttons.delete(e.button);
-    tell("up", e, e.button);
+    tell("up", e, mouseCode(e.button));
   };
   const onPointerCancel = (e: PointerEvent): void => {
     buttons.clear();
-    tell("cancel", e, -1);
+    tell("cancel", e, null);
   };
   const onKeyDown = (e: KeyboardEvent): void => {
     touches++;
     keys.add(e.code);
+    const target = e.target as Partial<Element> | null;
+    const taken = e.defaultPrevented || target?.closest?.("button, input, select") != null;
+    if (e.repeat || taken) return;
+    if (SEARCHES.has(e.code) && inPlay(e.code)) e.preventDefault();
+    count(e.code);
+    tellKey("down", e);
   };
   const onKeyUp = (e: KeyboardEvent): void => {
     keys.delete(e.code);
+    tellKey("up", e);
   };
   const onBlur = (): void => {
     keys.clear();
     buttons.clear();
-    const cancelled = { type: "cancel", button: -1, x: 0, y: 0, atMs: 0 } as const;
+    const cancelled = { type: "cancel", code: null, x: 0, y: 0, atMs: 0 } as const;
     for (const listener of [...listeners]) listener(cancelled);
   };
+
+  // The browser has its own uses for the other mouse buttons: a menu, scrolling, a page back. Over the game
+  // they are the player's to throw or breathe with.
+  const onOtherButton = (e: MouseEvent): void => {
+    if (e.button > 0 && inPlay(mouseCode(e.button))) e.preventDefault();
+  };
+  const otherButtons = ["mousedown", "mouseup", "auxclick", "contextmenu"] as const;
+  for (const type of otherButtons) root.addEventListener(type, onOtherButton);
 
   root.addEventListener("pointermove", onPointerMove);
   root.addEventListener("pointerdown", onPointerDown);
@@ -142,9 +172,7 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
         keys: [...keys].sort(),
       };
     },
-    presses(button) {
-      return pressCounts.get(button) ?? 0;
-    },
+    presses: (code) => pressCounts.get(code) ?? 0,
     get touches() {
       return touches;
     },
@@ -153,6 +181,7 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
       return () => listeners.delete(listener);
     },
     dispose() {
+      for (const type of otherButtons) root.removeEventListener(type, onOtherButton);
       root.removeEventListener("pointermove", onPointerMove);
       root.removeEventListener("pointerdown", onPointerDown);
       target.removeEventListener("pointerup", onPointerUp);

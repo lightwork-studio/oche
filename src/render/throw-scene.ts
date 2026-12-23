@@ -26,8 +26,8 @@ import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
-import { BINDINGS } from "../platform/bindings";
 import { createControls } from "../platform/controls";
+import { SWAY_LEFT } from "../platform/settings";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { createUiSounds } from "../ui/ui-sounds";
@@ -81,9 +81,6 @@ import { createThrowShow } from "./throw-show";
 import type { VenueId } from "./venue";
 import { DEFAULT_VENUE } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
-
-/** The key held to steady the breath. */
-export const BREATHE_KEY = BINDINGS.breathe.keys[0] ?? "Space";
 
 export interface ThrowSceneOptions {
   /** The board before effects. */
@@ -392,6 +389,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     /** Flight paths by dart, kept while the dart's landing stays the same. */
     const paths = new Map<number, { landing: { x: number; y: number }; path: FlightPath }>();
 
+    /** The share of the sway the player's assist leaves, for the throw and the reticle alike. */
+    const swayLeft = (): number => SWAY_LEFT[settings.get().swayAssist];
+    const summarize = () => summarizePlay(game.state, game.config, swayLeft());
+
     /** Whether the visit on show is the player's, whose darts leave from the hand on screen. */
     const yourVisit = (): boolean => game.config.seats[game.state.turn]?.kind === "human";
 
@@ -481,7 +482,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         }
         const { breathe } = hands;
         const events = game.step(
-          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push },
+          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push, swayLeft: swayLeft() },
           dtMs,
         );
         const { state, config } = game;
@@ -539,7 +540,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           mood: game.paused === true ? "paused" : game.waiting ? "calm" : "play",
           crowd: crowdLevel(state, config),
         });
-        const play = summarizePlay(state, config);
+        const play = summarize();
         const reducedMotion = settings.reducedMotion();
         const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);
         // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
@@ -637,7 +638,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         hud.update(hudModel(play, game.hudRun(), called));
         // Every frame, not every step: a paused game takes no steps, and its menu has a gamepad too.
         controls.poll();
-        for (const press of controls.menu()) hud.press(press);
+        for (const press of controls.menu(game.waiting || game.paused === true)) hud.press(press);
         // The player can't throw any more until they have picked something else up.
         if (controls.lost()) game.pause?.();
         hud.controls(controls.view);
@@ -657,8 +658,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),
       venue: () => stage.venue,
-      play: () => summarizePlay(game.state, game.config),
-      hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun(), called),
+      play: summarize,
+      hud: (): HudModel => hudModel(summarize(), game.hudRun(), called),
       controls: () => controls.view,
       run: () => game.run(),
       juice: () => {

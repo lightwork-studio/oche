@@ -229,6 +229,11 @@ export interface PlayInput {
    * make of a push that leans or is too slow. Nothing when left out. Only counts with `throw`.
    */
   readonly push?: Vec2;
+  /**
+   * The share of the sway that is left, from 0 to 1: what a player's sway assist leaves of it. All of it
+   * when left out. It is the player's own choice and no part of the leg: play keeps no trace of it.
+   */
+  readonly swayLeft?: number;
   /** Whether the player asked for a rematch since the last step. Only counts once the leg is over. */
   readonly rematch?: boolean;
 }
@@ -433,7 +438,7 @@ export function stepPlay(
     input.aim === null
       ? state.aim
       : followAim(state.aim, clampAim(input.aim, config.aimLimitMm), conditions.aimLagMs, dtMs);
-  const params = throwParamsOf(state, config);
+  const params = steadied(throwParamsOf(state, config), input.swayLeft);
   const thrower = stepThrower(state.thrower, params, input.breathe, dtMs);
   const next: PlayState = {
     ...state,
@@ -702,6 +707,13 @@ export function boardFor(boards: readonly SeatBoard[], player: number): SeatBoar
 export function throwParamsOf(state: PlayState, config: PlayConfig): ThrowParams {
   const { match, effects, inForce, boards, economy } = state;
   return handOf(config, match, effects, inForce, boards, economy.crowd);
+}
+
+/** `params` with only `swayLeft` of the sway's size. The tempo, the breath and the scatter stay. */
+function steadied(params: ThrowParams, swayLeft = 1): ThrowParams {
+  if (swayLeft === 1) return params;
+  const { sway } = params;
+  return { ...params, sway: { ...sway, amplitudeMm: sway.amplitudeMm * swayLeft } };
 }
 
 /**
@@ -1354,7 +1366,12 @@ export interface PlaySummary {
   }[];
 }
 
-export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary {
+/** `swayLeft` is the player's sway assist, the same as goes into `stepPlay` (`PlayInput.swayLeft`). */
+export function summarizePlay(
+  state: PlayState,
+  config: PlayConfig,
+  swayLeft?: number,
+): PlaySummary {
   const { match, thrower } = state;
   const conditions = conditionsOf(state, config);
   const player = currentPlayer(match);
@@ -1412,7 +1429,7 @@ export function summarizePlay(state: PlayState, config: PlayConfig): PlaySummary
         ? { winner, stats: legStats(match).map((s) => ({ ...s })) }
         : null,
     aim: { ...state.aim },
-    reticle: reticleAt(thrower, throwParamsOf(state, config), state.aim),
+    reticle: reticleAt(thrower, steadied(throwParamsOf(state, config), swayLeft), state.aim),
     breath: { ...thrower.breath },
     darts: state.darts.map((d) => ({
       x: d.landing.x,
