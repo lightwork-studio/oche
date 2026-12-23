@@ -26,7 +26,16 @@ describe("a simulated run", { timeout: 60_000 }, () => {
       expect(leg.goldStart).toBe((before?.goldEnd ?? 0) - (shop?.spent ?? 0));
     });
     for (const id of log.bought) expect(GAME_CONTENT.get(id).kind).toBe("upgrade");
-    expect(log.legs.every((l) => l.timedOut === 0)).toBe(true);
+    // The bot throws at a person's pace, so the clock takes a dart now and then, but not often.
+    const lost = log.legs.reduce((n, l) => n + l.timedOut, 0);
+    const darts = log.legs.reduce((n, l) => n + l.darts[0], 0);
+    expect(lost).toBeLessThan(0.05 * darts);
+  });
+
+  it("is played by the quick bot when asked, which never meets the clock", () => {
+    const quick = simulateRun("sim-run", 5, { bot: "quick" });
+    expect(quick.legs.every((l) => l.timedOut === 0)).toBe(true);
+    expect(quick).not.toEqual(simulateRun("sim-run", 5));
   });
 
   it("plays the same for the same seed and skill, and differently for another seed", () => {

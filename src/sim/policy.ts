@@ -1,14 +1,15 @@
 /**
- * The balance bot's policy, as data: how a player of each skill throws, shops and picks a card.
- * The code that reads it is `bot.ts` (the throw) and `choices.ts` (the shop and the card). Tuning
- * the bot changes numbers here, not code.
+ * The balance bots' policy, as data: how a player of each skill aims, shops and picks a card, and how
+ * the quick bot throws. The code that reads it is `bot.ts` (the quick bot's throw and both bots'
+ * target choice) and `choices.ts` (the shop and the card). Tuning a bot changes numbers here, not
+ * code. The human bot's throw has its own numbers, in `human.ts`.
  *
  * Skill runs from 1 (a first-timer) to 5 (a practised player). The bot plays through the same
  * throw model as a person: it sees the reticle sway, decides when to click, and its click lands a
  * reaction time later, so the reticle has moved on by then. Skill scales how well it times that
  * (sway control) and where it aims (target choice).
  *
- * **Sway control.** For each dart the bot waits until the reticle is within `toleranceMm` of its
+ * **Sway control (the quick bot).** For each dart the bot waits until the reticle is within `toleranceMm` of its
  * target, then clicks. The click lands `reactionMs` later, give or take `reactionJitterMs` (drawn
  * per dart). A practised player reads the sway and clicks ahead of it: `anticipation` is the share
  * of the reaction time the bot looks ahead when it judges the distance (0 judges where the reticle
@@ -17,12 +18,12 @@
  * for the visit timer: once only `TIMER_MARGIN_MS` a dart is left, it clicks whatever the reticle
  * shows.
  *
- * **Calibration.** The aim error dominates at low skill, the sway control at high skill. In the
+ * **Calibration (the quick bot).** The aim error dominates at low skill, the sway control at high skill. In the
  * first leg of a run (a few gentle hazards, no upgrades) the bot averages about 34, 44, 54, 68 and
  * 75 points a visit at skills 1 to 5: a first-timer to a strong pub player. `bot.test.ts` checks
  * that both its spread and its sway control alone tighten with every skill.
  *
- * **Breathe.** `never` doesn't use the breathe key; `always` holds it from the start of every dart
+ * **Breathe (the quick bot).** `never` doesn't use the breathe key; `always` holds it from the start of every dart
  * until the visit's breath runs out (so the later darts get none); `near` holds it only while the
  * reticle is within `breatheWithinMm` of the target, saving it for the moment that counts.
  *

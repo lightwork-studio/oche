@@ -1,6 +1,6 @@
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
-import { planTasks, runTask, type SimArgs, type TaskResult, unlockedOf } from "./batch";
+import { planTasks, playedWith, runTask, type SimArgs, type TaskResult } from "./batch";
 import { PROBES, type Probe } from "./probes";
 import { buildReport, type SimReport } from "./report";
 import type { SimOptions } from "./run";
@@ -15,7 +15,7 @@ export function simulate(
   probes: readonly Probe[] = PROBES,
 ): SimReport {
   const tasks = planTasks(args, probes);
-  const played = { unlocked: unlockedOf(args.profile, options.content), ...options };
+  const played = playedWith(args, options);
   const results: TaskResult[] = tasks.map((task) => runTask(task, args.seed, played, probes));
   return buildReport(
     args,
