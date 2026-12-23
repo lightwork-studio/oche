@@ -203,8 +203,14 @@
 
 /* Panel: stained wood with a brass hairline, for anything that sits over the board. The hairline
    is a fifth of brass over the panel, mixed to an opaque colour: a see-through rounded border
-   anti-aliased its corners differently from one load to the next. */
+   anti-aliased its corners differently from one load to the next.
+
+   Every panel is drawn in a layer of its own (`will-change`). Chromium anti-aliases a whole layer by
+   multisampling once it holds a few drawn lines, such as the hazard and twist icons. With all the HUD
+   in one layer, a panel's edge and shadow came out a colour level or two different depending on
+   whether they were painted before or after the icons, so two loads of a picture could differ. */
 .hud-panel {
+  will-change: transform;
   border: 1px solid #45321a;
   border-radius: var(--kit-radius-m);
   background:
@@ -214,8 +220,9 @@
     var(--kit-shadow-panel);
 }
 
-/* Chalkboard: slate in a wooden frame, for the scores. */
+/* Chalkboard: slate in a wooden frame, for the scores. In a layer of its own, as a panel is. */
 .hud-chalkboard {
+  will-change: transform;
   border: var(--kit-frame) solid transparent;
   border-radius: var(--kit-radius-m);
   background:
@@ -302,8 +309,9 @@
     0 0 0 rgba(60, 38, 10, 0.9);
 }
 
+/* On a panel, never straight on the scene. Its edge is an opaque mix, for the reason a panel's is. */
 .hud-action-quiet {
-  border-color: rgba(244, 234, 214, 0.3);
+  border-color: #635b51;
   background: var(--kit-tint);
   color: var(--kit-ink);
   box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.06);

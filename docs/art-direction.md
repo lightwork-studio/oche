@@ -376,7 +376,9 @@ Sizes are in `--u`, a 720th of the window height, so the UI scales with the wind
   (12u), `--kit-space-5` (16u) and `--kit-space-6` (24u) for padding, margins and gaps.
 - **Depth.** `--kit-shadow-panel` lifts a panel off the scene, `--kit-shadow-lift` lifts a card
   the pointer is on, `--kit-shadow-text` keeps text readable straight on the scene, and
-  `--kit-glow-focus` is the ring of keyboard focus, which card stock sets to its dark one.
+  `--kit-glow-focus` is the ring of keyboard focus, which card stock sets to its dark one. Every
+  panel and chalkboard is drawn in a layer of its own (`will-change: transform`), so its edges come
+  out the same in every paint whatever else the HUD shows. A new kind of panel needs one too.
 - **Chalk dust.** `--kit-chalk-dust` is a fine noise mask (an SVG filter, no file) over the chalk
   numerals, light enough that the strokes stay solid.
 
