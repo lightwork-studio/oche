@@ -285,6 +285,7 @@
 
   .hud:has(> .hud-notice:not([hidden])) .hud-earned[data-over="true"] {
     top: calc(24 * var(--u));
+    right: 0;
     bottom: auto;
   }
 }
