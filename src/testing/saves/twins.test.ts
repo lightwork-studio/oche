@@ -201,7 +201,20 @@ describe("a whole run that is saved and loaded all the way goes as one that isn'
     return { type: "sell", slot: 0 };
   }
 
-  function playRun(seed: string, ladder: typeof LADDER): { run: RunSession["run"]; legs: number } {
+  interface Played {
+    run: RunSession["run"];
+    legs: number;
+  }
+
+  function playRun(seed: string, ladder: typeof LADDER): Played {
+    try {
+      return playTwinRun(seed, ladder);
+    } catch (error) {
+      throw new Error(`the run with the seed "${seed}"`, { cause: error });
+    }
+  }
+
+  function playTwinRun(seed: string, ladder: typeof LADDER): Played {
     const seen = nothingSeen();
     const rng = createRng(`${seed}/shopping`);
     const twins = playTwins(startRunSession(seed, { ladder }), seed, seen, ladder);
