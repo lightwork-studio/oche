@@ -1,7 +1,11 @@
+import { checksum } from "../checksum";
+import { GAME_CONTENT } from "../content/game";
 import type { Ladder } from "../content/ladder";
+import type { ContentRegistry } from "../content/registry";
 import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
 import { readPlaySnapshot } from "../play/snapshot";
 import { MAX_STREAM_DRAWS } from "../rng";
+import { readLegNumbers } from "./deal";
 import { WALLET_MAX } from "./economy";
 import { readRunState } from "./run";
 import type { RunSave } from "./session";
@@ -22,8 +26,10 @@ import type { RunSave } from "./session";
  *   the economy (`v1ToV2`), version 3 the hazards (`v2ToV3`), version 4 the shop (`v3ToV4`),
  *   version 5 the opponent choice (`v4ToV5`), version 6 the first real upgrades in place of the
  *   placeholders (`v5ToV6`), version 7 the opponents' IDs in place of their names and stats
- *   (`v6ToV7`), and version 8 the upgrades' levels (`v7ToV8`). A save from a later version than the game knows can't be read, and reading one
- *   throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
+ *   (`v6ToV7`), version 8 the upgrades' levels (`v7ToV8`), and version 9 which tables dealt the leg
+ *   and the numbers it is played with (`v8ToV9`), so that a change to those tables needs no new
+ *   version (`deal.ts`). A save from a later version than the game knows can't be read, and reading
+ *   one throws a `NewerSaveError`, so the game can keep it as it is for the newer game to read.
  *   The file's envelope is the contract every version keeps: the four fields `format`, `version`,
  *   `checksum` and `data`, and the checksum as `checksumOf` takes it. So any version can tell a
  *   newer save from a damaged one: a save is only counted as newer once its checksum matches, and
@@ -40,7 +46,7 @@ import type { RunSave } from "./session";
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 /** A step that brings `data` from one version up to the next. */
 export type Migration = (data: unknown) => unknown;
@@ -299,6 +305,144 @@ export function v7ToV8(data: unknown): unknown {
   return { ...data, run: { ...data.run, levels: {} } };
 }
 
+/**
+ * What version 8 dealt its legs from: at each venue, three legs each, the hazards' cap, how many
+ * hazards a leg drew and which. Like the opponents, cards and numbers below, it is kept here and not
+ * read from the ladder or the content, so the migration stays as it was written when they change.
+ */
+const V8_VENUES = [
+  { cap: 2, perLeg: 1, pool: ["last-call", "sticky-floor", "power-cut"] },
+  { cap: 3, perLeg: 2, pool: ["spinning-board", "shrinking-bull", "sticky-floor", "power-cut"] },
+  {
+    cap: 4,
+    perLeg: 2,
+    pool: ["shuffled-numbers", "spinning-board", "shrinking-bull", "last-call", "power-cut"],
+  },
+] as const;
+const V8_LEGS_PER_VENUE = 3;
+const V8_LEGS_WITHOUT_CARDS = 3;
+
+/** The opponents on the cards of version 8's legs, from the fourth: the rival, then the leg's own. */
+const V8_OPPONENTS: readonly (readonly [riskier: string, safer: string])[] = [
+  ["net-mender", "deckhand"],
+  ["tide-caller", "ferry-captain"],
+  ["lamp-keeper", "harbourmaster"],
+  ["piste-basher", "lift-attendant"],
+  ["mountain-guide", "ski-instructor"],
+  ["avalanche-warden", "lodge-keeper"],
+];
+
+const V8_CARDS = {
+  riskier: { gold: 40, twists: ["long-night", "short-leg"] },
+  safer: { gold: 10, twists: ["happy-hour", "bounty-segment"] },
+} as const;
+
+/** The numbers version 8 built its hazards with, besides the cap. */
+const V8_HAZARD_NUMBERS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  "spinning-board": { visitsPerLevel: 2, degPerSecond: 7 },
+  "shrinking-bull": { visitsPerLevel: 2, factor: 0.8 },
+  "power-cut": { visitsPerLevel: 2, flickerPerLevel: 0.34 },
+  "sticky-floor": { visitsPerLevel: 2, lagMsPerLevel: 70 },
+  "shuffled-numbers": { visitsPerLevel: 2, swapsPerLevel: 2 },
+  "last-call": { visitsPerLevel: 2, factor: 0.8 },
+};
+
+/** The numbers version 8 built its twists with. The bounty's segment is the one its card rolled. */
+const V8_TWIST_NUMBERS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  "happy-hour": { goldFactor: 2, visits: 5 },
+  "short-leg": { startScore: 301 },
+  "long-night": { startScore: 701 },
+  "bounty-segment": { segment: 20, gold: 4, score: 0 },
+};
+
+/**
+ * Version 8 to 9, a leg keeps what it was dealt (M4.T3): six more twists joined the card pools, so
+ * the cards a seed draws changed, and from version 9 on the run says which tables dealt its leg
+ * (`RunState.deal`) and a leg in play keeps its hazards' and twist's numbers (`leg.numbers`). A
+ * version 8 save gains:
+ * - `deal` as null, for a leg dealt from tables that aren't today's, so it keeps its hazards and its
+ *   cards, open or picked, and the leg after it is dealt from today's;
+ * - for a leg in play, the numbers version 8 played it with (`V8_HAZARD_NUMBERS`,
+ *   `V8_TWIST_NUMBERS`, the venue's cap and the card's roll).
+ *
+ * Version 8 read a save only if its hazards and cards were its leg's own draw. That draw can't be
+ * repeated from today's tables, so what version 8 could never have dealt that leg is rejected here,
+ * with a `DataError`: hazards of another venue or too many of them, another opponent, twist, roll or
+ * reward. So is a field version 8 never wrote. Data that isn't shaped like version 8 is passed on as
+ * it is, for the reader to reject.
+ */
+export function v8ToV9(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  if (Object.hasOwn(data.run, "deal")) {
+    throw new DataError("save.data.run.deal: version 8 doesn't say what dealt a leg");
+  }
+  const { hazards, choice, leg: index } = data.run;
+  const next = { ...data, run: { ...data.run, deal: null } };
+  const venue =
+    typeof index === "number" ? V8_VENUES[Math.floor(index / V8_LEGS_PER_VENUE)] : undefined;
+  if (typeof index !== "number" || venue === undefined || !Array.isArray(hazards)) return next;
+  const pool: readonly unknown[] = venue.pool;
+  const drawn = hazards.every((id, i) => pool.includes(id) && hazards.indexOf(id) === i);
+  if (hazards.length > 0 && !(drawn && hazards.length === venue.perLeg)) {
+    throw new DataError(
+      `save.data.run.hazards: version 8 never dealt leg ${index + 1} ${hazards.join(", ")}`,
+    );
+  }
+  if (isRecord(choice)) {
+    const opponents = V8_OPPONENTS[index - V8_LEGS_WITHOUT_CARDS];
+    for (const [i, risk] of (["riskier", "safer"] as const).entries()) {
+      const card = choice[risk];
+      if (isRecord(card) && !isV8Card(card, risk, opponents?.[i])) {
+        throw new DataError(
+          `save.data.run.choice.${risk}: version 8 never dealt leg ${index + 1} this card`,
+        );
+      }
+    }
+  }
+  const { leg } = data;
+  if (!isRecord(leg)) return next;
+  if (Object.hasOwn(leg, "numbers")) {
+    throw new DataError("save.data.leg.numbers: version 8 doesn't keep a leg's numbers");
+  }
+  const numbers: Record<string, unknown> = {};
+  for (const id of hazards) numbers[id] = { ...V8_HAZARD_NUMBERS[id], cap: venue.cap };
+  const picked =
+    isRecord(choice) && typeof choice.picked === "string" ? choice[choice.picked] : null;
+  if (isRecord(picked) && isRecord(picked.twist) && typeof picked.twist.id === "string") {
+    const { id, numbers: rolled } = picked.twist;
+    numbers[id] = { ...V8_TWIST_NUMBERS[id], ...(isRecord(rolled) ? rolled : {}) };
+  }
+  return { ...next, leg: { ...leg, numbers } };
+}
+
+/**
+ * Whether version 8 could have dealt this card, of this risk, against `opponent`. A card that isn't
+ * shaped like one counts as one, for the reader to say what is wrong with it.
+ */
+function isV8Card(
+  card: Readonly<Record<string, unknown>>,
+  risk: keyof typeof V8_CARDS,
+  opponent: string | undefined,
+): boolean {
+  const { twist } = card;
+  if (typeof card.opponent !== "string" || !isRecord(twist) || !isRecord(twist.numbers))
+    return true;
+  const tier = V8_CARDS[risk];
+  const twists: readonly unknown[] = tier.twists;
+  const { segment, ...others } = twist.numbers;
+  const rolled =
+    twist.id === "bounty-segment"
+      ? typeof segment === "number" && Number.isInteger(segment) && segment >= 1 && segment <= 20
+      : segment === undefined;
+  return (
+    card.opponent === opponent &&
+    card.gold === tier.gold &&
+    twists.includes(twist.id) &&
+    rolled &&
+    Object.keys(others).length === 0
+  );
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -308,6 +452,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   5: v5ToV6,
   6: v6ToV7,
   7: v7ToV8,
+  8: v8ToV9,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -355,6 +500,8 @@ export interface DecodeOptions {
   readonly migrations?: Readonly<Record<number, Migration>>;
   /** The version the game reads. `SAVE_VERSION` by default. */
   readonly version?: number;
+  /** The content the run's hazards and twists come from. The game's (`GAME_CONTENT`) by default. */
+  readonly content?: ContentRegistry;
 }
 
 /**
@@ -383,7 +530,7 @@ export function decodeRunSave(text: string, ladder: Ladder, options: DecodeOptio
     }
     if (version > target) throw new NewerSaveError(version, target);
     const data = migrate(file.data, version, target, options.migrations ?? MIGRATIONS);
-    return readRunSave(data, ladder);
+    return readRunSave(data, ladder, options.content ?? GAME_CONTENT);
   } catch (error) {
     if (error instanceof SaveError) throw error;
     const message = error instanceof Error ? error.message : String(error);
@@ -409,48 +556,42 @@ export function migrate(
 }
 
 /** Reads the current version's data. */
-function readRunSave(data: unknown, ladder: Ladder): RunSave {
+function readRunSave(data: unknown, ladder: Ladder, content: ContentRegistry): RunSave {
   const d = readObject(data, "save.data", ["run", "leg"]);
-  const run = readRunState(d.run, "save.data.run", ladder);
-  const leg = readNullable(d.leg, "save.data.leg", (value, path) => {
-    const l = readObject(value, path, ["draws", "play"]);
+  const run = readRunState(d.run, "save.data.run", ladder, content);
+  const saved = readNullable(d.leg, "save.data.leg", (value, path) => {
+    const l = readObject(value, path, ["draws", "numbers", "play"]);
     return {
       draws: readNumber(l.draws, `${path}.draws`, {
         min: 0,
         max: MAX_STREAM_DRAWS,
         integer: true,
       }),
+      numbers: l.numbers,
       play: readPlaySnapshot(l.play, `${path}.play`),
     };
   });
-  if (leg !== null && run.status !== "playing") {
+  if (saved === null) return { run, leg: null };
+  if (run.status !== "playing") {
     throw new DataError("save.data.leg: a run that is over has no leg in play");
   }
   // The shop is between legs: while it is open, no leg is in play.
-  if (leg !== null && run.shop !== null) {
+  if (run.shop !== null) {
     throw new DataError("save.data.leg: a run in the shop has no leg in play");
   }
   // A leg starts only once its opponent is picked.
-  if (leg !== null && run.choice !== null && run.choice.picked === null) {
+  if (run.choice !== null && run.choice.picked === null) {
     throw new DataError("save.data.leg: the leg is in play before its opponent was picked");
   }
   // The leg starts from the run's gold and score, and a reward never takes any away. Gold is only
   // spent in the shop, between legs, so a leg never has less than its run brought into it.
-  if (leg !== null && leg.play.economy.gold < run.gold) {
+  if (saved.play.economy.gold < run.gold) {
     throw new DataError("save.data.leg: the leg has less gold than the run brought into it");
   }
-  if (leg !== null && leg.play.economy.score < run.score) {
+  if (saved.play.economy.score < run.score) {
     throw new DataError("save.data.leg: the leg has a lower run score than the run brought");
   }
-  return { run, leg };
-}
-
-/** The 32-bit FNV-1a hash of `text`'s UTF-16 code units, as eight hex digits. */
-export function checksum(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  // Last, because what the leg is played with follows from the run and the pick.
+  const numbers = readLegNumbers(saved.numbers, "save.data.leg.numbers", run, ladder, content);
+  return { run, leg: { ...saved, numbers } };
 }

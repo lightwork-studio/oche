@@ -18,9 +18,12 @@ import {
  * and it can be saved and resumed at any dart.
  *
  * Flow:
- * - A leg starts with every player on `startScore`. Leg 0 is started by `firstStarter`, and each
- *   later leg by the next player in turn, so with two players the start alternates.
- * - Players take visits in turn, from the leg's starter. A visit lasts `dartsPerVisit` darts, read
+ * - A leg starts with every player on `startScore`, less their `headStart` if the leg gives one.
+ *   Leg 0 is started by `firstStarter`, and each later leg by the next player in turn, so with two
+ *   players the start alternates.
+ * - Players take visits in turn, from the leg's starter. With `stayFrom` set, a player whose visit
+ *   scores that much or more stays at the oche and takes the next visit too.
+ * - A visit lasts `dartsPerVisit` darts, read
  *   when the visit starts, so a later change to the config applies from the next visit on. A dart
  *   whose rules add darts (`DartRules.extraDarts`) lengthens the visit in play.
  * - Each dart follows the rules in `rules.ts`. A bust puts the player's score back to what it was
@@ -32,9 +35,9 @@ import {
  *
  * Darts are fed in as `Hit`s, straight from `hitTest` or after the effect pipeline has scored them.
  * A dart that misses the board scores 0. The throw action can carry the dart's `DartRules`, which
- * effects use to bend the rules for that dart: let it finish from another ring, forgive its bust,
- * or add darts to the visit. Rules left out are the plain ones (`scoredHit`). The rules are part of
- * the action, so the match stays plain data and still replays from its actions.
+ * effects use to bend the rules for that dart: let it finish from another ring, leave 1, forgive
+ * its bust, or add darts to the visit. Rules left out are the plain ones (`scoredHit`). The rules
+ * are part of the action, so the match stays plain data and still replays from its actions.
  */
 
 /** How many legs win the match. */
@@ -44,7 +47,10 @@ export type MatchFormat =
   | { readonly kind: "bestOf"; readonly legs: number };
 
 export interface MatchConfig {
-  /** Every player's score at the start of a leg: 301, 501, 701 or any whole number from 2. */
+  /**
+   * Every player's score at the start of a leg, before any head start: 301, 501, 701 or any whole
+   * number from 2.
+   */
   readonly startScore: number;
   /** Darts in a visit, a whole number from 1. */
   readonly dartsPerVisit: number;
@@ -53,13 +59,27 @@ export interface MatchConfig {
   readonly format: MatchFormat;
   /** The player who starts leg 0. */
   readonly firstStarter: number;
+  /**
+   * The points each player starts a leg ahead by, in player order: they start on `startScore` less
+   * their own. A player it leaves out starts on `startScore`, as everyone does without it.
+   */
+  readonly headStart?: readonly number[];
+  /**
+   * The points a visit takes to stay at the oche: a player who scores them throws the next visit
+   * too. A visit that busts scores nothing. Without it, players always take turns.
+   */
+  readonly stayFrom?: number;
 }
 
 /**
- * The rules of a leg that effects may change before it starts (`modifyMatch`): its start score
- * and its darts per visit.
+ * The rules of a leg that effects may change before it starts (`modifyMatch`): its start score, its
+ * darts per visit, the rival's head start and what a visit takes to stay at the oche. The last two
+ * are left out of a leg played without them.
  */
-export type LegRules = Pick<MatchConfig, "startScore" | "dartsPerVisit">;
+export interface LegRules extends Pick<MatchConfig, "startScore" | "dartsPerVisit" | "stayFrom"> {
+  /** The points everyone but the run's player starts ahead by (`MatchConfig.headStart`). */
+  readonly rivalHeadStart?: number;
+}
 
 /**
  * How far an effect may take the leg's rules: far past any leg the game plays, but small enough
@@ -84,6 +104,32 @@ export function assertLegRules(rules: LegRules): void {
       `darts per visit must be at most ${LEG_RULE_LIMITS.dartsPerVisit}: ${rules.dartsPerVisit}`,
     );
   }
+  if (rules.rivalHeadStart !== undefined) {
+    assertHeadStart(rules.rivalHeadStart, rules.startScore, "the rival's head start");
+  }
+  if (rules.stayFrom !== undefined) assertWhole(rules.stayFrom, 1, "points to stay at the oche");
+}
+
+/** A head start leaves at least 2 to finish: nobody can check out 1. */
+function assertHeadStart(points: number, startScore: number, what: string): void {
+  assertWhole(points, 0, what);
+  if (startScore - points < 2) {
+    throw new RangeError(`${what} must leave at least 2 of ${startScore}: ${points}`);
+  }
+}
+
+/**
+ * `rules` with only the fields a leg has, and `rivalHeadStart` and `stayFrom` only when they are
+ * set, so equal rules are equal objects.
+ */
+export function legRulesOf(rules: LegRules): LegRules {
+  const { startScore, dartsPerVisit, rivalHeadStart, stayFrom } = rules;
+  return {
+    startScore,
+    dartsPerVisit,
+    ...(rivalHeadStart === undefined ? {} : { rivalHeadStart }),
+    ...(stayFrom === undefined ? {} : { stayFrom }),
+  };
 }
 
 /** A single leg of 501 between two players, with 3 darts per visit, player 0 starting. */
@@ -245,7 +291,11 @@ export function legsToWin(format: MatchFormat): number {
 export function startMatch(options: Partial<MatchConfig> = {}): MatchStep {
   const merged = { ...DEFAULT_MATCH_CONFIG, ...options };
   // Copy the nested format too, so the state shares nothing with the caller's options.
-  const config: MatchConfig = { ...merged, format: { ...merged.format } };
+  const config: MatchConfig = {
+    ...merged,
+    format: { ...merged.format },
+    ...(merged.headStart === undefined ? {} : { headStart: [...merged.headStart] }),
+  };
   assertConfig(config);
   const empty: MatchState = {
     config,
@@ -291,15 +341,18 @@ export function replay(options: Partial<MatchConfig>, darts: readonly ReplayDart
 }
 
 /**
- * The action that throws a recorded dart again with the same result: its hit, plus the rules
- * that made a difference to it. A dart that reached 0 may finish if it checked out and may not
- * if it bust, a forgiven bust is forgiven, and the darts it added are added. So replaying the
- * actions of every dart of a match rebuilds the match.
+ * The action that throws a recorded dart again with the same result: its hit, plus the rules that
+ * made a difference to it. A dart that reached 0 may finish if it checked out and may not if it
+ * bust, one that left 1 may leave it, a forgiven bust is forgiven, and the darts it added are
+ * added. So replaying the actions of every dart of a match rebuilds the match.
  */
 export function dartAction(dart: Dart): MatchAction {
   const rules: { -readonly [K in keyof DartRules]?: DartRules[K] } = {};
   // Whether it may finish only matters for a dart that reaches exactly 0.
   if (dart.scoreBefore - dart.hit.score === 0) rules.canFinish = dart.outcome === "checkout";
+  if (dart.scoreBefore - dart.hit.score === 1 && dart.outcome === "scored") {
+    if (dart.forgiven === null) rules.canLeaveOne = true;
+  }
   if (dart.forgiven !== null) rules.forgiveBust = true;
   if (dart.addedDarts > 0) rules.extraDarts = dart.addedDarts;
   return { type: "throw", hit: dart.hit, rules };
@@ -350,7 +403,7 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
   const { player } = visit;
 
   const scoreBefore = scoreOf(leg, player);
-  const scored = scoreDart(scoreBefore, hit, rules.canFinish);
+  const scored = scoreDart(scoreBefore, hit, rules.canFinish, rules.canLeaveOne);
   const forgiven = scored.kind === "bust" && rules.forgiveBust ? scored.reason : null;
   const outcome: DartOutcome =
     forgiven === null ? scored : { kind: "scored", remaining: scoreBefore };
@@ -418,7 +471,9 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
   const visits = [...leg.visits, finished];
 
   if (outcome.kind !== "checkout") {
-    const nextPlayer = (player + 1) % state.config.players;
+    const { stayFrom } = state.config;
+    const stays = stayFrom !== undefined && finished.scored >= stayFrom;
+    const nextPlayer = stays ? player : (player + 1) % state.config.players;
     const next: Leg = {
       ...leg,
       scores,
@@ -453,12 +508,13 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
 function startLeg(state: MatchState, index: number, events: MatchEvent[]): MatchStep {
   const { config } = state;
   const starter = (config.firstStarter + index) % config.players;
+  const scores = Array.from({ length: config.players }, (_, p) => startScoreOf(config, p));
   const leg: Leg = {
     index,
     starter,
-    scores: new Array<number>(config.players).fill(config.startScore),
+    scores,
     visits: [],
-    current: openVisit(config, starter, config.startScore),
+    current: openVisit(config, starter, scoreOf({ scores }, starter)),
     winner: null,
   };
   return {
@@ -469,6 +525,14 @@ function startLeg(state: MatchState, index: number, events: MatchEvent[]): Match
       visitStartedEvent(leg),
     ],
   };
+}
+
+/** The score `player` starts each leg on. */
+export function startScoreOf(
+  config: Pick<MatchConfig, "startScore" | "headStart">,
+  player: number,
+): number {
+  return config.startScore - (config.headStart?.[player] ?? 0);
 }
 
 function openVisit(config: MatchConfig, player: number, score: number): OpenVisit {
@@ -513,6 +577,13 @@ function assertConfig(c: MatchConfig): void {
   if (c.firstStarter >= c.players) {
     throw new RangeError(`first starter must be a player from 0 to ${c.players - 1}`);
   }
+  if ((c.headStart?.length ?? 0) > c.players) {
+    throw new RangeError(`there are head starts for more than the ${c.players} players`);
+  }
+  c.headStart?.forEach((points, player) => {
+    assertHeadStart(points, c.startScore, `player ${player}'s head start`);
+  });
+  if (c.stayFrom !== undefined) assertWhole(c.stayFrom, 1, "points to stay at the oche");
 }
 
 function assertWhole(value: number, min: number, what: string): void {

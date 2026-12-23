@@ -376,7 +376,9 @@ Sizes are in `--u`, a 720th of the window height, so the UI scales with the wind
   (12u), `--kit-space-5` (16u) and `--kit-space-6` (24u) for padding, margins and gaps.
 - **Depth.** `--kit-shadow-panel` lifts a panel off the scene, `--kit-shadow-lift` lifts a card
   the pointer is on, `--kit-shadow-text` keeps text readable straight on the scene, and
-  `--kit-glow-focus` is the ring of keyboard focus, which card stock sets to its dark one.
+  `--kit-glow-focus` is the ring of keyboard focus, which card stock sets to its dark one. Every
+  panel and chalkboard is drawn in a layer of its own (`will-change: transform`), so its edges come
+  out the same in every paint whatever else the HUD shows. A new kind of panel needs one too.
 - **Chalk dust.** `--kit-chalk-dust` is a fine noise mask (an SVG filter, no file) over the chalk
   numerals, light enough that the strokes stay solid.
 
@@ -469,6 +471,7 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Price            | `.hud-price` in a `.hud-priced` button      | The brass coin (`.hud-coin`) and the number, never the word "gold". The button's label says it in words. |
 | Trait tag        | `.hud-trait`                                | A set trait's line icon and name, in the ink of what it is on: an offer or an upgrade the player has.    |
 | Set              | `.hud-set`                                  | A trait's icon and name, a pip per upgrade owned, and its bonuses, gold once in force.                   |
+| Twist            | `.hud-twist-icon`                           | A rule twist's line icon before its name, in the name's ink, on its card and in the panel by the board.  |
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
 | List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |

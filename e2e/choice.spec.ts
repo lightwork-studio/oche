@@ -1,6 +1,7 @@
 import { characterOf } from "../src/core/content/cast";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { autoplayInput } from "../src/core/run/autoplay";
+import { drawChoice } from "../src/core/run/choice";
 import { awaitsChoice } from "../src/core/run/run";
 import { encodeRunSave } from "../src/core/run/save";
 import { startRunSession } from "../src/core/run/session";
@@ -17,11 +18,14 @@ const GUARD_MS = 400;
 
 /**
  * A save of a run in the shop before its fourth leg, the first with opponent cards: the test
- * player's run on the first seed it wins three legs on, leaving each earlier shop at once.
+ * player's run on the first seed it wins three legs on and is offered a long night after them, leaving
+ * each earlier shop at once.
  */
 function shopBeforeCards(): string {
-  for (let n = 0; n < 20; n++) {
-    const session = startRunSession(`choice-flow-${n}`, { ladder: PLACEHOLDER_LADDER });
+  for (let n = 0; n < 200; n++) {
+    const seed = `choice-flow-${n}`;
+    if (drawChoice(PLACEHOLDER_LADDER, seed, 3)?.riskier.twist.id !== "long-night") continue;
+    const session = startRunSession(seed, { ladder: PLACEHOLDER_LADDER });
     for (let i = 0; i < 200_000 && session.run.status === "playing"; i++) {
       if (session.run.shop !== null && awaitsChoice(session.run)) {
         return encodeRunSave(session.save());
@@ -55,7 +59,7 @@ test.describe("the opponent choice", () => {
     await expect(page.getByTestId("card-riskier-reward")).toHaveText("+40 gold for the win");
     await expect(page.getByTestId("card-safer-opponent")).toHaveText("Bram");
     await expect(page.getByTestId("card-safer-twist-detail")).toHaveText(
-      "Money on the 11: +4 gold a dart",
+      "Money on the 9: +4 gold a dart",
     );
     // No twist is in force until a card is picked.
     await expect(page.getByTestId("twist")).toBeHidden();
@@ -152,8 +156,7 @@ test.describe("the opponent choice", () => {
     if (run === null || game === null) throw new Error("the page shows no run");
     expect(run).toMatchObject({ leg: 3, screen: null, choice: { picked: "riskier" } });
     expect(run.opponent).toBe(characterOf(cards.run?.choice?.riskier.opponent ?? "").name);
-    expect(game.scores[0]).toBe(game.scores[1]);
-    expect([301, 701]).toContain(game.scores[0]);
+    expect(game.scores).toEqual([701, 701]);
     expect(game.darts).toEqual([]);
     await expect(page.getByTestId("twist")).toBeVisible();
   });

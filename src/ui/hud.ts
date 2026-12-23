@@ -7,11 +7,12 @@ import type { SettingsStore } from "../platform/settings";
 import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
 import { hazardIcon } from "./hazard-icons";
-import { type HudCard, type HudModel, lowerFirst, RISK_KEYS } from "./hud-model";
+import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } from "./hud-model";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
 import { createSettingsPanel } from "./settings-panel";
 import { createShopPanel } from "./shop-panel";
+import { twistIcon } from "./twist-icons";
 
 /**
  * The HUD: plain HTML over the canvas, drawn from a `HudModel`. Its look lives in `hud.css`.
@@ -177,9 +178,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   runBar.append(runLeg, runVenue);
   const twist = el("div", "hud-panel hud-twist", "twist");
   const twistHead = text(el("div", "hud-hazards-head"), "Twist");
-  const twistName = el("div", "hud-twist-name", "twist-name");
+  const twistTitle = twistTitleOf("hud-twist-name", "twist-name");
   const twistDetail = el("div", "hud-twist-detail", "twist-detail");
-  twist.append(twistHead, twistName, twistDetail);
+  twist.append(twistHead, twistTitle.element, twistDetail);
   const hazards = el("div", "hud-panel hud-hazards", "hazards");
   const hazardsHead = el("div", "hud-hazards-head");
   hazardsHead.textContent = "Hazards";
@@ -440,7 +441,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       if (summaryShown || choiceShown) turn.hidden = true;
 
       twist.hidden = model.twist === null;
-      twistName.textContent = model.twist?.name ?? "";
+      twistTitle.show(model.twist);
       twistDetail.textContent = model.twist?.detail ?? "";
 
       hazards.hidden = model.hazards.length === 0 || summaryShown || choiceShown;
@@ -582,10 +583,10 @@ function opponentCard(
   who.append(face.element, about);
   const stats = el("div", "hud-opponent-stats", `card-${risk}-stats`);
   const twist = el("div", "hud-opponent-twist");
-  const twistName = el("div", "hud-opponent-twist-name", `card-${risk}-twist`);
+  const twistTitle = twistTitleOf("hud-opponent-twist-name", `card-${risk}-twist`);
   const twistDetail = el("div", "hud-opponent-twist-detail", `card-${risk}-twist-detail`);
   const twistText = el("div", "hud-opponent-twist-text");
-  twist.append(twistName, twistDetail, twistText);
+  twist.append(twistTitle.element, twistDetail, twistText);
   const reward = el("div", "hud-opponent-reward", `card-${risk}-reward`);
   b.append(head, who, stats, twist, reward);
   return {
@@ -604,7 +605,7 @@ function opponentCard(
           return stat;
         }),
       );
-      twistName.textContent = card.twist.name;
+      twistTitle.show(card.twist);
       twistDetail.textContent = card.twist.detail;
       twistText.textContent = card.twist.description;
       reward.textContent = card.reward;
@@ -612,6 +613,27 @@ function opponentCard(
         "aria-label",
         `${card.tag}: ${card.opponent}, ${card.character === null ? "" : `${lowerFirst(card.character.role)}, `}${card.stats.map((s) => `${s.label} ${s.value}`).join(", ")}. ${card.twist.name}: ${card.twist.detail}. ${card.reward}.`,
       );
+    },
+  };
+}
+
+/** A twist's title: its icon, then its name. */
+function twistTitleOf(
+  className: string,
+  testId: string,
+): { readonly element: HTMLElement; show(twist: HudTwist | null): void } {
+  const element = el("div", className);
+  const icon = el("span", "hud-twist-icon");
+  const name = el("span", "", testId);
+  element.append(icon, name);
+  let shown: string | null = null;
+  return {
+    element,
+    show(twist) {
+      name.textContent = twist?.name ?? "";
+      if (shown === (twist?.id ?? null)) return;
+      shown = twist?.id ?? null;
+      icon.replaceChildren(...(twist === null ? [] : [twistIcon(twist.id)]));
     },
   };
 }
@@ -638,7 +660,13 @@ function button(
   return b;
 }
 
-const STATUS = { bust: "Bust", checkout: "Checkout", time: "Out of time", none: "" } as const;
+const STATUS = {
+  bust: "Bust",
+  checkout: "Checkout",
+  time: "Out of time",
+  again: "Throws again",
+  none: "",
+} as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,

@@ -477,10 +477,11 @@ export const bustGuard = defineFactory({
 
 /**
  * Count: adds `darts` to a visit of the player's, at most `perLeg` times a leg. It offers them on
- * the last dart of a visit while it has a charge left, if that dart takes points off and leaves at
- * least 2. So a visit that ends on a miss, a dart that scores nothing, a checkout or a bust, forgiven
- * or not, spends nothing. The state counts the charges spent this leg, and starts again from 0 when a
- * leg ends.
+ * the last dart of a visit while it has a charge left, if that dart takes points off and leaves
+ * something to finish: at least 2, or 1 where the leg lets it be left (`DartInfo.canLeaveOne`). So
+ * a visit that ends on a miss, a dart that scores nothing, a checkout or a bust, forgiven or not,
+ * spends nothing. The state counts the charges spent this leg, and starts again from 0 when a leg
+ * ends.
  */
 export const extraDart = defineFactory({
   type: "extra-dart",
@@ -504,7 +505,8 @@ export const extraDart = defineFactory({
       scoreHit: (s, { state, dart }) => {
         const last = dart.index === dart.dartsAllowed - 1;
         const points = wholeScore(s.hit.score);
-        return state < numbers.perLeg && last && points > 0 && dart.remaining - points >= 2
+        const least = dart.canLeaveOne === true ? 1 : 2;
+        return state < numbers.perLeg && last && points > 0 && dart.remaining - points >= least
           ? { ...s, extraDarts: s.extraDarts + numbers.darts }
           : s;
       },

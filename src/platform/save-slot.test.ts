@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
-import { autoplay } from "../core/run/autoplay";
+import { autoplay, autoplayInput } from "../core/run/autoplay";
+import { dealLeg } from "../core/run/deal";
 import { checksumOf, encodeRunSave, SAVE_FORMAT, SAVE_VERSION } from "../core/run/save";
-import { type RunSession, startRunSession } from "../core/run/session";
+import { type RunSession, resumeRunSession, startRunSession } from "../core/run/session";
 import { RUN_SLOT, runSaveSlot, saveRun } from "./run-save";
 import {
   createSaveSlot,
@@ -58,6 +60,15 @@ const V6_SAVE = Object.values(
 /** The version 7 save, mid-leg with four upgrades, as a player who updates from it has it. */
 const V7_SAVE = Object.values(
   import.meta.glob<string>("../core/run/fixtures/run-v7.save", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)[0];
+
+/** The version 8 save, mid-leg on a card with levels, as a player who updates from it has it. */
+const V8_SAVE = Object.values(
+  import.meta.glob<string>("../core/run/fixtures/run-v8.save", {
     query: "?raw",
     import: "default",
     eager: true,
@@ -380,10 +391,9 @@ describe("the run save slot", () => {
     expect(storage.files.get(copy(1))).toBe(truncated(v7));
   });
 
-  it("keeps a version 7 save without levels as the backup when it plays on as version 8, and falls back to it", () => {
+  it("keeps a version 7 save without levels as the backup when it plays on as the current version, and falls back to it", () => {
     if (V7_SAVE === undefined) throw new Error("no version 7 save fixture");
     expect(JSON.parse(V7_SAVE).version).toBe(7);
-    expect(SAVE_VERSION).toBe(8);
     const storage = memorySaveStorage({ [FILES.save]: V7_SAVE });
     const slot = runSaveSlot(storage, OPTIONS);
     const loaded = slot.load();
@@ -400,19 +410,96 @@ describe("the run save slot", () => {
     expect(loaded.value.run).toMatchObject(migrated);
     autoplay(loaded.value, 300, STEP);
     expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
-    const v8 = storage.files.get(FILES.save) ?? "";
-    expect(JSON.parse(v8).version).toBe(8);
-    expect(JSON.parse(v8).data.run.levels).toEqual({});
+    const updated = storage.files.get(FILES.save) ?? "";
+    expect(JSON.parse(updated).version).toBe(SAVE_VERSION);
+    expect(JSON.parse(updated).data.run.levels).toEqual({});
     expect(storage.files.get(FILES.backup)).toBe(V7_SAVE);
-    // A version 8 save damaged later falls back to the version 7 backup, which is kept as it was
+    // A save damaged later falls back to the version 7 backup, which is kept as it was
     // and migrated again as it loads.
-    storage.files.set(FILES.save, truncated(v8));
+    storage.files.set(FILES.save, truncated(updated));
     const fallback = runSaveSlot(storage, OPTIONS).load();
     expect(fallback).toMatchObject({ status: "loaded", from: "backup" });
     if (fallback.status !== "loaded") throw new Error("expected the backup");
     expect(fallback.value.run).toMatchObject(migrated);
     expect(storage.files.get(FILES.backup)).toBe(V7_SAVE);
-    expect(storage.files.get(copy(1))).toBe(truncated(v8));
+    expect(storage.files.get(copy(1))).toBe(truncated(updated));
+  });
+
+  it("keeps a version 8 save with its cards as the backup when it plays on as the current version, and falls back to it", () => {
+    if (V8_SAVE === undefined) throw new Error("no version 8 save fixture");
+    expect(JSON.parse(V8_SAVE).version).toBe(8);
+    const storage = memorySaveStorage({ [FILES.save]: V8_SAVE });
+    const slot = runSaveSlot(storage, OPTIONS);
+    const loaded = slot.load();
+    if (loaded.status !== "loaded") throw new Error(`expected the save, got ${loaded.status}`);
+    expect(loaded).toMatchObject({ from: "save", problems: [] });
+    // Saved mid-leg on a card, from pools that have more twists now: it keeps the cards it had.
+    const migrated = {
+      seed: "fixture-v8-5",
+      leg: 4,
+      gold: 166,
+      choice: JSON.parse(V8_SAVE).data.run.choice,
+      deal: null,
+    };
+    expect(loaded.value.run).toMatchObject(migrated);
+    autoplay(loaded.value, 300, STEP);
+    expect(saveRun(slot, loaded.value)).toEqual({ ok: true });
+    const updated = storage.files.get(FILES.save) ?? "";
+    expect(JSON.parse(updated).version).toBe(SAVE_VERSION);
+    expect(JSON.parse(updated).data.run.deal).toBeNull();
+    expect(storage.files.get(FILES.backup)).toBe(V8_SAVE);
+    // The updated save loads as it is, with the same cards.
+    const again = runSaveSlot(storage, OPTIONS).load();
+    expect(again).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (again.status !== "loaded") throw new Error("expected the updated save");
+    expect(again.value.run).toMatchObject(migrated);
+    // A save damaged later falls back to the version 8 backup, which is kept as it was and
+    // migrated again as it loads.
+    storage.files.set(FILES.save, truncated(updated));
+    const fallback = runSaveSlot(storage, OPTIONS).load();
+    expect(fallback).toMatchObject({ status: "loaded", from: "backup" });
+    if (fallback.status !== "loaded") throw new Error("expected the backup");
+    expect(fallback.value.run).toMatchObject(migrated);
+    expect(storage.files.get(FILES.backup)).toBe(V8_SAVE);
+    expect(storage.files.get(copy(1))).toBe(truncated(updated));
+  });
+
+  it("loads a won run and not its backup when the ladder has grown since, so it isn't won twice", () => {
+    // The last leg, from a run that has won the eight before it: played until the player wins it.
+    const last = PLACEHOLDER_LADDER.legs.length - 1;
+    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+    const storage = memorySaveStorage();
+    const slot = runSaveSlot(storage, OPTIONS);
+    let session: RunSession | null = null;
+    for (let n = 0; n < 40 && session?.run.status !== "won"; n++) {
+      const { run } = startRunSession(`won-${n}`, OPTIONS);
+      const dealt = dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, run.seed, last);
+      const results = Array(last).fill(won);
+      const at = { ...run, leg: last, results, gold: 200, ...dealt };
+      session = resumeRunSession({ run: at, leg: null }, OPTIONS);
+      session.choose("safer");
+      session.nextLeg();
+      // Saved as the game does, after every dart.
+      for (let i = 0; i < 60_000 && session.state.phase !== "leg-over"; i++) {
+        if (session.step(autoplayInput(session), STEP).checkpoint) saveRun(slot, session);
+      }
+    }
+    expect(session?.run.status).toBe("won");
+    const files = [FILES.save, FILES.backup].map((name) =>
+      JSON.parse(storage.files.get(name) ?? ""),
+    );
+    // The backup is the leg before the winning dart: loading it would let the run be won again.
+    expect(files.map((f) => f.data.run.status)).toEqual(["won", "playing"]);
+
+    const top = PLACEHOLDER_LADDER.legs[last];
+    if (top === undefined) throw new Error("the ladder has no last leg");
+    const longer = { ...PLACEHOLDER_LADDER, legs: [...PLACEHOLDER_LADDER.legs, top] };
+    const loaded = runSaveSlot(storage, { ladder: longer }).load();
+    expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (loaded.status !== "loaded") throw new Error("expected the won run");
+    expect(loaded.value.run).toMatchObject({ status: "won", leg: last });
+    expect(loaded.value.between).toBe(true);
+    expect(() => loaded.value.nextLeg()).toThrow();
   });
 
   it("falls back to the backup for a save whose checksum fails", () => {

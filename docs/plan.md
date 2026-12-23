@@ -66,9 +66,11 @@ Final lists will be kept as data in `src/core/content/`.
   _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Jukebox_ (the sway
   rhythm changes), _Smoke_ (part of the board is hidden), _Wobbly Table_ (the board tilts), _Wrong
   Numbers_ (the numbers swap places), _Last Call_ (the timer is shorter).
-- **Rule twists (about 10):** _Happy Hour_ (double gold), _Closing Time_ (a short visit timer),
-  _Short Leg_ (301), _Long Night_ (701), _Side Bet_ (one segment pays big), _Head Start_ (the rival
-  starts lower but you get a reward), _Quiet Night_ (no hazards, smaller rings).
+- **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
+  pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
+  Start_ (the rival starts 60 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
+  more throws again, the rival's too), _Quiet Night_ (no hazards, narrower rings), _Any Way Home_ (any
+  bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay and the hand sways).
 - **Starting styles (character classes, about 4):** each changes the dart count, sway, ring sizes
   or hazard resistance.
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
@@ -95,6 +97,10 @@ seeded run keeps a local best score. A global leaderboard may come later (see th
   Monte Carlo simulator for balance.
 - **Leaderboard (postponed):** a Cloudflare Worker with D1. Any infrastructure goes through our
   infrastructure code. The server validates daily runs by replaying the seed and inputs.
+- **Ranked runs need a content version (M6.T1, M6.T2):** a run that crosses an update keeps the
+  hazards, cards and leg numbers it was dealt before it, and takes the new ones after. The seed and
+  the inputs alone can't replay such a run. So a ranked run needs a content version, and M6.T1 has
+  to say what happens to a run that crosses from one to the next.
 
 ### Architecture
 
@@ -214,16 +220,52 @@ version with a migration (`src/core/run/save.ts`):
 - fewer slots, or fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
-- a hazard's `visitsPerLevel`, or its cap at a venue, which its saved level is checked against;
-- a venue's hazard pool, its order, or how many of them a leg draws;
-- an opponent card's gold, the twists in a tier's pool, or the range a twist's number is rolled from,
-  since saved cards are compared with a fresh draw (and see below for moving opponents);
-- a twist's start score, since the saved darts are counted again from it;
+- removing or renaming a hazard, a twist or an opponent;
+- building a hazard or a twist with another factory, adding, removing or renaming one of its factory's
+  numbers, or narrowing a number's range past one a saved leg can hold;
+- whether a twist clears the hazards (`Effect.clearsHazards`), or any other change to which numbers a
+  leg gets, since a saved leg must hold numbers for exactly the hazards today's content has in play;
+- another ladder ID or fewer legs. More legs need none: a run in play goes on up the longer ladder,
+  and a run already won stays won, with the legs and venues of the ladder it was won on;
 - a lower cap for the hot streak, or a lower maximum for the crowd.
 
 These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
 rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
-play goes on with the new numbers.
+play goes on with the new numbers. The one exception is what a single 1 scores: a leg saved with a
+player on 1 is refused when nothing finishes 1 any more.
+
+New content needs no new version either, so an older copy of the game that lacks it takes the save for
+a damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over
+it. That is accepted. A version is raised when the format changes.
+
+**A dealt leg keeps what it was dealt** (`src/core/run/deal.ts`). A leg's hazards, its opponent
+cards and their numbers are dealt from tables that change with every balance pass: the venues'
+hazard pools and caps, the legs' opponents, the card pools and rewards, the hazards' and twists'
+numbers. So those can change freely too, and saves outlive it:
+
+- the run keeps the hazards and cards it drew, a leg in play keeps the numbers its hazards and twist
+  started with (`leg.numbers`), and the run names the tables that dealt it (`run.deal`, a checksum of
+  them);
+- a leg that hasn't started yet, in the shop or at its cards, keeps its hazards and cards, but takes
+  today's twist numbers, hazard numbers and caps when it starts. Only what a card rolled for itself,
+  such as Side Bet's segment, stays;
+- a save dealt from today's tables must hold exactly what its seed draws for the leg, hazards and
+  cards that are missing included, so nothing in it can have been changed;
+- a save dealt from other tables can't be compared with a draw that is gone. It must hold only what
+  the content allows: hazards, twists and opponents that exist, each once, and numbers in their
+  factories' ranges, which are what keeps a leg playable, together with a floor of five seconds under
+  a visit's time (`MIN_VISIT_TIME_MS`). It goes on as it was, and the next leg is dealt from today's
+  tables.
+
+Naming other tables gives a tampered save the second, looser check. That is accepted: a save is a file
+on the player's machine, its checksum is no secret, and whoever forges it can already give themselves
+any gold and any upgrades. A change to the code that deals a leg, rather than to the tables, raises
+`DRAW_EDITION`: the draws themselves, and the values of the numbers a leg starts with (`legNumbers`).
+`deal.test.ts` pins them and fails until it is raised. Which numbers a leg has is another matter: that
+needs a new save version, as listed above.
+
+What the darts of a saved leg scored is checked as well: whole numbers from 0, as play counts them,
+and never a player left on 1 in a leg where nothing finishes 1. So no save holds a leg that can't end.
 
 **Hazards.** A hazard is an effect (`src/core/content/hazards.ts`) whose state counts the
 player's visits in the leg and keeps a level, from 0 up to a cap, rising one level every few
@@ -241,17 +283,26 @@ cards before it starts (`src/core/run/choice.ts`), after the shop: a won leg goe
 then to the next leg's cards, then to the leg. Each card names an opponent with its average and
 checkout rate, a rule twist and a gold reward paid on a win, before the next shop. The riskier
 card has the leg's rival, a stronger opponent from the ladder, a harsher twist and the bigger
-reward; the gentler card has the leg's own opponent, a gentler twist and a small reward. The ladder holds the rivals,
-each tier's twist pool, the rewards and the ranges a twist's numbers are rolled from
-(`src/core/content/ladder.ts`). The cards are drawn from their own stream of the run's seed when
-the run reaches the leg, kept in the run with the pick, and checked against a fresh draw when a
-save is read, so a reload can't swap them. A save from before the choice (version 4 and earlier)
+reward; the gentler card has the leg's own opponent, a gentler twist and a small reward. The ladder
+holds the rivals, each tier's twist pool, the rewards, what a harsh twist pays on top and the ranges a
+twist's numbers are rolled from (`src/core/content/ladder.ts`). A twist that cuts both ways can be in
+both pools, and a leg's two cards never carry the same one. The cards are drawn from their own stream
+of the run's seed when the run reaches the leg, kept in the run with the pick, and checked when a
+save is read (see "What a save is checked against"), so a reload can't swap them. A save from before the choice (version 4 and earlier)
 plays the leg it was at, in play, in the shop or between legs, against the leg's own opponent
 with no twist, and the legs after it offer their cards. A twist is an effect (`src/core/content/twists.ts`)
-that lives for its leg only: _Happy Hour_ and _Side Bet_ change what darts pay through
-`modifyReward`, and _Short Leg_ and _Long Night_ set the start score through `modifyMatch`, which
-the leg resolves once before its first dart. The checkout solver and the AI plan from whatever
-score is left, so a 301 or 701 leg needs nothing of its own. The HUD shows the twist in force.
+that lives for its leg only. _Happy Hour_, _Side Bet_ and _Rowdy House_ change what darts pay through
+`modifyReward`. _Short Leg_, _Long Night_, _Head Start_ and _Winner Stays On_ are rules of the match,
+set through `modifyMatch`, which the leg resolves once before its first dart. _Closing Time_ caps the
+visit timer, _Any Way Home_ lets every ring finish for both players, and _Quiet Night_ narrows the
+rings and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
+from whatever score is left and whatever may finish, so a twist needs nothing of its own there. Under
+_Any Way Home_ a dart may also leave 1, for the player and the rival, as long as one of their beds
+scores exactly 1 and may finish (`finishesFromOne`): with singles that score nothing, 1 is still a
+bust. _Closing Time_ shows the time the player really has, with their upgrades and the hazards. No
+twist can make a leg impossible, alone or with any upgrades and hazards, and its card says so when
+the finish is harder to hit (`src/core/content/twist-combos.test.ts`). The HUD shows the twist in
+force, with its icon.
 
 **Board.** It uses regulation geometry in millimetres from the centre:
 
@@ -303,9 +354,8 @@ with a generator of its own, so banter never moves a dart. The voices are descri
 
 The ladder refers to a character by ID, which never changes, so names, drawings and strengths can.
 In a save, only opponent cards store the ID. A saved leg without cards takes the opponent the ladder
-has there today. A save with cards is only read if they are the ones its leg draws today, so moving
-an opponent to another leg or role, removing one, or adding a leg earlier in the ladder makes the
-saves on those legs unreadable. A change like that needs a new save version and a migration
+has there today. A saved leg with cards keeps them, so opponents can move to other legs or roles and
+new ones can join. Removing one that a save can hold needs a new save version and a migration
 (`src/core/run/save.ts`).
 
 ## Milestones

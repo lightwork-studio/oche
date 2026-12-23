@@ -96,6 +96,8 @@ export interface HudHazard {
 
 /** A rule twist as the HUD and the cards show it. */
 export interface HudTwist {
+  /** Its content ID, which has its icon. */
+  readonly id: string;
   readonly name: string;
   /** What it does this leg, for example `701 to start`. */
   readonly detail: string;
@@ -375,8 +377,8 @@ export interface HudVisit {
   readonly total: number;
   /** Darts still in the hand. */
   readonly dartsLeft: number;
-  /** How the visit ended, when it ended early or won the leg. */
-  readonly status: "bust" | "checkout" | "time" | null;
+  /** How the visit ended, when it ended early, won the leg or lets the player throw again. */
+  readonly status: "bust" | "checkout" | "time" | "again" | null;
 }
 
 export interface HudEconomy {
@@ -491,7 +493,7 @@ export function hudModel(play: PlaySummary, run: HudRunInput | null = null): Hud
     twist:
       run?.twist == null || run.screen !== null
         ? null
-        : { name: run.twist.name, detail: run.twist.detail },
+        : { id: run.twist.id, name: run.twist.name, detail: run.twist.detail },
     screen: run === null ? null : screenOf(run),
     pause: run?.paused === true ? pauseOf(run) : null,
     pausable: run?.pausable === true,
@@ -831,13 +833,20 @@ function visitOf(play: PlaySummary, name: string, you: boolean): HudVisit {
         : last?.timedOut
           ? "time"
           : null;
+  // A big visit under a twist that lets the player stay at the oche: the next one is theirs too.
+  // Alone at the oche every visit is, and says nothing.
+  const again =
+    status === null &&
+    play.phase === "visit-over" &&
+    play.seats.length > 1 &&
+    play.player === play.turn;
   return {
     name,
     you,
     slots,
     total: status === "bust" ? 0 : stuck.reduce((sum, d) => sum + d.score, 0),
     dartsLeft: throwing ? slotCount - play.darts.length : 0,
-    status,
+    status: again ? "again" : status,
   };
 }
 

@@ -10,7 +10,7 @@ import { SHOP } from "../core/content/shop";
 import { currentPlayer } from "../core/match/match";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { OpponentCard, Risk } from "../core/run/choice";
-import { awaitsChoice, PLAYER, runStats, twistInfo } from "../core/run/run";
+import { awaitsChoice, PLAYER, runStats } from "../core/run/run";
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
@@ -586,7 +586,7 @@ function choiceOf(session: RunSession, ladder: Ladder): HudChoiceInput | null {
       opponent: name,
       average: profile.average,
       checkoutRate: profile.checkoutRate,
-      twist: twistInfo(c.twist, session.content),
+      twist: session.twistOf(c),
       gold: c.gold,
     };
   };

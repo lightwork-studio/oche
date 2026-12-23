@@ -15,13 +15,20 @@ import type { EffectFactory } from "../content/schema";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { reduce, replay, startMatch } from "../match/match";
-import { type HitScorer, isFinishingRing, type ScoredHit, scoreDart } from "../match/rules";
+import {
+  type HitScorer,
+  isFinishingRing,
+  type ScoredHit,
+  scoreDart,
+  scoredHit,
+} from "../match/rules";
 import {
   type CheckoutRoute,
   checkoutSolver,
   doubleSplits,
   findCheckout,
   findCheckoutAcross,
+  finishesFromOne,
 } from "./checkout";
 
 const REGULATION = createBoardGeometry();
@@ -407,6 +414,41 @@ describe("findCheckout with scoring effects", () => {
     expect(findCheckout(60, 1, REGULATION, scorer)?.darts.map((d) => d.label)).toEqual(["T20"]);
     // A treble finish is also open to set up: 57 is T19 with one dart.
     expect(findCheckout(57, 1, REGULATION, scorer)?.darts.map((d) => d.label)).toEqual(["T19"]);
+  });
+
+  it("finishes on a single when the rules let any bed finish, the biggest bed there is", () => {
+    const anyBed = (hit: Hit): ScoredHit => ({ ...scoredHit(hit), canFinish: hit.score > 0 });
+    const labels = (left: number, darts: number) =>
+      findCheckout(left, darts, REGULATION, anyBed)?.darts.map((d) => d.label);
+    // One dart: the single, before a double or treble of the same score.
+    expect(labels(18, 3)).toEqual(["S18"]);
+    expect(labels(12, 3)).toEqual(["S12"]);
+    expect(labels(2, 3)).toEqual(["S2"]);
+    // Past 20 there is no single, so the double, then the treble.
+    expect(labels(26, 1)).toEqual(["D13"]);
+    expect(labels(57, 1)).toEqual(["T19"]);
+    // Two darts end on a single too, where they can.
+    expect(labels(77, 2)).toEqual(["T20", "S17"]);
+    // The usual rules have no use for it: 18 is a double 9 there.
+    expect(findCheckout(18, 3, REGULATION)?.darts.map((d) => d.label)).toEqual(["D9"]);
+  });
+
+  it("may leave 1 where a bed scores 1 and may finish, and nowhere else", () => {
+    const anyBed = (hit: Hit): ScoredHit => ({ ...scoredHit(hit), canFinish: hit.score > 0 });
+    const worth = (factor: number) => (hit: Hit) =>
+      anyBed(hit.ring === "single" ? { ...hit, score: hit.score * factor } : hit);
+    expect(finishesFromOne(REGULATION, scoredHit)).toBe(false);
+    expect(finishesFromOne(REGULATION, anyBed)).toBe(true);
+    // A single 1 that scores nothing, or 2, doesn't finish 1. On a board whose 1 counts for 5,
+    // nothing does.
+    expect(finishesFromOne(REGULATION, worth(0))).toBe(false);
+    expect(finishesFromOne(REGULATION, worth(2))).toBe(false);
+    const noOne = createBoardGeometry(setSegmentValue(NO_MODIFIERS, 1, 5));
+    expect(finishesFromOne(noOne, anyBed)).toBe(false);
+
+    expect(findCheckout(1, 3, REGULATION, anyBed)?.darts.map((d) => d.label)).toEqual(["S1"]);
+    expect(findCheckout(1, 3, REGULATION, worth(2))).toBeNull();
+    expect(findCheckout(1, 3, REGULATION)).toBeNull();
   });
 
   it("plans with the scores the match counts, rounded, and every route wins the leg", () => {

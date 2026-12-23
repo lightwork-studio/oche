@@ -10,6 +10,7 @@ import { currentLeg, type ReplayDart } from "../match/match";
 import { createRng, type Rng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
+import { MIN_VISIT_TIME_MS } from "./conditions";
 import {
   conditionsOf,
   DEFAULT_OPPONENT,
@@ -470,6 +471,22 @@ describe("last call", () => {
     h.until(() => h.events.some((e) => e.type === "timedOut"), 20_000);
     expect(h.state.timeMs).toBeGreaterThanOrEqual(9600 - 1e-6);
     expect(h.state.timeMs).toBeLessThan(9600 + STEP + 1e-6);
+  });
+
+  it("leaves the player time to throw, however short its numbers would make a visit", () => {
+    // The most the numbers' ranges allow: 0.3 of the time, six times over, is 11 ms.
+    const harshest = { cap: 6, numbers: { factor: 0.3 } };
+    const c = hazardConfig(["last-call"], harshest);
+    expect(15_000 * 0.3 ** 6).toBeLessThan(11);
+    const h = harness(c, { "last-call": built(6) });
+    expect(h.summary.timer?.totalMs).toBe(MIN_VISIT_TIME_MS);
+    expect(MIN_VISIT_TIME_MS).toBe(5000);
+    // A game set to less than the floor keeps its own time, and no effect shortens that.
+    const quick = { ...c, visitTimeMs: 2000 };
+    expect(harness(quick, { "last-call": built(6) }).summary.timer?.totalMs).toBe(2000);
+    // Today's hazard at its cap is above the floor.
+    const today = harness(hazardConfig(["last-call"]), { "last-call": built(3) });
+    expect(today.summary.timer?.totalMs).toBeCloseTo(7680, 6);
   });
 });
 

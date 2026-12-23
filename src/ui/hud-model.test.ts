@@ -139,6 +139,21 @@ describe("the HUD", () => {
     });
   });
 
+  it("says so when the player who has just thrown throws again", () => {
+    const over = (change: Partial<PlaySummary>) =>
+      hudModel(play({ phase: "visit-over", player: 0, turn: 0, dartsLeft: 3, ...change })).visit;
+    const darts = [dart(60), dart(60), dart(20)];
+    // The next visit in the match is the same player's: they stay at the oche.
+    expect(over({ darts })).toMatchObject({ name: "You", total: 140, status: "again" });
+    // The other player's next, as after any other visit.
+    expect(over({ darts, player: 1 })?.status).toBeNull();
+    // A visit that ended another way says that instead, and one still being thrown says nothing.
+    expect(over({ darts: [dart(60), dart(60, "checkout")] })?.status).toBe("checkout");
+    expect(over({ darts, phase: "aiming" })?.status).toBeNull();
+    // Alone at the oche the next visit is always theirs.
+    expect(over({ darts, seats: [{ kind: "human", name: "You" }] })?.status).toBeNull();
+  });
+
   it("shows the checkout route only while the player is throwing", () => {
     const route = [
       { label: "T20", aim: { x: 0, y: 103 } },
@@ -731,6 +746,7 @@ describe("the HUD in a run", () => {
     );
   });
   const LONG_NIGHT = {
+    id: "long-night",
     name: "Long Night",
     detail: "701 to start",
     description: "Nobody is going home.",
@@ -752,7 +768,12 @@ describe("the HUD in a run", () => {
       opponent: "Deckhand",
       average: 56,
       checkoutRate: 0.24,
-      twist: { name: "Side Bet", detail: "Money on the 15: +4 gold a dart", description: "Money." },
+      twist: {
+        id: "bounty-segment",
+        name: "Side Bet",
+        detail: "Money on the 15: +4 gold a dart",
+        description: "Money.",
+      },
       gold: 10,
     },
   };
@@ -795,6 +816,7 @@ describe("the HUD in a run", () => {
             { label: "Checkout", value: "24%" },
           ],
           twist: {
+            id: "bounty-segment",
             name: "Side Bet",
             detail: "Money on the 15: +4 gold a dart",
             description: "Money.",
@@ -838,7 +860,11 @@ describe("the HUD in a run", () => {
       ],
     });
     const hud = hudModel(leg, run({ opponent: "Net Mender", twist: LONG_NIGHT }));
-    expect(hud.twist).toEqual({ name: "Long Night", detail: "701 to start" });
+    expect(hud.twist).toEqual({
+      id: "long-night",
+      name: "Long Night",
+      detail: "701 to start",
+    });
     expect(hud.players.map((p) => [p.name, p.score])).toEqual([
       ["You", 701],
       ["Net Mender", 701],

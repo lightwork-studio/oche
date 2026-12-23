@@ -71,12 +71,18 @@ function leg(pipeline: EffectPipeline) {
 const gold = (rewards: readonly Reward[]): number[] => rewards.map((r) => r.gold);
 
 describe("the rule twists", () => {
-  it("are the four twists of the game's content", () => {
+  it("are the ten twists of the game's content", () => {
     expect(GAME_CONTENT.ofKind("twist").map((d) => d.id)).toEqual([
       "happy-hour",
       "short-leg",
       "long-night",
       "bounty-segment",
+      "closing-time",
+      "head-start",
+      "stay-on",
+      "quiet-night",
+      "any-way-home",
+      "rowdy-house",
     ]);
   });
 
@@ -171,6 +177,42 @@ describe("the rule twists", () => {
     expect(match.state.legs[0]?.scores).toEqual([701, 701]);
   });
 
+  it("head start and winner stays on: change the leg's rules and nothing else", () => {
+    const rules = { startScore: 501, dartsPerVisit: 3 };
+    expect(twist("head-start").match(rules, {})).toEqual({ ...rules, rivalHeadStart: 60 });
+    expect(twist("stay-on").match(rules, {})).toEqual({ ...rules, stayFrom: 100 });
+    for (const id of ["head-start", "stay-on"]) {
+      const l = leg(twist(id));
+      expect(gold(l.visit("S1", "S1", "D1")), id).toEqual([1, 1, 3]);
+    }
+  });
+
+  it("closing time: nine seconds a visit instead of fifteen, for the player", () => {
+    const conditions = { visitTimeMs: 15_000, spinDegPerS: 0, aimLagMs: 0, flicker: 0 };
+    expect(twist("closing-time").conditions(conditions, {})).toEqual({
+      ...conditions,
+      visitTimeMs: 9000,
+    });
+    // A clock shorter than that already stays as it is.
+    expect(twist("closing-time").conditions({ ...conditions, visitTimeMs: 7000 }, {})).toEqual({
+      ...conditions,
+      visitTimeMs: 7000,
+    });
+  });
+
+  it("keep no state but happy hour's, and refuse any in a save", () => {
+    for (const def of GAME_CONTENT.ofKind("twist")) {
+      if (def.id === "happy-hour") continue;
+      const pipeline = twist(def.id);
+      expect(pipeline.initialStates(), def.id).toEqual({ [def.id]: null });
+      expect(() => pipeline.initialStates({ [def.id]: { visits: 1 } }), def.id).toThrow(def.id);
+    }
+  });
+
+  it("quiet night: says that the board is narrower for both", () => {
+    expect(GAME_CONTENT.get("quiet-night").description).toMatch(/narrower for you both/);
+  });
+
   it("read as one line with the numbers their card rolled", () => {
     const detail = (id: string, numbers: Record<string, number> = {}) =>
       twistDetail(GAME_CONTENT.get(id), numbers);
@@ -178,5 +220,22 @@ describe("the rule twists", () => {
     expect(detail("long-night")).toBe("701 to start");
     expect(detail("happy-hour")).toBe("Double gold for your first 5 visits");
     expect(detail("bounty-segment", { segment: 17 })).toBe("Money on the 17: +4 gold a dart");
+    expect(detail("closing-time")).toBe("9 seconds a visit");
+    expect(detail("closing-time", { ms: 7500 })).toBe("7.5 seconds a visit");
+    // With what else touches the clock counted in, when that is known.
+    const clock = (ms: number) => twistDetail(GAME_CONTENT.get("closing-time"), {}, ms);
+    expect(clock(14_000)).toBe("14 seconds a visit");
+    expect(clock(9000 * 0.8 ** 2)).toBe("5.8 seconds a visit");
+    expect(twistDetail(GAME_CONTENT.get("long-night"), {}, 14_000)).toBe("701 to start");
+    expect(detail("head-start")).toBe("Your rival starts 60 points ahead");
+    expect(detail("stay-on")).toBe("Score 100 or more to throw again");
+    expect(detail("quiet-night")).toBe("No hazards, rings 25% narrower");
+    expect(detail("any-way-home")).toBe("Any bed can finish the leg");
+    expect(detail("rowdy-house")).toBe("Full crowd: ×2 gold, +40% sway");
+    // One line each: short enough for the HUD's panel.
+    for (const def of GAME_CONTENT.ofKind("twist")) {
+      expect(detail(def.id).length, def.id).toBeLessThanOrEqual(35);
+      expect(detail(def.id), def.id).not.toBe(def.description);
+    }
   });
 });

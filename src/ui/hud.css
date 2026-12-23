@@ -249,7 +249,8 @@
   color: var(--kit-alarm);
 }
 
-.hud-status[data-status="checkout"] {
+.hud-status[data-status="checkout"],
+.hud-status[data-status="again"] {
   color: var(--kit-good);
 }
 
@@ -492,6 +493,7 @@
   height: 100%;
   background: linear-gradient(180deg, #fffaf0, #e8dcc2);
   transform-origin: left center;
+  will-change: transform;
 }
 
 .hud-timer-secs {
@@ -501,7 +503,9 @@
   font-weight: 700;
 }
 
-/* Running out: the alarm colour, and stripes, so it doesn't rest on colour alone. */
+/* Running out: the alarm colour, and stripes, so it doesn't rest on colour alone. The bar is in a
+   layer of its own: `scaleX` squeezes the stripes, and drawn along with the panel their hard edges
+   fell a pixel to one side or the other from one paint to the next. */
 .hud-timer[data-urgent="true"] .hud-timer-fill {
   background:
     repeating-linear-gradient(
@@ -738,6 +742,26 @@
   padding: var(--kit-space-3) var(--kit-space-4) calc(10 * var(--u));
 }
 
+/* A twist's title: its icon, in the ink of its name, then the name. */
+.hud-twist-name,
+.hud-opponent-twist-name {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+}
+
+.hud-twist-icon {
+  display: flex;
+  flex: none;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+}
+
+.hud-twist-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
 .hud-twist-name {
   margin-top: calc(5 * var(--u));
   color: var(--kit-gold);
@@ -874,6 +898,8 @@
 .hud-menu-resume {
   margin-top: var(--kit-space-4);
   padding: var(--kit-space-3) var(--kit-space-4) calc(7 * var(--u));
+  /* A layer of its own, as every chalkboard has (`kit.css`). */
+  will-change: transform;
   border: calc(4 * var(--u)) solid transparent;
   border-radius: var(--kit-radius-m);
   background:

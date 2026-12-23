@@ -1,6 +1,12 @@
 import { type BoardModifiers, createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
-import { assertLegRules, type Dart, type LegRules, type MatchEvent } from "../match/match";
+import {
+  assertLegRules,
+  type Dart,
+  type LegRules,
+  legRulesOf,
+  type MatchEvent,
+} from "../match/match";
 import {
   assertDartRules,
   assertHit,
@@ -8,7 +14,7 @@ import {
   type ScoredHit,
   scoredHit,
 } from "../match/rules";
-import { assertConditions, type OcheConditions } from "../play/conditions";
+import { assertConditions, MIN_VISIT_TIME_MS, type OcheConditions } from "../play/conditions";
 import type { Rng } from "../rng";
 import type { Reward } from "../run/economy";
 import { assertThrowParams, type ThrowParams } from "../throw/thrower";
@@ -114,18 +120,23 @@ export interface EffectPipeline {
    * `RangeError` naming the effect for rules outside `LEG_RULE_LIMITS`.
    */
   match(base: LegRules, states: EffectStates): LegRules;
-  /** `base` changed by every `modifyConditions`. */
+  /**
+   * `base` changed by every `modifyConditions`, with the visit time held at `MIN_VISIT_TIME_MS` or
+   * more, or at `base`'s own when that is shorter.
+   */
   conditions(base: OcheConditions, states: EffectStates): OcheConditions;
   /**
    * `base` changed by every `modifySway`. `dart` is the player's next dart, or null when it isn't
    * the player's visit. `canWin` says whether that dart can win the leg (`SwayContext`), and is only
-   * called by an effect that asks. Without it, it can't.
+   * called by an effect that asks. Without it, it can't. `crowd` is the crowd meter's level, 0
+   * without it.
    */
   throwParams(
     base: ThrowParams,
     states: EffectStates,
     dart: DartInfo | null,
     canWin?: () => boolean,
+    crowd?: number,
   ): ThrowParams;
   /** Where a dart released towards `point` lands, after every `modifyLanding` that applies. */
   landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng): Vec2;
@@ -270,6 +281,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
             forgiveBust: forgiveBy,
             extraDarts: Object.freeze(added.map((a) => Object.freeze(a))),
           });
+    // Not an effect's to change: it follows from what the beds score and may finish.
+    const canLeaveOne = dart.canLeaveOne === true;
     return Object.freeze({
       hit: Object.freeze({
         ring: scored.hit.ring,
@@ -279,6 +292,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       canFinish: scored.canFinish,
       forgiveBust: scored.forgiveBust,
       extraDarts: scored.extraDarts,
+      canLeaveOne,
       sources,
     });
   };
@@ -341,7 +355,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       return m;
     },
     match(base, states) {
-      let rules: LegRules = { startScore: base.startScore, dartsPerVisit: base.dartsPerVisit };
+      let rules = legRulesOf(base);
       for (const effect of effects) {
         if (effect.modifyMatch === undefined) continue;
         const hook = effect.modifyMatch.bind(effect);
@@ -349,7 +363,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         rules = guard(effect, "modifyMatch", () => {
           const out = hook(input, { state: stateOf(states, effect) });
           assertLegRules(out);
-          return { startScore: out.startScore, dartsPerVisit: out.dartsPerVisit };
+          return legRulesOf(out);
         });
       }
       return Object.freeze(rules);
@@ -366,16 +380,17 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
           return out;
         });
       }
-      return c;
+      const least = Math.min(base.visitTimeMs, MIN_VISIT_TIME_MS);
+      return c.visitTimeMs < least ? { ...c, visitTimeMs: least } : c;
     },
-    throwParams(base, states, dart, canWin = () => false) {
+    throwParams(base, states, dart, canWin = () => false, crowd = 0) {
       let params = base;
       for (const effect of effects) {
         if (effect.modifySway === undefined) continue;
         const hook = effect.modifySway.bind(effect);
         const input = params;
         params = guard(effect, "modifySway", () => {
-          const out = hook(input, { state: stateOf(states, effect), dart, canWin });
+          const out = hook(input, { state: stateOf(states, effect), dart, canWin, crowd });
           assertThrowParams(out);
           return out;
         });
@@ -429,7 +444,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         byDart = new Map();
         scorers.set(states, byDart);
       }
-      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}`;
+      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}|${dart.canLeaveOne === true}`;
       let scorer = byDart.get(key);
       if (scorer === undefined) {
         scorer = (hit) => score(hit, states, dart);
@@ -513,6 +528,7 @@ function freezeScored(s: ScoredHit): ScoredHit {
     canFinish: s.canFinish,
     forgiveBust: s.forgiveBust,
     extraDarts: s.extraDarts,
+    canLeaveOne: s.canLeaveOne,
   });
 }
 

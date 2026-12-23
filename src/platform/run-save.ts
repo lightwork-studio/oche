@@ -15,10 +15,11 @@ export function runSaveSlot(
   storage: SaveStorage | null,
   options: RunSessionOptions,
 ): SaveSlot<RunSession> {
+  const content = options.content === undefined ? {} : { content: options.content };
   return createSaveSlot(storage, RUN_SLOT, {
-    decode: (text) => resumeRunSession(decodeRunSave(text, options.ladder), options),
+    decode: (text) => resumeRunSession(decodeRunSave(text, options.ladder, content), options),
     check: (text) => {
-      decodeRunSave(text, options.ladder);
+      decodeRunSave(text, options.ladder, content);
     },
     isNewer: (error) => error instanceof NewerSaveError,
   });

@@ -8,7 +8,7 @@ import type { Hit } from "../core/board/hit-test";
 import type { DartInfo } from "../core/effects/effect";
 import { type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
-import type { HitScorer } from "../core/match/rules";
+import { type HitScorer, scoredHit } from "../core/match/rules";
 import {
   conditionsOf,
   type PlayConfig,
@@ -77,8 +77,10 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
           dartsAllowed: visit.dartsAllowed,
           remaining,
         };
-        const scorer = pipelineOf(config).scorer(state.effects, info);
-        const target = chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer);
+        const pipeline = pipelineOf(config);
+        const scorer = pipeline.scorer(state.effects, info);
+        const house = pipeline.scorer(state.effects, { ...info, own: false });
+        const target = chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
         lining = {
           key,
           target,
@@ -156,7 +158,8 @@ function aimAndRelease(
 /**
  * Where the bot aims its next dart, on the board at rest, by its policy's `planning` (see
  * `policy.ts`), with `remaining` to go and `dartsLeft` in the visit. `scorer` is how the leg's
- * effects score each bed for this dart.
+ * effects score each bed for this dart, and `house` how they do for everyone: the rules on the wall,
+ * without the player's own upgrades. A naive bot forgets its upgrades but plays by the leg's rules.
  */
 export function chooseTarget(
   policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
@@ -164,6 +167,7 @@ export function chooseTarget(
   dartsLeft: number,
   geometry: BoardGeometry,
   scorer: HitScorer,
+  house: HitScorer = scoredHit,
 ): Target {
   const planning: Planning = policy.planning;
   if (planning === "smart") {
@@ -174,7 +178,7 @@ export function chooseTarget(
   }
   const route =
     planning === "naive"
-      ? findCheckout(remaining, dartsLeft, geometry)
+      ? findCheckout(remaining, dartsLeft, geometry, house)
       : findCheckout(remaining, dartsLeft, geometry, scorer);
   return route?.darts[0] ?? treble20(geometry);
 }

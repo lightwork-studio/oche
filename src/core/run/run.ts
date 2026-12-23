@@ -1,5 +1,6 @@
 import { NO_MODIFIERS } from "../board/geometry";
-import { drawHazards, type Ladder, legOf, type OpponentDef, venueOf } from "../content/ladder";
+import { GAME_CONTENT } from "../content/game";
+import { type Ladder, legOf, type OpponentDef, venueOf } from "../content/ladder";
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN, MAX_LEVELS } from "../content/schema";
 import { SHOP_LIMITS } from "../content/shop";
@@ -27,8 +28,6 @@ import { readEffectStates, SNAPSHOT_LIMITS } from "../play/snapshot";
 import { createRng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import {
-  drawChoice,
-  type OpponentCard,
   type OpponentChoice,
   pick,
   pickedCard,
@@ -36,6 +35,7 @@ import {
   readOpponentChoice,
   type TwistPick,
 } from "./choice";
+import { assertDeal, dealLeg, hazardsInPlay, type LegNumbers, legNumbers } from "./deal";
 import { WALLET_MAX, type Wallet } from "./economy";
 
 /**
@@ -55,7 +55,7 @@ import { WALLET_MAX, type Wallet } from "./economy";
  * - **Hazards.** Each leg has hazards from its venue's pool (`drawHazards`), drawn when the run
  *   reaches the leg and kept in the run (`hazards`), so a saved leg goes on with the hazards it
  *   started with. They join the run's effects for that leg only (`legEffects`), capped by the
- *   venue, and build up over the leg (`content/hazards.ts`).
+ *   venue, and build up over the leg (`content/hazards.ts`). A twist can keep them away.
  *
  * - **Economy.** The run carries the player's gold and run score from leg to leg, in the same way:
  *   play starts each leg with them, the leg's darts add to them (`economy.ts`), and the run keeps
@@ -123,6 +123,11 @@ export interface RunState {
    * (version 4 and earlier) had in play, which goes on against the leg's own opponent with no twist.
    */
   readonly choice: OpponentChoice | null;
+  /**
+   * The tables the hazards and the cards were drawn from (`dealKey`), or null when they aren't
+   * today's: a leg saved by a game with others, which keeps what it was dealt (`deal.ts`).
+   */
+  readonly deal: string | null;
 }
 
 /** A visit to the shop, before leg `RunState.leg`. */
@@ -143,18 +148,20 @@ export const PLAYER = 0;
 
 /**
  * Starts a run on the ladder's first leg. `pipeline` holds the effects active from the start, and
- * their `onRunStart` events run here.
+ * their `onRunStart` events run here. The ladder's hazards and twists come from `content`.
  */
 export function startRun(
   seed: string,
   ladder: Ladder,
   pipeline: EffectPipeline = NO_EFFECTS,
+  content: ContentRegistry = GAME_CONTENT,
 ): RunState {
   assertSeed(seed);
   const effects = pipeline.runStarted(pipeline.initialStates(), {
     rng: createRng(`${seed}/run-start`),
     owner: PLAYER,
   });
+  const { hazards, choice, deal } = dealLeg(ladder, content, seed, 0);
   return {
     seed,
     ladder: ladder.id,
@@ -162,13 +169,14 @@ export function startRun(
     status: "playing",
     results: [],
     effects,
-    hazards: drawHazards(ladder, seed, 0),
+    hazards,
     upgrades: [],
     levels: {},
     gold: 0,
     score: 0,
     shop: null,
-    choice: drawChoice(ladder, seed, 0),
+    choice,
+    deal,
   };
 }
 
@@ -209,9 +217,10 @@ export interface LegSetup {
 /**
  * How the run plays leg `index`: the player against its opponent (or `setup.opponent`), with
  * `pipeline`'s effects, of which `hazards` are the leg's hazards (`legEffects` makes both). The
- * leg's rules are 501 with three darts a visit after every `modifyMatch` (a twist's start score),
- * resolved here, once, from the states the effects bring into the leg (`setup.states`), so they
- * hold for the whole leg and a saved leg replays under them.
+ * leg's rules are 501 with three darts a visit after every `modifyMatch` (a twist's start score,
+ * the rival's head start, a visit that keeps a player at the oche), resolved here, once, from the
+ * states the effects bring into the leg (`setup.states`), so they hold for the whole leg and a saved
+ * leg replays under them.
  */
 export function legConfig(
   ladder: Ladder,
@@ -221,14 +230,21 @@ export function legConfig(
   setup: LegSetup = {},
 ): PlayConfig {
   const opponent = setup.opponent ?? legOf(ladder, index).opponent;
-  const rules = pipeline.match(DEFAULT_MATCH_CONFIG, pipeline.initialStates(setup.states));
+  const { rivalHeadStart, ...rules } = pipeline.match(
+    DEFAULT_MATCH_CONFIG,
+    pipeline.initialStates(setup.states),
+  );
   return {
     board: NO_MODIFIERS,
     throw: DEFAULT_THROW_PARAMS,
     effects: pipeline,
     hazards,
     seats: [HUMAN_SEAT, { kind: "ai", ...opponent }],
-    match: { ...rules, firstStarter: index % 2 },
+    match: {
+      ...rules,
+      ...(rivalHeadStart === undefined ? {} : { headStart: [0, rivalHeadStart] }),
+      firstStarter: index % 2,
+    },
     ...DEFAULT_PLAY_TIMING,
   };
 }
@@ -239,20 +255,23 @@ export interface TwistInfo {
   readonly id: string;
   readonly name: string;
   readonly description: string;
-  /** What it does this leg, with the numbers its card rolled (`twistDetail`). */
+  /** What it does this leg, with the numbers it is played with (`twistDetail`). */
   readonly detail: string;
 }
 
 /**
  * The effects of the run's leg in play: the run's own (`base`), the leg's hazards built from
- * `content`, each capped at its venue's `maxLevel`, and the twist of the picked opponent card, with
- * the numbers the card rolled. Throws a `RangeError` for a hazard or twist `content` doesn't have.
+ * `content`, unless its twist keeps them away, and the twist of the picked opponent card. `numbers`
+ * are the ones the hazards and the twist are played with: today's for a leg that starts now
+ * (`legNumbers`), a saved leg's own for one that goes on. Throws a `RangeError` for a hazard or
+ * twist `content` doesn't have.
  */
 export function legEffects(
   run: RunState,
   ladder: Ladder,
   base: EffectPipeline,
   content: ContentRegistry,
+  numbers: LegNumbers = legNumbers(run, ladder, content),
 ): {
   readonly pipeline: EffectPipeline;
   readonly hazards: readonly HazardInfo[];
@@ -262,30 +281,38 @@ export function legEffects(
   if (run.hazards.length === 0 && card === null) {
     return { pipeline: base, hazards: [], twist: null };
   }
-  const cap = venueOf(ladder, run.leg).hazards?.maxLevel ?? 0;
-  const hazards = run.hazards.map((id): HazardInfo => {
+  const inPlay = hazardsInPlay(run, content);
+  const hazards = inPlay.map((id): HazardInfo => {
     const def = content.get(id);
     if (def.kind !== "hazard") throw new RangeError(`${id} isn't a hazard`);
-    return { id, name: def.name, cap };
+    return { id, name: def.name, cap: numbers[id]?.cap ?? 0 };
   });
-  const effects = run.hazards.map((id) => content.createEffect(id, id, { cap }));
+  const effects = inPlay.map((id) => content.createEffect(id, id, numbers[id]));
   let twist: TwistInfo | null = null;
   if (card !== null) {
-    twist = twistInfo(card.twist, content);
-    effects.push(content.createEffect(card.twist.id, card.twist.id, card.twist.numbers));
+    const played = { id: card.twist.id, numbers: numbers[card.twist.id] ?? card.twist.numbers };
+    twist = twistInfo(played, content);
+    effects.push(content.createEffect(played.id, played.id, played.numbers));
   }
   return { pipeline: createPipeline([...base.effects, ...effects]), hazards, twist };
 }
 
-/** A card's twist as players read it. Throws a `RangeError` for a twist `content` doesn't have. */
-export function twistInfo(twist: TwistPick, content: ContentRegistry): TwistInfo {
+/**
+ * A card's twist as players read it, with the time they have for a visit when it is known
+ * (`twistDetail`). Throws a `RangeError` for a twist `content` doesn't have.
+ */
+export function twistInfo(
+  twist: TwistPick,
+  content: ContentRegistry,
+  visitTimeMs?: number,
+): TwistInfo {
   const def = content.get(twist.id);
   if (def.kind !== "twist") throw new RangeError(`${twist.id} isn't a twist`);
   return {
     id: twist.id,
     name: def.name,
     description: def.description,
-    detail: twistDetail(def, twist.numbers),
+    detail: twistDetail(def, twist.numbers, visitTimeMs),
   };
 }
 
@@ -307,8 +334,8 @@ export function withoutHazards(states: EffectStates, ids: readonly string[]): Ef
  * `effects` are the states the leg left, and `wallet` the gold and run score it ended with (the
  * run's own when left out). A win pays the picked opponent card's gold on top. The run keeps the
  * states without the leg's hazards' and twist's (`withoutHazards`), and draws the next leg's
- * hazards and opponent cards. Throws if the run is over, the match isn't, or the leg's opponent
- * was never picked.
+ * hazards and opponent cards, which `content` has. Throws if the run is over, the match isn't, or
+ * the leg's opponent was never picked.
  */
 export function finishLeg(
   run: RunState,
@@ -317,6 +344,7 @@ export function finishLeg(
   ladder: Ladder,
   pipeline: EffectPipeline = NO_EFFECTS,
   wallet: Wallet = run,
+  content: ContentRegistry = GAME_CONTENT,
 ): RunState {
   if (run.status !== "playing") throw new Error("the run is over");
   if (match.winner === null) throw new Error("the leg isn't over");
@@ -340,9 +368,8 @@ export function finishLeg(
   const kept = withoutHazards(effects, legOnlyIds(run));
   if (won && !last) {
     const leg = run.leg + 1;
-    const hazards = drawHazards(ladder, run.seed, leg);
-    const choice = drawChoice(ladder, run.seed, leg);
-    return { ...run, leg, results, effects: kept, hazards, gold, score, choice };
+    const dealt = dealLeg(ladder, content, run.seed, leg);
+    return { ...run, leg, results, effects: kept, gold, score, ...dealt };
   }
   return {
     ...run,
@@ -360,13 +387,13 @@ export function finishLeg(
 /** How the run went, for the run-end summary. */
 export interface RunStats {
   readonly status: RunStatus;
-  /** Legs in the ladder. */
+  /** Legs in the run: the ladder's, or those of a won run, whose ladder may have grown since. */
   readonly legs: number;
   readonly legsPlayed: number;
   readonly legsWon: number;
   /** The venue of the leg in play, or of the last leg played. */
   readonly venue: { readonly id: string; readonly name: string; readonly index: number };
-  /** Venues in the ladder. */
+  /** Venues in the run: the ladder's, or those a won run went through. */
   readonly venues: number;
   /** Darts the player threw in the finished legs. */
   readonly darts: number;
@@ -389,13 +416,14 @@ export function runStats(run: RunState, ladder: Ladder): RunStats {
   const darts = sum(run.results.map((r) => r.darts));
   const scored = sum(run.results.map((r) => r.scored));
   const checkouts = run.results.flatMap((r) => (r.checkout === null ? [] : [r.checkout]));
+  const won = run.status === "won";
   return {
     status: run.status,
-    legs: ladder.legs.length,
+    legs: won ? run.results.length : ladder.legs.length,
     legsPlayed: run.results.length,
     legsWon: run.results.filter((r) => r.won).length,
     venue: { id: venue.id, name: venue.name, index: venue.index },
-    venues: ladder.venues.length,
+    venues: won ? venue.index + 1 : ladder.venues.length,
     darts,
     average: darts === 0 ? 0 : (scored / darts) * 3,
     bestVisit: run.results.reduce((best, r) => Math.max(best, r.bestVisit), 0),
@@ -419,13 +447,19 @@ function assertSeed(seed: string): void {
 /**
  * Reads a `RunState` from data of unknown shape, such as a parsed save, for a run on `ladder`.
  * Checks the shape, the ranges, and that the results fit the status: a run in play has won every
- * leg before the one in play, a won run won them all, and a lost run lost its last. The hazards
- * must be the leg's own draw (`drawHazards`), or none: a version 1 save had its leg in play before
- * there were hazards. The opponent cards must be the leg's own draw (`drawChoice`), picked once the
- * leg was played, or none: a version 4 save had its leg in play before there was a choice. Throws a
+ * leg before the one in play, a won run won them all, and a lost run lost its last. A won run ends
+ * on the ladder's last leg, unless other tables dealt it: its ladder may have been shorter, and a
+ * run once won stays won. The hazards and the opponent cards must be ones the leg was dealt
+ * (`assertDeal`), or none: a version 1 save had its leg in play before there were hazards, and a
+ * version 4 save before there was a choice. A card is picked once the leg was played. Throws a
  * `DataError` naming the problem.
  */
-export function readRunState(value: unknown, path: string, ladder: Ladder): RunState {
+export function readRunState(
+  value: unknown,
+  path: string,
+  ladder: Ladder,
+  content: ContentRegistry = GAME_CONTENT,
+): RunState {
   const r = readObject(value, path, [
     "seed",
     "ladder",
@@ -440,6 +474,7 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
     "score",
     "shop",
     "choice",
+    "deal",
   ]);
   const seed = readString(r.seed, `${path}.seed`, { maxLength: MAX_SEED_LENGTH });
   if (seed === "") throw new DataError(`${path}.seed is empty`);
@@ -480,6 +515,7 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
     }),
     shop: readNullable(r.shop, `${path}.shop`, readShopVisit),
     choice: readNullable(r.choice, `${path}.choice`, readOpponentChoice),
+    deal: readNullable(r.deal, `${path}.deal`, (v, p) => readString(v, p, { pattern: DEAL_KEY })),
   };
   const unowned = Object.keys(run.levels).find((id) => !run.upgrades.includes(id));
   if (unowned !== undefined) {
@@ -495,28 +531,16 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
       throw new DataError(`${path}.results[${i}]: the leg should be ${lost ? "lost" : "won"}`);
     }
   });
-  if (run.status === "won" && run.leg !== legs - 1) {
+  const deal = assertDeal(run, run.deal, path, ladder, content);
+  // From other tables (`deal` is null) the ladder may have had fewer legs than today's.
+  if (run.status === "won" && deal !== null && run.leg !== legs - 1) {
     throw new DataError(`${path}: a won run ends on the last leg`);
-  }
-  // The leg's own draw, or none for a leg a version 1 save had in play before there were hazards.
-  const drawn = drawHazards(ladder, run.seed, run.leg);
-  if (run.hazards.length > 0 && run.hazards.join() !== drawn.join()) {
-    throw new DataError(
-      `${path}.hazards: leg ${run.leg + 1} has the hazards ${drawn.join(", ") || "none"}, not ${run.hazards.join(", ")}`,
-    );
   }
   // The shop opens after a won leg, before the next, so never before the first leg or after the end.
   if (run.shop !== null && (run.status !== "playing" || run.leg === 0)) {
     throw new DataError(`${path}.shop: the shop is only open between legs of a run in play`);
   }
-  // The leg's own cards, or none: a leg without a rival, or one a version 4 save had in play.
   if (run.choice !== null) {
-    const { riskier, safer } = run.choice;
-    const own = drawChoice(ladder, run.seed, run.leg);
-    if (own === null) throw new DataError(`${path}.choice: leg ${run.leg + 1} offers no choice`);
-    if (!sameCard(riskier, own.riskier) || !sameCard(safer, own.safer)) {
-      throw new DataError(`${path}.choice: these aren't leg ${run.leg + 1}'s opponent cards`);
-    }
     // The opponent is picked once the shop has closed, and a leg that was played was played
     // against a card.
     if (run.shop !== null && run.choice.picked !== null) {
@@ -526,8 +550,11 @@ export function readRunState(value: unknown, path: string, ladder: Ladder): RunS
       throw new DataError(`${path}.choice: the run's last leg was played without a pick`);
     }
   }
-  return run;
+  return { ...run, deal };
 }
+
+/** A key as `dealKey` writes it: a checksum. */
+const DEAL_KEY = /^[0-9a-f]{8}$/;
 
 /** The levels raised, by upgrade. That an upgrade has the level is checked against the content. */
 function readLevels(value: unknown, path: string): Readonly<Record<string, number>> {
@@ -558,17 +585,6 @@ function readShopVisit(value: unknown, path: string): ShopVisit {
       integer: true,
     }),
   };
-}
-
-function sameCard(a: OpponentCard, b: OpponentCard): boolean {
-  const numbers = (n: Readonly<Record<string, number>>): string =>
-    JSON.stringify(Object.entries(n).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
-  return (
-    a.opponent === b.opponent &&
-    a.twist.id === b.twist.id &&
-    numbers(a.twist.numbers) === numbers(b.twist.numbers) &&
-    a.gold === b.gold
-  );
 }
 
 function readLegRecord(value: unknown, path: string): LegRecord {

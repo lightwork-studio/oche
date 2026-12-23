@@ -22,17 +22,18 @@ import type { Vec2 } from "../vec2";
  *   the bull as it builds up), so the board follows the states. A board that keeps turning isn't
  *   a board hook: it is the `spinDegPerS` condition below. Whose board it changes is a matter of
  *   scope (below).
- * - `modifyMatch`: the leg's match rules (`LegRules`: the start score and the darts per visit),
- *   before the leg starts. The run resolves them once per leg (`legConfig` in `run/run.ts`), from
- *   the states the effects bring into the leg, and they hold for the whole leg, so a saved leg
- *   replays under the same rules. A rule twist sets a short leg of 301 or a long night of 701 here.
+ * - `modifyMatch`: the leg's match rules (`LegRules`: the start score, the darts per visit, the
+ *   rival's head start and what a visit takes to stay at the oche), before the leg starts. The run
+ *   resolves them once per leg (`legConfig` in `run/run.ts`), from the states the effects bring into
+ *   the leg, and they hold for the whole leg, so a saved leg replays under the same rules. A rule
+ *   twist sets a short leg of 301 or a long night of 701 here.
  * - `modifyConditions`: the conditions at the oche (`OcheConditions`): the visit time, how fast
  *   the board turns, how far the aim lags the mouse, and how hard the lights flicker. Play reads
  *   them every step.
  * - `modifySway`: the player's `ThrowParams`: sway amplitude and frequency, the breath budget per
  *   visit and the release scatter. The sway's pattern is drawn per visit by the thrower and isn't
- *   part of it. The context has the player's next dart and whether it can win the leg, so a hook can
- *   steady the hand on a finish, say.
+ *   part of it. The context has the player's next dart, whether it can win the leg and how loud the
+ *   crowd is, so a hook can steady the hand on a finish, say.
  * - `modifyLanding`: where a released dart lands, before it is hit-tested (a pull, a bounce). The
  *   point is where the player sees it, in front of the board, not a point of the board: on a
  *   turning board they differ by the board's turn, and the dart is hit-tested after it.
@@ -85,6 +86,11 @@ export interface Effect<S extends EffectState = EffectState> {
    * events, which would need a slot.
    */
   readonly slotless?: boolean;
+  /**
+   * True for an effect that keeps the leg's hazards away: a run plays the leg it is active in
+   * without them (`legEffects` in `run/run.ts`).
+   */
+  readonly clearsHazards?: boolean;
   /** The state slot when the effect becomes active. `null` for an effect without memory. */
   readonly initialState: S;
   /**
@@ -169,6 +175,11 @@ export interface DartInfo {
   readonly dartsAllowed: number;
   /** The player's score before this dart. */
   readonly remaining: number;
+  /**
+   * Whether the dart may leave 1, because one of the player's beds scores exactly 1 and may finish
+   * (`finishesFromOne`). False when left out, as in every leg without a twist for it.
+   */
+  readonly canLeaveOne?: boolean;
 }
 
 export interface StateContext<S> {
@@ -191,6 +202,8 @@ export interface SwayContext<S> extends StateContext<S> {
    * exactly 0 and may finish, with every effect counted in. False without a dart.
    */
   canWin(): boolean;
+  /** The crowd meter's level, as in `EconomyState.crowd`. */
+  readonly crowd: number;
 }
 
 export interface LandingContext<S> extends DartContext<S> {

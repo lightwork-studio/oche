@@ -463,6 +463,20 @@ describe("the panel shadow", () => {
   });
 });
 
+describe("the panels' layers", () => {
+  // Two loads of a scenario only differ now and then without them, so the check in e2e may miss it.
+  it.each([
+    ["hud-panel", KIT],
+    ["hud-chalkboard", KIT],
+    ["hud-portrait", CAST],
+    ["hud-timer-fill", HUD],
+    ["hud-menu-resume", HUD],
+  ])("draw .%s apart from the rest of the HUD", (name, css) => {
+    const rule = css.match(new RegExp(`^\\.${name} \\{([^}]*)\\}`, "m"))?.[1];
+    expect(rule).toMatch(/^\s*will-change: transform;$/m);
+  });
+});
+
 describe("docs/art-direction.md", () => {
   it("documents every token of the kit", () => {
     expect(TOKENS.size).toBeGreaterThan(40);

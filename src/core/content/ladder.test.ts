@@ -115,10 +115,24 @@ describe("the placeholder ladder", () => {
     const names = PLACEHOLDER_LADDER.legs.flatMap((l) => [l.opponent.name, l.rival?.name ?? []]);
     expect(new Set(names.flat()).size).toBe(names.flat().length);
     const cards = PLACEHOLDER_LADDER.cards;
-    expect(cards?.riskier).toEqual({ twists: ["long-night", "short-leg"], gold: 40 });
-    expect(cards?.safer).toEqual({ twists: ["happy-hour", "bounty-segment"], gold: 10 });
-    // The riskier card pays more.
-    expect(cards?.riskier.gold).toBeGreaterThan(cards?.safer.gold ?? Number.POSITIVE_INFINITY);
+    if (cards === undefined) throw new Error("the ladder has no cards");
+    // Every twist of the game is on some card. Two cut both ways, so either card can carry them.
+    const { riskier, safer } = cards;
+    expect([...new Set([...riskier.twists, ...safer.twists])].sort()).toEqual(
+      GAME_CONTENT.ofKind("twist")
+        .map((d) => d.id)
+        .sort(),
+    );
+    expect(riskier.twists.filter((id) => safer.twists.includes(id))).toEqual([
+      "stay-on",
+      "rowdy-house",
+    ]);
+    // The riskier card always pays more, and most for the twists that cost the player most.
+    expect(safer.extra).toBeUndefined();
+    expect(riskier.gold).toBeGreaterThan(safer.gold);
+    const extra = riskier.extra ?? {};
+    for (const gold of Object.values(extra)) expect(gold).toBeGreaterThan(0);
+    for (const id of ["short-leg", "head-start", "closing-time"]) expect(extra).toHaveProperty(id);
   });
 
   it("refuses cards that name anything but a twist, or roll a number their twist doesn't take", () => {
@@ -246,8 +260,24 @@ describe("assertLadder", () => {
     ],
     ["a card with a bad twist ID", cards(base, { safer: { twists: ["Happy Hour"], gold: 10 } })],
     [
-      "a twist both cards can draw",
-      cards(base, { safer: { twists: ["happy-hour", "long-night"], gold: 10 } }),
+      "a safer card that may have no twist left once the riskier one has drawn",
+      cards(base, { safer: { twists: ["long-night"], gold: 10 } }),
+    ],
+    [
+      "extra gold for a twist the card can't carry",
+      cards(base, { safer: { twists: ["happy-hour"], gold: 10, extra: { "long-night": 5 } } }),
+    ],
+    [
+      "part of a gold extra",
+      cards(base, { safer: { twists: ["happy-hour"], gold: 10, extra: { "happy-hour": 1.5 } } }),
+    ],
+    [
+      "extra gold taken away",
+      cards(base, { safer: { twists: ["happy-hour"], gold: 10, extra: { "happy-hour": -1 } } }),
+    ],
+    [
+      "a card whose extra takes it past the top",
+      cards(base, { safer: { twists: ["happy-hour"], gold: 9_999, extra: { "happy-hour": 2 } } }),
     ],
     ["a card paying part of a gold", cards(base, { safer: { twists: ["happy-hour"], gold: 1.5 } })],
     ["a card taking gold", cards(base, { safer: { twists: ["happy-hour"], gold: -1 } })],

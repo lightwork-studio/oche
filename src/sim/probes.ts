@@ -75,6 +75,18 @@ const FULL_SETS = {
   nerves: ["chalked-fingers", "deep-lungs", "slow-pulse", "firm-grip"],
 } as const;
 
+/** The twists that change more than gold. */
+const TWISTS = [
+  "short-leg",
+  "long-night",
+  "closing-time",
+  "head-start",
+  "stay-on",
+  "quiet-night",
+  "any-way-home",
+  "rowdy-house",
+] as const;
+
 export const PROBES: readonly Probe[] = Object.freeze([
   {
     id: "short-leg",
@@ -91,6 +103,18 @@ export const PROBES: readonly Probe[] = Object.freeze([
       ["riskier-301", "safer-501"],
       ["riskier-701", "safer-501"],
     ],
+  },
+  {
+    id: "twists",
+    question:
+      "How much does each rule twist help or cost the player, against the leg's own opponent? (The baseline is a side bet, which changes no dart.)",
+    leg: 4,
+    gold: 0,
+    variants: [
+      { id: "plain", card: { risk: "safer", twist: "bounty-segment" }, upgrades: [] },
+      ...TWISTS.map((id) => ({ id, card: { risk: "safer", twist: id } as const, upgrades: [] })),
+    ],
+    compare: TWISTS.map((id): ProbeComparison => [id, "plain"]),
   },
   {
     id: "top-shelf",

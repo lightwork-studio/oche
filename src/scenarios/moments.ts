@@ -134,7 +134,7 @@ export function runWon(): SceneFactory {
     const { run, config } = startRunSession(FINAL_SEED, { ladder: FINAL });
     const play = snapshotPlay(startPlay(config, createRng(FINAL_SEED), ON_40));
     const storage = memorySaveStorage({
-      [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, play } }),
+      [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, numbers: {}, play } }),
     });
     const scene = scripted(createRunScene({ ladder: FINAL, storage, start: "play" }), {
       aims: [{ fromMs: 0, at: bed("D20").aim }],
