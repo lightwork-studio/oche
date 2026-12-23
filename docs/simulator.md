@@ -186,8 +186,8 @@ with `~`.
 
 **How many legs.** Nothing 4 legs in 100 out can hide once the standard error is 1 or less. The report
 works out how many legs that takes for each kind, and marks every number that isn't there yet with
-`?`. About 50,000 legs a skill settle twists, 75,000 levels and small sets, 85,000 hazards, and
-120,000 upgrades. Full sets would need about 270,000. A report of 4,000 finds only the worst outliers.
+`?`. About 50,000 legs a skill settle habits and house rules, 60,000 twists and further levels, 75,000
+small sets, 120,000 upgrades and 130,000 hazards. Full sets would need about 270,000. A report of 4,000 finds only the worst outliers.
 
 **What it can't say.**
 
