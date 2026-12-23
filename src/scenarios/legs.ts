@@ -153,6 +153,23 @@ export function ownBoard(): SceneFactory {
 }
 
 /**
+ * A leg with upgrades that change what fields score: the 5 is worth 15, trebles score 80% more, the
+ * bulls 40% more and singles nothing. The number beside the aim shows it, and fades as the smoke, as
+ * thick as it gets in the Back Room, drifts over the aim. The mouse aims, and before it moves the aim
+ * is on the bull.
+ */
+export function changedScores(): SceneFactory {
+  const owned = ["friendly-neighbour", "top-shelf-only", "cannonballs"];
+  const id = "smoke-bank";
+  const smoke = GAME_CONTENT.createEffect(id, id, { cap: 2 });
+  return createThrowScene({
+    effects: createPipeline([...upgradeEffects(owned, GAME_CONTENT), smoke]),
+    hazards: [{ id, name: GAME_CONTENT.get(id).name, cap: 2 }],
+    effectStates: { [id]: { visits: 4, level: 2 } },
+  });
+}
+
+/**
  * The widest labels a visit has. The player opens with a dart in the cabinet and two bulls, gains the
  * Spare Flight's fourth dart and hits the bull again. After the opponent's visit they do the same
  * with three darts, the Spare Flight being spent.
