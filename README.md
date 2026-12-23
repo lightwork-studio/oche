@@ -6,6 +6,7 @@ on upgrades, and survive the hazards the venues throw at you.
 
 - [Plan](docs/plan.md): the game design, the tech stack and the architecture
 - [Roadmap](docs/roadmap.md): milestones and tasks, and what each one waits for
+- [Simulator](docs/simulator.md): the bots that play the game for balance, and what they are set by
 - [Contributing](CONTRIBUTING.md) and [review and merge](docs/review-and-merge.md)
 
 ```sh

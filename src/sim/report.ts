@@ -2,7 +2,10 @@ import { characterOf } from "../core/content/cast";
 import type { Ladder, LadderLeg } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
 import type { Risk } from "../core/run/choice";
-import type { SimArgs, SimProfile, SimTask, TaskResult } from "./batch";
+import type { SimArgs, SimTask, TaskResult } from "./batch";
+import { type BotKind, DEFAULT_BOT } from "./bots";
+import { DEALT, type DealtLeg } from "./dealt";
+import { formatOutliers, type OutlierReport, outlierReport } from "./outliers";
 import { PROBES, type Probe, type ProbeComparison } from "./probes";
 import type { LegLog, RunLog } from "./run";
 
@@ -18,10 +21,14 @@ import type { LegLog, RunLog } from "./run";
 export interface SimReport {
   readonly version: 1;
   readonly args: SimArgs;
+  /** Who played. */
+  readonly bot: BotKind;
   /** Tasks that threw, with the seed to replay each. */
   readonly failures: readonly Failure[];
   readonly skills: readonly SkillReport[];
   readonly probes: readonly ProbeReport[];
+  /** What each thing is worth, from dealt legs, or null without any. */
+  readonly outliers: OutlierReport | null;
 }
 
 export interface Failure {
@@ -210,11 +217,14 @@ export function buildReport(
   const failures: Failure[] = [];
   const runs: RunLog[] = [];
   const probeLegs = new Map<string, LegLog[]>();
+  const dealt = new Map<number, DealtLeg[]>(args.skills.map((skill) => [skill, []]));
   for (const result of results) {
     if (!result.ok) {
       failures.push({ task: result.task, seed: result.seed, error: result.error });
     } else if (result.kind === "run") {
       runs.push(result.log);
+    } else if (result.kind === "dealt") {
+      dealt.get(result.task.skill)?.push(...result.log);
     } else if (result.task.kind === "probe") {
       const key = probeKey(result.task.probe, result.task.variant, result.task.skill);
       const list = probeLegs.get(key) ?? [];
@@ -225,6 +235,7 @@ export function buildReport(
   return {
     version: 1,
     args,
+    bot: args.bot ?? DEFAULT_BOT,
     failures,
     skills: args.skills.map((skill) =>
       skillReport(
@@ -236,6 +247,16 @@ export function buildReport(
     ),
     probes:
       args.probes > 0 ? probes.map((probe) => probeReport(probe, args.skills, probeLegs)) : [],
+    outliers:
+      (args.outliers ?? 0) > 0
+        ? outlierReport(
+            args.skills,
+            args.outliers ?? 0,
+            (skill) => dealt.get(skill) ?? [],
+            ladder,
+            content,
+          )
+        : null,
   };
 }
 
@@ -515,9 +536,9 @@ export function formatReport(report: SimReport): string {
   const out: string[] = [];
   const { args } = report;
   out.push(
-    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}.`,
+    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays${(args.hurry ?? 1) === 1 ? "" : `, and minds the clock ${args.hurry} times as much as usual`}.`,
   );
-  for (const s of report.skills) {
+  for (const s of args.runs > 0 ? report.skills : []) {
     out.push("");
     out.push(
       `== Skill ${s.skill}: ${s.runs} runs, ${s.won.won} won (${pct(s.won.rate)}), legs won ${num(s.legsWon.mean)} on average (median ${num(s.legsWon.p50)}), ${s.timedOut} darts lost to the visit timer`,
@@ -680,6 +701,7 @@ export function formatReport(report: SimReport): string {
       );
     }
   }
+  if (report.outliers !== null) out.push(...formatOutliers(report.outliers, table));
   out.push("");
   if (report.failures.length === 0) {
     out.push("No run threw.");
@@ -687,7 +709,7 @@ export function formatReport(report: SimReport): string {
     out.push(`${report.failures.length} tasks threw. Replay each with the command shown:`);
     for (const f of report.failures) {
       out.push(`- ${f.task.kind} seed "${f.seed}" (skill ${f.task.skill}): ${firstLine(f.error)}`);
-      out.push(`  ${replayCommand(f, args.profile)}`);
+      out.push(`  ${replayCommand(f, args)}`);
     }
   }
   return out.join("\n");
@@ -699,12 +721,25 @@ export function exitCodeOf(report: SimReport): number {
 }
 
 /** The command that plays a failed task again alone. */
-export function replayCommand(f: Failure, profile: SimProfile): string {
-  const run = `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`;
-  const from = profile === "full" ? run : `${run} --profile ${profile}`;
-  return f.task.kind === "run"
-    ? from
-    : `${from} --probe ${f.task.probe} --variant ${f.task.variant}`;
+export function replayCommand(
+  f: Failure,
+  args: Pick<SimArgs, "profile" | "bot" | "hurry">,
+): string {
+  const { profile, bot = DEFAULT_BOT, hurry = 1 } = args;
+  const run = [
+    `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`,
+    ...(profile === "full" ? [] : [`--profile ${profile}`]),
+    ...(bot === DEFAULT_BOT ? [] : [`--bot ${bot}`]),
+    ...(hurry === 1 ? [] : [`--hurry ${hurry}`]),
+  ].join(" ");
+  switch (f.task.kind) {
+    case "run":
+      return run;
+    case "probe":
+      return `${run} --probe ${f.task.probe} --variant ${f.task.variant}`;
+    case "dealt":
+      return `${run} --probe ${DEALT} --variant leg`;
+  }
 }
 
 function firstLine(text: string): string {

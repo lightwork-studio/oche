@@ -12,7 +12,8 @@ import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import { awaitsChoice, PLAYER, type RunStatus } from "../core/run/run";
 import { type RunSession, type RunSessionOptions, startRunSession } from "../core/run/session";
-import { createThrowBot, type ThrowBot } from "./bot";
+import type { ThrowBot } from "./bot";
+import { type BotKind, createBot, DEFAULT_BOT } from "./bots";
 import { goShopping, pickCard } from "./choices";
 import { skillPolicy } from "./policy";
 
@@ -29,6 +30,9 @@ import { skillPolicy } from "./policy";
  * visit's sway starts at another moment, and a given seed plays out differently. Nothing reads
  * the player's input in those phases, so no rule plays differently, and the totals over many runs
  * agree within noise. A run's seed replays the simulator's run, not a run in the game.
+ *
+ * A bot can also ask for one long step while it only looks at the board (`BotInput.forMs`). The sway,
+ * the clock and a turning board run evenly then, so that step ends where the short ones would.
  *
  * **Seeded.** The run is the game's run for `seed`, and the bot draws from streams of its own,
  * named after the seed, so the same seed and skill always give the same record.
@@ -72,7 +76,7 @@ export interface LegLog {
    */
   readonly deadEndVisits: number;
   readonly deadEndAtLoss: number | null;
-  /** The bot's darts the visit timer counted as misses: it should cut none that fine. */
+  /** The bot's darts the visit timer counted as misses. */
   readonly timedOut: number;
 }
 
@@ -102,6 +106,10 @@ export interface RunLog {
 export interface SimOptions extends Partial<RunSessionOptions> {
   /** The upgrades the run can draw from (`RunState.unlocked`): all of them when left out. */
   readonly unlocked?: readonly string[];
+  /** Who plays: `DEFAULT_BOT` when left out. */
+  readonly bot?: BotKind;
+  /** How much the human bot minds the clock, 1 as it is set (`hurriedBy`). */
+  readonly hurry?: number;
 }
 
 /** The fixed step of the player's aiming: the game's 60 steps a second. */
@@ -121,7 +129,12 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
     { ...options, ladder, content, shop: table },
     options.unlocked === undefined ? {} : { unlocked: options.unlocked },
   );
-  const throwBot = createThrowBot(policy, createRng(`${seed}/bot/throw`));
+  const throwBot = createBot(
+    options.bot ?? DEFAULT_BOT,
+    skill,
+    createRng(`${seed}/bot/throw`),
+    options.hurry,
+  );
   const shopRng = createRng(`${seed}/bot/shop`);
   const cardRng = createRng(`${seed}/bot/card`);
   const legs: LegLog[] = [];
@@ -185,7 +198,8 @@ export function playLeg(session: RunSession, bot: ThrowBot): LegLog {
         visitsSeen = leg.visits.length;
         if (deadEnds.isDeadEnd(state, leg.scores[PLAYER] ?? 0)) deadEndVisits++;
       }
-      const step = session.step(bot.input(state, config), AIM_STEP_MS);
+      const input = bot.input(state, config);
+      const step = session.step(input, input.forMs ?? AIM_STEP_MS);
       for (const e of step.events) if (e.type === "timedOut") timedOut += e.misses;
     } else {
       const step = session.step(IDLE, waitMs(state, config));

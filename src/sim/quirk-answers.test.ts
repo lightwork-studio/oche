@@ -1,30 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../core/content/game";
-import { QUIRK_ANSWERS, quirkAnswerTest } from "./quirk-answers";
+import { EVEN_RIVALS } from "./dealt";
+import { quirkAnswerTest } from "./quirk-answers";
 
 /** Legs out of 100 an answer has to win on top. */
 const WORTH = 5;
 const LEGS = 200;
 
-/** Two players and the opponents that are about their match. */
-const PAIRS = [
-  { skill: 3, average: 62, checkoutRate: 0.27 },
-  { skill: 4, average: 80, checkoutRate: 0.38 },
-] as const;
+/** Legs in 100 the answer to `quirk` wins on top at `skill`, against somebody as strong. */
+function worth(quirk: string, skill: number): number {
+  const rival = EVEN_RIVALS[skill];
+  if (rival === undefined) throw new Error(`no even rival for skill ${skill}`);
+  const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", LEGS);
+  return ((won.answers - won.ignores) / LEGS) * 100;
+}
 
-describe("knowing a habit", { timeout: 120_000 }, () => {
+describe("knowing a habit or a house rule", { timeout: 120_000 }, () => {
   const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
 
-  it("has an answer for every habit there is", () => {
-    expect(habits.length).toBeGreaterThanOrEqual(4);
-    expect(Object.keys(QUIRK_ANSWERS).sort()).toEqual([...habits].sort());
+  it.each(habits)("wins at least 5 legs more in 100 against %s", (quirk) => {
+    for (const skill of [3, 4]) {
+      expect(worth(quirk, skill), `skill ${skill}`).toBeGreaterThanOrEqual(WORTH);
+    }
   });
 
-  it.each(habits)("wins at least 5 legs more in 100 against %s", (quirk) => {
-    for (const pair of PAIRS) {
-      const won = quirkAnswerTest({ quirk, ...pair }, "quirk-answers", LEGS);
-      const more = ((won.answers - won.ignores) / LEGS) * 100;
-      expect(more, `skill ${pair.skill}`).toBeGreaterThanOrEqual(WORTH);
-    }
+  // The clock of Last Orders asks for nothing but trebles, which the bot goes for anyway.
+  const rules = GAME_CONTENT.ofKind("rule").map((d) => d.id);
+  it.each(rules.filter((id) => id !== "last-orders"))("wins as many under %s", (quirk) => {
+    expect(worth(quirk, 4)).toBeGreaterThanOrEqual(WORTH);
   });
 });

@@ -25,9 +25,13 @@ import type { Vec2 } from "../core/vec2";
 import { type Planning, type SkillPolicy, TIMER_MARGIN_MS } from "./policy";
 
 /**
- * The bot at the oche: it throws the player's darts through the real throw model, one fixed step
- * at a time, as a person at the keyboard would. How well it times its throws and where it aims
- * come from its skill's policy (`policy.ts`, which documents both).
+ * The quick bot at the oche: it throws the player's darts through the real throw model, one fixed
+ * step at a time. How well it times its throws and where it aims come from its skill's policy
+ * (`policy.ts`, which documents both).
+ *
+ * It points at its target at once and throws after 0.3 to 1.5 seconds, so it never feels the visit
+ * timer or a dragging aim. The simulator's own player is the human bot (`human.ts`), which does. This
+ * one is kept to compare against, and both choose their targets here (`targetNow`).
  *
  * It is stateful (it remembers the dart it is lining up and a click on its way), so use one bot
  * per run. Its own randomness (reaction times) comes from its own `Rng`, so it never takes a number
@@ -35,7 +39,16 @@ import { type Planning, type SkillPolicy, TIMER_MARGIN_MS } from "./policy";
  */
 export interface ThrowBot {
   /** What the player does this step, for the leg at the oche. */
-  input(state: PlayState, config: PlayConfig): PlayInput;
+  input(state: PlayState, config: PlayConfig): BotInput;
+}
+
+/** What a bot does, and for how long. */
+export interface BotInput extends PlayInput {
+  /**
+   * How long nothing but time passes, in milliseconds: the bot would give this same input at every
+   * step of it, so the simulator may take it in one step. One fixed step when left out.
+   */
+  readonly forMs?: number;
 }
 
 const IDLE: PlayInput = Object.freeze({ aim: null, breathe: false, throw: false });
@@ -59,11 +72,7 @@ interface Lining {
   clickAtMs: number | null;
 }
 
-/** Where a bot aims its next dart in place of its policy's choice, or null to leave it at that. */
-export type AimChoice = (state: PlayState, config: PlayConfig) => Target | null;
-
-/** `choose` can take over where the bot aims (`quirk-answers.ts` does). It throws as well as ever. */
-export function createThrowBot(policy: SkillPolicy, rng: Rng, choose?: AimChoice): ThrowBot {
+export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
   let lining: Lining | null = null;
   return {
     input(state, config) {
@@ -73,22 +82,7 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng, choose?: AimChoice
       if (visit === null) return IDLE;
       const key = `${leg.visits.length}:${visit.darts.length}`;
       if (lining === null || lining.key !== key || state.phaseMs === 0) {
-        const remaining = leg.scores[PLAYER] ?? 0;
-        const dartsLeft = visit.dartsAllowed - visit.darts.length;
-        const info: DartInfo = {
-          player: PLAYER,
-          own: true,
-          leg: leg.index,
-          index: visit.darts.length,
-          dartsAllowed: visit.dartsAllowed,
-          remaining,
-        };
-        const pipeline = pipelineOf(config);
-        const scorer = pipeline.scorer(state.effects, info);
-        const house = houseRules(pipeline).scorer(state.effects, info);
-        const target =
-          choose?.(state, config) ??
-          chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
+        const target = targetNow(policy, state, config);
         // It finds a bed it can't see less exactly: up to twice as far off when it is hidden.
         const hidden = coverOver(
           leadAim(state, config, target.aim),
@@ -110,6 +104,45 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng, choose?: AimChoice
       return aimAndRelease(policy, lining, state, config);
     },
   };
+}
+
+/** The dart in the bot's hand, and how the leg's effects score a bed for it. */
+export interface InHand {
+  readonly remaining: number;
+  readonly dartsLeft: number;
+  readonly scorer: HitScorer;
+  /** The same without the player's own upgrades: the rules on the wall. */
+  readonly house: HitScorer;
+}
+
+/** The dart in the bot's hand. The player's visit must be in play. */
+export function dartInHand(state: PlayState, config: PlayConfig): InHand {
+  const leg = currentLeg(state.match);
+  const visit = leg.current;
+  if (visit === null) throw new Error("no visit is in play");
+  const remaining = leg.scores[PLAYER] ?? 0;
+  const info: DartInfo = {
+    player: PLAYER,
+    own: true,
+    leg: leg.index,
+    index: visit.darts.length,
+    dartsAllowed: visit.dartsAllowed,
+    remaining,
+  };
+  const pipeline = pipelineOf(config);
+  const scorer = pipeline.scorer(state.effects, info);
+  const house = houseRules(pipeline).scorer(state.effects, info);
+  return { remaining, dartsLeft: visit.dartsAllowed - visit.darts.length, scorer, house };
+}
+
+/** Where the bot with `policy` aims the dart in its hand. The player's visit must be in play. */
+export function targetNow(
+  policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
+  state: PlayState,
+  config: PlayConfig,
+): Target {
+  const { remaining, dartsLeft, scorer, house } = dartInHand(state, config);
+  return chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
 }
 
 function pipelineOf(config: PlayConfig): EffectPipeline {

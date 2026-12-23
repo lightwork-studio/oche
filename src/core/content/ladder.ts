@@ -200,8 +200,10 @@ function bossLeg(
  * Some twists can be on either card, because they cut both ways. A boss averages about what the leg
  * before does, since their rule comes on top, and pays more than any card.
  *
- * These are first guesses, checked with the simulator only so far that no venue is a wall. M4.T7
- * balances them. The ID says "placeholder" because saves name it.
+ * These are first guesses, checked with the simulator only so far that no venue is a wall. In small
+ * samples Long Night and Winner Stays On weren't harder for a skill 4 bot than a plain leg. How much
+ * Closing Time and a boss's clock cost depends on how the bot hurries, which is a guess
+ * (`docs/simulator.md`). M4.T7 balances them. The ID says "placeholder" because saves name it.
  */
 export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   id: "placeholder-1",

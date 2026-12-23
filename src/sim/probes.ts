@@ -5,8 +5,7 @@ import { createRng } from "../core/rng";
 import { type Against, drawChoice, drawFoe, type Risk } from "../core/run/choice";
 import { type RunState, startRun } from "../core/run/run";
 import { resumeRunSession } from "../core/run/session";
-import { createThrowBot } from "./bot";
-import { skillPolicy } from "./policy";
+import { createBot, DEFAULT_BOT } from "./bots";
 import { type LegLog, playLeg, type SimOptions } from "./run";
 
 /**
@@ -241,7 +240,12 @@ export function playProbe(
     { run, leg: null },
     { ...options, ladder, content, shop: table },
   );
-  const bot = createThrowBot(skillPolicy(skill), createRng(`${seed}/bot/throw`));
+  const bot = createBot(
+    options.bot ?? DEFAULT_BOT,
+    skill,
+    createRng(`${seed}/bot/throw`),
+    options.hurry,
+  );
   return playLeg(session, bot);
 }
 
