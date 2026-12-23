@@ -71,11 +71,11 @@ describe("the HUD", () => {
   it("shows both players' scores and legs, and marks whose visit it is", () => {
     const hud = hudModel(play({ scores: [321, 440], legsWon: [2, 1], turn: 1, player: 1 }));
     expect(hud.players).toEqual([
-      { name: "You", score: 321, legs: 2, active: false, you: true },
-      { name: "Regular", score: 440, legs: 1, active: true, you: false },
+      { name: "You", score: 321, legs: 2, active: false, you: true, first: false },
+      { name: "Regular", score: 440, legs: 1, active: true, you: false, first: false },
     ]);
-    expect(hud.turn).toEqual({ name: "Regular", you: false, board: null });
-    expect(hudModel(play()).turn).toEqual({ name: "You", you: true, board: null });
+    expect(hud.turn).toEqual({ name: "Regular", you: false, board: null, first: null });
+    expect(hudModel(play()).turn).toEqual({ name: "You", you: true, board: null, first: null });
   });
 
   it("shows the visit: a slot per dart, the total of the darts that stuck, and darts left", () => {
@@ -517,7 +517,7 @@ describe("the HUD in a run", () => {
       line: "Knocked out on leg 4 of 13, at The Harbour Bar.",
       rows: [
         { label: "Legs won", value: "3 of 13" },
-        { label: "Venue reached", value: "The Harbour Bar (2 of 3)" },
+        { label: "Venue reached", value: "The Harbour Bar (2 of 4)" },
         { label: "Darts", value: "45" },
         { label: "Average", value: "100.20" },
         { label: "Best visit", value: "140" },
@@ -585,11 +585,11 @@ describe("the HUD in a run", () => {
   });
 
   it("sums a won run up, and a run without a checkout", () => {
-    const won: RunStats = { ...stats, status: "won", legsPlayed: 9, legsWon: 9 };
+    const won: RunStats = { ...stats, status: "won", legsPlayed: 13, legsWon: 13 };
     expect(hudModel(play(), run({ stats: won, screen: "summary" })).screen).toMatchObject({
       won: true,
       title: "Run won",
-      line: "You beat all 9 opponents.",
+      line: "You beat all 13 opponents.",
     });
     const none: RunStats = { ...stats, status: "lost", checkouts: 0, bestCheckout: null };
     const screen = hudModel(play(), run({ stats: none, screen: "summary" })).screen;
@@ -604,6 +604,7 @@ describe("the HUD in a run", () => {
     expect(hudModel(play({ board: "house", turn: 1, player: 1 })).turn).toEqual({
       name: "Regular",
       you: false,
+      first: null,
       board: "House board",
     });
   });

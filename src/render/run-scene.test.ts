@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { findCheckout } from "../core/ai/checkout";
-import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { characterOf } from "../core/content/cast";
+import { drawHazards, drawPeople, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { currentLeg, currentPlayer, dartsLeft } from "../core/match/match";
 import {
   checksumOf,
@@ -93,6 +94,12 @@ function idle(game: OcheGame, ms: number): void {
 function finish(game: OcheGame, throwing = true): void {
   for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) play(game, 1, throwing);
   expect(game.state.phase).toBe("leg-over");
+}
+
+/** Steps up to the boss who waits at the leg, once their screen takes presses. */
+function stepUp(game: OcheGame): void {
+  idle(game, SCREEN_GUARD_MS);
+  game.stepUp?.();
 }
 
 /** A run game past the title: in the saved run, or in a new one on `seed` when there is none. */
@@ -250,6 +257,8 @@ describe("the run in the game", () => {
   it("goes from the result card through the shop to the next leg after a win, saving each step", () => {
     const storage = memorySaveStorage();
     const game = inRun("next", { storage });
+    const [, second] = drawPeople(PLACEHOLDER_LADDER, "next");
+    const { name, quirk } = characterOf(second?.own ?? "");
     finish(game);
     expect(game.run()).toMatchObject({ leg: 0, status: "playing", stats: { legsWon: 1 } });
     expect(game.hudRun()?.stats.status).toBe("playing");
@@ -260,7 +269,7 @@ describe("the run in the game", () => {
     game.resultAction();
     expect(game.run()).toMatchObject({ leg: 0, screen: "shop", saves });
     expect(game.waiting).toBe(true);
-    expect(game.hudRun()?.shop).toMatchObject({ leg: 1, opponent: "Frankie" });
+    expect(game.hudRun()?.shop).toMatchObject({ leg: 1, opponent: name });
     // Nothing plays while the shop is open.
     const state = game.state;
     expect(game.step({ aim: T20, breathe: false, throw: true }, STEP)).toEqual([]);
@@ -295,12 +304,16 @@ describe("the run in the game", () => {
     game.leaveShop?.();
     expect(game.run()).toMatchObject({
       leg: 1,
-      opponent: "Frankie",
+      opponent: name,
       screen: null,
       saves: saves + 1,
       shop: null,
-      // The upgrade bought, then the leg's hazard.
-      effects: ["bar-towel", "last-call"],
+      // The upgrade bought, then the leg's hazard, then a habit.
+      effects: [
+        "bar-towel",
+        ...drawHazards(PLACEHOLDER_LADDER, "next", 1),
+        ...(quirk === undefined ? [] : [quirk]),
+      ],
     });
     expect(game.state).toMatchObject({ phase: "aiming", guardMs: 500 });
     expect(dartsLeft(game.state.match)).toBe(3);
@@ -653,12 +666,13 @@ describe("the opponent choice in the game", () => {
   it("shows the cards after the third leg's win and the shop, then plays the picked card", () => {
     const storage = savedAfter(2);
     const game = inRun("ignored", { storage });
-    expect(game.run()).toMatchObject({ leg: 2, screen: null, choice: null, twist: null });
+    expect(game.run()).toMatchObject({ leg: 2, screen: "boss", choice: null, twist: null });
+    stepUp(game);
     finish(game);
     expect(game.run()).toMatchObject({ status: "playing", stats: { legsWon: 3 } });
     expect(game.run()?.choice?.picked).toBeNull();
-    // That leg had no card, so its result names no reward.
-    expect(game.hudRun()?.purse).toBeNull();
+    // That leg had no card, and its result names the boss's purse.
+    expect(game.hudRun()?.purse).toBe(50);
 
     // The shop comes first: no card can be picked while it is open.
     game.resultAction();
@@ -720,6 +734,7 @@ describe("the opponent choice in the game", () => {
     const game = inRun("ignored", { storage });
     const venues = () => ({ now: game.venue, next: game.nextVenue });
     expect(venues()).toEqual({ now: "back-room", next: null });
+    stepUp(game);
     finish(game);
     expect(game.nextVenue).toBeNull();
     // The third win ends the Back Room's legs. The room stays while the shop and the cards wait.
@@ -777,6 +792,80 @@ describe("the opponent choice in the game", () => {
       twist: "bounty-segment",
       choice: { picked: "safer" },
     });
+  });
+});
+
+describe("a boss in the game", () => {
+  const savedAfter = (legs: number) =>
+    memorySaveStorage({ [FILES.save]: encodeRunSave({ run: choiceRun(legs), leg: null }) });
+
+  it("is announced with their rule before the leg, which waits for the player to step up", () => {
+    const storage = savedAfter(2);
+    const game = inRun("ignored", { storage });
+    expect(game.run()).toMatchObject({ leg: 2, screen: "boss", opponent: "Peg" });
+    expect(game.waiting).toBe(true);
+    expect(game.boss).toBe(true);
+    expect(game.hudRun()).toMatchObject({
+      screen: "boss",
+      starts: true,
+      foe: { id: "landlady", gold: 50, quirk: { id: "last-orders", rule: true } },
+    });
+    // Nothing plays under the announcement, neither the player nor the clock.
+    const { state } = game;
+    expect(game.step({ aim: T20, breathe: false, throw: true }, STEP)).toEqual([]);
+    game.resultAction();
+    expect(game.state).toBe(state);
+    // A press as it comes up was meant for the screen before it.
+    game.stepUp?.();
+    idle(game, SCREEN_GUARD_MS - STEP);
+    game.stepUp?.();
+    expect(game.run()?.screen).toBe("boss");
+    idle(game, STEP);
+    game.stepUp?.();
+    expect(game.run()?.screen).toBeNull();
+    // And the press that starts the leg throws nothing.
+    expect(game.state).toMatchObject({ phase: "aiming", guardMs: 500 });
+    // Stepping up is for the announcement alone.
+    play(game, 60);
+    const later = game.state;
+    game.stepUp?.();
+    expect(game.state).toBe(later);
+  });
+
+  it("is announced again after a reload, until the leg has started", () => {
+    const storage = savedAfter(2);
+    const before = createRunGame("ignored", { storage });
+    expect(before.run()).toMatchObject({ screen: "title", canContinue: true });
+    // Behind the title, nobody steps up.
+    idle(before, SCREEN_GUARD_MS);
+    before.stepUp?.();
+    expect(before.run()?.screen).toBe("title");
+    before.continueRun?.();
+    expect(before.run()?.screen).toBe("boss");
+    stepUp(before);
+    expect(before.run()?.screen).toBeNull();
+    play(before, 400);
+    before.flush();
+    expect(inRun("ignored", { storage }).run()).toMatchObject({ leg: 2, screen: null });
+  });
+
+  it("can be paused over, and the announcement is still there after", () => {
+    const game = inRun("ignored", { storage: savedAfter(2) });
+    idle(game, SCREEN_GUARD_MS);
+    game.pause?.();
+    expect(game.run()).toMatchObject({ paused: true, screen: "boss" });
+    game.stepUp?.();
+    expect(game.run()?.screen).toBe("boss");
+    game.resume?.();
+    expect(game.run()).toMatchObject({ paused: false, screen: "boss" });
+    stepUp(game);
+    expect(game.run()?.screen).toBeNull();
+  });
+
+  it("isn't who waits at other legs: those start at once", () => {
+    const game = inRun("ignored", { storage: savedAfter(1) });
+    expect(game.run()).toMatchObject({ leg: 1, screen: null });
+    expect(game.boss).toBe(false);
   });
 });
 
