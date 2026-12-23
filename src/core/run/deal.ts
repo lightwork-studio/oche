@@ -43,6 +43,10 @@ import type { LegRecord } from "./tally";
  * checksum can already write themselves any gold and any upgrades; naming other tables gets them no
  * further than that. What the check keeps out is damage and content that doesn't exist or fit.
  *
+ * **Tiers.** The run's difficulty tier bends the ladder's strengths and hazard caps
+ * (`content/tiers.ts`), so everything here takes the ladder as the run plays it (`ladderOf`), and each tier
+ * has a key of its own. A leg played again with a spare leg keeps what it was dealt.
+ *
  * So a change to the tables needs no new save version. These still do: removing or renaming a
  * hazard, a twist, a quirk or an opponent that a save can hold, changing an effect's factory, its
  * state or which numbers it has, whether a twist clears the hazards, narrowing a number's range
@@ -66,7 +70,9 @@ export interface Dealt {
 
 /** Whom the run played on the legs before leg `index`, as far as its results say. */
 function metBefore(results: readonly LegRecord[], index: number): readonly string[] {
-  return results.slice(0, index).flatMap(({ tally }) => (tally === null ? [] : [tally.opponent]));
+  return results
+    .filter((r) => r.leg < index)
+    .flatMap(({ tally }) => (tally === null ? [] : [tally.opponent]));
 }
 
 /**

@@ -142,7 +142,7 @@ function runWith(
   return {
     ...start,
     leg: 3,
-    results: [won, won, won],
+    results: [0, 1, 2].map((leg) => ({ leg, ...won })),
     upgrades,
     hazards,
     deal: null,

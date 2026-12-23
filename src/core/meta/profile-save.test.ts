@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { STYLES } from "../content/styles";
 import { checksumOf, type Migration, NewerSaveError, SaveError } from "../save-file";
-import { legWon, runWith } from "./fixtures";
+import { legLost, legWon, runWith } from "./fixtures";
 import { NEW_PROFILE } from "./profile";
 import {
   decodeProfile,
@@ -11,6 +11,7 @@ import {
   PROFILE_MIGRATIONS,
   PROFILE_VERSION,
   v1ToV2,
+  v2ToV3,
 } from "./profile-save";
 import { track } from "./track";
 import { openStyles, openUpgrades } from "./unlocks";
@@ -28,6 +29,11 @@ import { openStyles, openUpgrades } from "./unlocks";
  *   the Old Pair and one with the All-Weathers, left one with the Handful after four legs, and is three
  *   legs into another with it: 41 legs won and 4 lost, 641 darts, 17 unlocks, the three styles among
  *   them, and 13 achievements. A simple bot played these too.
+ * - `profile-v3.save` was written by version 3. Its player lost a run on each tier: on Tuesday Night with
+ *   both spare legs gone, on Thursday Night without hints, and on Saturday Night with the Old Pair. They
+ *   left another in the middle of a leg played again, and are in run 5 on Tuesday Night (`run-v13.save`),
+ *   without hints, playing their fourth leg again: 15 legs won and 8 lost, 506 darts, 13 unlocks and 8
+ *   achievements. A simple bot played these too, and lost legs on purpose.
  */
 const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   query: "?raw",
@@ -67,18 +73,20 @@ describe("the profile's file", () => {
       counted: {
         floor: 2,
         runs: [
-          { run: 3, legs: 9, over: "won", left: null, lostTo: null },
+          { run: 3, legs: 9, over: "won", lostOn: null, left: null, losses: [] },
           {
             run: 4,
-            legs: 5,
+            // The fifth, which it lost, was in version 1's count.
+            legs: 4,
             over: "lost",
+            lostOn: 4,
             left: { darts: 14, busts: 5 },
-            lostTo: "ferry-captain",
+            losses: ["ferry-captain"],
           },
-          { run: 5, legs: 2, over: null, left: { darts: 9, busts: 0 }, lostTo: null },
-          { run: 6, legs: 9, over: "won", left: null, lostTo: null },
-          { run: 7, legs: 9, over: "won", left: null, lostTo: null },
-          { run: 8, legs: 4, over: null, left: null, lostTo: null },
+          { run: 5, legs: 2, over: null, left: { darts: 9, busts: 0 }, losses: [] },
+          { run: 6, legs: 9, over: "won", lostOn: null, left: null, losses: [] },
+          { run: 7, legs: 9, over: "won", lostOn: null, left: null, losses: [] },
+          { run: 8, legs: 4, over: null, lostOn: null, left: null, losses: [] },
         ],
       },
       totals: {
@@ -121,7 +129,45 @@ describe("the profile's file", () => {
     expect(v2.unlocks).toHaveLength(17);
     expect(v2.achievements).toHaveLength(13);
     expect(openStyles(v2)).toEqual(STYLES.map((s) => s.id));
-    expect(encodeProfile(v2)).toBe(fixture(2));
+    // Every run before version 3 was played on the tier that leaves the ladder as it is, with hints.
+    expect(v2).toMatchObject({
+      tiers: { thursday: { won: 0, lost: 4 } },
+      tier: "thursday",
+      hints: true,
+    });
+
+    const v3 = decodeProfile(fixture(3));
+    expect(v3).toMatchObject({
+      tiers: {
+        tuesday: { won: 0, lost: 1 },
+        thursday: { won: 0, lost: 1 },
+        saturday: { won: 0, lost: 1 },
+      },
+      tier: "tuesday",
+      hints: false,
+      style: "handful",
+      counted: {
+        floor: 0,
+        runs: [
+          { run: 1, legs: 4, over: "lost", lostOn: 4, losses: ["tide-caller", "tide-caller"] },
+          { run: 2, legs: 3, over: "lost", lostOn: 3, losses: ["lamp-keeper"] },
+          { run: 3, legs: 2, over: null, lostOn: null, left: { darts: 51 }, losses: ["landlady"] },
+          { run: 4, legs: 3, over: "lost", lostOn: 3, losses: ["tide-caller"] },
+          {
+            run: 5,
+            legs: 3,
+            over: null,
+            lostOn: null,
+            left: { darts: 32 },
+            losses: ["tide-caller"],
+          },
+        ],
+      },
+      totals: { runs: 5, runsWon: 0, runsLost: 3, legsWon: 15, legsLost: 8, darts: 506 },
+    });
+    expect(v3.unlocks).toHaveLength(13);
+    expect(v3.achievements).toHaveLength(8);
+    expect(encodeProfile(v3)).toBe(fixture(3));
   });
 
   it("brings version 1 to version 2: every run that ended was played with the first style", () => {
@@ -144,6 +190,85 @@ describe("the profile's file", () => {
     expect(v1ToV2({ counted: null })).toEqual({ counted: null });
   });
 
+  it("brings version 2 to version 3: the tier every run was on, and what was counted in its new form", () => {
+    const { data } = JSON.parse(fixture(2));
+    const v3 = v2ToV3(data) as typeof data;
+    const { counted: _, ...rest } = data;
+    expect(v3).toMatchObject({
+      ...rest,
+      tiers: { thursday: { won: 0, lost: 4 } },
+      tier: "thursday",
+      hints: true,
+    });
+    const run = { run: 1, seed: "one", legs: 3, over: null, left: null, lostTo: null };
+    const left = data.counted.runs.find((r: { left: unknown }) => r.left !== null).left;
+    const up = (change: object) => {
+      const counted = { floor: 0, runs: [{ ...run, ...change }] };
+      return decodeProfile(file(2, { ...data, counted })).counted.runs[0];
+    };
+    const same = { run: 1, seed: "one", legs: 3 };
+    expect(up({})).toEqual({ ...same, over: null, lostOn: null, left: null, losses: [] });
+    expect(up({ left })).toEqual({ ...same, over: null, lostOn: null, left, losses: [] });
+    expect(up({ over: "won" })).toEqual({
+      ...same,
+      over: "won",
+      lostOn: null,
+      left: null,
+      losses: [],
+    });
+    // Its third leg was lost, and may still be won.
+    expect(up({ over: "lost", left, lostTo: "regular" })).toEqual({
+      ...same,
+      legs: 2,
+      over: "lost",
+      lostOn: 2,
+      left,
+      losses: ["regular"],
+    });
+    // Its third leg had been won before the run was lost, from an older save.
+    expect(up({ over: "lost" })).toEqual({
+      ...same,
+      over: "lost",
+      lostOn: 2,
+      left: null,
+      losses: [],
+    });
+    const none = { ...data, totals: { ...data.totals, runsWon: 0, runsLost: 0 } };
+    expect(v2ToV3(none)).toMatchObject({ tiers: {} });
+    for (const field of ["tiers", "tier", "hints"]) {
+      expect(() => decodeProfile(file(2, { ...data, [field]: true })), field).toThrow(
+        `${field}: version 2 has no such field`,
+      );
+    }
+    for (const field of ["lostOn", "losses"]) {
+      expect(() => up({ [field]: null }), field).toThrow(`${field}: version 2 has no such field`);
+    }
+    // What isn't version 2's shape passes on as it is, for the reader to reject.
+    expect(v2ToV3([2])).toEqual([2]);
+    expect(v2ToV3({ counted: null })).toEqual({ counted: null });
+  });
+
+  it("goes on with a run version 2 counted as lost, should its last leg be won after all", () => {
+    const { data } = JSON.parse(fixture(1));
+    const v1 = decodeProfile(fixture(1));
+    // Run 4 lost its fifth leg to the ferry captain.
+    const four = data.counted.runs[1];
+    expect(four).toMatchObject({ run: 4, legs: 5, over: "lost" });
+    const won = runWith(Array(5).fill(legWon()), { number: 4 }, four.seed);
+    const next = track(v1, won, null, GAME_CONTENT).profile;
+    expect(next.totals).toMatchObject({
+      runsLost: 0,
+      legsLost: 0,
+      legsWon: v1.totals.legsWon + 1,
+    });
+    expect(next.opponents["ferry-captain"]).toEqual({ won: 1, lost: 0 });
+    expect(next.tiers).toEqual({ thursday: { won: 3, lost: 0 } });
+    // The same loss again adds nothing.
+    const legs = [...Array(4).fill(legWon()), legLost({ opponent: "ferry-captain" })];
+    const again = track(v1, runWith(legs, { number: 4 }, four.seed), null, GAME_CONTENT).profile;
+    expect(again.totals).toMatchObject({ legsLost: 1, runsLost: 1, legsWon: v1.totals.legsWon });
+  });
+
   it("has a step from every version before its own to the next", () => {
     const from = Object.keys(PROFILE_MIGRATIONS).map(Number);
     expect(from).toEqual(Array.from({ length: PROFILE_VERSION - 1 }, (_, i) => i + 1));
@@ -151,7 +276,7 @@ describe("the profile's file", () => {
 
   it("is brought up to date one version at a time, when there are more", () => {
     // Two versions that never were, each filling in a field the one before lacked.
-    const { totals, bests, ...early } = JSON.parse(fixture(2)).data;
+    const { totals, bests, ...early } = JSON.parse(fixture(3)).data;
     const migrations: Record<number, Migration> = {
       1: (data) => ({ ...(data as object), bests }),
       2: (data) => {
@@ -160,8 +285,8 @@ describe("the profile's file", () => {
       },
     };
     const three = { version: 3, migrations };
-    expect(decodeProfile(file(1, early), three)).toEqual(decodeProfile(fixture(2)));
-    expect(decodeProfile(file(2, { ...early, bests }), three)).toEqual(decodeProfile(fixture(2)));
+    expect(decodeProfile(file(1, early), three)).toEqual(decodeProfile(fixture(3)));
+    expect(decodeProfile(file(2, { ...early, bests }), three)).toEqual(decodeProfile(fixture(3)));
     // Without a step it says so, and doesn't guess.
     expect(() => decodeProfile(file(0, early))).toThrow(/no way to read a version 0 save/);
   });

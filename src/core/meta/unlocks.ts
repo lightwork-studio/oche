@@ -1,5 +1,6 @@
 import type { ContentRegistry } from "../content/registry";
 import { FIRST_STYLE, STYLES } from "../content/styles";
+import { FIRST_TIER, hasTier } from "../content/tiers";
 import type { Profile } from "./profile";
 import { type Condition, progressOf } from "./stats";
 
@@ -88,6 +89,11 @@ export function openStyles(profile: Profile): string[] {
  */
 export function lastStyle(profile: Profile): string {
   return openStyles(profile).includes(profile.style) ? profile.style : FIRST_STYLE;
+}
+
+/** The tier a new run is offered with first: the last run's, or the first one for a new player. */
+export function lastTier(profile: Profile): string {
+  return hasTier(profile.tier) ? profile.tier : FIRST_TIER;
 }
 
 /** The upgrades of `content` that are open to a player with `profile`, for a new run. */

@@ -16,7 +16,7 @@ type Tallies = Readonly<Record<string, Tally>>;
  * count twice: what it has earned, its better bests, and each total where its own is higher. Nothing
  * is ever added up, since nobody can say for sure what the two have in common. So the totals can be
  * lower than what was played on both, but never higher, and never lower than either showed. The next
- * run is offered with the style of the one that stays.
+ * run is offered with the style, the tier and the hints of the one that stays.
  */
 export function joinProfiles(stays: Profile, other: Profile): Profile {
   const joinTallies = (a: Tallies, b: Tallies): Tallies =>
@@ -31,7 +31,10 @@ export function joinProfiles(stays: Profile, other: Profile): Profile {
     finishes: joinTables(stays.finishes, other.finishes, Math.max),
     opponents: joinTallies(stays.opponents, other.opponents),
     styles: joinTallies(stays.styles, other.styles),
+    tiers: joinTallies(stays.tiers, other.tiers),
     style: stays.style,
+    tier: stays.tier,
+    hints: stays.hints,
     unlocks: joinEarned(stays.unlocks, other.unlocks),
     achievements: joinEarned(stays.achievements, other.achievements),
   };
@@ -45,8 +48,8 @@ export function isWithin(profile: Profile, other: Profile): boolean {
     hasAll(other.achievements, profile.achievements) &&
     same([joined.totals, joined.bests], [other.totals, other.bests]) &&
     same(
-      [joined.finishes, joined.opponents, joined.styles],
-      [other.finishes, other.opponents, other.styles],
+      [joined.finishes, joined.opponents, joined.styles, joined.tiers],
+      [other.finishes, other.opponents, other.styles, other.tiers],
     )
   );
 }

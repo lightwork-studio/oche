@@ -26,7 +26,7 @@ function runAt(seed: string, leg: number): RunState {
   return {
     ...startRun(seed, PLACEHOLDER_LADDER),
     leg,
-    results: Array.from({ length: leg }, () => won),
+    results: Array.from({ length: leg }, (_, i) => ({ leg: i, ...won })),
     gold: 40 * leg,
     score: 1200 * leg,
     ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, seed, leg),

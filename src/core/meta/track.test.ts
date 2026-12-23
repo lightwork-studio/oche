@@ -245,7 +245,11 @@ describe("keeping track", () => {
     const run = startRun("mid", PLACEHOLDER_LADDER, undefined, GAME_CONTENT, {
       unlocked: openUpgrades(NEW_PROFILE, GAME_CONTENT),
     });
-    const { profile } = see(NEW_PROFILE, { ...run, results: [legWon(), legWon()], leg: 2 });
+    const { profile } = see(NEW_PROFILE, {
+      ...run,
+      results: [legWon(), legWon({ leg: 1 })],
+      leg: 2,
+    });
     expect(ids(profile.unlocks)).toContain("prize-cheque");
     expect(openUpgrades(profile, GAME_CONTENT)).toContain("prize-cheque");
     expect(run.unlocked).not.toContain("prize-cheque");

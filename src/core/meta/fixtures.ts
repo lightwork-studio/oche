@@ -1,7 +1,7 @@
 import { GAME_CONTENT } from "../content/game";
 import { PLACEHOLDER_LADDER } from "../content/ladder";
 import { dealLeg } from "../run/deal";
-import { type NewRun, type RunState, startRun } from "../run/run";
+import { ladderOf, type NewRun, type RunState, startRun } from "../run/run";
 import type { LegRecord, LegTally } from "../run/tally";
 
 /** Runs and legs for the profile's tests and scenes: only what a profile counts. */
@@ -9,6 +9,7 @@ import type { LegRecord, LegTally } from "../run/tally";
 /** A finished leg of 501 in 15 darts, on the double 16, with `changed` and `tally` different. */
 export function legWon(changed: Partial<LegRecord> = {}, tally: Partial<LegTally> = {}): LegRecord {
   return {
+    leg: 0,
     won: true,
     darts: 15,
     scored: 501,
@@ -44,21 +45,24 @@ export function legLost(tally: Partial<LegTally> = {}): LegRecord {
 }
 
 /**
- * A run on `seed` that has finished `results`: lost with the last, or won with the ladder's last leg.
+ * A run on `seed` that has finished `results`, given in order: each is of the leg after the last one won.
+ * The run is lost with the first loss it has no spare leg for, or won with the ladder's last leg.
  */
 export function runWith(
-  results: readonly LegRecord[],
+  played: readonly LegRecord[],
   start: NewRun = {},
   seed = "profile",
 ): RunState {
   const run = startRun(seed, PLACEHOLDER_LADDER, undefined, GAME_CONTENT, start);
   const legs = PLACEHOLDER_LADDER.legs.length;
-  const lost = results.at(-1)?.won === false;
-  const status = lost ? "lost" : results.length === legs ? "won" : "playing";
-  const leg = status === "playing" ? results.length : results.length - 1;
+  let won = 0;
+  const results = played.map((r) => ({ ...r, leg: r.won ? won++ : won }));
+  const lost = results.length - won > run.terms.spares;
+  const status = lost ? "lost" : won === legs ? "won" : "playing";
+  const leg = status === "won" ? won - 1 : won;
   return {
     ...run,
-    ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, run.seed, leg, results),
+    ...dealLeg(ladderOf(run, PLACEHOLDER_LADDER), GAME_CONTENT, run.seed, leg, results),
     results,
     status,
     leg,

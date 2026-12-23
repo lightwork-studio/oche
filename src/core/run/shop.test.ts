@@ -120,7 +120,9 @@ function inShop(
     ...start,
     gear: { ...start.gear, slots },
     leg: 1,
-    results: [{ won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null }],
+    results: [
+      { leg: 0, won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null },
+    ],
     gold,
     upgrades,
     unlocked: allOf(CONTENT),

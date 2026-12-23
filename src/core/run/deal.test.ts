@@ -95,7 +95,7 @@ function atCards(seed: string): RunState {
   return {
     ...run,
     leg: 3,
-    results: [won, won, won],
+    results: [0, 1, 2].map((leg) => ({ leg, ...won })),
     ...dealLeg(LADDER, GAME_CONTENT, seed, 3),
   };
 }
@@ -388,7 +388,7 @@ describe("a run won before the ladder grew", () => {
       ...run,
       leg,
       status: "won",
-      results: Array.from({ length: leg + 1 }, () => won),
+      results: Array.from({ length: leg + 1 }, (_, i) => ({ ...won, leg: i })),
       ...dealt,
       choice: dealt.choice && { ...dealt.choice, picked: "safer" },
     };
@@ -413,16 +413,18 @@ describe("a run won before the ladder grew", () => {
   it("still has to have won every leg, and to end on the last one of the tables that dealt it", () => {
     const read = (run: RunState, ladder = LONGER) =>
       decodeRunSave(encodeRunSave({ run, leg: null }), ladder);
-    const lost = { ...won, won: false, checkout: null };
+    const lost = { ...won, leg: LAST, won: false, checkout: null };
     const run = wonAt(LAST);
-    expect(() => read({ ...run, results: [...run.results.slice(0, -1), lost] })).toThrow(/won/);
+    expect(() => read({ ...run, results: [...run.results.slice(0, -1), lost] })).toThrow(
+      /no spare leg/,
+    );
     expect(() => read({ ...run, results: run.results.slice(1) })).toThrow(/results/);
     // Today's tables have thirteen legs, so a run they dealt isn't won after twelve.
     expect(() => read(wonAt(LAST - 1), LADDER)).toThrow(/a won run ends on the last leg/);
   });
 
   it("goes on up the longer ladder when it was still in play", () => {
-    const run: RunState = { ...wonAt(LAST), status: "playing", results: Array(LAST).fill(won) };
+    const run: RunState = { ...wonAt(LAST), status: "playing", results: wonAt(LAST - 1).results };
     const read = decodeRunSave(encodeRunSave({ run, leg: null }), LONGER);
     expect(runStats(read.run, LONGER)).toMatchObject({ status: "playing", legs: 15, venues: 5 });
   });

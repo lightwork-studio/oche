@@ -1,8 +1,10 @@
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN } from "../content/schema";
 import { FIRST_STYLE } from "../content/styles";
+import { FIRST_TIER } from "../content/tiers";
 import {
   DataError,
+  readBoolean,
   readChoice,
   readList,
   readNullable,
@@ -14,6 +16,7 @@ import { MAX_RUN_NUMBER, MAX_SEED_LENGTH, type RunState } from "../run/run";
 import { setProgress } from "../run/sets";
 import { ownedLevel } from "../run/shop";
 import { BED_PATTERN, type LegRecord } from "../run/tally";
+import { finalScore, MAX_ATTEMPTS } from "../run/terms";
 
 /**
  * The profile: what outlives the player's runs. It holds their lifetime stats, what they have
@@ -30,6 +33,9 @@ import { BED_PATTERN, type LegRecord } from "../run/tally";
  * - a run that is behind the profile (the player went back to an older save, and plays a leg again)
  *   doesn't count that leg twice. A leg that was lost and is won the second time counts as won, and
  *   the run goes on counting. The other way round, what was won stays won;
+ * - a leg lost with a spare leg left and played again counts once for every time it was lost, and as won
+ *   when it is. It is the same leg in all of them (`LegRecord.leg`), so going back to an older save
+ *   before one of those takes that loss back too (`countLeg`);
  * - a run that comes back after later ones were counted, such as one whose file was held as they
  *   started, goes on counting where it was;
  * - a run from before the last `COUNTED_RUNS`, or from before a reset, isn't counted at all
@@ -75,8 +81,13 @@ export interface Profile {
   readonly opponents: Readonly<Record<string, Tally>>;
   /** The runs won and lost with each starting style, by ID. */
   readonly styles: Readonly<Record<string, Tally>>;
+  /** The runs won and lost on each difficulty tier, by ID. */
+  readonly tiers: Readonly<Record<string, Tally>>;
   /** The style of the last run started, by ID, which the next one is offered with (`lastStyle`). */
   readonly style: string;
+  /** The tier of the last run started, by ID, and whether it had hints: the next one's too (`lastTier`). */
+  readonly tier: string;
+  readonly hints: boolean;
   /** What the player unlocked, in order (`unlocks.ts`). What is open from the start isn't in it. */
   readonly unlocks: readonly Earned[];
   /** What the player achieved, in order (`achievements.ts`). */
@@ -89,20 +100,25 @@ export interface CountedRun {
   readonly run: number;
   /** Its seed, which tells it from another run that got the same number. */
   readonly seed: string;
-  /** How many of its finished legs. */
+  /** How many legs of the ladder were counted as won. */
   readonly legs: number;
   /** The end that was counted, or null while there was none. */
   readonly over: "won" | "lost" | null;
   /**
-   * What was counted of a leg the run may play on or again: of the leg after `legs` when the run was
-   * left in the middle of it, or of the last one when it was counted as lost. Null for none.
+   * The ladder index of the leg a counted loss ended the run on, or null for none. The loss is taken back
+   * if that leg is won after all.
+   */
+  readonly lostOn: number | null;
+  /**
+   * The darts counted of the leg after `legs`, which the run may play on or again: of all the times it was
+   * lost, and of the visits before the player left the run in the middle of it. Null for none.
    */
   readonly left: DartTotals | null;
   /**
-   * Who the last leg was lost to, by ID, while that loss may still be taken back: the leg may be won
-   * against another opponent when it is played again. Null otherwise.
+   * The losses counted of that leg, as who it was lost to each time, by ID, or null for nobody known. They
+   * may be taken back: the leg may be won against another opponent when it is played again.
    */
-  readonly lostTo: string | null;
+  readonly losses: readonly (string | null)[];
 }
 
 /** The totals that add up dart by dart, whether the leg is finished or not. */
@@ -227,7 +243,10 @@ export const NEW_PROFILE: Profile = Object.freeze({
   finishes: Object.freeze({}),
   opponents: Object.freeze({}),
   styles: Object.freeze({}),
+  tiers: Object.freeze({}),
   style: FIRST_STYLE,
+  tier: FIRST_TIER,
+  hints: true,
   unlocks: Object.freeze([]),
   achievements: Object.freeze([]),
 });
@@ -302,34 +321,29 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
   let next = profile;
   let counted = countedOf(profile, run);
   if (counted === null) {
-    const { number, seed } = run;
-    counted = { run: number, seed, legs: 0, over: null, left: null, lostTo: null };
-    next = { ...addTo(next, { runs: 1 }), style: run.style };
+    const { number, seed, style, terms } = run;
+    counted = { run: number, seed, legs: 0, over: null, lostOn: null, left: null, losses: [] };
+    next = { ...addTo(next, { runs: 1 }), style, tier: terms.tier, hints: terms.hints };
   }
-  const again = run.results[counted.legs - 1];
-  if (counted.over === "lost" && again?.won === true) {
-    // The player went back to before the leg that ended the run, and won it this time. The leg itself
-    // may have been won before that, and then it is counted already.
-    next = addRun(next, run.style, { lost: -1 });
-    const lost = counted.left !== null;
-    if (lost) next = takeBackLoss(next, counted.lostTo);
-    counted = { ...counted, legs: counted.legs - (lost ? 1 : 0), over: null, lostTo: null };
+  const { lostOn } = counted;
+  if (lostOn !== null && run.results.some((r) => r.leg === lostOn && r.won)) {
+    // The player went back to before the loss that ended the run, and won that leg this time.
+    next = addRun(next, run, { lost: -1 });
+    counted = { ...counted, over: null, lostOn: null };
   }
-  const legs = counted.legs;
-  for (const record of run.results.slice(counted.legs)) {
-    next = countLeg(next, record, counted.left);
-    counted = {
-      ...counted,
-      legs: counted.legs + 1,
-      left: record.won ? null : most(dartsOf(record), counted.left),
-      lostTo: record.won ? null : (record.tally?.opponent ?? null),
-    };
+  for (;;) {
+    const at = counted.legs;
+    const attempts = run.results.filter((r) => r.leg === at);
+    if (attempts.length === 0) break;
+    const leg = countLeg(next, counted, attempts);
+    next = leg.profile;
+    counted = leg.counted;
+    if (counted.legs === at) break;
   }
   if (run.status !== "playing" && counted.over === null) {
-    // A loss of a leg that was won before leaves that as it was.
-    const lostAgain = run.status === "lost" && counted.legs === legs;
-    counted = { ...counted, over: run.status, left: lostAgain ? null : counted.left };
-    next = addRun(next, run.style, run.status === "won" ? { won: 1 } : { lost: 1 });
+    const lost = run.status === "lost";
+    counted = { ...counted, over: run.status, lostOn: lost ? run.leg : null };
+    next = addRun(next, run, lost ? { lost: 1 } : { won: 1 });
   }
   const { bests } = next;
   return {
@@ -338,7 +352,7 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
     bests: {
       ...bests,
       run: best(bests.run, run.results.filter((r) => r.won).length),
-      score: best(bests.score, run.score),
+      score: best(bests.score, finalScore(run)),
       purse: best(bests.purse, run.gold),
       level: best(bests.level, ...run.upgrades.map((id) => ownedLevel(run, id))),
       set: best(bests.set, ...setProgress(run.upgrades, content).map((s) => s.owned)),
@@ -353,8 +367,9 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
 export function countLeft(profile: Profile, run: RunState, record: LegRecord): Profile {
   const counted = countedOf(profile, run);
   if (!playsOn(counted, run)) return profile;
-  const next = countDarts(profile, record, counted.left);
-  const left = most(dartsOf(record), counted.left);
+  const thrown = thrownSoFar(run, record);
+  const next = countDarts(profile, thrown, [record], counted.left);
+  const left = most(thrown, counted.left);
   return { ...next, counted: withCounted(next.counted, { ...counted, left }) };
 }
 
@@ -365,12 +380,23 @@ export function countLeft(profile: Profile, run: RunState, record: LegRecord): P
  */
 export function withLegInPlay(profile: Profile, run: RunState, record: LegRecord): Profile {
   const counted = countedOf(profile, run);
-  return playsOn(counted, run) ? countDarts(profile, record, counted.left) : profile;
+  if (!playsOn(counted, run)) return profile;
+  return countDarts(profile, thrownSoFar(run, record), [record], counted.left);
 }
 
-/** Whether the leg `run` is in is the one after those counted. */
+/** The darts of the leg `run` is in: of `record`, and of every time it was lost before that. */
+function thrownSoFar(run: RunState, record: LegRecord): DartTotals {
+  return dartsOf([...run.results.filter((r) => r.leg === run.leg), record]);
+}
+
+/** Whether the leg `run` is in is the one after those counted as won. */
 function playsOn(counted: CountedRun | null, run: RunState): counted is CountedRun {
-  return counted !== null && counted.over === null && counted.legs === run.results.length;
+  return (
+    counted !== null &&
+    counted.over === null &&
+    run.status === "playing" &&
+    counted.legs === run.leg
+  );
 }
 
 /** `counted` with `run` in its place, and the runs before the last `COUNTED_RUNS` let go of. */
@@ -380,65 +406,102 @@ function withCounted(counted: Profile["counted"], run: CountedRun): Profile["cou
   return { floor: gone.at(-1)?.run ?? counted.floor, runs: all.slice(-COUNTED_RUNS) };
 }
 
-/** `profile` without a leg that was lost to `id`, or to nobody known, and is won now. */
-function takeBackLoss(profile: Profile, id: string | null): Profile {
-  const { opponents } = profile;
-  const against = id === null ? undefined : own(opponents, id);
+/** `profile` with a leg more, or fewer, lost to `id`, or to nobody known. */
+function addLoss(profile: Profile, id: string | null, more: 1 | -1): Profile {
+  const next = addTo(profile, { legsLost: more });
+  const against = id === null ? undefined : own(next.opponents, id);
+  // Taking one back from somebody the table had no room for changes nothing.
+  if (id === null || (against === undefined && more < 0)) return next;
+  const { won, lost } = against ?? { won: 0, lost: 0 };
+  return { ...next, opponents: withEntry(next.opponents, id, { won, lost: sum(lost, more) }) };
+}
+
+/**
+ * Counts the leg after those `counted`, which `attempts` played: lost any number of times, and then
+ * perhaps won. What was counted of it before stays, and only the rest is added:
+ * - the darts of all attempts together, beyond the most that were counted of the leg (`left`);
+ * - its losses, once there are more of them than were counted, or once the leg is won. They then take the
+ *   place of those counted before. So a loss the player went back on is taken back, from whoever it was
+ *   lost to.
+ */
+function countLeg(
+  profile: Profile,
+  counted: CountedRun,
+  attempts: readonly LegRecord[],
+): { readonly profile: Profile; readonly counted: CountedRun } {
+  const thrown = dartsOf(attempts);
+  let next = countDarts(profile, thrown, attempts, counted.left);
+  const win = attempts.find((r) => r.won);
+  const losses = attempts.filter((r) => !r.won).map((r) => r.tally?.opponent ?? null);
+  const settled = win !== undefined || losses.length > counted.losses.length;
+  if (settled) {
+    for (const id of counted.losses) next = addLoss(next, id, -1);
+    for (const id of losses) next = addLoss(next, id, 1);
+  }
+  if (win !== undefined) {
+    next = countWin(next, win);
+    return {
+      profile: next,
+      counted: { ...counted, legs: counted.legs + 1, left: null, losses: [] },
+    };
+  }
+  const left = most(thrown, counted.left);
   return {
-    ...addTo(profile, { legsLost: -1 }),
-    opponents:
-      id === null || against === undefined
-        ? opponents
-        : { ...opponents, [id]: { ...against, lost: Math.max(0, against.lost - 1) } },
+    profile: next,
+    counted: { ...counted, left, losses: settled ? losses : counted.losses },
   };
 }
 
-/** Counts a finished leg, of which `left` was counted before. */
-function countLeg(profile: Profile, record: LegRecord, left: DartTotals | null): Profile {
-  const { won, tally } = record;
-  const next = addTo(countDarts(profile, record, left), {
-    legsWon: won ? 1 : 0,
-    legsLost: won ? 0 : 1,
-    riskyWins: won && tally?.risk === "riskier" ? 1 : 0,
-  });
+/** Counts a leg as won, but for its darts. */
+function countWin(profile: Profile, { tally, checkout, scored, darts }: LegRecord): Profile {
+  const next = addTo(profile, { legsWon: 1, riskyWins: tally?.risk === "riskier" ? 1 : 0 });
   const { finishes, opponents, bests } = next;
-  const against = tally === null ? null : (own(opponents, tally.opponent) ?? { won: 0, lost: 0 });
+  const against = tally === null ? undefined : own(opponents, tally.opponent);
   const finish = tally?.finish ?? null;
-  const darts = Math.max(1, whole(record.darts));
+  const thrown = Math.max(1, whole(darts));
   return {
     ...next,
     bests: {
       ...bests,
-      checkout: best(bests.checkout, record.checkout ?? 0),
-      leg: won && record.scored >= FULL_LEG ? Math.min(bests.leg ?? darts, darts) : bests.leg,
+      checkout: best(bests.checkout, checkout ?? 0),
+      leg: scored >= FULL_LEG ? Math.min(bests.leg ?? thrown, thrown) : bests.leg,
     },
     finishes:
       finish === null ? finishes : withEntry(finishes, finish, sum(own(finishes, finish) ?? 0, 1)),
     opponents:
-      tally === null || against === null
+      tally === null
         ? opponents
         : withEntry(opponents, tally.opponent, {
-            won: sum(against.won, won ? 1 : 0),
-            lost: sum(against.lost, won ? 0 : 1),
+            won: sum(against?.won ?? 0, 1),
+            lost: against?.lost ?? 0,
           }),
   };
 }
 
-/** Counts the part of a leg that adds up visit by visit, beyond what `left` says was counted. */
-function countDarts(profile: Profile, record: LegRecord, left: DartTotals | null): Profile {
-  const darts = dartsOf(record);
+/** Counts what adds up visit by visit, `thrown` in `attempts`, beyond what `left` says was counted. */
+function countDarts(
+  profile: Profile,
+  thrown: DartTotals,
+  attempts: readonly LegRecord[],
+  left: DartTotals | null,
+): Profile {
   const { bests } = profile;
+  const visit = best(bests.visit, ...attempts.map((r) => r.tally?.bestVisit ?? 0));
   return {
-    ...addTo(profile, left === null ? darts : dartTotals((f) => Math.max(0, darts[f] - left[f]))),
-    bests: { ...bests, visit: best(bests.visit, record.tally?.bestVisit ?? 0) },
+    ...addTo(profile, left === null ? thrown : dartTotals((f) => Math.max(0, thrown[f] - left[f]))),
+    bests: { ...bests, visit },
   };
 }
 
-/** A leg's darts, as they add up. */
-function dartsOf({ darts, scored, tally }: LegRecord): DartTotals {
+/** The darts of `records` together, as they add up. */
+function dartsOf(records: readonly LegRecord[]): DartTotals {
   // A leg from before the tally (`v9ToV10`) says this much of its visits, and no more.
   return dartTotals((f) =>
-    whole(f === "darts" ? darts : f === "scored" ? scored : (tally?.[f] ?? 0)),
+    records.reduce(
+      (total, { darts, scored, tally }) =>
+        sum(total, whole(f === "darts" ? darts : f === "scored" ? scored : (tally?.[f] ?? 0))),
+      0,
+    ),
   );
 }
 
@@ -480,16 +543,17 @@ function addTo(profile: Profile, more: Partial<Totals>): Profile {
   return { ...profile, totals };
 }
 
-/** `profile` with a run with `style` more, or fewer, won or lost. */
-function addRun(profile: Profile, style: string, more: Partial<Tally>): Profile {
+/** `profile` with a run like `run` more, or fewer, won or lost: with its style, on its tier. */
+function addRun(profile: Profile, run: RunState, more: Partial<Tally>): Profile {
   const { won = 0, lost = 0 } = more;
-  const before = own(profile.styles, style) ?? { won: 0, lost: 0 };
+  const added = (table: Profile["styles"], id: string): Profile["styles"] => {
+    const before = own(table, id) ?? { won: 0, lost: 0 };
+    return withEntry(table, id, { won: sum(before.won, won), lost: sum(before.lost, lost) });
+  };
   return {
     ...addTo(profile, { runsWon: won, runsLost: lost }),
-    styles: withEntry(profile.styles, style, {
-      won: sum(before.won, won),
-      lost: sum(before.lost, lost),
-    }),
+    styles: added(profile.styles, run.style),
+    tiers: added(profile.tiers, run.terms.tier),
   };
 }
 
@@ -520,7 +584,10 @@ export function readProfile(value: unknown, path: string): Profile {
     "finishes",
     "opponents",
     "styles",
+    "tiers",
     "style",
+    "tier",
+    "hints",
     "unlocks",
     "achievements",
   ]);
@@ -540,7 +607,10 @@ export function readProfile(value: unknown, path: string): Profile {
     finishes: readTable(p.finishes, `${path}.finishes`, BED_PATTERN, readCount),
     opponents: readTable(p.opponents, `${path}.opponents`, ID_PATTERN, readTally),
     styles: readTable(p.styles, `${path}.styles`, ID_PATTERN, readTally),
+    tiers: readTable(p.tiers, `${path}.tiers`, ID_PATTERN, readTally),
     style: readString(p.style, `${path}.style`, { pattern: ID_PATTERN }),
+    tier: readString(p.tier, `${path}.tier`, { pattern: ID_PATTERN }),
+    hints: readBoolean(p.hints, `${path}.hints`),
     unlocks: readEarned(p.unlocks, `${path}.unlocks`),
     achievements: readEarned(p.achievements, `${path}.achievements`),
   };
@@ -562,7 +632,7 @@ function readCounted(value: unknown, path: string): Profile["counted"] {
     c.runs,
     `${path}.runs`,
     (v, at): CountedRun => {
-      const r = readObject(v, at, ["run", "seed", "legs", "over", "left", "lostTo"]);
+      const r = readObject(v, at, ["run", "seed", "legs", "over", "lostOn", "left", "losses"]);
       return {
         run: readNumber(r.run, `${at}.run`, { min: 1, max: MAX_RUN_NUMBER, integer: true }),
         seed: readString(r.seed, `${at}.seed`, { maxLength: MAX_SEED_LENGTH }),
@@ -570,6 +640,7 @@ function readCounted(value: unknown, path: string): Profile["counted"] {
         over: readNullable(r.over, `${at}.over`, (v2, p) =>
           readChoice(v2, p, ["won", "lost"] as const),
         ),
+        lostOn: readNullable(r.lostOn, `${at}.lostOn`, readCount),
         left: readNullable(r.left, `${at}.left`, (v2, p) =>
           readCounts(
             v2,
@@ -577,8 +648,11 @@ function readCounted(value: unknown, path: string): Profile["counted"] {
             dartTotals(() => 0),
           ),
         ),
-        lostTo: readNullable(r.lostTo, `${at}.lostTo`, (v2, p) =>
-          readString(v2, p, { pattern: ID_PATTERN }),
+        losses: readList(
+          r.losses,
+          `${at}.losses`,
+          (v2, p) => readNullable(v2, p, (id, q) => readString(id, q, { pattern: ID_PATTERN })),
+          MAX_ATTEMPTS,
         ),
       };
     },
@@ -587,6 +661,9 @@ function readCounted(value: unknown, path: string): Profile["counted"] {
   runs.forEach((r, i) => {
     const before = runs[i - 1]?.run ?? floor;
     if (r.run <= before) throw new DataError(`${path}.runs[${i}].run comes after ${before}`);
+    if ((r.over === "lost") !== (r.lostOn !== null)) {
+      throw new DataError(`${path}.runs[${i}].lostOn is the leg of a lost run, and only of one`);
+    }
   });
   return { floor, runs };
 }

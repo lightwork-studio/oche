@@ -30,7 +30,9 @@ describe("counting a run", () => {
     expect(started.totals).toEqual({ ...NEW_PROFILE.totals, runs: 1 });
     expect(started.counted).toEqual({
       floor: 0,
-      runs: [{ run: 1, seed: "profile", legs: 0, over: null, left: null, lostTo: null }],
+      runs: [
+        { run: 1, seed: "profile", legs: 0, over: null, lostOn: null, left: null, losses: [] },
+      ],
     });
 
     const one = count(started, runWith([legWon()]));
@@ -93,10 +95,11 @@ describe("counting a run", () => {
       {
         run: 1,
         seed: "profile",
-        legs: 2,
+        legs: 1,
         over: "lost",
+        lostOn: 1,
         left: expect.objectContaining({ darts: 18, gold: 30 }),
-        lostTo: "deckhand",
+        losses: ["deckhand"],
       },
     ]);
   });
@@ -137,7 +140,7 @@ describe("counting a run", () => {
     const second = count(first, runWith([legWon()], { number: 2 }));
     expect(second.totals).toMatchObject({ runs: 2, legsWon: 2, legsLost: 1, runsLost: 1 });
     expect(second.counted.runs).toMatchObject([
-      { run: 1, legs: 2, over: "lost" },
+      { run: 1, legs: 1, over: "lost" },
       { run: 2, legs: 1, over: null, left: null },
     ]);
     // The backup of the first run holds nothing new.
@@ -225,7 +228,7 @@ describe("counting a run", () => {
       "net-mender": { won: 0, lost: 0 },
     });
     expect(won.totals).toMatchObject({ legsWon: 3, legsLost: 0, runsLost: 0 });
-    expect(won.counted.runs.at(-1)).toMatchObject({ over: null, left: null, lostTo: null });
+    expect(won.counted.runs.at(-1)).toMatchObject({ over: null, left: null, losses: [] });
   });
 
   it("tells two runs with the same number apart by their seeds, and counts neither as the other", () => {
@@ -456,6 +459,8 @@ describe("reading a profile", () => {
     odd.opponents["old-friend"] = { won: 2, lost: 1 };
     odd.styles["borrowed-set"] = { won: 1, lost: 1 };
     odd.style = "borrowed-set";
+    odd.tiers["borrowed-night"] = { won: 1, lost: 1 };
+    odd.tier = "borrowed-night";
     expect(readProfile(odd, "profile")).toEqual(odd);
   });
 
@@ -476,6 +481,28 @@ describe("reading a profile", () => {
       ["half a style", (p) => (p.styles = { handful: { lost: 1 } }), /handful\.won is missing/],
       ["a style by name", (p) => (p.styles = { "The Handful": {} }), /wrong form/],
       ["no last style", (p) => delete p.style, /style is missing/],
+      ["half a tier", (p) => (p.tiers = { tuesday: { lost: 1 } }), /tuesday\.won is missing/],
+      ["a tier by name", (p) => (p.tiers = { "Tuesday Night": {} }), /wrong form/],
+      ["no last tier", (p) => delete p.tier, /tier is missing/],
+      ["an odd last tier", (p) => (p.tier = "Tuesday Night"), /tier/],
+      ["hints in words", (p) => (p.hints = "on"), /hints must be/],
+      ["no losses", (p) => delete p.counted.runs[0].losses, /losses is missing/],
+      ["a loss by name", (p) => (p.counted.runs[0].losses = ["The Regular"]), /losses\[0\]/],
+      [
+        "more losses than tries",
+        (p) => (p.counted.runs[0].losses = Array(11).fill(null)),
+        /losses must have/,
+      ],
+      [
+        "a lost run with no leg",
+        (p) => Object.assign(p.counted.runs[0], { over: "lost", lostOn: null }),
+        /lostOn is the leg/,
+      ],
+      [
+        "a lost leg of no lost run",
+        (p) => Object.assign(p.counted.runs[0], { over: "won", lostOn: 1 }),
+        /lostOn is the leg/,
+      ],
       ["an odd last style", (p) => (p.style = "The Handful"), /style/],
       ["an opponent by name", (p) => (p.opponents["The Regular"] = {}), /wrong form/],
       ["an unlock twice", (p) => p.unlocks.push(p.unlocks[0]), /unlocks has encore twice/],
