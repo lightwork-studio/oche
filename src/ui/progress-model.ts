@@ -244,7 +244,7 @@ function statGroups(profile: Profile): HudStatGroup[] {
         { label: "Trebles", value: count(totals.trebles) },
         { label: "Doubles", value: count(totals.doubles) },
         { label: "Bulls and outer bulls", value: count(totals.bulls) },
-        { label: "Darts in the wall", value: count(totals.misses) },
+        { label: "Misses and shut numbers", value: count(totals.misses) },
         { label: "Busts", value: count(totals.busts) },
       ],
     },

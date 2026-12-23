@@ -3,7 +3,7 @@ import { STANDARD_ORDER } from "../src/core/board/geometry";
 import { CAST, characterOf } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
-import { quirkDetail, quirkStatus } from "../src/core/content/quirks";
+import { quirkDescription, quirkDetail, quirkStatus } from "../src/core/content/quirks";
 import { twistDetail } from "../src/core/content/twists";
 import { BULL_AIM } from "../src/core/play/conditions";
 import type { Vec2 } from "../src/core/vec2";
@@ -42,7 +42,7 @@ const SIZES = [
 const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   copycat: { last: BULL_AIM },
   "unlucky-number": { on: true },
-  "shuts-number": { shut: 20, hits: [] },
+  "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
@@ -51,9 +51,12 @@ const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
 const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((def) => ({
   rule: def.kind === "rule",
   name: def.name,
-  about: def.description,
+  about: quirkDescription(def),
   detail: quirkDetail(def),
-  status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE),
+  status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
+    follows: true,
+    lostMs: 6900,
+  }),
 }));
 
 /** The bosses in the order they wait, with their rule. */
@@ -67,7 +70,7 @@ const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ opponent, purse }) => {
       role,
       about,
       ruleName: rule.name,
-      ruleAbout: rule.description,
+      ruleAbout: quirkDescription(rule),
       detail: quirkDetail(rule),
       purse: `+${purse} gold for the win`,
     },
@@ -183,7 +186,7 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("quirk-label")).toHaveText("House rule");
       await expect(page.getByTestId("quirk-name")).toHaveText("Last Orders");
       await expect(page.getByTestId("quirk-detail")).toHaveText(
-        "1 second a treble, 7 seconds at most",
+        "Up to 1 second a treble, 7 seconds in all",
       );
       await expect(page.getByTestId("player-0")).toContainText("starts");
       await expect(page.getByTestId("player-1")).not.toContainText("starts");

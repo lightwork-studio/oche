@@ -1,6 +1,6 @@
 import type { OpponentProfile } from "../ai/opponent";
 import { characterOf } from "../content/cast";
-import { drawPeople, isStrength, type Ladder, legOf, MAX_CARD_GOLD } from "../content/ladder";
+import { isStrength, type Ladder, legOf, MAX_CARD_GOLD, peopleAt } from "../content/ladder";
 import { ID_PATTERN } from "../content/schema";
 import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
 import { createRng, type Rng } from "../rng";
@@ -25,7 +25,7 @@ import { createRng, type Rng } from "../rng";
  * **Seeded.** The cards are drawn when the run reaches the leg, from a stream of their own
  * (`<seed>/leg-<index>/opponents`), so they take nothing from the leg's stream or the hazards', and
  * the same seed always offers the same cards. Who is on them comes from the run's draw of people
- * (`drawPeople`). The run keeps them (`RunState.choice`) with the
+ * (`peopleAt`). The run keeps them (`RunState.choice`) with the
  * player's pick, so a save holds the cards offered, the card chosen and so the twist in force
  * (`deal.ts` says how a saved leg's cards are checked).
  */
@@ -71,19 +71,32 @@ function dealt(
   return { opponent: id, average, checkoutRate, quirk: characterOf(id).quirk ?? null, gold };
 }
 
-/** The one opponent of leg `index` (from 0) of a run with `seed`, or null for a leg with cards. */
-export function drawFoe(ladder: Ladder, seed: string, index: number): DealtOpponent | null {
+/**
+ * The one opponent of leg `index` (from 0) of a run with `seed`, which has `met` those people before
+ * (`peopleAt`), or null for a leg with cards.
+ */
+export function drawFoe(
+  ladder: Ladder,
+  seed: string,
+  index: number,
+  met: readonly string[] = [],
+): DealtOpponent | null {
   const leg = legOf(ladder, index);
   if (leg.rival !== undefined) return null;
-  return dealt(drawPeople(ladder, seed)[index]?.own ?? "", leg.strength, leg.purse ?? 0);
+  return dealt(peopleAt(ladder, seed, index, met).own, leg.strength, leg.purse ?? 0);
 }
 
 /**
- * The cards of leg `index` (from 0) of a run with `seed`, unpicked, or null for a leg without a
- * rival. The riskier card draws its twist first, then rolls that twist's numbers, then the safer
+ * The cards of leg `index` (from 0) of a run with `seed`, which has `met` those people before
+ * (`peopleAt`), unpicked, or null for a leg without a rival. The riskier card draws its twist first, then rolls that twist's numbers, then the safer
  * card does the same, all from the leg's own card stream.
  */
-export function drawChoice(ladder: Ladder, seed: string, index: number): OpponentChoice | null {
+export function drawChoice(
+  ladder: Ladder,
+  seed: string,
+  index: number,
+  met: readonly string[] = [],
+): OpponentChoice | null {
   const leg = legOf(ladder, index);
   const cards = ladder.cards;
   if (leg.rival === undefined || cards === undefined) return null;
@@ -100,9 +113,9 @@ export function drawChoice(ladder: Ladder, seed: string, index: number): Opponen
     const gold = tier.gold + (tier.extra?.[id] ?? 0);
     return { ...dealt(who, profile, gold), twist: { id, numbers: rolled(ladder, id, rng) } };
   };
-  const people = drawPeople(ladder, seed)[index];
-  const riskier = card(people?.rival ?? "", leg.rival, "riskier");
-  const safer = card(people?.own ?? "", leg.strength, "safer", riskier.twist.id);
+  const people = peopleAt(ladder, seed, index, met);
+  const riskier = card(people.rival ?? "", leg.rival, "riskier");
+  const safer = card(people.own, leg.strength, "safer", riskier.twist.id);
   return { riskier, safer, picked: null };
 }
 

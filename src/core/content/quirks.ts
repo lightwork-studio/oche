@@ -6,7 +6,8 @@ import {
   type LegSoFar,
   type StateContext,
 } from "../effects/effect";
-import { BULL_AIM, NO_AIM } from "../play/conditions";
+import type { ScoredHit } from "../match/rules";
+import { BULL_AIM, MIN_VISIT_TIME_MS, NO_AIM } from "../play/conditions";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
 
 /**
@@ -26,13 +27,10 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  * finish for a visit does so in the next (`quirks.test.ts`).
  *
  * Their state follows the darts of the leg, and takes hold when the darts are pulled out, as every
- * effect's does. As with the twists, a description names no number: the numbers are in
- * `effect.numbers`, and `quirkDetail` and `quirkStatus` show them.
+ * effect's does. As with the twists, a description holds no number of its own: the numbers are in
+ * `effect.numbers`, and `quirkDescription`, `quirkDetail` and `quirkStatus` show them.
  */
 export const QUIRK_PRIORITY = 500;
-
-/** More rounds than a leg can hold: a save holds at most 20,000 darts. */
-const MAX_ROUNDS = 20_000;
 
 const SEGMENTS = 20;
 /** The numbers a house rule shuts at a time. */
@@ -54,18 +52,15 @@ function dartsOf(leg: LegSoFar): readonly { readonly hit: Hit }[] {
   return [...leg.visits.flatMap((v) => v.darts), ...leg.darts];
 }
 
-/**
- * The number, 1 to 20, that `darts` hit at least `times` times, or 0 for none. With more than one
- * such number, the one hit last.
- */
-export function crowded(darts: readonly { readonly hit: Hit }[], times = 2): number {
+/** The numbers, 1 to 20, that `darts` hit at least `times` times, in the order they got there. */
+export function crowded(darts: readonly { readonly hit: Hit }[], times = 2): readonly number[] {
   const hits = new Map<number, number>();
-  let found = 0;
+  const found: number[] = [];
   for (const { hit } of darts) {
     if (hit.segment === null) continue;
     const n = (hits.get(hit.segment) ?? 0) + 1;
     hits.set(hit.segment, n);
-    if (n >= times) found = hit.segment;
+    if (n === times) found.push(hit.segment);
   }
   return found;
 }
@@ -148,12 +143,12 @@ export const unluckyNumber = defineFactory({
     }),
 });
 
-/** The state of `shutsNumber`: the number that is shut, or 0. */
-export type ShutState = { readonly shut: number };
+/** The state of `shutsNumber`: the numbers that are shut. */
+export type ShutState = { readonly shut: readonly number[] };
 
-const ALL_OPEN: ShutState = Object.freeze({ shut: 0 });
+const ALL_OPEN: ShutState = Object.freeze({ shut: Object.freeze([]) });
 
-/** Shuts a number: a number the player hits twice in a visit scores nothing in their next. */
+/** Shuts a number: every number the player hits twice in a visit scores nothing in their next. */
 export const shutsNumber = defineFactory({
   type: "shuts-number",
   priority: QUIRK_PRIORITY,
@@ -166,11 +161,15 @@ export const shutsNumber = defineFactory({
       scope,
       initialState: ALL_OPEN,
       scoreHit: (scored, { state }) =>
-        state.shut !== 0 && scored.hit.segment === state.shut ? shutOut(scored) : scored,
+        scored.hit.segment !== null && state.shut.includes(scored.hit.segment)
+          ? shutOut(scored)
+          : scored,
       assertState: (state, leg) => {
         const { shut } = fieldsOf(state, ["shut"], "a shut number");
-        const wanted = crowded(leg.visits.at(-1)?.darts ?? [], numbers.hits);
-        if (shut !== wanted) throw new RangeError(`shut must be ${wanted}: ${shut}`);
+        const wanted = JSON.stringify(crowded(leg.visits.at(-1)?.darts ?? [], numbers.hits));
+        if (JSON.stringify(shut) !== wanted) {
+          throw new RangeError(`shut must be ${wanted}: ${JSON.stringify(shut)}`);
+        }
       },
       onVisitEnd: (visit, { state, owner }) =>
         visit.player === owner ? { shut: crowded(visit.darts, numbers.hits) } : state,
@@ -225,7 +224,8 @@ function started(from: number, rounds: number): boolean {
 /** The numbers a house rule has shut in round `from` of it on, after `rounds` rounds. None before. */
 function quarterShut(from: number, rounds: number): readonly number[] {
   if (!started(from, rounds)) return [];
-  // The quarter after the 20's first, so the best number is open for the first three rounds.
+  // The quarter after the 20's first, so the best number is open for the first three rounds: for the
+  // player's first three visits, or their first two when the rival throws first.
   const quarter = (rounds - (from - 1) + 1) % QUARTERS;
   return STANDARD_ORDER.slice(quarter * SHUT_QUARTER, (quarter + 1) * SHUT_QUARTER);
 }
@@ -234,7 +234,9 @@ function quarterShut(from: number, rounds: number): readonly number[] {
  * A boss's house rule, made of pieces. Each has the round it starts in, from 1, or 0 to leave it
  * out. A round is over when the rival's visit is.
  * - **Clock** (`clockFrom`): every scoring treble of the rival's takes `clockMs` off the player's
- *   visits, up to `clockMost` trebles' worth, and every one of the player's wins one back.
+ *   visits, up to `clockMost` trebles' worth, and every one of the player's wins one back. When the
+ *   player has less than all of that to lose above `MIN_VISIT_TIME_MS`, every treble is worth an
+ *   equal share of what there is, so each still counts, both ways.
  * - **Shut quarter** (`shutFrom`): five neighbouring numbers of a regulation board score nothing for
  *   anyone, and every round the next five. The bull stays open.
  * - **Feeding** (`feedFrom`): when the player's visit has `feedHits` darts in one number, the rival
@@ -266,17 +268,28 @@ export const houseRule = defineFactory({
           : scored,
       modifyConditions: (c, { state }) => ({
         ...c,
-        visitTimeMs: Math.max(1, c.visitTimeMs - state.taken * n.clockMs),
+        visitTimeMs: c.visitTimeMs - state.taken * trebleMs(n, c.visitTimeMs),
         rivalScatter: state.fed ? c.rivalScatter * n.feedScatter : c.rivalScatter,
       }),
       assertState: (state, leg) => {
         const { rounds, taken, fed } = fieldsOf(state, ["rounds", "taken", "fed"], "a house rule");
-        assertWhole(rounds, MAX_ROUNDS, "rounds");
-        assertWhole(taken, n.clockMost, "taken");
+        const { visits, darts } = leg.rival;
+        if (rounds !== visits.length) {
+          throw new RangeError(`rounds must be ${visits.length}: ${String(rounds)}`);
+        }
+        const clocked = n.clockFrom === 0 ? [] : visits.slice(n.clockFrom - 1);
+        const trebles = [
+          ...clocked.flatMap((v) => v.darts),
+          ...(started(n.clockFrom, rounds) ? darts : []),
+        ].filter((d) => d.hit.ring === "treble").length;
+        assertWhole(taken, Math.min(n.clockMost, trebles), "taken");
         if (typeof fed !== "boolean") {
           throw new RangeError(`fed must be true or false: ${String(fed)}`);
         }
-        if (fed && crowded(leg.visits.at(-1)?.darts ?? [], n.feedHits) === 0) {
+        if (fed && !started(n.feedFrom, rounds)) {
+          throw new RangeError(`fed can't be before round ${n.feedFrom}`);
+        }
+        if (fed && crowded(leg.visits.at(-1)?.darts ?? [], n.feedHits).length === 0) {
           throw new RangeError(`fed needs a visit with ${n.feedHits} darts in one number`);
         }
       },
@@ -290,16 +303,38 @@ export const houseRule = defineFactory({
         visit.player === owner
           ? {
               ...state,
-              fed: started(n.feedFrom, state.rounds) && crowded(visit.darts, n.feedHits) !== 0,
+              fed: started(n.feedFrom, state.rounds) && crowded(visit.darts, n.feedHits).length > 0,
             }
           : { ...state, rounds: state.rounds + 1, fed: false },
       onLegEnd: () => HOUSE_RULE_START,
     }),
 });
 
-/** `scored` as a miss: the dart's number is shut. So nothing that counts beds or points counts it. */
-function shutOut<T extends { readonly hit: Hit; readonly canFinish: boolean }>(scored: T): T {
-  return { ...scored, hit: { ring: "miss", segment: null, score: 0 }, canFinish: false };
+/**
+ * What a treble takes off a visit of `visitMs`, in milliseconds: `clockMs`, or less when `clockMost`
+ * of them would go below `MIN_VISIT_TIME_MS`.
+ */
+function trebleMs(
+  { clockMs, clockMost }: { readonly clockMs: number; readonly clockMost: number },
+  visitMs: number,
+): number {
+  if (clockMost === 0) return 0;
+  return Math.min(clockMs, Math.max(0, visitMs - MIN_VISIT_TIME_MS) / clockMost);
+}
+
+/**
+ * `scored` as a miss: the dart's number is shut. So nothing that counts beds or points counts it, and
+ * it earns nothing an earlier effect gave it for landing there: no more darts. It can't bust either,
+ * so it has no bust to forgive.
+ */
+function shutOut(scored: ScoredHit): ScoredHit {
+  return {
+    ...scored,
+    hit: { ring: "miss", segment: null, score: 0 },
+    canFinish: false,
+    forgiveBust: false,
+    extraDarts: 0,
+  };
 }
 
 function assertWhole(value: unknown, most: number, name: string): void {
@@ -346,13 +381,16 @@ const NO_PIECES = Object.freeze({
 const CLOCK = Object.freeze({ clockFrom: 1, clockMs: 1000, clockMost: 7 });
 const FEEDING = Object.freeze({ feedFrom: 1, feedHits: 2, feedScatter: 0.75 });
 
-/** The habits, then the bosses' house rules. Names and copy are our own. */
+/**
+ * The habits, then the bosses' house rules. Names and copy are our own. A description has a number of
+ * its effect's in braces: `{segment}` (`quirkDescription`).
+ */
 export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
   {
     id: "copycat",
     kind: "habit",
     name: "Copycat",
-    description: "Throws at whatever number your last dart hit.",
+    description: "When playing for score, throws at whatever number your last dart hit.",
     rarity: "common",
     tags: ["aim"],
     effect: { type: "copycat", numbers: {} },
@@ -361,7 +399,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "unlucky-number",
     kind: "habit",
     name: "Unlucky Number",
-    description: "Goes to pieces for a visit when you hit the unlucky number.",
+    description: "Goes to pieces for a visit when you hit the unlucky {segment}.",
     rarity: "common",
     tags: ["nerves"],
     effect: { type: "unlucky-number", numbers: { segment: 13, scatter: 1.8 } },
@@ -380,7 +418,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "habit",
     name: "Same Old Double",
     description:
-      "Holds out for one favourite double. Hit that number, and there's no finish next visit.",
+      "Holds out for double {segment}. Hit that number, and there's no finish next visit.",
     rarity: "common",
     tags: ["finish"],
     effect: { type: "same-old-double", numbers: { segment: 16 } },
@@ -430,6 +468,11 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
   },
 ]);
 
+/** What a quirk does, with its numbers filled in: for the card and the HUD. */
+export function quirkDescription({ description, effect }: ContentDef): string {
+  return description.replace(/\{(\w+)\}/g, (_, name: string) => String(effect.numbers[name]));
+}
+
 /** What to do about a quirk, or what is coming, with its numbers: for the card and the HUD. */
 export function quirkDetail(def: ContentDef): string {
   const n = def.effect.numbers;
@@ -445,7 +488,7 @@ export function quirkDetail(def: ContentDef): string {
     case "house-rule":
       return houseRuleDetail(n);
     default:
-      return def.description;
+      return quirkDescription(def);
   }
 }
 
@@ -454,7 +497,7 @@ function houseRuleDetail(n: Readonly<Record<string, number>>): string {
     {
       from: n.shutFrom ?? 0,
       alone: "The bull is always open",
-      name: "a quarter of the board shut",
+      name: "a quarter of the board shuts",
     },
     {
       from: n.feedFrom ?? 0,
@@ -463,7 +506,7 @@ function houseRuleDetail(n: Readonly<Record<string, number>>): string {
     },
     {
       from: n.clockFrom ?? 0,
-      alone: `${seconds(n.clockMs ?? 0)} a treble, ${seconds((n.clockMs ?? 0) * (n.clockMost ?? 0))} at most`,
+      alone: `Up to ${seconds(n.clockMs ?? 0)} a treble, ${seconds((n.clockMs ?? 0) * (n.clockMost ?? 0))} in all`,
       name: "trebles move your clock",
     },
   ]
@@ -471,19 +514,34 @@ function houseRuleDetail(n: Readonly<Record<string, number>>): string {
     .sort((a, b) => a.from - b.from);
   const only = pieces.length === 1 ? pieces[0] : undefined;
   if (only !== undefined) return only.alone;
-  return pieces.map((p) => `Round ${p.from}: ${p.name}`).join(". ");
+  // The HUD shows no round, so they are in their order rather than by number.
+  return `First ${pieces.map((p) => p.name).join(", then ")}`;
+}
+
+/** What a quirk's status needs to know of the leg, beside its own state. */
+export interface QuirkAtPlay {
+  /** Whether the rival would throw at the number the quirk gives them (`followsAim`). */
+  readonly follows: boolean;
+  /** How much of the player's visit the quirk takes now, in milliseconds. */
+  readonly lostMs: number;
 }
 
 /**
  * What a quirk is doing now, in short lines for the HUD. `inForce` is its state slot in force and
  * `now` the slot as it is, which a dart in hand's visit has already changed (`PlayState.inForce`).
  */
-export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectState): string[] {
+export function quirkStatus(
+  def: ContentDef,
+  inForce: EffectState,
+  now: EffectState,
+  { follows, lostMs }: QuirkAtPlay,
+): string[] {
   const n = def.effect.numbers;
   switch (def.effect.type) {
     case "copycat": {
       const { last } = now as CopycatState;
-      if (last === NO_AIM) return [];
+      // Once they can finish they go for that, whatever the player hit.
+      if (last === NO_AIM || !follows) return [];
       return [`Going for ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
     }
     case "unlucky-number":
@@ -492,15 +550,16 @@ export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectSt
       return (now as FlagState).on ? ["Put off: no finish"] : [];
     case "shuts-number": {
       const { shut } = inForce as ShutState;
-      return shut === 0 ? [] : [`The ${shut} is shut`];
+      if (shut.length === 0) return [];
+      return [`The ${shut.join(" and the ")} ${shut.length === 1 ? "is" : "are"} shut`];
     }
     case "house-rule": {
-      const { rounds, taken } = inForce as HouseRuleState;
+      const { rounds } = inForce as HouseRuleState;
       const lines: string[] = [];
       const shut = quarterShut(n.shutFrom ?? 0, rounds);
       if (shut.length > 0) lines.push(`Shut: ${shut.join(", ")}`);
       if ((now as HouseRuleState).fed) lines.push("Well fed: throws far better");
-      if (taken > 0) lines.push(`${seconds(taken * (n.clockMs ?? 0))} off your clock`);
+      if (lostMs >= 50) lines.push(`${seconds(lostMs)} off your clock`);
       return lines;
     }
     default:
@@ -515,7 +574,7 @@ export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectSt
 export function shutNumbers(def: ContentDef, state: EffectState, yours = true): readonly number[] {
   if (def.effect.type === "shuts-number") {
     const { shut } = state as ShutState;
-    return shut === 0 || !yours ? [] : [shut];
+    return yours ? shut : [];
   }
   if (def.effect.type === "house-rule") {
     return quarterShut(def.effect.numbers.shutFrom ?? 0, (state as HouseRuleState).rounds);

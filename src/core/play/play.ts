@@ -4,7 +4,13 @@ import {
   findCheckoutAcross,
   finishesFromOne,
 } from "../ai/checkout";
-import { type OpponentProfile, opponentThrow, prepareOpponent } from "../ai/opponent";
+import {
+  followsFavour,
+  type OpponentProfile,
+  opponentScatter,
+  opponentThrow,
+  prepareOpponent,
+} from "../ai/opponent";
 import {
   type BoardGeometry,
   type BoardModifiers,
@@ -26,10 +32,12 @@ import {
   type MatchEvent,
   type MatchState,
   matchActions,
+  type OpenVisit,
   type ReplayDart,
   reduce,
   replay,
   startMatch,
+  type Visit,
   visitTotal,
 } from "../match/match";
 import type { HitScorer } from "../match/rules";
@@ -517,6 +525,47 @@ function economyOf(config: PlayConfig): EconomyTable {
 /** The conditions at the oche now: the config's after the condition effects. */
 export function conditionsOf(state: PlayState, config: PlayConfig): OcheConditions {
   return pipelineOf(config).conditions(baseConditions(config), state.inForce);
+}
+
+/** The last answer of `followsAim` for each match, by the states and boards it was worked out with. */
+const follows = new WeakMap<
+  MatchState,
+  Pick<PlayState, "effects" | "boards"> & { readonly answer: boolean }
+>();
+
+/**
+ * Whether the AI's next dart goes at the number an effect gives it (`OcheConditions.rivalAim`), with
+ * what it has left and the effects as they are. It doesn't once it goes for a finish.
+ */
+export function followsAim(state: PlayState, config: PlayConfig): boolean {
+  const { match, effects, boards } = state;
+  const known = follows.get(match);
+  if (known?.effects === effects && known.boards === boards) return known.answer;
+  const answer = worksOutAim(state, config);
+  follows.set(match, { effects, boards, answer });
+  return answer;
+}
+
+function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig): boolean {
+  const pipeline = pipelineOf(config);
+  const player = config.seats.findIndex((s) => s.kind === "ai");
+  const seat = config.seats[player];
+  const { rivalAim } = pipeline.conditions(baseConditions(config), effects);
+  const { index: leg, scores, current, winner } = currentLeg(match);
+  const remaining = scores[player];
+  if (seat?.kind !== "ai" || remaining === undefined || winner !== null) return false;
+  const visit = current?.player === player ? current : null;
+  const index = visit?.darts.length ?? 0;
+  const dartsAllowed = visit?.dartsAllowed ?? match.config.dartsPerVisit;
+  const info = { player, own: false, leg, index, dartsAllowed, remaining };
+  return followsFavour(
+    remaining,
+    Math.max(1, dartsAllowed - index),
+    boardFor(boards, player).geometry,
+    opponentScatter(seat.profile),
+    pipeline.scorer(effects, info),
+    rivalAim,
+  );
 }
 
 /** How much of the treble's and the double's width ice has taken on the board `player` throws at. */
@@ -1079,7 +1128,7 @@ export function snapshotPlay(state: PlayState): PlaySnapshot {
  * states in force, and fits the AI as `startPlay` does. Throws if the snapshot doesn't fit the
  * config: an action the rules reject, a player who doesn't exist, a phase that doesn't match
  * the match (a dart in the air with none thrown, a finished leg still being aimed at), a player on 1
- * in a leg where 1 can't be finished, or a meter past the economy table's top.
+ * in a leg where 1 can never be finished, or a meter past the economy table's top.
  */
 export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlayState {
   assertPlayConfig(config);
@@ -1101,7 +1150,11 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
     const own = player === ownerOf(config);
     const { dartsPerVisit: dartsAllowed } = match.config;
     const info = { player, own, leg: leg.index, index: 0, dartsAllowed, remaining };
-    if (!mayLeaveOne(config, effects, boardFor(boards, player).geometry, info)) {
+    // They may have left it before a state shut their way out for a while (a quirk's does), so a way
+    // out with every state as at the start of a leg is enough.
+    const { geometry } = boardFor(boards, player);
+    const ways = [effects, pipeline.initialStates()];
+    if (!ways.some((states) => mayLeaveOne(config, states, geometry, info))) {
       throw new RangeError(`player ${player} has 1 left, which no bed of theirs finishes`);
     }
   });
@@ -1182,11 +1235,7 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
 function legSoFar(match: MatchState, config: PlayConfig): LegSoFar {
   const { visits, current, winner } = currentLeg(match);
   if (winner !== null) return LEG_START;
-  const owner = ownerOf(config);
-  return {
-    visits: visits.filter((v) => v.player === owner),
-    darts: current?.player === owner ? current.darts : [],
-  };
+  return thrownBy(ownerOf(config), visits, current);
 }
 
 /** The same as it was when the visit on show started, which is when the states in force took hold. */
@@ -1195,8 +1244,19 @@ function legBeforeShown(match: MatchState, config: PlayConfig, phase: PlayPhase)
   // The visit on show has ended, and may have won its leg: the match is on the next one then.
   const leg = over ? match.legs.filter((l) => l.visits.length > 0).at(-1) : currentLeg(match);
   const before = over ? leg?.visits.slice(0, -1) : leg?.visits;
-  const owner = ownerOf(config);
-  return { visits: (before ?? []).filter((v) => v.player === owner), darts: [] };
+  return thrownBy(ownerOf(config), before ?? [], null);
+}
+
+function thrownBy(
+  owner: number | null,
+  visits: readonly Visit[],
+  current: OpenVisit | null,
+): LegSoFar {
+  const by = (own: boolean) => ({
+    visits: visits.filter((v) => (v.player === owner) === own),
+    darts: current !== null && (current.player === owner) === own ? current.darts : [],
+  });
+  return { ...by(true), rival: by(false) };
 }
 
 /** A JSON-safe summary of play, for the HUD and the test hook. */

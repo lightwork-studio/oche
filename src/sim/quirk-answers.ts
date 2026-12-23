@@ -64,7 +64,7 @@ export const QUIRK_ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
     if (mine <= FINISH) return open();
     const shut = shutNumbers(
       GAME_CONTENT.get("shuts-number"),
-      state.effects["shuts-number"] ?? { shut: 0 },
+      state.effects["shuts-number"] ?? { shut: [] },
     );
     return bed(shut.includes(20) ? "T19" : "T20");
   },

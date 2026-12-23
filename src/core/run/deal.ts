@@ -13,6 +13,7 @@ import {
   type OpponentChoice,
   pickedCard,
 } from "./choice";
+import type { LegRecord } from "./tally";
 
 /**
  * What a leg is dealt: its hazards, and its opponent or its two opponent cards, drawn from the tables
@@ -60,13 +61,19 @@ export interface Dealt {
   readonly hazards: readonly string[];
   readonly foe: DealtOpponent | null;
   readonly choice: OpponentChoice | null;
+  readonly results: readonly LegRecord[];
+}
+
+/** Whom the run played on the legs before leg `index`, as far as its results say. */
+function metBefore(results: readonly LegRecord[], index: number): readonly string[] {
+  return results.slice(0, index).flatMap(({ tally }) => (tally === null ? [] : [tally.opponent]));
 }
 
 /**
  * The edition of the code that deals from the tables. It goes up by one when that code makes
  * something else of the same tables, because then a leg dealt by the old code no longer matches the
  * new one's though the key would be the same. It covers:
- * - the draw: how `drawHazards`, `drawPeople`, `drawFoe` and `drawChoice` pick, and their streams'
+ * - the draw: how `drawHazards`, `drawPeople`, `peopleAt`, `drawFoe` and `drawChoice` pick, and their streams'
  *   names;
  * - `legNumbers`: the values a leg's hazards, twist and quirk start with, the cap among them.
  *
@@ -121,17 +128,19 @@ function canonical(value: unknown): string {
   );
 }
 
-/** What a run holds of its leg `index`, freshly dealt. */
+/** What a run holds of its leg `index`, freshly dealt after `results`. */
 export function dealLeg(
   ladder: Ladder,
   content: ContentRegistry,
   seed: string,
   index: number,
+  results: readonly LegRecord[] = [],
 ): Pick<Dealt, "hazards" | "foe" | "choice"> & { readonly deal: string } {
+  const met = metBefore(results, index);
   return {
     hazards: drawHazards(ladder, seed, index),
-    foe: drawFoe(ladder, seed, index),
-    choice: drawChoice(ladder, seed, index),
+    foe: drawFoe(ladder, seed, index, met),
+    choice: drawChoice(ladder, seed, index, met),
     deal: dealKey(ladder, content),
   };
 }
@@ -218,10 +227,11 @@ function assertOwnDraw(run: Dealt, path: string, ladder: Ladder): void {
       `${path}.hazards: leg ${run.leg + 1} has the hazards ${drawn.join(", ") || "none"}, not ${run.hazards.join(", ") || "none"}`,
     );
   }
-  if (canonical(run.foe) !== canonical(drawFoe(ladder, run.seed, run.leg))) {
+  const met = metBefore(run.results, run.leg);
+  if (canonical(run.foe) !== canonical(drawFoe(ladder, run.seed, run.leg, met))) {
     throw new DataError(`${path}.foe: this isn't who leg ${run.leg + 1} is against`);
   }
-  const own = drawChoice(ladder, run.seed, run.leg);
+  const own = drawChoice(ladder, run.seed, run.leg, met);
   if (own === null && run.choice === null) return;
   if (own === null) throw new DataError(`${path}.choice: leg ${run.leg + 1} offers no choice`);
   if (run.choice === null) {

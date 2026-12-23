@@ -13,6 +13,7 @@ import {
   LEAGUE_FINAL_HAZARDS,
   legOf,
   PLACEHOLDER_LADDER,
+  peopleAt,
   type VenueHazards,
   venueOf,
 } from "./ladder";
@@ -272,6 +273,28 @@ describe("who plays where", () => {
         if (rival !== null) expect(pool).toContain(rival);
       });
       expect(new Set(metBy(seed)).size).toBe(metBy(seed).length);
+    }
+  });
+
+  it("gives way to somebody new where a run from an older ladder has met who it draws", () => {
+    for (const seed of seeds) {
+      const drawn = drawPeople(PLACEHOLDER_LADDER, seed);
+      drawn.forEach(({ own, rival }, i) => {
+        const before = drawn.slice(0, i).map((l) => l.own);
+        // Whoever the run's own draw has met changes nothing.
+        expect(peopleAt(PLACEHOLDER_LADDER, seed, i, before)).toEqual({ own, rival });
+        if (legOf(PLACEHOLDER_LADDER, i).opponent !== undefined) return;
+        const met = [...before, own, ...(rival === null ? [] : [rival])];
+        const now = peopleAt(PLACEHOLDER_LADDER, seed, i, met);
+        expect(now).toEqual(peopleAt(PLACEHOLDER_LADDER, seed, i, met));
+        const ahead = drawn.slice(i + 1).flatMap((l) => [l.own, l.rival]);
+        const regulars = venueOf(PLACEHOLDER_LADDER, i).regulars ?? [];
+        const free = regulars.filter((id) => !met.includes(id) && !ahead.includes(id));
+        expect(regulars).toContain(now.own);
+        if (free.length > 0) expect(free).toContain(now.own);
+        if (rival !== null && free.length > 1) expect(free).toContain(now.rival);
+        expect(now.own).not.toBe(now.rival);
+      });
     }
   });
 

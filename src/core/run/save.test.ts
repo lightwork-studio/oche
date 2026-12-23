@@ -1037,7 +1037,15 @@ describe("the save file", () => {
     const { state } = replay({ firstStarter: 0 }, wonDarts());
     const next = finishLeg(session.run, state, {}, LADDER);
     expect(next).toMatchObject({ leg: 9, status: "playing" });
-    expect(next).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, 9));
+    expect(next).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, 9, next.results));
+    // Nobody the run has played is on its cards, though today's draw names one of them. It loads so.
+    const met = next.results.flatMap((r) => r.tally?.opponent ?? []);
+    const { riskier, safer } = next.choice ?? {};
+    expect(met).toContain(drawPeople(LADDER, data.run.seed)[9]?.rival);
+    expect(met).not.toContain(riskier?.opponent);
+    expect(met).not.toContain(safer?.opponent);
+    const waiting = resumeRunSession({ run: next, leg: null }, OPTIONS);
+    expect(decodeRunSave(encodeRunSave(waiting.save()), LADDER).run.choice).toEqual(next.choice);
     // An earlier leg's cards go on as they were, and nobody of the rest is met at another strength.
     for (const leg of [3, 5, 6]) {
       const at = decodeRunSave(file(waitingAt(leg, cards("net-mender", "deckhand")), 10), LADDER);
@@ -1046,7 +1054,8 @@ describe("the save file", () => {
       up.nextLeg();
       expect(up.config.seats[1]).toMatchObject({ id: "net-mender", profile: { average: 62 } });
       const further = finishLeg(up.run, state, {}, LADDER);
-      expect(further).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, leg + 1));
+      const { results } = further;
+      expect(further).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, leg + 1, results));
       expect(further.legs).toBe(13);
     }
   });

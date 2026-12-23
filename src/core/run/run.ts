@@ -1,7 +1,7 @@
 import { NO_MODIFIERS } from "../board/geometry";
 import { GAME_CONTENT } from "../content/game";
 import { type Ladder, type OpponentDef, opponentAt, venueOf } from "../content/ladder";
-import { quirkDetail } from "../content/quirks";
+import { quirkDescription, quirkDetail } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { ID_PATTERN, MAX_LEVELS } from "../content/schema";
 import { SHOP_LIMITS } from "../content/shop";
@@ -336,7 +336,8 @@ export interface QuirkInfo {
 export function quirkInfo(id: string, content: ContentRegistry): QuirkInfo {
   const def = content.get(id);
   if (def.kind !== "habit" && def.kind !== "rule") throw new RangeError(`${id} isn't a quirk`);
-  const { name, description } = def;
+  const { name } = def;
+  const description = quirkDescription(def);
   return { id, rule: def.kind === "rule", name, description, detail: quirkDetail(def) };
 }
 
@@ -458,7 +459,7 @@ export function finishLeg(
   const kept = withoutHazards(effects, legOnlyIds(run));
   if (won && !last) {
     const leg = run.leg + 1;
-    const dealt = dealLeg(ladder, content, run.seed, leg);
+    const dealt = dealLeg(ladder, content, run.seed, leg, results);
     return { ...run, leg, results, effects: kept, gold, score, ...dealt };
   }
   return {

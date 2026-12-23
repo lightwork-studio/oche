@@ -234,6 +234,27 @@ export function chooseAim(
   return { mode: "score", target, route: null, sigma: scatter.scoring };
 }
 
+/**
+ * Whether `chooseAim` throws at `favour`: whether the opponent plays for score now, and a dart in it
+ * would score.
+ */
+export function followsFavour(
+  remaining: number,
+  dartsLeft: number,
+  geometry: BoardGeometry,
+  scatter: OpponentScatter,
+  scorer: HitScorer,
+  favour: number,
+): boolean {
+  if (favour === NO_AIM) return false;
+  const { mode, target } = chooseAim(remaining, dartsLeft, geometry, scatter, scorer, favour);
+  return mode === "score" && target.label === favourLabel(favour);
+}
+
+function favourLabel(favour: number): string {
+  return favour === BULL_AIM ? "Bull" : `T${favour}`;
+}
+
 /** The treble of the number `favour`, or the bull, if a dart in it would score. Null otherwise. */
 function favouredTarget(
   favour: number,
@@ -241,7 +262,7 @@ function favouredTarget(
   outcomeOf: (target: Target) => DartOutcome,
 ): Target | null {
   if (favour === NO_AIM) return null;
-  const label = favour === BULL_AIM ? "Bull" : `T${favour}`;
+  const label = favourLabel(favour);
   const target = solver.targets.find((t) => t.label === label);
   if (target === undefined || solver.scored(target).hit.score <= 0) return null;
   return outcomeOf(target).kind === "scored" ? target : null;

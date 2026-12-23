@@ -83,7 +83,7 @@ Final lists will be kept as data in `src/core/content/`.
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (throws at whatever number your last dart hit).
+  (when playing for score, throws at whatever number your last dart hit).
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
@@ -390,7 +390,9 @@ always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
 
 **The ladder.** 13 legs over 4 venues (`src/core/content/ladder.ts`): three each, and four at the
 League Final. The last leg of a venue is its boss's. Everybody else is drawn from the venue's regulars
-by the run's seed (`drawPeople`), and nobody turns up twice in a run. **Strength belongs to the leg, not to the person:** the average and the
+by the run's seed (`drawPeople`), and nobody turns up twice in a run. A run saved on an older ladder can
+have played anybody, so somebody it has met gives way to another of the venue's regulars (`peopleAt`).
+**Strength belongs to the leg, not to the person:** the average and the
 checkout rate rise from leg to leg whoever is drawn, so a venue can get more regulars without a balance
 pass. A regular can be in the pools of two venues. A boss has no second card and no twist, since the
 house rule is one, and pays a purse. Their leg waits at an announcement until the player steps up: who
@@ -414,7 +416,13 @@ A quirk takes hold when the darts are pulled out, and the HUD says all the time 
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
 `MIN_VISIT_TIME_MS`, and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
-A dart in a shut number counts as a miss.
+A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
+takes its full second off the clock while the leg's hazards leave room for all of them above
+`MIN_VISIT_TIME_MS`, and an equal share of the room when they don't, so every treble still counts both
+ways. The HUD says the time really lost.
+
+A quirk passes, so a check on a saved leg can't go by what it is doing at the time: a player on 1 loads
+if 1 can be finished with the effects as they are or as at the start of a leg (`restorePlay`).
 
 **Opponent choice and rule twists.** From the second venue on, every leg but a boss's offers two
 opponent cards before it starts (`src/core/run/choice.ts`), after the shop: a won leg goes to the shop,

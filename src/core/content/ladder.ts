@@ -9,7 +9,7 @@ import { ID_PATTERN } from "./schema";
  *
  * **Who plays where.** The ladder says how strong a leg is, and the cast (`cast.ts`) who somebody
  * is. Every venue has regulars, and a run draws the people of its legs from them by its seed
- * (`drawPeople`), nobody twice, so two runs meet different people, and the same person can come
+ * (`peopleAt`), nobody twice, so two runs meet different people, and the same person can come
  * early in one and late in the next. A leg can also have somebody who always waits there
  * (`LadderLeg.opponent`): the venue's boss, on its last leg.
  *
@@ -583,6 +583,31 @@ export function drawPeople(ladder: Ladder, seed: string): readonly LegPeople[] {
     const own = people.shift() ?? "";
     return { own, rival: l.rival === undefined ? null : (people.shift() ?? "") };
   });
+}
+
+/**
+ * Who leg `index` (from 0) of a run with `seed` is against, by ID. `met` are the people the run has
+ * played before it. The run's own draw (`drawPeople`) names none of them, but a run from an older
+ * ladder can have met anybody. Such a person makes way for one of the venue's regulars whom the run
+ * neither met nor has ahead of it, if there is one.
+ */
+export function peopleAt(
+  ladder: Ladder,
+  seed: string,
+  index: number,
+  met: readonly string[] = [],
+): LegPeople {
+  const { own, rival } = drawPeople(ladder, seed)[index] ?? { own: "", rival: null };
+  if (ladder.legs[index]?.opponent !== undefined) return { own, rival };
+  const ahead = drawPeople(ladder, seed)
+    .slice(index)
+    .flatMap((l) => [l.own, ...(l.rival === null ? [] : [l.rival])]);
+  const free = (venueOf(ladder, index).regulars ?? []).filter(
+    (id) => !met.includes(id) && !ahead.includes(id),
+  );
+  const others = draw(free, Math.min(2, free.length), createRng(`${seed}/leg-${index}/people`));
+  const fresh = (id: string) => (met.includes(id) ? (others.shift() ?? id) : id);
+  return { own: fresh(own), rival: rival === null ? null : fresh(rival) };
 }
 
 /** `count` of `from`, each at most once, in the order drawn. */

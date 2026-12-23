@@ -10,6 +10,7 @@ import {
   baseConditions,
   conditionsOf,
   DEFAULT_PLAY_TIMING,
+  followsAim,
   hazardLevel,
   type PlayConfig,
   type PlayEvent,
@@ -440,7 +441,11 @@ function createSession(
       const id = oche.quirk?.id;
       if (id === undefined || oche.state.phase === "leg-over") return [];
       const { inForce, effects } = oche.state;
-      return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null);
+      const { config, state } = oche;
+      return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null, {
+        follows: followsAim(state, config),
+        lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
+      });
     },
     get shut() {
       const id = oche.quirk?.id;
@@ -537,4 +542,11 @@ function isCheckpoint(event: PlayEvent): boolean {
     event.type === "cleared" ||
     event.type === "legOver"
   );
+}
+
+/** The time the player would have for a visit if the effect `id` were as at the start of a leg. */
+function visitTimeWithout(id: string, { inForce }: PlayState, config: PlayConfig): number {
+  const effects = config.effects ?? NO_EFFECTS;
+  const states = { ...inForce, [id]: effects.initialStates()[id] ?? null };
+  return effects.conditions(baseConditions(config), states).visitTimeMs;
 }

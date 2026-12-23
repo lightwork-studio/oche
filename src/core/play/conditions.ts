@@ -92,7 +92,8 @@ export function calmConditions(visitTimeMs: number): OcheConditions {
 /**
  * The least time effects leave the player for a visit, in milliseconds: enough to throw three darts
  * in a hurry. A stack of short clocks stops here, whatever their numbers and levels
- * (`EffectPipeline.conditions`). Nothing the game deals today gets down to it.
+ * (`EffectPipeline.conditions`). A boss's clock can go down to it, when the leg's hazards leave the
+ * visit short, and then shares out what is above it among its trebles (`content/quirks.ts`).
  */
 export const MIN_VISIT_TIME_MS = 5000;
 
