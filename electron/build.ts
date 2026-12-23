@@ -3,7 +3,8 @@ import { build, type InlineConfig } from "vite";
 
 /** The commit this builds, for the window's title, with a `+` when there are changes on top. */
 function commit(): string {
-  const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8" }).trim();
+  const git = (...args: string[]): string =>
+    execFileSync("git", args, { encoding: "utf8", windowsHide: true }).trim();
   try {
     const changed = git("status", "--porcelain", "--untracked-files=no") !== "";
     return `${git("rev-parse", "--short=7", "HEAD")}${changed ? "+" : ""}`;

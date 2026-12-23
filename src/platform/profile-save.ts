@@ -70,7 +70,13 @@ export interface ProfileKeeper {
   readonly notice: ProfileNotice | null;
   dismiss(): void;
   /** What a new run starts with: the next number after `after` and every run counted, and the unlocks. */
-  newRun(after: number): NewRun;
+  newRun(after: number, haste?: Haste): NewRun;
+  /**
+   * Says that `run` comes from the backup of the run's file. If it has a stand-in, it may be a run that
+   * had its number by the save after it, which is damaged: then it is the last one counted with its
+   * seed.
+   */
+  fromBackup(run: RunState): void;
   /**
    * The run's own number, for a run that has a stand-in or another run's. Null for any other run, and
    * while the file can't say it. Whoever holds the run gives it the number, and saves it before the
@@ -160,6 +166,15 @@ export function createProfileKeeper(
   let resetAt: number | null = null;
   /** The numbers given to runs that had a stand-in, by their key. */
   const numbers = new Map<string, number>();
+  /** The runs with a stand-in that came from the backup, by their key. */
+  const backups = new Set<string>();
+  /** The number in place of the stand-in of `run`, going by `counted`. */
+  const numberFor = (run: RunState, counted: Profile): number => {
+    const known = backups.has(keyOf(run))
+      ? counted.counted.runs.filter((r) => r.seed === run.seed).at(-1)
+      : undefined;
+    return known?.run ?? nextRunNumber(counted);
+  };
 
   /** Makes `file` the profile, with everything owed on top. */
   const rebase = (file: Profile): void => {
@@ -171,7 +186,7 @@ export function createProfileKeeper(
     );
     owed.clear();
     for (const { run, left } of runs) {
-      const number = run.provisional ? nextRunNumber(next) : ownNumber(next, run);
+      const number = run.provisional ? numberFor(run, next) : ownNumber(next, run);
       const own: RunState = { ...run, number, provisional: false };
       if (keyOf(own) !== keyOf(run)) numbers.set(keyOf(run), number);
       next = track(next, own, left, content, true).profile;
@@ -247,9 +262,8 @@ export function createProfileKeeper(
    * Goes on from the file if another window has written it, before the profile is used for something
    * else than counting.
    */
-  const refresh = (): void => {
+  const refresh = (haste = patience.haste()): void => {
     if (slot.locked || slot.readOnly) return;
-    const haste = patience.haste();
     const left = sharedHaste(haste);
     const found = slot.look(left());
     if (found === "changed") reload(left());
@@ -276,7 +290,7 @@ export function createProfileKeeper(
 
   const numberOf = (run: RunState): number | null => {
     if (slot.locked || slot.readOnly) return null;
-    if (run.provisional) return numbers.get(keyOf(run)) ?? nextRunNumber(profile);
+    if (run.provisional) return numbers.get(keyOf(run)) ?? numberFor(run, profile);
     return numberTaken(profile, run) ? (numbers.get(keyOf(run)) ?? ownNumber(profile, run)) : null;
   };
 
@@ -302,8 +316,8 @@ export function createProfileKeeper(
     dismiss() {
       notice = null;
     },
-    newRun(after) {
-      refresh();
+    newRun(after, haste) {
+      refresh(haste);
       // The player may have dismissed it for the run before.
       if (slot.locked) notice = "locked";
       return {
@@ -311,6 +325,9 @@ export function createProfileKeeper(
         provisional: slot.locked || slot.readOnly,
         unlocked: openUpgrades(profile, content),
       };
+    },
+    fromBackup(run) {
+      if (run.provisional) backups.add(keyOf(run));
     },
     numberOf,
     counts: (run) => run.provisional || stillCounts(profile, run),

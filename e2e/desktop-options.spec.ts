@@ -55,6 +55,8 @@ test.describe("with the desktop build's options", () => {
   for (const [width, height] of [
     [960, 540],
     [1280, 720],
+    [1024, 768],
+    [800, 600],
   ] as const) {
     test(`the settings fit a ${width} × ${height} window with every option and note`, async ({
       page,
@@ -71,6 +73,9 @@ test.describe("with the desktop build's options", () => {
       await expect(page.getByTestId("vsync-note")).toHaveText(
         "Restart the game to turn VSync off.",
       );
+      // The tallest it gets: with the question before a reset.
+      await page.getByTestId("reset-open").click();
+      await expect(page.getByTestId("reset-question")).toBeVisible();
       const panel = page.getByTestId("settings-panel");
       const box = await panel.boundingBox();
       if (box === null) throw new Error("the panel isn't on screen");

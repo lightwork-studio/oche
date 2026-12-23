@@ -261,6 +261,35 @@
   }
 }
 
+/* A notice about the save is as wide as the window there, or nearly (`.hud-notice`). While one is up the
+   opponent's plate is gone (`cast.css`), and the notes stand in a row above the notice instead, which is
+   wide enough there to need three lines at most: with a fourth they would reach the board. A result's
+   card leaves no room for that, so its row goes above the card. */
+@media (max-aspect-ratio: 4 / 3) {
+  .hud > .hud-notice {
+    max-width: min(calc(640 * var(--u)), calc(100% - 48 * var(--u)));
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) .hud-earned:not([data-over="true"]) {
+    right: 0;
+    bottom: calc(124 * var(--u));
+    left: 0;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) .hud-earned:not([data-over="true"]) .hud-goal-how {
+    display: none;
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) .hud-earned[data-over="true"] {
+    top: calc(24 * var(--u));
+    right: 0;
+    bottom: auto;
+  }
+}
+
 .hud-earned-note {
   display: flex;
   align-items: center;
