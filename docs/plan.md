@@ -268,8 +268,10 @@ a _Heavy Swell_ has built up, and refused at any other time.
   upgrades, hazards, twists, habits and house rules are in it on their own. Anything else a leg or a run
   can be played with gets a line in `DIMENSIONS` (`legs.ts`).
 - **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
-  game's code of that version. They load, keep what they had, and play their leg to the end in
-  `sets/ends.json`.
+  game's code of that version. They load, keep what they had, get for every newer field what their
+  version played with, and play their leg to its end in `sets/ends.json`. What a loaded save has to hold
+  is written by hand in `expected.ts`, apart from the migrations it checks. Some of them go on for a few
+  more legs (`further.test.ts`).
 - **Damage** (`damage.test.ts`) and **the profile** (`profile.test.ts`), which counts the same runs to the
   same totals in any order.
 
@@ -277,16 +279,23 @@ What to run, and when:
 
 - `pnpm saves:add` in every change that raises the save version, once its format is final. It records a
   set with the new version's code, and a test fails until there is one. If a run can now start with
-  something else, add it to `STARTS` in `record.ts` first. Commit the set and `ends.json`. Running it again
-  replaces the version's set, so don't once the version is released: from then on the set stands for the
-  files players have. `pnpm saves:add <commit>` records one with older code.
-- `pnpm saves:ends` when old saves end differently, and the change is meant to do that: a leg in play goes
-  on with today's upgrades and set bonuses, and a leg that hasn't started takes today's numbers. It writes
-  the ends down again and names the saves that moved. They should all have what was changed. The
-  ends of versions 8 and later have never moved. Those of 19 older saves have, by version 8's set bonuses
-  and its board for each player.
+  something else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields
+  into `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the
+  set is played with. It doesn't replace a set: until the version is released, `--replace` does, and from
+  then on the set stands for the files players have. `pnpm saves:add <commit>` records one with older
+  code. `ends.json` keeps the commit and Git's hash of the `src/core` that wrote each set.
+- `pnpm saves:ends` when only the ends of old saves differ, and the change is meant to do that: a leg in
+  play goes on with today's upgrades and set bonuses, and a leg that hasn't started takes today's numbers.
+  It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They
+  should all have what was changed. Then `pnpm saves:ends "<why>" [part of a name]...` writes today's end
+  and the reason beside the end the save had when it was written, which stays for good. A test that names
+  a field is never a matter for this script.
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
+
+The ends of versions 8 and later have never moved. 20 older saves end differently, all by version 8:
+seven by its set bonuses, four by its board for each player, five by both, three by Top Shelf Only, whose
+trebles went from 1.5 to 1.8 times, and one by that and the boards.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,

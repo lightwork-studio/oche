@@ -1,3 +1,4 @@
+import { GAME_CONTENT } from "../../core/content/game";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import type { Dart } from "../../core/match/match";
 import { createRng, type Rng } from "../../core/rng";
@@ -5,6 +6,8 @@ import type { NewRun } from "../../core/run/run";
 import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../../core/run/save";
 import { type RunSession, resumeRunSession, startRunSession } from "../../core/run/session";
 import { createHand, HANDS } from "./hand";
+
+export { SAVE_VERSION };
 
 /**
  * Makes a set of old saves: plays runs with the game's own code and keeps a few of the files it
@@ -24,13 +27,41 @@ export interface SaveSet {
   readonly saves: readonly OldSave[];
   /** How each save's leg ended with the code that wrote the set, by the save's name (`endOf`). */
   readonly ends: Readonly<Record<string, string>>;
+  /** The content that no leg of the set is played with, as `kind id`. */
+  readonly missing: readonly string[];
 }
 
 /**
- * What the runs start with, in turn, as `startRunSession` takes it. When a new version gives a run
- * another choice at its start, add a start for each value of it.
+ * The upgrades that were open to a new player in version 10, the first to lock any. A list of its own,
+ * so that a set doesn't change when the unlocks do.
  */
-const STARTS: readonly NewRun[] = [{}];
+const OPEN_AT_FIRST: readonly string[] = [
+  ...["fresh-flights", "bar-towel", "fat-wire", "wide-lane", "dinner-plate", "bullseye-lens"],
+  ...["chalk-line", "plumb-bob", "friendly-neighbour", "old-faithful", "lodestone-tips"],
+  ...[
+    "chalked-fingers",
+    "firm-grip",
+    "first-of-the-night",
+    "closing-in",
+    "deep-lungs",
+    "slow-pulse",
+  ],
+  ...["ice-in-the-veins", "fast-start", "day-shift", "spare-flight", "pint-money", "bull-market"],
+  ...["tab-runner", "silver-service", "tip-jar"],
+];
+
+/**
+ * What the runs start with, in turn, as `startRunSession` takes it: everything open, a new player's
+ * first run, a later one with some more open, and one that started while the profile couldn't be read.
+ * Versions before 10 start every run the same. When a new version gives a run another choice at its
+ * start, add a start for each value of it.
+ */
+const STARTS: readonly NewRun[] = [
+  {},
+  { number: 1, unlocked: OPEN_AT_FIRST },
+  { number: 23, unlocked: [...OPEN_AT_FIRST, "prize-cheque", "gold-watch", "second-wind"] },
+  { number: 7, provisional: true, unlocked: OPEN_AT_FIRST },
+];
 
 const LADDER = PLACEHOLDER_LADDER;
 const STEP_MS = 1000 / 60;
@@ -38,8 +69,8 @@ const STEP_MS = 1000 / 60;
 const RUNS = 14;
 /** How often a lost leg is tried again from its start, to see the rest of the ladder. */
 const TRIES = 40;
-/** The most saves in a set. */
-const MOST = 48;
+/** Runs after those that go for the content the others didn't come across, at most. */
+const MORE_RUNS = 90;
 /** Steps between two saves within a visit, on average. */
 const STEPS_PER_SAVE = 400;
 
@@ -47,12 +78,56 @@ const STEPS_PER_SAVE = 400;
 export function recordSet(): SaveSet {
   const all: OldSave[] = [];
   let won = false;
-  for (let i = 0; i < RUNS || (!won && i < 3 * RUNS); i++) {
-    const end = climb(`v${SAVE_VERSION}-${i + 1}`, i, all);
+  let runs = 0;
+  for (; runs < RUNS || (!won && runs < 3 * RUNS); runs++) {
+    const end = climb(`v${SAVE_VERSION}-${runs + 1}`, STARTS[runs % STARTS.length], all, {
+      givesUp: runs % 3 === 2,
+    });
     won ||= end === "won";
   }
-  const saves = chooseSaves(all);
-  return { version: SAVE_VERSION, saves, ends: endsOf(saves) };
+  const perEffect = new Map<string, Set<string>>();
+  const saves = chooseSaves(all, (text) => thingsIn(text, perEffect));
+  // What is still missing comes from runs that go for it, with everything open to them.
+  const missing = everything();
+  const found = (text: string): void => {
+    for (const thing of contentIn(text)) missing.delete(thing);
+  };
+  for (const save of saves) found(save.text);
+  const wanted = new Set(missing);
+  const more: OldSave[] = [];
+  for (let i = 0; i < MORE_RUNS && missing.size > 0; i++, runs++) {
+    climb(`v${SAVE_VERSION}-${runs + 1}`, {}, more, { givesUp: false, missing, found });
+  }
+  saves.push(...chooseSaves(more, (text) => contentIn(text).filter((t) => wanted.has(t))));
+  return { version: SAVE_VERSION, saves, ends: endsOf(saves), missing: [...missing] };
+}
+
+/** All the content the ladder can play a leg with, and each level an upgrade can have, as `contentIn` says it. */
+function everything(): Set<string> {
+  const kinds: readonly string[] = ["upgrade", "hazard", "twist", "habit", "rule"];
+  const things = new Set<string>();
+  const dealt = LADDER.venues.flatMap((venue) => venue.hazards?.pool ?? []);
+  // An older version has fewer kinds, and none of the ones it doesn't know.
+  for (const kind of kinds as readonly Parameters<typeof GAME_CONTENT.ofKind>[0][]) {
+    for (const def of GAME_CONTENT.ofKind(kind)) {
+      if (def.kind === "hazard" && !dealt.includes(def.id)) continue;
+      things.add(def.id);
+      for (const i of (def.levels ?? []).keys()) things.add(`level ${i + 2}`);
+    }
+  }
+  return things;
+}
+
+/** The content the save's leg in play is played with, and the levels of its upgrades. */
+function contentIn(text: string): string[] {
+  const data: unknown = at(JSON.parse(text), "data");
+  const effects = at(data, "leg", "play", "effects");
+  if (!isData(effects)) return [];
+  const levels = at(data, "run", "levels");
+  return [
+    ...Object.keys(effects).filter((id) => !id.includes("#")),
+    ...Object.values(isData(levels) ? levels : {}).map((level) => `level ${level}`),
+  ];
 }
 
 export function endsOf(saves: readonly OldSave[]): Record<string, string> {
@@ -62,19 +137,30 @@ export function endsOf(saves: readonly OldSave[]): Record<string, string> {
 const load = (text: string): RunSession =>
   resumeRunSession(decodeRunSave(text, LADDER), { ladder: LADDER });
 
+interface Climb {
+  /** The run ends where it is lost. Others go back to the leg's start and try again. */
+  readonly givesUp: boolean;
+  /** The content to go for, in the shop and on the cards. */
+  readonly missing?: ReadonlySet<string>;
+  /** Is told every save. */
+  readonly found?: (text: string) => void;
+}
+
 /**
  * Plays one run as far up the ladder as it goes, puts a save of every stage into `out`, and says how
  * the run ended.
  */
-function climb(seed: string, index: number, out: OldSave[]): string {
+function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Climb): string {
   const rng = createRng(`${seed}/record`);
-  let session = startRunSession(seed, { ladder: LADDER }, STARTS[index % STARTS.length]);
+  let session = startRunSession(seed, { ladder: LADDER }, start);
   const keep = (stage: string): void => {
     const name = `${seed} leg ${session.run.leg + 1} ${stage}`;
-    out.push({ name, text: encodeRunSave(session.save()) });
+    const text = encodeRunSave(session.save());
+    out.push({ name, text });
+    how.found?.(text);
   };
   keep("start");
-  let start = encodeRunSave(session.save());
+  let legStart = encodeRunSave(session.save());
   for (let tries = 0; ; ) {
     const style = HANDS[rng.int(0, HANDS.length - 1)] ?? "plain";
     const hand = createHand(`${seed}/${session.run.leg}/${tries}`, style);
@@ -86,9 +172,8 @@ function climb(seed: string, index: number, out: OldSave[]): string {
     }
     if (session.run.status === "lost") {
       if (tries === 0) keep("lost");
-      // Every third run ends where it is lost. The others go back to the leg's start.
-      if (index % 3 === 2 || ++tries > TRIES) return "lost";
-      session = load(start);
+      if (how.givesUp || ++tries > TRIES) return "lost";
+      session = load(legStart);
       continue;
     }
     if (session.run.status === "won") {
@@ -97,16 +182,17 @@ function climb(seed: string, index: number, out: OldSave[]): string {
     }
     tries = 0;
     keep("shop");
-    if (shopAround(session, rng)) keep("shop, bought");
+    if (shopAround(session, rng) || shopFor(session, how.missing)) keep("shop, bought");
     session.leaveShop();
     keep("after the shop");
     if (session.run.choice !== null) {
-      session.choose(rng.next() < 0.5 ? "riskier" : "safer");
+      const byLuck = rng.next() < 0.5 ? "riskier" : "safer";
+      session.choose(cardWith(session.run.choice, how.missing) ?? byLuck);
       keep("picked");
     }
     session.nextLeg();
     keep("start");
-    start = encodeRunSave(session.save());
+    legStart = encodeRunSave(session.save());
   }
 }
 
@@ -129,17 +215,52 @@ function shopAround(session: RunSession, rng: Rng): boolean {
   return changed;
 }
 
+/** Buys what is `missing`, in place of what the run has that isn't. */
+function shopFor(session: RunSession, missing: ReadonlySet<string> = new Set()): boolean {
+  let changed = false;
+  for (let i = 0; i < 12; i++) {
+    const { upgrades, shop } = session.run;
+    const levels: Readonly<Record<string, number>> = session.run.levels ?? {};
+    const wants = (id: string | null): boolean =>
+      id !== null &&
+      (missing.has(id) || (upgrades.includes(id) && missing.has(`level ${(levels[id] ?? 1) + 1}`)));
+    const offer = shop?.offers.findIndex(wants) ?? -1;
+    if (offer === -1) {
+      if (missing.size === 0 || !session.shop({ type: "reroll" }).ok) return changed;
+    } else if (!session.shop({ type: "buy", item: { offer } }).ok) {
+      // No slot is free, or no gold is left. The one with the lowest level goes.
+      const old = upgrades
+        .map((id, slot) => ({ slot, level: levels[id] ?? 1, wanted: missing.has(id) }))
+        .filter(({ wanted }) => !wanted)
+        .sort((a, b) => a.level - b.level)[0];
+      if (old === undefined) return changed;
+      session.shop({ type: "sell", slot: old.slot });
+    }
+    changed = true;
+  }
+  return changed;
+}
+
+/** The card with something `missing` on it, or null. */
+function cardWith(
+  choice: NonNullable<RunSession["run"]["choice"]>,
+  missing: ReadonlySet<string> = new Set(),
+): "riskier" | "safer" | null {
+  const has = ({ twist, quirk }: (typeof choice)["safer"]): boolean =>
+    missing.has(twist.id) || missing.has(quirk ?? "");
+  if (has(choice.riskier)) return "riskier";
+  return has(choice.safer) ? "safer" : null;
+}
+
 /**
  * The saves that show the most between them: each next one is the one with the most that no save
- * chosen so far has, until nothing is missing or the set is full. The stages of a run come before the
- * content, so every set has them all.
+ * chosen so far has, until nothing is missing. The stages of a run come before the content.
  */
-function chooseSaves(all: readonly OldSave[]): OldSave[] {
-  const perEffect = new Map<string, Set<string>>();
-  const left = all.map((save) => ({ save, has: thingsIn(save.text, perEffect) }));
+function chooseSaves(all: readonly OldSave[], showing: (text: string) => string[]): OldSave[] {
+  const left = all.map((save) => ({ save, has: showing(save.text) }));
   const seen = new Set<string>();
   const chosen: OldSave[] = [];
-  while (chosen.length < MOST) {
+  for (;;) {
     let best = left[0];
     let most = 0;
     for (const entry of left) {
@@ -148,11 +269,10 @@ function chooseSaves(all: readonly OldSave[]): OldSave[] {
         .reduce((sum, thing) => sum + (thing.startsWith("stage") ? 100 : 1), 0);
       if (fresh > most) [best, most] = [entry, fresh];
     }
-    if (best === undefined || most === 0) break;
+    if (best === undefined || most === 0) return chosen;
     chosen.push(best.save);
     for (const thing of best.has) seen.add(thing);
   }
-  return chosen;
 }
 
 type Data = Readonly<Record<string, unknown>>;
@@ -172,12 +292,21 @@ function thingsIn(text: string, perEffect: Map<string, Set<string>>): string[] {
     : isData(at(run, "shop"))
       ? `shop, ${list(at(run, "shop", "offers")).filter((o) => o === null).length} sold`
       : `${at(run, "status")}, cards ${isData(at(run, "choice"))}, picked ${isData(picked)}`;
-  const things = [`stage ${stage}`, `leg ${at(run, "leg")}, playing ${isData(play)}`];
+  const start = `${at(run, "number")} ${at(run, "provisional")} ${list(at(run, "unlocked")).length}`;
+  const things = [
+    `stage ${stage}`,
+    `stage start ${start}, playing ${isData(play)}`,
+    `leg ${at(run, "leg")}, playing ${isData(play)}`,
+  ];
   if (!isData(play)) return things;
   for (const id of list(at(run, "upgrades"))) {
     things.push(`upgrade ${id} ${at(run, "levels", String(id)) ?? 1}`);
   }
-  for (const id of list(at(run, "hazards"))) things.push(`hazard ${id}`);
+  // A twist can keep the hazards of the run away from the leg.
+  const played = contentIn(text);
+  for (const id of list(at(run, "hazards"))) {
+    if (played.includes(String(id))) things.push(`hazard ${id}`);
+  }
   things.push(`twist ${at(picked, "twist", "id")}`);
   things.push(`quirk ${at(picked, "quirk") ?? at(run, "foe", "quirk")}`);
   for (const [id, state] of Object.entries(isData(play.effects) ? play.effects : {})) {
@@ -189,6 +318,21 @@ function thingsIn(text: string, perEffect: Map<string, Set<string>>): string[] {
     if (states.has(text)) things.push(`state ${id} ${text}`);
   }
   return things;
+}
+
+/** What the save's leg is played with, or the one to come, in a line. */
+export function playedWith({ text }: OldSave): string {
+  const run = at(JSON.parse(text), "data", "run");
+  const picked = at(run, "choice", String(at(run, "choice", "picked")));
+  const list = (value: unknown): string => (Array.isArray(value) ? value.join(", ") : "") || "none";
+  const levels = at(run, "levels");
+  const raised = Object.entries(isData(levels) ? levels : {}).map(([id, n]) => `${id} at ${n}`);
+  return [
+    `upgrades ${list(at(run, "upgrades"))}${raised.length > 0 ? ` (${raised.join(", ")})` : ""}`,
+    `hazards ${list(at(run, "hazards"))}`,
+    `twist ${at(picked, "twist", "id") ?? "none"}`,
+    `quirk ${at(picked, "quirk") ?? at(run, "foe", "quirk") ?? "none"}`,
+  ].join("; ");
 }
 
 /**

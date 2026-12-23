@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../../core/content/game";
-import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
+import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { currentLeg } from "../../core/match/match";
-import { createRng } from "../../core/rng";
 import { PLAYER } from "../../core/run/run";
 import { type RunSession, resumeRunSession, startRunSession } from "../../core/run/session";
 import { createHand } from "./hand";
@@ -13,10 +12,11 @@ import {
   legCases,
   legsToCoverAll,
   type Picks,
+  PROFILES,
   planOf,
   runWithLeg,
 } from "./legs";
-import { nothingSeen, playLeg, playTwins, type Seen, STEP_MS } from "./twins";
+import { nothingSeen, type Played, playLeg, playRun, playTwins, type Seen, STEP_MS } from "./twins";
 
 /**
  * The twin test: a leg played twice from the same seed, once straight through and once saved and
@@ -57,7 +57,9 @@ function problemWith(seed: string, picks: Picks, seen = nothingSeen()): string |
 
 /** What went wrong, without the step and the values, to tell one problem from another. */
 function kindOf(problem: string | null): string | undefined {
-  const kind = /refused: [^:]*|differ at step \d+: \S+|loaded leg shows|gave/.exec(problem ?? "");
+  const kind = /refused: [^:]*|differ at step \d+: \S+|loaded leg shows another \S+|gave/.exec(
+    problem ?? "",
+  );
   return kind?.[0].replace(/\d+/g, "#") ?? problem ?? undefined;
 }
 
@@ -192,60 +194,24 @@ describe("a leg with somebody on 1 saves and loads", () => {
 });
 
 describe("a whole run that is saved and loaded all the way goes as one that isn't", () => {
-  /** Something to do in the shop, by luck: buy, sell or reroll, whether it can be done or not. */
-  function browse(luck: () => number): Parameters<RunSession["shop"]>[0] {
-    const roll = luck();
-    if (roll < 0.6) return { type: "buy", item: { offer: Math.floor(luck() * 3) } };
-    if (roll < 0.7) return { type: "buy", item: { staple: "fresh-flights" } };
-    if (roll < 0.85) return { type: "reroll" };
-    return { type: "sell", slot: 0 };
-  }
-
-  interface Played {
-    run: RunSession["run"];
-    legs: number;
-  }
-
-  function playRun(seed: string, ladder: typeof LADDER): Played {
-    try {
-      return playTwinRun(seed, ladder);
-    } catch (error) {
-      throw new Error(`the run with the seed "${seed}"`, { cause: error });
-    }
-  }
-
-  function playTwinRun(seed: string, ladder: typeof LADDER): Played {
-    const seen = nothingSeen();
-    const rng = createRng(`${seed}/shopping`);
-    const twins = playTwins(startRunSession(seed, { ladder }), seed, seen, ladder);
-    const { straight } = twins;
-    for (;;) {
-      playLeg(twins, createHand(`${seed}/${straight.leg}`, "plain"), seen);
-      if (straight.run.status !== "playing") return { run: straight.run, legs: seen.legs };
-      for (let i = 0; i < 6; i++) {
-        const action = browse(() => rng.next());
-        twins.both((s) => s.shop(action));
-      }
-      twins.both((s) => s.leaveShop());
-      if (straight.run.choice !== null) {
-        const risk = rng.next() < 0.5 ? "riskier" : "safer";
-        twins.both((s) => s.choose(risk));
-      }
-      // A run loaded between two legs, with nobody to pick, is in the next leg at once.
-      twins.both((s) => {
-        if (s.between) s.nextLeg();
-      });
-    }
-  }
+  const profiles = Object.values(PROFILES);
+  /** Run `i`, by a player with one profile or another, the first with little open to them. */
+  const play = (name: string, i: number, ladder: Ladder): Played => {
+    const seed = `${name}-${i}`;
+    const start = profiles[(i - 1) % profiles.length];
+    return playRun(startRunSession(seed, { ladder }, start), seed, ladder);
+  };
 
   it("a run that is won, over every leg of the ladder", TIMEOUT, () => {
     // The hand loses some of these. Another seed takes over when a change of the game moves them.
     const tries = 20;
     for (let i = 1; i <= tries; i++) {
-      const { run, legs } = playRun(`easy-run-${i}`, EASY_LADDER);
+      const { run, legs } = play("easy-run", 1 + (i - 1) * profiles.length, EASY_LADDER);
       if (run.status !== "won") continue;
       expect(legs).toBe(EASY_LADDER.legs.length);
       expect(run.upgrades.length).toBeGreaterThan(1);
+      expect(run.unlocked.length).toBeLessThan(GAME_CONTENT.ofKind("upgrade").length);
+      expect(run.number).toBeGreaterThan(1);
       return;
     }
     expect.fail(`none of ${tries} runs was won`);
@@ -253,8 +219,8 @@ describe("a whole run that is saved and loaded all the way goes as one that isn'
 
   if (LONG) {
     for (let i = 1; i <= 12; i++) {
-      it(`easy-run-${i}`, TIMEOUT, () => void playRun(`easy-run-${i}`, EASY_LADDER));
-      it(`run-${i}`, TIMEOUT, () => void playRun(`run-${i}`, LADDER));
+      it(`easy-run-${i}`, TIMEOUT, () => void play("easy-run", i, EASY_LADDER));
+      it(`run-${i}`, TIMEOUT, () => void play("run", i, LADDER));
     }
   }
 });

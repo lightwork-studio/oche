@@ -1,10 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { GAME_CONTENT } from "../../core/content/game";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
-import { NEW_PROFILE } from "../../core/meta/profile";
-import { decodeProfile, encodeProfile } from "../../core/meta/profile-save";
+import { NEW_PROFILE, type Profile } from "../../core/meta/profile";
+import {
+  decodeProfile,
+  encodeProfile,
+  PROFILE_FORMAT,
+  PROFILE_VERSION,
+} from "../../core/meta/profile-save";
+import { track } from "../../core/meta/track";
 import { createRng, type Rng } from "../../core/rng";
-import { encodeRunSave, NewerSaveError, SAVE_VERSION, SaveError } from "../../core/run/save";
+import {
+  decodeRunSave,
+  encodeRunSave,
+  NewerSaveError,
+  SAVE_VERSION,
+  SaveError,
+} from "../../core/run/save";
 import type { RunSession } from "../../core/run/session";
+import { createPatience } from "../../platform/patience";
+import { createProfileKeeper, type ProfileKeeper } from "../../platform/profile-save";
 import { runSaveSlot, saveRun } from "../../platform/run-save";
 import { memorySaveStorage } from "../../platform/save-slot";
 import { createHand } from "./hand";
@@ -33,6 +49,17 @@ const pick = (texts: readonly string[], when: (text: string) => boolean): string
 const PLAYING = pick(TODAY, inLeg);
 const IN_SHOP = pick(TODAY, (text) => JSON.parse(text).data.run.shop !== null);
 const OLDER = pick(BEFORE, inLeg);
+
+/** The profile of somebody who has played, and what it was a few runs before. */
+const PROFILE = readFileSync(
+  new URL(`../../core/meta/fixtures/profile-v${PROFILE_VERSION}.save`, import.meta.url),
+  "utf8",
+);
+const FINISHED = decodeRunSave(
+  pick(TODAY, (text) => JSON.parse(text).data.run.status === "won"),
+  PLACEHOLDER_LADDER,
+).run;
+const PROFILE_BEFORE = encodeProfile(track(NEW_PROFILE, FINISHED, null, GAME_CONTENT).profile);
 
 const slotOn = (files: Readonly<Record<string, string>>) => {
   const storage = memorySaveStorage(files);
@@ -68,7 +95,7 @@ describe("a damaged save", () => {
     { name: "a run of the version before", text: OLDER, read: readRun },
     {
       name: "a profile",
-      text: encodeProfile(NEW_PROFILE),
+      text: PROFILE,
       read: (text: string) => encodeProfile(decodeProfile(text)),
     },
   ];
@@ -101,14 +128,7 @@ describe("a damaged save", () => {
     expect(taken).toEqual([]);
   });
 
-  const broken = [
-    { what: "cut", text: PLAYING.slice(0, PLAYING.length / 2) },
-    { what: "flipped", text: flipped(PLAYING, PLAYING.length / 2, 1) },
-    { what: "emptied", text: "" },
-    { what: "edited", text: PLAYING.replace(/"gold":\d+/, '"gold":99999') },
-    { what: "edited, with a checksum that fits,", text: edited(PLAYING, "gold", -1) },
-    { what: "not a save at all, but JSON,", text: "null" },
-  ];
+  const broken = brokenWaysOf(PLAYING, edited(PLAYING, "gold", -1));
 
   it.each(broken)("that was $what falls back to the backup, and leaves both files", ({ text }) => {
     const { files, slot } = slotOn({ run: text, "run.backup": OLDER });
@@ -169,28 +189,112 @@ describe("a damaged save", () => {
   });
 });
 
+/** The ways a file breaks. `edited` is it with a value the game never writes, under a fitting checksum. */
+function brokenWaysOf(text: string, edited: string): { what: string; text: string }[] {
+  return [
+    { what: "cut", text: text.slice(0, text.length / 2) },
+    { what: "flipped", text: flipped(text, text.length / 2, 1) },
+    { what: "emptied", text: "" },
+    { what: "edited", text: text.replace(/"gold":\d+/, '"gold":99999') },
+    { what: "edited, with a checksum that fits,", text: edited },
+    { what: "not a save at all, but JSON,", text: "null" },
+  ];
+}
+
 /** The save with the run's `field` set to `value`, under a checksum that fits. */
 function edited(text: string, field: string, value: unknown): string {
   const { version, data } = JSON.parse(text);
   return sealed(version, { ...data, run: { ...data.run, [field]: value } });
 }
 
-describe("a save that somebody edited, with a checksum that fits", () => {
-  const WORTH_A_TRY: readonly unknown[] = [
-    ...[null, 0, 1, -1, 2, 7, 0.5, 20, 1e9, "", "regular", "copycat", true, false],
-    ...["last-orders", "x y", "won", [], {}],
-  ];
-  type Node = Record<string, unknown>;
+describe("a damaged profile", () => {
+  const { totals, ...rest } = JSON.parse(PROFILE).data;
+  const broken = brokenWaysOf(
+    PROFILE,
+    sealed(PROFILE_VERSION, { ...rest, totals: { ...totals, darts: -1 } }, PROFILE_FORMAT),
+  );
 
-  /** Every place in `data`, as the object it is in and its key. */
-  function places(data: unknown, path = ""): { in: Node; key: string; path: string }[] {
-    if (typeof data !== "object" || data === null) return [];
-    return Object.entries(data).flatMap(([key, value]) => [
-      { in: data as Node, key, path: `${path}.${key}` },
-      ...places(value, `${path}.${key}`),
-    ]);
+  /** The profile as the game has it with these files. It says on the console what was wrong. */
+  function keeperOn(start: Readonly<Record<string, string>>): {
+    files: ReadonlyMap<string, string>;
+    keeper: ProfileKeeper;
+  } {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const storage = memorySaveStorage(start);
+    const keeper = createProfileKeeper(storage, GAME_CONTENT, createPatience());
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    return { files: storage.files, keeper };
   }
 
+  it.each(broken)("that was $what falls back to the backup, and leaves both files", ({ text }) => {
+    const { files, keeper } = keeperOn({ profile: text, "profile.backup": PROFILE_BEFORE });
+    expect(keeper.notice).toBe("backup");
+    expect(encodeProfile(keeper.profile)).toBe(PROFILE_BEFORE);
+    expect(Object.fromEntries(files)).toEqual({
+      profile: text,
+      "profile.backup": PROFILE_BEFORE,
+      "profile.corrupt.1": text,
+    });
+    // It counts on from the backup, which the broken file never replaces.
+    keeper.track({ ...FINISHED, number: 2, seed: "after the damage" }, null);
+    expect(decodeProfile(files.get("profile") ?? "")).toEqual(keeper.profile);
+    expect(keeper.profile.totals.runs).toBe(2);
+    expect(files.get("profile.backup")).toBe(PROFILE_BEFORE);
+  });
+
+  it.each(broken)("that was $what, and has no backup, starts a new one and is kept", ({ text }) => {
+    for (const backup of [{}, { "profile.backup": text.slice(1) }]) {
+      const { files, keeper } = keeperOn({ profile: text, ...backup });
+      expect(keeper.notice).toBe("unreadable");
+      expect(keeper.profile).toEqual(NEW_PROFILE);
+      expect(files.get("profile")).toBe(text);
+      expect(files.get("profile.corrupt.1")).toBe(text);
+    }
+  });
+});
+
+/** The profile in `text`, or null for one that is refused as it should be. */
+function profileOrNull(text: string): Profile | null {
+  try {
+    return decodeProfile(text);
+  } catch (error) {
+    if (error instanceof SaveError && !(error instanceof NewerSaveError)) return null;
+    throw error;
+  }
+}
+
+const WORTH_A_TRY: readonly unknown[] = [
+  ...[null, 0, 1, -1, 2, 7, 0.5, 20, 1e9, "", "regular", "copycat", true, false],
+  ...["last-orders", "x y", "won", [], {}],
+];
+type Node = Record<string, unknown>;
+
+/** Every place in `data`, as the object it is in and its key. */
+function places(data: unknown, path = ""): { in: Node; key: string; path: string }[] {
+  if (typeof data !== "object" || data === null) return [];
+  return Object.entries(data).flatMap(([key, value]) => [
+    { in: data as Node, key, path: `${path}.${key}` },
+    ...places(value, `${path}.${key}`),
+  ]);
+}
+
+/** Changes the value at one place in `data`, and says what it did, or null if that changed nothing. */
+function editOne(data: unknown, rng: Rng, among: (path: string) => boolean): string | null {
+  const all = places(data).filter(({ path }) => among(path));
+  const place = all[rng.int(0, all.length - 1)];
+  if (place === undefined) return null;
+  const value = place.in[place.key];
+  const was = JSON.stringify(value);
+  const how = rng.next();
+  if (how < 0.12) delete place.in[place.key];
+  else if (how < 0.35 && typeof value === "number") place.in[place.key] = value + 1;
+  else place.in[place.key] = WORTH_A_TRY[rng.int(0, WORTH_A_TRY.length - 1)];
+  const is = JSON.stringify(place.in[place.key]);
+  return is === was ? null : `${place.path} from ${was} to ${is}`;
+}
+
+describe("a save that somebody edited, with a checksum that fits", () => {
   /** Plays on for a while, through the shop and the cards, and saves and loads at the end. */
   function playOn(session: RunSession, seed: string): void {
     if (session.run.status === "playing" && session.between) {
@@ -218,19 +322,13 @@ describe("a save that somebody edited, with a checksum that fits", () => {
       for (let i = 0; i < (LONG ? 200 : 25); i++) {
         const { data } = JSON.parse(text);
         // The lists of darts and unlocks have most of the places, and one of each is as good as all.
-        const all = places(data).filter(
-          ({ path }) => !/actions|unlocked|pattern/.test(path) || rng.next() < 0.05,
+        const edit = editOne(
+          data,
+          rng,
+          (path) => !/actions|unlocked|pattern/.test(path) || rng.next() < 0.05,
         );
-        const place = all[rng.int(0, all.length - 1)];
-        if (place === undefined) continue;
-        const was = JSON.stringify(place.in[place.key]);
-        const how = rng.next();
-        const value = place.in[place.key];
-        if (how < 0.12) delete place.in[place.key];
-        else if (how < 0.35 && typeof value === "number") place.in[place.key] = value + 1;
-        else place.in[place.key] = WORTH_A_TRY[rng.int(0, WORTH_A_TRY.length - 1)];
-        const what = `v${version}${place.path} from ${was} to ${JSON.stringify(place.in[place.key])}`;
-        if (JSON.stringify(place.in[place.key]) === was) continue;
+        if (edit === null) continue;
+        const what = `v${version}${edit}`;
         const { slot } = slotOn({ run: sealed(version, data) });
         try {
           const load = slot.load();
@@ -248,5 +346,33 @@ describe("a save that somebody edited, with a checksum that fits", () => {
     expect(broken).toEqual([]);
     expect(refused).toBeGreaterThan(played);
     expect(played).toBeGreaterThan(5);
+  });
+
+  it("is refused, or counts on and is written, if it is the profile", TIMEOUT, () => {
+    const rng = createRng("profile-edits");
+    const broken: string[] = [];
+    let refused = 0;
+    let counted = 0;
+    for (let i = 0; i < (LONG ? 5000 : 400); i++) {
+      const { data } = JSON.parse(PROFILE);
+      const what = editOne(data, rng, () => true);
+      if (what === null) continue;
+      try {
+        const profile = profileOrNull(sealed(PROFILE_VERSION, data, PROFILE_FORMAT));
+        if (profile === null) {
+          refused++;
+          continue;
+        }
+        counted++;
+        const run = { ...FINISHED, number: 100, seed: "after the edit" };
+        const next = track(profile, run, null, GAME_CONTENT).profile;
+        expect(decodeProfile(encodeProfile(next))).toEqual(next);
+      } catch (error) {
+        broken.push(`${what}: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+    expect(broken).toEqual([]);
+    expect(refused).toBeGreaterThan(50);
+    expect(counted).toBeGreaterThan(20);
   });
 });

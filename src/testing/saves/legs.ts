@@ -3,6 +3,8 @@ import { GAME_CONTENT } from "../../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { maxLevel } from "../../core/content/schema";
 import { SHOP } from "../../core/content/shop";
+import { NEW_PROFILE } from "../../core/meta/profile";
+import { openUpgrades } from "../../core/meta/unlocks";
 import { createRng, type Rng } from "../../core/rng";
 import type { DealtOpponent, OpponentCard } from "../../core/run/choice";
 import { type NewRun, PLAYER, type RunState, starterOf, startRun } from "../../core/run/run";
@@ -53,12 +55,27 @@ const RIVALS: Readonly<Record<string, LegPlan["rival"]>> = Object.freeze({
   "slow-to-finish": { average: 120, checkoutRate: 0.03 },
 });
 
+const EVERY_UPGRADE = idsOf("upgrade");
+const OPEN_AT_FIRST = openUpgrades(NEW_PROFILE, GAME_CONTENT);
+
+/** What a run takes from the player's profile. The first has the least open and no number of its own. */
+export const PROFILES: Readonly<Record<string, NewRun>> = Object.freeze({
+  "not-read-yet": { number: 7, provisional: true, unlocked: OPEN_AT_FIRST },
+  "new-player": { number: 1, unlocked: OPEN_AT_FIRST },
+  "with-most-open": { number: 214, unlocked: EVERY_UPGRADE.slice(0, -2) },
+  "with-all-open": { number: 1000, unlocked: EVERY_UPGRADE },
+});
+
 /**
  * Everything a leg can differ in. The twin test plays every value of each. To add something new that
  * a leg or a run can be played with, such as another choice at the start of a run, add its line
  * here: its name, its values from where the game lists them, and how a leg gets one.
  */
 export const DIMENSIONS: readonly Dimension[] = Object.freeze([
+  dimension("profile", Object.keys(PROFILES), (leg, v) => ({
+    ...leg,
+    start: { ...leg.start, ...PROFILES[v] },
+  })),
   dimension("starter", ["player", "rival"], (leg, starter) => ({ ...leg, starter })),
   dimension("hand", HANDS, (leg, hand) => ({ ...leg, hand })),
   dimension("rival", Object.keys(RIVALS), (leg, v) => ({ ...leg, rival: RIVALS[v] ?? leg.rival })),
@@ -218,8 +235,12 @@ export function runWithLeg(seed: string, plan: LegPlan): RunState {
             picked: "riskier" as const,
           },
         };
+  // A run only owns what was open to it.
+  const open = plan.start.unlocked;
+  const start =
+    open === undefined ? plan.start : { ...plan.start, unlocked: [...open, ...plan.upgrades] };
   return {
-    ...startRun(seed, PLACEHOLDER_LADDER, undefined, GAME_CONTENT, plan.start),
+    ...startRun(seed, PLACEHOLDER_LADDER, undefined, GAME_CONTENT, start),
     leg,
     results: Array.from({ length: leg }, () => WON),
     upgrades: plan.upgrades,
