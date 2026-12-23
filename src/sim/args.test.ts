@@ -58,6 +58,44 @@ describe("the simulator's command line", () => {
     });
   });
 
+  it("reads an outlier report, which plays no runs unless asked", () => {
+    expect(parseCommand(["--outliers", "5000", "--bot", "quick"])).toEqual({
+      mode: "batch",
+      args: {
+        runs: 0,
+        skills: [1, 2, 3, 4, 5],
+        seed: DEFAULTS.seed,
+        probes: 0,
+        profile: "full",
+        outliers: 5000,
+        bot: "quick",
+      },
+      workers: null,
+      out: DEFAULTS.out,
+    });
+    expect(parseCommand(["--outliers", "5", "--runs", "3"])).toMatchObject({ args: { runs: 3 } });
+  });
+
+  it("reads a bot's form and a fit", () => {
+    expect(parseCommand(["--form", "900"])).toEqual({
+      mode: "form",
+      darts: 900,
+      skills: [1, 2, 3, 4, 5],
+      seed: DEFAULTS.seed,
+      bot: "human",
+      with: [],
+      throws: null,
+    });
+    expect(
+      parseCommand(["--form=9", "--skill=2", "--with=last-call,gold-watch", "--throws=t.jsonl"]),
+    ).toMatchObject({ skills: [2], with: ["last-call", "gold-watch"], throws: "t.jsonl" });
+    expect(parseCommand(["--fit", "t.jsonl", "--seed", "x"])).toEqual({
+      mode: "fit",
+      file: "t.jsonl",
+      seed: "x",
+    });
+  });
+
   it("reads skills as one, a range or a list", () => {
     expect(parseSkills("4")).toEqual([4]);
     expect(parseSkills("2..4")).toEqual([2, 3, 4]);
@@ -81,6 +119,16 @@ describe("the simulator's command line", () => {
       ["--replay", "x", "--skill", "1", "--runs", "3"],
       ["--replay", "x", "--skill", "1", "--probe", "top-shelf"],
       ["--probe", "top-shelf", "--variant", "none"],
+      ["--outliers", "0"],
+      ["--replay", "x", "--skill", "1", "--outliers", "3"],
+      ["--bot", "slow"],
+      ["--form", "0"],
+      ["--form", "9", "--runs", "3"],
+      ["--form", "9", "--throws", "t.jsonl"],
+      ["--throws", "t.jsonl"],
+      ["--with", "last-call"],
+      ["--fit", "t.jsonl", "--bot", "quick"],
+      ["--fit", "t.jsonl", "--form", "9"],
     ]) {
       expect(() => parseCommand(argv), argv.join(" ")).toThrow(RangeError);
     }

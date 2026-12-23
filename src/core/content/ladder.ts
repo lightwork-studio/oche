@@ -170,9 +170,9 @@ function leg(
  * riskier card carries a twist meant to be harsher and pays 40 gold for the win, and more for the
  * twists that look like costing the player most; the safer card carries a milder one and pays 10.
  * Some twists can be on either card, because they cut both ways. These are first guesses: in small
- * samples Long Night and Winner Stays On weren't harder for a skill 4 bot than a plain leg, and no
- * bot ever loses a dart to the timer, so the simulator can't rate Closing Time. M4.T7 balances
- * them. A leg earns about 90 gold from its darts at the Harbour Bar, so the rival's purse is worth
+ * samples Long Night and Winner Stays On weren't harder for a skill 4 bot than a plain leg. How much
+ * Closing Time costs depends on how the bot hurries, which is a guess (`docs/simulator.md`). M4.T7
+ * balances them. A leg earns about 90 gold from its darts at the Harbour Bar, so the rival's purse is worth
  * about half a leg.
  */
 export const PLACEHOLDER_LADDER: Ladder = Object.freeze({

@@ -2,6 +2,8 @@ import { GAME_CONTENT } from "../core/content/game";
 import type { ContentRegistry } from "../core/content/registry";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { openUpgrades } from "../core/meta/unlocks";
+import { type BotKind, DEFAULT_BOT } from "./bots";
+import { DEALT_PER_TASK, type DealtLeg, dealtSeed, playDealt } from "./dealt";
 import { MAX_SKILL, MIN_SKILL } from "./policy";
 import { PROBES, type Probe, playProbe, probeOf, probeSeed } from "./probes";
 import { type LegLog, type RunLog, type SimOptions, simulateRun } from "./run";
@@ -22,12 +24,16 @@ export interface SimArgs {
   readonly probes: number;
   /** What the runs can draw from. */
   readonly profile: SimProfile;
+  /** Dealt legs at each skill, for the outlier report (`outliers.ts`). None when left out. */
+  readonly outliers?: number;
+  /** Who plays: `DEFAULT_BOT` when left out. */
+  readonly bot?: BotKind;
 }
 
 /**
  * Whose runs they are: a player's who has unlocked everything (`full`), or one's who has just started
  * and has only what is open from the first run (`new`). It changes the shops' offers and nothing
- * else, so the probes, which have no shop, play the same for both.
+ * else, so the probes and the dealt legs, which have no shop, play the same for both.
  */
 export const SIM_PROFILES = ["full", "new"] as const;
 export type SimProfile = (typeof SIM_PROFILES)[number];
@@ -42,6 +48,18 @@ export function unlockedOf(
     : content.ofKind("upgrade").map((d) => d.id);
 }
 
+/** The options a batch's tasks are played with. */
+export function playedWith(
+  args: Pick<SimArgs, "profile" | "bot">,
+  options: SimOptions = {},
+): SimOptions {
+  return {
+    unlocked: unlockedOf(args.profile, options.content),
+    ...options,
+    bot: args.bot ?? options.bot ?? DEFAULT_BOT,
+  };
+}
+
 export type SimTask =
   | { readonly kind: "run"; readonly skill: number; readonly index: number }
   | {
@@ -50,11 +68,24 @@ export type SimTask =
       readonly variant: string;
       readonly skill: number;
       readonly index: number;
+    }
+  /** Dealt legs `index` up to `index + legs`. A leg is too short to be a task of its own. */
+  | {
+      readonly kind: "dealt";
+      readonly skill: number;
+      readonly index: number;
+      readonly legs: number;
     };
 
 export type TaskResult =
   | { readonly kind: "run"; readonly task: SimTask; readonly ok: true; readonly log: RunLog }
   | { readonly kind: "probe"; readonly task: SimTask; readonly ok: true; readonly log: LegLog }
+  | {
+      readonly kind: "dealt";
+      readonly task: SimTask;
+      readonly ok: true;
+      readonly log: readonly DealtLeg[];
+    }
   | {
       readonly kind: SimTask["kind"];
       readonly task: SimTask;
@@ -68,7 +99,7 @@ export function runSeed(base: string, skill: number, index: number): string {
   return `${base}/s${skill}/${index}`;
 }
 
-/** Every task of a batch, in the order the report reads them: runs first, then probes. */
+/** Every task of a batch, in the order the report reads them: runs, then probes, then dealt legs. */
 export function planTasks(args: SimArgs, probes: readonly Probe[] = PROBES): SimTask[] {
   assertArgs(args);
   const tasks: SimTask[] = [];
@@ -84,14 +115,26 @@ export function planTasks(args: SimArgs, probes: readonly Probe[] = PROBES): Sim
       }
     }
   }
+  const dealt = args.outliers ?? 0;
+  for (const skill of dealt > 0 ? args.skills : []) {
+    for (let index = 0; index < dealt; index += DEALT_PER_TASK) {
+      const legs = Math.min(DEALT_PER_TASK, dealt - index);
+      tasks.push({ kind: "dealt", skill, index, legs });
+    }
+  }
   return tasks;
 }
 
-/** The seed a task plays. */
+/** The seed a task plays, or its first leg's for dealt legs. */
 export function taskSeed(task: SimTask, base: string, probes: readonly Probe[] = PROBES): string {
-  return task.kind === "run"
-    ? runSeed(base, task.skill, task.index)
-    : probeSeed(base, probeOf(task.probe, probes), task.index);
+  switch (task.kind) {
+    case "run":
+      return runSeed(base, task.skill, task.index);
+    case "probe":
+      return probeSeed(base, probeOf(task.probe, probes), task.index);
+    case "dealt":
+      return dealtSeed(base, task.skill, task.index);
+  }
 }
 
 /** Plays one task. A task that throws comes back as a failure with its seed and the error. */
@@ -101,10 +144,18 @@ export function runTask(
   options: SimOptions = {},
   probes: readonly Probe[] = PROBES,
 ): TaskResult {
-  const seed = taskSeed(task, base, probes);
+  let seed = taskSeed(task, base, probes);
   try {
     if (task.kind === "run") {
       return { kind: "run", task, ok: true, log: simulateRun(seed, task.skill, options) };
+    }
+    if (task.kind === "dealt") {
+      const log: DealtLeg[] = [];
+      for (let i = 0; i < task.legs; i++) {
+        seed = dealtSeed(base, task.skill, task.index + i);
+        log.push(playDealt(seed, task.skill, options));
+      }
+      return { kind: "dealt", task, ok: true, log };
     }
     const probe = probeOf(task.probe, probes);
     const variant = probe.variants.find((v) => v.id === task.variant);
@@ -132,6 +183,7 @@ export function assertArgs(args: SimArgs): void {
   for (const [value, what] of [
     [args.runs, "runs"],
     [args.probes, "probes"],
+    [args.outliers ?? 0, "outliers"],
   ] as const) {
     if (!Number.isInteger(value) || value < 0 || value > MAX_RUNS) {
       throw new RangeError(`${what} must be a whole number from 0 to ${MAX_RUNS}: ${value}`);
