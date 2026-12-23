@@ -260,6 +260,34 @@ read, and every other save looks as it did. The loader has to refuse the field w
 far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
 a _Heavy Swell_ has built up, and refused at any other time.
 
+**Old saves in the tests.** `src/testing/saves/` checks saves the way players use them. Its tests run with
+`pnpm test`:
+
+- **Twins** (`twins.test.ts`): a leg that is saved and loaded after every step that saves goes dart for
+  dart like the same leg played straight through. The legs are put together from the registries, so new
+  upgrades, hazards, twists, habits and house rules are in it on their own. Anything else a leg or a run
+  can be played with gets a line in `DIMENSIONS` (`legs.ts`).
+- **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
+  game's code of that version. They load, keep what they had, and play their leg to the end in
+  `sets/ends.json`.
+- **Damage** (`damage.test.ts`) and **the profile** (`profile.test.ts`), which counts the same runs to the
+  same totals in any order.
+
+What to run, and when:
+
+- `pnpm saves:add` in every change that raises the save version, once its format is final. It records a
+  set with the new version's code, and a test fails until there is one. If a run can now start with
+  something else, add it to `STARTS` in `record.ts` first. Commit the set and `ends.json`. Running it again
+  replaces the version's set, so don't once the version is released: from then on the set stands for the
+  files players have. `pnpm saves:add <commit>` records one with older code.
+- `pnpm saves:ends` when old saves end differently, and the change is meant to do that: a leg in play goes
+  on with today's upgrades and set bonuses, and a leg that hasn't started takes today's numbers. It writes
+  the ends down again and names the saves that moved. They should all have what was changed. The
+  ends of versions 8 and later have never moved. Those of 19 older saves have, by version 8's set bonuses
+  and its board for each player.
+- `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
+  files than `pnpm test`, in about ten minutes.
+
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
 version and migrations, in a save slot of its own (`src/platform/profile-save.ts`), so it has a
