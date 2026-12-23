@@ -10,8 +10,9 @@ import { UI_FONTS } from "./fonts";
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 const KIT = read("./kit.css");
 const CAST = read("./cast.css");
-/** The stylesheets that use the kit: the HUD, and the cast, the record book and the styles in it. */
-const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}\n${read("./quirk.css")}\n${read("./style.css")}`;
+/** The stylesheets that use the kit: the HUD, and the cast, the record book, the styles, the nights and the
+ * gamepad's focus in it. */
+const HUD = `${read("./hud.css")}\n${CAST}\n${read("./progress.css")}\n${read("./quirk.css")}\n${read("./style.css")}\n${read("./night.css")}\n${read("./focus.css")}`;
 const DOC = read("../../docs/art-direction.md");
 const ASSETS = read("../../docs/assets.md");
 

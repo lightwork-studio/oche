@@ -1,5 +1,7 @@
 import { parseSeedInput } from "../core/run/seed";
+import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
+import type { FocusLayer } from "./focus";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
 
 /**
@@ -16,7 +18,7 @@ import type { HudPause, HudScreen, HudTitle } from "./hud-model";
  *   button, Resume, Settings and Quit to menu.
  *
  * **Mouse and keyboard.** Every control is a button or a field, so Tab, Enter and Space work as
- * anywhere. When a menu opens, the focus goes to its first button, so Enter picks it. Enter in the
+ * anywhere, and the arrow keys and the gamepad move the focus (`focus.ts`). When a menu opens, the focus goes to its first button, so Enter picks it. Enter in the
  * seed field starts the run. A seed that isn't valid shows why under the field, and New run does
  * nothing until it is fixed. Each menu covers the board and takes the mouse, and a press on it
  * never reaches the game, so a click never throws a dart. Closing a menu takes the focus off its
@@ -25,6 +27,8 @@ import type { HudPause, HudScreen, HudTitle } from "./hud-model";
  */
 export interface MenuPanel {
   update(screen: HudScreen | null, pause: HudPause | null): void;
+  /** The menus, for the focus: the title and the question, and the pause menu, which lies over it all. */
+  readonly layers: { readonly under: readonly FocusLayer[]; readonly over: FocusLayer };
   dispose(): void;
 }
 
@@ -177,7 +181,7 @@ export function createMenuPanel(
   checkSeed();
   seedField.addEventListener("input", () => checkSeed());
   seedField.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (isKey(e, "confirm")) {
       e.preventDefault();
       startNewRun();
     }
@@ -243,6 +247,17 @@ export function createMenuPanel(
       }
       if (next === "confirm") keep.focus();
       if (next === "pause") resumeButton.focus();
+    },
+    layers: {
+      under: [
+        {
+          element: title.box,
+          shown: () => shown === "title",
+          first: () => (continueRun.hidden ? newRun : continueRun),
+        },
+        { element: confirm.box, shown: () => shown === "confirm", first: () => keep },
+      ],
+      over: { element: pause.box, shown: () => shown === "pause", first: () => resumeButton },
     },
     dispose() {
       title.box.remove();

@@ -6,6 +6,7 @@ import { calmConditions } from "../core/play/conditions";
 import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
 import type { ShopOfferView } from "../core/run/shop";
+import { PLAIN_TERMS, type RunTerms, termsOf } from "../core/run/terms";
 import { dartLabel, type HudRunInput, type HudShopInput, hudModel } from "./hud-model";
 import { stylesOf } from "./style-model";
 
@@ -262,6 +263,7 @@ describe("the HUD", () => {
       legs: "1 – 0",
       action: "Rematch",
       purse: null,
+      spare: null,
       rows: [
         { name: "You", darts: 21, average: "71.57" },
         { name: "Regular", darts: 18, average: "63.50" },
@@ -326,6 +328,8 @@ describe("the HUD in a run", () => {
     legs: 13,
     legsPlayed: 3,
     legsWon: 3,
+    legsLost: 0,
+    spares: 0,
     venue: { id: "harbour-bar", name: "The Harbour Bar", index: 1 },
     venues: 4,
     darts: 45,
@@ -335,6 +339,8 @@ describe("the HUD in a run", () => {
     bestCheckout: 81,
     gold: 214,
     score: 3120,
+    total: 3120,
+    terms: PLAIN_TERMS,
   };
   const run = (changes: Partial<HudRunInput> = {}): HudRunInput => ({
     stats,
@@ -383,7 +389,11 @@ describe("the HUD in a run", () => {
   });
 
   it("shows the leg and the venue at the oche", () => {
-    expect(hudModel(play(), run()).run).toEqual({ leg: "Leg 4 of 13", venue: "The Harbour Bar" });
+    expect(hudModel(play(), run()).run).toEqual({
+      leg: "Leg 4 of 13",
+      venue: "The Harbour Bar",
+      night: "Thursday Night",
+    });
   });
 
   it("tells the player about a save it couldn't use, and nothing otherwise", () => {
@@ -520,6 +530,7 @@ describe("the HUD in a run", () => {
       line: "Knocked out on leg 4 of 13, at The Harbour Bar.",
       rows: [
         { label: "Style", value: "House Darts" },
+        { label: "Night", value: "Thursday Night" },
         { label: "Legs won", value: "3 of 13" },
         { label: "Venue reached", value: "The Harbour Bar (2 of 4)" },
         { label: "Darts", value: "45" },
@@ -537,12 +548,85 @@ describe("the HUD in a run", () => {
   it("names the run's style in its summary", () => {
     const summary = hudModel(play(), run({ screen: "summary", style: "old-pair" })).screen;
     expect(summary).toMatchObject({
-      rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}],
+      rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}, {}],
     });
   });
 
+  it("tells the night and the spare legs left beside the leg", () => {
+    const night = (terms: RunTerms, spares: number) =>
+      hudModel(play(), run({ stats: { ...stats, terms, spares } })).run?.night;
+    expect(night(PLAIN_TERMS, 0)).toBe("Thursday Night");
+    expect(night(termsOf("tuesday"), 2)).toBe("Tuesday Night  ·  2 spare legs");
+    expect(night(termsOf("tuesday"), 1)).toBe("Tuesday Night  ·  1 spare leg");
+    expect(night(termsOf("tuesday"), 0)).toBe("Tuesday Night  ·  no spare legs left");
+    expect(night(termsOf("saturday"), 0)).toBe("Saturday Night");
+  });
+
+  it("has no checkout route in a run without hints", () => {
+    const route = [
+      { label: "T20", aim: { x: 0, y: 103 } },
+      { label: "D20", aim: { x: 0, y: 166 } },
+    ];
+    const seen = (hints: boolean) =>
+      hudModel(
+        play({ checkout: route }),
+        run({ stats: { ...stats, terms: termsOf("thursday", hints) } }),
+      ).checkout;
+    expect(seen(true)).toEqual(["T20", "D20"]);
+    expect(seen(false)).toBeNull();
+  });
+
+  it("says that a spare leg covers a lost leg, and has the leg played again", () => {
+    const over = play({
+      phase: "leg-over",
+      result: {
+        winner: 1,
+        stats: [
+          { darts: 15, scored: 414, average: 82.8, checkout: null },
+          { darts: 16, scored: 501, average: 93.9375, checkout: 32 },
+        ],
+      },
+    });
+    const card = (status: RunStats["status"], spares: number) =>
+      hudModel(over, run({ stats: { ...stats, status, spares, terms: termsOf("tuesday") } }))
+        .result;
+    expect(card("playing", 1)).toMatchObject({
+      title: "Leg lost",
+      action: "Play it again",
+      spare: "A spare leg covers it: you play this leg again. You have 1 left.",
+      purse: null,
+    });
+    expect(card("playing", 0)?.spare).toContain("That was your last.");
+    expect(card("lost", 0)).toMatchObject({ action: "Run over", spare: null });
+  });
+
+  it("sums the run score up with what the night and the missing hints make of it", () => {
+    const rows = (terms: RunTerms, total: number) => {
+      const summary = hudModel(
+        play(),
+        run({ screen: "summary", stats: { ...stats, status: "lost", terms, total } }),
+      ).screen;
+      return summary?.kind === "summary" ? summary.rows.slice(9) : null;
+    };
+    expect(rows(termsOf("tuesday"), 3120)).toEqual([{ label: "Run score", value: "3120" }]);
+    expect(rows(termsOf("tuesday", false), 3900)).toEqual([
+      { label: "Points", value: "3120, no hints ×1.25" },
+      { label: "Run score", value: "3900" },
+    ]);
+    expect(rows(termsOf("thursday", false), 5850)).toEqual([
+      { label: "Points", value: "3120, Thursday ×1.5, no hints ×1.25" },
+      { label: "Run score", value: "5850" },
+    ]);
+  });
+
   it("offers the starting styles while the game asks for one", () => {
-    const styles = { last: "handful", open: ["house-darts", "handful"], profile: null };
+    const styles = {
+      last: "handful",
+      open: ["house-darts", "handful"],
+      profile: null,
+      tier: "tuesday",
+      hints: true,
+    };
     expect(hudModel(play(), run({ screen: "style", styles })).screen).toEqual(stylesOf(styles));
     expect(hudModel(play(), run({ screen: "style" })).screen).toBeNull();
   });
@@ -924,7 +1008,11 @@ describe("the HUD in a run", () => {
   it("shows the next leg's two cards: opponent and stats, twist and reward, riskier first", () => {
     // The leg at the oche is the one just won; the bar shows the leg the cards are for.
     const hud = hudModel(over, run({ leg: 2, venue: "The Back Room", screen: "choice", choice }));
-    expect(hud.run).toEqual({ leg: "Leg 4 of 13", venue: "The Harbour Bar" });
+    expect(hud.run).toEqual({
+      leg: "Leg 4 of 13",
+      venue: "The Harbour Bar",
+      night: "Thursday Night",
+    });
     expect(hud.screen).toEqual({
       kind: "choice",
       title: "Who's up next?",

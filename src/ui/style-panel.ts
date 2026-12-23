@@ -1,37 +1,34 @@
 import "./style.css";
+import { isKey, pickOf } from "../platform/bindings";
+import type { FocusLayer } from "./focus";
+import { createNightPanel, type NightPanelOptions } from "./night-panel";
 import { goalIcon } from "./progress-panel";
 import type { HudStyleCard, HudStyles } from "./style-model";
 
 /**
- * The starting styles, to pick one for a new run (`style.css`): a card of card stock each, with what
- * the style does for the player in green ink and what it costs in claret, and a sign before each line,
- * so the two never differ by colour alone. One that isn't open has a padlock, what opens it and how
- * far the player is.
+ * The screen before a new run (`style.css`): the night and the hints (`night-panel.ts`), then the starting
+ * styles. A style is a card of card stock each, with what it does for the player in green ink and what it
+ * costs in claret, and a sign before each line, so the two never differ by colour alone. One that isn't
+ * open has a padlock, what opens it and how far the player is.
  *
  * A click on a card starts the run with it, and so does its key (1 to 4). As the screen opens the
- * focus is on the style of the last run, so Enter starts with that; the arrow keys move the focus. A
- * locked card takes the focus too, to be read, and does nothing. Escape goes back (`hud.ts`). A press
- * on the screen never reaches the game.
+ * focus is on the style of the last run, so Enter starts with that, on the night of the last run; the
+ * arrow keys and the gamepad move the focus (`focus.ts`). A locked card takes the focus too, to be read,
+ * and does nothing. Escape goes back (`hud.ts`). A press on the screen never reaches the game.
  */
 export interface StylePanel {
   update(styles: HudStyles | null): void;
+  /** The screen, for the focus. */
+  readonly layer: FocusLayer;
   dispose(): void;
 }
 
-export interface StylePanelOptions {
+export interface StylePanelOptions extends NightPanelOptions {
   readonly onChoose: (style: string) => void;
   readonly onBack: () => void;
   /** Whether something else on top takes the keys, such as the settings. */
   readonly blocked: () => boolean;
 }
-
-/** How far each arrow key moves the focus, in cards along a row or in rows. */
-const STEPS: Readonly<Record<string, { readonly by: "card" | "row"; readonly to: 1 | -1 }>> = {
-  ArrowLeft: { by: "card", to: -1 },
-  ArrowRight: { by: "card", to: 1 },
-  ArrowUp: { by: "row", to: -1 },
-  ArrowDown: { by: "row", to: 1 },
-};
 
 /** The sign before a line, by what it does for the player. */
 const SIGNS = { good: "+", bad: "\u2212", plain: "\u00b7" } as const;
@@ -49,22 +46,20 @@ export function createStylePanel(
   card.setAttribute("aria-label", "Pick your darts");
   const title = el("div", "hud-result-title", "style-title");
   const line = el("div", "hud-result-line", "style-line");
+  const night = createNightPanel(options);
   const list = el("div", "hud-style-cards", "style-cards");
   const back = button("hud-action hud-action-quiet hud-style-back", "style-back", () =>
     options.onBack(),
   );
   back.textContent = "Back";
-  card.append(title, line, list, back);
+  card.append(title, line, night.element, list, back);
   box.append(card);
   parent.append(box);
 
   let shown: HudStyles | null = null;
   let buttons: HTMLButtonElement[] = [];
   let last = "";
-
-  /** Where the focus is along the cards, or -1. */
-  const focusedCard = (): number =>
-    (buttons as (Element | null)[]).indexOf(win.document.activeElement);
+  let drawn = "";
 
   const choose = (style: HudStyleCard | undefined): void => {
     if (style !== undefined && style.lock === null) options.onChoose(style.id);
@@ -72,47 +67,40 @@ export function createStylePanel(
   const draw = (styles: HudStyles): void => {
     title.textContent = styles.title;
     line.textContent = styles.line;
-    const at = focusedCard();
+    night.draw(styles.night);
+    // The cards change only when the profile does, and are drawn again only then.
+    const key = JSON.stringify(styles.cards);
+    if (key === drawn) return;
+    drawn = key;
+    const at = buttons.indexOf(win.document.activeElement as HTMLButtonElement);
     buttons = styles.cards.map((style) => styleCard(style, () => choose(style)));
     list.replaceChildren(...buttons);
     // A card drawn again keeps the focus it had.
     buttons[at]?.focus();
   };
 
-  /** How many cards one row down is, as the window's shape has them stand; 1 when they all share one. */
-  const rowStep = (): number => {
-    const across = buttons.filter((b) => b.offsetTop === buttons[0]?.offsetTop).length;
-    return across === buttons.length ? 1 : across;
-  };
+  const firstCard = (): HTMLButtonElement | undefined =>
+    buttons[shown?.cards.findIndex((c) => c.first) ?? -1];
 
   const onKey = (e: KeyboardEvent): void => {
     if (shown === null || options.blocked() || e.ctrlKey || e.altKey || e.metaKey) return;
     const focused = win.document.activeElement;
     const { cards } = shown;
-    if (e.key === "Enter" || e.key === " ") {
-      // A key held down since the screen before isn't a pick. A focused button takes a fresh press as
+    if (isKey(e, "confirm") || e.key === " ") {
+      // A key held down since the screen before isn't a pick. A focused control takes a fresh press as
       // its own click, and after a click elsewhere the first style still has it.
       if (e.repeat) e.preventDefault();
-      else if (!(focused instanceof HTMLButtonElement) && e.key === "Enter") {
+      else if (!(focused instanceof HTMLButtonElement) && isKey(e, "confirm")) {
         e.preventDefault();
-        choose(cards.find((c) => c.first));
+        // Enter flips the switch, as Space does.
+        if (focused instanceof HTMLInputElement) focused.click();
+        else choose(cards.find((c) => c.first));
       }
       return;
     }
-    if (e.repeat) return;
-    const step = STEPS[e.key];
-    const byKey = cards.find((c) => e.code === `Digit${c.key}` || e.code === `Numpad${c.key}`);
-    if (byKey !== undefined) {
-      choose(byKey);
-    } else if (step !== undefined) {
-      const from = focusedCard();
-      const first = cards.findIndex((c) => c.first);
-      const by = step.to * (step.by === "row" ? rowStep() : 1);
-      const to = from < 0 ? first : (from + by + buttons.length) % buttons.length;
-      buttons[to]?.focus();
-    } else {
-      return;
-    }
+    const byKey = e.repeat ? undefined : cards.find((c) => c.key === pickOf(e.code));
+    if (byKey === undefined) return;
+    choose(byKey);
     e.preventDefault();
   };
   win.addEventListener("keydown", onKey);
@@ -134,8 +122,9 @@ export function createStylePanel(
         last = key;
         draw(next);
       }
-      if (opened) buttons[next.cards.findIndex((c) => c.first)]?.focus();
+      if (opened) firstCard()?.focus();
     },
+    layer: { element: box, shown: () => shown !== null, first: () => firstCard() },
     dispose() {
       win.removeEventListener("keydown", onKey);
       box.remove();

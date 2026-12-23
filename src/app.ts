@@ -1,6 +1,7 @@
 import { type AudioOut, createAudio } from "./audio/audio";
 import { createRng } from "./core/rng";
 import { desktopBridge } from "./platform/desktop";
+import { browserPads, type PadTracker } from "./platform/gamepad";
 import { createInputTracker, type InputTracker } from "./platform/input";
 import { browserSettingsStore, type SettingsStore } from "./platform/settings";
 import { createFrameQueue, type FrameQueue } from "./render/frame-queue";
@@ -47,7 +48,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
     target: window,
     page: { events: document, hidden: () => document.visibilityState === "hidden" },
   });
-  const services = { input, settings, audio };
+  const services = { input, pads: browserPads(window), settings, audio };
   const { view, loop } = startScene(root, scene, options, services);
 
   const onResize = (): void => {
@@ -89,6 +90,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
 
 interface Services {
   readonly input: InputTracker;
+  readonly pads: PadTracker;
   readonly settings: SettingsStore;
   readonly audio: AudioOut;
 }

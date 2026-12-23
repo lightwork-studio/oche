@@ -2,8 +2,9 @@ import { GAME_CONTENT } from "../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER, venueOf } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { STYLES } from "../core/content/styles";
+import { hasTier } from "../core/content/tiers";
 import { currentLeg, currentPlayer } from "../core/match/match";
-import { lastStyle, openStyles } from "../core/meta/unlocks";
+import { lastStyle, lastTier, openStyles } from "../core/meta/unlocks";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
 import {
@@ -143,6 +144,8 @@ export interface RunGame extends OcheGame {
  * - **The starting style.** Every new run begins with the player's pick of a style
  *   (`core/content/styles.ts`), after that question if there is one. The style of their last run is
  *   the first offered, so one more press starts the run. One they haven't unlocked can't be picked.
+ *   The same screen sets the night (`core/content/tiers.ts`) and the checkout hints, as the last run had
+ *   them until the player changes them.
  *   Nothing is replaced before the pick, and going back returns to where New run was pressed. For
  *   `SCREEN_GUARD_MS` after the styles come up a pick is ignored.
  * - **Saves it can't use.** A save that can't be read is set aside by the slot. A save from a
@@ -155,8 +158,9 @@ export interface RunGame extends OcheGame {
  *   written over it: New run asks first, on the title and on the summary, and the run it starts
  *   isn't saved, which a notice says.
  * - **Play.** Each leg plays as in the throw scene. When it ends, the result card's button reads
- *   "Next leg" after a win, and "Run over" after a loss (or "Finish run" after the last leg), which
- *   shows the run's summary, with its seed. From the summary the player starts a new run on a new
+ *   "Next leg" after a win, "Play it again" after a loss that a spare leg covers, which starts the same
+ *   leg over without a shop, and "Run over" after any other loss (or "Finish run" after the last leg),
+ *   which shows the run's summary, with its seed. From the summary the player starts a new run on a new
  *   seed, or goes back to the title.
  * - **The shop.** "Next leg" opens the shop (`core/run/shop.ts`) first. The player buys, sells
  *   and rerolls there, and its Continue button starts the next leg. For `SCREEN_GUARD_MS` after
@@ -280,6 +284,13 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
    */
   let pending: { readonly seed: string | null; readonly from: "title" | "summary" } | null =
     start === "style" ? { seed: null, from: "title" } : null;
+  /** The night and the hints of the new run, as picked so far. Null offers the last run's. */
+  let night: { readonly tier: string; readonly hints: boolean } | null = null;
+  const nightNow = (): { readonly tier: string; readonly hints: boolean } => {
+    if (night !== null) return night;
+    if (keeper === null) return { tier: session.run.terms.tier, hints: session.run.terms.hints };
+    return { tier: lastTier(keeper.profile), hints: keeper.profile.hints };
+  };
   let paused = false;
   let notice: HudNoticeKind | null = noticeFor(loaded);
   /** Play since the last save, in milliseconds, and whether anything stepped. */
@@ -470,6 +481,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       const haste = left();
       save(haste === "quick" ? "never" : haste);
     };
+    // As the screen showed it, whatever the profile says once it is read again.
+    const played = nightNow();
     // The last chance to find what the player has unlocked, and to keep what the profile hasn't of
     // the run that makes way.
     keeper?.read(left());
@@ -480,7 +493,12 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     }
     keeper?.save(left());
     const from = keeper?.newRun(started ? session.run.number : 0, left());
-    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, { ...from, style });
+    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, {
+      ...from,
+      ...played,
+      style,
+    });
+    night = null;
     earned.clear();
     started = true;
     inSlot = false;
@@ -652,12 +670,21 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       if (!ready("style") || pending === null || !stylesOpen().includes(style)) return;
       begin(pending.seed, style);
     },
+    chooseTier(tier) {
+      if (screen !== "style" || paused || !hasTier(tier)) return;
+      night = { ...nightNow(), tier };
+    },
+    chooseHints(hints) {
+      if (screen !== "style" || paused) return;
+      night = { ...nightNow(), hints };
+    },
     back() {
       if (screen !== "confirm" && screen !== "style" && screen !== "book") return;
       // The summary of a run that is over stays there to go back to, unless a saved run was found since.
       const over = started && session.run.status !== "playing";
       screen = screen === "style" && pending?.from === "summary" && over ? "summary" : "title";
       pending = null;
+      night = null;
     },
     openBook() {
       if (screen !== "title" || keeper === null) return;
@@ -736,6 +763,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
                 last: keeper === null ? session.run.style : lastStyle(keeper.profile),
                 open: stylesOpen(),
                 profile: keeper?.profile ?? null,
+                ...nightNow(),
               },
         starts: starterOf(session.leg) === PLAYER,
         opening: currentLeg(session.state.match).visits.length === 0,

@@ -1,4 +1,6 @@
 import type { ShopAction } from "../core/run/shop";
+import { type Control, isKey, pickOf } from "../platform/bindings";
+import type { FocusLayer } from "./focus";
 import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
 import { traitIcon } from "./trait-icons";
 
@@ -19,8 +21,8 @@ import { traitIcon } from "./trait-icons";
  * Every price is a brass coin with the number (`priceTag`), and its button says the same in words
  * to a screen reader.
  *
- * **Mouse and keyboard.** Every control is a button, so Tab and Enter or Space work as anywhere. On
- * top of that, while the shop is on show, the number keys buy the item with that number (the
+ * **Mouse and keyboard.** Every control is a button, so Tab and Enter or Space work as anywhere, and the
+ * arrow keys and the gamepad move the focus (`focus.ts`). On top of that, while the shop is on show, the number keys buy the item with that number (the
  * counter's from 1, then the staples), R rerolls, and Enter continues when no button has the focus.
  * Only the first nine items have a number key, and only they show one: the game's shop has five,
  * and a shop with more is bought from with the mouse or Tab past the ninth. A button clicked with
@@ -32,6 +34,8 @@ import { traitIcon } from "./trait-icons";
  */
 export interface ShopPanel {
   update(model: HudShop | null): void;
+  /** The shop, for the focus. The gamepad has buttons of its own for Reroll and Continue. */
+  readonly layer: FocusLayer;
   dispose(): void;
 }
 
@@ -78,7 +82,7 @@ export function createShopPanel(
     options.onShop({ type: "reroll" }),
   );
   const leave = button("hud-action", "shop-continue", () => leaveShop());
-  leave.append(text(el("span"), "Continue"), keyHint("Enter"));
+  leave.append(text(el("span"), "Continue"), keyHint("Enter", "onward"));
   foot.append(reroll, leave);
 
   const goods = el("div", "hud-shop-goods");
@@ -116,12 +120,12 @@ export function createShopPanel(
     const shop = current;
     if (shop === null || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (options.blocked?.() === true) return;
-    if (e.code === "KeyR") {
+    if (isKey(e, "reroll")) {
       // Asked for without the gold, the shop says no, and that is heard.
       options.onShop({ type: "reroll" });
       return;
     }
-    if (e.code === "Enter" || e.code === "NumpadEnter") {
+    if (isKey(e, "onward")) {
       // A focused button takes Enter as its own click.
       const focused = win.document.activeElement;
       if (focused instanceof HTMLButtonElement && box.contains(focused)) return;
@@ -129,8 +133,8 @@ export function createShopPanel(
       leaveShop();
       return;
     }
-    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
-    if (digit === undefined) return;
+    const digit = pickOf(e.code);
+    if (digit === null) return;
     const item = [...shop.offers, ...shop.staples].find((c) => c.key === digit);
     if (item !== undefined && item.state !== "sold")
       options.onShop({ type: "buy", item: item.item });
@@ -165,8 +169,18 @@ export function createShopPanel(
       );
       sets.replaceChildren(...model.sets.map(setRow));
       fill(reroll, model.reroll);
-      reroll.append(keyHint("R"));
+      reroll.append(keyHint("R", "reroll"));
       reroll.disabled = !model.reroll.enabled;
+    },
+    layer: {
+      element: box,
+      shown: () => current !== null,
+      press(press) {
+        if (press === "reroll") options.onShop({ type: "reroll" });
+        else if (press === "onward") leaveShop();
+        else return false;
+        return true;
+      },
     },
     dispose() {
       win.removeEventListener("keydown", onKey);
@@ -288,9 +302,13 @@ function setRow(set: HudSet): HTMLElement {
   return row;
 }
 
-/** A small key cap, such as `1` or `Enter`, that says which key does the same. */
-function keyHint(key: string): HTMLElement {
+/**
+ * A small key cap, such as `1` or `Enter`, that says which key does the same. With a gamepad it says which
+ * button is `control`'s instead, or goes when there is none (`focus.css`).
+ */
+function keyHint(key: string, control?: Control): HTMLElement {
   const hint = text(el("kbd", "hud-key"), key);
+  if (control !== undefined) hint.dataset.control = control;
   hint.setAttribute("aria-hidden", "true");
   return hint;
 }
