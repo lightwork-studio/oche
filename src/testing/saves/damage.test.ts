@@ -27,7 +27,7 @@ const BEFORE = readSet(SAVE_VERSION - 1).map((s) => s.text);
 const inLeg = (text: string): boolean => JSON.parse(text).data.leg !== null;
 const pick = (texts: readonly string[], when: (text: string) => boolean): string => {
   const found = texts.find(when);
-  if (found === undefined) throw new Error("the set has no such save");
+  if (found === undefined) throw new Error("no set has such a save: `pnpm saves:add` adds a set");
   return found;
 };
 const PLAYING = pick(TODAY, inLeg);

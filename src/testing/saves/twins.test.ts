@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../../core/content/game";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { currentLeg } from "../../core/match/match";
@@ -55,24 +55,35 @@ function problemWith(seed: string, picks: Picks, seen = nothingSeen()): string |
   }
 }
 
-/** The leg without everything it fails without just as well: what is left is to blame. */
-function culprits(seed: string, picks: Picks): Picks {
+/** What went wrong, without the step and the values, to tell one problem from another. */
+function kindOf(problem: string | null): string | undefined {
+  const kind = /refused: [^:]*|differ at step \d+: \S+|loaded leg shows|gave/.exec(problem ?? "");
+  return kind?.[0].replace(/\d+/g, "#") ?? problem ?? undefined;
+}
+
+/**
+ * The leg without everything that it goes wrong in the same way without: what is left is to blame.
+ * The last hazard stays, since a run that comes to a leg without any draws the ladder's.
+ */
+function culprits(seed: string, picks: Picks, problem: string): Picks {
   return picks.reduce<Picks>((left, pick) => {
     const without = left.filter((p) => p !== pick);
-    return problemWith(seed, without) === null ? left : without;
+    if (!without.some(([dimension]) => dimension === "hazard")) return left;
+    return kindOf(problemWith(seed, without)) === kindOf(problem) ? without : left;
   }, picks);
 }
 
 describe("a leg that is saved and loaded all the way goes as one that isn't", () => {
-  const seen = nothingSeen();
   const cases = legCases(LEGS);
 
   for (const { seed, picks } of cases) {
     it(`${seed}: ${named(picks)}`, TIMEOUT, () => {
-      const problem = problemWith(seed, picks, seen);
+      const problem = problemWith(seed, picks);
       if (problem === null) return;
-      const blame = named(culprits(seed, picks)) || "nothing but a plain leg";
-      expect.fail(`${problem}\n  It takes: ${blame}\n  Alone: pnpm test twins -t "${seed}:"`);
+      const blame = named(culprits(seed, picks, problem));
+      expect.fail(
+        `${problem}\n  It takes no more than: ${blame}\n  Alone: pnpm test twins -t "${seed}:"`,
+      );
     });
   }
 
@@ -85,22 +96,32 @@ describe("a leg that is saved and loaded all the way goes as one that isn't", ()
     }
   });
 
-  afterAll(() => {
-    // Only when all of them ran: one leg alone doesn't have everything.
-    if (seen.legs !== cases.length) return;
-    const things = [...seen.things.keys()];
-    expect(things).toEqual(
-      expect.arrayContaining([
-        "player bust",
-        "rival bust",
-        "forgiven bust",
-        "extra dart",
-        "timeout",
-        "player won",
-        "rival won",
-      ]),
-    );
-  });
+  it(
+    "with busts, one of them forgiven, a visit that runs out, an extra dart, and either winner",
+    TIMEOUT,
+    () => {
+      const wanted = [
+        ...["player bust", "rival bust", "forgiven bust", "extra dart", "timeout"],
+        ...["player won", "rival won"],
+      ];
+      const missing = (): string[] => wanted.filter((thing) => !seen.things.has(thing));
+      const seen = nothingSeen();
+      for (let i = 1; i <= 20 && missing().length > 0; i++) {
+        for (const [hand, upgrade] of [
+          ["greedy", "lucky-bounce@1"],
+          ["slow", "spare-flight@1"],
+        ] as const) {
+          const seed = `all-sorts-${i}-${hand}`;
+          const picks: Picks = [
+            ["hand", hand],
+            ["upgrade", upgrade],
+          ];
+          expect(problemWith(seed, picks, seen), seed).toBeNull();
+        }
+      }
+      expect(missing()).toEqual([]);
+    },
+  );
 });
 
 describe("a leg with somebody on 1 saves and loads", () => {

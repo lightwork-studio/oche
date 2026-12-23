@@ -40,6 +40,9 @@ export interface Dimension {
   put(leg: LegPlan, value: string): LegPlan;
 }
 
+/** The upgrades a leg has. One slot stays free, so that a run that starts with fewer can have them. */
+const UPGRADES_AT_ONCE = 3;
+
 /** The value for a leg without any. */
 const NONE = "none";
 
@@ -63,7 +66,7 @@ export const DIMENSIONS: readonly Dimension[] = Object.freeze([
     values: Object.keys(RIVALS),
     put: (leg, v) => ({ ...leg, rival: RIVALS[v] ?? leg.rival }),
   },
-  { name: "upgrade", values: upgradesAtEveryLevel(), atOnce: SHOP.slots, put: withUpgrade },
+  { name: "upgrade", values: upgradesAtEveryLevel(), atOnce: UPGRADES_AT_ONCE, put: withUpgrade },
   {
     name: "hazard",
     values: idsOf("hazard"),
