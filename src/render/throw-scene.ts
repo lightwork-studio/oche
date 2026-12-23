@@ -30,7 +30,7 @@ import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { createUiSounds } from "../ui/ui-sounds";
-import { createAimPointsOverlay } from "./aim-points";
+import { aimPointsShown, createAimPointsOverlay } from "./aim-points";
 import {
   BANTER_START,
   type BanterState,
@@ -616,7 +616,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           shown,
           visible: yours,
         });
-        aimPoints.draw(yours ? pointsNow(state, config, board) : null, aimAt, shown);
+        aimPoints.draw(
+          yours ? pointsNow(state, config, board) : null,
+          aimAt,
+          aimPointsShown(state, play.conditions, shown),
+        );
         if (shaking) {
           stage.camera.quaternion.copy(rest);
           stage.camera.updateMatrixWorld();

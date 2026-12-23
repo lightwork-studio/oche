@@ -1,4 +1,7 @@
 import type { AimedPoints } from "../core/play/aimed-points";
+import type { OcheConditions } from "../core/play/conditions";
+import { smokeOver } from "../core/play/cover";
+import type { PlayState } from "../core/play/play";
 
 /**
  * The number beside the aim: what a dart on the aimed field would score, when effects change the
@@ -10,10 +13,12 @@ import type { AimedPoints } from "../core/play/aimed-points";
  * - A field worth more than its plain score is brass with a triangle up, one worth less is coral with
  *   a triangle down, and one worth its plain score is cream without a triangle. A bust is a word.
  * - It is small and a little see-through, so the board and the aim stay what the eye goes to.
- * - A dark outline, as the reticle has, keeps it readable on any field and through smoke.
+ * - A dark outline, as the reticle has, keeps it readable on any field.
+ * - Smoke over the aim point hides it as much as the field, so it never gives away what the smoke
+ *   hides.
  *
- * Sizes are in 720ths of the window height, like the reticle's. The colours and the type are the UI
- * kit's.
+ * Sizes are in 720ths of the window height, like the reticle's, but the text is never smaller than
+ * `LEAST_TEXT_PX`. The colours and the type are the UI kit's.
  */
 
 export interface AimPointsOverlay {
@@ -28,6 +33,8 @@ const SHADOW = "rgb(10, 8, 6)";
 /** How far the number's near corner is from the aim point, across and up. */
 const AWAY = { x: 24, y: 13 };
 const FONT = 13;
+/** The smallest the text gets, in pixels. In a low window the whole number is scaled up to it. */
+const LEAST_TEXT_PX = 12;
 /** How strong it is: a side note, and fainter still where the field is worth its plain score. */
 const STRONG = "0.85";
 const FAINT = "0.6";
@@ -37,6 +44,23 @@ const MARK = 9;
 const WIDEST = 42;
 /** The least space to the window's edge. */
 const EDGE = 6;
+
+/** The size of the number's unit in a window `height` pixels high, in pixels. */
+export function aimPointsScale(height: number): number {
+  return Math.max(height / 720, LEAST_TEXT_PX / FONT);
+}
+
+/**
+ * How strong the number is, from 0 to 1, where the reticle is `shown` strong: as much of it is left as
+ * the smoke leaves of the aimed field.
+ */
+export function aimPointsShown(
+  { aim, timeMs }: Pick<PlayState, "aim" | "timeMs">,
+  { smoke }: Pick<OcheConditions, "smoke">,
+  shown: number,
+): number {
+  return shown * (1 - smokeOver(aim, smoke, timeMs));
+}
 
 /**
  * Where the number goes for an aim at (`x`, `y`) in a window of `width` by `height`, all in pixels:
@@ -48,7 +72,7 @@ export function placeAimPoints(
   width: number,
   height: number,
 ): { x: number; y: number; left: boolean } {
-  const u = height / 720;
+  const u = aimPointsScale(height);
   const left = x + (AWAY.x + WIDEST + EDGE) * u > width;
   const above = y - (AWAY.y + FONT + EDGE) * u >= 0;
   const across = left ? x - AWAY.x * u : x + AWAY.x * u;
@@ -136,7 +160,7 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
         const at = placeAimPoints(aim.x * width, aim.y * height, width, height);
         turned = at.left !== left;
         left = at.left;
-        const u = height / 720;
+        const u = aimPointsScale(height);
         group.setAttribute(
           "transform",
           `translate(${at.x.toFixed(2)} ${at.y.toFixed(2)}) scale(${u.toFixed(4)})`,

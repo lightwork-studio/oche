@@ -315,6 +315,7 @@ Text that sits straight on the 3D scene (the controls line, the callout, the gol
 `--kit-shadow-text` or a dark banner behind it, so it reads on the brightest part of the board.
 The number beside the aim, which shows what the aimed field scores once effects change the scoring
 ([`src/render/aim-points.ts`](../src/render/aim-points.ts)), has the reticle's dark outline instead.
+It is small and a little see-through, and fades with the smoke over the aim.
 It is brass light with a triangle up for more than the field's plain score, alarm with a triangle
 down for less, ink without a triangle for the same, and the word "Bust" for a bust.
 

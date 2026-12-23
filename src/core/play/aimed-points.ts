@@ -5,11 +5,11 @@ import { countHit, type PlayConfig, type PlayState } from "./play";
 
 /** What a dart on the aimed field would take off the player's score now. */
 export interface AimedPoints {
-  /** The points the match would count, 0 for a field that is shut or a bust that is forgiven. */
+  /** What comes off the score: 0 for a field that is shut and for a bust, forgiven or not. */
   readonly points: number;
   /** What the field scores on a regulation board without effects. */
   readonly plain: number;
-  /** Whether the dart would bust, so that it takes nothing off. */
+  /** Whether the dart would bust, unforgiven. */
   readonly bust: boolean;
 }
 
@@ -37,7 +37,8 @@ function onShow(state: PlayState, config: PlayConfig): boolean {
 export function aimedPoints(state: PlayState, config: PlayConfig, hit: Hit): AimedPoints | null {
   if (hit.ring === "miss" || !onShow(state, config)) return null;
   const { points, outcome } = countHit(state, config, hit);
-  return { points, plain: plainScore(hit), bust: outcome === "bust" };
+  const bust = outcome === "bust";
+  return { points: bust ? 0 : points, plain: plainScore(hit), bust };
 }
 
 /**
@@ -45,6 +46,10 @@ export function aimedPoints(state: PlayState, config: PlayConfig, hit: Hit): Aim
  * that asks every frame. It goes by the aim point, not the swaying reticle, so it is steady while the
  * mouse is. It works the points out again only when the field or the score changes, and gives the same
  * object until then.
+ *
+ * On a board that turns or swings it is the field drawn under the aim point now. A dart scores where
+ * the board hangs when it sticks, a flight later, so one thrown at that moment may hit the next field.
+ * That is on purpose: the number matches the picture, and leading the board stays the player's to do.
  */
 export function createAimedPoints(): (
   state: PlayState,

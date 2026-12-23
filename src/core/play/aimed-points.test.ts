@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutSolver } from "../ai/checkout";
 import { createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
-import { plainScore } from "../board/hit-test";
+import { hitTest, plainScore } from "../board/hit-test";
 import { GAME_CONTENT } from "../content/game";
 import { maxLevel } from "../content/schema";
 import type { Effect } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
+import { currentLeg } from "../match/match";
 import { createRng } from "../rng";
 import { ownedEffects, upgradeEffects } from "../run/shop";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
 import { aimedPoints, createAimedPoints } from "./aimed-points";
+import { onBoard } from "./board-motion";
 import {
   boardPose,
   DEFAULT_OPPONENT,
@@ -36,6 +38,8 @@ function bed(label: string): Vec2 {
 /** Every kind of field: high and low, ones that get shut, both bulls and the 5 worth 15. */
 const FIELDS = ["T20", "S20", "D20", "T5", "S5", "T19", "S1", "D1", "S6", "D10", "25", "Bull"];
 
+const EVERY_BED = BEDS.map((t) => t.label);
+
 /** A hand that puts every dart where it is aimed. */
 const STILL = {
   ...DEFAULT_THROW_PARAMS,
@@ -58,15 +62,31 @@ const still = { breathe: false, throw: false } as const;
 
 /** The state with the aim on `label`, wherever that bed will be when a dart thrown now sticks. */
 function aimedAt(state: PlayState, config: PlayConfig, label: string): PlayState {
-  const aim = leadAim(state, config, bed(label));
+  return aimedAtPoint(state, config, leadAim(state, config, bed(label)));
+}
+
+function aimedAtPoint(state: PlayState, config: PlayConfig, aim: Vec2): PlayState {
   return stepPlay(state, config, { ...still, aim }, 0, createRng("aim")).state;
 }
 
-/** Throws a dart from `state` where it is aimed, and gives the state and the dart once it stuck. */
-function thrown(
-  state: PlayState,
-  config: PlayConfig,
-): { state: PlayState; dart: ThrownDart; forgiven: boolean } {
+interface Thrown {
+  readonly state: PlayState;
+  readonly dart: ThrownDart;
+  /** What came off the player's score in the match: 0 for a bust. */
+  readonly taken: number;
+  readonly bust: boolean;
+  readonly forgiven: boolean;
+}
+
+/** The player's score in the leg in play, or in the leg they have just won. */
+function scoreOf({ match }: PlayState): number {
+  const score = currentLeg(match).scores[0];
+  if (score === undefined) throw new Error("the player has no score");
+  return score;
+}
+
+/** Throws a dart from `state` where it is aimed, and gives what the match made of it once it stuck. */
+function thrown(state: PlayState, config: PlayConfig): Thrown {
   const rng = createRng("throw");
   const flying = stepPlay(state, config, { aim: null, breathe: false, throw: true }, 0, rng).state;
   const step = stepPlay(flying, config, { ...still, aim: null }, config.flightMs, rng);
@@ -77,7 +97,12 @@ function thrown(
       e.type === "landed" &&
       e.match.some((m) => m.type === "dartThrown" && m.dart.forgiven !== null),
   );
-  return { state: step.state, dart, forgiven };
+  // A bust puts the score back to where the visit started, so what came off is nothing.
+  const bust = step.events.some(
+    (e) => e.type === "landed" && e.match.some((m) => m.type === "visitEnded" && m.visit.bust),
+  );
+  const taken = bust ? 0 : scoreOf(state) - scoreOf(step.state);
+  return { state: step.state, dart, taken, bust, forgiven };
 }
 
 /** Moves on until the player can throw again, or gives null when the leg is over. */
@@ -96,7 +121,7 @@ function ready(state: PlayState, config: PlayConfig): PlayState | null {
 const LEG = ["T20", "T20", "S5", "T19", "S20", "S20", "T20", "T5", "S1", "Bull", "T20", "S6"];
 
 /**
- * Plays `LEG` with `effects`, and before each of its darts calls `check` with every field aimed at.
+ * Plays `LEG` with `effects`, and before each of its darts calls `check` with each of `fields` aimed at.
  * It starts from a few scores, so there are darts above and below every step in the scoring, and
  * darts that bust and finish.
  */
@@ -104,6 +129,7 @@ function everyMoment(
   effects: readonly Effect[],
   check: (state: PlayState, config: PlayConfig) => void,
   rival = false,
+  fields: readonly string[] = FIELDS,
 ): void {
   for (const startScore of [501, 170, 41]) {
     const config = configOf(effects, startScore, rival);
@@ -111,7 +137,7 @@ function everyMoment(
     for (const label of LEG) {
       state = ready(state, config);
       if (state === null) break;
-      for (const field of FIELDS) check(aimedAt(state, config, field), config);
+      for (const field of fields) check(aimedAt(state, config, field), config);
       state = thrown(aimedAt(state, config, label), config).state;
     }
   }
@@ -123,16 +149,12 @@ const shownFor = (state: PlayState, config: PlayConfig) =>
 
 function expectAsThrown(state: PlayState, config: PlayConfig): void {
   const shown = shownFor(state, config);
-  const { dart } = thrown(state, config);
-  expect(shown).toEqual({
-    points: dart.points,
-    plain: plainScore(dart.hit),
-    bust: dart.outcome === "bust",
-  });
+  const { dart, taken, bust } = thrown(state, config);
+  expect(shown).toEqual({ points: taken, plain: plainScore(dart.hit), bust });
 }
 
-/** The kinds of the quirks, whose states follow the rival's visits too. */
-const QUIRKS: ReadonlySet<string> = new Set(["habit", "rule"]);
+/** The kinds played against a rival: the quirks and the twists, which follow or change their visits. */
+const WITH_RIVAL: ReadonlySet<string> = new Set(["habit", "rule", "twist"]);
 const CONTENT = GAME_CONTENT.all.map((def) => {
   const effects =
     def.kind === "upgrade"
@@ -142,7 +164,7 @@ const CONTENT = GAME_CONTENT.all.map((def) => {
     id: def.id,
     kind: def.kind,
     effects,
-    rival: QUIRKS.has(def.kind),
+    rival: WITH_RIVAL.has(def.kind),
     changes: effects.some((e) => e.changesPoints),
   };
 });
@@ -178,11 +200,12 @@ describe("the points of the aimed field", { timeout: 60_000 }, () => {
         content.effects,
         (state, config) => {
           expect(shownFor(state, config)).toBeNull();
-          const { dart, forgiven } = thrown(state, config);
-          // A forgiven bust scores nothing, by the rules and not by what the field is worth.
-          if (!forgiven) expect(dart.points).toBe(plainScore(dart.hit));
+          const { dart, taken, bust, forgiven } = thrown(state, config);
+          // A bust scores nothing, by the rules and not by what the field is worth.
+          if (!bust && !forgiven) expect(taken).toBe(plainScore(dart.hit));
         },
         content.rival,
+        EVERY_BED,
       );
     },
   );
@@ -223,6 +246,49 @@ describe("the points of the aimed field", { timeout: 60_000 }, () => {
     expect(shownFor({ ...start, turn: 1 }, config)).toBeNull();
     expect(aimedPoints(start, config, { ring: "miss", segment: null, score: 0 })).toBeNull();
   });
+
+  it.each(["spinning-board", "heavy-swell"])(
+    "are those of the field drawn under the aim on a moving board (%s)",
+    (id) => {
+      const { cap = 1, visitsPerLevel = 1 } = GAME_CONTENT.get(id).effect.numbers;
+      const config = configOf(
+        [...upgradeEffects(["brass-barrels"], GAME_CONTENT), GAME_CONTENT.createEffect(id)],
+        501,
+        false,
+      );
+      const built = { [id]: { visits: cap * visitsPerLevel, level: cap } };
+      let state = startPlay(config, createRng(id), [], built);
+      const read = createAimedPoints();
+      const poses = new Set<string>();
+      let movedOn = 0;
+      for (let i = 0; i < 40; i++) {
+        state = stepPlay(state, config, { ...still, aim: null }, 330, createRng("t")).state;
+        const pose = boardPose(state, config);
+        poses.add(JSON.stringify(pose));
+        for (const r of [4, 11, 60, 103, 140, 166]) {
+          const angle = 0.37 + i * 1.7 + r;
+          const at = { x: r * Math.sin(angle), y: r * Math.cos(angle) };
+          const here = aimedAtPoint(state, config, at);
+          const shown = read(here, config, pose);
+          const under = onBoard(at, pose);
+          const drawn = hitTest(under, here.geometry);
+          if (drawn.ring === "miss") {
+            expect(shown).toBeNull();
+            continue;
+          }
+          // A dart that lands in that field: thrown at where it will be when the dart sticks.
+          const led = thrown(aimedAtPoint(state, config, leadAim(state, config, under)), config);
+          expect(led.dart.hit).toEqual(drawn);
+          expect(shown).toEqual({ points: led.taken, plain: plainScore(drawn), bust: false });
+          // One thrown at the cross itself lands a flight later, on a board that has moved on.
+          const { hit } = thrown(here, config).dart;
+          if (hit.ring !== drawn.ring || hit.segment !== drawn.segment) movedOn++;
+        }
+      }
+      expect(poses.size, "the board moves all the time").toBe(40);
+      expect(movedOn, "it moves on by a field while a dart flies").toBeGreaterThan(0);
+    },
+  );
 
   it("follow the board as it turns under a still aim, and are worked out once per field", () => {
     const config = configOf(upgradeEffects(["brass-barrels"], GAME_CONTENT), 501, false);
