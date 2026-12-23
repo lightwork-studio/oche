@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   type BoardGeometry,
   type BoardModifiers,
@@ -13,6 +12,7 @@ import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
 import type { Zoom } from "./camera-move";
 import { withCrowd } from "./crowd";
 import { createPicture, type Picture } from "./picture";
+import { createReflections, type Reflections } from "./reflections";
 import {
   BOARD_CENTRE_HEIGHT,
   OCHE_DISTANCE,
@@ -76,7 +76,7 @@ export interface Stage {
   /** The board the stage draws now (`board.geometry`). */
   readonly geometry: BoardGeometry;
   /** The room reflection, for metal that should mirror the same room as the wire. */
-  readonly reflections: THREE.Texture;
+  readonly reflections: Reflections;
   /**
    * What the canvas shows, for a scene to leave out the frames that would draw it again. It is lost
    * when the canvas gets another size, the room changes or the graphics card loses it.
@@ -174,19 +174,19 @@ function buildStage(
   root.appendChild(renderer.domElement);
 
   const picture = createPicture();
-  renderer.domElement.addEventListener("webglcontextrestored", picture.lose);
 
   const scene = new THREE.Scene();
   const background = new THREE.Color();
   scene.background = background;
 
-  // A faint studio reflection, so the metal wire has something to mirror.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  room.dispose();
-  pmrem.dispose();
-  scene.environment = environment.texture;
+  const reflections = createReflections(renderer);
+  scene.environment = reflections.texture;
+  // A graphics card that was reset has lost the picture, and the reflections with it.
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    reflections.redraw();
+    scene.environment = reflections.texture;
+    picture.lose();
+  });
 
   const camera = new THREE.PerspectiveCamera(BASE_FOV_DEG, 1, 0.05, 30);
   camera.position.set(0, EYE_HEIGHT, OCHE_DISTANCE);
@@ -195,7 +195,7 @@ function buildStage(
 
   const geometry = createBoardGeometry(modifiers);
   const board: BoardMesh = createBoardMesh(geometry, {
-    reflections: environment.texture,
+    reflections,
     roomFor,
   });
   board.object.position.set(0, BOARD_CENTRE_HEIGHT, 0);
@@ -240,7 +240,7 @@ function buildStage(
     get geometry() {
       return board.geometry;
     },
-    reflections: environment.texture,
+    reflections,
     picture,
     render() {
       renderer.render(scene, camera);
@@ -347,7 +347,7 @@ function buildStage(
       board.dispose();
       venue.dispose();
       prepared?.room.dispose();
-      environment.dispose();
+      reflections.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();

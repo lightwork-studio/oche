@@ -7,7 +7,7 @@ import {
   frameWork,
 } from "./frame-budget";
 import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
-import { expect, scenarioUrl, test, waitForReady } from "./support";
+import { expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
 
 // What the game costs: how much its frames draw, that a frame with nothing new isn't drawn, and that
 // run after run leaves nothing behind in memory. e2e/scenarios.spec.ts holds every scenario to the
@@ -134,6 +134,7 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   const whole = await frameWork(page);
   expect(whole.draws, "another size, or the same one again").toBeGreaterThan(0);
   expect((await gpuWork(page, 500)).draws, "half a second of pause").toBe(0);
+  const before = await stableScreenshot(page);
 
   // A graphics card that was reset has lost the picture, even if nothing in the game changed.
   await page.evaluate(async () => {
@@ -152,6 +153,7 @@ test("draws nothing while nothing changes, and draws again as soon as something 
     await restored;
   });
   expect((await gpuWork(page, 0)).draws, "after the graphics card came back").toBe(whole.draws);
+  expect((await stableScreenshot(page)).equals(before), "the same picture as before").toBe(true);
   expect((await gpuWork(page, 0)).draws, "nothing more to draw").toBe(0);
 
   // The slider changes no picture. But a later setting might, so all of them draw again.

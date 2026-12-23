@@ -3,6 +3,7 @@ import type { Vec2 } from "../../core/vec2";
 import { MM } from "../board/board-mesh";
 import { releasePoint } from "../camera";
 import { createDartKit } from "../dart";
+import type { Reflections } from "../reflections";
 import { createHandModel, WRIST } from "./hand-model";
 import type { HandPose } from "./hand-motion";
 
@@ -80,7 +81,7 @@ export interface HandView {
   dispose(): void;
 }
 
-export function createHandView(options: { readonly reflections?: THREE.Texture } = {}): HandView {
+export function createHandView(options: { readonly reflections?: Reflections } = {}): HandView {
   const scene = new THREE.Scene();
   scene.name = "hand-pass";
   const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 5);
