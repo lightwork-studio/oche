@@ -1,13 +1,7 @@
 import { readFileSync } from "node:fs";
 import { scenarios, shotAtMs, shotSeeds } from "../src/scenarios/registry";
-import {
-  advanceAndCount,
-  expectInBudget,
-  expectScenarioInBudget,
-  frameWork,
-  mostWork,
-} from "./frame-budget";
-import { countGpuWork, onlyCount } from "./gpu-work";
+import { expectInBudget, expectScenarioInBudget, frameWork, mostWork } from "./frame-budget";
+import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
 import { SHOTS_DIR } from "./paths";
 import {
   advance,
@@ -52,7 +46,7 @@ for (const scenario of scenarios) {
       await page.goto(scenarioUrl(scenario.name, seed));
       await waitForReady(page);
       expect(await readState(page)).toMatchObject({ scenario: scenario.name, seed });
-      expectScenarioInBudget(await advanceAndCount(page, atMs), scenario.name);
+      const drawn = await gpuWork(page, atMs);
       const shot = `${SHOTS_DIR}${scenario.name}--seed-${seed}.png`;
       const first = await stableScreenshot(page, shot);
       expect(readFileSync(shot).equals(first), "the screenshot was saved").toBe(true);
@@ -60,6 +54,11 @@ for (const scenario of scenarios) {
         await countColours(page, first),
         "the scene drew more than a flat fill",
       ).toBeGreaterThan(1);
+
+      // A scene that didn't move since it was ready left the frame out. It is only drawn for the count
+      // now, after the screenshot, which would hide a frame that was left out wrongly.
+      const frame = drawn.draws > 0 ? drawn : await frameWork(page);
+      expectScenarioInBudget(frame, scenario.name);
 
       const context = await browser.newContext();
       const again = await context.newPage();

@@ -1,11 +1,5 @@
 import type { CDPSession, Page } from "@playwright/test";
-import {
-  advanceAndCount,
-  expectInBudget,
-  FRAME_BUDGET,
-  type FrameWork,
-  frameWork,
-} from "./frame-budget";
+import { expectInBudget, FRAME_BUDGET, type FrameWork, frameWork } from "./frame-budget";
 import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
 import { expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
 
@@ -83,7 +77,7 @@ test("a scene over the budget fails the check, in draw calls and in triangles", 
 }) => {
   test.setTimeout(90_000);
   await open(page, "board-default");
-  const before = await advanceAndCount(page, 0);
+  const before = await frameWork(page);
   expect(before.draws).toBeGreaterThan(0);
   expectInBudget(before, "the scene as it is");
 

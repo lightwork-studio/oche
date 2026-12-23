@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { type GpuWork, gpuWork } from "./gpu-work";
+import type { GpuWork } from "./gpu-work";
 import { expect } from "./support";
 
 /**
@@ -30,12 +30,6 @@ export async function frameWork(page: Page): Promise<FrameWork> {
     await settled();
     return { draws: total.draws - before.draws, triangles: total.triangles - before.triangles };
   });
-}
-
-/** Moves on by `ms`, and says what the frame costs that the page then shows. */
-export async function advanceAndCount(page: Page, ms: number): Promise<FrameWork> {
-  const frame = await gpuWork(page, ms);
-  return frame.draws > 0 ? frame : frameWork(page);
 }
 
 /** The scenarios without a 3D scene. Every other one has to draw something. */
