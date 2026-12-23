@@ -13,9 +13,10 @@ A visible change needs screenshots in the PR, taken from the build. Push them to
 `pr-screenshots` branch under `pr-<number>/`. Link each one in the description as
 `https://github.com/lightwork-studio/oche/blob/pr-screenshots/pr-<number>/<file>.png?raw=true`.
 
-An independent reviewer reviews the final commit with its relevant callers and tests. The author
-can't do this review. Resolve blocking findings before merging. The PR records the validation, the
-review scope and findings, each review and CI round, the risk, and how to revert or recover.
+An independent reviewer reviews the finished change with its relevant callers and tests. The author
+can't do this review. Later changes are checked as described under [Review rounds](#review-rounds).
+Resolve blocking findings before merging. The PR records the validation, the review scope and
+findings, each review and CI round, the risk, and how to revert or recover.
 
 A change to copy or comments only can use an author check instead, unless any of these hold:
 
@@ -24,9 +25,29 @@ A change to copy or comments only can use an author check instead, unless any of
   `@ts-nocheck`;
 - it skips or focuses a test, with `.skip`, `.only` or `.todo`.
 
-A review still covers the head when the only later changes are non-substantive: a rebase onto
-`main` without conflicts, or ticking the task's own roadmap line. Anything else after the review
-gets reviewed again.
+### Review rounds
+
+Findings are graded: **P0** is broken or unsafe, **P1** is an unmet acceptance criterion or a serious
+bug, **P2** is a bug or gap that players or later work would notice, and **P3** is a small thing,
+minor bugs included. P0 to P2 block the merge.
+
+1. **The whole change.** One reviewer, plus a second, focused one for
+   [changes that need additional review](#changes-that-need-additional-review). Every finding is
+   fixed in the same pull request before it merges, small ones too. Nothing is put off to a later task
+   because it is small. The exception is a finding that turns out to be mistaken. The PR says why,
+   and the reviewer who raised it confirms that before the merge.
+2. **The fixes.** The same reviewers check what changed since the first round. If one is no longer
+   available, another independent reviewer takes their place, not the lead. This can run at the same
+   time as CI.
+3. **Another round** follows when the one before had a blocking finding, or when what changed since
+   then touches save data, a gate file or anything else that needs additional review. Otherwise the
+   lead checks the last fixes. If the lead wrote them, a reviewer does.
+
+A fix for a bug comes with a test that fails without it, in every round. Any other substantive change
+after a round, a resolved conflict included, gets another round.
+
+A review still covers the head when the only later changes are non-substantive: bringing in `main`
+without conflicts, or ticking the task's own roadmap line.
 
 ## Merging
 
@@ -34,7 +55,9 @@ Before a squash merge, run `git fetch origin main` and verify all of these for t
 
 1. **CI passed.** The latest `check` run for this head succeeded. Pending, skipped or cancelled
    doesn't count. One re-run of a failure that looks flaky is allowed, and it is noted in the PR.
-2. **Feedback is resolved.** Every review comment and finding has an answer in the PR.
+2. **Feedback is resolved.** Every review comment and finding has an answer in the PR. The
+   [review rounds](#review-rounds) are complete for this head, and the PR says who checked the last
+   change and at which commit.
 3. **The base is current.** `git merge-base --is-ancestor origin/main <head>` succeeds. If it
    doesn't, merge anyway only when both of these hold:
    - With `mb=$(git merge-base origin/main <head>)`, the lists from
