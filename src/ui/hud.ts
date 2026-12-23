@@ -11,6 +11,7 @@ import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } fro
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
 import { createEarnedNotes, createRecordBook } from "./progress-panel";
+import { createBossCard, createHabitLine, createQuirkPanel } from "./quirk-panel";
 import { createSettingsPanel } from "./settings-panel";
 import { createShopPanel } from "./shop-panel";
 import { twistIcon } from "./twist-icons";
@@ -103,6 +104,8 @@ export interface HudOptions {
   readonly onResume?: () => void;
   /** Called when the player quits to the title, from the pause menu or the summary. */
   readonly onQuitToMenu?: () => void;
+  /** Called when the player steps up to the oche from a boss's announcement. */
+  readonly onStepUp?: () => void;
   /** Called when the player dismisses the notice about the save. */
   readonly onDismissNotice?: () => void;
   /** Called when the player buys, sells or rerolls in the shop. */
@@ -160,7 +163,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const timerSecs = el("div", "hud-timer-secs", "timer-seconds");
   timer.append(timerBar, timerSecs);
   turnFoot.append(turnBoard, timer);
-  turn.append(turnName, turnFoot);
+  const turnFirst = el("div", "hud-turn-first", "turn-first");
+  turn.append(turnName, turnFirst, turnFoot);
 
   const help = el("div", "hud-help", "controls-hint");
   help.textContent = CONTROLS_HINT;
@@ -196,14 +200,16 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   hazardsHead.textContent = "Hazards";
   const hazardList = el("ul", "hud-hazard-list", "hazard-list");
   hazards.append(hazardsHead, hazardList);
+  const quirk = createQuirkPanel();
   const earned = createEarnedNotes();
   const hazardNotes = el("div", "hud-hazard-notes", "hazard-notes");
-  right.append(runBar, twist, hazards, hazardNotes, earned.element);
+  right.append(runBar, twist, quirk.element, hazards, hazardNotes, earned.element);
 
   const screen = el("div", "hud-screen", "run-screen");
   const screenCard = el("div", "hud-panel hud-card hud-screen-card");
   const screenTitle = el("div", "hud-result-title", "screen-title");
   const screenLine = el("div", "hud-result-line", "screen-line");
+  const screenFirst = el("div", "hud-screen-first", "screen-first");
   const summary = el("table", "hud-stats hud-summary", "run-summary");
   const pickCard = (risk: Risk): void => {
     // The card's button keeps the focus once it is hidden, where Space would press it again.
@@ -215,6 +221,12 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const choice = el("div", "hud-choice", "opponent-cards");
   const cards = (["riskier", "safer"] as const).map((risk) => opponentCard(risk, pickCard));
   choice.append(...cards.map((c) => c.button));
+  const boss = createBossCard();
+  const stepUp = button("hud-action", "step-up", "Step up to the oche", () => {
+    // Once hidden it would keep the focus, where Space would press it again.
+    stepUp.blur();
+    options.onStepUp?.();
+  });
   const summaryEarned = el("div", "hud-summary-earned", "summary-earned");
   const summarySeed = createSeedBox("summary-seed");
   const screenButtons = el("div", "hud-screen-buttons");
@@ -226,7 +238,10 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   screenCard.append(
     screenTitle,
     screenLine,
+    screenFirst,
     choice,
+    boss.element,
+    stepUp,
     summary,
     summaryEarned,
     summarySeed.element,
@@ -299,11 +314,20 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const unsubscribe = options.settings.subscribe(showMotion);
   /**
    * The keys of the opponent cards: 1 and 2 pick, the arrows move the focus between them. The
-   * settings, open over the cards, take the keys.
+   * settings, open over the cards, take the keys. On a boss's announcement Enter steps up.
    */
   let choosing = false;
+  let announcing = false;
   const onKey = (e: KeyboardEvent): void => {
-    if (!choosing || e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
+    if (announcing && (e.code === "Enter" || e.code === "NumpadEnter")) {
+      // A focused button takes Enter as its own click.
+      if (document.activeElement instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      options.onStepUp?.();
+      return;
+    }
+    if (!choosing) return;
     const at = KEY_PICKS[e.code];
     if (at !== undefined) {
       e.preventDefault();
@@ -392,7 +416,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        r.legs.textContent = `Legs ${p.legs}`;
+        r.legs.textContent = p.first ? `Legs ${p.legs}  ·  throws first` : `Legs ${p.legs}`;
         r.score.textContent = String(p.score);
       });
 
@@ -451,13 +475,17 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       turn.dataset.you = String(model.turn?.you ?? false);
       turnName.textContent =
         model.turn === null ? "" : model.turn.you ? "Your throw" : `${model.turn.name}'s throw`;
+      turnFirst.hidden = (model.turn?.first ?? null) === null;
+      turnFirst.textContent = model.turn?.first ?? "";
       turnBoard.hidden = (model.turn?.board ?? null) === null;
       turnBoard.textContent = model.turn?.board ?? "";
 
       // The screens each fill the screen: the title, the summary, the shop and the cards.
-      const choiceShown = model.screen?.kind === "choice";
+      const bossShown = model.screen?.kind === "boss";
+      const choiceShown = model.screen?.kind === "choice" || bossShown;
       const summaryShown = model.screen !== null && !choiceShown;
-      choosing = choiceShown && model.pause === null;
+      choosing = choiceShown && !bossShown && model.pause === null;
+      announcing = bossShown && model.pause === null;
       side.hidden = summaryShown || choiceShown;
       runBar.hidden = model.run === null || summaryShown;
       if (model.run !== null) {
@@ -469,6 +497,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       twist.hidden = model.twist === null;
       twistTitle.show(model.twist);
       twistDetail.textContent = model.twist?.detail ?? "";
+
+      quirk.update(model.quirk);
 
       hazards.hidden = model.hazards.length === 0 || summaryShown || choiceShown;
       const met = model.hazards.filter((h) => h.introduced);
@@ -513,8 +543,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       // Not over the pause menu, which can come up over the result.
       earned.element.dataset.over = String(model.result !== null && model.pause === null);
       const s = model.screen;
-      screen.hidden = s?.kind !== "summary" && s?.kind !== "choice";
-      if (s?.kind === "summary" || s?.kind === "choice") {
+      screen.hidden = s?.kind !== "summary" && s?.kind !== "choice" && s?.kind !== "boss";
+      if (s?.kind === "summary" || s?.kind === "choice" || s?.kind === "boss") {
         screen.dataset.kind = s.kind;
         screen.dataset.won = String(s.kind === "summary" && s.won);
         screenTitle.textContent = s.title;
@@ -528,6 +558,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
               })
             : []),
         );
+        screenFirst.hidden = s.kind === "summary";
+        screenFirst.textContent = s.kind === "summary" ? "" : s.first;
+        boss.element.hidden = s.kind !== "boss";
+        stepUp.hidden = s.kind !== "boss";
+        if (s.kind === "boss") boss.draw(s);
         choice.hidden = s.kind !== "choice";
         if (s.kind === "choice") {
           s.cards.forEach((c, i) => {
@@ -633,13 +668,14 @@ function opponentCard(
   about.append(name, role, line);
   who.append(face.element, about);
   const stats = el("div", "hud-opponent-stats", `card-${risk}-stats`);
+  const habit = createHabitLine(`card-${risk}-habit`);
   const twist = el("div", "hud-opponent-twist");
   const twistTitle = twistTitleOf("hud-opponent-twist-name", `card-${risk}-twist`);
   const twistDetail = el("div", "hud-opponent-twist-detail", `card-${risk}-twist-detail`);
   const twistText = el("div", "hud-opponent-twist-text");
   twist.append(twistTitle.element, twistDetail, twistText);
   const reward = el("div", "hud-opponent-reward", `card-${risk}-reward`);
-  b.append(head, who, stats, twist, reward);
+  b.append(head, who, stats, habit.element, twist, reward);
   return {
     button: b,
     draw(card) {
@@ -656,13 +692,14 @@ function opponentCard(
           return stat;
         }),
       );
+      habit.show(card.habit);
       twistTitle.show(card.twist);
       twistDetail.textContent = card.twist.detail;
       twistText.textContent = card.twist.description;
       reward.textContent = card.reward;
       b.setAttribute(
         "aria-label",
-        `${card.tag}: ${card.opponent}, ${card.character === null ? "" : `${lowerFirst(card.character.role)}, `}${card.stats.map((s) => `${s.label} ${s.value}`).join(", ")}. ${card.twist.name}: ${card.twist.detail}. ${card.reward}.`,
+        `${card.tag}: ${card.opponent}, ${card.character === null ? "" : `${lowerFirst(card.character.role)}, `}${card.stats.map((s) => `${s.label} ${s.value}`).join(", ")}. ${card.habit === null ? "" : `${card.habit.label}: ${card.habit.name}. ${card.habit.description} `}${card.twist.name}: ${card.twist.detail}. ${card.reward}.`,
       );
     },
   };

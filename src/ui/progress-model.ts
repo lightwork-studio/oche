@@ -1,6 +1,6 @@
 import { findCharacter } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
-import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { everyoneOn, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import type { Rarity } from "../core/content/schema";
 import { ACHIEVEMENTS } from "../core/meta/achievements";
 import type { Profile } from "../core/meta/profile";
@@ -202,7 +202,7 @@ function statGroups(profile: Profile): HudStatGroup[] {
     const [top] = [...opponents].sort((a, b) => b[what] - a[what]);
     return top === undefined || top[what] === 0 ? "–" : `${top.name}, ${legs(top[what])}`;
   };
-  const everyone = PLACEHOLDER_LADDER.legs.reduce((n, l) => n + (l.rival === undefined ? 1 : 2), 0);
+  const everyone = everyoneOn(PLACEHOLDER_LADDER).length;
   return [
     {
       title: "Runs",

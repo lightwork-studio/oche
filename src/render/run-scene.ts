@@ -1,16 +1,18 @@
 import { GAME_CONTENT } from "../core/content/game";
-import {
-  type Ladder,
-  legOf,
-  opponentById,
-  PLACEHOLDER_LADDER,
-  venueOf,
-} from "../core/content/ladder";
+import { type Ladder, PLACEHOLDER_LADDER, venueOf } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
-import { currentPlayer } from "../core/match/match";
+import { currentLeg, currentPlayer } from "../core/match/match";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
-import type { OpponentCard, Risk } from "../core/run/choice";
-import { awaitsChoice, PLAYER, type RunState, runStats } from "../core/run/run";
+import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
+import {
+  awaitsChoice,
+  opponentOf,
+  PLAYER,
+  quirkInfo,
+  type RunState,
+  runStats,
+  starterOf,
+} from "../core/run/run";
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
@@ -26,7 +28,13 @@ import {
   sharedHaste,
   waitBudget,
 } from "../platform/storage";
-import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
+import type {
+  HudCardInput,
+  HudChoiceInput,
+  HudFoeInput,
+  HudNoticeKind,
+  HudUnsaved,
+} from "../ui/hud-model";
 import { createEarnedQueue } from "./earned";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
@@ -149,7 +157,11 @@ export interface RunGame extends OcheGame {
  *   two opponent cards, and the leg starts once the player picks one, by mouse or keyboard. For
  *   `CHOICE_GUARD_MS` after the cards come up a pick is ignored, so a press meant for the shop
  *   doesn't pick.
- * - **Pause.** In a run, in its leg, its shop or at its opponent cards, the player can pause,
+ * - **Bosses.** A leg with a boss offers no choice. The shop's Continue button shows who waits, with
+ *   their house rule, over the leg, which starts once the player steps up (`stepUp`). The screen
+ *   ignores its button at first, as the others do, and comes back on a reload until the leg has
+ *   started.
+ * - **Pause.** In a run, in its leg, its shop, at its opponent cards or a boss's screen, the player can pause,
  *   and the game pauses by itself when the page loses the focus or is hidden, or when the graphics
  *   card loses the picture, so the turn's timer doesn't run on behind a frozen one. While paused
  *   nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so neither the leg nor a
@@ -238,9 +250,17 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   let started = !fresh || !inMenu;
   /** Whether the slot holds `session`'s run: it was loaded from there, or saved there since. */
   let inSlot = !fresh;
-  /** The screen between legs: the shop, then the next leg's cards, or none once both are done. */
-  const betweenScreen = (): RunView["screen"] =>
-    session.run.shop !== null ? "shop" : awaitsChoice(session.run) ? "choice" : null;
+  /** Whether the leg at the oche is a boss's: somebody with a house rule. */
+  const atBoss = (): boolean => session.quirk?.rule === true;
+  /**
+   * The screen between legs: the shop, then the next leg's cards or the boss who waits at it, until
+   * the leg has started. None once all are done.
+   */
+  const betweenScreen = (): RunView["screen"] => {
+    if (session.run.shop !== null) return "shop";
+    if (awaitsChoice(session.run)) return "choice";
+    return atBoss() && !session.between && session.state.timeMs === 0 ? "boss" : null;
+  };
   let screen: RunView["screen"] = inMenu
     ? start
     : session.run.status !== "playing"
@@ -420,7 +440,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const canContinue = (): boolean => started && inSlot && session.run.status === "playing";
   /** Whether the player is in a run's leg, its shop or its cards, and not paused already. */
   const canPause = (): boolean =>
-    started && !paused && (screen === null || screen === "shop" || screen === "choice");
+    started &&
+    !paused &&
+    (screen === null || screen === "shop" || screen === "choice" || screen === "boss");
   /** Starts a new run on `seed`, or on a seed of the game's, and puts the player at the oche. */
   const begin = (seed: string | null): void => {
     const avoid = started ? session.run.seed : null;
@@ -559,6 +581,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         screen = betweenScreen();
       } else {
         session.nextLeg(guardMs);
+        screen = betweenScreen();
         save();
       }
     },
@@ -570,6 +593,17 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       session.nextLeg(guardMs);
       screen = null;
       save();
+    },
+    stepUp() {
+      if (!ready("boss")) return;
+      screen = null;
+      session.guard(guardMs);
+    },
+    get boss() {
+      return atBoss();
+    },
+    get shut() {
+      return session.shut;
     },
     continueRun() {
       if (screen !== "title" || !canContinue()) return;
@@ -629,7 +663,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         screen = "choice";
       } else {
         session.nextLeg(guardMs);
-        screen = null;
+        screen = betweenScreen();
       }
       save();
     },
@@ -671,6 +705,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         leg: session.leg,
         venue: venueOf(ladder, session.leg).name,
         opponent: session.config.seats[1]?.name ?? "",
+        foe: foeInput(session, session.foe),
+        starts: starterOf(session.leg) === PLAYER,
+        opening: currentLeg(session.state.match).visits.length === 0,
+        quirkNow: session.quirkNow,
         screen,
         paused,
         pausable: canPause(),
@@ -689,7 +727,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
               },
         twist: session.twist,
         choice: choiceOf(session, ladder),
-        purse: session.card?.gold ?? null,
+        purse: session.foe.gold > 0 ? session.foe.gold : null,
         shop:
           view === null
             ? null
@@ -697,7 +735,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
                 view,
                 leg,
                 venue: venueOf(ladder, leg).name,
-                opponent: awaitsChoice(session.run) ? null : legOf(ladder, leg).opponent.name,
+                opponent: session.run.foe === null ? null : opponentOf(session.run.foe).name,
               },
       };
     },
@@ -710,6 +748,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       canContinue: canContinue(),
       venue: venueOf(ladder, session.leg).id,
       opponent: session.config.seats[1]?.name ?? "",
+      quirk: session.quirk?.id ?? null,
+      shut: [...session.shut],
       stats: runStats(session.run, ladder),
       upgrades: [...session.run.upgrades],
       levels: { ...session.run.levels },
@@ -743,24 +783,31 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   };
 }
 
+/** Somebody a leg is against, as the HUD shows them. */
+function foeInput(session: RunSession, foe: DealtOpponent): HudFoeInput {
+  const { id, name } = opponentOf(foe);
+  return {
+    id,
+    opponent: name,
+    average: foe.average,
+    checkoutRate: foe.checkoutRate,
+    quirk: foe.quirk === null ? null : quirkInfo(foe.quirk, session.content),
+    gold: foe.gold,
+  };
+}
+
 /** The next leg's opponent cards while they wait for the player's pick, as the HUD shows them. */
 function choiceOf(session: RunSession, ladder: Ladder): HudChoiceInput | null {
   const { run } = session;
   if (!awaitsChoice(run) || run.choice === null) return null;
-  const card = (c: OpponentCard): HudCardInput => {
-    const { id, name, profile } = opponentById(ladder, c.opponent);
-    return {
-      id,
-      opponent: name,
-      average: profile.average,
-      checkoutRate: profile.checkoutRate,
-      twist: session.twistOf(c),
-      gold: c.gold,
-    };
-  };
+  const card = (c: OpponentCard): HudCardInput => ({
+    ...foeInput(session, c),
+    twist: session.twistOf(c),
+  });
   return {
     leg: run.leg,
     venue: venueOf(ladder, run.leg).name,
+    starts: starterOf(run.leg) === PLAYER,
     riskier: card(run.choice.riskier),
     safer: card(run.choice.safer),
   };

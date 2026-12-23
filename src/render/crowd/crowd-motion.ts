@@ -175,7 +175,7 @@ const RAISED: HandAt = { out: 0.15, up: 0.47, forward: 0.06, elbow: -0.45 };
 const PUNCH: HandAt = { out: 0.05, up: 0.49, forward: 0.1, elbow: -0.45 };
 const CLAP: HandAt = { out: -0.1, up: 0.31, forward: 0.16, elbow: -0.45 };
 /** On top of the head, with the elbows out. */
-const DESPAIR: HandAt = { out: -0.1, up: 0.31, forward: -0.02, elbow: 0.7 };
+const DESPAIR: HandAt = { out: -0.1, up: 0.31, forward: 0, elbow: 0.7 };
 
 /** How high they jump at the biggest cheer, in metres at life size, and how often, in hertz. */
 const HOP_M = 0.1;

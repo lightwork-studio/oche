@@ -2,7 +2,7 @@ import { GAME_CONTENT } from "../core/content/game";
 import { drawHazards, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { createRng } from "../core/rng";
-import { drawChoice, type OpponentChoice, type Risk } from "../core/run/choice";
+import { type Against, drawChoice, drawFoe, type Risk } from "../core/run/choice";
 import { type RunState, startRun } from "../core/run/run";
 import { resumeRunSession } from "../core/run/session";
 import { createThrowBot } from "./bot";
@@ -214,7 +214,8 @@ export function probeSeed(base: string, probe: Probe, index: number): string {
 
 /**
  * Plays the probe's leg once for `variant`, with the run of `seed` set at that leg: the variant's
- * upgrades and card, the probe's gold, and the leg's own hazards.
+ * upgrades and card, the probe's gold, and the leg's own hazards. The opponent has the leg's strength
+ * and no quirk, so a probe measures what it asks about alone.
  */
 export function playProbe(
   probe: Probe,
@@ -234,7 +235,7 @@ export function playProbe(
     upgrades: [...variant.upgrades],
     levels: { ...variant.levels },
     gold: probe.gold,
-    choice: choiceFor(variant, seed, probe.leg, ladder),
+    ...against(variant, seed, probe.leg, ladder),
   };
   const session = resumeRunSession(
     { run, leg: null },
@@ -244,19 +245,26 @@ export function playProbe(
   return playLeg(session, bot);
 }
 
-function choiceFor(
+function against(
   variant: ProbeVariant,
   seed: string,
   leg: number,
   ladder: NonNullable<SimOptions["ladder"]>,
-): OpponentChoice | null {
+): Against {
   const { card } = variant;
-  if (card === undefined) return null;
   const drawn = drawChoice(ladder, seed, leg);
+  if (card === undefined) {
+    const own = drawFoe(ladder, seed, leg) ?? drawn?.safer;
+    if (own === undefined) throw new RangeError(`leg ${leg + 1} has no opponent`);
+    const { opponent, average, checkoutRate } = own;
+    return { foe: { opponent, average, checkoutRate, quirk: null, gold: 0 }, choice: null };
+  }
   if (drawn === null) throw new RangeError(`leg ${leg + 1} offers no choice of opponent`);
-  return {
+  const twist = { id: card.twist, numbers: {} };
+  const choice = {
     ...drawn,
-    [card.risk]: { ...drawn[card.risk], twist: { id: card.twist, numbers: {} } },
+    [card.risk]: { ...drawn[card.risk], quirk: null, twist },
     picked: card.risk,
   };
+  return { foe: null, choice };
 }

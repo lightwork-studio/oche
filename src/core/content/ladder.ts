@@ -287,7 +287,7 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     leg("league-final", strength(75, 0.35), strength(81, 0.38)),
     leg("league-final", strength(79, 0.37), strength(85, 0.4)),
     leg("league-final", strength(82, 0.39), strength(88, 0.42)),
-    bossLeg("league-final", "chairwoman", strength(84, 0.4), 100, ["spotlight"]),
+    bossLeg("league-final", "chairwoman", strength(88, 0.42), 100, ["spotlight"]),
   ]),
   cards: Object.freeze({
     riskier: Object.freeze({

@@ -1,5 +1,5 @@
 import { CAST } from "../core/content/cast";
-import { opponentById, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { opponentAt } from "../core/content/ladder";
 import { HUMAN_SEAT } from "../core/play/play";
 import { createThrowScene } from "../render/throw-scene";
 import type { SceneFactory } from "../render/view";
@@ -65,7 +65,7 @@ export function gallery(): SceneFactory {
  * player busts on 121 with their second visit and checks it out with their third.
  */
 export function banter(): SceneFactory {
-  const berta = opponentById(PLACEHOLDER_LADDER, "piste-basher");
+  const berta = opponentAt("piste-basher", { average: 76, checkoutRate: 0.35 });
   return scripted(
     createThrowScene({
       throw: STEADY,

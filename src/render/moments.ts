@@ -36,7 +36,7 @@ import { crowdLevel } from "./sound-cues";
 
 /**
  * The big moments: what the camera, the crowd and the air in the room do about a 180, a checkout, a
- * bust, a won run, and a finish that is on. It only watches the game. It draws nothing at random
+ * bust, a beaten boss, a won run, and a finish that is on. It only watches the game. It draws nothing at random
  * and moves in the game's fixed steps, so a moment always looks the same.
  *
  * The crowd's reactions come from the juice's `Cues.crowd`, the ones the sound plays, so what is
@@ -80,6 +80,8 @@ export interface WatchedPlay {
   readonly yours: boolean;
   /** Whether this step won the player the run. */
   readonly runWon: boolean;
+  /** Whether it won them a boss's leg with the run still going on. */
+  readonly bossBeaten?: boolean;
   /** The window's shape, width / height. */
   readonly aspect: number;
 }
@@ -152,7 +154,7 @@ export function createMoments(): Moments {
           .filter((f) => f.ageMs < FANFARES[f.kind].ms);
       }
     },
-    watch({ state, config, events, cues, yours, runWon, aspect }) {
+    watch({ state, config, events, cues, yours, runWon, bossBeaten, aspect }) {
       const finish = finishOf(state, config);
       const tension = finish === null ? 0 : finish.darts === 1 ? TENSION.dart : TENSION.route;
       drift = { tension, energy: crowdLevel(state, config) };
@@ -162,6 +164,7 @@ export function createMoments(): Moments {
       }
 
       if (runWon) moments.celebrate("run");
+      else if (bossBeaten === true) moments.celebrate("boss");
 
       const { callout } = cues;
       const landed = events.find((e) => e.type === "landed");

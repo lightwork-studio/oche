@@ -241,7 +241,7 @@ function favouredTarget(
   outcomeOf: (target: Target) => DartOutcome,
 ): Target | null {
   if (favour === NO_AIM) return null;
-  const label = favour === BULL_AIM ? "bull" : `T${favour}`;
+  const label = favour === BULL_AIM ? "Bull" : `T${favour}`;
   const target = solver.targets.find((t) => t.label === label);
   if (target === undefined || solver.scored(target).hit.score <= 0) return null;
   return outcomeOf(target).kind === "scored" ? target : null;

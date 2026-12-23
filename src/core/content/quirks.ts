@@ -344,7 +344,7 @@ const NO_PIECES = Object.freeze({
 });
 
 const CLOCK = Object.freeze({ clockFrom: 1, clockMs: 1000, clockMost: 7 });
-const FEEDING = Object.freeze({ feedFrom: 1, feedHits: 2, feedScatter: 0.6 });
+const FEEDING = Object.freeze({ feedFrom: 1, feedHits: 2, feedScatter: 0.75 });
 
 /** The habits, then the bosses' house rules. Names and copy are our own. */
 export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
@@ -484,7 +484,7 @@ export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectSt
     case "copycat": {
       const { last } = now as CopycatState;
       if (last === NO_AIM) return [];
-      return [`Going for ${last === BULL_AIM ? "the bull" : `the ${last}`} next`];
+      return [`Going for ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
     }
     case "unlucky-number":
       return (now as FlagState).on ? ["Rattled for a visit"] : [];
@@ -508,11 +508,14 @@ export function quirkStatus(def: ContentDef, inForce: EffectState, now: EffectSt
   }
 }
 
-/** The numbers, 1 to 20, that a quirk with `state` in force has shut for the player. */
-export function shutNumbers(def: ContentDef, state: EffectState): readonly number[] {
+/**
+ * The numbers, 1 to 20, that a quirk with `state` in force has shut for whoever throws: the player
+ * when `yours`, or else their opponent, whom a habit shuts nothing for.
+ */
+export function shutNumbers(def: ContentDef, state: EffectState, yours = true): readonly number[] {
   if (def.effect.type === "shuts-number") {
     const { shut } = state as ShutState;
-    return shut === 0 ? [] : [shut];
+    return shut === 0 || !yours ? [] : [shut];
   }
   if (def.effect.type === "house-rule") {
     return quarterShut(def.effect.numbers.shutFrom ?? 0, (state as HouseRuleState).rounds);

@@ -6,7 +6,7 @@ import { createBoardCache } from "../core/board/board-cache";
 import type { BoardGeometry } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import type { DartInfo } from "../core/effects/effect";
-import { type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
+import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
 import { type HitScorer, scoredHit } from "../core/match/rules";
 import { coverOver } from "../core/play/cover";
@@ -59,7 +59,11 @@ interface Lining {
   clickAtMs: number | null;
 }
 
-export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
+/** Where a bot aims its next dart in place of its policy's choice, or null to leave it at that. */
+export type AimChoice = (state: PlayState, config: PlayConfig) => Target | null;
+
+/** `choose` can take over where the bot aims (`quirk-answers.ts` does). It throws as well as ever. */
+export function createThrowBot(policy: SkillPolicy, rng: Rng, choose?: AimChoice): ThrowBot {
   let lining: Lining | null = null;
   return {
     input(state, config) {
@@ -81,8 +85,10 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
         };
         const pipeline = pipelineOf(config);
         const scorer = pipeline.scorer(state.effects, info);
-        const house = pipeline.scorer(state.effects, { ...info, own: false });
-        const target = chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
+        const house = houseRules(pipeline).scorer(state.effects, info);
+        const target =
+          choose?.(state, config) ??
+          chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house);
         // It finds a bed it can't see less exactly: up to twice as far off when it is hidden.
         const hidden = coverOver(
           leadAim(state, config, target.aim),
@@ -108,6 +114,18 @@ export function createThrowBot(policy: SkillPolicy, rng: Rng): ThrowBot {
 
 function pipelineOf(config: PlayConfig): EffectPipeline {
   return config.effects ?? NO_EFFECTS;
+}
+
+const houses = new WeakMap<EffectPipeline, EffectPipeline>();
+
+/** The leg's effects without the player's own upgrades: what a player reads off the wall. */
+function houseRules(pipeline: EffectPipeline): EffectPipeline {
+  let house = houses.get(pipeline);
+  if (house === undefined) {
+    house = createPipeline(pipeline.effects.filter((e) => e.owned !== true));
+    houses.set(pipeline, house);
+  }
+  return house;
 }
 
 /** One step of lining up `lining`'s dart: where to point, whether to breathe, whether to click. */
@@ -165,8 +183,9 @@ function aimAndRelease(
 /**
  * Where the bot aims its next dart, on the board at rest, by its policy's `planning` (see
  * `policy.ts`), with `remaining` to go and `dartsLeft` in the visit. `scorer` is how the leg's
- * effects score each bed for this dart, and `house` how they do for everyone: the rules on the wall,
- * without the player's own upgrades. A naive bot forgets its upgrades but plays by the leg's rules.
+ * effects score each bed for this dart, and `house` how they do without the player's own upgrades: the
+ * rules on the wall. A naive bot forgets its upgrades but plays by the leg's rules. No bot throws for
+ * score at a number that is shut.
  */
 export function chooseTarget(
   policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
@@ -187,7 +206,7 @@ export function chooseTarget(
     planning === "naive"
       ? findCheckout(remaining, dartsLeft, geometry, house)
       : findCheckout(remaining, dartsLeft, geometry, scorer);
-  return route?.darts[0] ?? treble20(geometry);
+  return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer);
 }
 
 /**
@@ -240,6 +259,16 @@ function bestPaying(geometry: BoardGeometry, sigma: number, scorer: HitScorer): 
     if (best === null || total > best.total) best = { target, total };
   }
   return best?.target ?? treble20(geometry);
+}
+
+/** The treble 20, or the best treble that scores anything when its number is shut. */
+function openTreble(geometry: BoardGeometry, scorer: HitScorer): Target {
+  const first = treble20(geometry);
+  const worth = (target: Target): number => scorer(target.hit).hit.score;
+  if (worth(first) > 0) return first;
+  return boardTargets(geometry)
+    .filter((t) => t.bed === first.bed)
+    .reduce((best, t) => (worth(t) > worth(best) ? t : best), first);
 }
 
 /** The treble 20 wherever the board has it, or its first treble, or its first bed. */

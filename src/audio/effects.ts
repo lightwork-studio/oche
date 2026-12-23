@@ -23,7 +23,7 @@ import {
  *   burst of noise (the bite). The narrow beds add their wire: the treble and the bull ring
  *   faintly. A miss knocks on wood, rings metal, cracks on brick or thumps into a curtain.
  * - **Big moments.** The bust is a horn sagging, the checkout a rising run of bells over a low
- *   thump, the 180 a brass chord in three steps.
+ *   thump, the 180 a brass chord in three steps, a beaten boss three pulls on the bar's bell.
  * - **The shop and the money.** Coins, a till, beer mats being shuffled, a dull no.
  * - **The oche.** The arm's swish, a breath in and out, the clock's last seconds, and each hazard
  *   as its own object: a ratchet, a squeezed cork, the mains, something sticky, tin numbers, the
@@ -435,6 +435,36 @@ export const EFFECTS = {
         attack: 0.002,
         decay: 1.4,
       });
+    },
+  },
+  "boss-beaten": {
+    seconds: 2.8,
+    peak: 0.68,
+    room: 0.16,
+    *build(out, rate) {
+      // Three pulls on the bell over the bar, and the brass under the last one: G, then C.
+      for (const [at, gain] of [
+        [0, 0.6],
+        [0.26, 0.7],
+        [0.52, 1],
+      ] as const) {
+        bell(out, rate, at, 698.5, at === 0.52 ? 2.1 : 0.7, gain);
+        addTone(out, rate, {
+          at,
+          hz: 120,
+          toHz: 58,
+          glide: 0.08,
+          gain: 0.6 * gain,
+          attack: 0.002,
+          decay: 0.35,
+        });
+      }
+      for (const hz of [196, 246.9, 293.7]) {
+        yield* horn(out, rate, { at: 0.26, hz, hold: 0.14, decay: 0.12, gain: 0.36, bright: 2600 });
+      }
+      for (const hz of [130.8, 261.6, 329.6, 392, 523.3]) {
+        yield* horn(out, rate, { at: 0.52, hz, hold: 0.75, decay: 0.95, gain: 0.4, bright: 3200 });
+      }
     },
   },
   gold: {

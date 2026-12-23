@@ -1,5 +1,5 @@
 import { NO_MODIFIERS } from "../core/board/geometry";
-import { type Ladder, opponentById, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import type { Ladder } from "../core/content/ladder";
 import type { EffectStates } from "../core/effects/pipeline";
 import {
   DEFAULT_PLAY_TIMING,
@@ -131,7 +131,13 @@ export function bust(venue: VenueId): SceneFactory {
 const FINAL: Ladder = {
   id: "final-only",
   venues: [{ id: "league-final", name: "The League Final" }],
-  legs: [{ venue: "league-final", opponent: opponentById(PLACEHOLDER_LADDER, "avalanche-warden") }],
+  legs: [
+    {
+      venue: "league-final",
+      strength: { average: 86, checkoutRate: 0.41 },
+      opponent: "avalanche-warden",
+    },
+  ],
 };
 
 /** The run's seed, with which the first dart at the double 20 goes in. */

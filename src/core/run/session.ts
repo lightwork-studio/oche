@@ -1,6 +1,7 @@
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
+import { quirkStatus, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
@@ -102,6 +103,10 @@ export interface RunSession {
   readonly foe: DealtOpponent;
   /** The habit or house rule of the opponent at the oche, or null for one who has none. */
   readonly quirk: QuirkInfo | null;
+  /** What that habit or rule is doing now, in short lines (`quirkStatus`). */
+  readonly quirkNow: readonly string[];
+  /** The numbers it has shut for whoever's visit is on show: they score nothing (`shutNumbers`). */
+  readonly shut: readonly number[];
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
   twistOf(card: OpponentCard): TwistInfo;
   /**
@@ -430,6 +435,18 @@ function createSession(
     },
     get quirk() {
       return oche.quirk;
+    },
+    get quirkNow() {
+      const id = oche.quirk?.id;
+      if (id === undefined || oche.state.phase === "leg-over") return [];
+      const { inForce, effects } = oche.state;
+      return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null);
+    },
+    get shut() {
+      const id = oche.quirk?.id;
+      if (id === undefined || oche.state.phase === "leg-over") return [];
+      const { inForce, turn } = oche.state;
+      return shutNumbers(content.get(id), inForce[id] ?? null, turn === PLAYER);
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.
