@@ -380,6 +380,30 @@ describe("a run and the player's profile", () => {
     expect(savedProfile(storage).counted.runs).toMatchObject([{ run: 2 }]);
   });
 
+  it("counts a run once when its save with a number is damaged and the one without is left", () => {
+    // Held as the game starts, or not, when the run in the backup has to be recognised later.
+    for (const heldFirst of [false, true]) {
+      const storage = memorySaveStorage({ [RUN.save]: V9_SAVE });
+      createRunGame("one", { storage });
+      expect(storage.files.get(RUN.backup)).toBe(V9_SAVE);
+      const { totals } = savedProfile(storage);
+      expect(totals).toMatchObject({ runs: 1, legsWon: 4 });
+      storage.files.set(RUN.save, "{");
+      const { read } = storage;
+      let held = heldFirst;
+      storage.read = (name) => {
+        if (held && name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+        return read(name);
+      };
+      const game = createRunGame("two", { storage });
+      held = false;
+      idle(game, PROFILE_RETRY_MS + 2 * STEP);
+      expect(game.run()).toMatchObject({ number: 1, canContinue: true });
+      expect(savedProfile(storage).totals, `${heldFirst}`).toEqual(totals);
+      expect(savedRun(storage)).toMatchObject({ number: 1, provisional: false });
+    }
+  });
+
   it("says at Continue when the saved run is too old to count, and lets the player go on", () => {
     const old = runWith([legWon()], { number: 1 }, "old");
     const title = (runsAfter: number) => {

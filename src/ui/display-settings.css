@@ -8,6 +8,11 @@
   color: var(--kit-brass);
 }
 
+/* With these rows the panel is as tall as a window gets, so all of its rows stand a little closer. */
+.hud-settings-panel:has(.hud-select) .hud-setting {
+  padding: calc(7.5 * var(--u)) 0;
+}
+
 /* A list to pick from, in a sunken field. */
 .hud-select {
   flex: none;

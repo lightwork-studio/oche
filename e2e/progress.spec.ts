@@ -3,6 +3,7 @@ import { CAST } from "../src/core/content/cast";
 import { ACHIEVEMENTS } from "../src/core/meta/achievements";
 import { NEW_PROFILE } from "../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
+import { NOTICES } from "../src/ui/hud-model";
 import { RESET_GUARD_MS } from "../src/ui/progress-model";
 import {
   advance,
@@ -33,6 +34,8 @@ const SQUARES = [
   [960, 1040],
   [800, 800],
   [768, 1024],
+  [720, 800],
+  [1280, 1300],
   [900, 800],
   [760, 740],
 ] as const;
@@ -44,7 +47,18 @@ const LONGEST = {
   name: longest(ACHIEVEMENTS.map((a) => a.name)),
   how: longest(ACHIEVEMENTS.map((a) => a.how)),
   line: longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat())),
+  notice: longest(Object.values(NOTICES)),
 };
+
+/** Puts a notice about the save on show. Time is frozen, so the HUD leaves it there. */
+async function showNotice(page: Page, words: string): Promise<void> {
+  await page.getByTestId("save-notice").evaluate((notice: HTMLElement, words) => {
+    const text = notice.querySelector('[data-testid="save-notice-text"]');
+    if (text === null) throw new Error("the notice has no text");
+    text.textContent = words;
+    notice.hidden = false;
+  }, words);
+}
 
 /** The profile the page has stored. */
 async function stored(page: Page) {
@@ -160,7 +174,7 @@ test.describe("what the player earns", () => {
       await advance(page, 1500);
       const notes = page.locator(".hud-earned-note");
       await expect(notes).toHaveCount(3);
-      const clash = await page.evaluate((longest) => {
+      const clash = (longest: typeof LONGEST): string[] => {
         const hook = window.__oche;
         if (!hook) throw new Error("no test hook on this page");
         // Time is frozen, so the HUD doesn't draw over what is set here before it is measured: the
@@ -176,6 +190,7 @@ test.describe("what the player earns", () => {
         }
         const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
         if (banter === null) throw new Error("the HUD has no banter");
+        const seen = (e: Element): boolean => getComputedStyle(e).visibility === "visible";
         banter.hidden = false;
         banter.textContent = longest.line;
         // The whole board, numbers and all.
@@ -206,9 +221,10 @@ test.describe("what the player earns", () => {
           }
           const under = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
           if (under !== null && note.contains(under)) found.push(`${name} takes the mouse`);
-          for (const id of [...parts, "rival", "settings-button"]) {
+          for (const id of [...parts, "rival", "settings-button", "save-notice"]) {
             const other = document.querySelector(`[data-testid="${id}"]`);
-            if (other === null) continue;
+            // The opponent makes way for a notice.
+            if (other === null || !seen(other)) continue;
             const o = other.getBoundingClientRect();
             if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
               found.push(`${name} lies over ${id}`);
@@ -216,8 +232,11 @@ test.describe("what the player earns", () => {
           }
         }
         return found;
-      }, LONGEST);
-      expect(clash).toEqual([]);
+      };
+      expect(await page.evaluate(clash, LONGEST)).toEqual([]);
+      // With a notice about the save up, they are clear of that as well.
+      await showNotice(page, LONGEST.notice);
+      expect(await page.evaluate(clash, LONGEST), "with a notice").toEqual([]);
       // Each comes with its sound.
       expect((await readState(page)).sounds.filter((s) => s.name === "unlock")).toHaveLength(3);
       // And goes again on its own.
@@ -272,43 +291,52 @@ test.describe("what the player earns", () => {
     await advance(page, 1000);
     await expect(page.getByTestId("earned-second-wind")).toContainText("Second Wind");
     // As many as there can be stand over the result's backdrop, not dimmed by it, and clear of its
-    // card, whatever the window.
+    // card and of a notice about the save, whatever the window.
+    const wrong = (longest: typeof LONGEST): string[] => {
+      const list = document.querySelector(".hud-earned");
+      const card = document.querySelector(".hud-result .hud-card")?.getBoundingClientRect();
+      const gear = document
+        .querySelector('[data-testid="settings-button"]')
+        ?.getBoundingClientRect();
+      if (list === null || card === undefined || gear === undefined) {
+        throw new Error("the leg has no result");
+      }
+      const own = list.children.length;
+      while (list.children.length < 3) list.append(list.children[0]?.cloneNode(true) ?? "");
+      const found: string[] = [];
+      for (const note of list.querySelectorAll<HTMLElement>(".hud-earned-note")) {
+        const how = note.querySelector(".hud-goal-how");
+        if (how !== null) how.textContent = longest.how;
+        const b = note.getBoundingClientRect();
+        if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) {
+          found.push("leaves the window");
+        }
+        const notice = document.querySelector('[data-testid="save-notice"]');
+        for (const o of [card, gear, notice?.getBoundingClientRect() ?? card]) {
+          if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
+            found.push(
+              `lies over the ${o === card ? "card" : o === gear ? "settings' button" : "notice"}`,
+            );
+          }
+        }
+        // It takes no mouse, so what is on top only shows while it does.
+        note.style.pointerEvents = "auto";
+        const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        note.style.pointerEvents = "";
+        if (!note.contains(top)) found.push("is under the backdrop");
+      }
+      for (const extra of [...list.children].slice(own)) extra.remove();
+      return found;
+    };
     for (const [width, height] of [...SIZES, ...SQUARES]) {
       await page.setViewportSize({ width, height });
-      const wrong = await page.evaluate((longest) => {
-        const list = document.querySelector(".hud-earned");
-        const card = document.querySelector(".hud-result .hud-card")?.getBoundingClientRect();
-        const gear = document
-          .querySelector('[data-testid="settings-button"]')
-          ?.getBoundingClientRect();
-        if (list === null || card === undefined || gear === undefined) {
-          throw new Error("the leg has no result");
-        }
-        const own = list.children.length;
-        while (list.children.length < 3) list.append(list.children[0]?.cloneNode(true) ?? "");
-        const found: string[] = [];
-        for (const note of list.querySelectorAll<HTMLElement>(".hud-earned-note")) {
-          const how = note.querySelector(".hud-goal-how");
-          if (how !== null) how.textContent = longest.how;
-          const b = note.getBoundingClientRect();
-          if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) {
-            found.push("leaves the window");
-          }
-          for (const o of [card, gear]) {
-            if (b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top) {
-              found.push(`lies over the ${o === card ? "card" : "settings' button"}`);
-            }
-          }
-          // It takes no mouse, so what is on top only shows while it does.
-          note.style.pointerEvents = "auto";
-          const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-          note.style.pointerEvents = "";
-          if (!note.contains(top)) found.push("is under the backdrop");
-        }
-        for (const extra of [...list.children].slice(own)) extra.remove();
-        return found;
-      }, LONGEST);
-      expect(wrong, `${width}×${height}`).toEqual([]);
+      expect(await page.evaluate(wrong, LONGEST), `${width}×${height}`).toEqual([]);
+      await showNotice(page, LONGEST.notice);
+      const under = await page.evaluate(wrong, LONGEST);
+      expect(under, `${width}×${height} with a notice`).toEqual([]);
+      await page.getByTestId("save-notice").evaluate((notice: HTMLElement) => {
+        notice.hidden = true;
+      });
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId("result-action").click();

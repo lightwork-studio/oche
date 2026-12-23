@@ -189,7 +189,7 @@ export async function withDesktop(use: (desktop: Desktop) => Promise<void>): Pro
 
 function powershell(script: string): string {
   const args = ["-NoProfile", "-NonInteractive", "-Command", script];
-  return execFileSync("powershell.exe", args, { encoding: "utf8" }).trim();
+  return execFileSync("powershell.exe", args, { encoding: "utf8", windowsHide: true }).trim();
 }
 
 /** Waits for the error box of process `pid`, closes it as the player does, and gives its text. */

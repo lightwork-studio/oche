@@ -149,7 +149,8 @@ test("the package holds the game, its licences and Electron's", () => {
   expect(zips).toEqual([expect.stringMatching(/^Oche-.+-win-x64\.zip$/)]);
   const tar = join(process.env.SystemRoot ?? "C:/Windows", "System32", "tar.exe");
   const zip = join(DESKTOP_DIR, zips[0] ?? "");
-  const files = execFileSync(tar, ["-tf", zip], { encoding: "utf8" }).split(/\r?\n/);
+  const listed = execFileSync(tar, ["-tf", zip], { encoding: "utf8", windowsHide: true });
+  const files = listed.split(/\r?\n/);
   for (const file of [
     "Oche.exe",
     "resources/app.asar",

@@ -265,7 +265,8 @@ from playing, and the game tells them.
   the profile isn't either, so it never knows of a leg the player gets to play again. A run started
   while the profile can't be read has a stand-in for its number, says so in its save
   (`RunState.provisional`), and gets its own once the profile is read. So does a run from a version 9
-  save, which had none. When the file isn't the one the game last read or wrote, because another tab
+  save, which had none. If only the backup is left of such a run, it is the last one counted with its
+  seed, not a new one. When the file isn't the one the game last read or wrote, because another tab
   wrote it, the game loads it and counts what it hasn't saved yet on top.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are

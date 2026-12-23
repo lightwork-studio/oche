@@ -32,7 +32,8 @@ export function createPatience(now: () => number = () => performance.now()): Pat
       [...vainAt.values()].some((at) => now() - at < PATIENCE_MS) ? "quick" : undefined,
     tried(haste, worked, of = "") {
       if (worked) vainAt.delete(of);
-      else if (haste !== "quick") vainAt.set(of, now());
+      // With nothing left of a shared budget, it didn't wait.
+      else if (haste !== "quick" && haste !== 0) vainAt.set(of, now());
     },
   };
 }

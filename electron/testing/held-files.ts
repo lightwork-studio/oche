@@ -119,6 +119,7 @@ export async function scanNewFiles(dir: string, ms: number): Promise<HeldFiles> 
 async function powershellThatSays(word: string, script: string): Promise<ChildProcess> {
   const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
   });
   await new Promise<void>((resolve, reject) => {
     let errors = "";

@@ -188,6 +188,32 @@ describe("the player's profile, while a file stays held", () => {
 });
 
 describe("the time one save may take", () => {
+  it("is all that a new run takes, however many files a scanner holds up, and nothing is lost", () => {
+    const { game, scanner, play, upToDate, waitInVain, now } = heldGame();
+    // The end of the lost run isn't saved, so New run saves that, the profile and the new run.
+    play(30);
+    waitInVain(60_000);
+    while (game.state.phase !== "leg-over") play(60);
+    game.resultAction();
+    vi.advanceTimersByTime(PATIENCE_MS);
+    // Each file gets through, but only after a wait of its own.
+    scanner.untilMs = 0;
+    scanner.eachMs = 130;
+    const before = now();
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ number: 2, screen: null });
+    expect(now() - before).toBeGreaterThanOrEqual(scanner.eachMs);
+    expect(now() - before).toBeLessThanOrEqual(SAVE_WAIT_MS);
+    // What didn't fit in it is saved once a save may wait again.
+    play(30);
+    vi.advanceTimersByTime(PATIENCE_MS);
+    game.pause?.();
+    expect(upToDate()).toBe(true);
+    const profile = decodeProfile(readFileSync(join(dir, "profile.save"), "utf8"));
+    expect(profile.totals).toMatchObject({ runs: 2, runsLost: 1 });
+    // It plays on for many saves, which takes a while on a busy machine.
+  }, 30_000);
+
   it("is shared by the backup and the run", () => {
     const { game, scanner, play, now } = heldGame();
     play(30);

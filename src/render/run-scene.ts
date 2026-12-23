@@ -19,7 +19,13 @@ import { createPatience } from "../platform/patience";
 import { createProfileKeeper } from "../platform/profile-save";
 import { RUN_SLOT, runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
-import { type Haste, pageStorage, SAVE_WAIT_MS, waitBudget } from "../platform/storage";
+import {
+  type Haste,
+  pageStorage,
+  SAVE_WAIT_MS,
+  sharedHaste,
+  waitBudget,
+} from "../platform/storage";
 import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
 import { createEarnedQueue } from "./earned";
 import { type OcheGame, ocheScene } from "./throw-scene";
@@ -291,6 +297,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
    */
   const catchUp = (haste?: Haste): void => {
     if (keeper === null) return;
+    if (loaded.status === "loaded" && loaded.from === "backup") keeper.fromBackup(session.run);
     const before =
       loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste) : null;
     const same = (a: RunState, b: RunState): boolean => a.number === b.number && a.seed === b.seed;
@@ -417,23 +424,29 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   /** Starts a new run on `seed`, or on a seed of the game's, and puts the player at the oche. */
   const begin = (seed: string | null): void => {
     const avoid = started ? session.run.seed : null;
+    // However many files that takes, the game stands still for them once.
+    const left = sharedHaste(patience.haste());
+    const saveNow = (): void => {
+      const haste = left();
+      save(haste === "quick" ? "never" : haste);
+    };
     // The last chance to find what the player has unlocked, and to keep what the profile hasn't of
     // the run that makes way.
-    keeper?.read(patience.haste());
+    keeper?.read(left());
     if (started) {
       if (settle(session)) dirty = true;
-      flush();
+      if (dirty) saveNow();
       keeper?.leave(session.run, session.record());
     }
-    keeper?.save(patience.haste());
-    const from = keeper?.newRun(started ? session.run.number : 0);
+    keeper?.save(left());
+    const from = keeper?.newRun(started ? session.run.number : 0, left());
     session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, from);
     earned.clear();
     started = true;
     inSlot = false;
     pending = null;
     screen = null;
-    save();
+    saveNow();
     // The player may have dismissed it for the run before.
     if (slot.locked) notice = "locked";
     session.guard(guardMs);
