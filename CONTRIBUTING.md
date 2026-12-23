@@ -16,7 +16,7 @@ pnpm check
 
 - `pnpm dev` starts the game with hot reload.
 - `pnpm play` builds it and opens the production build.
-- `pnpm check` runs lint (Biome), types, tests (Vitest), the build, a 50-run smoke simulation
+- `pnpm check` runs lint (Biome), types, tests (Vitest), the build, a 100-run smoke simulation
   (`pnpm sim:smoke`) and the browser tests (Playwright), the same as CI. CI also builds and tests
   the Windows game (see [The desktop build](#the-desktop-build)).
 - `pnpm e2e` runs only the browser tests, headless in Chromium.

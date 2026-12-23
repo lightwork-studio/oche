@@ -1,15 +1,20 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
-import { parseCommand, USAGE } from "./args";
-import { planTasks, runTask, type SimArgs, type TaskResult, unlockedOf } from "./batch";
+import { createPipeline } from "../core/effects/pipeline";
+import { type Command, parseCommand, USAGE } from "./args";
+import { planTasks, playedWith, runTask, type SimArgs, type TaskResult } from "./batch";
+import { DEALT, playDealt } from "./dealt";
+import { fitThrows, formatFit } from "./fit";
+import { formatForms, measureForm } from "./form";
 import { type Chunk, type ChunkDone, runPool } from "./pool";
 import { playProbe, probeOf } from "./probes";
 import { buildReport, exitCodeOf, formatReport } from "./report";
 import { simulateRun } from "./run";
+import { readThrowLog, writeThrowLog } from "./throw-log";
 
 /**
  * The simulator's command line, `pnpm sim` (see `args.ts`). The script bundles this file for Node
@@ -42,13 +47,23 @@ async function main(argv: readonly string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
+  if (command.mode === "form") return showForm(command);
+  if (command.mode === "fit") {
+    const throws = readThrowLog(readFileSync(resolve(command.file), "utf8"));
+    const fit = fitThrows(throws, command.seed);
+    console.log(formatFit(fit));
+    return fit.problems.length === 0 ? 0 : 1;
+  }
   if (command.mode === "replay") {
-    const { seed, skill, profile, probe, variant } = command;
+    const { seed, skill, probe, variant } = command;
+    const options = playedWith(command);
     try {
       const log =
         probe === null || variant === null
-          ? simulateRun(seed, skill, { unlocked: unlockedOf(profile) })
-          : playProbe(probeOf(probe), findVariant(probe, variant), seed, skill);
+          ? simulateRun(seed, skill, options)
+          : probe === DEALT
+            ? playDealt(seed, skill, options)
+            : playProbe(probeOf(probe), findVariant(probe, variant), seed, skill, options);
       console.log(JSON.stringify(log, null, 2));
       return 0;
     } catch (error) {
@@ -80,6 +95,24 @@ async function main(argv: readonly string[]): Promise<number> {
   return exitCodeOf(report);
 }
 
+function showForm(command: Extract<Command, { mode: "form" }>): number {
+  const { bot, darts, skills, seed, throws } = command;
+  const effects = createPipeline(command.with.map((id) => GAME_CONTENT.createEffect(id, id)));
+  const forms = skills.map((skill) => ({
+    skill,
+    form: measureForm(bot, skill, darts, seed, { effects, hurry: command.hurry }),
+  }));
+  console.log(formatForms(bot, darts, forms, command.with));
+  const first = forms[0];
+  if (throws !== null && first !== undefined) {
+    const path = resolve(throws);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, writeThrowLog(first.form.throws));
+    console.log(`\nSkill ${first.skill}'s throws: ${path}`);
+  }
+  return 0;
+}
+
 function findVariant(probe: string, variant: string) {
   const found = probeOf(probe).variants.find((v) => v.id === variant);
   if (found === undefined) throw new RangeError(`probe ${probe} has no variant ${variant}`);
@@ -89,7 +122,7 @@ function findVariant(probe: string, variant: string) {
 function runHere(args: SimArgs, count: number): TaskResult[] {
   const tasks = planTasks(args);
   const results: TaskResult[] = [];
-  const options = { unlocked: unlockedOf(args.profile) };
+  const options = playedWith(args);
   const progress = progressMeter(count);
   for (const task of tasks) {
     results.push(runTask(task, args.seed, options));
@@ -123,7 +156,7 @@ function runInWorkers(args: SimArgs, count: number): Promise<TaskResult[]> {
 /** A worker: plays the chunks of tasks the main thread sends, and sends back their results. */
 function serve(args: SimArgs): void {
   const tasks = planTasks(args);
-  const options = { unlocked: unlockedOf(args.profile) };
+  const options = playedWith(args);
   parentPort?.on("message", (chunk: Chunk) => {
     const results = tasks
       .slice(chunk.from, chunk.to)

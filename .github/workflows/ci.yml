@@ -89,7 +89,7 @@ jobs:
           if-no-files-found: ignore
 
   sim:
-    name: smoke simulation (50 runs)
+    name: smoke simulation (100 runs)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -103,7 +103,7 @@ jobs:
         run: corepack enable
       - name: Install
         run: pnpm install --frozen-lockfile
-      # 50 whole runs (10 at each skill) and one leg of every probe variant, headless. It fails
+      # 100 whole runs (10 at each skill with each bot) and a leg of every probe variant, headless. It fails
       # when any run throws, and prints the seed and the command to replay it.
       - name: Run the smoke simulation
         run: pnpm sim:smoke
