@@ -59,9 +59,10 @@ export const CALL_LIMIT_MS = 10_000;
 
 /**
  * The client whose calls `worker` answers, one after the other. When a call takes too long or the
- * worker ends, it is given up on, and every call fails from then on: the next start tries again.
+ * worker ends, it is given up on, and every call fails from then on: the next start tries again. `log`
+ * is told at once, since nothing may be waiting for an answer then.
  */
-export function createSteamClient(worker: Worker): SteamClient {
+export function createSteamClient(worker: Worker, log: (message: string) => void): SteamClient {
   interface Waiting {
     readonly call: Call;
     resolve(value: unknown): void;
@@ -78,10 +79,14 @@ export function createSteamClient(worker: Worker): SteamClient {
     worker.kill();
     for (const { reject } of waiting.splice(0)) reject(gone);
   };
+  const lose = (why: string): void => {
+    if (gone === null) log(why);
+    giveUp(why);
+  };
   const next = (): void => {
     const first = waiting[0];
     if (first === undefined) return;
-    timer = setTimeout(() => giveUp("Steam doesn't answer"), CALL_LIMIT_MS);
+    timer = setTimeout(() => lose("Steam doesn't answer"), CALL_LIMIT_MS);
     worker.postMessage(first.call);
   };
   worker.on("message", (answer) => {
@@ -91,7 +96,7 @@ export function createSteamClient(worker: Worker): SteamClient {
     else first?.reject(new Error(answer.message));
     if (gone === null) next();
   });
-  worker.on("exit", (code) => giveUp(`the Steam process ended with ${code}`));
+  worker.on("exit", (code) => lose(`the Steam process ended with ${code}`));
 
   const call =
     <K extends keyof SteamCalls>(method: K) =>

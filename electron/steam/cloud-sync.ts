@@ -17,6 +17,7 @@ import {
 } from "./cloud-files";
 import { includes, union } from "./history";
 import {
+  type Finished,
   finishedIn,
   goesOnFrom,
   holdsMore,
@@ -54,8 +55,9 @@ import type { Replacement } from "./replacement";
 export interface CloudSync {
   /**
    * Brings the saves on this PC together with `cloud`, the text of the cloud's file or null. Throws
-   * when it can't, with everything as it was, and then `send` does nothing for as long as the game
-   * runs.
+   * when it can't, and then `send` does nothing for as long as the game runs. Everything is as it was
+   * then, unless only the last write of the state failed: the new pair is in place by that time, and
+   * the next start goes on from it.
    */
   start(cloud: string | null): void;
   /** Sends what is saved now, unless the cloud has it. Fails when it can't be sent. */
@@ -199,8 +201,8 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         now = pair;
         if (replaced !== null) makingWay.push(replaced);
       };
-      const giveWayTo = (other: Pair): void => {
-        if (holdsMore(now, other, finished)) makingWay.push(now);
+      const giveWayTo = (other: Pair, passed?: Finished): void => {
+        if (holdsMore(now, other, passed)) makingWay.push(now);
         now = other;
       };
 
@@ -226,9 +228,10 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           includes(copy.history, state.history.at(-1));
         if (isEmpty || sameTexts(now.texts, copy)) now = pair;
         // Another PC may have set this PC's run aside, or been reset, so there can be something to keep.
-        else if (goesOn || (known !== null && copy.resets > resets)) giveWayTo(pair);
+        else if (goesOn) giveWayTo(pair, finished);
+        else if (known !== null && copy.resets > resets) giveWayTo(pair);
         else if (known !== null && copy.resets < resets) {
-          if (holdsMore(pair, now, finished)) makingWay.push(pair);
+          if (holdsMore(pair, now)) makingWay.push(pair);
         } else {
           log("both this PC and another one were played on");
           join(pair);

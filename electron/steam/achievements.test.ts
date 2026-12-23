@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACHIEVEMENTS } from "../../src/core/meta/achievements";
 import { NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
 import { createFakeSteam } from "../testing/fake-steam";
-import { createAchievementSender, FIRST_RETRY_MS, LAST_RETRY_MS } from "./achievements";
+import {
+  createAchievementSender,
+  FIRST_RETRY_MS,
+  LAST_RETRY_MS,
+  REFUSALS_TO_LOG,
+} from "./achievements";
 import { STEAM_ACHIEVEMENTS, steamAchievements, TEST_APP_ID } from "./config";
 
 const holding = (...ids: string[]): Profile => ({
@@ -29,8 +34,10 @@ describe("the names on Steam", () => {
 });
 
 describe("the sender", () => {
+  const log = vi.fn();
   beforeEach(() => {
     vi.useFakeTimers();
+    log.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -39,7 +46,7 @@ describe("the sender", () => {
 
   it("sends what the profile holds, each once, and leaves out what Steam doesn't know", async () => {
     const steam = createFakeSteam(["ONE", "TWO"]);
-    const sender = createAchievementSender(steam, names);
+    const sender = createAchievementSender(steam, names, log);
     sender.send(holding("one", "from-an-old-version"));
     await vi.advanceTimersByTimeAsync(0);
     expect([...steam.achieved]).toEqual(["ONE"]);
@@ -55,7 +62,7 @@ describe("the sender", () => {
   it("takes in one that is earned while it is still sending", async () => {
     const steam = createFakeSteam(["ONE", "TWO"]);
     steam.now.callMs = 100;
-    const sender = createAchievementSender(steam, names);
+    const sender = createAchievementSender(steam, names, log);
     sender.send(holding("one"));
     await vi.advanceTimersByTimeAsync(50);
     sender.send(holding("one", "two"));
@@ -67,7 +74,7 @@ describe("the sender", () => {
   it("doesn't ask for one the player has on Steam", async () => {
     const steam = createFakeSteam(["ONE"]);
     steam.achieved.add("ONE");
-    createAchievementSender(steam, names).send(holding("one"));
+    createAchievementSender(steam, names, log).send(holding("one"));
     await vi.advanceTimersByTimeAsync(LAST_RETRY_MS);
     expect(steam.asked).toEqual([]);
   });
@@ -75,7 +82,7 @@ describe("the sender", () => {
   it("tries again until Steam has loaded the player's stats", async () => {
     const steam = createFakeSteam(["ONE"]);
     steam.now.statsLoaded = false;
-    createAchievementSender(steam, names).send(holding("one"));
+    createAchievementSender(steam, names, log).send(holding("one"));
     await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
     expect(steam.achieved.size).toBe(0);
     steam.now.statsLoaded = true;
@@ -86,7 +93,7 @@ describe("the sender", () => {
 
   it("asks ever less often for one that Steam never takes, and for nothing once closed", async () => {
     const steam = createFakeSteam([]);
-    const sender = createAchievementSender(steam, names);
+    const sender = createAchievementSender(steam, names, log);
     sender.send(holding("one"));
     await vi.advanceTimersByTimeAsync(60 * LAST_RETRY_MS);
     expect(steam.asked.length).toBeGreaterThan(50);
@@ -97,10 +104,30 @@ describe("the sender", () => {
     expect(steam.asked).toHaveLength(asked);
   });
 
+  it("names one that Steam never takes, once, and only after a few tries", async () => {
+    const steam = createFakeSteam(["TWO"]);
+    createAchievementSender(steam, names, log).send(holding("one", "two"));
+    const isAsked = () => steam.asked.filter((name) => name === "ONE").length >= REFUSALS_TO_LOG;
+    while (!isAsked()) {
+      expect(log).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    }
+    await vi.advanceTimersByTimeAsync(60 * LAST_RETRY_MS);
+    expect(log.mock.calls).toEqual([[expect.stringContaining("the achievement ONE:")]]);
+  });
+
+  it("blames no achievement when it is Steam that fails", async () => {
+    const steam = createFakeSteam(["ONE"]);
+    steam.now.broken = new Error("no more Steam");
+    createAchievementSender(steam, names, log).send(holding("one"));
+    await vi.advanceTimersByTimeAsync(60 * LAST_RETRY_MS);
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it("goes on when Steam fails", async () => {
     const steam = createFakeSteam(["ONE"]);
     steam.now.broken = new Error("no more Steam");
-    createAchievementSender(steam, names).send(holding("one"));
+    createAchievementSender(steam, names, log).send(holding("one"));
     await vi.advanceTimersByTimeAsync(0);
     steam.now.broken = null;
     await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);

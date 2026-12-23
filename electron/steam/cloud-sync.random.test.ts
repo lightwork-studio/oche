@@ -64,6 +64,8 @@ interface Known {
   readonly gone: ReadonlySet<Played>;
   /** The seeds of the runs that are over. */
   readonly over: ReadonlySet<string>;
+  /** The most legs each of those runs had when it ended. */
+  readonly ended: ReadonlyMap<string, number>;
   /** Whether it may have been reset by a sync that didn't get to its end. */
   readonly mayBeReset: boolean;
 }
@@ -72,17 +74,21 @@ const NOTHING: Known = {
   unsure: new Set(),
   gone: new Set(),
   over: new Set(),
+  ended: new Map(),
   mayBeReset: false,
 };
+const longer = (a: Known["ended"], b: Known["ended"]): Known["ended"] =>
+  new Map([...a, ...[...b].map(([s, n]) => [s, Math.max(n, a.get(s) ?? 0)] as const)]);
 const both = (a: Known, b: Known): Known => ({
   played: new Set([...a.played, ...b.played]),
   unsure: new Set([...a.unsure, ...b.unsure]),
   gone: new Set([...a.gone, ...b.gone]),
   over: new Set([...a.over, ...b.over]),
+  ended: longer(a.ended, b.ended),
   mayBeReset: a.mayBeReset || b.mayBeReset,
 });
 
-function referee() {
+function referee(pcs: readonly FakePc[]) {
   const copies = new Map<string, Known>();
   const known = new Map<FakePc, Known>();
   const of = (pc: FakePc): Known => known.get(pc) ?? NOTHING;
@@ -101,17 +107,21 @@ function referee() {
       expect(now.totals[f], `${at}: ${f}`).toBeGreaterThanOrEqual(than.totals[f]);
     for (const id of than.earned) expect(now.earned.has(id), `${at}: ${id}`).toBe(true);
   };
-  /** The run that was played here is still here, or the profile has all of it, or there is a copy. */
+  /**
+   * The run that was played here is still here, or it came as far elsewhere, or there is a copy: here,
+   * or on the PC that chose another one over it.
+   */
   const isNotLost = (pc: FakePc, run: RunState | null, at: string): void => {
     if (run?.status !== "playing") return;
-    const copies = pc.kept("run").map((text) => decodeRunSave(text, PLACEHOLDER_LADDER).run);
+    const kept = pcs.map((p) => p.kept("run"));
+    const copies = kept.flat().map((text) => decodeRunSave(text, PLACEHOLDER_LADDER).run);
     const had = [pc.run(), ...copies].some(
       (r) => r?.seed === run.seed && r.results.length >= run.results.length,
     );
     const counted = pc.profile().counted.runs.find((r) => r.seed === run.seed);
-    const isOver = of(pc).over.has(run.seed) || (counted?.over ?? null) !== null;
-    const isCounted = counted !== undefined && counted.legs >= run.results.length;
-    const isLost = !had && !isOver && !isCounted && copies.length < MAX_CONFLICT_COPIES;
+    const known = Math.max(counted?.legs ?? -1, of(pc).ended.get(run.seed) ?? -1);
+    const hasRoom = kept.every((texts) => texts.length < MAX_CONFLICT_COPIES);
+    const isLost = !had && known < run.results.length && hasRoom;
     expect(isLost, `${at}: ${run.seed}`).toBe(false);
   };
   /** Nothing shows more than was played. */
@@ -193,22 +203,26 @@ function referee() {
       if (run === null) return;
       const fresh = old?.seed === run.seed ? legs().slice(had.length) : legs();
       const won = fresh.filter((l) => l.won).length;
-      const { played, unsure, gone, over, mayBeReset } = of(pc);
+      const { played, unsure, gone, over, ended, mayBeReset } = of(pc);
       known.set(pc, {
         unsure,
         mayBeReset,
         played: new Set([...played, { darts, won, lost: fresh.length - won, seed: run.seed }]),
         gone,
         over: run.status === "playing" ? over : new Set([...over, run.seed]),
+        ended:
+          run.status === "playing"
+            ? ended
+            : longer(ended, new Map([[run.seed, run.results.length]])),
       });
       check(pc, at);
       shown.set(pc, shownBy(pc.profile()));
     },
     resets(pc: FakePc) {
       pc.reset();
-      const { played, unsure, over } = of(pc);
+      const { played, unsure, over, ended } = of(pc);
       const gone = new Set([...played].filter((p) => !unsure.has(p)));
-      known.set(pc, { played, unsure, gone, over, mayBeReset: false });
+      known.set(pc, { played, unsure, gone, over, ended, mayBeReset: false });
       expect(pc.darts()).toBe(0);
       shown.set(pc, shownBy(pc.profile()));
     },
@@ -221,7 +235,7 @@ async function live(life: Life, seed: string): Promise<void> {
   const upTo = (n: number): number => Math.floor(rng.next() * n);
   const server: CloudServer = { text: null };
   const pcs = ["a", "b", "c"].slice(0, 2 + upTo(2)).map((name) => createPc(server, name));
-  const judge = referee();
+  const judge = referee(pcs);
   /** Says whether the game stopped. */
   const stopped = async (work: () => Promise<void>): Promise<boolean> => {
     try {

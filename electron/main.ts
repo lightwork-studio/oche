@@ -190,6 +190,7 @@ async function guardSession(): Promise<void> {
 
 /** Connects to Steam, unless there is no app ID, as for now (`steam/config.ts`). */
 function openSteam(): Promise<SteamBridge> {
+  const log = (message: string): void => console.warn(`oche: Steam: ${message}`);
   return startSteam({
     appId: steamAppId(process.env, app.isPackaged),
     open: (appId) =>
@@ -197,11 +198,12 @@ function openSteam(): Promise<SteamBridge> {
         utilityProcess.fork(STEAM_WORKER, [STEAM_LIBRARY, String(appId)], {
           serviceName: "Oche Steam",
         }),
+        log,
       ),
     saves,
     states: createFileStore({ dir: join(USER_DATA, "steam"), extension: ".json" }),
     session: randomBytes(6).toString("hex"),
-    log: (message) => console.warn(`oche: Steam: ${message}`),
+    log,
   });
 }
 

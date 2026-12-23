@@ -241,6 +241,28 @@ describe("both sides have changed", { timeout: 30_000 }, () => {
     expect(b.kept("run").map(seedOf)).toEqual(["first"]);
   });
 
+  it("keeps a copy of a run that came further than on the PC where it ended", async () => {
+    const { a, b } = await twoPcs();
+    await offline(a, () => {
+      a.playLeg("", 15, false);
+      // So the profile holds everything B's has, and the run is all there is to keep.
+      for (let i = 0; i < 8; i++) a.playLeg("next", 15);
+    });
+    await visit(b, () => {
+      for (let i = 0; i < 6; i++) b.playLeg("", 15);
+    });
+    await visit(a);
+    await visit(b);
+    for (const pc of [a, b]) expect(pc.run()?.seed).toBe("next");
+    const kept = [a, b].flatMap((pc) => pc.kept("run"));
+    const runs = kept.map((text) => decodeRunSave(text, PLACEHOLDER_LADDER).run);
+    expect(runs.map((r) => [r.seed, r.status, r.results.length])).toContainEqual([
+      "first",
+      "playing",
+      7,
+    ]);
+  });
+
   it("counts nothing again, however often each PC is opened in turn", async () => {
     const { a, b } = await twoPcs();
     await offline(b, () => {
@@ -369,6 +391,16 @@ describe("files that can't be used", { timeout: 30_000 }, () => {
     await visit(a);
     expect(a.texts()).toEqual(good);
     expect(a.files.get("profile.corrupt.1")).toBe("damaged");
+  });
+
+  it("doesn't bring back a run whose end was in the damaged file", async () => {
+    const { a } = await twoPcs();
+    await a.start({ sync: false });
+    a.playLeg("", 15, false);
+    for (const name of ["run", "run.backup"]) a.files.set(name, "damaged");
+    await visit(a);
+    expect(a.run()).toBeNull();
+    expect(a.darts()).toBe(35);
   });
 
   it("doesn't let an old backup replace the newer saves in the cloud", async () => {

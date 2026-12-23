@@ -38,7 +38,11 @@ When the game is registered:
    Windows has. Without it the game plays, but without Steam, and the log says
    `the Steam library can't be loaded`.
 5. Publish the changes in Steamworks, and go through the live test again with the real app:
-   `pnpm steam:test --app <the ID>`.
+   `pnpm steam:test --app <the ID>`. **That plays on the game's real cloud file.** Don't start the game
+   itself on any PC from the first of these tests until `--clean`, and clean up straight after them:
+   it puts back what was there before the first test, and anything played in between is gone.
+6. Then start the packaged build once from Steam itself. The log says `on, as app <the ID>`, and Steam
+   stops showing the game as running after it quits.
 
 The package holds Valve's `steam_api64.dll`. Valve's SDK agreement allows shipping it with a game,
 and using the SDK means accepting that agreement. Whoever publishes the game does that. The licenses
@@ -48,7 +52,8 @@ of everything else in the library are in the package ([assets.md](assets.md)).
 
 A profile's achievements are the truth. The bridge only sends them, and nothing Steam has changes the
 profile. All of them are sent again after each start, so what was earned without Steam arrives later,
-and what Steam doesn't take is tried again while the game runs. A reset of the profile doesn't take
+and what Steam doesn't take is tried again while the game runs. The log names one that Steam keeps
+refusing, which is most likely missing or misspelled in Steamworks. A reset of the profile doesn't take
 them away on Steam.
 
 A new achievement needs a line in `STEAM_ACHIEVEMENTS` and an entry in Steamworks. A test fails
@@ -84,9 +89,9 @@ remembers the last 500 starts of the game.
 **When both PCs were played on** (`electron/steam/pair.ts`), the pair that stays is, by the first of
 these that tells them apart:
 
-1. the one that has a run at all;
-2. the one whose run isn't known to be over elsewhere, or left behind long ago, so no finished run
+1. the one whose run isn't known to be over elsewhere, or left behind long ago, so no finished run
    comes back;
+2. the one that has a run at all;
 3. of the same run, the one that came further;
 4. the one that has counted the other's run and gone on to another;
 5. the one that has counted more darts.
@@ -97,8 +102,9 @@ added up.** So when two PCs were played apart, the totals are those of the PC th
 miss some of the other's darts. They never show more than was played, and no unlock or achievement is
 lost.
 
-**What makes way** is kept beside the saves when it holds anything more, run and profile under one
-number: `run.conflict.1.save` with `profile.conflict.1.save`, and so on. There are eight at most, and
+**What makes way** is kept beside the saves when it holds anything more, such as a run in play that
+came further than on the PC where it ended. The PC that finds the conflict keeps it, run and profile
+under one number: `run.conflict.1.save` with `profile.conflict.1.save`, and so on. There are eight at most, and
 then the oldest makes room. The usual backups hold the new pair then, so the page can't count old play
 again from them.
 
@@ -114,6 +120,12 @@ What this can't do:
 - A reset wins over everything played elsewhere before that PC has heard of it. That play is only in
   the copy.
 - A PC that was reset before it ever synced takes the cloud's progress, since it had no part in it.
+- A run that was lost on one PC can still be played on the other while its end isn't sent: when the
+  game was quit within about 1.5 seconds, or was offline. It ends there too once the first PC is back.
+- After damaged files, a few darts can count twice, and a PC that goes on from a backup sends nothing
+  until its next save.
+- When the game is killed while a call to Steam hangs, the Steam process stays until that call ends or
+  someone ends it. Steam shows the game as running until then.
 
 ## The live test
 
@@ -136,17 +148,23 @@ that back later. The terminal shows what the bridge does, in lines that begin wi
    of 100 and a first finished run bring one each as well.
 3. **Second PC.** Finish a visit in the middle of a run, **wait three seconds** and quit. What is saved
    in the last moment isn't sent any more. Start `pnpm steam:test --pc 2`. The title offers that run,
-   and the stats are the same.
-4. **Conflict.** Win a leg as PC 2, wait three seconds and quit. Play another leg on PC 1 with
+   and the stats are the same. Both "PCs" are folders on this one and share Steam's local copy of the
+   file, so steps 3, 5 and 6 test the bridge, and not that Steam uploads anything. The next step does.
+4. **Leaves the PC.** Quit the game. Steam stops showing Spacewar as running. Then open
+   [Steam's list of cloud files](https://store.steampowered.com/account/remotestorage) in a browser:
+   under Spacewar there is an `oche-saves.json` from just now. If you have a second real PC, start
+   `pnpm steam:test` there as well: it offers the same run. Clean up on that one first, and on this one
+   last, since this one knows what you had before.
+5. **Conflict.** Win a leg as PC 2, wait three seconds and quit. Play another leg on PC 1 with
    `pnpm steam:test --offline`, quit, and start `pnpm steam:test`. The terminal says
    `both this PC and another one were played on`. The title offers one of the two runs, the stats show
    the higher of each number and no sum, and `480\pc-1\saves` has a `run.conflict.1.save` unless one
    side had everything of the other.
-5. **Without Steam.** Exit Steam and start `pnpm steam:test`. The terminal says
+6. **Without Steam.** Exit Steam and start `pnpm steam:test`. The terminal says
    `Steam didn't let the game in`, and the game plays as usual. Play on and quit, start Steam, and
    start the test again: the terminal says `the saves are in step with the cloud`, and `--pc 2` has
    what you played. If you have earned a new one of the achievements of step 2, it arrives too.
-6. **Steam goes away.** Exit Steam while the game runs. The game plays on, and quits as usual.
-7. **Clean up.** With Steam running, `pnpm steam:test --clean` takes away the achievements you didn't
+7. **Steam goes away.** Exit Steam while the game runs. The game plays on, and quits as usual.
+8. **Clean up.** With Steam running, `pnpm steam:test --clean` takes away the achievements you didn't
    have before, puts the cloud file back as it was, and deletes the test's saves. If Steam doesn't
    answer, it says so and leaves everything for another try.

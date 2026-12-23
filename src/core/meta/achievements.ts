@@ -5,7 +5,7 @@ import type { Condition } from "./stats";
  * a season. Every one of them can be earned by playing better or longer, alone and offline.
  *
  * The IDs are stable: a profile keeps them, and Steam's own are mapped to them
- * (`electron/steam/achievements.ts`). Names and texts can change freely.
+ * (`electron/steam/config.ts`). Names and texts can change freely.
  */
 export interface AchievementDef {
   readonly id: string;

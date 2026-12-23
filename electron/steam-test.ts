@@ -13,7 +13,8 @@ import type { Before } from "./steam/test-account";
  * look at.
  *
  * - `--pc 2` plays with the saves of a second PC, and `--offline` without Steam.
- * - `--app 1234` plays as another app, for the game's own once it is registered.
+ * - `--app 1234` plays as another app, for the game's own once it is registered. That is on its real
+ *   cloud file, so don't start the game itself between the first test and `--clean`.
  * - `--clean` gives your account back what it had before the test, and deletes the test's saves.
  */
 // Node runs this file as it is, and finds other TypeScript files only by their full name.
@@ -94,6 +95,9 @@ async function note(): Promise<void> {
   mkdirSync(folder, { recursive: true });
   writeFileSync(noteFile, JSON.stringify(before));
   console.log("Noted which achievements and cloud file you have, for --clean.");
+  if (appId !== TEST_APP_ID) {
+    console.log("--clean brings back exactly that. Don't start the game itself before you ran it.");
+  }
 }
 
 async function clean(): Promise<void> {

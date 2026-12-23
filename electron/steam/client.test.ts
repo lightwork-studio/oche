@@ -20,6 +20,7 @@ afterEach(() => {
 function fakeWorker() {
   const calls: Call[] = [];
   const kill = vi.fn();
+  const log = vi.fn();
   let onMessage = (_: Answer): void => {};
   let onExit = (_: number): void => {};
   const on = (event: "message" | "exit", listener: unknown): void => {
@@ -30,7 +31,8 @@ function fakeWorker() {
   return {
     calls,
     kill,
-    client: createSteamClient(worker),
+    log,
+    client: createSteamClient(worker, log),
     answers: (value: unknown) => onMessage({ ok: true, value }),
     fails: (message: string) => onMessage({ ok: false, message }),
     exits: (code: number) => onExit(code),
@@ -54,12 +56,13 @@ it("makes one call after the other, and gives each its own answer", async () => 
 });
 
 it("gives up on a Steam that doesn't answer, and ends its process", async () => {
-  const { calls, client, kill, answers } = fakeWorker();
+  const { calls, client, kill, log, answers } = fakeWorker();
   const waiting = Promise.allSettled([client.connect(), client.cloudEnabled()]);
   vi.advanceTimersByTime(CALL_LIMIT_MS - 1);
   expect(kill).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
   expect(kill).toHaveBeenCalledOnce();
+  expect(log.mock.calls).toEqual([["Steam doesn't answer"]]);
   for (const { status } of await waiting) expect(status).toBe("rejected");
   await expect(client.cloudEnabled()).rejects.toThrow("doesn't answer");
   // Too late.
@@ -76,13 +79,22 @@ it("fails every call once the process has ended", async () => {
   await expect(client.readCloud("saves")).rejects.toThrow("ended");
 });
 
+it("says at once that the process has ended, though nobody waits for it", () => {
+  const { exits, log } = fakeWorker();
+  exits(-1073741819);
+  exits(-1073741819);
+  expect(log.mock.calls).toEqual([["the Steam process ended with -1073741819"]]);
+});
+
 it("ends the process when it is closed, whatever that is doing", async () => {
-  const { client, kill } = fakeWorker();
+  const { client, kill, log, exits } = fakeWorker();
   const waiting = client.writeCloud("saves", "text");
   client.close();
   client.close();
   expect(kill).toHaveBeenCalledOnce();
   await expect(waiting).rejects.toThrow("closed");
+  exits(0);
+  expect(log).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
 

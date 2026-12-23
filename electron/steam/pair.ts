@@ -114,7 +114,7 @@ export function joinPairs(a: Pair, b: Pair, finished: Finished): JoinedPairs {
   const changed = JSON.stringify(profile) !== JSON.stringify(stays.profile);
   return {
     pair: changed || stays.texts.profile === null ? written(stays, profile) : stays,
-    replaced: holdsMore(other, stays, finished) ? other : null,
+    replaced: holdsMore(other, stays) ? other : null,
   };
 }
 
@@ -131,21 +131,21 @@ function written({ save, texts }: Pair, profile: Profile): Pair {
 
 /**
  * Which of two pairs stays, by the first of these that tells them apart:
- * 1. the one that has a run at all;
- * 2. the one whose run isn't known to be over elsewhere, or left behind long ago, so no finished run
- *    comes back;
+ * 1. the one whose run isn't known to be over elsewhere, or left behind long ago, so no finished run
+ *    comes back, not even in the place of none;
+ * 2. the one that has a run at all;
  * 3. of the same run, the one that came further;
  * 4. the one that has seen the other's run, and gone on to another;
  * 5. the one that has counted more darts, or else whichever text comes last.
  */
 function staysOver(a: Pair, b: Pair, finished: Finished): boolean {
+  const isDead = (save: RunSave | null): boolean =>
+    save?.run.status === "playing" &&
+    (finished.includes(keyOf(save.run)) || finished.includes(leftKeyOf(save.run)));
+  if (isDead(a.save) !== isDead(b.save)) return isDead(b.save);
   if (a.save === null || b.save === null) {
     if (a.save !== b.save) return a.save !== null;
   } else {
-    const isDead = ({ run }: RunSave): boolean =>
-      run.status === "playing" &&
-      (finished.includes(keyOf(run)) || finished.includes(leftKeyOf(run)));
-    if (isDead(a.save) !== isDead(b.save)) return isDead(b.save);
     if (isSameRun(a.save.run, b.save.run)) {
       if (isBehind(b.save, a.save)) return true;
       if (isBehind(a.save, b.save)) return false;
@@ -167,11 +167,21 @@ export function goesOnFrom(newer: Pair, older: Pair): boolean {
   return hasPassed(newer, older.save) || !stillCounts(newer.profile, older.save.run);
 }
 
-/** Whether `pair` holds anything that is lost when `stays` takes its place. */
-export function holdsMore(pair: Pair, stays: Pair, finished: Finished): boolean {
+/**
+ * Whether `pair` holds anything that is lost when `stays` takes its place. That can be a run still in
+ * play that is over there: it may have come further here. `passed` are runs that can't have.
+ */
+export function holdsMore(pair: Pair, stays: Pair, passed: Finished = []): boolean {
   if (!isWithin(pair.profile, stays.profile)) return true;
-  if (pair.save === null || finished.includes(keyOf(pair.save.run))) return false;
-  return !hasPassed(stays, pair.save);
+  const { save } = pair;
+  if (save === null || save.run.status !== "playing") return false;
+  const legs = save.run.results.length;
+  if (stays.save !== null && isSameRun(stays.save.run, save.run)) {
+    return legs > stays.save.run.results.length || isBehind(stays.save, save);
+  }
+  const counted = countedOf(stays.profile, save.run);
+  if (counted === null) return !passed.includes(keyOf(save.run));
+  return legs > counted.legs || (stays.save === null && counted.over === null);
 }
 
 /** Whether `pair` is at least as far as `save` in its run, or has been and went on to another. */

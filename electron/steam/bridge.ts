@@ -134,7 +134,7 @@ export async function startSteam(options: SteamOptions): Promise<SteamBridge> {
       .then(({ cloud }) => cloud.catch(() => {}))
       .then(() => {
         if (closed) return;
-        sender = createAchievementSender(client, steamAchievements(appId));
+        sender = createAchievementSender(client, steamAchievements(appId), log);
         sendAchievements();
       })
       .catch((error) => {

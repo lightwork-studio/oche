@@ -92,6 +92,23 @@ it("keeps the replaced pair only when something of it would be lost", () => {
   expect(join(pairOf(run(1, "b", 1)), on).replaced?.save?.run.seed).toBe("b");
 });
 
+it("keeps a run in play that came further than where it is over", () => {
+  const over = pairOf(run(1, "a", 2, true));
+  const further = pairOf(run(1, "a", 5));
+  expect(join(over, further)).toMatchObject({ stays: { status: "lost" }, replaced: further });
+  // The other PC has gone on to another run since.
+  const later = pairOf(run(1, "a", 2, true), run(2, "b", 5));
+  expect(join(later, further)).toMatchObject({ stays: { seed: "b" }, replaced: further });
+  // Up to the leg it ended in, the PC where it is over has all of it.
+  expect(join(later, pairOf(run(1, "a", 3))).replaced).toBeNull();
+});
+
+it("doesn't bring a finished run back in the place of none", () => {
+  const ended = pairOf(run(1, "a", 2), run(1, "a", 2, true));
+  const without = readPair({ run: null, profile: encodeProfile(ended.profile) });
+  expect(join(without, pairOf(run(1, "a", 2)))).toMatchObject({ pair: without, replaced: null });
+});
+
 it("knows a pair that was played on", () => {
   const old = pairOf(run(1, "a", 1));
   expect(goesOnFrom(pairOf(run(1, "a", 2)), old)).toBe(true);

@@ -70,7 +70,13 @@ const steamOf = (answer: (call: Call, reply: Listener) => void) => {
     },
     kill,
   };
-  return { steam: Object.assign(createFakeSteam(), createSteamClient(worker)), kill };
+  return {
+    steam: Object.assign(
+      createFakeSteam(),
+      createSteamClient(worker, () => {}),
+    ),
+    kill,
+  };
 };
 type Listener = (answer: ReturnType<typeof answerCall>) => void;
 
