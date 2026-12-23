@@ -3,6 +3,9 @@ import type { ContentRegistry } from "../core/content/registry";
 import { type ContentDef, maxLevel } from "../core/content/schema";
 import { bonusId, TRAIT_DEFS } from "../core/content/traits";
 import type { Effect } from "../core/effects/effect";
+import { createPipeline } from "../core/effects/pipeline";
+import { calmConditions } from "../core/play/conditions";
+import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtLeg } from "./dealt";
 import { type Estimate, fitLine } from "./regression";
 
@@ -24,6 +27,9 @@ import { type Estimate, fitLine } from "./regression";
  * rarity, the levels, the smaller and the full sets, the twists, and the hazards, and the middle is
  * the median of those that touch the darts. An item is also flagged when it works the wrong way round
  * by the same two limits: an upgrade that loses legs, or a hazard that wins them.
+ *
+ * **The clock.** What changes the visit time (`clock`) works through the bot's hurry, and that is a
+ * guess. Its lift moves a lot with it, by far more than its standard error says, so the report marks it.
  *
  * **The controls.** An upgrade or a twist that only pays gold can't change a dart, so its true lift is
  * 0. They are left out of the medians, and show whether the measuring is sound: their lifts should
@@ -49,6 +55,8 @@ export interface OutlierReport {
   readonly skills: readonly OutlierSkill[];
   /** The legs a skill that settle every item of a kind, at the skill that takes the most. */
   readonly legsNeeded: Readonly<Record<OutlierKind, number | null>>;
+  /** The names of hazards that no venue has yet, so no leg was dealt them. */
+  readonly notDealt: readonly string[];
 }
 
 export interface OutlierSkill {
@@ -68,6 +76,8 @@ export interface OutlierRow {
   readonly group: string;
   /** It only pays gold, so its true lift is 0. */
   readonly control: boolean;
+  /** It changes the visit time, so its lift rests on how the bot hurries, a guess. */
+  readonly clock: boolean;
   /** Legs that had it. */
   readonly n: number;
   /** Legs in 100, or null when too few legs had it to tell. */
@@ -78,13 +88,19 @@ export interface OutlierRow {
   readonly flag: Flag | null;
 }
 
-interface Item extends Pick<OutlierRow, "id" | "name" | "kind" | "group" | "control"> {
+interface Item extends Pick<OutlierRow, "id" | "name" | "kind" | "group" | "control" | "clock"> {
   /** How many of it the leg had: 0 or 1, but up to 2 further levels. */
   readonly count: (leg: DealtLeg) => number;
 }
 
+/** The hazards that at least one venue draws. */
+function drawnHazards(ladder: Ladder): ReadonlySet<string> {
+  return new Set(ladder.venues.flatMap((v) => v.hazards?.pool ?? []));
+}
+
 /** Everything the report measures, in the content's order. */
-function itemsOf(content: ContentRegistry): Item[] {
+function itemsOf(content: ContentRegistry, ladder: Ladder): Item[] {
+  const drawn = drawnHazards(ladder);
   const upgrades = content.ofKind("upgrade");
   const levelOf = (leg: DealtLeg, id: string): number =>
     leg.upgrades.includes(id) ? (leg.levels[id] ?? 1) : 0;
@@ -96,6 +112,7 @@ function itemsOf(content: ContentRegistry): Item[] {
         kind: "upgrade",
         group: d.rarity,
         control: onlyPays(d, content),
+        clock: worksOnClock(d, content),
         count: (leg) => Math.min(1, levelOf(leg, d.id)),
       }),
     ),
@@ -108,6 +125,7 @@ function itemsOf(content: ContentRegistry): Item[] {
           kind: "level",
           group: "level",
           control: onlyPays(d, content),
+          clock: worksOnClock(d, content),
           count: (leg) => Math.max(0, levelOf(leg, d.id) - 1),
         }),
       ),
@@ -120,22 +138,27 @@ function itemsOf(content: ContentRegistry): Item[] {
           kind: i === trait.bonuses.length - 1 ? "full-set" : "set",
           group: i === trait.bonuses.length - 1 ? "full set" : "small set",
           control: onlyPays(content.get(id), content),
+          clock: worksOnClock(content.get(id), content),
           count: (leg) => Number(leg.bonuses && leg.sets.includes(id)),
         };
       }),
     ),
     ...(["twist", "hazard"] as const).flatMap((kind) =>
-      content.ofKind(kind).map(
-        (d): Item => ({
-          id: d.id,
-          name: d.name,
-          kind,
-          group: kind,
-          control: onlyPays(d, content),
-          count: (leg) =>
-            Number(kind === "twist" ? leg.twist === d.id : leg.hazards.includes(d.id)),
-        }),
-      ),
+      content
+        .ofKind(kind)
+        .filter((d) => kind !== "hazard" || drawn.has(d.id))
+        .map(
+          (d): Item => ({
+            id: d.id,
+            name: d.name,
+            kind,
+            group: kind,
+            control: onlyPays(d, content),
+            clock: worksOnClock(d, content),
+            count: (leg) =>
+              Number(kind === "twist" ? leg.twist === d.id : leg.hazards.includes(d.id)),
+          }),
+        ),
     ),
   ];
 }
@@ -155,6 +178,16 @@ function onlyPays(def: ContentDef, content: ContentRegistry): boolean {
   return effect.modifyReward !== undefined && changesPlay.every((h) => effect[h] === undefined);
 }
 
+/** Whether the content changes how long a visit may take. */
+function worksOnClock(def: ContentDef, content: ContentRegistry): boolean {
+  const pipeline = createPipeline([content.createEffect(def.id, def.id)]);
+  // A hazard does nothing before it has built up.
+  const states =
+    def.kind === "hazard" ? { [def.id]: { visits: 2, level: 1 } } : pipeline.initialStates();
+  const calm = calmConditions(DEFAULT_PLAY_TIMING.visitTimeMs);
+  return pipeline.conditions(calm, states).visitTimeMs !== calm.visitTimeMs;
+}
+
 export function outlierReport(
   skills: readonly number[],
   legs: number,
@@ -162,7 +195,7 @@ export function outlierReport(
   ladder: Ladder,
   content: ContentRegistry,
 ): OutlierReport {
-  const items = itemsOf(content);
+  const items = itemsOf(content, ladder);
   const bySkill = skills.map((skill) => skillRows(skill, legsOf(skill), items, ladder));
   const needed = (kind: OutlierKind): number | null => {
     let most = 0;
@@ -188,6 +221,10 @@ export function outlierReport(
       twist: needed("twist"),
       hazard: needed("hazard"),
     },
+    notDealt: content
+      .ofKind("hazard")
+      .filter((d) => !drawnHazards(ladder).has(d.id))
+      .map((d) => d.name),
   };
 }
 
@@ -282,11 +319,18 @@ const KINDS: readonly (readonly [OutlierKind, string])[] = [
   ["hazard", "Hazards"],
 ];
 
-const FLAG_WORDS: Readonly<Record<Flag, string>> = {
-  high: "HIGH",
-  low: "LOW",
-  "wrong-way": "WRONG WAY",
-};
+/** How far the lifts that work on the clock can be trusted, from the runs in `docs/simulator.md`. */
+const CLOCK_WARNING =
+  "How much the bot hurries is a guess, and with a third less or more of it (--hurry) Last Call at skill 3 costs 2 to 14 legs in 100 and Closing Time 3 to 18. Don't tune these on the simulator alone before it is fitted to real throws.";
+
+/** What a flag is called. A twist or a hazard is meant to cost legs, so a high one is a mild one. */
+function flagWord(row: Pick<OutlierRow, "kind">, flag: Flag): string {
+  if (flag === "wrong-way") return "WRONG WAY";
+  if (row.kind === "twist" || row.kind === "hazard") {
+    return flag === "high" ? "TOO MILD" : "TOO HARSH";
+  }
+  return flag === "high" ? "TOO STRONG" : "TOO WEAK";
+}
 
 /** The report's part of the summary, as lines. `table` draws a table as the rest of it does. */
 export function formatOutliers(
@@ -299,8 +343,9 @@ export function formatOutliers(
     `== Outliers: what each thing is worth in legs won, from ${report.legs} dealt legs at each skill`,
     "",
     "Lift: legs in 100 won with it over the same leg without it, ± one standard error. The legs are dealt at random against an even rival, so nothing has to survive to be counted.",
-    `Flagged: more than ${rule.points} legs in 100 and more than ${rule.standardErrors} standard errors from the middle of its group (HIGH, LOW), or that far the wrong way round (WRONG WAY).`,
+    `Flagged: more than ${rule.points} legs in 100 and more than ${rule.standardErrors} standard errors from the middle of its group, or that far the wrong way round: an upgrade that loses legs or a hazard that wins them (WRONG WAY).`,
     `"gold" only pays gold: its true lift is 0, so it shows the noise. "?" marks a standard error above ${FINE_POINTS}, where an outlier could still hide.`,
+    `"~" changes the visit time. ${CLOCK_WARNING}`,
     `Legs won: ${skills.map((s) => `skill ${s.skill} ${s.winRate === null ? "-" : `${(s.winRate * 100).toFixed(1)}%`}`).join(", ")}. The gold items' lifts, in standard errors (about 1 is sound): ${skills.map((s) => s.controlSpread?.toFixed(2) ?? "-").join(", ")}.`,
   ];
   for (const [kind, title] of KINDS) {
@@ -317,6 +362,9 @@ export function formatOutliers(
       ),
     );
   }
+  if (report.notDealt.length > 0) {
+    out.push("", `Not dealt, because no venue has them yet: ${report.notDealt.join(", ")}.`);
+  }
   out.push("");
   const flagged = skills.flatMap((s) => s.items.filter((i) => i.flag !== null));
   const names = [...new Set(flagged.map((i) => i.id))];
@@ -327,7 +375,7 @@ export function formatOutliers(
       return row?.flag == null
         ? []
         : [
-            `skill ${s.skill} ${FLAG_WORDS[row.flag]} (${signed(row.lift)}, middle ${signed(row.middle)})`,
+            `skill ${s.skill} ${flagWord(row, row.flag)} (${signed(row.lift)}, middle ${signed(row.middle)})`,
           ];
     });
     out.push(`- ${flagged.find((i) => i.id === id)?.name ?? id}: ${where.join(", ")}`);
@@ -344,9 +392,9 @@ export function formatOutliers(
 
 function cell(row: OutlierRow | undefined): string {
   if (row?.lift == null || row.standardError === null) return "-";
-  const flag = row.flag === null ? "" : ` ${FLAG_WORDS[row.flag]}`;
+  const flag = row.flag === null ? "" : ` ${flagWord(row, row.flag)}`;
   const unsure = row.standardError > FINE_POINTS ? "?" : "";
-  return `${signed(row.lift)} ±${row.standardError.toFixed(1)}${unsure}${flag}`;
+  return `${row.clock ? "~" : ""}${signed(row.lift)} ±${row.standardError.toFixed(1)}${unsure}${flag}`;
 }
 
 function signed(value: number | null): string {

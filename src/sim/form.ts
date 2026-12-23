@@ -33,9 +33,16 @@ export function measureForm(
   skill: number,
   darts: number,
   seed: string,
-  more: { readonly visitTimeMs?: number; readonly effects?: EffectPipeline } = {},
+  {
+    hurry,
+    ...more
+  }: {
+    readonly visitTimeMs?: number;
+    readonly effects?: EffectPipeline;
+    readonly hurry?: number;
+  } = {},
 ): Form & { readonly throws: readonly ThrowRecord[] } {
-  const { throws, legDarts } = practise(createBot(bot, skill, createRng(`${seed}/bot`)), {
+  const { throws, legDarts } = practise(createBot(bot, skill, createRng(`${seed}/bot`), hurry), {
     seed,
     darts,
     startScore: 501,

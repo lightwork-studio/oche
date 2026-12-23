@@ -245,6 +245,19 @@ export function humanThrow(skill: number): HumanThrow {
   return found;
 }
 
+/**
+ * `human` with everything it does about the clock `factor` times as strong: when it starts to hurry,
+ * how much worse it aims then and how wrong it is about the time left. All three are guesses.
+ */
+export function hurriedBy(human: HumanThrow, factor: number): HumanThrow {
+  return {
+    ...human,
+    hurryMs: human.hurryMs * factor,
+    hurryError: human.hurryError * factor,
+    clockErrorMs: human.clockErrorMs * factor,
+  };
+}
+
 /** One dart from the first look to the click, planned when it starts. Times are its `phaseMs`. */
 interface Plan {
   readonly key: string;

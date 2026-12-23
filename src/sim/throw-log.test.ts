@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { NO_MODIFIERS } from "../core/board/geometry";
+import { createBoardGeometry, NO_MODIFIERS } from "../core/board/geometry";
+import { hitTest } from "../core/board/hit-test";
+import type { Effect } from "../core/effects/effect";
+import { createPipeline } from "../core/effects/pipeline";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import { createRng } from "../core/rng";
 import { createBot } from "./bots";
@@ -38,6 +41,29 @@ describe("a throw log", () => {
       expect(t.visit).toBe(before.visit);
       expect(Math.abs(before.clockMs - before.aimMs - t.clockMs)).toBeLessThanOrEqual(2);
     });
+  });
+
+  it("puts each dart on the board at rest, however the board turns and swings", () => {
+    const moving: Effect = {
+      id: "moving",
+      priority: 0,
+      initialState: null,
+      modifyConditions: (c) => ({ ...c, spinDegPerS: 20, swellMm: 32 }),
+    };
+    const { throws } = practise(createBot("human", 3, createRng("moving")), {
+      seed: "moving",
+      darts: 300,
+      startScore: 501,
+      board: NO_MODIFIERS,
+      effects: createPipeline([moving]),
+    });
+    const board = createBoardGeometry();
+    // A hundredth of a millimetre is rounded away, so a dart on a wire may differ.
+    const wrong = throws.filter((t) => {
+      const { ring, segment } = hitTest(t.landing, board);
+      return !t.lost && (ring !== t.ring || segment !== t.segment);
+    });
+    expect(wrong.length).toBeLessThan(3);
   });
 
   it("marks the dart the clock took", () => {

@@ -59,8 +59,11 @@ export interface ThrowRecord {
 export const THROW_LOG_FORMAT = "oche-throws";
 export const THROW_LOG_VERSION = 1;
 
-/** The aim has moved once it is this far from where it was when the aiming began. */
-const MOVED_MM = 2;
+/**
+ * The aim has moved once it is this far from where it was when the aiming began: more than a resting
+ * hand trembles, less than nearly every move to a bed.
+ */
+const MOVED_MM = 6;
 
 /** Watches play step by step and writes down the player's darts. */
 export class ThrowRecorder {

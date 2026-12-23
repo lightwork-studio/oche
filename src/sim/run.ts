@@ -105,6 +105,8 @@ export interface SimOptions extends Partial<RunSessionOptions> {
   readonly unlocked?: readonly string[];
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
+  /** How much the human bot minds the clock, 1 as it is set (`hurriedBy`). */
+  readonly hurry?: number;
 }
 
 /** The fixed step of the player's aiming: the game's 60 steps a second. */
@@ -124,7 +126,12 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
     { ...options, ladder, content, shop: table },
     options.unlocked === undefined ? {} : { unlocked: options.unlocked },
   );
-  const throwBot = createBot(options.bot ?? DEFAULT_BOT, skill, createRng(`${seed}/bot/throw`));
+  const throwBot = createBot(
+    options.bot ?? DEFAULT_BOT,
+    skill,
+    createRng(`${seed}/bot/throw`),
+    options.hurry,
+  );
   const shopRng = createRng(`${seed}/bot/shop`);
   const cardRng = createRng(`${seed}/bot/card`);
   const legs: LegLog[] = [];

@@ -23,6 +23,8 @@ import { MAX_SKILL, MIN_SKILL } from "./policy";
  * - `--outliers`: dealt legs at each skill, for the outlier report (`outliers.ts`). With it, no runs
  *   are played unless `--runs` asks for them.
  * - `--bot`: who plays, `human` or `quick` (`bots.ts`). Goes with everything but `--fit`.
+ * - `--hurry`: how much the human bot minds the clock, 1 as it is set. `0.67` and `1.33` show how far a
+ *   result rests on that guess (`docs/simulator.md`). Goes with everything but `--fit`.
  * - `--form`: how well and how fast each skill throws on its own, over this many darts (`form.ts`).
  *   `--with` puts content in force, by its IDs (`last-call,gold-watch`), to see what the bot makes
  *   of it. `--throws` also writes one skill's darts to a throw log (`throw-log.ts`).
@@ -47,6 +49,7 @@ export type Command =
       readonly skills: readonly number[];
       readonly seed: string;
       readonly bot: BotKind;
+      readonly hurry: number;
       /** The content in force, by ID. */
       readonly with: readonly string[];
       /** Where to write the throws, or null. */
@@ -59,6 +62,7 @@ export type Command =
       readonly skill: number;
       readonly profile: SimProfile;
       readonly bot?: BotKind;
+      readonly hurry?: number;
       readonly probe: string | null;
       readonly variant: string | null;
     }
@@ -73,7 +77,7 @@ export const DEFAULTS = Object.freeze({
   out: "test-results/sim/report.json",
 });
 
-/** The flags each way of running takes besides `--bot`, by the flag that asks for it. */
+/** The flags each way of running takes besides `--bot` and `--hurry`, by the flag that asks for it. */
 const MODES: Readonly<Record<string, readonly string[]>> = {
   form: ["skill", "seed", "with", "throws"],
   fit: ["seed"],
@@ -82,6 +86,7 @@ const MODES: Readonly<Record<string, readonly string[]>> = {
 const FLAGS = [
   "outliers",
   "bot",
+  "hurry",
   "form",
   "with",
   "throws",
@@ -117,10 +122,11 @@ export function parseCommand(argv: readonly string[]): Command {
   }
 
   const bot = flags.has("bot") ? parseBot(flags.get("bot") ?? "") : undefined;
+  const hurry = flags.has("hurry") ? parseHurry(flags.get("hurry") ?? "") : undefined;
   for (const [mode, takes] of Object.entries(MODES)) {
     if (!flags.has(mode)) continue;
     const other = [...flags.keys()].find(
-      (f) => f !== mode && !takes.includes(f) && !(f === "bot" && mode === "form"),
+      (f) => f !== mode && !takes.includes(f) && !(["bot", "hurry"].includes(f) && mode === "form"),
     );
     if (other !== undefined) throw new RangeError(`--${other} doesn't go with --${mode}`);
   }
@@ -136,7 +142,16 @@ export function parseCommand(argv: readonly string[]): Command {
     }
     const darts = parseCount(form, "--form", 1);
     const ids = flags.get("with")?.split(",") ?? [];
-    return { mode: "form", darts, skills, seed, bot: bot ?? DEFAULT_BOT, with: ids, throws };
+    return {
+      mode: "form",
+      darts,
+      skills,
+      seed,
+      bot: bot ?? DEFAULT_BOT,
+      hurry: hurry ?? 1,
+      with: ids,
+      throws,
+    };
   }
   for (const name of ["with", "throws"]) {
     if (flags.has(name)) throw new RangeError(`--${name} only goes with --form`);
@@ -163,6 +178,7 @@ export function parseCommand(argv: readonly string[]): Command {
       skill,
       profile: parseProfile(flags.get("profile")),
       ...(bot === undefined ? {} : { bot }),
+      ...(hurry === undefined ? {} : { hurry }),
       probe,
       variant,
     };
@@ -183,6 +199,7 @@ export function parseCommand(argv: readonly string[]): Command {
     profile: parseProfile(flags.get("profile")),
     ...(outliers === undefined ? {} : { outliers: parseCount(outliers, "--outliers", 1) }),
     ...(bot === undefined ? {} : { bot }),
+    ...(hurry === undefined ? {} : { hurry }),
   };
   assertArgs(args);
   const workers = flags.get("workers") ?? "auto";
@@ -230,6 +247,17 @@ function parseBot(text: string): BotKind {
   return bot;
 }
 
+function parseHurry(text: string): number {
+  const hurry = Number(text);
+  if (!/^\d+(\.\d+)?$/.test(text) || hurry > MOST_HURRY) {
+    throw new RangeError(`--hurry takes a number from 0 to ${MOST_HURRY}: ${text}`);
+  }
+  return hurry;
+}
+
+/** More than this and a bot aims several times worse the moment the clock starts. */
+const MOST_HURRY = 3;
+
 function parseCount(text: string, what: string, min = 0): number {
   if (!/^\d+$/.test(text) || Number(text) < min) {
     throw new RangeError(`${what} takes a whole number from ${min}: ${text}`);
@@ -253,6 +281,7 @@ export const USAGE = `Plays Oche runs headless with a bot and reports the balanc
   --outliers what every upgrade, level, set, twist and hazard is worth, from this many dealt legs at
              each skill, and which stand out (docs/simulator.md says how many it takes)
   --bot      who plays: ${BOT_KINDS.join(" or ")} (default ${DEFAULT_BOT})
+  --hurry    how much the human bot minds the clock, 1 as it is set: a guess to try out
   --form     how well and how fast each skill throws alone, over this many darts
   --with     with --form: upgrades, twists or hazards in force, by ID (last-call,gold-watch)
   --throws   with --form and one --skill: where to write its darts, as a throw log
@@ -261,4 +290,5 @@ export const USAGE = `Plays Oche runs headless with a bot and reports the balanc
   --out      where to write the JSON report; the summary is printed
   --replay   plays one run (or probe leg) of that seed again and prints its log or error
 
-It exits with 1 when any run throws, and prints the seed and the command to replay it.`;
+It exits with 1 when any run throws, and prints the seed and the command to replay it. A fit exits
+with 1 when no bot throws like the log.`;

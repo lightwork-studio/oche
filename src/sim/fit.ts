@@ -19,9 +19,22 @@ import { practise, type ThrowRecord } from "./throw-log";
  * | how far the darts land from the bed | `aimErrorMm` |
  *
  * Everything else (the habits, the reactions, the nerves under the clock) is taken from the skill
- * whose darts land most like the log's, because a log of a few hundred darts can't tell it. The log
- * doesn't know which bed was meant, so a dart counts as thrown at the usual scoring bed nearest to
- * its aim. The simulated log is read the same way, so the mistake is the same on both sides.
+ * whose darts land most like the log's, because a log of a few hundred darts can't tell it. So
+ * `toleranceMm` stands for all that makes a person wait: someone who always watches for a second
+ * before they click comes out as someone fussier.
+ *
+ * The log doesn't know which bed was meant, so a dart counts as thrown at the usual scoring bed
+ * nearest to its aim. The simulated log is read the same way, so the mistake is the same on both
+ * sides.
+ *
+ * **The search.** The look and the aim error each move their own reading nearly in proportion, so
+ * they are scaled towards it. The tolerance doesn't: the time a throw takes hardly changes with a wide
+ * one and shoots up with a narrow one. But it only ever falls as the tolerance grows, so the tolerance
+ * is closed in on from both sides. The best round is kept, whichever it was.
+ *
+ * **When it can't.** Some logs can't be matched: a hand that takes longer than the fussiest bot, or a
+ * mouse that is never still, which hides when the look ended. Then `problems` says so, and the bot is
+ * not to be used.
  */
 export interface Fit {
   /** The skill whose darts land most like the log's. */
@@ -32,6 +45,8 @@ export interface Fit {
   /** What the log reads and what the fitted bot's does. */
   readonly log: ThrowReading;
   readonly fitted: ThrowReading;
+  /** Why the bot doesn't throw like the log, a sentence each. Empty for a fit that can be used. */
+  readonly problems: readonly string[];
 }
 
 export interface ThrowReading {
@@ -40,6 +55,8 @@ export interface ThrowReading {
   readonly watchMs: number;
   /** How far off the bed the darts land, per axis, as a standard deviation. */
   readonly missMm: number;
+  /** The share of the darts where the aim moved almost at once (`LEAST_STILL_MS`). Not fitted. */
+  readonly restless: number;
   /** The share of the log's darts that were lost to the visit timer. Not fitted. */
   readonly lost: number;
 }
@@ -50,13 +67,29 @@ export const MIN_FIT_DARTS = 100;
 /** Above this score every dart is thrown for points. */
 const SCORING_ABOVE = 180;
 const FIT_DARTS = 5000;
-const ROUNDS = 10;
+/** Enough for the tolerance to close in from both ends. Most fits settle sooner. */
+const ROUNDS = 14;
+/** A bot whose every reading is within this share of the log's is as good as any. */
+const SETTLED = 0.01;
+/** The tolerances it tries, in millimetres. */
+const TOLERANCES = [0.3, 60] as const;
+/** Once the two ends are this close, another round finds nothing new. */
+const PINNED = 1.01;
+/** A reading further off than this share isn't matched. Chance alone stays well below it. */
+export const MATCHED = 0.06;
+/**
+ * Hardly anyone looks at a bed for less than this. A dart with a shorter look is one with a mouse that
+ * moves all the time, and more than `RESTLESS` of them hide when the looks ended.
+ */
+const LEAST_STILL_MS = 200;
+const RESTLESS = 0.1;
 
 const SCORING_BEDS: readonly Vec2[] = boardTargets(createBoardGeometry())
   .filter((t) => ["T20", "T19", "T18", "Bull"].includes(t.label))
   .map((t) => t.aim);
 
-export function fitThrows(throws: readonly ThrowRecord[], seed: string): Fit {
+/** `fitDarts` is how many darts each round of the search throws. */
+export function fitThrows(throws: readonly ThrowRecord[], seed: string, fitDarts = FIT_DARTS): Fit {
   const scoring = scoringDarts(throws);
   if (scoring.length < MIN_FIT_DARTS) {
     throw new RangeError(
@@ -65,11 +98,11 @@ export function fitThrows(throws: readonly ThrowRecord[], seed: string): Fit {
   }
   const log = readingOf(throws);
   const visitTimeMs = median(scoring.map((t) => t.visitMs));
-  const simulate = (human: HumanThrow): ThrowReading => {
+  const simulate = (human: HumanThrow, darts = fitDarts): ThrowReading => {
     const bot = createHumanBot(human, skillPolicy(human.skill), createRng(`${seed}/fit/bot`));
     const { throws: made } = practise(bot, {
       seed: `${seed}/fit`,
-      darts: FIT_DARTS,
+      darts,
       startScore: 501,
       visitTimeMs,
       board: NO_MODIFIERS,
@@ -78,31 +111,84 @@ export function fitThrows(throws: readonly ThrowRecord[], seed: string): Fit {
   };
 
   const off = (r: ThrowReading): number => Math.abs(Math.log(r.missMm / log.missMm));
-  const nearestSkill = HUMANS.map((h) => ({ skill: h.skill, off: off(simulate(h)) })).reduce(
-    (a, b) => (b.off < a.off ? b : a),
-  ).skill;
+  const nearestSkill = HUMANS.map((h) => ({
+    skill: h.skill,
+    off: off(simulate(h, fitDarts / 4)),
+  })).reduce((a, b) => (b.off < a.off ? b : a)).skill;
 
-  // Each number moves its own reading most, so stepping all three towards it settles quickly.
   let human = humanThrow(nearestSkill);
-  let fitted = simulate(human);
-  for (let i = 0; i < ROUNDS; i++) {
+  let best = { human, fitted: simulate(human) };
+  // The tolerances known to take too long and not long enough, and the time from the look to the
+  // click there, once it is known.
+  let narrow: Tried = { toleranceMm: TOLERANCES[0], watchMs: null };
+  let wide: Tried = { toleranceMm: TOLERANCES[1], watchMs: null };
+  for (let i = 0, { fitted } = best; i < ROUNDS && misfit(best.fitted, log) > SETTLED; i++) {
+    const tried = { toleranceMm: human.toleranceMm, watchMs: fitted.watchMs };
+    if (fitted.watchMs > log.watchMs) narrow = tried;
+    else wide = tried;
+    if (wide.toleranceMm / narrow.toleranceMm < PINNED) break;
     human = {
       ...human,
       lookMs: within(human.lookMs * (log.stillMs / fitted.stillMs), 50, 20_000),
-      toleranceMm: within(
-        human.toleranceMm * Math.exp((fitted.watchMs - log.watchMs) / WATCH_STEP_MS),
-        0.5,
-        80,
-      ),
+      toleranceMm: between(narrow, wide, log.watchMs),
       aimErrorMm: within(human.aimErrorMm * (log.missMm / fitted.missMm), 0.5, 100),
     };
     fitted = simulate(human);
+    if (misfit(fitted, log) < misfit(best.fitted, log)) best = { human, fitted };
   }
-  return { nearestSkill, darts: scoring.length, human, log, fitted };
+  return {
+    nearestSkill,
+    darts: scoring.length,
+    ...best,
+    log,
+    problems: problemsOf(log, best.fitted),
+  };
 }
 
-/** How much longer a watch asks for a tolerance about a third as wide: a cautious guess. */
-const WATCH_STEP_MS = 900;
+interface Tried {
+  readonly toleranceMm: number;
+  readonly watchMs: number | null;
+}
+
+/**
+ * The tolerance to try next: where a straight line between the two says `watchMs` is, on a
+ * logarithmic scale, but well inside them, or the middle while an end is unknown.
+ */
+function between(narrow: Tried, wide: Tried, watchMs: number): number {
+  const share =
+    narrow.watchMs === null || wide.watchMs === null
+      ? 0.5
+      : within((narrow.watchMs - watchMs) / Math.max(1, narrow.watchMs - wide.watchMs), 0.15, 0.85);
+  return narrow.toleranceMm * (wide.toleranceMm / narrow.toleranceMm) ** share;
+}
+
+const READINGS = [
+  ["stillMs", "the time before the mouse moves"],
+  ["watchMs", "the time from there to the click"],
+  ["missMm", "how far the darts land from the bed"],
+] as const;
+
+/** How far `fitted` is from `log`, as a share, in the reading where it is furthest. */
+function misfit(fitted: ThrowReading, log: ThrowReading): number {
+  return Math.max(...READINGS.map(([key]) => Math.abs(fitted[key] / log[key] - 1)));
+}
+
+function problemsOf(log: ThrowReading, fitted: ThrowReading): string[] {
+  const restless = log.restless > RESTLESS;
+  const off = READINGS.flatMap(([key, what]) => {
+    const share = Math.round((fitted[key] / log[key] - 1) * 100);
+    if (Math.abs(share) <= MATCHED * 100 || (restless && key === "stillMs")) return [];
+    return `No bot matches ${what}: the nearest is ${Math.abs(share)}% ${share > 0 ? "above" : "below"} the log.`;
+  });
+  return [
+    ...(restless
+      ? [
+          `In ${(log.restless * 100).toFixed(0)}% of the darts the mouse is never still, so the log can't tell looking from watching.`,
+        ]
+      : []),
+    ...off,
+  ];
+}
 
 function scoringDarts(throws: readonly ThrowRecord[]): ThrowRecord[] {
   return throws.filter((t) => t.left > SCORING_ABOVE && !t.lost);
@@ -119,6 +205,7 @@ export function readingOf(throws: readonly ThrowRecord[]): ThrowReading {
     watchMs: darts.reduce((s, t) => s + t.aimMs - t.stillMs, 0) / Math.max(1, darts.length),
     // Half of a round spread's points lie within 1.1774 σ, and a stray dart doesn't move the middle.
     missMm: Math.max(0.1, median(misses) / 1.1774),
+    restless: darts.filter((t) => t.stillMs < LEAST_STILL_MS).length / Math.max(1, darts.length),
     lost: throws.filter((t) => t.lost).length / Math.max(1, throws.length),
   };
 }
@@ -128,6 +215,13 @@ export function formatFit(fit: Fit): string {
   const row = (what: string, a: number, b: number, digits = 0): string =>
     `  ${what.padEnd(34)} ${a.toFixed(digits).padStart(8)} ${b.toFixed(digits).padStart(8)}`;
   return [
+    ...(fit.problems.length === 0
+      ? []
+      : [
+          "DON'T USE THIS FIT. It doesn't throw like the log:",
+          ...fit.problems.map((p) => `- ${p}`),
+          "",
+        ]),
     `Fitted to ${fit.darts} scoring darts. They land most like skill ${fit.nearestSkill}'s.`,
     "",
     `  ${"".padEnd(34)} ${"log".padStart(8)} ${"bot".padStart(8)}`,

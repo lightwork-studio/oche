@@ -106,7 +106,12 @@ export function playDealt(seed: string, skill: number, options: SimOptions = {})
     { run, leg: null },
     { ...options, ladder, content: played, shop },
   );
-  const bot = createBot(options.bot ?? DEFAULT_BOT, skill, createRng(`${seed}/bot/throw`));
+  const bot = createBot(
+    options.bot ?? DEFAULT_BOT,
+    skill,
+    createRng(`${seed}/bot/throw`),
+    options.hurry,
+  );
   const log = playLeg(session, bot);
   return {
     won: log.won,

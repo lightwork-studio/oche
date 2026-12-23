@@ -50,8 +50,9 @@ async function main(argv: readonly string[]): Promise<number> {
   if (command.mode === "form") return showForm(command);
   if (command.mode === "fit") {
     const throws = readThrowLog(readFileSync(resolve(command.file), "utf8"));
-    console.log(formatFit(fitThrows(throws, command.seed)));
-    return 0;
+    const fit = fitThrows(throws, command.seed);
+    console.log(formatFit(fit));
+    return fit.problems.length === 0 ? 0 : 1;
   }
   if (command.mode === "replay") {
     const { seed, skill, probe, variant } = command;
@@ -99,7 +100,7 @@ function showForm(command: Extract<Command, { mode: "form" }>): number {
   const effects = createPipeline(command.with.map((id) => GAME_CONTENT.createEffect(id, id)));
   const forms = skills.map((skill) => ({
     skill,
-    form: measureForm(bot, skill, darts, seed, { effects }),
+    form: measureForm(bot, skill, darts, seed, { effects, hurry: command.hurry }),
   }));
   console.log(formatForms(bot, darts, forms, command.with));
   const first = forms[0];

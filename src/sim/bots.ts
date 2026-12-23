@@ -1,6 +1,6 @@
 import type { Rng } from "../core/rng";
 import { createThrowBot, type ThrowBot } from "./bot";
-import { createHumanBot, humanThrow } from "./human";
+import { createHumanBot, humanThrow, hurriedBy } from "./human";
 import { skillPolicy } from "./policy";
 
 /**
@@ -13,10 +13,13 @@ export type BotKind = (typeof BOT_KINDS)[number];
 
 export const DEFAULT_BOT: BotKind = "human";
 
-/** A bot of `kind` at `skill`, for one run. It draws only from `rng`. */
-export function createBot(kind: BotKind, skill: number, rng: Rng): ThrowBot {
+/**
+ * A bot of `kind` at `skill`, for one run. It draws only from `rng`. With `hurry` a human bot minds
+ * the clock that many times as much (`hurriedBy`), to see how far a result rests on that guess.
+ */
+export function createBot(kind: BotKind, skill: number, rng: Rng, hurry = 1): ThrowBot {
   const policy = skillPolicy(skill);
   return kind === "quick"
     ? createThrowBot(policy, rng)
-    : createHumanBot(humanThrow(skill), policy, rng);
+    : createHumanBot(hurriedBy(humanThrow(skill), hurry), policy, rng);
 }

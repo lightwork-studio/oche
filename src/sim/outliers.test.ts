@@ -10,7 +10,8 @@ import { buildReport, formatReport } from "./report";
 
 const UPGRADES = GAME_CONTENT.ofKind("upgrade").map((d) => d.id);
 const TWISTS = GAME_CONTENT.ofKind("twist").map((d) => d.id);
-const HAZARDS = GAME_CONTENT.ofKind("hazard").map((d) => d.id);
+/** The hazards some venue has, so that legs are dealt them. */
+const HAZARDS = [...new Set(PLACEHOLDER_LADDER.venues.flatMap((v) => v.hazards?.pool ?? []))];
 const pick = (from: readonly string[], rng: Rng): string => from[rng.int(0, from.length - 1)] ?? "";
 
 /** Made-up legs, won by a chance in 100 that starts at `50` and moves by the `worth` of all it holds. */
@@ -49,15 +50,12 @@ const row = (report: OutlierReport, id: string) => {
 
 describe("the outlier report", { timeout: 60_000 }, () => {
   it("finds what was put in, and flags what stands out and nothing else", () => {
-    const worth = {
+    const worth: Record<string, number> = {
+      ...Object.fromEntries(HAZARDS.map((id) => [id, -5])),
       "fat-wire": 20,
       "deep-lungs": -15,
       "last-call": -20,
       "sticky-floor": 15,
-      "power-cut": -5,
-      "spinning-board": -5,
-      "shuffled-numbers": -5,
-      "shrinking-bull": -5,
     };
     const report = reportOf(madeUp(60_000, worth));
     for (const [id, lift] of Object.entries(worth)) {
@@ -87,6 +85,37 @@ describe("the outlier report", { timeout: 60_000 }, () => {
     expect(few / many).toBeLessThan(1.7);
     // No set came up at all, so no number of legs can be told.
     expect(large.legsNeeded.set).toBeNull();
+  });
+
+  it("marks what works on the clock, and names a hazard no venue has", () => {
+    const report = reportOf(madeUp(500, {}));
+    const clock = report.skills[0]?.items.filter((i) => i.clock).map((i) => i.id);
+    expect(clock?.sort()).toEqual(["closing-time", "gold-watch", "last-call"]);
+    const missing = GAME_CONTENT.ofKind("hazard").filter((d) => !HAZARDS.includes(d.id));
+    expect(report.notDealt).toEqual(missing.map((d) => d.name));
+    for (const { id } of missing) expect(() => row(report, id)).toThrow();
+  });
+
+  it("calls a hazard too mild or too harsh, and an upgrade too strong or too weak", () => {
+    const log = madeUp(30_000, {
+      ...Object.fromEntries(HAZARDS.map((id) => [id, -12])),
+      "sticky-floor": 0,
+      "last-call": -30,
+    });
+    const args: SimArgs = {
+      runs: 0,
+      skills: [3],
+      seed: "x",
+      probes: 0,
+      profile: "full",
+      outliers: log.length,
+    };
+    const task = { kind: "dealt", skill: 3, index: 0, legs: log.length } as const;
+    const results = [{ kind: "dealt", task, ok: true, log }] as const;
+    const text = formatReport(buildReport(args, results, PLACEHOLDER_LADDER, GAME_CONTENT));
+    expect(text).toMatch(/- Sticky Floor: skill 3 TOO MILD/);
+    expect(text).toMatch(/- Last Call: skill 3 TOO HARSH/);
+    expect(text).toMatch(/last-call .*~-\d/);
   });
 
   it("takes what only pays gold as a control, out of the middle and never flagged", () => {
@@ -146,7 +175,7 @@ describe("the outlier report", { timeout: 60_000 }, () => {
     const results = [{ kind: "dealt", task, ok: true, log }] as const;
     const text = formatReport(buildReport(args, results, PLACEHOLDER_LADDER, GAME_CONTENT));
     expect(text).toContain(`more than ${FAR_POINTS} legs in 100 and more than ${SURE} standard`);
-    expect(text).toMatch(/Outliers \(1\):\n- Fat Wire: skill 3 HIGH/);
+    expect(text).toMatch(/Outliers \(1\):\n- Fat Wire: skill 3 TOO STRONG/);
     expect(text).toContain("Legs a skill for a standard error of 1");
     expect(text).toContain(`This report had ${log.length}`);
     expect(text).not.toContain("== Skill 3");

@@ -73,6 +73,9 @@ describe("the simulator's command line", () => {
       workers: null,
       out: DEFAULTS.out,
     });
+    expect(parseCommand(["--outliers", "5", "--hurry", "0.67"])).toMatchObject({
+      args: { hurry: 0.67 },
+    });
     expect(parseCommand(["--outliers", "5", "--runs", "3"])).toMatchObject({ args: { runs: 3 } });
   });
 
@@ -83,6 +86,7 @@ describe("the simulator's command line", () => {
       skills: [1, 2, 3, 4, 5],
       seed: DEFAULTS.seed,
       bot: "human",
+      hurry: 1,
       with: [],
       throws: null,
     });
@@ -122,6 +126,9 @@ describe("the simulator's command line", () => {
       ["--outliers", "0"],
       ["--replay", "x", "--skill", "1", "--outliers", "3"],
       ["--bot", "slow"],
+      ["--hurry", "-1"],
+      ["--hurry", "9"],
+      ["--fit", "t.jsonl", "--hurry", "1"],
       ["--form", "0"],
       ["--form", "9", "--runs", "3"],
       ["--form", "9", "--throws", "t.jsonl"],

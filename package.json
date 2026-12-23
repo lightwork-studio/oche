@@ -17,7 +17,7 @@
     "e2e": "playwright test",
     "shots": "playwright test --config playwright.config.shots.ts",
     "sim": "vite build --ssr src/sim/cli.ts --outDir dist-sim --emptyOutDir --logLevel warn && node dist-sim/cli.js",
-    "sim:smoke": "pnpm sim --runs 10 --skill 1..5 --probes 1 --out test-results/sim/smoke.json",
+    "sim:smoke": "pnpm sim --runs 10 --skill 1..5 --probes 1 --out test-results/sim/smoke.json && node dist-sim/cli.js --runs 10 --skill 4..5 --bot quick --out test-results/sim/smoke-quick.json",
     "desktop": "pnpm build && node electron/build.ts && electron .",
     "desktop:zip": "pnpm build && node electron/build.ts && node electron/package.ts",
     "e2e:desktop": "playwright test --config playwright.config.desktop.ts",

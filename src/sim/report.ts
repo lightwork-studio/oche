@@ -516,7 +516,7 @@ export function formatReport(report: SimReport): string {
   const out: string[] = [];
   const { args } = report;
   out.push(
-    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays.`,
+    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays${(args.hurry ?? 1) === 1 ? "" : `, and minds the clock ${args.hurry} times as much as usual`}.`,
   );
   for (const s of args.runs > 0 ? report.skills : []) {
     out.push("");
@@ -699,12 +699,16 @@ export function exitCodeOf(report: SimReport): number {
 }
 
 /** The command that plays a failed task again alone. */
-export function replayCommand(f: Failure, args: Pick<SimArgs, "profile" | "bot">): string {
-  const { profile, bot = DEFAULT_BOT } = args;
+export function replayCommand(
+  f: Failure,
+  args: Pick<SimArgs, "profile" | "bot" | "hurry">,
+): string {
+  const { profile, bot = DEFAULT_BOT, hurry = 1 } = args;
   const run = [
     `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`,
     ...(profile === "full" ? [] : [`--profile ${profile}`]),
     ...(bot === DEFAULT_BOT ? [] : [`--bot ${bot}`]),
+    ...(hurry === 1 ? [] : [`--hurry ${hurry}`]),
   ].join(" ");
   switch (f.task.kind) {
     case "run":

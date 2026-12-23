@@ -28,6 +28,8 @@ export interface SimArgs {
   readonly outliers?: number;
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
+  /** How much the human bot minds the clock: 1 when left out (`hurriedBy`). */
+  readonly hurry?: number;
 }
 
 /**
@@ -50,13 +52,14 @@ export function unlockedOf(
 
 /** The options a batch's tasks are played with. */
 export function playedWith(
-  args: Pick<SimArgs, "profile" | "bot">,
+  args: Pick<SimArgs, "profile" | "bot" | "hurry">,
   options: SimOptions = {},
 ): SimOptions {
   return {
     unlocked: unlockedOf(args.profile, options.content),
     ...options,
     bot: args.bot ?? options.bot ?? DEFAULT_BOT,
+    hurry: args.hurry ?? options.hurry ?? 1,
   };
 }
 

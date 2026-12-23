@@ -239,7 +239,12 @@ export function playProbe(
     { run, leg: null },
     { ...options, ladder, content, shop: table },
   );
-  const bot = createBot(options.bot ?? DEFAULT_BOT, skill, createRng(`${seed}/bot/throw`));
+  const bot = createBot(
+    options.bot ?? DEFAULT_BOT,
+    skill,
+    createRng(`${seed}/bot/throw`),
+    options.hurry,
+  );
   return playLeg(session, bot);
 }
 

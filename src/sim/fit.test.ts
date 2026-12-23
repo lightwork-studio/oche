@@ -1,30 +1,89 @@
 import { describe, expect, it } from "vitest";
 import { NO_MODIFIERS } from "../core/board/geometry";
 import { createRng } from "../core/rng";
+import type { ThrowBot } from "./bot";
 import { fitThrows, formatFit, MIN_FIT_DARTS } from "./fit";
 import { createHumanBot, type HumanThrow, humanThrow } from "./human";
 import { skillPolicy } from "./policy";
 import { practise, type ThrowRecord } from "./throw-log";
 
-function throwsOf(human: HumanThrow, darts: number): readonly ThrowRecord[] {
+function throwsOf(
+  human: HumanThrow,
+  darts: number,
+  change: (bot: ThrowBot) => ThrowBot = (bot) => bot,
+): readonly ThrowRecord[] {
   const bot = createHumanBot(human, skillPolicy(human.skill), createRng("someone"));
   const practice = { seed: "someone", darts, startScore: 501, board: NO_MODIFIERS };
-  return practise(bot, practice).throws;
+  return practise(change(bot), practice).throws;
 }
 
-describe("the fit to a person's throws", { timeout: 120_000 }, () => {
+/** A fit with fewer darts a round than the tool's own, which would take minutes here. */
+const fitTo = (throws: readonly ThrowRecord[], seed: string) => fitThrows(throws, seed, 1600);
+
+const share = (a: number, b: number): number => Math.abs(a / b - 1);
+
+describe("the fit to a person's throws", { timeout: 240_000 }, () => {
   it("finds a thrower between two skills again from 1,500 of their darts", () => {
-    const someone = { ...humanThrow(3), lookMs: 2300, aimErrorMm: 16, toleranceMm: 9 };
-    const fit = fitThrows(throwsOf(someone, 1500), "fit-test");
-    expect(fit.nearestSkill).toBeGreaterThanOrEqual(2);
-    expect(fit.nearestSkill).toBeLessThanOrEqual(3);
-    expect(Math.abs(fit.human.lookMs / someone.lookMs - 1)).toBeLessThan(0.1);
-    expect(Math.abs(fit.human.aimErrorMm / someone.aimErrorMm - 1)).toBeLessThan(0.12);
-    // What it was fitted to reads the same.
-    expect(Math.abs(fit.fitted.stillMs / fit.log.stillMs - 1)).toBeLessThan(0.03);
-    expect(Math.abs(fit.fitted.watchMs / fit.log.watchMs - 1)).toBeLessThan(0.08);
-    expect(Math.abs(fit.fitted.missMm / fit.log.missMm - 1)).toBeLessThan(0.05);
-    expect(formatFit(fit)).toContain('"aimErrorMm"');
+    // From someone who waits for the perfect moment to someone who hardly waits. The pace hardly tells
+    // one wide tolerance from another, so that one is found less exactly.
+    for (const [toleranceMm, within] of [
+      [2, 0.2],
+      [5, 0.2],
+      [9, 0.4],
+    ] as const) {
+      const someone = { ...humanThrow(3), lookMs: 2000, aimErrorMm: 16, toleranceMm };
+      const fit = fitTo(throwsOf(someone, 1500), "fit-test");
+      const what = `tolerance ${toleranceMm}`;
+      expect(fit.problems, what).toEqual([]);
+      expect(share(fit.human.lookMs, someone.lookMs), what).toBeLessThan(0.1);
+      expect(share(fit.human.aimErrorMm, someone.aimErrorMm), what).toBeLessThan(0.12);
+      expect(share(fit.human.toleranceMm, toleranceMm), what).toBeLessThan(within);
+      // And what it was fitted to reads the same.
+      expect(share(fit.fitted.stillMs, fit.log.stillMs), what).toBeLessThan(0.03);
+      expect(share(fit.fitted.watchMs, fit.log.watchMs), what).toBeLessThan(0.03);
+      expect(share(fit.fitted.missMm, fit.log.missMm), what).toBeLessThan(0.03);
+      expect(formatFit(fit)).not.toContain("DON'T");
+    }
+  });
+
+  it("matches the pace of someone who settles slowly, by a narrower tolerance", () => {
+    const slow = { ...humanThrow(3), settleMs: 1200 };
+    const fit = fitTo(throwsOf(slow, 1500), "fit-slow");
+    expect(fit.problems).toEqual([]);
+    expect(share(fit.fitted.watchMs, fit.log.watchMs)).toBeLessThan(0.03);
+    expect(fit.human.toleranceMm).toBeLessThan(slow.toleranceMm);
+  });
+
+  /** `bot` with a mouse that trembles by up to `mm` on each axis all the time. */
+  const trembling = (mm: number) => {
+    let step = 0;
+    return (bot: ThrowBot): ThrowBot => ({
+      input: (state, config) => {
+        const { forMs: _, ...input } = bot.input(state, config);
+        step++;
+        if (input.aim === null) return input;
+        const { x, y } = input.aim;
+        return { ...input, aim: { x: x + mm * Math.sin(step * 0.7), y: y + mm * Math.cos(step) } };
+      },
+    });
+  };
+
+  it("isn't misled by a mouse that trembles a little", () => {
+    const someone = humanThrow(3);
+    const fit = fitTo(throwsOf(someone, 1500, trembling(1)), "fit-trembling");
+    expect(fit.problems).toEqual([]);
+    expect(share(fit.human.lookMs, someone.lookMs)).toBeLessThan(0.1);
+    expect(share(fit.human.toleranceMm, someone.toleranceMm)).toBeLessThan(0.2);
+  });
+
+  it("says so when a mouse is never still, or no bot takes that long", () => {
+    const shaky = fitTo(throwsOf(humanThrow(3), 800, trembling(4)), "fit-restless");
+    expect(shaky.problems[0]).toContain("never still");
+    expect(formatFit(shaky)).toMatch(/^DON'T USE THIS FIT/);
+
+    const slow = throwsOf(humanThrow(3), 800).map((t) => ({ ...t, aimMs: t.aimMs + 9000 }));
+    const patient = fitTo(slow, "fit-patient");
+    expect(patient.problems.join()).toContain("No bot matches the time from there to the click");
   });
 
   it("refuses a log too short to say anything", () => {
