@@ -304,7 +304,9 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
   if (counted === null) {
     const { number, seed } = run;
     counted = { run: number, seed, legs: 0, over: null, left: null, lostTo: null };
-    next = { ...addTo(next, { runs: 1 }), style: run.style };
+    // A run from before the last one may be counted late, and wasn't the last one played.
+    const style = number > lastRunNumber(profile) ? run.style : next.style;
+    next = { ...addTo(next, { runs: 1 }), style };
   }
   const again = run.results[counted.legs - 1];
   if (counted.over === "lost" && again?.won === true) {

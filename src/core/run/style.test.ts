@@ -5,8 +5,9 @@ import { createPipeline } from "../effects/pipeline";
 import { currentLeg } from "../match/match";
 import { boardFor, throwParamsOf } from "../play/play";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
-import { autoplay } from "./autoplay";
-import { startRun } from "./run";
+import { autoplay, autoplayInput } from "./autoplay";
+import { awaitsChoice, startRun } from "./run";
+import { decodeRunSave, encodeRunSave } from "./save";
 import { type RunSession, resumeRunSession, startRunSession } from "./session";
 import { gearEffects } from "./style";
 
@@ -117,4 +118,51 @@ describe("a run's style", () => {
     const raised = resumeRunSession({ run: { ...session.run, gear: odd }, leg: null }, OPTIONS);
     expect(raised.config.match.visitDarts).toEqual([5]);
   });
+
+  it.each([
+    [FIRST_STYLE, "s2"],
+    ["old-pair", "s1"],
+    ["handful", "s1"],
+    ["all-weathers", "s2"],
+  ])(
+    "saves a whole run with %s so that reloading it anywhere changes nothing",
+    { timeout: 60_000 },
+    (style, seed) => {
+      const reloads = new Set<string>();
+      /** Plays the run to its end, through `reload` in every place it can be saved in. */
+      const played = (reload: (session: RunSession, at: string) => RunSession): string => {
+        let session = withStyle(style, seed);
+        while (session.run.status === "playing") {
+          if (session.run.shop !== null) {
+            for (const offer of session.run.shop.offers.keys()) {
+              session.shop({ type: "buy", item: { offer } });
+            }
+            session = reload(session, "in the shop");
+            if (awaitsChoice(session.run)) session.leaveShop();
+          }
+          if (awaitsChoice(session.run)) {
+            session = reload(session, "at the cards");
+            session.choose("safer");
+          }
+          if (session.between) session.nextLeg();
+          for (let i = 1; !session.between; i++) {
+            session.step(autoplayInput(session), STEP);
+            // Prime, so that it stops in every phase of a throw.
+            if (i % 397 === 0 && !session.between) session = reload(session, "in play");
+          }
+        }
+        return encodeRunSave(reload(session, "at the end").save());
+      };
+      const reloaded = played((session, at) => {
+        reloads.add(at);
+        return resumeRunSession(decodeRunSave(encodeRunSave(session.save()), LADDER), OPTIONS);
+      });
+      expect(reloads).toEqual(new Set(["in play", "in the shop", "at the cards", "at the end"]));
+      expect(reloaded).toBe(played((session) => session));
+      const { run } = decodeRunSave(reloaded, LADDER);
+      expect(run).toMatchObject({ style, gear: styleOf(style).gear });
+      expect(run.status).not.toBe("playing");
+      expect(run.upgrades.length).toBeGreaterThan(0);
+    },
+  );
 });

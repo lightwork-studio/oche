@@ -12,7 +12,7 @@ import {
   progressOf,
   statOf,
 } from "../core/meta/stats";
-import { UNLOCKS } from "../core/meta/unlocks";
+import { openStyles, UNLOCKS } from "../core/meta/unlocks";
 
 /**
  * What the player reads of their profile (`core/meta/`), as plain data: the record book with its
@@ -128,6 +128,8 @@ export const RESET_GUARD_MS = 300;
 
 /** The record book. */
 export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
+  // A style can be picked as soon as its condition holds, before a run has earned it.
+  const styles = openStyles(profile);
   return {
     kind: "book",
     title: "Record book",
@@ -136,7 +138,8 @@ export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
     stats: statGroups(profile),
     unlocks: goalsOf(
       UNLOCKS.map((u) => {
-        const done = profile.unlocks.some((e) => e.id === u.id);
+        const done =
+          u.kind === "style" ? styles.includes(u.id) : profile.unlocks.some((e) => e.id === u.id);
         const goal = (name: string): HudGoal =>
           goalOf(u.id, name, u.how, done, progressOf(profile, u.condition));
         if (u.kind === "style") {

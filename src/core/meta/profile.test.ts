@@ -202,6 +202,14 @@ describe("counting a run", () => {
     // The run before, counted once more, isn't the last one started.
     expect(count(next, runWith(all, { number: 1, style: "handful" }))).toEqual(next);
     expect(resetProfile(next, 2)).toMatchObject({ styles: {}, style: "house-darts" });
+    // An older run that is counted late was not the last one.
+    const later = countRun(
+      NEW_PROFILE,
+      runWith([], { number: 2, style: "handful" }, "b"),
+      GAME_CONTENT,
+    );
+    const both = countRun(later, runWith([], { number: 1, style: "old-pair" }, "a"), GAME_CONTENT);
+    expect(both.style).toBe("handful");
   });
 
   it("takes a loss back from whoever the leg was lost to, not from who it is won against", () => {

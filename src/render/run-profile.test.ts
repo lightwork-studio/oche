@@ -2,12 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { legWon, runWith } from "../core/meta/fixtures";
-import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
-import { decodeProfile, encodeProfile } from "../core/meta/profile-save";
+import {
+  COUNTED_RUNS,
+  countRun,
+  NEW_PROFILE,
+  type Profile,
+  stillCounts,
+} from "../core/meta/profile";
+import { decodeProfile, encodeProfile, PROFILE_VERSION } from "../core/meta/profile-save";
 import { openUpgrades } from "../core/meta/unlocks";
 import { autoplayInput } from "../core/run/autoplay";
 import type { RunState } from "../core/run/run";
-import { decodeRunSave, encodeRunSave } from "../core/run/save";
+import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../core/run/save";
 import { type RunSession, resumeRunSession } from "../core/run/session";
 import { LEAVE_WAIT_MS } from "../platform/leaving";
 import { PATIENCE_MS } from "../platform/patience";
@@ -36,6 +42,19 @@ const OLD_SAVES = import.meta.glob<string>("../core/run/fixtures/run-v[89].save"
 });
 const V8_SAVE = OLD_SAVES["../core/run/fixtures/run-v8.save"] ?? "";
 const V9_SAVE = OLD_SAVES["../core/run/fixtures/run-v9.save"] ?? "";
+/** Every file an older game left behind: the runs of all versions, and the profiles. */
+const RUN_FILES = Object.entries(
+  import.meta.glob<string>("../core/run/fixtures/*.save", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+).map(([path, text]) => [path.replace(/^.*\/|\.save$/g, ""), text] as const);
+const PROFILE_FILES = import.meta.glob<string>("../core/meta/fixtures/*.save", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 type Storage = ReturnType<typeof memorySaveStorage>;
 
@@ -134,6 +153,94 @@ describe("a run and the player's profile", () => {
     expect(again.hudRun()?.styles?.last).toBe("handful");
     pickStyle(again);
     expect(again.run()).toMatchObject({ number: 2, style: "handful", screen: null });
+  });
+
+  it.each(RUN_FILES)(
+    "goes on with %s beside no profile and one of every version, and saves it as today's",
+    { timeout: 30_000 },
+    (_, text) => {
+      const old = decodeRunSave(text, PLACEHOLDER_LADDER).run;
+      expect(old.status).toBe("playing");
+      expect(Object.keys(PROFILE_FILES)).toHaveLength(2);
+      for (const profile of [null, ...Object.values(PROFILE_FILES)]) {
+        const storage = memorySaveStorage({
+          [RUN.save]: text,
+          ...(profile === null ? {} : { [PROFILE.save]: profile }),
+        });
+        const before = profile === null ? NEW_PROFILE : decodeProfile(profile);
+        const game = createRunGame("page", { storage });
+        expect(game.run()).toMatchObject({ canContinue: true, notice: null });
+        game.continueRun?.();
+        idle(game, SCREEN_GUARD_MS + STEP);
+        game.leaveShop?.();
+        idle(game, SCREEN_GUARD_MS + STEP);
+        game.chooseOpponent?.("safer");
+        for (let i = 0; i < 60 * 90 && game.state.phase !== "leg-over"; i++) {
+          game.step(autoplayInput(game), STEP);
+        }
+        game.pause?.();
+        expect(JSON.parse(storage.files.get(RUN.save) ?? "").version).toBe(SAVE_VERSION);
+        expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
+        const run = savedRun(storage);
+        expect(run).toMatchObject({ seed: old.seed, style: old.style, gear: old.gear });
+        expect(run.results.length).toBeGreaterThan(old.results.length);
+        const after = savedProfile(storage);
+        if (old.provisional || stillCounts(before, old)) {
+          expect(after.totals.runs).toBe(before.totals.runs + 1);
+          expect(after.totals.darts).toBeGreaterThan(before.totals.darts);
+          expect(after.style).toBe(old.style);
+        } else {
+          // Its number is from before the reset in that profile's past.
+          const { totals, counted, styles, style } = before;
+          expect(after).toMatchObject({ totals, counted, styles, style });
+        }
+        // And today's files load again.
+        const again = createRunGame("again", { storage }).run();
+        expect(again).toMatchObject({ seed: old.seed, notice: null, loaded: { status: "loaded" } });
+      }
+    },
+  );
+
+  it("counts a styled run once and under its own style, wherever saving fails as it starts", () => {
+    const every = { darts: 300, runsLost: 3 };
+    const before = { ...NEW_PROFILE, totals: { ...NEW_PROFILE.totals, ...every } };
+    const found = new Set<string>();
+    for (let failFrom = 0; failFrom < 12; failFrom++) {
+      const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+      const first = createRunGame("first", { storage });
+      first.newRun?.();
+      pickStyle(first, "handful");
+      stand(first, 500);
+      first.pause?.();
+      first.quitToMenu?.();
+      const { write } = storage;
+      let writes = 0;
+      storage.write = (name, text) => {
+        if (writes++ >= failFrom) throw new Error("EPERM");
+        write(name, text);
+      };
+      first.newRun?.();
+      idle(first, SCREEN_GUARD_MS + STEP);
+      first.confirmNewRun?.();
+      pickStyle(first, "all-weathers");
+      expect(first.run()).toMatchObject({ number: 2, style: "all-weathers", screen: null });
+      // The game stops there, and starts again with files it can write.
+      storage.write = write;
+      const at = `${failFrom} writes`;
+      createRunGame("second", { storage });
+      const run = savedRun(storage);
+      const profile = savedProfile(storage);
+      found.add(run.style);
+      expect(run.number, at).toBe(run.style === "handful" ? 1 : 2);
+      expect(profile.totals.runs, at).toBe(run.number);
+      expect(
+        profile.counted.runs.map((r) => r.run),
+        at,
+      ).toEqual(run.number === 1 ? [1] : [1, 2]);
+      expect(profile.style, at).toBe(run.style);
+    }
+    // It failed before the second run was saved, and after.
+    expect(found).toEqual(new Set(["handful", "all-weathers"]));
   });
 
   it("shows what was earned at the oche for a moment, then in the summary of that run", () => {

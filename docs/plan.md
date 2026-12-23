@@ -262,12 +262,13 @@ version with a migration (`src/core/run/save.ts`):
 - removing or renaming an upgrade, or removing one of its levels. Every run lists the upgrades it can
   draw from, so this touches every save, not only those of players who own it;
 - fewer charges a leg (`perLeg`) than a saved leg has spent;
-- fewer slots, or fewer offers on the counter;
+- fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
 - removing or renaming a hazard, a twist, a habit, a house rule or a starting style, or removing an
   opponent;
-- narrowing what a style's numbers may be (`GEAR_LIMITS`) past what a saved run holds;
+- adding, removing or renaming a number of the gear (`Gear`), since a run has to hold exactly those, or
+  narrowing what one may be (`GEAR_LIMITS`) past what a saved run holds;
 - building one of the first four with another factory, adding, removing or renaming one of its factory's
   numbers, or narrowing a number's range past one a saved leg can hold;
 - whether a twist clears the hazards (`Effect.clearsHazards`), or any other change to which numbers a
@@ -279,8 +280,9 @@ version with a migration (`src/core/run/save.ts`):
 
 These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
 rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
-play goes on with the new numbers. A style's numbers can change too, but a run in play keeps its own. The one exception is what a single 1 scores: a leg saved with a
-player on 1 is refused when nothing finishes 1 any more.
+play goes on with the new numbers. What a style gives can change too, fewer slots included, but a run in
+play keeps its own numbers. The one exception is what a single 1 scores: a leg saved with a player on 1
+is refused when nothing finishes 1 any more.
 
 New content needs no new version, so an older copy of the game that lacks it takes the save for a
 damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over it.
