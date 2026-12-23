@@ -28,7 +28,7 @@ import { type RunSession, resumeRunSession } from "../run/session";
 import { ownedEffects } from "../run/shop";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
-import { LEAGUE_FINAL_HAZARDS, MAX_HAZARD_LEVEL, PLACEHOLDER_LADDER } from "./ladder";
+import { LEAGUE_FINAL_HAZARDS, MAX_HAZARD_LEVEL, opponentAt, PLACEHOLDER_LADDER } from "./ladder";
 import { maxLevel } from "./schema";
 import { SHOP } from "./shop";
 import { UPGRADE_CONTENT } from "./upgrades";
@@ -133,6 +133,9 @@ function runWith(
   const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
   const card = (opponent: string, id: string) => ({
     opponent,
+    average: 60,
+    checkoutRate: 0.26,
+    quirk: null,
     twist: { id, numbers: id === "bounty-segment" ? { segment: 20 } : {} },
     gold: 10,
   });
@@ -143,6 +146,7 @@ function runWith(
     upgrades,
     hazards,
     deal: null,
+    foe: null,
     choice: {
       riskier: card("net-mender", twist),
       safer: card("deckhand", twist === "happy-hour" ? "quiet-night" : "happy-hour"),
@@ -216,7 +220,12 @@ describe("no twist makes a leg impossible", () => {
     for (const id of TWISTS) {
       const run = runWith(id);
       const { pipeline, hazards } = legEffects(run, LADDER, createPipeline([]), GAME_CONTENT);
-      const config = legConfig(LADDER, 3, pipeline, hazards);
+      const config = legConfig(
+        3,
+        { opponent: opponentAt("net-mender", { average: 60, checkoutRate: 0.26 }) },
+        pipeline,
+        hazards,
+      );
       const { scores } = currentLeg(startMatch(config.match).state);
       expect(scores, id).toHaveLength(2);
       for (const score of scores) expect(score, id).toBeGreaterThanOrEqual(301);

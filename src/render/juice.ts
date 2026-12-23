@@ -108,6 +108,18 @@ export const CROWD_REACTIONS: Readonly<
 /** At the end of a leg that won the run, 1.4 seconds after its checkout, they all cheer again. */
 export const RUN_WON_REACTION: CrowdReaction = Object.freeze({ kind: "cheer", size: 1 });
 
+/** A beaten boss: they all cheer again, and the house rings its bell for it. */
+export const BOSS_BEATEN_REACTION: CrowdReaction = Object.freeze({ kind: "cheer", size: 0.95 });
+
+/** `cues` for the step in which the player won a boss's leg, and the run goes on. */
+export function withBossBeaten(cues: Cues): Cues {
+  return {
+    ...cues,
+    sounds: [...cues.sounds, { name: "boss-beaten" }],
+    crowd: BOSS_BEATEN_REACTION,
+  };
+}
+
 /** `cues` for the step in which the player won the run. */
 export function withRunWon(cues: Cues): Cues {
   return { ...cues, crowd: RUN_WON_REACTION };

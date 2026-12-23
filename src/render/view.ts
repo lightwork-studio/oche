@@ -76,8 +76,8 @@ export interface RunView {
   readonly status: RunStatus;
   /**
    * The screen waiting for the player, or null while the leg is on: the title, the question before
-   * a new run replaces the saved one, the shop, the next leg's opponent cards, or the run's
-   * summary.
+   * a new run replaces the saved one, the shop, the next leg's opponent cards, the boss who waits at
+   * it, or the run's summary.
    */
   readonly screen: RunScreen | null;
   /** Whether the game is paused, over the leg, the shop or the opponent cards. */
@@ -88,6 +88,10 @@ export interface RunView {
   readonly venue: string;
   /** The opponent at the oche. */
   readonly opponent: string;
+  /** The content ID of their habit or house rule, or null. */
+  readonly quirk: string | null;
+  /** The numbers it has shut for the visit on show. */
+  readonly shut: readonly number[];
   readonly stats: RunStats;
   /** The content IDs of the player's upgrades, in their slots. */
   readonly upgrades: readonly string[];
@@ -128,10 +132,10 @@ export interface RunView {
 
 /**
  * A screen that waits for the player: the title, the question whether a new run may replace the
- * saved one, the record book, the shop between legs, the next leg's opponent cards, or the run's
- * summary.
+ * saved one, the record book, the shop between legs, the next leg's opponent cards, the boss who waits
+ * at it, or the run's summary.
  */
-export type RunScreen = "title" | "confirm" | "book" | "shop" | "choice" | "summary";
+export type RunScreen = "title" | "confirm" | "book" | "shop" | "choice" | "boss" | "summary";
 
 /** What the juice is doing now (see `juice.ts`). */
 export interface JuiceSummary {

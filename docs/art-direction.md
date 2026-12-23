@@ -128,6 +128,8 @@ about a character on their card, and for any other text with a voice.
 | Walt      | The regular          | Unhurried. Forty years of the same stool and the same excuses.     |
 | Frankie   | The pool shark       | Smooth. Always one bet ahead, and in the wrong game.               |
 | Peg       | The landlady         | Fond and final. Her house, her rules.                              |
+| Len       | The raffle seller    | Calls the draw. Every line is a ticket, and none of them wins.     |
+| Moira     | The quiz setter      | Marks your answers. Her decision is final.                         |
 | Bram      | The deckhand         | Eager and sorry. Delighted for everybody.                          |
 | Nell      | The net mender       | Few words. Judges the workmanship.                                 |
 | Solveig   | The ferry captain    | An announcement over the loudspeaker. No contractions.             |
@@ -140,6 +142,13 @@ about a character on their card, and for any other text with a voice.
 | Ilse      | The mountain guide   | Calm to the point of alarm.                                        |
 | Anselm    | The lodge keeper     | Feeds you, whatever happened.                                      |
 | Odile     | The avalanche warden | Whispers. Applause is a hazard.                                    |
+| Cuthbert  | The treasurer        | Counts the cost of everything, down to the biscuit.                |
+| Maud      | The minute taker     | For the record, in the past tense.                                 |
+| Agnes     | The sandwich steward | Everybody is dear, and nobody has eaten enough.                    |
+| Percy     | The vice chair       | A speech for an office he doesn't hold yet.                        |
+| Gideon    | The trophy polisher  | Tender, to a cup. Everything else leaves fingerprints.             |
+| Linus     | The first reserve    | Overjoyed to be asked. Expects to be sent back to the bench.       |
+| Hortense  | The chair            | Runs every leg as a meeting, and waits for no vote.                |
 
 Capitals are for Berta, and exclamation marks for those who mean them: Berta, Bram, and now and
 then somebody carried away. The words are data in
@@ -171,7 +180,8 @@ no image files and they are sharp at any size.
   the joke. Nobody resembles a real person or another game's character.
 
 **A new character** is one entry in `cast.ts` with an ID, a name of one word, a role, a line for
-the card, a look and the lines. The ladder then refers to the ID. IDs are kept in saves, so they
+the card, a look and the lines, and a habit if they have one. The ladder then lists the ID among a venue's
+regulars. IDs are kept in saves, so they
 never change. A name, a look or a line can.
 
 ## Palette
@@ -513,9 +523,9 @@ _A leg (`leg-hud`): the chalkboard scores, the visit with its chalk darts left a
 route behind an "Out" badge, the economy on wood, the turn with its timer at the top, and the
 opponent at the bottom left._
 
-![The cast: fifteen framed portraits with their names](art-direction/cast.png)
+![The cast: twenty-four framed portraits with their names](art-direction/cast.png)
 
-_The cast (`cast-gallery`): the fifteen opponents of the ladder, in the order it meets them._
+_The cast (`cast-gallery`): the twenty regulars and the four bosses, venue by venue, each boss last._
 
 ![Banter: a line on a strip of card over the opponent's portrait](art-direction/banter.png)
 

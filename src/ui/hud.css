@@ -121,6 +121,7 @@
   font-weight: 600;
   color: var(--kit-chalk-dim);
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .hud-score {
@@ -1651,7 +1652,7 @@
   font-weight: 700;
 }
 
-.hud-opponent .hud-opponent-stat-label {
+.hud-opponent-stats .hud-opponent-stat-label {
   margin-right: var(--kit-space-2);
   color: var(--kit-card-ink-soft);
 }

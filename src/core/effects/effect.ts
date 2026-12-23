@@ -262,18 +262,21 @@ export interface AppliedBends {
   readonly extraDarts: number;
 }
 
-/** What the run's player has thrown in a leg, for `assertState` to hold a saved state against. */
+/** What was thrown in a leg, for `assertState` to hold a saved state against. */
 export interface LegSoFar {
-  /** Their finished visits, in order. */
+  /** The run's player's finished visits, in order. */
   readonly visits: readonly Visit[];
   /** The darts counted in their visit in play. Empty when it isn't their visit. */
   readonly darts: readonly Dart[];
+  /** The same of everyone else's. */
+  readonly rival: { readonly visits: readonly Visit[]; readonly darts: readonly Dart[] };
 }
 
 /** The start of a leg, which is also what the run keeps between legs. */
 export const LEG_START: LegSoFar = Object.freeze({
   visits: Object.freeze([]),
   darts: Object.freeze([]),
+  rival: Object.freeze({ visits: Object.freeze([]), darts: Object.freeze([]) }),
 });
 
 /**

@@ -38,11 +38,19 @@ describe("a dealt leg", { timeout: 60_000 }, () => {
     }
   });
 
-  it("deals every ladder leg, every twist, and sets with and without their bonus", () => {
+  it("deals every ladder leg, twist, habit and house rule, and sets with and without their bonus", () => {
     expect(new Set(legs.map((l) => l.leg)).size).toBe(PLACEHOLDER_LADDER.legs.length);
     const twists = new Set(legs.map((l) => l.twist));
     for (const { id } of GAME_CONTENT.ofKind("twist")) expect(twists).toContain(id);
     expect(twists).toContain(null);
+    const quirks = new Set(legs.map((l) => l.quirk));
+    for (const kind of ["habit", "rule"] as const) {
+      for (const { id } of GAME_CONTENT.ofKind(kind)) expect(quirks).toContain(id);
+    }
+    // As in the game, a house rule has no twist beside it, and a habit can.
+    const rules: readonly (string | null)[] = GAME_CONTENT.ofKind("rule").map((d) => d.id);
+    expect(legs.filter((l) => rules.includes(l.quirk) && l.twist !== null)).toEqual([]);
+    expect(legs.some((l) => l.quirk !== null && l.twist !== null)).toBe(true);
     for (const on of [true, false]) {
       expect(legs.some((l) => l.bonuses === on && l.sets.length > 0)).toBe(true);
     }

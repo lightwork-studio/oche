@@ -278,8 +278,8 @@ export const USAGE = `Plays Oche runs headless with a bot and reports the balanc
   --seed     the base seed every run's seed is made from
   --profile  full: every upgrade is unlocked; new: only what a new player starts with
   --probes   legs for each variant of each paired probe, at each skill (0: none)
-  --outliers what every upgrade, level, set, twist and hazard is worth, from this many dealt legs at
-             each skill, and which stand out (docs/simulator.md says how many it takes)
+  --outliers what every upgrade, level, set, twist, habit, house rule and hazard is worth, from this
+             many dealt legs at each skill, and which stand out (docs/simulator.md says how many)
   --bot      who plays: ${BOT_KINDS.join(" or ")} (default ${DEFAULT_BOT})
   --hurry    how much the human bot minds the clock, 1 as it is set: a guess to try out
   --form     how well and how fast each skill throws alone, over this many darts

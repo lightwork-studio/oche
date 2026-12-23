@@ -16,7 +16,8 @@ import { PLAYER } from "../core/run/run";
 import { reticleAt, stepThrower } from "../core/throw/thrower";
 import type { Vec2 } from "../core/vec2";
 import { lightLevel } from "../render/flicker";
-import { type BotInput, type ThrowBot, targetNow } from "./bot";
+import { type AimChoice, answering } from "./answers";
+import type { BotInput, ThrowBot } from "./bot";
 import { MAX_SKILL, MIN_SKILL, type SkillPolicy } from "./policy";
 
 /**
@@ -55,6 +56,8 @@ import { MAX_SKILL, MIN_SKILL, type SkillPolicy } from "./policy";
  * - Narrower beds, a quicker hand and less breath (Black Ice, Jukebox, Thin Air) need no rule of
  *   their own: the board, the sway and the breath it throws with are the leg's.
  * - Moved numbers (Wrong Numbers): it has to find a number that isn't in its usual place.
+ * - An opponent's habit and a boss's house rule: it has read them, and aims by them (`answers.ts`). The
+ *   landlady's clock is the clock, above.
  *
  * Its target, its shopping and its cards come from the skill's policy (`policy.ts`), like the quick
  * bot's. `docs/simulator.md` says how the numbers below were set and which of them are guesses.
@@ -288,19 +291,20 @@ interface Plan {
 
 /**
  * A human bot with this throw, planning with `policy`. Like the quick bot it is stateful, so use one
- * per run, and it draws only from its own `rng`.
+ * per run, and it draws only from its own `rng`. `choose` is where it aims.
  */
 export function createHumanBot(
   human: HumanThrow,
   policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
   rng: Rng,
+  choose: AimChoice = answering,
 ): ThrowBot {
   let plan: Plan | null = null;
   let mouse: Vec2 = { x: 0, y: 0 };
   let last: { readonly bed: string; readonly visit: number } | null = null;
 
   const planDart = (key: string, visit: number, state: PlayState, config: PlayConfig): Plan => {
-    const target = targetNow(policy, state, config);
+    const target = choose(policy, state, config);
     const dart = currentLeg(state.match).current;
     const dartsLeft = dart === null ? 1 : dart.dartsAllowed - dart.darts.length;
     const conditions = conditionsOf(state, config);

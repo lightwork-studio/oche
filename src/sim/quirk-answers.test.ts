@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
+import { EVEN_RIVALS } from "./dealt";
+import { quirkAnswerTest } from "./quirk-answers";
+
+/** Legs out of 100 an answer has to win on top. */
+const WORTH = 5;
+const LEGS = 200;
+
+/** Legs in 100 the answer to `quirk` wins on top at `skill`, against somebody as strong. */
+function worth(quirk: string, skill: number): number {
+  const rival = EVEN_RIVALS[skill];
+  if (rival === undefined) throw new Error(`no even rival for skill ${skill}`);
+  const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", LEGS);
+  return ((won.answers - won.ignores) / LEGS) * 100;
+}
+
+describe("knowing a habit or a house rule", { timeout: 120_000 }, () => {
+  const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
+
+  it.each(habits)("wins at least 5 legs more in 100 against %s", (quirk) => {
+    for (const skill of [3, 4]) {
+      expect(worth(quirk, skill), `skill ${skill}`).toBeGreaterThanOrEqual(WORTH);
+    }
+  });
+
+  // The clock of Last Orders asks for nothing but trebles, which the bot goes for anyway.
+  const rules = GAME_CONTENT.ofKind("rule").map((d) => d.id);
+  it.each(rules.filter((id) => id !== "last-orders"))("wins as many under %s", (quirk) => {
+    expect(worth(quirk, 4)).toBeGreaterThanOrEqual(WORTH);
+  });
+});

@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
+import { GAME_CONTENT } from "../src/core/content/game";
+import { quirkDetail } from "../src/core/content/quirks";
 import { ACHIEVEMENTS } from "../src/core/meta/achievements";
 import { NEW_PROFILE } from "../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
@@ -42,12 +44,20 @@ const SQUARES = [
 
 const longest = (texts: readonly string[]): string =>
   texts.reduce((a, b) => (b.length > a.length ? b : a));
+const HABITS = GAME_CONTENT.ofKind("habit");
 /** The longest texts a note of something earned can hold, and an opponent's longest line. */
 const LONGEST = {
   name: longest(ACHIEVEMENTS.map((a) => a.name)),
   how: longest(ACHIEVEMENTS.map((a) => a.how)),
   line: longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat())),
   notice: longest(Object.values(NOTICES)),
+  habit: {
+    label: "Habit",
+    name: longest(HABITS.map((h) => h.name)),
+    about: longest(HABITS.map((h) => h.description)),
+    detail: longest(HABITS.map(quirkDetail)),
+    status: "Going for the bull",
+  },
 };
 
 /** Puts a notice about the save on show. Time is frozen, so the HUD leaves it there. */
@@ -193,6 +203,16 @@ test.describe("what the player earns", () => {
         const seen = (e: Element): boolean => getComputedStyle(e).visibility === "visible";
         banter.hidden = false;
         banter.textContent = longest.line;
+        // A habit beside the leg takes some of the column too.
+        const quirk = document.querySelector<HTMLElement>('[data-testid="quirk"]');
+        if (quirk === null) throw new Error("the HUD has no habit");
+        quirk.hidden = false;
+        for (const [part, words] of Object.entries(longest.habit)) {
+          const e = quirk.querySelector<HTMLElement>(`[data-testid="quirk-${part}"]`);
+          if (e === null) throw new Error(`the habit has no ${part}`);
+          e.hidden = false;
+          e.textContent = words;
+        }
         // The whole board, numbers and all.
         const board = Array.from({ length: 72 }, (_, i) => {
           const a = (i / 72) * 2 * Math.PI;
@@ -202,6 +222,7 @@ test.describe("what the player earns", () => {
         const parts = [
           "run-bar",
           "twist",
+          "quirk",
           "hazards",
           "turn",
           "scoreboard",

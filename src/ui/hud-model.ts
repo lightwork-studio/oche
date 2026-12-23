@@ -55,17 +55,19 @@ export interface HudModel {
   readonly hazards: readonly HudHazard[];
   /** The rule twist of the leg at the oche, from the opponent card the player picked, or null. */
   readonly twist: HudTwist | null;
+  /** The habit or the house rule of the opponent at the oche, and what it is doing, or null. */
+  readonly quirk: HudQuirk | null;
   /**
    * A screen over the game that waits for the player: the title, the question before a new run
-   * replaces the saved one, the shop between legs, the next leg's opponent cards, or the run's
-   * summary.
+   * replaces the saved one, the shop between legs, the next leg's opponent cards, the boss who waits
+   * at it, or the run's summary.
    */
   readonly screen: HudScreen | null;
   /** The pause menu, over everything else, while the game is paused. */
   readonly pause: HudPause | null;
   /**
-   * Whether the game can be paused now (Escape pauses it): in a run's leg, its shop or at its
-   * opponent cards.
+   * Whether the game can be paused now (Escape pauses it): in a run's leg, its shop, at its
+   * opponent cards or a boss's announcement.
    */
   readonly pausable: boolean;
   /** A note on the run's save, or the profile's, the player should know about, until they dismiss it. */
@@ -83,6 +85,8 @@ export interface HudTurn {
    * why the rings change with the turn. Null while everyone throws at the same board.
    */
   readonly board: string | null;
+  /** In the leg's first visit: that it is the first throw, and why it is theirs. Null after it. */
+  readonly first: string | null;
 }
 
 /**
@@ -133,6 +137,26 @@ export interface HudTwist {
   readonly detail: string;
 }
 
+/** What somebody does their own way, as the cards say it. */
+export interface HudHabit {
+  /** Its content ID. */
+  readonly id: string;
+  /** Whether it is a boss's house rule, for everyone, rather than somebody's habit. */
+  readonly rule: boolean;
+  /** `Habit` or `House rule`. */
+  readonly label: string;
+  readonly name: string;
+  readonly description: string;
+  /** What to do about it: `Put a dart in the 13`. */
+  readonly detail: string;
+}
+
+/** The same beside the leg. */
+export interface HudQuirk extends HudHabit {
+  /** What it is doing now, in short lines. */
+  readonly status: readonly string[];
+}
+
 /** The opponent as a character of the cast (`core/content/cast.ts`). */
 export interface HudOpponent {
   /** Their ID in the cast, which has their portrait. */
@@ -154,6 +178,8 @@ export interface HudCard {
   readonly character: (HudOpponent & { readonly about: string }) | null;
   /** The opponent's stats as they read: `Average` `62`, `Checkout` `27%`. */
   readonly stats: readonly { readonly label: string; readonly value: string }[];
+  /** Their habit, or null for somebody who just plays. */
+  readonly habit: HudHabit | null;
   readonly twist: HudTwist & { readonly description: string };
   /** The reward as it reads: `+40 gold for the win`. */
   readonly reward: string;
@@ -184,9 +210,13 @@ export type HudScreen =
       readonly kind: "choice";
       readonly title: string;
       readonly line: string;
+      /** Who throws first, and why. */
+      readonly first: string;
       /** The riskier card first, then the safer. */
       readonly cards: readonly HudCard[];
     }
+  /** A boss waits at the next leg: who they are and the rule they play by, before it starts. */
+  | HudBoss
   /** The run is over. */
   | {
       readonly kind: "summary";
@@ -199,6 +229,20 @@ export type HudScreen =
       /** The run's seed, to copy and play again. */
       readonly seed: string;
     };
+
+/** A boss's announcement. */
+export interface HudBoss {
+  readonly kind: "boss";
+  readonly title: string;
+  readonly line: string;
+  readonly first: string;
+  readonly opponent: string;
+  readonly character: HudCard["character"];
+  readonly stats: HudCard["stats"];
+  readonly rule: HudHabit;
+  /** What beating them pays: `+50 gold for the win`. */
+  readonly reward: string;
+}
 
 /** The title screen. */
 export interface HudTitle {
@@ -348,6 +392,14 @@ export interface HudRunInput {
   readonly venue: string;
   /** The opponent at the oche. */
   readonly opponent: string;
+  /** All there is to say about them. */
+  readonly foe: HudFoeInput;
+  /** Whether the player throws first in the leg at the oche. */
+  readonly starts: boolean;
+  /** Whether nobody has finished a visit in it yet. */
+  readonly opening: boolean;
+  /** What the opponent's quirk is doing now. */
+  readonly quirkNow: readonly string[];
   /** The screen on show, if any. */
   readonly screen: HudScreen["kind"] | null;
   /** Whether the game is paused. */
@@ -378,19 +430,27 @@ export interface HudChoiceInput {
   readonly leg: number;
   /** Its venue. */
   readonly venue: string;
+  /** Whether the player throws first in it. */
+  readonly starts: boolean;
   readonly riskier: HudCardInput;
   readonly safer: HudCardInput;
 }
 
-export interface HudCardInput {
+/** Somebody a leg is against. */
+export interface HudFoeInput {
   /** The opponent's ID, which is their character's in the cast. */
   readonly id: string;
   readonly opponent: string;
   readonly average: number;
   /** From 0 to 1. */
   readonly checkoutRate: number;
-  readonly twist: HudTwist & { readonly description: string };
+  /** Their habit or house rule, or null. */
+  readonly quirk: Omit<HudHabit, "label"> | null;
   readonly gold: number;
+}
+
+export interface HudCardInput extends HudFoeInput {
+  readonly twist: HudTwist & { readonly description: string };
 }
 
 export interface HudPlayer {
@@ -402,6 +462,8 @@ export interface HudPlayer {
   readonly active: boolean;
   /** Whether this is the person at the keyboard. */
   readonly you: boolean;
+  /** Whether they threw first in a run's leg. */
+  readonly first: boolean;
 }
 
 export interface HudVisit {
@@ -491,12 +553,14 @@ export function hudModel(
   const turnSeat = play.seats[play.turn];
   const yourTurn = turnSeat?.kind === "human";
   const earned = run?.progress == null || run.screen !== null ? [] : toastsOf(run.progress);
+  const starter = (you: boolean): boolean => run !== null && run.starts === you;
   const players = play.scores.map((score, i) => ({
     name: play.seats[i]?.name ?? `Player ${i + 1}`,
     score,
     legs: play.legsWon[i] ?? 0,
     active: !over && i === play.turn,
     you: play.seats[i]?.kind === "human",
+    first: starter(play.seats[i]?.kind === "human"),
   }));
   const throwing = play.phase === "aiming" || play.phase === "flight";
   const away = play.result !== null || (run !== null && run.screen !== null);
@@ -511,6 +575,7 @@ export function hudModel(
             name: turnSeat.name,
             you: yourTurn,
             board: play.board === null ? null : BOARD_LABELS[play.board],
+            first: run?.opening === true && starter(yourTurn) ? `First throw. ${FIRST_WHY}` : null,
           },
     visit: visitOf(play, turnSeat?.name ?? "", yourTurn),
     checkout:
@@ -542,6 +607,10 @@ export function hudModel(
       run?.twist == null || run.screen !== null
         ? null
         : { id: run.twist.id, name: run.twist.name, detail: run.twist.detail },
+    quirk:
+      run === null || run.screen !== null || run.foe.quirk === null
+        ? null
+        : { ...habitOf(run.foe.quirk), status: run.quirkNow },
     screen: run === null ? null : screenOf(run),
     pause: run?.paused === true ? pauseOf(run) : null,
     pausable: run?.pausable === true,
@@ -614,23 +683,43 @@ const RISK_TAGS: Readonly<Record<Risk, string>> = { riskier: "Riskier", safer: "
 export const RISK_KEYS: Readonly<Record<Risk, string>> = { riskier: "1", safer: "2" };
 
 function cardOf(risk: Risk, card: HudCardInput): HudCard {
-  const found = findCharacter(card.id);
   return {
     risk,
     tag: RISK_TAGS[risk],
     key: RISK_KEYS[risk],
-    opponent: card.opponent,
+    ...foeOf(card),
+    habit: card.quirk === null ? null : habitOf(card.quirk),
+    twist: { ...card.twist },
+  };
+}
+
+/** What a card and a boss's announcement both say of somebody. */
+function foeOf(foe: HudFoeInput): Pick<HudCard, "opponent" | "character" | "stats" | "reward"> {
+  const found = findCharacter(foe.id);
+  return {
+    opponent: foe.opponent,
     character:
       found === null
         ? null
-        : { id: found.id, name: card.opponent, role: found.role, about: found.about },
+        : { id: found.id, name: foe.opponent, role: found.role, about: found.about },
     stats: [
-      { label: "Average", value: card.average.toFixed(0) },
-      { label: "Checkout", value: `${(card.checkoutRate * 100).toFixed(0)}%` },
+      { label: "Average", value: foe.average.toFixed(0) },
+      { label: "Checkout", value: `${(foe.checkoutRate * 100).toFixed(0)}%` },
     ],
-    twist: { ...card.twist },
-    reward: `+${card.gold} gold for the win`,
+    reward: `+${foe.gold} gold for the win`,
   };
+}
+
+function habitOf(quirk: NonNullable<HudFoeInput["quirk"]>): HudHabit {
+  return { ...quirk, label: quirk.rule ? "House rule" : "Habit" };
+}
+
+/** Why whoever throws first does. */
+const FIRST_WHY = "It changes hands every leg.";
+
+/** Who throws first in a leg, and why. `them` is the opponent's name, or null while still open. */
+export function firstThrow(you: boolean, them: string | null): string {
+  return `${you ? "You have" : `${them ?? "Your opponent"} has`} the first throw. ${FIRST_WHY}`;
 }
 
 /**
@@ -714,7 +803,21 @@ function screenOf(run: HudRunInput): HudScreen | null {
         kind: "choice",
         title: "Who's up next?",
         line: `Leg ${choice.leg + 1} of ${stats.legs} at ${choice.venue}. Take your pick.`,
+        first: firstThrow(choice.starts, null),
         cards: [cardOf("riskier", choice.riskier), cardOf("safer", choice.safer)],
+      };
+    }
+    case "boss": {
+      const { foe } = run;
+      if (foe.quirk === null) return null;
+      const last = run.leg === stats.legs - 1;
+      return {
+        kind: "boss",
+        title: `${foe.opponent} is waiting`,
+        line: `${last ? "The last leg" : `Leg ${run.leg + 1} of ${stats.legs}`}, and the boss of ${run.venue}.`,
+        first: firstThrow(run.starts, foe.opponent),
+        ...foeOf(foe),
+        rule: habitOf(foe.quirk),
       };
     }
     case "summary": {
@@ -928,7 +1031,7 @@ function resultOf(
   const from = stats?.checkout == null ? "" : ` ${stats.checkout}`;
   return {
     won,
-    title: won ? "Leg won" : "Leg lost",
+    title: !won ? "Leg lost" : run?.foe.quirk?.rule === true ? `${run.opponent} beaten` : "Leg won",
     line: `${won ? "You" : name} checked out${from} in ${stats?.darts ?? 0} darts.`,
     legs: play.legsWon.join(" – "),
     action: run === null ? "Rematch" : runAction(run),

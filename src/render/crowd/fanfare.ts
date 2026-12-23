@@ -11,14 +11,14 @@ import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE } from "../venue";
  * Where a piece is follows from its fanfare's age alone, so a moment always looks the same. Every
  * piece keeps to the sides: none of them ever passes in front of the board.
  *
- * To give another moment a fanfare, such as a beaten boss, add it to `FANFARES` and `FIRST_PIECE`,
- * and start it (`Moments.celebrate` in `moments.ts`).
+ * To give another moment a fanfare, add it to `FANFARES` and `FIRST_PIECE`, and start it
+ * (`Moments.celebrate` in `moments.ts`).
  */
 
 export type FanfareStyle = "beer-mats" | "signal-flags" | "snow" | "confetti";
 
 /** The moments that get one. */
-export type FanfareKind = "maximum" | "checkout" | "run";
+export type FanfareKind = "maximum" | "checkout" | "boss" | "run";
 
 export interface Fanfare {
   /** How many pieces fly. */
@@ -32,6 +32,7 @@ export interface Fanfare {
 export const FANFARES: Readonly<Record<FanfareKind, Fanfare>> = Object.freeze({
   maximum: { pieces: 34, ms: 2600, light: 0.7 },
   checkout: { pieces: 60, ms: 3200, light: 1 },
+  boss: { pieces: 95, ms: 4800, light: 1.2 },
   run: { pieces: 130, ms: 6500, light: 1.4 },
 });
 
@@ -45,7 +46,8 @@ const MOST_PIECES = Object.values(FANFARES).reduce((sum, f) => sum + f.pieces, 0
 const FIRST_PIECE = Object.freeze({
   maximum: 0,
   checkout: FANFARES.maximum.pieces,
-  run: FANFARES.maximum.pieces + FANFARES.checkout.pieces,
+  boss: FANFARES.maximum.pieces + FANFARES.checkout.pieces,
+  run: FANFARES.maximum.pieces + FANFARES.checkout.pieces + FANFARES.boss.pieces,
 }) satisfies Readonly<Record<FanfareKind, number>>;
 
 /** A fanfare under way. */

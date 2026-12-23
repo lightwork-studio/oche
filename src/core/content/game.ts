@@ -1,4 +1,5 @@
 import { HAZARD_CONTENT, HAZARD_FACTORIES } from "./hazards";
+import { QUIRK_CONTENT, QUIRK_FACTORIES } from "./quirks";
 import { type ContentRegistry, loadContent } from "./registry";
 import { BONUS_CONTENT } from "./traits";
 import { TWIST_CONTENT, TWIST_FACTORIES } from "./twists";
@@ -7,9 +8,16 @@ import { STAPLE_CONTENT, UPGRADE_CONTENT } from "./upgrades";
 
 /**
  * The game's content, checked when the game loads: the hazards, the rule twists, the shop's
- * upgrades (the staples and the upgrades it rolls), and the set bonuses.
+ * upgrades (the staples and the upgrades it rolls), the set bonuses, and the opponents' quirks.
  */
 export const GAME_CONTENT: ContentRegistry = loadContent(
-  [...HAZARD_CONTENT, ...TWIST_CONTENT, ...STAPLE_CONTENT, ...UPGRADE_CONTENT, ...BONUS_CONTENT],
-  [...HAZARD_FACTORIES, ...TWIST_FACTORIES, ...UPGRADE_FACTORIES],
+  [
+    ...HAZARD_CONTENT,
+    ...TWIST_CONTENT,
+    ...STAPLE_CONTENT,
+    ...UPGRADE_CONTENT,
+    ...BONUS_CONTENT,
+    ...QUIRK_CONTENT,
+  ],
+  [...HAZARD_FACTORIES, ...TWIST_FACTORIES, ...UPGRADE_FACTORIES, ...QUIRK_FACTORIES],
 );

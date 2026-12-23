@@ -40,6 +40,7 @@ import {
 } from "./banter";
 import { MM } from "./board/board-mesh";
 import { boardOnShow, widestRadius } from "./board/changeover";
+import { createShutShade } from "./board/shut-shade";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
 import {
@@ -67,6 +68,7 @@ import {
   type JuiceState,
   shakeOffset,
   stepJuice,
+  withBossBeaten,
   withRunWon,
 } from "./juice";
 import { FIXED_STEP_MS } from "./loop";
@@ -120,9 +122,13 @@ export interface OcheGame {
   readonly nextVenue?: VenueId | null;
   /**
    * Whether the game waits on a screen (the title, the shop, the opponent cards, a run's
-   * summary) or is paused: nothing steps, and clicks throw nothing.
+   * summary, a boss's announcement) or is paused: nothing steps, and clicks throw nothing.
    */
   readonly waiting: boolean;
+  /** Whether the leg at the oche is a boss's. Beating one is celebrated bigger. */
+  readonly boss?: boolean;
+  /** The numbers that score nothing in the visit on show. The board has them shaded. */
+  readonly shut?: readonly number[];
   /** Whether the game is paused: the frame loop then takes no steps at all. */
   readonly paused?: boolean;
   /** Moves play on by one step, and returns what happened. */
@@ -137,6 +143,8 @@ export interface OcheGame {
   run(): RunView | null;
   /** The title's Continue button. */
   continueRun?(): void;
+  /** The button on a boss's announcement: the leg starts. */
+  stepUp?(): void;
   /** Picks one of the next leg's opponent cards on the choice screen, and starts the leg. */
   chooseOpponent?(risk: Risk): void;
   /**
@@ -303,6 +311,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onResultAction: () => game.resultAction(),
       onContinueRun: () => game.continueRun?.(),
       onChooseOpponent: (risk) => game.chooseOpponent?.(risk),
+      onStepUp: () => game.stepUp?.(),
       onNewRun: (seed) => game.newRun?.(seed),
       onConfirmNewRun: () => game.confirmNewRun?.(),
       onBack: () => game.back?.(),
@@ -358,6 +367,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     });
     cleanups.push(() => hazards.dispose());
     stage.scene.add(hazards.object);
+    const shade = createShutShade(stage.board.face);
+    cleanups.push(() => shade.dispose());
     const from = new THREE.Vector3();
     /** The camera's resting turn, kept while a shake draws a frame. */
     const rest = new THREE.Quaternion();
@@ -409,7 +420,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         darts.map(() => ({ landing: { x: 0, y: 0 }, progress: 0.5, roll: 0 })),
         () => path,
       );
-      show.warmUp(renderer, path, () => hazards.warmUp(() => stage.render()));
+      show.warmUp(renderer, path, () => hazards.warmUp(() => shade.warmUp(() => stage.render())));
       for (const dart of darts) dart.visible = false;
       paths.clear();
       renderer.setViewport(viewport);
@@ -460,9 +471,24 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           return missSurface(landing, state.geometry, game.venue, widestRadius(state), shift);
         });
         const runWon = events.some((e) => e.type === "legOver") && game.run()?.status === "won";
-        const cues = runWon ? withRunWon(landed) : landed;
+        // The run's last boss has the run's own celebration, which is bigger still.
+        const bossBeaten =
+          !runWon &&
+          game.boss === true &&
+          events.some((e) => e.type === "legOver") &&
+          config.seats[state.match.winner ?? -1]?.kind === "human";
+        const cues = runWon ? withRunWon(landed) : bossBeaten ? withBossBeaten(landed) : landed;
         const { aspect } = stage.camera;
-        moments.watch({ state, config, events, cues, yours: yourVisit(), runWon, aspect });
+        moments.watch({
+          state,
+          config,
+          events,
+          cues,
+          yours: yourVisit(),
+          runWon,
+          bossBeaten,
+          aspect,
+        });
         show.step(
           { yours: yourVisit(), phase: state.phase, dartsLeft: dartsLeft(state.match) },
           events,
@@ -513,6 +539,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           ice: iceOnShow(state, config, reducedMotion),
           tune: jukeboxTune(state.inForce[jukebox.type]),
         });
+        shade.show(state.geometry, game.shut ?? []);
         const playing = play.phase !== "leg-over" && !game.waiting;
         const yours = yourVisit() && playing;
         // Over the board the cursor would hide what is under it, and the reticle shows the aim

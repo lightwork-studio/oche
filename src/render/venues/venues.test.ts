@@ -65,10 +65,10 @@ function resources(venue: Venue): Set<THREE.EventDispatcher<{ dispose: object }>
 }
 
 describe("the venues", () => {
-  it("has a scene for every venue on the ladder, and the League Final besides", () => {
+  it("has a scene for every venue on the ladder, and no other", () => {
     const ladder = PLACEHOLDER_LADDER.venues.map((v) => venueIdOf(v.id));
-    expect(ladder).toEqual(["back-room", "harbour-bar", "ski-lodge"]);
-    expect(VENUE_IDS).toEqual([...ladder, "league-final"]);
+    expect(ladder).toEqual(["back-room", "harbour-bar", "ski-lodge", "league-final"]);
+    expect(VENUE_IDS).toEqual(ladder);
     expect(() => venueIdOf("moon-base")).toThrow(/no scene/);
   });
 

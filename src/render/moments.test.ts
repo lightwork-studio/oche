@@ -20,7 +20,15 @@ import type { Vec2 } from "../core/vec2";
 import { boardOnShow } from "./board/changeover";
 import { REACTION_MS } from "./crowd/crowd-motion";
 import { FANFARES } from "./crowd/fanfare";
-import { CROWD_REACTIONS, cuesFor, NO_CUES, RUN_WON_REACTION, withRunWon } from "./juice";
+import {
+  BOSS_BEATEN_REACTION,
+  CROWD_REACTIONS,
+  cuesFor,
+  NO_CUES,
+  RUN_WON_REACTION,
+  withBossBeaten,
+  withRunWon,
+} from "./juice";
 import { createMoments, type Moments, PUNCHES } from "./moments";
 
 const STEP = 1000 / 60;
@@ -89,9 +97,10 @@ class Game {
       state: this.state,
       config: this.config,
       events: step.events,
-      cues: over && this.wins ? withRunWon(cues) : cues,
+      cues: over && this.wins ? withRunWon(cues) : over && this.boss ? withBossBeaten(cues) : cues,
       yours: this.state.turn === this.you,
       runWon: over && this.wins,
+      bossBeaten: over && this.boss,
       aspect: this.aspect,
     });
   }
@@ -101,6 +110,9 @@ class Game {
 
   /** Whether the leg wins its winner the run. */
   wins = false;
+
+  /** Whether it is a boss's leg, and the winner's run goes on. */
+  boss = false;
 
   wait(ms: number): void {
     for (let t = 0; t < ms - 1e-9; t += STEP) this.step();
@@ -376,11 +388,22 @@ describe("the big moments", () => {
     expect(moments.crowd.fanfares).toEqual([{ kind: "run", ageMs: 0 }]);
   });
 
-  it("can give any other moment a fanfare, such as a beaten boss", () => {
-    const moments = createMoments();
-    moments.celebrate("run");
-    expect(moments.crowd.fanfares).toEqual([{ kind: "run", ageMs: 0 }]);
-    for (let t = 0; t <= FANFARES.run.ms; t += STEP) moments.step(STEP, false);
-    expect(moments.crowd.fanfares).toEqual([]);
+  it("celebrates a beaten boss bigger than any other leg, and smaller than a won run", () => {
+    const game = new Game(ON_40);
+    game.boss = true;
+    game.throwAt("D20");
+    while (!game.events.some((e) => e.type === "legOver")) game.step();
+    expect(game.moments.crowd.fanfares.map((f) => f.kind)).toEqual(["checkout", "boss"]);
+    expect(game.newest).toEqual({ ...BOSS_BEATEN_REACTION, ageMs: 0, endingMs: null });
+    expect(withBossBeaten(NO_CUES)).toEqual({
+      ...NO_CUES,
+      sounds: [{ name: "boss-beaten" }],
+      crowd: BOSS_BEATEN_REACTION,
+    });
+    const { checkout, boss, run } = FANFARES;
+    for (const size of ["pieces", "ms", "light"] as const) {
+      expect(boss[size]).toBeGreaterThan(checkout[size]);
+      expect(boss[size]).toBeLessThan(run[size]);
+    }
   });
 });

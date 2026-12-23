@@ -180,7 +180,7 @@ describe("counting a run", () => {
     // The leg's darts count once: the most that was thrown in it, either way.
     expect(won.totals).toMatchObject({ darts: 15 + 18, gold: 120 });
     const all = PLACEHOLDER_LADDER.legs.map(() => legWon());
-    expect(count(won, runWith(all)).totals).toMatchObject({ runsWon: 1, runsLost: 0, legsWon: 9 });
+    expect(count(won, runWith(all)).totals).toMatchObject({ runsWon: 1, runsLost: 0, legsWon: 13 });
     // Lost once more, it is the same loss.
     expect(count(lost, runWith([legWon(), legLost()]))).toEqual(lost);
   });
@@ -286,8 +286,8 @@ describe("counting a run", () => {
 
   it("counts a won run", () => {
     const won = count(NEW_PROFILE, runWith(PLACEHOLDER_LADDER.legs.map(() => legWon())));
-    expect(won.totals).toMatchObject({ runsWon: 1, runsLost: 0, legsWon: 9 });
-    expect(won.bests.run).toBe(9);
+    expect(won.totals).toMatchObject({ runsWon: 1, runsLost: 0, legsWon: 13 });
+    expect(won.bests.run).toBe(13);
   });
 
   it("keeps the best of each thing, from a run at any point", () => {

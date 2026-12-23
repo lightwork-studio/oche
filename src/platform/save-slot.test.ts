@@ -477,8 +477,6 @@ describe("the run save slot", () => {
       const results = Array(last).fill(won);
       const at = { ...run, leg: last, results, gold: 200, ...dealt };
       session = resumeRunSession({ run: at, leg: null }, OPTIONS);
-      session.choose("safer");
-      session.nextLeg();
       // Saved as the game does, after every dart.
       for (let i = 0; i < 60_000 && session.state.phase !== "leg-over"; i++) {
         if (session.step(autoplayInput(session), STEP).checkpoint) saveRun(slot, session);
@@ -493,7 +491,10 @@ describe("the run save slot", () => {
 
     const top = PLACEHOLDER_LADDER.legs[last];
     if (top === undefined) throw new Error("the ladder has no last leg");
-    const longer = { ...PLACEHOLDER_LADDER, legs: [...PLACEHOLDER_LADDER.legs, top] };
+    // One more leg against a regular, whom the leg before the boss's leaves by offering no rival.
+    const plain = { venue: top.venue, strength: top.strength };
+    const legs = [...PLACEHOLDER_LADDER.legs.slice(0, -2), plain, top, plain];
+    const longer = { ...PLACEHOLDER_LADDER, legs };
     const loaded = runSaveSlot(storage, { ladder: longer }).load();
     expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
     if (loaded.status !== "loaded") throw new Error("expected the won run");

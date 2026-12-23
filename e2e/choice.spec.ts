@@ -49,7 +49,7 @@ test.describe("the opponent choice", () => {
     const before = await readState(page);
     expect(before.run).toMatchObject({ leg: 3, screen: "choice", choice: { picked: null } });
     await expect(page.getByTestId("screen-title")).toHaveText("Who's up next?");
-    await expect(page.getByTestId("run-leg")).toHaveText("Leg 4 of 9");
+    await expect(page.getByTestId("run-leg")).toHaveText("Leg 4 of 13");
 
     const riskier = page.getByTestId("card-riskier");
     await expect(riskier).toBeVisible();
@@ -129,7 +129,7 @@ test.describe("the opponent choice", () => {
       canContinue: true,
     });
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: In the shop, before leg 4 of 9 at The Harbour Bar.",
+      "Saved run: In the shop, before leg 4 of 13 at The Harbour Bar.",
     );
     await page.getByTestId("continue-run").click();
     // The shop ignores its buttons for a moment once it is on show, like the cards.
@@ -138,7 +138,7 @@ test.describe("the opponent choice", () => {
     // The shop, with the next leg's opponent still to choose.
     await expect(page.getByTestId("shop")).toBeVisible();
     await expect(page.getByTestId("shop-line")).toHaveText(
-      "Before leg 4 of 9 at The Harbour Bar, your opponent still to choose.",
+      "Before leg 4 of 13 at The Harbour Bar, your opponent still to choose.",
     );
     await expect(page.getByTestId("opponent-cards")).toBeHidden();
     await page.getByTestId("shop-continue").click();
