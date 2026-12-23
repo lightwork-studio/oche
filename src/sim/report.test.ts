@@ -40,7 +40,17 @@ function run(seed: string, legs: readonly (readonly [boolean, boolean])[]): RunL
     }),
   );
   const status = logs.length === 3 && logs.every((l) => l.won) ? "won" : "lost";
-  return { seed, skill: 3, status, legs: logs, shops: [], bought: [], score: 0 };
+  return {
+    seed,
+    skill: 3,
+    status,
+    legs: logs,
+    shops: [],
+    bought: [],
+    score: 0,
+    total: 0,
+    spares: 0,
+  };
 }
 
 const W = true;

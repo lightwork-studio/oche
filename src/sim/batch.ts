@@ -1,6 +1,7 @@
 import { GAME_CONTENT } from "../core/content/game";
 import type { ContentRegistry } from "../core/content/registry";
 import { FIRST_STYLE, hasStyle, STYLES } from "../core/content/styles";
+import { hasTier, TIERS } from "../core/content/tiers";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { openUpgrades } from "../core/meta/unlocks";
 import { type BotKind, DEFAULT_BOT } from "./bots";
@@ -27,6 +28,8 @@ export interface SimArgs {
   readonly profile: SimProfile;
   /** The starting style of the runs and the dealt legs, by ID: the first when left out. */
   readonly style?: string;
+  /** The difficulty tier of the runs, by ID: the ladder as it is written, without spare legs, when left out. */
+  readonly tier?: string;
   /** Dealt legs at each skill, for the outlier report (`outliers.ts`). None when left out. */
   readonly outliers?: number;
   /** Who plays: `DEFAULT_BOT` when left out. */
@@ -55,13 +58,14 @@ export function unlockedOf(
 
 /** The options a batch's tasks are played with. */
 export function playedWith(
-  args: Pick<SimArgs, "profile" | "style" | "bot" | "hurry">,
+  args: Pick<SimArgs, "profile" | "style" | "tier" | "bot" | "hurry">,
   options: SimOptions = {},
 ): SimOptions {
   return {
     unlocked: unlockedOf(args.profile, options.content),
     ...options,
     style: args.style ?? options.style ?? FIRST_STYLE,
+    ...(args.tier === undefined ? {} : { tier: args.tier }),
     bot: args.bot ?? options.bot ?? DEFAULT_BOT,
     hurry: args.hurry ?? options.hurry ?? 1,
   };
@@ -203,6 +207,13 @@ export function assertArgs(args: SimArgs): void {
     throw new RangeError(
       `the style is one of ${STYLES.map((s) => s.id).join(", ")}: ${args.style}`,
     );
+  }
+  if (args.tier !== undefined && !hasTier(args.tier)) {
+    throw new RangeError(`the tier is one of ${TIERS.map((t) => t.id).join(", ")}: ${args.tier}`);
+  }
+  // Their rivals are set by hand or as strong as the bot, so a tier would change nothing.
+  if (args.tier !== undefined && (args.probes > 0 || (args.outliers ?? 0) > 0)) {
+    throw new RangeError("a tier changes whole runs only, not the probes or the dealt legs");
   }
   // They measure upgrades against each other, four of them at once in some, with the plain style.
   if (args.probes > 0 && (args.style ?? FIRST_STYLE) !== FIRST_STYLE) {

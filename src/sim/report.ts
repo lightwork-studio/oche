@@ -2,6 +2,7 @@ import { characterOf } from "../core/content/cast";
 import type { Ladder, LadderLeg } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
 import { FIRST_STYLE, styleOf } from "../core/content/styles";
+import { tierLadder, tierOf } from "../core/content/tiers";
 import type { Risk } from "../core/run/choice";
 import type { SimArgs, SimTask, TaskResult } from "./batch";
 import { type BotKind, DEFAULT_BOT } from "./bots";
@@ -62,6 +63,10 @@ export interface SkillReport {
   readonly won: Rate;
   /** Legs won per run. */
   readonly legsWon: Spread;
+  /** The runs that played a lost leg again with a spare, and how many of those were won. */
+  readonly spared: Rate;
+  /** What a run was worth to the player, with the tier's factor. */
+  readonly total: Spread;
   /** Each leg of the ladder: who got there, who won it, and the gold either side of it. */
   readonly legs: readonly LegRow[];
   /** Each card over every leg with a choice: how often it was picked and won. */
@@ -242,7 +247,7 @@ export function buildReport(
       skillReport(
         skill,
         runs.filter((r) => r.skill === skill),
-        ladder,
+        args.tier === undefined ? ladder : tierLadder(ladder, args.tier),
         content,
       ),
     ),
@@ -298,6 +303,7 @@ function skillReport(
       average: averages(here),
     };
   });
+  const spared = runs.filter((r) => r.spares > 0);
   return {
     skill,
     runs: runs.length,
@@ -307,6 +313,12 @@ function skillReport(
       rate: share(runs.filter((r) => r.status === "won").length, runs.length),
     },
     legsWon: spread(runs.map((r) => r.legs.filter((l) => l.won).length)),
+    spared: {
+      n: spared.length,
+      won: spared.filter((r) => r.status === "won").length,
+      rate: share(spared.filter((r) => r.status === "won").length, spared.length),
+    },
+    total: spread(runs.map((r) => r.total)),
     legs: legRows,
     cards: cardRates(legs),
     twists,
@@ -537,12 +549,12 @@ export function formatReport(report: SimReport): string {
   const out: string[] = [];
   const { args } = report;
   out.push(
-    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}, with ${styleOf(args.style ?? FIRST_STYLE).name}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays${(args.hurry ?? 1) === 1 ? "" : `, and minds the clock ${args.hurry} times as much as usual`}.`,
+    `Oche balance simulator: ${args.runs} runs at each skill (${args.skills.join(", ")}), base seed "${args.seed}"${args.profile === "new" ? ", with a new player's upgrades" : ""}, with ${styleOf(args.style ?? FIRST_STYLE).name}${args.tier === undefined ? "" : `, on ${tierOf(args.tier).name}`}${args.probes > 0 ? `, ${args.probes} legs per probe variant` : ""}. The ${report.bot} bot plays${(args.hurry ?? 1) === 1 ? "" : `, and minds the clock ${args.hurry} times as much as usual`}.`,
   );
   for (const s of args.runs > 0 ? report.skills : []) {
     out.push("");
     out.push(
-      `== Skill ${s.skill}: ${s.runs} runs, ${s.won.won} won (${pct(s.won.rate)}), legs won ${num(s.legsWon.mean)} on average (median ${num(s.legsWon.p50)}), ${s.timedOut} darts lost to the visit timer`,
+      `== Skill ${s.skill}: ${s.runs} runs, ${s.won.won} won (${pct(s.won.rate)}), legs won ${num(s.legsWon.mean)} on average (median ${num(s.legsWon.p50)}), ${s.timedOut} darts lost to the visit timer${args.tier === undefined ? "" : `, ${s.spared.n} runs used a spare leg and won ${s.spared.won} of them, worth ${num(s.total.mean)} points on average`}`,
     );
     out.push("");
     out.push(
@@ -724,13 +736,14 @@ export function exitCodeOf(report: SimReport): number {
 /** The command that plays a failed task again alone. */
 export function replayCommand(
   f: Failure,
-  args: Pick<SimArgs, "profile" | "style" | "bot" | "hurry">,
+  args: Pick<SimArgs, "profile" | "style" | "tier" | "bot" | "hurry">,
 ): string {
   const { profile, style = FIRST_STYLE, bot = DEFAULT_BOT, hurry = 1 } = args;
   const run = [
     `pnpm sim --replay "${f.seed}" --skill ${f.task.skill}`,
     ...(profile === "full" ? [] : [`--profile ${profile}`]),
     ...(style === FIRST_STYLE ? [] : [`--style ${style}`]),
+    ...(args.tier === undefined ? [] : [`--tier ${args.tier}`]),
     ...(bot === DEFAULT_BOT ? [] : [`--bot ${bot}`]),
     ...(hurry === 1 ? [] : [`--hurry ${hurry}`]),
   ].join(" ");
