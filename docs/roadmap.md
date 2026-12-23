@@ -242,7 +242,7 @@ The goal is that it runs as a proper Windows game.
 - [ ] **M5.T2** Options and accessibility. _after: M3.T5, M3.T6, M4.T1, M4.T2, M4.T5, M4.T6_
   - Key and button remapping, a colour-blind safe palette for rings and HUD, text size, a sway
     assist, and a reduced-motion audit.
-- [ ] **M5.T3** Performance. _after: M3.T3–M3.T5, M4.T2, M4.T5_ _(Additive CI change.)_
+- [x] **M5.T3** Performance. _after: M3.T3–M3.T5, M4.T2, M4.T5_ _(Additive CI change.)_ #25
   - A scripted benchmark scenario reports draw calls, triangles and frame times.
   - Budgets, enforced in CI: at most 300 draw calls and 500k triangles in every scenario, and no
     heap growth over 10 simulated runs.
