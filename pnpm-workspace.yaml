@@ -3,9 +3,10 @@
 # for packaging and never reach the game.
 #
 # When updating to electron-builder 27, which asks for fixed versions of the other three itself, remove
-# the lines for tar, minimatch and semver. Those for plist stay until nothing asks for a version below
-# 5.0.1, and the one for node-gyp until @electron/rebuild asks for node-gyp 13. Then run
-# `pnpm install` and check `pnpm audit`.
+# the lines for tar, minimatch and semver. It brings in new major versions of the packages that ask
+# for plist, so the lines for plist have to name those, as long as they ask for a version below 5.0.1.
+# The line for node-gyp stays until @electron/rebuild asks for node-gyp 13. Then run `pnpm install`
+# and check `pnpm audit`.
 overrides:
   app-builder-lib@26>tar: 8.1.9
   app-builder-lib@26>minimatch: 11.0.13
