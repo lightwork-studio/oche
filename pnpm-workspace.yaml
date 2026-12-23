@@ -1,10 +1,14 @@
-# electron-builder 26 asks for versions of tar and minimatch with known vulnerabilities (#11). These
-# exact versions replace them, only in the packages named here. They are for packaging and never
-# reach the game. electron-builder 27 asks for fixed versions itself: when updating to it, remove
-# this file, run `pnpm install`, and check `pnpm audit`.
+# electron-builder 26 brings in versions of tar, minimatch and semver with known vulnerabilities (#11).
+# These exact versions replace them, only in the packages named here. They are for packaging and never
+# reach the game.
+#
+# When updating to electron-builder 27, which asks for fixed versions itself, remove the lines for
+# app-builder-lib and @electron/universal. The line for node-gyp stays until @electron/rebuild asks for
+# node-gyp 13. Then run `pnpm install` and check `pnpm audit`.
 overrides:
   app-builder-lib@26>tar: 8.1.9
   app-builder-lib@26>minimatch: 11.0.13
+  app-builder-lib@26>semver: 7.8.6
   # @electron/universal joins macOS builds.
   "@electron/universal@2>minimatch": 11.0.13
   # node-gyp 12 can't use tar 8, and 13.2.0 is the first that asks for it. It compiles native
