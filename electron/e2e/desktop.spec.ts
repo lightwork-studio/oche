@@ -8,6 +8,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { EFFECT_IDS } from "../../src/audio/effects";
 import type { Job } from "../../src/audio/jobs";
 import { PICTURE_WAIT_MS } from "../picture";
+import { TEST_APP_ID } from "../steam/config";
 import { holdFiles, scanNewFiles } from "../testing/held-files";
 import {
   APP_DIR,
@@ -17,6 +18,7 @@ import {
   drawnPerSecond,
   emptyFramesPerSecond,
   frameTimes,
+  hasSteam,
   minimizeWindow,
   SHOTS_DIR,
   snapWindow,
@@ -158,7 +160,7 @@ async function webRtcTraffic(page: Page): Promise<{ udp: number; tcp: number }> 
   }
 }
 
-test("the package holds the game, its licences and Electron's", () => {
+test("the package holds the game, its licences, Electron's and the Steam library", () => {
   const zips = readdirSync(DESKTOP_DIR).filter((file) => file.endsWith(".zip"));
   expect(zips).toEqual([expect.stringMatching(/^Oche-.+-win-x64\.zip$/)]);
   const tar = join(process.env.SystemRoot ?? "C:/Windows", "System32", "tar.exe");
@@ -171,11 +173,23 @@ test("the package holds the game, its licences and Electron's", () => {
     "LICENSE.electron.txt",
     "LICENSES.chromium.html",
     "licenses/three.txt",
+    "licenses/steamworks.js.txt",
+    "licenses/steamworks.js-rust.txt",
     ...readdirSync("public/licenses/fonts").map((name) => `licenses/fonts/${name}`),
   ]) {
     expect(files, file).toContain(file);
   }
-  expect(readFileSync(join(APP_DIR, "licenses", "three.txt"), "utf8")).toContain("MIT");
+  for (const licence of ["three.txt", "steamworks.js.txt", "steamworks.js-rust.txt"]) {
+    expect(readFileSync(join(APP_DIR, "licenses", licence), "utf8")).toContain("MIT");
+  }
+  // Real files beside the archive, since Windows can't load a library out of it. All script is inside.
+  const steam = files.filter((file) => file.includes("steam") && !file.endsWith("/"));
+  expect(steam.sort()).toEqual([
+    "licenses/steamworks.js-rust.txt",
+    "licenses/steamworks.js.txt",
+    "resources/steam/steam_api64.dll",
+    "resources/steam/steamworksjs.win32-x64-msvc.node",
+  ]);
 });
 
 test("throws a dart, saves it in the user data folder, and goes on after a restart and a crash", async () => {
@@ -257,6 +271,29 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     reading.release();
     await expect.poll(() => savedRun(desktop.dir) !== before, FRAME).toBe(true);
     expect(game.errors).toEqual([]);
+  });
+});
+
+test("plays on without Steam", async () => {
+  test.setTimeout(120_000);
+  // Only CI asks for the test app: it has no Steam, and nobody's account can get a game out of it.
+  // Everywhere else the game is started as without an app ID, so it can't reach the player's Steam.
+  if (process.env.CI) expect(hasSteam()).toBe(false);
+  const steamAppId = process.env.CI ? TEST_APP_ID : undefined;
+  await withDesktop(async (desktop) => {
+    desktop.put("settings/display.json", WINDOWED);
+    const game = await desktop.start(steamAppId);
+    await newRun(game.page);
+    await expect(game.page.getByTestId("title")).toBeHidden(FRAME);
+    await expect.poll(() => savedRun(desktop.dir), FRAME).not.toBe("");
+    await quit(game);
+    expect(game.errors).toEqual([]);
+    expect(existsSync(join(desktop.dir, "steam"))).toBe(false);
+    const said = game.output().match(/oche: Steam: .*/g) ?? [];
+    // The packaged library was found and loaded, and it is Steam itself that isn't there.
+    expect(said).toEqual(
+      steamAppId === undefined ? [] : [expect.stringContaining("Steam didn't let the game in")],
+    );
   });
 });
 

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -10,8 +11,9 @@ import {
   protocol,
   screen,
   session,
+  utilityProcess,
 } from "electron";
-import type { Haste } from "../src/platform/storage";
+import type { Haste, TextStorage } from "../src/platform/storage";
 import {
   contentSize,
   createDisplayController,
@@ -32,6 +34,9 @@ import {
 import { CHANNELS, type Reply } from "./ipc";
 import { leave } from "./leave";
 import { answerOn, isAnswered, pipeOf } from "./other-game";
+import { type SteamBridge, startSteam } from "./steam/bridge";
+import { createSteamClient } from "./steam/client";
+import { steamAppId } from "./steam/config";
 import { folderProblem } from "./user-data";
 import { windowTitle } from "./version";
 
@@ -44,6 +49,13 @@ import { windowTitle } from "./version";
 // The build puts this file in `dist-electron/`, next to the web build's `dist/`.
 const GAME_DIR = join(import.meta.dirname, "../dist");
 const PRELOAD = join(import.meta.dirname, "preload.cjs");
+
+// The process that talks to Steam, and the native library it loads. The package has that beside the
+// game's own archive.
+const STEAM_WORKER = join(import.meta.dirname, "steam.js");
+const STEAM_LIBRARY = app.isPackaged
+  ? join(process.resourcesPath, "steam")
+  : join(import.meta.dirname, "../node_modules/steamworks.js/dist/win64");
 
 // The player's folder. A development run has its own, so it never touches real saves, and
 // `--user-data-dir` gives a test its own too. Chromium's caches stay out of the way in `browser/`.
@@ -117,7 +129,8 @@ if (problem !== null) {
   Menu.setApplicationMenu(null);
   void app.whenReady().then(async () => {
     await guardSession();
-    openGame(display);
+    // Before the page reads its saves, so that it finds the ones from the player's other PCs.
+    openGame(display, await openSteam());
   });
 }
 
@@ -175,7 +188,26 @@ async function guardSession(): Promise<void> {
   );
 }
 
-function openGame({ options: display, unread }: StoredDisplay): void {
+/** Connects to Steam, unless there is no app ID, as for now (`steam/config.ts`). */
+function openSteam(): Promise<SteamBridge> {
+  const log = (message: string): void => console.warn(`oche: Steam: ${message}`);
+  return startSteam({
+    appId: steamAppId(process.env, app.isPackaged),
+    open: (appId) =>
+      createSteamClient(
+        utilityProcess.fork(STEAM_WORKER, [STEAM_LIBRARY, String(appId)], {
+          serviceName: "Oche Steam",
+        }),
+        log,
+      ),
+    saves,
+    states: createFileStore({ dir: join(USER_DATA, "steam"), extension: ".json" }),
+    session: randomBytes(6).toString("hex"),
+    log,
+  });
+}
+
+function openGame({ options: display, unread }: StoredDisplay, steam: SteamBridge): void {
   const primary = screen.getPrimaryDisplay();
   const windowed = currentResolution({ ...display, mode: "windowed" }, primary);
   const window = new BrowserWindow({
@@ -229,6 +261,9 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   screen.on("display-added", refresh);
   screen.on("display-removed", refresh);
   window.on("close", controller.close);
+  // From here on the page saves for the last time, and the game ends. Nothing is synced now.
+  window.on("close", steam.close);
+  app.on("before-quit", steam.close);
   window.on("closed", () => {
     clearTimeout(settling);
     screen.removeAllListeners();
@@ -237,6 +272,7 @@ function openGame({ options: display, unread }: StoredDisplay): void {
   /** Ends a game that can't go on. */
   const stop = (message: string): void => {
     window.hide();
+    steam.close();
     fail("Oche has stopped", message);
   };
 
@@ -257,12 +293,18 @@ function openGame({ options: display, unread }: StoredDisplay): void {
     });
   });
 
+  const storeFor = (area: unknown): TextStorage => {
+    if (area === "saves") return steam.saves;
+    if (area === "settings") return settings;
+    throw new Error("there is no such folder");
+  };
   answer(CHANNELS.storageRead, (area, name, haste) =>
     storeFor(area).read(text(name), hasteOf(haste)),
   );
-  answer(CHANNELS.storageWrite, (area, name, content, haste) =>
-    storeFor(area).write(text(name), text(content), hasteOf(haste)),
-  );
+  answer(CHANNELS.storageWrite, (area, name, content, haste) => {
+    storeFor(area).write(text(name), text(content), hasteOf(haste));
+    if (area === "saves") steam.saved(text(name));
+  });
   answer(CHANNELS.displayGet, () => controller.state());
   answer(CHANNELS.displaySet, (patch) => controller.set(patch));
   ipcMain.on(CHANNELS.quit, (event) => {
@@ -295,12 +337,6 @@ function answer(channel: string, handle: (...args: readonly unknown[]) => unknow
 function fromGame(event: IpcMainEvent): boolean {
   const frame = event.senderFrame;
   return frame !== null && frame.parent === null && isGameUrl(frame.url);
-}
-
-function storeFor(area: unknown): typeof saves {
-  if (area === "saves") return saves;
-  if (area === "settings") return settings;
-  throw new Error("there is no such folder");
 }
 
 function hasteOf(value: unknown): Haste | undefined {

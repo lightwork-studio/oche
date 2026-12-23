@@ -110,6 +110,16 @@ describe("the file store", () => {
     expect(store().read(RUN_SLOT)).toBe(text);
   });
 
+  it("removes a file, and doesn't mind when there is none", () => {
+    store().write(RUN_SLOT, "x");
+    store().write("profile", "y");
+    store().remove(RUN_SLOT);
+    store().remove(RUN_SLOT);
+    expect(store().read(RUN_SLOT)).toBeNull();
+    expect(store().read("profile")).toBe("y");
+    expect(() => store().remove("../profile")).toThrow("isn't a file name");
+  });
+
   it("flushes the new text to the disk before it takes the old file's place", () => {
     const made: string[] = [];
     store(calls((call) => made.push(call))).write(RUN_SLOT, "x");
