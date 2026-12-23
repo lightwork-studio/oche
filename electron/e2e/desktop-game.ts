@@ -4,6 +4,7 @@ import { constants, setPriority, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, type CDPSession, chromium, type Page } from "@playwright/test";
+import { STEAM_APP_ID_VARIABLE } from "../steam/config";
 
 export const DESKTOP_DIR = fileURLToPath(new URL("../../dist-desktop/", import.meta.url));
 export const APP_DIR = join(DESKTOP_DIR, "win-unpacked");
@@ -18,6 +19,8 @@ const GPU_ARGS = process.env.CI ? ["--use-angle=swiftshader", "--enable-unsafe-s
 /** The packaged game's process, with or without a page. */
 export interface DesktopProgram {
   readonly pid: number;
+  /** What the game has logged so far. */
+  output(): string;
   /** Waits for the game to close by itself, with all its processes, and gives its exit code. */
   closed(): Promise<number | null>;
   /** Ends the game's processes at once, as a crash does, and waits until they are gone. */
@@ -39,7 +42,11 @@ export interface Desktop {
   readonly dir: string;
   /** Puts a file in the user data folder, for example `settings/display.json`. */
   put(path: string, text: string): void;
-  start(): Promise<DesktopGame>;
+  /**
+   * Starts the game, on Steam's app `steamAppId` when there is one. Otherwise it leaves Steam alone,
+   * whatever app ID the game has: nobody's own Steam may see the tests' games.
+   */
+  start(steamAppId?: number): Promise<DesktopGame>;
   /** Starts the game on `folder` in the folder, when it isn't expected to get as far as a page. */
   launch(folder: string): DesktopProgram;
 }
@@ -61,11 +68,14 @@ function isRunning(pid: number): boolean {
   }
 }
 
-function launchGame(dir: string, running: Set<Program>): Program {
+function launchGame(dir: string, running: Set<Program>, steamAppId?: number): Program {
   const child: ChildProcess = spawn(
     join(APP_DIR, "Oche.exe"),
     [`--user-data-dir=${dir}`, "--remote-debugging-port=0", ...GPU_ARGS],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    {
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, [STEAM_APP_ID_VARIABLE]: String(steamAppId ?? "off") },
+    },
   );
   const { pid } = child;
   if (pid === undefined) throw new Error("the game has no process");
@@ -97,6 +107,7 @@ function launchGame(dir: string, running: Set<Program>): Program {
     pid,
     pids,
     endpoint,
+    output: () => output,
     closed,
     async kill() {
       for (const each of pids) {
@@ -123,8 +134,12 @@ async function pageOf(browser: Browser): Promise<Page> {
  * Starts the packaged `Oche.exe` and connects over Chromium's debugging port. Playwright's own
  * Electron launcher needs the main process's debugger, which the packaged game refuses.
  */
-async function startGame(dir: string, running: Set<Program>): Promise<DesktopGame> {
-  const program = launchGame(dir, running);
+async function startGame(
+  dir: string,
+  running: Set<Program>,
+  steamAppId?: number,
+): Promise<DesktopGame> {
+  const program = launchGame(dir, running, steamAppId);
   const endpoint = await program.endpoint;
   const browser = await chromium.connectOverCDP(endpoint);
   const cdp: CDPSession = await browser.newBrowserCDPSession();
@@ -152,6 +167,7 @@ async function startGame(dir: string, running: Set<Program>): Promise<DesktopGam
     page,
     pid: program.pid,
     errors,
+    output: program.output,
     closed: program.closed,
     nextPage: async () => pageOf(await chromium.connectOverCDP(endpoint)),
     async kill() {
@@ -177,7 +193,7 @@ export async function withDesktop(use: (desktop: Desktop) => Promise<void>): Pro
         mkdirSync(dirname(join(dir, path)), { recursive: true });
         writeFileSync(join(dir, path), text);
       },
-      start: () => startGame(dir, running),
+      start: (steamAppId) => startGame(dir, running, steamAppId),
       launch: (folder) => launchGame(join(dir, folder), running),
     });
   } finally {
@@ -190,6 +206,14 @@ export async function withDesktop(use: (desktop: Desktop) => Promise<void>): Pro
 function powershell(script: string): string {
   const args = ["-NoProfile", "-NonInteractive", "-Command", script];
   return execFileSync("powershell.exe", args, { encoding: "utf8", windowsHide: true }).trim();
+}
+
+/** Whether Steam is installed for this user, running or not. */
+export function hasSteam(): boolean {
+  const found = powershell(
+    `Test-Path HKCU:\\Software\\Valve\\Steam, HKLM:\\SOFTWARE\\WOW6432Node\\Valve\\Steam`,
+  );
+  return found.includes("True");
 }
 
 /** Waits for the error box of process `pid`, closes it as the player does, and gives its text. */

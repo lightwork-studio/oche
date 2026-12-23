@@ -29,7 +29,7 @@ export interface FileStoreOptions {
   readonly dir: string;
   /** Added to every name: the file `run` is `run.save` with `.save`. */
   readonly extension: string;
-  /** The file system calls a write makes, for tests that break them. */
+  /** The file system calls that change a file, for tests that break them. */
   readonly fs?: WriteCalls;
   /** Stops everything for `ms` milliseconds, for tests that let go of a file meanwhile. */
   readonly wait?: (ms: number) => void;
@@ -76,7 +76,13 @@ function sleep(ms: number): void {
 /** Names like `run` and `run.corrupt.1`: nothing that leads out of the folder. */
 const NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
 
-export function createFileStore(options: FileStoreOptions): TextStorage {
+/** The page only ever reads and writes (`TextStorage`). Removing is for this process. */
+export interface FileStore extends TextStorage {
+  /** Removes the file, if there is one. Throws when another program holds it. */
+  remove(name: string, haste?: Haste): void;
+}
+
+export function createFileStore(options: FileStoreOptions): FileStore {
   const { dir, extension } = options;
   const fs = options.fs ?? NODE_FS;
   const wait = options.wait ?? sleep;
@@ -145,6 +151,10 @@ export function createFileStore(options: FileStoreOptions): TextStorage {
         }
         throw error;
       }
+    },
+    remove(name, haste) {
+      const path = pathOf(name);
+      insist(waitsFor(haste), () => fs.remove(path));
     },
   };
 }
