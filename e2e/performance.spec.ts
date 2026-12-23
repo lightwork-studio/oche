@@ -6,7 +6,7 @@ import {
   type FrameWork,
   frameWork,
 } from "./frame-budget";
-import { countGpuWork, gpuWork } from "./gpu-work";
+import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
 import { expect, scenarioUrl, test, waitForReady } from "./support";
 
 // What the game costs: how much its frames draw, that a frame with nothing new isn't drawn, and that
@@ -154,6 +154,14 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   expect((await gpuWork(page, 0)).draws, "after the graphics card came back").toBe(whole.draws);
   expect((await gpuWork(page, 0)).draws, "nothing more to draw").toBe(0);
 
+  // The slider changes no picture. But a later setting might, so all of them draw again.
+  await page.getByTestId("pause-settings").click();
+  expect((await gpuWork(page, 0)).draws, "the settings over the same picture").toBe(0);
+  await page.getByTestId("volume").focus();
+  await page.keyboard.press("ArrowLeft");
+  expect((await gpuWork(page, 0)).draws, "after a setting changed").toBe(whole.draws);
+
+  await page.keyboard.press("Escape");
   await page.getByTestId("resume").click();
   expect((await gpuWork(page, 100)).draws, "play goes on").toBeGreaterThan(0);
 });
@@ -162,6 +170,11 @@ test("draws nothing while nothing changes, and draws again as soon as something 
 interface Kept {
   /** The game's data, in kB: every object, array, string and number, but no code. */
   readonly data: number;
+  /**
+   * What typed arrays and image data hold, in kB. Their bytes are outside the heap, so they don't
+   * count as `data`.
+   */
+  readonly buffers: number;
   readonly nodes: number;
   readonly listeners: number;
   readonly geometries: number;
@@ -170,24 +183,46 @@ interface Kept {
 }
 
 /**
- * How much more may be there after the tenth run than after the second. By then the game has made
- * everything it keeps, so nothing may be added. Only the data gets some room: the browser's own
- * records of the page grow by about 50 kB in those eight runs. The state of the game at one moment is
- * about 25 kB, so a game that kept that much of every run would be over.
+ * How much more may be there after the tenth run than after the second. The runs repeat the first two
+ * (`benchmark.ts`), so by then the game has made everything it keeps, and nothing may be added. Only
+ * the data gets some room: about 45 kB of it come in those eight runs without the game keeping
+ * anything of its own, for example Three.js's record of each light it has seen. They have 32 legs, so
+ * a game that kept 1.5 kB of every leg would be over. The page's nodes sometimes read one higher, so
+ * they may grow by less than one a run.
  */
 const MAY_GROW: Kept = {
-  data: 150,
-  nodes: 0,
+  data: 80,
+  buffers: 16,
+  nodes: 4,
   listeners: 0,
   geometries: 0,
   textures: 0,
   programs: 0,
 };
 
+/** How many runs on seeds of their own follow. */
+const NEW_RUNS = 4;
+
+/**
+ * How much more may be there after `NEW_RUNS` runs that the game hasn't seen before. Here the caches
+ * grow: the game keeps what it worked out about the last 24 boards (`board-cache.ts`), and a new run
+ * brings new ones. These four add about 480 kB of data, and with all 24 boards it would be some
+ * 1,100 kB. So this finds what grows by 150 kB and more with every new run. Less than that, it can't
+ * tell from the caches. The page is at another screen than before, so its nodes and listeners differ
+ * by a few either way.
+ */
+const MAY_GROW_WITH_NEW_RUNS: Kept = {
+  ...MAY_GROW,
+  data: 600,
+  buffers: 64,
+  nodes: 100,
+  listeners: 5,
+};
+
 /** What grew by more than it may, by name. */
-function grown(before: Kept, after: Kept): string[] {
-  return (Object.keys(MAY_GROW) as (keyof Kept)[]).filter(
-    (name) => after[name] - before[name] > MAY_GROW[name],
+function grown(before: Kept, after: Kept, mayGrow = MAY_GROW): string[] {
+  return (Object.keys(mayGrow) as (keyof Kept)[]).filter(
+    (name) => after[name] - before[name] > mayGrow[name],
   );
 }
 
@@ -222,6 +257,7 @@ async function dataKb(cdp: CDPSession): Promise<number> {
 async function kept(page: Page, cdp: CDPSession): Promise<Kept> {
   await cdp.send("HeapProfiler.collectGarbage");
   const data = await dataKb(cdp);
+  const { backingStorageSize } = await cdp.send("Runtime.getHeapUsage");
   const { metrics } = await cdp.send("Performance.getMetrics");
   const metric = (name: string): number => {
     const found = metrics.find((m) => m.name === name);
@@ -235,6 +271,7 @@ async function kept(page: Page, cdp: CDPSession): Promise<Kept> {
   });
   return {
     data,
+    buffers: Math.round(backingStorageSize / 1024),
     nodes: metric("Nodes"),
     listeners: metric("JSEventListeners"),
     geometries: gpu.geometries,
@@ -292,6 +329,18 @@ function playToRun(page: Page, run: number): Promise<Played> {
   }, run);
 }
 
+/** Lets the benchmark play on until the player aims in the first leg. */
+function playToLeg(page: Page): Promise<void> {
+  return page.evaluate(async () => {
+    const hook = window.__oche;
+    if (hook === undefined) throw new Error("no test hook on this page");
+    while (hook.state().run?.screen !== null) {
+      hook.advance(200);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  });
+}
+
 /** Plays `frames` frames of one step each, like the real clock on a 60 Hz display, and times them. */
 function timeFrames(page: Page, frames: number): Promise<{ work: number[]; whole: number[] }> {
   return page.evaluate(async (frames) => {
@@ -320,37 +369,45 @@ const middle = (times: readonly number[]): string => {
 };
 
 test.describe("the benchmark", () => {
-  // Few pixels: a software GPU spends nearly all of a frame on them, and nothing here counts them.
+  // Few pixels: a software GPU spends nearly all of a frame on them.
   test.use({ viewport: { width: 160, height: 90 } });
 
-  test("ten runs keep to the frame budget and leave nothing behind in memory", async ({ page }) => {
+  test("runs keep to the frame budget and leave nothing behind in memory", async ({ page }) => {
     test.setTimeout(420_000);
     await open(page, "benchmark");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
 
+    // Into the first leg, for the frame times. These frames are really drawn.
+    await playToLeg(page);
+    const times = await timeFrames(page, 30);
+    // From here on the draw calls are only counted. The game doesn't know.
+    await onlyCount(page, true);
+
     const first = await playToRun(page, 3);
     const afterTwo = await kept(page, cdp);
     const rest = await playToRun(page, 11);
     const afterTen = await kept(page, cdp);
-    // Into the first leg of run 11.
-    await page.evaluate(() => window.__oche?.advance(3000));
-    const times = await timeFrames(page, 60);
+    const news = await playToRun(page, 11 + NEW_RUNS);
+    const afterNew = await kept(page, cdp);
 
+    const stretches = [first, rest, news];
     const most = {
-      draws: Math.max(first.most.draws, rest.most.draws),
-      triangles: Math.max(first.most.triangles, rest.most.triangles),
+      draws: Math.max(...stretches.map((s) => s.most.draws)),
+      triangles: Math.max(...stretches.map((s) => s.most.triangles)),
     };
+    const frames = stretches.reduce((sum, s) => sum + s.frames, 0);
     // Frame times are for reading only. They depend on the machine, and here there is no GPU.
     console.log(
       [
-        `Benchmark: 10 runs, ${first.frames + rest.frames} frames`,
+        `Benchmark: ${10 + NEW_RUNS} runs, ${frames} frames`,
         `  most draw calls in a frame: ${most.draws} of ${FRAME_BUDGET.draws}`,
         `  most triangles in a frame: ${Math.round(most.triangles)} of ${FRAME_BUDGET.triangles}`,
         `  the game's work on a frame: ${middle(times.work)}`,
         `  a frame at 160 × 90 on the software GPU: ${middle(times.whole)}`,
         `  kept after run 2: ${JSON.stringify(afterTwo)}`,
         `  kept after run 10: ${JSON.stringify(afterTen)}`,
+        `  kept after ${NEW_RUNS} new runs: ${JSON.stringify(afterNew)}`,
       ].join("\n"),
     );
 
@@ -368,21 +425,30 @@ test.describe("the benchmark", () => {
       "summary",
       "title",
     ];
-    expect(first.seen).toEqual(everywhere);
-    expect(rest.seen).toEqual(everywhere);
+    for (const { seen } of stretches) expect(seen).toEqual(everywhere);
     expectInBudget(most, "the benchmark's frames");
     // A frame that is left out must not leave the HUD behind.
-    expect([...first.behind, ...rest.behind], "where the HUD was behind the game").toEqual([]);
+    expect(
+      stretches.flatMap((s) => s.behind),
+      "where the HUD was behind the game",
+    ).toEqual([]);
     expect(grown(afterTwo, afterTen), "what grew between the second run and the tenth").toEqual([]);
+    expect(
+      grown(afterTen, afterNew, MAY_GROW_WITH_NEW_RUNS),
+      `what grew over ${NEW_RUNS} new runs`,
+    ).toEqual([]);
 
-    // The check has to notice a game that keeps things: here the state after each of eight runs, one
-    // element that is no longer on the page, one listener, and one shape on the GPU.
+    // The checks have to notice a game that keeps things. This keeps what eight runs would leave if
+    // each of their 32 legs kept where its darts landed and a small typed array, and each run an element that is no
+    // longer on the page, and one listener and one shape on the GPU.
     await page.evaluate(async () => {
-      const state = window.__oche?.state();
       const { three } = window as unknown as ThreeWindow;
-      const left = document.createElement("div");
-      left.addEventListener("click", () => {});
-      const leak = Array.from({ length: 8 }, () => structuredClone(state));
+      const left = Array.from({ length: 8 }, () => document.createElement("div"));
+      left[0]?.addEventListener("click", () => {});
+      const leak = Array.from({ length: 32 }, () => ({
+        darts: Array.from({ length: 60 }, (_, n) => ({ x: n / 7, y: n / 11 })),
+        picture: new Uint8Array(1024),
+      }));
       Object.assign(window, { leak, left });
       const stage = three.stage();
       let model: Mesh | null = null;
@@ -401,6 +467,6 @@ test.describe("the benchmark", () => {
     });
     const leaky = await kept(page, cdp);
     console.log(`  kept after a leak on purpose: ${JSON.stringify(leaky)}`);
-    expect(grown(afterTwo, leaky)).toEqual(["data", "nodes", "listeners", "geometries"]);
+    expect(grown(afterNew, leaky)).toEqual(["data", "buffers", "nodes", "listeners", "geometries"]);
   });
 });

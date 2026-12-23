@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { scenarios, shotAtMs, shotSeeds } from "../src/scenarios/registry";
-import { advanceAndCount, expectInBudget } from "./frame-budget";
-import { countGpuWork } from "./gpu-work";
+import {
+  advanceAndCount,
+  expectInBudget,
+  expectScenarioInBudget,
+  frameWork,
+  mostWork,
+} from "./frame-budget";
+import { countGpuWork, onlyCount } from "./gpu-work";
 import { SHOTS_DIR } from "./paths";
 import {
   advance,
@@ -18,11 +24,19 @@ import {
 // Every registered scenario must boot cleanly, draw more than a flat fill and render the same
 // pixels each time it loads with the same seed. Otherwise its screenshots can't be trusted.
 //
-// The frame of the screenshot must also keep to the budget of draw calls and triangles.
+// Its frames must also keep to the budget of draw calls and triangles: the frame of the screenshot,
+// and one every tenth of a second for `AFTER_MS` after it.
+//
+// The second load draws its picture once more on request, while the first draws it only if the scene
+// finds that something changed. So a scene that wrongly leaves a frame out differs too.
 //
 // This is also the screenshot run: the first load of each scenario and seed is saved as one PNG
 // in test-results/shots/, which global setup empties first. `pnpm e2e` writes them as part of
 // the suite, and `pnpm shots` runs only this file.
+
+/** How long after the screenshot the frames are still counted, in milliseconds. */
+const AFTER_MS = 1500;
+
 for (const scenario of scenarios) {
   const atMs = shotAtMs(scenario);
   for (const seed of shotSeeds(scenario)) {
@@ -38,7 +52,7 @@ for (const scenario of scenarios) {
       await page.goto(scenarioUrl(scenario.name, seed));
       await waitForReady(page);
       expect(await readState(page)).toMatchObject({ scenario: scenario.name, seed });
-      expectInBudget(await advanceAndCount(page, atMs), scenario.name);
+      expectScenarioInBudget(await advanceAndCount(page, atMs), scenario.name);
       const shot = `${SHOTS_DIR}${scenario.name}--seed-${seed}.png`;
       const first = await stableScreenshot(page, shot);
       expect(readFileSync(shot).equals(first), "the screenshot was saved").toBe(true);
@@ -50,13 +64,18 @@ for (const scenario of scenarios) {
       const context = await browser.newContext();
       const again = await context.newPage();
       collectPageErrors(again, pageErrors);
+      await countGpuWork(again);
       await again.goto(scenarioUrl(scenario.name, seed));
       await waitForReady(again);
       await advance(again, atMs);
+      await frameWork(again);
       const second = await stableScreenshot(again);
+      await onlyCount(again, true);
+      const most = await mostWork(again, AFTER_MS);
       await context.close();
 
       expect(second.equals(first), "two loads with the same seed differ").toBe(true);
+      expectInBudget(most, `a moment of ${scenario.name}`);
     });
   }
 }

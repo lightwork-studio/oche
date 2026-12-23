@@ -66,11 +66,17 @@ test.describe("production build", () => {
     const meter = page.getByTestId("frame-meter");
     await expect(meter).toHaveCount(0);
     await page.keyboard.press("F3");
-    // It has something to say after two frames, and says it at most twice a second.
+    // It has something to say after two pictures, and says it at most twice a second. How the numbers
+    // come about is in frame-meter.test.ts.
     await expect(meter).toHaveText(
-      /^\d+ fps · \d+\.\d ms a frame, longest \d+\.\d ms\s+\d+\.\d ms of work a frame · 1280 × 720 pixels\s+First picture \d+\.\d\d s after the page opened$/,
+      /^\d+ fps, 60 is full speed · asked for \d+ a second\s+\d+\.\d ms a picture, longest \d+\.\d ms · \d+\.\d ms of work each\s+1280 × 720 pixels · first picture after \d+\.\d\d s$/,
       { timeout: 30_000 },
     );
+    const paintMs = await page.evaluate(
+      () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
+    );
+    expect(paintMs).toBeGreaterThan(0);
+    await expect(meter).toContainText(`first picture after ${(paintMs / 1000).toFixed(2)} s`);
     // It takes no clicks away from the game.
     await expect(meter).toHaveCSS("pointer-events", "none");
     await page.keyboard.press("F3");

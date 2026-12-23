@@ -42,11 +42,14 @@ export const TOUR: Ladder = {
 const LOOK_MS = 1200;
 
 /**
- * The seeds the runs are played on, in turns. Two different runs show whatever one run leaves behind
- * for the next. As the same two come round again, everything the game keeps to save time is made
- * after the first two, and nothing more may stay in memory from then on.
+ * The first runs are played on `RUN_SEEDS` seeds in turns. Two different runs show whatever one run
+ * leaves behind for the next. As the same two come round again, everything the game keeps to save time
+ * is made after the first two, and nothing more may stay in memory from then on.
+ *
+ * After `REPEATED_RUNS` every run is on a seed of its own, which shows what a new run adds.
  */
 const RUN_SEEDS = 2;
+const REPEATED_RUNS = 10;
 
 /**
  * Plays `game` like somebody at the mouse: through its screens, buying what they can afford. Its runs
@@ -59,11 +62,15 @@ function player(game: OcheGame, seed: string) {
   let bookRead = false;
   let picks = 0;
   let runs = 0;
+  const nextSeed = (): string => {
+    const run = runs++;
+    return `${seed}-${run < REPEATED_RUNS ? run % RUN_SEEDS : run}`;
+  };
 
   const goOn = (at: RunScreen | "result"): void => {
     switch (at) {
       case "title":
-        if (bookRead) game.newRun?.(`${seed}-${runs++ % RUN_SEEDS}`);
+        if (bookRead) game.newRun?.(nextSeed());
         else game.openBook?.();
         bookRead = !bookRead;
         return;

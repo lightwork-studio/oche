@@ -37,3 +37,40 @@ export async function advanceAndCount(page: Page, ms: number): Promise<FrameWork
   const frame = await gpuWork(page, ms);
   return frame.draws > 0 ? frame : frameWork(page);
 }
+
+/** The scenarios without a 3D scene. Every other one has to draw something. */
+const NO_SCENE: readonly string[] = ["cast-gallery"];
+
+/** Fails when `frame`, one of `scenario`, is over the budget, or when nothing was drawn at all. */
+export function expectScenarioInBudget(frame: FrameWork, scenario: string): void {
+  expectInBudget(frame, scenario);
+  if (NO_SCENE.includes(scenario)) return;
+  expect(frame.draws, `draw calls of ${scenario}, which has a scene`).toBeGreaterThan(0);
+}
+
+/** The time between two frames that `mostWork` looks at, in milliseconds. */
+const LOOK_EVERY_MS = 100;
+
+/**
+ * Moves on by `ms` and gives the most that a frame on the way asks of the GPU, looking every
+ * `LOOK_EVERY_MS`. So it also sees what is on screen for a moment only.
+ */
+export function mostWork(page: Page, ms: number): Promise<FrameWork> {
+  return page.evaluate(
+    async ({ ms, every }) => {
+      const total = (window as unknown as { gpuWork: FrameWork }).gpuWork;
+      const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+      const most = { draws: 0, triangles: 0 };
+      await nextFrame();
+      for (let left = ms; left > 0; left -= every) {
+        const before = { ...total };
+        window.__oche?.advance(Math.min(left, every));
+        await nextFrame();
+        most.draws = Math.max(most.draws, total.draws - before.draws);
+        most.triangles = Math.max(most.triangles, total.triangles - before.triangles);
+      }
+      return most;
+    },
+    { ms, every: LOOK_EVERY_MS },
+  );
+}
