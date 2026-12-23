@@ -138,8 +138,8 @@ export interface RunSession {
    */
   record(): LegRecord | null;
   /**
-   * Gives the run its own number (`RunState.number`) in place of a stand-in (`RunState.provisional`),
-   * once the profile could be read.
+   * Gives the run its own number (`RunState.number`) in place of a stand-in (`RunState.provisional`)
+   * or of one that another run has, once the profile could be read.
    */
   renumber(number: number): void;
   /** Holds off the player's clicks for `ms`, as after a rematch. */

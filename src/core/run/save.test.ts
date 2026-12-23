@@ -2379,14 +2379,14 @@ describe("migrating old saves", () => {
     );
   });
 
-  it("brings a version 9 save to version 10: everything unlocked, its first run, and no tallies", () => {
+  it("brings a version 9 save to version 10: everything unlocked, a number to come, and no tallies", () => {
     const v9 = JSON.parse(fixture(9)).data;
     const v10 = v9ToV10(v9) as typeof v9;
     expect(v10).toEqual({
       run: {
         ...v9.run,
         number: 1,
-        provisional: false,
+        provisional: true,
         // Written out, as version 9 could draw them: the migration must hold when the content changes.
         unlocked: V9_UPGRADES,
         results: v9.run.results.map((r: object) => ({ ...r, tally: null })),

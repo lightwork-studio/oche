@@ -400,8 +400,23 @@ describe("the HUD in a run", () => {
       title: "Oche",
       line: "A darts run up the pub ladder, one leg of 501 at a time.",
       resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      uncounted: null,
       note: null,
     });
+  });
+
+  it("says at Continue that the saved run no longer counts, when it doesn't", () => {
+    const title = (changes: Partial<HudRunInput>, counts = false) => {
+      const progress = { profile: NEW_PROFILE, run: 1, counts, unsaved: null, toasts: [] };
+      return hudModel(play(), run({ screen: "title", progress, ...changes })).screen;
+    };
+    expect(title({})).toMatchObject({
+      resume: "Leg 4 of 9 at The Harbour Bar, against Deckhand.",
+      uncounted: "This run no longer counts in your record book.",
+    });
+    expect(title({}, true)).toMatchObject({ uncounted: null });
+    expect(title({ canContinue: false })).toMatchObject({ resume: null, uncounted: null });
+    expect(title({ progress: null })).toMatchObject({ uncounted: null });
   });
 
   it("offers no Continue on the title without a run to continue, and says when runs aren't saved", () => {
@@ -480,7 +495,7 @@ describe("the HUD in a run", () => {
       achievements: [{ id: "first-leg", run: 4 }],
     };
     const toasts = [{ key: 1, kind: "unlock", id: "sea-legs" }] as const;
-    const progress = { profile, run: 4, unsaved: null, toasts };
+    const progress = { profile, run: 4, counts: true, unsaved: null, toasts };
     const at = (changes: Partial<HudRunInput>) => hudModel(play(), run({ progress, ...changes }));
     expect(at({ screen: "book" }).screen).toMatchObject({
       kind: "book",
@@ -505,7 +520,13 @@ describe("the HUD in a run", () => {
 
   it("says when what the player earns isn't kept, unless the run itself isn't either", () => {
     const note = (changes: Partial<HudRunInput>): string | null | undefined => {
-      const progress = { profile: NEW_PROFILE, run: 1, unsaved: "storage", toasts: [] } as const;
+      const progress = {
+        profile: NEW_PROFILE,
+        run: 1,
+        counts: true,
+        unsaved: "storage",
+        toasts: [],
+      } as const;
       return hudModel(play(), run({ progress, paused: true, ...changes })).pause?.note;
     };
     expect(note({})).toBe("Oche can't write your record book here, so what you earn isn't kept.");

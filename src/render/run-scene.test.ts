@@ -1246,7 +1246,13 @@ describe("when another program holds the save", () => {
     game.quitToMenu?.();
     idle(game, LOCKED_RETRY_MS + 2 * STEP);
     expect(game.run()).toMatchObject({ seed: "kept", canContinue: true, notice: null });
-    expect(runFiles(storage)).toEqual(files);
+    // The other one was counted as the first run meanwhile, so this is the second. Nothing else of it
+    // is different, and it is still in the backup as it was.
+    expect(game.run()?.number).toBe(2);
+    const before = decodeRunSave(files[FILES.save] ?? "", PLACEHOLDER_LADDER);
+    const after = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(after).toEqual({ ...before, run: { ...before.run, number: 2 } });
+    expect(storage.files.get(FILES.backup)).toBe(files[FILES.save]);
   });
 
   it("asks on the summary too, after a run that wasn't saved, and says so in the next one", () => {

@@ -711,7 +711,9 @@ describe("the run save slot", () => {
     expect([...hastes]).toEqual(["quick"]);
     hastes.clear();
     slot.load();
-    expect([...hastes]).toEqual([undefined]);
+    expect(hastes.size).toBeGreaterThan(0);
+    for (const haste of hastes) expect(haste).toBeGreaterThan(SAVE_WAIT_MS / 2);
+    for (const haste of hastes) expect(haste).toBeLessThanOrEqual(SAVE_WAIT_MS);
   });
 
   it("shares one wait between all the files of a save", () => {
@@ -831,21 +833,21 @@ describe("the run save slot", () => {
       },
     });
     slot.load();
-    expect(slot.changed()).toBe(false);
+    expect(slot.look()).toBe("same");
     expect(slot.peekBackup()).toBe("0");
     slot.save("2");
-    expect(slot.changed()).toBe(false);
+    expect(slot.look()).toBe("same");
     storage.files.set("x", "3");
-    expect(slot.changed()).toBe(true);
+    expect(slot.look()).toBe("changed");
     slot.load();
-    expect(slot.changed()).toBe(false);
+    expect(slot.look()).toBe("same");
     // Gone, it says nothing new, and a damaged one it has seen isn't news either.
     storage.files.delete("x");
-    expect(slot.changed()).toBe(false);
+    expect(slot.look()).toBe("same");
     storage.files.set("x", "damaged");
-    expect(slot.changed()).toBe(true);
+    expect(slot.look()).toBe("changed");
     slot.load();
-    expect(slot.changed()).toBe(false);
+    expect(slot.look()).toBe("same");
     storage.files.set("x.backup", "damaged");
     const before = new Map(storage.files);
     expect(slot.peekBackup()).toBeNull();

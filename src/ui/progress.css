@@ -244,9 +244,9 @@
   }
 }
 
-/* In a window taller than wide they stand in a row below the board, above the opponent's plate and its
-   longest line. */
-@media (max-aspect-ratio: 1 / 1) {
+/* In a tall window there is room for a row below the board, above the opponent's plate and its longest
+   line. Up to a square, the board still reaches down there. */
+@media (max-aspect-ratio: 2 / 3) {
   .hud-earned {
     right: 0;
     bottom: calc(210 * var(--u));
@@ -339,8 +339,10 @@
   line-height: 1.35;
 }
 
+/* "Reset", and under it "Keep it", exactly where the button was that asked. */
 .hud-reset-answers {
   display: flex;
-  gap: var(--kit-space-3);
+  flex-direction: column;
+  gap: var(--kit-space-4);
   margin-top: var(--kit-space-3);
 }

@@ -485,8 +485,9 @@ const V9_UPGRADES: readonly string[] = Object.freeze([
  * Version 9 to 10, unlocks and lifetime stats (M4.T8). A version 9 save gains:
  * - `unlocked` with every upgrade version 9 had (`V9_UPGRADES`), because every one of them was open
  *   to every run then. So the run goes on with the same shops as before the update;
- * - `number` as 1, the first run the profile (`meta/profile.ts`) knows. A profile never comes before
- *   version 10, so there is nothing it could be mistaken for. So it is the run's own (`provisional` is false);
+ * - `number` as 1, and `provisional`: version 9 numbered no runs. The profile (`meta/profile.ts`) gives
+ *   it a number of its own as it is loaded, which needn't be 1: the file may have been held at the first
+ *   start after the update, and another run played meanwhile;
  * - `tally` as null for each finished leg: version 9 kept a leg's darts, its best visit and its
  *   checkout, but not the rest, so the profile counts only what is certain;
  * - `basePay` for a leg in play, as the leg's economy is: its meters, and all the gold it has paid so
@@ -507,7 +508,7 @@ export function v9ToV10(data: unknown): unknown {
   const run = {
     ...data.run,
     number: 1,
-    provisional: false,
+    provisional: true,
     unlocked: [...V9_UPGRADES],
     results: Array.isArray(results)
       ? results.map((result: unknown, i) => {

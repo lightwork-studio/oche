@@ -17,9 +17,11 @@ import { openUpgrades } from "./unlocks";
  * A profile file from each version of the format, as a player who updates has it. They are never
  * written again: whatever version comes, each of them keeps loading with everything in it.
  *
- * - `profile-v1.save` was written by version 1. Its player has finished four runs, one of them won,
- *   and is four legs into the fifth: 26 legs won and 3 lost, 416 darts, 14 unlocks and 11
- *   achievements. A simple bot played the runs, the dart game and all.
+ * - `profile-v1.save` was written by version 1. Its player reset their progress after two runs. Since
+ *   then they have won three runs and lost one, left another in the middle of its third leg, and are
+ *   four legs into run 8: 37 legs won and 1 lost, 475 darts, 13 unlocks and 14 achievements. They
+ *   bought upgrades, one of them up to level 3 and three of one set, so their gold is more than their
+ *   base pay. A simple bot played the runs, the dart game and all.
  */
 const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   query: "?raw",
@@ -54,30 +56,48 @@ describe("the profile's file", () => {
     const v1 = decodeProfile(fixture(1));
     expect(v1).toMatchObject({
       counted: {
-        floor: 0,
+        floor: 2,
         runs: [
-          { run: 1, legs: 6, over: "lost", left: { darts: 18, busts: 1 } },
-          { run: 2, legs: 5, over: "lost", left: { darts: 13, busts: 4 } },
-          { run: 3, legs: 9, over: "won", left: null },
-          { run: 4, legs: 5, over: "lost", left: { darts: 21, busts: 3 } },
-          { run: 5, legs: 4, over: null, left: null },
+          { run: 3, legs: 9, over: "won", left: null, lostTo: null },
+          {
+            run: 4,
+            legs: 5,
+            over: "lost",
+            left: { darts: 14, busts: 5 },
+            lostTo: "ferry-captain",
+          },
+          { run: 5, legs: 2, over: null, left: { darts: 9, busts: 0 }, lostTo: null },
+          { run: 6, legs: 9, over: "won", left: null, lostTo: null },
+          { run: 7, legs: 9, over: "won", left: null, lostTo: null },
+          { run: 8, legs: 4, over: null, left: null, lostTo: null },
         ],
       },
-      totals: { runs: 5, runsWon: 1, runsLost: 3, legsWon: 26, legsLost: 3, darts: 416 },
-      bests: { visit: 180, checkout: 161, leg: 11, run: 9, score: 9830 },
-      opponents: { "ferry-captain": { won: 0, lost: 2 }, "avalanche-warden": { won: 1, lost: 0 } },
+      totals: {
+        runs: 6,
+        runsWon: 3,
+        runsLost: 1,
+        legsWon: 37,
+        legsLost: 1,
+        riskyWins: 12,
+        darts: 475,
+        gold: 5142,
+        basePay: 4887,
+      },
+      bests: { visit: 180, checkout: 161, leg: 9, run: 9, score: 13328, level: 3, set: 3 },
+      opponents: { "ferry-captain": { won: 1, lost: 1 }, "avalanche-warden": { won: 2, lost: 0 } },
     });
-    expect(v1.finishes).toMatchObject({ D8: 7, BULL: 1 });
-    expect(v1.unlocks).toHaveLength(14);
-    expect(v1.unlocks[0]).toEqual({ id: "encore", run: 1 });
-    expect(v1.achievements).toHaveLength(11);
-    expect(v1.achievements.at(-1)).toEqual({ id: "run-won", run: 3 });
-    // All but the two it hasn't earned.
+    expect(v1.counted.runs.map((r) => r.seed)).toEqual(
+      [3, 4, 5, 6, 7, 8].map((n) => `fixture-profile-${n}`),
+    );
+    expect(v1.finishes).toMatchObject({ D8: 8, BULL: 2 });
+    expect(v1.unlocks).toHaveLength(13);
+    expect(v1.unlocks[0]).toEqual({ id: "encore", run: 3 });
+    expect(v1.achievements).toHaveLength(14);
+    expect(v1.achievements.at(-1)).toEqual({ id: "maximums-25", run: 7 });
+    // All but the three it hasn't earned.
     const open = openUpgrades(v1, GAME_CONTENT);
-    expect(GAME_CONTENT.ofKind("upgrade").filter((d) => !open.includes(d.id))).toMatchObject([
-      { id: expect.stringMatching(/^(crowd-pleaser|cannonballs)$/) },
-      { id: expect.stringMatching(/^(crowd-pleaser|cannonballs)$/) },
-    ]);
+    const locked = GAME_CONTENT.ofKind("upgrade").filter((d) => !open.includes(d.id));
+    expect(locked.map((d) => d.id).sort()).toEqual(["cannonballs", "crowd-pleaser", "second-wind"]);
   });
 
   it("has a step from every version before its own to the next", () => {
@@ -116,7 +136,7 @@ describe("the profile's file", () => {
     const cases: [string, string, RegExp][] = [
       ["nothing", "", /valid JSON/],
       ["half a file", text.slice(0, text.length / 2), /valid JSON/],
-      ["another number of darts", text.replace('"darts":416', '"darts":999'), /checksum/],
+      ["another number of darts", text.replace('"darts":475', '"darts":999'), /checksum/],
       ["a run's save", file(1, {}, "oche-run"), /format/],
       ["another shape", file(1, { counted: null }), /save\.data/],
     ];

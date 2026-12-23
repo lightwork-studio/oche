@@ -4,17 +4,20 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { currentLeg } from "../src/core/match/match";
 import { legWon, runWith } from "../src/core/meta/fixtures";
 import { countRun, NEW_PROFILE, type Totals } from "../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
 import { autoplayInput } from "../src/core/run/autoplay";
 import type { RunState } from "../src/core/run/run";
 import { decodeRunSave, encodeRunSave } from "../src/core/run/save";
+import { type RunSave, resumeRunSession, startRunSession } from "../src/core/run/session";
+import { LEAVE_WAIT_MS } from "../src/platform/leaving";
 import { PROFILE_SLOT } from "../src/platform/profile-save";
 import { RUN_SLOT } from "../src/platform/run-save";
 import { createRunGame, type RunGame } from "../src/render/run-scene";
 import { createFileStore } from "./file-store";
-import { type HeldFiles, holdFiles } from "./testing/held-files";
+import { type HeldFiles, HOLDING_FS, holdOne } from "./testing/held-files";
 
 /**
  * The game on the real file store while another program really holds the run's file, the profile's or
@@ -38,20 +41,21 @@ afterEach(() => {
 
 const files = createStore();
 function createStore() {
-  const open = () => createFileStore({ dir, extension: ".save" });
+  const open = () => createFileStore({ dir, extension: ".save", fs: HOLDING_FS });
   return {
     write: (name: string, text: string): void => open().write(name, text),
     /** What the game would find if it started now. */
     profile: (): Totals => decodeProfile(open().read(PROFILE_SLOT) ?? "").totals,
-    run: (): RunState => decodeRunSave(open().read(RUN_SLOT) ?? "", PLACEHOLDER_LADDER).run,
+    run: (): RunState => files.runSave().run,
+    runSave: (): RunSave => decodeRunSave(open().read(RUN_SLOT) ?? "", PLACEHOLDER_LADDER),
     /** Starts the game on what is there. The one before is gone, as after a crash. */
     start: (seed = "held"): RunGame => createRunGame(seed, { storage: open() }),
   };
 }
 
-/** Holds the slot's file until it is let go of. */
+/** Holds the slot's file, and no other, until it is let go of. */
 async function hold(name: string, block: "all" | "writes"): Promise<HeldFiles> {
-  const held = await holdFiles([join(dir, `${name}.save`)], block);
+  const held = await holdOne(join(dir, `${name}.save`), block);
   holds.push(held);
   return held;
 }
@@ -92,12 +96,32 @@ function toTitle(game: RunGame): void {
   expect(game.run()?.screen).toBe("title");
 }
 
-/** The player's fifth run, one leg won, in both files. */
-function fifthRun(): void {
-  const run = runWith([legWon()], { number: 5 });
-  files.write(RUN_SLOT, encodeRunSave({ run, leg: null }));
-  files.write(PROFILE_SLOT, encodeProfile(countRun(NEW_PROFILE, run, GAME_CONTENT)));
+/** The points either player has left where `nearEnd` stops. */
+const NEAR = 60;
+/**
+ * `save` in the last visits of its leg: a few more, and whoever is let play wins it. A whole leg would
+ * be saved a hundred times over.
+ */
+function nearEnd(save: RunSave): RunSave {
+  const session = resumeRunSession(save, { ladder: PLACEHOLDER_LADDER });
+  const left = (player: number): number => currentLeg(session.state.match).scores[player] ?? 0;
+  while (left(0) > NEAR || left(1) > NEAR) {
+    const mine = left(0) > NEAR ? autoplayInput(session) : STANDING;
+    session.step(mine, STEP);
+    if (session.state.phase === "leg-over") throw new Error("the leg ended too soon");
+  }
+  return session.save();
 }
+const STANDING = { aim: null, breathe: false, throw: false };
+
+/** Puts `save` in the run's file, and what a profile counts of it in the profile's. */
+function store(save: RunSave): void {
+  files.write(RUN_SLOT, encodeRunSave(save));
+  files.write(PROFILE_SLOT, encodeProfile(countRun(NEW_PROFILE, save.run, GAME_CONTENT)));
+}
+/** The player's fifth run, one leg won and the second near its end, in both files. */
+const FIFTH = nearEnd({ run: runWith([legWon()], { number: 5 }), leg: null });
+const fifthRun = (): void => store(FIFTH);
 
 describe("the profile, while another program holds the files", () => {
   it(
@@ -147,9 +171,11 @@ describe("the profile, while another program holds the files", () => {
   it(
     "has no loss the player gets to play again, and counts the win",
     async () => {
-      // The test player wins the first leg of this seed.
-      const game = files.start("fixture-v2");
-      game.newRun?.();
+      // Whether this leg is won or lost is up to the player.
+      const run = startRunSession("fixture-v2", { ladder: PLACEHOLDER_LADDER }, { number: 1 });
+      store(nearEnd(run.save()));
+      const game = files.start();
+      game.continueRun?.();
       const held = await hold(RUN_SLOT, "writes");
       finish(game, "lose");
       expect(game.run()?.profile?.totals).toMatchObject({ runsLost: 1, legsLost: 1 });
@@ -214,6 +240,7 @@ describe("the profile, while another program holds the files", () => {
       await letGo(heldAgain);
       for (let i = 0; i < 600 && third.run()?.profile?.totals.runs !== 3; i++) stand(third, STEP);
       expect(files.profile().runs).toBe(3);
+      files.write(RUN_SLOT, encodeRunSave(nearEnd(files.runSave())));
       const fourth = files.start();
       expect(fourth.run()?.number).toBe(7);
       fourth.continueRun?.();
@@ -238,8 +265,41 @@ describe("the profile, while another program holds the files", () => {
 
       await letGo(held);
       const again = files.start();
-      const runs = (again.run()?.number ?? 0) - 4;
-      expect(files.profile()).toMatchObject({ runs, legsWon: 1, legsLost: 1, runsLost: 1 });
+      expect(again.run()).toMatchObject({ number: 6, loaded: { from: "save" } });
+      expect(files.profile()).toMatchObject({ runs: 2, legsWon: 1, legsLost: 1, runsLost: 1 });
+    },
+    LIMIT,
+  );
+
+  it(
+    "waits no longer than a closing page may, however the file is held",
+    async () => {
+      for (const block of ["all", "writes"] as const) {
+        fifthRun();
+        let waited = 0;
+        const page = { events: new EventTarget(), hidden: () => false };
+        const storage = createFileStore({
+          dir,
+          extension: ".save",
+          fs: HOLDING_FS,
+          wait: (ms) => {
+            waited += ms;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+          },
+        });
+        const game = createRunGame("held", { storage, page });
+        game.continueRun?.();
+        const held = await hold(PROFILE_SLOT, block);
+        finish(game, "lose");
+        waited = 0;
+        page.events.dispatchEvent(new Event("pagehide"));
+        expect(waited, block).toBeGreaterThan(0);
+        expect(waited, block).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+        expect(files.run().status).toBe("lost");
+        await letGo(held);
+        files.start();
+        expect(files.profile()).toMatchObject({ runs: 1, legsLost: 1, runsLost: 1 });
+      }
     },
     LIMIT,
   );

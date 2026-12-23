@@ -2,16 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { legWon, runWith } from "../core/meta/fixtures";
-import { countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
+import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
 import { decodeProfile, encodeProfile } from "../core/meta/profile-save";
 import { openUpgrades } from "../core/meta/unlocks";
 import { autoplayInput } from "../core/run/autoplay";
 import type { RunState } from "../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../core/run/save";
 import { type RunSession, resumeRunSession } from "../core/run/session";
+import { LEAVE_WAIT_MS } from "../platform/leaving";
+import { PATIENCE_MS } from "../platform/patience";
 import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
+import { type Haste, SAVE_WAIT_MS } from "../platform/storage";
 import { EARNED_MS } from "./earned";
 import { createRunGame, LOCKED_RETRY_MS, type RunGame, SCREEN_GUARD_MS } from "./run-scene";
 
@@ -23,6 +26,15 @@ const PROFILE = slotFiles(PROFILE_SLOT);
 const ALL = GAME_CONTENT.ofKind("upgrade").map((d) => d.id);
 /** What a new player's shops draw from. */
 const OPEN = openUpgrades(NEW_PROFILE, GAME_CONTENT);
+
+/** Runs saved by versions before there were profiles: 4 legs won, and 3 (`core/run/save.test.ts`). */
+const OLD_SAVES = import.meta.glob<string>("../core/run/fixtures/run-v[89].save", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const V8_SAVE = OLD_SAVES["../core/run/fixtures/run-v8.save"] ?? "";
+const V9_SAVE = OLD_SAVES["../core/run/fixtures/run-v9.save"] ?? "";
 
 type Storage = ReturnType<typeof memorySaveStorage>;
 
@@ -274,6 +286,125 @@ describe("a run and the player's profile", () => {
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1 });
   });
 
+  it("counts a held run the profile hasn't seen beside the one that got its number meanwhile", () => {
+    const profile = countRun(NEW_PROFILE, runWith([legWon()], { number: 5 }), GAME_CONTENT);
+    const unseen = runWith([legWon(), legWon()], { number: 6 }, "unseen");
+    const storage = memorySaveStorage({
+      ...runFile(unseen),
+      [PROFILE.save]: encodeProfile(profile),
+    });
+    const { read, write } = storage;
+    let held = true;
+    storage.read = (name) => {
+      if (held && name.startsWith(RUN_SLOT)) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = createRunGame("one", { storage });
+    game.newRun?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    lose(game);
+    expect(game.run()?.number).toBe(6);
+    expect(savedProfile(storage).totals).toMatchObject({ runs: 2, legsWon: 1, runsLost: 1 });
+    game.resultAction?.();
+    game.quitToMenu?.();
+    held = false;
+    const before = new Map(storage.files);
+    // The game stops as the run has its number and the profile isn't saved yet.
+    let writable = false;
+    storage.write = (name, text) => {
+      if (!writable && name.startsWith(PROFILE_SLOT)) throw new Error("EPERM");
+      write(name, text);
+    };
+    const both = { runs: 3, legsWon: 3, runsLost: 1 };
+    idle(game, LOCKED_RETRY_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({ number: 7, canContinue: true });
+    expect(game.run()?.profile?.totals).toMatchObject(both);
+    expect(savedRun(storage)).toMatchObject({ number: 7, seed: "unseen" });
+    expect(storage.files.get(PROFILE.save)).toBe(before.get(PROFILE.save));
+    writable = true;
+    for (let i = 0; i < 2; i++) {
+      const again = createRunGame("two", { storage });
+      expect(again.run()?.number).toBe(7);
+      expect(savedProfile(storage).totals).toMatchObject(both);
+    }
+  });
+
+  it("numbers a run from before there were numbers as it is loaded, whatever was played before", () => {
+    const totals = { runs: 2, legsWon: 4, runsLost: 1 };
+    // Held as the updated game started for the first time, and another run lost meanwhile.
+    const storage = memorySaveStorage({ [RUN.save]: V9_SAVE });
+    const { read } = storage;
+    let held = true;
+    storage.read = (name) => {
+      if (held && name.startsWith(RUN_SLOT)) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = createRunGame("one", { storage });
+    game.newRun?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    lose(game);
+    game.resultAction?.();
+    game.quitToMenu?.();
+    held = false;
+    idle(game, LOCKED_RETRY_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({ number: 2, canContinue: true });
+    expect(savedProfile(storage).totals).toMatchObject(totals);
+    expect(savedRun(storage)).toMatchObject({ number: 2, provisional: false });
+    // The save from before the update is the backup now. It is the same run.
+    expect(storage.files.get(RUN.backup)).toBe(V9_SAVE);
+    createRunGame("two", { storage });
+    expect(savedProfile(storage).totals).toMatchObject(totals);
+  });
+
+  it("counts the run before the update and the one before that once, wherever the game stops", () => {
+    const storage = memorySaveStorage({ [RUN.save]: V9_SAVE, [RUN.backup]: V8_SAVE });
+    const legsWon = [V8_SAVE, V9_SAVE]
+      .flatMap((text) => decodeRunSave(text, PLACEHOLDER_LADDER).run.results)
+      .filter((r) => r.won).length;
+    const { write } = storage;
+    // The game stops as the run is saved with its number, before the profile is.
+    storage.write = (name, text) => {
+      if (name.startsWith(PROFILE_SLOT)) throw new Error("EPERM");
+      write(name, text);
+    };
+    const first = createRunGame("one", { storage });
+    expect(first.run()?.profile?.totals).toMatchObject({ runs: 2, legsWon });
+    expect(savedRun(storage)).toMatchObject({ number: 2, provisional: false });
+    expect(storage.files.has(PROFILE.save)).toBe(false);
+    storage.write = write;
+    // The backup is the later run as it was before it had a number, and the earlier one is gone.
+    createRunGame("two", { storage });
+    expect(savedProfile(storage).totals.runs).toBe(1);
+    expect(savedProfile(storage).counted.runs).toMatchObject([{ run: 2 }]);
+  });
+
+  it("says at Continue when the saved run is too old to count, and lets the player go on", () => {
+    const old = runWith([legWon()], { number: 1 }, "old");
+    const title = (runsAfter: number) => {
+      let profile = countRun(NEW_PROFILE, old, GAME_CONTENT);
+      for (let n = 2; n < 2 + runsAfter; n++) {
+        profile = countRun(profile, runWith([], { number: n }), GAME_CONTENT);
+      }
+      const files = { ...runFile(old), [PROFILE.save]: encodeProfile(profile) };
+      const storage = memorySaveStorage(files);
+      return { game: createRunGame("page", { storage }), storage };
+    };
+    expect(title(COUNTED_RUNS - 1).game.hudRun()?.progress?.counts).toBe(true);
+    const { game, storage } = title(COUNTED_RUNS);
+    expect(game.hudRun()).toMatchObject({ canContinue: true, progress: { counts: false } });
+    const { totals } = savedProfile(storage);
+    game.continueRun?.();
+    lose(game);
+    expect(savedProfile(storage).totals).toEqual(totals);
+    // The next one counts again.
+    game.resultAction?.();
+    game.newRun?.();
+    expect(game.hudRun()?.progress?.counts).toBe(true);
+    expect(savedProfile(storage).totals.runs).toBe(totals.runs + 1);
+  });
+
   it("says when the damaged run couldn't be kept", () => {
     const full = Object.fromEntries(RUN.corrupt.map((name, i) => [name, `damaged ${i}`]));
     const game = createRunGame("one", { storage: memorySaveStorage({ ...full, [RUN.save]: "{" }) });
@@ -289,6 +420,103 @@ describe("a run and the player's profile", () => {
     expect([...storage.files.keys()].filter((name) => name.startsWith(PROFILE_SLOT))).toEqual([]);
     expect(game.resetProgress?.()).toBe(false);
   });
+});
+
+describe("the time the game stands still while the profile is held", () => {
+  /** The clock stands still but for what the storage waits. */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A run at the oche with something to save, and the profile's file held. */
+  function heldGame(what: "reads" | "writes") {
+    const storage = memorySaveStorage();
+    const { read, write } = storage;
+    let held = false;
+    let waited = 0;
+    const hold = (name: string, haste: Haste | undefined): void => {
+      if (!held || !name.startsWith(PROFILE_SLOT)) return;
+      const ms = haste === "quick" ? 0 : Math.min(haste ?? SAVE_WAIT_MS, SAVE_WAIT_MS);
+      waited += ms;
+      vi.advanceTimersByTime(ms);
+      throw new Error("EBUSY");
+    };
+    storage.read = (name, haste) => {
+      if (what === "reads") hold(name, haste);
+      return read(name);
+    };
+    storage.write = (name, text, haste) => {
+      hold(name, haste);
+      write(name, text);
+    };
+    const events = new EventTarget();
+    const page = { events, hidden: () => false };
+    const game = createRunGame("one", { storage, page, start: "play" });
+    lose(game);
+    game.resultAction?.();
+    game.newRun?.();
+    // The second run's loss is what the profile can't save.
+    held = true;
+    lose(game);
+    // Long enough for the next save to wait again.
+    vi.advanceTimersByTime(PATIENCE_MS);
+    waited = 0;
+    return {
+      game,
+      storage,
+      close: () => events.dispatchEvent(new Event("pagehide")),
+      waited: () => waited,
+      letGo: () => {
+        held = false;
+      },
+    };
+  }
+
+  for (const what of ["reads", "writes"] as const) {
+    it(`is one wait for everything as the page closes, held against ${what}`, () => {
+      const { game, close, waited } = heldGame(what);
+      stand(game, STEP);
+      close();
+      expect(waited()).toBeGreaterThan(0);
+      expect(waited()).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+    });
+
+    it(`is one wait at a new run and none soon after, held against ${what}`, () => {
+      const { game, storage, waited, letGo } = heldGame(what);
+      stand(game, STEP);
+      game.resultAction?.();
+      game.newRun?.();
+      expect(game.run()).toMatchObject({ number: 3, screen: null });
+      expect(waited()).toBeGreaterThan(0);
+      expect(waited()).toBeLessThanOrEqual(SAVE_WAIT_MS);
+      const once = waited();
+      for (let i = 0; i < 3; i++) {
+        stand(game, 200);
+        game.pause?.();
+        game.resume?.();
+      }
+      expect(waited()).toBe(once);
+      // Then a pause may wait, once as well.
+      vi.advanceTimersByTime(PATIENCE_MS);
+      stand(game, STEP);
+      game.pause?.();
+      expect(waited()).toBeLessThanOrEqual(once + SAVE_WAIT_MS);
+      // Nothing is lost by it.
+      letGo();
+      game.resume?.();
+      stand(game, PROFILE_RETRY_MS + 2 * STEP);
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 3, runsLost: 2 });
+    });
+
+    it(`is one wait at a reset, held against ${what}`, () => {
+      const { game, waited } = heldGame(what);
+      expect(game.resetProgress?.()).toBe(true);
+      expect(waited()).toBeLessThanOrEqual(SAVE_WAIT_MS);
+    });
+  }
 });
 
 describe("the record book and the reset", () => {

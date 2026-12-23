@@ -18,6 +18,7 @@ import {
 const input = (changed: Partial<HudProgressInput> = {}): HudProgressInput => ({
   profile: NEW_PROFILE,
   run: 1,
+  counts: true,
   unsaved: null,
   toasts: [],
   ...changed,

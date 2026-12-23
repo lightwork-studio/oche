@@ -5,8 +5,10 @@ import { RESET_GUARD_MS } from "./progress-model";
  * The focus starts on keeping the progress, and Escape keeps it too. Once it is done, or can't be, a
  * line says so.
  *
- * The question comes up under the pointer that asked for it. So "Keep it" comes first, on the left,
- * and for `RESET_GUARD_MS` neither answer does anything: the second click of a double click isn't one.
+ * The question comes up under the pointer that asked for it, and a second click may come at any time.
+ * So "Keep it" takes the button's place, as wide as it was, and "Reset" goes above it, clear of it
+ * (the panel stands on its lower edge and grows upwards). On top of that, neither answer does anything
+ * until `RESET_GUARD_MS` have gone by without a click on one.
  */
 export interface ResetProgress {
   readonly element: HTMLElement;
@@ -31,7 +33,13 @@ export function createResetProgress(
     keep.focus();
   });
   let askedAt = 0;
-  const ready = (): boolean => now() - askedAt >= RESET_GUARD_MS;
+  /** Whether an answer counts. One that doesn't starts the wait again. */
+  const ready = (): boolean => {
+    const at = now();
+    const done = at - askedAt >= RESET_GUARD_MS;
+    if (!done) askedAt = at;
+    return done;
+  };
   const question = document.createElement("div");
   question.setAttribute("role", "group");
   question.setAttribute("aria-label", "Reset progress?");
@@ -46,7 +54,8 @@ export function createResetProgress(
     if (!ready()) return;
     const done = onReset();
     ask(false);
-    element.append(said);
+    // Above the button, which stays where "Keep it" comes up.
+    element.prepend(said);
     said.textContent = done
       ? "Done. Your record book is empty."
       : "Your record book can't be opened right now, so nothing was cleared.";
@@ -57,7 +66,7 @@ export function createResetProgress(
     ask(false);
     open.focus();
   });
-  answers.append(keep, yes);
+  answers.append(yes, keep);
   question.append(text, answers);
   const said = document.createElement("div");
   said.className = "hud-setting-note";
@@ -72,7 +81,7 @@ export function createResetProgress(
 
   return {
     element,
-    stops: () => (question.isConnected ? [keep, yes] : [open]),
+    stops: () => (question.isConnected ? [yes, keep] : [open]),
     back() {
       if (!question.isConnected) return false;
       ask(false);

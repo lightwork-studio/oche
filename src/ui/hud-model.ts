@@ -193,6 +193,8 @@ export interface HudTitle {
   readonly line: string;
   /** Where the saved run stands, which Continue picks up, or null when there is none. */
   readonly resume: string | null;
+  /** Says that the saved run doesn't count in the record book any more, or null when it does. */
+  readonly uncounted: string | null;
   /** Why the runs started here won't be saved, or null when they will. */
   readonly note: string | null;
 }
@@ -658,6 +660,10 @@ function screenOf(run: HudRunInput): HudScreen | null {
         title: "Oche",
         line: "A darts run up the pub ladder, one leg of 501 at a time.",
         resume: run.canContinue ? whereOf(run) : null,
+        uncounted:
+          run.canContinue && run.progress?.counts === false
+            ? "This run no longer counts in your record book."
+            : null,
         note: notSaving(run),
       };
     case "book":

@@ -28,8 +28,11 @@ const SIZES = [
   [800, 600],
   [600, 900],
 ] as const;
-/** Windows about as wide as tall, where the board and the right column meet. */
+/** Windows about as wide as tall, where the board meets the right column and what is under it. */
 const SQUARES = [
+  [960, 1040],
+  [800, 800],
+  [768, 1024],
   [900, 800],
   [760, 740],
 ] as const;
@@ -359,10 +362,10 @@ test.describe("resetting the progress", () => {
     await expect(page.getByTestId("reset-open")).toBeFocused();
     expect(await stored(page)).toMatchObject({ totals: { darts: 900 } });
 
-    // With the keyboard: open the question, step on to Reset, and press it.
+    // With the keyboard: open the question, step back to Reset, and press it.
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("reset-keep")).toBeFocused();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
     await expect(page.getByTestId("reset-confirm")).toBeFocused();
     await page.waitForTimeout(RESET_GUARD_MS);
     await page.keyboard.press("Enter");
@@ -378,34 +381,135 @@ test.describe("resetting the progress", () => {
     await expect(page.getByTestId("book-tab-unlocks")).toContainText("0 of 16");
   });
 
-  test("isn't answered by the second click of a double click, wherever that lands", async ({
-    page,
-  }) => {
+  /** Opens the settings with a record book to lose behind them, in the title or while paused. */
+  async function settings(page: Page, where: "title" | "pause"): Promise<void> {
     await page.goto(scenarioUrl("record-book", "1"));
     await waitForReady(page);
     await page.getByTestId("book-back").click();
     await advance(page, 20);
-    await page.getByTestId("title-settings").click();
-    const open = page.getByTestId("reset-open");
-    const darts = async () => (await readState(page)).run?.profile?.totals.darts;
-    const before = await darts();
-    expect(before).toBeGreaterThan(0);
-    for (const part of [0.05, 0.25, 0.5, 0.75, 0.95]) {
-      const box = await open.boundingBox();
-      if (box === null) throw new Error("the reset isn't on screen");
-      await page.mouse.dblclick(box.x + box.width * part, box.y + box.height / 2);
-      await expect(page.getByTestId("reset-question")).toBeVisible();
-      expect(await darts(), `${part}`).toBe(before);
-      // "Keep it" is the one under the pointer on the left, where a slower second click lands.
-      const [keep, yes] = await Promise.all(
-        ["reset-keep", "reset-confirm"].map((id) => page.getByTestId(id).boundingBox()),
-      );
-      expect(keep?.x ?? 0).toBeLessThan(yes?.x ?? 0);
-      await page.waitForTimeout(RESET_GUARD_MS);
-      await page.getByTestId("reset-keep").click();
-      await expect(open).toBeVisible();
-      expect(await darts(), `${part}`).toBe(before);
+    if (where === "pause") {
+      await page.getByTestId("new-run").click();
+      await advance(page, 400);
+      const confirm = page.getByTestId("confirm-new-run");
+      if (await confirm.isVisible()) {
+        await confirm.click();
+        await advance(page, 400);
+      }
+      await page.keyboard.press("Escape");
+      await advance(page, 20);
+      expect((await readState(page)).run?.paused).toBe(true);
     }
+    await page.getByTestId(`${where}-settings`).click();
+    await expect(page.getByTestId("reset-open")).toBeVisible();
+  }
+
+  type Box = NonNullable<Awaited<ReturnType<ReturnType<Page["getByTestId"]>["boundingBox"]>>>;
+  async function boxOf(page: Page, id: string): Promise<Box> {
+    const box = await page.getByTestId(id).boundingBox();
+    if (box === null) throw new Error(`${id} isn't on screen`);
+    return box;
+  }
+  /** Checks that "Keep it" is exactly where the button `was`, and that "Reset" is clear of that. */
+  async function answersInPlace(page: Page, was: Box): Promise<void> {
+    const keep = await boxOf(page, "reset-keep");
+    for (const side of ["x", "y", "width", "height"] as const) {
+      // A button under the pointer is lifted a little.
+      expect(Math.abs(keep[side] - was[side]), side).toBeLessThan(3);
+    }
+    const yes = await boxOf(page, "reset-confirm");
+    expect(yes.y).toBeGreaterThanOrEqual(0);
+    expect(yes.y + yes.height).toBeLessThan(was.y);
+  }
+
+  /** The time between the clicks of each go, in milliseconds. */
+  const GOES = [[100], [300], [480], [100, 100], [300, 300], [480, 480]] as const;
+  for (const where of ["title", "pause"] as const) {
+    for (const hasTouch of [false, true]) {
+      test.describe(() => {
+        test.use({ hasTouch });
+        test(`isn't answered by a ${hasTouch ? "double or triple tap" : "double or triple click"}, however slow and wherever on the button (${where})`, async ({
+          page,
+        }) => {
+          test.setTimeout(240_000);
+          // Small, so a frame drawn meanwhile doesn't stretch the time between the clicks as much.
+          await page.setViewportSize({ width: 800, height: 600 });
+          await settings(page, where);
+          const darts = async () => (await readState(page)).run?.profile?.totals.darts;
+          const before = await darts();
+          expect(before).toBeGreaterThan(0);
+          const box = await boxOf(page, "reset-open");
+          for (const part of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+            const x = box.x + box.width * part;
+            const y = box.y + box.height / 2;
+            const press = () =>
+              hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 10 });
+            for (const gaps of GOES) {
+              await press();
+              for (const ms of gaps) {
+                await page.waitForTimeout(ms);
+                await press();
+              }
+              // The question is still up, or was answered with "Keep it".
+              const now = await page.evaluate(() => ({
+                darts: window.__oche?.state().run?.profile?.totals.darts,
+                said: document.querySelector('[data-testid="reset-said"]') !== null,
+                asked: document.querySelector('[data-testid="reset-question"]') !== null,
+              }));
+              expect(now, `at ${part}, after ${gaps.join(" and ")} ms`).toMatchObject({
+                darts: before,
+                said: false,
+              });
+              if (now.asked) await page.keyboard.press("Escape");
+            }
+          }
+          // "Reset" itself still answers, and the button is where it was after that, too.
+          await press(page, hasTouch, "reset-open");
+          await answersInPlace(page, box);
+          await page.waitForTimeout(RESET_GUARD_MS);
+          await press(page, hasTouch, "reset-confirm");
+          await expect(page.getByTestId("reset-said")).toContainText("Done.");
+          expect(await darts()).toBe(0);
+          await press(page, hasTouch, "reset-open");
+          await answersInPlace(page, box);
+          if (where === "title") return;
+          // The run goes on, and the title says that it doesn't count any more.
+          await page.keyboard.press("Escape");
+          await page.keyboard.press("Escape");
+          await page.getByTestId("quit-to-menu").click();
+          await advance(page, 20);
+          await expect(page.getByTestId("continue-run")).toBeVisible();
+          await expect(page.getByTestId("title-uncounted")).toHaveText(
+            "This run no longer counts in your record book.",
+          );
+        });
+      });
+    }
+  }
+  async function press(page: Page, touch: boolean, id: string): Promise<void> {
+    const button = page.getByTestId(id);
+    await (touch ? button.tap() : button.click());
+  }
+
+  test("waits again after every click it ignores", async ({ page }) => {
+    await settings(page, "title");
+    // All in one go in the page, so that no slow frame comes between two clicks.
+    const cleared = await page.evaluate((guard) => {
+      const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      find("reset-open")?.click();
+      const yes = find("reset-confirm");
+      if (yes === null) throw new Error("the question isn't up");
+      const until = performance.now() + 2.5 * guard;
+      while (performance.now() < until) {
+        yes.click();
+        const next = performance.now() + guard / 10;
+        while (performance.now() < next);
+      }
+      return !yes.isConnected;
+    }, RESET_GUARD_MS);
+    expect(cleared).toBe(false);
+    await page.waitForTimeout(RESET_GUARD_MS);
+    await page.getByTestId("reset-confirm").click();
+    await expect(page.getByTestId("reset-said")).toContainText("Done.");
   });
 
   for (const [width, height] of SIZES) {
@@ -416,8 +520,10 @@ test.describe("resetting the progress", () => {
       await page.goto(scenarioUrl("menu-title", "1"));
       await waitForReady(page);
       await page.getByTestId("title-settings").click();
+      const was = await boxOf(page, "reset-open");
       await page.getByTestId("reset-open").click();
       await expect(page.getByTestId("reset-question")).toBeVisible();
+      await answersInPlace(page, was);
       expect(await misfits(page, '[data-testid="settings-panel"]')).toEqual([]);
     });
   }

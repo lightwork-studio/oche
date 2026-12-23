@@ -24,6 +24,8 @@ export interface HudProgressInput {
   readonly profile: Profile;
   /** The number of the run at the oche. */
   readonly run: number;
+  /** Whether what happens in that run still counts. */
+  readonly counts: boolean;
   /** Why nothing earned now is kept, or null while it is. */
   readonly unsaved: "newer" | "locked" | "storage" | null;
   /** What was just earned and shows for a moment. */

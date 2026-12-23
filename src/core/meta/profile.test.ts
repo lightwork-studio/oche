@@ -12,9 +12,12 @@ import {
   MAX_ENTRIES,
   NEW_PROFILE,
   nextRunNumber,
+  numberTaken,
+  ownNumber,
   type Profile,
   readProfile,
   resetProfile,
+  stillCounts,
   withLegInPlay,
 } from "./profile";
 
@@ -27,7 +30,7 @@ describe("counting a run", () => {
     expect(started.totals).toEqual({ ...NEW_PROFILE.totals, runs: 1 });
     expect(started.counted).toEqual({
       floor: 0,
-      runs: [{ run: 1, legs: 0, over: null, left: null }],
+      runs: [{ run: 1, seed: "profile", legs: 0, over: null, left: null, lostTo: null }],
     });
 
     const one = count(started, runWith([legWon()]));
@@ -87,7 +90,14 @@ describe("counting a run", () => {
     });
     // What was counted of the lost leg is kept, should the player get to play it again.
     expect(two.counted.runs).toEqual([
-      { run: 1, legs: 2, over: "lost", left: expect.objectContaining({ darts: 18, gold: 30 }) },
+      {
+        run: 1,
+        seed: "profile",
+        legs: 2,
+        over: "lost",
+        left: expect.objectContaining({ darts: 18, gold: 30 }),
+        lostTo: "deckhand",
+      },
     ]);
   });
 
@@ -151,6 +161,12 @@ describe("counting a run", () => {
     expect(count(profile, runWith([legWon(), legWon()], { number: 2 }))).toBe(profile);
     const third = count(profile, runWith([legWon(), legWon()], { number: 3 }));
     expect(third.totals).toMatchObject({ runs: 10, legsWon: 11 });
+    expect([1, 2, 3, 11].map((number) => stillCounts(profile, { number }))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
   });
 
   it("puts a lost run right when the player went back to before the loss and won", () => {
@@ -167,6 +183,48 @@ describe("counting a run", () => {
     expect(count(won, runWith(all)).totals).toMatchObject({ runsWon: 1, runsLost: 0, legsWon: 9 });
     // Lost once more, it is the same loss.
     expect(count(lost, runWith([legWon(), legLost()]))).toEqual(lost);
+  });
+
+  it("takes a loss back from whoever the leg was lost to, not from who it is won against", () => {
+    const first = count(
+      NEW_PROFILE,
+      runWith([legWon({}, { opponent: "deckhand" })], { number: 1 }),
+    );
+    // Another run lost to the one, on the riskier card, and is won against the other.
+    const lost = count(
+      count(first, runWith([legWon()], { number: 2 })),
+      runWith([legWon(), legLost({ opponent: "net-mender" })], { number: 2 }),
+    );
+    expect(lost.opponents["net-mender"]).toEqual({ won: 0, lost: 1 });
+    const won = count(
+      lost,
+      runWith([legWon(), legWon({}, { opponent: "deckhand" })], { number: 2 }),
+    );
+    expect(won.opponents).toEqual({
+      deckhand: { won: 2, lost: 0 },
+      regular: { won: 1, lost: 0 },
+      "net-mender": { won: 0, lost: 0 },
+    });
+    expect(won.totals).toMatchObject({ legsWon: 3, legsLost: 0, runsLost: 0 });
+    expect(won.counted.runs.at(-1)).toMatchObject({ over: null, left: null, lostTo: null });
+  });
+
+  it("tells two runs with the same number apart by their seeds, and counts neither as the other", () => {
+    const one = count(NEW_PROFILE, runWith([legWon(), legWon()], { number: 1 }, "one"));
+    const other = runWith([legWon(), legWon(), legWon()], { number: 1 }, "other");
+    expect(count(one, other)).toEqual(one);
+    expect(countLeft(one, other, legLost())).toEqual(one);
+    expect(withLegInPlay(one, other, legLost())).toEqual(one);
+    expect(numberTaken(one, other)).toBe(true);
+    expect(numberTaken(one, { number: 1, seed: "one" })).toBe(false);
+    // It gets the next number, and counts under that.
+    expect(ownNumber(one, { number: 1, seed: "one" })).toBe(1);
+    expect(ownNumber(one, other)).toBe(2);
+    const both = count(one, { ...other, number: 2 });
+    expect(both.totals).toMatchObject({ runs: 2, legsWon: 5 });
+    // Should its file still say 1, it is known all the same, also after more runs.
+    const later = count(both, runWith([], { number: 3 }, "three"));
+    expect(ownNumber(later, other)).toBe(2);
   });
 
   it("counts a leg once when it is won, then lost, then won again from older saves", () => {

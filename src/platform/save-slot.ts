@@ -1,4 +1,4 @@
-import { type Haste, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storage";
+import { type Haste, sharedHaste, type TextStorage } from "./storage";
 
 /**
  * Where a save is kept: one named slot with a backup, on a storage that can be swapped.
@@ -41,7 +41,7 @@ import { type Haste, SAVE_WAIT_MS, type TextStorage, waitBudget } from "./storag
  *
  * **Another window** may write the slot's files too: the browser's tabs share one storage. A save goes
  * over what is there. An owner that has something to add to instead of a whole new save, as the
- * profile has, asks `changed` first, and loads again.
+ * profile has, looks first (`look`), and loads again when it has changed.
  *
  * Neither loading nor saving throws. A storage that is missing gives an empty load, a blocked one a
  * locked load, and any that can't write a failed save, and the game plays on.
@@ -91,6 +91,7 @@ export interface SaveSlot<T> {
   readonly readOnly: boolean;
   /** Whether saves are refused, because the last load found a save it couldn't read yet. */
   readonly locked: boolean;
+  /** Loads the save. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   load(haste?: Haste): LoadResult<T>;
   /**
    * What the backup holds, or null when there is none that can be read. It only looks: it keeps no
@@ -98,10 +99,10 @@ export interface SaveSlot<T> {
    */
   peekBackup(haste?: Haste): T | null;
   /**
-   * Whether the save isn't the one this slot last read or wrote, so someone else wrote it. A save that
-   * is gone, or can't be read now, hasn't changed.
+   * Whether the save is still the one this slot last read or wrote (`same`, also when it is gone), or
+   * someone else wrote it (`changed`), or it can't be read now (`held`).
    */
-  changed(haste?: Haste): boolean;
+  look(haste?: Haste): "same" | "changed" | "held";
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   save(text: string, haste?: Haste): SaveResult;
 }
@@ -154,7 +155,7 @@ export function createSaveSlot<T>(
   let readOnly = false;
   let locked = false;
   /** How long the load or save under way may still wait for a file another program holds. */
-  let haste: () => Haste | undefined = () => undefined;
+  let haste: () => Haste = sharedHaste();
 
   const read = (file: string, problems: string[]): string | null => {
     try {
@@ -221,7 +222,7 @@ export function createSaveSlot<T>(
       return locked;
     },
     load(hurry) {
-      haste = () => hurry;
+      haste = sharedHaste(hurry);
       const problems: string[] = [];
       let kept = true;
       const save = open(files.save, problems);
@@ -253,19 +254,21 @@ export function createSaveSlot<T>(
         : { status: "unreadable", kept, problems };
     },
     peekBackup(hurry) {
-      haste = () => hurry;
+      haste = sharedHaste(hurry);
       const text = read(files.backup, []);
       if (text === null) return null;
       const decoded = tryDecode(text);
       return decoded.ok ? decoded.value : null;
     },
-    changed(hurry) {
-      haste = () => hurry;
-      const text = read(files.save, []);
-      return text !== null && text !== seen;
+    look(hurry) {
+      haste = sharedHaste(hurry);
+      const problems: string[] = [];
+      const text = read(files.save, problems);
+      if (problems.length > 0) return "held";
+      return text === null || text === seen ? "same" : "changed";
     },
     save(text, hurry) {
-      haste = hurry === "quick" ? () => hurry : waitBudget(hurry ?? SAVE_WAIT_MS);
+      haste = sharedHaste(hurry);
       if (storage === null) {
         return { ok: false, reason: "storage", message: "there is no storage for saves" };
       }

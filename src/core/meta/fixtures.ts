@@ -43,9 +43,15 @@ export function legLost(tally: Partial<LegTally> = {}): LegRecord {
   );
 }
 
-/** A run that has finished `results`: lost with the last, or won with the ladder's last leg. */
-export function runWith(results: readonly LegRecord[], start: NewRun = {}): RunState {
-  const run = startRun("profile", PLACEHOLDER_LADDER, undefined, GAME_CONTENT, start);
+/**
+ * A run on `seed` that has finished `results`: lost with the last, or won with the ladder's last leg.
+ */
+export function runWith(
+  results: readonly LegRecord[],
+  start: NewRun = {},
+  seed = "profile",
+): RunState {
+  const run = startRun(seed, PLACEHOLDER_LADDER, undefined, GAME_CONTENT, start);
   const legs = PLACEHOLDER_LADDER.legs.length;
   const lost = results.at(-1)?.won === false;
   const status = lost ? "lost" : results.length === legs ? "won" : "playing";

@@ -250,18 +250,23 @@ from playing, and the game tells them.
 - **Counting.** The profile never counts what it sees happen, only what the run holds: each finished
   leg keeps a tally (`src/core/run/tally.ts`), each run has a number, and the profile remembers how
   much it counted of each of the last eight runs, and a floor under them that a reset raises to the
-  run in play. So nothing counts twice, a run that comes back after a later one goes on counting, and
-  a profile that is behind its run, because the game stopped between the two saves, catches up when
-  the run loads, from the run and from its backup. A lost leg that is won after going back to an older
-  save counts as won, and a won one stays won. A leg the player leaves for a new run counts its
-  finished visits. Tons, 180s and the best visit count at the board's plain values, before upgrades
-  change what a dart is worth.
+  run in play. A run at or under the floor doesn't count any more: the ninth-last run, should its save
+  come back, and the run a reset came in. It can be played on, and the title says so at Continue. The
+  profile keeps the runs' seeds too, so a second run that got the same number, because the saved one
+  couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
+  counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
+  its run, because the game stopped between the two saves, catches up when the run loads, from the run
+  and from its backup. A leg the player leaves for a new run counts its finished visits. A lost leg
+  that is won after going back to an older save counts as won, and a won one stays won. When a lost leg
+  is won after all, or one the player left is finished, the higher number of each kind of dart counts.
+  A leg that was won first, or lost twice, keeps what was counted the first time. Tons, 180s and the
+  best visit count at the board's plain values, before upgrades change what a dart is worth.
 - **Two files.** The run is saved first and the profile after it, and while the run can't be stored
   the profile isn't either, so it never knows of a leg the player gets to play again. A run started
   while the profile can't be read has a stand-in for its number, says so in its save
-  (`RunState.provisional`), and gets its own once the profile is read. When the file isn't the one the
-  game last read or wrote, because another tab wrote it, the game loads it and counts what it hasn't
-  saved yet on top.
+  (`RunState.provisional`), and gets its own once the profile is read. So does a run from a version 9
+  save, which had none. When the file isn't the one the game last read or wrote, because another tab
+  wrote it, the game loads it and counts what it hasn't saved yet on top.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. Everything that isn't in the list is open. A new kind of thing to unlock,
@@ -275,7 +280,12 @@ from playing, and the game tells them.
   - locking an upgrade that was open takes it from every player who hasn't met its condition;
   - renaming an opponent splits their tally in two, unless a migration moves it;
   - a new stat or any other new field needs a new version with a migration, and so does changing what
-    a stat means, since the old counts stay in it.
+    a stat means, since the old counts stay in it;
+  - how many runs and entries a profile may hold (`COUNTED_RUNS`, `MAX_ENTRIES`) is part of the
+    format, since the reader refuses more. Lowering one makes profiles that hold more unreadable,
+    unless a migration cuts them down. Raising one needs a new version as well, though no old profile
+    has to change: an older game would take a fuller file for a damaged one, set it aside and start
+    again, where a newer version makes it leave the file alone.
 - **What comes later.** A bank, permanent ranks and what they pay are new fields of the profile with
   a new version and a migration. The numbers they can start from are kept already: all gold ever
   earned, the base pay (`src/core/run/base-pay.ts`: what those legs would have paid without upgrades

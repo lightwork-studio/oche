@@ -10,14 +10,14 @@ import { SHOP } from "../core/content/shop";
 import { currentPlayer } from "../core/match/match";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { OpponentCard, Risk } from "../core/run/choice";
-import { awaitsChoice, PLAYER, runStats } from "../core/run/run";
+import { awaitsChoice, PLAYER, type RunState, runStats } from "../core/run/run";
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
 import { onLeave } from "../platform/leaving";
 import { createPatience } from "../platform/patience";
 import { createProfileKeeper } from "../platform/profile-save";
-import { runSaveSlot, saveRun } from "../platform/run-save";
+import { RUN_SLOT, runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
 import { type Haste, pageStorage, SAVE_WAIT_MS, waitBudget } from "../platform/storage";
 import type { HudCardInput, HudChoiceInput, HudNoticeKind, HudUnsaved } from "../ui/hud-model";
@@ -268,7 +268,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (keeper === null || !started) return;
     earned.add(keeper.track(session.run, session.record(), haste, stored));
   };
-  /** Gives `played` its own number in place of a stand-in, if the profile can say it by now. */
+  /**
+   * Gives `played` its own number in place of a stand-in or of one another run has, if the profile can
+   * say it by now.
+   */
   const settle = (played: RunSession): boolean => {
     const number = keeper?.numberOf(played.run) ?? null;
     if (number !== null) played.renumber(number);
@@ -290,11 +293,14 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (keeper === null) return;
     const before =
       loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste) : null;
-    // A backup with a stand-in was counted when the run after it got its number.
+    const same = (a: RunState, b: RunState): boolean => a.number === b.number && a.seed === b.seed;
+    const unnumbered = (run: RunState): boolean => run.provisional || keeper.numberOf(run) !== null;
+    // A backup without a number of its own was counted when the run after it got its number. It may
+    // also be that run, as it was before.
     if (
       before !== null &&
-      before.run.number !== session.run.number &&
-      (session.run.provisional || !before.run.provisional)
+      !same(before.run, session.run) &&
+      (unnumbered(session.run) || !unnumbered(before.run))
     ) {
       settle(before);
       keeper.leave(before.run, before.record());
@@ -303,6 +309,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     else track(haste);
   };
   const save = (wait: SaveWait = "sometimes"): void => {
+    settle(session);
     const wasReadOnly = slot.readOnly;
     const leftMs = typeof wait === "number" ? waitBudget(wait) : null;
     const hasteNow = (): Haste | undefined =>
@@ -310,7 +317,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     const haste = hasteNow();
     saved = saveRun(slot, session, haste);
     // A slot that refuses the save doesn't touch the file.
-    if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok);
+    if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok, RUN_SLOT);
     saves++;
     unsavedMs = 0;
     // A save that failed is still to be made, unless there is nowhere to make it: a newer
@@ -367,7 +374,10 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const readLocked = (haste?: Haste): void => {
     lockedMs = 0;
     loaded = slot.load(haste);
-    if (loaded.status === "locked") return;
+    if (loaded.status === "locked") {
+      patience.tried(haste, false, RUN_SLOT);
+      return;
+    }
     notice = noticeFor(loaded);
     if (loaded.status !== "loaded") return;
     // The run played meanwhile gives way to it.
@@ -409,7 +419,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     const avoid = started ? session.run.seed : null;
     // The last chance to find what the player has unlocked, and to keep what the profile hasn't of
     // the run that makes way.
-    keeper?.read();
+    keeper?.read(patience.haste());
     if (started) {
       if (settle(session)) dirty = true;
       flush();
@@ -561,7 +571,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       const seed = input.kind === "seed" ? input.seed : null;
       // The last chance to find the saved run before the question. After a run that wasn't saved,
       // the summary asks too.
-      if (slot.locked) readLocked();
+      if (slot.locked) readLocked(patience.haste());
       if (canContinue() || slot.locked) {
         pending = { seed };
         screen = "confirm";
@@ -660,6 +670,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
             : {
                 profile: keeper.profile,
                 run: session.run.number,
+                counts: keeper.counts(session.run),
                 unsaved: keeper.unsaved,
                 toasts: earned.list,
               },

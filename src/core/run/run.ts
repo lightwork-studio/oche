@@ -89,8 +89,8 @@ export interface RunState {
   readonly number: number;
   /**
    * Whether `number` is only a stand-in: the run started while the profile couldn't be read, so
-   * nobody knew which number was next. It gets its own once the profile is read, and isn't counted
-   * for good before.
+   * nobody knew which number was next, or before runs had numbers (`v9ToV10`). It gets its own once
+   * the profile is read, and isn't counted for good before.
    */
   readonly provisional: boolean;
   /**

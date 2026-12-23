@@ -53,6 +53,9 @@ export function createMenuPanel(
   const continueRun = button("hud-action hud-menu-button", "continue-run", "Continue", () =>
     options.onContinue(),
   );
+  const uncounted = el("div", "hud-menu-hint", "title-uncounted");
+  uncounted.id = "hud-menu-uncounted";
+  continueRun.setAttribute("aria-describedby", uncounted.id);
   const seedLabel = el("label", "hud-menu-seed");
   const seedName = text(el("span", "hud-menu-seed-name"), "Seed");
   const seedField = el("input", "hud-menu-seed-input", "seed-input");
@@ -89,6 +92,7 @@ export function createMenuPanel(
     tagline,
     resume,
     continueRun,
+    uncounted,
     newRun,
     seedLabel,
     seedHint,
@@ -246,6 +250,8 @@ export function createMenuPanel(
     resume.hidden = model.resume === null;
     resume.textContent = model.resume === null ? "" : `Saved run: ${model.resume}`;
     continueRun.hidden = model.resume === null;
+    uncounted.hidden = model.uncounted === null;
+    uncounted.textContent = model.uncounted ?? "";
     // With a run to continue, that is the way on; otherwise a new run is.
     newRun.classList.toggle("hud-action-quiet", model.resume !== null);
     titleNote.hidden = model.note === null;
