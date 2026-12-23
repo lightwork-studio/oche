@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { type BoardSkin, CLASSIC_SKIN, FINAL_SKIN, HARBOUR_SKIN, LODGE_SKIN } from "./skins";
+import { apart, linearOf, seenBy, VISIONS } from "../../testing/colour-vision";
+import {
+  type BoardSkin,
+  CLASSIC_SKIN,
+  FINAL_SKIN,
+  HARBOUR_SKIN,
+  LODGE_SKIN,
+  safeSkin,
+} from "./skins";
 
 const SKINS: readonly (readonly [string, BoardSkin])[] = [
   ["the classic board", CLASSIC_SKIN],
@@ -8,21 +16,22 @@ const SKINS: readonly (readonly [string, BoardSkin])[] = [
   ["the League Final's", FINAL_SKIN],
 ];
 
-/** The WCAG relative luminance of an sRGB colour. */
-function luminance(hex: number): number {
-  const [r = 0, g = 0, b = 0] = [hex >> 16, (hex >> 8) & 255, hex & 255].map((v) => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
+/** The WCAG relative luminance of a colour in linear light. */
+function luminance([r, g, b]: readonly [number, number, number]): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function contrast(a: number, b: number): number {
-  const [hi = 0, lo = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+/** The contrast of two colours, as somebody with `vision` sees them. */
+function contrast(a: number, b: number, vision: (typeof VISIONS)[number] = "normal"): number {
+  const [hi = 0, lo = 0] = [a, b]
+    .map((hex) => luminance(seenBy(vision, linearOf(hex))))
+    .sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe.each(SKINS)("%s skin", (_, skin) => {
+const SAFE = SKINS.map(([name, skin]) => [`${name}, colour-blind safe,`, safeSkin(skin)] as const);
+
+describe.each([...SKINS, ...SAFE])("%s skin", (_, skin) => {
   it("sets each ring off the single beds beside it", () => {
     // `a` lies between dark singles, `b` between light ones.
     expect(contrast(skin.rings.a, skin.singles.dark)).toBeGreaterThanOrEqual(3);
@@ -41,6 +50,27 @@ describe.each(SKINS)("%s skin", (_, skin) => {
 });
 
 it("paints every board differently", () => {
-  const rings = SKINS.map(([, s]) => `${s.rings.a}/${s.rings.b}`);
-  expect(new Set(rings).size).toBe(SKINS.length);
+  for (const skins of [SKINS, SAFE]) {
+    const rings = skins.map(([, s]) => `${s.rings.a}/${s.rings.b}`);
+    expect(new Set(rings).size).toBe(skins.length);
+  }
+});
+
+describe.each(SAFE)("%s rings", (_, skin) => {
+  it.each(VISIONS)("stand apart from each other and from the beds beside them, seen as %s", (v) => {
+    const { rings, singles } = skin;
+    expect(apart(v, rings.a, rings.b)).toBeGreaterThanOrEqual(30);
+    // What lies beside the rings: dark singles at `a`, light ones at `b`.
+    expect(apart(v, rings.a, singles.dark)).toBeGreaterThanOrEqual(24);
+    expect(apart(v, rings.b, singles.light)).toBeGreaterThanOrEqual(30);
+    expect(contrast(rings.a, singles.dark, v)).toBeGreaterThanOrEqual(2.75);
+    expect(contrast(rings.b, singles.light, v)).toBeGreaterThanOrEqual(2.75);
+  });
+});
+
+it("repaints only the boards whose own rings are too close for somebody", () => {
+  const close = (skin: BoardSkin): boolean =>
+    VISIONS.some((v) => apart(v, skin.rings.a, skin.rings.b) < 30);
+  expect(SKINS.map(([, skin]) => close(skin))).toEqual([true, false, false, false]);
+  for (const [, skin] of SKINS) expect(safeSkin(skin) === skin).toBe(!close(skin));
 });

@@ -529,6 +529,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       },
       render() {
         showBoard();
+        stage.setSafeColours(settings.get().colours === "safe");
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
         if (game.nextVenue) stage.prepareVenue(game.nextVenue);

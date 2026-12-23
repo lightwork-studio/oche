@@ -1,5 +1,11 @@
 import type { FaceColour } from "./layout";
 
+/** The colours of the treble, double and bull. */
+export interface Rings {
+  readonly a: number;
+  readonly b: number;
+}
+
 /**
  * How a board looks: one paint per venue. A skin changes colours only. The rings, wires and
  * numbers stay where the core's geometry puts them.
@@ -12,11 +18,16 @@ export interface BoardSkin {
   /** The single beds: the dark ones and the light ones. */
   readonly singles: { readonly dark: number; readonly light: number };
   /**
-   * The treble, double and bull colours, all in one place so a palette can swap them (M5.T2).
+   * The treble, double and bull colours, all in one place so a palette can swap them.
    * `a` is the classic red: the rings beside the dark singles, and the bull. `b` is the classic
    * green: the rings beside the light singles, and the outer bull.
    */
-  readonly rings: { readonly a: number; readonly b: number };
+  readonly rings: Rings;
+  /**
+   * The rings with the colour-blind safe palette on. Left out where the skin's own do for every kind of
+   * colour blindness (`skins.test.ts` measures them).
+   */
+  readonly safeRings?: Rings;
   readonly wire: number;
   /** The surround the numbers sit on, and the board's edge. */
   readonly body: number;
@@ -30,6 +41,8 @@ const skin = (s: BoardSkin): BoardSkin =>
 export const CLASSIC_SKIN = skin({
   singles: { dark: 0x181614, light: 0xe6d6b0 },
   rings: { a: 0xbf392d, b: 0x17765a },
+  // Red and green are the pair most often mixed up. Orange and blue are not.
+  safeRings: { a: 0xdb7020, b: 0x2c5cad },
   wire: 0xa9adb3,
   body: 0x121212,
   numbers: 0xece5d6,
@@ -61,6 +74,11 @@ export const FINAL_SKIN = skin({
   body: 0x100b14,
   numbers: 0xf6d68a,
 });
+
+/** `skin` as it is painted with the colour-blind safe palette on. The singles and the numbers stay. */
+export function safeSkin(skin: BoardSkin): BoardSkin {
+  return skin.safeRings === undefined ? skin : { ...skin, rings: skin.safeRings };
+}
 
 /** The colour `skin` paints each kind of face patch in. */
 export function faceTones(skin: BoardSkin): Readonly<Record<FaceColour, number>> {

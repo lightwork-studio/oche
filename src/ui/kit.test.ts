@@ -26,6 +26,14 @@ const TOKENS = new Map<string, string>(
   ]),
 );
 
+/** The colours the colour-blind safe palette swaps, by token. */
+const SAFE_COLOURS = new Map(
+  [...read("./palette.css").matchAll(/(--kit-[a-z0-9-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [
+    m[1] ?? "",
+    m[2] ?? "",
+  ]),
+);
+
 /** The colour of a token, or of a colour as written in the CSS. */
 function colour(token: string): Rgba {
   const value = token.startsWith("--") ? TOKENS.get(token) : token;
@@ -307,6 +315,17 @@ describe("the UI kit's colours", () => {
       }
     }
   }
+
+  it("keeps every one of these pairs in the colour-blind safe palette", () => {
+    const checked = PAIRS.flatMap(({ inks, on, min }) =>
+      inks.flatMap((ink) => on.map((surface) => ({ ink, surface, min }))),
+    ).filter(({ ink }) => SAFE_COLOURS.has(ink));
+    expect(new Set(checked.map(({ ink }) => ink)).size).toBe(SAFE_COLOURS.size);
+    for (const { ink, surface, min } of checked) {
+      const contrast = worstContrast(SAFE_COLOURS.get(ink) ?? "", surface);
+      expect(contrast, `${ink} on ${layersOf(surface).join(" + ")}`).toBeGreaterThanOrEqual(min);
+    }
+  });
 
   /** The ring of `--kit-glow-focus` as `selector` sets it: its gap, then the ring round that. */
   const focusRing = (selector: string): [gap: string, ring: string] => {

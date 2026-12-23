@@ -1,0 +1,26 @@
+/*
+ * The colour-blind safe palette, for the players who turn it on in the settings. It only swaps the values of
+ * some of the kit's tokens (`kit.css`), so every screen follows, and with it off nothing here applies.
+ *
+ * Yellow and blue stay apart for the players who mix up red and green, and light and dark for everybody. So the
+ * alarm is a rose, what is good is a cyan, and the rarities go from dark to light as well as round the
+ * colours. `palette.test.ts` measures every pair that has to be told apart for each kind of colour
+ * blindness. The player and the rival (brass and blue), and the riskier and the gentler card (claret and
+ * navy) already pass, so they stay. The board's rings are in `render/board/skins.ts`.
+ *
+ * The attribute sits on what holds the HUD, so what is drawn over the scene beside it follows too.
+ */
+[data-colours="safe"] .hud {
+  --kit-alarm: #ff7c9a;
+  --kit-good: #61e3eb;
+
+  --kit-common: #e9dfca;
+  --kit-uncommon: #8aa81e;
+  --kit-rare: #6cc6f5;
+  --kit-legendary: #d9568f;
+
+  --kit-common-ink: #2b211a;
+  --kit-uncommon-ink: #475300;
+  --kit-rare-ink: #0b4aa8;
+  --kit-legendary-ink: #99124f;
+}

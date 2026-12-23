@@ -2,6 +2,7 @@ import "./kit.css";
 import "./hud.css";
 import "./cast.css";
 import "./focus.css";
+import "./palette.css";
 import { RISKS, type Risk } from "../core/run/choice";
 import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, padLabel, pickOf } from "../platform/bindings";
@@ -378,11 +379,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     e.preventDefault();
   };
   window.addEventListener("keydown", onEscape);
-  const showMotion = (): void => {
+  // The colours and the size of the writing are the root's, for what is drawn over the scene beside the HUD.
+  const showLooks = (): void => {
     hud.dataset.reducedMotion = String(options.settings.reducedMotion());
+    const { colours, textSize } = options.settings.get();
+    root.dataset.colours = colours;
+    root.dataset.textSize = textSize;
   };
-  showMotion();
-  const unsubscribe = options.settings.subscribe(showMotion);
+  showLooks();
+  const unsubscribe = options.settings.subscribe(showLooks);
   /**
    * The keys of the opponent cards: 1 and 2 pick. The settings, open over the cards, take the keys. On
    * a boss's announcement Enter steps up.
@@ -738,6 +743,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       shop.dispose();
       panel.dispose();
       hud.remove();
+      delete root.dataset.colours;
+      delete root.dataset.textSize;
     },
   };
 
