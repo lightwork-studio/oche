@@ -602,6 +602,11 @@ describe("the room to get ready", () => {
     expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
     game.resume?.();
     expect(rooms(game)).toEqual(["back-room", null]);
+    // The settings only lead back to the leg, so nothing has to be built behind them.
+    game.settingsOver?.(true);
+    expect(game).toMatchObject({ paused: true, held: true });
+    expect(rooms(game)).toEqual(["back-room", null]);
+    game.settingsOver?.(false);
     // The press that leads to the title doesn't have to build a room too.
     game.pause?.();
     game.quitToMenu?.();

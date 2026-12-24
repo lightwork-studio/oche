@@ -54,6 +54,8 @@ export interface SettingsPanel {
 export interface SettingsPanelOptions {
   /** Clears the player's progress, and says whether it did. Left out, the panel doesn't offer it. */
   readonly onResetProgress?: (() => boolean) | undefined;
+  /** Called as the panel opens and closes. */
+  readonly onToggle?: ((open: boolean) => void) | undefined;
   /** Hands over the gamepad's next button, for the page of the controls. */
   readonly listenPad?: ListenPad | undefined;
 }
@@ -240,6 +242,7 @@ export function createSettingsPanel(
     turnTo("sound");
     if (open) sliders[0]?.input.focus();
     else blurInside();
+    options.onToggle?.(open);
   };
   const blurInside = (): void => {
     const focused = document.activeElement;

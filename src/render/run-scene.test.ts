@@ -17,7 +17,7 @@ import { PATIENCE_MS } from "../platform/patience";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { Haste } from "../platform/storage";
-import { choiceRun } from "../scenarios/runs";
+import { choiceRun, shopRun } from "../scenarios/runs";
 import { pickStyle } from "../testing/pick-style";
 import {
   AIMING_SAVE_MS,
@@ -1238,6 +1238,85 @@ describe("pausing a run", () => {
     idle(game, STEP);
     game.chooseOpponent?.("safer");
     expect(game.run()).toMatchObject({ screen: null, choice: { picked: "safer" } });
+  });
+
+  it("stands still while the settings are open at the oche, and goes on without the pause menu", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("settings", { storage });
+    play(game, 30, false);
+    const { state } = game;
+    game.settingsOver?.(true);
+    expect(game).toMatchObject({ waiting: true, paused: true, held: true });
+    expect(game.hudRun()).toMatchObject({ paused: false, held: true });
+    // The time the player has used is saved, as in a pause.
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.leg?.play.timeMs).toBe(state.timeMs);
+    for (let i = 0; i < 1000; i++) game.step({ aim: T20, breathe: false, throw: true }, STEP);
+    game.resume?.();
+    game.quitToMenu?.();
+    expect(game).toMatchObject({ screen: null, held: true });
+    expect(game.state).toBe(state);
+
+    game.settingsOver?.(false);
+    expect(game).toMatchObject({ waiting: false, paused: false, held: false });
+    // The press that closed them, or its double click, throws nothing.
+    game.step({ aim: T20, breathe: false, throw: true }, STEP);
+    expect(game.state.darts).toHaveLength(0);
+    expect(game.state.visitClockMs).toBeCloseTo(state.visitClockMs + STEP);
+    play(game, 30, false);
+    game.step({ aim: T20, breathe: false, throw: true }, STEP);
+    expect(game.state.darts).toHaveLength(1);
+
+    // In the opponent's visit, and with a dart in the air, just the same.
+    const flying = game.state;
+    expect(flying.phase).toBe("flight");
+    game.settingsOver?.(true);
+    game.step(IDLE, STEP);
+    expect(game.state).toBe(flying);
+    game.settingsOver?.(false);
+    for (let i = 0; i < 6000 && currentPlayer(game.state.match) === 0; i++) game.step(IDLE, STEP);
+    for (let i = 0; i < 600 && game.state.phase !== "flight"; i++) game.step(IDLE, STEP);
+    const theirs = game.state;
+    expect(theirs.phase).toBe("flight");
+    game.settingsOver?.(true);
+    game.step(IDLE, STEP);
+    expect(game.state).toBe(theirs);
+  });
+
+  it("goes from the settings to the pause menu when it came from there, or lost the focus meanwhile", () => {
+    const page = testPage();
+    const game = inRun("settings", { page, storage: memorySaveStorage() });
+    game.pause?.();
+    game.settingsOver?.(true);
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false });
+    game.resume?.();
+
+    const { state } = game;
+    game.settingsOver?.(true);
+    page.fire("blur");
+    // The menu waits for the settings to close, and so does the game.
+    expect(game.hudRun()).toMatchObject({ paused: false, held: true });
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false });
+    game.step(IDLE, STEP);
+    expect(game.state).toBe(state);
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+
+  it("holds nothing for the settings where there is no clock: on the title and in the shop", () => {
+    const title = createRunGame("settings", { storage: memorySaveStorage() });
+    title.settingsOver?.(true);
+    expect(title).toMatchObject({ screen: "title", paused: false, held: false });
+    const shop = inRun("settings", {
+      storage: memorySaveStorage({ [FILES.save]: encodeRunSave({ run: shopRun(), leg: null }) }),
+    });
+    expect(shop.screen).toBe("shop");
+    shop.settingsOver?.(true);
+    expect(shop).toMatchObject({ paused: false, held: false });
+    shop.settingsOver?.(false);
+    expect(shop.screen).toBe("shop");
   });
 
   it("says on the title and the pause menu that runs aren't saved when there is no storage", () => {

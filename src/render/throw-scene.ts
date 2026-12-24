@@ -82,6 +82,7 @@ import {
 import { FIXED_STEP_MS } from "./loop";
 import { createMoments } from "./moments";
 import { createReticleOverlay } from "./reticle";
+import { SCREEN_GUARD_MS } from "./run-scene";
 import { crowdLevel, missSurface, type SoundWatch, shopCue, watchSounds } from "./sound-cues";
 import { createThrowShow } from "./throw-show";
 import type { VenueId } from "./venue";
@@ -201,6 +202,11 @@ export interface OcheGame {
   pause?(): void;
   /** The pause menu's Resume. */
   resume?(): void;
+  /**
+   * The settings opened over the game, or closed again. At the oche the game is paused for as long, with no
+   * menu: it goes on as they close, unless something else has paused it meanwhile.
+   */
+  settingsOver?(open: boolean): void;
   /** Back to the title, from the pause menu or the summary, saving the run first. */
   quitToMenu?(): void;
   /** The button that dismisses the notice about the save. */
@@ -330,6 +336,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     let shownLeg = game.config;
     /** Steps taken, which with the fixed step gives the same clock as the loop's. */
     let steps = 0;
+    /** How long the leg's result has been on show, with nothing over it. */
+    let resultMs = 0;
     /** What the leg's sounds last saw of it. */
     let watch: SoundWatch | null = null;
     /** What the player earned whose sound has played. */
@@ -346,7 +354,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     cleanups.push(() => aimPoints.dispose());
     const pointsNow = createAimedPoints();
     const hud = createHud(root, {
-      onResultAction: () => game.resultAction(),
+      onResultAction: () => {
+        // Too soon, the press was meant for the leg, or for what lay over the card.
+        if (resultMs >= SCREEN_GUARD_MS) game.resultAction();
+      },
       onContinueRun: () => game.continueRun?.(),
       onChooseOpponent: (risk) => game.chooseOpponent?.(risk),
       onStepUp: () => game.stepUp?.(),
@@ -365,6 +376,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         : { onResetProgress: () => game.resetProgress?.() ?? false }),
       onPause: () => game.pause?.(),
       onResume: () => game.resume?.(),
+      onSettings: (open) => game.settingsOver?.(open),
       onQuitToMenu: () => game.quitToMenu?.(),
       onDismissNotice: () => game.dismissNotice?.(),
       onShop: (action) => {
@@ -534,6 +546,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           const { shift } = boardPose(state, config);
           return missSurface(landing, state.geometry, game.venue, widestRadius(state), shift);
         });
+        resultMs = state.phase === "leg-over" ? resultMs + dtMs : 0;
         const runWon = events.some((e) => e.type === "legOver") && game.run()?.status === "won";
         // The run's last boss has the run's own celebration, which is bigger still.
         const bossBeaten =
@@ -579,6 +592,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // The player can't throw any more until they have picked something else up.
         if (controls.lost()) game.pause?.();
         if (game.paused === true) controls.rest();
+        if (game.waiting) resultMs = 0;
         showBoard();
         stage.setSafeColours(settings.get().colours === "safe");
         // A dart sticks at another depth in another room.

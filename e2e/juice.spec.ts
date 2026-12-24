@@ -286,13 +286,13 @@ test.describe("juice", () => {
 
     await page.getByTestId("settings-button").click();
     await expect(panel).toBeVisible();
-    // A click on the board while the panel is open only closes it.
-    await page.mouse.click(640, 250);
+    // A click beside the panel while it is open only closes it.
+    await page.mouse.click(200, 250);
     await expect(panel).toBeHidden();
-    await advance(page, 100);
+    await advance(page, 600);
     expect((await game(page)).darts).toEqual([]);
 
-    // With the panel shut, the same click throws.
+    // With the panel shut, and the guard on clicks after it over, a click on the board throws.
     await page.mouse.click(640, 250);
     await advance(page, 20);
     expect((await game(page)).darts).toHaveLength(1);
