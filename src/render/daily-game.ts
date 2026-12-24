@@ -156,7 +156,9 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
    *   the other kind has a style to be picked first, and its room gets ready behind that.
    * - **At the daily run's question,** a new one's, and then the title's. The room on show is the unfinished
    *   run's already.
-   * - **While the daily run is paused, or over,** the title's, and then the one of another try.
+   * - **While the daily run is paused,** the title's.
+   * - **On its summary,** another try's or the new day's, whichever the button starts, since that one starts at
+   *   once. A short wait on the way to the title costs the player nothing. Then the title's.
    *
    * It waits for the title's guard time after a press that has changed the room, so that this press doesn't
    * have to build another one too.
@@ -168,7 +170,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     const settled = titleMs >= SCREEN_GUARD_MS;
     if (dailyOn()) {
       if (daily.paused === true) return first(roomOf(other));
-      if (daily.screen === "summary") return first(roomOf(other), newRoom(dayOf(now())));
+      if (daily.screen === "summary") return first(newRoom(dayOf(now())), roomOf(other));
       if (daily.screen === "confirm") return settled ? first(newRoom(asked), roomOf(other)) : null;
       return ahead(daily);
     }

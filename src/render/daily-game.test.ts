@@ -593,26 +593,33 @@ describe("the room to get ready", () => {
     const ways = (day: number) => {
       const run = dailyWith(3, 2, `2026-12-${day}`);
       const storage = { [RUN.save]: parked(3), [DAILY.save]: dailyFile(run) };
-      const game = open(memorySaveStorage(storage), clockAt(20, day));
+      const clock = clockAt(20, day);
+      const game = open(memorySaveStorage(storage), clock);
       const title = [...rooms(game), game.nextWidest];
       game.continueDaily();
       idle(game, 1000);
       game.chooseOpponent?.("safer");
       const { radius } = game.state.boards[0]?.geometry ?? { radius: 0 };
       loseRun(game);
-      return { title, radius, over: [...rooms(game), game.nextWidest] };
+      const over = [...rooms(game), game.nextWidest];
+      // After midnight the button starts the new day's.
+      clock.set(day + 1);
+      return { title, radius, over, later: [...rooms(game), game.nextWidest] };
     };
     // The Old Pair's double is a wide one.
     expect(dailyStyle("2026-12-25")).toBe("old-pair");
     const old = ways(25);
     expect(old.radius).toBeGreaterThan(REGULATION.doubleOuter);
     expect(old.title).toEqual(["harbour-bar", "harbour-bar", old.radius]);
-    expect(old.over).toEqual(["harbour-bar", "harbour-bar", REGULATION.doubleOuter]);
-    // With the House Darts the title and the run share a room, so another try's is next.
+    // Another try's is next, rather than the title's, which would be this one with a smaller board.
+    expect(old.over).toEqual(["harbour-bar", "back-room", old.radius]);
+    // With the House Darts the title and the run share a room.
     expect(dailyStyle("2026-12-21")).toBe("house-darts");
     const house = ways(21);
     expect(house.title).toEqual(["harbour-bar", null, null]);
     expect(house.over).toEqual(["harbour-bar", "back-room", REGULATION.doubleOuter]);
+    expect(dailyStyle("2026-12-22")).toBe("all-weathers");
+    expect(house.later).toEqual(["harbour-bar", "back-room", expect.closeTo(170.6)]);
   });
 });
 
