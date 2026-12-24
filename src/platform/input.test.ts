@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInputTracker, NUDGE_PX, type PointerSample } from "./input";
+import { BUTTON_BITS, createInputTracker, NUDGE_PX, type PointerSample } from "./input";
 
 function setup() {
   const root = Object.assign(new EventTarget(), {
@@ -8,11 +8,13 @@ function setup() {
   const win = new EventTarget();
   const tracker = createInputTracker(root as unknown as HTMLElement, win as unknown as Window);
   let last = { x: 50, y: 50 };
+  /** One button at most is held: `button`, from its "pointerdown" on. */
   const pointer = (type: string, button: number, x = 50, y = 50): void => {
+    const buttons = type === "pointerdown" ? BUTTON_BITS[button] : 0;
     const moved = { movementX: x - last.x, movementY: y - last.y };
     last = { x, y };
     root.dispatchEvent(
-      Object.assign(new Event(type), { button, clientX: x, clientY: y, ...moved }),
+      Object.assign(new Event(type), { button, buttons, clientX: x, clientY: y, ...moved }),
     );
   };
   return { root, win, tracker, pointer };
@@ -48,6 +50,7 @@ describe("input tracker", () => {
     const event = (type: string, up: number, button = -1, between: object[] = []) =>
       Object.assign(new Event(type), {
         button,
+        buttons: type === "pointerup" ? 0 : 1,
         ...{ clientX: 50, clientY: 50, movementX: 0, movementY: -up },
         getCoalescedEvents: () => between,
       });
@@ -119,5 +122,37 @@ describe("input tracker", () => {
     press(false);
     press(true);
     expect(held).toEqual([1]);
+  });
+
+  it("goes by the buttons that are down, since a browser tells of the first and the last alone", () => {
+    const { root, win, tracker } = setup();
+    const heard: string[] = [];
+    tracker.onPointer?.(({ type, button, dy }) => {
+      if (type !== "move" || dy !== 0) heard.push(`${type} ${button} ${dy}`);
+    });
+    const send = (type: string, button: number, buttons: number, up = 0, target?: object): void => {
+      const e = Object.assign(new Event(type), { button, buttons, clientX: 1, clientY: 1 });
+      Object.assign(e, { movementX: 0, movementY: -up });
+      if (target !== undefined) Object.defineProperty(e, "target", { value: target });
+      (type === "pointerup" ? win : root).dispatchEvent(e);
+    };
+    send("pointerdown", 0, 1);
+    send("pointermove", 2, 3);
+    expect(tracker.snapshot().buttons).toEqual([0, 2]);
+    // What the hand moved with the button's end counts once.
+    send("pointermove", 0, 2, 10);
+    expect(tracker.snapshot().buttons).toEqual([2]);
+    // Over a page's control a second button is the control's, also once the pointer is off it.
+    send("pointermove", 0, 3, 0, { tagName: "BUTTON", closest: () => ({}) });
+    send("pointermove", -1, 3);
+    expect(tracker.snapshot().buttons).toEqual([2]);
+    send("pointerup", 2, 0);
+    expect(tracker.snapshot().buttons).toEqual([]);
+    expect([tracker.presses(0), tracker.presses(2)]).toEqual([1, 1]);
+    expect(heard).toEqual(["down 0 0", "down 2 0", "move -1 0.1", "up 0 0", "up 2 0"]);
+    // One let go out of sight is let go with whatever comes next.
+    send("pointerdown", 0, 1);
+    send("pointermove", -1, 0);
+    expect(tracker.snapshot().buttons).toEqual([]);
   });
 });

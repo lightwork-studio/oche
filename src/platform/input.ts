@@ -63,6 +63,14 @@ export const NUDGE_MS = 250;
 /** How long an Escape that the browser took the pointer away for may still be on its way, in milliseconds. */
 const ESCAPE_MS = 250;
 
+/** The bit of each mouse button, by its `PointerEvent.button` value, in `PointerEvent.buttons`. */
+export const BUTTON_BITS: Readonly<Record<number, number>> = { 0: 1, 1: 4, 2: 2, 3: 8, 4: 16 };
+
+/** Whether `button` is down as of `event`. */
+function isDown(event: PointerEvent, button: number): boolean {
+  return (event.buttons & (BUTTON_BITS[button] ?? 0)) !== 0;
+}
+
 /** Converts a position in client pixels to the 0..1 range over `rect`. */
 export function normalizePointer(
   clientX: number,
@@ -98,11 +106,13 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
     const { height } = root.getBoundingClientRect();
     const unit = height > 0 ? height : 1;
     const target = e.target as Element | null;
+    // What went down or up within a move comes after it, in the same place.
+    const still = type !== "move" && e.type === "pointermove";
     const sample = {
       type,
       button,
-      dx: e.movementX / unit,
-      dy: (0 - e.movementY) / unit,
+      dx: still ? 0 : e.movementX / unit,
+      dy: still ? 0 : (0 - e.movementY) / unit,
       free: held.held,
       control: target?.closest?.("button, input") != null,
       atMs: e.timeStamp,
@@ -140,12 +150,30 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
       Math.abs(all.reduce((sum, one) => sum + one[field], 0) - e[field]);
     const parts = all.length > 1 && off("movementX") < 1 && off("movementY") < 1 ? all : [e];
     for (const one of parts) tell("move", one, -1);
+    // While one button is down, the others go down and up in moves. One that goes down over a page's control
+    // is the control's, as a first one is.
+    release(e);
+    const target = e.target as Element | null;
+    const onGame = target === root || target?.tagName === "CANVAS";
+    if (e.button >= 0 && isDown(e, e.button) && !buttons.has(e.button) && onGame) press(e);
   };
-  const onPointerDown = (e: PointerEvent): void => {
-    place(e);
+  const press = (e: PointerEvent): void => {
     touches++;
     buttons.add(e.button);
     pressCounts.set(e.button, (pressCounts.get(e.button) ?? 0) + 1);
+    tell("down", e, e.button);
+  };
+  /** Lets go of every button that isn't down any more. */
+  const release = (e: PointerEvent): void => {
+    for (const button of [...buttons]) {
+      if (isDown(e, button)) continue;
+      buttons.delete(button);
+      tell("up", e, button);
+    }
+  };
+  const onPointerDown = (e: PointerEvent): void => {
+    place(e);
+    release(e);
     // So a push out of the window is seen to its end. A control keeps its own way with the pointer: a
     // press that leaves a button before it is let go must not count. A made-up pointer can't be held.
     const target = e.target as Element | null;
@@ -154,11 +182,7 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
         target?.setPointerCapture?.(e.pointerId);
       } catch {}
     }
-    tell("down", e, e.button);
-  };
-  const onPointerUp = (e: PointerEvent): void => {
-    buttons.delete(e.button);
-    tell("up", e, e.button);
+    press(e);
   };
   const onPointerCancel = (): void => {
     buttons.clear();
@@ -188,7 +212,7 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
 
   root.addEventListener("pointermove", onPointerMove);
   root.addEventListener("pointerdown", onPointerDown);
-  target.addEventListener("pointerup", onPointerUp);
+  target.addEventListener("pointerup", release);
   target.addEventListener("pointercancel", onPointerCancel);
   target.addEventListener("keydown", onEscape, { capture: true });
   target.addEventListener("keydown", onKeyDown);
@@ -227,7 +251,7 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
     dispose() {
       root.removeEventListener("pointermove", onPointerMove);
       root.removeEventListener("pointerdown", onPointerDown);
-      target.removeEventListener("pointerup", onPointerUp);
+      target.removeEventListener("pointerup", release);
       target.removeEventListener("pointercancel", onPointerCancel);
       listeners.clear();
       held.dispose();

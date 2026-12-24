@@ -1,7 +1,7 @@
 import { type Controls, createControls, type Scheme, type ThrowInput } from "../platform/controls";
 import type { Sample } from "../platform/flick";
 import { createPadTracker } from "../platform/gamepad";
-import { createInputTracker } from "../platform/input";
+import { BUTTON_BITS, createInputTracker } from "../platform/input";
 
 /**
  * A mouse on a screen, for tests outside a browser: the pointer stops at the screen's edges, and the page can
@@ -52,9 +52,12 @@ export function fakeMouse(screen: FakeScreen, scheme: Scheme) {
     now: () => nowMs,
   });
 
-  const send = (type: string, movementX = 0, movementY = 0): void => {
+  /** The mouse buttons held, as `PointerEvent.buttons` has them. */
+  let held = 0;
+  const send = (type: string, movementX = 0, movementY = 0, button = -1): void => {
     const event = Object.assign(new Event(type), {
-      button: type === "pointermove" ? -1 : 0,
+      button,
+      buttons: held,
       ...{ clientX: at.x, clientY: at.y, movementX, movementY },
     });
     Object.defineProperty(event, "timeStamp", { value: nowMs });
@@ -64,8 +67,17 @@ export function fakeMouse(screen: FakeScreen, scheme: Scheme) {
     /** Where the pointer is, in pixels. */
     at: () => at,
     locked: () => doc.pointerLockElement !== null,
-    down: () => send("pointerdown"),
-    up: () => send("pointerup"),
+    /** Presses a button. A browser says "down" for the first one only: the next are moves. */
+    down(button = 0): void {
+      const first = held === 0;
+      held |= BUTTON_BITS[button] ?? 0;
+      send(first ? "pointerdown" : "pointermove", 0, 0, button);
+    },
+    /** Lets a button go. A browser says "up" for the last one only. */
+    up(button = 0): void {
+      held &= ~(BUTTON_BITS[button] ?? 0);
+      send(held === 0 ? "pointerup" : "pointermove", 0, 0, button);
+    },
     /** Moves the hand by so many pixels, at `atMs`. */
     move(dx: number, dy: number, atMs = nowMs): void {
       nowMs = Math.max(nowMs, atMs);
