@@ -253,7 +253,7 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     await expect(page.getByTestId("save-notice-text")).toContainText("can't be read", FRAME);
     await expect(page.getByTestId("continue-run")).toBeHidden();
     await shot(page, "save-held");
-    held.release();
+    await held.release();
 
     // Let go of, the run is still there, with both darts.
     await expect(page.getByTestId("continue-run")).toBeVisible(FRAME);
@@ -269,7 +269,7 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     const before = savedRun(desktop.dir);
     await page.waitForTimeout(2000);
     expect(savedRun(desktop.dir)).toBe(before);
-    reading.release();
+    await reading.release();
     await expect.poll(() => savedRun(desktop.dir) !== before, FRAME).toBe(true);
     expect(game.errors).toEqual([]);
   });
@@ -299,23 +299,16 @@ test("plays on without Steam", async () => {
 });
 
 test("starts the page again after a crash, and ends with a message after another", async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await withDesktop(async (desktop) => {
     desktop.put("settings/display.json", WINDOWED);
     const game = await desktop.start();
     await newRun(game.page);
     await expect.poll(() => savedRun(desktop.dir), FRAME).not.toBe("");
-    const crash = async (page: Page): Promise<void> => {
-      const cdp = await page.context().newCDPSession(page);
-      // It never answers: the page is gone.
-      const gone = page.waitForEvent("crash");
-      void cdp.send("Page.crash").catch(() => {});
-      await gone;
-    };
-    await crash(game.page);
+    await game.crash(game.page);
     const page = await game.nextPage();
     await expect(page.getByTestId("continue-run")).toBeVisible(FRAME);
-    await crash(page);
+    await game.crash(page);
     const text = closeErrorBox(game.pid);
     expect(text).toContain("Oche has stopped");
     expect(text).toContain("go on from your last save");
@@ -348,7 +341,7 @@ test("saves the run while a virus scanner opens every new file for a moment", as
       const held = await holdFiles([join(desktop.dir, "saves", "run.save")], "writes");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("pause-note")).toContainText("can't write its saves", FRAME);
-      held.release();
+      await held.release();
     };
     await newRun(page);
     await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, FRAME);
@@ -373,7 +366,7 @@ test("saves the run while a virus scanner opens every new file for a moment", as
     const before = savedRun(desktop.dir);
     await expect.poll(() => savedRun(desktop.dir) !== before, FRAME).toBe(true);
     await expect(page.getByTestId("pause-note")).toBeHidden();
-    scanner.release();
+    await scanner.release();
     expect(game.errors).toEqual([]);
   });
 });
@@ -679,7 +672,7 @@ test("leaves the game to one that runs, and says so when another program holds i
     await expect(page.getByTestId("fullscreen")).toBeChecked();
     await page.getByTestId("vsync").uncheck();
     await expect(page.getByTestId("settings-not-kept")).toBeVisible(FRAME);
-    held.release();
+    await held.release();
     // The change after that finds the player's window, and keeps the change made meanwhile.
     await expect(() => expect(readFileSync(options, "utf8")).toBe(WINDOWED)).toPass(FRAME);
     await page.getByTestId("vsync").check();
@@ -711,7 +704,7 @@ test("leaves the game to one that runs, and says so when another program holds i
     expect(text).toContain("Oche can't start");
     expect(text).toContain("Another program is using a file");
     expect(await second.closed()).toBe(1);
-    locked.release();
+    await locked.release();
   });
 });
 

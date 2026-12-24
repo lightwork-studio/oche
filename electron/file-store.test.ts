@@ -23,7 +23,6 @@ beforeEach(() => {
   // What the game says of a file it couldn't read or write.
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
-// Windows lets go of a held file a moment after the program that held it is gone.
 afterEach(() => {
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
@@ -264,8 +263,8 @@ describe("the player's profile in the folder", () => {
 
 describe("a file another program holds", () => {
   let held: HeldFiles | null = null;
-  afterEach(() => {
-    held?.release();
+  afterEach(async () => {
+    await held?.release();
     held = null;
   });
   const fileOf = (name: string): string => join(dir, `${name}.save`);
@@ -277,7 +276,7 @@ describe("a file another program holds", () => {
       extension: ".save",
       wait: (ms) => {
         waits.push(ms);
-        if (waits.length === letGoIn) held?.release();
+        if (waits.length === letGoIn) held?.releaseNow();
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
       },
     });
@@ -324,7 +323,7 @@ describe("a file another program holds", () => {
     const waited = waits.reduce((sum, ms) => sum + ms, 0);
     expect(waited).toBeGreaterThanOrEqual(200);
     expect(waited).toBeLessThanOrEqual(500);
-    held.release();
+    await held.release();
     expect(store().read(RUN_SLOT)).toBe("old");
     expect(readdirSync(dir)).toEqual(["run.save"]);
   });
@@ -364,7 +363,7 @@ describe("a file another program holds", () => {
     expect(slot.save(c)).toMatchObject({ ok: false, reason: "locked" });
 
     // Let go of, it still isn't written over before it has been read.
-    held.release();
+    await held.release();
     expect(slot.save(c)).toMatchObject({ ok: false, reason: "locked" });
     expect(slot.load()).toMatchObject({ status: "loaded", from: "save" });
     expect(slot.locked).toBe(false);

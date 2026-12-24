@@ -33,8 +33,8 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "oche-profile-"));
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
-afterEach(() => {
-  for (const held of holds) held.release();
+afterEach(async () => {
+  await Promise.all(holds.map((held) => held.release()));
   holds = [];
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
@@ -59,11 +59,6 @@ async function hold(name: string, block: "all" | "writes"): Promise<HeldFiles> {
   const held = await holdOne(join(dir, `${name}.save`), block);
   holds.push(held);
   return held;
-}
-/** Lets go, and waits until the system has. */
-async function letGo(held: HeldFiles): Promise<void> {
-  held.release();
-  await new Promise((done) => setTimeout(done, 300));
 }
 
 function stand(game: RunGame, ms: number): void {
@@ -139,7 +134,7 @@ describe("the profile, while another program holds the files", () => {
       toTitle(game);
       expect(files.profile()).toMatchObject({ runs: 2, legsWon: 1 });
 
-      await letGo(held);
+      await held.release();
       idle(game, 1500);
       game.continueRun?.();
       expect(game.run()).toMatchObject({ number: 5, screen: null });
@@ -160,7 +155,7 @@ describe("the profile, while another program holds the files", () => {
       expect(game.run()).toMatchObject({ number: 6, saved: { ok: false, reason: "storage" } });
       expect(files.profile()).toMatchObject({ runs: 1, legsWon: 1 });
 
-      await letGo(held);
+      await held.release();
       const again = files.start();
       again.continueRun?.();
       expect(again.run()).toMatchObject({ number: 5, screen: null });
@@ -182,7 +177,7 @@ describe("the profile, while another program holds the files", () => {
       finish(game, "lose");
       expect(game.run()?.profile?.totals).toMatchObject({ runsLost: 1, legsLost: 1 });
 
-      await letGo(held);
+      await held.release();
       const again = files.start();
       again.continueRun?.();
       expect(again.run()).toMatchObject({ seed: "fixture-v2", status: "playing" });
@@ -204,10 +199,10 @@ describe("the profile, while another program holds the files", () => {
       stand(game, 500);
       toTitle(game);
 
-      await letGo(heldRun);
+      await heldRun.release();
       idle(game, 1500);
       expect(game.run()).toMatchObject({ number: 5, canContinue: true });
-      await letGo(heldProfile);
+      await heldProfile.release();
       idle(game, 1500);
       expect(game.run()).toMatchObject({ number: 5, notice: null });
       expect(files.profile()).toMatchObject({ runs: 2, legsWon: 1 });
@@ -228,7 +223,7 @@ describe("the profile, while another program holds the files", () => {
       stand(game, 500);
       // Stopped while the profile is still held: the number is only a stand-in, and the file says so.
       const { provisional } = files.run();
-      await letGo(held);
+      await held.release();
       const second = files.start();
       expect(second.run()?.number).toBe(6);
       expect(provisional).toBe(true);
@@ -239,7 +234,7 @@ describe("the profile, while another program holds the files", () => {
       const heldAgain = await hold(PROFILE_SLOT, "all");
       const third = files.start();
       newRun(third);
-      await letGo(heldAgain);
+      await heldAgain.release();
       for (let i = 0; i < 600 && third.run()?.profile?.totals.runs !== 3; i++) stand(third, STEP);
       expect(files.profile().runs).toBe(3);
       files.write(RUN_SLOT, encodeRunSave(nearEnd(files.runSave())));
@@ -267,7 +262,7 @@ describe("the profile, while another program holds the files", () => {
       expect(game.run()).toMatchObject({ number: 6, screen: null });
       expect(files.profile().legsLost).toBe(0);
 
-      await letGo(held);
+      await held.release();
       const again = files.start();
       expect(again.run()).toMatchObject({ number: 6, loaded: { from: "save" } });
       expect(files.profile()).toMatchObject({ runs: 2, legsWon: 1, legsLost: 1, runsLost: 1 });
@@ -300,7 +295,7 @@ describe("the profile, while another program holds the files", () => {
         expect(waited, block).toBeGreaterThan(0);
         expect(waited, block).toBeLessThanOrEqual(LEAVE_WAIT_MS);
         expect(files.run().status).toBe("lost");
-        await letGo(held);
+        await held.release();
         files.start();
         expect(files.profile()).toMatchObject({ runs: 1, legsLost: 1, runsLost: 1 });
       }

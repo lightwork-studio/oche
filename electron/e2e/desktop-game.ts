@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { constants, setPriority, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, type CDPSession, chromium, type Page } from "@playwright/test";
+import { type CDPSession, chromium, type Page } from "@playwright/test";
+import { GAME_ORIGIN } from "../game-files";
 import { STEAM_APP_ID_VARIABLE } from "../steam/config";
+import { within } from "../testing/within";
+import { findPage } from "./game-page";
 
 export const DESKTOP_DIR = fileURLToPath(new URL("../../dist-desktop/", import.meta.url));
 export const APP_DIR = join(DESKTOP_DIR, "win-unpacked");
@@ -15,6 +18,20 @@ export const SHOTS_DIR = fileURLToPath(
 
 /** CI's runners have no GPU, so there WebGL runs in software. */
 const GPU_ARGS = process.env.CI ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
+
+/**
+ * How long the game may take to start, to show its page and to end. It needs a second or so, and on two busy
+ * cores it once took more than 20 s to end. Each of these says what didn't happen, so the log of a failed
+ * test names the step it stopped at.
+ */
+const START_MS = 60_000;
+const PAGE_MS = 60_000;
+const END_MS = 60_000;
+/** How long the game may take to tell what a test asks its browser, or to crash when it is told to. */
+const REPLY_MS = 30_000;
+
+/** The address of the game's page. */
+const GAME_PAGE = `${GAME_ORIGIN}/`;
 
 /** The packaged game's process, with or without a page. */
 export interface DesktopProgram {
@@ -31,6 +48,11 @@ export interface DesktopGame extends DesktopProgram {
   readonly page: Page;
   /** Errors the page logged, but for those a test empties. */
   readonly errors: string[];
+  /**
+   * Crashes `page`, and waits until it has. `page` is the game's page now: a later one has to be crashed by
+   * the connection it came from.
+   */
+  crash(page: Page): Promise<void>;
   /** Connects anew, for the page that takes a crashed one's place. Playwright gives up on those. */
   nextPage(): Promise<Page>;
   /** The command line of the process that draws. */
@@ -93,7 +115,7 @@ function launchGame(dir: string, running: Set<Program>, steamAppId?: number): Pr
   // Nobody waits for it when the game isn't expected to have a page.
   endpoint.catch(() => {});
   const closed = async (): Promise<number | null> => {
-    const code = await exit;
+    const code = await within(END_MS, "the game didn't end", exit);
     // The processes the game started can outlive it for a moment, with its files still open.
     const deadline = Date.now() + 30_000;
     while ([...pids].some(isRunning)) {
@@ -124,12 +146,6 @@ function launchGame(dir: string, running: Set<Program>, steamAppId?: number): Pr
   return program;
 }
 
-async function pageOf(browser: Browser): Promise<Page> {
-  const context = browser.contexts()[0];
-  if (context === undefined) throw new Error("the game has no page");
-  return context.pages()[0] ?? (await context.waitForEvent("page"));
-}
-
 /**
  * Starts the packaged `Oche.exe` and connects over Chromium's debugging port. Playwright's own
  * Electron launcher needs the main process's debugger, which the packaged game refuses.
@@ -140,12 +156,16 @@ async function startGame(
   steamAppId?: number,
 ): Promise<DesktopGame> {
   const program = launchGame(dir, running, steamAppId);
-  const endpoint = await program.endpoint;
-  const browser = await chromium.connectOverCDP(endpoint);
+  const endpoint = await within(START_MS, "the game didn't start", program.endpoint);
+  const browser = await chromium.connectOverCDP(endpoint, { timeout: START_MS });
   const cdp: CDPSession = await browser.newBrowserCDPSession();
   /** The game's processes now, by what they do. */
   const processes = async () => {
-    const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
+    const { processInfo } = await within(
+      REPLY_MS,
+      "the game didn't say which processes it has",
+      cdp.send("SystemInfo.getProcessInfo"),
+    );
     for (const { id } of processInfo) program.pids.add(id);
     return processInfo;
   };
@@ -162,11 +182,17 @@ async function startGame(
   // Chromium lets the process that draws go before all others. Drawing in software takes every
   // core there is, and on CI's two that left the page and the test waiting for up to minutes.
   if (process.env.CI) setPriority(await gpu(), constants.priority.PRIORITY_BELOW_NORMAL);
-  const page = await pageOf(browser);
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+  const page = await findPage(endpoint, GAME_PAGE, {
+    when: "after its start",
+    limitMs: PAGE_MS,
+    browser,
+    seen(page) {
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+    },
   });
   return {
     page,
@@ -174,7 +200,18 @@ async function startGame(
     errors,
     output: program.output,
     closed: program.closed,
-    nextPage: async () => pageOf(await chromium.connectOverCDP(endpoint)),
+    async crash(page) {
+      const cdp = await within(
+        REPLY_MS,
+        "the page took no command",
+        page.context().newCDPSession(page),
+      );
+      const gone = page.waitForEvent("crash", { timeout: 0 });
+      // It never answers: the page is gone.
+      void cdp.send("Page.crash").catch(() => {});
+      await within(REPLY_MS, "the page didn't crash", gone);
+    },
+    nextPage: () => findPage(endpoint, GAME_PAGE, { when: "after the crash", limitMs: PAGE_MS }),
     async kill() {
       await processes();
       await program.kill();
