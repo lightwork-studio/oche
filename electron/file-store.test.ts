@@ -24,8 +24,8 @@ import { type Haste, SAVE_WAIT_MS } from "../src/platform/storage";
 import { createFileStore, HELD_WAITS_MS, MAX_TEXT_BYTES, type WriteCalls } from "./file-store";
 import { type HeldFiles, holdFiles } from "./testing/held-files";
 
-/** Starting and ending the program that holds a file takes its time on a busy machine. */
-const HOLDING = { timeout: 90_000 };
+/** Starting and ending the program that holds a file, or saving dozens of times, takes its time on a busy machine. */
+const SLOW = { timeout: 90_000 };
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 let dir = "";
 /** Every folder these tests made. */
@@ -141,7 +141,7 @@ describe("the file store", () => {
     expect(made).toEqual(["mkdir", "open", "write", "sync", "close", "rename"]);
   });
 
-  it("never loses the previous save, wherever in a save the game crashes", () => {
+  it("never loses the previous save, wherever in a save the game crashes", SLOW, () => {
     const [a, b, c] = threeSaves();
     let crashes = 0;
     let finished = false;
@@ -239,32 +239,36 @@ describe("the player's profile in the folder", () => {
     expect(again.profile.totals.legsWon).toBe(2);
   });
 
-  it("is never lost, wherever in a save the game crashes, and catches up from the run", () => {
-    let finished = false;
-    let crashes = 0;
-    for (let at = 0; !finished; at++) {
-      rmSync(dir, { recursive: true, force: true });
-      const before = keeper();
-      before.track(won(1), null);
-      before.track(won(2), null);
-      let made = 0;
-      const dying = keeper(
-        calls(() => {
-          if (made++ >= at) throw new Error("crashed");
-        }),
-      );
-      dying.track(won(3), null);
-      finished = dying.saved?.ok === true;
-      if (!finished) crashes++;
-      const found = keeper();
-      expect(found.loaded, `crashed at call ${at}`).toMatchObject({ from: "save" });
-      expect(found.profile.totals.legsWon, `crashed at call ${at}`).toBe(finished ? 3 : 2);
-      // The run was saved before it, and has the leg.
-      found.track(won(3), null);
-      expect(keeper().profile).toEqual(dying.profile);
-    }
-    expect(crashes).toBe(2 * 9);
-  });
+  it(
+    "is never lost, wherever in a save the game crashes, and catches up from the run",
+    SLOW,
+    () => {
+      let finished = false;
+      let crashes = 0;
+      for (let at = 0; !finished; at++) {
+        rmSync(dir, { recursive: true, force: true });
+        const before = keeper();
+        before.track(won(1), null);
+        before.track(won(2), null);
+        let made = 0;
+        const dying = keeper(
+          calls(() => {
+            if (made++ >= at) throw new Error("crashed");
+          }),
+        );
+        dying.track(won(3), null);
+        finished = dying.saved?.ok === true;
+        if (!finished) crashes++;
+        const found = keeper();
+        expect(found.loaded, `crashed at call ${at}`).toMatchObject({ from: "save" });
+        expect(found.profile.totals.legsWon, `crashed at call ${at}`).toBe(finished ? 3 : 2);
+        // The run was saved before it, and has the leg.
+        found.track(won(3), null);
+        expect(keeper().profile).toEqual(dying.profile);
+      }
+      expect(crashes).toBe(2 * 9);
+    },
+  );
 
   it("falls back to the backup when its file is damaged, and keeps a copy", () => {
     const first = keeper();
@@ -277,12 +281,12 @@ describe("the player's profile in the folder", () => {
   });
 });
 
-describe("a file another program holds", HOLDING, () => {
+describe("a file another program holds", SLOW, () => {
   let held: HeldFiles | null = null;
   afterEach(async () => {
     await held?.release();
     held = null;
-  }, HOLDING.timeout);
+  }, SLOW.timeout);
   const fileOf = (name: string): string => join(dir, `${name}.save`);
   /** The store, which counts its pauses and lets go of the held files in pause number `letGoIn`. */
   function waiting(letGoIn = Number.POSITIVE_INFINITY) {
