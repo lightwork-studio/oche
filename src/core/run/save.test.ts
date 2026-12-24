@@ -145,6 +145,8 @@ const STEP = 1000 / 60;
  *   95. Its hazards that leg are the spotlight and the spinning board, both at level 2,
  *   with the board turned 24.03°.
  *
+ * `run-v14-wide-bulls.save` is for `ring-saves.test.ts`, which says what is in it.
+ *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
  */
@@ -950,7 +952,7 @@ describe("the save file", () => {
       (_, i) => `./fixtures/run-v${i + 1}.save`,
     );
     expect(Object.keys(FIXTURES).sort()).toEqual(
-      [...versions, "./fixtures/run-v10-swell.save"].sort(),
+      [...versions, "./fixtures/run-v10-swell.save", "./fixtures/run-v14-wide-bulls.save"].sort(),
     );
   });
 
