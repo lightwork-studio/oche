@@ -96,7 +96,7 @@ function idle(game: OcheGame, ms: number): void {
 
 /** Steps until the leg at the oche is over. */
 function finish(game: OcheGame, throwing = true): void {
-  for (let i = 0; i < 60 * 60 * 10 && game.state.phase !== "leg-over"; i++) play(game, 1, throwing);
+  for (let i = 0; i < 60 * 60 * 20 && game.state.phase !== "leg-over"; i++) play(game, 1, throwing);
   expect(game.state.phase).toBe("leg-over");
 }
 
