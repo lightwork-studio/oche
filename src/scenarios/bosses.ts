@@ -102,7 +102,7 @@ const SEEDS: Readonly<Record<BossScenario, string>> = {
   landlady: "rule-8",
   harbourmaster: "rule-7",
   "lodge-keeper": "rule-4",
-  chairwoman: "rule-6",
+  chairwoman: "rule-39",
 };
 
 /** The run of the boss `id`, played to the moment that shows their rule. */

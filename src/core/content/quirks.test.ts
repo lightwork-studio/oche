@@ -504,7 +504,7 @@ describe("the bosses' house rules", () => {
     expect(doing(0)).toEqual({ shut: false, fed: false, clock: false });
     expect(doing(1)).toEqual({ shut: true, fed: false, clock: false });
     expect(doing(2)).toEqual({ shut: true, fed: true, clock: false });
-    expect(doing(3)).toEqual({ shut: true, fed: true, clock: false });
+    expect(doing(3)).toEqual({ shut: true, fed: true, clock: true });
     expect(doing(4)).toEqual({ shut: true, fed: true, clock: true });
     expect(doing(5)).toEqual({ shut: true, fed: true, clock: true });
     expect(quirkDetail(GAME_CONTENT.get("any-other-business"))).toBe(

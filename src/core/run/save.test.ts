@@ -3156,7 +3156,7 @@ describe("migrating old saves", () => {
       won.step(autoplayInput(won), STEP);
     }
     expect(won.run).toMatchObject({ leg: 5, deal: dealKey(LADDER, GAME_CONTENT) });
-    expect(won.run).toMatchObject({ choice: null, foe: { opponent: "harbourmaster", gold: 60 } });
+    expect(won.run).toMatchObject({ choice: null, foe: { opponent: "harbourmaster", gold: 70 } });
     expect(won.run.foe).toEqual(drawFoe(LADDER, "fixture-v8-5", 5));
   });
 

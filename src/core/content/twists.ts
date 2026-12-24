@@ -267,7 +267,7 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     description: "The bar is buying. Your darts pay extra gold for your first few visits.",
     rarity: "common",
     tags: ["gold"],
-    effect: { type: "happy-hour", numbers: { goldFactor: 2, visits: 5 } },
+    effect: { type: "happy-hour", numbers: { goldFactor: 2, visits: 3 } },
   },
   {
     id: "short-leg",

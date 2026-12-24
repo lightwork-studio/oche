@@ -199,9 +199,9 @@ function bossLeg(
  *
  * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 or 7 more
  * than the leg's own opponent and finishes 3 points more often. The riskier card carries a twist that
- * costs the player legs or can, and pays 40 gold for the win, and more for the harshest; the safer card
+ * costs the player legs or can, and pays 50 gold for the win, and more for the harshest; the safer card
  * carries a milder one and pays 10. Two twists can be on either card, because they cut both ways. A boss
- * pays more than any card.
+ * pays more than a riskier card does before its extra.
  *
  * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
  * Time and a boss's clock cost depends on how the bot hurries, which is a guess (`docs/simulator.md`).
@@ -281,13 +281,13 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   legs: Object.freeze([
     leg("back-room", strength(36, 0.14)),
     leg("back-room", strength(40, 0.16)),
-    bossLeg("back-room", "landlady", strength(44, 0.18), 50),
+    bossLeg("back-room", "landlady", strength(44, 0.18), 60),
     leg("harbour-bar", strength(48, 0.2), strength(54, 0.23)),
     leg("harbour-bar", strength(52, 0.22), strength(58, 0.25)),
-    bossLeg("harbour-bar", "harbourmaster", strength(56, 0.24), 60),
+    bossLeg("harbour-bar", "harbourmaster", strength(56, 0.24), 70),
     leg("ski-lodge", strength(59, 0.26), strength(66, 0.29)),
     leg("ski-lodge", strength(74, 0.34), strength(81, 0.37)),
-    bossLeg("ski-lodge", "lodge-keeper", strength(99, 0.47), 70),
+    bossLeg("ski-lodge", "lodge-keeper", strength(99, 0.47), 80),
     leg("league-final", strength(99, 0.47), strength(106, 0.5)),
     leg("league-final", strength(114, 0.54), strength(121, 0.57)),
     leg("league-final", strength(116, 0.55), strength(123, 0.58)),
@@ -303,7 +303,7 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "stay-on",
         "rowdy-house",
       ]),
-      gold: 40,
+      gold: 50,
       extra: Object.freeze({ "short-leg": 15, "head-start": 15, "closing-time": 5 }),
     }),
     safer: Object.freeze({

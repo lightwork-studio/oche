@@ -69,7 +69,7 @@ describe("the run-choice scenario", () => {
     expect(run).toMatchObject({ seed: CHOICE_SEED, status: "playing", leg: 3 });
     expect(run.results.map((r) => r.won)).toEqual([true, true, true]);
     expect(run.choice).toMatchObject({
-      riskier: { opponent: "net-mender", twist: { id: "short-leg" }, gold: 55 },
+      riskier: { opponent: "net-mender", twist: { id: "short-leg" }, gold: 65 },
       safer: {
         opponent: "deckhand",
         twist: { id: "bounty-segment", numbers: { segment: 15 } },

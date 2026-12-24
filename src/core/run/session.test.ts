@@ -298,7 +298,7 @@ describe("a run", () => {
     expect(run).toMatchObject({ leg: 12, status: "won" });
     expect(runStats(run, LADDER)).toMatchObject({ legsWon: 13, checkouts: 13 });
     // The bosses pay their purses, and the safer cards 10 gold each.
-    expect(run.gold).toBe(50 + 60 + 70 + 100 + 7 * 10);
+    expect(run.gold).toBe(60 + 70 + 80 + 100 + 7 * 10);
   });
 
   it("records a won leg and moves on, and ends the run when a leg in play is lost", () => {
@@ -546,7 +546,7 @@ describe("the opponent choice", () => {
         const { riskier, safer } = LADDER.cards ?? {};
         expect(riskier?.twists).toContain(choice.riskier.twist.id);
         expect(safer?.twists).toContain(choice.safer.twist.id);
-        expect(choice.riskier.gold).toBe(40 + (riskier?.extra?.[choice.riskier.twist.id] ?? 0));
+        expect(choice.riskier.gold).toBe(50 + (riskier?.extra?.[choice.riskier.twist.id] ?? 0));
         expect(choice.safer.gold).toBe(10);
         expect(choice.picked).toBeNull();
         run = chooseOpponent(run, leg % 2 === 0 ? "riskier" : "safer");
@@ -685,9 +685,9 @@ describe("the opponent choice", () => {
     finishSessionLeg(session);
     expect(session.run.results[3]?.won).toBe(true);
     const darts = session.state.economy.gold;
-    expect(session.run.gold).toBe(darts + 55);
+    expect(session.run.gold).toBe(darts + 65);
     expect(session.run.shop).not.toBeNull();
-    expect(shopView(session.run, GAME_CONTENT, SHOP)?.gold).toBe(darts + 55);
+    expect(shopView(session.run, GAME_CONTENT, SHOP)?.gold).toBe(darts + 65);
     // Spend all the shop takes: rerolls, then the cheapest thing on offer while it sells.
     while (session.shop({ type: "reroll" }).ok);
     for (let bought = true; bought; ) {
@@ -740,7 +740,7 @@ describe("the opponent choice", () => {
     const riskier = chooseOpponent(at, "riskier");
     const wallet = { gold: 120, score: 900, basePay: 80 };
     expect(finishLeg(riskier, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet)).toMatchObject({
-      gold: 160,
+      gold: 170,
       score: 900,
     });
     const safer = chooseOpponent(at, "safer");
@@ -755,9 +755,9 @@ describe("the opponent choice", () => {
       status: "lost",
       gold: 120,
     });
-    // A twist that costs the player more pays more: a head start, 15 gold on top of the 40.
+    // A twist that costs the player more pays more: a head start, 15 gold on top of the 50.
     const behind = chooseOpponent(runAt(seedWith("head-start"), 3), "riskier");
-    expect(finishLeg(behind, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet).gold).toBe(175);
+    expect(finishLeg(behind, wonLeg(1), {}, LADDER, NO_EFFECTS, wallet).gold).toBe(185);
     // A leg can't be recorded before its opponent is picked.
     expect(() => finishLeg(at, wonLeg(1), {}, LADDER)).toThrow(/never picked/);
   });

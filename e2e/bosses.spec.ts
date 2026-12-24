@@ -162,7 +162,7 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("boss-rule-about")).toHaveText(
         "Every treble the landlady hits takes time off your visits. Every treble of yours wins some back.",
       );
-      await expect(page.getByTestId("boss-reward")).toHaveText("+50 gold for the win");
+      await expect(page.getByTestId("boss-reward")).toHaveText("+60 gold for the win");
 
       // A press as it comes up was meant for the screen before, and the clock stands still.
       await page.keyboard.press("Enter");

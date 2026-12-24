@@ -517,7 +517,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["board", "nerves", "timer"],
     effect: {
       type: "house-rule",
-      numbers: { ...NO_PIECES, ...CLOCK, ...FEEDING, shutFrom: 2, feedFrom: 3, clockFrom: 5 },
+      numbers: { ...NO_PIECES, ...CLOCK, ...FEEDING, shutFrom: 2, feedFrom: 3, clockFrom: 4 },
     },
   },
 ]);

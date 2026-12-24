@@ -104,26 +104,26 @@ describe("the rule twists", () => {
     );
   });
 
-  it("happy hour: double gold for the player's first five visits, then as usual", () => {
+  it("happy hour: double gold for the player's first three visits, then as usual", () => {
     const l = leg(twist("happy-hour"));
     // Singles of 1 keep the streak off, so each dart pays its ring's gold, doubled.
-    for (let v = 0; v < 5; v++) {
+    for (let v = 0; v < 3; v++) {
       expect(gold(l.visit("S1", "S1", "D1")), `visit ${v + 1}`).toEqual([2, 2, 6]);
       // The opponent's visits neither pay nor count.
       expect(l.visit("T20", "T20", "T20")).toEqual([]);
     }
-    expect(l.states["happy-hour"]).toEqual({ visits: 5 });
+    expect(l.states["happy-hour"]).toEqual({ visits: 3 });
     expect(gold(l.visit("S1", "S1", "D1"))).toEqual([1, 1, 3]);
   });
 
-  it("happy hour: a bonus at the end of the fifth visit still pays double", () => {
+  it("happy hour: a bonus at the end of the third visit still pays double", () => {
     const l = leg(twist("happy-hour"));
-    for (let v = 0; v < 4; v++) {
+    for (let v = 0; v < 2; v++) {
       l.visit("S1", "S1", "S1");
       l.visit("S1", "S1", "S1");
     }
     const plain = leg(createPipeline([]));
-    for (let v = 0; v < 8; v++) plain.visit("S1", "S1", "S1");
+    for (let v = 0; v < 4; v++) plain.visit("S1", "S1", "S1");
     const happy = l.visit("T20", "T20", "T20");
     const usual = plain.visit("T20", "T20", "T20");
     expect(happy.map((r) => r.kind)).toEqual(["dart", "dart", "dart", "maximum"]);
@@ -219,7 +219,7 @@ describe("the rule twists", () => {
       twistDetail(GAME_CONTENT.get(id), numbers);
     expect(detail("short-leg")).toBe("301 to start");
     expect(detail("long-night")).toBe("701 to start");
-    expect(detail("happy-hour")).toBe("Double gold for your first 5 visits");
+    expect(detail("happy-hour")).toBe("Double gold for your first 3 visits");
     expect(detail("bounty-segment", { segment: 17 })).toBe("Money on the 17: +4 gold a dart");
     expect(detail("closing-time")).toBe("9 seconds a visit");
     expect(detail("closing-time", { ms: 7500 })).toBe("7.5 seconds a visit");

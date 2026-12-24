@@ -56,7 +56,7 @@ test.describe("the opponent choice", () => {
     await expect(page.getByTestId("card-riskier-opponent")).toHaveText("Nell");
     await expect(page.getByTestId("card-riskier-twist")).toHaveText("Short Leg");
     await expect(page.getByTestId("card-riskier-twist-detail")).toHaveText("301 to start");
-    await expect(page.getByTestId("card-riskier-reward")).toHaveText("+55 gold for the win");
+    await expect(page.getByTestId("card-riskier-reward")).toHaveText("+65 gold for the win");
     await expect(page.getByTestId("card-safer-opponent")).toHaveText("Bram");
     await expect(page.getByTestId("card-safer-twist-detail")).toHaveText(
       "Money on the 15: +4 gold a dart",
