@@ -258,7 +258,7 @@ The goal is that it runs as a proper Windows game.
     heap growth over 10 simulated runs.
   - The maintainer confirms 60 fps at 1080p and a quick cold start on their PC at the M5
     checkpoint.
-- [ ] **M5.T4** Tutorial. _after: M4.T1, M4.T2, M4.T6_
+- [x] **M5.T4** Tutorial. _after: M4.T1, M4.T2, M4.T6_ #33
   - A first-run onboarding that teaches aim, sway, breathe, busts and doubles, the shop and hazards.
     It can be skipped and replayed.
 - [ ] **M5.T5** Steamworks bridge. _after: M4.T8, M5.T1_
