@@ -50,7 +50,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
   });
   const services = { input, settings, audio };
   // With its clock frozen a page has no frame times.
-  const meter = options.clock === "manual" ? null : createFrameMeter(root);
+  const meter = options.clock === "manual" ? null : createFrameMeter(root, vsyncOn());
   const { view, loop } = startScene(root, scene, options, services, meter);
 
   const onResize = (): void => {
@@ -131,9 +131,14 @@ function startScene(
   }
 }
 
-/** Without VSync, only the desktop build's choice, nothing else holds the frames back. */
+/** Whether the game waits for the display. Only the desktop build can choose not to. */
+function vsyncOn(): boolean {
+  return desktopBridge(window)?.display.get().vsyncNow !== false;
+}
+
+/** Without VSync nothing else holds the frames back. */
 function queueFor(root: HTMLElement): FrameQueue | null {
-  if (desktopBridge(window)?.display.get().vsyncNow !== false) return null;
+  if (vsyncOn()) return null;
   const gl = root.querySelector("canvas")?.getContext("webgl2") ?? null;
   return gl === null ? null : createFrameQueue(gl);
 }

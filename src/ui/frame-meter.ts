@@ -58,19 +58,24 @@ export function createFrameLog(): FrameLog {
   };
 }
 
-/** The read-out's lines. `firstMs` is when the page first showed something, from its start. */
+/**
+ * The read-out's lines. `firstMs` is when the page first showed something, from its start. Without
+ * `vsync` every turn draws, the same picture too, so there is no full speed to compare with.
+ */
 export function meterText(
   times: FrameTimes | null,
   canvas: { readonly width: number; readonly height: number } | null,
   firstMs: number | null,
+  vsync = true,
 ): string {
   const ms = (value: number): string => `${value.toFixed(1)} ms`;
+  const goal = vsync ? `${FULL_SPEED} is full speed` : "VSync off";
   const first = firstMs === null ? "–" : `${(firstMs / 1000).toFixed(2)} s`;
   return [
     ...(times === null
       ? ["No new pictures"]
       : [
-          `${times.fps.toFixed(0)} fps, ${FULL_SPEED} is full speed · asked for ${times.asked.toFixed(0)} a second`,
+          `${times.fps.toFixed(0)} fps, ${goal} · asked for ${times.asked.toFixed(0)} a second`,
           `${ms(times.mean)} a picture, longest ${ms(times.longest)} · ${ms(times.work)} of work each`,
         ]),
     `${canvas?.width ?? 0} × ${canvas?.height ?? 0} pixels · first picture after ${first}`,
@@ -90,13 +95,19 @@ export interface FrameMeter extends FrameWatch {
 /**
  * The frame-time read-out: how many pictures a second the game draws, how evenly, how much work each
  * is, in how many pixels, and how soon after its page opened the first one was on screen. It is
- * hidden until `FRAME_METER_KEY` is pressed, and costs next to nothing until then.
+ * hidden until `FRAME_METER_KEY` is pressed, and costs next to nothing until then. `vsync` says whether
+ * the game waits for the display.
  */
-export function createFrameMeter(root: HTMLElement, win: Window = window): FrameMeter {
+export function createFrameMeter(
+  root: HTMLElement,
+  vsync: boolean,
+  win: Window = window,
+): FrameMeter {
   let shown: { readonly box: HTMLElement; readonly log: FrameLog; drawnAt: number } | null = null;
 
   const draw = (box: HTMLElement, log: FrameLog): void => {
-    box.textContent = meterText(log.times(), root.querySelector("canvas"), firstPictureMs());
+    const canvas = root.querySelector("canvas");
+    box.textContent = meterText(log.times(), canvas, firstPictureMs(), vsync);
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.code !== FRAME_METER_KEY || e.repeat) return;

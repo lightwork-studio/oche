@@ -1,7 +1,7 @@
 import type { CDPSession, Page } from "@playwright/test";
 import { expectInBudget, FRAME_BUDGET, type FrameWork, frameWork } from "./frame-budget";
 import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
-import { expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
+import { advance, expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
 
 // What the game costs: how much its frames draw, that a frame with nothing new isn't drawn, and that
 // run after run leaves nothing behind in memory. e2e/scenarios.spec.ts holds every scenario to the
@@ -124,6 +124,11 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   page,
 }) => {
   test.setTimeout(90_000);
+  // What WebGL has against a call, such as freeing what belongs to a card that is gone.
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("INVALID_")) refused.push(message.text());
+  });
   await open(page, "run-paused");
   const whole = await frameWork(page);
   expect(whole.draws, "another size, or the same one again").toBeGreaterThan(0);
@@ -149,6 +154,7 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   expect((await gpuWork(page, 0)).draws, "after the graphics card came back").toBe(whole.draws);
   expect((await stableScreenshot(page)).equals(before), "the same picture as before").toBe(true);
   expect((await gpuWork(page, 0)).draws, "nothing more to draw").toBe(0);
+  expect(refused, "calls WebGL refused").toEqual([]);
 
   // The slider changes no picture. But a later setting might, so all of them draw again.
   await page.getByTestId("pause-settings").click();
@@ -160,6 +166,33 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   await page.keyboard.press("Escape");
   await page.getByTestId("resume").click();
   expect((await gpuWork(page, 100)).draws, "play goes on").toBeGreaterThan(0);
+});
+
+test("the room goes on behind the title and the shop", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const scenario of ["menu-title", "run-shop"]) {
+    await open(page, scenario);
+    expect((await gpuWork(page, 500)).draws, scenario).toBeGreaterThan(0);
+  }
+});
+
+test("a notice goes away in the pause menu, without a new picture", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, "board-default");
+  await page.evaluate(() => localStorage.setItem("oche.save.profile", "{ not a profile"));
+  await page.goto("/?seed=notice-e2e");
+  await waitForReady(page);
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  await page.keyboard.press("Escape");
+  await advance(page, 20);
+  await expect(page.getByTestId("resume")).toBeVisible();
+  await expect(page.getByTestId("save-notice")).toBeVisible();
+  expect((await gpuWork(page, 20)).draws, "the game stands still").toBe(0);
+
+  await page.getByTestId("save-notice-dismiss").click();
+  expect((await gpuWork(page, 20)).draws, "the same picture").toBe(0);
+  await expect(page.getByTestId("save-notice")).toBeHidden();
 });
 
 /** What a page still holds on to once its garbage is gone. */

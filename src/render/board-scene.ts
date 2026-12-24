@@ -182,6 +182,7 @@ function buildStage(
   const reflections = createReflections(renderer);
   scene.environment = reflections.texture;
   // A graphics card that was reset has lost the picture, and the reflections with it.
+  renderer.domElement.addEventListener("webglcontextlost", () => reflections.lose());
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     reflections.redraw();
     scene.environment = reflections.texture;

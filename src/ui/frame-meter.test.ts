@@ -108,6 +108,11 @@ describe("the read-out", () => {
         "1920 × 1080 pixels · first picture after 0.91 s",
       ].join("\n"),
     );
+    // Without VSync the same picture is drawn over and over, so 60 is no measure.
+    const free = { fps: 583.2, mean: 1.71, longest: 4.12, work: 0.9, asked: 583.2 };
+    expect(meterText(free, { width: 1920, height: 1080 }, 912.4, false).split("\n")[0]).toBe(
+      "583 fps, VSync off · asked for 583 a second",
+    );
     expect(meterText(null, null, null)).toBe(
       "No new pictures\n0 × 0 pixels · first picture after –",
     );
