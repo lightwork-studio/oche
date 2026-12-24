@@ -1,22 +1,7 @@
 import type { Page } from "@playwright/test";
 import { checksumOf, SAVE_FORMAT, SAVE_VERSION } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
-import {
-  advance,
-  expect as expectSoon,
-  pickStyle,
-  readState,
-  scenarioUrl,
-  test,
-  waitForReady,
-} from "./support";
-
-/**
- * The HUD draws a new screen with the next frame, and CI's software GPU can hold one up for longer
- * than the default 5 s. So every check on the page here waits as long as `production.spec.ts` does.
- */
-const FRAME_WAIT_MS = 30_000;
-const expect = expectSoon.configure({ timeout: FRAME_WAIT_MS });
+import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
 
 type State = Awaited<ReturnType<typeof readState>>;
 type Game = NonNullable<State["game"]>;

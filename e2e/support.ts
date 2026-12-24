@@ -1,7 +1,11 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, type Page, expect as playwrightExpect } from "@playwright/test";
 import type { TestInput, TestState } from "../src/testing/hook";
 
-export { expect };
+/**
+ * Checks on the page wait up to 30 s. The HUD shows a new state with the next frame, and CI's software GPU
+ * can hold one up for longer than Playwright's own 5 s. A check still passes as soon as it is met.
+ */
+export const expect = playwrightExpect.configure({ timeout: 30_000 });
 
 /** The URL of `scenario` with `seed` in the test build. */
 export function scenarioUrl(scenario: string, seed: string): string {
