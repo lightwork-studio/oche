@@ -14,6 +14,9 @@ import { pageAfterCrash, startedPage } from "../electron/e2e/game-page";
  */
 const LIMIT_MS = 20_000;
 
+// Room for a browser's start and more than one search on a busy PC.
+test.describe.configure({ timeout: 90_000 });
+
 interface Shell {
   /** Chromium's debugging address. */
   readonly endpoint: string;
@@ -134,8 +137,23 @@ test("fails with the exit code when the game ends as it starts", async () => {
   });
 });
 
+test("says that the page doesn't answer when it hangs", async () => {
+  await withShell(false, async ({ endpoint, url, ended }) => {
+    const browser = await chromium.connectOverCDP(endpoint);
+    const page = await startedPage(browser, url, { limitMs: LIMIT_MS, ended });
+    const busy = page.evaluate(() => {
+      const until = Date.now() + 4000;
+      while (Date.now() < until);
+    });
+    await expect(startedPage(browser, url, { limitMs: 1000, ended })).rejects.toThrow(
+      `at last: a page at "${url}" that hasn't answered yet`,
+    );
+    await busy;
+    await startedPage(browser, url, { limitMs: LIMIT_MS, ended });
+  });
+});
+
 test("a test that fails with files held says why, and leaves no folder behind", async () => {
-  test.setTimeout(90_000);
   let dir = "";
   const failed = withDesktop(async (desktop) => {
     dir = desktop.dir;

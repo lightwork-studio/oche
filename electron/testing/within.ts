@@ -20,3 +20,19 @@ export async function within<T>(
     clearTimeout(timer);
   }
 }
+
+/**
+ * What `step` gives, or the error of `ended` once that fails. A step that fails first waits up to `graceMs` for
+ * it: a program that ends closes its connections, and is heard to have ended only after that.
+ */
+export async function unlessEnded<T>(
+  ended: Promise<never>,
+  step: Promise<T>,
+  graceMs = 3_000,
+): Promise<T> {
+  const failing = step.catch(async (error: unknown) => {
+    await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, graceMs))]);
+    throw error;
+  });
+  return Promise.race([ended, failing]);
+}

@@ -8,7 +8,7 @@ import { GAME_ORIGIN } from "../game-files";
 import { STEAM_APP_ID_VARIABLE } from "../steam/config";
 import { thenCleanUp } from "../testing/clean-up";
 import { type HeldFiles, holdFiles, scanNewFiles } from "../testing/held-files";
-import { within } from "../testing/within";
+import { unlessEnded, within } from "../testing/within";
 import { pageAfterCrash, startedPage } from "./game-page";
 
 export const DESKTOP_DIR = fileURLToPath(new URL("../../dist-desktop/", import.meta.url));
@@ -178,14 +178,14 @@ async function startGame(
   const program = launchGame(dir, running, steamAppId);
   const endpoint = await within(START_MS, "the game didn't start", program.endpoint);
   const { ended } = program;
-  const browser = await Promise.race([
+  const browser = await unlessEnded(
     ended,
     chromium.connectOverCDP(endpoint, { timeout: START_MS }),
-  ]);
+  );
   const cdp: CDPSession = await within(
     REPLY_MS,
     "the game took no command",
-    Promise.race([ended, browser.newBrowserCDPSession()]),
+    unlessEnded(ended, browser.newBrowserCDPSession()),
   );
   /** The game's processes now, by what they do. */
   const processes = async () => {
@@ -209,9 +209,12 @@ async function startGame(
   };
   // Chromium lets the process that draws go before all others. Drawing in software takes every
   // core there is, and on CI's two that left the page and the test waiting for up to minutes.
-  if (process.env.CI) setPriority(await gpu(), constants.priority.PRIORITY_BELOW_NORMAL);
+  const calmDown = async () => {
+    if (process.env.CI) setPriority(await gpu(), constants.priority.PRIORITY_BELOW_NORMAL);
+  };
   const errors: string[] = [];
-  const page = await startedPage(browser, GAME_PAGE, {
+  // The search goes first, and hears of a crash from then on.
+  const search = startedPage(browser, GAME_PAGE, {
     limitMs: PAGE_MS,
     ended,
     seen(page) {
@@ -221,6 +224,7 @@ async function startGame(
       });
     },
   });
+  const [page] = await Promise.all([search, unlessEnded(ended, calmDown())]);
   return {
     page,
     pid: program.pid,
@@ -253,7 +257,8 @@ async function startGame(
 
 /**
  * Runs `use` with a user data folder of its own. Then it stops every game that `use` started and lets go of
- * every file it holds, also when it failed: a held file would keep the folder from being removed.
+ * every file it holds, also when it failed: a held file would keep the folder from being removed. Only a test
+ * that runs into its own time limit leaves its folder behind: Playwright doesn't wait for the clean-up then.
  */
 export async function withDesktop(use: (desktop: Desktop) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "oche-desktop-"));

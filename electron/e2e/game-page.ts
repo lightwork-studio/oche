@@ -140,10 +140,14 @@ async function answer(page: Page, look: Look): Promise<string | null> {
     const [entry] = performance.getEntriesByType("navigation");
     return entry instanceof PerformanceNavigationTiming ? entry.type : "navigate";
   });
+  // Noted first, since the search can run out of time meanwhile.
+  const { last } = look;
+  look.last = `${last} that hasn't answered yet`;
   try {
-    return await within(ANSWER_MS, "the page didn't answer", said);
+    const loaded = await within(ANSWER_MS, "the page didn't answer", said);
+    look.last = last;
+    return loaded;
   } catch {
-    look.last += " that doesn't answer";
     return null;
   }
 }
