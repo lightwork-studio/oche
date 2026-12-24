@@ -668,7 +668,7 @@ describe("the dart count and value upgrades", () => {
     expect(pipeline.score(T20, {}, own(501)).hit.score).toBe(60);
   });
 
-  it("House Rules lets the outer bull and any treble finish a leg, and Wild Double any bed", () => {
+  it("House Rules lets the outer bull and any treble finish a leg, and Wild Double any single", () => {
     const finish = (id: string | null, hit: Hit, left: number): number | null =>
       play(id === null ? owning() : owning(id), [hit], 0, left).match.winner;
     for (const [hit, left] of [
@@ -676,7 +676,8 @@ describe("the dart count and value upgrades", () => {
       [T20, 60],
     ] as const) {
       expect(finish(null, hit, left)).toBeNull();
-      for (const id of ["house-rules", "wild-double"]) expect(finish(id, hit, left), id).toBe(0);
+      expect(finish("house-rules", hit, left)).toBe(0);
+      expect(finish("wild-double", hit, left)).toBeNull();
     }
     // A single busts with House Rules, and wins with Wild Double. The doubles still finish.
     expect(finish("house-rules", S20, 20)).toBeNull();
@@ -1000,10 +1001,9 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   ],
   "ring-finish": (n) => {
     const on = Object.entries(n).flatMap(([ring, one]) => (one === 1 ? [ring] : []));
-    if (on.length === 5) return ["finish a leg on any bed"];
     return [
       "finish a leg on",
-      ...on.map((r) => `${r === "treble" ? "any" : "the"} ${RING_WORDS[r]}`),
+      ...on.map((r) => `${r === "treble" || r === "single" ? "any" : "the"} ${RING_WORDS[r]}`),
     ];
   },
   "bust-guard": (n) => [

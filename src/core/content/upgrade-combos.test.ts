@@ -283,11 +283,11 @@ describe("upgrades that touch the same number", () => {
     expect(rewardOf(owning(["golden-arrows"]), checkout, D20).gold).toBe(20);
   });
 
-  it("let every bed finish with Wild Double, and all but the singles with House Rules", () => {
+  it("let the singles finish with Wild Double, the rest with House Rules, and every bed with both", () => {
     const finishes = (...ids: string[]) =>
       [T20, D20, BULL, OUTER_BULL, S20].map((h) => owning(ids).score(h, {}, own(60)).canFinish);
     expect(finishes("house-rules")).toEqual([true, true, true, true, false]);
-    expect(finishes("wild-double")).toEqual([true, true, true, true, true]);
+    expect(finishes("wild-double")).toEqual([false, true, true, false, true]);
     expect(finishes("house-rules", "wild-double")).toEqual([true, true, true, true, true]);
   });
 });
@@ -367,8 +367,8 @@ describe("Spare Flight with Lucky Bounce", () => {
     expect(both.visits[0]).toMatchObject({ dartsAllowed: 4, checkout: true });
   });
 
-  it("gives no dart for one that wins on a treble, with Wild Double after it in the order", () => {
-    const won = thrown(["spare-flight", "wild-double"], 100, [S20, S20, T20]);
+  it("gives no dart for one that wins on a treble, with House Rules after it in the order", () => {
+    const won = thrown(["spare-flight", "house-rules"], 100, [S20, S20, T20]);
     expect(won.match.winner).toBe(0);
     expect(won.visits[0]?.darts[2]?.addedDarts).toBe(0);
   });

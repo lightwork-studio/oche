@@ -174,9 +174,9 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
       return chooseTarget(skillPolicy(skill), left, 1, board, scorer, house).label;
     };
     for (const { skill } of SKILLS) expect(targetOf("any-way-home", 18, skill)).toBe("S18");
-    // Wild Double lets a treble 19 win from 57, but only for its owner, who has to remember it.
-    expect(targetOf("wild-double", 57, 1)).toBe("T20");
-    expect(targetOf("wild-double", 57, 3)).toBe("T19");
+    // House Rules lets a treble 19 win from 57, but only for its owner, who has to remember it.
+    expect(targetOf("house-rules", 57, 1)).toBe("T20");
+    expect(targetOf("house-rules", 57, 3)).toBe("T19");
   });
 
   it("goes for the single 1 at every skill where that finishes the leg", () => {

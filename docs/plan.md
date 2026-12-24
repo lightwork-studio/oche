@@ -62,7 +62,7 @@ Final lists will be kept as data in `src/core/content/`.
   - Economy: _Tab Runner_ (gold for a scoring streak), _Golden Arrows_ (double gold for every dart),
     _Tip Jar_ (interest on gold you hold).
   - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.
-  - Rule benders: _Lucky Bounce_ (a bust doesn't count, once a leg or more), _Wild Double_ (any treble can
+  - Rule benders: _Lucky Bounce_ (a bust doesn't count, once a leg or more), _Wild Double_ (any single can
     also finish).
 - **Hazards (12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
   _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Wrong Numbers_ (the

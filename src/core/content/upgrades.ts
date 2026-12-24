@@ -610,14 +610,11 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "wild-double",
     kind: "upgrade",
     name: "Wild Double",
-    description: "Who is counting? You can finish a leg on any bed at all.",
+    description: "Who is counting? You can finish a leg on any single too.",
     rarity: "legendary",
     tags: ["darts", "finish"],
     traits: ["treble", "double"],
-    effect: {
-      type: "ring-finish",
-      numbers: { single: 1, double: 1, treble: 1, outerBull: 1, bull: 1 },
-    },
+    effect: { type: "ring-finish", numbers: { ...NO_RING_AMOUNT, single: 1 } },
   },
   // The gold.
   {
