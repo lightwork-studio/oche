@@ -542,6 +542,7 @@ describe("the HUD in a run", () => {
         { label: "Best visit", value: "140" },
         { label: "Checkouts", value: "3 (best 81)" },
         { label: "Gold", value: "214" },
+        { label: "Points", value: "3120" },
         { label: "Run score", value: "3120" },
       ],
       seed: "pub-42",
@@ -552,7 +553,7 @@ describe("the HUD in a run", () => {
   it("names the run's style in its summary", () => {
     const summary = hudModel(play(), run({ screen: "summary", style: "old-pair" })).screen;
     expect(summary).toMatchObject({
-      rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}, {}],
+      rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}],
     });
   });
 
@@ -617,7 +618,11 @@ describe("the HUD in a run", () => {
       ).screen;
       return summary?.kind === "summary" ? summary.rows.slice(9) : null;
     };
-    expect(rows(termsOf("tuesday"), 3120)).toEqual([{ label: "Run score", value: "3120" }]);
+    // Always by the same two names, as the HUD has the points in the leg.
+    expect(rows(termsOf("tuesday"), 3120)).toEqual([
+      { label: "Points", value: "3120" },
+      { label: "Run score", value: "3120" },
+    ]);
     expect(rows(termsOf("tuesday", false), 3900)).toEqual([
       { label: "Points", value: "3120, no hints ×1.25" },
       { label: "Run score", value: "3900" },

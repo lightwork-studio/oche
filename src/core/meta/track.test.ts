@@ -242,6 +242,32 @@ describe("keeping track", () => {
     expect(see(later, runWith(legs), inPlay)).toEqual({ profile: later, earned: [] });
   });
 
+  it("earns nothing by gold the leg in play would only pay when it is won", () => {
+    // 20 gold short of an unlock, with 30 in the leg.
+    const rich = with_({ totals: { gold: 1980 } });
+    const inPlay = legWon({ won: false, checkout: null }, { finish: null, gold: 30 });
+    const L = legLost({ gold: 0, basePay: 0 });
+    const on = (...results: Parameters<typeof runWith>[0]) => runWith(results, { tier: "tuesday" });
+    // Two spare legs left, and one.
+    for (const run of [on(), on(L)]) {
+      const thrown = see(rich, run, inPlay);
+      expect(ids(thrown.earned)).not.toContain("golden-arrows");
+      // It is lost, and pays nothing.
+      const lost = see(thrown.profile, { ...run, results: [...run.results, L] });
+      expect(lost.profile.totals.gold).toBe(1980);
+      expect(ids(lost.profile.unlocks)).not.toContain("golden-arrows");
+      // Or the player leaves the run for another one.
+      const left = track(thrown.profile, run, inPlay, GAME_CONTENT, true);
+      expect(left.profile.totals.gold).toBe(1980);
+      expect(ids(left.profile.unlocks)).not.toContain("golden-arrows");
+    }
+    // The last go pays it either way, so there it counts at once.
+    const last = see(rich, on(L, L), inPlay);
+    expect(ids(last.earned)).toContain("golden-arrows");
+    // As it does once the leg is won.
+    expect(ids(see(rich, on(legWon({}, { gold: 30 }))).earned)).toContain("golden-arrows");
+  });
+
   it("counts a leg the player leaves for good, and earns what that makes", () => {
     const inPlay = legWon({ won: false, checkout: null }, { finish: null, trebles: 40 });
     const left = track(NEW_PROFILE, runWith([]), inPlay, GAME_CONTENT, true);

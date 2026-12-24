@@ -3,7 +3,7 @@ import type { AudioSummary, SoundRecord } from "../audio/audio";
 import type { PlaySummary } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { ControlsView, Scheme } from "../platform/controls";
-import type { InputSnapshot } from "../platform/input";
+import { BUTTON_BITS, type InputSnapshot } from "../platform/input";
 import type { BindingChanges } from "../platform/remap";
 import type { Colours, SwayAssist, TextSize } from "../platform/settings";
 import type { BanterView } from "../render/banter";
@@ -169,8 +169,8 @@ export function createTestHook(launch: LaunchParams): TestHookController {
   let app: App | null = null;
   let ready = false;
   let failure: string | null = null;
-  /** The `PointerEvent.buttons` mask of the buttons injected input holds down. */
-  const pointer = { buttons: 0 };
+  /** What injected input has done with the pointer so far. */
+  const pointer: InjectedPointer = { buttons: 0, at: { x: 0, y: 0 } };
 
   const running = (): App => {
     if (failure !== null) {
@@ -267,10 +267,14 @@ function showState(show: ShowSummary | undefined): TestState["show"] {
   return { hand, dartInHand, landings };
 }
 
-/** `PointerEvent.button` to its bit in `PointerEvent.buttons`. */
-const BUTTON_MASK: Readonly<Record<number, number>> = { 0: 1, 1: 4, 2: 2, 3: 8, 4: 16 };
+interface InjectedPointer {
+  /** The `PointerEvent.buttons` mask of the buttons held down. */
+  buttons: number;
+  /** Where it was last, in client pixels. It comes in from the page's corner. */
+  at: { readonly x: number; readonly y: number };
+}
 
-function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: number }): void {
+function dispatchInput(root: HTMLElement, event: TestInput, pointer: InjectedPointer): void {
   switch (event.type) {
     case "pointer-move":
     case "pointer-down":
@@ -284,21 +288,26 @@ function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: 
       const target = document.elementFromPoint(clientX, clientY) ?? root;
       // A move reports no button change (-1); down and up name the button that changed.
       const button = event.type === "pointer-move" ? -1 : (event.button ?? 0);
+      const before = pointer.buttons;
       if (event.type !== "pointer-move") {
-        const bit = BUTTON_MASK[button];
+        const bit = BUTTON_BITS[button];
         if (bit === undefined) {
           throw new RangeError(`unknown pointer button ${button}`);
         }
         pointer.buttons =
           event.type === "pointer-down" ? pointer.buttons | bit : pointer.buttons & ~bit;
       }
-      const name = event.type.replace("-", "") as "pointermove" | "pointerdown" | "pointerup";
+      // A mouse says "down" for the first of its buttons and "up" for the last. Between them it moves.
+      const others = event.type === "pointer-down" ? before : pointer.buttons;
+      const name = others === 0 ? event.type.replace("-", "") : "pointermove";
       const pointerEvent = new PointerEvent(name, {
         bubbles: true,
         cancelable: true,
         composed: true,
         clientX,
         clientY,
+        movementX: clientX - pointer.at.x,
+        movementY: clientY - pointer.at.y,
         button,
         buttons: pointer.buttons,
         pointerId: 1,
@@ -308,6 +317,7 @@ function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: 
       if (event.atMs !== undefined) {
         Object.defineProperty(pointerEvent, "timeStamp", { value: event.atMs });
       }
+      pointer.at = { x: clientX, y: clientY };
       target.dispatchEvent(pointerEvent);
       return;
     }

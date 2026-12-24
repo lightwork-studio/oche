@@ -467,7 +467,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         show.stepMarks(dtMs);
         controls.poll();
         const hands = controls.step(dtMs, {
-          open: !game.waiting,
+          open: !game.waiting && !hud.settingsOpen(),
           aim: game.state.aim,
           toBoard: (pointer) => stage.viewportToBoard(pointer),
         });
@@ -494,10 +494,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           called = null;
         }
         const { breathe } = hands;
+        const yours = yourVisit();
+        const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;
         const events = game.step(
           { aim: hands.aim, breathe, throw: hands.throw, push: hands.push, swayLeft: swayLeft() },
           dtMs,
         );
+        const thrown = yours && events.some((e) => e.type === "released");
+        if (hands.throw ? thrown : aiming) controls.answered();
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
         const landed = cuesFor(events, config.seats, (landing) => {
@@ -544,10 +548,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // Every frame, not every step: a paused game takes no steps, and its menu has a gamepad too. It
         // comes first, so what a press changes is in this frame, also when it would have been left out.
         controls.poll();
-        const waits = game.waiting || game.paused === true;
+        const waits = game.waiting || game.paused === true || hud.settingsOpen();
         for (const press of controls.menu(waits)) hud.press(press);
         // The player can't throw any more until they have picked something else up.
         if (controls.lost()) game.pause?.();
+        if (game.paused === true) controls.rest();
         showBoard();
         stage.setSafeColours(settings.get().colours === "safe");
         // A dart sticks at another depth in another room.

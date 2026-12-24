@@ -193,4 +193,63 @@ test("a gamepad's buttons are changed with the gamepad", async ({ page }) => {
   await advance(page, 50);
   expect((await readState(page)).game?.phase).toBe("flight");
   await hold(page, PAD.rightBumper, 0);
+
+  // With the settings open over the leg every button is for them: the answer, and what selects.
+  await advance(page, 1500);
+  await page.getByTestId("settings-button").click();
+  await settingsPage(page, "controls");
+  await page.getByTestId("bind-throw-pad").focus();
+  const game = async () => (await readState(page)).game;
+  const before = await game();
+  expect(before?.phase).toBe("aiming");
+  // A step hears of the button before the page does.
+  const press = async (button: number): Promise<void> => {
+    await hold(page, button);
+    await advance(page, 50);
+    await look(page);
+    await hold(page, button, 0);
+    await advance(page, 50);
+    await look(page);
+  };
+  for (const [button, name] of [
+    [PAD.rightTrigger, "RT"],
+    [PAD.a, "A"],
+  ] as const) {
+    await press(PAD.a);
+    await press(button);
+    await expect(said(page)).toHaveText(`Throw is on ${name} now.`);
+  }
+  await press(PAD.a);
+  await expect(said(page)).toContainText("Press a gamepad button for Throw.");
+  const after = await game();
+  expect(after?.phase).toBe("aiming");
+  expect(after?.darts).toEqual(before?.darts);
+});
+
+test("a mouse with the breath on one button throws with the other", async ({ page }) => {
+  test.setTimeout(90_000);
+  await drawNothing(page);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "oche.settings",
+      JSON.stringify({ version: 1, bindings: { breathe: { hand: "Mouse2" } } }),
+    ),
+  );
+  await page.goto(scenarioUrl("run-no-hints", "1"));
+  await waitForReady(page);
+  await advance(page, 600);
+  await page.mouse.move(640, 290);
+  await page.mouse.down({ button: "right" });
+  await advance(page, 500);
+  expect((await readState(page)).game?.breath.steadiness).toBeGreaterThan(0.5);
+  await page.mouse.down();
+  await advance(page, 20);
+  const thrown = await readState(page);
+  expect(thrown.game?.phase).toBe("flight");
+  expect(thrown.input.buttons).toEqual([0, 2]);
+  // Whichever is let go first, the other is still held.
+  await page.mouse.up({ button: "right" });
+  expect((await readState(page)).input.buttons).toEqual([0]);
+  await page.mouse.up();
+  expect((await readState(page)).input.buttons).toEqual([]);
 });

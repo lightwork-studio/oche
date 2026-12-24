@@ -95,7 +95,9 @@ these that tells them apart:
 1. the one whose run isn't known to be over elsewhere, or left behind long ago, so no finished run
    comes back;
 2. the one that has a run at all;
-3. of the same run, the one that came further;
+3. of the same run, the one that came further: the one that is over, then the one with more legs won,
+   and only with as many of them the one with more legs played or darts thrown, so a leg lost with a
+   spare left never counts for more than one that was won;
 4. the one that has counted the other's run and gone on to another;
 5. the one that has counted more darts.
 

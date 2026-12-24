@@ -17,6 +17,9 @@ export function hintOf({ device, pad, scheme, said }: ControlsView): HudHint {
   if (said === "short") {
     return { text: "Too short: push up, then let go", about: "off" };
   }
+  if (said === "edge") {
+    return { text: "No room to push: bring the mouse down first", about: "off" };
+  }
   if (said !== null) {
     const { speed, side } = said;
     const parts = [

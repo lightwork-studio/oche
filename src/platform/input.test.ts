@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInputTracker, type PointerSample } from "./input";
+import { createInputTracker, NUDGE_PX, type PointerSample } from "./input";
 
 function setup() {
   const root = Object.assign(new EventTarget(), {
@@ -7,8 +7,13 @@ function setup() {
   });
   const win = new EventTarget();
   const tracker = createInputTracker(root as unknown as HTMLElement, win as unknown as Window);
+  let last = { x: 50, y: 50 };
   const pointer = (type: string, button: number, x = 50, y = 50): void => {
-    root.dispatchEvent(Object.assign(new Event(type), { button, clientX: x, clientY: y }));
+    const moved = { movementX: x - last.x, movementY: y - last.y };
+    last = { x, y };
+    root.dispatchEvent(
+      Object.assign(new Event(type), { button, clientX: x, clientY: y, ...moved }),
+    );
   };
   return { root, win, tracker, pointer };
 }
@@ -40,31 +45,39 @@ describe("input tracker", () => {
     const { root, win, tracker } = setup();
     const heard: PointerSample[] = [];
     const stop = tracker.onPointer?.((e) => heard.push(e));
-    const event = (type: string, x: number, y: number, button = -1, between: object[] = []) =>
+    const event = (type: string, up: number, button = -1, between: object[] = []) =>
       Object.assign(new Event(type), {
         button,
-        clientX: x,
-        clientY: y,
+        buttons: type === "pointerup" ? 0 : 1,
+        ...{ clientX: 50, clientY: 50, movementX: 0, movementY: -up },
         getCoalescedEvents: () => between,
       });
-    root.dispatchEvent(event("pointerdown", 50, 50, 0));
+    root.dispatchEvent(event("pointerdown", 0, 0));
     root.dispatchEvent(
-      event("pointermove", 50, 20, -1, [
-        { clientX: 50, clientY: 40, timeStamp: 7 },
-        { clientX: 50, clientY: 20, timeStamp: 9 },
+      event("pointermove", 30, -1, [
+        { movementX: 0, movementY: -10, timeStamp: 7 },
+        { movementX: 0, movementY: -20, timeStamp: 9 },
       ]),
     );
-    win.dispatchEvent(event("pointerup", 50, 20, 0));
-    expect(heard.map(({ type, code, x, y }) => [type, code, x, y])).toEqual([
-      ["down", "Mouse0", 0.5, -0.5],
-      ["move", null, 0.5, -0.4],
-      ["move", null, 0.5, -0.2],
-      ["up", "Mouse0", 0.5, -0.2],
+    // Parts that don't come to the whole can't be trusted.
+    root.dispatchEvent(
+      event("pointermove", 30, -1, [
+        { movementX: 0, movementY: 0, timeStamp: 11 },
+        { movementX: 0, movementY: 0, timeStamp: 12 },
+      ]),
+    );
+    win.dispatchEvent(event("pointerup", 0, 0));
+    expect(heard.map(({ type, code, dy }) => [type, code, dy])).toEqual([
+      ["down", "Mouse0", 0],
+      ["move", null, 0.1],
+      ["move", null, 0.2],
+      ["move", null, 0.3],
+      ["up", "Mouse0", 0],
     ]);
     expect(heard.slice(1, 3).map((e) => e.atMs)).toEqual([7, 9]);
     stop?.();
-    root.dispatchEvent(event("pointerdown", 50, 50, 0));
-    expect(heard).toHaveLength(4);
+    root.dispatchEvent(event("pointerdown", 0, 0));
+    expect(heard).toHaveLength(5);
   });
 
   it("counts keys like buttons, once however long they are held, and not on a control", () => {
@@ -78,10 +91,10 @@ describe("input tracker", () => {
     key("keydown", { repeat: true });
     key("keyup");
     expect(tracker.presses("KeyF")).toBe(1);
-    // It holds on where the pointer is, as a button would.
-    expect(heard.slice(1).map(({ type, code, x, y }) => [type, code, x, y])).toEqual([
-      ["down", "KeyF", 0.5, -0.5],
-      ["up", "KeyF", 0.5, -0.5],
+    // The hand on the mouse is still.
+    expect(heard.slice(1).map(({ type, code, dx, dy }) => [type, code, dx, dy])).toEqual([
+      ["down", "KeyF", 0, 0],
+      ["up", "KeyF", 0, 0],
     ]);
     const onButton = Object.assign(new Event("keydown"), { code: "KeyF" });
     Object.defineProperty(onButton, "target", { value: { closest: () => ({}) } });
@@ -99,15 +112,35 @@ describe("input tracker", () => {
     expect(tracker.snapshot().buttons).toEqual([]);
   });
 
-  it("counts real use only, not a move of the page under a still mouse", () => {
+  it("counts real use only, not a move of the page under a still mouse or a nudge", () => {
     const { win, tracker, pointer } = setup();
-    pointer("pointermove", -1, 50, 50);
-    const before = tracker.touches ?? 0;
-    pointer("pointermove", -1, 50, 50);
-    expect(tracker.touches).toBe(before);
-    pointer("pointermove", -1, 51, 50);
+    const used = () => [tracker.touches, tracker.moves];
+    for (let i = 0; i < 5; i++) pointer("pointermove", -1, 50, 50);
+    for (let i = 0; i < 5; i++) pointer("pointermove", -1, 50 + (i % 2) * 2, 50);
+    expect(used()).toEqual([0, 0]);
+    pointer("pointermove", -1, 50 + NUDGE_PX, 50);
+    expect(used()).toEqual([0, 1]);
     win.dispatchEvent(Object.assign(new Event("keydown"), { code: "KeyA" }));
-    expect(tracker.touches).toBe(before + 2);
+    pointer("pointerdown", 0, 50 + NUDGE_PX, 50);
+    expect(used()).toEqual([2, 1]);
+  });
+
+  it("leaves a second button on a control to the control, and forgets one let go out of sight", () => {
+    const { root, tracker } = setup();
+    const send = (type: string, button: number, buttons: number, target?: object): void => {
+      const e = Object.assign(new Event(type), { button, buttons, clientX: 1, clientY: 1 });
+      Object.assign(e, { movementX: 0, movementY: 0 });
+      if (target !== undefined) Object.defineProperty(e, "target", { value: target });
+      root.dispatchEvent(e);
+    };
+    send("pointerdown", 2, 2);
+    send("pointermove", 0, 3, { tagName: "BUTTON", closest: () => ({}) });
+    expect(tracker.presses("Mouse0")).toBe(0);
+    // Nor does the hold itself count as a press, once the pointer is off the control again.
+    send("pointermove", -1, 3);
+    expect(tracker.snapshot().buttons).toEqual([2]);
+    send("pointermove", -1, 0);
+    expect(tracker.snapshot().buttons).toEqual([]);
   });
 
   it("holds the pointer for a throw, but not for a press on a button", () => {

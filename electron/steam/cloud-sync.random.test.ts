@@ -66,7 +66,7 @@ interface Known {
   readonly gone: ReadonlySet<Played>;
   /** The seeds of the runs that are over. */
   readonly over: ReadonlySet<string>;
-  /** The most legs each of those runs had when it ended. */
+  /** The leg each of those runs ended in, as a count of legs (`legsSeen`). */
   readonly ended: ReadonlyMap<string, number>;
   /** Whether it may have been reset by a sync that didn't get to its end. */
   readonly mayBeReset: boolean;
@@ -79,6 +79,12 @@ const NOTHING: Known = {
   ended: new Map(),
   mayBeReset: false,
 };
+const legsWon = (run: RunState): number => run.results.filter((r) => r.won).length;
+/** How many legs `run` has seen an end of, won or lost. One lost twice is still one. */
+const legsSeen = (run: RunState): number => new Set(run.results.map((r) => r.leg)).size;
+/** Whether `a` came as far as `b`, two copies of a run: the legs won decide, and then how often one was lost. */
+const cameAsFar = (a: RunState, b: RunState): boolean =>
+  legsWon(a) === legsWon(b) ? a.results.length >= b.results.length : legsWon(a) > legsWon(b);
 const longer = (a: Known["ended"], b: Known["ended"]): Known["ended"] =>
   new Map([...a, ...[...b].map(([s, n]) => [s, Math.max(n, a.get(s) ?? 0)] as const)]);
 const both = (a: Known, b: Known): Known => ({
@@ -124,20 +130,23 @@ function referee(pcs: readonly FakePc[]) {
     if (run?.status !== "playing") return;
     const kept = pcs.map((p) => p.kept("run"));
     const copies = kept.flat().map((text) => decodeRunSave(text, PLACEHOLDER_LADDER).run);
-    const had = [pc.run(), ...copies].some(
-      (r) => r?.seed === run.seed && r.results.length >= run.results.length,
-    );
+    const had = [pc.run(), ...copies].some((r) => r?.seed === run.seed && cameAsFar(r, run));
     const counted = pc.profile().counted.runs.find((r) => r.seed === run.seed);
     // What was counted of the leg after those it has won here: that it was won too, or how often it was lost.
-    const won = run.results.filter((r) => r.won).length;
+    const won = legsWon(run);
     const lost = run.results.filter((r) => r.leg === won).length;
     const isCounted =
       counted !== undefined &&
       (counted.legs > won || (counted.legs === won && counted.losses.length >= lost));
     const known = of(pc).ended.get(run.seed) ?? -1;
     const hasRoom = kept.every((texts) => texts.length < MAX_CONFLICT_COPIES);
-    const isLost = !had && !isCounted && known < run.results.length && hasRoom;
+    const isLost = !had && !isCounted && known < legsSeen(run) && hasRoom;
     expect(isLost, `${at}: ${run.seed}`).toBe(false);
+  };
+  /** Of two copies of a run, the game never goes on with the one that has fewer legs won. */
+  const wentBack = (now: RunState | null, than: RunState | null, at: string): void => {
+    if (now?.status !== "playing" || than?.status !== "playing" || now.seed !== than.seed) return;
+    expect(legsWon(now), `${at}: legs of ${now.seed}`).toBeGreaterThanOrEqual(legsWon(than));
   };
   /** Nothing shows more than was played. */
   const check = (pc: FakePc, at: string): void => {
@@ -195,9 +204,11 @@ function referee(pcs: readonly FakePc[]) {
       const now = shownBy(pc.profile());
       if (of(pc).gone.size === 0 && !of(pc).mayBeReset && isWhole) {
         isAtLeast(now, before, `${at}, before`);
+        wentBack(pc.run(), run, `${at}, before`);
         if (cloud !== null && !failed && pc.isSyncing()) {
-          const { run, profile } = decodeCloudSaves(cloud);
-          isAtLeast(now, shownBy(readPair({ run, profile }).profile), `${at}, in the cloud`);
+          const theirs = readPair(decodeCloudSaves(cloud));
+          isAtLeast(now, shownBy(theirs.profile), `${at}, in the cloud`);
+          wentBack(pc.run(), theirs.save?.run ?? null, `${at}, in the cloud`);
         }
       }
       shown.set(pc, now);
@@ -235,9 +246,7 @@ function referee(pcs: readonly FakePc[]) {
         gone,
         over: run.status === "playing" ? over : new Set([...over, run.seed]),
         ended:
-          run.status === "playing"
-            ? ended
-            : longer(ended, new Map([[run.seed, run.results.length]])),
+          run.status === "playing" ? ended : longer(ended, new Map([[run.seed, legsSeen(run)]])),
       });
       check(pc, at);
       shown.set(pc, shownBy(pc.profile()));

@@ -95,9 +95,10 @@ Final lists will be kept as data in `src/core/content/`.
 
 ### Scoring
 
-A run score adds up points per dart, times a streak, times the crowd, plus effect bonuses.
-The end of the run multiplies it once, for the night it was played on and for playing without the
-hints. How somebody throws makes no difference, since no way of throwing is stronger. A daily
+**Points** add up at the oche: those of each dart, times a streak, times the crowd, plus effect bonuses.
+At the end of the run they are multiplied once, for the night it was played on and for playing without the
+hints, and that is the **run score**. The game calls the two numbers by these names everywhere.
+How somebody throws makes no difference, since no way of throwing is known to be stronger. A daily
 seeded run keeps a local best score. A global leaderboard may come later (see the roadmap).
 
 ## Tech
@@ -283,8 +284,8 @@ player is offered the Tuesday first.
 - **A run's terms** (`src/core/run/terms.ts`, `RunState.terms`) are the night, whether the hints are
   on, and a copy of the numbers both gave it. They are fixed as the run starts, so a balance pass changes
   no run in play, and neither does the player.
-- **The score.** The run adds up its score at plain values, and the factors apply once to the whole of
-  it, in the summary and in the player's best (`finalScore`). Without hints it is another ×1.25. The
+- **The score.** The run adds up its points at plain values, and the factors apply once to the whole of
+  them, in the summary and in the player's best (`finalScore`). Without hints it is another ×1.25. The
   points at the oche are the same on every night.
 - **Hints** are what the game works out for the player: the checkout route, and the points of the aimed
   field beside the aim (`src/render/aim-points.ts`). Anything new of that kind belongs to the same switch.
@@ -402,7 +403,8 @@ from playing, and the game tells them.
   counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
   its run, because the game stopped between the two saves, catches up when the run loads, from the run
   and from its backup. A leg the player leaves for a new run counts its finished visits,
-  but not their gold while a spare leg is left, since the leg would pay nothing if it was lost. A lost leg
+  but not their gold while a spare leg is left, since the leg would pay nothing if it was lost. For the
+  same reason that gold earns no unlock before the leg is won. A lost leg
   that is won after going back to an older save counts as won, and a won one stays won. A leg that is
   lost and played again with a spare leg counts each time it is played, so the profile remembers of a run
   how many legs it won and whom it lost to, and not only how many legs it played. When a lost leg
@@ -659,19 +661,37 @@ an aim, a throw, a push and whether the breath is held.
   middle takes. Up to 10° and between 25 and 150 ms is clean and goes exactly where the reticle is as
   the player lets go. A slower push drops, a crooked one goes to its side, and the help line says
   what was off. Holding still at the top makes it softer, and drawing back lets the player think again.
-  - **Fair.** Only times and angles count, never lengths, so the mouse's speed and the window's size
-    change nothing. Times are the events' own, so the frame rate doesn't either (`flick.test.ts`).
+  - **The pointer is held** from the press until the dart leaves (`pointer-hold.ts`, the browser's pointer
+    lock), so no edge stops a push, and the pointer is back in its place for the next dart. Escape,
+    or the window losing the focus, takes the push back and throws nothing. That Escape doesn't pause
+    the game too. A click with the other controls never holds the pointer.
+  - **Where the browser won't hold it,** the pointer moves with the push. On its way back the hand moves
+    only the pointer and not the aim, so three darts in a row go where the first one went. A push the
+    top of the screen cut short can look too fast, so there no push counts as hard, and one with no room left
+    to push throws nothing and says so. What is left: after a push past the edge, nobody knows how far
+    the hand really went, so when it comes all the way back it takes the aim down by the rest.
+  - **Fair.** Only times and angles count, never lengths. Held, the whole push is seen, so the mouse's
+    speed and the window's size change nothing, and the edges don't either. Times are the events' own, so
+    the frame rate changes nothing, and how often the mouse reports a few millimetres at most.
   - **As strong as a click.** `flick-strength.test.ts` throws at the treble 20 with the same made-up hands
-    both ways. A steady hand scores 45.0 points a dart with a click and 44.8 with a flick, a beginner's
-    44.3 and 43.6, and a wild push 20.5. How hands really push is a guess. So flicking needs no factor on
-    the score.
+    both ways, and each push goes through a made-up mouse, the edges of the screen and the game's own
+    reading. A steady hand scores 45.3 points a dart with a click and with a flick, a beginner's 44.6 and
+    43.7, and a wild push 21.6. The steady hand stays within 5% of the click in windows from 800 × 600 to
+    3840 × 2160 and from 800 to 6400 DPI, with the pointer held and without. `flick-leg.test.ts` plays
+    whole legs both ways, and the darts land as close to where the player meant them, within a tenth. How
+    real hands push still has to show. Flicking needs no factor on the score by this.
 - **Gamepad** (`gamepad.ts`, `controls.ts`). It is polled once a frame through the browser's standard
   layout, in the desktop build too. Pressing a button or moving a stick makes it the device in use, and
-  moving the mouse or pressing a key gives that back. The prompts follow, with the names of the kind of pad
-  it is. Unplugging the one in use pauses the game. It is ignored while the window isn't in front.
+  pressing a key, clicking, or moving the mouse by 6 pixels within a quarter of a second gives that back. A
+  nudge of the table doesn't, nor does the mouse while a stick is out of its dead zone. A stick has to go
+  further to leave that zone (0.24) than to be back in it (0.18), so one at its edge doesn't switch to and
+  fro. The prompts follow, with the names of the kind of pad it is. Unplugging the one in use pauses the
+  game. It is ignored while the window isn't in front.
 - **Focus** (`src/ui/focus.ts`, `focus-grid.ts`). One system moves the focus on every screen, for the arrow
   keys and the pad. It works out what is next from where the controls are, so a new page adds itself
-  as a layer and says at most where the focus starts.
+  as a layer and says at most where the focus starts. When a control goes away or its page is drawn anew,
+  the focus comes back to the same place, but only if a key or the pad brought it there: after a click
+  with the mouse, Enter must not press what now stands where the click was.
 
 **Opponent AI.** For each dart, the AI picks a target from a precomputed checkout table (a search
 over all finishes of 3 or fewer darts that prefers stable routes). It then throws with Gaussian

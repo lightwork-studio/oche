@@ -271,6 +271,59 @@ export function snapWindow(pid: number, width: number, height: number): void {
   callWindow(pid, `MoveWindow($window, 0, 0, ${width}, ${height}, $true)`);
 }
 
+export interface MousePlace {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Flicks with the mouse of Windows itself, not the page's: from `at` in the client area of the window of
+ * process `pid`, it holds the button for a while, pushes up by `length` and lets go. Gives where the pointer
+ * of Windows was before that and is after it.
+ */
+export function flickWithMouse(
+  pid: number,
+  at: MousePlace,
+  length: number,
+): { before: MousePlace; after: MousePlace } {
+  const told = powershell(`
+    Add-Type -Namespace Win32 -Name Mouse -MemberDefinition @'
+      [StructLayout(LayoutKind.Sequential)] public struct Place { public int X; public int Y; }
+      [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Place place);
+      [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+      [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+      [DllImport("user32.dll")] public static extern bool GetCursorPos(out Place place);
+      [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
+'@${windowOf(pid)}
+    $mouse = [Win32.Mouse]
+    $place = New-Object Win32.Mouse+Place
+    $place.X = ${Math.round(at.x)}
+    $place.Y = ${Math.round(at.y)}
+    [void]$mouse::SetForegroundWindow($process.MainWindowHandle)
+    [void]$mouse::ClientToScreen($process.MainWindowHandle, [ref]$place)
+    [void]$mouse::SetCursorPos($place.X, $place.Y)
+    $mouse::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 3000
+    [void]$mouse::GetCursorPos([ref]$place)
+    "$($place.X) $($place.Y)"
+    $mouse::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 3000
+    foreach ($i in 1..10) {
+      $mouse::mouse_event(1, 0, ${-Math.round(length / 10)}, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 10
+    }
+    $mouse::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 3000
+    [void]$mouse::GetCursorPos([ref]$place)
+    "$($place.X) $($place.Y)"`);
+  const [before, after] = told.split(/\r?\n/).map((line) => {
+    const [x = Number.NaN, y = Number.NaN] = line.split(" ").map(Number);
+    return { x, y };
+  });
+  if (before === undefined || after === undefined) throw new Error(`no places in: ${told}`);
+  return { before, after };
+}
+
 /** The title of the window of process `pid`. */
 export function titleOf(pid: number): string {
   return powershell(`${windowOf(pid)}

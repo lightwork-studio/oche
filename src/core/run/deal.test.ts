@@ -7,6 +7,7 @@ import { type ContentRegistry, loadContent } from "../content/registry";
 import type { ContentDef } from "../content/schema";
 import { TWIST_FACTORIES } from "../content/twists";
 import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
+import { legWon } from "../meta/fixtures";
 import { autoplayInput } from "./autoplay";
 import { drawChoice, type OpponentCard } from "./choice";
 import { dealKey, dealLeg, hazardsInPlay, legNumbers } from "./deal";
@@ -327,6 +328,22 @@ describe("the deal", () => {
     // Names and upgrades aren't dealt: they may change under a leg in play.
     expect(change({ venues: LADDER.venues.map((v) => ({ ...v, name: "Elsewhere" })) })).toBe(today);
     expect(dealKey(LADDER, withNumbers({ "chalked-fingers": { factor: 0.5 } }))).toBe(today);
+  });
+
+  it("leaves out everybody the run has met, also when a leg was lost and played again", () => {
+    // The leg before was dealt from other tables, by which it was against somebody of this leg's.
+    const at = 4;
+    const { choice } = dealLeg(LADDER, GAME_CONTENT, "met", at);
+    if (choice === null) throw new Error("the fifth leg has no cards");
+    const next = choice.riskier.opponent;
+    const leg = (index: number, won: boolean) =>
+      legWon({ leg: index, won }, { opponent: index === at - 1 ? next : `other-${index}` });
+    const legs = Array.from({ length: at }, (_, i) => leg(i, true));
+    const straight = dealLeg(LADDER, GAME_CONTENT, "met", at, legs);
+    const faces = [straight.choice?.riskier.opponent, straight.choice?.safer.opponent];
+    expect(faces).not.toContain(next);
+    // With an early loss among the results, the same people were met.
+    expect(dealLeg(LADDER, GAME_CONTENT, "met", at, [leg(0, false), ...legs])).toEqual(straight);
   });
 
   it("gives a leg's hazards the venue's cap, and its twist the number its card rolled", () => {

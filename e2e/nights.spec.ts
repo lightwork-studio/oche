@@ -162,6 +162,13 @@ test.describe("what a night does on screen", () => {
     await expect(page.getByTestId("checkout-hint")).toBeVisible();
   });
 
+  test("a leg counts points, by the name the summary has for them", async ({ page }) => {
+    await page.goto(scenarioUrl("run-no-hints", "1"));
+    await waitForReady(page);
+    await expect(page.getByTestId("score-row")).toHaveText(/^Points\s*\d+$/);
+    await expect(page.getByTestId("score-row")).not.toContainText("Run score");
+  });
+
   test("the summary tells the points, the factors and what they come to", async ({ page }) => {
     await page.goto(scenarioUrl("run-summary-earned", "1"));
     await waitForReady(page);

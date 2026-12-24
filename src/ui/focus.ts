@@ -24,7 +24,8 @@ import { type Direction, nextInGrid } from "./focus-grid";
  * scroll it, and leave it at its ends.
  *
  * A control that is drawn again, such as an offer that was just bought, keeps the focus: by its test ID,
- * or else the nearest one takes it.
+ * or else the nearest one takes it. That is for a player with the keys. A click with the mouse focuses a
+ * control too, but Enter then goes on from the screen, and must not press what stands where the click was.
  */
 export interface FocusLayer {
   readonly element: HTMLElement;
@@ -66,7 +67,11 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     readonly layer: FocusLayer;
     readonly element: HTMLElement;
     readonly box: DOMRect;
+    /** Whether a press of the mouse put the focus there, and no key has been used on it since. */
+    byMouse: boolean;
   } | null = null;
+  /** Whether the mouse was pressed after the last key or button. */
+  let mouse = false;
 
   const top = (): FocusLayer | null => layers.filter((l) => l.shown()).at(-1) ?? null;
   const focusedIn = (layer: FocusLayer): HTMLElement | null => {
@@ -86,7 +91,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     return [...own, ...controlsOf(floating)];
   };
   const note = (layer: FocusLayer, element: HTMLElement): void => {
-    last = { layer, element, box: placeOf(element) };
+    last = { layer, element, box: placeOf(element), byMouse: mouse };
   };
   const focus = (layer: FocusLayer, element: HTMLElement): void => {
     element.focus();
@@ -176,12 +181,22 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     if (layer.press?.(to) !== true) move(layer, to);
     e.preventDefault();
   };
-  // On the way down, before a panel keeps its keys to itself.
+  const onPress = (): void => {
+    mouse = true;
+  };
+  const onAnyKey = (): void => {
+    mouse = false;
+    if (last !== null && last.element === doc.activeElement) last.byMouse = false;
+  };
+  // On the way down, before a panel keeps its keys and presses to itself.
+  win.addEventListener("pointerdown", onPress, { capture: true });
+  win.addEventListener("keydown", onAnyKey, { capture: true });
   win.addEventListener("keydown", onKey, { capture: true });
 
   return {
     add: (layer) => layers.push(layer),
     press(press) {
+      onAnyKey();
       const layer = top();
       if (layer === null) return false;
       if (layer.press?.(press) === true) return true;
@@ -212,7 +227,10 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
       // With the keyboard the focus only comes back to what lost it by being drawn again. What gave it
       // up, after a click for instance, meant to.
       const lost =
-        last !== null && last.layer === layer && (!last.element.isConnected || isOff(last.element));
+        last !== null &&
+        last.layer === layer &&
+        !last.byMouse &&
+        (!last.element.isConnected || isOff(last.element));
       if (!gamepad && !lost) {
         last = null;
         return;
@@ -221,6 +239,8 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
       else if (!gamepad && focusedIn(layer) === null) last = null;
     },
     dispose() {
+      win.removeEventListener("pointerdown", onPress, { capture: true });
+      win.removeEventListener("keydown", onAnyKey, { capture: true });
       win.removeEventListener("keydown", onKey, { capture: true });
       layers.length = 0;
     },

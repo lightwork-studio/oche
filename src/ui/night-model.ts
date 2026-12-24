@@ -83,8 +83,8 @@ export function spareNote(left: number): string {
 }
 
 /**
- * The run score in the summary: the score itself, or with factors the plain score, each factor, and what
- * they come to.
+ * The score in the summary: the points, as the HUD counts them up in the legs, with each factor on them, and
+ * the run score they come to. The two names are for these two numbers everywhere.
  */
 export function scoreRows(run: {
   readonly score: number;
@@ -98,9 +98,8 @@ export function scoreRows(run: {
       : [`${tierOf(terms.tier).name.split(" ")[0]} ${factorOf(terms.tierScore)}`]),
     ...(terms.hintsScore === 1 ? [] : [`no hints ${factorOf(terms.hintsScore)}`]),
   ];
-  if (factors.length === 0) return [{ label: "Run score", value: String(run.total) }];
   return [
-    { label: "Points", value: `${run.score}, ${factors.join(", ")}` },
+    { label: "Points", value: [run.score, ...factors].join(", ") },
     { label: "Run score", value: String(run.total) },
   ];
 }
