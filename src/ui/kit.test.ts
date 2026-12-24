@@ -373,7 +373,7 @@ describe("the UI kit's colours", () => {
     ".hud-volume::-webkit-slider-thumb { background }",
     ".hud-card { --tack }", // the brass tacks in the corners
     ".hud-result { background }", // the dark behind the cards
-    ".hud-screen { background }",
+    ".hud-screen, .hud-veil { background }",
     // Edges.
     ".hud-panel { border }",
     ".hud-badge { border }",

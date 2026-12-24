@@ -324,7 +324,7 @@ test.describe("the Flick controls", () => {
     await settingsPage(page, "game");
     await page.getByTestId("flick").click();
     await page.keyboard.press("Escape");
-    await advance(page, 50);
+    await advance(page, 600);
     await sendInput(page, { type: "pointer-down", ...T20 });
     await advance(page, 20);
     expect((await game(page))?.phase).toBe("flight");

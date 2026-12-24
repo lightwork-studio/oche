@@ -58,6 +58,8 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
 
   let lesson: Lesson | null = options.lesson ?? null;
   let paused = false;
+  /** Whether the lesson stands still for the settings, as a run does (`run-scene.ts`). */
+  let held = false;
   /** How long throws are still held off, after a button put the player at the oche. */
   let heldMs = 0;
   /** How long the lesson's screen has been on show. */
@@ -84,6 +86,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     lesson = null;
     backMs = 0;
     paused = false;
+    held = false;
     fresh = null;
     mark("lesson");
   };
@@ -114,8 +117,15 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   const picture = page === null ? null : watchPicture(page.events);
   const unseen = (): boolean => picture !== null && picture.lost() !== null;
 
+  /** Back at the lesson's oche. */
+  const goOn = (): void => {
+    heldMs = guardMs;
+    screenMs = 0;
+  };
+
   const atEnd = (): boolean => lesson?.screen === "end";
-  const ready = (): boolean => !paused && screenMs >= SCREEN_GUARD_MS;
+  const stopped = (): boolean => paused || held;
+  const ready = (): boolean => !stopped() && screenMs >= SCREEN_GUARD_MS;
 
   const watch = (events: readonly PlayEvent[], dtMs: number): void => {
     if (hints.hint === null && seen("hazard") && seen("bust")) return;
@@ -149,6 +159,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     | "boss"
     | "shut"
     | "paused"
+    | "held"
     | "step"
     | "idle"
     | "resultAction"
@@ -163,6 +174,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     | "back"
     | "pause"
     | "resume"
+    | "settingsOver"
     | "quitToMenu"
     | "shopAction"
     | "leaveShop"
@@ -181,7 +193,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       return lesson === null ? (game.nextVenue ?? null) : null;
     },
     get waiting() {
-      return lesson === null ? game.waiting : paused || lesson.screen !== null;
+      return lesson === null ? game.waiting : stopped() || lesson.screen !== null;
     },
     get boss() {
       return lesson === null && game.boss === true;
@@ -190,7 +202,10 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       return lesson === null ? (game.shut ?? []) : [];
     },
     get paused() {
-      return lesson === null ? game.paused === true : paused;
+      return lesson === null ? game.paused === true : stopped();
+    },
+    get held() {
+      return lesson === null ? game.held : held;
     },
     step(input, dtMs) {
       if (lesson === null) {
@@ -199,7 +214,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         return events;
       }
       if (unseen()) pause();
-      if (paused || lesson.screen !== null) return [];
+      if (stopped() || lesson.screen !== null) return [];
       heldMs = Math.max(0, heldMs - dtMs);
       const events = lesson.step({ ...input, throw: input.throw && heldMs === 0 }, dtMs);
       screenMs = 0;
@@ -211,7 +226,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       store();
       if (lesson !== null) {
         if (unseen()) pause();
-        if (!paused) screenMs += dtMs;
+        if (!stopped()) screenMs += dtMs;
         return;
       }
       backMs = Math.min(SCREEN_GUARD_MS, backMs + dtMs);
@@ -236,7 +251,8 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
             number: LESSON_STEPS.indexOf(view.step) + 1,
             count: LESSON_STEPS.length,
             screen,
-            paused,
+            paused: paused && !held,
+            held,
             lostPicture: picture?.lost() ?? null,
             shop,
           },
@@ -252,8 +268,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       hints.clear();
       lesson = createLesson();
       paused = false;
-      heldMs = guardMs;
-      screenMs = 0;
+      goOn();
     },
     newRun(seed) {
       if (lesson !== null) {
@@ -292,10 +307,21 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         game.resume?.();
         return;
       }
-      if (!paused || unseen()) return;
+      if (!paused || held || unseen()) return;
       paused = false;
-      heldMs = guardMs;
-      screenMs = 0;
+      goOn();
+    },
+    settingsOver(open) {
+      if (lesson === null) {
+        game.settingsOver?.(open);
+      } else if (open) {
+        if (paused || lesson.screen !== null) return;
+        held = true;
+        store();
+      } else if (held) {
+        held = false;
+        if (!paused) goOn();
+      }
     },
     quitToMenu() {
       if (lesson !== null) leave();

@@ -204,6 +204,11 @@ export interface OcheGame {
   pause?(): void;
   /** The pause menu's Resume. */
   resume?(): void;
+  /**
+   * The settings opened over the game, or closed again. At the oche the game is paused for as long, with no
+   * menu: it goes on as they close, unless something else has paused it meanwhile.
+   */
+  settingsOver?(open: boolean): void;
   /** Back to the title, from the pause menu or the summary, saving the run first. */
   quitToMenu?(): void;
   /** The button that dismisses the notice about the save. */
@@ -371,6 +376,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         : { resetRuns: () => game.resetRuns?.() ?? { inRun: false, saved: 0 } }),
       onPause: () => game.pause?.(),
       onResume: () => game.resume?.(),
+      onSettings: (open) => game.settingsOver?.(open),
       onQuitToMenu: () => game.quitToMenu?.(),
       onDismissNotice: () => game.dismissNotice?.(),
       onShop: (action) => {

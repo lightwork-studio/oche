@@ -32,6 +32,8 @@ export interface HudLessonInput extends LessonView {
   readonly paused: boolean;
   /** Whether the graphics card has lost the picture, which holds the pause. */
   readonly lostPicture?: LostPicture | null;
+  /** Whether it stands still for the settings over it. */
+  readonly held?: boolean;
   readonly shop: ShopView | null;
 }
 
@@ -137,6 +139,7 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
           quit: "Leave the lesson",
         }
       : null,
+    held: lesson.held === true,
     pausable: !paused && screen !== "end",
     notice: null,
     earned: [],

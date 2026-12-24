@@ -57,6 +57,8 @@ export interface SettingsPanelOptions {
   readonly onResetProgress?: (() => boolean) | undefined;
   /** The player's unfinished runs, for the question before that. None by default. */
   readonly resetRuns?: (() => ResetRuns) | undefined;
+  /** Called as the panel opens and closes. */
+  readonly onToggle?: ((open: boolean) => void) | undefined;
   /** Hands over the gamepad's next button, for the page of the controls. */
   readonly listenPad?: ListenPad | undefined;
 }
@@ -240,6 +242,7 @@ export function createSettingsPanel(
     turnTo("sound");
     if (open) sliders[0]?.input.focus();
     else blurInside();
+    options.onToggle?.(open);
   };
   const blurInside = (): void => {
     const focused = document.activeElement;
