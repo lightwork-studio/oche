@@ -33,6 +33,7 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
 import { PLACEHOLDER_LADDER } from "./ladder";
 import {
+  type CopycatState,
   crowded,
   QUIRK_CONTENT,
   quirkDescription,
@@ -98,7 +99,8 @@ function play({ pipeline, states, match, leaveOne = false }: Leg, ...visits: str
     };
     const { sources, ...scored } = pipeline.score(bed(label), states, info);
     const step = reduce(match, { type: "throw", hit: scored.hit, rules: scored });
-    const env = { rng: createRng("quirks"), owner: 0 };
+    // The rival has far too much left for a finish, so they always follow a number they are given.
+    const env = { rng: createRng("quirks"), owner: 0, followedAim: () => player === 1 };
     states = pipeline.afterDart(step.events, states, info, env, sources);
     match = step.state;
   }
@@ -163,6 +165,32 @@ describe("the copycat", () => {
     // A visit in which there was nothing to copy doesn't count.
     expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([5, "Going for the 5"]);
   });
+
+  it.each([
+    [501, "S16", true],
+    // One dart at the 16 is enough, before they go for the finish.
+    [190, "S16", true],
+    // They go out on T20 T18 D18, or set up another finish when they miss.
+    [150, "S16", false],
+    // T20 T19 D16: at the 16, but of their own accord.
+    [149, "S16", false],
+    [501, "miss", false],
+  ] as const)(
+    "with %i left and the player's %s before, is wise to it after: %s",
+    (left, last, wise) => {
+      const leg = play(start([GAME_CONTENT.createEffect("copycat")], left), `miss miss ${last}`);
+      const { state: before, config } = atOche(leg);
+      const rng = createRng("copied");
+      const idle = { aim: null, breathe: false, throw: false };
+      let state = before;
+      for (let i = 0; i < 2000 && currentLeg(state.match).visits.length === 1; i++) {
+        state = stepPlay(state, config, idle, 1000 / 60, rng).state;
+      }
+      expect(currentLeg(state.match).visits.at(-1)?.player).toBe(1);
+      expect(currentLeg(state.match).winner).toBeNull();
+      expect((state.effects.copycat as CopycatState).last === WISE).toBe(wise);
+    },
+  );
 
   it("says where they are going only while they play for score", () => {
     // Off a finish they go for the 5 the player left them, and once they can finish, for that.

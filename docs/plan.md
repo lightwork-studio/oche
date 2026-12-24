@@ -87,7 +87,8 @@ Final lists will be kept as data in `src/core/content/`.
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (every other visit, when playing for score, throws at whatever number your last dart hit).
+  (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
+  that goes for a finish throughout copies nothing and doesn't count as one).
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and

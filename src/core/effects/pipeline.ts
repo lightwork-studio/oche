@@ -81,6 +81,8 @@ export interface EventEnv {
   readonly rng: Rng;
   /** The match player whose run this is, or null when no player is the run's. */
   readonly owner: number | null;
+  /** As in `VisitContext`, for the visit the dart ends. */
+  readonly followedAim?: () => boolean;
 }
 
 /** Which effects' offers made a scored dart's bends. Plain data. */
@@ -483,7 +485,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
           }
           case "visitEnded":
             next = dispatch(next, "onVisitEnd", (e, state) =>
-              e.onVisitEnd?.(event.visit, { state, rng: env.rng, owner: env.owner }),
+              e.onVisitEnd?.(event.visit, { ...env, state }),
             );
             break;
           case "legWon":
