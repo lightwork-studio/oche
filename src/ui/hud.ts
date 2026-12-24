@@ -379,12 +379,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onBack: () => options.onBack?.(),
     blocked: () => panel.isOpen(),
   });
-  // The notice about the save shows over the screens and the menus.
-  hud.append(notice, prompts);
-  // The settings come after the shop and the menus, so their gear stays on top of them.
   const veil = el("div", "hud-veil", "settings-veil");
   veil.hidden = true;
-  hud.append(veil);
+  // The notice about the save shows over the screens, the menus and the veil behind the settings.
+  hud.append(veil, notice, prompts);
+  // The settings come after the shop and the menus, so their gear stays on top of them.
   const panel = createSettingsPanel(hud, options.settings, window, {
     onResetProgress: options.onResetProgress,
     onToggle: options.onSettings,

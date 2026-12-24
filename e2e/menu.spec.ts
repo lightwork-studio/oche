@@ -383,6 +383,48 @@ test.describe("the menus", () => {
     expect((await game(page)).darts).toHaveLength(2);
   });
 
+  test("the settings at the oche dim neither the gamepad's buttons nor a notice, whose OK still works", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await plugIn(page);
+    await page.goto(scenarioUrl("board-default", "1"));
+    await page.evaluate(() => localStorage.setItem("oche.save.run", "{ not a run"));
+    await page.goto("/?seed=gear-notice");
+    await waitForReady(page);
+    await page.getByTestId("new-run").click();
+    await pickStyle(page);
+    await advance(page, 600);
+    const notice = page.getByTestId("save-notice");
+    await expect(notice).toContainText("Your saved run couldn't be read");
+
+    await page.getByTestId("settings-button").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("settings-panel")).toBeVisible();
+    await tap(page, PAD.down);
+    await expect(page.getByTestId("settings-veil")).toBeVisible();
+    await expect(page.getByTestId("pad-prompts")).toBeVisible();
+    const covered = await page.evaluate(() =>
+      ["pad-prompts", "save-notice"].filter((id) => {
+        const part = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        if (part === null) return true;
+        // Only what takes the pointer is found at a point.
+        part.style.pointerEvents = "auto";
+        const { left, top, width, height } = part.getBoundingClientRect();
+        const there = document.elementFromPoint(left + width / 2, top + height / 2);
+        part.style.pointerEvents = "";
+        return !part.contains(there);
+      }),
+    );
+    expect(covered).toEqual([]);
+
+    await page.getByTestId("save-notice-dismiss").click();
+    await advance(page, 20);
+    await expect(notice).toBeHidden();
+    await advance(page, 600);
+    expect((await game(page)).darts).toEqual([]);
+  });
+
   test("the settings let go of a dart gripped for a flick, and stop the lesson's clock too", async ({
     page,
   }) => {
