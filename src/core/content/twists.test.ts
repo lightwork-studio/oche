@@ -180,7 +180,7 @@ describe("the rule twists", () => {
 
   it("head start and winner stays on: change the leg's rules and nothing else", () => {
     const rules = { startScore: 501, dartsPerVisit: 3 };
-    expect(twist("head-start").match(rules, {})).toEqual({ ...rules, rivalHeadStart: 60 });
+    expect(twist("head-start").match(rules, {})).toEqual({ ...rules, rivalHeadStart: 40 });
     expect(twist("stay-on").match(rules, {})).toEqual({ ...rules, stayFrom: 100 });
     for (const id of ["head-start", "stay-on"]) {
       const l = leg(twist(id));
@@ -228,7 +228,7 @@ describe("the rule twists", () => {
     expect(clock(14_000)).toBe("14 seconds a visit");
     expect(clock(9000 * 0.8 ** 2)).toBe("5.8 seconds a visit");
     expect(twistDetail(GAME_CONTENT.get("long-night"), {}, 14_000)).toBe("701 to start");
-    expect(detail("head-start")).toBe("Your rival starts 60 points ahead");
+    expect(detail("head-start")).toBe("Your rival starts 40 points ahead");
     expect(detail("stay-on")).toBe("Score 100 or more to throw again");
     expect(detail("quiet-night")).toBe("No hazards, rings 25% narrower");
     expect(detail("any-way-home")).toBe("Any bed can finish the leg");

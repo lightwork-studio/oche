@@ -84,10 +84,10 @@ export function summaryRun(): RunState {
 }
 
 /**
- * The seed of the choice scenario's run: its fourth leg offers Nell the net mender with a long
- * night against Bram the deckhand with a bounty (`runs.test.ts` checks it).
+ * The seed of the choice scenario's run: its fourth leg offers Nell the net mender on a short
+ * leg against Bram the deckhand with a bounty (`runs.test.ts` checks it).
  */
-export const CHOICE_SEED = "choice-10474";
+export const CHOICE_SEED = "choice-3832";
 
 /**
  * A run of `CHOICE_SEED` that has won its first `legs` legs (three by default, so it waits at the

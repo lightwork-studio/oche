@@ -18,13 +18,13 @@ const GUARD_MS = 400;
 
 /**
  * A save of a run in the shop before its fourth leg, the first with opponent cards: the test
- * player's run on the first seed it wins three legs on and is offered a long night after them, leaving
+ * player's run on the first seed it wins three legs on and is offered a short leg after them, leaving
  * each earlier shop at once.
  */
 function shopBeforeCards(): string {
   for (let n = 0; n < 200; n++) {
     const seed = `choice-flow-${n}`;
-    if (drawChoice(PLACEHOLDER_LADDER, seed, 3)?.riskier.twist.id !== "long-night") continue;
+    if (drawChoice(PLACEHOLDER_LADDER, seed, 3)?.riskier.twist.id !== "short-leg") continue;
     const session = startRunSession(seed, { ladder: PLACEHOLDER_LADDER });
     for (let i = 0; i < 200_000 && session.run.status === "playing"; i++) {
       if (session.run.shop !== null && awaitsChoice(session.run)) {
@@ -41,7 +41,7 @@ function shopBeforeCards(): string {
 }
 
 test.describe("the opponent choice", () => {
-  test("picking the riskier card by mouse plays its opponent at 701, with the twist shown", async ({
+  test("picking the riskier card by mouse plays its opponent at 301, with the twist shown", async ({
     page,
   }) => {
     await page.goto(scenarioUrl("run-choice", "1"));
@@ -54,12 +54,12 @@ test.describe("the opponent choice", () => {
     const riskier = page.getByTestId("card-riskier");
     await expect(riskier).toBeVisible();
     await expect(page.getByTestId("card-riskier-opponent")).toHaveText("Nell");
-    await expect(page.getByTestId("card-riskier-twist")).toHaveText("Long Night");
-    await expect(page.getByTestId("card-riskier-twist-detail")).toHaveText("701 to start");
-    await expect(page.getByTestId("card-riskier-reward")).toHaveText("+40 gold for the win");
+    await expect(page.getByTestId("card-riskier-twist")).toHaveText("Short Leg");
+    await expect(page.getByTestId("card-riskier-twist-detail")).toHaveText("301 to start");
+    await expect(page.getByTestId("card-riskier-reward")).toHaveText("+55 gold for the win");
     await expect(page.getByTestId("card-safer-opponent")).toHaveText("Bram");
     await expect(page.getByTestId("card-safer-twist-detail")).toHaveText(
-      "Money on the 9: +4 gold a dart",
+      "Money on the 11: +4 gold a dart",
     );
     // No twist is in force until a card is picked.
     await expect(page.getByTestId("twist")).toBeHidden();
@@ -73,19 +73,19 @@ test.describe("the opponent choice", () => {
       leg: 3,
       screen: null,
       opponent: "Nell",
-      twist: "long-night",
+      twist: "short-leg",
       choice: { picked: "riskier" },
       saved: { ok: true },
     });
-    // The leg starts at 701, and the click that picked the card threw no dart.
-    expect(game.scores).toEqual([701, 701]);
+    // The leg starts at 301, and the click that picked the card threw no dart.
+    expect(game.scores).toEqual([301, 301]);
     expect(game.darts).toEqual([]);
     expect(game.phase).toBe("aiming");
     await expect(page.getByTestId("run-screen")).toBeHidden();
-    await expect(page.getByTestId("score-0")).toHaveText("701");
+    await expect(page.getByTestId("score-0")).toHaveText("301");
     await expect(page.getByTestId("twist")).toBeVisible();
-    await expect(page.getByTestId("twist-name")).toHaveText("Long Night");
-    await expect(page.getByTestId("twist-detail")).toHaveText("701 to start");
+    await expect(page.getByTestId("twist-name")).toHaveText("Short Leg");
+    await expect(page.getByTestId("twist-detail")).toHaveText("301 to start");
   });
 
   test("the keyboard picks a card too", async ({ page }) => {
@@ -156,7 +156,7 @@ test.describe("the opponent choice", () => {
     if (run === null || game === null) throw new Error("the page shows no run");
     expect(run).toMatchObject({ leg: 3, screen: null, choice: { picked: "riskier" } });
     expect(run.opponent).toBe(characterOf(cards.run?.choice?.riskier.opponent ?? "").name);
-    expect(game.scores).toEqual([701, 701]);
+    expect(game.scores).toEqual([301, 301]);
     expect(game.darts).toEqual([]);
     await expect(page.getByTestId("twist")).toBeVisible();
   });

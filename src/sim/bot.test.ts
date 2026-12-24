@@ -15,7 +15,7 @@ import {
 } from "../core/play/play";
 import { createRng, createRngStream } from "../core/rng";
 import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
-import { chooseTarget, createThrowBot } from "./bot";
+import { chooseTarget, createThrowBot, dartInHand, targetNow } from "./bot";
 import { SKILLS, type SkillPolicy, skillPolicy } from "./policy";
 
 const STEP = 1000 / 60;
@@ -117,9 +117,9 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
   });
 
   it("plans with what its upgrades do to scoring from skill 3 on", () => {
-    // Top Shelf Only scores singles at 0, so the usual route for 7 (S3, D2) goes nowhere.
+    // With singles worth nothing, the usual route for 7 (S3, D2) goes nowhere.
     const pipeline = createPipeline([
-      GAME_CONTENT.createEffect("top-shelf-only", "top-shelf-only"),
+      GAME_CONTENT.createEffect("cannonballs", "no-singles", { single: 0, outerBull: 1, bull: 1 }),
     ]);
     const info: DartInfo = {
       player: 0,
@@ -144,6 +144,23 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
         after.kind === "checkout" || findCheckout(7 - scored.hit.score, 2, board, scorer),
       ).toBeTruthy();
     }
+  });
+
+  it("follows no route its later darts won't score, where an upgrade stops on the way down", () => {
+    // Top Shelf Only pays trebles half as much again above 170 left, and not from there on. From 171
+    // the treble 20 leaves 81, and with every treble at 90 that would be one more and a double. As
+    // the darts score, the treble 17 leaves 94: a treble 18 and tops.
+    const config: PlayConfig = {
+      ...scoringLeg(),
+      match: { startScore: 171 },
+      effects: createPipeline([GAME_CONTENT.createEffect("top-shelf-only", "top-shelf-only")]),
+    };
+    const state = startPlay(config, createRngStream("bot-route"));
+    const { remaining, dartsLeft, scorer, house, steps } = dartInHand(state, config);
+    expect(steps.map((s) => s.upTo)).toEqual([170]);
+    const blind = chooseTarget(skillPolicy(3), remaining, dartsLeft, board, scorer, house);
+    expect(blind.label).toBe("T20");
+    expect(targetNow(skillPolicy(3), state, config).label).toBe("T17");
   });
 
   it("knows the leg's own rules at every skill, and its upgrades only from skill 3 on", () => {

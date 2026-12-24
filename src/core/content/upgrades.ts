@@ -141,21 +141,21 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "chalk-line",
     kind: "upgrade",
     name: "Chalk Line",
-    description: "Darts within 2 mm of your double ring are pulled 30% of the way to its middle.",
+    description: "Darts within 1.5 mm of your double ring are pulled 50% of the way to its middle.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["double"],
-    effect: { type: "ring-pull", numbers: { radiusMm: 166, reachMm: 2, pull: 0.3 } },
+    effect: { type: "ring-pull", numbers: { radiusMm: 166, reachMm: 1.5, pull: 0.5 } },
     levels: [
       {
         description:
-          "Darts within 2 mm of your double ring are pulled 42% of the way to its middle.",
-        numbers: { pull: 0.42 },
+          "Darts within 2 mm of your double ring are pulled 50% of the way to its middle.",
+        numbers: { reachMm: 2 },
       },
       {
         description:
-          "Darts within 2 mm of your double ring are pulled 55% of the way to its middle.",
-        numbers: { pull: 0.55 },
+          "Darts within 2.5 mm of your double ring are pulled 50% of the way to its middle.",
+        numbers: { reachMm: 2.5 },
       },
     ],
   },
@@ -171,13 +171,13 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     levels: [
       {
         description:
-          "Darts within 4 mm of your outer bull are pulled 55% of the way to its middle.",
-        numbers: { pull: 0.55 },
+          "Darts within 5.5 mm of your outer bull are pulled 40% of the way to its middle.",
+        numbers: { reachMm: 5.5 },
       },
       {
         description:
-          "Darts within 4 mm of your outer bull are pulled 70% of the way to its middle.",
-        numbers: { pull: 0.7 },
+          "Darts within 7 mm of your outer bull are pulled 40% of the way to its middle.",
+        numbers: { reachMm: 7 },
       },
     ],
   },
@@ -228,11 +228,11 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "lodestone-tips",
     kind: "upgrade",
     name: "Lodestone Tips",
-    description: "Darts within 2 mm of your treble ring are pulled 45% of the way to its middle.",
+    description: "Darts within 2 mm of your treble ring are pulled 50% of the way to its middle.",
     rarity: "legendary",
     tags: ["board"],
     traits: ["treble"],
-    effect: { type: "ring-pull", numbers: { radiusMm: 103, reachMm: 2, pull: 0.45 } },
+    effect: { type: "ring-pull", numbers: { radiusMm: 103, reachMm: 2, pull: 0.5 } },
   },
   {
     id: "needle-point",
@@ -441,11 +441,21 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "ice-in-the-veins",
     kind: "upgrade",
     name: "Ice in the Veins",
-    description: "Cold blood: when your next dart can win the leg, the aim sways 90% less.",
+    description: "Cold blood: when your next dart can win the leg, the aim sways 75% less.",
     rarity: "rare",
     tags: ["hand", "sway", "finish"],
     traits: ["nerves", "double"],
-    effect: { type: "finish-steady", numbers: { factor: 0.1 } },
+    effect: { type: "finish-steady", numbers: { factor: 0.25 } },
+    levels: [
+      {
+        description: "Cold blood: when your next dart can win the leg, the aim sways 85% less.",
+        numbers: { factor: 0.15 },
+      },
+      {
+        description: "Cold blood: when your next dart can win the leg, the aim sways 95% less.",
+        numbers: { factor: 0.05 },
+      },
+    ],
   },
   // The darts' count and value.
   {
@@ -585,7 +595,8 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "top-shelf-only",
     kind: "upgrade",
     name: "Top Shelf Only",
-    description: "With more than 170 left, your trebles score 50% more and your singles 40% less.",
+    description:
+      "With more than 170 left, your trebles score 50% more, but your singles score 40% less.",
     rarity: "legendary",
     tags: ["darts"],
     traits: ["treble"],

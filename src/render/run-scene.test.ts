@@ -765,7 +765,7 @@ describe("the opponent choice in the game", () => {
     expect(game.waiting).toBe(true);
     expect(game.hudRun()?.choice).toMatchObject({
       leg: 3,
-      riskier: { id: "net-mender", opponent: "Nell", gold: 40, twist: { id: "long-night" } },
+      riskier: { id: "net-mender", opponent: "Nell", gold: 55, twist: { id: "short-leg" } },
       safer: { id: "deckhand", opponent: "Bram", gold: 10 },
     });
     // Nothing is thrown while the cards wait, and the result button does nothing more.
@@ -789,15 +789,15 @@ describe("the opponent choice in the game", () => {
       leg: 3,
       screen: null,
       opponent: "Nell",
-      twist: "long-night",
+      twist: "short-leg",
       choice: { picked: "riskier" },
       saves: saves + 1,
     });
-    expect(game.hudRun()?.twist).toMatchObject({ name: "Long Night", detail: "701 to start" });
+    expect(game.hudRun()?.twist).toMatchObject({ name: "Short Leg", detail: "301 to start" });
     // The card's reward is named on the result card if the leg is won.
-    expect(game.hudRun()?.purse).toBe(40);
+    expect(game.hudRun()?.purse).toBe(55);
     expect(game.state).toMatchObject({ phase: "aiming", guardMs: 500 });
-    expect(currentLeg(game.state.match).scores).toEqual([701, 701]);
+    expect(currentLeg(game.state.match).scores).toEqual([301, 301]);
     const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
     expect(saved.run.choice?.picked).toBe("riskier");
     // A second pick changes nothing.

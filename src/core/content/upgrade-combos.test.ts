@@ -179,50 +179,50 @@ describe("upgrades that touch the same number", () => {
     owning(ids, levels).board(NO_MODIFIERS, {}).ringScale[ring];
 
   it("multiply a ring's width, the set bonus included", () => {
-    // Two of the Treble Club: ×1.15.
-    expect(width(["fat-wire", "old-faithful"], "treble")).toBeCloseTo(1.25 * 1.2 * 1.15, 9);
-    expect(width(["fat-wire", "needle-point"], "treble")).toBeCloseTo(1.25 * 0.75 * 1.15, 9);
-    expect(width(["old-faithful", "needle-point"], "treble")).toBeCloseTo(1.2 * 0.75 * 1.15, 9);
+    // Two of the Treble Club: ×1.1.
+    expect(width(["fat-wire", "old-faithful"], "treble")).toBeCloseTo(1.2 * 1.15 * 1.1, 9);
+    expect(width(["fat-wire", "needle-point"], "treble")).toBeCloseTo(1.2 * 0.75 * 1.1, 9);
+    expect(width(["old-faithful", "needle-point"], "treble")).toBeCloseTo(1.15 * 0.75 * 1.1, 9);
     expect(width(["wide-lane", "old-faithful"], "double", { "wide-lane": 3 })).toBeCloseTo(
-      1.7 * 1.2 * 1.2,
+      1.7 * 1.15 * 1.2,
       9,
     );
-    expect(width(["bullseye-lens", "old-faithful"], "bull")).toBeCloseTo(1.6 * 1.2, 9);
-    expect(width(["dinner-plate", "bullseye-lens"], "outerBull")).toBeCloseTo(1.7 * 1.25 * 1.3, 9);
-    expect(width(["dinner-plate", "old-faithful"], "outerBull")).toBeCloseTo(1.7 * 1.2, 9);
+    expect(width(["bullseye-lens", "old-faithful"], "bull")).toBeCloseTo(1.5 * 1.15, 9);
+    expect(width(["dinner-plate", "bullseye-lens"], "outerBull")).toBeCloseTo(1.7 * 1.2 * 1.2, 9);
+    expect(width(["dinner-plate", "old-faithful"], "outerBull")).toBeCloseTo(1.7 * 1.15, 9);
   });
 
   it("multiply a treble's score, rounded once at the end", () => {
     const t20 = (ids: string[], left = 501) => owning(ids).score(T20, {}, own(left)).hit.score;
-    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(Math.round(60 * 1.2 * 1.8));
+    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(Math.round(60 * 1.2 * 1.5));
     expect(t20(["brass-barrels", "needle-point"])).toBe(Math.round(60 * 1.2 * 1.5));
     expect(t20(["brass-barrels", "fast-start"])).toBe(90);
     expect(t20(["brass-barrels", "fast-start"], 300)).toBe(72);
     expect(t20(["needle-point", "fast-start"])).toBe(113);
-    expect(t20(["needle-point", "top-shelf-only"])).toBe(162);
-    expect(t20(["top-shelf-only", "fast-start"])).toBe(Math.round(60 * 1.8 * 1.25));
-    // The full Treble Club adds 20%.
+    expect(t20(["needle-point", "top-shelf-only"])).toBe(135);
+    expect(t20(["top-shelf-only", "fast-start"])).toBe(Math.round(60 * 1.5 * 1.25));
+    // The full Treble Club adds 15%.
     expect(t20(["brass-barrels", "needle-point", "top-shelf-only", "fast-start"])).toBe(
-      Math.round(60 * 1.2 * 1.5 * 1.8 * 1.25 * 1.2),
+      Math.round(60 * 1.2 * 1.5 * 1.5 * 1.25 * 1.15),
     );
   });
 
-  it("score a treble 5 from the 15 the Friendly Neighbour makes it worth, then multiply", () => {
+  it("score a treble 5 from the 12 the Friendly Neighbour makes it worth, then multiply", () => {
     const pipeline = owning(["friendly-neighbour", "brass-barrels"]);
     const t5 = hitsOf(boardOf(pipeline)).find((h) => h.ring === "treble" && h.segment === 5);
-    expect(t5?.score).toBe(45);
-    expect(pipeline.score(t5 as Hit, {}, own()).hit.score).toBe(54);
+    expect(t5?.score).toBe(36);
+    expect(pipeline.score(t5 as Hit, {}, own()).hit.score).toBe(43);
   });
 
-  it("leave a single at nothing with Top Shelf Only, whatever Day Shift adds", () => {
-    expect(owning(["top-shelf-only", "day-shift"]).score(S20, {}, own()).hit.score).toBe(0);
+  it("multiply a single by Top Shelf Only's 40% less and Day Shift's 25% more", () => {
+    expect(owning(["top-shelf-only", "day-shift"]).score(S20, {}, own()).hit.score).toBe(15);
   });
 
   it("score the bulls with Cannonballs and the full Bull Pen together", () => {
     const pen = owning(["cannonballs", "dinner-plate", "bullseye-lens", "house-rules"]);
-    expect(pen.score(OUTER_BULL, {}, own()).hit.score).toBe(53);
-    expect(pen.score(BULL, {}, own()).hit.score).toBe(70);
-    expect(pen.score(OUTER_BULL, {}, own(53)).canFinish).toBe(true);
+    expect(pen.score(OUTER_BULL, {}, own()).hit.score).toBe(49);
+    expect(pen.score(BULL, {}, own()).hit.score).toBe(65);
+    expect(pen.score(OUTER_BULL, {}, own(49)).canFinish).toBe(true);
   });
 
   it("pull a dart to one ring only: their reaches don't meet", () => {
@@ -247,16 +247,16 @@ describe("upgrades that touch the same number", () => {
   });
 
   it("multiply the sway down, but never to nothing", () => {
-    const hand = (ids: string[], dart: DartInfo) =>
-      owning(ids, topLevels(ids)).throwParams(DEFAULT_THROW_PARAMS, {}, dart).sway;
+    const hand = (ids: string[], dart: DartInfo, levels = topLevels(ids)) =>
+      owning(ids, levels).throwParams(DEFAULT_THROW_PARAMS, {}, dart).sway;
     const base = DEFAULT_THROW_PARAMS.sway;
-    // Three of Cool Heads: 10% less on top.
+    // Three of Cool Heads: 15% less on top.
     expect(
-      hand(["chalked-fingers", "first-of-the-night", "closing-in"], own(100)).amplitudeMm,
-    ).toBeCloseTo(base.amplitudeMm * 0.72 * 0.65 * 0.75 * 0.9, 9);
+      hand(["chalked-fingers", "first-of-the-night", "closing-in"], own(100), {}).amplitudeMm,
+    ).toBeCloseTo(base.amplitudeMm * 0.85 * 0.65 * 0.75 * 0.85, 9);
     // A slow pulse and the full Cool Heads both slow the drift.
     const calm = ["slow-pulse", "firm-grip", "deep-lungs", "chalked-fingers"];
-    expect(hand(calm, own()).frequencyHz).toBeCloseTo(base.frequencyHz * 0.75 * 0.75, 9);
+    expect(hand(calm, own(), {}).frequencyHz).toBeCloseTo(base.frequencyHz * 0.75 * 0.65, 9);
     for (const set of randomSets(300, "sway")) {
       const { amplitudeMm, frequencyHz } = hand(set, own(40));
       expect(amplitudeMm, set.join(" + ")).toBeGreaterThan(1);
@@ -283,12 +283,12 @@ describe("upgrades that touch the same number", () => {
     expect(rewardOf(owning(["golden-arrows"]), checkout, D20).gold).toBe(20);
   });
 
-  it("let every ring that may finish do so with both finish upgrades", () => {
-    const both = owning(["house-rules", "wild-double"]);
-    const finishes = [T20, D20, BULL, OUTER_BULL, S20].map(
-      (h) => both.score(h, {}, own(60)).canFinish,
-    );
-    expect(finishes).toEqual([true, true, true, true, false]);
+  it("let every bed finish with Wild Double, and all but the singles with House Rules", () => {
+    const finishes = (...ids: string[]) =>
+      [T20, D20, BULL, OUTER_BULL, S20].map((h) => owning(ids).score(h, {}, own(60)).canFinish);
+    expect(finishes("house-rules")).toEqual([true, true, true, true, false]);
+    expect(finishes("wild-double")).toEqual([true, true, true, true, true]);
+    expect(finishes("house-rules", "wild-double")).toEqual([true, true, true, true, true]);
   });
 });
 
@@ -299,15 +299,14 @@ describe("upgrades that touch the same number", () => {
 function deadEnds(pipeline: EffectPipeline): number[] {
   const states = pipeline.initialStates();
   const hits = hitsOf(boardOf(pipeline));
-  // No upgrade scores a dart by what is left but for the two limits of Fast Start and Day Shift, so
-  // each side of them is scored once.
-  const scoredAt = [200, 300, 701].map((left) =>
-    hits.map((hit) => pipeline.score(hit, states, own(left))),
-  );
+  // No upgrade scores a dart by what is left but for the limits of Top Shelf Only, Day Shift and Fast
+  // Start, so each side of them is scored once.
+  const limits = [170, 200, 300, 701];
+  const scoredAt = limits.map((left) => hits.map((hit) => pipeline.score(hit, states, own(left))));
   const open = new Set<number>();
   const dead: number[] = [];
   for (let left = 2; left <= 701; left++) {
-    const scored = scoredAt[left <= 200 ? 0 : left <= 300 ? 1 : 2] ?? [];
+    const scored = scoredAt[limits.findIndex((limit) => left <= limit)] ?? [];
     const ok = scored.some(({ hit, canFinish }) => {
       const after = left - hit.score;
       return hit.score > 0 && (after === 0 ? canFinish : open.has(after));
@@ -431,10 +430,14 @@ describe("the checkout hint with any upgrades", () => {
     const TOP = 701;
     /** The scores each number of darts can finish from, by trying every bed at every score. */
     const reach: Set<number>[] = [new Set()];
+    // Where the single 1 finishes, 1 is a score like any other.
+    const least = pipeline.score({ ring: "single", segment: 1, score: 1 }, states, own(1)).canFinish
+      ? 1
+      : 2;
     for (let darts = 1; darts <= 3; darts++) {
       const before = reach[darts - 1] ?? new Set();
       const now = new Set(before);
-      for (let left = 2; left <= TOP; left++) {
+      for (let left = least; left <= TOP; left++) {
         const wins = hits.some((h) => {
           const { hit, canFinish } = scoredAt(left, h);
           const after = left - hit.score;
@@ -463,11 +466,13 @@ describe("the checkout hint with any upgrades", () => {
         if (target === undefined) throw new Error(`no bed ${label}`);
         const { hit, canFinish } = scoredAt(left, target.hit);
         left -= hit.score;
-        if (i < checkout.length - 1) expect(left, `${startScore}: ${label}`).toBeGreaterThan(1);
+        if (i < checkout.length - 1)
+          expect(left, `${startScore}: ${label}`).toBeGreaterThanOrEqual(least);
         else expect([left, canFinish], `${startScore}: ${label}`).toEqual([0, true]);
       }
     }
-    expect([...hinted]).toEqual([...(reach[3] ?? [])].sort((a, b) => a - b));
+    const wanted = [...(reach[3] ?? [])].filter((left) => left > 1);
+    expect([...hinted]).toEqual(wanted.sort((a, b) => a - b));
     // Some of them start above a score where the scoring changes and end below it.
     expect(Math.max(...hinted)).toBeGreaterThan(Math.min(...pipeline.scoreSteps));
   });
@@ -482,23 +487,11 @@ describe("a leg with any upgrades", () => {
   ).map((d) => d.id);
   const subsets = subsetsOf(scoring);
 
-  it("can always be finished, except from small scores with Top Shelf Only, which says so", () => {
+  it("can always be finished", () => {
     expect(subsets.length).toBeGreaterThan(200);
     for (const set of [...subsets, ...randomSets(300, "finish")]) {
-      const dead = deadEnds(owning(set, topLevels(set)));
-      if (!set.includes("top-shelf-only")) expect(dead, set.join(" + ")).toEqual([]);
-      else {
-        // Low and odd, whatever else is in the case.
-        for (const left of dead) {
-          expect(left, set.join(" + ")).toBeLessThan(40);
-          expect(left % 2, set.join(" + ")).toBe(1);
-        }
-      }
+      expect(deadEnds(owning(set, topLevels(set))), set.join(" + ")).toEqual([]);
     }
-    expect(deadEnds(owning(["top-shelf-only"]))).toEqual([3, 5]);
-    expect(GAME_CONTENT.get("top-shelf-only").description).toContain(
-      "you can't win from low odd scores",
-    );
   });
 
   it("is played on a board whose rings all have room, even with every ring upgrade at its top", () => {

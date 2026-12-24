@@ -36,6 +36,7 @@ import {
   quirkDetail,
   quirkStatus,
   shutNumbers,
+  WISE,
 } from "./quirks";
 import { maxLevel } from "./schema";
 import { PLAIN_GEAR } from "./styles";
@@ -140,10 +141,24 @@ describe("the copycat", () => {
     expect(aim("T20 T20 miss")).toBe(NO_AIM);
     // Their own darts change nothing.
     expect(aim("T20 T20 S5", "T19 T19")).toBe(5);
-    expect(aim("T20 T20 S5", "T19 T19 T19")).toBe(5);
     expect(statusOf("copycat", legAfter("copycat", "T20 T20 S5"))).toEqual(["Going for the 5"]);
     expect(statusOf("copycat", legAfter("copycat", "Bull"))).toEqual(["Going for the bull"]);
     expect(statusOf("copycat", legAfter("copycat"))).toEqual([]);
+  });
+
+  it("copies every other visit: once it has, it is wise to the player for the next", () => {
+    const seen = (...visits: string[]) => {
+      const leg = legAfter("copycat", ...visits);
+      return [conditionsOf(leg).rivalAim, ...statusOf("copycat", leg)];
+    };
+    const round = ["T20 T20 S5", "T19 T19 T19"];
+    // Through the player's whole next visit and the rival's after it, whatever the player hits.
+    expect(seen(...round)).toEqual([NO_AIM, "Wise to you for a visit"]);
+    expect(seen(...round, "T20 T20 S5")).toEqual([NO_AIM, "Wise to you for a visit"]);
+    expect(seen(...round, ...round)).toEqual([NO_AIM]);
+    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "Going for the 5"]);
+    // A visit in which there was nothing to copy doesn't count.
+    expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([5, "Going for the 5"]);
   });
 
   it("says where they are going only while they play for score", () => {
@@ -158,11 +173,11 @@ describe("the copycat", () => {
     expect(follows(501, "T20 T20 miss")).toBe(false);
     expect(follows(100, "S20 S20 S5")).toBe(false);
     // The same while the player still throws, for the rival's next visit.
-    expect(follows(501, "T20 T20 S5", "S1 S1 S1", "S5")).toBe(true);
-    expect(follows(181, "S20 S20 S5", "T20 T20 S5", "S5")).toBe(false);
+    expect(follows(501, "T20 T20 miss", "S1 S1 S1", "S5")).toBe(true);
+    expect(follows(181, "S20 S20 miss", "T20 T20 S5", "S5")).toBe(false);
     const leg = legAfter("copycat", "T20 T20 S5");
     expect(statusOf("copycat", leg, false)).toEqual([]);
-    expect(quirkDescription(GAME_CONTENT.get("copycat"))).toMatch(/^When playing for score, /);
+    expect(quirkDescription(GAME_CONTENT.get("copycat"))).toMatch(/when playing for score, /);
   });
 
   it("says it at the oche as it is, all through a leg", { timeout: 60_000 }, () => {
@@ -189,9 +204,9 @@ describe("the unlucky number", () => {
     const wide = (...visits: string[]) =>
       conditionsOf(legAfter("unlucky-number", ...visits)).rivalScatter;
     expect(wide("T20 T20 T20")).toBe(1);
-    for (const hit of ["S13", "D13", "T13"]) expect(wide(`T20 ${hit} T20`)).toBe(1.8);
+    for (const hit of ["S13", "D13", "T13"]) expect(wide(`T20 ${hit} T20`)).toBe(1.6);
     // Through their visit, and not a dart longer.
-    expect(wide("S13 T20 T20", "T20 T20")).toBe(1.8);
+    expect(wide("S13 T20 T20", "T20 T20")).toBe(1.6);
     expect(wide("S13 T20 T20", "T20 T20 T20")).toBe(1);
     // Their own 13 doesn't bother them.
     expect(wide("T20 T20 T20", "S13 S13")).toBe(1);
@@ -266,8 +281,15 @@ describe("the same old double", () => {
     }
     for (let left = 2; left <= 50; left++) expect(finishes(hit, 1, left)).toEqual([]);
     expect(statusOf("same-old-double", hit)).toEqual(["Put off: no finish"]);
-    // For their next visit only.
-    expect(finishes(play(hit, "T20 T20 T20"), 1, 32)).toEqual(["D16"]);
+    // For their next visit only, and not twice running: they are braced through the one after.
+    const braced = play(hit, "T20 T20 T20");
+    expect(finishes(braced, 1, 32)).toEqual(["D16"]);
+    expect(statusOf("same-old-double", braced)).toEqual(["Braced for a visit"]);
+    const again = play(braced, "S16 S16 S16");
+    expect(finishes(again, 1, 32)).toEqual(["D16"]);
+    const over = play(again, "T20 T20 T20");
+    expect(statusOf("same-old-double", over)).toEqual([]);
+    expect(finishes(play(over, "S16 T20 T20"), 1, 32)).toEqual([]);
   });
 });
 
@@ -481,8 +503,10 @@ describe("the bosses' house rules", () => {
     };
     expect(doing(0)).toEqual({ shut: false, fed: false, clock: false });
     expect(doing(1)).toEqual({ shut: true, fed: false, clock: false });
-    expect(doing(2)).toEqual({ shut: true, fed: true, clock: false });
-    expect(doing(3)).toEqual({ shut: true, fed: true, clock: true });
+    expect(doing(2)).toEqual({ shut: true, fed: false, clock: false });
+    expect(doing(3)).toEqual({ shut: true, fed: true, clock: false });
+    expect(doing(4)).toEqual({ shut: true, fed: true, clock: false });
+    expect(doing(5)).toEqual({ shut: true, fed: true, clock: true });
     expect(quirkDetail(GAME_CONTENT.get("any-other-business"))).toBe(
       "First a quarter of the board shuts, then two darts in a number feed your rival, then trebles move your clock",
     );
@@ -507,7 +531,7 @@ describe("every quirk", () => {
       "Goes to pieces for a visit when you hit the unlucky 13.",
     );
     expect(quirkDescription(GAME_CONTENT.get("same-old-double"))).toBe(
-      "Holds out for double 16. Hit that number, and there's no finish next visit.",
+      "Holds out for double 16. Hit that number, and there's no finish next visit. Not twice running.",
     );
   });
 
@@ -535,11 +559,16 @@ describe("every quirk", () => {
     };
     refuse("copycat", { last: 5 }, ["T20"], /last must be 20: 5/);
     refuse("copycat", { last: 20, extra: 1 }, ["T20"], /extra isn't a field/);
+    // Nobody is wise, or braced, before they have thrown a visit.
+    refuse("copycat", { last: WISE }, ["T20"], /last must be 20: -1/);
+    refuse("copycat", { last: 5 }, ["T20 T20 T20", "S5 S5 S5"], /last must be 20: 5/);
     refuse("unlucky-number", { on: true }, ["T20 T20 T20"], /needs a dart in the 13/);
     refuse("unlucky-number", { on: 1 }, ["S13"], /true or false/);
     refuse("shuts-number", { shut: [5] }, ["T20 T20 S5"], /shut must be \[20\]: \[5\]/);
     refuse("shuts-number", { shut: [] }, ["T20 T20 S5"], /shut must be \[20\]: \[\]/);
     refuse("same-old-double", { on: true }, ["T20"], /needs a dart in the 16/);
+    refuse("same-old-double", { on: "braced" }, ["S16"], /before their first visit/);
+    refuse("same-old-double", { on: "maybe" }, ["S16"], /true, false or braced/);
     // The rounds are the rival's visits, and the clock has lost no more than their trebles took.
     const round = ["T20 T19 S1", "T20 S1 S1"];
     for (const rounds of [-1, 0, 2, 1.5]) {
@@ -547,7 +576,7 @@ describe("every quirk", () => {
     }
     refuse("last-orders", { rounds: 1, taken: 2, fed: false }, round, /taken must be/);
     refuse("any-other-business", { rounds: 1, taken: 1, fed: false }, round, /taken must be/);
-    refuse("any-other-business", { rounds: 0, taken: 0, fed: true }, ["T20 T20 S1"], /round 3/);
+    refuse("any-other-business", { rounds: 0, taken: 0, fed: true }, ["T20 T20 S1"], /round 4/);
     refuse("second-helpings", { rounds: 0, taken: 0, fed: true }, ["T20 S1 S5"], /two|2 darts/);
     refuse("second-helpings", { rounds: 0, taken: 0 }, [], /has no fed/);
     refuse("last-orders", null, [], /must be an object/);

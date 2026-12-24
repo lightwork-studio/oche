@@ -137,8 +137,8 @@ describe("a pull onto a ring", () => {
     const swell = hazardConfig(["heavy-swell"]);
     const chalk = GAME_CONTENT.createEffect("chalk-line");
     const effects = createPipeline([GAME_CONTENT.createEffect("heavy-swell"), chalk]);
-    // 1.5 mm outside the double 6, which Chalk Line pulls in, with the board well off its middle.
-    const outside: Vec2 = { x: 171.5, y: 0 };
+    // 1 mm outside the double 6, which Chalk Line pulls in, with the board well off its middle.
+    const outside: Vec2 = { x: 171, y: 0 };
     const thrown = (c: PlayConfig, side: 1 | -1) => {
       const h = harness(c, { "heavy-swell": built(3) });
       h.until(() => side * boardPose(h.state, h.config).shift.x > 6, 10_000);
@@ -151,7 +151,7 @@ describe("a pull onto a ring", () => {
       expect(thrown(swell, side).hit.ring).toBe("miss");
       const pulled = thrown({ ...swell, effects }, side);
       expect(pulled.hit).toEqual(hitOf("D6"));
-      expect(onBoard(pulled.landing, poseOf(pulled)).x).toBeCloseTo(166 + 5.5 * 0.6, 0);
+      expect(onBoard(pulled.landing, poseOf(pulled)).x).toBeCloseTo(166 + 5 * 0.5, 0);
     }
   });
 });
@@ -472,9 +472,9 @@ describe("a shrinking bull", () => {
       { id: "shrinking-bull", name: "Worn-Down Bull", level: 2, cap: 2 },
     ]);
     expect(bulls[0]).toBeCloseTo(6.35, 9);
-    expect(bulls[2]).toBeCloseTo(6.35 * 0.8, 9);
-    expect(bulls[4]).toBeCloseTo(6.35 * 0.64, 9);
-    expect(bulls[6]).toBeCloseTo(6.35 * 0.64, 9);
+    expect(bulls[2]).toBeCloseTo(6.35 * 0.65, 9);
+    expect(bulls[4]).toBeCloseTo(6.35 * 0.65 ** 2, 9);
+    expect(bulls[6]).toBeCloseTo(6.35 * 0.65 ** 2, 9);
     // The board was resolved again only when the level went up.
     expect(geometries.size).toBe(3);
   });
@@ -482,7 +482,7 @@ describe("a shrinking bull", () => {
 
 describe("a sticky floor", () => {
   it("drags the aim behind where the player points, by its lag", () => {
-    const c = hazardConfig(["sticky-floor"]);
+    const c = hazardConfig(["sticky-floor"], { numbers: { lagMsPerLevel: 70 } });
     const h = harness(c, { "sticky-floor": built(2) });
     expect(conditionsOf(h.state, c).aimLagMs).toBe(140);
     const share = (steps: number) => 100 * (1 - Math.exp((-steps * STEP) / 140));

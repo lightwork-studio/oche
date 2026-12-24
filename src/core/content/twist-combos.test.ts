@@ -170,9 +170,8 @@ describe("no twist makes a leg impossible", () => {
       const effects = topped(set);
       const without = deadEnds(createPipeline(effects));
       const dead = deadEnds(createPipeline([...effects, GAME_CONTENT.createEffect(twist)]));
-      // Only Top Shelf Only has any, and says so. A twist never adds one.
-      for (const left of dead) expect(without, `${set.join(" + ")}: ${left}`).toContain(left);
-      if (!set.includes("top-shelf-only")) expect(dead, set.join(" + ")).toEqual([]);
+      expect(without, set.join(" + ")).toEqual([]);
+      expect(dead, set.join(" + ")).toEqual([]);
     }
   });
 
@@ -207,7 +206,7 @@ describe("no twist makes a leg impossible", () => {
           const pace =
             DEFAULT_THROW_PARAMS.sway.amplitudeMm * DEFAULT_THROW_PARAMS.sway.frequencyHz;
           expect(amplitudeMm * frequencyHz, what).toBeLessThanOrEqual(
-            pace * 1.4 * (1 + cap * 0.18),
+            pace * 1.4 * (1 + cap * (GAME_CONTENT.get("jukebox").effect.numbers.quick ?? 0)),
           );
         } else {
           expect(amplitudeMm, what).toBeLessThanOrEqual(36 * 1.4 + 1e-9);
@@ -334,7 +333,7 @@ describe("Quiet Night with what else touches the board", () => {
     expect(quiet.rings.outerBull).toEqual(plain.outerBull);
     const upgraded = mix("quiet-night", "fat-wire", "wide-lane");
     const mine = boardOf(upgraded).rings;
-    expect(widthOf(mine.treble)).toBeCloseTo(widthOf(plain.treble) * 0.75 * 1.25, 9);
+    expect(widthOf(mine.treble)).toBeCloseTo(widthOf(plain.treble) * 0.75 * 1.2, 9);
     expect(widthOf(mine.double)).toBeCloseTo(widthOf(plain.double) * 0.75 * 1.3, 9);
     const theirs = boardOf(upgraded, false).rings;
     expect(widthOf(theirs.treble)).toBeCloseTo(widthOf(plain.treble) * 0.75, 9);
@@ -452,19 +451,22 @@ describe("Any Way Home with what else touches the finish", () => {
     expect(thrown(config, "S20", "S1").match.winner).toBe(0);
     // Anything more than the 1 busts, back to the visit's start.
     expect(scoreOf(thrown(config, "S20", "S5"))).toBe(21);
-    // A usual leg busts on 1, whatever finish upgrades the player has.
-    for (const ids of [[], ["wild-double"], ["wild-double", "house-rules"]]) {
+    // A usual leg busts on 1, unless the player's own upgrade lets a single finish too.
+    for (const ids of [[], ["house-rules"]]) {
       const usual = thrown(legFrom(21, ids), "S20");
       expect([scoreOf(usual), usual.phase], ids.join()).toEqual([21, "visit-over"]);
     }
+    const wild = legFrom(21, ["wild-double"]);
+    expect(scoreOf(thrown(wild, "S20"))).toBe(1);
+    expect(thrown(wild, "S20", "S1").match.winner).toBe(0);
   });
 
   it("still busts on 1 for a player whose single 1 doesn't score 1, but not for the rival", () => {
-    // Top Shelf Only makes every single score nothing, so nothing would ever take the 1 off.
-    const ids = ["any-way-home", "top-shelf-only"];
-    const top = GAME_CONTENT.get("top-shelf-only").effect.numbers;
-    expect(top.single).toBe(0);
-    const pipeline = mix(...ids);
+    // No upgrade makes a single score nothing. One that did would leave nothing to take the 1 off.
+    const pipeline = createPipeline([
+      GAME_CONTENT.createEffect("any-way-home"),
+      GAME_CONTENT.createEffect("cannonballs", "no-singles", { single: 0, outerBull: 1, bull: 1 }),
+    ]);
     const states = pipeline.initialStates();
     const board = createBoardGeometry();
     const mine = pipeline.scorer(states, own(1));
@@ -472,7 +474,7 @@ describe("Any Way Home with what else touches the finish", () => {
     expect(checkoutSolver(board, mine).finishesOne).toBe(false);
     expect(checkoutSolver(board, theirs).finishesOne).toBe(true);
     const d10 = pipeline.score({ ring: "double", segment: 10, score: 20 }, states, own(21)).hit;
-    const config = legFrom(d10.score + 1, ids);
+    const config = { ...legFrom(d10.score + 1, []), effects: pipeline };
     const bust = thrown(config, "D10");
     expect([scoreOf(bust), bust.phase]).toEqual([d10.score + 1, "visit-over"]);
   });

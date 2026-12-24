@@ -98,7 +98,7 @@ export const copycat = defineFactory({
         const dart = dartsOf(leg).at(-1);
         const wanted = dart === undefined ? NO_AIM : aimOf(dart.hit);
         // Wise or just over it, whatever the last dart hit: which visits they copied isn't in the leg.
-        const over = dart !== undefined && (last === WISE || last === NO_AIM);
+        const over = leg.rival.visits.length > 0 && (last === WISE || last === NO_AIM);
         if (last !== wanted && !over) throw new RangeError(`last must be ${wanted}: ${last}`);
       },
       onDartLanded: (dart, { state, dart: info }) =>
@@ -229,6 +229,9 @@ export const sameOldDouble = defineFactory({
         const { on } = fieldsOf(state, ["on"], "a favourite double");
         if (typeof on !== "boolean" && on !== BRACED) {
           throw new RangeError(`on must be true, false or ${BRACED}: ${String(on)}`);
+        }
+        if (on === BRACED && leg.rival.visits.length === 0) {
+          throw new RangeError("nobody is braced before their first visit");
         }
         if (on !== false && !dartsOf(leg).some((d) => d.hit.segment === numbers.segment)) {
           throw new RangeError(`on needs a dart in the ${numbers.segment}`);

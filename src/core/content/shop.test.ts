@@ -79,12 +79,12 @@ describe("the shop's upgrades", () => {
           DEFAULT_THROW_PARAMS,
         );
     const base = DEFAULT_THROW_PARAMS;
-    expect(sway("fresh-flights").sway.amplitudeMm).toBeCloseTo(base.sway.amplitudeMm * 0.95, 9);
+    expect(sway("fresh-flights").sway.amplitudeMm).toBeCloseTo(base.sway.amplitudeMm * 0.92, 9);
     expect(sway("fresh-flights", "fresh-flights").sway.amplitudeMm).toBeCloseTo(
-      base.sway.amplitudeMm * 0.95 * 0.95,
+      base.sway.amplitudeMm * 0.92 * 0.92,
       9,
     );
-    expect(sway("bar-towel", "bar-towel").breathe.budgetMs).toBe(base.breathe.budgetMs + 300);
+    expect(sway("bar-towel", "bar-towel").breathe.budgetMs).toBe(base.breathe.budgetMs + 500);
     // Neither touches anything else.
     expect(sway("fresh-flights").breathe).toEqual(base.breathe);
     expect(sway("bar-towel").sway).toEqual(base.sway);

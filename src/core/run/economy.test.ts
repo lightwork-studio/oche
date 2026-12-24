@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Hit } from "../board/hit-test";
 import { ECONOMY, type EconomyTable } from "../content/economy";
 import { goldMultiplier, segmentBounty, streakTip } from "../content/fixtures";
+import { GAME_CONTENT } from "../content/game";
 import type { EffectFactory } from "../content/schema";
 import { createPipeline, type EffectPipeline } from "../effects/pipeline";
 import { type MatchConfig, type MatchState, reduce, startMatch } from "../match/match";
@@ -248,6 +249,33 @@ describe("bonuses", () => {
     b.throw("T20", "T20", "T20");
     expect(b.paid.map((r) => r.kind)).toEqual(["dart", "dart"]);
     expect(b.economy.crowd).toBe(30 + 12 - 25);
+  });
+});
+
+describe("a visit's own reward", () => {
+  /** Pays 10 gold for a visit of 100 or more. */
+  const pipeline = createPipeline([GAME_CONTENT.createEffect("encore", "encore")]);
+
+  it("is offered when the visit ends, and is a reward only when an effect pays for it", () => {
+    const l = leg({ pipeline });
+    expect(l.throw("T20", "S20").map((r) => r.kind)).toEqual(["dart", "dart"]);
+    expect(l.throw("S20")).toMatchObject([{ kind: "dart" }, { kind: "visit", gold: 10, score: 0 }]);
+    // 99 isn't enough, and without the effect no visit is ever a reward.
+    expect(l.throw("T20", "S20", "S19").map((r) => r.kind)).toEqual(["dart", "dart", "dart"]);
+    const plain = leg();
+    plain.throw("T20", "S20", "S20");
+    expect(plain.paid.map((r) => r.kind)).toEqual(["dart", "dart", "dart"]);
+  });
+
+  it("isn't offered for a visit that busts, however much it had scored", () => {
+    const l = leg({ pipeline, match: { startScore: 121 } });
+    expect(l.throw("T20", "S20", "T20").map((r) => r.kind)).not.toContain("visit");
+  });
+
+  it("comes before the bonus of a 180", () => {
+    const l = leg({ pipeline });
+    const kinds = l.throw("T20", "T20", "T20").map((r) => r.kind);
+    expect(kinds).toEqual(["dart", "dart", "dart", "visit", "maximum"]);
   });
 });
 

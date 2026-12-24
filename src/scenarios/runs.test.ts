@@ -64,15 +64,15 @@ describe("the run-shop-full scenario", () => {
 });
 
 describe("the run-choice scenario", () => {
-  it("waits at the fourth leg's cards: a rival on a long night, or the deckhand with a bounty", () => {
+  it("waits at the fourth leg's cards: a rival on a short leg, or the deckhand with a bounty", () => {
     const run = choiceRun();
     expect(run).toMatchObject({ seed: CHOICE_SEED, status: "playing", leg: 3 });
     expect(run.results.map((r) => r.won)).toEqual([true, true, true]);
     expect(run.choice).toMatchObject({
-      riskier: { opponent: "net-mender", twist: { id: "long-night" }, gold: 40 },
+      riskier: { opponent: "net-mender", twist: { id: "short-leg" }, gold: 55 },
       safer: {
         opponent: "deckhand",
-        twist: { id: "bounty-segment", numbers: { segment: 9 } },
+        twist: { id: "bounty-segment", numbers: { segment: 11 } },
         gold: 10,
       },
       picked: null,

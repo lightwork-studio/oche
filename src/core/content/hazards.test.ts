@@ -133,8 +133,8 @@ describe("each hazard's effect", () => {
     expect(times[3]).toBeCloseTo(7_680, 6);
   });
 
-  it("sticky floor: drags the aim 70 ms further behind the mouse at each level", () => {
-    expect(conditionsByLevel("sticky-floor").map((c) => c.aimLagMs)).toEqual([0, 70, 140, 210]);
+  it("sticky floor: drags the aim 35 ms further behind the mouse at each level", () => {
+    expect(conditionsByLevel("sticky-floor").map((c) => c.aimLagMs)).toEqual([0, 35, 70, 105]);
   });
 
   it("power cut: flickers the lights harder at each level, never past full", () => {
@@ -143,7 +143,7 @@ describe("each hazard's effect", () => {
     expect(strong.map((c) => c.flicker)).toEqual([0, 0.6, 1, 1]);
   });
 
-  it("shrinking bull: narrows the bull and the 25 by 0.8 at each level, leaving the rest", () => {
+  it("shrinking bull: narrows the bull and the 25 to 0.65 of it at each level, leaving the rest", () => {
     const effect = hazard("shrinking-bull", { cap: 3, visitsPerLevel: 1 });
     const pipeline = createPipeline([effect]);
     const boards = buildUp(effect, 3).map((state) =>
@@ -151,11 +151,11 @@ describe("each hazard's effect", () => {
     );
     const bull = boards.map((g) => g.rings.bull.outer);
     expect(bull[0]).toBe(REGULATION.bullRadius);
-    expect(bull[1]).toBeCloseTo(REGULATION.bullRadius * 0.8, 9);
-    expect(bull[3]).toBeCloseTo(REGULATION.bullRadius * 0.512, 9);
+    expect(bull[1]).toBeCloseTo(REGULATION.bullRadius * 0.65, 9);
+    expect(bull[3]).toBeCloseTo(REGULATION.bullRadius * 0.65 ** 3, 9);
     const outerBullWidth = boards.map((g) => g.rings.outerBull.outer - g.rings.outerBull.inner);
     expect(outerBullWidth[3]).toBeCloseTo(
-      (REGULATION.outerBullRadius - REGULATION.bullRadius) * 0.512,
+      (REGULATION.outerBullRadius - REGULATION.bullRadius) * 0.65 ** 3,
       9,
     );
     for (const g of boards) {

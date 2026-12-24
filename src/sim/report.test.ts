@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../core/content/game";
 import type { Ladder } from "../core/content/ladder";
-import { upgradeRows } from "./report";
+import type { SimArgs } from "./args";
+import { buildReport, formatReport, MIN_PICKS, pickLifts, upgradeRows } from "./report";
 import type { LegLog, RunLog } from "./run";
 
 /** A ladder of three legs: the matching only reads how many legs it has. */
@@ -121,5 +122,50 @@ describe("an upgrade's pick-to-win", () => {
     // Without it, leg 2 is won 3/4 (c, d lost, f, g) and leg 3 1/2 (c, f lost).
     expect(row?.expected).toBe(0.625);
     expect(row?.lift).toBe(1.2);
+  });
+});
+
+describe("how far the best upgrade is from the others", () => {
+  const row = (id: string, pickLift: number | null, n = MIN_PICKS) => ({
+    id,
+    pickLift,
+    matchedRuns: { n, won: 0, rate: 0 },
+  });
+
+  it("is the best pick lift over the median one", () => {
+    const odd = pickLifts([row("a", 0.9), row("b", 1.5), row("c", 1)]);
+    expect(odd).toEqual({ upgrades: 3, median: 1, best: { id: "b", pickLift: 1.5 }, ratio: 1.5 });
+    const even = pickLifts([row("a", 0.9), row("b", 1.5), row("c", 1), row("d", 0.7)]);
+    expect(even.median).toBe(0.95);
+    expect(even.ratio).toBeCloseTo(1.5 / 0.95, 3);
+  });
+
+  it("leaves out what too few runs held to tell, and what has nothing to compare with", () => {
+    const rows = [row("rare", 9, MIN_PICKS - 1), row("always", null), row("a", 1), row("b", 1.2)];
+    expect(pickLifts(rows)).toMatchObject({ upgrades: 2, median: 1.1, best: { id: "b" } });
+    expect(pickLifts([])).toEqual({ upgrades: 0, median: null, best: null, ratio: null });
+  });
+});
+
+describe("how many runs reached a leg", () => {
+  it("counts a run once, however often it played the leg, and says so in the text", () => {
+    // Run a plays leg 2 twice: it lost the first go to a spare leg.
+    const [a, b, , , e] = RUNS as [RunLog, RunLog, RunLog, RunLog, RunLog];
+    const again = {
+      ...a,
+      legs: a.legs.flatMap((l) => (l.leg === 1 ? [{ ...l, won: false }, l] : [l])),
+    };
+    const runs = [again, b, e];
+    const args: SimArgs = { runs: 3, skills: [3], seed: "x", probes: 0, profile: "full" };
+    const task = { kind: "run", skill: 3, index: 0 } as const;
+    const results = runs.map((log) => ({ kind: "run", task, ok: true, log }) as const);
+    const report = buildReport(args, results, LADDER, GAME_CONTENT);
+    expect(report.skills[0]?.legs.map((l) => l.reached)).toEqual([
+      { runs: 3, got: 3, rate: 1 },
+      { runs: 3, got: 2, rate: 0.6667 },
+      { runs: 3, got: 1, rate: 0.3333 },
+    ]);
+    expect(report.skills[0]?.legs.map((l) => l.played.n)).toEqual([3, 3, 1]);
+    expect(formatReport(report)).toMatch(/Reached/);
   });
 });
