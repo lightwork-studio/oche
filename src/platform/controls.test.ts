@@ -19,7 +19,7 @@ function setup(scheme: Scheme = "click") {
   let nowMs = 0;
   const values = Array.from({ length: 17 }, () => 0);
   const axes = [0, 0, 0, 0];
-  const page: { pad: boolean; scheme: Scheme; open: boolean } = { pad: false, scheme, open: true };
+  const page = { pad: false, scheme, open: true, takes: true };
   const state: PadState = {
     id: "Test Pad",
     index: 0,
@@ -41,15 +41,21 @@ function setup(scheme: Scheme = "click") {
       toBoard: (p) => ({ x: (p.x - 0.5) * 100, y: (0.5 - p.y) * 100 }),
     });
     aim = hands.aim ?? aim;
+    if (page.takes) controls.answered();
     return hands;
   };
-  const pointer = (type: string, x: number, y: number, atMs = nowMs): void => {
+  let last: { x: number; y: number } | null = null;
+  const pointer = (type: string, x: number, y: number, atMs = nowMs, target?: object): void => {
     const event = Object.assign(new Event(type, { bubbles: true }), {
       button: type === "pointermove" ? -1 : 0,
       clientX: x,
       clientY: y,
+      movementX: x - (last?.x ?? x),
+      movementY: y - (last?.y ?? y),
     });
+    last = { x, y };
     Object.defineProperty(event, "timeStamp", { value: atMs });
+    if (target !== undefined) Object.defineProperty(event, "target", { value: target });
     (type === "pointerup" ? win : root).dispatchEvent(event);
   };
   const key = (type: "keydown" | "keyup", code: string): void => {
@@ -88,6 +94,23 @@ describe("throwing with a click", () => {
     expect(step().throw).toBe(false);
     page.open = true;
     expect(step().throw).toBe(false);
+  });
+
+  it("forgets a press of either kind while the game is paused", () => {
+    const { controls, step, pointer, page, values } = setup();
+    page.pad = true;
+    step();
+    controls.rest();
+    pointer("pointerdown", 100, 50);
+    values[PAD.rightTrigger] = 1;
+    controls.poll();
+    controls.rest();
+    expect(step().throw).toBe(false);
+    // Nor does a flick begin in a pause.
+    page.scheme = "flick";
+    controls.rest();
+    pointer("pointerdown", 100, 50);
+    expect(controls.view.gripped).toBe(false);
   });
 
   it("holds the breath with the key or the left trigger", () => {
@@ -138,22 +161,51 @@ describe("throwing with a flick", () => {
     expect(controls.view.said).toBeNull();
   });
 
-  it("leaves the aim where it was after the throw, and brings it back to the mouse as it moves", () => {
+  it("leaves the aim where it was after the throw, and brings it along as the mouse goes on", () => {
     const { step, flick, pointer } = setup("flick");
     step();
     flick(100, 60);
     // The mouse is 30 pixels higher now.
     for (let i = 0; i < 3; i++) expect(step().aim?.y).toBeCloseTo(-10);
     pointer("pointermove", 104, 30);
-    const near = step().aim;
-    expect(near?.x).toBeGreaterThan(1);
-    expect(near?.y).toBeGreaterThan(-10);
-    expect(near?.y).toBeLessThan(-8);
-    for (let i = 0; i < 40; i++) {
-      pointer("pointermove", 100 + (i % 2) * 8, 30);
-      step();
-    }
-    expect(step().aim?.y).toBeCloseTo(20);
+    expect(step().aim).toEqual({ x: expect.closeTo(2), y: expect.closeTo(-10) });
+    // On and up, the aim follows a little faster than the mouse goes.
+    pointer("pointermove", 104, 20);
+    expect(step().aim?.y).toBeCloseTo(3.5);
+    // The way back is the pointer's own until it has come to the aim.
+    pointer("pointermove", 104, 30);
+    expect(step().aim?.y).toBeCloseTo(3.5);
+    pointer("pointermove", 104, 80);
+    expect(step().aim?.y).toBeCloseTo(-30);
+  });
+
+  it("says how a flick went only when the game took it", () => {
+    const { step, flick, page, controls } = setup("flick");
+    step();
+    // A dart is in the air, or it is the opponent's turn.
+    page.takes = false;
+    flick(100, 60);
+    expect(step().throw).toBe(true);
+    expect(controls.view.said).toBeNull();
+    page.takes = true;
+    flick(100, 60);
+    step();
+    expect(controls.view.said).toEqual({ speed: "clean", side: "clean" });
+    // One that is lost doesn't take back what was said of the last.
+    page.takes = false;
+    flick(100, 60, 600);
+    step();
+    expect(controls.view.said).toEqual({ speed: "clean", side: "clean" });
+  });
+
+  it("isn't gripped by a press on a button of the page", () => {
+    const { step, pointer, controls } = setup("flick");
+    step();
+    pointer("pointerdown", 100, 50, 0, { closest: () => ({}) });
+    expect(controls.view.gripped).toBe(false);
+    pointer("pointerup", 100, 50);
+    step();
+    expect(controls.view.said).toBeNull();
   });
 
   it("throws nothing for a click without a push, and says what is missing", () => {
@@ -204,6 +256,29 @@ describe("throwing with a flick", () => {
     expect(thrown?.push.y).toBeLessThan(-20);
   });
 
+  it("goes by how far the stick is out, so a push that leans throws too, and to its side", () => {
+    const { step, page, axes, controls } = setup("flick");
+    page.pad = true;
+    const push = (leanDeg: number) => {
+      const lean = (leanDeg * Math.PI) / 180;
+      const all = [0, 0.4, 0.8, 1, 0.5, 0].map((r) => {
+        axes[2] = r * Math.sin(lean);
+        axes[3] = -r * Math.cos(lean);
+        return step();
+      });
+      return all.filter((h) => h.throw);
+    };
+    for (const lean of [0, 25, 40, 50, 58]) {
+      const [right, ...more] = push(lean);
+      expect(more, `${lean}°`).toEqual([]);
+      expect(right?.push.x, `${lean}°`).toBeCloseTo(Math.min(90, Math.max(0, lean - 10) * 2.2), 0);
+      expect(push(-lean)[0]?.push.x, `-${lean}°`).toBeCloseTo(-(right?.push.x ?? 0), 5);
+    }
+    // To the side or down it is no push.
+    for (const lean of [75, 90, 180]) expect(push(lean), `${lean}°`).toEqual([]);
+    expect(controls.view.said).not.toBe("short");
+  });
+
   it("isn't thrown by the trigger, nor a click by the stick", () => {
     const { step, page, axes, values } = setup("flick");
     page.pad = true;
@@ -249,6 +324,64 @@ describe("the gamepad at the oche", () => {
     step();
     pointer("pointermove", 100, 50);
     expect(step().aim).toEqual({ x: 0, y: 0 });
+    expect(controls.device).toBe("mouse");
+  });
+
+  it("keeps the aim when the mouse is only nudged", () => {
+    const { step, pointer, page, axes, controls } = setup();
+    pointer("pointermove", 120, 40);
+    step();
+    page.pad = true;
+    axes[1] = -1;
+    for (let i = 0; i < 10; i++) step();
+    axes[1] = 0;
+    const { aim } = step();
+    for (let i = 1; i <= 3; i++) {
+      pointer("pointermove", 120 + i, 40);
+      expect(step().aim).toEqual(aim);
+    }
+    expect(controls.device).toBe("gamepad");
+    // A move on purpose has it, also in small steps.
+    for (let i = 1; i <= 4; i++) pointer("pointermove", 123 + i * 2, 40);
+    expect(step().aim?.x).toBeCloseTo(15.5);
+    expect(controls.device).toBe("mouse");
+  });
+
+  it("keeps the aim while a stick is out of its middle, unless the mouse is clicked", () => {
+    const { step, pointer, page, axes, controls } = setup();
+    page.pad = true;
+    axes[0] = 0.3;
+    step();
+    expect(controls.device).toBe("gamepad");
+    for (let i = 1; i <= 20; i++) {
+      pointer("pointermove", 100 + i * 4, 50);
+      step();
+    }
+    expect(controls.device).toBe("gamepad");
+    pointer("pointerdown", 180, 50);
+    step();
+    expect(controls.device).toBe("mouse");
+    pointer("pointerup", 180, 50);
+    // Let go and pushed again, a little is enough to have it back.
+    axes[0] = 0;
+    step();
+    axes[0] = 0.3;
+    step();
+    expect(controls.device).toBe("gamepad");
+  });
+
+  it("stays quiet with a stick that rests at the edge of its dead zone", () => {
+    const { step, pointer, page, axes, controls } = setup();
+    page.pad = true;
+    let flips = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = controls.device;
+      axes[0] = 0.18 + (i % 2 === 0 ? 0.005 : -0.005);
+      pointer("pointermove", 60 + i, 50);
+      step();
+      if (controls.device !== before) flips++;
+    }
+    expect(flips).toBe(0);
     expect(controls.device).toBe("mouse");
   });
 
