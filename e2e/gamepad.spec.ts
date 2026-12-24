@@ -267,13 +267,18 @@ test.describe("with a gamepad only", () => {
   });
 
   test("a throttle and pedals move neither the focus nor the aim", async ({ page }) => {
-    await plugIn(page, "Throttle", { axes: [-1, -1, 0, 0] });
-    await page.goto("/?seed=throttle");
-    await waitForReady(page);
-    const start = await focused(page);
-    for (let i = 0; i < 20; i++) await advance(page, 100);
-    expect(await focused(page)).toBe(start);
-    await expect(prompts(page)).toBeHidden();
+    for (const [name, axes] of [
+      ["Pedals", [0, -1, 0]],
+      ["Throttle", [-1, -1, 0, 0]],
+    ] as const) {
+      await plugIn(page, name, { axes });
+      await page.goto("/?seed=throttle");
+      await waitForReady(page);
+      const start = await focused(page);
+      for (let i = 0; i < 20; i++) await advance(page, 100);
+      expect(await focused(page), name).toBe(start);
+      await expect(prompts(page), name).toBeHidden();
+    }
 
     await page.goto(scenarioUrl("run-no-hints", "1"));
     await waitForReady(page);

@@ -71,7 +71,10 @@ export function createPadTracker(source: PadSource): PadTracker {
   const down = new Set<number>();
   const counts = new Map<number, number>();
   let sticks = { left: CENTRE, right: CENTRE };
-  /** For every pad that was ever here, by its index. One that comes back with the same name is the same. */
+  /**
+   * For every pad that was ever here, by its index. Pads of one model have the same name, so another one of
+   * the same model in the same place is taken for the one that was there.
+   */
   const rested = new Map<number, Rested>();
   let current: { readonly index: number; readonly id: string } | null = null;
   let touches = 0;
