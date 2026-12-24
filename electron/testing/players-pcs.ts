@@ -274,6 +274,11 @@ export function createPc(server: CloudServer, name: string) {
           for (let i = 0; i < 90; i++) run.idle?.(STEP_MS);
         };
         wait();
+        // The summaries of runs that ended without the player seeing them come before the title.
+        while (run.run()?.screen === "summary") {
+          run.quitToMenu?.();
+          wait();
+        }
         if (!isNew) run.continueRun?.();
         for (const press of ["leaveShop", "chooseOpponent"] as const) {
           wait();

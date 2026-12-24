@@ -179,6 +179,67 @@ test.describe("the menus", () => {
     expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: false });
   });
 
+  test("show a finished run's summary once, after quitting at its result or closing the game", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto("/?seed=missed-e2e");
+    await waitForReady(page);
+    // One loss ends a run on Saturday.
+    await clickButton(page, "new-run");
+    await advance(page, GUARD_MS);
+    await clickButton(page, "night-saturday");
+    await clickButton(page, "style-house-darts");
+    await advance(page, 600);
+    await playLeg(page, WIDE);
+    await expect(page.getByTestId("result-action")).toHaveText("Run over");
+    const totals = (await readState(page)).run?.profile?.totals;
+    expect(totals).toMatchObject({ runs: 1 });
+
+    // Quitting there, even with a double click, leads to the summary, and then to the title.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await clickButton(page, "quit-to-menu");
+    await advance(page, 20);
+    await expect(page.getByTestId("screen-title")).toHaveText("Run over");
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await advance(page, GUARD_MS);
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeVisible();
+    await page.reload();
+    await waitForReady(page);
+    await expect(page.getByTestId("title")).toBeVisible();
+    expect((await readState(page)).run?.profile?.totals).toEqual(totals);
+
+    // The daily run has a spare leg. The game is closed on the last result.
+    await clickButton(page, "daily-run");
+    await advance(page, 600);
+    await playLeg(page, WIDE);
+    await advance(page, GUARD_MS);
+    await clickButton(page, "result-action");
+    await advance(page, 600);
+    await playLeg(page, WIDE);
+    expect((await readState(page)).run).toMatchObject({ status: "lost", screen: null });
+    await page.reload();
+    await waitForReady(page);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    const missed = (await readState(page)).run;
+    expect(missed).toMatchObject({
+      screen: "summary",
+      status: "lost",
+      profile: { totals: { runs: 2 } },
+    });
+    expect(missed?.daily).not.toBeNull();
+    await page.reload();
+    await waitForReady(page);
+    await advance(page, 100);
+    await expect(page.getByTestId("title")).toBeVisible();
+    expect((await readState(page)).run?.profile?.totals).toEqual(missed?.profile?.totals);
+  });
+
   test("pause with Escape or when the window loses the focus, and nothing moves until resumed", async ({
     page,
     context,

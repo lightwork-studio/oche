@@ -88,6 +88,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
   const inDaily = options.start === "daily";
   const other = createRunGame(pageSeed, inDaily ? { ...options, start: "title" } : options, shared);
   if (keeper === null) {
+    shared.runs[0]?.showMissed();
     const none: Pick<DailyGame, "startDaily" | "continueDaily" | "daily"> = {
       startDaily() {},
       continueDaily() {},
@@ -132,6 +133,13 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     asked = isDay(day) ? day : dayOf(now());
     titleMs = 0;
     daily.newRun?.();
+  };
+  /**
+   * At the title, the summary of a run that ended without the player seeing it comes up first. With one of
+   * each kind, the second comes after the first.
+   */
+  const showMissed = (): void => {
+    for (const run of [otherRun, dailySaved]) if (canStart()) run.showMissed();
   };
   /** The room of the leg `game` is at, and the one it says is next. */
   const roomOf = ({ venue, state }: RunGame): Room => ({ venue, widest: widestRadius(state) });
@@ -242,6 +250,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
       titleMs = Math.min(SCREEN_GUARD_MS, titleMs + dtMs);
       // Only here, where the game stands still anyway.
       if (on.paused !== true) off.standBy(dtMs);
+      showMissed();
     },
     flush() {
       other.flush();
@@ -277,6 +286,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     },
     daily: view,
   };
+  showMissed();
   return Object.defineProperties(
     {},
     { ...routed, ...Object.getOwnPropertyDescriptors(own) },

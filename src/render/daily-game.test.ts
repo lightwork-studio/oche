@@ -15,6 +15,8 @@ import { resumeRunSession } from "../core/run/session";
 import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
+import { createSettingsStore } from "../platform/settings";
+import type { TextStorage } from "../platform/storage";
 import { pickStyle } from "../testing/pick-style";
 import { createDailyGame, type DailyGame } from "./daily-game";
 import {
@@ -481,6 +483,9 @@ describe("the daily run and the other run", () => {
       [PROFILE.save]: encodeProfile(count(parked, ...lost)),
     });
     const game = open(storage);
+    // The last try is over, so its summary comes first.
+    idle(game, SCREEN_GUARD_MS + STEP);
+    toTitle(game);
     game.startDaily();
     toTitle(game);
     expect(game.daily()?.today?.tries).toBe(COUNTED_RUNS + 2);
@@ -648,6 +653,184 @@ describe("the room to get ready", () => {
     expect(house.over).toEqual(["harbour-bar", "back-room", REGULATION.doubleOuter]);
     expect(dailyStyle("2026-12-22")).toBe("all-weathers");
     expect(house.later).toEqual(["harbour-bar", "back-room", expect.closeTo(170.6)]);
+  });
+});
+
+describe("the summary of a run that is over", () => {
+  /** A ladder of one leg, so that a run can be won in a test. */
+  const SHORT = {
+    ...LADDER,
+    venues: LADDER.venues.slice(0, 1),
+    legs: LADDER.legs.slice(0, 1),
+  };
+  /** What a player's PC keeps, and the page they open on it. */
+  function pc() {
+    const saves = memorySaveStorage();
+    const files = new Map<string, string>();
+    const texts: TextStorage = {
+      read: (name) => files.get(name) ?? null,
+      write: (name, value) => void files.set(name, value),
+    };
+    const load = (): DailyGame =>
+      createDailyGame("page", {
+        storage: saves,
+        settings: createSettingsStore({ storage: texts }),
+        now: clockAt().now,
+        ladder: SHORT,
+      });
+    return { saves, load };
+  }
+  const start = (game: DailyGame, kind: "daily" | "other"): void => {
+    if (kind === "daily") game.startDaily();
+    else startOther(game);
+  };
+  /** Plays the only leg until its result card is up, and the run is over. */
+  const playOut = (game: DailyGame, won: boolean): void => {
+    if (won) winLeg(game);
+    const playing = (): boolean => game.run()?.status === "playing";
+    while (playing()) {
+      stand(game, 1000);
+      // The daily run has a spare leg. The result that ends a run stays on show.
+      if (playing() && game.state.phase === "leg-over") game.resultAction();
+    }
+    // Past anything that holds a press on the result off.
+    stand(game, 1000);
+    expect(game.run()).toMatchObject({ screen: null, status: won ? "won" : "lost" });
+  };
+  const quit = (game: DailyGame): void => {
+    game.pause?.();
+    game.quitToMenu?.();
+  };
+  const cases = (["daily", "other"] as const).flatMap((kind) =>
+    [true, false].map((won) => ({ kind, won, how: won ? "won" : "lost" })),
+  );
+
+  it.each(cases)("comes up once after a reload: $kind, $how", ({ kind, won }) => {
+    const { saves, load } = pc();
+    const game = load();
+    start(game, kind);
+    playOut(game, won);
+    const seed = game.run()?.seed;
+    const profile = savedProfile(saves);
+    expect(profile.totals).toMatchObject({ runs: 1, runsWon: won ? 1 : 0 });
+
+    const again = load();
+    expect(again.run()).toMatchObject({ screen: "summary", seed, status: won ? "won" : "lost" });
+    // It lists what the run earned, which isn't counted or announced again.
+    expect(again.earnedShown).toBe(0);
+    expect(again.hudRun()?.progress?.toasts).toEqual([]);
+    expect(savedProfile(saves)).toEqual(profile);
+    idle(again, SCREEN_GUARD_MS + STEP);
+    again.quitToMenu?.();
+    expect(again.run()?.screen).toBe("title");
+    idle(again, 2000);
+    expect(again.run()?.screen).toBe("title");
+
+    const third = load();
+    idle(third, 2000);
+    expect(third.run()?.screen).toBe("title");
+    expect(savedProfile(saves)).toEqual(profile);
+  });
+
+  it.each(cases)("comes before the title when the player quits: $kind, $how", ({ kind, won }) => {
+    const { saves, load } = pc();
+    const game = load();
+    start(game, kind);
+    playOut(game, won);
+    const profile = savedProfile(saves);
+    quit(game);
+    expect(game.run()).toMatchObject({ screen: "summary", paused: false });
+    expect(game.hudRun()?.progress?.toasts).toEqual([]);
+    // The second click of a double click on Quit doesn't take it away again, or start another run.
+    idle(game, 100);
+    game.quitToMenu?.();
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("summary");
+    idle(game, SCREEN_GUARD_MS);
+    game.quitToMenu?.();
+    expect(game.run()?.screen).toBe("title");
+    idle(game, 2000);
+    expect(game.run()?.screen).toBe("title");
+    expect(savedProfile(saves)).toEqual(profile);
+    expect(load().run()?.screen).toBe("title");
+  });
+
+  it("isn't shown again after the player went there from the result", () => {
+    for (const { kind, won } of cases) {
+      const { load } = pc();
+      const game = load();
+      start(game, kind);
+      playOut(game, won);
+      game.resultAction();
+      expect(game.run()?.screen).toBe("summary");
+      expect(load().run()?.screen).toBe("title");
+    }
+  });
+
+  it("comes up for both kinds of run, one after the other", () => {
+    const { saves, load } = pc();
+    const game = load();
+    start(game, "other");
+    playOut(game, true);
+    const elsewhere = pc();
+    const daily = elsewhere.load();
+    start(daily, "daily");
+    playOut(daily, false);
+    saves.files.set(DAILY.save, text(elsewhere.saves, DAILY.save));
+
+    const last = load();
+    expect(last.run()).toMatchObject({ screen: "summary", status: "won", daily: null });
+    idle(last, SCREEN_GUARD_MS + STEP);
+    last.quitToMenu?.();
+    idle(last, STEP);
+    expect(last.run()).toMatchObject({ screen: "summary", status: "lost", daily: { day: DAY } });
+    // The click that closed the first may have been a double click.
+    last.quitToMenu?.();
+    expect(last.run()?.screen).toBe("summary");
+    idle(last, SCREEN_GUARD_MS + STEP);
+    last.quitToMenu?.();
+    idle(last, 1000);
+    expect(last.run()?.screen).toBe("title");
+    const reloaded = load();
+    idle(reloaded, 1000);
+    expect(reloaded.run()?.screen).toBe("title");
+  });
+
+  it("comes up once its file can be read, also when New run would have replaced it", () => {
+    for (const pressed of [false, true]) {
+      const { saves, load } = pc();
+      const game = load();
+      start(game, "other");
+      playOut(game, false);
+      const { read } = saves;
+      saves.read = () => {
+        throw new Error("EBUSY");
+      };
+      const held = load();
+      idle(held, LOCKED_RETRY_MS + STEP);
+      expect(held.run()?.screen).toBe("title");
+      saves.read = read;
+      if (pressed) held.newRun?.();
+      else idle(held, LOCKED_RETRY_MS + STEP);
+      expect(held.run()).toMatchObject({ screen: "summary", status: "lost" });
+    }
+  });
+
+  it("isn't taken for that of the run started after it", () => {
+    const { saves, load } = pc();
+    const game = load();
+    start(game, "other");
+    playOut(game, false);
+    quit(game);
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.newRun?.();
+    pickStyle(game);
+    toTitle(game);
+    expect(load().run()).toMatchObject({ screen: "title", canContinue: true });
+    game.continueRun?.();
+    playOut(game, false);
+    expect(savedProfile(saves).totals.runs).toBe(2);
+    expect(load().run()).toMatchObject({ screen: "summary", number: 2 });
   });
 });
 
