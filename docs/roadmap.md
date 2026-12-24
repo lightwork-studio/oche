@@ -285,7 +285,7 @@ The goal is that it runs as a proper Windows game.
   - Fix every P0–P2 bug in `docs/bug-bash.md`, one PR per bug, titled `M6.T4: <bug id> …`.
   - Each PR marks its bug fixed in the list.
   - The PR that fixes the last open P0–P2 bug also ticks this task.
-- [ ] **M6.T5** Store kit. _after: every task of M3–M5 except the live test of M5.T5_
+- [x] **M6.T5** Store kit. _after: every task of M3–M5 except the live test of M5.T5_ #42
   - Capsule images, screenshots and a trailer capture script.
   - A store description draft in `docs/store/`.
 - [ ] **M6.T6** Version 1.0.0-rc. _after: every other task_

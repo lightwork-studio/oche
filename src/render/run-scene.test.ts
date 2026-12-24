@@ -824,7 +824,12 @@ describe("the opponent choice in the game", () => {
     idle(game, CHOICE_GUARD_MS);
     game.chooseOpponent?.("safer");
     expect(venues()).toEqual({ now: "harbour-bar", next: null });
-    // Lost there, the run's summary is followed by a new run, back in the first room.
+    // Lost there, the night's spare leg covers it, and the leg is played again in the same room.
+    finish(game, false);
+    game.resultAction();
+    expect(game.run()).toMatchObject({ screen: null, leg: 3 });
+    expect(venues()).toEqual({ now: "harbour-bar", next: null });
+    // Lost again, the run's summary is followed by a new run, back in the first room.
     finish(game, false);
     game.resultAction();
     expect(game.run()?.screen).toBe("summary");

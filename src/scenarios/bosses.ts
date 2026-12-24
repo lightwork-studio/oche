@@ -1,5 +1,7 @@
 import { GAME_CONTENT } from "../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { LEVEL_TIER } from "../core/content/tiers";
+import { NO_EFFECTS } from "../core/effects/pipeline";
 import { snapshotPlay, startPlay } from "../core/play/play";
 import { createRng } from "../core/rng";
 import { autoplayInput } from "../core/run/autoplay";
@@ -24,7 +26,7 @@ import { scripted } from "./scripted-input";
 function runAt(seed: string, leg: number): RunState {
   const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
   return {
-    ...startRun(seed, PLACEHOLDER_LADDER),
+    ...startRun(seed, PLACEHOLDER_LADDER, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER }),
     leg,
     results: Array.from({ length: leg }, (_, i) => ({ leg: i, ...won })),
     gold: 40 * leg,

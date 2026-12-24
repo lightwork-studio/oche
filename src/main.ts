@@ -2,7 +2,10 @@ import { launchApp, startApp } from "./app";
 import { createRunScene } from "./render/run-scene";
 import { bootWithTestHook } from "./testing/boot";
 import { loadUiFonts } from "./ui/fonts";
+import { GAME_NAME } from "./ui/game-name";
 import { showStartupError } from "./ui/startup-error";
+
+document.title = GAME_NAME;
 
 const root = document.getElementById("app");
 if (!root) {

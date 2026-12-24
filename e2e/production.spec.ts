@@ -96,6 +96,7 @@ test.describe("production build", () => {
     await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
     // The title first, with nothing saved to continue.
     await expect(page.getByTestId("title-name")).toHaveText("Oche");
+    await expect(page).toHaveTitle("Oche");
     await expect(page.getByTestId("continue-run")).toBeHidden();
     // Every text the timer shows, from before the run starts. Reading it from here can take a busy
     // machine seconds, and it runs in real time.

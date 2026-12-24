@@ -315,7 +315,11 @@ function createPoser({ torsos, heads, uppers, forearms, pints, hats }: Parts) {
   };
 }
 
-/** The figures' material: near black, with the two lights caught along their edges. */
+/**
+ * The figures' material: near black, with the two lights caught along their edges. Where a light only
+ * grazes the outline, what it reaches is narrower than a pixel and would be a dotted line, so there it is
+ * dimmed: such a line fades out before it breaks up.
+ */
 function silhouette(uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: "oche-crowd",
@@ -348,6 +352,7 @@ function silhouette(uniforms: Record<string, THREE.IUniform>): THREE.ShaderMater
         vec3 light = tint * ( 0.05 + 0.06 * max( n.y, 0.0 ) );
         for ( int i = 0; i < 2; i ++ ) {
           float lit = max( dot( n, rimFrom[ i ] ), 0.0 );
+          lit *= mix( 1.0, smoothstep( 0.15, 0.65, lit ), pow( edge, 6.0 ) );
           light += rimColour[ i ] * glow * lit * ( 0.55 * pow( edge, 3.0 ) + 0.3 * tint * edge );
         }
         gl_FragColor = vec4( light * level, 1.0 );

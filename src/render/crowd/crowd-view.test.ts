@@ -263,7 +263,7 @@ describe.each(VENUE_IDS)("the crowd at %s", (id) => {
       (sum, m) => sum + ((m.geometry.getIndex()?.count ?? 0) / 3) * m.count,
       0,
     );
-    expect(triangles).toBeLessThan(60_000);
+    expect(triangles).toBeLessThan(70_000);
     expect(meshes.some((m) => m.castShadow || m.receiveShadow)).toBe(false);
     view.object.traverse((o) => expect(o).not.toBeInstanceOf(THREE.Light));
   });

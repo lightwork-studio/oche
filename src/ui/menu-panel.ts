@@ -2,6 +2,7 @@ import { parseSeedInput } from "../core/run/seed";
 import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
 import type { FocusLayer } from "./focus";
+import { GAME_NAME } from "./game-name";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
 
 /**
@@ -52,7 +53,7 @@ export function createMenuPanel(
   win: Window = window,
 ): MenuPanel {
   // The title.
-  const title = overlay("title", "Oche");
+  const title = overlay("title", GAME_NAME);
   const name = el("div", "hud-menu-name", "title-name");
   const tagline = el("div", "hud-result-line", "title-line");
   const resume = el("div", "hud-menu-resume", "title-resume");
