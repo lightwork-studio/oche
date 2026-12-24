@@ -543,7 +543,8 @@ describe("the sway and breathe upgrades", () => {
     const house = [...new Set([...evens, 50, 25, ...trebles])].sort((a, b) => a - b);
     expect(steadied("house-rules")).toEqual(house);
     expect(steadied()).not.toContain(19);
-    expect(steadied("wild-double")).toContain(19);
+    expect(steadied("wild-double")).toContain(9);
+    expect(steadied("wild-double")).not.toContain(19);
     // Not between the player's visits.
     expect(hand(null, "ice-in-the-veins")).toEqual(base);
   });
@@ -668,7 +669,7 @@ describe("the dart count and value upgrades", () => {
     expect(pipeline.score(T20, {}, own(501)).hit.score).toBe(60);
   });
 
-  it("House Rules lets the outer bull and any treble finish a leg, and Wild Double any single", () => {
+  it("House Rules lets the outer bull and any treble finish a leg, and Wild Double any bed from 10 down", () => {
     const finish = (id: string | null, hit: Hit, left: number): number | null =>
       play(id === null ? owning() : owning(id), [hit], 0, left).match.winner;
     for (const [hit, left] of [
@@ -679,9 +680,14 @@ describe("the dart count and value upgrades", () => {
       expect(finish("house-rules", hit, left)).toBe(0);
       expect(finish("wild-double", hit, left)).toBeNull();
     }
-    // A single busts with House Rules, and wins with Wild Double. The doubles still finish.
-    expect(finish("house-rules", S20, 20)).toBeNull();
-    expect(finish("wild-double", S20, 20)).toBe(0);
+    // A single busts with House Rules, and wins with Wild Double once there is little enough left.
+    // The doubles still finish.
+    const S10: Hit = { ring: "single", segment: 10, score: 10 };
+    const T3: Hit = { ring: "treble", segment: 3, score: 9 };
+    expect(finish("house-rules", S10, 10)).toBeNull();
+    expect(finish("wild-double", S10, 10)).toBe(0);
+    expect(finish("wild-double", T3, 9)).toBe(0);
+    expect(finish("wild-double", S20, 20)).toBeNull();
     for (const id of ["house-rules", "wild-double"]) {
       expect(finish(id, D20, 40)).toBe(0);
       for (const hit of [T20, S20, OUTER_BULL]) {
@@ -1003,9 +1009,10 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
     const on = Object.entries(n).flatMap(([ring, one]) => (one === 1 ? [ring] : []));
     return [
       "finish a leg on",
-      ...on.map((r) => `${r === "treble" || r === "single" ? "any" : "the"} ${RING_WORDS[r]}`),
+      ...on.map((r) => `${r === "treble" ? "any" : "the"} ${RING_WORDS[r]}`),
     ];
   },
+  "low-finish": (n) => [`ith ${n.upTo} or less left`, "finish a leg on any bed"],
   "bust-guard": (n) => [
     `${TIMES[n.perLeg ?? 0]?.toLowerCase()} a leg`,
     "would bust scores nothing",

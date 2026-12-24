@@ -472,6 +472,25 @@ export const ringFinish = defineFactory({
   }),
 });
 
+/** Rules: with `upTo` or less left, the player's darts in every ring may finish the leg. */
+export const lowFinish = defineFactory({
+  type: "low-finish",
+  priority: PRIORITY.rules,
+  scope: "player",
+  numbers: { upTo: { min: 1, max: 60, integer: true } },
+  create: ({ id, priority, scope, numbers }) => ({
+    id,
+    priority,
+    scope,
+    ...STATELESS,
+    scoreSteps: [numbers.upTo],
+    scoreHit: (s, { dart }) =>
+      !s.canFinish && s.hit.score > 0 && dart.remaining <= numbers.upTo
+        ? { ...s, canFinish: true }
+        : s,
+  }),
+});
+
 /**
  * Rules: forgives a bust of the player's, at most `perLeg` times a leg: the dart scores nothing and
  * the visit goes on if it has darts left. The state counts the busts forgiven this leg.
@@ -735,6 +754,7 @@ export const UPGRADE_FACTORIES: readonly EffectFactory[] = Object.freeze([
   ringScore,
   earlyScore,
   ringFinish,
+  lowFinish,
   bustGuard,
   extraDart,
   ringGold,

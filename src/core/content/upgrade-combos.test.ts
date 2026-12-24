@@ -180,16 +180,16 @@ describe("upgrades that touch the same number", () => {
 
   it("multiply a ring's width, the set bonus included", () => {
     // Two of the Treble Club: ×1.1.
-    expect(width(["fat-wire", "old-faithful"], "treble")).toBeCloseTo(1.2 * 1.15 * 1.1, 9);
+    expect(width(["fat-wire", "old-faithful"], "treble")).toBeCloseTo(1.2 * 1.12 * 1.1, 9);
     expect(width(["fat-wire", "needle-point"], "treble")).toBeCloseTo(1.2 * 0.75 * 1.1, 9);
-    expect(width(["old-faithful", "needle-point"], "treble")).toBeCloseTo(1.15 * 0.75 * 1.1, 9);
+    expect(width(["old-faithful", "needle-point"], "treble")).toBeCloseTo(1.12 * 0.75 * 1.1, 9);
     expect(width(["wide-lane", "old-faithful"], "double", { "wide-lane": 3 })).toBeCloseTo(
       1.7 * 1.15 * 1.2,
       9,
     );
-    expect(width(["bullseye-lens", "old-faithful"], "bull")).toBeCloseTo(1.5 * 1.15, 9);
+    expect(width(["bullseye-lens", "old-faithful"], "bull")).toBeCloseTo(1.5 * 1.12, 9);
     expect(width(["dinner-plate", "bullseye-lens"], "outerBull")).toBeCloseTo(1.7 * 1.2 * 1.2, 9);
-    expect(width(["dinner-plate", "old-faithful"], "outerBull")).toBeCloseTo(1.7 * 1.15, 9);
+    expect(width(["dinner-plate", "old-faithful"], "outerBull")).toBeCloseTo(1.7 * 1.12, 9);
   });
 
   it("multiply a treble's score, rounded once at the end", () => {
@@ -283,12 +283,14 @@ describe("upgrades that touch the same number", () => {
     expect(rewardOf(owning(["golden-arrows"]), checkout, D20).gold).toBe(20);
   });
 
-  it("let the singles finish with Wild Double, the rest with House Rules, and every bed with both", () => {
-    const finishes = (...ids: string[]) =>
-      [T20, D20, BULL, OUTER_BULL, S20].map((h) => owning(ids).score(h, {}, own(60)).canFinish);
-    expect(finishes("house-rules")).toEqual([true, true, true, true, false]);
-    expect(finishes("wild-double")).toEqual([false, true, true, false, true]);
-    expect(finishes("house-rules", "wild-double")).toEqual([true, true, true, true, true]);
+  it("let every bed finish with Wild Double from 10 down, and all but the singles with House Rules", () => {
+    const finishes = (left: number, ...ids: string[]) =>
+      [T20, D20, BULL, OUTER_BULL, S20].map((h) => owning(ids).score(h, {}, own(left)).canFinish);
+    expect(finishes(10, "house-rules")).toEqual([true, true, true, true, false]);
+    expect(finishes(10, "wild-double")).toEqual([true, true, true, true, true]);
+    expect(finishes(11, "wild-double")).toEqual([false, true, true, false, false]);
+    expect(finishes(11, "house-rules", "wild-double")).toEqual([true, true, true, true, false]);
+    expect(finishes(10, "house-rules", "wild-double")).toEqual([true, true, true, true, true]);
   });
 });
 
@@ -299,9 +301,9 @@ describe("upgrades that touch the same number", () => {
 function deadEnds(pipeline: EffectPipeline): number[] {
   const states = pipeline.initialStates();
   const hits = hitsOf(boardOf(pipeline));
-  // No upgrade scores a dart by what is left but for the limits of Top Shelf Only, Day Shift and Fast
-  // Start, so each side of them is scored once.
-  const limits = [170, 200, 300, 701];
+  // No upgrade scores a dart by what is left but for the limits of Wild Double, Top Shelf Only, Day
+  // Shift and Fast Start, so each side of them is scored once.
+  const limits = [10, 170, 200, 300, 701];
   const scoredAt = limits.map((left) => hits.map((hit) => pipeline.score(hit, states, own(left))));
   const open = new Set<number>();
   const dead: number[] = [];
@@ -481,7 +483,7 @@ describe("the checkout hint with any upgrades", () => {
 describe("a leg with any upgrades", () => {
   /** Every set of up to four upgrades that change what a dart scores or finishes. */
   const scoring = UPGRADE_CONTENT.filter((d) =>
-    ["segment-value", "treble-trade", "ring-score", "early-score", "ring-finish"].includes(
+    ["segment-value", "treble-trade", "ring-score", "early-score", "ring-finish", "low-finish"].includes(
       d.effect.type,
     ),
   ).map((d) => d.id);
