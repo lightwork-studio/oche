@@ -13,8 +13,8 @@ import {
 
 /**
  * The Flick controls in the page: switched on in the settings, a push of the mouse throws. The pushes
- * have their times from the test, so a slow machine makes no slow throws of them. Those with the browser's
- * own mouse, which it holds in place, are as slow as the machine, so they are only checked for the throw.
+ * have their times from the test, also those with the browser's own mouse (`handOn`), so a slow machine
+ * makes no slow throws of them.
  */
 
 /** Where the treble 20 is in the window, about. */
@@ -58,11 +58,58 @@ const game = async (page: Page) => (await readState(page)).game;
 
 const held = (page: Page) => page.evaluate(() => document.pointerLockElement !== null);
 
-/** Grips with the browser's own mouse at `T20` and pushes it up by `dy` pixels. It is still held then. */
-async function gripAndPush(page: Page, dy: number): Promise<void> {
-  await page.mouse.down();
-  await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
-  await page.mouse.move(T20.x * 1280, T20.y * 720 - dy, { steps: 6 });
+const BUTTON_BITS = { left: 1, right: 2 } as const;
+type Button = keyof typeof BUTTON_BITS;
+
+/**
+ * A hand on the browser's own mouse, at `T20`. The browser holds the pointer for it as for any other, but
+ * each event has its time from the test: a real hand's push doesn't get slower with the page, and one that
+ * is handed over a step at a time does, by seconds where the page draws a frame a second.
+ */
+async function handOn(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  let at = { x: T20.x * 1280, y: T20.y * 720 };
+  let buttons = 0;
+  let atMs = 0;
+  const send = (
+    type: "mousePressed" | "mouseMoved" | "mouseReleased",
+    button: Button | "none",
+  ): Promise<unknown> =>
+    browser.send("Input.dispatchMouseEvent", {
+      type,
+      ...at,
+      button,
+      buttons,
+      clickCount: button === "none" ? 0 : 1,
+      timestamp: atMs / 1000,
+    });
+  return {
+    /** Presses a button. The first one is pressed now, by the page's clock, and all else goes on from there. */
+    async press(button: Button = "left"): Promise<void> {
+      if (buttons === 0) {
+        at = { x: T20.x * 1280, y: T20.y * 720 };
+        atMs = await page.evaluate(() => performance.timeOrigin + performance.now());
+      } else atMs += 20;
+      buttons |= BUTTON_BITS[button];
+      await send("mousePressed", button);
+    },
+    /** Once the browser holds the pointer, pushes up by `dy` pixels in a tenth of a second. */
+    async push(dy: number): Promise<void> {
+      await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
+      const [from, fromMs] = [at.y, atMs + 50];
+      const steps = 6;
+      for (let i = 1; i <= steps; i++) {
+        at = { ...at, y: from - (dy * i) / steps };
+        atMs = fromMs + (100 * i) / steps;
+        await send("mouseMoved", "none");
+      }
+    },
+    async release(button: Button = "left"): Promise<void> {
+      atMs += 5;
+      buttons &= ~BUTTON_BITS[button];
+      await send("mouseReleased", button);
+    },
+  };
 }
 
 test.describe("the Flick controls", () => {
@@ -148,18 +195,22 @@ test.describe("the Flick controls", () => {
     await page.mouse.move(T20.x * 1280, T20.y * 720);
     await advance(page, 50);
     const aim = (await game(page))?.aim;
+    const hand = await handOn(page);
     for (let dart = 1; dart <= 3; dart++) {
+      await hand.press();
       // Further than the window goes.
-      await gripAndPush(page, 500);
+      await hand.push(500);
       await advance(page, 20);
       expect(await game(page)).toMatchObject({ aim, darts: { length: dart - 1 } });
-      await page.mouse.up();
+      await hand.release();
       await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
       await advance(page, 20);
       const thrown = await game(page);
       expect(thrown?.darts, `dart ${dart}`).toHaveLength(dart);
       expect(thrown?.aim).toEqual(aim);
-      expect((await readState(page)).input.pointer).toEqual({
+      const { controls, input } = await readState(page);
+      expect(controls?.said).toEqual({ speed: "clean", side: "clean" });
+      expect(input.pointer).toEqual({
         x: expect.closeTo(T20.x, 3),
         y: expect.closeTo(T20.y, 3),
       });
@@ -174,10 +225,12 @@ test.describe("the Flick controls", () => {
     await page.mouse.move(T20.x * 1280, T20.y * 720);
     await advance(page, 50);
     const aim = (await game(page))?.aim;
-    await gripAndPush(page, 150);
+    const hand = await handOn(page);
+    await hand.press();
+    await hand.push(150);
     await page.keyboard.press("Escape");
     await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
-    await page.mouse.up();
+    await hand.release();
     await advance(page, 20);
     const state = await readState(page);
     expect(state.game).toMatchObject({ phase: "aiming", dartsLeft: 3, aim });
@@ -200,34 +253,35 @@ test.describe("the Flick controls", () => {
     await atTheOche(page);
     const { mouse } = page;
     const start = { x: T20.x * 1280, y: T20.y * 720 };
+    const hand = await handOn(page);
     for (const [dart, first] of (["left", "right"] as const).entries()) {
       await mouse.move(start.x, start.y);
       await advance(page, 50);
-      await mouse.down({ button: first });
-      await mouse.down({ button: first === "left" ? "right" : "left" });
+      await hand.press(first);
+      await hand.press(first === "left" ? "right" : "left");
       await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
       expect((await readState(page)).input.buttons).toEqual([0, 2]);
-      await mouse.move(start.x, start.y - 150, { steps: 6 });
-      await mouse.up({ button: "left" });
+      await hand.push(150);
+      await hand.release("left");
       // The right one is still down.
       await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
       await advance(page, 20);
       const state = await readState(page);
       expect(state.input.buttons).toEqual([2]);
-      expect(state.controls?.gripped).toBe(false);
+      expect(state.controls).toMatchObject({ gripped: false, said: { speed: "clean" } });
       expect(state.game?.darts, first).toHaveLength(dart + 1);
-      await mouse.up({ button: "right" });
+      await hand.release("right");
       expect((await readState(page)).input.buttons).toEqual([]);
       await advance(page, 700);
     }
     // With the right one let go first, the dart stays in the hand until the left one is up.
     await mouse.move(start.x, start.y);
-    await mouse.down();
-    await mouse.down({ button: "right" });
+    await hand.press("left");
+    await hand.press("right");
     await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
-    await mouse.up({ button: "right" });
+    await hand.release("right");
     expect((await readState(page)).controls?.gripped).toBe(true);
-    await mouse.up();
+    await hand.release("left");
     await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
     const { input, controls } = await readState(page);
     expect(input.buttons).toEqual([]);
