@@ -34,13 +34,13 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "Your treble ring is 15% wider.",
-        effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, treble: 1.15 } },
+        description: "Your treble ring is 10% wider.",
+        effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, treble: 1.1 } },
       },
       {
         count: 4,
-        description: "Your trebles score 20% more.",
-        effect: { type: "ring-score", numbers: { ...NO_RING_FACTOR, treble: 1.2 } },
+        description: "Your trebles score 15% more.",
+        effect: { type: "ring-score", numbers: { ...NO_RING_FACTOR, treble: 1.15 } },
       },
     ],
   },
@@ -66,8 +66,8 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "Your bull and your outer bull are 30% wider.",
-        effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, bull: 1.3, outerBull: 1.3 } },
+        description: "Your bull and your outer bull are 20% wider.",
+        effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, bull: 1.2, outerBull: 1.2 } },
       },
       {
         count: 4,
@@ -82,13 +82,13 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "The aim sways 10% less.",
-        effect: { type: "sway-scale", numbers: { factor: 0.9 } },
+        description: "The aim sways 15% less.",
+        effect: { type: "sway-scale", numbers: { factor: 0.85 } },
       },
       {
         count: 4,
-        description: "The aim drifts 25% slower.",
-        effect: { type: "sway-pace", numbers: { factor: 0.75 } },
+        description: "The aim drifts 35% slower.",
+        effect: { type: "sway-pace", numbers: { factor: 0.65 } },
       },
     ],
   },

@@ -439,7 +439,7 @@ export const earlyScore = defineFactory({
   type: "early-score",
   priority: PRIORITY.scale,
   scope: "player",
-  numbers: { above: { min: 170, max: 1000, integer: true }, ...perRing({ min: 1, max: 4 }) },
+  numbers: { above: { min: 170, max: 1000, integer: true }, ...perRing({ min: 0, max: 4 }) },
   create: ({ id, priority, scope, numbers }) => ({
     id,
     priority,
@@ -596,27 +596,48 @@ export const checkoutInterest = defineFactory({
   }),
 });
 
-/** Gold: a 180 or better pays `maximum` more, and a checkout `checkout` more ("adds"). */
-export const bonusGold = defineFactory({
-  type: "bonus-gold",
+/** Gold: a checkout pays `checkout` more (an "add"). */
+export const checkoutGold = defineFactory({
+  type: "checkout-gold",
+  priority: PRIORITY.add,
+  scope: "player",
+  numbers: { checkout: { min: 0, max: 1000, integer: true } },
+  create: ({ id, priority, scope, numbers }) => ({
+    id,
+    priority,
+    scope,
+    ...STATELESS,
+    modifyReward: (r) => (r.kind === "checkout" ? { ...r, gold: r.gold + numbers.checkout } : r),
+  }),
+});
+
+/**
+ * Gold: a visit of the player's that scores `atLeast` or more, however many darts it had, pays `gold`
+ * (an "add"). A bust scores nothing, so it pays nothing.
+ */
+export const visitGold = defineFactory({
+  type: "visit-gold",
   priority: PRIORITY.add,
   scope: "player",
   numbers: {
-    maximum: { min: 0, max: 1000, integer: true },
-    checkout: { min: 0, max: 1000, integer: true },
+    atLeast: { min: 1, max: 1000, integer: true },
+    gold: { min: 0, max: 1000, integer: true },
   },
   create: ({ id, priority, scope, numbers }) => ({
     id,
     priority,
     scope,
     ...STATELESS,
-    modifyReward: (r) => (r.kind === "dart" ? r : { ...r, gold: r.gold + numbers[r.kind] }),
+    modifyReward: (r, { visit }) =>
+      r.kind === "visit" && visit !== null && visit.scored >= numbers.atLeast
+        ? { ...r, gold: r.gold + numbers.gold }
+        : r,
   }),
 });
 
 /**
  * Gold: multiplies what a dart, a 180 and a checkout pay by the number of each (a "scale"), so what
- * other upgrades add is multiplied too.
+ * other upgrades add is multiplied too. What an upgrade pays for a visit stays as it is.
  */
 export const goldScale = defineFactory({
   type: "gold-scale",
@@ -632,7 +653,7 @@ export const goldScale = defineFactory({
     priority,
     scope,
     ...STATELESS,
-    modifyReward: (r) => ({ ...r, gold: r.gold * numbers[r.kind] }),
+    modifyReward: (r) => (r.kind === "visit" ? r : { ...r, gold: r.gold * numbers[r.kind] }),
   }),
 });
 
@@ -719,7 +740,8 @@ export const UPGRADE_FACTORIES: readonly EffectFactory[] = Object.freeze([
   ringGold,
   streakGold,
   checkoutInterest,
-  bonusGold,
+  checkoutGold,
+  visitGold,
   goldScale,
   crowdGold,
   repeatGold,

@@ -1,7 +1,13 @@
 import { boardTargets, type Target } from "../core/ai/targets";
 import type { BoardGeometry } from "../core/board/geometry";
 import { GAME_CONTENT } from "../core/content/game";
-import { shutNumbers } from "../core/content/quirks";
+import {
+  BRACED,
+  type CopycatState,
+  type PutOffState,
+  shutNumbers,
+  WISE,
+} from "../core/content/quirks";
 import { currentLeg } from "../core/match/match";
 import type { HitScorer } from "../core/match/rules";
 import type { PlayConfig, PlayState } from "../core/play/play";
@@ -15,8 +21,10 @@ import type { SkillPolicy } from "./policy";
  * quirk keeps nor when a rule is due.
  *
  * - **Copycat**: the last dart of a visit goes to a poor number among poor ones, and they follow it.
+ *   While the HUD says they are wise to it, it doesn't.
  * - **Unlucky Number**: one dart a visit in it, until one is.
- * - **Same Old Double**: the same with their double, once they can finish.
+ * - **Same Old Double**: the same with their double, once they are close to a finish (`CLOSE`), but
+ *   not while the HUD says they are braced.
  * - **Second Helpings**: no second dart at a number this visit has hit already. Under **Any Other
  *   Business** the same from the moment a part of the board shuts, since feeding comes after that.
  * - **Shuts Up Shop**, **Closed for Inspection**: nothing here. No bot aims for points at a number that
@@ -35,6 +43,8 @@ export type AimChoice = (
 
 /** The highest score three darts can finish. */
 const FINISH = 170;
+/** With this or less the opponent is close to a finish, and it is time to put them off. */
+const CLOSE = 100;
 /** With this or less one dart can finish. */
 const ONE_DART = 40;
 
@@ -56,15 +66,19 @@ type Answer = (at: Situation) => Target | null;
 const segmentOf = (id: string): number => GAME_CONTENT.get(id).effect.numbers.segment ?? 0;
 
 export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
-  copycat: ({ dartsLeft, remaining, theirs, bed }) =>
-    dartsLeft === 1 && remaining > FINISH && theirs > FINISH ? bed("T6") : null,
+  copycat: ({ state, dartsLeft, remaining, theirs, bed }) => {
+    const { last } = state.effects.copycat as CopycatState;
+    if (last === WISE) return null;
+    return dartsLeft === 1 && remaining > FINISH && theirs > FINISH ? bed("T6") : null;
+  },
   "unlucky-number": ({ hit, remaining, bed }) => {
     const unlucky = segmentOf("unlucky-number");
     return remaining > FINISH && !hit.includes(unlucky) ? bed(`T${unlucky}`) : null;
   },
-  "same-old-double": ({ hit, remaining, dartsLeft, theirs, bed }) => {
+  "same-old-double": ({ state, hit, remaining, dartsLeft, theirs, bed }) => {
     const double = segmentOf("same-old-double");
-    if (theirs > FINISH || hit.includes(double)) return null;
+    const { on } = state.effects["same-old-double"] as PutOffState;
+    if (theirs > CLOSE || hit.includes(double) || on === BRACED) return null;
     const finishing = remaining <= ONE_DART && dartsLeft === 1;
     return finishing || remaining < 3 * double + 12 ? null : bed(`T${double}`);
   },
@@ -106,6 +120,7 @@ export const answering: AimChoice = (policy, state, config) => {
         geometry,
         without(hand.scorer),
         without(hand.house),
+        hand.steps,
       ),
   };
   return answer(at) ?? targetNow(policy, state, config);

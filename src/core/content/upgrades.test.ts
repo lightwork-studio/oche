@@ -174,16 +174,16 @@ describe("the forty upgrades", () => {
     for (const def of STAPLE_CONTENT) expect(def.traits).toBeUndefined();
   });
 
-  it("have three levels for six of them, and one for the others and the staples", () => {
-    const levels = GAME_CONTENT.ofKind("upgrade").filter((d) => maxLevel(d) > 1);
-    expect(levels.map((d) => [d.id, maxLevel(d)])).toEqual([
-      ["fat-wire", 3],
-      ["wide-lane", 3],
-      ["chalked-fingers", 3],
-      ["deep-lungs", 3],
-      ["spare-flight", 3],
-      ["pint-money", 3],
-    ]);
+  it("have three levels, but for the staples, the legendaries, the gold and the two that switch on", () => {
+    const flat = GAME_CONTENT.ofKind("upgrade").filter((d) => maxLevel(d) !== 3);
+    expect(flat.map((d) => [d.id, maxLevel(d)])).toEqual(
+      [
+        ...["fresh-flights", "bar-towel", "lodestone-tips", "house-rules"],
+        ...["top-shelf-only", "wild-double", "bull-market", "prize-cheque", "gold-watch"],
+        ...["tab-runner", "silver-service", "same-again", "tip-jar", "crowd-pleaser"],
+        ...["encore", "golden-arrows"],
+      ].map((id) => [id, 1]),
+    );
   });
 
   it("leave no placeholder in the game's content", () => {
@@ -794,19 +794,34 @@ describe("the economy upgrades", () => {
     expect(goldAdded("crowd-pleaser", hits)).toEqual([0, 0, 0, 2, 2, 2]);
   });
 
-  it("Prize Cheque pays 15 more gold for a checkout, and Encore 40 for a visit of 180", () => {
-    const extra = (id: string, kind: Reward["kind"]) => {
-      const sum = (r: ReturnType<typeof play>) =>
-        r.rewards.filter((w) => w.kind === kind).reduce((s, w) => s + w.gold, 0);
-      return sum(play(owning(id), NINE_DARTS)) - sum(play(owning(), NINE_DARTS));
-    };
-    expect(["dart", "maximum", "checkout"].map((k) => extra("prize-cheque", k as "dart"))).toEqual([
-      0, 0, 15,
-    ]);
-    // Two visits of 180.
-    expect(["dart", "maximum", "checkout"].map((k) => extra("encore", k as "dart"))).toEqual([
-      0, 80, 0,
-    ]);
+  it("Prize Cheque pays 15 more gold for a checkout", () => {
+    const paid = (r: ReturnType<typeof play>, kind: Reward["kind"]) =>
+      r.rewards.filter((w) => w.kind === kind).reduce((s, w) => s + w.gold, 0);
+    const [plain, prize] = [play(owning(), NINE_DARTS), play(owning("prize-cheque"), NINE_DARTS)];
+    for (const [kind, more] of [
+      ["dart", 0],
+      ["visit", 0],
+      ["maximum", 0],
+      ["checkout", 15],
+    ] as const) {
+      expect(paid(prize, kind) - paid(plain, kind), kind).toBe(more);
+    }
+  });
+
+  it("Encore pays 10 gold for a visit of 100 or more, and nothing for less or for a bust", () => {
+    const paid = (hits: readonly Hit[], ...ids: string[]) =>
+      play(owning(...ids), hits)
+        .rewards.filter((w) => w.kind === "visit")
+        .map((w) => w.gold);
+    // 100 exactly, then 99, then 180: the visits in between pay nothing, and no reward is made.
+    expect(paid([T20, S20, S20, T19, S20, S20, T20, T20, T20], "encore")).toEqual([10, 10]);
+    expect(paid([T19, S20, S20], "encore")).toEqual([]);
+    // Without it a visit is never a reward, whatever it scores.
+    expect(paid(NINE_DARTS)).toEqual([]);
+    // 180, 180 and then 141 - 180: the third visit busts.
+    expect(paid([...Array.from({ length: 9 }, () => T20)], "encore")).toEqual([10, 10]);
+    // The crowd and Golden Arrows leave it as it is.
+    expect(paid([T20, T20, T20, T20, T20, T20], "encore", "golden-arrows")).toEqual([10, 10]);
   });
 
   it("Golden Arrows doubles what each dart pays, and not the bonuses", () => {
@@ -1050,10 +1065,8 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
     `${TIMES[n.perLeg ?? 0]?.toLowerCase()} a leg`,
     "would bust scores nothing",
   ],
-  "bonus-gold": (n) => [
-    ...(n.maximum ? [`a visit of 180 or more pays ${n.maximum} more gold`] : []),
-    ...(n.checkout ? [`every checkout pays ${n.checkout} more gold`] : []),
-  ],
+  "checkout-gold": (n) => [`every checkout pays ${n.checkout} more gold`],
+  "visit-gold": (n) => [`a visit that scores ${n.atLeast} or more pays ${n.gold} gold`],
   "gold-scale": (n) => [
     ...(n.dart === 2 ? ["every dart that pays gold pays double"] : []),
     ...(n.checkout !== 1 ? [`heckouts pay ${percent((n.checkout ?? 1) - 1)} more gold`] : []),

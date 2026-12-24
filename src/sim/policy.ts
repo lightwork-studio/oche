@@ -47,8 +47,11 @@
  * 2. With every slot taken, and `sells` on, sell the worst-rated upgrade it holds for a new offer
  *    rated at least `sellMargin` higher that the refund makes affordable. Otherwise buy the
  *    best-rated level it can afford rated at least `minValue`, which needs no slot.
- * 3. Otherwise, when no offer on the counter is rated at least `rerollBelow`, reroll, at most
- *    `maxRerolls` times a visit, and only if it keeps `rerollKeep` gold after paying.
+ * 3. Otherwise, when the counter has nothing to come back for, reroll if it keeps `rerollKeep` gold
+ *    after paying: at most `maxRerolls` times a visit, and past that as long as one costs no more than
+ *    `rerollShare` of the gold it holds. A player with hundreds of gold and nothing to buy looks at more
+ *    counters than one with fifty. Worth coming back for is an offer rated at least `rerollBelow` that
+ *    fits: a slot is free, it raises an upgrade it holds, or it is worth a swap.
  *
  * **The card.** On a leg with two opponent cards, the bot picks the riskier card with
  * `riskierChance`, drawn from its own stream. It is random on purpose, so both cards are played
@@ -86,6 +89,7 @@ export interface SkillPolicy {
   readonly rerollBelow: number;
   readonly maxRerolls: number;
   readonly rerollKeep: number;
+  readonly rerollShare: number;
   /** The card. */
   readonly riskierChance: number;
 }
@@ -116,6 +120,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     rerollBelow: 0,
     maxRerolls: 0,
     rerollKeep: 0,
+    rerollShare: 0,
     riskierChance: 0.35,
   },
   {
@@ -139,6 +144,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     rerollBelow: 3,
     maxRerolls: 1,
     rerollKeep: 20,
+    rerollShare: 0.04,
     riskierChance: 0.4,
   },
   {
@@ -162,6 +168,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     rerollBelow: 4,
     maxRerolls: 1,
     rerollKeep: 20,
+    rerollShare: 0.06,
     riskierChance: 0.5,
   },
   {
@@ -185,6 +192,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     rerollBelow: 5,
     maxRerolls: 2,
     rerollKeep: 20,
+    rerollShare: 0.08,
     riskierChance: 0.55,
   },
   {
@@ -208,6 +216,7 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
     rerollBelow: 5.5,
     maxRerolls: 3,
     rerollKeep: 20,
+    rerollShare: 0.1,
     riskierChance: 0.6,
   },
 ]);
@@ -230,22 +239,22 @@ export const UPGRADE_VALUES: Readonly<Record<string, number>> = Object.freeze({
   "plumb-bob": 3,
   "friendly-neighbour": 4.5,
   "old-faithful": 6.5,
-  "lodestone-tips": 6.5,
+  "lodestone-tips": 7,
   "needle-point": 5.5,
   // The sway and the breath.
-  "chalked-fingers": 6,
+  "chalked-fingers": 5,
   "firm-grip": 3.5,
   "first-of-the-night": 5,
-  "closing-in": 5,
+  "closing-in": 4.5,
   "deep-lungs": 4.5,
-  "slow-pulse": 6,
+  "slow-pulse": 5,
   "second-wind": 4,
   "hot-hand": 5,
   "sea-legs": 3.5,
-  "ice-in-the-veins": 7,
+  "ice-in-the-veins": 5,
   // The darts' count and value.
   "fast-start": 4.5,
-  "day-shift": 4,
+  "day-shift": 4.5,
   "brass-barrels": 5.5,
   "house-rules": 3.5,
   "spare-flight": 4.5,

@@ -65,10 +65,19 @@ export function crowded(darts: readonly { readonly hit: Hit }[], times = 2): rea
   return found;
 }
 
-/** Copycat's state: what the player's last dart hit, as `aimOf` says. */
+/**
+ * Copycat's state: what the player's last dart hit, as `aimOf` says, or `WISE` from the end of a visit
+ * in which the rival copied them to the end of the rival's next.
+ */
 export type CopycatState = { readonly last: number };
 
-/** Copycat: when playing for score, the rival throws at whatever number the player's last dart hit. */
+/** `CopycatState.last` while the rival is wise to it, and copies nothing. */
+export const WISE = -1;
+
+/**
+ * Copycat: when playing for score, the rival throws at whatever number the player's last dart hit. They
+ * do it every other visit: once they have, they are wise to it for the next one.
+ */
 export const copycat = defineFactory({
   type: "copycat",
   priority: QUIRK_PRIORITY,
@@ -80,14 +89,24 @@ export const copycat = defineFactory({
       priority,
       scope,
       initialState: { last: NO_AIM },
-      modifyConditions: (c, { state }) => ({ ...c, rivalAim: state.last }),
+      modifyConditions: (c, { state }) => ({
+        ...c,
+        rivalAim: state.last === WISE ? NO_AIM : state.last,
+      }),
       assertState: (state, leg) => {
         const { last } = fieldsOf(state, ["last"], "copycat");
         const dart = dartsOf(leg).at(-1);
         const wanted = dart === undefined ? NO_AIM : aimOf(dart.hit);
-        if (last !== wanted) throw new RangeError(`last must be ${wanted}: ${last}`);
+        // Wise or just over it, whatever the last dart hit: which visits they copied isn't in the leg.
+        const over = dart !== undefined && (last === WISE || last === NO_AIM);
+        if (last !== wanted && !over) throw new RangeError(`last must be ${wanted}: ${last}`);
       },
-      onDartLanded: (dart, { state, dart: info }) => (info.own ? { last: aimOf(dart.hit) } : state),
+      onDartLanded: (dart, { state, dart: info }) =>
+        info.own && state.last !== WISE ? { last: aimOf(dart.hit) } : state,
+      onVisitEnd: (visit, { state, owner }) => {
+        if (visit.player === owner || state.last === NO_AIM) return state;
+        return { last: state.last === WISE ? NO_AIM : WISE };
+      },
       onLegEnd: () => ({ last: NO_AIM }),
     }),
 });
@@ -179,10 +198,21 @@ export const shutsNumber = defineFactory({
 });
 
 /**
+ * Same old double's state: whether the player put the rival off their next finish, or `BRACED` from the
+ * end of a visit they were put off for to the end of their next.
+ */
+export type PutOffState = { readonly on: boolean | typeof BRACED };
+
+/** `PutOffState.on` while the rival has braced themselves, and nothing puts them off. */
+export const BRACED = "braced";
+
+const NOT_OFF: PutOffState = Object.freeze({ on: false });
+
+/**
  * Same old double: while the rival has enough left to finish on the double of `segment`, they finish
  * on nothing else. A dart of the player's in it, in any of its rings, keeps them from finishing at
- * all in their next visit. With less left, any finish the rules allow will do, so they are never
- * stuck.
+ * all in their next visit, but not twice running: once put off, they are braced for the visit after.
+ * With less left, any finish the rules allow will do, so they are never stuck.
  */
 export const sameOldDouble = defineFactory({
   type: "same-old-double",
@@ -190,17 +220,35 @@ export const sameOldDouble = defineFactory({
   scope: "everyone",
   numbers: { segment: SEGMENT },
   create: ({ id, priority, scope, numbers }) =>
-    defineEffect<FlagState>({
+    defineEffect<PutOffState>({
       id,
       priority,
       scope,
-      ...answeredBy(numbers.segment, "a favourite double"),
+      initialState: NOT_OFF,
+      assertState: (state, leg) => {
+        const { on } = fieldsOf(state, ["on"], "a favourite double");
+        if (typeof on !== "boolean" && on !== BRACED) {
+          throw new RangeError(`on must be true, false or ${BRACED}: ${String(on)}`);
+        }
+        if (on !== false && !dartsOf(leg).some((d) => d.hit.segment === numbers.segment)) {
+          throw new RangeError(`on needs a dart in the ${numbers.segment}`);
+        }
+      },
+      onDartLanded: (dart, { state, dart: info }) =>
+        info.own && dart.hit.segment === numbers.segment && state.on !== BRACED
+          ? { on: true }
+          : state,
+      onVisitEnd: (visit, { state, owner }) => {
+        if (visit.player === owner || state.on === false) return state;
+        return { on: state.on === BRACED ? false : BRACED };
+      },
+      onLegEnd: () => NOT_OFF,
       scoreSteps: [2 * numbers.segment - 1],
       scoreHit: (scored, { state, dart }) => {
         if (dart.own || !scored.canFinish) return scored;
         const favourite =
           dart.remaining < 2 * numbers.segment || scored.hit.segment === numbers.segment;
-        return favourite && !state.on ? scored : { ...scored, canFinish: false };
+        return favourite && state.on !== true ? scored : { ...scored, canFinish: false };
       },
     }),
 });
@@ -392,7 +440,8 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "copycat",
     kind: "habit",
     name: "Copycat",
-    description: "When playing for score, throws at whatever number your last dart hit.",
+    description:
+      "Every other visit, when playing for score, throws at whatever number your last dart hit.",
     rarity: "common",
     tags: ["aim"],
     effect: { type: "copycat", numbers: {} },
@@ -404,7 +453,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     description: "Goes to pieces for a visit when you hit the unlucky {segment}.",
     rarity: "common",
     tags: ["nerves"],
-    effect: { type: "unlucky-number", numbers: { segment: 13, scatter: 1.8 } },
+    effect: { type: "unlucky-number", numbers: { segment: 13, scatter: 1.6 } },
   },
   {
     id: "shuts-number",
@@ -420,7 +469,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "habit",
     name: "Same Old Double",
     description:
-      "Holds out for double {segment}. Hit that number, and there's no finish next visit.",
+      "Holds out for double {segment}. Hit that number, and there's no finish next visit. Not twice running.",
     rarity: "common",
     tags: ["finish"],
     effect: { type: "same-old-double", numbers: { segment: 16 } },
@@ -465,7 +514,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["board", "nerves", "timer"],
     effect: {
       type: "house-rule",
-      numbers: { ...NO_PIECES, ...CLOCK, ...FEEDING, shutFrom: 2, feedFrom: 3, clockFrom: 4 },
+      numbers: { ...NO_PIECES, ...CLOCK, ...FEEDING, shutFrom: 2, feedFrom: 4, clockFrom: 6 },
     },
   },
 ]);
@@ -542,14 +591,18 @@ export function quirkStatus(
   switch (def.effect.type) {
     case "copycat": {
       const { last } = now as CopycatState;
+      if (last === WISE) return ["Wise to you for a visit"];
       // Once they can finish they go for that, whatever the player hit.
       if (last === NO_AIM || !follows) return [];
       return [`Going for ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
     }
     case "unlucky-number":
       return (now as FlagState).on ? ["Rattled for a visit"] : [];
-    case "same-old-double":
-      return (now as FlagState).on ? ["Put off: no finish"] : [];
+    case "same-old-double": {
+      const { on } = now as PutOffState;
+      if (on === BRACED) return ["Braced for a visit"];
+      return on ? ["Put off: no finish"] : [];
+    }
     case "shuts-number": {
       const { shut } = inForce as ShutState;
       if (shut.length === 0) return [];

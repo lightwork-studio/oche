@@ -50,7 +50,7 @@ export const TIERS: readonly TierDef[] = Object.freeze([
     id: FIRST_TIER,
     name: "Tuesday Night",
     about: "Practice night. Half the league is at home and the other half forgot its glasses.",
-    opponents: { average: 0.88, checkoutRate: 0.85 },
+    opponents: { average: 0.82, checkoutRate: 0.8 },
     hazards: -1,
     spares: 2,
     score: 1,

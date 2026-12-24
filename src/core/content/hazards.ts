@@ -183,7 +183,7 @@ export const HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     description: "The bull and the 25 wear smaller with every couple of visits.",
     rarity: "common",
     tags: ["board"],
-    effect: { type: "shrinking-bull", numbers: { cap: 3, visitsPerLevel: 2, factor: 0.8 } },
+    effect: { type: "shrinking-bull", numbers: { cap: 3, visitsPerLevel: 2, factor: 0.65 } },
   },
   {
     id: "power-cut",
@@ -207,7 +207,7 @@ export const HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["aim"],
     effect: {
       type: "sticky-floor",
-      numbers: { cap: 3, visitsPerLevel: 2, lagMsPerLevel: 70 },
+      numbers: { cap: 3, visitsPerLevel: 2, lagMsPerLevel: 35 },
     },
   },
   {

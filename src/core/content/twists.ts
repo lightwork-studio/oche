@@ -313,7 +313,7 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     description: "Your rival has had a word with the scorer. They start the leg ahead of you.",
     rarity: "common",
     tags: ["rules"],
-    effect: { type: "head-start", numbers: { points: 60 } },
+    effect: { type: "head-start", numbers: { points: 40 } },
   },
   {
     id: "stay-on",

@@ -66,7 +66,7 @@ export interface ShopTable {
 export const SHOP: ShopTable = deepFreeze({
   offers: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
-  ownedWeight: 3,
+  ownedWeight: 5,
   prices: { common: 20, uncommon: 35, rare: 55, legendary: 90 },
   levelStep: 0.5,
   reroll: { base: 5, step: 5 },
