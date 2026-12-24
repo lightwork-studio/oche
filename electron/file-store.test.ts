@@ -1,8 +1,16 @@
 import * as nodeFs from "node:fs";
-import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { legWon, runWith } from "../src/core/meta/fixtures";
@@ -18,14 +26,20 @@ import { type HeldFiles, holdFiles } from "./testing/held-files";
 
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 let dir = "";
+/** Every folder these tests made. */
+const made: string[] = [];
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "oche-store-"));
+  made.push(dir);
   // What the game says of a file it couldn't read or write.
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+});
+afterAll(() => {
+  expect(made.filter(existsSync), "folders left behind").toEqual([]);
 });
 
 const store = (fs?: WriteCalls) =>
@@ -103,10 +117,10 @@ describe("the file store", () => {
   });
 
   it("writes text in any script whole, and makes the folder first", () => {
-    dir = join(dir, "not", "there", "yet");
+    const inside = { dir: join(dir, "not", "there", "yet"), extension: ".save" };
     const text = "Größe 180 🎯 ".repeat(50);
-    store(calls(() => {})).write(RUN_SLOT, text);
-    expect(store().read(RUN_SLOT)).toBe(text);
+    createFileStore({ ...inside, fs: calls(() => {}) }).write(RUN_SLOT, text);
+    expect(createFileStore(inside).read(RUN_SLOT)).toBe(text);
   });
 
   it("removes a file, and doesn't mind when there is none", () => {
