@@ -162,9 +162,14 @@ function sessionWith(twist: string, change: Partial<RunState> = {}): RunSession 
 describe("no twist makes a leg impossible", () => {
   it.each(TWISTS)("%s leaves every score as finishable as the upgrades do", (twist) => {
     const scoring = UPGRADE_CONTENT.filter((d) =>
-      ["segment-value", "treble-trade", "ring-score", "early-score", "ring-finish", "low-finish"].includes(
-        d.effect.type,
-      ),
+      [
+        "segment-value",
+        "treble-trade",
+        "ring-score",
+        "early-score",
+        "ring-finish",
+        "low-finish",
+      ].includes(d.effect.type),
     ).map((d) => [d.id]);
     for (const set of [[], ...scoring, ...randomSets(40, `finish-${twist}`)]) {
       const effects = topped(set);

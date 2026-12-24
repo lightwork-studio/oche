@@ -483,9 +483,14 @@ describe("the checkout hint with any upgrades", () => {
 describe("a leg with any upgrades", () => {
   /** Every set of up to four upgrades that change what a dart scores or finishes. */
   const scoring = UPGRADE_CONTENT.filter((d) =>
-    ["segment-value", "treble-trade", "ring-score", "early-score", "ring-finish", "low-finish"].includes(
-      d.effect.type,
-    ),
+    [
+      "segment-value",
+      "treble-trade",
+      "ring-score",
+      "early-score",
+      "ring-finish",
+      "low-finish",
+    ].includes(d.effect.type),
   ).map((d) => d.id);
   const subsets = subsetsOf(scoring);
 
