@@ -28,7 +28,7 @@ import { twistIcon } from "./twist-icons";
  * - Top left, the scoreboard: each player's name, legs won and remaining score, with a marker by
  *   the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
  *   darts left in the hand, how the visit ended, and on the player's own visit the checkout route.
- *   Under that, the economy: the player's gold and run score, the hot streak with its multiplier,
+ *   Under that, the economy: the player's gold and points, the hot streak with its multiplier,
  *   and the crowd meter with its multiplier.
  * - Top centre, whose throw it is, and on the player's visit the visit timer.
  * - Bottom centre, the controls, for the device the player used last (`controls-model.ts`), or for a
@@ -175,7 +175,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   crowdBar.append(crowdFill);
   const crowdMult = el("span", "hud-econ-mult", "crowd-multiplier");
   const crowd = row("crowd", "Crowd", crowdBar, crowdMult);
-  economy.append(row("gold-row", "Gold", goldValue), row("score-row", "Run score", scoreValue));
+  economy.append(row("gold-row", "Gold", goldValue), row("score-row", "Points", scoreValue));
   economy.append(streak, crowd);
   side.append(board, visit, economy);
 
