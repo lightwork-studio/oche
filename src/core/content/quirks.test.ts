@@ -337,7 +337,7 @@ describe("a dart in a shut number", () => {
   it.each([
     ["shuts-number", ["S20 S20 S1", "S1 S1 S1"], "T20"],
     ["closed-for-inspection", [], "T6"],
-    ["any-other-business", ["S1 S1 S1", "S1 S1 S1"], "T6"],
+    ["any-other-business", [], "T6"],
   ] as const)("earns no Spare Flight under %s, and leaves its charge", (quirk, visits, shut) => {
     const effects = ["spare-flight", quirk].map((id) => GAME_CONTENT.createEffect(id));
     // The two visits spend no flight: their last darts miss.
@@ -574,7 +574,7 @@ describe("every quirk", () => {
     }
     refuse("last-orders", { rounds: 1, taken: 2, fed: false }, round, /taken must be/);
     refuse("any-other-business", { rounds: 1, taken: 1, fed: false }, round, /taken must be/);
-    refuse("any-other-business", { rounds: 0, taken: 0, fed: true }, ["T20 T20 S1"], /round 3/);
+    refuse("any-other-business", { rounds: 0, taken: 0, fed: true }, ["T20 T20 S1"], /round 2/);
     refuse("second-helpings", { rounds: 0, taken: 0, fed: true }, ["T20 S1 S5"], /two|2 darts/);
     refuse("second-helpings", { rounds: 0, taken: 0 }, [], /has no fed/);
     refuse("last-orders", null, [], /must be an object/);
