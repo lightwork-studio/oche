@@ -322,7 +322,8 @@ The number beside the aim, which shows what the aimed field scores once effects 
 It is small and a little see-through, and fades with the smoke over the aim.
 It is brass light with a triangle up for more than the field's plain score, alarm with a triangle
 down for less, ink without a triangle for the same, and the word "Bust" for a bust.
-A run without hints doesn't show it.
+A run without hints doesn't show it. The player's text size enlarges it, and the colour-blind safe
+palette swaps its colours like the HUD's.
 
 ### Colour-blind safety
 
@@ -341,7 +342,8 @@ and nothing else. With them off, nothing changes.
 - **What the setting swaps:** the board's green and red rings become blue and orange on the classic board. The other
   venues' boards already pass and stay. `--kit-alarm` becomes a rose and `--kit-good` a cyan, and the
   rarity tones and inks go from dark to light as well as round the colours. In the player's dart case,
-  where a rarity is only the edge of a row, each also gets a line of its own: dotted, dashed or double.
+  where a rarity is only the edge of a row, each also gets a line of its own: dotted, dashed or double. On a starting style's card what it gives is in the
+  rarities' blue instead of a green, away from the claret of its price. Both have a sign before them too.
 - **What stays:** brass and blue for whose turn it is, and claret and navy for the two cards. They pass as
   they are.
 - **How it is measured.** `src/testing/colour-vision.ts` shows a colour as someone with full protanopia,
@@ -473,7 +475,9 @@ lands with them, so a calmer picture would show the player something that isn't 
 - the reticle's sway and drift, and how it follows the hand. The settings' sway assist makes it steadier;
 - a board that spins, swings or rides the heavy swell, and the darts in it;
 - a sticky floor that holds the aim back, and the smoke and the light as they move over the board;
-- a dart's flight, which is a quarter of a second.
+- a dart's flight, which is a quarter of a second;
+- the points beside the aim, which go where the aim goes and fade with the smoke. Nothing in them moves by
+  itself.
 
 ## The hand and the darts
 

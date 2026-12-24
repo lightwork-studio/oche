@@ -48,6 +48,7 @@ export function createBoardScene(
       },
       render(again = false) {
         const reducedMotion = settings.reducedMotion();
+        stage.setSafeColours(settings.get().colours === "safe");
         if (!stage.picture.needs(timeMs, reducedMotion) && !again) return false;
         stage.showRoom({ timeMs, level: 1, reducedMotion });
         stage.render();

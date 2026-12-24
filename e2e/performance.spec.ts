@@ -8,6 +8,7 @@ import {
   expect,
   pickStyle,
   scenarioUrl,
+  settingsPage,
   stableScreenshot,
   test,
   waitForReady,
@@ -166,12 +167,24 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   expect((await gpuWork(page, 0)).draws, "nothing more to draw").toBe(0);
   expect(refused, "calls WebGL refused").toEqual([]);
 
-  // The slider changes no picture. But a later setting might, so all of them draw again.
+  // The slider changes no picture. But some settings do, so all of them draw again.
   await page.getByTestId("pause-settings").click();
   expect((await gpuWork(page, 0)).draws, "the settings over the same picture").toBe(0);
   await page.getByTestId("volume").focus();
   await page.keyboard.press("ArrowLeft");
   expect((await gpuWork(page, 0)).draws, "after a setting changed").toBe(whole.draws);
+  // These change the picture itself, and nothing moves in the pause to show them later.
+  for (const [what, tab, change] of [
+    ["the safe colours", "picture", () => page.getByTestId("safe-colours").click()],
+    ["the text size", "picture", () => page.getByTestId("text-size").selectOption("largest")],
+    ["reduced motion", "picture", () => page.getByTestId("reduced-motion").click()],
+    ["the sway assist", "game", () => page.getByTestId("sway-assist").selectOption("strong")],
+  ] as const) {
+    await settingsPage(page, tab);
+    expect((await gpuWork(page, 0)).draws, `the page with ${what}`).toBe(0);
+    await change();
+    expect((await gpuWork(page, 0)).draws, what).toBeGreaterThan(0);
+  }
 
   await page.keyboard.press("Escape");
   await page.getByTestId("resume").click();

@@ -140,8 +140,8 @@ test("the safe colours change the board and the HUD at once, and back", async ({
     await settingsPage(page, "picture");
     await page.getByTestId("safe-colours").click();
     await page.keyboard.press("Escape");
-    // The scene draws what is new with its next step.
-    await advance(page, 20);
+    // It shows in the next frame, also when no time passes that would move anything.
+    await advance(page, 0);
   };
   await turn();
   await expect.poll(alarm).not.toBe(usual);
