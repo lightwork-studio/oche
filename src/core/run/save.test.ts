@@ -38,6 +38,7 @@ import {
   v10ToV11,
   v11ToV12,
   v12ToV13,
+  v13ToV14,
 } from "./save";
 import { type RunSave, resumeRunSession, startRunSession } from "./session";
 
@@ -135,6 +136,14 @@ const STEP = 1000 / 60;
  *   Service, the Gold Watch and the Slow Pulse. It lost the fourth leg, against the riskier card (Winner
  *   Stays On), with a spare leg left, and plays it again: it has thrown two darts of a visit, at 360
  *   to the opponent's 456.
+ * - `run-v14.save` was written by version 14 in the player's fourteenth run, of the seed
+ *   `fixture-v14-72`, on Tuesday Night with the All-Weathers. The test player had won the first eleven
+ *   legs, the tenth at its second go, with 1749 gold and a run score of 13603, buying the First of the
+ *   Night (raised to level 3), the Silver Service and the Bull Market. Before the twelfth leg, at the
+ *   League Final, it picked the riskier card (Agnes, with Winner Stays On and 50 gold for
+ *   the win), and had put Agnes off with a dart in the 16. Agnes is braced now, and has thrown two darts of the visit, at
+ *   95. Its hazards that leg are the spotlight and the spinning board, both at level 2,
+ *   with the board turned 24.03°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -442,6 +451,16 @@ const FIXTURE_V13_NEXT_DARTS: readonly string[] = [
   "double 20 107.961,123.118 dart:6/116 checkout:58/205",
 ];
 
+/** The same for `run-v14.save`, from the rival's last dart of the visit they are braced for. */
+const FIXTURE_V14_NEXT_DARTS: readonly string[] = [
+  "single 20 31.994,108.313",
+  "single 1 94.665,84.981",
+  "single 14 -87.648,72.660",
+  "single 14 -112.592,114.043",
+  "single 1 107.751,89.752 dart:2/2",
+  "double 4 169.362,0.288 dart:4/14 checkout:22/17",
+];
+
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
 const V5_CHOICE = {
   riskier: {
@@ -464,13 +483,13 @@ const V5_CHOICE = {
 } as const;
 
 /**
- * Data of version 10 as it reads today: as version 13 has it, and a run in play goes on up today's
+ * Data of version 10 as it reads today: as version 14 has it, and a run in play goes on up today's
  * ladder.
  */
 function fromV10(data: unknown): unknown {
-  const v13 = v12ToV13(v11ToV12(v10ToV11(data))) as { run: { status: string } };
-  const { run } = v13;
-  return run.status === "playing" ? { ...v13, run: { ...run, legs: LADDER.legs.length } } : v13;
+  const v14 = v13ToV14(v12ToV13(v11ToV12(v10ToV11(data)))) as { run: { status: string } };
+  const { run } = v14;
+  return run.status === "playing" ? { ...v14, run: { ...run, legs: LADDER.legs.length } } : v14;
 }
 
 /** The same for data of version 9. */
@@ -1128,6 +1147,29 @@ describe("the save file", () => {
     const next = nextDarts(text, 12, true);
     expect(next.darts).toEqual(FIXTURE_V13_NEXT_DARTS);
     expect(next.economy).toEqual({ gold: 334, score: 5481, crowd: 71, streak: 4 });
+  });
+
+  it("plays on from the version 14 fixture against a rival who is braced, with the same darts and pay", () => {
+    const text = fixture(14);
+    const save = decodeRunSave(text, LADDER);
+    const { data } = JSON.parse(text);
+    expect(save.run).toMatchObject({
+      number: 14,
+      leg: 11,
+      style: "all-weathers",
+      gold: 1749,
+      score: 13603,
+      levels: { "first-of-the-night": 3 },
+      choice: { picked: "riskier", riskier: { quirk: "same-old-double" } },
+    });
+    expect(data.leg.play.effects["same-old-double"]).toEqual({ on: "braced" });
+    expect(data.leg.play.inForce["same-old-double"]).toEqual({ on: "braced" });
+    const session = resumeRunSession(save, OPTIONS);
+    expect(session.quirkNow).toEqual(["Braced for a visit"]);
+    expect(session.save()).toEqual({ ...data, run: { ...data.run, deal: save.run.deal } });
+    const next = nextDarts(text, FIXTURE_V14_NEXT_DARTS.length, true);
+    expect(next.darts).toEqual(FIXTURE_V14_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 1857, score: 14689, crowd: 86, streak: 0 });
   });
 
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
@@ -3057,6 +3099,54 @@ describe("migrating old saves", () => {
     expect(v12ToV13({ run: null })).toEqual({ run: null });
     expect(odd({ ...v12.run, results: "none" })).toThrow(/results must be a list/);
     expect(odd({ ...v12.run, results: ["won"] })).toThrow(/results\[0\] must be an object/);
+  });
+
+  it("brings a version 13 save to version 14 as it is, and refuses the states only version 14 has", () => {
+    const v13 = JSON.parse(fixture(13)).data;
+    const before = JSON.stringify(v13);
+    expect(v13ToV14(v13)).toBe(v13);
+    expect(JSON.stringify(v13)).toBe(before);
+    // Whatever the rival's habit had version 13 write goes through, and loads.
+    const v14 = JSON.parse(fixture(14)).data;
+    const HABIT = "same-old-double";
+    const as13 = (change: (play: typeof v14.leg.play) => void): string => {
+      const copy = JSON.parse(JSON.stringify(v14));
+      copy.leg.play.effects[HABIT] = { on: true };
+      copy.leg.play.inForce[HABIT] = { on: true };
+      change(copy.leg.play);
+      return file(copy, 13);
+    };
+    const load = (text: string) => resumeRunSession(decodeRunSave(text, LADDER), OPTIONS);
+    expect(load(as13(() => {})).save().leg?.play.effects[HABIT]).toEqual({ on: true });
+    // What version 13 never wrote is refused, in either list of states.
+    for (const list of ["effects", "inForce"]) {
+      expect(() => load(as13((play) => (play[list][HABIT] = { on: "braced" })))).toThrow(
+        `save.data.leg.play.${list}.same-old-double.on: version 13 never wrote "braced"`,
+      );
+      expect(() => load(as13((play) => (play[list].copycat = { last: -1 })))).toThrow(
+        `save.data.leg.play.${list}.copycat.last: version 13 never wrote -1`,
+      );
+    }
+    // Under its own version a braced rival loads, and one who is neither thing doesn't.
+    expect(() => load(file(v14))).not.toThrow();
+    for (const state of [{ on: "wise" }, { on: 1 }, { on: null }, {}, { on: "braced", last: -1 }]) {
+      const copy = JSON.parse(JSON.stringify(v14));
+      copy.leg.play.effects[HABIT] = state;
+      expect(() => load(file(copy)), JSON.stringify(state)).toThrow(/"same-old-double"/);
+    }
+    // Data that isn't version 13's shape passes on as it is, and the reader rejects it.
+    for (const odd of [
+      [13],
+      { run: null },
+      { run: {}, leg: null },
+      { run: {}, leg: { play: 4 } },
+    ]) {
+      expect(v13ToV14(odd)).toBe(odd);
+      expect(() => decodeRunSave(file(odd, 13), LADDER)).toThrow(SaveError);
+    }
+    const none = { run: v13.run, leg: { ...v13.leg, play: { ...v13.leg.play, effects: "none" } } };
+    expect(v13ToV14(none)).toBe(none);
+    expect(() => decodeRunSave(file(none, 13), LADDER)).toThrow(SaveError);
   });
 
   it("brings a version 8 save to version 9: the leg keeps its cards, and gains the numbers it was played with", () => {

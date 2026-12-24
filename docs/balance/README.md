@@ -410,7 +410,7 @@ pnpm sim --outliers 20000
 
 The bots that always take one card are the same bot with `riskierChance` in `src/sim/policy.ts` at 1 and
 at 0, and the one that takes the riskier card at the second venue only has `pickCard` go by the leg. They
-played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` plays 100 runs of the first two targets with
+played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` plays 200 runs of the first two targets with
 every `pnpm test`, with room for its error.
 
 The numbers before the pass are from commit `1f44224`, 1,500 runs a skill.

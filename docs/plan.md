@@ -341,6 +341,12 @@ read, and every other save looks as it did. The loader has to refuse the field w
 far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
 a _Heavy Swell_ has built up, and refused at any other time.
 
+What an effect keeps (`Effect.initialState`) is part of the format too. A value it never had before needs a
+new version, even though nothing has to be rewritten: an older build would take the save for a damaged one
+and start over, where a newer version makes it leave the file alone. Version 14 came that way, with the
+visits in which _Copycat_ is wise to the player and _Same Old Double_ is braced. Its migration passes a
+version 13 save on as it is and refuses the values that version 13 never wrote.
+
 **Old saves in the tests.** `src/testing/saves/` checks saves the way players use them. Its tests run with
 `pnpm test`:
 
@@ -376,15 +382,17 @@ What to run, and when:
   It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They
   should all have what was changed. Then `pnpm saves:ends "<why>" [words of a name]...` writes today's end
   and the reason beside the end the save had when it was written, which stays for good. The reason takes
-  the place of the one before, so it says all that moved the leg since then. To correct a wrong reason,
+  the place of the one before, so it says all that moved the leg since then, and nothing that didn't: with
+  only the changes it names, the leg ends as it does today, and without any one of them it doesn't. That
+  a save has a changed upgrade isn't enough. To correct a wrong reason,
   run it again with the right one and the names of the saves, which also works when their ends stay. A test that names a field is
   never a matter for this script, which does nothing until `expected.ts` and the game agree.
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
 175 older saves end differently today, nearly all of them by the balance pass (M4.T7), which changed the
-numbers of most upgrades, three of the set bonuses and two habits: `ends.json` names for each save what it
-is played with that changed. Before it 27 had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its
+numbers of most upgrades, three of the set bonuses and two habits. `ends.json` names for each save the
+changes that moved its end, found by undoing them one at a time. Before it 27 had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its
 board for each player, six by both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and
 one by that and the boards. The starting styles (#27) moved eight, two of which had moved before: seven by
 ring pulls that reach from the edge of the ring, and one by a pull that follows a swinging board.

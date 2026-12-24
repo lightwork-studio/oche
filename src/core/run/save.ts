@@ -31,8 +31,9 @@ export {
  * with (`v8ToV9`), so that a change to those tables needs no new version (`deal.ts`), version 10
  * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`), version 11 who
  * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`),
- * version 12 the style the run was started with, and its numbers (`v11ToV12`), and version 13 the terms
- * the run is played on, and which leg each result is of (`v12ToV13`).
+ * version 12 the style the run was started with, and its numbers (`v11ToV12`), version 13 the terms
+ * the run is played on, and which leg each result is of (`v12ToV13`), and version 14 the visits in which
+ * two of the habits rest (`v13ToV14`).
  *
  * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
  * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
@@ -42,7 +43,7 @@ export {
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -708,6 +709,37 @@ export function v12ToV13(data: unknown): unknown {
   return { ...data, run: { ...data.run, terms: { ...V13_TERMS }, results: numbered } };
 }
 
+/** The states of the habits that version 14 brought, which version 13 never wrote: field and value. */
+const V14_HABITS: Readonly<Record<string, readonly [field: string, value: unknown]>> = {
+  copycat: ["last", -1],
+  "same-old-double": ["on", "braced"],
+};
+
+/**
+ * Version 13 to 14, the balance pass (M4.T7): two habits rest every other visit, and what they keep says
+ * so. The Copycat can be wise to the player (`last: -1`), and is over it a visit later (`last: 0`, though
+ * the player's last dart hit a number). The Same Old Double can be braced (`on: "braced"`). A version 13
+ * save has a rival who is neither, which version 14 reads as it is, so the data passes through unchanged
+ * and the leg goes on by the new habits from there. The two values that version 13 never wrote are
+ * rejected with a `DataError`. Data that isn't shaped like version 13 is passed on as it is, for the
+ * reader to reject.
+ */
+export function v13ToV14(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.leg) || !isRecord(data.leg.play)) return data;
+  for (const kept of ["effects", "inForce"]) {
+    const states = data.leg.play[kept];
+    if (!isRecord(states)) continue;
+    for (const [id, [field, value]] of Object.entries(V14_HABITS)) {
+      const state = states[id];
+      if (isRecord(state) && state[field] === value) {
+        const path = `save.data.leg.play.${kept}.${id}.${field}`;
+        throw new DataError(`${path}: version 13 never wrote ${JSON.stringify(value)}`);
+      }
+    }
+  }
+  return data;
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -722,6 +754,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   10: v10ToV11,
   11: v11ToV12,
   12: v12ToV13,
+  13: v13ToV14,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

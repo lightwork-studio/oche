@@ -161,6 +161,12 @@ describe("saves of older versions", () => {
     },
   );
 
+  it("of version 14 are of a rival who is wise to the player and of one who is braced", () => {
+    const states = readSet(14).map(({ text }) => JSON.parse(text).data.leg?.play.effects ?? {});
+    expect(states.some((s) => s.copycat?.last === -1)).toBe(true);
+    expect(states.some((s) => s["same-old-double"]?.on === "braced")).toBe(true);
+  });
+
   it("of the next version will be of every night, with and without hints", () => {
     const nights = new Set(STARTS.map(({ tier, hints = true }) => tier && `${tier} ${hints}`));
     const all = TIERS.flatMap(({ id }) => [`${id} false`, `${id} true`]);

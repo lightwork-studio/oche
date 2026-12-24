@@ -20,7 +20,7 @@ import {
   startPlay,
 } from "../play/play";
 import { createRng } from "../rng";
-import { autoplay } from "../run/autoplay";
+import { autoplay, autoplayInput } from "../run/autoplay";
 import { dealLeg } from "../run/deal";
 import { type RunState, startRun } from "../run/run";
 import { decodeRunSave, encodeRunSave } from "../run/save";
@@ -541,6 +541,37 @@ describe("every quirk", () => {
       const env = { state: states[id] ?? null, rng: createRng("end"), owner: 0 };
       expect(effect.onLegEnd?.({ winner: 0 } as never, env), id).toEqual(effect.initialState);
     }
+  });
+
+  it("loads the visits in which a habit rests, as they were", { timeout: 60_000 }, () => {
+    /** The states of a leg against `quirk`, played with every third dart at the 16, each loaded back. */
+    const statesOf = (quirk: string): { state: string; after: string | null }[] => {
+      const options = { ladder: PLACEHOLDER_LADDER };
+      const session = resumeRunSession({ run: runAgainst(quirk), leg: null }, options);
+      const seen: { state: string; after: string | null }[] = [];
+      while (session.leg === 0 && !session.between) {
+        const { state } = session;
+        const input = autoplayInput(session);
+        const at16 = input.aim !== null && state.darts.length === 2;
+        session.step({ ...input, aim: at16 ? { x: -105, y: -76 } : input.aim }, 1000 / 60);
+        const save = session.save();
+        const now = JSON.stringify(save.leg?.play.effects[quirk]);
+        if (save.leg === null || now === seen.at(-1)?.state) continue;
+        const loaded = resumeRunSession(
+          decodeRunSave(encodeRunSave(save), PLACEHOLDER_LADDER),
+          options,
+        );
+        expect(loaded.save()).toEqual(save);
+        const mine = currentLeg(session.state.match).visits.filter((v) => v.player === 0);
+        seen.push({ state: now, after: mine.at(-1)?.darts.at(-1)?.hit.ring ?? null });
+      }
+      return seen;
+    };
+    const copycat = statesOf("copycat");
+    expect(copycat.map((s) => s.state)).toContain('{"last":-1}');
+    // Over it, with nothing copied yet, though the player's last dart hit a number.
+    expect(copycat).toContainEqual({ state: '{"last":0}', after: "single" });
+    expect(statesOf("same-old-double").map((s) => s.state)).toContain('{"on":"braced"}');
   });
 
   it("refuses a saved state its leg's darts couldn't have left", () => {
