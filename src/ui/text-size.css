@@ -78,11 +78,18 @@
 }
 
 /* With notes in that column, of a hazard or of what was earned, the largest writing leaves out the word over the
-   twist and the habit in all but a widescreen window: their names stay. */
-@media (max-aspect-ratio: 17 / 10) {
-  [data-text-size="largest"]
-    .hud-right:has(.hud-hazard-about, .hud-earned-note)
-    :is(.hud-twist, .hud-quirk)
+   twist and the habit: their names stay. The hand is under the column. */
+[data-text-size="largest"]
+  .hud-right:has(.hud-hazard-about, .hud-earned-note)
+  :is(.hud-twist, .hud-quirk)
+  .hud-hazards-head {
+  display: none;
+}
+
+/* Under a rule twist and a habit, the hazards in a squarer window would reach down to the hand. */
+@media (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud-right:has(.hud-twist:not([hidden]) ~ .hud-quirk:not([hidden]))
     .hud-hazards-head {
     display: none;
   }
@@ -90,12 +97,8 @@
 
 /* In a window about as high as it is wide, that leaves room for a habit under a twist to say what it is doing,
    but not what to do about it: that is on the opponent's card. */
-@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
-  [data-text-size="largest"]
-    .hud-right:has(.hud-hazard-about)
-    .hud-twist:not([hidden])
-    ~ .hud-quirk
-    .hud-quirk-detail {
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 5 / 4) {
+  [data-text-size="largest"] .hud-twist:not([hidden]) ~ .hud-quirk .hud-quirk-detail {
     display: none;
   }
 }
@@ -104,6 +107,15 @@
 @media (max-aspect-ratio: 4 / 3) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
     top: calc(136 * var(--u));
+  }
+}
+
+/* In a window about as high as it is wide, the largest writing makes a new hazard's notes nearly reach what
+   is over their corner. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
+  [data-text-size="largest"] .hud-hazard-about {
+    padding-top: var(--kit-space-1);
+    padding-bottom: var(--kit-space-1);
   }
 }
 

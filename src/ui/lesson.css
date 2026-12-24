@@ -99,18 +99,13 @@
   width: calc(268 * var(--u));
 }
 
-/* In a squarer window that is still too tall for the corner under a twist, a habit and two hazards, so
-   the habit is its name alone until the hint goes. */
-@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
-  :is([data-text-size="large"], [data-text-size="largest"])
-    .hud:has(.hud-tip)
-    .hud-quirk
-    .hud-quirk-detail {
-    display: none;
-  }
+/* Under a twist, a habit and two hazards that is still too tall, or the hazards reach the hand, so the habit
+   is its name alone until the hint goes. */
+.hud:has(.hud-tip) .hud-quirk .hud-quirk-detail {
+  display: none;
 }
 
-/* In a tall one it stands in a row below the board, with room to be wide and low. */
+/* In a tall window it stands in a row below the board, with room to be wide and low. */
 @media (max-aspect-ratio: 2 / 3) {
   .hud .hud-earned.hud-tips .hud-earned-note.hud-tip {
     width: calc(400 * var(--u));

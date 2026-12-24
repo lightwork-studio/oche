@@ -772,25 +772,23 @@
   color: var(--kit-ink);
 }
 
-/* In a squarer window the board reaches under the column, so they stand where what the player earns
-   does (`progress.css`), which is never on show with them: in the corner below, above the settings'
-   button, and in a tall window in a row below the board. */
+/* In a squarer window the board reaches under the column, and the corner below it has the player's hand.
+   So they stand where what the player earns does (`progress.css`), which is never on show with them: in
+   the corner on the left, where the opponent's plate makes way for them (`cast.css`), and in a tall window
+   in a row below the board, beside the hand. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-hazard-notes {
     position: fixed;
-    right: calc(12 * var(--u));
     bottom: calc(60 * var(--u));
+    left: calc(12 * var(--u));
   }
 }
 
 @media (max-aspect-ratio: 2 / 3) {
   .hud-hazard-notes {
-    right: 0;
     bottom: calc(210 * var(--u));
-    left: 0;
     flex-direction: row;
     align-items: stretch;
-    justify-content: center;
   }
 }
 

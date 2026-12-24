@@ -4,6 +4,7 @@ import { drawNothing } from "./gpu-work";
 import {
   advance,
   coveredHud,
+  coveredNotes,
   drawFrame,
   expect,
   pickStyle,
@@ -220,6 +221,61 @@ test.describe("the player's hand", () => {
       await advance(page, 400);
     }
   });
+
+  for (const [scenario, note] of [
+    // Two hazards that are new, under a habit.
+    ["habit-shuts-up-shop", ".hud-hazard-about"],
+    // The same under a rule twist.
+    ["twist-stay-on", ".hud-hazard-about"],
+    // The hint of a first hazard, which stands where what the player earns does.
+    ["leg-first-hazard", ".hud-tip"],
+    // Three things earned at once, also under the fullest column: a rule twist, a habit and two hazards.
+    ["leg-earned", ".hud-earned-note"],
+    ["leg-earned-twist", ".hud-earned-note"],
+  ] as const) {
+    test(`never covers the notes of ${scenario}, in any window or size of the writing`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await drawNothing(page);
+      // A hint shows once for each player.
+      await page.addInitScript(() => localStorage.clear());
+      const sizes = [
+        [800, 600],
+        [1024, 768],
+        [1080, 720],
+        [1280, 1024],
+        [1000, 900],
+        [900, 900],
+        [768, 1024],
+        [600, 900],
+        [600, 1000],
+        [1280, 800],
+        [1280, 720],
+        [2560, 1080],
+      ] as const;
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await page.goto(scenarioUrl(scenario, "1"));
+        await waitForReady(page);
+        const check = async (moment: string): Promise<void> => {
+          await drawFrame(page);
+          expect.soft(await coveredNotes(page), `${moment} at ${width}x${height}`).toEqual([]);
+        };
+        const drawn = async (): Promise<boolean> => (await readPlay(page)).show.hand === "ready";
+        for (let t = 0; t < 6000 && !(await drawn()); t += 200) await advance(page, 200);
+        await advance(page, 600);
+        await drawFrame(page);
+        await expect(page.locator(note).filter({ visible: true })).not.toHaveCount(0);
+        await check("drawn back");
+        // To the right, where the hand follows the aim towards them.
+        await throwAt(page, { x: 120, y: -40 });
+        await check("letting go");
+        await advance(page, 5 * STEP_MS);
+        await check("following through");
+      }
+    });
+  }
 
   test("stays put with reduced motion, and only opens and closes", async ({ page }) => {
     test.setTimeout(60_000);

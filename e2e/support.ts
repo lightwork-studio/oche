@@ -1,4 +1,5 @@
 import { test as base, type Page, expect as playwrightExpect } from "@playwright/test";
+import { TEXT_SIZES } from "../src/platform/settings";
 import type { TestInput, TestState } from "../src/testing/hook";
 
 /**
@@ -86,6 +87,37 @@ export async function settingsPage(
 ): Promise<void> {
   await page.getByTestId(`settings-tab-${to}`).click();
   await expect(page.getByTestId(`settings-page-${to}`)).toBeVisible();
+}
+
+/**
+ * What the hand's footprint reaches into of the notes beside the board, in every size of the writing: a
+ * hazard's, a habit's, a twist's and what was just earned.
+ */
+export async function coveredNotes(page: Page): Promise<string[]> {
+  return page.evaluate((sizes) => {
+    const root = document.querySelector<HTMLElement>("[data-text-size]");
+    if (root === null) throw new Error("no HUD on the page");
+    const points = window.__oche?.handFootprint() ?? [];
+    if (points.length < 100) throw new Error("the hand doesn't show");
+    const set = root.dataset.textSize;
+    const covered = sizes.flatMap((size) => {
+      root.dataset.textSize = size;
+      return [...root.querySelectorAll<HTMLElement>(".hud-right .hud-panel, .hud-tip")]
+        .filter((e) => {
+          const box = e.getBoundingClientRect();
+          return (
+            box.width > 0 &&
+            points.some(({ x, y }) => {
+              const [left, top] = [x * window.innerWidth, y * window.innerHeight];
+              return left >= box.left && left <= box.right && top >= box.top && top <= box.bottom;
+            })
+          );
+        })
+        .map((e) => `${size}: ${e.dataset.testid}`);
+    });
+    root.dataset.textSize = set;
+    return covered;
+  }, TEXT_SIZES);
 }
 
 /** Those of the HUD's `parts` that the hand's footprint reaches into, by test ID. */
