@@ -28,9 +28,9 @@ There is no S13: it was G6, found a second time.
 | [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
 | [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | #54      |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | #54      |
-| [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
-| [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | open     |
-| [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                               | open     |
+| [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | #55      |
+| [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | #55      |
+| [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                               | #55      |
 | [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | open     |
 | [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | open     |
 | [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | open     |
