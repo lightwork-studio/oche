@@ -264,6 +264,9 @@ The goal is that it runs as a proper Windows game.
 - [ ] **M5.T5** Steamworks bridge. _after: M4.T8, M5.T1_
   - Achievements and cloud saves through `steamworks.js`, built and tested against Steam's public
     test app ID 480. Without Steam they do nothing.
+  - The code is merged and tested with a stand-in for Steam. What is left is the live test, which needs the
+    maintainer's Steam account ([#23](https://github.com/lightwork-studio/oche/issues/23)). M6.T3 and
+    M6.T5 don't wait for it. M6.T6 does.
   - The real app ID is a config value the maintainer fills in later, which doesn't block this
     task.
 
@@ -274,14 +277,14 @@ The goal is that it runs as a proper Windows game.
 
 - [ ] **M6.T1** Daily run. _after: M4.T7_
   - One seed per day and a local best score for it.
-- [ ] **M6.T3** Bug hunt. _after: every task of M3–M5, M6.T1_
+- [ ] **M6.T3** Bug hunt. _after: every task of M3–M5 except the live test of M5.T5, M6.T1_
   - Play full runs on every difficulty and style through the test hook and the simulator.
   - Record every bug found in `docs/bug-bash.md`, with a priority and a way to reproduce it.
 - [ ] **M6.T4** Bug fixes. _after: M6.T3_
   - Fix every P0–P2 bug in `docs/bug-bash.md`, one PR per bug, titled `M6.T4: <bug id> …`.
   - Each PR marks its bug fixed in the list.
   - The PR that fixes the last open P0–P2 bug also ticks this task.
-- [ ] **M6.T5** Store kit. _after: every task of M3–M5_
+- [ ] **M6.T5** Store kit. _after: every task of M3–M5 except the live test of M5.T5_
   - Capsule images, screenshots and a trailer capture script.
   - A store description draft in `docs/store/`.
 - [ ] **M6.T6** Version 1.0.0-rc. _after: every other task_
