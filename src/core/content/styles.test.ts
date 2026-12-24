@@ -46,15 +46,16 @@ describe("the starting styles", () => {
 
   it("say what they do, what helps first", () => {
     expect(gearLines(styleOf("old-pair").gear)).toEqual([
-      { text: "Trebles 90% wider", tone: "good" },
-      { text: "Doubles 80% wider", tone: "good" },
+      { text: "Trebles 100% wider", tone: "good" },
+      { text: "Doubles 110% wider", tone: "good" },
       { text: "Bulls 50% wider", tone: "good" },
-      { text: "Aim sways 25% less", tone: "good" },
+      { text: "Aim sways 35% less", tone: "good" },
       { text: "Room for 4 upgrades", tone: "plain" },
       { text: "2 darts a visit", tone: "bad" },
     ]);
     expect(gearLines(styleOf("all-weathers").gear)).toEqual([
-      { text: "Hazards hit you 75% softer", tone: "good" },
+      { text: "Every ring 15% wider", tone: "good" },
+      { text: "Hazards hit you 90% softer", tone: "good" },
       { text: "3 darts a visit", tone: "plain" },
       { text: "Room for 3 upgrades", tone: "bad" },
       { text: "No full sets of 4", tone: "bad" },

@@ -77,16 +77,42 @@ export interface SkillReport {
   readonly quirks: Readonly<Record<string, Rate>>;
   readonly upgrades: readonly UpgradeRow[];
   readonly deadEnds: DeadEndReport;
+  readonly pickLifts: PickLifts;
   /** The bot's darts the visit timer counted as misses, over every leg. */
   readonly timedOut: number;
 }
+
+/** How many of `runs` got somewhere. */
+export interface Reached {
+  readonly runs: number;
+  readonly got: number;
+  readonly rate: number | null;
+}
+
+/**
+ * How far the best upgrade's pick lift is from the median one, over the upgrades enough runs held to
+ * tell (`MIN_PICKS`): no upgrade should win much more than the others (docs/balance).
+ */
+export interface PickLifts {
+  /** The upgrades counted. */
+  readonly upgrades: number;
+  readonly median: number | null;
+  readonly best: { readonly id: string; readonly pickLift: number } | null;
+  /** The best over the median. */
+  readonly ratio: number | null;
+}
+
+/** The runs that must have held an upgrade, with others to compare, for its pick lift to count. */
+export const MIN_PICKS = 100;
 
 export interface LegRow {
   /** From 1. */
   readonly leg: number;
   readonly venue: string;
   readonly opponent: string;
-  /** Runs that played the leg, and won it: the win rate per leg. */
+  /** All the runs, and those of them that got as far as this leg. */
+  readonly reached: Reached;
+  /** The times the leg was played, and won: the win rate per leg. A spare leg plays it again. */
   readonly played: Rate;
   readonly cards: Readonly<Record<Risk, Rate>>;
   readonly twists: Readonly<Record<string, Rate>>;
@@ -287,6 +313,7 @@ function skillReport(
       leg: i + 1,
       venue: venue?.name ?? def.venue,
       opponent: whoPlays(def),
+      reached: reached(runs, i),
       played: rate(here),
       cards: cardRates(here),
       twists: twistRates(here),
@@ -304,6 +331,7 @@ function skillReport(
     };
   });
   const spared = runs.filter((r) => r.spares > 0);
+  const upgrades = upgradeRows(runs, legs, ladder, content);
   return {
     skill,
     runs: runs.length,
@@ -323,7 +351,8 @@ function skillReport(
     cards: cardRates(legs),
     twists,
     quirks,
-    upgrades: upgradeRows(runs, legs, ladder, content),
+    upgrades,
+    pickLifts: pickLifts(upgrades),
     deadEnds: deadEnds(legs),
     timedOut: legs.reduce((n, l) => n + l.timedOut, 0),
   };
@@ -474,6 +503,34 @@ function rate(items: readonly { readonly won: boolean }[]): Rate {
   return { n: items.length, won, rate: share(won, items.length) };
 }
 
+/** The runs that played leg `leg` (from 0). */
+function reached(runs: readonly RunLog[], leg: number): Reached {
+  const got = runs.filter((r) => r.legs.some((l) => l.leg === leg)).length;
+  return { runs: runs.length, got, rate: share(got, runs.length) };
+}
+
+/** Where the best pick lift of `rows` is, against their median. */
+export function pickLifts(
+  rows: readonly Pick<UpgradeRow, "id" | "pickLift" | "matchedRuns">[],
+): PickLifts {
+  const lifts = rows
+    .flatMap(({ id, pickLift, matchedRuns }) =>
+      pickLift === null || matchedRuns.n < MIN_PICKS ? [] : [{ id, pickLift }],
+    )
+    .sort((a, b) => a.pickLift - b.pickLift);
+  const best = lifts.at(-1) ?? null;
+  const half = Math.floor(lifts.length / 2);
+  const upper = lifts[half]?.pickLift ?? null;
+  const lower = lifts.length % 2 === 0 ? (lifts[half - 1]?.pickLift ?? null) : upper;
+  const median = upper === null || lower === null ? null : round((upper + lower) / 2);
+  return {
+    upgrades: lifts.length,
+    median,
+    best,
+    ratio: best === null || median === null || median === 0 ? null : round(best.pickLift / median),
+  };
+}
+
 function cardRates(legs: readonly LegLog[]): Record<Risk, Rate> {
   return {
     riskier: rate(legs.filter((l) => l.risk === "riskier")),
@@ -565,6 +622,7 @@ export function formatReport(report: SimReport): string {
         [
           "Leg",
           "Opponent",
+          "Reached",
           "Played",
           "Won",
           "Win %",
@@ -580,6 +638,7 @@ export function formatReport(report: SimReport): string {
         s.legs.map((l) => [
           String(l.leg),
           l.opponent,
+          pct(l.reached.rate),
           String(l.played.n),
           String(l.played.won),
           pct(l.played.rate),
@@ -650,6 +709,12 @@ export function formatReport(report: SimReport): string {
           num(u.expectedLegsWon),
         ]),
       ),
+    );
+    const p = s.pickLifts;
+    out.push(
+      p.best === null || p.median === null
+        ? `Pick lift against the others: no upgrade was held in ${MIN_PICKS} runs that can be compared.`
+        : `Pick lift against the others: ${p.best.id} is the best at ${p.best.pickLift.toFixed(2)}, ${p.ratio === null ? "-" : p.ratio.toFixed(2)} times the median of ${p.median.toFixed(2)} (${p.upgrades} upgrades held in ${MIN_PICKS} runs or more).`,
     );
     const d = s.deadEnds;
     out.push("");

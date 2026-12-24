@@ -77,9 +77,9 @@ export function summaryEarned(): SceneFactory {
 
 /**
  * A new player's run at the start of its second leg, whose first (the choice run's) the profile
- * hasn't counted yet: what it earned them comes up at once.
+ * hasn't counted yet, and that run as it started.
  */
-export function legEarned(): SceneFactory {
+export function earnedRun(): { readonly run: RunState; readonly start: RunState } {
   const [first] = choiceRun().results;
   if (first === undefined) throw new Error("the choice run has no first leg");
   const start = startRun("earned", PLACEHOLDER_LADDER);
@@ -87,8 +87,16 @@ export function legEarned(): SceneFactory {
     ...start,
     leg: 1,
     results: [first],
-    ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, start.seed, 1),
+    // After the first leg's opponent, who doesn't come again so soon: without them the leg could be
+    // against the same person, which no run's is, and the save would be refused.
+    ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, start.seed, 1, [first]),
   };
+  return { run, start };
+}
+
+/** `earnedRun` at the oche: what its first leg earned them comes up at once. */
+export function legEarned(): SceneFactory {
+  const { run, start } = earnedRun();
   return newlyEarned(runFile(run), start);
 }
 

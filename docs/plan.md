@@ -51,19 +51,19 @@ The categories below are the genre's. The names and effects are ours and only sh
 Final lists will be kept as data in `src/core/content/`.
 
 - **Upgrades (40, and 2 staples), in common, uncommon, rare and legendary tiers.** They work on the
-  player's side only: the opponent throws at the house's board. A few have three levels, and each
+  player's side only: the opponent throws at the house's board. Most commons and uncommons have three levels, and each
   belongs to one or two of five set traits that give bonuses at two and four upgrades.
   - Ring and board: _Fat Wire_ (treble ring wider), _Wide Lane_ (double ring wider), _Bullseye
     Lens_ (bull bigger).
   - Hand and sway: _Chalked Fingers_ (less sway), _Deep Lungs_ (a longer breathe each visit),
     _Ice in the Veins_ (much less sway when one dart can win).
   - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Cannonballs_ (the bulls
-    score ×1.4), _Top Shelf Only_ (trebles ×1.8, singles score 0).
+    score ×1.3), _Top Shelf Only_ (with more than 170 left, trebles score ×1.4 and singles less).
   - Economy: _Tab Runner_ (gold for a scoring streak), _Golden Arrows_ (double gold for every dart),
     _Tip Jar_ (interest on gold you hold).
   - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.
-  - Rule benders: _Lucky Bounce_ (one bust per leg doesn't count), _Wild Double_ (any treble can
-    also finish).
+  - Rule benders: _Lucky Bounce_ (a bust doesn't count, once a leg or more), _Wild Double_ (with 10 or less
+    left, any bed can finish).
 - **Hazards (12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
   _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Wrong Numbers_ (the
   numbers swap places) and _Last Call_ (the timer is shorter) can turn up in several venues. The
@@ -74,20 +74,20 @@ Final lists will be kept as data in `src/core/content/`.
   League Final.
 - **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
   pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
-  Start_ (the rival starts 60 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
+  Start_ (the rival starts 40 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
   more throws again, the rival's too), _Quiet Night_ (no hazards, narrower rings), _Any Way Home_ (any
   bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay and the hand sways).
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
-  start), _The Old Pair_ (two darts a visit, a steady hand and far wider rings), _The Handful_ (four
-  darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hit a quarter as
-  hard, and one upgrade fewer fits in the case).
+  start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
+  darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
+  touch you, every ring is a little wider, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
 - **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
-  for one double, and is put off when you hit that number), _Shuts Up Shop_ (a number you hit twice
+  for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (when playing for score, throws at whatever number your last dart hit).
+  (every other visit, when playing for score, throws at whatever number your last dart hit).
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
@@ -274,14 +274,14 @@ player is offered the Tuesday first.
 
 | Night    | Opponents' average | Their checkout rate | Hazards     | Spare legs | Run score | Wage |
 | -------- | ------------------ | ------------------- | ----------- | ---------- | --------- | ---- |
-| Tuesday  | ×0.88              | ×0.85               | 1 level off | 2          | ×1        | ×1   |
+| Tuesday  | ×0.76              | ×0.75               | 1 level off | 2          | ×1        | ×1   |
 | Thursday | ×1                 | ×1                  | as they are | 1          | ×1.5      | ×1   |
-| Saturday | ×1.08              | ×1.10               | 1 level on  | 0          | ×2.5      | ×1   |
+| Saturday | ×1.04              | ×1.05               | 1 level on  | 0          | ×2.5      | ×1   |
 
 - **What a night changes.** The strengths and the hazard caps of the ladder (`tierLadder`), and
   nothing else. The same seed meets the same people, cards, twists and hazards on every night. The
   wage factor is there for the permanent progression and does nothing yet. What the nights are worth to
-  the simulator's bots is in [simulator.md](simulator.md#the-nights).
+  the simulator's bots is in the [balance report](balance/README.md).
 - **A run's terms** (`src/core/run/terms.ts`, `RunState.terms`) are the night, whether the hints are
   on, and a copy of the numbers both gave it. They are fixed as the run starts, so a balance pass changes
   no run in play, and neither does the player.
@@ -341,6 +341,12 @@ read, and every other save looks as it did. The loader has to refuse the field w
 far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
 a _Heavy Swell_ has built up, and refused at any other time.
 
+What an effect keeps (`Effect.initialState`) is part of the format too. A value it never had before needs a
+new version, even though nothing has to be rewritten: an older build would take the save for a damaged one
+and start over, where a newer version makes it leave the file alone. Version 14 came that way, with the
+visits in which _Copycat_ is wise to the player and _Same Old Double_ is braced. Its migration passes a
+version 13 save on as it is and refuses the values that version 13 never wrote.
+
 **Old saves in the tests.** `src/testing/saves/` checks saves the way players use them. Its tests run with
 `pnpm test`:
 
@@ -359,13 +365,13 @@ a _Heavy Swell_ has built up, and refused at any other time.
 
 What to run, and when:
 
-- `pnpm saves:add` in every change that raises the save version, once its format is final. It records a
-  set with the new version's code, and a test fails until there is one. If a run can now start with
-  something else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields
-  into `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the
-  set is played with, and which short moments of a leg no save is from. It doesn't replace a set: until the version is released, `--replace` does, and from
-  then on the set stands for the files players have. `ends.json` keeps the commit and Git's hash of the
-  `src/core` that wrote each set.
+- `pnpm saves:add` in every change that raises the save version, once its format is final. It records a set
+  with the new version's code, and a test fails until there is one. If a run can now start with something
+  else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields into
+  `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the set is
+  played with, and which short moments of a leg no save is from. It doesn't replace a set: until the version
+  is released, `--replace` does, and from then on the set stands for the files players have. `ends.json`
+  keeps the commit and Git's hash of the `src/core` that wrote each set.
 - `pnpm saves:add <commit>` records a set with older code. The ends it writes are that code's. Where today's
   code plays a leg differently, as it does for some of versions 6 and 7, the tests fail until
   `pnpm saves:ends` has written down today's end and why.
@@ -376,16 +382,23 @@ What to run, and when:
   It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They
   should all have what was changed. Then `pnpm saves:ends "<why>" [words of a name]...` writes today's end
   and the reason beside the end the save had when it was written, which stays for good. The reason takes
-  the place of the one before, so it says all that moved the leg since then. To correct a wrong reason,
-  run it again with the right one and the names of the saves, which also works when their ends stay. A test that names a field is
-  never a matter for this script, which does nothing until `expected.ts` and the game agree.
+  the place of the one before, so it says all that moved the leg since then, and nothing that didn't: with
+  only the changes it names, the leg ends as it does today, and with fewer changes it doesn't. That a save
+  has a changed upgrade isn't enough, and undoing one change after the other can stop at more than it
+  takes. Where several smallest sets give today's end, the reason names one of them. To correct a wrong
+  reason, run it again with the right one and the names of the saves, which also works when their ends
+  stay. A test that names a field is never a matter for this script, which does nothing until `expected.ts`
+  and the game agree.
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
-27 older saves end differently today. Version 8 moved 21 of them: seven by its set bonuses, four by its
-board for each player, six by both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and
-one by that and the boards. The starting styles (#27) moved eight, two of which had moved before: seven by
-ring pulls that reach from the edge of the ring, and one by a pull that follows a swinging board.
+175 older saves end differently today, nearly all of them by the balance pass (M4.T7), which changed the
+numbers of most upgrades, three of the set bonuses and two habits. `ends.json` names for each save the
+smallest set of the pass's changes that gives today's end, found by trying every smaller one. Before it 27
+had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its board for each player, six by
+both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and one by that and the boards.
+The starting styles (#27) moved eight, two of which had moved before: seven by ring pulls that reach from
+the edge of the ring, and one by a pull that follows a swinging board.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
@@ -539,7 +552,7 @@ always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
   left out, from 0 to 1): a player at half strength feels level 2 as level 1. The level, the pips and
   the save don't change, and the rival always feels all of it, so each board shows its own ice. How the board moves and the numbers
   printed on it follow the player's strength for both, since there is only one board. The run's gear
-  sets it (`Gear.hazards`): the _All-Weathers_ feel a quarter.
+  sets it (`Gear.hazards`): the _All-Weathers_ feel a tenth.
 
 **The ladder.** 13 legs over 4 venues (`src/core/content/ladder.ts`): three each, and four at the
 League Final. The last leg of a venue is its boss's. Everybody else is drawn from the venue's regulars

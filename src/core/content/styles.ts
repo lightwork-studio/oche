@@ -8,8 +8,8 @@ import { FULL_SET } from "./traits";
  * A style is a `Gear`: how many darts a visit has, how many upgrades fit in the case, how far the
  * hand sways, how wide the player's own rings are and how much of a hazard they feel. The first style
  * is the plain one (`PLAIN_GEAR`), open from the start, and bends nothing. Each of the others is
- * stronger at one thing and pays for it with another: at skill 4 the human bot wins about as many runs
- * with each (`docs/simulator.md`, "The styles").
+ * stronger at one thing and pays for it with another. What each is worth to the human bot is in
+ * `docs/balance/README.md`, "The styles".
  *
  * **Changing them.** A run keeps the gear it started with (`RunState.gear`), so the numbers here can
  * change under a saved run, and it plays on with its own. IDs are stable: a run and a profile keep
@@ -85,7 +85,7 @@ export const STYLES: readonly StyleDef[] = Object.freeze([
     "old-pair",
     "The Old Pair",
     "Heavy, true, and one short: the third went behind the radiator years ago.",
-    { darts: 2, treble: 1.9, double: 1.8, outerBull: 1.5, bull: 1.5, sway: 0.75 },
+    { darts: 2, treble: 2, double: 2.1, outerBull: 1.5, bull: 1.5, sway: 0.65 },
   ),
   style(
     "handful",
@@ -97,7 +97,7 @@ export const STYLES: readonly StyleDef[] = Object.freeze([
     "all-weathers",
     "The All-Weathers",
     "They have seen storms, spilt pints and a power cut. The tin they come in is a small one.",
-    { slots: 3, hazards: 0.25 },
+    { slots: 3, hazards: 0.1, treble: 1.15, double: 1.15, outerBull: 1.15, bull: 1.15 },
   ),
 ]);
 

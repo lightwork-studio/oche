@@ -11,7 +11,7 @@ describe("the night of a new run on screen", () => {
       { id: "saturday", name: "Saturday Night", picked: false },
     ]);
     expect(night.lines).toEqual([
-      "Opponents score 12% less",
+      "Opponents score 24% less",
       "Hazards build up 1 level less",
       "2 spare legs",
     ]);

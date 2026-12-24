@@ -183,9 +183,14 @@ function bossLeg(
 
 /**
  * Thirteen legs across four venues: three at each of the first three and four at the League Final,
- * each venue's last against its boss. The first opponent averages 40 a visit and finishes 15 % of
- * their darts at a double, a pub player a new player should beat. The last plays like a county
- * champion, whom a good run with a good build beats.
+ * each venue's last against its boss. The first opponent averages 36 a visit and finishes 14 % of
+ * their darts at a double, a pub player a new player should beat. The climb is gentle as far as the
+ * Ski Lodge, so that a middling player gets to leg 8, and steep from its boss on: the last opponents
+ * play better than any league player, and only a good run with a good build beats them.
+ *
+ * The first throw changes hands every leg, and every second leg is the opponent's. Those are harder
+ * than their numbers say, so on legs 10 and 12 the opponents are little or no stronger than on the
+ * leg before.
  *
  * Hazards pile up venue by venue: a leg in the Back Room has one of five gentle hazards, built up
  * to level 2, the jukebox and the smoke among them; a leg at the Harbour Bar has two of five, up to
@@ -193,17 +198,15 @@ function bossLeg(
  * up to level 4, where the numbers may swap, the rings ice over and the air is thin; a leg at the
  * League Final has two of six, and the last one always the spotlight.
  *
- * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 more than
- * the leg's own opponent and finishes 3 points more often. The
- * riskier card carries a twist meant to be harsher and pays 40 gold for the win, and more for the
- * twists that look like costing the player most; the safer card carries a milder one and pays 10.
- * Some twists can be on either card, because they cut both ways. A boss averages about what the leg
- * before does, since their rule comes on top, and pays more than any card.
+ * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 or 7 more
+ * than the leg's own opponent and finishes 3 points more often. The riskier card carries a twist that
+ * costs the player legs or can, and pays 50 gold for the win, and more for the harshest; the safer card
+ * carries a milder one and pays 10. Two twists can be on either card, because they cut both ways. A boss
+ * pays more than a riskier card does before its extra.
  *
- * These are first guesses, checked with the simulator only so far that no venue is a wall. In small
- * samples Long Night and Winner Stays On weren't harder for a skill 4 bot than a plain leg. How much
- * Closing Time and a boss's clock cost depends on how the bot hurries, which is a guess
- * (`docs/simulator.md`). M4.T7 balances them. The ID says "placeholder" because saves name it.
+ * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
+ * Time and a boss's clock cost depends on how the bot hurries, which is a guess (`docs/simulator.md`).
+ * The ID says "placeholder" because saves name it.
  */
 export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   id: "placeholder-1",
@@ -277,38 +280,38 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     }),
   ]),
   legs: Object.freeze([
-    leg("back-room", strength(40, 0.15)),
-    leg("back-room", strength(45, 0.18)),
-    bossLeg("back-room", "landlady", strength(50, 0.21), 50),
-    leg("harbour-bar", strength(54, 0.23), strength(60, 0.26)),
-    leg("harbour-bar", strength(59, 0.26), strength(65, 0.29)),
-    bossLeg("harbour-bar", "harbourmaster", strength(64, 0.29), 60),
-    leg("ski-lodge", strength(66, 0.3), strength(72, 0.33)),
-    leg("ski-lodge", strength(70, 0.32), strength(76, 0.35)),
-    bossLeg("ski-lodge", "lodge-keeper", strength(73, 0.34), 70),
-    leg("league-final", strength(75, 0.35), strength(81, 0.38)),
-    leg("league-final", strength(79, 0.37), strength(85, 0.4)),
-    leg("league-final", strength(82, 0.39), strength(88, 0.42)),
-    bossLeg("league-final", "chairwoman", strength(88, 0.42), 100, ["spotlight"]),
+    leg("back-room", strength(36, 0.14)),
+    leg("back-room", strength(40, 0.16)),
+    bossLeg("back-room", "landlady", strength(44, 0.18), 60),
+    leg("harbour-bar", strength(48, 0.2), strength(54, 0.23)),
+    leg("harbour-bar", strength(52, 0.22), strength(58, 0.25)),
+    bossLeg("harbour-bar", "harbourmaster", strength(56, 0.24), 70),
+    leg("ski-lodge", strength(59, 0.26), strength(66, 0.29)),
+    leg("ski-lodge", strength(70, 0.32), strength(77, 0.35)),
+    bossLeg("ski-lodge", "lodge-keeper", strength(92, 0.43), 80),
+    leg("league-final", strength(92, 0.43), strength(99, 0.46)),
+    leg("league-final", strength(106, 0.5), strength(113, 0.53)),
+    leg("league-final", strength(109, 0.52), strength(116, 0.55)),
+    bossLeg("league-final", "chairwoman", strength(122, 0.57), 100, ["spotlight"]),
   ]),
   cards: Object.freeze({
     riskier: Object.freeze({
       twists: Object.freeze([
-        "long-night",
+        "quiet-night",
         "short-leg",
         "closing-time",
         "head-start",
         "stay-on",
         "rowdy-house",
       ]),
-      gold: 40,
+      gold: 50,
       extra: Object.freeze({ "short-leg": 15, "head-start": 15, "closing-time": 5 }),
     }),
     safer: Object.freeze({
       twists: Object.freeze([
         "happy-hour",
         "bounty-segment",
-        "quiet-night",
+        "long-night",
         "any-way-home",
         "stay-on",
         "rowdy-house",

@@ -124,12 +124,19 @@ export function goShopping(
     if (run.upgrades.length >= run.gear.slots && buyBest(items.filter((i) => levelFor(i.id) > 1))) {
       continue;
     }
-    // 3. Nothing on the counter worth having: reroll, if it keeps enough gold.
-    const good = offers.some((o) => worth(o.id) >= policy.rerollBelow);
+    // 3. Nothing on the counter to come back for: reroll, if it keeps enough gold.
+    const full = run.upgrades.length >= run.gear.slots;
+    const worstHeld = Math.min(...run.upgrades.map(rate));
+    const good = offers.some(
+      ({ id }) =>
+        worth(id) >= policy.rerollBelow &&
+        (!full || levelFor(id) > 1 || (policy.sells && rate(id) - worstHeld >= policy.sellMargin)),
+    );
     const cost = rerollCost(table, shop.rerolls);
+    const spare = cost <= run.gold * policy.rerollShare;
     if (
       !good &&
-      rerolls < policy.maxRerolls &&
+      (rerolls < policy.maxRerolls || spare) &&
       run.gold - cost >= policy.rerollKeep &&
       apply({ type: "reroll" })
     ) {

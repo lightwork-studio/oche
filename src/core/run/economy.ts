@@ -11,6 +11,8 @@ import type { Dart, MatchEvent, Visit } from "../match/match";
  *   effect scored at 0.
  * - **Bonuses.** A visit of 180 or more (`maximum.atLeast`) pays the maximum bonus, and a checkout
  *   pays the checkout bonus, which grows with the score checked out from. Both are times the crowd.
+ * - **A visit** pays nothing of its own. It is offered to the effects as a reward of 0 when it ends
+ *   without a bust, so an upgrade can pay for a good one, and is a reward only once one does.
  * - **The crowd** is a meter from 0 to `crowd.max` that starts each leg at `crowd.start`. Each of
  *   the player's darts moves it by its ring, a dart that busts by `crowd.bust` instead, and a 180
  *   lifts it by `crowd.maximum` once its bonus is paid. Its multiplier runs from ×1 when it is
@@ -39,7 +41,7 @@ import type { Dart, MatchEvent, Visit } from "../match/match";
  * The economy is plain data, part of the leg's state, and the same events always give the same
  * economy. It draws no random numbers.
  */
-export type RewardKind = "dart" | "maximum" | "checkout";
+export type RewardKind = "dart" | "visit" | "maximum" | "checkout";
 
 /** What one reward pays. */
 export interface Reward {
@@ -121,6 +123,7 @@ export function earn(
     });
     const gold = Math.min(WALLET_MAX, next.gold + reward.gold);
     const score = Math.min(WALLET_MAX, next.score + reward.score);
+    if (base.kind === "visit" && gold === next.gold && score === next.score) return;
     // At the wallet's top, the reward says what the wallet took, not what it would have paid.
     rewards.push({ ...reward, gold: gold - next.gold, score: score - next.score });
     next = { ...next, gold, score };
@@ -160,6 +163,7 @@ export function earn(
       const last = visit.darts[visit.darts.length - 1];
       if (visit.player !== env.owner || last === undefined) continue;
       if (visit.bust === null) {
+        pay({ kind: "visit", gold: 0, score: 0 }, last, visit);
         if (visit.scored >= table.maximum.atLeast) {
           pay(bonus("maximum", table.maximum, visit.scored, table, next), last, visit);
           next = { ...next, crowd: crowdBy(table.crowd.maximum) };

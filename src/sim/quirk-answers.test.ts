@@ -5,7 +5,7 @@ import { quirkAnswerTest } from "./quirk-answers";
 
 /** Legs out of 100 an answer has to win on top. */
 const WORTH = 5;
-const LEGS = 200;
+const LEGS = 400;
 
 /** Legs in 100 the answer to `quirk` wins on top at `skill`, against somebody as strong. */
 function worth(quirk: string, skill: number): number {

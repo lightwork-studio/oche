@@ -159,10 +159,10 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
       numbers: {
         cap: 3,
         visitsPerLevel: 2,
-        quick: 0.18,
+        quick: 0.25,
         slow: 0.08,
-        swing: 0.12,
-        rivalPerLevel: 0.04,
+        swing: 0.18,
+        rivalPerLevel: 0.01,
       },
     },
   },
@@ -189,7 +189,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["board", "motion"],
     effect: {
       type: "heavy-swell",
-      numbers: { cap: 3, visitsPerLevel: 2, mmPerLevel: 8, rivalPerLevel: 0.04 },
+      numbers: { cap: 3, visitsPerLevel: 2, mmPerLevel: 10, rivalPerLevel: 0.01 },
     },
   },
   {
@@ -212,7 +212,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["breath"],
     effect: {
       type: "thin-air",
-      numbers: { cap: 3, visitsPerLevel: 2, factor: 0.82, rivalPerLevel: 0.04 },
+      numbers: { cap: 3, visitsPerLevel: 2, factor: 0.82, rivalPerLevel: 0.025 },
     },
   },
   {

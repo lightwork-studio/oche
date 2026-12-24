@@ -5,7 +5,7 @@ import { RARITIES, type Rarity } from "./schema";
  * The shop's numbers: how many offers it rolls and how, what things cost, what a reroll costs, what
  * selling gives back. All of it is data in one table (how many upgrades fit is the run's own,
  * `content/styles.ts`),
- * so tuning (M4.T7) changes numbers here and no code. The rules that read it are in
+ * so tuning changes numbers here and no code. The rules that read it are in
  * `run/shop.ts`.
  *
  * Prices, weights and the shares can change under a saved run. Fewer `offers`, or a
@@ -50,7 +50,7 @@ export interface ShopTable {
 }
 
 /**
- * The shop for M2, placeholder numbers to be tuned with the balance simulator (M2.T9, M4.T7).
+ * The shop, tuned with the balance simulator (`docs/balance/`).
  *
  * A first leg won earns 60 to 90 gold, so the player can buy a common and an uncommon, or one rare
  * with a reroll, after it. Three offers a visit, picked one at a time without putting back: the
@@ -61,13 +61,15 @@ export interface ShopTable {
  *
  * A run has four slots with most styles. A half set takes two of them and a full set all four, so the
  * player chooses between one full set, two half sets, and the best upgrades whatever their traits. A level takes no slot,
- * which is why it costs more than the level before.
+ * which is why it costs more than the level before. `ownedWeight` brings the next level of an upgrade held
+ * to the counter five times as often as another upgrade of its rarity, so gold keeps something to buy once
+ * the case is full.
  */
 export const SHOP: ShopTable = deepFreeze({
   offers: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
-  ownedWeight: 3,
-  prices: { common: 20, uncommon: 35, rare: 55, legendary: 90 },
+  ownedWeight: 5,
+  prices: { common: 20, uncommon: 35, rare: 55, legendary: 120 },
   levelStep: 0.5,
   reroll: { base: 5, step: 5 },
   sellBack: 0.5,

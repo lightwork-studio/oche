@@ -233,7 +233,7 @@ The goal is the full v1 content set, tuned.
 - [x] **M4.T6** Difficulty and controls. _after: M3.T4, M4.T8_ #31
   - Difficulty tiers with score multipliers, the Flick control scheme, gamepad support, and a hints
     toggle that multiplies the score.
-- [ ] **M4.T7** Balance pass. _after: M4.T1–M4.T6_
+- [x] **M4.T7** Balance pass. _after: M4.T1–M4.T6_ #37
   - Tune until the simulator shows: skill 3 reaches leg 8 or later in at least 50% of runs, skill
     5 wins 25–35% of runs, and no upgrade's pick-to-win rate is more than 1.5× the median.
   - The report is committed to `docs/balance/`.

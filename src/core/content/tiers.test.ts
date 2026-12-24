@@ -82,7 +82,7 @@ describe("the difficulty tiers", () => {
 
   it("say what they do in numbers", () => {
     expect(TIERS.map(tierLines)).toEqual([
-      ["Opponents score 12% less", "Hazards build up 1 level less", "2 spare legs", "Run score ×1"],
+      ["Opponents score 24% less", "Hazards build up 1 level less", "2 spare legs", "Run score ×1"],
       [
         "Opponents at full strength",
         "Hazards as each venue has them",
@@ -90,7 +90,7 @@ describe("the difficulty tiers", () => {
         "Run score ×1.5",
       ],
       [
-        "Opponents score 8% more",
+        "Opponents score 4% more",
         "Hazards build up 1 level more",
         "No spare legs",
         "Run score ×2.5",

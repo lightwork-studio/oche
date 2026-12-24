@@ -454,7 +454,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "run-choice",
     description:
-      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the gentler, with a side bet.",
+      "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a short leg of 301, and Bram, the gentler, with a side bet.",
     load: async () => (await import("./runs")).choice(),
   },
   {
@@ -515,7 +515,7 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "twist-head-start",
-    description: "Head Start: the first moment of a leg the rival starts 60 points ahead.",
+    description: "Head Start: the first moment of a leg the rival starts 40 points ahead.",
     load: async () => (await import("./twists")).twistLeg("head-start"),
   },
   {

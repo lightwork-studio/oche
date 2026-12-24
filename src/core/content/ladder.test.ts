@@ -391,7 +391,7 @@ describe("assertLadder", () => {
     ["a card with a bad twist ID", cards(base, { safer: { twists: ["Happy Hour"], gold: 10 } })],
     [
       "a safer card that may have no twist left once the riskier one has drawn",
-      cards(base, { safer: { twists: ["long-night"], gold: 10 } }),
+      cards(base, { safer: { twists: ["quiet-night"], gold: 10 } }),
     ],
     [
       "extra gold for a twist the card can't carry",

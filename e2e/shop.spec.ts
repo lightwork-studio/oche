@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test";
+import { GAME_CONTENT } from "../src/core/content/game";
 import { UPGRADE_CONTENT } from "../src/core/content/upgrades";
 import type { Vec2 } from "../src/core/vec2";
 import type { HudShop } from "../src/ui/hud-model";
+import { price, refund, reroll } from "./content";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
 type State = Awaited<ReturnType<typeof readState>>;
@@ -75,7 +77,7 @@ test.describe("the shop", () => {
     const open = await readState(page);
     expect(open.run).toMatchObject({ leg: 0, screen: "shop", upgrades: [] });
     expect(open.run?.shop?.offers).toHaveLength(3);
-    expect(open.run?.shop?.reroll).toEqual({ cost: 5, blocked: null });
+    expect(open.run?.shop?.reroll).toEqual({ cost: reroll(0), blocked: null });
 
     // Buy the cheapest offer on the counter, with the mouse. The press stops at the button.
     const priceOf = (c: HudShop["offers"][number]): number => c.action.gold ?? Number.NaN;
@@ -86,7 +88,7 @@ test.describe("the shop", () => {
     if (buy === undefined || !("offer" in buy.item))
       throw new Error("the player can afford nothing");
     const id = open.run?.shop?.offers[buy.item.offer ?? 0]?.id;
-    const price = priceOf(buy);
+    const paid = priceOf(buy);
     const button = page.getByTestId(`shop-buy-${buy.key}`);
     const box = await button.boundingBox();
     if (!box) throw new Error("no buy button on screen");
@@ -95,7 +97,7 @@ test.describe("the shop", () => {
     expect((await readState(page)).input.buttons).toEqual([]);
     await page.mouse.up();
     await advance(page, 20);
-    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - price));
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - paid));
     await expect(page.getByTestId("shop-owned-0")).toContainText(buy.name);
     // The row may cut a long description short, so the whole of it shows on hover.
     await expect(page.getByTestId("shop-owned-0").locator(".hud-owned-about")).toHaveAttribute(
@@ -104,14 +106,14 @@ test.describe("the shop", () => {
     );
     expect((await readState(page)).run?.upgrades).toEqual([id]);
 
-    // Reroll with the keyboard: the first reroll of the visit costs 5, the next 10.
+    // Reroll with the keyboard: each reroll of a visit costs more than the one before.
     await page.keyboard.press("KeyR");
     await advance(page, 20);
-    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - price - 5));
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - paid - reroll(0)));
     const rerolled = await readState(page);
-    expect(rerolled.run?.shop?.reroll.cost).toBe(10);
+    expect(rerolled.run?.shop?.reroll.cost).toBe(reroll(1));
     await expect(page.getByTestId("shop-reroll")).toHaveAccessibleName(
-      "Reroll the counter for 10 gold",
+      `Reroll the counter for ${reroll(1)} gold`,
     );
     expect(rerolled.run?.shop?.offers.every((o) => o !== null)).toBe(true);
     expect(rerolled.run?.shop?.offers.map((o) => o?.id)).not.toContain(id);
@@ -121,7 +123,7 @@ test.describe("the shop", () => {
     expect(towel?.state).toBe("buy");
     await page.keyboard.press(`Digit${towel?.key}`);
     await advance(page, 20);
-    const spent = price + 5 + 12;
+    const spent = paid + reroll(0) + price("bar-towel");
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - spent));
     expect((await readState(page)).run?.upgrades).toEqual([id, "bar-towel"]);
 
@@ -138,15 +140,15 @@ test.describe("the shop", () => {
     await page.keyboard.press("Enter");
     await advance(page, 20);
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - spent));
-    expect((await readState(page)).run?.shop?.reroll.cost).toBe(10);
+    expect((await readState(page)).run?.shop?.reroll.cost).toBe(reroll(1));
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("settings-panel")).toBeHidden();
 
-    // Reroll again with the mouse, for 10. The click gives the focus back, so Enter then continues
+    // Reroll again with the mouse. The click gives the focus back, so Enter then continues
     // to the next leg rather than rerolling a third time.
     await page.getByTestId("shop-reroll").click();
     await advance(page, 20);
-    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - spent - 10));
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - spent - reroll(1)));
     // The next reroll is affordable, so Enter could still press the button had it kept the focus.
     expect(shopOf(await readState(page)).reroll).toEqual({
       text: "Reroll",
@@ -172,7 +174,7 @@ test.describe("the shop", () => {
     expect(hazards.length).toBeGreaterThan(0);
     expect([...(next.run?.effects ?? [])].sort()).toEqual([id, copy, ...hazards].sort());
     expect(next.game).toMatchObject({ phase: "aiming", scores: [501, 501], darts: [] });
-    expect(next.game?.economy?.gold).toBe(gold - spent - 10);
+    expect(next.game?.economy?.gold).toBe(gold - spent - reroll(1));
 
     // The run is saved out of the shop, with the upgrades.
     const saved = await page.evaluate(() => localStorage.getItem("oche.save.run"));
@@ -192,7 +194,7 @@ test.describe("the shop", () => {
       "second-wind",
       "wide-lane",
       "pint-money",
-      "ice-in-the-veins",
+      "silver-service",
     ]);
     const gold = shopOf(before).gold;
 
@@ -201,8 +203,11 @@ test.describe("the shop", () => {
     await expect(offers.nth(0).getByRole("button")).toBeDisabled();
     await expect(offers.nth(0).getByRole("button")).toContainText("Slots full");
     await expect(offers.nth(1)).toContainText("Level 2 of 3");
-    const raise = page.getByRole("button", { name: "Raise Pint Money to level 2 for 30 gold" });
-    await expect(raise).toHaveText("Raise for30");
+    const raised = price("pint-money", 2);
+    const raise = page.getByRole("button", {
+      name: `Raise Pint Money to level 2 for ${raised} gold`,
+    });
+    await expect(raise).toHaveText(`Raise for${raised}`);
     // Every price is a coin with the number, never the word.
     await expect(page.locator(".hud-shop .hud-price .hud-coin")).toHaveCount(10);
     await expect(page.getByTestId("shop")).not.toContainText(/\d+ gold(?! )/);
@@ -210,25 +215,29 @@ test.describe("the shop", () => {
     // It goes up in the slot it has, and says what it does now.
     await raise.click();
     await advance(page, 20);
-    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - 30));
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - raised));
     await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 4 of 4 slots");
     const row = page.getByTestId("shop-owned-2");
     await expect(row).toContainText("Level 2 of 3");
-    await expect(row).toContainText("pays 5 more gold");
+    await expect(row).toContainText(
+      GAME_CONTENT.get("pint-money").levels?.[0]?.description ?? "no level 2",
+    );
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2, "pint-money": 2 });
 
-    // Three of the Double Act and two of the Cool Heads: their first bonuses are in force.
+    // Two of the Double Act and two of the Kitty: their first bonuses are in force.
     const set = (id: string) => page.getByTestId(`shop-set-${id}`);
-    await expect(set("double")).toContainText("3 of 4");
+    await expect(set("double")).toContainText("2 of 4");
     await expect(set("double").locator('[data-active="true"]')).toHaveCount(1);
-    await expect(set("nerves")).toContainText("2 of 4");
+    await expect(set("gold")).toContainText("2 of 4");
     await expect(set("treble").locator('[data-active="true"]')).toHaveCount(0);
 
-    // Half of the 20 and the 30 it cost comes back, and the set is one short.
-    await page.getByRole("button", { name: "Pawn Pint Money for 25 gold" }).click();
+    // Part of what both levels cost comes back, and both sets are one short.
+    const back = refund("pint-money", 2);
+    await page.getByRole("button", { name: `Pawn Pint Money for ${back} gold` }).click();
     await advance(page, 20);
-    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - 30 + 25));
-    await expect(set("double")).toContainText("2 of 4");
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - raised + back));
+    await expect(set("double")).toContainText("1 of 4");
+    await expect(set("gold")).toContainText("1 of 4");
     await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 3 of 4 slots");
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2 });
   });

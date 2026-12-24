@@ -59,7 +59,7 @@ describe("the outlier report", { timeout: 60_000 }, () => {
       "deep-lungs": -15,
       "last-call": -20,
       "sticky-floor": 15,
-      copycat: 14,
+      copycat: 26,
       "last-orders": -14,
     };
     const report = reportOf(madeUp(60_000, worth));
@@ -112,7 +112,7 @@ describe("the outlier report", { timeout: 60_000 }, () => {
   it("calls a hazard, a habit and a house rule too mild or too harsh, and lists every one", () => {
     const log = madeUp(30_000, {
       ...Object.fromEntries(HAZARDS.map((id) => [id, -12])),
-      copycat: 16,
+      copycat: 26,
       "last-orders": -16,
       "sticky-floor": 0,
       "last-call": -30,

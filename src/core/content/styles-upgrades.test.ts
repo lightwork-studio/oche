@@ -138,16 +138,13 @@ describe("every upgrade changes something with every starting style", LIMIT, () 
   it.each(STYLES.map((s) => [s.id, s.gear] as const))("%s, at every level", (_, gear) => {
     const nothing: string[] = [];
     for (const def of UPGRADES) {
-      // A visit of 180 is out of two darts' reach until something makes them score more.
-      const company =
-        def.id === "encore" && gear.darts < 3 ? ["brass-barrels", "needle-point"] : [];
       for (let level = 1; level <= maxLevel(def); level++) {
         const levels = level > 1 ? { [def.id]: level } : {};
         const before =
           level > 1
             ? pipelineOf(gear, [def.id], level > 2 ? { [def.id]: level - 1 } : {})
-            : pipelineOf(gear, company);
-        const after = pipelineOf(gear, [...company, def.id], levels);
+            : pipelineOf(gear, []);
+        const after = pipelineOf(gear, [def.id], levels);
         if (!differ(after, before)) nothing.push(`${def.id} at level ${level}`);
       }
     }

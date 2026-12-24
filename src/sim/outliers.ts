@@ -32,6 +32,11 @@ import { type Estimate, fitLine } from "./regression";
  * the median of those that touch the darts. An item is also flagged when it works the wrong way round
  * by the same two limits: an upgrade that loses legs, or a hazard that wins them.
  *
+ * **Habits** aren't compared with each other: when most of them are gifts, their middle is one too, and
+ * the habit that does make its owner harder looks like the odd one out. A habit has an answer, and playing
+ * it may win `HABIT_WORTH` legs in 100 against a plain rival. One that wins `FAR_POINTS` more than that is
+ * a gift, and one that costs `FAR_POINTS` even when it is answered is too harsh.
+ *
  * **The clock.** What changes the visit time (`clock`) works through the bot's hurry, and that is a
  * guess. Its lift moves a lot with it, by far more than its standard error says, so the report marks it.
  *
@@ -48,6 +53,8 @@ import { type Estimate, fitLine } from "./regression";
 export const FAR_POINTS = 4;
 export const SURE = 4;
 export const FINE_POINTS = FAR_POINTS / SURE;
+/** The legs in 100 that facing a habit should win for whoever plays its answer. */
+export const HABIT_WORTH = 10;
 
 export type OutlierKind = "upgrade" | "level" | "set" | "full-set" | Leg;
 /** What a leg is played under, rather than what the player owns. */
@@ -89,7 +96,7 @@ export interface OutlierRow {
   /** Legs in 100, or null when too few legs had it to tell. */
   readonly lift: number | null;
   readonly standardError: number | null;
-  /** The middle of its group at this skill. */
+  /** The middle of its group at this skill, or `HABIT_WORTH` for a habit. */
   readonly middle: number | null;
   readonly flag: Flag | null;
 }
@@ -287,7 +294,7 @@ function skillRows(
         ? null
         : round(Math.sqrt(controls.reduce((s, z) => s + z * z, 0) / controls.length), 2),
     items: measured.map(({ item, estimate, n }): OutlierRow => {
-      const middle = middles.get(item.group) ?? null;
+      const middle = item.kind === "habit" ? HABIT_WORTH : (middles.get(item.group) ?? null);
       const { count: _, ...what } = item;
       return {
         ...what,
@@ -306,7 +313,7 @@ function flagOf(kind: OutlierKind, { value, standardError }: Estimate, middle: n
   if (kind === "hazard" ? stands(value) : !isOfLeg(kind) && stands(-value)) return "wrong-way";
   if (middle === null) return null;
   if (stands(value - middle)) return "high";
-  return stands(middle - value) ? "low" : null;
+  return stands(kind === "habit" ? -value : middle - value) ? "low" : null;
 }
 
 function isOfLeg(kind: OutlierKind): kind is Leg {
@@ -360,7 +367,7 @@ export function formatOutliers(
     `== Outliers: what each thing is worth in legs won, from ${report.legs} dealt legs at each skill`,
     "",
     "Lift: legs in 100 won with it over the same leg without it, ± one standard error. The legs are dealt at random against an even rival, so nothing has to survive to be counted.",
-    `Flagged: more than ${rule.points} legs in 100 and more than ${rule.standardErrors} standard errors from the middle of its group, or that far the wrong way round: an upgrade that loses legs or a hazard that wins them (WRONG WAY).`,
+    `Flagged: more than ${rule.points} legs in 100 and more than ${rule.standardErrors} standard errors from the middle of its group, or that far the wrong way round: an upgrade that loses legs or a hazard that wins them (WRONG WAY). A habit is measured against ${HABIT_WORTH}, what its answer should win against a plain rival, and is too harsh when it costs more than ${rule.points} even so.`,
     `"gold" only pays gold: its true lift is 0, so it shows the noise. "?" marks a standard error above ${FINE_POINTS}, where an outlier could still hide.`,
     `"~" changes the visit time. ${CLOCK_WARNING}`,
     `Legs won: ${skills.map((s) => `skill ${s.skill} ${s.winRate === null ? "-" : `${(s.winRate * 100).toFixed(1)}%`}`).join(", ")}. The gold items' lifts, in standard errors (about 1 is sound): ${skills.map((s) => s.controlSpread?.toFixed(2) ?? "-").join(", ")}.`,

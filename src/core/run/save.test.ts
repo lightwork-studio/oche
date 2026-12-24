@@ -38,6 +38,7 @@ import {
   v10ToV11,
   v11ToV12,
   v12ToV13,
+  v13ToV14,
 } from "./save";
 import { type RunSave, resumeRunSession, startRunSession } from "./session";
 
@@ -135,6 +136,14 @@ const STEP = 1000 / 60;
  *   Service, the Gold Watch and the Slow Pulse. It lost the fourth leg, against the riskier card (Winner
  *   Stays On), with a spare leg left, and plays it again: it has thrown two darts of a visit, at 360
  *   to the opponent's 456.
+ * - `run-v14.save` was written by version 14 in the player's fourteenth run, of the seed
+ *   `fixture-v14-72`, on Tuesday Night with the All-Weathers. The test player had won the first eleven
+ *   legs, the tenth at its second go, with 1749 gold and a run score of 13603, buying the First of the
+ *   Night (raised to level 3), the Silver Service and the Bull Market. Before the twelfth leg, at the
+ *   League Final, it picked the riskier card (Agnes, with Winner Stays On and 50 gold for
+ *   the win), and had put Agnes off with a dart in the 16. Agnes is braced now, and has thrown two darts of the visit, at
+ *   95. Its hazards that leg are the spotlight and the spinning board, both at level 2,
+ *   with the board turned 24.03°.
  *
  * The upgrades of `run-v4.save` and `run-v5.save` were placeholders, which version 6 drops
  * (`v5ToV6`): they load without them, with their price back as gold.
@@ -287,35 +296,41 @@ const FIXTURE_V6_NEXT_DARTS: readonly string[] = [
 /**
  * The same for `run-v7.save`: a short leg of 301 against the rival the player picked, named by ID,
  * on a turning board, to the checkout that wins it.
+ *
+ * The balance pass (M4.T7) has the Chalked Fingers steady the hand more, so the player's darts land
+ * a little elsewhere. The rival's are as they were.
  */
 const FIXTURE_V7_NEXT_DARTS: readonly string[] = [
-  "single 15 33.042,-107.569 dart:1/25",
-  "treble 20 75.712,69.465",
+  "single 15 32.831,-107.172 dart:1/25",
+  "treble 20 75.294,69.749",
   "single 20 105.651,52.992",
   "single 20 83.358,38.945",
   "single 5 108.356,59.820",
-  "treble 20 99.912,10.941 dart:4/85",
-  "treble 15 -64.667,-76.547 dart:4/67",
-  "double 8 -29.634,167.659 dart:6/25 checkout:54/192",
+  "treble 20 100.044,10.654 dart:4/85",
+  "treble 15 -64.462,-76.659 dart:4/67",
+  "double 8 -29.970,167.604 dart:6/25 checkout:54/192",
 ];
 
 /**
  * The same for `run-v8.save`: a long night on a turning board with two upgrades above their first
  * level and the first bonus of two sets. A change to a level's or a bonus's numbers moves them.
+ *
+ * The balance pass (M4.T7) has the Chalked Fingers and the Cool Heads steady the hand more, so the
+ * player's darts land a little elsewhere. The rival's are as they were.
  */
 const FIXTURE_V8_NEXT_DARTS: readonly string[] = [
-  "single 20 59.779,75.856 dart:2/59",
-  "treble 20 72.944,69.893 dart:6/179",
+  "single 20 60.323,76.648 dart:2/59",
+  "treble 20 73.148,70.485 dart:6/179",
   "single 20 85.330,38.704",
   "single 20 86.989,37.878",
   "treble 20 96.142,37.010",
-  "treble 20 104.361,8.723 dart:7/210",
-  "single 20 114.376,-7.950 dart:2/70",
-  "treble 20 101.175,-16.305 dart:7/210",
+  "treble 20 104.084,7.877 dart:7/210",
+  "single 20 113.517,-7.571 dart:2/70",
+  "treble 20 100.904,-15.652 dart:7/210",
   "single 20 92.304,-66.793",
   "single 20 57.312,-71.562",
   "single 20 35.763,-76.075",
-  "single 19 27.433,92.135 dart:2/76",
+  "single 19 27.395,92.384 dart:2/76",
 ];
 
 /**
@@ -330,16 +345,21 @@ const FIXTURE_V9_NEXT_DARTS: readonly string[] = [
   "double 20 37.118,-162.205 dart:13/135 checkout:53/176",
 ];
 
-/** The same for `run-v10.save`, on a turning board with four upgrades, to the checkout. */
+/**
+ * The same for `run-v10.save`, on a turning board with four upgrades, to the checkout.
+ *
+ * The balance pass (M4.T7) has the Closing In and the Cool Heads steady the hand more, so the
+ * player's darts land a little elsewhere. The rival's are as they were.
+ */
 const FIXTURE_V10_NEXT_DARTS: readonly string[] = [
-  "single 17 -36.460,-108.800 dart:3/49",
-  "single 20 70.127,86.773 dart:3/58",
+  "single 17 -36.210,-108.414 dart:3/49",
+  "single 20 70.260,87.024 dart:3/58",
   "treble 20 91.136,52.652",
   "single 20 101.104,41.554",
   "single 1 119.078,-18.757",
-  "single 16 -12.839,92.573 dart:3/53",
-  "single 8 45.374,133.466 dart:3/27",
-  "double 20 116.554,-119.249 dart:7/135 checkout:40/111",
+  "single 16 -13.192,92.996 dart:3/53",
+  "single 8 44.806,133.145 dart:3/27",
+  "double 20 116.843,-119.452 dart:7/135 checkout:40/111",
 ];
 
 /** The same for `run-v10-swell.save`, on a board that swings further by the end, to the checkout. */
@@ -358,36 +378,46 @@ const FIXTURE_V10_SWELL_NEXT_DARTS: readonly string[] = [
   "double 8 -172.475,-43.858 dart:12/55 checkout:51/37",
 ];
 
-/** The same for `run-v11.save`, against a boss whose rule shuts a quarter of the board. */
+/**
+ * The same for `run-v11.save`, against a boss whose rule shuts a quarter of the board.
+ *
+ * The balance pass (M4.T7) has the Cool Heads steady the hand more and the Fat Wire widen the treble
+ * less, so the player's darts land a little elsewhere. The rival's are as they were.
+ */
 const FIXTURE_V11_NEXT_DARTS: readonly string[] = [
-  "treble 20 59.706,76.772",
-  "treble 20 70.731,72.242",
+  "single 20 59.583,76.988",
+  "treble 20 70.614,72.452",
   "single 19 -84.746,-29.244",
   "single 19 -96.311,-14.090",
   "treble 19 -101.900,13.751",
-  "single 20 93.253,2.130 dart:1/25",
-  "single 20 91.974,-10.394 dart:1/25",
-  "treble 20 105.704,-20.377 dart:6/77",
+  "single 20 93.637,2.140 dart:1/25",
+  "single 20 92.255,-10.010 dart:1/25",
+  "treble 20 105.557,-20.175 dart:6/77",
   "single 19 -56.389,71.308",
   "single 1 70.297,-98.801",
   "single 4 -14.093,-65.402",
-  "treble 20 3.984,-106.472 dart:7/101",
+  "treble 20 4.182,-106.254 dart:7/101",
 ];
 
-/** The same for `run-v12.save`, whose player throws four darts a visit and their opponent three. */
+/**
+ * The same for `run-v12.save`, whose player throws four darts a visit and their opponent three.
+ *
+ * The balance pass (M4.T7) has the Hot Hand and the Cool Heads steady the hand more, so the
+ * player's darts land a little elsewhere. The rival's are as they were.
+ */
 const FIXTURE_V12_NEXT_DARTS: readonly string[] = [
-  "single 20 77.631,62.847 dart:2/47",
+  "single 20 78.191,63.448 dart:2/47",
   "single 5 73.478,82.138",
   "single 5 78.862,44.174",
   "single 20 54.149,2.662",
-  "single 20 114.476,2.751 dart:3/55",
-  "single 20 118.147,-12.091 dart:3/55",
-  "treble 17 -99.104,-11.857 dart:11/142",
-  "outer-bull null -5.083,-7.230 dart:9/72",
+  "single 20 114.075,2.517 dart:3/55",
+  "single 20 117.787,-12.021 dart:3/55",
+  "treble 17 -98.940,-11.930 dart:11/142",
+  "outer-bull null -4.493,-6.742 dart:9/72",
   "treble 1 56.419,-73.103",
   "single 20 81.322,-82.439",
   "single 1 23.020,-86.355",
-  "single 9 103.694,-86.042 dart:3/30",
+  "single 9 103.851,-86.231 dart:3/30",
 ];
 
 /** The style of every run before version 12, as `v11ToV12` gives it. */
@@ -405,17 +435,30 @@ const V12_STYLE = {
   },
 } as const;
 
-/** The same for `run-v13.save`, in the leg it plays again, on the leg's second stream. */
+/**
+ * The same for `run-v13.save`, in the leg it plays again, on the leg's second stream. The balance pass
+ * (M4.T7) has the Slow Pulse slow the drift more, so the darts land a little elsewhere.
+ */
 const FIXTURE_V13_NEXT_DARTS: readonly string[] = [
-  "single 20 -3.357,96.986 dart:2/35",
-  "treble 20 -8.610,101.294 dart:8/104",
-  "single 20 10.557,105.985 dart:3/44",
-  "treble 20 13.948,104.459 dart:9/131",
-  "treble 20 14.848,103.319 dart:9/137",
-  "single 20 24.579,104.526 dart:3/47",
-  "treble 20 45.936,88.672 dart:10/167",
-  "single 20 76.161,100.087 dart:3/58",
-  "double 20 109.067,123.893 dart:6/116 checkout:58/205",
+  "single 20 -2.109,96.985 dart:2/35",
+  "treble 20 -7.944,100.658 dart:8/104",
+  "single 20 10.527,105.857 dart:3/44",
+  "treble 20 14.251,104.594 dart:9/131",
+  "treble 20 15.016,102.572 dart:9/137",
+  "single 20 25.868,104.632 dart:3/47",
+  "treble 20 46.122,88.624 dart:10/167",
+  "single 20 76.109,100.241 dart:3/58",
+  "double 20 107.961,123.118 dart:6/116 checkout:58/205",
+];
+
+/** The same for `run-v14.save`, from the rival's last dart of the visit they are braced for. */
+const FIXTURE_V14_NEXT_DARTS: readonly string[] = [
+  "single 20 31.994,108.313",
+  "single 1 94.665,84.981",
+  "single 14 -87.648,72.660",
+  "single 14 -112.592,114.043",
+  "single 1 107.751,89.752 dart:2/2",
+  "double 4 169.362,0.288 dart:4/14 checkout:22/17",
 ];
 
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */
@@ -440,13 +483,13 @@ const V5_CHOICE = {
 } as const;
 
 /**
- * Data of version 10 as it reads today: as version 13 has it, and a run in play goes on up today's
+ * Data of version 10 as it reads today: as version 14 has it, and a run in play goes on up today's
  * ladder.
  */
 function fromV10(data: unknown): unknown {
-  const v13 = v12ToV13(v11ToV12(v10ToV11(data))) as { run: { status: string } };
-  const { run } = v13;
-  return run.status === "playing" ? { ...v13, run: { ...run, legs: LADDER.legs.length } } : v13;
+  const v14 = v13ToV14(v12ToV13(v11ToV12(v10ToV11(data)))) as { run: { status: string } };
+  const { run } = v14;
+  return run.status === "playing" ? { ...v14, run: { ...run, legs: LADDER.legs.length } } : v14;
 }
 
 /** The same for data of version 9. */
@@ -688,7 +731,7 @@ describe("the save file", () => {
     expect(session.config.hazards?.map((h) => h.id)).toEqual(["spinning-board", "sticky-floor"]);
     const params = throwParamsOf(session.state, session.config);
     expect(params.sway).toEqual(DEFAULT_THROW_PARAMS.sway);
-    expect(params.breathe.budgetMs).toBe(DEFAULT_THROW_PARAMS.breathe.budgetMs + 150);
+    expect(params.breathe.budgetMs).toBe(DEFAULT_THROW_PARAMS.breathe.budgetMs + 250);
     // The leg starts from the gold the run has after the shop, and only goes up from there.
     expect(session.state.economy.gold).toBe(gold - 10);
     autoplay(session, 4000, STEP);
@@ -721,11 +764,11 @@ describe("the save file", () => {
     expect(v6.state.match.legs[0]?.scores).toEqual([281, 429]);
     const own = v6.state.match.legs[0]?.visits.filter((v) => v.player === 0) ?? [];
     expect(own[0]).toMatchObject({ dartsAllowed: 4, scored: 160 });
-    // The upgrades are in force: a treble ring 25% wider and a double ring 30% wider. The Spare
+    // The upgrades are in force: a treble ring 20% wider and a double ring 30% wider. The Spare
     // Flight and the Wide Lane are both of the Double Act, so its first set bonus (M4.T1) widens the
     // double ring by 20% more. The Deckhand throws at the board without them.
-    expect(v6.state.geometry.rings.treble.inner).toBeCloseTo(98, 9);
-    expect(v6.state.geometry.rings.treble.outer).toBeCloseTo(108, 9);
+    expect(v6.state.geometry.rings.treble.inner).toBeCloseTo(98.2, 9);
+    expect(v6.state.geometry.rings.treble.outer).toBeCloseTo(107.8, 9);
     expect(v6.state.geometry.rings.double.inner).toBeCloseTo(166 - 4 * 1.3 * 1.2, 9);
     expect(v6.state.geometry.rings.double.outer).toBeCloseTo(166 + 4 * 1.3 * 1.2, 9);
     const theirs = v6.state.boards[1]?.geometry.rings;
@@ -1104,6 +1147,29 @@ describe("the save file", () => {
     const next = nextDarts(text, 12, true);
     expect(next.darts).toEqual(FIXTURE_V13_NEXT_DARTS);
     expect(next.economy).toEqual({ gold: 334, score: 5481, crowd: 71, streak: 4 });
+  });
+
+  it("plays on from the version 14 fixture against a rival who is braced, with the same darts and pay", () => {
+    const text = fixture(14);
+    const save = decodeRunSave(text, LADDER);
+    const { data } = JSON.parse(text);
+    expect(save.run).toMatchObject({
+      number: 14,
+      leg: 11,
+      style: "all-weathers",
+      gold: 1749,
+      score: 13603,
+      levels: { "first-of-the-night": 3 },
+      choice: { picked: "riskier", riskier: { quirk: "same-old-double" } },
+    });
+    expect(data.leg.play.effects["same-old-double"]).toEqual({ on: "braced" });
+    expect(data.leg.play.inForce["same-old-double"]).toEqual({ on: "braced" });
+    const session = resumeRunSession(save, OPTIONS);
+    expect(session.quirkNow).toEqual(["Braced for a visit"]);
+    expect(session.save()).toEqual({ ...data, run: { ...data.run, deal: save.run.deal } });
+    const next = nextDarts(text, FIXTURE_V14_NEXT_DARTS.length, true);
+    expect(next.darts).toEqual(FIXTURE_V14_NEXT_DARTS);
+    expect(next.economy).toEqual({ gold: 1857, score: 14689, crowd: 86, streak: 0 });
   });
 
   it("goes on with a version 3 leg in play against the leg's own opponent, with no twist", () => {
@@ -2070,9 +2136,9 @@ describe("the save file", () => {
   });
 
   it("refuses opponent cards that aren't the leg's own, even under a matching checksum", () => {
-    // A fourth leg dealt from today's tables, in play against the riskier card: a long night on it,
+    // A fourth leg dealt from today's tables, in play against the riskier card: a short leg on it,
     // and a happy hour on the other.
-    const seed = seedWithCards("long-night", "happy-hour");
+    const seed = seedWithCards("short-leg", "happy-hour");
     const data = JSON.parse(JSON.stringify(legInPlay(seed).save()));
     const read = (change: (d: typeof data) => void): RunSave => {
       const copy = JSON.parse(JSON.stringify(data));
@@ -2081,7 +2147,7 @@ describe("the save file", () => {
     };
     expect(() => read(() => {})).not.toThrow();
     const cases: [string, (d: typeof data) => void, RegExp][] = [
-      ["another twist", (d) => (d.run.choice.riskier.twist.id = "short-leg"), /aren't leg 4's/],
+      ["another twist", (d) => (d.run.choice.riskier.twist.id = "stay-on"), /aren't leg 4's/],
       ["more gold", (d) => (d.run.choice.riskier.gold = 400), /aren't leg 4's/],
       ["another rival", (d) => (d.run.choice.riskier.opponent = "regular"), /aren't leg 4's/],
       ["a weaker rival", (d) => (d.run.choice.riskier.average = 20), /aren't leg 4's/],
@@ -2312,8 +2378,12 @@ const V9_UPGRADES = [
 /** What the leg of `run-v9.save` had paid, 472 gold after the run's 426, with its meters. */
 const V9_BASE_PAY = { gold: 46, crowd: 55, streak: 3 };
 
-/** What the shop offers after the version 9 fixture's leg, as version 9 drew it. */
-const V9_NEXT_OFFERS: readonly string[] = ["needle-point", "sea-legs", "prize-cheque"];
+/**
+ * What the shop offers after the version 9 fixture's leg, from the pool version 9 drew from. Version 9
+ * drew the Needle Point first; the balance pass (M4.T7) made other upgrades rare, and the draw goes by
+ * today's rarities.
+ */
+const V9_NEXT_OFFERS: readonly string[] = ["brass-barrels", "sea-legs", "prize-cheque"];
 
 describe("migrating old saves", () => {
   it("brings data up one version at a time, in order", () => {
@@ -2820,7 +2890,7 @@ describe("migrating old saves", () => {
     expect(decodeRunSave(fixture(9), LADDER)).toMatchObject({
       run: { number: 1, unlocked: V9_UPGRADES },
     });
-    // The shop goes on from the pool version 9 drew from, so the run's next counter is the same.
+    // The shop goes on from the pool version 9 drew from, so the run's next counter has the same number of upgrades to draw from.
     const session = resumeRunSession(decodeRunSave(fixture(9), LADDER), OPTIONS);
     for (let i = 0; i < 20_000 && !session.between; i++) {
       session.step(autoplayInput(session), STEP);
@@ -3031,6 +3101,54 @@ describe("migrating old saves", () => {
     expect(odd({ ...v12.run, results: ["won"] })).toThrow(/results\[0\] must be an object/);
   });
 
+  it("brings a version 13 save to version 14 as it is, and refuses the states only version 14 has", () => {
+    const v13 = JSON.parse(fixture(13)).data;
+    const before = JSON.stringify(v13);
+    expect(v13ToV14(v13)).toBe(v13);
+    expect(JSON.stringify(v13)).toBe(before);
+    // Whatever the rival's habit had version 13 write goes through, and loads.
+    const v14 = JSON.parse(fixture(14)).data;
+    const HABIT = "same-old-double";
+    const as13 = (change: (play: typeof v14.leg.play) => void): string => {
+      const copy = JSON.parse(JSON.stringify(v14));
+      copy.leg.play.effects[HABIT] = { on: true };
+      copy.leg.play.inForce[HABIT] = { on: true };
+      change(copy.leg.play);
+      return file(copy, 13);
+    };
+    const load = (text: string) => resumeRunSession(decodeRunSave(text, LADDER), OPTIONS);
+    expect(load(as13(() => {})).save().leg?.play.effects[HABIT]).toEqual({ on: true });
+    // What version 13 never wrote is refused, in either list of states.
+    for (const list of ["effects", "inForce"]) {
+      expect(() => load(as13((play) => (play[list][HABIT] = { on: "braced" })))).toThrow(
+        `save.data.leg.play.${list}.same-old-double.on: version 13 never wrote "braced"`,
+      );
+      expect(() => load(as13((play) => (play[list].copycat = { last: -1 })))).toThrow(
+        `save.data.leg.play.${list}.copycat.last: version 13 never wrote -1`,
+      );
+    }
+    // Under its own version a braced rival loads, and one who is neither thing doesn't.
+    expect(() => load(file(v14))).not.toThrow();
+    for (const state of [{ on: "wise" }, { on: 1 }, { on: null }, {}, { on: "braced", last: -1 }]) {
+      const copy = JSON.parse(JSON.stringify(v14));
+      copy.leg.play.effects[HABIT] = state;
+      expect(() => load(file(copy)), JSON.stringify(state)).toThrow(/"same-old-double"/);
+    }
+    // Data that isn't version 13's shape passes on as it is, and the reader rejects it.
+    for (const odd of [
+      [13],
+      { run: null },
+      { run: {}, leg: null },
+      { run: {}, leg: { play: 4 } },
+    ]) {
+      expect(v13ToV14(odd)).toBe(odd);
+      expect(() => decodeRunSave(file(odd, 13), LADDER)).toThrow(SaveError);
+    }
+    const none = { run: v13.run, leg: { ...v13.leg, play: { ...v13.leg.play, effects: "none" } } };
+    expect(v13ToV14(none)).toBe(none);
+    expect(() => decodeRunSave(file(none, 13), LADDER)).toThrow(SaveError);
+  });
+
   it("brings a version 8 save to version 9: the leg keeps its cards, and gains the numbers it was played with", () => {
     const v8 = JSON.parse(fixture(8)).data;
     const v9 = v8ToV9(v8) as typeof v8;
@@ -3131,7 +3249,7 @@ describe("migrating old saves", () => {
       won.step(autoplayInput(won), STEP);
     }
     expect(won.run).toMatchObject({ leg: 5, deal: dealKey(LADDER, GAME_CONTENT) });
-    expect(won.run).toMatchObject({ choice: null, foe: { opponent: "harbourmaster", gold: 60 } });
+    expect(won.run).toMatchObject({ choice: null, foe: { opponent: "harbourmaster", gold: 70 } });
     expect(won.run.foe).toEqual(drawFoe(LADDER, "fixture-v8-5", 5));
   });
 

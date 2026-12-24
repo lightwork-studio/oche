@@ -151,6 +151,55 @@ export async function countColours(page: Page, png: Buffer): Promise<number> {
 }
 
 /**
+ * How two PNGs of the same size differ, for the message of a test that wants them the same: how many
+ * pixels, by how much at most (of 255, in one colour), and the box they lie in. Decoded by the browser.
+ */
+export async function pixelDifference(page: Page, a: Buffer, b: Buffer): Promise<string> {
+  return page.evaluate(
+    async (pngs) => {
+      const [one, two] = await Promise.all(
+        pngs.map(async (base64) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("no 2D context");
+          ctx.drawImage(image, 0, 0);
+          return ctx.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      if (one === undefined || two === undefined) throw new Error("two pictures are needed");
+      const { width, height } = one;
+      if (width !== two.width || height !== two.height) {
+        return `one is ${width}×${height} and the other ${two.width}×${two.height}`;
+      }
+      let [count, most] = [0, 0];
+      let [left, top, right, bottom] = [width, height, -1, -1];
+      for (let i = 0; i < width * height; i++) {
+        let by = 0;
+        for (let c = 4 * i; c < 4 * i + 4; c++) {
+          by = Math.max(by, Math.abs((one.data[c] ?? 0) - (two.data[c] ?? 0)));
+        }
+        if (by === 0) continue;
+        const [x, y] = [i % width, Math.floor(i / width)];
+        count++;
+        most = Math.max(most, by);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      if (count === 0) return "no pixel differs, only the files";
+      return `${count} pixels differ, by ${most} of 255 at most, from (${left}, ${top}) to (${right}, ${bottom})`;
+    },
+    [a.toString("base64"), b.toString("base64")],
+  );
+}
+
+/**
  * Records uncaught errors and console errors from `page` in `errors`. The `test` below does this
  * for its own page. Call it for every extra page a test opens, with the `pageErrors` fixture.
  */

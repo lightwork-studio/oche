@@ -6,6 +6,7 @@ import { startRunSession } from "../src/core/run/session";
 import { RUN_SLOT } from "../src/platform/run-save";
 import { slotFiles } from "../src/platform/save-slot";
 import { SAVE_KEY_PREFIX } from "../src/platform/storage";
+import { nightFactor } from "./content";
 import { focused, lean, look, PAD, plugIn, tap } from "./gamepad";
 import { countGpuWork, drawNothing, type GpuWork, gpuWork } from "./gpu-work";
 import {
@@ -95,7 +96,7 @@ test.describe("frames that are left out", () => {
     };
     expect(await drawsOf(page, pick), "the same room behind the cards").toBe(0);
     await expect(page.getByTestId("night-saturday")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×2.5");
+    await expect(page.getByTestId("night-factor")).toHaveText(nightFactor("saturday"));
   });
 
   test("a dart gripped for a flick shows at once", async ({ page }) => {

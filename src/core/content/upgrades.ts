@@ -14,11 +14,12 @@ import { NO_RING_AMOUNT, NO_RING_FACTOR, NO_RING_SCALE } from "./upgrade-factori
  *   tag (`board`, `hand`, `darts`, `economy`).
  * - **Traits.** Every upgrade belongs to one or two set traits, and owning two or four upgrades of a
  *   trait gives its set bonuses (`traits.ts`). A staple belongs to none.
- * - **Levels.** A few upgrades have levels: buying one again raises it to the next, in the slot it
- *   has. Each level's description says all it does at that level.
+ * - **Levels.** Most commons and uncommons and some rares have three levels: buying one again raises it
+ *   to the next, in the slot it has. The staples, the legendaries, House Rules, the Gold Watch and all
+ *   that only pays gold but Pint Money have one. Each level's description says all it does at that level.
  *
  * Every number an upgrade uses is in its content entry, and its description says the number, so
- * tuning (M4.T7) changes data, not code. `upgrades.test.ts` checks that the two agree.
+ * tuning changes data, not code. `upgrades.test.ts` checks that the two agree.
  *
  * **Saved runs.** Ring widths, sway, breath, scores, gold, rarities, traits and texts can change
  * under a saved run. Removing or renaming an upgrade, removing a level, or lowering a `perLeg` makes
@@ -35,19 +36,19 @@ export const STAPLE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "fresh-flights",
     kind: "upgrade",
     name: "Fresh Flights",
-    description: "A crisp new set of flights: the aim sways 5% less. Stacks.",
+    description: "A crisp new set of flights: the aim sways 8% less. Stacks.",
     rarity: "common",
     tags: ["staple", "sway"],
-    effect: { type: "sway-scale", numbers: { factor: 0.95 } },
+    effect: { type: "sway-scale", numbers: { factor: 0.92 } },
   },
   {
     id: "bar-towel",
     kind: "upgrade",
     name: "Bar Towel",
-    description: "Dry hands hold a breath 150 ms longer each visit. Stacks.",
+    description: "Dry hands hold a breath 250 ms longer each visit. Stacks.",
     rarity: "common",
     tags: ["staple", "breath"],
-    effect: { type: "breath-bonus", numbers: { ms: 150 } },
+    effect: { type: "breath-bonus", numbers: { ms: 250 } },
   },
 ]);
 
@@ -61,19 +62,19 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "fat-wire",
     kind: "upgrade",
     name: "Fat Wire",
-    description: "Thick new wire from the landlord: your treble ring is 25% wider.",
+    description: "Thick new wire from the landlord: your treble ring is 20% wider.",
     rarity: "common",
     tags: ["board"],
     traits: ["treble"],
-    effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, treble: 1.25 } },
+    effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, treble: 1.2 } },
     levels: [
       {
-        description: "Thick new wire from the landlord: your treble ring is 40% wider.",
-        numbers: { treble: 1.4 },
+        description: "Thick new wire from the landlord: your treble ring is 35% wider.",
+        numbers: { treble: 1.35 },
       },
       {
-        description: "Thick new wire from the landlord: your treble ring is 55% wider.",
-        numbers: { treble: 1.55 },
+        description: "Thick new wire from the landlord: your treble ring is 50% wider.",
+        numbers: { treble: 1.5 },
       },
     ],
   },
@@ -106,26 +107,58 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["board"],
     traits: ["bull"],
     effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, outerBull: 1.7 } },
+    levels: [
+      {
+        description: "Hard to miss, even after pudding: your outer bull is 100% wider.",
+        numbers: { outerBull: 2 },
+      },
+      {
+        description: "Hard to miss, even after pudding: your outer bull is 130% wider.",
+        numbers: { outerBull: 2.3 },
+      },
+    ],
   },
   {
     id: "bullseye-lens",
     kind: "upgrade",
     name: "Bullseye Lens",
-    description: "Squint through the glass: your bull is 60% wider and your outer bull 25%.",
+    description: "Squint through the glass: your bull is 50% wider and your outer bull 20%.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["bull"],
-    effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, bull: 1.6, outerBull: 1.25 } },
+    effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, bull: 1.5, outerBull: 1.2 } },
+    levels: [
+      {
+        description: "Squint through the glass: your bull is 75% wider and your outer bull 35%.",
+        numbers: { bull: 1.75, outerBull: 1.35 },
+      },
+      {
+        description: "Squint through the glass: your bull is 100% wider and your outer bull 50%.",
+        numbers: { bull: 2, outerBull: 1.5 },
+      },
+    ],
   },
   {
     id: "chalk-line",
     kind: "upgrade",
     name: "Chalk Line",
-    description: "Darts within 2 mm of your double ring are pulled 40% of the way to its middle.",
+    description: "Darts within 1.5 mm of your double ring are pulled 50% of the way to its middle.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["double"],
-    effect: { type: "ring-pull", numbers: { radiusMm: 166, reachMm: 2, pull: 0.4 } },
+    effect: { type: "ring-pull", numbers: { radiusMm: 166, reachMm: 1.5, pull: 0.5 } },
+    levels: [
+      {
+        description:
+          "Darts within 2 mm of your double ring are pulled 50% of the way to its middle.",
+        numbers: { reachMm: 2 },
+      },
+      {
+        description:
+          "Darts within 2.5 mm of your double ring are pulled 50% of the way to its middle.",
+        numbers: { reachMm: 2.5 },
+      },
+    ],
   },
   {
     id: "plumb-bob",
@@ -136,39 +169,71 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["board"],
     traits: ["bull", "nerves"],
     effect: { type: "ring-pull", numbers: { radiusMm: 1, reachMm: 4, pull: 0.4 } },
+    levels: [
+      {
+        description:
+          "Darts within 5.5 mm of your outer bull are pulled 40% of the way to its middle.",
+        numbers: { reachMm: 5.5 },
+      },
+      {
+        description:
+          "Darts within 7 mm of your outer bull are pulled 40% of the way to its middle.",
+        numbers: { reachMm: 7 },
+      },
+    ],
   },
   {
     id: "friendly-neighbour",
     kind: "upgrade",
     name: "Friendly Neighbour",
-    description: "The number next door to your 20 has your back: your 5 is worth 15.",
+    description: "The number next door to your 20 has your back: your 5 is worth 12.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["treble"],
-    effect: { type: "segment-value", numbers: { segment: 5, value: 15 } },
+    effect: { type: "segment-value", numbers: { segment: 5, value: 12 } },
+    levels: [
+      {
+        description: "The number next door to your 20 has your back: your 5 is worth 16.",
+        numbers: { value: 16 },
+      },
+      {
+        description: "The number next door to your 20 has your back: your 5 is worth 20.",
+        numbers: { value: 20 },
+      },
+    ],
   },
   {
     id: "old-faithful",
     kind: "upgrade",
     name: "Old Faithful",
-    description: "The club's worn old board, soft with age: every ring of yours is 20% wider.",
+    description: "The club's worn old board, soft with age: every ring of yours is 12% wider.",
     rarity: "rare",
     tags: ["board"],
     traits: ["treble", "double"],
     effect: {
       type: "ring-scale",
-      numbers: { bull: 1.2, outerBull: 1.2, treble: 1.2, double: 1.2 },
+      numbers: { bull: 1.12, outerBull: 1.12, treble: 1.12, double: 1.12 },
     },
+    levels: [
+      {
+        description: "The club's worn old board, soft with age: every ring of yours is 17% wider.",
+        numbers: { bull: 1.17, outerBull: 1.17, treble: 1.17, double: 1.17 },
+      },
+      {
+        description: "The club's worn old board, soft with age: every ring of yours is 22% wider.",
+        numbers: { bull: 1.22, outerBull: 1.22, treble: 1.22, double: 1.22 },
+      },
+    ],
   },
   {
     id: "lodestone-tips",
     kind: "upgrade",
     name: "Lodestone Tips",
-    description: "Darts within 2 mm of your treble ring are pulled 50% of the way to its middle.",
-    rarity: "rare",
+    description: "Darts within 1.2 mm of your treble ring are pulled 50% of the way to its middle.",
+    rarity: "legendary",
     tags: ["board"],
     traits: ["treble"],
-    effect: { type: "ring-pull", numbers: { radiusMm: 103, reachMm: 2, pull: 0.5 } },
+    effect: { type: "ring-pull", numbers: { radiusMm: 103, reachMm: 1.2, pull: 0.5 } },
   },
   {
     id: "needle-point",
@@ -179,25 +244,35 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["board"],
     traits: ["treble"],
     effect: { type: "treble-trade", numbers: { width: 0.75, score: 1.5 } },
+    levels: [
+      {
+        description: "Showing off: your treble ring is 25% narrower, your trebles score 60% more.",
+        numbers: { score: 1.6 },
+      },
+      {
+        description: "Showing off: your treble ring is 25% narrower, your trebles score 70% more.",
+        numbers: { score: 1.7 },
+      },
+    ],
   },
   // The sway and the breath.
   {
     id: "chalked-fingers",
     kind: "upgrade",
     name: "Chalked Fingers",
-    description: "A pinch of chalk from the cue rack: the aim sways 15% less.",
+    description: "A pinch of chalk from the cue rack: the aim sways 20% less.",
     rarity: "common",
     tags: ["hand", "sway"],
     traits: ["nerves"],
-    effect: { type: "sway-scale", numbers: { factor: 0.85 } },
+    effect: { type: "sway-scale", numbers: { factor: 0.8 } },
     levels: [
       {
-        description: "A pinch of chalk from the cue rack: the aim sways 22% less.",
-        numbers: { factor: 0.78 },
+        description: "A pinch of chalk from the cue rack: the aim sways 30% less.",
+        numbers: { factor: 0.7 },
       },
       {
-        description: "A pinch of chalk from the cue rack: the aim sways 28% less.",
-        numbers: { factor: 0.72 },
+        description: "A pinch of chalk from the cue rack: the aim sways 38% less.",
+        numbers: { factor: 0.62 },
       },
     ],
   },
@@ -210,6 +285,16 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["hand", "scatter"],
     traits: ["nerves"],
     effect: { type: "scatter-scale", numbers: { factor: 0.4 } },
+    levels: [
+      {
+        description: "No more slipping sideways: your darts stray 75% less from where you let go.",
+        numbers: { factor: 0.25 },
+      },
+      {
+        description: "No more slipping sideways: your darts stray 90% less from where you let go.",
+        numbers: { factor: 0.1 },
+      },
+    ],
   },
   {
     id: "first-of-the-night",
@@ -220,16 +305,36 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["hand", "sway"],
     traits: ["nerves", "treble"],
     effect: { type: "first-dart-steady", numbers: { factor: 0.65 } },
+    levels: [
+      {
+        description: "Fresh and steady: the aim sways 50% less for the first dart of each visit.",
+        numbers: { factor: 0.5 },
+      },
+      {
+        description: "Fresh and steady: the aim sways 65% less for the first dart of each visit.",
+        numbers: { factor: 0.35 },
+      },
+    ],
   },
   {
     id: "closing-in",
     kind: "upgrade",
     name: "Closing In",
-    description: "The bar goes quiet: with 100 or less left, the aim sways 25% less.",
+    description: "The bar goes quiet: with 100 or less left, the aim sways 30% less.",
     rarity: "common",
     tags: ["hand", "sway", "finish"],
     traits: ["double", "nerves"],
-    effect: { type: "closing-steady", numbers: { upTo: 100, factor: 0.75 } },
+    effect: { type: "closing-steady", numbers: { upTo: 100, factor: 0.7 } },
+    levels: [
+      {
+        description: "The bar goes quiet: with 100 or less left, the aim sways 42% less.",
+        numbers: { factor: 0.58 },
+      },
+      {
+        description: "The bar goes quiet: with 100 or less left, the aim sways 55% less.",
+        numbers: { factor: 0.45 },
+      },
+    ],
   },
   {
     id: "deep-lungs",
@@ -255,11 +360,21 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "slow-pulse",
     kind: "upgrade",
     name: "Slow Pulse",
-    description: "Decaf only tonight: the aim drifts 25% slower, so it is easier to time.",
+    description: "Decaf only tonight: the aim drifts 30% slower, so it is easier to time.",
     rarity: "uncommon",
     tags: ["hand", "sway"],
     traits: ["nerves"],
-    effect: { type: "sway-pace", numbers: { factor: 0.75 } },
+    effect: { type: "sway-pace", numbers: { factor: 0.7 } },
+    levels: [
+      {
+        description: "Decaf only tonight: the aim drifts 40% slower, so it is easier to time.",
+        numbers: { factor: 0.6 },
+      },
+      {
+        description: "Decaf only tonight: the aim drifts 50% slower, so it is easier to time.",
+        numbers: { factor: 0.5 },
+      },
+    ],
   },
   {
     id: "second-wind",
@@ -270,16 +385,38 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["hand", "sway"],
     traits: ["nerves"],
     effect: { type: "comeback-steady", numbers: { under: 40, factor: 0.6 } },
+    levels: [
+      {
+        description:
+          "Shake it off: after a visit under 40, the aim sways 55% less on your next one.",
+        numbers: { factor: 0.45 },
+      },
+      {
+        description:
+          "Shake it off: after a visit under 40, the aim sways 70% less on your next one.",
+        numbers: { factor: 0.3 },
+      },
+    ],
   },
   {
     id: "hot-hand",
     kind: "upgrade",
     name: "Hot Hand",
-    description: "Do it again: every treble you hit makes the aim sway 25% less that visit.",
+    description: "Do it again: every treble you hit makes the aim sway 30% less that visit.",
     rarity: "uncommon",
     tags: ["hand", "sway"],
     traits: ["treble", "nerves"],
-    effect: { type: "treble-steady", numbers: { factor: 0.75 } },
+    effect: { type: "treble-steady", numbers: { factor: 0.7 } },
+    levels: [
+      {
+        description: "Do it again: every treble you hit makes the aim sway 40% less that visit.",
+        numbers: { factor: 0.6 },
+      },
+      {
+        description: "Do it again: every treble you hit makes the aim sway 50% less that visit.",
+        numbers: { factor: 0.5 },
+      },
+    ],
   },
   {
     id: "sea-legs",
@@ -290,16 +427,36 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["hand", "hazard"],
     traits: ["nerves", "bull"],
     effect: { type: "hazard-ease", numbers: { spin: 0.4, lag: 0.4 } },
+    levels: [
+      {
+        description: "All aboard: the board turns 75% slower, your aim trails the mouse 75% less.",
+        numbers: { spin: 0.25, lag: 0.25 },
+      },
+      {
+        description: "All aboard: the board turns 90% slower, your aim trails the mouse 90% less.",
+        numbers: { spin: 0.1, lag: 0.1 },
+      },
+    ],
   },
   {
     id: "ice-in-the-veins",
     kind: "upgrade",
     name: "Ice in the Veins",
     description: "Cold blood: when your next dart can win the leg, the aim sways 75% less.",
-    rarity: "legendary",
+    rarity: "uncommon",
     tags: ["hand", "sway", "finish"],
     traits: ["nerves", "double"],
     effect: { type: "finish-steady", numbers: { factor: 0.25 } },
+    levels: [
+      {
+        description: "Cold blood: when your next dart can win the leg, the aim sways 85% less.",
+        numbers: { factor: 0.15 },
+      },
+      {
+        description: "Cold blood: when your next dart can win the leg, the aim sways 95% less.",
+        numbers: { factor: 0.05 },
+      },
+    ],
   },
   // The darts' count and value.
   {
@@ -311,36 +468,67 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["darts"],
     traits: ["treble"],
     effect: { type: "early-score", numbers: { above: 300, ...NO_RING_FACTOR, treble: 1.25 } },
+    levels: [
+      {
+        description: "Out of the blocks: with more than 300 left, your trebles score 35% more.",
+        numbers: { treble: 1.35 },
+      },
+      {
+        description: "Out of the blocks: with more than 300 left, your trebles score 45% more.",
+        numbers: { treble: 1.45 },
+      },
+    ],
   },
   {
     id: "day-shift",
     kind: "upgrade",
     name: "Day Shift",
-    description: "Honest work: with more than 200 left, your singles score 50% more.",
+    description: "Honest work: with more than 200 left, your singles score 25% more.",
     rarity: "common",
     tags: ["darts"],
     traits: ["gold"],
-    effect: { type: "early-score", numbers: { above: 200, ...NO_RING_FACTOR, single: 1.5 } },
+    effect: { type: "early-score", numbers: { above: 200, ...NO_RING_FACTOR, single: 1.25 } },
+    levels: [
+      {
+        description: "Honest work: with more than 200 left, your singles score 35% more.",
+        numbers: { single: 1.35 },
+      },
+      {
+        description: "Honest work: with more than 200 left, your singles score 45% more.",
+        numbers: { single: 1.45 },
+      },
+    ],
   },
   {
     id: "brass-barrels",
     kind: "upgrade",
     name: "Brass Barrels",
     description: "Heavy darts that bite deep: your trebles score 20% more, rounded.",
-    rarity: "uncommon",
+    rarity: "rare",
     tags: ["darts"],
     traits: ["treble"],
     effect: { type: "ring-score", numbers: { ...NO_RING_FACTOR, treble: 1.2 } },
+    levels: [
+      {
+        description: "Heavy darts that bite deep: your trebles score 25% more, rounded.",
+        numbers: { treble: 1.25 },
+      },
+      {
+        description: "Heavy darts that bite deep: your trebles score 30% more, rounded.",
+        numbers: { treble: 1.3 },
+      },
+    ],
   },
   {
     id: "house-rules",
     kind: "upgrade",
     name: "House Rules",
-    description: "It says so behind the bar: you can finish a leg on the outer bull too.",
+    description:
+      "It says so behind the bar: you can finish a leg on the outer bull or any treble too.",
     rarity: "uncommon",
     tags: ["darts", "finish"],
     traits: ["bull", "double"],
-    effect: { type: "ring-finish", numbers: { ...NO_RING_AMOUNT, outerBull: 1 } },
+    effect: { type: "ring-finish", numbers: { ...NO_RING_AMOUNT, treble: 1, outerBull: 1 } },
   },
   {
     id: "spare-flight",
@@ -368,40 +556,65 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "upgrade",
     name: "Lucky Bounce",
     description: "Off the wire: once a leg, a dart that would bust scores nothing instead.",
-    rarity: "rare",
+    rarity: "uncommon",
     tags: ["darts", "finish"],
     traits: ["double", "nerves"],
     effect: { type: "bust-guard", numbers: { perLeg: 1 } },
+    levels: [
+      {
+        description: "Off the wire: twice a leg, a dart that would bust scores nothing instead.",
+        numbers: { perLeg: 2 },
+      },
+      {
+        description:
+          "Off the wire: three times a leg, a dart that would bust scores nothing instead.",
+        numbers: { perLeg: 3 },
+      },
+    ],
   },
   {
     id: "cannonballs",
     kind: "upgrade",
     name: "Cannonballs",
-    description: "They land with a thud: your bull and your outer bull score 40% more.",
+    description: "They land with a thud: your bull and your outer bull score 30% more.",
     rarity: "rare",
     tags: ["darts"],
     traits: ["bull"],
-    effect: { type: "ring-score", numbers: { ...NO_RING_FACTOR, outerBull: 1.4, bull: 1.4 } },
+    effect: { type: "ring-score", numbers: { ...NO_RING_FACTOR, outerBull: 1.3, bull: 1.3 } },
+    levels: [
+      {
+        description: "They land with a thud: your bull and your outer bull score 40% more.",
+        numbers: { outerBull: 1.4, bull: 1.4 },
+      },
+      {
+        description: "They land with a thud: your bull and your outer bull score 50% more.",
+        numbers: { outerBull: 1.5, bull: 1.5 },
+      },
+    ],
   },
   {
     id: "top-shelf-only",
     kind: "upgrade",
     name: "Top Shelf Only",
-    description: "Trebles score 80% more. Singles score 0, so you can't win from low odd scores.",
+    description:
+      "With more than 170 left, your trebles score 40% more, but your singles score 40% less.",
     rarity: "legendary",
     tags: ["darts"],
     traits: ["treble"],
-    effect: { type: "ring-score", numbers: { ...NO_RING_FACTOR, treble: 1.8, single: 0 } },
+    effect: {
+      type: "early-score",
+      numbers: { above: 170, ...NO_RING_FACTOR, treble: 1.4, single: 0.6 },
+    },
   },
   {
     id: "wild-double",
     kind: "upgrade",
     name: "Wild Double",
-    description: "Who is counting? You can finish a leg on any treble too.",
+    description: "Who is counting? With 10 or less left, you can finish a leg on any bed at all.",
     rarity: "legendary",
     tags: ["darts", "finish"],
     traits: ["treble", "double"],
-    effect: { type: "ring-finish", numbers: { ...NO_RING_AMOUNT, treble: 1 } },
+    effect: { type: "low-finish", numbers: { upTo: 10 } },
   },
   // The gold.
   {
@@ -442,7 +655,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     rarity: "common",
     tags: ["economy", "checkout"],
     traits: ["gold", "double"],
-    effect: { type: "bonus-gold", numbers: { maximum: 0, checkout: 15 } },
+    effect: { type: "checkout-gold", numbers: { checkout: 15 } },
   },
   {
     id: "gold-watch",
@@ -508,11 +721,11 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "encore",
     kind: "upgrade",
     name: "Encore",
-    description: "They want to see it again: a visit of 180 or more pays 40 more gold.",
+    description: "They want to see it again: a visit that scores 100 or more pays 10 gold.",
     rarity: "rare",
-    tags: ["economy", "maximum"],
+    tags: ["economy"],
     traits: ["gold", "treble"],
-    effect: { type: "bonus-gold", numbers: { maximum: 40, checkout: 0 } },
+    effect: { type: "visit-gold", numbers: { atLeast: 100, gold: 10 } },
   },
   {
     id: "golden-arrows",

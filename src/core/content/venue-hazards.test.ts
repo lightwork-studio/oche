@@ -55,11 +55,11 @@ describe("the venues' own hazards", () => {
     // The state counts visits, and the record changes with each: after 2, then after 3.
     const quick = at("jukebox", 2).hand.sway;
     expect(quick.amplitudeMm).toBe(amplitudeMm);
-    expect(quick.frequencyHz).toBeCloseTo(frequencyHz * 1.36, 9);
+    expect(quick.frequencyHz).toBeCloseTo(frequencyHz * 1.5, 9);
     const slow = at("jukebox", 3).hand.sway;
-    expect(slow.amplitudeMm).toBeCloseTo(amplitudeMm * 1.36, 9);
+    expect(slow.amplitudeMm).toBeCloseTo(amplitudeMm * 1.54, 9);
     expect(slow.frequencyHz).toBeCloseTo(frequencyHz * 0.76, 9);
-    expect(at("jukebox", 2).conditions.rivalScatter).toBeCloseTo(1.08, 9);
+    expect(at("jukebox", 2).conditions.rivalScatter).toBeCloseTo(1.02, 9);
   });
 
   it("jukebox: says which record plays, as the hand feels it", () => {
@@ -76,10 +76,10 @@ describe("the venues' own hazards", () => {
     expect(at("smoke-bank", 2).conditions.rivalScatter).toBeCloseTo(1.1, 9);
   });
 
-  it("heavy swell: the board swings 8 mm further at each level", () => {
+  it("heavy swell: the board swings 10 mm further at each level", () => {
     const swell = [0, 1, 2, 3].map((l) => at("heavy-swell", l).conditions.swellMm);
-    expect(swell).toEqual([0, 8, 16, 24]);
-    expect(at("heavy-swell", 3).conditions.rivalScatter).toBeCloseTo(1.12, 9);
+    expect(swell).toEqual([0, 10, 20, 30]);
+    expect(at("heavy-swell", 3).conditions.rivalScatter).toBeCloseTo(1.03, 9);
   });
 
   it("black ice: narrower trebles and doubles for both players, with the bulls as they were", () => {
@@ -105,7 +105,7 @@ describe("the venues' own hazards", () => {
       breathe: { ...breathe, budgetMs: hand.breathe.budgetMs },
     });
     expect(hand.sway).toEqual(sway);
-    expect(conditions.rivalScatter).toBeCloseTo(1.08, 9);
+    expect(conditions.rivalScatter).toBeCloseTo(1.05, 9);
   });
 
   it("spotlight: a darker room at each level, never past full", () => {
@@ -154,7 +154,7 @@ describe("a hazard's strength", () => {
       expect(half.states, id).toEqual(two.states);
     }
     const { frequencyHz } = DEFAULT_THROW_PARAMS.sway;
-    expect(at("jukebox", 2, 0.5).hand.sway.frequencyHz).toBeCloseTo(frequencyHz * 1.18, 9);
+    expect(at("jukebox", 2, 0.5).hand.sway.frequencyHz).toBeCloseTo(frequencyHz * 1.25, 9);
     const moved = (strength: number) =>
       (
         at("shuffled-numbers", 4, strength).states["shuffled-numbers"] as HazardState & {
@@ -188,7 +188,7 @@ describe("a hazard's strength", () => {
       load(0.25).createEffect("heavy-swell", "heavy-swell", { visitsPerLevel: 1 }),
     ]);
     const states = weak.initialStates({ "heavy-swell": { visits: 2, level: 2 } });
-    expect(weak.conditions(BASE, states).swellMm).toBe(4);
+    expect(weak.conditions(BASE, states).swellMm).toBe(5);
     for (const bad of [-0.1, 1.1, Number.NaN, "half"]) {
       expect(() => load(bad)).toThrow(/effect.strength must be from 0 to 1/);
     }

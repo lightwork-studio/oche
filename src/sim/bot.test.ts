@@ -15,7 +15,7 @@ import {
 } from "../core/play/play";
 import { createRng, createRngStream } from "../core/rng";
 import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
-import { chooseTarget, createThrowBot } from "./bot";
+import { chooseTarget, createThrowBot, dartInHand, targetNow } from "./bot";
 import { SKILLS, type SkillPolicy, skillPolicy } from "./policy";
 
 const STEP = 1000 / 60;
@@ -117,9 +117,9 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
   });
 
   it("plans with what its upgrades do to scoring from skill 3 on", () => {
-    // Top Shelf Only scores singles at 0, so the usual route for 7 (S3, D2) goes nowhere.
+    // With singles worth nothing, the usual route for 7 (S3, D2) goes nowhere.
     const pipeline = createPipeline([
-      GAME_CONTENT.createEffect("top-shelf-only", "top-shelf-only"),
+      GAME_CONTENT.createEffect("cannonballs", "no-singles", { single: 0, outerBull: 1, bull: 1 }),
     ]);
     const info: DartInfo = {
       player: 0,
@@ -146,6 +146,23 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
     }
   });
 
+  it("follows no route its later darts won't score, where an upgrade stops on the way down", () => {
+    // Top Shelf Only pays trebles 1.4 times above 170 left, and not from there on. From 171 the treble
+    // 20 leaves 87, and with every treble at 1.4 times that would be a treble 17 and the double 8. As
+    // the darts score, the treble 17 leaves 100: a treble 20 and tops.
+    const config: PlayConfig = {
+      ...scoringLeg(),
+      match: { startScore: 171 },
+      effects: createPipeline([GAME_CONTENT.createEffect("top-shelf-only", "top-shelf-only")]),
+    };
+    const state = startPlay(config, createRngStream("bot-route"));
+    const { remaining, dartsLeft, scorer, house, steps } = dartInHand(state, config);
+    expect(steps.map((s) => s.upTo)).toEqual([170]);
+    const blind = chooseTarget(skillPolicy(3), remaining, dartsLeft, board, scorer, house);
+    expect(blind.label).toBe("T20");
+    expect(targetNow(skillPolicy(3), state, config).label).toBe("T17");
+  });
+
   it("knows the leg's own rules at every skill, and its upgrades only from skill 3 on", () => {
     // With 18 left and one dart, Any Way Home lets a single win: the house's rule, for everyone.
     const targetOf = (id: string, left: number, skill: number) => {
@@ -157,9 +174,9 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
       return chooseTarget(skillPolicy(skill), left, 1, board, scorer, house).label;
     };
     for (const { skill } of SKILLS) expect(targetOf("any-way-home", 18, skill)).toBe("S18");
-    // Wild Double lets a treble 19 win from 57, but only for its owner, who has to remember it.
-    expect(targetOf("wild-double", 57, 1)).toBe("T20");
-    expect(targetOf("wild-double", 57, 3)).toBe("T19");
+    // House Rules lets a treble 19 win from 57, but only for its owner, who has to remember it.
+    expect(targetOf("house-rules", 57, 1)).toBe("T20");
+    expect(targetOf("house-rules", 57, 3)).toBe("T19");
   });
 
   it("goes for the single 1 at every skill where that finishes the leg", () => {

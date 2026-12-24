@@ -328,8 +328,8 @@ describe("a rival the hazards trouble", () => {
     const calm = landings([]);
     for (const [ids, wider] of [
       [["smoke-bank"], 1.2],
-      [["jukebox"], 1.16],
-      [["thin-air", "spotlight"], 1.32],
+      [["jukebox"], 1.04],
+      [["thin-air", "spotlight"], 1.26],
     ] as const) {
       const troubled = landings([...ids]);
       expect(troubled.reticle).toEqual(calm.reticle);

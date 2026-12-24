@@ -34,7 +34,7 @@ describe("the run-shop scenario", () => {
     expect(view?.offers.map((o) => o && [o.id, o.blocked])).toEqual([
       ["wild-double", "gold"],
       null,
-      ["deep-lungs", null],
+      ["slow-pulse", null],
     ]);
   });
 });
@@ -49,7 +49,7 @@ describe("the run-shop-full scenario", () => {
       ["second-wind", 1],
       ["wide-lane", 2],
       ["pint-money", 1],
-      ["ice-in-the-veins", 1],
+      ["silver-service", 1],
     ]);
     expect(view?.offers.map((o) => o && [o.id, o.level, o.blocked])).toEqual([
       ["tip-jar", 1, "slots"],
@@ -57,22 +57,22 @@ describe("the run-shop-full scenario", () => {
       ["wide-lane", 3, null],
     ]);
     expect(view?.sets.filter((s) => s.owned > 1).map((s) => [s.trait, s.owned])).toEqual([
-      ["double", 3],
-      ["nerves", 2],
+      ["double", 2],
+      ["gold", 2],
     ]);
   });
 });
 
 describe("the run-choice scenario", () => {
-  it("waits at the fourth leg's cards: a rival on a long night, or the deckhand with a bounty", () => {
+  it("waits at the fourth leg's cards: a rival on a short leg, or the deckhand with a bounty", () => {
     const run = choiceRun();
     expect(run).toMatchObject({ seed: CHOICE_SEED, status: "playing", leg: 3 });
     expect(run.results.map((r) => r.won)).toEqual([true, true, true]);
     expect(run.choice).toMatchObject({
-      riskier: { opponent: "net-mender", twist: { id: "long-night" }, gold: 40 },
+      riskier: { opponent: "net-mender", twist: { id: "short-leg" }, gold: 65 },
       safer: {
         opponent: "deckhand",
-        twist: { id: "bounty-segment", numbers: { segment: 9 } },
+        twist: { id: "bounty-segment", numbers: { segment: 15 } },
         gold: 10,
       },
       picked: null,
