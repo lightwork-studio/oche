@@ -112,6 +112,10 @@ describe("counting legs played again", () => {
     // It comes back and is lost: the same as if it had never been left.
     const lost = tuesday([W, L]);
     expect(count(left, lost)).toEqual(count(before, lost));
+    // With one spare left it is the same as with two.
+    const one = tuesday([W, L]);
+    const counted = count(NEW_PROFILE, one);
+    expect(gold(countLeft(counted, one, at))).toEqual(gold(counted));
     // The last go of all pays what it earned, lost or won, and so it does when it is left.
     const last = tuesday([W, L, L]);
     const over = countLeft(count(NEW_PROFILE, last), last, at);
