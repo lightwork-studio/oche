@@ -194,6 +194,46 @@ test.describe("the Flick controls", () => {
     await page.mouse.up();
   });
 
+  test("left and right together let go of the mouse with the left one, in either order", async ({
+    page,
+  }) => {
+    await atTheOche(page);
+    const { mouse } = page;
+    const start = { x: T20.x * 1280, y: T20.y * 720 };
+    for (const [dart, first] of (["left", "right"] as const).entries()) {
+      await mouse.move(start.x, start.y);
+      await advance(page, 50);
+      await mouse.down({ button: first });
+      await mouse.down({ button: first === "left" ? "right" : "left" });
+      await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
+      expect((await readState(page)).input.buttons).toEqual([0, 2]);
+      await mouse.move(start.x, start.y - 150, { steps: 6 });
+      await mouse.up({ button: "left" });
+      // The right one is still down.
+      await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
+      await advance(page, 20);
+      const state = await readState(page);
+      expect(state.input.buttons).toEqual([2]);
+      expect(state.controls?.gripped).toBe(false);
+      expect(state.game?.darts, first).toHaveLength(dart + 1);
+      await mouse.up({ button: "right" });
+      expect((await readState(page)).input.buttons).toEqual([]);
+      await advance(page, 700);
+    }
+    // With the right one let go first, the dart stays in the hand until the left one is up.
+    await mouse.move(start.x, start.y);
+    await mouse.down();
+    await mouse.down({ button: "right" });
+    await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
+    await mouse.up({ button: "right" });
+    expect((await readState(page)).controls?.gripped).toBe(true);
+    await mouse.up();
+    await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
+    const { input, controls } = await readState(page);
+    expect(input.buttons).toEqual([]);
+    expect(controls?.gripped).toBe(false);
+  });
+
   test("a click with the other controls never holds the mouse", async ({ page }) => {
     await page.goto("/?seed=click");
     await waitForReady(page);

@@ -685,8 +685,9 @@ an aim, a throw, a push and whether the breath is held.
   pressing a key, clicking, or moving the mouse by 6 pixels within a quarter of a second gives that back. A
   nudge of the table doesn't, nor does the mouse while a stick is out of its dead zone. A stick has to go
   further to leave that zone (0.24) than to be back in it (0.18), so one at its edge doesn't switch to and
-  fro. The prompts follow, with the names of the kind of pad it is. Unplugging the one in use pauses the
-  game. It is ignored while the window isn't in front.
+  fro. A click takes the aim in any case, and then the stick has to go back to its middle before it has it
+  again, so one that is stuck leaves the mouse alone. The prompts follow, with the names of the kind of pad
+  it is. Unplugging the one in use pauses the game. It is ignored while the window isn't in front.
 - **Focus** (`src/ui/focus.ts`, `focus-grid.ts`). One system moves the focus on every screen, for the arrow
   keys and the pad. It works out what is next from where the controls are, so a new page adds itself
   as a layer and says at most where the focus starts. When a control goes away or its page is drawn anew,

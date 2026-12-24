@@ -463,6 +463,46 @@ describe("the gamepad at the oche", () => {
     expect(controls.device).toBe("gamepad");
   });
 
+  it.each(["click", "flick"] as const)(
+    "leaves the aim to the mouse with a stick stuck far out (%s)",
+    (scheme) => {
+      const { step, pointer, flick, page, axes, controls } = setup(scheme);
+      page.pad = true;
+      axes[0] = 0.6;
+      step();
+      expect(controls.device).toBe("gamepad");
+      const throwAt = (x: number) => {
+        pointer("pointermove", x, 50);
+        step();
+        if (scheme === "flick") flick(x, 50);
+        else pointer("pointerdown", x, 50);
+        const hands = step();
+        pointer("pointerup", x, 50);
+        return hands;
+      };
+      const there = (x: number) => ({
+        throw: true,
+        aim: { x: expect.closeTo(x), y: expect.closeTo(0) },
+      });
+      // The first one takes the aim to the mouse, and from there on it only follows that.
+      expect(throwAt(20)).toMatchObject(there(-40));
+      for (let i = 0; i < 60; i++) expect(step().aim?.x).toBeCloseTo(-40);
+      expect(controls.device).toBe("mouse");
+      // Going further out, it isn't back in the middle either.
+      axes[0] = 0.9;
+      step();
+      expect(throwAt(160)).toMatchObject(there(30));
+      expect(controls.device).toBe("mouse");
+      // Back in the middle and out again, the stick has the aim at once.
+      axes[0] = 0;
+      step();
+      axes[0] = 0.9;
+      const { aim } = step();
+      expect(controls.device).toBe("gamepad");
+      expect(aim?.x).toBeGreaterThan(30);
+    },
+  );
+
   it("stays quiet with a stick that rests at the edge of its dead zone", () => {
     const { step, pointer, page, axes, controls } = setup();
     page.pad = true;

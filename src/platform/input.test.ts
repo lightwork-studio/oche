@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInputTracker, NUDGE_PX, type PointerSample } from "./input";
+import { BUTTON_BITS, createInputTracker, NUDGE_PX, type PointerSample } from "./input";
 
 function setup() {
   const root = Object.assign(new EventTarget(), {
@@ -8,11 +8,13 @@ function setup() {
   const win = new EventTarget();
   const tracker = createInputTracker(root as unknown as HTMLElement, win as unknown as Window);
   let last = { x: 50, y: 50 };
+  /** One button at most is held: `button`, from its "pointerdown" on. */
   const pointer = (type: string, button: number, x = 50, y = 50): void => {
+    const buttons = type === "pointerdown" ? BUTTON_BITS[button] : 0;
     const moved = { movementX: x - last.x, movementY: y - last.y };
     last = { x, y };
     root.dispatchEvent(
-      Object.assign(new Event(type), { button, clientX: x, clientY: y, ...moved }),
+      Object.assign(new Event(type), { button, buttons, clientX: x, clientY: y, ...moved }),
     );
   };
   return { root, win, tracker, pointer };
@@ -125,24 +127,6 @@ describe("input tracker", () => {
     expect(used()).toEqual([2, 1]);
   });
 
-  it("leaves a second button on a control to the control, and forgets one let go out of sight", () => {
-    const { root, tracker } = setup();
-    const send = (type: string, button: number, buttons: number, target?: object): void => {
-      const e = Object.assign(new Event(type), { button, buttons, clientX: 1, clientY: 1 });
-      Object.assign(e, { movementX: 0, movementY: 0 });
-      if (target !== undefined) Object.defineProperty(e, "target", { value: target });
-      root.dispatchEvent(e);
-    };
-    send("pointerdown", 2, 2);
-    send("pointermove", 0, 3, { tagName: "BUTTON", closest: () => ({}) });
-    expect(tracker.presses("Mouse0")).toBe(0);
-    // Nor does the hold itself count as a press, once the pointer is off the control again.
-    send("pointermove", -1, 3);
-    expect(tracker.snapshot().buttons).toEqual([2]);
-    send("pointermove", -1, 0);
-    expect(tracker.snapshot().buttons).toEqual([]);
-  });
-
   it("holds the pointer for a throw, but not for a press on a button", () => {
     const { root } = setup();
     const held: number[] = [];
@@ -160,5 +144,43 @@ describe("input tracker", () => {
     press(false);
     press(true);
     expect(held).toEqual([1]);
+  });
+
+  it("goes by the buttons that are down, since a browser tells of the first and the last alone", () => {
+    const { root, win, tracker } = setup();
+    const heard: string[] = [];
+    tracker.onPointer?.(({ type, code, dy }) => {
+      if (type !== "move" || dy !== 0) heard.push(`${type} ${code} ${dy}`);
+    });
+    const send = (type: string, button: number, buttons: number, up = 0, target?: object): void => {
+      const e = Object.assign(new Event(type), { button, buttons, clientX: 1, clientY: 1 });
+      Object.assign(e, { movementX: 0, movementY: -up });
+      if (target !== undefined) Object.defineProperty(e, "target", { value: target });
+      (type === "pointerup" ? win : root).dispatchEvent(e);
+    };
+    send("pointerdown", 0, 1);
+    send("pointermove", 2, 3);
+    expect(tracker.snapshot().buttons).toEqual([0, 2]);
+    // What the hand moved with the button's end counts once.
+    send("pointermove", 0, 2, 10);
+    expect(tracker.snapshot().buttons).toEqual([2]);
+    // Over a page's control a second button is the control's, also once the pointer is off it.
+    send("pointermove", 0, 3, 0, { tagName: "BUTTON", closest: () => ({}) });
+    send("pointermove", -1, 3);
+    expect(tracker.snapshot().buttons).toEqual([2]);
+    send("pointerup", 2, 0);
+    expect(tracker.snapshot().buttons).toEqual([]);
+    expect([tracker.presses("Mouse0"), tracker.presses("Mouse2")]).toEqual([1, 1]);
+    expect(heard).toEqual([
+      "down Mouse0 0",
+      "down Mouse2 0",
+      "move null 0.1",
+      "up Mouse0 0",
+      "up Mouse2 0",
+    ]);
+    // One let go out of sight is let go with whatever comes next.
+    send("pointerdown", 0, 1);
+    send("pointermove", -1, 0);
+    expect(tracker.snapshot().buttons).toEqual([]);
   });
 });

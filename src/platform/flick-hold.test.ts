@@ -106,6 +106,63 @@ describe("a flick with the pointer held", () => {
   });
 });
 
+describe("the left and the right button together", () => {
+  const [LEFT, RIGHT] = [0, 2];
+  const ORDERS = [
+    ["left, right, left up, right up", LEFT, LEFT],
+    ["left, right, right up, left up", LEFT, RIGHT],
+    ["right, left, left up, right up", RIGHT, LEFT],
+    ["right, left, right up, left up", RIGHT, RIGHT],
+  ] as const;
+  const other = (button: number): number => (button === LEFT ? RIGHT : LEFT);
+  const expectFree = (mouse: Mouse): void => {
+    expect(mouse.pointer.locked()).toBe(false);
+    expect(mouse.controls.view.gripped).toBe(false);
+    expect(mouse.input.snapshot().buttons).toEqual([]);
+  };
+
+  it.each(ORDERS)("throw one flick, as the left one is let go: %s", (_, first, firstUp) => {
+    const mouse = ready(HELD);
+    const { pointer, controls, step } = mouse;
+    pointer.down(first);
+    pointer.down(other(first));
+    expect(controls.view.gripped).toBe(true);
+    const from = mouse.now();
+    for (let i = 1; i <= 10; i++) pointer.move(0, -20, from + i * 10);
+    expect(pointer.locked()).toBe(true);
+    let thrown = 0;
+    for (const button of [firstUp, other(firstUp)]) {
+      pointer.up(button);
+      const hands = step();
+      expect(hands.throw).toBe(button === LEFT);
+      expect(controls.view.gripped).toBe(button === RIGHT && firstUp === RIGHT);
+      expect(pointer.locked()).toBe(controls.view.gripped);
+      if (hands.throw) thrown++;
+    }
+    expect(thrown).toBe(1);
+    expect(controls.view.said).toEqual({ speed: "clean", side: "clean" });
+    expectFree(mouse);
+  });
+
+  it.each(ORDERS)(
+    "throw one dart with a click, as the left one goes down: %s",
+    (_, first, firstUp) => {
+      const mouse = fakeMouse(HELD, "click");
+      const thrown = [
+        () => mouse.pointer.down(first),
+        () => mouse.pointer.down(other(first)),
+        () => mouse.pointer.up(firstUp),
+        () => mouse.pointer.up(other(firstUp)),
+      ].map((act) => {
+        act();
+        return mouse.step().throw;
+      });
+      expect(thrown).toEqual([first === LEFT, first === RIGHT, false, false]);
+      expectFree(mouse);
+    },
+  );
+});
+
 describe("Escape while the dart is gripped", () => {
   const press = (mouse: Mouse): Event => {
     const e = Object.assign(new Event("keydown", { cancelable: true }), { code: "Escape" });

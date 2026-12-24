@@ -350,7 +350,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       });
       const resting = out.every((r) => r === 0);
       if (handled !== handTouches || (moved !== handMoves && resting)) device = "mouse";
-      if (touched !== padTouches || out.some((r) => r > 0.5)) device = "gamepad";
+      // A stick counts as it moves out of its middle. One that is stuck out there leaves the mouse alone.
+      if (touched !== padTouches) device = "gamepad";
       padTouches = touched;
       handTouches = handled;
       handMoves = moved;
