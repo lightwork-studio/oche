@@ -72,7 +72,7 @@ const TIPS: Readonly<Record<HudTip["id"], HudTip>> = {
 };
 
 const SHOP_TIP =
-  "What you buy works until the run ends. Two or four of a kind make a set, which gives a bonus on top.";
+  "What you buy works until the run ends. Upgrades of a kind make a set, which gives a bonus on top.";
 
 /** The steps that come before the scoreboard and the clock, and those before the gold. */
 const BARE: ReadonlySet<LessonStep> = new Set(["aim", "throw", "sway", "breath"]);

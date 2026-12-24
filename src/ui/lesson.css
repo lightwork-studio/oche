@@ -112,7 +112,14 @@
 
 /* In a tall one it stands in a row below the board, with room to be wide and low. */
 @media (max-aspect-ratio: 2 / 3) {
-  .hud[class] .hud-tip {
+  .hud .hud-earned.hud-tips .hud-earned-note.hud-tip {
     width: calc(400 * var(--u));
+  }
+
+  /* It is lower than three notes of something earned, so it needn't stand as high, and clears the board. */
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-earned.hud-tips:not([data-over="true"]) {
+    bottom: calc(248 * var(--u));
   }
 }

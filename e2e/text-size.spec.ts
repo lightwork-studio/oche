@@ -1,9 +1,12 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
+import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
-import { hintOf, promptsOf } from "../src/ui/controls-model";
+import { everyLessonLine } from "../src/testing/lesson-lines";
+import { doingOf, hintOf, promptsOf } from "../src/ui/controls-model";
 import { NOTICES } from "../src/ui/hud-model";
+import { withControls } from "../src/ui/lesson-model";
 import { drawNothing } from "./gpu-work";
 import {
   advance,
@@ -17,6 +20,9 @@ import { textFaults } from "./text-fit";
 
 /** CI's software GPU can hold a new frame up for longer than the default 5 s. */
 const expect = expectSoon.configure({ timeout: 30_000 });
+
+/** How far out the board goes, its numbers included. */
+const BOARD_MM = 225;
 
 const WINDOWS = [
   [800, 600],
@@ -41,11 +47,23 @@ interface Screen {
   readonly tabs?: readonly string[];
   /** The gamepad's buttons under a screen that waits for the player. */
   readonly prompts?: { readonly back: boolean; readonly pages: boolean };
+  /** What must not lie over the board, its numbers included. */
+  readonly clear?: string;
+  /** Whether it is the lesson at the oche, whose strip has the longest lines there are. */
+  readonly lesson?: boolean;
 }
 
 /** The screens with the most to say. Every other screen has the same parts with less in them. */
 const SCREENS: readonly Screen[] = [
   { scenario: "leg-earned-twist", atMs: 1500, shows: [".hud-earned-note", 3] },
+  { scenario: "leg-first-hazard", atMs: 600, shows: [".hud-tip", 1], clear: ".hud-tip" },
+  {
+    scenario: "lesson-hazard",
+    atMs: 600,
+    shows: [".hud-hazard-about", 1],
+    clear: ".hud-lesson",
+    lesson: true,
+  },
   { scenario: "leg-spare-flight", shows: ['[data-testid="checkout-hint"]', 1] },
   { scenario: "leg-four-darts", atMs: 2900, shows: [".hud-slot:not(:empty)", 3] },
   { scenario: "twist-stay-on", shows: [".hud-hazard-about", 2] },
@@ -64,6 +82,27 @@ const SCREENS: readonly Screen[] = [
   {
     scenario: "run-shop-full",
     shows: [".hud-offer", 5],
+    prompts: { back: false, pages: false },
+  },
+  {
+    scenario: "run-first-shop",
+    atMs: 600,
+    shows: ['[data-testid="shop-tip"]', 1],
+    prompts: { back: false, pages: false },
+  },
+  {
+    scenario: "lesson-shop",
+    shows: ['[data-testid="shop-skip-lesson"]', 1],
+    prompts: { back: false, pages: false },
+  },
+  {
+    scenario: "lesson-end",
+    shows: ['[data-testid="lesson-end-line"]', 1],
+    prompts: { back: true, pages: false },
+  },
+  {
+    scenario: "menu-title-new",
+    shows: ['[data-testid="start-lesson"]', 1],
     prompts: { back: false, pages: false },
   },
   {
@@ -106,19 +145,29 @@ const SCREENS: readonly Screen[] = [
   },
 ];
 
-/** The lines under the board: a flick with the mouse, with a gamepad, and with the longest names there are. */
-const HINTS = ((): string[] => {
-  const view = { scheme: "flick", said: null, gripped: false, pad: "playstation" } as const;
-  const mouse = hintOf({ ...view, device: "mouse" }).text;
-  const gamepad = hintOf({ ...view, device: "gamepad" }).text;
-  useBindings(tableOf({ throw: { hand: "Mouse1" }, breathe: { hand: "Mouse2" } }));
-  const remapped = hintOf({ ...view, device: "mouse" }).text;
-  useBindings(BINDINGS);
-  return [mouse, gamepad, remapped];
-})();
-
 const longest = (texts: readonly string[]): string =>
   texts.reduce((a, b) => (b.length > a.length ? b : a));
+
+/**
+ * What is said of the controls: for a flick with the mouse, with a gamepad, and with the longest names there
+ * are. First the lines under the board, then the lesson's longest.
+ */
+const [HINTS, LESSON_LINES] = ((): readonly [readonly string[], readonly string[]] => {
+  const view = { scheme: "flick", said: null, gripped: false, pad: "playstation" } as const;
+  const mouse = { ...view, device: "mouse" } as const;
+  const views = [mouse, { ...view, device: "gamepad" } as const];
+  const lines = everyLessonLine();
+  const strip = (on: ControlsView): string =>
+    longest(lines.map((line) => withControls(line, doingOf(on))));
+  const hints = views.map((on) => hintOf(on).text);
+  const strips = views.map(strip);
+  useBindings(tableOf({ throw: { hand: "Mouse1" }, breathe: { hand: "Mouse2" } }));
+  hints.push(hintOf(mouse).text);
+  strips.push(strip(mouse));
+  useBindings(BINDINGS);
+  return [hints, strips];
+})();
+
 /** An opponent's longest line, over their plate, and the longest notice about the save. */
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
 const NOTICE = longest(Object.values(NOTICES));
@@ -149,6 +198,24 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
   );
 }
 
+/** How far `selector` keeps from the middle of the board with the largest writing, in the board's millimetres. */
+async function clearOfBoard(page: Page, selector: string): Promise<number> {
+  return page.locator(selector).evaluate((e) => {
+    const root = document.querySelector<HTMLElement>("[data-text-size]");
+    const hook = window.__oche;
+    if (root === null || hook === undefined) throw new Error("no game on the page");
+    const set = root.dataset.textSize;
+    root.dataset.textSize = "largest";
+    const { left, top, right, bottom } = e.getBoundingClientRect();
+    root.dataset.textSize = set;
+    const middle = hook.boardToViewport({ x: 0, y: 0 });
+    const across = hook.boardToViewport({ x: 100, y: 0 });
+    const [x, y] = [middle.x * innerWidth, middle.y * innerHeight];
+    const away = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+    return (away * 100) / (across.x * innerWidth - x);
+  });
+}
+
 /** Shows the gamepad's buttons under a screen, beside the keys' caps, which they come instead of. */
 async function showPrompts(page: Page, on: NonNullable<Screen["prompts"]>): Promise<void> {
   await page.getByTestId("pad-prompts").evaluate(
@@ -172,7 +239,7 @@ async function showPrompts(page: Page, on: NonNullable<Screen["prompts"]>): Prom
   );
 }
 
-for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts } of SCREENS) {
+for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear, lesson } of SCREENS) {
   test(`${scenario} fits its writing in every size and window`, async ({ page }) => {
     test.setTimeout(180_000);
     // Only the writing over the picture counts here.
@@ -185,11 +252,26 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts } of SCREEN
     for (const [width, height] of WINDOWS) {
       const where = `${width}x${height}`;
       await resizeTo(page, { width, height });
+      const staysClear = async (): Promise<void> => {
+        if (clear === undefined) return;
+        expect.soft(await clearOfBoard(page, clear), where).toBeGreaterThan(BOARD_MM);
+      };
+      if (lesson === true) {
+        for (const line of new Set(LESSON_LINES)) {
+          await page.getByTestId("lesson-text").evaluate((strip, line) => {
+            strip.textContent = line;
+          }, line);
+          expect.soft(await textFaults(page), `${where}, "${line}"`).toEqual([]);
+        }
+        await staysClear();
+        continue;
+      }
       if (prompts === undefined) {
         for (const hint of HINTS) {
           await fillLeg(page, hint, null);
           expect.soft(await textFaults(page), `${where}, "${hint}"`).toEqual([]);
         }
+        await staysClear();
         // The last of them is the longest.
         await fillLeg(page, HINTS.at(-1) ?? "", NOTICE);
         expect.soft(await textFaults(page), `${where}, with a notice`).toEqual([]);

@@ -13,6 +13,7 @@ import { createRunGame, createRunScene } from "../render/run-scene";
 import { ocheScene } from "../render/throw-scene";
 import type { SceneFactory } from "../render/view";
 import { bed } from "./legs";
+import { fullShopRun } from "./runs";
 import { twistSession } from "./twists";
 
 /** The lesson, the title as somebody new sees it, and a hint of their first runs. */
@@ -84,4 +85,26 @@ export function firstHazard(): SceneFactory {
   }
   const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(session.save()) });
   return createRunScene({ storage, start: "play", profile: false, guide: true });
+}
+
+/** The shop with every slot taken, as somebody sees it who was in none before. */
+export function firstShop(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: fullShopRun(), leg: null }),
+  });
+  return createRunScene({ storage, start: "play", profile: false, guide: true });
+}
+
+/** The card after the last step. */
+export function lessonEnd(): SceneFactory {
+  return (ctx) => {
+    const lesson = lessonAt("turning");
+    for (let steps = 0; lesson.screen === null; steps++) {
+      if (steps > 100_000) throw new Error("the lesson never ends");
+      if (lesson.view.done || lesson.state.phase !== "aiming") lesson.step(IDLE, FIXED_STEP_MS);
+      else dart(lesson, bed("S20").aim, false);
+    }
+    const run = createRunGame(ctx.seed, { storage: memorySaveStorage() });
+    return ocheScene(ctx, withGuide(run, { settings: ctx.settings, lesson }));
+  };
 }

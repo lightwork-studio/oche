@@ -1,15 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  COUNTER,
-  createLesson,
-  LESSON_STEPS,
-  type LessonStep,
-  type LessonTrouble,
-} from "../core/lesson/lesson";
+import { COUNTER, createLesson, LESSON_STEPS, type LessonStep } from "../core/lesson/lesson";
 import { type PlaySummary, summarizePlay } from "../core/play/play";
-import { useBindings } from "../platform/bindings";
+import { PAD, useBindings } from "../platform/bindings";
 import type { ControlsView } from "../platform/controls";
 import { NO_CHANGES, rebind, tableOf } from "../platform/remap";
+import { everyLessonLine } from "../testing/lesson-lines";
 import { doingOf } from "./controls-model";
 import { type HudModel, hudModel } from "./hud-model";
 import { type HudLessonInput, withControls, withGuideOn } from "./lesson-model";
@@ -51,44 +46,11 @@ const view = (changed: Partial<ControlsView> = {}): ControlsView => ({
   ...changed,
 });
 
-/** Every line the strip can say. */
-function everyLine(): string[] {
-  const troubles: (LessonTrouble | null)[] = [null, "missed", "no-breath", "time", "bust"];
-  const lefts: Partial<PlaySummary>[] = [
-    { scores: [501] },
-    { scores: [12] },
-    { scores: [40] },
-    { scores: [20], checkout: route("D10") },
-    { scores: [50], checkout: route("BULL") },
-    { scores: [35], checkout: route("3", "D16") },
-    { scores: [35], checkout: null },
-  ];
-  const lines = new Set<string>();
-  for (const step of LESSON_STEPS) {
-    for (const trouble of troubles) {
-      for (const changes of lefts) {
-        for (const flags of [
-          {},
-          { done: true },
-          { done: true, treble: true },
-          { answered: true },
-        ]) {
-          for (const tries of trouble === null ? [0] : [1, 5]) {
-            const text = shown({ step, trouble, tries, ...flags }, changes).lesson?.text;
-            if (text) lines.add(text);
-          }
-        }
-      }
-    }
-  }
-  return [...lines];
-}
-
 afterEach(() => useBindings(tableOf(NO_CHANGES)));
 
 describe("the lesson's strip", () => {
   it("says something short at every step, however it goes", () => {
-    const lines = everyLine();
+    const lines = everyLessonLine();
     expect(lines.length).toBeGreaterThan(30);
     for (const line of lines) {
       // Three short sentences at most, and never a wall of text.
@@ -155,6 +117,19 @@ describe("the lesson's strip", () => {
     useBindings(tableOf(both.changes));
     expect(say("throw")).toMatch(/^Press F to throw/);
     expect(say("breath")).toMatch(/^Hold the right button to steady/);
+  });
+
+  it("names a throw on another mouse button or gamepad button as the settings do", () => {
+    const right = rebind(NO_CHANGES, "throw", "hand", "Mouse2");
+    if (!right.ok) throw new Error(right.why);
+    const both = rebind(right.changes, "breathe", "pad", PAD.leftBumper);
+    if (!both.ok) throw new Error(both.why);
+    useBindings(tableOf(both.changes));
+    const say = (step: LessonStep, changed: Partial<ControlsView> = {}) =>
+      withControls(shown({ step }).lesson?.text ?? "", doingOf(view(changed)));
+    expect(say("throw")).toMatch(/^Right click to throw/);
+    expect(say("throw", { scheme: "flick" })).toMatch(/^Hold the right button, push up/);
+    expect(say("breath", { device: "gamepad" })).toMatch(/^Hold LB to steady/);
   });
 });
 

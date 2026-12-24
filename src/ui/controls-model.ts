@@ -66,7 +66,7 @@ export function doingOf({ device, pad, scheme }: ControlsView): Doing {
     throw:
       scheme === "flick"
         ? `Hold ${heldName("throw")}, push up and let go`
-        : click === "Click"
+        : / ?click$/i.test(click)
           ? click
           : `Press ${click}`,
     breathe: `Hold ${heldName("breathe")}`,

@@ -409,6 +409,18 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./lesson")).lessonFrom("shop"),
   },
   {
+    name: "lesson-end",
+    description: "The lesson's last card: what a run adds, and a new run or the menu to go on to.",
+    load: async () => (await import("./lesson")).lessonEnd(),
+  },
+  {
+    name: "run-first-shop",
+    description:
+      "The first shop of a player's first run, with a line on what it is for, over the fullest counter there is.",
+    shotAtMs: 600,
+    load: async () => (await import("./lesson")).firstShop(),
+  },
+  {
     name: "leg-first-hazard",
     description:
       "The hint of a run's first hazards, as they begin to act, under a twist and a habit: the fullest its column gets.",
