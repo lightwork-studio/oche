@@ -552,35 +552,37 @@ _A 180 at the League Final (`crowd-league-final`)._
 
 ## Components
 
-| Component        | Class                                       | What it is                                                                                               |
-| ---------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Panel            | `.hud-panel`                                | Stained wood with a brass hairline. Every panel over the board, the big cards, the settings.             |
-| Chalkboard       | `.hud-chalkboard`                           | Slate in a wooden frame: the scoreboard and the visit.                                                   |
-| Chalk numerals   | `.hud-chalk`                                | The chalk face with its dust: the scores and the visit total.                                            |
-| Primary button   | `.hud-action`                               | Brass enamel with dark text. The way on: Continue, Resume, New run, and "Yours for" on an offer.         |
-| Secondary button | `.hud-action` `.hud-action-quiet`           | A quiet outline that warms to brass on hover: Settings, Reroll, "Pawn", Main menu.                       |
-| Danger button    | `.hud-action` `.hud-action-danger`          | Claret enamel, for a step that throws something away: starting a new run over a saved one.               |
-| Disabled button  | `.hud-action:disabled`                      | A dashed outline: a buy the player can't pay for.                                                        |
-| Price            | `.hud-price` in a `.hud-priced` button      | The brass coin (`.hud-coin`) and the number, never the word "gold". The button's label says it in words. |
-| Trait tag        | `.hud-trait`                                | A set trait's line icon and name, in the ink of what it is on: an offer or an upgrade the player has.    |
-| Set              | `.hud-set`                                  | A trait's icon and name, a pip per upgrade owned, and its bonuses, gold once in force.                   |
-| Twist            | `.hud-twist-icon`                           | A rule twist's line icon before its name, in the name's ink, on its card and in the panel by the board.  |
-| Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
-| Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
-| List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |
-| Settings tab     | `.hud-settings-tab`                         | One of the settings' four pages, the open one in brass. The panel has one size, so the tabs stay put.    |
-| Binding          | `.hud-binding`                              | A sunken plate with the key or button a control is on. It turns brass while it waits for another.        |
-| Key cap          | `.hud-key`                                  | A cream key with a dark side: the key, or the gamepad's button, that does the same as a click.           |
-| Gamepad prompts  | `.hud-prompts`                              | A dark strip at the bottom right with the buttons that work on every screen, while a gamepad is in use.  |
-| Night            | `.hud-night-tier`                           | One of the three nights over the styles. The picked one is navy enamel with a white line inside.         |
-| Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                             |
-| Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.             |
-| Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.        |
-| Record book      | `.hud-book`                                 | A wide card of three pages with tabs (`.hud-book-tab`), the open one in brass. The page scrolls.         |
-| Goal             | `.hud-goal`                                 | Something to earn: a padlock and a bar, or a brass rosette once it is done.                              |
-| Style card       | `.hud-style`                                | A starting style on card stock: green ink for what it gives, claret for its price, a padlock if locked.  |
-| Earned note      | `.hud-earned-note`                          | A small panel with a brass edge for what was just earned, beside the board, never over it.               |
-| Last word        | `.hud-last-word`                            | The opponent's portrait and closing line on the result card.                                             |
+| Component        | Class                                       | What it is                                                                                                |
+| ---------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Panel            | `.hud-panel`                                | Stained wood with a brass hairline. Every panel over the board, the big cards, the settings.              |
+| Chalkboard       | `.hud-chalkboard`                           | Slate in a wooden frame: the scoreboard and the visit.                                                    |
+| Chalk numerals   | `.hud-chalk`                                | The chalk face with its dust: the scores and the visit total.                                             |
+| Primary button   | `.hud-action`                               | Brass enamel with dark text. The way on: Continue, Resume, New run, and "Yours for" on an offer.          |
+| Secondary button | `.hud-action` `.hud-action-quiet`           | A quiet outline that warms to brass on hover: Settings, Reroll, "Pawn", Main menu.                        |
+| Danger button    | `.hud-action` `.hud-action-danger`          | Claret enamel, for a step that throws something away: starting a new run over a saved one.                |
+| Disabled button  | `.hud-action:disabled`                      | A dashed outline: a buy the player can't pay for.                                                         |
+| Price            | `.hud-price` in a `.hud-priced` button      | The brass coin (`.hud-coin`) and the number, never the word "gold". The button's label says it in words.  |
+| Trait tag        | `.hud-trait`                                | A set trait's line icon and name, in the ink of what it is on: an offer or an upgrade the player has.     |
+| Set              | `.hud-set`                                  | A trait's icon and name, a pip per upgrade owned, and its bonuses, gold once in force.                    |
+| Twist            | `.hud-twist-icon`                           | A rule twist's line icon before its name, in the name's ink, on its card and in the panel by the board.   |
+| Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`).  |
+| Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                       |
+| List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                  |
+| Settings tab     | `.hud-settings-tab`                         | One of the settings' four pages, the open one in brass. The panel has one size, so the tabs stay put.     |
+| Binding          | `.hud-binding`                              | A sunken plate with the key or button a control is on. It turns brass while it waits for another.         |
+| Key cap          | `.hud-key`                                  | A cream key with a dark side: the key, or the gamepad's button, that does the same as a click.            |
+| Gamepad prompts  | `.hud-prompts`                              | A dark strip at the bottom right with the buttons that work on every screen, while a gamepad is in use.   |
+| Night            | `.hud-night-tier`                           | One of the three nights over the styles. The picked one is navy enamel with a white line inside.          |
+| Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                              |
+| Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.              |
+| Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.         |
+| Record book      | `.hud-book`                                 | A wide card of three pages with tabs (`.hud-book-tab`), the open one in brass. The page scrolls.          |
+| Goal             | `.hud-goal`                                 | Something to earn: a padlock and a bar, or a brass rosette once it is done.                               |
+| Style card       | `.hud-style`                                | A starting style on card stock: green ink for what it gives, claret for its price, a padlock if locked.   |
+| Earned note      | `.hud-earned-note`                          | A small panel with a brass edge for what was just earned, beside the board, never over it.                |
+| First-time hint  | `.hud-tip`                                  | The same panel with a sentence or two on something new, once ever and one at a time.                      |
+| Lesson strip     | `.hud-lesson`                               | The lesson's line under the board, where a run has its help line. Its edge turns green when it went well. |
+| Last word        | `.hud-last-word`                            | The opponent's portrait and closing line on the result card.                                              |
 
 The screens combine them: the result card, the summary and the menus are `.hud-panel.hud-card`
 boards with brass tacks; the league plate (`.hud-run`) is navy enamel with a brass rim; the

@@ -794,6 +794,29 @@ function mayLeaveOne(
 }
 
 /**
+ * Whether the player's own legs end by the plain rules now: on a double or the bull and nothing else, so
+ * that 1 can't be left either. Some twists and upgrades bend that.
+ */
+export function endsOnDoubles(state: PlayState, config: PlayConfig): boolean {
+  const player = ownerOf(config);
+  if (player === null) return true;
+  const score = pipelineOf(config).scorer(state.effects, {
+    player,
+    own: true,
+    leg: currentLeg(state.match).index,
+    index: 0,
+    dartsAllowed: 3,
+    remaining: 2,
+  });
+  const beds: readonly Hit[] = [
+    { ring: "single", segment: 1, score: 1 },
+    { ring: "treble", segment: 1, score: 3 },
+    { ring: "outer-bull", segment: null, score: 25 },
+  ];
+  return beds.every((hit) => !score(hit).canFinish);
+}
+
+/**
  * The last answer of `checkoutRoute` for each dart in hand, by its scorer: play asks every frame,
  * and a route across a change of scoring is worked out only once per dart.
  */

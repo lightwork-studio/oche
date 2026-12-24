@@ -1,6 +1,6 @@
 import { type Controls, createControls, type Scheme, type ThrowInput } from "../platform/controls";
 import type { Sample } from "../platform/flick";
-import { createPadTracker } from "../platform/gamepad";
+import { createPadTracker, type PadState } from "../platform/gamepad";
 import { BUTTON_BITS, createInputTracker } from "../platform/input";
 
 /**
@@ -20,7 +20,8 @@ export interface FakeScreen {
 export const MM_PER_HEIGHT = 340;
 const STEP = 1000 / 60;
 
-export function fakeMouse(screen: FakeScreen, scheme: Scheme) {
+/** With `pad` a gamepad lies beside the mouse, and the controls go by whichever the test uses. */
+export function fakeMouse(screen: FakeScreen, scheme: Scheme, pad: PadState | null = null) {
   const { width, height, lockAfterMs } = screen;
   let nowMs = 1000;
   let at = { x: width / 2, y: height / 2 };
@@ -44,7 +45,7 @@ export function fakeMouse(screen: FakeScreen, scheme: Scheme) {
   });
   const win = new EventTarget();
   const input = createInputTracker(root as unknown as HTMLElement, win as unknown as Window);
-  const pads = createPadTracker({ pads: () => [], active: () => true });
+  const pads = createPadTracker({ pads: () => [pad], active: () => true });
   const controls: Controls = createControls({
     input,
     pads,

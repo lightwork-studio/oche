@@ -130,8 +130,8 @@ test.describe("the record book", () => {
     await page.goto(scenarioUrl("menu-title", "1"));
     await waitForReady(page);
     await expect(page.getByTestId("continue-run")).toBeFocused();
-    // Continue, New run, the seed, the record book.
-    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+    // Continue, New run, the seed, the lesson, the record book.
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
     await expect(page.getByTestId("open-book")).toBeFocused();
     await page.keyboard.press("Enter");
     await advance(page, 20);

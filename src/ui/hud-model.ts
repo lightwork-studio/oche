@@ -10,6 +10,7 @@ import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import type { HudLesson, HudLessonOffer, HudTip } from "./lesson-model";
 import { nightLine, nightRules, scoreRows, spareNote } from "./night-model";
 import {
   bookOf,
@@ -81,6 +82,10 @@ export interface HudModel {
   readonly notice: HudNotice | null;
   /** What the player just unlocked or achieved, while it shows. Empty while a screen is up. */
   readonly earned: readonly HudEarned[];
+  /** What the lesson says, under the board, or null outside it (`lesson-model.ts`). */
+  readonly lesson: HudLesson | null;
+  /** A hint of the player's first runs, beside the board, or null. */
+  readonly tip: HudTip | null;
 }
 
 /** Whose visit it is, and whose board they throw at. */
@@ -241,7 +246,9 @@ export type HudScreen =
       readonly earned: readonly { readonly label: string; readonly value: string }[];
       /** The run's seed, to copy and play again. */
       readonly seed: string;
-    };
+    }
+  /** The lesson is through. */
+  | { readonly kind: "lesson-end"; readonly title: string; readonly line: string };
 
 /** A boss's announcement. */
 export interface HudBoss {
@@ -268,6 +275,8 @@ export interface HudTitle {
   readonly uncounted: string | null;
   /** Why the runs started here won't be saved, or null when they will. */
   readonly note: string | null;
+  /** The lesson's button, or null where there is no lesson. */
+  readonly lesson: HudLessonOffer | null;
 }
 
 /**
@@ -281,10 +290,12 @@ export interface HudPause {
   readonly title: string;
   /** Where the run stands. */
   readonly line: string;
-  /** The run's seed, to copy and play again. */
-  readonly seed: string;
+  /** The run's seed, to copy and play again, or null for the lesson, which has none. */
+  readonly seed: string | null;
   /** Why this run isn't saved, or null when it is. */
   readonly note: string | null;
+  /** The button that leaves for the title. */
+  readonly quit: string;
 }
 
 /**
@@ -331,6 +342,10 @@ export interface HudShop {
   readonly title: string;
   /** Which leg comes next, where and against whom. */
   readonly line: string;
+  /** What a shop is for, the first time the player is in one, or null. */
+  readonly tip: string | null;
+  /** Whether it is the lesson's shop, which can be skipped with the rest of it. */
+  readonly lesson: boolean;
   readonly gold: number;
   /** The slots, for example `2 of 4 slots`. */
   readonly slots: string;
@@ -422,7 +437,7 @@ export interface HudRunInput {
   /** The starting styles while the player picks one for a new run, or null. */
   readonly styles: HudStylesInput | null;
   /** The screen on show, if any. */
-  readonly screen: HudScreen["kind"] | null;
+  readonly screen: Exclude<HudScreen["kind"], "lesson-end"> | null;
   /** Whether the game is paused. */
   readonly paused: boolean;
   /** Whether the game can be paused now. */
@@ -642,6 +657,8 @@ export function hudModel(
     pausable: run?.pausable === true,
     notice: run === null ? null : noticeOf(run),
     earned,
+    lesson: null,
+    tip: null,
   };
 }
 
@@ -790,6 +807,7 @@ function pauseOf(run: HudRunInput): HudPause {
     line: whereOf(run),
     seed: run.seed,
     note: notSaving(run),
+    quit: "Quit to menu",
   };
 }
 
@@ -809,6 +827,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
             ? "This run no longer counts in your record book."
             : null,
         note: notSaving(run),
+        lesson: null,
       };
     case "style":
       return run.styles === null ? null : stylesOf(run.styles);
@@ -952,7 +971,7 @@ function setOf(set: SetProgress, slots: number): HudSet {
   };
 }
 
-function shopOf(shop: HudShopInput, legs: number): HudShop {
+export function shopOf(shop: HudShopInput, legs: number): HudShop {
   const { view } = shop;
   let keys = 0;
   const card = (offer: ShopOfferView | null, item: ShopItem): HudShopCard => {
@@ -991,6 +1010,8 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
       shop.opponent === null
         ? `Before leg ${shop.leg + 1} of ${legs} at ${shop.venue}, your opponent still to choose.`
         : `Before leg ${shop.leg + 1} of ${legs} at ${shop.venue}, against ${shop.opponent}.`,
+    tip: null,
+    lesson: false,
     gold: view.gold,
     slots: `${view.slots.used} of ${view.slots.total} slots`,
     offers: view.offers.map((o, i) => card(o, { offer: i })),

@@ -67,6 +67,7 @@ describe("settings store", () => {
       colours: "usual",
       textSize: "normal",
       swayAssist: "off",
+      seen: [],
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -98,6 +99,7 @@ describe("settings store", () => {
       colours: "usual",
       textSize: "normal",
       swayAssist: "off",
+      seen: [],
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -207,6 +209,7 @@ describe("settings store", () => {
       colours: "usual",
       textSize: "normal",
       swayAssist: "off",
+      seen: [],
     });
   });
 
@@ -248,6 +251,15 @@ describe("settings store", () => {
       volume: 12,
       swayAssist: "strong",
     });
+  });
+
+  it("keeps what the player has seen, once each, and drops what it doesn't know", () => {
+    const parse = (seen: unknown) =>
+      parseSettings(JSON.stringify({ version: SETTINGS_VERSION, volume: 12, seen })).seen;
+    expect(parse(["bust", "lesson", "bust", "fire", 7])).toEqual(["lesson", "bust"]);
+    for (const other of [undefined, null, "lesson", { lesson: true }]) {
+      expect(parse(other)).toEqual([]);
+    }
   });
 
   it("gives a control that was on Ctrl its first key back, and keeps the rest of the file", () => {
@@ -292,6 +304,7 @@ describe("settings store", () => {
       colours: "safe",
       textSize: "largest",
       swayAssist: "some",
+      seen: ["lesson", "bust"],
     } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
@@ -373,6 +386,7 @@ describe("settings store", () => {
       colours: "safe",
       textSize: "large",
       swayAssist: "strong",
+      seen: ["shop"],
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);
@@ -391,6 +405,61 @@ describe("settings store", () => {
     const after = { ...before, volume: 60, music: 5, reducedMotion: false };
     expect(store.get()).toEqual(after);
     expect(createSettingsStore({ storage }).get()).toEqual(after);
+  });
+
+  it("stores what the player has seen at the next flush or change, not in the middle of play", () => {
+    const storage = memoryStorage();
+    const write = vi.spyOn(storage, "write");
+    const store = createSettingsStore({ storage });
+    store.see("hazard");
+    store.see("hazard");
+    expect(store.get().seen).toEqual(["hazard"]);
+    expect(write).not.toHaveBeenCalled();
+    store.flush();
+    store.flush();
+    expect(write).toHaveBeenCalledTimes(1);
+    store.see("bust");
+    store.update({ volume: 5 });
+    expect(createSettingsStore({ storage }).get()).toMatchObject({
+      volume: 5,
+      seen: ["hazard", "bust"],
+    });
+  });
+
+  it("doesn't say that settings aren't kept when the player changed none", () => {
+    const storage = memoryStorage();
+    storage.write = () => {
+      throw new Error("EISDIR");
+    };
+    const store = createSettingsStore({ storage });
+    store.see("lesson");
+    store.flush();
+    expect(store.kept()).toBe(true);
+    store.update({ muted: true });
+    expect(store.kept()).toBe(false);
+  });
+
+  it("adds what the player has seen to what they had seen before, once it can read that", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 20, seen: ["lesson", "shop"] }),
+    );
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    const heard: number[] = [];
+    store.subscribe(() => heard.push(store.get().volume));
+    store.see("bust");
+    store.flush();
+    expect(heard).toEqual([]);
+    storage.read = read;
+    store.flush();
+    // What the player had set before holds from now on, so whoever goes by it has to hear.
+    expect(heard).toEqual([20]);
+    const after = { volume: 20, seen: ["lesson", "shop", "bust"] };
+    expect(store.get()).toMatchObject(after);
+    expect(createSettingsStore({ storage }).get()).toMatchObject(after);
   });
 
   describe("a slider on the move", () => {
