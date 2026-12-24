@@ -242,14 +242,14 @@ function retry(model: HudModel, { step, trouble, tries, over }: HudLessonInput):
     case "bust":
       if (over) {
         return leftOf(model) === 0
-          ? "Nothing left, on a double: that wins a leg. Now once more from 12, and go past it."
+          ? "Nothing left, on a double: that wins a leg. Now go past it, from 12 again."
           : `No bust: you still have ${leftOf(model)} left. Once more from 12, with something bigger.`;
       }
       return leftOf(model) === 12
         ? "Not a bust yet. You have 12 left, so anything bigger does it: hit the 20."
         : null;
     case "double":
-      if (over && trouble === "missed") return "No double this time. You get another go, from 40.";
+      if (over && trouble === "missed") return "Not out this time. You get another go, from 40.";
       if (leftOf(model) !== 40) return null;
       if (trouble === "bust") {
         return "Bust, so it is 40 again. The double 20 is the thin bed at the very top.";

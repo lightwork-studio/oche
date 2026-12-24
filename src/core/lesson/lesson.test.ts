@@ -210,6 +210,41 @@ describe("aim and throw", () => {
     expect(most).toBeLessThan(1.5);
   });
 
+  it("keeps the ring where the hand has it as a visit, a step or a leg gives way to the next", () => {
+    const visits: readonly (readonly [LessonStep, LessonStep, readonly string[]])[] = [
+      ["throw", "throw", ["S5", "S5", "S5"]],
+      ["sway", "sway", ["S5", "S5"]],
+      ["sway", "breath", ["S20"]],
+      ["breath", "breath", ["S5"]],
+      ["visit", "treble", ["S20", "S20", "S20"]],
+      ["treble", "bust", ["S20", "S20", "S20"]],
+      ["bust", "bust", ["S1", "S1", "S1"]],
+      ["bust", "bust", ["D6"]],
+      ["bust", "double", ["S20"]],
+      ["double", "double", ["T20"]],
+      ["double", "double", ["S1", "S1", "S1"]],
+      ["hazard", "turning", ["S20", "S20", "S20"]],
+      ["turning", "turning", ["S5", "S5", "S5"]],
+    ];
+    for (const [from, to, beds] of visits) {
+      const p = upTo(from);
+      const { lesson } = p;
+      for (const label of beds) p.dart(bed(label));
+      expect(lesson.state.darts.length).toBeGreaterThan(0);
+      let before = reticle(lesson);
+      for (let ms = 0; ms < 7000; ms += STEP_MS) {
+        p.run(STEP_MS / 2);
+        const now = reticle(lesson);
+        const far = Math.hypot(now.x - before.x, now.y - before.y);
+        expect(far, `${from} to ${to}, after ${beds.join(" ")}`).toBeLessThan(1.5);
+        before = now;
+      }
+      expect(lesson.view).toMatchObject({ step: to, done: false });
+      expect(lesson.state).toMatchObject({ phase: "aiming", darts: [] });
+      expect(lesson.state.thrower.breath.leftMs).toBe(lesson.config.throw.breathe.budgetMs);
+    }
+  });
+
   it("lets a miss be, and leaves a steadier hand each time", () => {
     const p = upTo("sway");
     const usual = DEFAULT_THROW_PARAMS.sway.amplitudeMm;

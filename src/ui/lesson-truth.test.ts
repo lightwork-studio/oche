@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { REGULATION } from "../core/board/geometry";
+import { hitTest } from "../core/board/hit-test";
 import { ANSWER, HAZARD, HELP } from "../core/lesson/lesson";
 import { currentLeg } from "../core/match/match";
+import { scoreDart } from "../core/match/rules";
 import { hazardLevel, summarizePlay } from "../core/play/play";
 import { PAD } from "../platform/bindings";
 import type { Scheme } from "../platform/controls";
 import { DEAD_ZONE, type PadState } from "../platform/gamepad";
 import { fakeMouse, pushPath } from "../testing/fake-mouse";
+import { everyLessonLine } from "../testing/lesson-lines";
 import {
   type Hands,
   type NewcomerOptions,
   playNewcomer,
+  READS,
   type Told,
   type Wants,
 } from "../testing/lesson-newcomer";
@@ -64,7 +69,40 @@ const CLAIMS: readonly (readonly [RegExp, (told: Told) => boolean])[] = [
   [/one dart won't end it/, (t) => t.dartsLeft === 1 && !doubles.includes(t.left)],
   [/^Bust, so it is 40 again/, (t) => t.left === 40 && t.lesson.view.trouble === "bust"],
   [/^Back on 40/, (t) => t.left === 40 && !over(t) && t.lesson.view.trouble === "missed"],
-  [/^No double this time/, (t) => over(t) && t.left > 0 && lastOutcome(t) !== "bust"],
+  [/^Not out this time/, (t) => over(t) && t.left > 0 && lastOutcome(t) !== "bust"],
+  // Whatever a line says of the rules and the board, held against the ones it is played by.
+  [
+    /in the 20, worth/,
+    (t) =>
+      said(t, /worth (\d+)/) === hitTest({ x: 0, y: TREBLE_MM }, t.lesson.state.geometry).score,
+  ],
+  [/Treble: |a double: the/, (t) => ringAsTold(t)],
+  [/\bbreaths?\b.*\ba visit/, (t) => /\bone breath a visit/.test(t.text)],
+  [
+    /you bust: the visit counts for nothing/,
+    (t) =>
+      /Score more than that and you bust/.test(t.text) &&
+      scoreDart(t.left, { ring: "single", segment: 20, score: t.left + 1 }).kind === "bust" &&
+      scoreDart(t.left, { ring: "single", segment: 20, score: 20 }).kind === "bust",
+  ],
+  [/a visit, before the clock/, (t) => /Three darts a visit/.test(t.text) && dartsAVisit(t) === 3],
+  [/three (more )?darts/, (t) => dartsAVisit(t) === 3],
+  [
+    /starts on|counts down/,
+    (t) => /^A leg starts on 501 and counts down to exactly 0\./.test(t.text),
+  ],
+  [
+    /Leaving/,
+    (t) =>
+      /Leaving 1 is a bust too: no double is worth 1\./.test(t.text) &&
+      scoreDart(21, S20_HIT).kind === "bust",
+  ],
+  [
+    /The double 20 is/,
+    (t) =>
+      /the thin bed at the very top/.test(t.text) &&
+      hitTest({ x: 0, y: DOUBLE_MM }, t.lesson.state.geometry).score === 40,
+  ],
   [/^Leg won/, (t) => t.left === 0 && over(t)],
   // They came from 40, where the bull would have bust.
   [/\bbull\b/, (t) => /With 50 left, the bull/.test(t.text)],
@@ -91,6 +129,26 @@ const CLAIMS: readonly (readonly [RegExp, (told: Told) => boolean])[] = [
   [/^There\. It takes more/, (t) => t.step === "turning" && t.done],
 ];
 
+const S20_HIT = { ring: "single", segment: 20, score: 20 } as const;
+const { doubleInner, doubleOuter, trebleInner, trebleOuter } = REGULATION;
+const TREBLE_MM = (trebleInner + trebleOuter) / 2;
+const DOUBLE_MM = (doubleInner + doubleOuter) / 2;
+const dartsAVisit = ({ lesson }: Told): number => lesson.config.match?.dartsPerVisit ?? 3;
+
+/** Whether the thin ring a line explains is where it says, and counts what it says. */
+function ringAsTold({ text, lesson }: Told): boolean {
+  const [, kind, place, times] =
+    /(treble|double): the thin (inner|outer) ring, counts (twice|three times)/i.exec(text) ?? [];
+  const [mm, other] =
+    kind?.toLowerCase() === "treble" ? [TREBLE_MM, DOUBLE_MM] : [DOUBLE_MM, TREBLE_MM];
+  const { ring, score } = hitTest({ x: 0, y: mm }, lesson.state.geometry);
+  return (
+    ring === kind?.toLowerCase() &&
+    place === (mm < other ? "inner" : "outer") &&
+    score === 20 * (times === "twice" ? 2 : 3)
+  );
+}
+
 const canBuy = ({ lesson: { shop } }: Told): boolean =>
   [...(shop?.offers ?? []), ...(shop?.staples ?? [])].some((o) => o?.blocked === null);
 const answerOffered = ({ lesson: { shop } }: Told): boolean =>
@@ -108,44 +166,80 @@ function untrue(told: Told): string[] {
   return wrong.map((w) => `${step}, ${left} left, ${dartsLeft} in hand, ${phase}: "${text}" ${w}`);
 }
 
+/** A line as it came up. What was on the board then has to be kept, since the lesson goes on. */
+interface Heard extends Pick<Told, "step" | "text" | "atMs" | "done" | "left"> {
+  readonly over: boolean;
+  readonly rings: readonly string[];
+}
+
 /** Plays the lesson and gives what was said, with what of it was untrue. */
 function listen(seed: string, options: NewcomerOptions = {}) {
-  const heard: Told[] = [];
+  const heard: Heard[] = [];
   const wrong: string[] = [];
   const { ms } = playNewcomer(
     seed,
     (told) => {
-      heard.push(told);
+      const { step, text, atMs, done, left } = told;
+      const rings = stuck(told).map((d) => d.hit.ring);
+      heard.push({ step, text, atMs, done, left, rings, over: over(told) });
       wrong.push(...untrue(told));
     },
     options,
   );
-  return { ms, wrong, texts: [...new Set(heard.map((t) => t.text))] };
+  return { ms, wrong, heard };
 }
 
+/** A line whatever the numbers in it, which depend on the darts. */
+const shape = (text: string): string => text.replace(/\d+/g, "#");
+
 describe("the lesson, played by somebody who goes by its lines", { timeout: 120_000 }, () => {
-  it("never says anything untrue, however clumsy they are", () => {
-    const lessons = Array.from({ length: 32 }, (_, i) =>
-      listen(`newcomer-${i}`, { clumsy: (i % 4) * 0.25 }),
-    );
+  it("says every line it has, and none that is untrue, however clumsy they are", () => {
+    const lessons = [
+      // Ways to go wrong that say something of their own.
+      listen("no bust", { instead: { bust: ["D6", "S1", "S1", "S1"] } }),
+      listen("a held breath that misses", { instead: { breath: ["S5"] } }),
+      listen("empty hands", { shop: () => {} }),
+      ...Array.from({ length: 32 }, (_, i) => listen(`newcomer-${i}`, { clumsy: (i % 4) * 0.25 })),
+    ];
     expect(lessons.flatMap((l) => l.wrong)).toEqual([]);
-    expect(new Set(lessons.flatMap((l) => l.texts)).size).toBeGreaterThan(50);
+    const heard = new Set(lessons.flatMap((l) => l.heard.map((h) => shape(h.text))));
+    const unheard = everyLessonLine().filter((line) => !heard.has(shape(line)));
+    expect(unheard).toEqual([]);
   });
 
-  it("tells a visit that didn't bust how it stands, also one that would have won", () => {
-    const { wrong, texts } = listen("no bust", {
-      instead: { bust: ["D6", "S1", "S1", "S1", "S1", "S20"] },
+  it("doesn't say that no double was hit where one was, on the way down from 40", () => {
+    const { wrong, heard } = listen("a double and out of darts", {
+      instead: { double: ["D10", "S5", "S5"] },
     });
     expect(wrong).toEqual([]);
-    expect(texts).toContainEqual(expect.stringMatching(/^Nothing left, on a double: that wins/));
-    expect(texts).toContainEqual(expect.stringMatching(/^No bust: you still have \d+ left/));
-    expect(texts).toContainEqual(expect.stringMatching(/^Not a bust yet/));
+    const at = heard.findIndex((h) => h.over && h.left === 10);
+    expect(heard[at]).toMatchObject({
+      text: "Not out this time. You get another go, from 40.",
+      rings: ["double", "single", "single"],
+    });
   });
 
-  it("says so where they bought nothing against the hazard", () => {
-    const { wrong, texts } = listen("empty hands", { shop: () => {} });
-    expect(wrong).toEqual([]);
-    expect(texts).toContainEqual(expect.stringMatching(/and the shop sells things that slow it/));
+  it("leaves the words on a visit to throw again up for as long as they take to read", () => {
+    const again = [
+      listen("no bust", { instead: { bust: ["D6", "S1", "S1", "S1"] } }),
+      listen("no double", { instead: { double: ["T20", "S1", "S1", "S1"] } }),
+    ].flatMap(({ heard }) =>
+      heard.flatMap((h, i) => {
+        const next = heard.slice(i + 1).find((n) => n.text !== h.text);
+        const first = heard[i - 1]?.text !== h.text;
+        return h.over && !h.done && h.step !== "shop" && first && next
+          ? [{ ...h, ms: next.atMs - h.atMs }]
+          : [];
+      }),
+    );
+    expect(again.map((h) => h.text)).toEqual([
+      expect.stringMatching(/^Nothing left, on a double/),
+      expect.stringMatching(/^No bust: you still have/),
+      expect.stringMatching(/^Not out this time/),
+    ]);
+    for (const { text, ms } of again) {
+      expect(ms, text).toBeGreaterThanOrEqual((text.length * 1000) / READS);
+    }
   });
 
   it("takes them no longer than the title promises", () => {

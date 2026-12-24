@@ -21,7 +21,7 @@ import { withGuideOn } from "../ui/lesson-model";
 
 const STEP_MS = 1000 / 60;
 /** Letters read in a second, by somebody who takes their time. */
-const READS = 18;
+export const READS = 18;
 /** How long they wait for the ring to come by before they throw anyway. */
 const WAITS_MS = 4000;
 const LONGEST_MS = 30 * 60_000;
@@ -89,7 +89,12 @@ export function playNewcomer(
   let model: HudModel | null = null;
   let readMs = 0;
   let waitedMs = 0;
-  let plan: { readonly at: Vec2; readonly blunder: "wild" | "hasty" | "idle" | null } | null = null;
+  let plan: {
+    readonly at: Vec2;
+    readonly blunder: "wild" | "hasty" | "idle" | null;
+    /** How near the ring has to come before they throw, in millimetres. */
+    readonly nearMm: number;
+  } | null = null;
 
   while (lesson.screen !== "end") {
     if (ms > LONGEST_MS) throw new Error(`${seed} never gets past ${lesson.view.step}: ${text}`);
@@ -142,7 +147,9 @@ export function playNewcomer(
       const wild = { x: rng.gaussian(0, 90), y: rng.gaussian(0, 90) };
       const own = instead.get(view.step)?.shift();
       const there = own === undefined ? told(text, view.step, model) : bedOf(own);
-      plan = { at: kind === "wild" ? wild : there, blunder: kind };
+      // What a test asks for has to land there, so they wait for the very middle of the bed.
+      const nearMm = own === undefined ? 6 : 1.5;
+      plan = { at: kind === "wild" ? wild : there, blunder: kind, nearMm };
     }
     // On a board that turns they watch the bed go round.
     const at = turned(plan?.at ?? { x: 0, y: 0 }, view.step === "turning" ? state.spinDeg : 0);
@@ -155,7 +162,9 @@ export function playNewcomer(
     const ripe =
       plan?.blunder === "hasty" ||
       waitedMs > WAITS_MS ||
-      (waitedMs > 400 && settled && (off < 6 || (breathe && play.breath.leftMs < 400)));
+      (waitedMs > 400 &&
+        settled &&
+        (off < (plan?.nearMm ?? 0) || (breathe && play.breath.leftMs < 400)));
     const throws = plan !== null && !idle && view.step !== "aim" && ripe;
     const { x, y } = state.aim;
     // A hand takes the ring somewhere in a moment, not at once.

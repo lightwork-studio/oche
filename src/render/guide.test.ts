@@ -40,8 +40,11 @@ function testPage(): RunPage & { shown: boolean; fire(type: string): void } {
 
 function setUp(options: RunSceneOptions = {}, seen: readonly Seen[] = []) {
   const storage = options.storage ?? memorySaveStorage();
-  const settings: SettingsStore = createSettingsStore({ storage: null });
-  settings.update({ seen });
+  const files = memorySaveStorage();
+  const settings: SettingsStore = createSettingsStore({ storage: files });
+  if (seen.length > 0) settings.update({ seen });
+  /** What of it another start of the game would know. */
+  const stored = () => createSettingsStore({ storage: files }).get().seen;
   const page = testPage();
   const under = createRunGame("guide", { storage, page, ...options });
   const game = withGuide(under, { settings, page });
@@ -57,7 +60,7 @@ function setUp(options: RunSceneOptions = {}, seen: readonly Seen[] = []) {
       hudModel(summarizePlay(game.state, game.config), game.hudRun()),
       game.guide?.() ?? null,
     );
-  return { storage, settings, page, under, game, go, model };
+  return { storage, settings, stored, page, under, game, go, model };
 }
 
 const step = (game: RunGame): LessonStep | undefined => game.guide?.().lesson?.step;
@@ -73,7 +76,7 @@ function dart(game: RunGame, at: Vec2, breathe = false): void {
 
 describe("the title", () => {
   it("offers somebody new the lesson first, and once", () => {
-    const { game, model, settings } = setUp();
+    const { game, go, model, settings, stored } = setUp();
     expect(game.guide?.().title).toBe("new");
     expect(model().screen).toMatchObject({ kind: "title", lesson: { first: true } });
     game.startLesson?.();
@@ -83,16 +86,21 @@ describe("the title", () => {
     expect(game.guide?.().title).toBe("known");
     expect(model().screen).toMatchObject({ lesson: { first: false, label: "How to play" } });
     expect(settings.get().seen).toEqual(["lesson"]);
+    // The title stores it.
+    go(STEP);
+    expect(stored()).toEqual(["lesson"]);
   });
 
   it("offers it quietly once a run was started instead", () => {
-    const { game, go, settings } = setUp();
+    const { game, go, settings, stored } = setUp();
     game.newRun?.();
     go(SCREEN_GUARD_MS + STEP);
     expect(settings.get().seen).toEqual([]);
     pickStyle(game);
     expect(game.hudRun()?.screen).toBeNull();
     expect(settings.get().seen).toEqual(["lesson"]);
+    // Before the first dart, since a leg has no other moment for it.
+    expect(stored()).toEqual(["lesson"]);
     game.pause?.();
     game.quitToMenu?.();
     expect(game.guide?.().title).toBe("known");
@@ -263,22 +271,24 @@ describe("the hints of a first run", () => {
     expect(again.model().screen).toMatchObject({ kind: "shop", tip: null });
   });
 
-  it("are stored at the next pause, not while the player aims", () => {
-    const files = memorySaveStorage();
-    const settings = createSettingsStore({ storage: files });
+  it.each([
+    ["pauses", ({ game }: ReturnType<typeof setUp>) => game.pause?.()],
+    ["turns to another window", ({ page }: ReturnType<typeof setUp>) => page.fire("blur")],
+  ])("are stored as the player %s, not while they aim", (_, stop) => {
     const storage = memorySaveStorage({
       [RUN_SLOT]: encodeRunSave(twistSession("head-start").save()),
     });
-    const under = createRunGame("guide", { storage, start: "play", profile: false });
-    const game = withGuide(under, { settings });
+    const at = setUp({ storage, start: "play", profile: false });
+    const { game } = at;
     for (let i = 0; i < 20_000 && game.guide?.().hint == null; i++) {
       const mine = game.state.turn === 0 && game.state.phaseMs > 300;
       game.step({ aim: bed("S20").aim, breathe: false, throw: mine }, STEP);
     }
     expect(game.guide?.().hint).toBe("hazard");
-    expect(files.files.size).toBe(0);
-    game.pause?.();
-    expect(createSettingsStore({ storage: files }).get().seen).toEqual(["hazard"]);
+    expect(at.settings.get().seen).toEqual(["hazard"]);
+    expect(at.stored()).toEqual([]);
+    stop(at);
+    expect(at.stored()).toEqual(["hazard"]);
   });
 
   it("keep the bust for a leg that ends on a double and nothing else", () => {

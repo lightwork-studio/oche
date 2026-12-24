@@ -116,7 +116,7 @@ describe("the lesson's strip", () => {
   it("gives no advice on a visit that is over", () => {
     const word = (step: LessonStep, left: number) =>
       shown({ step, trouble: "missed", tries: 1, over: true }, { scores: [left] }).lesson?.text;
-    expect(word("double", 20)).toBe("No double this time. You get another go, from 40.");
+    expect(word("double", 20)).toBe("Not out this time. You get another go, from 40.");
     expect(word("bust", 9)).toMatch(/^No bust: you still have 9 left/);
     expect(word("bust", 0)).toMatch(/^Nothing left, on a double: that wins a leg/);
   });

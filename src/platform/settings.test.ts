@@ -417,10 +417,15 @@ describe("settings store", () => {
       throw new Error("EBUSY");
     };
     const store = createSettingsStore({ storage });
+    const heard: number[] = [];
+    store.subscribe(() => heard.push(store.get().volume));
     store.see("bust");
     store.flush();
+    expect(heard).toEqual([]);
     storage.read = read;
     store.flush();
+    // What the player had set before holds from now on, so whoever goes by it has to hear.
+    expect(heard).toEqual([20]);
     const after = { volume: 20, seen: ["lesson", "shop", "bust"] };
     expect(store.get()).toMatchObject(after);
     expect(createSettingsStore({ storage }).get()).toMatchObject(after);

@@ -247,7 +247,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   }
 
   /**
-   * Stores the changes that aren't stored yet, and says whether `kept` changed. After waiting in
+   * Stores the changes that aren't stored yet, and says whether `kept` changed or stored settings came in
+   * that couldn't be read before. After waiting in
    * vain for the file, the page doesn't stand still for it at every change. `leftMs` is for the last
    * chance to store them, which always waits, as long as it says.
    */
@@ -259,6 +260,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
     // Another program held the file when the page started. The changes go on top of what is in it.
     // What the player has seen only ever grows, so what both have counts.
+    const late = unread;
     if (unread) {
       const stored = load(haste());
       const seen = [...stored.seen, ...(changes.seen ?? [])];
@@ -274,7 +276,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       if (Object.keys(changes).some((key) => key !== "seen")) kept = false;
     }
     patience.tried(haste(), Object.keys(changes).length === 0);
-    return kept !== before;
+    return kept !== before || (late && !unread);
   }
   const apply = (patch: Partial<Settings>): void => {
     settings = withPatch(settings, patch);

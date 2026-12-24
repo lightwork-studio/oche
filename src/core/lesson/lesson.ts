@@ -145,7 +145,10 @@ const HAND: Readonly<Record<LessonStep, number>> = {
 };
 /** What is left of that after each try that went wrong. */
 export const HELP = [1, 0.6, 0.35, 0.15] as const;
-/** How long the hand takes from none of its sway to all of it, in milliseconds, so the ring never jumps. */
+/**
+ * How long the hand takes from none of its sway to all of it, in milliseconds. The hand's place and its
+ * drift also go on from one visit and one leg to the next (`keepHand`), so the ring never jumps.
+ */
 export const EASE_MS = 1500;
 
 /** How long a step stays once it is done, for its last word, in milliseconds. A throw moves on sooner. */
@@ -153,7 +156,7 @@ const REST_MS: Readonly<Record<LessonStep, number>> = {
   aim: 900,
   throw: 1300,
   sway: 1300,
-  breath: 2200,
+  breath: 4000,
   visit: 2200,
   treble: 2200,
   bust: 5000,
@@ -175,7 +178,7 @@ export const CLOCK_MS = 25_000;
 /** How long the darts stay in the board while the last word on them stands. */
 const STAY_MS = NO_CLOCK_MS;
 /** The same after a visit that has to be thrown again, for the line on why. */
-export const AGAIN_MS = 3000;
+export const AGAIN_MS = 4500;
 
 /** The leg each step starts, or null for one that goes on in the leg of the step before. */
 const LEGS: Readonly<
@@ -275,13 +278,15 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
     };
   };
   const startLeg = (): PlayState => {
-    share = shareNow();
     const gold = LEGS[now()]?.gold ?? run.gold;
     return startPlay(config, rng, [], undefined, { gold, score: run.score });
   };
 
   let config = configOf("aim");
   let state = startLeg();
+
+  /** The leg of the step from its start, in the hand that threw the last one. */
+  const nextLeg = (): PlayState => keepHand(startLeg(), state);
 
   const finish = (): void => {
     done = true;
@@ -321,11 +326,11 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
       if (state.phase !== "visit-over") return [];
       const { visitPauseMs } = config;
       const played = stepPlay({ ...state, phaseMs: visitPauseMs }, config, IDLE, 0, rng);
-      state = played.state;
+      state = keepHand(played.state, state);
       return played.events;
     }
     config = configOf(now());
-    state = startLeg();
+    state = nextLeg();
     return cleared ? [{ type: "cleared" }] : [];
   };
 
@@ -413,18 +418,17 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
       }
       const most = dtMs / EASE_MS;
       share += Math.min(most, Math.max(-most, shareNow() - share));
-      const steadiness = state.thrower.breath.steadiness;
-      const before = state.aim;
+      const { aim, thrower: hung } = state;
       const played = stepPlay(state, config, { ...input, throw: input.throw && !done }, dtMs, rng);
       state = played.state;
       const { events } = played;
       if (events.some((e) => e.type === "released")) {
-        held = steadiness >= HELD;
+        held = hung.breath.steadiness >= HELD;
         // Somebody who throws already has found the ring.
         if (now() === "aim") goOn();
       }
       if (now() === "aim" && !done) {
-        if (ledMm !== null) ledMm += Math.hypot(state.aim.x - before.x, state.aim.y - before.y);
+        if (ledMm !== null) ledMm += Math.hypot(state.aim.x - aim.x, state.aim.y - aim.y);
         else if (input.aim !== null) ledMm = 0;
         aimedMs = onTarget() ? aimedMs + dtMs : 0;
         if (aimedMs >= AIM_MS && (ledMm ?? 0) >= LED_MM) finish();
@@ -440,7 +444,8 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
       // The next visit has darts of its own, and maybe a leg.
       if (cleared && !done) {
         treble = false;
-        if (over || AGAIN.has(now())) state = startLeg();
+        const next = over || AGAIN.has(now()) ? startLeg() : state;
+        state = keepHand(next, { aim: state.aim, thrower: hung });
       }
       // Nobody lost, so the end of a leg is nothing but the darts coming out.
       return over ? [...events.filter((e) => e.type !== "legOver"), { type: "cleared" }] : events;
@@ -458,6 +463,17 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
       goOn();
     },
   };
+}
+
+/**
+ * `next`, a visit that has just begun, with the aim and the drift of the hand in `last` and a breath of its
+ * own. Every visit of a run has a new drift, but there the ring is gone as it changes. In the lesson it is
+ * what the player is looking at.
+ */
+function keepHand(next: PlayState, hand: Pick<PlayState, "aim" | "thrower">): PlayState {
+  const { aim, thrower } = hand;
+  const breath = { ...thrower.breath, leftMs: next.thrower.breath.leftMs };
+  return { ...next, aim, thrower: { ...thrower, breath } };
 }
 
 /** What the player has left in the leg on show. */
