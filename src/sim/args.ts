@@ -1,5 +1,6 @@
 import { FIRST_STYLE, hasStyle, STYLES } from "../core/content/styles";
 import { hasTier, TIERS } from "../core/content/tiers";
+import { DAILY_TIER, dailyStyle, isDay } from "../core/run/daily";
 import type { SimArgs } from "./batch";
 import { assertArgs, SIM_PROFILES, type SimProfile } from "./batch";
 import { BOT_KINDS, type BotKind, DEFAULT_BOT } from "./bots";
@@ -25,6 +26,8 @@ import { MAX_SKILL, MIN_SKILL } from "./policy";
  * - `--style`: the starting style the runs and the dealt legs are played with, by its ID.
  * - `--tier`: the difficulty tier the runs are played on, by its ID. Without it they play the ladder as
  *   it is written with no spare leg.
+ * - `--daily`: the day whose daily run every run is a try at (`core/run/daily.ts`), such as `2026-12-24`.
+ *   It takes no style, tier or profile, since that run has its own, and goes with a replay too.
  * - `--probes`: legs for each variant of each probe, at each skill (`probes.ts`). 0 runs none.
  * - `--outliers`: dealt legs at each skill, for the outlier report (`outliers.ts`). With it, no runs
  *   are played unless `--runs` asks for them.
@@ -69,6 +72,7 @@ export type Command =
       readonly profile: SimProfile;
       readonly style?: string;
       readonly tier?: string;
+      readonly daily?: string;
       readonly bot?: BotKind;
       readonly hurry?: number;
       readonly probe: string | null;
@@ -105,6 +109,7 @@ const FLAGS = [
   "profile",
   "style",
   "tier",
+  "daily",
   "probes",
   "workers",
   "out",
@@ -141,6 +146,13 @@ export function parseCommand(argv: readonly string[]): Command {
     if (other !== undefined) throw new RangeError(`--${other} doesn't go with --${mode}`);
   }
   const seed = flags.get("seed") ?? DEFAULTS.seed;
+  const daily = flags.get("daily");
+  for (const name of ["style", "tier", "profile"]) {
+    if (daily !== undefined && flags.has(name)) {
+      throw new RangeError(`--${name} doesn't go with --daily, which has its own`);
+    }
+  }
+  const night = daily === undefined ? {} : parseDaily(daily);
   const style = flags.has("style") ? { style: parseStyle(flags.get("style") ?? "") } : {};
   const tier = flags.has("tier") ? { tier: parseTier(flags.get("tier") ?? "") } : {};
   const fit = flags.get("fit");
@@ -181,6 +193,9 @@ export function parseCommand(argv: readonly string[]): Command {
     }
     const probe = flags.get("probe") ?? null;
     const variant = flags.get("variant") ?? null;
+    if (daily !== undefined && probe !== null) {
+      throw new RangeError("--daily is for whole runs only");
+    }
     if ((probe === null) !== (variant === null)) {
       throw new RangeError("--probe and --variant go together");
     }
@@ -191,6 +206,7 @@ export function parseCommand(argv: readonly string[]): Command {
       profile: parseProfile(flags.get("profile")),
       ...style,
       ...tier,
+      ...night,
       ...(bot === undefined ? {} : { bot }),
       ...(hurry === undefined ? {} : { hurry }),
       probe,
@@ -213,6 +229,7 @@ export function parseCommand(argv: readonly string[]): Command {
     profile: parseProfile(flags.get("profile")),
     ...style,
     ...tier,
+    ...night,
     ...(outliers === undefined ? {} : { outliers: parseCount(outliers, "--outliers", 1) }),
     ...(bot === undefined ? {} : { bot }),
     ...(hurry === undefined ? {} : { hurry }),
@@ -271,6 +288,12 @@ function parseTier(text: string): string {
   return text;
 }
 
+/** The daily run of `day`, with what it is played with. */
+function parseDaily(day: string): { daily: string; style: string; tier: string } {
+  if (!isDay(day)) throw new RangeError(`--daily takes a day such as 2026-12-24: ${day}`);
+  return { daily: day, style: dailyStyle(day), tier: DAILY_TIER };
+}
+
 function parseBot(text: string): BotKind {
   const bot = BOT_KINDS.find((b) => b === text);
   if (bot === undefined) throw new RangeError(`--bot takes ${BOT_KINDS.join(" or ")}: ${text}`);
@@ -310,6 +333,7 @@ export const USAGE = `Plays Oche runs headless with a bot and reports the balanc
   --style    the starting style: ${STYLES.map((s) => s.id).join(", ")}
   --tier     the difficulty tier of the runs: ${TIERS.map((t) => t.id).join(", ")}; without it, the
              ladder as it is written with no spare leg
+  --daily    every run is a try at the daily run of this day (2026-12-24), which has its own style and tier
   --probes   legs for each variant of each paired probe, at each skill (0: none)
   --outliers what every upgrade, level, set, twist, habit, house rule and hazard is worth, from this
              many dealt legs at each skill, and which stand out (docs/simulator.md says how many)

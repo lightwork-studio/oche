@@ -418,6 +418,143 @@ describe("a reset", { timeout: 30_000 }, () => {
   );
 });
 
+describe("the daily run, which stays on its PC", { timeout: 30_000 }, () => {
+  /** What counts of `pc`: runs, legs won, tries at today's run and the most legs won in it. */
+  const shown = (pc: FakePc) => {
+    const { runs, legsWon } = pc.profile().totals;
+    return [runs, legsWon, pc.today()?.tries ?? 0, pc.today()?.best?.legs ?? 0];
+  };
+
+  it.each(["first", "last"] as const)(
+    "counts once when both PCs were played on, and is sent %s",
+    async (order) => {
+      const { a, b } = await twoPcs();
+      await offline(a, () => {
+        for (let i = 0; i < 3; i++) a.playDaily(15);
+      });
+      expect(shown(a)).toEqual([2, 4, 1, 3]);
+      await offline(b, () => {
+        b.playLeg("", 15);
+        b.playLeg("", 15);
+      });
+      for (const pc of order === "first" ? [a, b, a, b] : [b, a, b, a]) {
+        await visit(pc);
+      }
+      // Six legs were won. Four are what the one that has more shows.
+      for (const pc of [a, b]) expect(shown(pc)).toEqual([2, 4, 1, 3]);
+      expect(a.texts()).toEqual(b.texts());
+      // It is still there. Nothing of it counts any more but its score.
+      await visit(a, () => a.playDaily(15));
+      expect(a.daily()?.results).toHaveLength(4);
+      expect(shown(a)).toEqual([2, 4, 1, 4]);
+      // The next try counts, on either PC.
+      await visit(a, () => a.playDaily(15, true, true));
+      await visit(b, () => b.playDaily(15, true, true));
+      await visit(a);
+      for (const pc of [a, b]) expect(shown(pc)).toEqual([4, 6, 3, 4]);
+    },
+  );
+
+  it("counts once when both PCs played it, under the same number", async () => {
+    const { a, b } = await twoPcs();
+    await offline(a, () => a.playDaily(15));
+    await offline(b, () => {
+      for (let i = 0; i < 4; i++) b.playDaily(15);
+    });
+    expect(a.daily()?.number).toBe(b.daily()?.number);
+    for (const pc of [b, a, b, a]) await visit(pc);
+    for (const pc of [a, b]) expect(shown(pc)).toEqual([2, 5, 1, 4]);
+  });
+
+  it("never shows more than was played, however many conflicts there are", async () => {
+    const { a, b } = await twoPcs();
+    let [runs, legs, tries] = [1, 1, 0];
+    for (let i = 0; i < 3; i++) {
+      // The run of the last time is over, and still in its slot.
+      await offline(a, () => {
+        a.playDaily(15);
+        a.playDaily(15, false);
+        a.playDaily(15, false);
+        expect(a.daily()?.status).toBe("lost");
+      });
+      await offline(b, () => b.playLeg("", 15));
+      [runs, legs, tries] = [runs + 1, legs + 2, tries + 1];
+      for (const pc of [a, b, a, b]) {
+        await visit(pc);
+        const [r = 0, l = 0, t = 0] = shown(pc);
+        expect(r, `conflict ${i}: runs`).toBeLessThanOrEqual(runs);
+        expect(l, `conflict ${i}: legs`).toBeLessThanOrEqual(legs);
+        expect(t, `conflict ${i}: tries`).toBeLessThanOrEqual(tries);
+      }
+    }
+    expect(a.texts()).toEqual(b.texts());
+    expect(shown(a)[2]).toBeGreaterThan(0);
+  });
+
+  it("goes on counting after a conflict that came without another one of them", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playDaily(15));
+    await visit(b);
+    await offline(b, () => b.playLeg("", 15));
+    await offline(a, () => a.playLeg("", 16));
+    for (const pc of [b, a, b]) await visit(pc);
+    await visit(a, () => a.playDaily(15));
+    expect(shown(a)).toEqual([2, 4, 1, 2]);
+  });
+
+  it("brings nothing back that a reset on another PC took away", async () => {
+    const { a, b } = await twoPcs();
+    await offline(a, () => {
+      for (let i = 0; i < 3; i++) a.playDaily(15);
+    });
+    await visit(b, () => {
+      b.reset();
+      b.playDaily(15);
+    });
+    const after = b.texts();
+    await visit(a);
+    expect(a.texts()).toEqual(after);
+    expect(shown(a)).toEqual([1, 1, 1, 1]);
+    // It can be played on, and doesn't count, not even its score, with its backup neither.
+    await visit(a, () => a.playDaily(15));
+    await visit(a);
+    expect(a.daily()?.results).toHaveLength(4);
+    expect(shown(a)).toEqual([1, 1, 1, 1]);
+    // The other PC's, from after the reset, goes on counting.
+    await visit(b, () => b.playDaily(15));
+    await visit(a, () => a.playDaily(15, true, true));
+    expect(shown(a)).toEqual([2, 3, 2, 2]);
+  });
+
+  it("stays from before a reset wherever the game stops as it hears of that", async () => {
+    let stops = 0;
+    for (; ; stops++) {
+      const { a, b } = await twoPcs();
+      await offline(a, () => {
+        for (let i = 0; i < 3; i++) a.playDaily(15);
+      });
+      const before = shown(a);
+      await visit(b, () => b.reset());
+      a.download();
+      const at = `stopped at ${stops}`;
+      try {
+        await a.start({ stopAt: stops });
+        break;
+      } catch (error) {
+        if (!(error instanceof Stopped)) throw error;
+      }
+      // The next start has no Steam: all of it is as before, or all of it is reset.
+      await a.start({ sync: false });
+      expect([before, [0, 0, 0, 0]], at).toContainEqual(shown(a));
+      await visit(a);
+      await visit(a);
+      expect(shown(a), at).toEqual([0, 0, 0, 0]);
+      expect(a.daily()?.results, at).toHaveLength(3);
+    }
+    expect(stops).toBeGreaterThanOrEqual(8);
+  });
+});
+
 describe("files that can't be used", { timeout: 30_000 }, () => {
   it("sends good saves over a damaged copy in the cloud, and keeps that", async () => {
     const { a, b, server } = await twoPcs();

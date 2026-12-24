@@ -44,6 +44,22 @@ describe("a simulated run", { timeout: 60_000 }, () => {
     expect(simulateRun("other", 3)).not.toEqual(same);
   });
 
+  it("is a try at a day's daily run, with a throw of its own for each seed", () => {
+    const daily = "2026-12-24";
+    const one = simulateRun("one", 5, { daily });
+    // Whatever else the options say, since the run is the same for everybody.
+    const more = { style: "old-pair", tier: "monday", unlocked: [] };
+    expect(simulateRun("one", 5, { ...more, daily })).toEqual(one);
+    const two = simulateRun("two", 5, { daily });
+    const first = (log: typeof one): unknown => {
+      const { opponent, hazards } = log.legs[0] ?? {};
+      return { opponent, hazards };
+    };
+    expect(first(two)).toEqual(first(one));
+    expect(two.legs[0]).not.toEqual(one.legs[0]);
+    expect(simulateRun("one", 5, { daily: "2026-12-25" })).not.toEqual(one);
+  });
+
   it("is played with the starting style it is told to", () => {
     const plain = simulateRun("styled", 4);
     expect(simulateRun("styled", 4, { style: "house-darts" })).toEqual(plain);

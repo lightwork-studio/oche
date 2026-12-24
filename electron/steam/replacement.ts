@@ -1,5 +1,8 @@
+import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
+import { decodeProfile } from "../../src/core/meta/profile-save";
+import { decodeDailySave, encodeDailySave } from "../../src/core/run/daily-save";
 import { PROFILE_SLOT } from "../../src/platform/profile-save";
-import { RUN_SLOT } from "../../src/platform/run-save";
+import { DAILY_SLOT, RUN_SLOT } from "../../src/platform/run-save";
 import { slotFiles } from "../../src/platform/save-slot";
 import type { Haste, TextStorage } from "../../src/platform/storage";
 import type { FileStore } from "../file-store";
@@ -17,12 +20,19 @@ import type { Replacing, SaveTexts } from "./cloud-files";
  * The backups are replaced too, by the same texts. The page counts what a backup holds, and an old
  * one would bring back play that made way. A save the new pair doesn't have is removed with its
  * backup, or a finished run could be gone on with.
+ *
+ * **The daily run** stays on its PC, and its files are left alone, but for one case: when the new profile was
+ * reset on another PC, the daily run here is from before that. It gets a number that says so, with its
+ * backup, and nothing of it counts any more (`Profile.daily`).
  */
 export interface Replacement {
   /** The saves as the page is to read and write them. */
   readonly saves: TextStorage;
-  /** What `texts` would replace, for `SyncState.replacing`. Throws while a file can't be read. */
-  plan(texts: SaveTexts): Replacing;
+  /**
+   * What `texts` would replace, for `SyncState.replacing`. Throws while a file can't be read. `afterReset`
+   * says that their profile was reset after the daily run on this PC was started.
+   */
+  plan(texts: SaveTexts, afterReset?: boolean): Replacing;
   /** Replaces the files of `replacing` by `texts`, as far as that works now. */
   carryOut(replacing: Replacing, texts: SaveTexts): void;
   /** Tries again what is still to be done. */
@@ -59,12 +69,16 @@ export function createReplacement(files: FileStore): Replacement {
         waiting.delete(name);
       },
     },
-    plan: (texts) =>
-      Object.fromEntries(Object.keys(filesOf(texts)).map((name) => [name, files.read(name)])),
+    plan(texts, afterReset = false) {
+      // Also when it is still to be done since an earlier reset.
+      const daily = afterReset || DAILY_FILES.some((name) => waiting.has(name));
+      const names = [...(daily ? DAILY_FILES : []), ...Object.keys(filesOf(texts))];
+      return Object.fromEntries(names.map((name) => [name, files.read(name)]));
+    },
     carryOut(replacing, texts) {
       const all = filesOf(texts);
       for (const [name, was] of Object.entries(replacing)) {
-        const text = all[name];
+        const text = DAILY_FILES.includes(name) ? beforeReset(was, texts.profile) : all[name];
         waiting.delete(name);
         if (text !== undefined && text !== was) waiting.set(name, { was, text });
       }
@@ -76,6 +90,22 @@ export function createReplacement(files: FileStore): Replacement {
         ? null
         : Object.fromEntries([...waiting].map(([name, { was }]) => [name, was])),
   };
+}
+
+const DAILY_FILES: readonly string[] = [slotFiles(DAILY_SLOT).backup, slotFiles(DAILY_SLOT).save];
+
+/** The daily run's file `text` with a number from before the last reset of `profile`. */
+function beforeReset(text: string | null, profile: string | null): string | null {
+  if (text === null || profile === null) return text;
+  try {
+    const { run, leg } = decodeDailySave(text, PLACEHOLDER_LADDER);
+    const { since } = decodeProfile(profile).daily;
+    if (since === 0 || (run.number <= since && !run.provisional)) return text;
+    return encodeDailySave({ run: { ...run, number: since, provisional: false }, leg });
+  } catch {
+    // Damaged, or a newer game's: the page can't play it either.
+    return text;
+  }
 }
 
 /** What every file is to hold for `texts`, or null for none: each save, and its backup before it. */

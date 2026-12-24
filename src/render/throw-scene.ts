@@ -50,6 +50,7 @@ import { createShutShade } from "./board/shut-shade";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
 import { compileAhead } from "./compile-ahead";
+import type { DailyView } from "./daily-game";
 import {
   createDartKit,
   dartPoses,
@@ -147,6 +148,12 @@ export interface OcheGame {
   run(): RunView | null;
   /** The title's Continue button. */
   continueRun?(): void;
+  /** Starts today's daily run from the title, or asks first when an unfinished one would be lost. */
+  startDaily?(): void;
+  /** Goes on with the saved daily run from the title. */
+  continueDaily?(): void;
+  /** What the title says of the daily run (`daily-game.ts`), or null where there is none. */
+  daily?(): DailyView | null;
   /** The button on a boss's announcement: the leg starts. */
   stepUp?(): void;
   /** Picks one of the next leg's opponent cards on the choice screen, and starts the leg. */

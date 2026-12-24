@@ -319,7 +319,12 @@ describe("counting a run", () => {
   });
 
   it("numbers the next run even after the last number there is", () => {
-    const end = { ...NEW_PROFILE, counted: { floor: MAX_RUN_NUMBER, runs: [] } };
+    const over = { floor: MAX_RUN_NUMBER, runs: [] };
+    const end = {
+      ...NEW_PROFILE,
+      daily: { since: MAX_RUN_NUMBER, counted: over, days: [] },
+      counted: { floor: MAX_RUN_NUMBER, runs: [] },
+    };
     expect(nextRunNumber(end)).toBe(MAX_RUN_NUMBER);
     expect(resetProfile(end, MAX_RUN_NUMBER)).toEqual(end);
     expect(count(end, runWith([legWon()], { number: nextRunNumber(end) }))).toBe(end);
@@ -439,7 +444,8 @@ describe("resetting the profile", () => {
       achievements: [{ id: "first-leg", run: 4 }],
     };
     const reset = resetProfile(played, 4);
-    expect(reset).toEqual({ ...NEW_PROFILE, counted: { floor: 4, runs: [] } });
+    const counted = { floor: 4, runs: [] };
+    expect(reset).toEqual({ ...NEW_PROFILE, counted, daily: { since: 4, counted, days: [] } });
     const on = runWith([legWon(), legWon(), legWon()], { number: 4 });
     expect(count(reset, on)).toEqual(reset);
     // The next run counts from nothing.

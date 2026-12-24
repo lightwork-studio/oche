@@ -17,6 +17,7 @@ import { setProgress } from "../run/sets";
 import { ownedLevel } from "../run/shop";
 import { BED_PATTERN, type LegRecord } from "../run/tally";
 import { finalScore, MAX_ATTEMPTS, sparesLeft } from "../run/terms";
+import { countDaily, type DailyDay, dailyDay, readDays } from "./daily";
 
 /**
  * The profile: what outlives the player's runs. It holds their lifetime stats, what they have
@@ -45,6 +46,12 @@ import { finalScore, MAX_ATTEMPTS, sparesLeft } from "../run/terms";
  * number that one had. Their seeds tell them apart (`numberTaken`): the first one counted keeps the
  * number, nothing of the other is mistaken for it, and it gets a number of its own (`ownNumber`).
  *
+ * **Daily runs** (`run/daily.ts`) are runs like any other here: they count for the stats, the unlocks and
+ * the achievements, and are numbered with the others. But the last `COUNTED_RUNS` are kept apart for them
+ * (`Profile.daily`). The game keeps one saved run of either kind, so however many daily runs are played,
+ * the other run still counts when the player goes back to it, and the other way round. A daily run that
+ * doesn't count any more can still improve its day's best, unless a reset came after it.
+ *
  * **A leg that is never finished** counts for its darts once another run replaces the run
  * (`countLeft`). Should the run come back all the same, only what the leg adds to that counts. Its gold
  * counts too, but not while a spare leg is left: lost then, the leg would pay nothing.
@@ -67,13 +74,8 @@ import { finalScore, MAX_ATTEMPTS, sparesLeft } from "../run/terms";
  * The profile is plain, JSON-safe data, and everything here is pure.
  */
 export interface Profile {
-  /** Which runs were counted, and how much of each. */
-  readonly counted: {
-    /** No run up to this number counts any more: it was counted, or a reset came after it. */
-    readonly floor: number;
-    /** The last runs counted after it, by number, `COUNTED_RUNS` at most. */
-    readonly runs: readonly CountedRun[];
-  };
+  /** Which runs were counted, and how much of each. The daily runs have a list of their own (`daily`). */
+  readonly counted: Counted;
   readonly totals: Totals;
   readonly bests: Bests;
   /** The legs won on each bed (`bedOf`): `D16`, `BULL`, and under some rules `T20` or `S5`. */
@@ -93,6 +95,26 @@ export interface Profile {
   readonly unlocks: readonly Earned[];
   /** What the player achieved, in order (`achievements.ts`). */
   readonly achievements: readonly Earned[];
+  /** The daily runs: which were counted, and the last days played with the best score of each. */
+  readonly daily: {
+    /**
+     * The number of the last run before the last reset, or 0. Nothing a daily run up to it reaches is kept,
+     * its score included. One that is only under the floor can still improve its day's best. It can be
+     * higher than that: a profile from version 3 starts with its floor, and joined ones keep the higher.
+     */
+    readonly since: number;
+    readonly counted: Counted;
+    /** In the order they were played (`daily.ts`). */
+    readonly days: readonly DailyDay[];
+  };
+}
+
+/** Runs counted, and how much of each. */
+export interface Counted {
+  /** No run up to this number counts any more: it was counted, or a reset came after it. */
+  readonly floor: number;
+  /** The last runs counted after it, by number, `COUNTED_RUNS` at most. */
+  readonly runs: readonly CountedRun[];
 }
 
 /** How much of a run was counted. */
@@ -239,9 +261,11 @@ const NO_BESTS: Bests = Object.freeze({
   set: 0,
 });
 
+const NONE_COUNTED: Counted = Object.freeze({ floor: 0, runs: Object.freeze([]) });
+
 /** The profile of a player who hasn't played yet. */
 export const NEW_PROFILE: Profile = Object.freeze({
-  counted: Object.freeze({ floor: 0, runs: Object.freeze([]) }),
+  counted: NONE_COUNTED,
   totals: NO_TOTALS,
   bests: NO_BESTS,
   finishes: Object.freeze({}),
@@ -253,6 +277,7 @@ export const NEW_PROFILE: Profile = Object.freeze({
   hints: true,
   unlocks: Object.freeze([]),
   achievements: Object.freeze([]),
+  daily: Object.freeze({ since: 0, counted: NONE_COUNTED, days: Object.freeze([]) }),
 });
 
 /**
@@ -261,9 +286,22 @@ export const NEW_PROFILE: Profile = Object.freeze({
  */
 export const COUNTED_RUNS = 8;
 
+/** What of a run says which it is. */
+type RunId = Pick<RunState, "number" | "seed" | "daily">;
+
+/** The runs counted of `run`'s kind: the daily runs, or all others. */
+export function countedLike(profile: Profile, run: Pick<RunId, "daily">): Counted {
+  return run.daily === undefined ? profile.counted : profile.daily.counted;
+}
+
+/** The number of the last run counted, or the floor without one. */
+export function lastOf({ floor, runs }: Counted): number {
+  return runs.at(-1)?.run ?? floor;
+}
+
 /** The number of the last run the profile has seen, or 0 before the first. */
-function lastRunNumber({ counted }: Profile): number {
-  return counted.runs.at(-1)?.run ?? counted.floor;
+function lastRunNumber({ counted, daily }: Profile): number {
+  return Math.max(lastOf(counted), lastOf(daily.counted));
 }
 
 /** The number of the player's next run: after `after`, and after every run the profile has seen. */
@@ -272,16 +310,23 @@ export function nextRunNumber(profile: Profile, after = 0): number {
 }
 
 /** What the profile counted of `run`, or null for a run it hasn't seen or has let go of. */
-export function countedOf(
-  profile: Profile,
-  run: Pick<RunState, "number" | "seed">,
-): CountedRun | null {
-  return profile.counted.runs.find((r) => r.run === run.number && r.seed === run.seed) ?? null;
+export function countedOf(profile: Profile, run: RunId): CountedRun | null {
+  return (
+    countedLike(profile, run).runs.find((r) => r.run === run.number && r.seed === run.seed) ?? null
+  );
 }
 
-/** Whether another run was counted under `run`'s number. */
-export function numberTaken(profile: Profile, run: Pick<RunState, "number" | "seed">): boolean {
-  return profile.counted.runs.some((r) => r.run === run.number && r.seed !== run.seed);
+/**
+ * Whether another run was counted under `run`'s number. That is no matter to a run that doesn't count any
+ * more (`stillCounts`): with a new number it would count again.
+ */
+export function numberTaken(profile: Profile, run: RunId): boolean {
+  if (!stillCounts(profile, run)) return false;
+  const own = countedLike(profile, run);
+  // A player may type in a daily run's seed, so the seed alone doesn't tell the two kinds apart.
+  return [profile.counted, profile.daily.counted].some((counted) =>
+    counted.runs.some((r) => r.run === run.number && (counted !== own || r.seed !== run.seed)),
+  );
 }
 
 /**
@@ -289,9 +334,11 @@ export function numberTaken(profile: Profile, run: Pick<RunState, "number" | "se
  * after counting it under a new number and before the run was saved with it, a later run with the same
  * seed is the one it was counted as.
  */
-export function ownNumber(profile: Profile, run: Pick<RunState, "number" | "seed">): number {
+export function ownNumber(profile: Profile, run: RunId): number {
   if (!numberTaken(profile, run)) return run.number;
-  const later = profile.counted.runs.find((r) => r.seed === run.seed && r.run > run.number);
+  const later = countedLike(profile, run).runs.find(
+    (r) => r.seed === run.seed && r.run > run.number,
+  );
   return later?.run ?? nextRunNumber(profile, run.number);
 }
 
@@ -299,8 +346,8 @@ export function ownNumber(profile: Profile, run: Pick<RunState, "number" | "seed
  * Whether anything `run` does from now on is counted: not when it is from before a reset, or from
  * before the last `COUNTED_RUNS`.
  */
-export function stillCounts(profile: Profile, run: Pick<RunState, "number">): boolean {
-  return run.number > profile.counted.floor;
+export function stillCounts(profile: Profile, run: Pick<RunId, "number" | "daily">): boolean {
+  return run.number > countedLike(profile, run).floor;
 }
 
 /**
@@ -310,7 +357,8 @@ export function stillCounts(profile: Profile, run: Pick<RunState, "number">): bo
  */
 export function resetProfile(profile: Profile, run = 0): Profile {
   const floor = Math.min(Math.max(run, lastRunNumber(profile)), MAX_RUN_NUMBER);
-  return { ...NEW_PROFILE, counted: { floor, runs: [] } };
+  const counted: Counted = { floor, runs: [] };
+  return { ...NEW_PROFILE, counted, daily: { since: floor, counted, days: [] } };
 }
 
 /** The shortest leg `Bests.leg` counts, in points: a Short Leg is no feat. */
@@ -321,14 +369,17 @@ export const FULL_LEG = 501;
  * `content`. A run whose number another one has isn't counted: it needs its own first (`ownNumber`).
  */
 export function countRun(profile: Profile, run: RunState, content: ContentRegistry): Profile {
-  if (!stillCounts(profile, run) || numberTaken(profile, run)) return profile;
+  if (!stillCounts(profile, run)) return withLateScore(profile, run);
+  if (numberTaken(profile, run)) return profile;
   let next = profile;
   let counted = countedOf(profile, run);
+  const first = counted === null;
   if (counted === null) {
     const { number, seed, style, terms } = run;
     counted = { run: number, seed, legs: 0, over: null, lostOn: null, left: null, losses: [] };
-    // A run from before the last one may be counted late, and wasn't the last one played.
-    const isLast = number > lastRunNumber(profile);
+    // A run from before the last one may be counted late, and wasn't the last one played. And nobody
+    // picked what a daily run is played with.
+    const isLast = run.daily === undefined && number > lastOf(profile.counted);
     const played = isLast ? { style, tier: terms.tier, hints: terms.hints } : {};
     next = { ...addTo(next, { runs: 1 }), ...played };
   }
@@ -353,9 +404,10 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
     next = addRun(next, run, lost ? { lost: 1 } : { won: 1 });
   }
   const { bests } = next;
+  next = withCounted(next, run, counted);
   return {
     ...next,
-    counted: withCounted(next.counted, counted),
+    daily: { ...next.daily, days: countDaily(next.daily.days, run, first) },
     bests: {
       ...bests,
       run: best(bests.run, run.results.filter((r) => r.won).length),
@@ -368,6 +420,17 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
 }
 
 /**
+ * `profile` with the score of `run`, a daily run that doesn't count any more, if it is better than its day's
+ * best. Its try was counted long ago. Nothing changes for one from before a reset.
+ */
+function withLateScore(profile: Profile, run: RunState): Profile {
+  const { since, days } = profile.daily;
+  if (run.daily === undefined || run.number <= since) return profile;
+  if (dailyDay(days, run.daily.day, run.daily.content) === null) return profile;
+  return { ...profile, daily: { ...profile.daily, days: countDaily(days, run, false) } };
+}
+
+/**
  * `profile`, which has counted `run`, with the visits of the leg the run was left in counted as well.
  * Counting them again, or the whole leg should the run come back, adds only what is new.
  */
@@ -377,7 +440,7 @@ export function countLeft(profile: Profile, run: RunState, record: LegRecord): P
   const thrown = thrownSoFar(run, record);
   const next = countDarts(profile, thrown, [record], counted.left);
   const left = most(thrown, counted.left);
-  return { ...next, counted: withCounted(next.counted, { ...counted, left }) };
+  return withCounted(next, run, { ...counted, left });
 }
 
 /**
@@ -411,11 +474,18 @@ function playsOn(counted: CountedRun | null, run: RunState): counted is CountedR
   );
 }
 
-/** `counted` with `run` in its place, and the runs before the last `COUNTED_RUNS` let go of. */
-function withCounted(counted: Profile["counted"], run: CountedRun): Profile["counted"] {
-  const all = [...counted.runs.filter((r) => r.run !== run.run), run].sort((a, b) => a.run - b.run);
+/**
+ * `profile` with `now` as what was counted of `run`, and of the runs of its kind those before the last
+ * `COUNTED_RUNS` let go of.
+ */
+function withCounted(profile: Profile, run: RunState, now: CountedRun): Profile {
+  const { floor, runs } = countedLike(profile, run);
+  const all = [...runs.filter((r) => r.run !== now.run), now].sort((a, b) => a.run - b.run);
   const gone = all.slice(0, -COUNTED_RUNS);
-  return { floor: gone.at(-1)?.run ?? counted.floor, runs: all.slice(-COUNTED_RUNS) };
+  const counted: Counted = { floor: gone.at(-1)?.run ?? floor, runs: all.slice(-COUNTED_RUNS) };
+  return run.daily === undefined
+    ? { ...profile, counted }
+    : { ...profile, daily: { ...profile.daily, counted } };
 }
 
 /** `profile` with a leg more, or fewer, lost to `id`, or to nobody known. */
@@ -602,7 +672,10 @@ export function readProfile(value: unknown, path: string): Profile {
     "hints",
     "unlocks",
     "achievements",
+    "daily",
   ]);
+  const daily = readObject(p.daily, `${path}.daily`, ["since", "counted", "days"]);
+  const dailyCounted = readCounted(daily.counted, `${path}.daily.counted`);
   const { leg, ...bests } = NO_BESTS;
   const best = readObject(p.bests, `${path}.bests`, Object.keys(NO_BESTS));
   return {
@@ -625,6 +698,15 @@ export function readProfile(value: unknown, path: string): Profile {
     hints: readBoolean(p.hints, `${path}.hints`),
     unlocks: readEarned(p.unlocks, `${path}.unlocks`),
     achievements: readEarned(p.achievements, `${path}.achievements`),
+    daily: {
+      since: readNumber(daily.since, `${path}.daily.since`, {
+        min: 0,
+        max: dailyCounted.floor,
+        integer: true,
+      }),
+      counted: dailyCounted,
+      days: readDays(daily.days, `${path}.daily.days`),
+    },
   };
 }
 
@@ -633,7 +715,7 @@ function readTally(value: unknown, path: string): Tally {
   return { won: readCount(r.won, `${path}.won`), lost: readCount(r.lost, `${path}.lost`) };
 }
 
-function readCounted(value: unknown, path: string): Profile["counted"] {
+function readCounted(value: unknown, path: string): Counted {
   const c = readObject(value, path, ["floor", "runs"]);
   const floor = readNumber(c.floor, `${path}.floor`, {
     min: 0,

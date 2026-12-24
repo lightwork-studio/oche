@@ -13,6 +13,7 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --form 1500 --skill 3 --throws log.jsonl` | Writes a bot's throws to a [throw log](#fitting-the-bot-to-a-real-person) |
 | `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles-and-the-nights)           |
 | `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-styles-and-the-nights)           |
+| `pnpm sim --runs 1000 --daily 2026-12-24`           | Plays the [daily run](plan.md#the-daily-run) of a day, over and over      |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
@@ -23,6 +24,8 @@ runs and `--replay`. Without it the bots play the ladder as it is written and th
 run, as every report before the nights did. The outlier report refuses it: it plays single legs
 against a rival as strong as the bot, whatever the night. Every command gives the same numbers for the same `--seed`, however many
 worker threads it uses.
+With `--daily` every run is a try at that day's run, and the seed is only the bot's. It takes no style,
+night or profile, since the daily run has its own, and goes with `--replay` too.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
 
 ## The two bots

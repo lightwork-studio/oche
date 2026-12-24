@@ -4,6 +4,7 @@ import { FIRST_STYLE, hasStyle, STYLES } from "../core/content/styles";
 import { hasTier, TIERS } from "../core/content/tiers";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { openUpgrades } from "../core/meta/unlocks";
+import { DAILY_TIER, dailyStyle, isDay } from "../core/run/daily";
 import { type BotKind, DEFAULT_BOT } from "./bots";
 import { DEALT_PER_TASK, type DealtLeg, dealtSeed, playDealt } from "./dealt";
 import { MAX_SKILL, MIN_SKILL } from "./policy";
@@ -30,6 +31,11 @@ export interface SimArgs {
   readonly style?: string;
   /** The difficulty tier of the runs, by ID: the ladder as it is written, without spare legs, when left out. */
   readonly tier?: string;
+  /**
+   * The day whose daily run every run is a try at. The style and the tier are then the day's, and every
+   * upgrade is unlocked.
+   */
+  readonly daily?: string;
   /** Dealt legs at each skill, for the outlier report (`outliers.ts`). None when left out. */
   readonly outliers?: number;
   /** Who plays: `DEFAULT_BOT` when left out. */
@@ -58,7 +64,7 @@ export function unlockedOf(
 
 /** The options a batch's tasks are played with. */
 export function playedWith(
-  args: Pick<SimArgs, "profile" | "style" | "tier" | "bot" | "hurry">,
+  args: Pick<SimArgs, "profile" | "style" | "tier" | "daily" | "bot" | "hurry">,
   options: SimOptions = {},
 ): SimOptions {
   return {
@@ -66,6 +72,7 @@ export function playedWith(
     ...options,
     style: args.style ?? options.style ?? FIRST_STYLE,
     ...(args.tier === undefined ? {} : { tier: args.tier }),
+    ...(args.daily === undefined ? {} : { daily: args.daily }),
     bot: args.bot ?? options.bot ?? DEFAULT_BOT,
     hurry: args.hurry ?? options.hurry ?? 1,
   };
@@ -210,6 +217,13 @@ export function assertArgs(args: SimArgs): void {
   }
   if (args.tier !== undefined && !hasTier(args.tier)) {
     throw new RangeError(`the tier is one of ${TIERS.map((t) => t.id).join(", ")}: ${args.tier}`);
+  }
+  if (args.daily !== undefined) {
+    if (!isDay(args.daily)) throw new RangeError(`a day is written as 2026-12-24: ${args.daily}`);
+    if (args.style !== dailyStyle(args.daily) || args.tier !== DAILY_TIER) {
+      throw new RangeError("the daily run has a style and a tier of its own");
+    }
+    if (args.profile !== "full") throw new RangeError("the daily run is the same for everybody");
   }
   // Their rivals are set by hand or as strong as the bot, so a tier would change nothing.
   if (args.tier !== undefined && (args.probes > 0 || (args.outliers ?? 0) > 0)) {
