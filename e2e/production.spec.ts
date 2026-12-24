@@ -48,6 +48,36 @@ test.describe("production build", () => {
     }
   });
 
+  test("shows its name while it loads, until the game is there", async ({ page }) => {
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route(/\/assets\/index-.*\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`, { waitUntil: "commit" });
+    const loading = page.locator("#loading");
+    await expect(loading).toBeVisible();
+    expect(await loading.innerText()).toMatch(/^Oche\s+Loading$/);
+    letGo();
+    await expect(page.getByTestId("title")).toBeVisible();
+    await expect(loading).toHaveCount(0);
+  });
+
+  test("says so when its script can't be loaded", async ({ page, pageErrors }) => {
+    await page.route(/\/assets\/index-.*\.js$/, (route) => route.abort());
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+    await expect(page.getByRole("alert")).toHaveText(
+      "The game couldn't be loaded. Check your connection, then load this page again.",
+    );
+    await expect(page.locator("#loading-wait")).toBeHidden();
+    // The browser logs the request the test stopped.
+    await expect.poll(() => pageErrors).toEqual([expect.stringContaining("ERR_FAILED")]);
+    pageErrors.length = 0;
+  });
+
   test("runs the game without the hook, even when the URL asks for a scenario", async ({
     page,
   }) => {

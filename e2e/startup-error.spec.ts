@@ -12,7 +12,12 @@ test.describe("production build without WebGL", () => {
   }) => {
     await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
     await expect(page.getByTestId("startup-error")).toContainText("Oche couldn't start.");
-    await expect(page.getByTestId("startup-error")).toContainText("WebGL");
+    await expect(page.getByTestId("startup-error")).toContainText(
+      "Oche needs WebGL 2. Switch on hardware acceleration in your browser, or try another one.",
+    );
+    // The library's own words come after that.
+    await expect(page.getByTestId("startup-error")).toContainText("Error creating WebGL context");
+    await expect(page.locator("#loading")).toHaveCount(0);
     await expect(page.locator("#app canvas")).toHaveCount(0);
 
     // Three.js and the game log the reason on the console too. Those are the expected errors

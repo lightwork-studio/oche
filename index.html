@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- src/main.ts sets the title, from the one place that has the game's name. -->
     <style>
+      /* The title's typeface and colours (src/ui/kit.css, src/ui/hud.css), for the time before they load. */
+      @font-face {
+        font-family: "Oche Sign";
+        src: url("/src/ui/fonts/bevan-latin-400-normal.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: block;
+      }
       html,
       body {
         margin: 0;
@@ -16,9 +24,45 @@
         position: fixed;
         inset: 0;
       }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0 1.5rem;
+        color: rgba(244, 234, 214, 0.64);
+        font: 500 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+        text-align: center;
+      }
+      #loading-name {
+        margin-bottom: 0.75rem;
+        color: #e8ae47;
+        font: 400 min(9.4vh, 9vw) / 1 "Oche Sign", serif;
+        letter-spacing: 0.02em;
+      }
+      #loading-failed,
+      .loading-failed #loading-wait {
+        display: none;
+      }
+      .loading-failed #loading-failed {
+        display: block;
+        max-width: 26rem;
+        color: #f4ead6;
+      }
     </style>
+    <script src="/loading.js"></script>
   </head>
   <body>
+    <!-- On show until src/main.ts has the game running. A test compares the name with GAME_NAME. -->
+    <div id="loading">
+      <div id="loading-name">Oche</div>
+      <div id="loading-wait">Loading</div>
+      <div id="loading-failed" role="alert">
+        The game couldn't be loaded. Check your connection, then load this page again.
+      </div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

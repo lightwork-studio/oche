@@ -182,6 +182,30 @@ test.describe("the shop", () => {
     expect(saved).toContain('"shop":null');
   });
 
+  test("a double press on something on tap buys it once, and two presses on purpose buy two", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("run-shop", "1"));
+    await waitForReady(page);
+    await advance(page, 400);
+    const shop = async () => (await readState(page)).run?.upgrades ?? [];
+    const before = await shop();
+    const staple = shopOf(await readState(page)).staples.find((s) => s.state === "buy");
+    if (staple === undefined) throw new Error("the shop has nothing on tap that can be bought");
+    const buy = page.getByTestId(`shop-buy-${staple.key}`);
+    await buy.dblclick();
+    expect(await shop()).toEqual([...before, staple.item]);
+    // Longer than a double press takes.
+    await page.waitForTimeout(400);
+    await buy.click();
+    expect(await shop()).toEqual([...before, staple.item, staple.item]);
+
+    // The upgrades move up when one is sold: the second press would sell the next one.
+    await page.waitForTimeout(400);
+    await page.getByTestId("shop-sell-0").dblclick();
+    expect(await shop()).toHaveLength(before.length + 1);
+  });
+
   test("raises an upgrade the player has with every slot taken, and pawns it for half of it all", async ({
     page,
   }) => {
