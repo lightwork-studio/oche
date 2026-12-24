@@ -8,17 +8,46 @@ measured with the human bot, and [what rests on its guesses](#what-rests-on-a-gu
 
 League night (Thursday) with the _House Darts_ and everything unlocked is the game the targets are for.
 
-| Target                                                                | Measured                         | Before the pass |
-| --------------------------------------------------------------------- | -------------------------------- | --------------- |
-| Skill 3 (a pub player) reaches leg 8 or later in at least 50% of runs | 57.5% ± 0.8                      | 26.8% ± 1.1     |
-| Skill 5 (an advanced amateur) wins 25% to 35% of runs                 | 28.4% ± 0.7                      | 46.1% ± 1.3     |
-| No upgrade wins more than 1.5 times as much as the median one         | 1.20 at skill 5, 1.46 at skill 4 | 1.46 and 1.66   |
+| Target                                                                | Measured                         | The game before, same bot |
+| --------------------------------------------------------------------- | -------------------------------- | ------------------------- |
+| Skill 3 (a pub player) reaches leg 8 or later in at least 50% of runs | 57.5% ± 0.8                      | 30.4% ± 0.7               |
+| Skill 5 (an advanced amateur) wins 25% to 35% of runs                 | 28.4% ± 0.7                      | 72.1% ± 0.7               |
+| No upgrade wins more than 1.5 times as much as the median one         | 1.20 at skill 5, 1.38 at skill 4 | 1.16 and 1.44             |
 
-The ± is one standard error. The third target goes by the **pick lift**: how much more often runs that
-held an upgrade were won than runs that got to the same leg without it. The raw share of won runs says how
-late an upgrade is bought rather than how good it is, because a run that can afford a dear upgrade on leg
-10 has already got to leg 10. At skill 3 and below hardly a run is won on league night, so there is no
-pick lift to read there.
+The ± is one standard error. The third target goes by the **pick lift**: how much more often runs that held
+an upgrade were won than runs that got to the same leg without it. The raw share of won runs says how late
+an upgrade is bought rather than how good it is, because a run that can afford a dear upgrade on leg 10 has
+already got to leg 10. An upgrade counts once at least 100 runs held it. At skill 3 and below hardly a run
+is won on league night, so there is no pick lift to read there.
+
+The ratio at skill 4 is 1.38 ± 0.05 over 20,000 runs, so it is under 1.5 by more than twice its error.
+Smaller samples can't tell: with 4,000 runs it came out at 1.46 ± 0.1, with 1,000 at 1.64. The best of 42
+upgrades is also the luckiest of them, so a small sample reads too high. At skill 5 it is 1.20 ± 0.04.
+
+**The bot changed in this pass as well**, so the column on the right plays the numbers from before the pass
+with today's bot. That is what the change of the numbers did. What the bot's change did shows on the numbers
+from before:
+
+| Thursday, numbers from before the pass   | The bot before | Today's bot |
+| ---------------------------------------- | -------------- | ----------- |
+| Skill 3 reaches leg 8                    | 26.8% ± 1.1    | 30.4% ± 0.7 |
+| Skill 4 wins                             | 16.3% ± 1.2    | 32.6% ± 0.7 |
+| Skill 5 wins                             | 46.1% ± 1.3    | 72.1% ± 0.7 |
+| Best upgrade against the median, skill 5 | 1.46           | 1.16        |
+| Best upgrade against the median, skill 4 | 1.66           | 1.44        |
+
+On today's numbers the bot from before wins 6.5% of its runs at skill 5 and 1.2% at skill 4.
+
+Today's bot is the better model of a player. The one before stopped rerolling at the first good upgrade on
+the counter, even with a full case and no use for it, and stood before the last leg with 1,130 gold unspent
+at skill 5. It also planned a checkout as if an upgrade that only counts from some score down counted all
+the way, and it went on teasing a rival who no longer falls for it. A person does none of that for long. How
+keenly the bot shops is still [a guess](#what-rests-on-a-guess).
+
+So two things are plain. The third target was met before the pass too, once the bot spends its gold: the
+pass moved many upgrades and kept the spread, and the gain from 1.46 and 1.66 is the bot's. And **the late
+game got much harder for a good player**: skill 5 won 72% of its Thursdays and wins 28%, skill 4 won 33%
+and wins 5.7%.
 
 Tuesday and Saturday have no targets in the roadmap. The ones set here:
 
@@ -29,16 +58,34 @@ Tuesday and Saturday have no targets in the roadmap. The ones set here:
 
 ## Findings
 
-**The ladder was steep early and flat late.** From the second venue on skill 3 won about half of its legs, so
-most of its runs were over before leg 8, while skill 5 won three legs in four or better all the way to the
-last one. The ladder now starts lower and climbs fastest from leg 8 on. Upgrades add nearly 40 points to
-skill 5's average over a run, and the rivals grow along with that. Skill 3 gets twice as many runs to leg 8,
-and skill 5 has to work for the last two venues.
+**The ladder was steep early and flat late.** From the second venue on skill 3 won five to seven legs in ten,
+so most of its runs were over before leg 8, while skill 5 won nearly nine legs in ten or better all the way to
+the last one. The ladder now starts lower and climbs fastest from leg 8 on. Upgrades add nearly 40 points to
+skill 5's average over a run, and the rivals grow along with that. Skill 3 gets nearly twice as many runs to
+leg 8, and skill 5 has to work for the last two venues: it wins 67%, 77%, 53% and 62% of the legs at the last
+one, where it won 89%, 94%, 86% and 88%.
 
 **What separates the skills is the upgrades.** A strong hand gets more out of every upgrade, so skill 4
 wins far fewer runs than skill 5 however the ladder is bent: the gap on one leg is modest, and thirteen
 legs multiply it. The nights are the answer to that. From skill 3 on each skill has one on which it wins some
 runs and loses more.
+
+Five other shapes of legs 8 to 13 were tried to bring skill 4 up from its 5.7% on a Thursday with skill 5 still
+between 25% and 35%:
+
+| Averages of the rivals, legs 8 to 13 | Skill 4 wins | Skill 5 wins |
+| ------------------------------------ | ------------ | ------------ |
+| 70, 92, 92, 106, 109, 122 (as it is) | 5.7%         | 28.4%        |
+| 66, 82, 82, 92, 92, 150              | 7.8% ± 1.2   | 30.2% ± 2.1  |
+| 66, 84, 80, 94, 90, 146              | 7.8% ± 0.8   | 33.7% ± 1.5  |
+| 66, 88, 82, 94, 94, 138              | 8.8% ± 1.3   | 36.6% ± 2.2  |
+| 66, 88, 84, 100, 96, 134             | 8.6% ± 0.9   | 37.9% ± 1.5  |
+| 66, 89, 86, 101, 98, 138             | 6.7% ± 0.8   | 33.7% ± 1.5  |
+
+At the same rate for skill 5, skill 4 gains one to three points at most. It takes easier legs and a last
+boss who averages about 150, whose leg would be over before her three rules get going. The ladder stays as
+it is. The one thing the others have going for them is that more runs get to see the last boss: 18% to 26%
+of skill 4's instead of 11%.
 
 **A few upgrades won the runs, and many did nothing.** Lodestone Tips pulled in darts from 2 mm off and is
 now a legendary that reaches 1.2 mm. Old Faithful, Fat Wire and Friendly Neighbour give less at level 1. Most
@@ -58,11 +105,11 @@ worked, for one visit, and the unlucky number rattles them less. They are worth 
 paying attention, and still the reason to pick a rival.
 
 **The riskier card pays early and is a dare late.** Its rival is 6 to 7 points better, and most of its
-twists hurt: it is won less often (80% against 88% at skill 5). For that it pays 50 gold, and more with
-the harshest twists, against 10. At the second venue that comes out even: at skill 5 a bot that takes it there and
-plays safe from then on wins 37.3% of its runs, and one that always plays safe 37.8% (± 1.5). Taken every time
-it costs too much: 22.3%. The bot the targets are measured with picks by chance, the riskier card 60 times in 100 at
-skill 5, so a careful player of that skill wins more runs than the target says.
+twists hurt: it is won less often (80% against 88% at skill 5). For that it pays 50 gold, and more with the
+harshest twists, against 10. At the second venue that comes out even: at skill 5 a bot that takes it there
+and plays safe from then on wins 37.3% of its runs, and one that always plays safe 37.8% (± 1.5). Taken
+every time it costs too much: 22.3%. The bot the targets are measured with picks by chance, the riskier card
+60 times in 100 at skill 5, so a careful player of that skill wins more runs than the target says.
 
 **Gold has something to buy to the end.** Skill 5 holds about 267 gold before the last leg and spends about
 120 a visit all the way. Income wasn't cut to get there: a legendary costs 120, and an upgrade that is
@@ -70,6 +117,10 @@ held comes round five times as often for its next level.
 
 ## What rests on a guess
 
+- **How the bot shops.** What it buys goes by a hand-made rating of every upgrade, and how long it rerolls by
+  the share of its gold a reroll costs. Nobody has watched people shop yet. It matters a lot: the bot's better
+  shopping and checkouts took skill 5 from 46% to 72% on the numbers from before the pass. Players who
+  leave gold unspent win fewer runs than the tables say.
 - **The clock.** Last Call, Closing Time, Last Orders, Gold Watch and the Handful work through how much the
   bot hurries, which nobody has measured. They were left as they were, though the outlier report calls
   Last Call and Closing Time harsh at skills 1 to 3.
@@ -117,8 +168,9 @@ On Thursday. The standard error of a win rate is up to 1.5 points.
 | The All-Weathers | 72.6%                 | 7.0      | 3.7%         | 9.4      | 23.9%        | 10.9     |
 
 Each of the three that have to be unlocked beats the _House Darts_ at something. The _Old Pair_ wins the
-most. The _Handful_ gets a weaker player further and is even with them for a strong one. The
-_All-Weathers_ get further on average and win less often, with a slot less.
+most at skills 4 and 5, by 3 and 6 points. That stays: two darts a visit is the hardest to play, and at
+skill 3 it gets fewer runs to leg 8 than any other. The _Handful_ gets a weaker player further and is even
+with them for a strong one. The _All-Weathers_ get further on average and win less often, with a slot less.
 
 ## League night, leg by leg
 
@@ -178,53 +230,63 @@ Gold, on average: held as the leg starts, earned in it and spent in the shop bef
 
 ## The upgrades
 
-Runs that held it, how many of them were won, and the pick lift with one standard error. The table is
-sorted by skill 5.
+Runs that held it, how many of them were won, and the pick lift with one standard error, over 4,000 runs at
+skill 5 and 20,000 at skill 4, which wins one run in 18 and so needs more of them. The table is sorted by
+skill 5.
 
-| Upgrade            | Runs, skill 5 | Raw pick-to-win | Pick lift, skill 5 | Runs, skill 4 | Pick lift, skill 4 |
-| ------------------ | ------------- | --------------- | ------------------ | ------------- | ------------------ |
-| Lodestone Tips     | 2119          | 35%             | 1.18 ± 0.04        | 1756          | 1.10 ± 0.09        |
-| Old Faithful       | 2786          | 33%             | 1.15 ± 0.04        | 2340          | 1.36 ± 0.10        |
-| Fat Wire           | 2293          | 32%             | 1.13 ± 0.04        | 2132          | 1.21 ± 0.10        |
-| Wild Double        | 2340          | 34%             | 1.11 ± 0.04        | 1858          | 1.29 ± 0.10        |
-| Needle Point       | 1706          | 32%             | 1.10 ± 0.05        | 1507          | 1.21 ± 0.11        |
-| Bullseye Lens      | 206           | 31%             | 1.10 ± 0.14        | 291           | 0.93 ± 0.23        |
-| Top Shelf Only     | 1888          | 33%             | 1.09 ± 0.04        | 1523          | 1.23 ± 0.11        |
-| Sea Legs           | 531           | 31%             | 1.08 ± 0.08        | 681           | 0.87 ± 0.14        |
-| Brass Barrels      | 1692          | 32%             | 1.07 ± 0.05        | 1554          | 1.09 ± 0.10        |
-| Dinner Plate       | 336           | 30%             | 1.06 ± 0.11        | 430           | 1.08 ± 0.21        |
-| Encore             | 367           | 31%             | 1.06 ± 0.10        | 497           | 0.92 ± 0.17        |
-| Day Shift          | 1152          | 30%             | 1.05 ± 0.06        | 1419          | 1.01 ± 0.11        |
-| House Rules        | 505           | 30%             | 1.04 ± 0.08        | 659           | 0.83 ± 0.14        |
-| Gold Watch         | 192           | 30%             | 1.04 ± 0.14        | 212           | 0.99 ± 0.29        |
-| Golden Arrows      | 248           | 31%             | 1.04 ± 0.12        | 369           | 1.06 ± 0.20        |
-| Tab Runner         | 351           | 29%             | 1.02 ± 0.10        | 433           | 0.94 ± 0.19        |
-| Fresh Flights      | 1357          | 29%             | 1.02 ± 0.05        | 1458          | 0.94 ± 0.11        |
-| Prize Cheque       | 795           | 29%             | 1.02 ± 0.07        | 962           | 1.16 ± 0.14        |
-| Fast Start         | 1864          | 30%             | 1.01 ± 0.04        | 1810          | 1.02 ± 0.09        |
-| Same Again         | 333           | 28%             | 0.99 ± 0.10        | 368           | 0.89 ± 0.20        |
-| Bar Towel          | 739           | 28%             | 0.99 ± 0.07        | 1033          | 1.07 ± 0.14        |
-| Silver Service     | 625           | 29%             | 0.98 ± 0.07        | 738           | 0.96 ± 0.14        |
-| Firm Grip          | 864           | 28%             | 0.98 ± 0.06        | 1048          | 1.00 ± 0.12        |
-| Friendly Neighbour | 1078          | 29%             | 0.98 ± 0.06        | 1078          | 1.02 ± 0.12        |
-| Bull Market        | 347           | 28%             | 0.97 ± 0.10        | 407           | 1.03 ± 0.21        |
-| Chalk Line         | 673           | 28%             | 0.96 ± 0.07        | 791           | 0.90 ± 0.13        |
-| Spare Flight       | 815           | 29%             | 0.96 ± 0.06        | 874           | 0.74 ± 0.11        |
-| Wide Lane          | 2046          | 28%             | 0.93 ± 0.04        | 2064          | 0.85 ± 0.08        |
-| Tip Jar            | 275           | 27%             | 0.93 ± 0.11        | 354           | 0.64 ± 0.17        |
-| Chalked Fingers    | 1553          | 27%             | 0.92 ± 0.04        | 1665          | 0.74 ± 0.08        |
-| Pint Money         | 828           | 26%             | 0.90 ± 0.06        | 983           | 0.78 ± 0.11        |
-| Cannonballs        | 140           | 26%             | 0.90 ± 0.15        | 226           | 0.87 ± 0.25        |
-| Deep Lungs         | 908           | 26%             | 0.89 ± 0.06        | 1016          | 0.80 ± 0.11        |
-| Lucky Bounce       | 1117          | 26%             | 0.86 ± 0.05        | 1154          | 0.61 ± 0.09        |
-| Ice in the Veins   | 1126          | 26%             | 0.85 ± 0.05        | 1147          | 0.70 ± 0.09        |
-| Crowd Pleaser      | 361           | 24%             | 0.85 ± 0.09        | 470           | 0.91 ± 0.18        |
-| First of the Night | 2437          | 26%             | 0.84 ± 0.03        | 2311          | 0.69 ± 0.07        |
-| Second Wind        | 704           | 24%             | 0.82 ± 0.06        | 736           | 1.00 ± 0.15        |
-| Slow Pulse         | 1238          | 24%             | 0.81 ± 0.05        | 1189          | 0.64 ± 0.09        |
-| Hot Hand           | 1618          | 25%             | 0.80 ± 0.04        | 1517          | 0.65 ± 0.08        |
-| Closing In         | 1775          | 24%             | 0.79 ± 0.04        | 1847          | 0.75 ± 0.08        |
-| Plumb Bob          | 372           | 22%             | 0.77 ± 0.08        | 458           | 0.79 ± 0.17        |
+| Upgrade            | Runs, skill 5 | Raw pick-to-win | Pick lift, skill 5 | Runs, skill 4 | Raw pick-to-win | Pick lift, skill 4 |
+| ------------------ | ------------- | --------------- | ------------------ | ------------- | --------------- | ------------------ |
+| Lodestone Tips     | 2119          | 35%             | 1.18 ± 0.04        | 8780          | 8.6%            | 1.27 ± 0.05        |
+| Old Faithful       | 2786          | 33%             | 1.15 ± 0.04        | 11758         | 7.8%            | 1.31 ± 0.04        |
+| Fat Wire           | 2293          | 32%             | 1.13 ± 0.04        | 10787         | 7.4%            | 1.24 ± 0.04        |
+| Wild Double        | 2340          | 34%             | 1.11 ± 0.04        | 9175          | 8.6%            | 1.24 ± 0.04        |
+| Needle Point       | 1706          | 32%             | 1.10 ± 0.05        | 7592          | 7.6%            | 1.16 ± 0.05        |
+| Bullseye Lens      | 206           | 31%             | 1.10 ± 0.14        | 1437          | 6.3%            | 1.06 ± 0.11        |
+| Top Shelf Only     | 1888          | 33%             | 1.09 ± 0.04        | 7846          | 8.5%            | 1.20 ± 0.05        |
+| Sea Legs           | 531           | 31%             | 1.08 ± 0.08        | 3282          | 4.9%            | 0.80 ± 0.06        |
+| Brass Barrels      | 1692          | 32%             | 1.07 ± 0.05        | 7659          | 7.4%            | 1.11 ± 0.05        |
+| Dinner Plate       | 336           | 30%             | 1.06 ± 0.11        | 2059          | 5.7%            | 0.98 ± 0.09        |
+| Encore             | 367           | 31%             | 1.06 ± 0.10        | 2459          | 6.1%            | 0.95 ± 0.08        |
+| Day Shift          | 1152          | 30%             | 1.05 ± 0.06        | 6938          | 6.0%            | 0.98 ± 0.05        |
+| House Rules        | 505           | 30%             | 1.04 ± 0.08        | 3281          | 5.6%            | 0.89 ± 0.07        |
+| Gold Watch         | 192           | 30%             | 1.04 ± 0.14        | 1149          | 6.0%            | 1.05 ± 0.13        |
+| Golden Arrows      | 248           | 31%             | 1.04 ± 0.12        | 1922          | 6.0%            | 0.86 ± 0.08        |
+| Tab Runner         | 351           | 29%             | 1.02 ± 0.10        | 2258          | 5.5%            | 0.90 ± 0.08        |
+| Fresh Flights      | 1357          | 29%             | 1.02 ± 0.05        | 7267          | 5.7%            | 1.00 ± 0.05        |
+| Prize Cheque       | 795           | 29%             | 1.02 ± 0.07        | 4849          | 5.9%            | 0.95 ± 0.06        |
+| Fast Start         | 1864          | 30%             | 1.01 ± 0.04        | 9208          | 6.3%            | 0.99 ± 0.04        |
+| Same Again         | 333           | 28%             | 0.99 ± 0.10        | 2025          | 5.9%            | 1.00 ± 0.09        |
+| Bar Towel          | 739           | 28%             | 0.99 ± 0.07        | 5063          | 6.0%            | 1.06 ± 0.06        |
+| Silver Service     | 625           | 29%             | 0.98 ± 0.07        | 3924          | 5.7%            | 0.89 ± 0.06        |
+| Firm Grip          | 864           | 28%             | 0.98 ± 0.06        | 5076          | 5.7%            | 0.93 ± 0.05        |
+| Friendly Neighbour | 1078          | 29%             | 0.98 ± 0.06        | 5537          | 6.7%            | 1.00 ± 0.05        |
+| Bull Market        | 347           | 28%             | 0.97 ± 0.10        | 2100          | 5.8%            | 1.00 ± 0.09        |
+| Chalk Line         | 673           | 28%             | 0.96 ± 0.07        | 3781          | 5.7%            | 0.86 ± 0.06        |
+| Spare Flight       | 815           | 29%             | 0.96 ± 0.06        | 4372          | 5.6%            | 0.81 ± 0.05        |
+| Wide Lane          | 2046          | 28%             | 0.93 ± 0.04        | 10239         | 5.7%            | 0.84 ± 0.03        |
+| Tip Jar            | 275           | 27%             | 0.93 ± 0.11        | 1910          | 6.2%            | 1.01 ± 0.09        |
+| Chalked Fingers    | 1553          | 27%             | 0.92 ± 0.04        | 8400          | 5.2%            | 0.79 ± 0.04        |
+| Pint Money         | 828           | 26%             | 0.90 ± 0.06        | 4991          | 5.6%            | 0.92 ± 0.06        |
+| Cannonballs        | 140           | 26%             | 0.90 ± 0.15        | 1161          | 6.4%            | 1.06 ± 0.12        |
+| Deep Lungs         | 908           | 26%             | 0.89 ± 0.06        | 4975          | 4.9%            | 0.75 ± 0.05        |
+| Lucky Bounce       | 1117          | 26%             | 0.86 ± 0.05        | 5733          | 4.6%            | 0.68 ± 0.04        |
+| Ice in the Veins   | 1126          | 26%             | 0.85 ± 0.05        | 5723          | 4.9%            | 0.71 ± 0.04        |
+| Crowd Pleaser      | 361           | 24%             | 0.85 ± 0.09        | 2281          | 6.0%            | 0.98 ± 0.08        |
+| First of the Night | 2437          | 26%             | 0.84 ± 0.03        | 11697         | 5.0%            | 0.72 ± 0.03        |
+| Second Wind        | 704           | 24%             | 0.82 ± 0.06        | 3750          | 5.2%            | 0.81 ± 0.06        |
+| Slow Pulse         | 1238          | 24%             | 0.81 ± 0.05        | 6207          | 4.7%            | 0.68 ± 0.04        |
+| Hot Hand           | 1618          | 25%             | 0.80 ± 0.04        | 7548          | 5.1%            | 0.72 ± 0.04        |
+| Closing In         | 1775          | 24%             | 0.79 ± 0.04        | 9391          | 5.1%            | 0.76 ± 0.03        |
+| Plumb Bob          | 372           | 22%             | 0.77 ± 0.08        | 2396          | 4.9%            | 0.79 ± 0.07        |
+
+Five upgrades here stay as they are:
+
+- **First of the Night, Closing In, Hot Hand and Slow Pulse** are at the bottom for skills 4 and 5. All four
+  calm the sway, and the bot waits for a calm moment better than most people will, so they are probably
+  worth more to a person than to the bot. The pass made each of them stronger. More than that waits for real
+  throws.
+- **Sea Legs** does almost nothing with the _All-Weathers_, who already feel a tenth of a hazard. The upgrade
+  helps against hazards and the style has that built in. The shop can still offer it to them.
 
 ## Cards, twists and quirks
 
@@ -413,4 +475,7 @@ at 0, and the one that takes the riskier card at the second venue only has `pick
 played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` plays 200 runs of the first two targets with
 every `pnpm test`, with room for its error.
 
-The numbers before the pass are from commit `1f44224`, 1,500 runs a skill.
+The numbers from before the pass are those of commit `1f44224`: 1,500 runs a skill with the bot of that
+commit (1,000 for skill 4's wins), and 4,000 runs a skill with today's `src/sim/` over that commit's game.
+The other way round, with that commit's `src/sim/` over today's game, are 1,000 runs. Skill 4's upgrades are
+from `pnpm sim --runs 20000 --skill 4 --tier thursday`.
