@@ -237,18 +237,21 @@ describe("a leg with somebody on 1 saves and loads", () => {
 describe("a whole run that is saved and loaded all the way goes as one that isn't", () => {
   const profiles = Object.values(PROFILES);
   /** Run `i`, by a player with one profile or another, the first with little open to them. */
-  const play = (name: string, i: number, ladder: Ladder): Played => {
+  const play = (name: string, i: number, ladder: Ladder, alone = false): Played => {
     const seed = `${name}-${i}`;
     const start = profiles[(i - 1) % profiles.length];
-    return playRun(startRunSession(seed, { ladder }, start), seed, ladder);
+    return playRun(startRunSession(seed, { ladder }, start), seed, ladder, { alone });
   };
 
   it("a run that is won, over every leg of the ladder", TIMEOUT, () => {
-    // The hand loses some of these. Another seed takes over when a change of the game moves them.
+    // The hand loses some of these, which is found out without saving. Another seed takes over when a
+    // change of the game moves them.
     const tries = 20;
     for (let i = 1; i <= tries; i++) {
-      const { run, legs } = play("easy-run", 1 + (i - 1) * profiles.length, EASY_LADDER);
-      if (run.status !== "won") continue;
+      const which = 1 + (i - 1) * profiles.length;
+      if (play("easy-run", which, EASY_LADDER, true).run.status !== "won") continue;
+      const { run, legs } = play("easy-run", which, EASY_LADDER);
+      expect(run.status).toBe("won");
       expect(legs).toBe(EASY_LADDER.legs.length);
       expect(run.upgrades.length).toBeGreaterThan(1);
       expect(run.unlocked.length).toBeLessThan(GAME_CONTENT.ofKind("upgrade").length);

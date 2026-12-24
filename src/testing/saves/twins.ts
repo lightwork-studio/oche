@@ -103,6 +103,19 @@ export function playTwins(
   };
 }
 
+/** `straight` alone, never saved, which is far quicker. It goes the way it goes as one of the twins. */
+function playAlone(straight: RunSession): Twins {
+  return {
+    straight,
+    step(hand) {
+      if (straight.step(hand.input(straight), STEP_MS).checkpoint) hand.next();
+    },
+    both(act) {
+      act(straight);
+    },
+  };
+}
+
 /** The most steps a leg takes, about an hour of play. */
 const ENDLESS = 200_000;
 
@@ -118,6 +131,13 @@ export function playLeg(twins: Twins, hand: Hand, seen: Seen): void {
 /** How long the game holds the player's clicks off as a leg starts. */
 const GUARD_MS = 500;
 
+export interface Playing {
+  /** The legs to finish. All that the run has when left out. */
+  readonly legs?: number;
+  /** Without the twin that is saved and loaded, to find out how a run goes before it is worth one. */
+  readonly alone?: boolean;
+}
+
 export interface Played {
   readonly run: RunSession["run"];
   readonly legs: number;
@@ -131,12 +151,12 @@ export function playRun(
   start: RunSession,
   seed: string,
   ladder: Ladder,
-  { legs = Number.POSITIVE_INFINITY }: { readonly legs?: number } = {},
+  { legs = Number.POSITIVE_INFINITY, alone = false }: Playing = {},
 ): Played {
   const seen = nothingSeen();
   const luck = createRng(`${seed}/shopping`);
   try {
-    const twins = playTwins(start, seed, seen, ladder);
+    const twins = alone ? playAlone(start) : playTwins(start, seed, seen, ladder);
     const { straight } = twins;
     for (;;) {
       if (straight.between) toNextLeg(twins, luck);

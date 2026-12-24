@@ -76,7 +76,10 @@ describe("saves of older versions", () => {
     if (commit !== null) expect(commit).toMatch(/^[0-9a-f]{10}$/);
     for (const [name, end] of Object.entries(ends)) {
       if (typeof end === "string") continue;
-      expect(end.why.length, name).toBeGreaterThanOrEqual(SHORTEST_REASON);
+      expect(
+        end.why.length,
+        `the reason for ${name} says too little. To replace it: pnpm saves:ends "<why>" "${name}"`,
+      ).toBeGreaterThanOrEqual(SHORTEST_REASON);
       expect(end.now, name).not.toBe(end.then);
     }
   });

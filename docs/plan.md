@@ -294,7 +294,8 @@ What to run, and when:
   It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They
   should all have what was changed. Then `pnpm saves:ends "<why>" [words of a name]...` writes today's end
   and the reason beside the end the save had when it was written, which stays for good. The reason takes
-  the place of the one before, so it says all that moved the leg since then. A test that names a field is
+  the place of the one before, so it says all that moved the leg since then. To correct a wrong reason,
+  run it again with the right one and the names of the saves, which also works when their ends stay. A test that names a field is
   never a matter for this script, which does nothing until `expected.ts` and the game agree.
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.

@@ -5,6 +5,7 @@ import { decodeRunSave, SAVE_VERSION } from "../../core/run/save";
 import { type RunSession, resumeRunSession } from "../../core/run/session";
 import { createHand } from "./hand";
 import { EASY_LADDER } from "./legs";
+import type { OldSave } from "./record";
 import { endToday, readNotes, readSet, setVersions } from "./sets";
 import { nothingSeen, playLeg, playRun, playTwins } from "./twins";
 
@@ -35,12 +36,17 @@ describe("saves of older versions", () => {
           const { run, leg } = JSON.parse(text).data;
           return inShop ? run.shop !== null : leg !== null;
         });
-        const far = saves.some((save) => {
-          const seed = `on from ${save.name}`;
-          const session = load(save.text, EASY_LADDER);
-          return playRun(session, seed, EASY_LADDER, { legs: MORE_LEGS }).legs === MORE_LEGS;
-        });
-        expect(far, inShop ? "none from the shop got far" : "none from a leg got far").toBe(true);
+        const playOn = ({ name, text }: OldSave, alone: boolean): number =>
+          playRun(load(text, EASY_LADDER), `on from ${name}`, EASY_LADDER, {
+            legs: MORE_LEGS,
+            alone,
+          }).legs;
+        // Found without saving on the way, and then played as twins.
+        const far = saves.find((save) => playOn(save, true) === MORE_LEGS);
+        if (far === undefined) {
+          expect.fail(inShop ? "none from the shop got far" : "none from a leg got far");
+        }
+        expect(playOn(far, false)).toBe(MORE_LEGS);
       }
     },
   );
