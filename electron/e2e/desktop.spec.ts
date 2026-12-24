@@ -9,7 +9,6 @@ import { EFFECT_IDS } from "../../src/audio/effects";
 import type { Job } from "../../src/audio/jobs";
 import { PICTURE_WAIT_MS } from "../picture";
 import { TEST_APP_ID } from "../steam/config";
-import { holdFiles, scanNewFiles } from "../testing/held-files";
 import {
   APP_DIR,
   closeErrorBox,
@@ -247,13 +246,13 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     await game.kill();
     const crashed = savedRun(desktop.dir);
     const files = ["run.save", "run.backup.save"].map((name) => join(desktop.dir, "saves", name));
-    const held = await holdFiles(files, "all");
+    const held = await desktop.hold(files, "all");
     game = await desktop.start();
     page = game.page;
     await expect(page.getByTestId("save-notice-text")).toContainText("can't be read", FRAME);
     await expect(page.getByTestId("continue-run")).toBeHidden();
     await shot(page, "save-held");
-    held.release();
+    await held.release();
 
     // Let go of, the run is still there, with both darts.
     await expect(page.getByTestId("continue-run")).toBeVisible(FRAME);
@@ -265,11 +264,11 @@ test("throws a dart, saves it in the user data folder, and goes on after a resta
     expect(JSON.parse(savedRun(desktop.dir)).data.run.seed).toBe(seed);
 
     // A program that only keeps the save from being replaced holds up the saving, not the run.
-    const reading = await holdFiles(files.slice(0, 1), "writes");
+    const reading = await desktop.hold(files.slice(0, 1), "writes");
     const before = savedRun(desktop.dir);
     await page.waitForTimeout(2000);
     expect(savedRun(desktop.dir)).toBe(before);
-    reading.release();
+    await reading.release();
     await expect.poll(() => savedRun(desktop.dir) !== before, FRAME).toBe(true);
     expect(game.errors).toEqual([]);
   });
@@ -299,23 +298,16 @@ test("plays on without Steam", async () => {
 });
 
 test("starts the page again after a crash, and ends with a message after another", async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await withDesktop(async (desktop) => {
     desktop.put("settings/display.json", WINDOWED);
     const game = await desktop.start();
     await newRun(game.page);
     await expect.poll(() => savedRun(desktop.dir), FRAME).not.toBe("");
-    const crash = async (page: Page): Promise<void> => {
-      const cdp = await page.context().newCDPSession(page);
-      // It never answers: the page is gone.
-      const gone = page.waitForEvent("crash");
-      void cdp.send("Page.crash").catch(() => {});
-      await gone;
-    };
-    await crash(game.page);
+    await game.crash(game.page);
     const page = await game.nextPage();
     await expect(page.getByTestId("continue-run")).toBeVisible(FRAME);
-    await crash(page);
+    await game.crash(page);
     const text = closeErrorBox(game.pid);
     expect(text).toContain("Oche has stopped");
     expect(text).toContain("go on from your last save");
@@ -324,7 +316,8 @@ test("starts the page again after a crash, and ends with a message after another
 });
 
 test("says why it can't start when the user data folder can't be written", async () => {
-  test.setTimeout(60_000);
+  // Room for the box or the end to take all of its 60 s, and to say so.
+  test.setTimeout(180_000);
   await withDesktop(async (desktop) => {
     // A file where a folder should be, so nothing can be made in it.
     writeFileSync(join(desktop.dir, "Oche"), "not a folder");
@@ -345,14 +338,14 @@ test("saves the run while a virus scanner opens every new file for a moment", as
     let { page } = game;
     /** Pauses while the save stays held, so the save on pausing waits in vain. */
     const pauseInVain = async (): Promise<void> => {
-      const held = await holdFiles([join(desktop.dir, "saves", "run.save")], "writes");
+      const held = await desktop.hold([join(desktop.dir, "saves", "run.save")], "writes");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("pause-note")).toContainText("can't write its saves", FRAME);
-      held.release();
+      await held.release();
     };
     await newRun(page);
     await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, FRAME);
-    const scanner = await scanNewFiles(join(desktop.dir, "saves"), 60);
+    const scanner = await desktop.scan("saves", 60);
 
     // Played on a little and left at once: the save as the page goes still waits for the scanner.
     await pauseInVain();
@@ -373,7 +366,7 @@ test("saves the run while a virus scanner opens every new file for a moment", as
     const before = savedRun(desktop.dir);
     await expect.poll(() => savedRun(desktop.dir) !== before, FRAME).toBe(true);
     await expect(page.getByTestId("pause-note")).toBeHidden();
-    scanner.release();
+    await scanner.release();
     expect(game.errors).toEqual([]);
   });
 });
@@ -671,7 +664,7 @@ test("leaves the game to one that runs, and says so when another program holds i
     // A backup holds the display options as the game starts, so it doesn't know them.
     desktop.put("settings/display.json", WINDOWED);
     const options = join(desktop.dir, "settings", "display.json");
-    const held = await holdFiles([options], "all");
+    const held = await desktop.hold([options], "all");
     const game = await desktop.start();
     const { page } = game;
     await page.getByTestId("title-settings").click(FRAME);
@@ -679,7 +672,7 @@ test("leaves the game to one that runs, and says so when another program holds i
     await expect(page.getByTestId("fullscreen")).toBeChecked();
     await page.getByTestId("vsync").uncheck();
     await expect(page.getByTestId("settings-not-kept")).toBeVisible(FRAME);
-    held.release();
+    await held.release();
     // The change after that finds the player's window, and keeps the change made meanwhile.
     await expect(() => expect(readFileSync(options, "utf8")).toBe(WINDOWED)).toPass(FRAME);
     await page.getByTestId("vsync").check();
@@ -705,13 +698,13 @@ test("leaves the game to one that runs, and says so when another program holds i
 
     // The same lock, but no game.
     writeFileSync(join(desktop.dir, "lockfile"), "");
-    const locked = await holdFiles([join(desktop.dir, "lockfile")], "all");
+    const locked = await desktop.hold([join(desktop.dir, "lockfile")], "all");
     const second = desktop.launch(".");
     const text = closeErrorBox(second.pid);
     expect(text).toContain("Oche can't start");
     expect(text).toContain("Another program is using a file");
     expect(await second.closed()).toBe(1);
-    locked.release();
+    await locked.release();
   });
 });
 

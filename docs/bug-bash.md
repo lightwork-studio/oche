@@ -25,7 +25,7 @@ There is no S13: it was G6, found a second time.
 | [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
 | [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
 | [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | #49      |
-| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
+| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | #53      |
 | [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | open     |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | open     |
 | [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
@@ -37,7 +37,7 @@ There is no S13: it was G6, found a second time.
 | [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | #56      |
 | [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | #56      |
 | [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | #56      |
-| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | open     |
+| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | #53      |
 
 ## The rules
 
