@@ -8,6 +8,7 @@ import {
 import type { Vec2 } from "../core/vec2";
 import { scenePixelRatio } from "../platform/desktop";
 import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
+import { boardBody } from "./board/layout";
 import { safeSkin } from "./board/skins";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
 import type { Zoom } from "./camera-move";
@@ -111,10 +112,10 @@ export interface Stage {
    * frame up. The first call builds the room and has the GPU compile its shaders in the background.
    * Each call after that loads one of its textures. Nothing changes on screen. Callers may ask every
    * frame: once the room is ready, or when it is the one on stage, it costs nothing. The room fits
-   * the board on stage now. If the board has another size on the way in, the room is built again
-   * then.
+   * a board whose double reaches out to `widest` millimetres, or else the board on stage now. If the
+   * board has another size on the way in, the room is built again then.
    */
-  prepareVenue(id: VenueId): void;
+  prepareVenue(id: VenueId, widest?: number): void;
   /**
    * Shows the room at a moment: what moves in it, its signature hazard and its lights. The lights
    * are at `level` of their full brightness, from 0 to 1: everything in the room that shines dims
@@ -215,8 +216,8 @@ function buildStage(
     background.setHex(room.background);
     return room;
   };
-  const build = (id: VenueId): Venue => {
-    const options = { boardRadius: bodyRadius() };
+  const build = (id: VenueId, boardRadius = bodyRadius()): Venue => {
+    const options = { boardRadius };
     return withCrowd(createVenue(id, options), options);
   };
   /** The board's radius the room was built for. */
@@ -290,12 +291,14 @@ function buildStage(
       if (!fits) ready?.room.dispose();
       return true;
     },
-    prepareVenue(id) {
-      if (id === venue.id) return;
-      if (prepared === null || prepared.room.id !== id) {
+    prepareVenue(id, widest) {
+      const fits =
+        widest === undefined ? bodyRadius() : boardBody(createBoardGeometry(), widest).radius * MM;
+      if (id === venue.id && fits === fitted) return;
+      if (prepared === null || prepared.room.id !== id || prepared.fitted !== fits) {
         prepared?.room.dispose();
-        const room = build(id);
-        prepared = { room, fitted: bodyRadius(), textures: texturesOf(room.object) };
+        const room = build(id, fits);
+        prepared = { room, fitted: fits, textures: texturesOf(room.object) };
         // A scene of its own with the stage's reflection: the shaders depend on the lights and the
         // environment, and the room must not show yet.
         const wings = new THREE.Scene();

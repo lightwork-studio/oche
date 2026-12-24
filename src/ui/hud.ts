@@ -285,6 +285,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     stepUp.blur();
     options.onStepUp?.();
   });
+  const summaryUncounted = el("div", "hud-menu-hint hud-daily-uncounted", "summary-uncounted");
   const summaryEarned = el("div", "hud-summary-earned", "summary-earned");
   /** The day the summary's button plays, after a daily run. */
   let dailyAgain: string | null = null;
@@ -306,6 +307,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     boss.element,
     stepUp,
     summary,
+    summaryUncounted,
     summaryEarned,
     summarySeed.element,
     screenButtons,
@@ -746,6 +748,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         }
         const summaryOn = s.kind === "summary";
         summary.hidden = !summaryOn;
+        const uncounted = summaryOn ? s.uncounted : null;
+        summaryUncounted.hidden = uncounted === null;
+        summaryUncounted.textContent = uncounted ?? "";
         summaryEarned.hidden = !summaryOn || s.earned.length === 0;
         summaryEarned.replaceChildren(
           ...(summaryOn ? s.earned : []).map((row) => {

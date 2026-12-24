@@ -156,6 +156,7 @@ export function createMenuPanel(
   const pause = overlay("pause", "Paused");
   const pauseTitle = el("div", "hud-result-title", "pause-title");
   const pauseLine = el("div", "hud-result-line", "pause-line");
+  const pauseUncounted = el("div", "hud-menu-hint hud-daily-uncounted", "pause-uncounted");
   const pauseSeed = createSeedBox("pause-seed", win);
   const pauseNote = el("div", "hud-menu-note", "pause-note");
   const resumeButton = button("hud-action hud-menu-button", "resume", "Resume", () =>
@@ -176,6 +177,7 @@ export function createMenuPanel(
   pause.card.append(
     pauseTitle,
     pauseLine,
+    pauseUncounted,
     pauseSeed.element,
     pauseNote,
     resumeButton,
@@ -247,6 +249,8 @@ export function createMenuPanel(
         if (next === "pause" && paused !== null) {
           pauseTitle.textContent = paused.title;
           pauseLine.textContent = paused.line;
+          pauseUncounted.hidden = paused.uncounted === null;
+          pauseUncounted.textContent = paused.uncounted ?? "";
           pauseSeed.element.hidden = paused.seed === null;
           if (paused.seed !== null) pauseSeed.set(paused.seed);
           quit.textContent = paused.quit;
