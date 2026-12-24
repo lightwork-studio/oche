@@ -188,8 +188,9 @@ function bossLeg(
  * Ski Lodge, so that a middling player gets to leg 8, and steep from its boss on: the last opponents
  * play better than any league player, and only a good run with a good build beats them.
  *
- * The first throw changes hands every leg, and legs 8, 10 and 12 are the opponent's. They are harder
- * than their numbers say, so their opponents are little or no stronger than the leg's before.
+ * The first throw changes hands every leg, and every second leg is the opponent's. Those are harder
+ * than their numbers say, so on legs 10 and 12 the opponents are little or no stronger than on the
+ * leg before.
  *
  * Hazards pile up venue by venue: a leg in the Back Room has one of five gentle hazards, built up
  * to level 2, the jukebox and the smoke among them; a leg at the Harbour Bar has two of five, up to

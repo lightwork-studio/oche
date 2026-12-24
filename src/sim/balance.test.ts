@@ -6,11 +6,11 @@ import { simulate } from "./simulate";
 /**
  * The balance's targets on league night, over a sample small enough for the test suite. The large
  * reports are in `docs/balance/`; this fails when a change to the game takes a target well away. So the
- * limits here leave room for what a sample of this size can be off by: a rate of a half over 100 runs
- * has a standard error of 5 points.
+ * limits here leave room for what a sample of this size can be off by: a rate of a half over 200 runs
+ * has a standard error of 3.5 points, and they leave two of those.
  */
-const RUNS = 100;
-const ROOM = 0.1;
+const RUNS = 200;
+const ROOM = 0.07;
 
 function thursday(skill: number): SkillReport {
   const args: SimArgs = {
