@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIRST_STYLE, STYLES } from "../../core/content/styles";
+import { TIERS } from "../../core/content/tiers";
 import { currentLeg } from "../../core/match/match";
 import { SAVE_VERSION } from "../../core/run/save";
 import { changesIn, load, problemsIn } from "./expected";
@@ -133,6 +134,38 @@ describe("saves of older versions", () => {
       expect([...stylesOf(saves.filter((d) => d.run.shop !== null))]).toEqual(styles);
     },
   );
+
+  it.each(setVersions().filter((v) => v >= 13))(
+    "of version %i are of every night, with and without hints, and of legs played again",
+    (version) => {
+      const saves = readSet(version).map(({ text }) => JSON.parse(text).data);
+      for (const inLeg of [true, false]) {
+        const there = saves.filter(({ leg }) => (leg !== null) === inLeg);
+        const nights = new Set(there.map(({ run }) => `${run.terms.tier} ${run.terms.hints}`));
+        expect([...nights].sort()).toEqual(
+          ["saturday", "thursday", "tuesday"].flatMap((tier) => [`${tier} false`, `${tier} true`]),
+        );
+        // How often the leg to play was lost before. Only Tuesday Night has a second spare leg.
+        const goes = there
+          .filter(({ run }) => run.status === "playing")
+          .map(({ run }) => run.results.filter((r: { leg: number }) => r.leg === run.leg).length);
+        expect([...new Set(goes)].sort()).toEqual([0, 1, 2]);
+      }
+      const over = saves.filter(({ run }) => run.terms.spares > 0 && run.status !== "playing");
+      const spent = over.filter(({ run }) => run.results.some((r: { won: boolean }) => !r.won));
+      const ends = new Set(spent.map(({ run }) => run.status));
+      expect([...ends].sort(), "a run lost after its spare legs, and one won with one").toEqual([
+        "lost",
+        "won",
+      ]);
+    },
+  );
+
+  it("of the next version will be of every night, with and without hints", () => {
+    const nights = new Set(STARTS.map(({ tier, hints = true }) => tier && `${tier} ${hints}`));
+    const all = TIERS.flatMap(({ id }) => [`${id} false`, `${id} true`]);
+    expect([...nights].filter(Boolean).sort(), "give each a start in `STARTS`").toEqual(all.sort());
+  });
 
   it("of the next version will be of every starting style", () => {
     const styles = new Set(STARTS.map((start) => start.style ?? FIRST_STYLE));

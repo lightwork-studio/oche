@@ -60,9 +60,16 @@ const LATER_RUN: NewRun = {
 /** One that started while the profile couldn't be read, so with a stand-in for its number. */
 const STAND_IN: NewRun = { number: 7, provisional: true, unlocked: OPEN_AT_FIRST };
 
+/** The nights, as version 13, the first with any, names them, with the hints on and off. */
+const TUESDAY: NewRun = { tier: "tuesday" };
+const THURSDAY: NewRun = { tier: "thursday" };
+const SATURDAY: NewRun = { tier: "saturday" };
+const NO_HINTS: NewRun = { hints: false };
+
 /**
  * What the runs start with, in turn, as `startRunSession` takes it. The first of every four has
- * everything open. The starting styles are named as version 12, the first with any, names them.
+ * everything open. The starting styles are named as version 12, the first with any, names them. The
+ * very first run has no night, as the runs that began before there were any.
  *
  * Every third run gives up when it loses (`recordSet`), the ninth of these too, so its style has another.
  *
@@ -71,9 +78,18 @@ const STAND_IN: NewRun = { number: 7, provisional: true, unlocked: OPEN_AT_FIRST
  * the same four in turn, and the same code goes on making the same set.
  */
 export const STARTS: readonly NewRun[] = [
-  ...[{}, FIRST_RUN, LATER_RUN, STAND_IN],
-  ...[{ style: "handful" }, FIRST_RUN, { ...LATER_RUN, style: "old-pair" }, STAND_IN],
-  ...[{ style: "handful" }, FIRST_RUN, { ...LATER_RUN, style: "all-weathers" }, STAND_IN],
+  {},
+  { ...FIRST_RUN, ...TUESDAY },
+  { ...LATER_RUN, ...THURSDAY, ...NO_HINTS },
+  { ...STAND_IN, ...SATURDAY },
+  { style: "handful", ...TUESDAY, ...NO_HINTS },
+  { ...FIRST_RUN, ...THURSDAY },
+  { ...LATER_RUN, style: "old-pair", ...SATURDAY, ...NO_HINTS },
+  { ...STAND_IN, ...THURSDAY },
+  { style: "handful", ...TUESDAY },
+  { ...FIRST_RUN, ...TUESDAY, ...NO_HINTS },
+  { ...LATER_RUN, style: "all-weathers", ...THURSDAY },
+  { ...STAND_IN, ...SATURDAY },
 ];
 
 const LADDER = PLACEHOLDER_LADDER;
@@ -108,6 +124,7 @@ export function recordSet(): SaveSet {
   for (; runs < RUNS || (!won && runs < 3 * RUNS); runs++) {
     const end = climb(`v${SAVE_VERSION}-${runs + 1}`, STARTS[runs % STARTS.length], all, {
       givesUp: runs % 3 === 2,
+      flick: runs % 2 === 1,
     });
     won ||= end === "won";
   }
@@ -187,6 +204,8 @@ const load = (text: string): RunSession =>
 interface Climb {
   /** The run ends where it is lost. Others go back to the leg's start and try again. */
   readonly givesUp: boolean;
+  /** The run is thrown with the Flick controls. */
+  readonly flick?: boolean;
   /** The content to go for, in the shop and on the cards. */
   readonly missing?: ReadonlySet<string>;
   /** Is told every save. */
@@ -214,18 +233,31 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
   };
   keep("start");
   let legStart = encodeRunSave(session.save());
+  /** How often the leg was lost and played again on a spare leg, which there are from version 13 on. */
+  let spared = 0;
   for (let tries = 0; ; ) {
     const luck = HANDS[rng.int(0, HANDS.length - 1)] ?? "plain";
     const { choice } = session.run;
     const anyFinish = choice !== null && choice[choice.picked ?? "safer"].twist.id === ANY_FINISH;
     const style = how.only !== undefined && anyFinish ? "one-left" : luck;
-    const hand = createHand(`${seed}/${session.run.leg}/${tries}`, style);
+    const again = spared === 0 ? "" : `again ${spared} `;
+    const hand = createHand(`${seed}/${session.run.leg}/${again}${tries}`, style, how.flick);
     for (let i = 1; !session.between; i++) {
       const { checkpoint } = session.step(hand.input(session), STEP_MS);
       if (checkpoint) hand.next();
       const chance = checkpoint ? 0.15 : 1 / STEPS_PER_SAVE;
       if (session.between) break;
-      if (how.only !== undefined || rng.next() < chance) keep(`try ${tries + 1} step ${i}`);
+      if (how.only !== undefined || rng.next() < chance) keep(`${again}try ${tries + 1} step ${i}`);
+    }
+    if (session.run.status === "playing" && session.run.results.at(-1)?.won === false) {
+      // A spare leg covers the loss. A save from here on has the leg's next go, and no way back.
+      spared++;
+      tries = 0;
+      keep(`lost ${spared}`);
+      session.nextLeg(how.only === undefined ? 0 : GUARD_MS);
+      keep(`again ${spared} start`);
+      legStart = encodeRunSave(session.save());
+      continue;
     }
     if (session.run.status === "lost") {
       if (tries === 0) keep("lost");
@@ -238,6 +270,7 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
       return "won";
     }
     tries = 0;
+    spared = 0;
     keep("shop");
     if (shopAround(session, rng) || shopFor(session, how.missing)) keep("shop, bought");
     session.leaveShop();
@@ -362,6 +395,16 @@ function thingsIn(text: string, perEffect: Map<string, Set<string>>): string[] {
     const where = isData(play) ? "in a leg" : isData(at(run, "shop")) ? "in the shop" : "between";
     things.push(`stage style ${style}, ${where}`);
   }
+  const terms = at(run, "terms");
+  if (terms !== undefined) {
+    const where = isData(play) ? "in a leg" : "between";
+    const lost = list(at(run, "results")).filter((r) => at(r, "won") === false);
+    const here = lost.filter((r) => at(r, "leg") === at(run, "leg")).length;
+    things.push(
+      `stage night ${at(terms, "tier")}, hints ${at(terms, "hints")}, ${where}`,
+      `stage lost ${lost.length}, this leg ${here}, ${where}, ${at(run, "status")}`,
+    );
+  }
   if (!isData(play)) return things;
   for (const id of list(at(run, "upgrades"))) {
     things.push(`upgrade ${id} ${at(run, "levels", String(id)) ?? 1}`);
@@ -394,6 +437,7 @@ export function playedWith({ text }: OldSave): string {
   return [
     `upgrades ${list(at(run, "upgrades"))}${raised.length > 0 ? ` (${raised.join(", ")})` : ""}`,
     ...(at(run, "style") === undefined ? [] : [`style ${at(run, "style")}`]),
+    ...(at(run, "terms") === undefined ? [] : [`night ${at(run, "terms", "tier")}`]),
     `hazards ${list(at(run, "hazards"))}`,
     `twist ${at(picked, "twist", "id") ?? "none"}`,
     `quirk ${at(picked, "quirk") ?? at(run, "foe", "quirk") ?? "none"}`,

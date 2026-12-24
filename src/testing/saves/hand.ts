@@ -9,8 +9,12 @@ import type { Vec2 } from "../../core/vec2";
  * A player for the save tests. It needs no steadiness, only variety: it scores and checks out like
  * anybody, and it also throws past the board, runs out of time, goes bust and leaves itself on 1.
  *
- * What it does follows from its seed and the state of play alone, so a leg can be played again. It
- * plans with plain arithmetic and not with the game's checkout solver, because the recorded ends of
+ * What it does follows from its seed and the state of play alone, so a leg can be played again.
+ *
+ * With `flick` its throws go off the reticle now and then, as the Flick controls send them
+ * (`PlayInput.push`). Versions before 13 take no notice of that.
+ *
+ * It plans with plain arithmetic and not with the game's checkout solver, because the recorded ends of
  * the old saves (`record.ts`) must not move when the solver learns something. They do move when
  * `plain` throws differently. `record.ts` also runs it on the code of older versions, so it uses only
  * what those have.
@@ -37,10 +41,16 @@ export type HandStyle = (typeof HANDS)[number];
 type Ring = "single" | "treble" | "double" | "bull";
 const NEVER = Number.POSITIVE_INFINITY;
 const PLAYER = 0;
+/** A clean flick, and how far off the reticle one that isn't sends the dart at most, each way. */
+const STRAIGHT: Vec2 = Object.freeze({ x: 0, y: 0 });
+const FLICK_OFF_MM = 40;
 const PAST_THE_BOARD: Vec2 = Object.freeze({ x: 0, y: 300 });
 
-export function createHand(seed: string, style: HandStyle): Hand {
+export function createHand(seed: string, style: HandStyle, flick = false): Hand {
   const rng = createRng(`${seed}/hand`);
+  // A stream of its own, so the hand does the rest as it would with a click.
+  const wrist = createRng(`${seed}/flick`);
+  let push: Vec2 = STRAIGHT;
   let after = 300;
   let stray: Vec2 | null = null;
   return {
@@ -54,11 +64,14 @@ export function createHand(seed: string, style: HandStyle): Hand {
         aim: stray ?? bedAt(state.geometry, number, ring),
         breathe: state.phaseMs >= 100,
         throw: state.phaseMs >= after,
+        ...(flick ? { push } : {}),
       };
     },
     next() {
       after = 120 + rng.next() * 500;
       stray = null;
+      const off = (): number => (wrist.next() - 0.5) * 2 * FLICK_OFF_MM;
+      push = wrist.next() < 0.5 ? STRAIGHT : { x: off(), y: off() };
       const luck = rng.next();
       const angle = rng.next() * 2 * Math.PI;
       if (style === "slow" && luck < 1 / 12) after = NEVER;
