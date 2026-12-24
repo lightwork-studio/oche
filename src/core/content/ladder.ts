@@ -183,9 +183,13 @@ function bossLeg(
 
 /**
  * Thirteen legs across four venues: three at each of the first three and four at the League Final,
- * each venue's last against its boss. The first opponent averages 40 a visit and finishes 15 % of
- * their darts at a double, a pub player a new player should beat. The last plays like a county
- * champion, whom a good run with a good build beats.
+ * each venue's last against its boss. The first opponent averages 36 a visit and finishes 14 % of
+ * their darts at a double, a pub player a new player should beat. The climb is gentle as far as the
+ * Ski Lodge, so that a middling player gets to leg 8, and steep from its boss on: the last opponents
+ * play better than any league player, and only a good run with a good build beats them.
+ *
+ * The first throw changes hands every leg, and legs 8, 10 and 12 are the opponent's. They are harder
+ * than their numbers say, so their opponents are little or no stronger than the leg's before.
  *
  * Hazards pile up venue by venue: a leg in the Back Room has one of five gentle hazards, built up
  * to level 2, the jukebox and the smoke among them; a leg at the Harbour Bar has two of five, up to
@@ -193,17 +197,15 @@ function bossLeg(
  * up to level 4, where the numbers may swap, the rings ice over and the air is thin; a leg at the
  * League Final has two of six, and the last one always the spotlight.
  *
- * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 more than
- * the leg's own opponent and finishes 3 points more often. The
- * riskier card carries a twist meant to be harsher and pays 40 gold for the win, and more for the
- * twists that look like costing the player most; the safer card carries a milder one and pays 10.
- * Some twists can be on either card, because they cut both ways. A boss averages about what the leg
- * before does, since their rule comes on top, and pays more than any card.
+ * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 or 7 more
+ * than the leg's own opponent and finishes 3 points more often. The riskier card carries a twist that
+ * costs the player legs or can, and pays 40 gold for the win, and more for the harshest; the safer card
+ * carries a milder one and pays 10. Two twists can be on either card, because they cut both ways. A boss
+ * pays more than any card.
  *
- * These are first guesses, checked with the simulator only so far that no venue is a wall. In small
- * samples Long Night and Winner Stays On weren't harder for a skill 4 bot than a plain leg. How much
- * Closing Time and a boss's clock cost depends on how the bot hurries, which is a guess
- * (`docs/simulator.md`). M4.T7 balances them. The ID says "placeholder" because saves name it.
+ * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
+ * Time and a boss's clock cost depends on how the bot hurries, which is a guess (`docs/simulator.md`).
+ * The ID says "placeholder" because saves name it.
  */
 export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   id: "placeholder-1",

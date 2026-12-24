@@ -3,9 +3,8 @@ import { STANDARD_ORDER } from "../src/core/board/geometry";
 import { CAST, characterOf } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
-import { quirkDescription, quirkDetail, quirkStatus } from "../src/core/content/quirks";
+import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/content/quirks";
 import { twistDetail } from "../src/core/content/twists";
-import { WISE } from "../src/core/play/conditions";
 import type { Vec2 } from "../src/core/vec2";
 import { NOTICES } from "../src/ui/hud-model";
 import {
