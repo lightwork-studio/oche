@@ -6,6 +6,7 @@ import { currentPlayer } from "../../core/match/match";
 import { PLAYER } from "../../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../../core/run/save";
 import { resumeRunSession } from "../../core/run/session";
+import { termsOf } from "../../core/run/terms";
 import { RUN_SLOT } from "../../platform/run-save";
 import type { RunSceneOptions } from "../../render/run-scene";
 import type { SceneContext } from "../../render/view";
@@ -56,6 +57,9 @@ describe("the store's shots of the game", () => {
     const save = decodeRunSave(file, PLACEHOLDER_LADDER, { content: GAME_CONTENT });
     expect(encodeRunSave(save)).toBe(file);
     expect(save.run.status).toBe("playing");
+    // On a night there is to pick, as every run of the game's is: spare legs and all.
+    const { terms } = save.run;
+    expect(terms).toEqual(termsOf(terms.tier, terms.hints));
   });
 
   it("have every moment there is a save of, and no other", () => {

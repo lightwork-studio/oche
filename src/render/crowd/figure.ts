@@ -140,7 +140,8 @@ export function headGeometry(): THREE.BufferGeometry {
 
 /**
  * How many sides an arm has. With half as many, all the light on its edge falls on the last side before the
- * outline, and where that one is seen edge on it is a broken line of bright pixels beside a dark arm.
+ * outline, and where that one is seen edge on it is a broken line of bright pixels beside a dark arm. With
+ * these it is a thinner and darker line, and the figures' material (`crowd-view.ts`) fades out the rest.
  */
 const ARM_SIDES = 16;
 

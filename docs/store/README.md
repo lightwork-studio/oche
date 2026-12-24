@@ -49,9 +49,9 @@ scenario `store-run`): `pnpm store:runs` has the balance simulator's best bot pl
 `src/scenarios/store/moments.ts`, and keeps the saves in `runs.json`. The game goes on from there, so the leg, the
 opponent, the gold, the upgrades and the hazards are what the run has. The others, a boss's leg and a twist's, use
 scenarios that put a run at that leg and play it on. `runs.test.ts` checks that every
-screenshot and every shot of the trailer is a scene of a run whose save the game takes, or a menu before one,
-and that each save still leads to its moment. When it fails after a change to the rules, run `pnpm store:runs`
-again (three minutes), then look at the pictures and the trailer.
+screenshot and every shot of the trailer is a scene of a run whose save the game takes, on the terms of its
+night (spare legs too), or a menu before one, and that each save still leads to its moment. When it fails after a
+change to the rules, run `pnpm store:runs` again (three minutes), then look at the pictures and the trailer.
 
 The code is in `e2e/store/` (the scripts) and `src/scenarios/store/` (the pictures, the lists and the scenes
 `store-art` and `store-run`). `pictures.ts` has the capsules, `screenshots.ts` the screenshots and `trailer.ts` the shots.
