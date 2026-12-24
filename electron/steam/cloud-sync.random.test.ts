@@ -141,7 +141,11 @@ function referee(pcs: readonly FakePc[]) {
     const lost = run.results.filter((r) => r.leg === won).length;
     const isCounted =
       counted !== undefined &&
-      (counted.legs > won || (counted.legs === won && counted.losses.length >= lost));
+      (counted.legs > won ||
+        (counted.legs === won && counted.losses.length >= lost) ||
+        // Lost in the last leg it finished here, or later: that is all of it, as `ended` has it. The sync that
+        // brought it may have failed only after that.
+        (counted.lostOn !== null && counted.lostOn + 1 >= legsSeen(run)));
     const known = of(pc).ended.get(run.seed) ?? -1;
     const hasRoom = kept.every((texts) => texts.length < MAX_CONFLICT_COPIES);
     const isLost = !had && !isCounted && known < legsSeen(run) && hasRoom;
