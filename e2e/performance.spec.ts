@@ -1,7 +1,15 @@
 import type { CDPSession, Page } from "@playwright/test";
 import { expectInBudget, FRAME_BUDGET, type FrameWork, frameWork } from "./frame-budget";
 import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
-import { advance, expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
+import {
+  advance,
+  expect,
+  pickStyle,
+  scenarioUrl,
+  stableScreenshot,
+  test,
+  waitForReady,
+} from "./support";
 
 // What the game costs: how much its frames draw, that a frame with nothing new isn't drawn, and that
 // run after run leaves nothing behind in memory. e2e/scenarios.spec.ts holds every scenario to the
@@ -168,12 +176,35 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   expect((await gpuWork(page, 100)).draws, "play goes on").toBeGreaterThan(0);
 });
 
-test("the room goes on behind the title and the shop", async ({ page }) => {
+test("the room goes on behind the title, the starting styles and the shop", async ({ page }) => {
   test.setTimeout(90_000);
-  for (const scenario of ["menu-title", "run-shop"]) {
+  for (const scenario of ["menu-title", "style-choice", "run-shop"]) {
     await open(page, scenario);
     expect((await gpuWork(page, 500)).draws, scenario).toBeGreaterThan(0);
   }
+});
+
+test("the starting styles follow the choice, and the picture is drawn anew once one is picked", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await open(page, "style-choice");
+  await expect(page.getByTestId("style-handful")).toBeFocused({ timeout: 30_000 });
+  await advance(page, 400);
+  expect((await gpuWork(page, 0)).draws, "time stands still").toBe(0);
+
+  // The cards lie over the picture, so another choice shows without a new one.
+  const before = await stableScreenshot(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("style-all-weathers")).toBeFocused();
+  expect((await gpuWork(page, 0)).draws, "the same room behind the cards").toBe(0);
+  expect((await stableScreenshot(page)).equals(before), "the choice moved on").toBe(false);
+
+  // The run starts at once, before time has moved a step.
+  await page.keyboard.press("Enter");
+  expect((await gpuWork(page, 0)).draws, "the run's first leg").toBeGreaterThan(0);
+  await expect(page.getByTestId("style-choice")).toBeHidden();
+  await expect(page.getByTestId("turn-name")).toBeVisible();
 });
 
 test("a notice goes away in the pause menu, without a new picture", async ({ page }) => {
@@ -183,6 +214,7 @@ test("a notice goes away in the pause menu, without a new picture", async ({ pag
   await page.goto("/?seed=notice-e2e");
   await waitForReady(page);
   await page.getByTestId("new-run").click();
+  await pickStyle(page);
   await advance(page, 400);
   await page.keyboard.press("Escape");
   await advance(page, 20);
@@ -379,8 +411,12 @@ function playToRun(page: Page, run: number): Promise<Played> {
       const at = state.run.screen ?? (state.game.phase === "leg-over" ? "result" : "leg");
       seen.add(at === "leg" ? `leg at ${state.venue}` : at);
       const before = { ...total };
-      // A leg is long and its frames are alike, but every screen gets a frame or two.
-      hook.advance(at === "leg" ? 4000 : 700);
+      // A leg is long and its frames are alike, but every screen gets a frame or two. So this stops
+      // where the leg does: the test player looks at each screen for little more than a second, and
+      // four at once would jump over the result and the summary.
+      if (at !== "leg") hook.advance(700);
+      else
+        for (let s = 0; s < 4 && hook.state().game?.phase !== "leg-over"; s++) hook.advance(1000);
       await new Promise((r) => requestAnimationFrame(r));
       const { hud, run: now } = hook.state();
       const turn = document.querySelector('[data-testid="turn"]')?.getAttribute("data-you");
@@ -493,6 +529,7 @@ test.describe("the benchmark", () => {
       "leg at ski-lodge",
       "result",
       "shop",
+      "style",
       "summary",
       "title",
     ];
