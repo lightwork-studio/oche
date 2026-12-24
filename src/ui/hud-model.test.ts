@@ -441,6 +441,18 @@ describe("the HUD in a run", () => {
     expect(action("won")).toBe("Finish run");
   });
 
+  it("says who starts, but counts no legs: against each opponent there is only the one", () => {
+    for (const starts of [true, false]) {
+      const hud = hudModel(play(), run({ starts }));
+      expect(hud.players).toMatchObject([
+        { name: "You", legs: null, first: starts },
+        { name: "Regular", legs: null, first: !starts },
+      ]);
+    }
+    expect(hudModel(over, run()).result?.legs).toBeNull();
+    expect(hudModel(over).result?.legs).toBe("1 – 0");
+  });
+
   it("names the gold a picked card paid on a won leg's result, and none otherwise", () => {
     expect(hudModel(over, run({ purse: 40 })).result?.purse).toBe("+40 gold for the win");
     // A leg without a card, a leg lost, and a single leg outside a run pay nothing.

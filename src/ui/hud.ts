@@ -37,8 +37,8 @@ import { twistIcon } from "./twist-icons";
 /**
  * The HUD: plain HTML over the canvas, drawn from a `HudModel`. Its look lives in `hud.css`.
  *
- * - Top left, the scoreboard: each player's name, legs won and remaining score, with a marker by
- *   the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
+ * - Top left, the scoreboard: each player's name and remaining score, in a run who starts and outside one
+ *   the legs won, with a marker by the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
  *   darts left in the hand, how the visit ended, and on the player's own visit the checkout route.
  *   Under that, the economy: the player's gold and points, the hot streak with its multiplier,
  *   and the crowd meter with its multiplier.
@@ -585,7 +585,12 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        r.legs.textContent = p.first ? `Legs ${p.legs}  ·  starts` : `Legs ${p.legs}`;
+        const count = p.legs === null ? null : `Legs ${p.legs}`;
+        const starts = count === null ? "Starts" : "starts";
+        r.legs.textContent = [count, p.first ? starts : null]
+          .filter((t) => t !== null)
+          .join("  ·  ");
+        r.legs.hidden = r.legs.textContent === "";
         r.score.textContent = String(p.score);
       });
 
@@ -802,7 +807,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
             return tr;
           }),
         );
-        legs.textContent = `Legs  ${r.legs}`;
+        legs.hidden = r.legs === null;
+        legs.textContent = `Legs  ${r.legs ?? ""}`;
         action.textContent = r.action;
       }
     },

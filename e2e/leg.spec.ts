@@ -138,9 +138,11 @@ test.describe("a leg against the AI", () => {
     await expect(page.getByTestId("result-stats")).toContainText(
       `You${darts}${result.stats[0]?.average.toFixed(2)}`,
     );
-    await expect(page.getByTestId("result-legs")).toHaveText(
-      `Legs ${result.winner === 0 ? "1 – 0" : "0 – 1"}`,
-    );
+    // Against an opponent there is only the one leg, so nothing counts them.
+    await expect(page.getByTestId("result-legs")).toBeHidden();
+    await expect(page.getByTestId("scoreboard")).not.toContainText("Legs");
+    await expect(page.getByTestId("player-0")).toContainText("Starts");
+    await expect(page.getByTestId("player-1")).not.toContainText("Starts");
 
     // The result stands until the rematch: time passes and clicks on the board throw nothing.
     const atBoard = { x: 0.5, y: 0.2 };

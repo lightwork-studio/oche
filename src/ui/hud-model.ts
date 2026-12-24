@@ -520,8 +520,8 @@ export interface HudCardInput extends HudFoeInput {
 export interface HudPlayer {
   readonly name: string;
   readonly score: number;
-  /** Legs won since play started, across rematches. */
-  readonly legs: number;
+  /** Legs won since play started, across rematches. Null in a run, which plays one leg against each opponent. */
+  readonly legs: number | null;
   /** Whether it is this player's visit on show. */
   readonly active: boolean;
   /** Whether this is the person at the keyboard. */
@@ -569,8 +569,8 @@ export interface HudResult {
   readonly title: string;
   /** One sentence on how the leg was won. */
   readonly line: string;
-  /** The legs won since play started, for example `2 – 1`, in player order. */
-  readonly legs: string;
+  /** The legs won since play started, for example `2 – 1`, in player order. Null in a run (`HudPlayer.legs`). */
+  readonly legs: string | null;
   /**
    * The label of the card's button: `Rematch` for a single leg. In a run, `Next leg` after a win,
    * `Play it again` after a loss that a spare leg covers, `Run over` after any other, and `Finish run`
@@ -624,7 +624,7 @@ export function hudModel(
   const players = play.scores.map((score, i) => ({
     name: play.seats[i]?.name ?? `Player ${i + 1}`,
     score,
-    legs: play.legsWon[i] ?? 0,
+    legs: run === null ? (play.legsWon[i] ?? 0) : null,
     active: !over && i === play.turn,
     you: play.seats[i]?.kind === "human",
     first: starter(play.seats[i]?.kind === "human"),
@@ -1178,7 +1178,7 @@ function resultOf(
     won,
     title: !won ? "Leg lost" : run?.foe.quirk?.rule === true ? `${run.opponent} beaten` : "Leg won",
     line: `${won ? "You" : name} checked out${from} in ${stats?.darts ?? 0} darts.`,
-    legs: play.legsWon.join(" – "),
+    legs: run === null ? play.legsWon.join(" – ") : null,
     action: run === null ? "Rematch" : runAction(run, won),
     spare: !won && run?.stats.status === "playing" ? spareNote(run.stats.spares) : null,
     purse: won && run !== null && run.purse !== null ? `+${run.purse} gold for the win` : null,
