@@ -770,6 +770,9 @@ an aim, a throw, a push and whether the breath is held.
   fro. A click takes the aim in any case, and then the stick has to go back to its middle before it has it
   again, so one that is stuck leaves the mouse alone. The prompts follow, with the names of the kind of pad
   it is. Unplugging the one in use pauses the game. It is ignored while the window isn't in front.
+- **The settings stop the game.** Opened at the oche, they pause the leg or the lesson until they close, with
+  the board covered as under the pause menu, so nobody lines up a dart behind them. Then the game goes on with
+  the guard on throws a resumed pause has, or with the pause menu when the window lost the focus meanwhile.
 - **Focus** (`src/ui/focus.ts`, `focus-grid.ts`). One system moves the focus on every screen, for the arrow
   keys and the pad. It works out what is next from where the controls are, so a new page adds itself
   as a layer and says at most where the focus starts. When a control goes away or its page is drawn anew,

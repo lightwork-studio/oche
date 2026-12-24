@@ -71,7 +71,8 @@ import { twistIcon } from "./twist-icons";
  * - Over a dart that paid gold, a small "+N gold" that floats up and fades.
  * - In the lesson, its strip at the bottom centre in place of the controls, and in a first run's leg the
  *   hints under the right column (`lesson-panel.ts`).
- * - Bottom right, the settings gear and its panel (`settings-panel.ts`).
+ * - Bottom right, the settings gear and its panel (`settings-panel.ts`). At the oche the game stands still
+ *   while they are open, and they lie over the dimmed board as the pause menu does.
  *
  * Nothing but the buttons, the menus and the settings take the mouse, so clicks reach the game's
  * canvas. A press on them stops there, so the game never counts it as a throw.
@@ -104,7 +105,7 @@ export interface Hud {
   controls(view: ControlsView): void;
   /** Takes a press of the gamepad, wherever the player is. */
   press(press: MenuPress): void;
-  /** Whether the settings are open, which they can be over a leg that goes on: then a press is for them. */
+  /** Whether the settings are open: then a press is for them. */
   settingsOpen(): boolean;
   dispose(): void;
 }
@@ -154,6 +155,8 @@ export interface HudOptions {
   readonly onPause?: () => void;
   /** Called when the player resumes from the pause menu. */
   readonly onResume?: () => void;
+  /** Called as the settings open and close, wherever they were opened. */
+  readonly onSettings?: (open: boolean) => void;
   /** Called when the player quits to the title, from the pause menu or the summary. */
   readonly onQuitToMenu?: () => void;
   /** Called when the player steps up to the oche from a boss's announcement. */
@@ -379,8 +382,12 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   // The notice about the save shows over the screens and the menus.
   hud.append(notice, prompts);
   // The settings come after the shop and the menus, so their gear stays on top of them.
+  const veil = el("div", "hud-veil", "settings-veil");
+  veil.hidden = true;
+  hud.append(veil);
   const panel = createSettingsPanel(hud, options.settings, window, {
     onResetProgress: options.onResetProgress,
+    onToggle: options.onSettings,
     listenPad: options.listenPad,
   });
   const focus = createFocusSystem({
@@ -713,6 +720,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       shop.update(model.screen?.kind === "shop" ? model.screen : null);
       menus.update(model.screen, model.pause);
+      veil.hidden = !model.held;
+      hud.dataset.held = String(model.held);
       book.update(model.screen?.kind === "book" ? model.screen : null);
       styles.update(model.screen?.kind === "style" ? model.screen : null);
       daily.update(model.screen?.kind === "daily" ? model.screen : null);

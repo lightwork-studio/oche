@@ -1,7 +1,19 @@
 import type { Page } from "@playwright/test";
 import { checksumOf, SAVE_FORMAT, SAVE_VERSION } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
+import { hold, PAD, plugIn, tap } from "./gamepad";
+import {
+  advance,
+  drawFrame,
+  expect,
+  pickStyle,
+  readState,
+  resizeTo,
+  scenarioUrl,
+  settingsPage,
+  test,
+  waitForReady,
+} from "./support";
 
 type State = Awaited<ReturnType<typeof readState>>;
 type Game = NonNullable<State["game"]>;
@@ -266,6 +278,149 @@ test.describe("the menus", () => {
     await page.mouse.click(x, y);
     await advance(page, 20);
     expect((await game(page)).darts).toHaveLength(2);
+  });
+
+  test("the settings opened at the oche stop the game and cover the board, and it goes on as they close", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto(scenarioUrl("run-start", "gear-e2e"));
+    await waitForReady(page);
+    const panel = page.getByTestId("settings-panel");
+    const gear = page.getByTestId("settings-button");
+    const timer = async () => (await game(page)).timer?.leftMs ?? 0;
+    /** Those of the board's middle, its trebles and its doubles that can be seen. */
+    const bedsInView = async (over: string) => {
+      await drawFrame(page);
+      return page.evaluate((over) => {
+        const beds = [0, 103, 166].flatMap((r) =>
+          Array.from({ length: 8 }, (_, i) => ({
+            x: r * Math.sin((i * Math.PI) / 4),
+            y: r * Math.cos((i * Math.PI) / 4),
+          })),
+        );
+        return beds.filter((bed) => {
+          const at = window.__oche?.boardToViewport(bed) ?? { x: 0, y: 0 };
+          const top = document.elementFromPoint(at.x * innerWidth, at.y * innerHeight);
+          return top?.closest(over) == null;
+        });
+      }, over);
+    };
+    await throwDart(page, TREBLE_20);
+    await advance(page, 1000);
+
+    // Much longer than a visit has, on every page of them.
+    await gear.click();
+    await expect(panel).toBeVisible();
+    await advance(page, 20);
+    await drawFrame(page);
+    const before = await readState(page);
+    expect(before.run).toMatchObject({ paused: true, screen: null });
+    expect(before.audio.scene?.mood).toBe("paused");
+    for (const to of ["picture", "game", "controls"] as const) {
+      await settingsPage(page, to);
+      await advance(page, 20_000);
+    }
+    const after = await readState(page);
+    expect(after.game).toEqual(before.game);
+    expect(after.clock.frame).toBe(before.clock.frame);
+    // Nothing of the board to line a dart up on, as behind the pause menu.
+    await expect(page.getByTestId("reticle")).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeHidden();
+    for (const [width, height] of [
+      [1280, 720],
+      [800, 600],
+      [600, 1000],
+    ] as const) {
+      await resizeTo(page, { width, height });
+      expect(await bedsInView('[data-testid="settings-panel"]'), `${width}×${height}`).toEqual([]);
+    }
+    await resizeTo(page, { width: 1280, height: 720 });
+
+    // It goes on where it was. Neither the click that closes them nor its double click throws a dart.
+    await page.mouse.click(300, 300, { clickCount: 2 });
+    await advance(page, 20);
+    await expect(panel).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeHidden();
+    expect((await readState(page)).run?.paused).toBe(false);
+    expect((await game(page)).darts).toHaveLength(1);
+    const left = await timer();
+    expect(left).toBeLessThan(before.game?.timer?.leftMs ?? 0);
+    expect(left).toBeGreaterThan((before.game?.timer?.leftMs ?? 0) - 100);
+    // Nor does the key, though it throws at the oche too.
+    await gear.click();
+    await settingsPage(page, "controls");
+    await page.getByTestId("bind-throw-hand").click();
+    await page.keyboard.press("KeyT");
+    await page.getByTestId("bind-back-hand").click();
+    await page.keyboard.press("KeyT");
+    await page.keyboard.press("KeyT");
+    await expect(panel).toBeHidden();
+    await advance(page, 100);
+    expect(await game(page)).toMatchObject({ phase: "aiming", dartsLeft: 2 });
+    await advance(page, 500);
+    await page.keyboard.press("KeyT");
+    await advance(page, 20);
+    const flying = await game(page);
+    expect(flying.phase).toBe("flight");
+
+    // A dart in the air waits as well.
+    await gear.click();
+    await advance(page, 5000);
+    expect(await game(page)).toEqual(flying);
+    // The window loses the focus: then the pause menu is what they lead back to.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await advance(page, 20);
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId("volume")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await advance(page, 5000);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    await expect(page.getByTestId("resume")).toBeFocused();
+    expect(await game(page)).toEqual(flying);
+    await page.keyboard.press("Enter");
+    await advance(page, 1000);
+    expect((await game(page)).darts).toHaveLength(2);
+  });
+
+  test("the settings let go of a dart gripped for a flick, and stop the lesson's clock too", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await plugIn(page);
+    await page.goto("/?seed=gear-lesson");
+    await waitForReady(page);
+    await page.getByTestId("start-lesson").click();
+    await advance(page, 700);
+    await page.getByTestId("settings-button").click();
+    await settingsPage(page, "game");
+    await page.getByTestId("flick").click();
+    const before = await game(page);
+    await advance(page, 30_000);
+    expect(await game(page)).toEqual(before);
+    // Off with the gamepad, whose trigger throws nothing by it.
+    await hold(page, PAD.rightTrigger);
+    await tap(page, PAD.b);
+    await expect(page.getByTestId("settings-panel")).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeHidden();
+    await advance(page, 600);
+    expect(await game(page)).toMatchObject({ phase: "aiming", darts: [] });
+
+    // The gear from the keyboard, in the middle of a push.
+    await page.mouse.move(640, 250);
+    await page.mouse.down();
+    await advance(page, 20);
+    expect((await readState(page)).controls?.gripped).toBe(true);
+    await page.getByTestId("settings-button").focus();
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    await drawFrame(page);
+    expect((await readState(page)).controls?.gripped).toBe(false);
+    await page.mouse.move(640, 100);
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+    await advance(page, 600);
+    expect(await game(page)).toMatchObject({ phase: "aiming", darts: [] });
   });
 
   test("quit to the title saves first, Continue picks the run up, and New run asks before replacing it", async ({
