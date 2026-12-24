@@ -174,40 +174,41 @@ Runs won:
 
 | Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
 | -------- | ------- | ------- | ------- | ------- | ------- |
-| Tuesday  | 0.0%    | 0.0%    | 7.0%    | 55.7%   | 86.3%   |
-| Thursday | 0.0%    | 0.0%    | 0.3%    | 16.0%   | 46.0%   |
-| Saturday | 0.0%    | 0.0%    | 0.0%    | 3.0%    | 8.3%    |
+| Tuesday  | 0.0%    | 0.0%    | 9.0%    | 58.0%   | 86.3%   |
+| Thursday | 0.0%    | 0.0%    | 0.3%    | 16.3%   | 48.3%   |
+| Saturday | 0.0%    | 0.0%    | 0.0%    | 2.0%    | 12.7%   |
 
 Legs won a run:
 
 | Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
 | -------- | ------- | ------- | ------- | ------- | ------- |
-| Tuesday  | 1.4     | 4.1     | 8.2     | 11.6    | 12.6    |
-| Thursday | 0.7     | 2.1     | 5.0     | 8.6     | 10.8    |
-| Saturday | 0.3     | 0.9     | 2.6     | 5.1     | 6.9     |
+| Tuesday  | 1.5     | 4.1     | 8.3     | 11.7    | 12.7    |
+| Thursday | 0.7     | 2.1     | 5.0     | 8.8     | 10.9    |
+| Saturday | 0.3     | 0.9     | 2.6     | 5.3     | 7.1     |
 
 Run score with the night's factor, on average:
 
 | Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
 | -------- | ------- | ------- | ------- | ------- | ------- |
-| Tuesday  | 2,070   | 5,166   | 10,411  | 14,758  | 16,223  |
-| Thursday | 2,085   | 4,688   | 10,034  | 17,206  | 21,275  |
-| Saturday | 2,466   | 4,625   | 9,865   | 18,281  | 23,910  |
+| Tuesday  | 2,074   | 5,202   | 10,468  | 14,891  | 16,278  |
+| Thursday | 2,086   | 4,680   | 10,077  | 17,378  | 21,620  |
+| Saturday | 2,466   | 4,625   | 9,907   | 18,666  | 24,700  |
 
 Won runs that used a spare leg:
 
 | Night    | Skill 1 | Skill 2 | Skill 3  | Skill 4    | Skill 5    |
 | -------- | ------- | ------- | -------- | ---------- | ---------- |
-| Tuesday  | 0 of 0  | 0 of 0  | 17 of 21 | 123 of 167 | 139 of 259 |
-| Thursday | 0 of 0  | 0 of 0  | 0 of 1   | 35 of 48   | 84 of 138  |
-| Saturday | 0 of 0  | 0 of 0  | 0 of 0   | 0 of 9     | 0 of 25    |
+| Tuesday  | 0 of 0  | 0 of 0  | 24 of 27 | 129 of 174 | 123 of 259 |
+| Thursday | 0 of 0  | 0 of 0  | 1 of 1   | 34 of 49   | 83 of 145  |
+| Saturday | 0 of 0  | 0 of 0  | 0 of 0   | 0 of 6     | 0 of 38    |
 
 - **The spare legs do most of it.** On the Thursday the ladder is the one of the plain report, where the
-  first loss is the last, and at skills 4 and 5 the win rate is still about three times that of the
-  _House Darts_ [above](#the-styles).
+  first loss is the last, and yet the win rate is about three times that of the _House Darts_
+  [above](#the-styles) at skill 4, and more than twice at skill 5.
 - **A harder night pays more from skill 4 on.** At skills 2 and 3 the gentler one does, since a run there
-  gets so much further. At skill 1 a run is over so soon that it hardly matters. That is how the factors were picked: with ×2 the Saturday was worth less than the Thursday
-  at every skill. They and the strengths are first values, and M4.T7 balances them.
+  gets so much further. At skill 1 a run is over so soon that it hardly matters. That is how the factors
+  were picked: with ×2 the Saturday was worth less than the Thursday at every skill. They and the
+  strengths are first values, and M4.T7 balances them.
 - A bot at skill 1 wins fewer than half of its first legs even on the Tuesday.
 - The standard error of a win rate is up to 2.9 points.
 - **The hints change nothing here.** The bot always knows its checkouts, so what playing without them costs
