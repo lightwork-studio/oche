@@ -191,6 +191,16 @@ async function faultsOnPage({
         faults.push(`out of ${nameOf(holder)}: ${nameOf(e)}`);
       }
     }
+    // A value that says one thing, such as "0 of 11", reads as one only on one line. What it is of may take
+    // two, and so may a value with more to it, such as "5 legs, run score 12,158".
+    for (const { e, rects, says } of texts) {
+      if (/, |[·(]/.test(e.textContent ?? "")) continue;
+      if (!e.matches(".hud-stats td:not(:first-child), .hud-goal-progress, .hud-book-count"))
+        continue;
+      if (Math.max(...rects.map((r) => r.top)) > Math.min(...rects.map((r) => r.bottom))) {
+        faults.push(`on more than one line: ${says}`);
+      }
+    }
     // The way on from a screen is always on show, also where the rest of it scrolls.
     const WAYS_ON =
       ".hud-shop-foot button, .hud-screen-buttons button, .hud-result .hud-action, .hud-style-back, .hud-book-back";
