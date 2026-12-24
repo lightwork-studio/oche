@@ -233,6 +233,11 @@ test.describe("the menus", () => {
       profile: { totals: { runs: 2 } },
     });
     expect(missed?.daily).not.toBeNull();
+    // It comes up again until it has been on show for a moment.
+    await page.reload();
+    await waitForReady(page);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await advance(page, GUARD_MS);
     await page.reload();
     await waitForReady(page);
     await advance(page, 100);

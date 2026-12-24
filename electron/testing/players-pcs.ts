@@ -14,6 +14,7 @@ import { createPatience } from "../../src/platform/patience";
 import { createProfileKeeper } from "../../src/platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../../src/platform/run-save";
 import { createSaveSlot, memorySaveStorage } from "../../src/platform/save-slot";
+import { createSettingsStore } from "../../src/platform/settings";
 import type { TextStorage } from "../../src/platform/storage";
 import { createDailyGame, type DailyGame } from "../../src/render/daily-game";
 import type { FileStore } from "../file-store";
@@ -65,6 +66,8 @@ function picked(run: RunState): RunState {
 export function createPc(server: CloudServer, name: string) {
   const files = memorySaveStorage();
   const states = memorySaveStorage();
+  /** The settings, which stay on this PC. */
+  const settings = memorySaveStorage();
   const log: string[] = [];
   /** Steam's copy on this PC, and the server's text it last knew. */
   const steam = { text: null as string | null, known: null as string | null, isFull: false };
@@ -118,6 +121,7 @@ export function createPc(server: CloudServer, name: string) {
     const { saves } = playing();
     const run = createDailyGame(`${name}-page-${++pages}`, {
       storage: saves,
+      settings: createSettingsStore({ storage: settings }),
       now: () => NOW,
       start: "title",
       page: { events, hidden: () => false },

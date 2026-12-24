@@ -201,7 +201,10 @@ export interface OcheGame {
   pause?(): void;
   /** The pause menu's Resume. */
   resume?(): void;
-  /** Back to the title, from the pause menu or the summary, saving the run first. */
+  /**
+   * Back to the title, from the pause menu or the summary, saving the run first. From the last leg's result it
+   * goes to the summary, and to the title from there.
+   */
   quitToMenu?(): void;
   /** The button that dismisses the notice about the save. */
   dismissNotice?(): void;

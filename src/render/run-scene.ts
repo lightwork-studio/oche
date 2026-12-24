@@ -239,7 +239,8 @@ export interface RunGame extends OcheGame {
  *   which shows the run's summary, with its seed. From the summary the player starts a new run on a new
  *   seed, or goes back to the title.
  * - **The summary comes up once,** however the player leaves the last result: quitting from there leads to it,
- *   and when the game was closed instead, the next title gives way to it (`summaries.ts`).
+ *   and when the game was closed instead, the next title gives way to it (`summaries.ts`). It counts as seen
+ *   after `SCREEN_GUARD_MS`, or once the player leaves it. Leaving it saves the run only if that failed before.
  * - **The shop.** "Next leg" opens the shop (`core/run/shop.ts`) first. The player buys, sells
  *   and rerolls there, and its Continue button starts the next leg. For `SCREEN_GUARD_MS` after
  *   it comes up, it ignores its buttons, so a press meant for the button before doesn't buy.
@@ -554,21 +555,33 @@ export function createRunGame(
   };
   /** Whether the summary came up unasked: a press right after that was meant for what was there before. */
   let unasked = false;
-  const summarySeen = (): void => {
-    if (!summaries.has(session.run)) summaries.add(session.run);
+  /**
+   * Whether the summary on show still has to be noted as seen: once it has been up for its guard time, or as
+   * the player leaves it. A game that stops before it was drawn shows it again.
+   */
+  let unnoted = false;
+  const noteSummary = (): void => {
+    if (unnoted) summaries.add(session.run);
+    unnoted = false;
+  };
+  const summaryUp = (): void => {
+    unnoted = !summaries.has(session.run);
     unseen = false;
     // It lists all of what the run earned.
     earned.clear();
+    // The run was saved as it ended, and nothing of it changes any more. Another tab may have saved a newer
+    // one since, so leaving the summary mustn't save this one again, unless that failed.
+    if (failures === 0) dirty = false;
   };
   const showSummary = (byItself = false): void => {
     screen = "summary";
     shown = null;
     pending = null;
     unasked = byItself;
-    summarySeen();
+    summaryUp();
   };
   lookForUnseen();
-  if (screen === "summary") summarySeen();
+  if (screen === "summary") summaryUp();
   /** Whether a save that failed is due again. */
   const retryDue = (): boolean => dirty && failures > 0 && unsavedMs >= retryMs();
   /**
@@ -778,6 +791,7 @@ export function createRunGame(
         screenMs = 0;
       }
       screenMs += dtMs;
+      if (ready("summary")) noteSummary();
       if (keeper?.retry(dtMs, patience.haste())) profileRead("sometimes");
       tryAgain(dtMs);
     },
@@ -928,7 +942,9 @@ export function createRunGame(
     quitToMenu() {
       if (!paused && screen !== "summary") return;
       if (screen === "summary" && unasked && !ready("summary")) return;
-      if (started) save(SAVE_WAIT_MS);
+      if (started && (screen !== "summary" || dirty)) save(SAVE_WAIT_MS);
+      else keeper?.save(SAVE_WAIT_MS);
+      if (screen === "summary") noteSummary();
       paused = false;
       if (screen === null && started && session.run.status !== "playing") {
         // The last leg's result is on show, and the summary is still to come.

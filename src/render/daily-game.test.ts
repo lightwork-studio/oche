@@ -757,14 +757,90 @@ describe("the summary of a run that is over", () => {
 
   it("isn't shown again after the player went there from the result", () => {
     for (const { kind, won } of cases) {
-      const { load } = pc();
-      const game = load();
-      start(game, kind);
-      playOut(game, won);
-      game.resultAction();
-      expect(game.run()?.screen).toBe("summary");
-      expect(load().run()?.screen).toBe("title");
+      for (const leaves of [true, false]) {
+        const { load } = pc();
+        const game = load();
+        start(game, kind);
+        playOut(game, won);
+        game.resultAction();
+        expect(game.run()?.screen).toBe("summary");
+        // They may leave it at once.
+        if (leaves) game.quitToMenu?.();
+        else idle(game, SCREEN_GUARD_MS + STEP);
+        expect(load().run()?.screen).toBe("title");
+      }
     }
+  });
+
+  it.each(cases)("comes up until it was really on show: $kind, $how", ({ kind, won }) => {
+    const { load } = pc();
+    const game = load();
+    start(game, kind);
+    playOut(game, won);
+    // Starts that stop before a frame is drawn, or right after the first.
+    for (const ms of [0, 0, STEP, 100]) {
+      const again = load();
+      expect(again.run()?.screen).toBe("summary");
+      idle(again, ms);
+    }
+    idle(load(), SCREEN_GUARD_MS + STEP);
+    expect(load().run()?.screen).toBe("title");
+  });
+
+  it("never writes its run over a newer one from another tab, however the player leaves it", () => {
+    const ways: Record<string, (tab: DailyGame) => void> = {
+      menu: (tab) => tab.quitToMenu?.(),
+      "New run, back and menu": (tab) => {
+        tab.newRun?.();
+        expect(tab.run()?.screen).toBe("style");
+        idle(tab, SCREEN_GUARD_MS + STEP);
+        tab.back?.();
+        expect(tab.run()?.screen).toBe("summary");
+        idle(tab, SCREEN_GUARD_MS + STEP);
+        tab.quitToMenu?.();
+      },
+      "closing the tab": (tab) => tab.flush?.(),
+    };
+    for (const [way, leave] of Object.entries(ways)) {
+      // The tab opened on the summary, or went there from the last result.
+      for (const opened of [true, false]) {
+        const { saves, load } = pc();
+        const first = load();
+        startOther(first);
+        playOut(first, false);
+        const second = load();
+        const [stays, plays] = opened ? [second, first] : [first, second];
+        for (const tab of [first, second]) {
+          if (tab === first) tab.resultAction();
+          expect(tab.run()?.screen).toBe("summary");
+          idle(tab, SCREEN_GUARD_MS + STEP);
+        }
+        plays.newRun?.();
+        pickStyle(plays);
+        toTitle(plays);
+        const newer = text(saves, RUN.save);
+        expect(savedOther(saves)).toMatchObject({ number: 2, status: "playing" });
+
+        leave(stays);
+        expect(text(saves, RUN.save), `${way}, ${opened ? "opened" : "played"}`).toBe(newer);
+        expect(load().run()).toMatchObject({ screen: "title", canContinue: true });
+      }
+    }
+  });
+
+  it("comes up for each try at a day's run, also when two went the same way", () => {
+    const { saves, load } = pc();
+    const game = load();
+    start(game, "daily");
+    playOut(game, false);
+    const { results } = savedDaily(saves);
+    game.resultAction();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    // Another try, from the summary, also lost without a dart. The game is closed at its last result.
+    game.startDaily();
+    playOut(game, false);
+    expect(savedDaily(saves)).toMatchObject({ number: 2, results });
+    expect(load().run()).toMatchObject({ screen: "summary", number: 2 });
   });
 
   it("comes up for both kinds of run, one after the other", () => {
