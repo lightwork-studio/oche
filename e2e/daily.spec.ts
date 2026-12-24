@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { runScore } from "./content";
 import { focused, focusShows, look, PAD, plugIn, tap } from "./gamepad";
 import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
 
@@ -126,8 +127,10 @@ test.describe("the daily run", () => {
     await waitForReady(page);
     const row = (label: string) =>
       page.getByTestId("run-summary").getByRole("row", { name: new RegExp(`^${label}`) });
-    await expect(row("Run score")).toContainText("9,360, sway assist");
-    await expect(row("Best of the day")).toContainText("5 legs, run score 12,158, sway assist");
+    await expect(row("Run score")).toContainText(`${runScore("thursday", 6240)}, sway assist`);
+    await expect(row("Best of the day")).toContainText(
+      `5 legs, run score ${runScore("thursday", 8105)}, sway assist`,
+    );
     await expect(row("Tries")).toContainText("3");
     await expect(page.getByTestId("summary-seed")).toBeHidden();
 

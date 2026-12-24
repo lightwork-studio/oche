@@ -79,18 +79,24 @@ const filesOf = (run: RunState) =>
     [PROFILE_SLOT]: encodeProfile(withDays(regular())),
   });
 
-/** Yesterday's daily run is still at its fourth leg as the player starts today's. */
+/** Yesterday's daily run, still at its fourth leg. */
+export const unfinishedDaily = (): RunState => dailyOf(YESTERDAY, 13, [3, 4825], { over: false });
+
+/** A third try at today's daily run, with the sway assist, which fell short of the best. */
+export const lostDaily = (): RunState => dailyOf(TODAY, 13, [4, 6240], { eased: true });
+
+/** The player starts today's daily run with `unfinishedDaily` in the slot. */
 export function dailyQuestion(): SceneFactory {
   return (ctx) => {
-    const storage = filesOf(dailyOf(YESTERDAY, 13, [3, 4825], { over: false }));
+    const storage = filesOf(unfinishedDaily());
     const game = createDailyGame(ctx.seed, { storage, now: SCENARIO_NOW });
     game.startDaily();
     return ocheScene(ctx, game);
   };
 }
 
-/** A third try at today's daily run, with the sway assist, which fell short of the best. */
+/** The summary of `lostDaily`. */
 export function dailySummary(): SceneFactory {
-  const storage = filesOf(dailyOf(TODAY, 13, [4, 6240], { eased: true }));
+  const storage = filesOf(lostDaily());
   return createRunScene({ storage, start: "daily", now: SCENARIO_NOW });
 }
