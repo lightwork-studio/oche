@@ -1,8 +1,9 @@
 # Contributing to Oche
 
 Oche's source is public to read, but it is not open source (see [LICENSE.md](LICENSE.md)), and we don't
-accept outside pull requests. Maintainers open a focused pull request against `main` for every change,
-and describe what changes for players, what they tested and how to undo it.
+accept outside pull requests. Maintainers open a focused pull request for every change, against `main` or a
+[feature branch](docs/review-and-merge.md#feature-branches), and describe what changes for players, what they
+tested and how to undo it.
 
 ## Local setup
 
@@ -11,14 +12,16 @@ Use the Node.js version in `.node-version` and the pnpm version in `package.json
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
-pnpm check
+pnpm check:static
 ```
 
 - `pnpm dev` starts the game with hot reload.
 - `pnpm play` builds it and opens the production build.
-- `pnpm check` runs lint (Biome), types, tests (Vitest), the build, a 100-run smoke simulation
-  (`pnpm sim:smoke`) and the browser tests (Playwright), the same as CI. CI also builds and tests
-  the Windows game (see [The desktop build](#the-desktop-build)).
+- `pnpm check:static` runs lint (Biome), types, tests (Vitest) and the build. Run it before every pull request,
+  with the browser tests your change affects: `pnpm exec playwright test e2e/<name>.spec.ts`.
+- `pnpm check` runs that, a 100-run smoke simulation (`pnpm sim:smoke`) and all browser tests (Playwright).
+  That takes a computer's full power for a quarter of an hour, so it is left to CI, which runs the same. CI
+  also builds and tests the Windows game (see [The desktop build](#the-desktop-build)).
 - `pnpm e2e` runs only the browser tests, headless in Chromium.
 - `pnpm shots` runs only the scenario checks, which write a screenshot of every scenario to
   `test-results/shots/`. `pnpm e2e` and `pnpm check` write them too.
@@ -70,7 +73,8 @@ use another folder. The window's title names the version and the commit it was b
 
 ## Continuous integration
 
-Every pull request and every push to `main` runs the `check` job in `.github/workflows/ci.yml`.
+Every pull request to `main` and every push to `main` runs the `check` job in `.github/workflows/ci.yml`. A
+pull request to a [feature branch](docs/review-and-merge.md#feature-branches) doesn't.
 Its `Windows build` job builds and tests the Windows zip every time. On `main` it also uploads the
 zip to the run's artifacts, where it stays for three days and anyone signed in to GitHub can
 download it. To get one for another branch, start the workflow by hand:

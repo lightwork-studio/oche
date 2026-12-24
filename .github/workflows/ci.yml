@@ -1,6 +1,9 @@
 name: CI
 on:
+  # Small pull requests to a feature branch are checked when that branch goes to main
+  # (docs/review-and-merge.md).
   pull_request:
+    branches: [main]
   push:
     branches: [main]
   # Run by hand on a branch, for its Windows zip.
@@ -66,13 +69,29 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Cache the system packages Chromium needs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/apt-archives
+          key: apt-${{ steps.playwright.outputs.image }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for e2e tests
-        run: pnpm exec playwright install --with-deps chromium
+        # Ubuntu's package server is sometimes so slow that these 22 MB take more than 12 minutes, so apt
+        # keeps them in a folder that is cached. It downloads only what is missing there or has a newer
+        # version. The package lists still come from that server. Usually this takes well under a minute.
+        timeout-minutes: 5
+        run: |
+          archives="$HOME/.cache/apt-archives"
+          mkdir -p "$archives/partial"
+          echo "Dir::Cache::archives \"$archives\";" | sudo tee /etc/apt/apt.conf.d/99-archives
+          pnpm exec playwright install --with-deps chromium
+          sudo rm -rf "$archives/partial" "$archives/lock"
+          sudo chown -R "$(id -u)" "$archives"
       - name: Run this shard of the browser tests
         shell: bash
         env:

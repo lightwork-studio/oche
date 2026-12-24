@@ -12,9 +12,9 @@ on upgrades, and survive the hazards the venues throw at you.
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
-pnpm dev      # play with hot reload
-pnpm check    # lint, types, tests, build and browser tests, as CI runs them
-pnpm shots    # screenshots of every scenario in test-results/shots/
+pnpm dev            # play with hot reload
+pnpm check:static   # lint, types, tests and build. CI adds the browser tests
+pnpm shots          # screenshots of every scenario in test-results/shots/
 ```
 
 ## License
