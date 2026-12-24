@@ -82,6 +82,8 @@ import { attemptAt } from "./terms";
  * **A spare leg.** A leg lost with a spare leg left leaves the run on that leg (`finishLeg`). There is no
  * shop and no choice then: `nextLeg` starts the leg again, against the same opponent.
  *
+ * **A daily run** (`daily.ts`) is marked with the first dart the player throws with the sway eased.
+ *
  * **Saving.** `save()` gives the run as plain data, any time: the run's state, plus the leg in play
  * as a `PlaySnapshot` and its stream's position. `resumeRunSession` picks it up again, so the next
  * steps are exactly the ones the session would have taken. A finished leg isn't saved: the run
@@ -485,6 +487,10 @@ function createSession(
       }
       const step = stepPlay(oche.state, oche.config, { ...input, rematch: false }, dtMs, oche.rng);
       oche.state = step.state;
+      const threw = step.events.some((e) => e.type === "released" && e.player === PLAYER);
+      if (threw && (input.swayLeft ?? 1) < 1 && run.daily?.eased === false) {
+        run = { ...run, daily: { ...run.daily, eased: true } };
+      }
       if (step.events.some((e) => e.type === "legOver")) {
         const { match, effects } = step.state;
         // The shop is shut during a leg, so the upgrades are the ones the leg was played with.
