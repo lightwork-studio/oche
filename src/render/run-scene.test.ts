@@ -723,6 +723,21 @@ describe("the run in the game", () => {
     expect(game.run()).toMatchObject({ paused: false });
   });
 
+  it("is paused as the settings close when the picture was lost behind them", () => {
+    const page = testPage();
+    const game = inRun("lost-behind", { storage: memorySaveStorage(), page });
+    play(game, 30, false);
+    game.settingsOver?.(true);
+    page.fire("webglcontextlost");
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false, lostPicture: "gone" });
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    page.fire("webglcontextrestored");
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+
   it("can't go on without a picture, whichever way the player tries", () => {
     const storage = memorySaveStorage();
     const page = testPage();
