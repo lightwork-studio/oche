@@ -1,7 +1,7 @@
 # Review and merge
 
-Start from current `main`, or from the [feature branch](#feature-branches) the change belongs to. Decide what the change should do and write down the case that will
-show it works. For a roadmap task, that is its acceptance criteria in [roadmap.md](roadmap.md).
+Start from current `main`, or from the [feature branch](#feature-branches) the change belongs to. Decide
+what the change should do and write down the case that will show it works. For a roadmap task, that is its acceptance criteria in [roadmap.md](roadmap.md).
 Keep unrelated fixes in separate pull requests, so each change can be reviewed and reverted on
 its own. Begin the title of a task PR with the task ID (for example `M1.T2: …`).
 
@@ -73,6 +73,7 @@ on its own goes straight to `main`.
   needs the maintainer's approval, its own final head needs it.
 - A failure that `check` finds is fixed in another small pull request to the feature branch. Nothing is merged
   to `main` in the hope of a later fix.
+- Once it is merged to `main`, the branch is deleted, so that every `feature/*` branch there is holds open work.
 - Keep it short: about five small pull requests or a day of work, with `main` brought in before each `check`.
 
 A pull request whose base is changed to `main` gets no CI from that alone. Close and reopen it, or push.

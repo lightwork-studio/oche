@@ -51,7 +51,8 @@ One agent session, the lead, works through this file until M6 is merged or nothi
    maintainer. Continue it instead of starting the task again. A task with such a PR is never handed
    to a new builder. This is also how a new lead resumes after a lost session. PRs from anyone else
    don't count, and they don't hold a task back. A `feature/*` branch that isn't merged is open work too:
-   the tasks ticked in its copy of this file are done, and it goes to `main` before a new one is started.
+   the tasks ticked in its copy of this file are done, a task with a small pull request merged there but no
+   tick goes on there, and the branch goes to `main` before a new one is started.
 3. **Otherwise take the next task:** the first `[ ]` task in file order that isn't a checkpoint, has
    no open PR and no tick on a feature branch, and whose prerequisites are merged. A task whose last PR was closed without merging
    waits for the maintainer: the lead asks in chat and lists it in step 7, and when the maintainer
