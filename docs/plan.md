@@ -118,7 +118,10 @@ One run a day that is the same for everybody (`src/core/run/daily.ts`).
 - **Any number of tries.** The day's best counts, and the tries are counted as they begin. Legs count as
   they end, so a run the player leaves keeps the score it got to.
 - **An update in between.** The run keeps the content version it was started with (`contentVersion`, made
-  from the rules and numbers and no texts). A score of another version is shown and never compared.
+  from the rules and numbers and no texts). A score of another version is shown and never compared. The
+  legs after the update are played with its new numbers, though. So a score under the old version may be
+  partly the new one's, and takes the place of a lower one that was played under the old version alone.
+  The game doesn't say so.
 - **Everything else counts** as in any run: stats, unlocks and achievements. Their conditions are about what
   the player does at the board, so the fixed set-up earns nothing by itself.
 - **Only on this PC.** Nothing is sent anywhere, and the clock is taken at its word.
@@ -473,8 +476,10 @@ from playing, and the game tells them.
   is won after all, or one the player left is finished, the higher number of each kind of dart counts.
   A leg that was won first, or lost twice, keeps what was counted the first time. Tons, 180s and the
   best visit count at the board's plain values, before upgrades change what a dart is worth.
-- **Two files.** The run is saved first and the profile after it, and while the run can't be stored
-  the profile isn't either, so it never knows of a leg the player gets to play again. A run started
+- **Two files.** The run is saved first and the profile after it, and while the run that is played can't
+  be stored the profile isn't either, so it never knows of a leg the player gets to play again. The other
+  saved run holds nothing back: if its file can't be written, it may load behind the profile the next
+  time, and what is played of it again counts only once it goes beyond that. A run started
   while the profile can't be read has a stand-in for its number, says so in its save
   (`RunState.provisional`), and gets its own once the profile is read. So does a run from a version 9
   save, which had none. If only the backup is left of such a run, it is the last one counted with its
@@ -483,10 +488,14 @@ from playing, and the game tells them.
 - **Daily runs** (`daily.ts`) have a list of the last eight runs and a floor of their own, so any number of
   tries leaves the other run counting. The numbers are shared, and a reset raises both floors. For
   each day and content version the profile keeps the tries and the best score, 30 of them at most, and
-  the one played longest ago makes way. The profile waits until both runs are stored. All tries of a day have
-  one seed, which is what tells other runs with the same number apart. So after damaged or held files, or with
-  the same day played in two windows, two tries can count as one. The tries and totals are then
-  too low, never too high, and the best score stays.
+  the one played longest ago makes way. A daily run at or under the floor can still improve its day's best,
+  but adds no try. One from before the last reset can't: the profile keeps that run's number too
+  (`daily.since`). While the daily run's file may still hold a stand-in for its number, the profile isn't
+  saved. All tries of a day have one seed, which is what tells other runs with the same number apart. So
+  after damaged or held files, or with the same day played in two windows, two tries can count as one. When
+  the profiles of two PCs are joined, no daily run of either counts on, unless both had counted the same
+  ([steam.md](steam.md)). In all these cases the tries and totals are too low, never too high, and the best
+  score stays.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list

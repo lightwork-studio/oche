@@ -1,17 +1,21 @@
 import { GAME_CONTENT } from "../../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
+import { SHOP } from "../../src/core/content/shop";
 import { STYLES } from "../../src/core/content/styles";
+import { dailyDay } from "../../src/core/meta/daily";
 import { legLost, legWon, runWith } from "../../src/core/meta/fixtures";
 import { NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
 import { decodeProfile } from "../../src/core/meta/profile-save";
+import { contentVersion, dailyRun, dailySeed } from "../../src/core/run/daily";
+import { decodeDailySave, encodeDailySave } from "../../src/core/run/daily-save";
 import type { RunState } from "../../src/core/run/run";
 import { decodeRunSave, encodeRunSave } from "../../src/core/run/save";
 import { createPatience } from "../../src/platform/patience";
 import { createProfileKeeper } from "../../src/platform/profile-save";
-import { RUN_SLOT } from "../../src/platform/run-save";
+import { DAILY_SLOT, RUN_SLOT } from "../../src/platform/run-save";
 import { createSaveSlot, memorySaveStorage } from "../../src/platform/save-slot";
 import type { TextStorage } from "../../src/platform/storage";
-import { createRunGame, type RunGame } from "../../src/render/run-scene";
+import { createDailyGame, type DailyGame } from "../../src/render/daily-game";
 import type { FileStore } from "../file-store";
 import type { SaveTexts } from "../steam/cloud-files";
 import { type CloudSync, createCloudSync, finishReplacing, SYNC_FILE } from "../steam/cloud-sync";
@@ -37,14 +41,26 @@ export interface Trouble {
   readonly failUntil?: number;
 }
 
+/** The day it is on every PC, and the content version its daily run is played under. */
+const NOW = new Date(2026, 11, 24, 20);
+export const TODAY = "2026-12-24";
+const CONTENT = contentVersion(PLACEHOLDER_LADDER, GAME_CONTENT, SHOP);
+
 /** One frame. */
 const STEP_MS = 1000 / 60;
 /** The run's saves are made as it goes on, so they never take the time of a whole run. */
 const MAX_STEPS = 60 * 600;
 
+/** `run` as it is saved: a leg that was played had its opponent picked. */
+function picked(run: RunState): RunState {
+  const { choice, results, leg } = run;
+  const played = results.some((r) => r.leg === leg);
+  return played && choice !== null ? { ...run, choice: { ...choice, picked: "safer" } } : run;
+}
+
 /**
  * One of the player's PCs: its saves, Steam's copy of the cloud, and the game on it. What the player
- * does goes through the page's own game and its own code for the saves (`createRunGame`).
+ * does goes through the page's own game and its own code for the saves (`createDailyGame`).
  */
 export function createPc(server: CloudServer, name: string) {
   const files = memorySaveStorage();
@@ -97,11 +113,12 @@ export function createPc(server: CloudServer, name: string) {
     return game;
   };
   /** The page from its load to its end, with `use` in between. */
-  const page = (use: (game: RunGame) => void): void => {
+  const page = (use: (game: DailyGame) => void): void => {
     const events = new EventTarget();
     const { saves } = playing();
-    const run = createRunGame(`${name}-page-${++pages}`, {
+    const run = createDailyGame(`${name}-page-${++pages}`, {
       storage: saves,
+      now: () => NOW,
       start: "title",
       page: { events, hidden: () => false },
     });
@@ -110,10 +127,12 @@ export function createPc(server: CloudServer, name: string) {
   };
   /** The saves with their backups, as the page has them. */
   const shownFiles = (): [string, string][] =>
-    ["run", "run.backup", "profile", "profile.backup"].flatMap((file) => {
-      const text = (game?.saves ?? files).read(file);
-      return text === null ? [] : [[file, text]];
-    });
+    ["run", "daily", "profile"]
+      .flatMap((slot) => [slot, `${slot}.backup`])
+      .flatMap((file) => {
+        const text = (game?.saves ?? files).read(file);
+        return text === null ? [] : [[file, text]];
+      });
 
   const pc = {
     name,
@@ -211,13 +230,36 @@ export function createPc(server: CloudServer, name: string) {
         { ...start, unlocked: [], ...(night === undefined ? {} : { tier: night }) },
         goesOn ? saved.seed : seed,
       );
-      // A leg that was played had its opponent picked.
-      const played = dealt.results.some((r) => r.leg === dealt.leg);
-      const run =
-        played && dealt.choice !== null
-          ? { ...dealt, choice: { ...dealt.choice, picked: "safer" as const } }
-          : dealt;
+      const run = picked(dealt);
       const result = slot.save(encodeRunSave({ run, leg: null }));
+      if (!result.ok) throw new Error(result.message);
+      keeper.track(run, null);
+    },
+    /**
+     * Finishes a leg of today's daily run, or of a new try when there is none to go on with or `again` says
+     * so, without throwing its darts. The second lost leg ends it.
+     */
+    playDaily(darts: number, won = true, again = false): void {
+      const { saves } = playing();
+      const slot = createSaveSlot(saves, DAILY_SLOT, {
+        decode: (text) => decodeDailySave(text, PLACEHOLDER_LADDER),
+      });
+      slot.load();
+      const keeper = createProfileKeeper(saves, GAME_CONTENT, createPatience());
+      const saved = pc.daily();
+      const goesOn = saved?.status === "playing" && !again;
+      const leg = won ? legWon({ darts }) : { ...legLost(), darts };
+      const last = Math.max(saved?.number ?? 0, pc.run()?.number ?? 0);
+      const start = goesOn ? saved : keeper.newRun(last);
+      const { number = 1, provisional = false } = start;
+      const dealt = runWith(
+        [...(goesOn ? saved.results : []), leg],
+        { ...dailyRun(TODAY, CONTENT).start, number, provisional },
+        dailySeed(TODAY),
+      );
+      const score = 100 * dealt.results.filter((r) => r.won).length;
+      const run = picked({ ...dealt, score });
+      const result = slot.save(encodeDailySave({ run, leg: null }));
       if (!result.ok) throw new Error(result.message);
       keeper.track(run, null);
     },
@@ -275,6 +317,16 @@ export function createPc(server: CloudServer, name: string) {
       const loaded = slot.load();
       return loaded.status === "loaded" ? loaded.value : null;
     },
+    /** The daily run on this PC, over or not, or null for none. */
+    daily(): RunState | null {
+      const slot = createSaveSlot(memorySaveStorage(Object.fromEntries(shownFiles())), DAILY_SLOT, {
+        decode: (text) => decodeDailySave(text, PLACEHOLDER_LADDER).run,
+      });
+      const loaded = slot.load();
+      return loaded.status === "loaded" ? loaded.value : null;
+    },
+    /** The tries and the best score of today's daily run, or null before the first. */
+    today: () => dailyDay(pc.profile().daily.days, TODAY, CONTENT),
     profile(): Profile {
       const slot = createSaveSlot(memorySaveStorage(Object.fromEntries(shownFiles())), "profile", {
         decode: decodeProfile,

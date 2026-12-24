@@ -65,7 +65,10 @@ export type ProfileNotice = "newer" | "unreadable" | "unreadable-lost" | "backup
  * changes.
  *
  * **Two saved runs.** The daily run has a slot of its own (`run-save.ts`), and the profile counts both it
- * and the other run. Whoever plays them gives both their numbers before the profile is saved.
+ * and the other run. Whoever plays them gives both their numbers before the profile is saved. Beyond that,
+ * a run that can't be saved holds the profile back only while it is the one played: the other one's
+ * progress is saved all the same. Should the game stop then, the run that wasn't saved is behind its
+ * profile, and what is played of it again counts only once it goes beyond that.
  */
 export interface ProfileKeeper {
   readonly profile: Profile;
@@ -152,8 +155,8 @@ export function createProfileKeeper(
   content: ContentRegistry,
   /** Shared with the run's saves: when one of them has waited in vain, neither waits for a while. */
   patience: Patience,
-  /** Whether every saved run is stored as the profile counted it. While one isn't, neither is the profile. */
-  allStored: () => boolean = () => true,
+  /** Whether every saved run is stored under its own number. While one isn't, the profile isn't saved. */
+  allNumbered: () => boolean = () => true,
 ): ProfileKeeper {
   const slot = createSaveSlot(storage, PROFILE_SLOT, {
     decode: (text) => decodeProfile(text),
@@ -169,7 +172,7 @@ export function createProfileKeeper(
   let sinceMs = 0;
   /** Whether `profile` goes on from the player's file, and not from a new one while that is held. */
   let based = !slot.locked;
-  /** Whether the run was stored as the profile last counted it. */
+  /** Whether the run played last was stored as the profile counted it. */
   let runStored = true;
 
   // What isn't in the file yet, to count it again on top of a file that says something else.
@@ -270,7 +273,7 @@ export function createProfileKeeper(
   };
   const save = (haste?: Haste): void => {
     // A held file is read before anything is saved over it (`read`).
-    if (dirty && !slot.locked && runStored && allStored()) write(haste);
+    if (dirty && !slot.locked && runStored && allNumbered()) write(haste);
   };
   const read = (haste?: Haste): boolean => slot.locked && reload(haste);
   /**
@@ -322,7 +325,7 @@ export function createProfileKeeper(
     get unsaved() {
       if (slot.readOnly) return "newer";
       if (slot.locked) return "locked";
-      const failed = (saved !== null && !saved.ok) || (dirty && !(runStored && allStored()));
+      const failed = (saved !== null && !saved.ok) || (dirty && !(runStored && allNumbered()));
       return storage === null || failed ? "storage" : null;
     },
     get notice() {
@@ -347,8 +350,10 @@ export function createProfileKeeper(
     numberOf,
     counts: (run) => run.provisional || stillCounts(profile, run),
     track(run, inPlay, haste, runSaved = true) {
-      runStored = runSaved;
+      const before = profile;
       const now = count(run, inPlay, false);
+      // A run that isn't played adds nothing, and holds nothing up when its save fails again.
+      if (runSaved || profile !== before) runStored = runSaved;
       save(haste);
       return now;
     },

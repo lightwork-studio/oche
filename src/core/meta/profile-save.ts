@@ -85,8 +85,8 @@ export function v2ToV3(data: unknown): unknown {
 
 /**
  * Version 3 to 4, the daily run (M6.T1): the profile gains what was counted of the daily runs, and their
- * days (`Profile.daily`): none yet. Its floor is that of the other runs, so that after a reset neither
- * kind of run counts that began before it. A `daily` field, which version 3 never wrote, is rejected with a
+ * days (`Profile.daily`): none yet. Its floor is that of the other runs, as after a reset, so nothing
+ * counts that began before it. A `daily` field, which version 3 never wrote, is rejected with a
  * `DataError`, and data that isn't shaped like version 3 is passed on as it is, for the reader to reject.
  */
 export function v3ToV4(data: unknown): unknown {
@@ -95,7 +95,7 @@ export function v3ToV4(data: unknown): unknown {
     throw new DataError("save.data.daily: version 3 has no such field");
   }
   const { floor } = data.counted;
-  return { ...data, daily: { counted: { floor, runs: [] }, days: [] } };
+  return { ...data, daily: { since: floor, counted: { floor, runs: [] }, days: [] } };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

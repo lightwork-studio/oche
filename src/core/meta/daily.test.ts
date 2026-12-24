@@ -172,11 +172,38 @@ describe("daily runs beside the other runs", () => {
   it("are gone with a reset, those in play too", () => {
     const profile = count(NEW_PROFILE, daily(1, [W]), other(2, [W]));
     const reset = resetProfile(profile, 2);
-    expect(reset.daily).toEqual({ counted: { floor: 2, runs: [] }, days: [] });
+    expect(reset.daily).toEqual({ since: 2, counted: { floor: 2, runs: [] }, days: [] });
     expect(count(reset, daily(1, [W, W]), other(2, [W, W]))).toEqual(reset);
     expect(count(reset, daily(3, [W])).daily.days).toMatchObject([{ tries: 1, best: { legs: 1 } }]);
     expect(resetSince(profile, reset)).toBe(true);
     expect(resetSince(profile, count(profile, daily(3, [W])))).toBe(false);
+  });
+});
+
+describe("a daily run that doesn't count any more", () => {
+  /** The run left on one PC, and all the tries since on another. */
+  const parked = daily(1, [W, W]);
+  const tries = Array.from({ length: COUNTED_RUNS + 1 }, (_, i) => daily(i + 2, [W]));
+  const profile = count(NEW_PROFILE, daily(1, [W]), ...tries);
+
+  it("still improves its day's best, and is no other try", () => {
+    expect(stillCounts(profile, parked)).toBe(false);
+    const now = count(profile, parked);
+    expect(today(now)).toMatchObject({ tries: COUNTED_RUNS + 2, best: { legs: 2 } });
+    expect(now).toEqual({ ...profile, daily: { ...profile.daily, days: now.daily.days } });
+    expect(count(now, parked, daily(1, [W]))).toEqual(now);
+  });
+
+  it("brings no day back that made way, and nothing from before a reset", () => {
+    const gone = { ...profile, daily: { ...profile.daily, days: [] } };
+    expect(count(gone, parked)).toEqual(gone);
+    // Today's run was played again since, and has a day of its own.
+    const again = count(resetProfile(profile), daily(20, [W]));
+    expect(count(again, parked)).toEqual(again);
+    const many = count(again, ...tries.map((r) => ({ ...r, number: r.number + 20 })));
+    expect(many.daily.counted.floor).toBeGreaterThan(many.daily.since);
+    expect(count(many, parked)).toEqual(many);
+    expect(today(count(many, daily(20, [W, W])))).toMatchObject({ best: { legs: 2 } });
   });
 });
 
@@ -196,7 +223,6 @@ describe("the days of two profiles that were both played on", () => {
     ] as const) {
       const joined = joinProfiles(stays, from);
       expect(decodeProfile(encodeProfile(joined))).toEqual(joined);
-      expect(joined.daily.counted).toEqual(stays.daily.counted);
       const byDay = [...joined.daily.days].sort((a, b) => a.day.localeCompare(b.day));
       expect(byDay).toMatchObject([
         { day: "2026-12-20", tries: 1, best: { legs: 1 } },
@@ -209,6 +235,48 @@ describe("the days of two profiles that were both played on", () => {
     }
     expect(continuesProfile(shared, ours)).toBe(true);
     expect(isWithin(shared, ours)).toBe(true);
+  });
+
+  it("count no daily run of either on, whose files are still on their PCs", () => {
+    for (const [stays, from] of [
+      [ours, theirs],
+      [theirs, ours],
+    ] as const) {
+      const joined = joinProfiles(stays, from);
+      expect(joined.daily.counted).toEqual({ floor: 3, runs: [] });
+      // The same numbers and, on one day, the same seed: nobody can tell which run is whose.
+      for (const run of [daily(2, [W, W]), daily(2, [W, W, W, W]), daily(3, [W])]) {
+        expect(stillCounts(joined, run)).toBe(false);
+        expect(count(joined, run)).toMatchObject({
+          totals: joined.totals,
+          bests: joined.bests,
+          daily: { counted: joined.daily.counted },
+        });
+      }
+      // The next one does.
+      expect(count(joined, daily(nextRunNumber(joined), [])).totals.runs).toBe(
+        joined.totals.runs + 1,
+      );
+    }
+    // With another run's number, it still doesn't get one that counts.
+    const joined = joinProfiles(count(shared, other(2, [W])), ours);
+    expect(numberTaken(joined, daily(2, [W]))).toBe(false);
+    expect(ownNumber(joined, daily(2, [W]))).toBe(2);
+  });
+
+  it("go on counting the daily run that both have counted alike", () => {
+    const joined = joinProfiles(count(ours, other(4, [W])), count(ours, other(4, [W, W])));
+    expect(joined.daily).toEqual(ours.daily);
+    const { totals } = count(joined, daily(3, [W, W]));
+    expect(totals.legsWon).toBe(joined.totals.legsWon + 1);
+  });
+
+  it("keep the last reset of either", () => {
+    const [a, b] = [resetProfile(ours), count(resetProfile(shared), daily(2, [W]))];
+    for (const joined of [joinProfiles(a, b), joinProfiles(b, a)]) {
+      expect(joined.daily).toMatchObject({ since: 3, counted: { floor: 3 } });
+      expect(count(joined, daily(3, [W, W, W, W]))).toEqual(joined);
+    }
   });
 
   it("tells a better score alone from one it has", () => {

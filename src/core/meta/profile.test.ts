@@ -322,7 +322,7 @@ describe("counting a run", () => {
     const over = { floor: MAX_RUN_NUMBER, runs: [] };
     const end = {
       ...NEW_PROFILE,
-      daily: { counted: over, days: [] },
+      daily: { since: MAX_RUN_NUMBER, counted: over, days: [] },
       counted: { floor: MAX_RUN_NUMBER, runs: [] },
     };
     expect(nextRunNumber(end)).toBe(MAX_RUN_NUMBER);
@@ -445,7 +445,7 @@ describe("resetting the profile", () => {
     };
     const reset = resetProfile(played, 4);
     const counted = { floor: 4, runs: [] };
-    expect(reset).toEqual({ ...NEW_PROFILE, counted, daily: { counted, days: [] } });
+    expect(reset).toEqual({ ...NEW_PROFILE, counted, daily: { since: 4, counted, days: [] } });
     const on = runWith([legWon(), legWon(), legWon()], { number: 4 });
     expect(count(reset, on)).toEqual(reset);
     // The next run counts from nothing.

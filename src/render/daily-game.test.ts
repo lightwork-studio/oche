@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
-import { legWon, runWith } from "../core/meta/fixtures";
+import { legLost, legWon, runWith } from "../core/meta/fixtures";
 import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
 import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../core/meta/profile-save";
 import { contentVersion, dailyRun, dailySeed, dailyStyle } from "../core/run/daily";
@@ -402,16 +402,19 @@ describe("the daily run and the other run", () => {
 
   it("still counts the parked run after more daily tries than a profile remembers", () => {
     const parked = runWith([legWon()], { number: 1 }, "parked");
-    const storage = memorySaveStorage({ [RUN.save]: otherFile(parked) });
+    const lost = Array.from({ length: COUNTED_RUNS + 1 }, (_, i): RunState => {
+      const start = { ...dailyRun(DAY, TODAY).start, number: i + 2 };
+      return runWith([legLost(), legLost()], start, dailySeed(DAY));
+    });
+    const storage = memorySaveStorage({
+      [RUN.save]: otherFile(parked),
+      [DAILY.save]: dailyFile(lost.at(-1) as RunState),
+      [PROFILE.save]: encodeProfile(count(parked, ...lost)),
+    });
     const game = open(storage);
-    const tries = COUNTED_RUNS + 2;
     game.startDaily();
-    for (let i = 0; i < tries; i++) {
-      if (i > 0) game.newRun?.();
-      loseRun(game);
-    }
-    game.quitToMenu?.();
-    expect(game.daily()?.today?.tries).toBe(tries);
+    toTitle(game);
+    expect(game.daily()?.today?.tries).toBe(COUNTED_RUNS + 2);
     expect(game.hudRun()?.progress).toMatchObject({ run: 1, counts: true });
     // The leg it plays on is counted.
     const before = savedProfile(storage).totals;
@@ -580,7 +583,7 @@ describe("the daily run's files", () => {
     });
   });
 
-  it("are saved again at the title when that failed, and the profile isn't ahead of them", () => {
+  it("are saved again at the title when that failed, and the profile waits while they are played", () => {
     const storage = memorySaveStorage();
     const game = open(storage);
     startOther(game);
@@ -594,15 +597,75 @@ describe("the daily run's files", () => {
     game.startDaily();
     stand(game, 3000);
     toTitle(game);
-    game.continueRun?.();
-    stand(game, 3000);
-    toTitle(game);
+    idle(game, PROFILE_RETRY_MS + STEP);
     expect(storage.files.has(DAILY.save)).toBe(false);
     expect(savedProfile(storage).daily.days).toEqual([]);
     held = false;
     idle(game, 10 * SAVE_RETRY_MS + 1000);
     expect(savedDaily(storage).number).toBe(2);
     expect(savedProfile(storage).daily.days).toMatchObject([{ day: DAY, tries: 1 }]);
+  });
+
+  it.each([
+    ["daily run's", DAILY_SLOT],
+    ["other run's", RUN_SLOT],
+  ])("don't keep what is played besides from being saved: the %s can't be written", (_, slot) => {
+    const storage = memorySaveStorage();
+    const { write } = storage;
+    storage.write = (name, content) => {
+      if (name.startsWith(slot)) throw new Error("EPERM");
+      write(name, content);
+    };
+    const game = open(storage);
+    const startDaily = (): void => {
+      game.startDaily();
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+    };
+    const [fails, works] =
+      slot === DAILY_SLOT
+        ? [startDaily, () => startOther(game)]
+        : [() => startOther(game), startDaily];
+    // It is left behind, and tried again all the while.
+    fails();
+    stand(game, 1000);
+    toTitle(game);
+    works();
+    loseRun(game);
+    game.quitToMenu?.();
+    idle(game, 2 * PROFILE_RETRY_MS);
+    expect(storage.files.has(slotFiles(slot).save)).toBe(false);
+    // The game stops here, and starts again.
+    const { totals } = savedProfile(storage);
+    expect(totals).toMatchObject({ runs: 2, runsLost: 1 });
+    expect(open(storage).daily()?.today).toMatchObject({ tries: 1 });
+    expect(savedProfile(storage).totals).toEqual(totals);
+  });
+
+  it("hold the profile back while they may bring back a run with a stand-in number", () => {
+    const before = count(runWith([legWon()], { number: 1 }, "old"));
+    const standIn = { ...dailyWith(2, 1), provisional: true };
+    const storage = memorySaveStorage({
+      [PROFILE.save]: encodeProfile(before),
+      [DAILY.save]: dailyFile(standIn),
+    });
+    const { write } = storage;
+    let held = true;
+    storage.write = (name, content) => {
+      if (held && name.startsWith(DAILY_SLOT)) throw new Error("EPERM");
+      write(name, content);
+    };
+    const game = open(storage);
+    startOther(game);
+    toTitle(game);
+    expect(savedDaily(storage).provisional).toBe(true);
+    expect(savedProfile(storage)).toEqual(before);
+    held = false;
+    idle(game, 10 * SAVE_RETRY_MS + 1000);
+    const { totals } = savedProfile(storage);
+    expect(totals).toMatchObject({ runs: 3, legsWon: 3 });
+    open(storage);
+    expect(savedProfile(storage).totals).toEqual(totals);
   });
 
   it("are saved as the page is left, whichever run is on", () => {
@@ -659,6 +722,50 @@ describe("runs started while the profile's file is held", () => {
     // Loaded again, none of them counts once more.
     open(storage);
     expect(savedProfile(storage)).toEqual(profile);
+  });
+
+  it("get them too when starting the daily run is what reads it", () => {
+    const before = count(runWith([legWon()], { number: 1 }, "old"));
+    const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+    const { read, write } = storage;
+    storage.read = (name) => {
+      if (name === PROFILE.save) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = open(storage);
+    startOther(game);
+    toTitle(game);
+    expect(savedOther(storage).provisional).toBe(true);
+    storage.read = read;
+    // The run that waits is saved with its number before the profile is, which has counted it.
+    const seen: boolean[] = [];
+    storage.write = (name, content) => {
+      if (name === PROFILE.save) seen.push(savedOther(storage).provisional);
+      write(name, content);
+    };
+    game.startDaily();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(true);
+    expect(savedOther(storage)).toMatchObject({ number: 2, provisional: false });
+    expect(savedDaily(storage)).toMatchObject({ number: 3, provisional: false });
+    const { totals } = savedProfile(storage);
+    expect(totals.runs).toBe(3);
+    open(storage);
+    expect(savedProfile(storage).totals).toEqual(totals);
+  });
+
+  it("have a number after the other run's, though the profile doesn't know that one", () => {
+    const old = runWith([legWon()], { number: 4 }, "old");
+    const parked = runWith([legWon()], { number: 5 }, "parked");
+    const storage = memorySaveStorage({
+      [PROFILE.save]: encodeProfile(count(old, parked)),
+      [RUN.save]: otherFile(parked),
+    });
+    const game = open(storage);
+    // Something puts an older profile back while the game is open.
+    storage.files.set(PROFILE.save, encodeProfile(count(old)));
+    game.startDaily();
+    expect(savedDaily(storage).number).toBe(6);
   });
 
   it("don't make a run of what is only on show behind the title", () => {
