@@ -738,6 +738,9 @@ an aim, a throw, a push and whether the breath is held.
   nobody can lose the way to pause, to confirm or to the settings. A key that the other's place can't take is refused
   with the reason. Keys are places on the keyboard (`code`), named by the player's own layout where the browser tells
   (`navigator.keyboard`).
+- **The settings' file** (`settings.ts`) is a small one with a version. Settings of a newer version are left as
+  they are, as a newer save is: the game plays with its defaults, keeps no change, and says so on the title
+  and in the settings.
 - **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
   `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
   save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game

@@ -179,6 +179,52 @@ describe("settings store", () => {
     });
   });
 
+  it("leaves the settings of a newer version as they are, and says so", () => {
+    const newer = { version: SETTINGS_VERSION + 1, volume: 11, glow: "blue" };
+    const storage = memoryStorage(stored(newer));
+    const text = storage.items.get(SETTINGS_FILE);
+    const page = new EventTarget();
+    const store = createSettingsStore({ storage, page });
+    expect(store.newer()).toBe(true);
+    expect(store.kept()).toBe(false);
+    expect(store.get()).toEqual(DEFAULT_SETTINGS);
+    // What the player changes holds for this session, and is written nowhere.
+    store.update({ muted: true });
+    store.see("lesson");
+    page.dispatchEvent(new Event("pagehide"));
+    store.dispose();
+    expect(store.get()).toMatchObject({ muted: true, seen: ["lesson"] });
+    expect(storage.items.get(SETTINGS_FILE)).toBe(text);
+    // Settings that make no sense aren't a newer game's, and make way.
+    for (const version of [0, "2", null]) {
+      const odd = memoryStorage(stored({ ...newer, version }));
+      const other = createSettingsStore({ storage: odd });
+      expect(other.newer(), String(version)).toBe(false);
+      other.update({ volume: 5 });
+      expect(createSettingsStore({ storage: odd }).get().volume).toBe(5);
+    }
+  });
+
+  it("finds out that settings it couldn't read are a newer version's, and tells the subscribers", () => {
+    const storage = memoryStorage(stored({ version: SETTINGS_VERSION + 1, volume: 11 }));
+    const text = storage.items.get(SETTINGS_FILE);
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    const heard: boolean[] = [];
+    store.subscribe(() => heard.push(store.newer()));
+    store.see("shop");
+    store.flush();
+    expect(store.newer()).toBe(false);
+    storage.read = read;
+    store.flush();
+    expect(heard).toEqual([true]);
+    expect(store.get().seen).toEqual(["shop"]);
+    expect(storage.items.get(SETTINGS_FILE)).toBe(text);
+  });
+
   it("keeps the valid fields and defaults the broken ones", () => {
     const store = createSettingsStore({
       storage: memoryStorage(

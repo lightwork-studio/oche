@@ -42,6 +42,7 @@ import type {
 import { createDailyGame } from "./daily-game";
 import { createEarnedQueue } from "./earned";
 import { withGuide } from "./guide";
+import { withSettingsNotice } from "./settings-notice";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
@@ -282,7 +283,7 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
       events: window,
       hidden: () => document.visibilityState === "hidden",
     };
-    const game = createDailyGame(ctx.seed, { page, ...options });
+    const game = withSettingsNotice(createDailyGame(ctx.seed, { page, ...options }), ctx.settings);
     const guided = options.guide ?? options.start === undefined;
     return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game);
   };

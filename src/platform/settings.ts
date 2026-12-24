@@ -12,7 +12,8 @@ import { type Haste, pageStorage, SAVE_WAIT_MS, type TextStorage, waitBudget } f
  * different version or a store that can't be read gives the defaults, and a field that is out of
  * range or the wrong type falls back to its own default while the valid ones are kept. Writing
  * never throws either: when storage is full or blocked, the settings still apply for the session,
- * and `kept` says that they won't outlast it.
+ * and `kept` says that they won't outlast it. Settings of a newer version of the game are left as
+ * they are, as a newer save is: nothing is written over them, and `newer` says so.
  */
 export interface Settings {
   /** Master volume, a whole number from 0 to 100. */
@@ -85,18 +86,29 @@ export const SETTINGS_FILE = "settings";
  */
 export const SETTINGS_VERSION = 1;
 
-/** Reads stored settings. Never throws: anything unusable gives the defaults (see above). */
-export function parseSettings(raw: string | null): Settings {
-  if (raw === null) return DEFAULT_SETTINGS;
+/** The fields of stored settings, or null when `raw` holds none. */
+function fieldsOf(raw: string | null): Readonly<Record<string, unknown>> | null {
+  if (raw === null) return null;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    return DEFAULT_SETTINGS;
+    return null;
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return DEFAULT_SETTINGS;
-  const stored = data as Record<string, unknown>;
-  if (stored.version !== SETTINGS_VERSION) return DEFAULT_SETTINGS;
+  const isObject = typeof data === "object" && data !== null && !Array.isArray(data);
+  return isObject ? (data as Record<string, unknown>) : null;
+}
+
+/** Whether a newer version of the game stored these settings. */
+export function isNewerSettings(raw: string | null): boolean {
+  const version = fieldsOf(raw)?.version;
+  return typeof version === "number" && version > SETTINGS_VERSION;
+}
+
+/** Reads stored settings. Never throws: anything unusable gives the defaults (see above). */
+export function parseSettings(raw: string | null): Settings {
+  const stored = fieldsOf(raw);
+  if (stored === null || stored.version !== SETTINGS_VERSION) return DEFAULT_SETTINGS;
   return {
     volume: storedVolume(stored.volume, DEFAULT_SETTINGS.volume),
     effects: storedVolume(stored.effects, DEFAULT_SETTINGS.effects),
@@ -202,6 +214,8 @@ export interface SettingsStore {
   flush(): void;
   /** Whether the settings outlast the page: there is storage, and it took them last time. */
   kept(): boolean;
+  /** Whether a newer version of the game stored settings, which are left as they are. */
+  newer(): boolean;
   /** Calls `listener` after every change, including a change of the system's setting. */
   subscribe(listener: () => void): () => void;
   /** Stores what isn't stored yet and stops. */
@@ -223,6 +237,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   const page = options.page ?? null;
   /** Whether there are stored settings that couldn't be read yet, so they aren't written over. */
   let unread = false;
+  /** Whether a newer version's settings are stored. Nothing is written over them. */
+  let newer = false;
   let settings = load();
   /** The changes that aren't stored yet. */
   let changes: Partial<Settings> = {};
@@ -237,9 +253,10 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
 
   function load(haste?: Haste): Settings {
     try {
-      const stored = parseSettings(storage?.read(SETTINGS_FILE, haste) ?? null);
+      const text = storage?.read(SETTINGS_FILE, haste) ?? null;
       unread = false;
-      return stored;
+      newer = isNewerSettings(text);
+      return parseSettings(text);
     } catch {
       unread = true;
       return DEFAULT_SETTINGS;
@@ -253,7 +270,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
    */
   function store(leftMs?: () => number): boolean {
     clearTimeout(timer);
-    if (storage === null || Object.keys(changes).length === 0) return false;
+    if (storage === null || newer || Object.keys(changes).length === 0) return false;
     const before = kept;
     const usual = patience.haste();
     const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
@@ -264,6 +281,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       const stored = load(haste());
       const seen = [...stored.seen, ...(changes.seen ?? [])];
       settings = withPatch(stored, { ...changes, seen });
+      if (newer) return true;
     }
     try {
       if (unread) throw new Error("the stored settings can't be read yet");
@@ -308,7 +326,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       if (!settings.seen.includes(what)) apply({ seen: [...settings.seen, what] });
     },
     flush,
-    kept: () => kept,
+    kept: () => kept && !newer,
+    newer: () => newer,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -124,10 +124,17 @@ export interface HudTurn {
  * - `backup`: the latest save couldn't be read, so the run went on from the one before it.
  * - `locked`: there is a save, but another program holds its file. The title keeps trying.
  *
- * The kinds that start with `progress-` say the same of the player's profile.
+ * The kinds that start with `progress-` say the same of the player's profile, and `settings-newer` of
+ * their settings.
  */
 export type HudNoticeKind =
-  "newer" | "unreadable" | "unreadable-lost" | "backup" | "locked" | ProgressNoticeKind;
+  | "newer"
+  | "unreadable"
+  | "unreadable-lost"
+  | "backup"
+  | "locked"
+  | "settings-newer"
+  | ProgressNoticeKind;
 
 export interface HudNotice {
   readonly kind: HudNoticeKind;
@@ -706,6 +713,7 @@ export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
   "unreadable-lost": `Your saved run couldn't be read. ${GAME_NAME} couldn't keep a copy of the damaged save, so the next run replaces it.`,
   backup: "Your last save couldn't be read, so the run goes on from the save before it.",
   locked: `Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. ${GAME_NAME} keeps trying, and leaves the save as it is.`,
+  "settings-newer": `Your settings are from a newer version of ${GAME_NAME}. They are kept as they are, and what you change here won't be saved.`,
   ...PROGRESS_NOTICES,
 };
 

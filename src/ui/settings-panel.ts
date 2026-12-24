@@ -58,6 +58,12 @@ export interface SettingsPanelOptions {
   readonly listenPad?: ListenPad | undefined;
 }
 
+/** What the panel says while the settings aren't saved, by why. */
+const NOT_KEPT = {
+  newer: `Your settings are from a newer version of ${GAME_NAME}, so they are kept as they are and what you change here isn't saved.`,
+  storage: `${GAME_NAME} can't save your settings here, so they only last until you close it.`,
+} as const;
+
 const PAGES = [
   ["sound", "Sound"],
   ["picture", "Picture"],
@@ -124,10 +130,7 @@ export function createSettingsPanel(
   const reset = onResetProgress === undefined ? null : createResetProgress(onResetProgress);
   const bindings = createBindingRows(settings, win, options.listenPad);
 
-  const notKept = settingNote(
-    `${GAME_NAME} can't save your settings here, so they only last until you close it.`,
-    "settings-not-kept",
-  );
+  const notKept = settingNote(NOT_KEPT.storage, "settings-not-kept");
   notKept.classList.add("hud-settings-not-kept");
   notKept.setAttribute("role", "status");
 
@@ -198,6 +201,7 @@ export function createSettingsPanel(
     textSize.pick(s.textSize);
     sway.pick(s.swayAssist);
     box.dataset.muted = String(s.muted || s.volume === 0);
+    notKept.textContent = settings.newer() ? NOT_KEPT.newer : NOT_KEPT.storage;
     notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
   };
   sync();
