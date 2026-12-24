@@ -11,6 +11,7 @@ import { PATIENCE_MS } from "../src/platform/patience";
 import { createSettingsStore, parseSettings } from "../src/platform/settings";
 import { SAVE_WAIT_MS } from "../src/platform/storage";
 import { createRunGame, type RunPage } from "../src/render/run-scene";
+import { pickStyle } from "../src/testing/pick-style";
 import { createFileStore } from "./file-store";
 
 /**
@@ -167,6 +168,7 @@ describe("the player's profile, while a file stays held", () => {
       while (game.state.phase !== "leg-over") play(60);
       game.resultAction();
       game.newRun?.();
+      pickStyle(game);
     };
     waitInVain(60_000);
     next();
@@ -201,6 +203,7 @@ describe("the time one save may take", () => {
     scanner.eachMs = 130;
     const before = now();
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()).toMatchObject({ number: 2, screen: null });
     expect(now() - before).toBeGreaterThanOrEqual(scanner.eachMs);
     expect(now() - before).toBeLessThanOrEqual(SAVE_WAIT_MS);

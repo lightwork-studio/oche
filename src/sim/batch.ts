@@ -1,5 +1,6 @@
 import { GAME_CONTENT } from "../core/content/game";
 import type { ContentRegistry } from "../core/content/registry";
+import { FIRST_STYLE, hasStyle, STYLES } from "../core/content/styles";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { openUpgrades } from "../core/meta/unlocks";
 import { type BotKind, DEFAULT_BOT } from "./bots";
@@ -24,6 +25,8 @@ export interface SimArgs {
   readonly probes: number;
   /** What the runs can draw from. */
   readonly profile: SimProfile;
+  /** The starting style of the runs and the dealt legs, by ID: the first when left out. */
+  readonly style?: string;
   /** Dealt legs at each skill, for the outlier report (`outliers.ts`). None when left out. */
   readonly outliers?: number;
   /** Who plays: `DEFAULT_BOT` when left out. */
@@ -52,12 +55,13 @@ export function unlockedOf(
 
 /** The options a batch's tasks are played with. */
 export function playedWith(
-  args: Pick<SimArgs, "profile" | "bot" | "hurry">,
+  args: Pick<SimArgs, "profile" | "style" | "bot" | "hurry">,
   options: SimOptions = {},
 ): SimOptions {
   return {
     unlocked: unlockedOf(args.profile, options.content),
     ...options,
+    style: args.style ?? options.style ?? FIRST_STYLE,
     bot: args.bot ?? options.bot ?? DEFAULT_BOT,
     hurry: args.hurry ?? options.hurry ?? 1,
   };
@@ -194,6 +198,15 @@ export function assertArgs(args: SimArgs): void {
   }
   if (!SIM_PROFILES.includes(args.profile)) {
     throw new RangeError(`the profile is ${SIM_PROFILES.join(" or ")}: ${args.profile}`);
+  }
+  if (args.style !== undefined && !hasStyle(args.style)) {
+    throw new RangeError(
+      `the style is one of ${STYLES.map((s) => s.id).join(", ")}: ${args.style}`,
+    );
+  }
+  // They measure upgrades against each other, four of them at once in some, with the plain style.
+  if (args.probes > 0 && (args.style ?? FIRST_STYLE) !== FIRST_STYLE) {
+    throw new RangeError(`the probes are played with ${FIRST_STYLE} only`);
   }
   if (args.skills.length === 0) throw new RangeError("give at least one skill");
   for (const skill of args.skills) {

@@ -1,5 +1,5 @@
 import type { CrowdReaction, MissSurface, SoundCue } from "../audio/cues";
-import type { MatchEvent } from "../core/match/match";
+import type { MatchEvent, Visit } from "../core/match/match";
 import type { PlayEvent, Seat } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { Vec2 } from "../core/vec2";
@@ -34,6 +34,11 @@ export interface Cues {
   readonly sounds: readonly SoundCue[];
   /** The callout to show, the biggest moment's if there were several, or null. */
   readonly callout: Callout | null;
+  /**
+   * The place in the visit of the dart that made the 180 or the checkout called out, or null for any
+   * other callout. It needn't be the one that just landed: more may follow the one that made 180.
+   */
+  readonly madeBy: number | null;
   /** How long the game stands still, in milliseconds. */
   readonly hitStopMs: number;
   /** How hard the view shakes: 0 for none, 1 for a dart in a single. */
@@ -65,6 +70,25 @@ export const SHAKE = Object.freeze({
 
 /** The callout for a visit of 180. */
 export const MAXIMUM_TEXT = "ONE HUNDRED AND EIGHTY";
+
+const ONES =
+  "ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN SEVENTEEN EIGHTEEN NINETEEN".split(
+    " ",
+  );
+const TENS = "TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY".split(" ");
+
+/** `total` as a caller says it, `TWO HUNDRED AND FORTY`: a whole number from 1. From 1,000, digits. */
+export function calledTotal(total: number): string {
+  if (total >= 1000) return String(total);
+  const hundreds = Math.floor(total / 100);
+  const rest = total % 100;
+  const below =
+    rest < 20
+      ? ONES[rest]
+      : [TENS[Math.floor(rest / 10) - 2], ...(rest % 10 === 0 ? [] : [ONES[rest % 10]])].join("-");
+  if (hundreds === 0) return below ?? "";
+  return `${ONES[hundreds]} HUNDRED${rest === 0 ? "" : ` AND ${below}`}`;
+}
 
 const PRIORITY: Readonly<Record<CalloutTone, number>> = {
   treble: 1,
@@ -128,6 +152,7 @@ export function withRunWon(cues: Cues): Cues {
 export const NO_CUES: Cues = Object.freeze({
   sounds: Object.freeze([]),
   callout: null,
+  madeBy: null,
   hitStopMs: 0,
   shake: 0,
   gold: null,
@@ -135,14 +160,15 @@ export const NO_CUES: Cues = Object.freeze({
 });
 
 /**
- * What the events of one step call for. Only darts that land count: a dart the visit timer
- * counted as a miss was never thrown, so it makes no sound.
+ * What the events of one step call for. A dart the visit timer counted as a miss was never thrown, so
+ * it makes no sound. The visit it ends is still called.
  *
  * - `dartThrown`: a thunk and a shake by ring. A treble or the bull that scores also gets a
  *   callout ("TREBLE 20", "BULLSEYE") and a hit-stop.
  * - `bust`: the bust sound and "BUST".
- * - `visitEnded` with a total of 180: the maximum sound, "ONE HUNDRED AND EIGHTY" and a longer
- *   hit-stop.
+ * - `visitEnded` with a total of 180, or with 180 from its first three darts when it has more: the
+ *   maximum sound, the visit's total in words ("ONE HUNDRED AND EIGHTY", or "TWO HUNDRED AND FORTY"
+ *   after a fourth treble 20) and a longer hit-stop. `madeBy` is the dart that took it to 180.
  * - `legWon`: the checkout sound, "CHECKOUT 96" with the score the visit finished from, and the
  *   longest hit-stop.
  *
@@ -158,35 +184,40 @@ export function cuesFor(
 ): Cues {
   const sounds: SoundCue[] = [];
   let callout: Callout | null = null;
+  let madeBy: number | null = null;
   let hitStopMs = 0;
   let shake = 0;
   let gold: Cues["gold"] = null;
   const you = (player: number): boolean => seats[player]?.kind === "human";
-  const show = (next: Callout): void => {
-    if (callout === null || PRIORITY[next.tone] > PRIORITY[callout.tone]) callout = next;
+  const show = (next: Callout, by: number | null): void => {
+    if (callout !== null && PRIORITY[next.tone] <= PRIORITY[callout.tone]) return;
+    callout = next;
+    madeBy = by;
   };
 
   for (const event of events) {
-    if (event.type !== "landed") continue;
+    if (event.type !== "landed" && event.type !== "timedOut") continue;
+    const dart = event.type === "landed" ? event.dart : null;
     const paid = event.rewards.reduce((sum, r) => sum + r.gold, 0);
-    if (paid > 0) gold = { amount: paid, at: event.dart.landing };
+    if (paid > 0 && dart !== null) gold = { amount: paid, at: dart.landing };
     for (const m of event.match) {
+      if (dart === null && m.type !== "visitEnded") continue;
       const cue = matchCue(m);
       if (cue === null) continue;
       if (cue.sound !== null) {
         sounds.push(
-          cue.sound.name === "thunk" && cue.sound.ring === "miss"
-            ? { ...cue.sound, surface: surfaceAt(event.dart.landing) }
+          cue.sound.name === "thunk" && cue.sound.ring === "miss" && dart !== null
+            ? { ...cue.sound, surface: surfaceAt(dart.landing) }
             : cue.sound,
         );
       }
-      if (cue.callout !== null) show({ ...cue.callout, you: you(cue.player) });
+      if (cue.callout !== null) show({ ...cue.callout, you: you(cue.player) }, cue.madeBy ?? null);
       hitStopMs = Math.max(hitStopMs, cue.hitStopMs);
       shake = Math.max(shake, cue.shake);
     }
   }
   if (sounds.length === 0 && callout === null && gold === null) return NO_CUES;
-  return { sounds, callout, hitStopMs, shake, gold, crowd: crowdFor(callout) };
+  return { sounds, callout, madeBy, hitStopMs, shake, gold, crowd: crowdFor(callout) };
 }
 
 /** The crowd's reaction to the moment that was called out, or null for the smaller ones. */
@@ -195,10 +226,23 @@ function crowdFor(callout: Callout | null): CrowdReaction | null {
   return CROWD_REACTIONS[callout.tone][callout.you ? "you" : "them"];
 }
 
+/**
+ * The place of the dart that made a visit a 180, or null for a visit that isn't one: 180 in all, or
+ * with its first three darts.
+ */
+function maximumBy({ darts, scored, scoreBefore }: Visit): number | null {
+  const made = darts.findIndex((d) => scoreBefore - d.scoreAfter === 180);
+  const third = darts[2];
+  const inThree = third !== undefined && scoreBefore - third.scoreAfter === 180;
+  return made >= 0 && (scored === 180 || inThree) ? made : null;
+}
+
 interface MatchCue {
   readonly player: number;
   readonly sound: SoundCue | null;
   readonly callout: Omit<Callout, "you"> | null;
+  /** `Cues.madeBy`, for a 180 and a checkout. */
+  readonly madeBy?: number;
   readonly hitStopMs: number;
   readonly shake: number;
 }
@@ -230,11 +274,13 @@ function matchCue(event: MatchEvent): MatchCue | null {
       };
     case "visitEnded": {
       const { visit } = event;
-      if (visit.bust !== null || visit.checkout || visit.scored !== 180) return null;
+      const madeBy = maximumBy(visit);
+      if (visit.bust !== null || visit.checkout || madeBy === null) return null;
       return {
         player: visit.player,
         sound: { name: "maximum" },
-        callout: { text: MAXIMUM_TEXT, tone: "maximum" },
+        callout: { text: calledTotal(visit.scored), tone: "maximum" },
+        madeBy,
         hitStopMs: HIT_STOP_MS.maximum,
         shake: SHAKE.maximum,
       };
@@ -246,6 +292,7 @@ function matchCue(event: MatchEvent): MatchCue | null {
         player: event.result.winner,
         sound: { name: "checkout" },
         callout: { text: from === undefined ? "CHECKOUT" : `CHECKOUT ${from}`, tone: "checkout" },
+        ...(last === undefined ? {} : { madeBy: last.darts.length - 1 }),
         hitStopMs: HIT_STOP_MS.checkout,
         shake: SHAKE.checkout,
       };

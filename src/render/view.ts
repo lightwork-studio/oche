@@ -78,9 +78,11 @@ export interface RunView {
   /** The ladder index of the leg at the oche: the leg in play, or the leg just finished. */
   readonly leg: number;
   readonly status: RunStatus;
+  /** The ID of the style it was started with. */
+  readonly style: string;
   /**
    * The screen waiting for the player, or null while the leg is on: the title, the question before
-   * a new run replaces the saved one, the shop, the next leg's opponent cards, the boss who waits at
+   * a new run replaces the saved one, the starting styles, the shop, the next leg's opponent cards, the boss who waits at
    * it, or the run's summary.
    */
   readonly screen: RunScreen | null;
@@ -136,10 +138,11 @@ export interface RunView {
 
 /**
  * A screen that waits for the player: the title, the question whether a new run may replace the
- * saved one, the record book, the shop between legs, the next leg's opponent cards, the boss who waits
+ * saved one, the starting styles for a new run, the record book, the shop between legs, the next leg's opponent cards, the boss who waits
  * at it, or the run's summary.
  */
-export type RunScreen = "title" | "confirm" | "book" | "shop" | "choice" | "boss" | "summary";
+export type RunScreen =
+  "title" | "confirm" | "style" | "book" | "shop" | "choice" | "boss" | "summary";
 
 /** What the juice is doing now (see `juice.ts`). */
 export interface JuiceSummary {

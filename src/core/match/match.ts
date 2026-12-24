@@ -23,7 +23,7 @@ import {
  *   players the start alternates.
  * - Players take visits in turn, from the leg's starter. With `stayFrom` set, a player whose visit
  *   scores that much or more stays at the oche and takes the next visit too.
- * - A visit lasts `dartsPerVisit` darts, read
+ * - A visit lasts `dartsPerVisit` darts, or the player's own number (`visitDarts`), read
  *   when the visit starts, so a later change to the config applies from the next visit on. A dart
  *   whose rules add darts (`DartRules.extraDarts`) lengthens the visit in play.
  * - Each dart follows the rules in `rules.ts`. A bust puts the player's score back to what it was
@@ -54,6 +54,11 @@ export interface MatchConfig {
   readonly startScore: number;
   /** Darts in a visit, a whole number from 1. */
   readonly dartsPerVisit: number;
+  /**
+   * The darts each player has for a visit, in player order. A player it leaves out has
+   * `dartsPerVisit`, as everyone does without it (`visitDartsOf`).
+   */
+  readonly visitDarts?: readonly number[];
   /** Number of players, a whole number from 1. Player IDs are 0 to `players - 1`. */
   readonly players: number;
   readonly format: MatchFormat;
@@ -73,10 +78,12 @@ export interface MatchConfig {
 
 /**
  * The rules of a leg that effects may change before it starts (`modifyMatch`): its start score, its
- * darts per visit, the rival's head start and what a visit takes to stay at the oche. The last two
- * are left out of a leg played without them.
+ * darts per visit, the player's own number of them, the rival's head start and what a visit takes to
+ * stay at the oche. The last three are left out of a leg played without them.
  */
 export interface LegRules extends Pick<MatchConfig, "startScore" | "dartsPerVisit" | "stayFrom"> {
+  /** The darts the run's player has for a visit, where it isn't `dartsPerVisit`. */
+  readonly ownDarts?: number;
   /** The points everyone but the run's player starts ahead by (`MatchConfig.headStart`). */
   readonly rivalHeadStart?: number;
 }
@@ -94,14 +101,16 @@ export function assertLegRules(rules: LegRules): void {
   }
   assertWhole(rules.startScore, 2, "start score");
   assertWhole(rules.dartsPerVisit, 1, "darts per visit");
+  if (rules.ownDarts !== undefined) assertWhole(rules.ownDarts, 1, "the player's darts per visit");
   if (rules.startScore > LEG_RULE_LIMITS.startScore) {
     throw new RangeError(
       `start score must be at most ${LEG_RULE_LIMITS.startScore}: ${rules.startScore}`,
     );
   }
-  if (rules.dartsPerVisit > LEG_RULE_LIMITS.dartsPerVisit) {
+  const most = Math.max(rules.dartsPerVisit, rules.ownDarts ?? 0);
+  if (most > LEG_RULE_LIMITS.dartsPerVisit) {
     throw new RangeError(
-      `darts per visit must be at most ${LEG_RULE_LIMITS.dartsPerVisit}: ${rules.dartsPerVisit}`,
+      `darts per visit must be at most ${LEG_RULE_LIMITS.dartsPerVisit}: ${most}`,
     );
   }
   if (rules.rivalHeadStart !== undefined) {
@@ -119,14 +128,15 @@ function assertHeadStart(points: number, startScore: number, what: string): void
 }
 
 /**
- * `rules` with only the fields a leg has, and `rivalHeadStart` and `stayFrom` only when they are
- * set, so equal rules are equal objects.
+ * `rules` with only the fields a leg has, and `ownDarts`, `rivalHeadStart` and `stayFrom` only when
+ * they are set, so equal rules are equal objects.
  */
 export function legRulesOf(rules: LegRules): LegRules {
-  const { startScore, dartsPerVisit, rivalHeadStart, stayFrom } = rules;
+  const { startScore, dartsPerVisit, ownDarts, rivalHeadStart, stayFrom } = rules;
   return {
     startScore,
     dartsPerVisit,
+    ...(ownDarts === undefined ? {} : { ownDarts }),
     ...(rivalHeadStart === undefined ? {} : { rivalHeadStart }),
     ...(stayFrom === undefined ? {} : { stayFrom }),
   };
@@ -163,7 +173,7 @@ export interface OpenVisit {
   readonly player: number;
   /** The player's score when the visit started, which a bust restores. */
   readonly scoreBefore: number;
-  /** Darts in the visit: `dartsPerVisit` when it started, plus any darts added since. */
+  /** Darts in the visit: the player's own number when it started, plus any darts added since. */
   readonly dartsAllowed: number;
   readonly darts: readonly Dart[];
 }
@@ -295,6 +305,7 @@ export function startMatch(options: Partial<MatchConfig> = {}): MatchStep {
     ...merged,
     format: { ...merged.format },
     ...(merged.headStart === undefined ? {} : { headStart: [...merged.headStart] }),
+    ...(merged.visitDarts === undefined ? {} : { visitDarts: [...merged.visitDarts] }),
   };
   assertConfig(config);
   const empty: MatchState = {
@@ -535,8 +546,21 @@ export function startScoreOf(
   return config.startScore - (config.headStart?.[player] ?? 0);
 }
 
+/** The darts `player` has for a visit, before any that are added to it. */
+export function visitDartsOf(
+  config: Pick<MatchConfig, "dartsPerVisit" | "visitDarts">,
+  player: number,
+): number {
+  return config.visitDarts?.[player] ?? config.dartsPerVisit;
+}
+
 function openVisit(config: MatchConfig, player: number, score: number): OpenVisit {
-  return { player, scoreBefore: score, dartsAllowed: config.dartsPerVisit, darts: [] };
+  return {
+    player,
+    scoreBefore: score,
+    dartsAllowed: visitDartsOf(config, player),
+    darts: [],
+  };
 }
 
 function visitStartedEvent(leg: Leg): MatchEvent {
@@ -582,6 +606,12 @@ function assertConfig(c: MatchConfig): void {
   }
   c.headStart?.forEach((points, player) => {
     assertHeadStart(points, c.startScore, `player ${player}'s head start`);
+  });
+  if ((c.visitDarts?.length ?? 0) > c.players) {
+    throw new RangeError(`there are visits for more than the ${c.players} players`);
+  }
+  c.visitDarts?.forEach((darts, player) => {
+    assertWhole(darts, 1, `player ${player}'s darts per visit`);
   });
   if (c.stayFrom !== undefined) assertWhole(c.stayFrom, 1, "points to stay at the oche");
 }

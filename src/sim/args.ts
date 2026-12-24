@@ -1,3 +1,4 @@
+import { FIRST_STYLE, hasStyle, STYLES } from "../core/content/styles";
 import type { SimArgs } from "./batch";
 import { assertArgs, SIM_PROFILES, type SimProfile } from "./batch";
 import { BOT_KINDS, type BotKind, DEFAULT_BOT } from "./bots";
@@ -7,18 +8,20 @@ import { MAX_SKILL, MIN_SKILL } from "./policy";
  * The simulator's command line (`pnpm sim`):
  *
  * ```
- * pnpm sim [--runs 100] [--skill 1..5] [--seed oche] [--profile full] [--probes 0] [--workers auto]
- *   [--out <file>]
+ * pnpm sim [--runs 100] [--skill 1..5] [--seed oche] [--profile full] [--style house-darts]
+ *   [--probes 0] [--workers auto] [--out <file>]
  * pnpm sim --outliers <legs> [the same options]
  * pnpm sim --form <darts> [--skill 1..5] [--seed oche] [--with <ids>] [--throws <file>]
  * pnpm sim --fit <file> [--seed oche]
- * pnpm sim --replay <seed> --skill <n> [--profile full] [--probe <id> --variant <id>]
+ * pnpm sim --replay <seed> --skill <n> [--profile full] [--style house-darts]
+ *   [--probe <id> --variant <id>]
  * ```
  *
  * - `--runs`: runs at each skill.
  * - `--skill`: one skill (`3`), a range (`1..5`) or a list (`1,3,5`), each from 1 to 5.
  * - `--seed`: the base seed every run's seed is made from.
  * - `--profile`: `full` for a player with every upgrade unlocked, `new` for one on their first run.
+ * - `--style`: the starting style the runs and the dealt legs are played with, by its ID.
  * - `--probes`: legs for each variant of each probe, at each skill (`probes.ts`). 0 runs none.
  * - `--outliers`: dealt legs at each skill, for the outlier report (`outliers.ts`). With it, no runs
  *   are played unless `--runs` asks for them.
@@ -61,6 +64,7 @@ export type Command =
       readonly seed: string;
       readonly skill: number;
       readonly profile: SimProfile;
+      readonly style?: string;
       readonly bot?: BotKind;
       readonly hurry?: number;
       readonly probe: string | null;
@@ -95,6 +99,7 @@ const FLAGS = [
   "skill",
   "seed",
   "profile",
+  "style",
   "probes",
   "workers",
   "out",
@@ -131,6 +136,7 @@ export function parseCommand(argv: readonly string[]): Command {
     if (other !== undefined) throw new RangeError(`--${other} doesn't go with --${mode}`);
   }
   const seed = flags.get("seed") ?? DEFAULTS.seed;
+  const style = flags.has("style") ? { style: parseStyle(flags.get("style") ?? "") } : {};
   const fit = flags.get("fit");
   if (fit !== undefined) return { mode: "fit", file: fit, seed };
   const form = flags.get("form");
@@ -177,6 +183,7 @@ export function parseCommand(argv: readonly string[]): Command {
       seed: replay,
       skill,
       profile: parseProfile(flags.get("profile")),
+      ...style,
       ...(bot === undefined ? {} : { bot }),
       ...(hurry === undefined ? {} : { hurry }),
       probe,
@@ -197,6 +204,7 @@ export function parseCommand(argv: readonly string[]): Command {
     seed,
     probes: parseCount(flags.get("probes") ?? String(DEFAULTS.probes), "--probes"),
     profile: parseProfile(flags.get("profile")),
+    ...style,
     ...(outliers === undefined ? {} : { outliers: parseCount(outliers, "--outliers", 1) }),
     ...(bot === undefined ? {} : { bot }),
     ...(hurry === undefined ? {} : { hurry }),
@@ -241,6 +249,13 @@ function parseProfile(text: string = DEFAULTS.profile): SimProfile {
   return profile;
 }
 
+function parseStyle(text: string): string {
+  if (!hasStyle(text)) {
+    throw new RangeError(`--style takes ${STYLES.map((s) => s.id).join(", ")}: ${text}`);
+  }
+  return text;
+}
+
 function parseBot(text: string): BotKind {
   const bot = BOT_KINDS.find((b) => b === text);
   if (bot === undefined) throw new RangeError(`--bot takes ${BOT_KINDS.join(" or ")}: ${text}`);
@@ -267,16 +282,17 @@ function parseCount(text: string, what: string, min = 0): number {
 
 export const USAGE = `Plays Oche runs headless with a bot and reports the balance.
 
-  pnpm sim [--runs ${DEFAULTS.runs}] [--skill ${DEFAULTS.skills}] [--seed ${DEFAULTS.seed}] [--profile ${DEFAULTS.profile}] [--probes ${DEFAULTS.probes}] [--workers auto] [--out ${DEFAULTS.out}]
+  pnpm sim [--runs ${DEFAULTS.runs}] [--skill ${DEFAULTS.skills}] [--seed ${DEFAULTS.seed}] [--profile ${DEFAULTS.profile}] [--style ${FIRST_STYLE}] [--probes ${DEFAULTS.probes}] [--workers auto] [--out ${DEFAULTS.out}]
   pnpm sim --outliers <legs> [the same options]
   pnpm sim --form <darts> [--skill ${DEFAULTS.skills}] [--seed ${DEFAULTS.seed}] [--with <ids>] [--throws <file>]
   pnpm sim --fit <file> [--seed ${DEFAULTS.seed}]
-  pnpm sim --replay <seed> --skill <n> [--profile ${DEFAULTS.profile}] [--probe <id> --variant <id>]
+  pnpm sim --replay <seed> --skill <n> [--profile ${DEFAULTS.profile}] [--style ${FIRST_STYLE}] [--probe <id> --variant <id>]
 
   --runs     runs at each skill
   --skill    one skill (3), a range (1..5) or a list (1,3,5), from ${MIN_SKILL} to ${MAX_SKILL}
   --seed     the base seed every run's seed is made from
   --profile  full: every upgrade is unlocked; new: only what a new player starts with
+  --style    the starting style: ${STYLES.map((s) => s.id).join(", ")}
   --probes   legs for each variant of each paired probe, at each skill (0: none)
   --outliers what every upgrade, level, set, twist, habit, house rule and hazard is worth, from this
              many dealt legs at each skill, and which stand out (docs/simulator.md says how many)

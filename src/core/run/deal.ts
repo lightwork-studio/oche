@@ -34,7 +34,7 @@ import type { LegRecord } from "./tally";
  *   draw can't be repeated, so they must be something the content allows: hazards that are hazards,
  *   each once, opponents of the cast at a strength the AI can play, twists that are twists, quirks
  *   that are quirks, and numbers their factories take
- *   (`assertDeal`). The factories' ranges, and the floor under a visit's time (`MIN_VISIT_TIME_MS`),
+ *   (`assertDeal`). The factories' ranges, and the floor under a visit's time (`leastVisitMs`),
  *   are what keeps a leg playable, so no such leg can crash the game or be impossible to finish. The
  *   leg after it is dealt from today's tables again. A leg that hasn't started keeps its hazards and
  *   cards, and takes today's numbers and caps when it does.

@@ -3,19 +3,18 @@ import { RARITIES, type Rarity } from "./schema";
 
 /**
  * The shop's numbers: how many offers it rolls and how, what things cost, what a reroll costs, what
- * selling gives back, and how many upgrades the player can hold. All of it is data in one table,
+ * selling gives back. All of it is data in one table (how many upgrades fit is the run's own,
+ * `content/styles.ts`),
  * so tuning (M4.T7) changes numbers here and no code. The rules that read it are in
  * `run/shop.ts`.
  *
- * Prices, weights and the shares can change under a saved run. Fewer `slots`, fewer `offers`, or a
+ * Prices, weights and the shares can change under a saved run. Fewer `offers`, or a
  * staple taken off the list can make saves unreadable, so they need a new save version with a
  * migration (docs/plan.md, "What a save is checked against").
  */
 export interface ShopTable {
   /** Random offers on the counter each visit, rolled by rarity. */
   readonly offers: number;
-  /** Upgrades the player can hold at once, staples included. */
-  readonly slots: number;
   /**
    * The weight of each rarity in a roll. Each pick draws a rarity first, by these weights among the
    * rarities that still have an upgrade to offer, then one of that rarity's upgrades, each as likely
@@ -60,13 +59,12 @@ export interface ShopTable {
  * legendary about 14 times in 100 and a rare about 39. Rerolls cost 5, 10, 15 and so on in a visit,
  * and selling gives back half of what was paid.
  *
- * Four slots. A half set takes two of them and a full set all four, so the player chooses between
- * one full set, two half sets, and the best upgrades whatever their traits. A level takes no slot,
+ * A run has four slots with most styles. A half set takes two of them and a full set all four, so the
+ * player chooses between one full set, two half sets, and the best upgrades whatever their traits. A level takes no slot,
  * which is why it costs more than the level before.
  */
 export const SHOP: ShopTable = deepFreeze({
   offers: 3,
-  slots: 4,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
   ownedWeight: 3,
   prices: { common: 20, uncommon: 35, rare: 55, legendary: 90 },
@@ -106,7 +104,6 @@ export function assertShopTable(table: ShopTable, content: ContentRegistry): voi
     }
   };
   check(table.offers, "offers", 0, SHOP_LIMITS.offers, true);
-  check(table.slots, "slots", 1, SHOP_LIMITS.slots, true);
   for (const rarity of RARITIES) {
     check(table.weights[rarity], `weights.${rarity}`, 0, SHOP_LIMITS.gold);
     check(table.prices[rarity], `prices.${rarity}`, 0, SHOP_LIMITS.gold, true);

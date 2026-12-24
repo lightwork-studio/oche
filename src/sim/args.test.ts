@@ -40,6 +40,20 @@ describe("the simulator's command line", () => {
     });
   });
 
+  it("reads the starting style for runs, dealt legs and a replay", () => {
+    expect(parseCommand(["--runs", "5", "--style", "handful"])).toMatchObject({
+      mode: "batch",
+      args: { style: "handful" },
+    });
+    expect(parseCommand(["--outliers", "50", "--style=old-pair"])).toMatchObject({
+      args: { outliers: 50, style: "old-pair" },
+    });
+    expect(
+      parseCommand(["--replay", "x", "--skill", "2", "--style", "all-weathers"]),
+    ).toMatchObject({ mode: "replay", style: "all-weathers" });
+    expect(() => parseCommand(["--style", "borrowed"])).toThrow(/--style takes house-darts, /);
+  });
+
   it("reads a replay of one run or one probe leg", () => {
     expect(parseCommand(["--replay", "oche/s3/7", "--skill", "3"])).toEqual({
       mode: "replay",
@@ -116,6 +130,9 @@ describe("the simulator's command line", () => {
       ["--skill", "1,1"],
       ["--workers", "0"],
       ["--profile", "old"],
+      ["--style", "borrowed"],
+      ["--style", "handful", "--probes", "5"],
+      ["--form", "9", "--style", "handful"],
       ["--frobnicate", "1"],
       ["--runs", "1", "--runs", "2"],
       ["--replay", "x"],

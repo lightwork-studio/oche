@@ -106,6 +106,8 @@ export interface RunLog {
 export interface SimOptions extends Partial<RunSessionOptions> {
   /** The upgrades the run can draw from (`RunState.unlocked`): all of them when left out. */
   readonly unlocked?: readonly string[];
+  /** The starting style (`content/styles.ts`), by ID: the first when left out. */
+  readonly style?: string;
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
   /** How much the human bot minds the clock, 1 as it is set (`hurriedBy`). */
@@ -127,7 +129,10 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
   const session = startRunSession(
     seed,
     { ...options, ladder, content, shop: table },
-    options.unlocked === undefined ? {} : { unlocked: options.unlocked },
+    {
+      ...(options.unlocked === undefined ? {} : { unlocked: options.unlocked }),
+      ...(options.style === undefined ? {} : { style: options.style }),
+    },
   );
   const throwBot = createBot(
     options.bot ?? DEFAULT_BOT,

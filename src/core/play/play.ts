@@ -26,6 +26,7 @@ import {
   currentLeg,
   currentPlayer,
   type Dart,
+  DEFAULT_MATCH_CONFIG,
   dartsLeft,
   type MatchAction,
   type MatchConfig,
@@ -38,6 +39,7 @@ import {
   replay,
   startMatch,
   type Visit,
+  visitDartsOf,
   visitTotal,
 } from "../match/match";
 import type { HitScorer } from "../match/rules";
@@ -556,7 +558,7 @@ function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig):
   if (seat?.kind !== "ai" || remaining === undefined || winner !== null) return false;
   const visit = current?.player === player ? current : null;
   const index = visit?.darts.length ?? 0;
-  const dartsAllowed = visit?.dartsAllowed ?? match.config.dartsPerVisit;
+  const dartsAllowed = visit?.dartsAllowed ?? visitDartsOf(match.config, player);
   const info = { player, own: false, leg, index, dartsAllowed, remaining };
   return followsFavour(
     remaining,
@@ -574,8 +576,11 @@ export function iceOn(conditions: OcheConditions, config: PlayConfig, player: nu
 }
 
 /** The conditions at the oche before any effect. */
-export function baseConditions(config: Pick<PlayConfig, "visitTimeMs">): OcheConditions {
-  return calmConditions(config.visitTimeMs);
+export function baseConditions(
+  config: Pick<PlayConfig, "visitTimeMs" | "match" | "seats">,
+): OcheConditions {
+  const match = { ...DEFAULT_MATCH_CONFIG, ...config.match };
+  return calmConditions(config.visitTimeMs, visitDartsOf(match, ownerOf(config) ?? 0));
 }
 
 /** `deg` turned on by `degPerS` for `dtMs`, wrapped into [0, 360). */
@@ -729,7 +734,7 @@ function ownDartInfo(match: MatchState, config: PlayConfig): DartInfo | null {
 }
 
 /** The player whose run the effects belong to: the first human seat, or null. */
-function ownerOf(config: PlayConfig): number | null {
+function ownerOf(config: Pick<PlayConfig, "seats">): number | null {
   const index = config.seats.findIndex((s) => s.kind === "human");
   return index < 0 ? null : index;
 }
@@ -860,8 +865,14 @@ function release(
   rng: Rng,
 ): PlayStep {
   const info = dartInfo(state, config, player);
-  const landing = pipelineOf(config).landing(towards, state.effects, info, rng);
   const pose = poseIn(state, conditions, config.flightMs);
+  // The landing effects work on the board where it hangs, so a swinging one takes them along.
+  const { x, y } = pose.shift;
+  const from = pose.shift === NO_SHIFT ? towards : { x: towards.x - x, y: towards.y - y };
+  const lands = pipelineOf(config).landing(from, state.effects, info, rng, state.geometry);
+  // A dart nothing moved stays where it was headed, bit for bit.
+  const landing =
+    lands === from ? towards : pose.shift === NO_SHIFT ? lands : { x: lands.x + x, y: lands.y + y };
   const dart: ThrownDart = {
     reticle,
     landing,
@@ -936,7 +947,7 @@ function countDart(
     owner: ownerOf(config),
     pipeline,
     states: state.effects,
-    dartsPerVisit: state.match.config.dartsPerVisit,
+    dartsPerVisit: visitDartsOf(state.match.config, info.player),
   });
   const effects = pipeline.afterDart(
     step.events,
@@ -1157,7 +1168,7 @@ export function restorePlay(config: PlayConfig, snapshot: PlaySnapshot): PlaySta
   leg.scores.forEach((remaining, player) => {
     if (remaining !== 1) return;
     const own = player === ownerOf(config);
-    const { dartsPerVisit: dartsAllowed } = match.config;
+    const dartsAllowed = visitDartsOf(match.config, player);
     const info = { player, own, leg: leg.index, index: 0, dartsAllowed, remaining };
     // They may have left it before a state shut their way out for a while (a quirk's does), so a way
     // out with every state as at the start of a leg is enough.

@@ -61,6 +61,30 @@ describe("a leg's tally", () => {
     expect(leg.tally).toMatchObject({ bestVisit: 140, tons: 1, maximums: 0, trebles: 3 });
   });
 
+  it("goes by a visit's first three darts for a style that throws four, and by both of two", () => {
+    const t20 = treble(20);
+    const withDarts = (own: number, darts: readonly ReplayDart[]) => {
+      const { state } = replay({ visitDarts: [own] }, darts);
+      const run = startRun("tally", LADDER, undefined, GAME_CONTENT);
+      return recordLeg(run, state, 0, LADDER, { gold: 25, basePay: 20 });
+    };
+    // 20, 60, 60 and 60 is 200 off the score, and no 180. Three trebles and then a 20 is one.
+    expect(withDarts(4, [single(20), t20, t20, t20])).toMatchObject({
+      darts: 4,
+      bestVisit: 200,
+      tally: { bestVisit: 140, tons: 1, maximums: 0, trebles: 3 },
+    });
+    expect(withDarts(4, [t20, t20, t20, single(20)]).tally).toMatchObject({
+      bestVisit: 180,
+      tons: 1,
+      maximums: 1,
+    });
+    // Four darts of 45 make 180 on the score alone.
+    const t15 = treble(15);
+    expect(withDarts(4, [t15, t15, t15, t15]).tally).toMatchObject({ bestVisit: 135, maximums: 0 });
+    expect(withDarts(2, [t20, t20]).tally).toMatchObject({ bestVisit: 120, tons: 1, maximums: 0 });
+  });
+
   it("gives nothing for a visit that bust, or for a dart whose bust was forgiven", () => {
     const t20 = treble(20);
     const nearly = [t20, t20, t20];

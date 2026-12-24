@@ -5,6 +5,7 @@ import {
   coveredHud,
   drawFrame,
   expect,
+  pickStyle,
   readState,
   resizeTo,
   scenarioUrl,
@@ -121,6 +122,7 @@ test.describe("the player's hand", () => {
     expect((await readState(page)).venue).toBe("harbour-bar");
     await advance(page, 400);
     await page.getByTestId("summary-new-run").click();
+    await pickStyle(page);
     await advance(page, 100);
     await expect
       .poll(async () => (await readState(page)).venue, { timeout: 30_000 })
@@ -164,6 +166,7 @@ test.describe("the player's hand", () => {
       await advance(page, 310);
     }
     await page.getByTestId("confirm-new-run").click();
+    await pickStyle(page);
     await advance(page, 2 * STEP_MS);
     const { run, show } = await readPlay(page);
     expect(run).toMatchObject({ screen: null, leg: 0 });

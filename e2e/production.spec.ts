@@ -114,6 +114,14 @@ test.describe("production build", () => {
     // The title goes with the next frame, and soon after a page load the software GPU can hold that
     // up for longer than the default 5 s.
     await expect(page.getByTestId("title")).toBeHidden({ timeout: 30_000 });
+    // A new player's one open style has the focus. A pick in the first moment is held off, so Enter
+    // is pressed until it counts.
+    const house = page.getByTestId("style-house-darts");
+    await expect(house).toBeFocused();
+    await expect(async () => {
+      if (await house.isVisible()) await house.press("Enter", { timeout: 1000 });
+      await expect(house).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
     await expect(page.getByTestId("player-0")).toContainText("You");
     // One of the venue's regulars, drawn by the run's own seed.
     const regulars = (PLACEHOLDER_LADDER.venues[0]?.regulars ?? []).map(
@@ -147,7 +155,7 @@ test.describe("production build", () => {
       [...new Set(seconds)].sort((a, b) => b - a),
     );
     await expect(page.getByTestId("darts-left")).toHaveAttribute("data-left", "3");
-    // Clicks are held off for half a second of game time after New run: wait until the timer shows
+    // Clicks are held off for half a second of game time after the pick: wait until the timer shows
     // a second gone.
     await expect(page.getByTestId("timer-seconds")).toHaveText(/^1[0-4]s$/, { timeout: 30_000 });
 

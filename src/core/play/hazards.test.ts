@@ -5,13 +5,17 @@ import { createBoardGeometry, NO_MODIFIERS, turnPoint } from "../board/geometry"
 import { hitTest } from "../board/hit-test";
 import { GAME_CONTENT } from "../content/game";
 import type { HazardState, ShuffleState } from "../content/hazards";
+import { styleOf } from "../content/styles";
 import { createPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, type ReplayDart } from "../match/match";
 import { createRng, type Rng } from "../rng";
+import { gearEffects } from "../run/style";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
-import { MIN_VISIT_TIME_MS } from "./conditions";
+import { onBoard } from "./board-motion";
+import { leastVisitMs } from "./conditions";
 import {
+  boardPose,
   conditionsOf,
   DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
@@ -22,6 +26,7 @@ import {
   type PlayEvent,
   type PlayInput,
   type PlayState,
+  poseOf,
   restorePlay,
   snapshotPlay,
   startPlay,
@@ -111,6 +116,45 @@ function harness(
     },
   };
 }
+
+describe("a pull onto a ring", () => {
+  it("reaches out from the ring on the player's own board, however wide that is", () => {
+    // The Old Pair's treble ends 110.6 mm out, a regulation one 107 mm out, and the tips reach 2 mm.
+    const outside: Vec2 = { x: 111.6, y: 0 };
+    const rings = gearEffects(styleOf("old-pair").gear);
+    const thrown = (effects: typeof rings) => {
+      const h = harness({ ...hazardConfig([]), effects: createPipeline(effects) });
+      h.throwAt(outside);
+      return h.state.darts[0]?.hit;
+    };
+    const tips = GAME_CONTENT.createEffect("lodestone-tips");
+    expect(thrown(rings)).toEqual(hitOf("S6"));
+    expect(thrown([tips])).toEqual(hitOf("S6"));
+    expect(thrown([...rings, tips])).toEqual(hitOf("T6"));
+  });
+
+  it("goes by the board where it hangs, so a swinging one takes the ring along", () => {
+    const swell = hazardConfig(["heavy-swell"]);
+    const chalk = GAME_CONTENT.createEffect("chalk-line");
+    const effects = createPipeline([GAME_CONTENT.createEffect("heavy-swell"), chalk]);
+    // 1.5 mm outside the double 6, which Chalk Line pulls in, with the board well off its middle.
+    const outside: Vec2 = { x: 171.5, y: 0 };
+    const thrown = (c: PlayConfig, side: 1 | -1) => {
+      const h = harness(c, { "heavy-swell": built(3) });
+      h.until(() => side * boardPose(h.state, h.config).shift.x > 6, 10_000);
+      h.throwAt(leadAim(h.state, h.config, outside));
+      const [dart] = h.state.darts;
+      if (dart === undefined) throw new Error("no dart was thrown");
+      return dart;
+    };
+    for (const side of [1, -1] as const) {
+      expect(thrown(swell, side).hit.ring).toBe("miss");
+      const pulled = thrown({ ...swell, effects }, side);
+      expect(pulled.hit).toEqual(hitOf("D6"));
+      expect(onBoard(pulled.landing, poseOf(pulled)).x).toBeCloseTo(166 + 5.5 * 0.6, 0);
+    }
+  });
+});
 
 const bed = (state: PlayState, label: string) => {
   const target = checkoutSolver(state.geometry).targets.find((t) => t.label === label);
@@ -464,6 +508,22 @@ describe("a sticky floor", () => {
 });
 
 describe("last call", () => {
+  it("leaves the player as long for each dart of a visit, however many they have", () => {
+    for (const [darts, least] of [
+      [2, 10_000 / 3],
+      [3, 5000],
+      [4, 20_000 / 3],
+    ] as const) {
+      const c = hazardConfig(["last-call"], {
+        numbers: { factor: 0.7 },
+        cap: 6,
+        match: { visitDarts: [darts] },
+      });
+      const h = harness(c, { "last-call": built(6) });
+      expect(h.summary.timer?.totalMs, `${darts} darts`).toBeCloseTo(least, 6);
+    }
+  });
+
   it("cuts the visit timer, and the visit runs out at the shorter time", () => {
     const c = hazardConfig(["last-call"]);
     const h = harness(c, { "last-call": built(2) });
@@ -479,8 +539,8 @@ describe("last call", () => {
     const c = hazardConfig(["last-call"], harshest);
     expect(15_000 * 0.3 ** 6).toBeLessThan(11);
     const h = harness(c, { "last-call": built(6) });
-    expect(h.summary.timer?.totalMs).toBe(MIN_VISIT_TIME_MS);
-    expect(MIN_VISIT_TIME_MS).toBe(5000);
+    expect(h.summary.timer?.totalMs).toBe(leastVisitMs(3));
+    expect(leastVisitMs(3)).toBe(5000);
     // A game set to less than the floor keeps its own time, and no effect shortens that.
     const quick = { ...c, visitTimeMs: 2000 };
     expect(harness(quick, { "last-call": built(6) }).summary.timer?.totalMs).toBe(2000);

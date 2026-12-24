@@ -94,7 +94,7 @@ export function goShopping(
     };
 
     // 1. A slot free: buy the best-rated thing it can afford.
-    if (run.upgrades.length < table.slots) {
+    if (run.upgrades.length < run.gear.slots) {
       if (buyBest(items)) continue;
     } else if (policy.sells && run.upgrades.length > 0) {
       // 2. Every slot taken: swap the worst-rated upgrade held for a clearly better offer.
@@ -121,7 +121,7 @@ export function goShopping(
       }
     }
     // Nothing to swap: a level needs no slot.
-    if (run.upgrades.length >= table.slots && buyBest(items.filter((i) => levelFor(i.id) > 1))) {
+    if (run.upgrades.length >= run.gear.slots && buyBest(items.filter((i) => levelFor(i.id) > 1))) {
       continue;
     }
     // 3. Nothing on the counter worth having: reroll, if it keeps enough gold.

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { characterOf } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
+import { TRAITS } from "../core/content/schema";
+import { styleOf } from "../core/content/styles";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { calmConditions } from "../core/play/conditions";
 import type { PlaySummary } from "../core/play/play";
 import type { RunStats } from "../core/run/run";
+import { setProgress } from "../core/run/sets";
 import type { ShopOfferView } from "../core/run/shop";
 import { dartLabel, type HudRunInput, type HudShopInput, hudModel } from "./hud-model";
+import { stylesOf } from "./style-model";
 
 type Dart = PlaySummary["darts"][number];
 
@@ -341,6 +345,8 @@ describe("the HUD in a run", () => {
     leg: 3,
     venue: "The Harbour Bar",
     opponent: "Deckhand",
+    style: "house-darts",
+    styles: null,
     foe: {
       id: "deckhand",
       opponent: "Deckhand",
@@ -402,7 +408,7 @@ describe("the HUD in a run", () => {
     expect(hudModel(play(), run({ notice: "backup" })).notice?.text).toBe(
       "Your last save couldn't be read, so the run goes on from the save before it.",
     );
-    for (const screen of ["title", "confirm"] as const) {
+    for (const screen of ["title", "confirm", "style"] as const) {
       expect(hudModel(play(), run({ notice: "locked", screen })).notice?.text).toBe(
         "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
       );
@@ -516,6 +522,7 @@ describe("the HUD in a run", () => {
       title: "Run over",
       line: "Knocked out on leg 4 of 13, at The Harbour Bar.",
       rows: [
+        { label: "Style", value: "House Darts" },
         { label: "Legs won", value: "3 of 13" },
         { label: "Venue reached", value: "The Harbour Bar (2 of 4)" },
         { label: "Darts", value: "45" },
@@ -528,6 +535,19 @@ describe("the HUD in a run", () => {
       seed: "pub-42",
       earned: [],
     });
+  });
+
+  it("names the run's style in its summary", () => {
+    const summary = hudModel(play(), run({ screen: "summary", style: "old-pair" })).screen;
+    expect(summary).toMatchObject({
+      rows: [{ label: "Style", value: "The Old Pair" }, {}, {}, {}, {}, {}, {}, {}, {}],
+    });
+  });
+
+  it("offers the starting styles while the game asks for one", () => {
+    const styles = { last: "handful", open: ["house-darts", "handful"], profile: null };
+    expect(hudModel(play(), run({ screen: "style", styles })).screen).toEqual(stylesOf(styles));
+    expect(hudModel(play(), run({ screen: "style" })).screen).toBeNull();
   });
 
   it("shows the record book, what was just earned, and what the run earned in its summary", () => {
@@ -545,7 +565,7 @@ describe("the HUD in a run", () => {
     expect(at({ screen: "book" }).screen).toMatchObject({
       kind: "book",
       title: "Record book",
-      unlocks: { count: "2 of 16" },
+      unlocks: { count: "2 of 19" },
     });
     // Only at the oche: a screen that is up has its own say.
     expect(at({}).earned.map((e) => e.name)).toEqual(["Sea Legs"]);
@@ -687,14 +707,44 @@ describe("the HUD in a run", () => {
           name: "The Kitty",
           owned: 2,
           bonuses: [
-            { count: 2, description: "Each dart that pays gold pays 1 more.", active: true },
-            { count: 4, description: "Checkouts pay 50% more gold.", active: false },
+            {
+              count: 2,
+              description: "Each dart that pays gold pays 1 more.",
+              active: true,
+              fits: true,
+            },
+            { count: 4, description: "Checkouts pay 50% more gold.", active: false, fits: true },
           ],
         },
       ],
       reroll: { cost: 40, blocked: "gold" },
     },
   };
+
+  it("says when a set takes more slots than the player has", () => {
+    const { gear } = styleOf("all-weathers");
+    const sets = setProgress(["pint-money", "tip-jar"], GAME_CONTENT, gear.slots);
+    const view = { ...shop.view, slots: { used: 2, total: gear.slots }, sets };
+    const { screen } = hudModel(over, run({ screen: "shop", shop: { ...shop, view } }));
+    if (screen?.kind !== "shop") throw new Error("the shop isn't on show");
+    expect(screen.sets).toHaveLength(TRAITS.length);
+    // It counts to what three slots can hold, also with more of a kind than that takes.
+    expect(screen.setsHint).toBe("own 2 of a kind");
+    expect(new Set(screen.sets.map((s) => s.full))).toEqual(new Set([2]));
+    expect(screen.sets.find((s) => s.id === "gold")?.label).toBe("2 of 2");
+    const three = setProgress(["pint-money", "tip-jar", "day-shift"], GAME_CONTENT, gear.slots);
+    const fuller = { ...view, slots: { used: 3, total: gear.slots }, sets: three };
+    const shown = hudModel(over, run({ screen: "shop", shop: { ...shop, view: fuller } })).screen;
+    if (shown?.kind !== "shop") throw new Error("the shop isn't on show");
+    expect(shown.sets.find((s) => s.id === "gold")).toMatchObject({ owned: 3, label: "2 of 2" });
+    for (const { bonuses } of screen.sets) {
+      expect(bonuses.map((b) => [b.count, b.fits])).toEqual([
+        [2, true],
+        [4, false],
+      ]);
+      expect(bonuses[1]?.text).toBe("Out of reach: you have 3 slots");
+    }
+  });
 
   it("shows the shop: the gold, the counter, the staples, the upgrades and the buttons", () => {
     const screen = hudModel(over, run({ screen: "shop", shop })).screen;
@@ -782,6 +832,7 @@ describe("the HUD in a run", () => {
         },
       ],
       free: 1,
+      setsHint: "own 2 or 4 of a kind",
       sets: [
         {
           id: "gold",
@@ -790,8 +841,8 @@ describe("the HUD in a run", () => {
           full: 4,
           label: "2 of 4",
           bonuses: [
-            { count: 2, text: "Each dart that pays gold pays 1 more.", active: true },
-            { count: 4, text: "Checkouts pay 50% more gold.", active: false },
+            { count: 2, text: "Each dart that pays gold pays 1 more.", active: true, fits: true },
+            { count: 4, text: "Checkouts pay 50% more gold.", active: false, fits: true },
           ],
         },
       ],

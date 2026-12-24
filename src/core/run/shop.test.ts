@@ -79,7 +79,6 @@ const LEVELLED: ContentRegistry = loadContent(
 /** Round numbers, so each rule's arithmetic shows. */
 const TABLE: ShopTable = {
   offers: 3,
-  slots: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
   ownedWeight: 3,
   prices: { common: 20, uncommon: 30, rare: 50, legendary: 80 },
@@ -91,6 +90,9 @@ const TABLE: ShopTable = {
     { id: "staple-b", price: 9 },
   ],
 };
+
+/** How many upgrades fit in these runs' cases. */
+const SLOTS = 3;
 
 const LADDER = PLACEHOLDER_LADDER;
 
@@ -111,9 +113,12 @@ function inShop(
   upgrades: readonly string[] = [],
   seed = "shop",
   table = TABLE,
+  slots = SLOTS,
 ): RunState {
+  const start = startRun(seed, LADDER);
   const run: RunState = {
-    ...startRun(seed, LADDER),
+    ...start,
+    gear: { ...start.gear, slots },
     leg: 1,
     results: [{ won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null }],
     gold,
@@ -291,7 +296,7 @@ describe("the counter", () => {
       [...(inShop(0, ["common-a", "common-b", "uncommon-a"]).shop?.offers ?? [])].sort(),
     ).toEqual(["legendary-a", "rare-a"]);
     const all = ["common-a", "common-b", "uncommon-a", "rare-a", "legendary-a"];
-    expect(inShop(0, all, "shop", { ...TABLE, slots: 9 }).shop).toEqual({ offers: [], rerolls: 0 });
+    expect(inShop(0, all, "shop", TABLE, 9).shop).toEqual({ offers: [], rerolls: 0 });
   });
 
   it("rolls as many offers as the table says", () => {
@@ -343,7 +348,7 @@ describe("buying", () => {
 
   it("refuses when every slot is taken, whatever the gold", () => {
     const full = inShop(1000, ["staple-a", "staple-b", "staple-a"]);
-    expect(full.upgrades).toHaveLength(TABLE.slots);
+    expect(full.upgrades).toHaveLength(SLOTS);
     expect(shopAct(full, buyOffer(0), CONTENT, TABLE)).toEqual(refused("slots"));
     expect(shopAct(full, buyStaple("staple-b"), CONTENT, TABLE)).toEqual(refused("slots"));
     // One slot fewer and it sells.
@@ -413,7 +418,7 @@ describe("levels", () => {
 
   it("sells a level with every slot taken, because it needs none, but never without the gold", () => {
     const full = shopWith(45, ["staple-a", "grower", "staple-b"]);
-    expect(full.upgrades).toHaveLength(TABLE.slots);
+    expect(full.upgrades).toHaveLength(SLOTS);
     expect(buy(full, 1)).toEqual(refused("slots"));
     expect(bought(full)).toMatchObject({ gold: 0, levels: { grower: 2 } });
     expect(buy({ ...full, gold: 44 })).toEqual(refused("gold"));
@@ -628,15 +633,16 @@ describe("rerolling", () => {
 });
 
 describe("a saved shop", () => {
-  it("refuses more upgrades than the table has slots, and a counter longer than it rolls", () => {
+  it("refuses more upgrades than the run has slots, and a counter longer than it rolls", () => {
     const run = inShop(0, ["staple-a", "staple-a", "staple-b"]);
-    expect(run.upgrades).toHaveLength(TABLE.slots);
+    expect(run.upgrades).toHaveLength(SLOTS);
     expect(run.shop?.offers).toHaveLength(TABLE.offers);
     expect(() => assertShopContent(run, CONTENT, TABLE)).not.toThrow();
     const more = { ...run, upgrades: [...run.upgrades, "staple-b"] };
     expect(() => assertShopContent(more, CONTENT, TABLE)).toThrow(/4 upgrades, but only 3 slots/);
-    // The same run is fine for a table with a slot more.
-    expect(() => assertShopContent(more, CONTENT, { ...TABLE, slots: 4 })).not.toThrow();
+    // The same upgrades are fine for a run with a slot more.
+    const roomier = { ...more, gear: { ...more.gear, slots: 4 } };
+    expect(() => assertShopContent(roomier, CONTENT, TABLE)).not.toThrow();
     const longer = { ...run, shop: { offers: [...(run.shop?.offers ?? []), null], rerolls: 0 } };
     expect(() => assertShopContent(longer, CONTENT, TABLE)).toThrow(
       /4 places, but the shop rolls 3/,
@@ -672,11 +678,10 @@ describe("selling", () => {
   it("puts a sold upgrade back among what can be rolled", () => {
     // Owning everything but one, the counter offers only that one.
     const others = ["common-a", "common-b", "uncommon-a", "legendary-a"];
-    const table = { ...TABLE, slots: 9 };
-    let run = inShop(100, [...others, "rare-a"], "shop", table);
+    let run = inShop(100, [...others, "rare-a"], "shop", TABLE, 9);
     expect(run.shop?.offers).toEqual([]);
-    run = act(run, { type: "sell", slot: 4 }, table);
-    run = act(run, { type: "reroll" }, table);
+    run = act(run, { type: "sell", slot: 4 });
+    run = act(run, { type: "reroll" });
     expect(run.shop?.offers).toEqual(["rare-a"]);
   });
 
@@ -794,7 +799,7 @@ describe("the shop as the player sees it", () => {
           refund: 7,
         },
       ],
-      sets: setProgress([], CONTENT),
+      sets: setProgress([], CONTENT, 3),
       reroll: { cost: 10, blocked: null },
     });
     const full = { ...run, upgrades: ["staple-a", "staple-a", "staple-a"] };

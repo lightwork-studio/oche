@@ -7,7 +7,7 @@ import {
   type StateContext,
 } from "../effects/effect";
 import type { ScoredHit } from "../match/rules";
-import { BULL_AIM, MIN_VISIT_TIME_MS, NO_AIM } from "../play/conditions";
+import { BULL_AIM, NO_AIM, type OcheConditions } from "../play/conditions";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
 
 /**
@@ -23,7 +23,7 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  *
  * Quirks run after everything else (`QUIRK_PRIORITY`), so a number that is shut stays shut whatever
  * the player's upgrades make of it. **None makes a leg impossible:** a shut number opens again, three
- * quarters of the board are always open, the clock keeps `MIN_VISIT_TIME_MS`, and a rival who won't
+ * quarters of the board are always open, the clock keeps its least (`leastVisitMs`), and a rival who won't
  * finish for a visit does so in the next (`quirks.test.ts`).
  *
  * Their state follows the darts of the leg, and takes hold when the darts are pulled out, as every
@@ -236,7 +236,7 @@ function quarterShut(from: number, rounds: number): readonly number[] {
  * out. A round is over when the rival's visit is.
  * - **Clock** (`clockFrom`): every scoring treble of the rival's takes `clockMs` off the player's
  *   visits, up to `clockMost` trebles' worth, and every one of the player's wins one back. When the
- *   player has less than all of that to lose above `MIN_VISIT_TIME_MS`, every treble is worth an
+ *   player has less than all of that to lose above the visit's least time, every treble is worth an
  *   equal share of what there is, so each still counts, both ways.
  * - **Shut quarter** (`shutFrom`): five neighbouring numbers of a regulation board score nothing for
  *   anyone, and every round the next five. The bull stays open.
@@ -270,7 +270,7 @@ export const houseRule = defineFactory({
           : scored,
       modifyConditions: (c, { state }) => ({
         ...c,
-        visitTimeMs: c.visitTimeMs - state.taken * trebleMs(n, c.visitTimeMs),
+        visitTimeMs: c.visitTimeMs - state.taken * trebleMs(n, c),
         rivalScatter: state.fed ? c.rivalScatter * n.feedScatter : c.rivalScatter,
       }),
       assertState: (state, leg) => {
@@ -313,15 +313,15 @@ export const houseRule = defineFactory({
 });
 
 /**
- * What a treble takes off a visit of `visitMs`, in milliseconds: `clockMs`, or less when `clockMost`
- * of them would go below `MIN_VISIT_TIME_MS`.
+ * What a treble takes off a visit's time, in milliseconds: `clockMs`, or less when `clockMost` of
+ * them would go below the least there is for it (`OcheConditions.leastVisitMs`).
  */
 function trebleMs(
   { clockMs, clockMost }: { readonly clockMs: number; readonly clockMost: number },
-  visitMs: number,
+  { visitTimeMs, leastVisitMs }: OcheConditions,
 ): number {
   if (clockMost === 0) return 0;
-  return Math.min(clockMs, Math.max(0, visitMs - MIN_VISIT_TIME_MS) / clockMost);
+  return Math.min(clockMs, Math.max(0, visitTimeMs - leastVisitMs) / clockMost);
 }
 
 /**

@@ -542,6 +542,34 @@ describe("head starts", () => {
   });
 });
 
+describe("a player's own number of darts", () => {
+  it("lasts their visits, while the others have the usual number", () => {
+    const four = replay({ visitDarts: [4] }, darts("S1 S1 S1 S1 S1 S1 S1 S1"));
+    const { visits, current } = currentLeg(four.state);
+    expect(visits.map((v) => [v.player, v.darts.length])).toEqual([
+      [0, 4],
+      [1, 3],
+    ]);
+    expect(current).toMatchObject({ player: 0, dartsAllowed: 4 });
+    expect(dartsLeft(four.state)).toBe(3);
+    const two = replay({ visitDarts: [2, 5] }, darts("S1 S1 S1 S1 S1 S1 S1"));
+    expect(currentLeg(two.state).visits.map((v) => v.darts.length)).toEqual([2, 5]);
+  });
+
+  it("can win with a dart the others don't have, and adds to by effects as ever", () => {
+    const { state } = replay({ startScore: 121, visitDarts: [4] }, darts("S20 S20 S20 S20"));
+    expect(currentLeg(state).scores[0]).toBe(41);
+    const won = replay({ startScore: 92, visitDarts: [4] }, darts("S20 S20 S20 D16")).state;
+    expect(currentLeg(won).winner).toBe(0);
+  });
+
+  it("must be whole numbers from 1, for players there are", () => {
+    for (const visitDarts of [[0], [2.5], [Number.NaN], [3, 3, 3]]) {
+      expect(() => startMatch({ visitDarts }), String(visitDarts)).toThrow(RangeError);
+    }
+  });
+});
+
 describe("staying at the oche", () => {
   it("gives the next visit to a player who scored enough, and to the other one otherwise", () => {
     const { state, events } = replay(

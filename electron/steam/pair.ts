@@ -12,6 +12,7 @@ import {
 } from "../../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../../src/core/meta/profile-save";
 import { track } from "../../src/core/meta/track";
+import { withMetUnlocks } from "../../src/core/meta/unlocks";
 import type { RunState } from "../../src/core/run/run";
 import { decodeRunSave, encodeRunSave } from "../../src/core/run/save";
 import type { RunSave } from "../../src/core/run/session";
@@ -32,10 +33,12 @@ export interface Pair {
 
 /** Throws a `SaveError` for a file that can't be used. */
 export function readPair(texts: SaveTexts): Pair {
-  const profile = texts.profile === null ? NEW_PROFILE : decodeProfile(texts.profile);
+  // As the page does it (`profile-save.ts`), but for the visits of a leg in play. Unlocks met before the
+  // game had them come first, or the saved run would be the one that earned them.
+  const profile =
+    texts.profile === null ? NEW_PROFILE : withMetUnlocks(decodeProfile(texts.profile));
   if (texts.run === null) return { texts, save: null, profile };
   const save = readRun(texts.run);
-  // As the page does it (`profile-save.ts`), but for the visits of a leg in play.
   const number = numberIn(profile, save.run);
   const run: RunState =
     number === save.run.number && !save.run.provisional

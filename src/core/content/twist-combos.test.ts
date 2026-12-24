@@ -30,7 +30,7 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
 import { LEAGUE_FINAL_HAZARDS, MAX_HAZARD_LEVEL, opponentAt, PLACEHOLDER_LADDER } from "./ladder";
 import { maxLevel } from "./schema";
-import { SHOP } from "./shop";
+import { PLAIN_GEAR } from "./styles";
 import { UPGRADE_CONTENT } from "./upgrades";
 
 /**
@@ -118,7 +118,7 @@ function randomSets(count: number, seed: string): string[][] {
   return Array.from({ length: count }, () => {
     const pool = [...UPGRADES];
     return Array.from(
-      { length: SHOP.slots },
+      { length: PLAIN_GEAR.slots },
       () => pool.splice(rng.int(0, pool.length - 1), 1)[0] ?? "",
     );
   });

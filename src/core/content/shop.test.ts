@@ -14,7 +14,6 @@ describe("the shop's table", () => {
   it("lists every number that is out of range", () => {
     const bad: ShopTable = {
       offers: 1.5,
-      slots: 0,
       weights: { common: -1, uncommon: 0, rare: Number.NaN, legendary: 0 },
       ownedWeight: 0.5,
       prices: { common: 20.5, uncommon: -5, rare: 55, legendary: 90 },
@@ -35,7 +34,6 @@ describe("the shop's table", () => {
     }
     for (const problem of [
       "offers must be a whole number",
-      "slots must be from 1",
       "weights.common must be from 0",
       "weights.rare must be a finite number",
       "at least one rarity must have a weight above 0",

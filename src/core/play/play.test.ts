@@ -1159,6 +1159,20 @@ describe("the economy in a leg", () => {
     expect(() => restorePlay(c, long)).toThrow(/hot streak is past its cap of 4/);
   });
 
+  it("pays the base pay for every dart the player's own visit has, the fourth of four too", () => {
+    const h = harness(config({ throw: STILL, match: { visitDarts: [4] } }), "four");
+    let paid = 0;
+    for (let dart = 1; dart <= 4; dart++) {
+      h.throwAt(T20);
+      expect(h.state.basePay.gold, `dart ${dart}`).toBeGreaterThan(paid);
+      // Without upgrades it is exactly what the leg paid.
+      const { gold, crowd, streak } = h.state.economy;
+      expect(h.state.basePay, `dart ${dart}`).toEqual({ gold, crowd, streak });
+      paid = gold;
+    }
+    expect(h.state.darts).toHaveLength(4);
+  });
+
   it("has no economy to show when nobody at the oche is the player", () => {
     const h = harness(config({ seats: [DEFAULT_OPPONENT] }));
     expect(h.summary.economy).toBeNull();

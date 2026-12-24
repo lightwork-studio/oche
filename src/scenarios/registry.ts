@@ -408,6 +408,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./runs")).shopFull(),
   },
   {
+    name: "run-shop-three-slots",
+    description:
+      "The shop after the first leg with the All-Weathers: three slots, so the bonuses for a full set of four are out of reach.",
+    load: async () => (await import("./runs")).shopThreeSlots(),
+  },
+  {
     name: "run-choice",
     description:
       "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the gentler, with a side bet.",
@@ -509,6 +515,19 @@ export const scenarios: readonly Scenario[] = [
     description:
       "The summary of a new player's first run, with what it unlocked and achieved under the numbers.",
     load: async () => (await import("./progress")).summaryEarned(),
+  },
+  {
+    name: "style-choice",
+    description:
+      "The starting styles for a new run: four cards with what each gives and costs, the last used one in focus, and a locked one with what opens it.",
+    load: async () => (await import("./progress")).styleChoice(),
+  },
+  {
+    name: "leg-four-darts",
+    description:
+      "A leg with a style of four darts a visit: three are in the board, and the visit has a slot for each.",
+    shotAtMs: 2900,
+    load: async () => (await import("./progress")).fourDarts(),
   },
   {
     name: "record-book",
