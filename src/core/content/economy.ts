@@ -2,7 +2,7 @@ import type { Ring } from "../board/hit-test";
 
 /**
  * The economy's numbers: what the player's darts pay in gold and run score, and how the crowd and
- * the hot streak move. All of it is data in one table, so tuning (M4.T7) changes numbers here and
+ * the hot streak move. All of it is data in one table, so tuning changes numbers here and
  * no code. The rules that read it are in `run/economy.ts`.
  *
  * Only the player earns. The opponent's darts pay nothing and move neither meter.
@@ -59,7 +59,7 @@ export interface BonusTable {
 }
 
 /**
- * The economy for M2, placeholder numbers to be tuned with the balance simulator (M2.T9, M4.T7).
+ * The economy, checked with the balance simulator (`docs/balance/`).
  *
  * A single pays 1 gold, a treble 4 and the bull 6, so a visit at the treble 20 pays about three
  * times a visit of singles. A 180 pays 20 gold, and a checkout 10 gold plus a fifth of the score

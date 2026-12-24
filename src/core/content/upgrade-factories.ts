@@ -15,7 +15,7 @@ import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
 /**
  * The effect factories of the upgrades (`upgrades.ts`) and the set bonuses (`traits.ts`). They are
  * the code: each one reads its numbers and builds one effect. Every number comes from content, so
- * one factory serves many upgrades, and tuning (M4.T7) changes data, not code. Most numbers can
+ * one factory serves many upgrades, and tuning changes data, not code. Most numbers can
  * change under a saved run. A `perLeg` can't go down without a new save version: `assertState`
  * refuses a leg that has spent more (docs/plan.md, "What a save is checked against").
  *

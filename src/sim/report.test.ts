@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../core/content/game";
 import type { Ladder } from "../core/content/ladder";
-import type { SimArgs } from "./args";
+import type { SimArgs } from "./batch";
 import { buildReport, formatReport, MIN_PICKS, pickLifts, upgradeRows } from "./report";
 import type { LegLog, RunLog } from "./run";
 

@@ -51,18 +51,19 @@ The categories below are the genre's. The names and effects are ours and only sh
 Final lists will be kept as data in `src/core/content/`.
 
 - **Upgrades (40, and 2 staples), in common, uncommon, rare and legendary tiers.** They work on the
-  player's side only: the opponent throws at the house's board. A few have three levels, and each
+  player's side only: the opponent throws at the house's board. Most commons and uncommons have three levels, and each
   belongs to one or two of five set traits that give bonuses at two and four upgrades.
   - Ring and board: _Fat Wire_ (treble ring wider), _Wide Lane_ (double ring wider), _Bullseye
     Lens_ (bull bigger).
   - Hand and sway: _Chalked Fingers_ (less sway), _Deep Lungs_ (a longer breathe each visit),
     _Ice in the Veins_ (much less sway when one dart can win).
   - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Cannonballs_ (the bulls
-    score ×1.4), _Top Shelf Only_ (trebles ×1.8, singles score 0).
+    score ×1.3), _Top Shelf Only_ (with more than 170 left, trebles score half as much again and singles
+    less).
   - Economy: _Tab Runner_ (gold for a scoring streak), _Golden Arrows_ (double gold for every dart),
     _Tip Jar_ (interest on gold you hold).
   - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.
-  - Rule benders: _Lucky Bounce_ (one bust per leg doesn't count), _Wild Double_ (any treble can
+  - Rule benders: _Lucky Bounce_ (a bust doesn't count, once a leg or more), _Wild Double_ (any treble can
     also finish).
 - **Hazards (12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
   _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Wrong Numbers_ (the
@@ -74,20 +75,20 @@ Final lists will be kept as data in `src/core/content/`.
   League Final.
 - **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
   pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
-  Start_ (the rival starts 60 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
+  Start_ (the rival starts 40 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
   more throws again, the rival's too), _Quiet Night_ (no hazards, narrower rings), _Any Way Home_ (any
   bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay and the hand sways).
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
-  start), _The Old Pair_ (two darts a visit, a steady hand and far wider rings), _The Handful_ (four
-  darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hit a quarter as
-  hard, and one upgrade fewer fits in the case).
+  start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
+  darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
+  touch you, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
 - **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
-  for one double, and is put off when you hit that number), _Shuts Up Shop_ (a number you hit twice
+  for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (when playing for score, throws at whatever number your last dart hit).
+  (every other visit, when playing for score, throws at whatever number your last dart hit).
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and

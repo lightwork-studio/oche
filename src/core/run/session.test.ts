@@ -40,6 +40,13 @@ const STEP = 1000 / 60;
 const LADDER = PLACEHOLDER_LADDER;
 const OPTIONS = { ladder: LADDER };
 
+/** How strong leg `leg` (from 0) is, or its rival. */
+function strengthOf(leg: number, who: "strength" | "rival" = "strength") {
+  const found = LADDER.legs[leg]?.[who];
+  if (found === undefined) throw new Error(`leg ${leg} has no ${who}`);
+  return found;
+}
+
 /** What each step did, as plain data: the step's events and the leg's phase after it. */
 type Trace = string[];
 
@@ -102,7 +109,7 @@ describe("a run", () => {
     expect(session.state.match.config).toMatchObject({ players: 2, startScore: 501 });
     expect(session.config.seats.map((s) => s.name)).toEqual([
       "You",
-      opponentAt(session.run.foe?.opponent ?? "", { average: 40, checkoutRate: 0.15 }).name,
+      opponentAt(session.run.foe?.opponent ?? "", strengthOf(0)).name,
     ]);
     expect(runStats(session.run, LADDER)).toMatchObject({
       legs: 13,
@@ -311,9 +318,7 @@ describe("a run", () => {
     expect(session.save().leg).toBeNull();
     session.nextLeg(500);
     const met = drawPeople(LADDER, "to-the-end")[1]?.own ?? "";
-    expect(session.config.seats[1]).toMatchObject(
-      opponentAt(met, { average: 45, checkoutRate: 0.18 }),
-    );
+    expect(session.config.seats[1]).toMatchObject(opponentAt(met, strengthOf(1)));
     expect(session.state).toMatchObject({ phase: "aiming", turn: 1, guardMs: 500 });
 
     // The player stops throwing: every visit times out, and the opponent wins the leg.
@@ -427,7 +432,7 @@ describe("hazards in a run", () => {
     const idle = { aim: null, breathe: false, throw: false };
     const level = () => summarizePlay(session.state, session.config).hazards[0]?.level ?? -1;
     const played: number[] = [];
-    for (let i = 0; i < 12_000 && session.state.match.winner === null; i++) {
+    for (let i = 0; i < 40_000 && session.state.match.winner === null; i++) {
       played.push(level());
       session.step(idle, STEP);
     }
@@ -607,7 +612,7 @@ describe("the opponent choice", () => {
   });
 
   it("waits for the pick before the leg starts, then plays the picked card's opponent and twist", () => {
-    const seed = seedWith("long-night");
+    const seed = seedWith("short-leg");
     const session = resumeRunSession({ run: runAt(seed, 3), leg: null }, OPTIONS);
     expect(session.between).toBe(true);
     expect(awaitsChoice(session.run)).toBe(true);
@@ -627,26 +632,26 @@ describe("the opponent choice", () => {
     expect(session.between).toBe(false);
     expect(() => session.choose("safer")).toThrow(/already/);
     const { opponent, quirk } = session.run.choice?.riskier ?? {};
-    const rival = opponentAt(opponent ?? "", { average: 60, checkoutRate: 0.26 });
+    const rival = opponentAt(opponent ?? "", strengthOf(3, "rival"));
     expect(session.config.seats[1]).toEqual({ kind: "ai", ...rival });
-    expect(session.config.match.startScore).toBe(701);
-    expect(session.state.match.legs[0]?.scores).toEqual([701, 701]);
+    expect(session.config.match.startScore).toBe(301);
+    expect(session.state.match.legs[0]?.scores).toEqual([301, 301]);
     expect(session.state.guardMs).toBe(500);
     expect(session.twist).toEqual({
-      id: "long-night",
-      name: "Long Night",
-      description: GAME_CONTENT.get("long-night").description,
-      detail: "701 to start",
+      id: "short-leg",
+      name: "Short Leg",
+      description: GAME_CONTENT.get("short-leg").description,
+      detail: "301 to start",
     });
     expect(session.config.effects?.effects.map((e) => e.id).sort()).toEqual(
-      [...session.run.hazards, "long-night", ...(quirk == null ? [] : [quirk])].sort(),
+      [...session.run.hazards, "short-leg", ...(quirk == null ? [] : [quirk])].sort(),
     );
   });
 
   it("opens the shop first after a won leg, then the next leg's cards, then the leg", () => {
-    // A seed whose fourth leg has a long night on the riskier card, which the test player wins.
-    const seed = "order-13";
-    expect(drawChoice(LADDER, seed, 3)?.riskier.twist.id).toBe("long-night");
+    // A seed whose fourth leg has a short leg on the riskier card, which the test player wins.
+    const seed = "order-5";
+    expect(drawChoice(LADDER, seed, 3)?.riskier.twist.id).toBe("short-leg");
     const session = resumeRunSession({ run: runAt(seed, 2), leg: null }, OPTIONS);
     finishSessionLeg(session);
     // The third leg was won (the test player beats the Back Room), and the run is in the shop
@@ -670,7 +675,7 @@ describe("the opponent choice", () => {
       s.choose("riskier");
       s.nextLeg();
       expect(s.between).toBe(false);
-      expect(s.config.match.startScore).toBe(701);
+      expect(s.config.match.startScore).toBe(301);
       // The leg starts from the run's gold: the shop spends between legs, never during one.
       expect(s.state.economy.gold).toBe(s.run.gold);
     }
@@ -680,9 +685,9 @@ describe("the opponent choice", () => {
     finishSessionLeg(session);
     expect(session.run.results[3]?.won).toBe(true);
     const darts = session.state.economy.gold;
-    expect(session.run.gold).toBe(darts + 40);
+    expect(session.run.gold).toBe(darts + 55);
     expect(session.run.shop).not.toBeNull();
-    expect(shopView(session.run, GAME_CONTENT, SHOP)?.gold).toBe(darts + 40);
+    expect(shopView(session.run, GAME_CONTENT, SHOP)?.gold).toBe(darts + 55);
     // Spend all the shop takes: rerolls, then the cheapest thing on offer while it sells.
     while (session.shop({ type: "reroll" }).ok);
     for (let bought = true; bought; ) {
@@ -700,12 +705,13 @@ describe("the opponent choice", () => {
   });
 
   it("plays a leg of 701 and one of 301 to the end: checkout routes, the AI and the result", () => {
-    for (const [twist, start] of [
-      ["long-night", 701],
-      ["short-leg", 301],
+    for (const [twist, risk, start] of [
+      ["long-night", "safer", 701],
+      ["short-leg", "riskier", 301],
     ] as const) {
-      const session = resumeRunSession({ run: runAt(seedWith(twist), 3), leg: null }, OPTIONS);
-      session.choose("riskier");
+      const run = runAt(seedWith(twist, risk), 3);
+      const session = resumeRunSession({ run, leg: null }, OPTIONS);
+      session.choose(risk);
       session.nextLeg();
       expect(summarizePlay(session.state, session.config).scores).toEqual([start, start]);
       const routes = { player: 0, ai: 0 };
@@ -873,7 +879,7 @@ describe("saving and resuming a run mid-leg", () => {
     expect(between.state).toMatchObject({ phase: "aiming", turn: 1 });
     expect(between.config.seats[1]).toMatchObject({
       id: drawPeople(LADDER, "between")[1]?.own,
-      profile: { average: 45, checkoutRate: 0.18 },
+      profile: strengthOf(1),
     });
   });
 
@@ -1006,7 +1012,7 @@ describe("the shop between legs", () => {
     expect(session.config.hazards?.map((h) => h.id)).toEqual(session.run.hazards);
     expect(session.run.hazards.length).toBeGreaterThan(0);
     expect(throwParamsOf(session.state, session.config).sway.amplitudeMm).toBeCloseTo(
-      DEFAULT_THROW_PARAMS.sway.amplitudeMm * 0.95 * 0.95,
+      DEFAULT_THROW_PARAMS.sway.amplitudeMm * 0.92 * 0.92,
       9,
     );
     // The leg starts with the gold the shop left.
@@ -1030,7 +1036,7 @@ describe("the shop between legs", () => {
     inShop.nextLeg();
     // The player's treble: level 3, Old Faithful and the set. The opponent's: as it comes.
     const width = inShop.state.boards.map((b) => b.board.ringScale.treble);
-    expect(width[0]).toBeCloseTo(1.55 * 1.2 * 1.15, 9);
+    expect(width[0]).toBeCloseTo(1.5 * 1.15 * 1.1, 9);
     expect(width[1]).toBe(1);
     const ids = inShop.config.effects?.effects.map((e) => e.id) ?? [];
     expect(ids).toContain("treble-set-2");

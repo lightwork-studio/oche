@@ -253,7 +253,7 @@ describe("upgrades that touch the same number", () => {
     // Three of Cool Heads: 15% less on top.
     expect(
       hand(["chalked-fingers", "first-of-the-night", "closing-in"], own(100), {}).amplitudeMm,
-    ).toBeCloseTo(base.amplitudeMm * 0.85 * 0.65 * 0.75 * 0.85, 9);
+    ).toBeCloseTo(base.amplitudeMm * 0.8 * 0.65 * 0.7 * 0.85, 9);
     // A slow pulse and the full Cool Heads both slow the drift.
     const calm = ["slow-pulse", "firm-grip", "deep-lungs", "chalked-fingers"];
     expect(hand(calm, own(), {}).frequencyHz).toBeCloseTo(base.frequencyHz * 0.75 * 0.65, 9);

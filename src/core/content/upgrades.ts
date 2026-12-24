@@ -14,11 +14,12 @@ import { NO_RING_AMOUNT, NO_RING_FACTOR, NO_RING_SCALE } from "./upgrade-factori
  *   tag (`board`, `hand`, `darts`, `economy`).
  * - **Traits.** Every upgrade belongs to one or two set traits, and owning two or four upgrades of a
  *   trait gives its set bonuses (`traits.ts`). A staple belongs to none.
- * - **Levels.** A few upgrades have levels: buying one again raises it to the next, in the slot it
- *   has. Each level's description says all it does at that level.
+ * - **Levels.** Most commons and uncommons and some rares have three levels: buying one again raises it
+ *   to the next, in the slot it has. The legendaries, House Rules and all that only pays gold but Pint
+ *   Money have one. Each level's description says all it does at that level.
  *
  * Every number an upgrade uses is in its content entry, and its description says the number, so
- * tuning (M4.T7) changes data, not code. `upgrades.test.ts` checks that the two agree.
+ * tuning changes data, not code. `upgrades.test.ts` checks that the two agree.
  *
  * **Saved runs.** Ring widths, sway, breath, scores, gold, rarities, traits and texts can change
  * under a saved run. Removing or renaming an upgrade, removing a level, or lowering a `perLeg` makes
@@ -228,11 +229,11 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "lodestone-tips",
     kind: "upgrade",
     name: "Lodestone Tips",
-    description: "Darts within 2 mm of your treble ring are pulled 50% of the way to its middle.",
+    description: "Darts within 1.2 mm of your treble ring are pulled 50% of the way to its middle.",
     rarity: "legendary",
     tags: ["board"],
     traits: ["treble"],
-    effect: { type: "ring-pull", numbers: { radiusMm: 103, reachMm: 2, pull: 0.5 } },
+    effect: { type: "ring-pull", numbers: { radiusMm: 103, reachMm: 1.2, pull: 0.5 } },
   },
   {
     id: "needle-point",
@@ -259,19 +260,19 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "chalked-fingers",
     kind: "upgrade",
     name: "Chalked Fingers",
-    description: "A pinch of chalk from the cue rack: the aim sways 15% less.",
+    description: "A pinch of chalk from the cue rack: the aim sways 20% less.",
     rarity: "common",
     tags: ["hand", "sway"],
     traits: ["nerves"],
-    effect: { type: "sway-scale", numbers: { factor: 0.85 } },
+    effect: { type: "sway-scale", numbers: { factor: 0.8 } },
     levels: [
       {
-        description: "A pinch of chalk from the cue rack: the aim sways 22% less.",
-        numbers: { factor: 0.78 },
+        description: "A pinch of chalk from the cue rack: the aim sways 30% less.",
+        numbers: { factor: 0.7 },
       },
       {
-        description: "A pinch of chalk from the cue rack: the aim sways 28% less.",
-        numbers: { factor: 0.72 },
+        description: "A pinch of chalk from the cue rack: the aim sways 38% less.",
+        numbers: { factor: 0.62 },
       },
     ],
   },
@@ -319,19 +320,19 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "closing-in",
     kind: "upgrade",
     name: "Closing In",
-    description: "The bar goes quiet: with 100 or less left, the aim sways 25% less.",
+    description: "The bar goes quiet: with 100 or less left, the aim sways 30% less.",
     rarity: "common",
     tags: ["hand", "sway", "finish"],
     traits: ["double", "nerves"],
-    effect: { type: "closing-steady", numbers: { upTo: 100, factor: 0.75 } },
+    effect: { type: "closing-steady", numbers: { upTo: 100, factor: 0.7 } },
     levels: [
       {
-        description: "The bar goes quiet: with 100 or less left, the aim sways 35% less.",
-        numbers: { factor: 0.65 },
+        description: "The bar goes quiet: with 100 or less left, the aim sways 42% less.",
+        numbers: { factor: 0.58 },
       },
       {
-        description: "The bar goes quiet: with 100 or less left, the aim sways 45% less.",
-        numbers: { factor: 0.55 },
+        description: "The bar goes quiet: with 100 or less left, the aim sways 55% less.",
+        numbers: { factor: 0.45 },
       },
     ],
   },
@@ -401,19 +402,19 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "hot-hand",
     kind: "upgrade",
     name: "Hot Hand",
-    description: "Do it again: every treble you hit makes the aim sway 25% less that visit.",
+    description: "Do it again: every treble you hit makes the aim sway 30% less that visit.",
     rarity: "uncommon",
     tags: ["hand", "sway"],
     traits: ["treble", "nerves"],
-    effect: { type: "treble-steady", numbers: { factor: 0.75 } },
+    effect: { type: "treble-steady", numbers: { factor: 0.7 } },
     levels: [
       {
-        description: "Do it again: every treble you hit makes the aim sway 35% less that visit.",
-        numbers: { factor: 0.65 },
+        description: "Do it again: every treble you hit makes the aim sway 40% less that visit.",
+        numbers: { factor: 0.6 },
       },
       {
-        description: "Do it again: every treble you hit makes the aim sway 45% less that visit.",
-        numbers: { factor: 0.55 },
+        description: "Do it again: every treble you hit makes the aim sway 50% less that visit.",
+        numbers: { factor: 0.5 },
       },
     ],
   },
@@ -442,7 +443,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "upgrade",
     name: "Ice in the Veins",
     description: "Cold blood: when your next dart can win the leg, the aim sways 75% less.",
-    rarity: "rare",
+    rarity: "uncommon",
     tags: ["hand", "sway", "finish"],
     traits: ["nerves", "double"],
     effect: { type: "finish-steady", numbers: { factor: 0.25 } },

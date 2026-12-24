@@ -688,7 +688,7 @@ describe("the save file", () => {
     expect(session.config.hazards?.map((h) => h.id)).toEqual(["spinning-board", "sticky-floor"]);
     const params = throwParamsOf(session.state, session.config);
     expect(params.sway).toEqual(DEFAULT_THROW_PARAMS.sway);
-    expect(params.breathe.budgetMs).toBe(DEFAULT_THROW_PARAMS.breathe.budgetMs + 150);
+    expect(params.breathe.budgetMs).toBe(DEFAULT_THROW_PARAMS.breathe.budgetMs + 250);
     // The leg starts from the gold the run has after the shop, and only goes up from there.
     expect(session.state.economy.gold).toBe(gold - 10);
     autoplay(session, 4000, STEP);
@@ -2070,9 +2070,9 @@ describe("the save file", () => {
   });
 
   it("refuses opponent cards that aren't the leg's own, even under a matching checksum", () => {
-    // A fourth leg dealt from today's tables, in play against the riskier card: a long night on it,
+    // A fourth leg dealt from today's tables, in play against the riskier card: a short leg on it,
     // and a happy hour on the other.
-    const seed = seedWithCards("long-night", "happy-hour");
+    const seed = seedWithCards("short-leg", "happy-hour");
     const data = JSON.parse(JSON.stringify(legInPlay(seed).save()));
     const read = (change: (d: typeof data) => void): RunSave => {
       const copy = JSON.parse(JSON.stringify(data));
@@ -2081,7 +2081,7 @@ describe("the save file", () => {
     };
     expect(() => read(() => {})).not.toThrow();
     const cases: [string, (d: typeof data) => void, RegExp][] = [
-      ["another twist", (d) => (d.run.choice.riskier.twist.id = "short-leg"), /aren't leg 4's/],
+      ["another twist", (d) => (d.run.choice.riskier.twist.id = "stay-on"), /aren't leg 4's/],
       ["more gold", (d) => (d.run.choice.riskier.gold = 400), /aren't leg 4's/],
       ["another rival", (d) => (d.run.choice.riskier.opponent = "regular"), /aren't leg 4's/],
       ["a weaker rival", (d) => (d.run.choice.riskier.average = 20), /aren't leg 4's/],

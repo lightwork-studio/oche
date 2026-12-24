@@ -85,7 +85,7 @@ export const STYLES: readonly StyleDef[] = Object.freeze([
     "old-pair",
     "The Old Pair",
     "Heavy, true, and one short: the third went behind the radiator years ago.",
-    { darts: 2, treble: 1.9, double: 1.8, outerBull: 1.5, bull: 1.5, sway: 0.75 },
+    { darts: 2, treble: 2.1, double: 2.2, outerBull: 1.5, bull: 1.5, sway: 0.65 },
   ),
   style(
     "handful",
@@ -97,7 +97,7 @@ export const STYLES: readonly StyleDef[] = Object.freeze([
     "all-weathers",
     "The All-Weathers",
     "They have seen storms, spilt pints and a power cut. The tin they come in is a small one.",
-    { slots: 3, hazards: 0.25 },
+    { slots: 3, hazards: 0.1, double: 1.15 },
   ),
 ]);
 

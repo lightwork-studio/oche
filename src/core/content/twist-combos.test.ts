@@ -561,7 +561,7 @@ describe("Rowdy House with what else touches the hand and the pay", () => {
   });
 
   it("multiplies with the sway upgrades, and pays the gold upgrades' share too", () => {
-    expect(hand(mix("rowdy-house", "chalked-fingers"), 100)).toBeCloseTo(1.4 * 0.85, 9);
+    expect(hand(mix("rowdy-house", "chalked-fingers"), 100)).toBeCloseTo(1.4 * 0.8, 9);
     // The Crowd Pleaser adds its 2 from a crowd of 60 first, then the house doubles the lot.
     expect(gold(mix("rowdy-house", "crowd-pleaser"), 50)).toBe(6);
     expect(gold(mix("rowdy-house", "crowd-pleaser"), 100)).toBe((4 + 2) * 2);

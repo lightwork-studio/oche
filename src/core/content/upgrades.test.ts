@@ -153,7 +153,7 @@ describe("the forty upgrades", () => {
 
   it("are spread over the four rarities, fewer the rarer, each with enough to fill a counter", () => {
     const count = (r: Rarity) => UPGRADE_CONTENT.filter((d) => d.rarity === r).length;
-    expect(RARITIES.map(count)).toEqual([13, 14, 9, 4]);
+    expect(RARITIES.map(count)).toEqual([13, 15, 8, 4]);
     for (const rarity of RARITIES) expect(count(rarity)).toBeGreaterThanOrEqual(SHOP.offers);
   });
 
@@ -248,18 +248,18 @@ describe("the ring and board upgrades", () => {
     const pipeline = owning("lodestone-tips");
     const land = (point: Vec2, dart = own()) =>
       pipeline.landing(point, {}, dart, createRng("lodestone"), createBoardGeometry());
-    // 109 mm is 6 mm out from the treble's middle at 103: drawn to 106, inside the treble.
-    expect(land(up(109)).y).toBeCloseTo(106, 9);
-    expect(scoreAt(up(109))).toEqual(S20);
-    expect(scoreAt(land(up(109)))).toEqual(T20);
-    expect(scoreAt(land(up(97)))).toEqual(T20);
+    // 108 mm is 5 mm out from the treble's middle at 103: drawn to 105.5, inside the treble.
+    expect(land(up(108)).y).toBeCloseTo(105.5, 9);
+    expect(scoreAt(up(108))).toEqual(S20);
+    expect(scoreAt(land(up(108)))).toEqual(T20);
+    expect(scoreAt(land(up(98)))).toEqual(T20);
     // Out of reach, or the opponent's dart: where it was.
-    expect(land(up(109.5))).toEqual(up(109.5));
-    expect(land(up(109), THEIRS)).toEqual(up(109));
+    expect(land(up(108.5))).toEqual(up(108.5));
+    expect(land(up(108), THEIRS)).toEqual(up(108));
     // Straight in, so it keeps its segment, at any angle.
-    const slanted = land({ x: 60, y: 90 });
-    expect(Math.hypot(slanted.x, slanted.y)).toBeCloseTo((Math.hypot(60, 90) + 103) / 2, 9);
-    expect(slanted.x / slanted.y).toBeCloseTo(60 / 90, 9);
+    const slanted = land({ x: 60, y: 89.5 });
+    expect(Math.hypot(slanted.x, slanted.y)).toBeCloseTo((Math.hypot(60, 89.5) + 103) / 2, 9);
+    expect(slanted.x / slanted.y).toBeCloseTo(60 / 89.5, 9);
   });
 });
 
@@ -319,7 +319,7 @@ describe("the ring and board upgrades of M4.T1", () => {
   it("pull from as far outside a ring that is wider or narrower than usual", () => {
     // How far a dart may miss each ring by, outside and inside it, and still be pulled into it.
     const pulls = [
-      ["lodestone-tips", "treble", 2, ["treble"]],
+      ["lodestone-tips", "treble", 1.2, ["treble"]],
       ["chalk-line", "double", 1.5, ["double"]],
       ["plumb-bob", "outer-bull", 4, ["bull", "outerBull"]],
     ] as const;
@@ -389,7 +389,7 @@ describe("the sway and breathe upgrades", () => {
 
   it("Chalked Fingers and Deep Lungs do more with each level", () => {
     expect([1, 2, 3].map((l) => swayWith(atLevel("chalked-fingers", l), own()))).toEqual(
-      [0.85, 0.78, 0.72].map((f) => expect.closeTo(f, 9)),
+      [0.8, 0.7, 0.62].map((f) => expect.closeTo(f, 9)),
     );
     const breath = (level: number) =>
       atLevel("deep-lungs", level).throwParams(base, {}, own()).breathe.budgetMs -
@@ -409,10 +409,10 @@ describe("the sway and breathe upgrades", () => {
     expect(hand(null, "first-of-the-night")).toEqual(base);
   });
 
-  it("Closing In steadies the aim by a quarter with 100 or less left", () => {
+  it("Closing In steadies the aim by 30% with 100 or less left", () => {
     const pipeline = owning("closing-in");
     expect([501, 101, 100, 2].map((left) => swayWith(pipeline, own(left)))).toEqual([
-      1, 1, 0.75, 0.75,
+      1, 1, 0.7, 0.7,
     ]);
     expect(hand(null, "closing-in")).toEqual(base);
   });
@@ -439,13 +439,13 @@ describe("the sway and breathe upgrades", () => {
     expect(won.states["second-wind"]).toBe(false);
   });
 
-  it("Hot Hand steadies the aim by a quarter for each treble hit, until the visit ends", () => {
+  it("Hot Hand steadies the aim by 30% for each treble hit, until the visit ends", () => {
     const pipeline = owning("hot-hand");
     const swayAfter = (...hits: Hit[]) => swayWith(pipeline, own(), play(pipeline, hits).states);
     expect(swayAfter(S20)).toBe(1);
-    expect(swayAfter(T20)).toBeCloseTo(0.75, 9);
-    expect(swayAfter(T20, S20)).toBeCloseTo(0.75, 9);
-    expect(swayAfter(T20, T20)).toBeCloseTo(0.75 ** 2, 9);
+    expect(swayAfter(T20)).toBeCloseTo(0.7, 9);
+    expect(swayAfter(T20, S20)).toBeCloseTo(0.7, 9);
+    expect(swayAfter(T20, T20)).toBeCloseTo(0.7 ** 2, 9);
     expect(swayAfter(T20, T20, T20)).toBe(1);
     expect(play(pipeline, NINE_DARTS).states["hot-hand"]).toBe(0);
   });
@@ -481,13 +481,13 @@ describe("the sway and breathe upgrades", () => {
     expect(timer([], 3)).toBeLessThan(calm.visitTimeMs);
   });
 
-  it("Chalked Fingers makes the aim sway 15% less, and changes nothing else", () => {
+  it("Chalked Fingers makes the aim sway 20% less, and changes nothing else", () => {
     const params = hand(own(), "chalked-fingers");
-    expect(params.sway.amplitudeMm).toBeCloseTo(base.sway.amplitudeMm * 0.85, 9);
+    expect(params.sway.amplitudeMm).toBeCloseTo(base.sway.amplitudeMm * 0.8, 9);
     expect({ ...params, sway: base.sway }).toEqual(base);
     // It stacks with the staple's 8%.
     expect(hand(own(), "chalked-fingers", "fresh-flights").sway.amplitudeMm).toBeCloseTo(
-      base.sway.amplitudeMm * 0.85 * 0.92,
+      base.sway.amplitudeMm * 0.8 * 0.92,
       9,
     );
   });
