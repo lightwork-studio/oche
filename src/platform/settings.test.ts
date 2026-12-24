@@ -453,6 +453,53 @@ describe("settings store", () => {
     expect(createSettingsStore({ storage }).get()).toEqual(after);
   });
 
+  it("stores only its own changes, on top of what another tab has stored since", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 70, seen: ["lesson"] }),
+    );
+    const first = createSettingsStore({ storage });
+    const second = createSettingsStore({ storage });
+    const heard: number[] = [];
+    second.subscribe(() => heard.push(second.get().volume));
+    first.update({ volume: 65 });
+    first.see("shop");
+    first.flush();
+    second.see("bust");
+    second.update({ muted: true });
+    const both = { volume: 65, muted: true, seen: ["lesson", "shop", "bust"] };
+    expect(createSettingsStore({ storage }).get()).toMatchObject(both);
+    // What came in from the other tab holds here too, and whoever goes by it hears.
+    expect(second.get()).toMatchObject(both);
+    expect(heard).toEqual([65]);
+    first.update({ volume: 30 });
+    second.see("hazard");
+    second.flush();
+    expect(heard).toEqual([65, 30]);
+    expect(createSettingsStore({ storage }).get()).toMatchObject({ volume: 30, muted: true });
+  });
+
+  it("goes on from its own settings when the file is gone or damaged since", () => {
+    for (const text of [null, "{ damaged"]) {
+      const storage = memoryStorage(stored({ version: SETTINGS_VERSION, volume: 20 }));
+      const store = createSettingsStore({ storage });
+      if (text === null) storage.items.clear();
+      else storage.items.set(SETTINGS_FILE, text);
+      store.update({ muted: true });
+      expect(createSettingsStore({ storage }).get()).toMatchObject({ volume: 20, muted: true });
+    }
+  });
+
+  it("stops writing once a newer version has stored settings from another tab", () => {
+    const storage = memoryStorage();
+    const store = createSettingsStore({ storage });
+    const newer = JSON.stringify({ version: SETTINGS_VERSION + 1, volume: 11 });
+    storage.items.set(SETTINGS_FILE, newer);
+    store.update({ volume: 40 });
+    expect(store.newer()).toBe(true);
+    expect(store.get().volume).toBe(40);
+    expect(storage.items.get(SETTINGS_FILE)).toBe(newer);
+  });
+
   it("stores what the player has seen at the next flush or change, not in the middle of play", () => {
     const storage = memoryStorage();
     const write = vi.spyOn(storage, "write");
