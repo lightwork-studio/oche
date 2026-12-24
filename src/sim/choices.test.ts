@@ -37,21 +37,21 @@ function exact(skill: number): SkillPolicy {
 describe("the bot in the shop", () => {
   it("buys the best-rated thing it can afford, then stops when it can afford nothing worth it", () => {
     const { trip, run } = shopWith(
-      inShop(100, [], ["fat-wire", "top-shelf-only", "pint-money"]),
+      inShop(130, [], ["fat-wire", "top-shelf-only", "pint-money"]),
       exact(5),
     );
-    // Top Shelf Only (rated 6.5, 90 gold) beats Fat Wire (5, 20 gold); 10 gold is left, which buys
+    // Top Shelf Only (rated 6.5, 120 gold) beats Fat Wire (5, 20 gold); 10 gold is left, which buys
     // nothing and is too little to reroll and keep 20.
     expect(trip.bought).toEqual(["top-shelf-only"]);
-    expect(trip.spent).toBe(90);
+    expect(trip.spent).toBe(120);
     expect(run.upgrades).toEqual(["top-shelf-only"]);
     expect(run.gold).toBe(10);
   });
 
   it("swaps its worst upgrade for a clearly better offer once every slot is taken", () => {
     const full = ["bar-towel", "chalked-fingers", "slow-pulse", "fat-wire"];
-    const { trip, run } = shopWith(inShop(85, full, ["lodestone-tips", null, null]), exact(5));
-    // The bar towel (rated 1.5) goes for 6 gold, which makes the Lodestone Tips (7, 90) affordable.
+    const { trip, run } = shopWith(inShop(115, full, ["lodestone-tips", null, null]), exact(5));
+    // The bar towel (rated 1.5) goes for 6 gold, which makes the Lodestone Tips (7, 120) affordable.
     expect(trip.sold).toEqual(["bar-towel"]);
     expect(trip.bought).toEqual(["lodestone-tips"]);
     expect(run.upgrades).toEqual(["chalked-fingers", "slow-pulse", "fat-wire", "lodestone-tips"]);
