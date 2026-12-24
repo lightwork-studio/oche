@@ -6,7 +6,8 @@ import type { SceneView } from "./view";
  * display's elapsed time covers and draws once per display frame. `manual` freezes time: steps
  * only happen when a test calls `advance`, so a test build renders the same picture every run. It
  * too draws at most once per display frame. Neither takes a step while the view is paused
- * (`SceneView.paused`), but both keep drawing, so the pause menu shows.
+ * (`SceneView.paused`), but both keep asking the view to draw, so the pause menu shows. A view
+ * leaves out a picture that is on the canvas already (`picture.ts`).
  */
 export type ClockMode = "realtime" | "manual";
 
@@ -25,10 +26,22 @@ export interface FrameLoop {
   readonly frame: number;
   /** Simulated milliseconds since the loop started: `frame` steps of `FIXED_STEP_MS`. */
   readonly timeMs: number;
-  /** Draws the current state again without moving time, for example after a resize. */
+  /**
+   * Draws the current state again without moving time, for example after a resize or once an asset has
+   * loaded. The view draws even if nothing in its state changed.
+   */
   redraw(): void;
   /** Stops the loop for good. Later calls to `advance` throw. */
   stop(): void;
+}
+
+/** Hears of every turn of the realtime loop. */
+export interface FrameWatch {
+  /**
+   * A turn that started at `atMs`, on the page's clock, and took `workMs` of the main thread. `drew`
+   * says whether it drew a picture, or left it out because it would have been the last one again.
+   */
+  frame(atMs: number, workMs: number, drew: boolean): void;
 }
 
 export interface RealtimeLoop extends FrameLoop {
@@ -91,27 +104,29 @@ export function startManualLoop(view: SceneView): ManualLoop {
   let stopped = false;
   /** Whether a draw has happened since the last display frame. */
   let drewThisFrame = false;
-  /** Whether a draw waits for the next display frame. */
+  /** Whether a draw waits for the next display frame, and whether it draws the same state again. */
   let drawPending = false;
+  let againPending = false;
   let handle = 0;
 
   const onFrame = (): void => {
     drewThisFrame = false;
     if (drawPending && !stopped) {
       drawPending = false;
-      draw();
+      draw(againPending);
     }
   };
-  const draw = (): void => {
+  const draw = (again: boolean): void => {
     if (drewThisFrame) {
+      againPending = again || (drawPending && againPending);
       drawPending = true;
       return;
     }
-    view.render();
+    view.render(again);
     drewThisFrame = true;
     handle = requestAnimationFrame(onFrame);
   };
-  draw();
+  draw(false);
 
   return {
     mode: "manual",
@@ -129,10 +144,10 @@ export function startManualLoop(view: SceneView): ManualLoop {
         throw new Error("the loop has stopped");
       }
       stepper.add(ms);
-      draw();
+      draw(false);
     },
     redraw() {
-      draw();
+      draw(true);
     },
     stop() {
       stopped = true;
@@ -145,8 +160,18 @@ export function startManualLoop(view: SceneView): ManualLoop {
 /**
  * Starts a loop that steps with the display's elapsed time and draws once per display frame. With
  * `queue`, it leaves out the frames the graphics card has no room for. Time moves on either way.
+ * `watch` hears of every turn it takes.
+ *
+ * A `queue` means that VSync is off, and then the view draws every time, even the same picture again.
+ * Without VSync, drawing is what makes the browser ask for the next frame at once: after a turn that
+ * draws nothing it lets several milliseconds pass, and clicks would wait that long. Only a paused game
+ * has nothing to lose by it.
  */
-export function startRealtimeLoop(view: SceneView, queue: FrameQueue | null = null): RealtimeLoop {
+export function startRealtimeLoop(
+  view: SceneView,
+  queue: FrameQueue | null = null,
+  watch: FrameWatch | null = null,
+): RealtimeLoop {
   const stepper = createStepper(view);
   let last: number | null = null;
   let handle = 0;
@@ -156,14 +181,17 @@ export function startRealtimeLoop(view: SceneView, queue: FrameQueue | null = nu
     if (stopped) {
       return;
     }
+    const began = watch === null ? 0 : performance.now();
     if (last !== null) {
       stepper.add(Math.min(Math.max(now - last, 0), MAX_FRAME_TIME_MS));
     }
     last = now;
+    let drew = false;
     if (queue?.hasRoom() !== false) {
-      view.render();
-      queue?.drawn();
+      drew = view.render(queue !== null && view.paused?.() !== true);
+      if (drew) queue?.drawn();
     }
+    watch?.frame(now, performance.now() - began, drew);
     if (!stopped) {
       handle = requestAnimationFrame(tick);
     }
@@ -179,7 +207,7 @@ export function startRealtimeLoop(view: SceneView, queue: FrameQueue | null = nu
       return stepper.frame * FIXED_STEP_MS;
     },
     redraw() {
-      view.render();
+      view.render(true);
     },
     stop() {
       stopped = true;

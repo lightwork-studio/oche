@@ -44,7 +44,7 @@ jobs:
       matrix:
         # The shard count comes from the length of this list (strategy.job-total below), so the
         # shards always cover every test.
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

@@ -10,7 +10,7 @@ import { createRunScene } from "../render/run-scene";
 import type { SceneFactory } from "../render/view";
 import { visits } from "./legs";
 
-/** What a night does to a run: a leg covered by a spare, and a leg without the checkout hints. */
+/** What a night does to a run: a leg covered by a spare, and a leg without the hints. */
 
 const OPTIONS = { ladder: PLACEHOLDER_LADDER, content: GAME_CONTENT };
 
@@ -49,7 +49,7 @@ export function spareLeg(): SceneFactory {
   return (ctx) => sceneOf(spareSession())(ctx);
 }
 
-/** On Saturday Night without the checkout hints: the player to throw on 100, with no route. */
+/** On Saturday Night without the hints: the player to throw on 100, with no route. */
 export function noHints(): SceneFactory {
   return (ctx) =>
     sceneOf(

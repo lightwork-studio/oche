@@ -23,6 +23,7 @@ import {
   scoredHit,
 } from "../match/rules";
 import {
+  CHECKOUT_BOARDS,
   type CheckoutRoute,
   checkoutSolver,
   doubleSplits,
@@ -288,6 +289,19 @@ describe("checkoutSolver's cache", () => {
     expect(a).not.toBe(b);
     expect(checkoutSolver(b)).toBe(checkoutSolver(a));
     expect(checkoutSolver(createBoardGeometry())).not.toBe(checkoutSolver(a));
+  });
+
+  it("keeps the boards asked about last, and works an older one out anew to the same answers", () => {
+    const board = (i: number) =>
+      createBoardGeometry(scaleRing(NO_MODIFIERS, "bull", 0.5 + i / 100));
+    const first = checkoutSolver(board(0));
+    const routes = [170, 121, 40].map((score) => first.find(score, 3));
+    for (let i = 1; i < CHECKOUT_BOARDS; i++) checkoutSolver(board(i));
+    expect(checkoutSolver(board(0))).toBe(first);
+    for (let i = 1; i <= CHECKOUT_BOARDS; i++) checkoutSolver(board(i));
+    const again = checkoutSolver(board(0));
+    expect(again).not.toBe(first);
+    expect([170, 121, 40].map((score) => again.find(score, 3))).toEqual(routes);
   });
 });
 

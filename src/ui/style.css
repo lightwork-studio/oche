@@ -122,7 +122,10 @@
 @media (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 5 / 4) {
   .hud-style-lines {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* As wide as their texts, so a long one has room beside a short one. */
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    column-gap: var(--kit-space-5);
   }
 }
 

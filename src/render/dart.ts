@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { BoardPose } from "../core/play/board-motion";
 import type { Vec2 } from "../core/vec2";
 import { MM } from "./board/board-mesh";
+import type { Reflections } from "./reflections";
 
 /**
  * The player's darts: a steel tip, a knurled tungsten barrel, a nylon shaft and two crossed
@@ -18,20 +19,18 @@ export interface DartKit {
   dispose(): void;
 }
 
-export function createDartKit(options: { readonly reflections?: THREE.Texture } = {}): DartKit {
-  const envMap = options.reflections ?? null;
+export function createDartKit(options: { readonly reflections?: Reflections } = {}): DartKit {
   const steel = new THREE.MeshStandardMaterial({
     color: 0xd0d3d8,
     metalness: 0.95,
     roughness: 0.28,
-    envMap,
   });
   const tungsten = new THREE.MeshStandardMaterial({
     color: 0x7a7f87,
     metalness: 0.9,
     roughness: 0.42,
-    envMap,
   });
+  for (const metal of [steel, tungsten]) options.reflections?.show(metal);
   const nylon = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.55 });
   const flight = new THREE.MeshStandardMaterial({
     color: 0xe0a12e,

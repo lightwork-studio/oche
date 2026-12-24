@@ -35,7 +35,7 @@ export interface HudStyleCard {
   readonly id: string;
   /** The key that picks it. */
   readonly key: string;
-  /** The band over the card: `Last used`, `Yours` or `Locked`. */
+  /** The band over the card: `Last used`, once a run was started with it, `Yours` or `Locked`. */
   readonly tag: string;
   readonly name: string;
   readonly about: string;
@@ -76,7 +76,8 @@ export function stylesOf({ last, open, profile, tier, hints }: HudStylesInput): 
       const won = profile === null ? null : styleRecord(profile, id);
       const record = won === null ? null : `${won} runs won`;
       const first = id === last;
-      const tag = lock !== null ? "Locked" : first && record !== null ? "Last used" : "Yours";
+      const used = profile !== null && profile.totals.runs > 0 && profile.style === id;
+      const tag = lock !== null ? "Locked" : first && used ? "Last used" : "Yours";
       const words = [
         `${name}, ${tag.toLowerCase()}`,
         ...lines.map((l) => l.text),

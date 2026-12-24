@@ -10,6 +10,7 @@ import {
   CROWD_REACTIONS,
   type Cues,
   calledInVisit,
+  calledTotal,
   calloutView,
   cuesFor,
   frozen,
@@ -129,14 +130,67 @@ describe("cues from match events", () => {
     expect(cuesFor(other("T20"), SEATS).callout?.text).toBe("TREBLE 20");
   });
 
-  it("calls a 180 in the first three darts of a longer visit, and none that takes all four", () => {
+  it("calls a visit whose first three darts are a 180 by its own total, and no other above 180", () => {
     const visit = (codes: readonly string[]) => {
       const throwDart = match([], { visitDarts: [4] });
       return codes.map((code) => cuesFor(throwDart(code), SEATS)).at(-1)?.callout?.text;
     };
-    expect(visit(["T20", "T20", "T20", "S20"])).toBe(MAXIMUM_TEXT);
+    // The caller says what the visit scored, as the scoreboard does.
+    expect(visit(["T20", "T20", "T20", "MISS"])).toBe(MAXIMUM_TEXT);
+    expect(visit(["T20", "T20", "T20", "S20"])).toBe("TWO HUNDRED");
+    expect(visit(["T20", "T20", "T20", "T20"])).toBe("TWO HUNDRED AND FORTY");
+    expect(visit(["T20", "T20", "S20", "D20"])).toBe(MAXIMUM_TEXT);
     expect(visit(["S20", "T20", "T20", "T20"])).toBe("TREBLE 20");
     expect(visit(["T20", "T20", "S20", "S20"])).toBeUndefined();
+  });
+
+  it("says which dart made the 180 or the checkout, also when more darts followed", () => {
+    const madeBy = (darts: number, codes: readonly string[]) => {
+      const throwDart = match([], { visitDarts: [darts] });
+      return codes.map((code) => cuesFor(throwDart(code), SEATS)).at(-1)?.madeBy;
+    };
+    expect(madeBy(3, ["T20", "T20", "T20"])).toBe(2);
+    expect(madeBy(4, ["T20", "T20", "T20", "MISS"])).toBe(2);
+    expect(madeBy(4, ["T20", "T20", "T20", "T20"])).toBe(2);
+    expect(madeBy(4, ["T20", "T20", "S20", "D20"])).toBe(3);
+    expect(madeBy(3, ["T20", "T20", "S20"])).toBeNull();
+    const last = match([
+      ...["T20", "T20", "T20", "MISS", "MISS", "MISS", "T20", "T20", "T20", "MISS", "MISS"],
+      ...["MISS", "T15", "MISS", "MISS", "MISS", "MISS", "MISS"],
+    ]);
+    last("T20");
+    expect(cuesFor(last("D18"), SEATS)).toMatchObject({
+      callout: { text: "CHECKOUT 96" },
+      madeBy: 1,
+    });
+  });
+
+  it("calls a 180 whose fourth dart the clock took, without a thunk for it", () => {
+    const throwDart = match([], { visitDarts: [4] });
+    for (const code of ["T20", "T20", "T20"]) throwDart(code);
+    const [landed] = throwDart("MISS");
+    if (landed?.type !== "landed") throw new Error("no dart landed");
+    const cues = cuesFor(
+      [{ type: "timedOut", player: 0, misses: 1, match: landed.match, rewards: [] }],
+      SEATS,
+    );
+    expect(cues).toMatchObject({
+      callout: { text: MAXIMUM_TEXT, you: true },
+      madeBy: 2,
+      gold: null,
+    });
+    expect(cues.sounds).toEqual([{ name: "maximum" }]);
+  });
+
+  it("says a total as a caller does", () => {
+    const said = [1, 19, 20, 99, 100, 101, 180, 200, 217, 237, 240, 999].map(calledTotal);
+    expect(said).toEqual([
+      ...["ONE", "NINETEEN", "TWENTY", "NINETY-NINE", "ONE HUNDRED", "ONE HUNDRED AND ONE"],
+      ...["ONE HUNDRED AND EIGHTY", "TWO HUNDRED", "TWO HUNDRED AND SEVENTEEN"],
+      ...["TWO HUNDRED AND THIRTY-SEVEN", "TWO HUNDRED AND FORTY"],
+      "NINE HUNDRED AND NINETY-NINE",
+    ]);
+    expect(calledTotal(1240)).toBe("1240");
   });
 
   it("calls a bust with its sound and no hit-stop, over the treble that caused it", () => {

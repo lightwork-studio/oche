@@ -233,6 +233,42 @@ test.describe("the shop", () => {
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2 });
   });
 
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [800, 600],
+    [600, 900],
+  ] as const) {
+    test(`says that a full set is out of reach with three slots, and fits ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("run-shop-three-slots", "1"));
+      await waitForReady(page);
+      await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 2 of 3 slots");
+      const sets = page.getByTestId("shop-sets").locator(":scope > *");
+      await expect(sets).toHaveCount(5);
+      for (const set of await sets.all()) {
+        const bonuses = set.locator(".hud-set-bonus");
+        await expect(bonuses.nth(0)).toHaveAttribute("data-fits", "true");
+        await expect(bonuses.nth(0)).not.toContainText("Out of reach");
+        await expect(bonuses.nth(1)).toHaveAttribute("data-fits", "false");
+        await expect(bonuses.nth(1)).toContainText("Out of reach: you have 3 slots");
+        await expect(set.locator(".hud-set-pip")).toHaveCount(2);
+        await expect(set.locator(".hud-set-count")).toHaveText(/^[0-2] of 2$/);
+      }
+      await expect(page.getByTestId("shop-sets-label")).toHaveText("Sets · own 2 of a kind");
+      expect(await shopFit(page)).toEqual(FITS);
+    });
+  }
+
+  test("has every set within reach with four slots", async ({ page }) => {
+    await page.goto(scenarioUrl("run-shop-full", "1"));
+    await waitForReady(page);
+    await expect(page.getByTestId("shop-sets")).not.toContainText("Out of reach");
+    await expect(page.getByTestId("shop-sets-label")).toHaveText("Sets · own 2 or 4 of a kind");
+  });
+
   // The whole shop is on one screen in every window the game is checked in, even with the wordiest
   // upgrades the game has on the counter and in the case.
   for (const { width, height, scrolls } of [

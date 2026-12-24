@@ -4,8 +4,8 @@ import type { InputSnapshot, InputTracker } from "../platform/input";
 import type { SceneFactory, SceneView } from "../render/view";
 
 /** What the script presses: the keys the game comes with. */
-const [THROW = ""] = BINDINGS.throw.keys;
-const [BREATHE = ""] = BINDINGS.breathe.keys;
+export const [THROW = ""] = BINDINGS.throw.keys;
+export const [BREATHE = ""] = BINDINGS.breathe.keys;
 
 /**
  * Input a scenario plays by itself, so a screenshot can show a throw in progress. It goes through

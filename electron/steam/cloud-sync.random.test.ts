@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
-import type { Totals } from "../../src/core/meta/profile";
+import { NEW_PROFILE, type Profile, type Totals } from "../../src/core/meta/profile";
 import { createRng } from "../../src/core/rng";
 import type { RunState } from "../../src/core/run/run";
 import { decodeRunSave } from "../../src/core/run/save";
@@ -53,6 +53,8 @@ interface Played {
   readonly won: number;
   readonly lost: number;
   readonly seed: string;
+  /** The starting style of the run. */
+  readonly style: string;
 }
 
 /** What a copy of the saves may know of. */
@@ -95,9 +97,14 @@ function referee(pcs: readonly FakePc[]) {
   const inCloud = (pc: FakePc): Known => copies.get(pc.steam.text ?? "") ?? NOTHING;
   /** Totals that never go down but by a reset. */
   const RISING = ["runs", "runsWon", "legsWon", "darts", "scored", "tons", "bulls"] as const;
-  type Shown = { readonly totals: Totals; readonly earned: ReadonlySet<string> };
-  const shownBy = ({ totals, unlocks, achievements }: ReturnType<FakePc["profile"]>): Shown => ({
+  type Shown = {
+    readonly totals: Totals;
+    readonly styles: Profile["styles"];
+    readonly earned: ReadonlySet<string>;
+  };
+  const shownBy = ({ totals, styles, unlocks, achievements }: Profile): Shown => ({
     totals,
+    styles,
     earned: new Set([...unlocks, ...achievements].map((e) => e.id)),
   });
   const shown = new Map<FakePc, Shown>();
@@ -105,6 +112,8 @@ function referee(pcs: readonly FakePc[]) {
     if (than === undefined) return;
     for (const f of RISING)
       expect(now.totals[f], `${at}: ${f}`).toBeGreaterThanOrEqual(than.totals[f]);
+    for (const [id, { won }] of Object.entries(than.styles))
+      expect(now.styles[id]?.won, `${at}: runs won with ${id}`).toBeGreaterThanOrEqual(won);
     for (const id of than.earned) expect(now.earned.has(id), `${at}: ${id}`).toBe(true);
   };
   /**
@@ -135,12 +144,18 @@ function referee(pcs: readonly FakePc[]) {
     const { played, gone, over } = of(pc);
     const counts = [...played].filter((p) => !gone.has(p));
     const sum = (f: "darts" | "won" | "lost"): number => counts.reduce((n, p) => n + p[f], 0);
-    const { totals } = pc.profile();
+    const { totals, styles, style } = pc.profile();
     expect(totals.darts, `${at}: darts`).toBeLessThanOrEqual(sum("darts"));
     expect(totals.legsWon, `${at}: legs won`).toBeLessThanOrEqual(sum("won"));
     expect(totals.legsLost, `${at}: legs lost`).toBeLessThanOrEqual(sum("lost"));
     const seeds = new Set(counts.map((p) => p.seed));
     expect(totals.runs, `${at}: runs`).toBeLessThanOrEqual(seeds.size);
+    const runsWith = (id: string): number =>
+      new Set(counts.filter((p) => p.style === id).map((p) => p.seed)).size;
+    for (const [id, { won, lost }] of Object.entries(styles))
+      expect(won + lost, `${at}: runs with ${id}`).toBeLessThanOrEqual(runsWith(id));
+    if (style !== NEW_PROFILE.style)
+      expect(runsWith(style), `${at}: runs with the last style`).toBeGreaterThan(0);
     const run = pc.run();
     // A reset keeps the run it came in, whatever another PC has made of that.
     if (run !== null && over.has(run.seed) && gone.size === 0 && !of(pc).mayBeReset)
@@ -213,7 +228,10 @@ function referee(pcs: readonly FakePc[]) {
       known.set(pc, {
         unsure,
         mayBeReset,
-        played: new Set([...played, { darts, won, lost: fresh.length - won, seed: run.seed }]),
+        played: new Set([
+          ...played,
+          { darts, won, lost: fresh.length - won, seed: run.seed, style: run.style },
+        ]),
         gone,
         over: run.status === "playing" ? over : new Set([...over, run.seed]),
         ended:
@@ -291,7 +309,7 @@ async function live(life: Life, seed: string): Promise<void> {
           const won = chance(0.65);
           const tier = chance(0.5) ? "tuesday" : undefined;
           judge.plays(pc, at, () => {
-            pc.playLeg(`${pc.name}-${step}-${session}-${play}`, darts, won, tier);
+            pc.playLeg(`${pc.name}-${step}-${session}-${play}`, darts, won, undefined, tier);
             return darts;
           });
         }

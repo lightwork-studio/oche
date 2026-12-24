@@ -3,7 +3,7 @@ import { DataError, readBoolean, readNumber, readObject, readString } from "../p
 import type { LegRecord } from "./tally";
 
 /**
- * The terms a run is played on: the difficulty tier (`content/tiers.ts`), whether the checkout hints are
+ * The terms a run is played on: the difficulty tier (`content/tiers.ts`), whether the hints are
  * on, and the numbers both give it. They are fixed as the run starts. The run keeps the numbers and
  * not only the tier (`RunState.terms`), so a balance pass changes no run in play.
  *
@@ -18,7 +18,7 @@ import type { LegRecord } from "./tally";
 export interface RunTerms {
   /** The tier's ID. */
   readonly tier: string;
-  /** Whether the checkout hints are on. */
+  /** Whether the hints are on: the checkout route, and the points of the aimed field. */
   readonly hints: boolean;
   /** Legs the player can lose without losing the run. */
   readonly spares: number;
@@ -29,7 +29,7 @@ export interface RunTerms {
   readonly wage: number;
 }
 
-/** What playing without the checkout hints multiplies the run score by. */
+/** What playing without the hints multiplies the run score by. */
 export const NO_HINTS_SCORE = 1.25;
 
 /** What each number of a run's terms may be, with room to grow. */

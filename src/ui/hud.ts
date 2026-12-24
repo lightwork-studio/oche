@@ -121,7 +121,7 @@ export interface HudOptions {
   readonly onChooseStyle?: (style: string) => void;
   /** Called when the player picks the night for a new run, by the tier's ID. */
   readonly onChooseTier?: (tier: string) => void;
-  /** Called when the player turns the checkout hints of a new run on or off. */
+  /** Called when the player turns the hints of a new run on or off. */
   readonly onChooseHints?: (on: boolean) => void;
   /**
    * Called when the player keeps the saved run rather than start a new one, goes back from the starting

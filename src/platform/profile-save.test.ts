@@ -8,7 +8,7 @@ import {
   PROFILE_FORMAT,
   PROFILE_VERSION,
 } from "../core/meta/profile-save";
-import { openUpgrades, UNLOCKS } from "../core/meta/unlocks";
+import { openUpgrades, UNLOCKS, withMetUnlocks } from "../core/meta/unlocks";
 import { checksumOf } from "../core/save-file";
 import { createPatience } from "./patience";
 import {
@@ -122,12 +122,39 @@ describe("the player's profile", () => {
     expect(keeper.newRun(12).number).toBe(13);
   });
 
+  it("has what the player did enough for before there were styles, without telling them later", () => {
+    const { storage, held } = holdable({ [FILES.save]: V1_PROFILE });
+    const styles = UNLOCKS.filter((u) => u.kind === "style").map((u) => u.id);
+    const ids = (keeper: ProfileKeeper) => keeper.profile.unlocks.map((e) => e.id);
+    const keeper = open(storage);
+    expect(ids(keeper)).toEqual(expect.arrayContaining(styles));
+    // Looking at them writes nothing.
+    keeper.save();
+    expect(keeper.retry(PROFILE_RETRY_MS, undefined)).toBe(false);
+    expect(held.tries).toBe(0);
+    // They pick one and start: nothing is news, and the file has the unlocks from then on.
+    const run = runWith([], { ...keeper.newRun(0), style: "handful" });
+    expect(keeper.track(run, null)).toEqual([]);
+    expect(saved(storage)).toEqual(keeper.profile);
+    expect(saved(storage).unlocks.map((e) => e.id)).toEqual(expect.arrayContaining(styles));
+    // A profile from before them that comes into the file while the game runs is the same.
+    storage.write(FILES.save, V1_PROFILE);
+    expect(keeper.track(runWith([], { number: 10 }), null)).toEqual([]);
+    expect(ids(keeper)).toEqual(expect.arrayContaining(styles));
+    // One the profile starts afresh with has nothing.
+    expect(keeper.reset(10)).toBe(true);
+    expect(ids(keeper)).toEqual([]);
+  });
+
   it("falls back to the backup when the file is damaged, says so, and keeps a copy", () => {
     const damaged = V1_PROFILE.slice(0, 200);
     const storage = memorySaveStorage({ [FILES.save]: damaged, [FILES.backup]: V1_PROFILE });
     const keeper = open(storage);
     expect(keeper.loaded).toMatchObject({ status: "loaded", from: "backup" });
-    expect(keeper).toMatchObject({ profile: decodeProfile(V1_PROFILE), notice: "backup" });
+    expect(keeper).toMatchObject({
+      profile: withMetUnlocks(decodeProfile(V1_PROFILE)),
+      notice: "backup",
+    });
     expect(storage.files.get(COPY_1)).toBe(damaged);
     keeper.dismiss();
     expect(keeper.notice).toBeNull();
@@ -368,6 +395,18 @@ describe("two runs that got the same number", () => {
 });
 
 describe("a profile another program holds", () => {
+  it("isn't written once it can be read when nothing was played, whatever unlocks it has met", () => {
+    const { storage, held } = holdable({ [FILES.save]: V1_PROFILE });
+    held.reads = true;
+    const keeper = open(storage);
+    held.reads = false;
+    expect(keeper.retry(PROFILE_RETRY_MS, undefined)).toBe(true);
+    keeper.save();
+    keeper.retry(PROFILE_RETRY_MS, undefined);
+    expect(keeper.profile).toEqual(withMetUnlocks(decodeProfile(V1_PROFILE)));
+    expect(storage.files.get(FILES.save)).toBe(V1_PROFILE);
+  });
+
   it("isn't written over, and gets what was played meanwhile once it can be read", () => {
     const { storage, held } = holdable({ [FILES.save]: V1_PROFILE });
     held.reads = true;
@@ -421,12 +460,12 @@ describe("a profile another program holds", () => {
         legsLost: v1.totals.legsLost + 1,
       },
       // The first of the two was the fifth run they finished, with their second lost leg.
-      // It is the first since there are styles, too, and they had done enough for all of them.
+      // They had done enough for all the styles by their last run in the file, before there were any.
       unlocks: [
         ...v1.unlocks,
-        { id: "old-pair", run: 9 },
-        { id: "handful", run: 9 },
-        { id: "all-weathers", run: 9 },
+        { id: "old-pair", run: 0 },
+        { id: "handful", run: 0 },
+        { id: "all-weathers", run: 0 },
         { id: "second-wind", run: 9 },
         { id: "crowd-pleaser", run: 9 },
       ],

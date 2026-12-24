@@ -1,6 +1,16 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
+import {
+  advance,
+  drawFrame,
+  expect,
+  readState,
+  resizeTo,
+  scenarioUrl,
+  sendInput,
+  test,
+  waitForReady,
+} from "./support";
 
 type Game = NonNullable<Awaited<ReturnType<typeof readState>>["game"]>;
 
@@ -99,12 +109,73 @@ test.describe("throwing at the board", () => {
       expect(Math.abs(aim.x - point.x)).toBeLessThan(0.5);
       expect(Math.abs(aim.y - point.y)).toBeLessThan(0.5);
     }
+    // Nothing changes what a field scores here, so no number says so.
+    await expect(page.getByTestId("aim-points")).toBeHidden();
     // The real mouse aims the same way.
     const at = await toViewport(page, { x: 40, y: -90 });
     await page.mouse.move(at.x * 1280, at.y * 720);
     await advance(page, 20);
     const { aim } = await readGame(page);
     expect(Math.hypot(aim.x - 40, aim.y + 90)).toBeLessThan(2);
+  });
+
+  test("shows what the aimed field scores with upgrades that change it, while a dart can be thrown", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto(scenarioUrl("leg-changed-scores", "1"));
+    await waitForReady(page);
+    const number = page.getByTestId("aim-points");
+    // A new frame can take a while on CI's software GPU.
+    const soon = { timeout: 30_000 };
+    const aimAt = async (point: Vec2): Promise<void> => {
+      await sendInput(page, { type: "pointer-move", ...(await toViewport(page, point)) });
+      await advance(page, 20);
+    };
+    await expect(number).toHaveText("70", soon); // the bull, before the mouse moves
+    await aimAt(TREBLE_20);
+    await expect(number).toHaveText("108", soon);
+    await aimAt({ x: 0, y: 150 });
+    await expect(number).toHaveText("0", soon);
+    await aimAt({ x: 0, y: 166 });
+    await expect(number).toHaveText("40", soon);
+    await expect(number).toBeVisible();
+    await aimAt({ x: 0, y: 200 });
+    await expect(number, "off the board").toBeHidden(soon);
+
+    await aimAt(TREBLE_20);
+    await expect(number).toBeVisible(soon);
+    // It stays beside the aim in a window of another size.
+    for (const size of [
+      { width: 960, height: 540 },
+      { width: 1600, height: 900 },
+      { width: 1280, height: 720 },
+    ]) {
+      await resizeTo(page, size);
+      await drawFrame(page);
+      const aim = await toViewport(page, (await readGame(page)).aim);
+      const box = await number.boundingBox();
+      if (box === null) throw new Error("the number isn't on screen");
+      const u = Math.max(size.height / 720, 12 / 13);
+      const right = box.x - aim.x * size.width;
+      const up = aim.y * size.height - (box.y + box.height);
+      const at = `beside the aim at ${size.width} × ${size.height}`;
+      expect(right, at).toBeGreaterThan(20 * u);
+      expect(right, at).toBeLessThan(40 * u);
+      expect(up, at).toBeGreaterThan(0);
+      expect(up, at).toBeLessThan(20 * u);
+    }
+
+    // The smoke comes over the aim, and hides the number with the field.
+    const strength = () => number.evaluate((text) => Number(text.closest("svg")?.style.opacity));
+    await expect.poll(strength, soon).toBeGreaterThan(0.95);
+    await advance(page, 4300);
+    await expect.poll(strength, soon).toBeLessThan(0.5);
+
+    await clickAt(page, TREBLE_20);
+    await advance(page, 50);
+    expect((await readGame(page)).phase).toBe("flight");
+    await expect(number, "a dart in the air").toBeHidden(soon);
   });
 
   test("steadies the reticle while the breathe key is held, for a limited time", async ({

@@ -3,6 +3,7 @@ import type { Vec2 } from "../../core/vec2";
 import { MM } from "../board/board-mesh";
 import { between, LANDSCAPE_FROM, releasePoint } from "../camera";
 import { createDartKit } from "../dart";
+import type { Reflections } from "../reflections";
 import { createHandModel, WRIST } from "./hand-model";
 import type { HandPose } from "./hand-motion";
 
@@ -87,6 +88,8 @@ export interface HandView {
   resize(aspect: number, fovDeg: number): void;
   /** Dims the hand's lights to `level` of full, 0 to 1. */
   setLight(level: number): void;
+  /** Has the graphics driver start on the hand's shaders, in the background where it can. */
+  compile(renderer: THREE.WebGLRenderer): void;
   /**
    * Draws the hand over what `renderer` has drawn. Nothing when it is out of view. While `eye`,
    * the camera that drew the rest, shows an enlarged part of its view, the hand's does too, so the
@@ -102,7 +105,7 @@ export interface HandView {
   dispose(): void;
 }
 
-export function createHandView(options: { readonly reflections?: THREE.Texture } = {}): HandView {
+export function createHandView(options: { readonly reflections?: Reflections } = {}): HandView {
   const scene = new THREE.Scene();
   scene.name = "hand-pass";
   const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 5);
@@ -194,6 +197,9 @@ export function createHandView(options: { readonly reflections?: THREE.Texture }
       if (level === lightLevel) return;
       lightLevel = level;
       for (const { light, full } of lights) light.intensity = full * level;
+    },
+    compile(renderer) {
+      renderer.compile(scene, camera);
     },
     // A second pass: `renderer.info` starts again with every pass unless its `autoReset` is off, so
     // a frame's draw calls and triangles have to be counted over both.

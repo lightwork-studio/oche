@@ -1,5 +1,6 @@
 import {
   type BoardModifiers,
+  type BoardRings,
   type ScalableRing,
   scaleRing,
   setSegmentValue,
@@ -74,10 +75,28 @@ export const ringScale = defineFactory({
 });
 
 /**
- * Landing: a dart of the player's that lands within `reachMm` of the circle at `radiusMm` from the
- * centre is drawn `pull` of the way to it, straight in or out, so it keeps its segment. With the
- * radius of a ring's middle line (103 mm for the treble) the ring catches darts that would have
- * just missed it. The circle doesn't turn with the board, so it works the same on a turning one.
+ * The band around `radiusMm` that a dart scores in on a board with `rings`: the bulls as one, the
+ * treble or the double. Null in a single, and for a ring with no width.
+ */
+function bandAt(
+  rings: BoardRings,
+  radiusMm: number,
+): readonly [inner: number, outer: number] | null {
+  const bands = [
+    [0, rings.outerBull.outer],
+    [rings.treble.inner, rings.treble.outer],
+    [rings.double.inner, rings.double.outer],
+  ] as const;
+  return bands.find(([inner, outer]) => inner <= radiusMm && radiusMm < outer) ?? null;
+}
+
+/**
+ * Landing: a dart of the player's that lands in the ring at `radiusMm` from the centre, or within
+ * `reachMm` of its edge, is drawn `pull` of the way to that radius, straight in or out, so it keeps
+ * its segment. With the radius of a ring's middle line (103 mm for the treble) the ring catches
+ * darts that would have just missed it. The reach is measured from the edge on the player's own
+ * board, so a ring made wider by a style or another upgrade still catches as much around it. The
+ * ring doesn't turn with the board, so it works the same on a turning one.
  */
 export const ringPull = defineFactory({
   type: "ring-pull",
@@ -93,9 +112,11 @@ export const ringPull = defineFactory({
     priority,
     scope,
     ...STATELESS,
-    modifyLanding: (p) => {
+    modifyLanding: (p, { board }) => {
       const r = Math.hypot(p.x, p.y);
-      if (r === 0 || Math.abs(r - numbers.radiusMm) > numbers.reachMm) return p;
+      const band = bandAt(board.rings, numbers.radiusMm);
+      if (r === 0 || band === null) return p;
+      if (r < band[0] - numbers.reachMm || r > band[1] + numbers.reachMm) return p;
       const to = numbers.radiusMm + (r - numbers.radiusMm) * (1 - numbers.pull);
       return { x: (p.x * to) / r, y: (p.y * to) / r };
     },
@@ -119,6 +140,7 @@ export const segmentValue = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     modifyBoard: (m) => setSegmentValue(m, numbers.segment, numbers.value),
   }),
 });
@@ -137,6 +159,7 @@ export const trebleTrade = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     modifyBoard: (m) => scaleRing(m, "treble", numbers.width),
     scoreHit: (s) =>
       s.hit.ring === "treble" ? { ...s, hit: { ...s.hit, score: s.hit.score * numbers.score } } : s,
@@ -398,6 +421,7 @@ export const ringScore = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     scoreHit: (s) => {
       const factor = ofRing(numbers, s.hit.ring);
       return factor === null || factor === 1
@@ -421,6 +445,7 @@ export const earlyScore = defineFactory({
     priority,
     scope,
     ...STATELESS,
+    changesPoints: true,
     scoreSteps: [numbers.above],
     scoreHit: (s, { dart }) => {
       const factor = dart.remaining > numbers.above ? ofRing(numbers, s.hit.ring) : null;

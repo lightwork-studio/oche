@@ -27,7 +27,7 @@ describe("the night of a new run on screen", () => {
     expect(factor("saturday", false)).toBe("Run score ×3.125");
     expect(nightOf("tuesday", false).hints).toEqual({
       on: false,
-      label: "Checkout hints",
+      label: "Checkout and points hints",
       note: "Off: ×1.25",
     });
   });

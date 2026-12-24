@@ -1482,6 +1482,11 @@
   font-weight: 600;
 }
 
+/* One that takes more slots than there are. */
+.hud-set-bonus[data-fits="false"] {
+  font-style: italic;
+}
+
 /* The way on, at the bottom of the column with the sets. */
 .hud-shop-side {
   display: flex;
@@ -1773,6 +1778,11 @@
 .hud-callout[data-tone="maximum"] {
   --tone: var(--kit-gold);
   --tone-shade: #5a360c;
+  /* A longer total than 180 takes a second line in a narrow window. */
+  width: max-content;
+  max-width: calc(100% - 24 * var(--u));
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .hud-callout[data-tone="bust"] {
