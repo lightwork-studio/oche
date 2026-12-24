@@ -229,19 +229,19 @@ describe("the ring and board upgrades", () => {
     expect(scoreAt(up(20), owning("bullseye-lens")).ring).toBe("outer-bull");
   });
 
-  it("Old Faithful widens every ring by 15%", () => {
+  it("Old Faithful widens every ring by 12%", () => {
     const plain = createBoardGeometry().rings;
     const rings = createBoardGeometry(owning("old-faithful").board(NO_MODIFIERS, {})).rings;
-    expect(rings.bull.outer).toBeCloseTo(plain.bull.outer * 1.15, 9);
+    expect(rings.bull.outer).toBeCloseTo(plain.bull.outer * 1.12, 9);
     expect(rings.outerBull.outer - rings.bull.outer).toBeCloseTo(
-      (plain.outerBull.outer - plain.bull.outer) * 1.15,
+      (plain.outerBull.outer - plain.bull.outer) * 1.12,
       9,
     );
     for (const ring of ["treble", "double"] as const) {
-      expect(rings[ring].outer - rings[ring].inner).toBeCloseTo(9.2, 9);
+      expect(rings[ring].outer - rings[ring].inner).toBeCloseTo(8.96, 9);
     }
-    expect(scoreAt(up(107.5), owning("old-faithful"))).toEqual(T20);
-    expect(scoreAt(up(170.5), owning("old-faithful"))).toEqual(D20);
+    expect(scoreAt(up(107.4), owning("old-faithful"))).toEqual(T20);
+    expect(scoreAt(up(170.4), owning("old-faithful"))).toEqual(D20);
   });
 
   it("Lodestone Tips draws the player's darts near the treble halfway onto it, and no one else's", () => {
@@ -502,9 +502,9 @@ describe("the sway and breathe upgrades", () => {
     );
   });
 
-  it("Slow Pulse makes the aim drift a quarter slower, as far as before", () => {
+  it("Slow Pulse makes the aim drift 30% slower, as far as before", () => {
     const params = hand(own(), "slow-pulse");
-    expect(params.sway.frequencyHz).toBeCloseTo(base.sway.frequencyHz * 0.75, 9);
+    expect(params.sway.frequencyHz).toBeCloseTo(base.sway.frequencyHz * 0.7, 9);
     expect(params.sway.amplitudeMm).toBe(base.sway.amplitudeMm);
   });
 

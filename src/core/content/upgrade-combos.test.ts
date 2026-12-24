@@ -184,7 +184,7 @@ describe("upgrades that touch the same number", () => {
     expect(width(["fat-wire", "needle-point"], "treble")).toBeCloseTo(1.2 * 0.75 * 1.1, 9);
     expect(width(["old-faithful", "needle-point"], "treble")).toBeCloseTo(1.12 * 0.75 * 1.1, 9);
     expect(width(["wide-lane", "old-faithful"], "double", { "wide-lane": 3 })).toBeCloseTo(
-      1.7 * 1.15 * 1.2,
+      1.7 * 1.12 * 1.2,
       9,
     );
     expect(width(["bullseye-lens", "old-faithful"], "bull")).toBeCloseTo(1.5 * 1.12, 9);
@@ -256,7 +256,7 @@ describe("upgrades that touch the same number", () => {
     ).toBeCloseTo(base.amplitudeMm * 0.8 * 0.65 * 0.7 * 0.85, 9);
     // A slow pulse and the full Cool Heads both slow the drift.
     const calm = ["slow-pulse", "firm-grip", "deep-lungs", "chalked-fingers"];
-    expect(hand(calm, own(), {}).frequencyHz).toBeCloseTo(base.frequencyHz * 0.75 * 0.65, 9);
+    expect(hand(calm, own(), {}).frequencyHz).toBeCloseTo(base.frequencyHz * 0.7 * 0.65, 9);
     for (const set of randomSets(300, "sway")) {
       const { amplitudeMm, frequencyHz } = hand(set, own(40));
       expect(amplitudeMm, set.join(" + ")).toBeGreaterThan(1);

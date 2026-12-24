@@ -286,12 +286,12 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     leg("harbour-bar", strength(52, 0.22), strength(58, 0.25)),
     bossLeg("harbour-bar", "harbourmaster", strength(56, 0.24), 70),
     leg("ski-lodge", strength(59, 0.26), strength(66, 0.29)),
-    leg("ski-lodge", strength(72, 0.33), strength(79, 0.36)),
-    bossLeg("ski-lodge", "lodge-keeper", strength(95, 0.45), 80),
-    leg("league-final", strength(95, 0.45), strength(102, 0.48)),
-    leg("league-final", strength(110, 0.52), strength(117, 0.55)),
-    leg("league-final", strength(114, 0.54), strength(121, 0.57)),
-    bossLeg("league-final", "chairwoman", strength(127, 0.6), 100, ["spotlight"]),
+    leg("ski-lodge", strength(70, 0.32), strength(77, 0.35)),
+    bossLeg("ski-lodge", "lodge-keeper", strength(92, 0.43), 80),
+    leg("league-final", strength(92, 0.43), strength(99, 0.46)),
+    leg("league-final", strength(106, 0.5), strength(113, 0.53)),
+    leg("league-final", strength(109, 0.52), strength(116, 0.55)),
+    bossLeg("league-final", "chairwoman", strength(122, 0.57), 100, ["spotlight"]),
   ]),
   cards: Object.freeze({
     riskier: Object.freeze({

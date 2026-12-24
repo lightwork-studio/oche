@@ -426,17 +426,20 @@ const V12_STYLE = {
   },
 } as const;
 
-/** The same for `run-v13.save`, in the leg it plays again, on the leg's second stream. */
+/**
+ * The same for `run-v13.save`, in the leg it plays again, on the leg's second stream. The balance pass
+ * (M4.T7) has the Slow Pulse slow the drift more, so the darts land a little elsewhere.
+ */
 const FIXTURE_V13_NEXT_DARTS: readonly string[] = [
-  "single 20 -3.357,96.986 dart:2/35",
-  "treble 20 -8.610,101.294 dart:8/104",
-  "single 20 10.557,105.985 dart:3/44",
-  "treble 20 13.948,104.459 dart:9/131",
-  "treble 20 14.848,103.319 dart:9/137",
-  "single 20 24.579,104.526 dart:3/47",
-  "treble 20 45.936,88.672 dart:10/167",
-  "single 20 76.161,100.087 dart:3/58",
-  "double 20 109.067,123.893 dart:6/116 checkout:58/205",
+  "single 20 -2.109,96.985 dart:2/35",
+  "treble 20 -7.944,100.658 dart:8/104",
+  "single 20 10.527,105.857 dart:3/44",
+  "treble 20 14.251,104.594 dart:9/131",
+  "treble 20 15.016,102.572 dart:9/137",
+  "single 20 25.868,104.632 dart:3/47",
+  "treble 20 46.122,88.624 dart:10/167",
+  "single 20 76.109,100.241 dart:3/58",
+  "double 20 107.961,123.118 dart:6/116 checkout:58/205",
 ];
 
 /** The cards the version 5 fixture's run offered for the leg in play, with the pick. */

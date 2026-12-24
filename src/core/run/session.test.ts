@@ -1036,7 +1036,7 @@ describe("the shop between legs", () => {
     inShop.nextLeg();
     // The player's treble: level 3, Old Faithful and the set. The opponent's: as it comes.
     const width = inShop.state.boards.map((b) => b.board.ringScale.treble);
-    expect(width[0]).toBeCloseTo(1.5 * 1.15 * 1.1, 9);
+    expect(width[0]).toBeCloseTo(1.5 * 1.12 * 1.1, 9);
     expect(width[1]).toBe(1);
     const ids = inShop.config.effects?.effects.map((e) => e.id) ?? [];
     expect(ids).toContain("treble-set-2");
