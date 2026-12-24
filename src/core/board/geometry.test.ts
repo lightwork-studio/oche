@@ -146,11 +146,11 @@ describe("ring width modifiers", () => {
     ]);
   });
 
-  it("stops a ring at the middle of a single bed, so rings never overlap", () => {
-    // The inner bed's middle is 57.45 mm and the outer bed's is 134.5 mm.
+  it("stops a ring at a line in the single bed, so rings never overlap", () => {
+    // The bulls and the treble share the inner bed at 84 mm. The outer bed's middle is 134.5 mm.
     const treble = edges(scaleRing(NO_MODIFIERS, "treble", 20));
-    expect(treble[3]).toEqual([57.45, 134.5]);
-    expect(treble[2]).toEqual([15.9, 57.45]);
+    expect(treble[3]).toEqual([84, 134.5]);
+    expect(treble[2]).toEqual([15.9, 84]);
     expect(treble[5]).toEqual([162, 170]); // the double doesn't move
 
     let all = NO_MODIFIERS;
@@ -160,10 +160,10 @@ describe("ring width modifiers", () => {
     all = scaleRing(all, "double", 100);
     const e = edges(all);
     expect(e).toEqual([
-      [0, 57.45],
-      [57.45, 57.45],
-      [57.45, 57.45],
-      [57.45, 134.5],
+      [0, 84],
+      [84, 84],
+      [84, 84],
+      [84, 134.5],
       [134.5, 134.5],
       [134.5, 566],
     ]);
@@ -173,8 +173,8 @@ describe("ring width modifiers", () => {
     }
 
     const board = createBoardGeometry(all);
-    expect(hitTest(at(0, 57.45), board).ring).toBe("bull");
-    expect(hitTest(at(0, 57.5), board).ring).toBe("treble");
+    expect(hitTest(at(0, 84), board).ring).toBe("bull");
+    expect(hitTest(at(0, 84.1), board).ring).toBe("treble");
     expect(hitTest(at(0, 134.5), board).ring).toBe("treble");
     expect(hitTest(at(0, 134.6), board).ring).toBe("double");
   });
@@ -208,23 +208,35 @@ describe("ring width modifiers", () => {
     expect(hitTest(at(0, 169), board).ring).toBe("miss");
   });
 
-  it("squeezes an unmodified outer bull once the bull passes about 7.54×, and drops it from 9.05×", () => {
-    // The bull and outer bull both stop at the inner bed's middle, 57.45 mm.
-    expect(edges(scaleRing(NO_MODIFIERS, "bull", 7.5)).slice(0, 2)).toEqual([
-      [0, 47.625],
-      [47.625, 57.175],
+  it("gives the bulls half of what they ask for past 62 mm, and nothing past 84", () => {
+    const bulls = (bull: number, outerBull: number) =>
+      edges(scaleRing(scaleRing(NO_MODIFIERS, "bull", bull), "outerBull", outerBull)).slice(0, 2);
+    const near = (rings: number[][], expected: number[][]) =>
+      expect(rings.flat().map((mm) => Number(mm.toFixed(6)))).toEqual(expected.flat());
+    // 12.7 + 47.75 = 60.45 mm: all of it.
+    near(bulls(2, 5), [
+      [0, 12.7],
+      [12.7, 60.45],
     ]);
-    expect(edges(scaleRing(NO_MODIFIERS, "bull", 8)).slice(0, 2)).toEqual([
-      [0, 50.8],
-      [50.8, 57.45],
+    // 12.7 + 57.3 = 70 mm, 8 too many: 66. The bull keeps its size.
+    near(bulls(2, 6), [
+      [0, 12.7],
+      [12.7, 66],
     ]);
-    expect(edges(scaleRing(NO_MODIFIERS, "bull", 9.05)).slice(0, 2)).toEqual([
-      [0, 57.45],
-      [57.45, 57.45],
+    // 12.7 + 95.5 = 108.2 mm would come to 85.1.
+    near(bulls(2, 10), [
+      [0, 12.7],
+      [12.7, 84],
     ]);
-    const board = createBoardGeometry(scaleRing(NO_MODIFIERS, "bull", 9.05));
-    expect(hitTest(at(0, 57.4), board).ring).toBe("bull");
-    expect(hitTest(at(0, 57.5), board).ring).toBe("single");
+    // A bull that big goes by the same rule, so the outer bull is still around it.
+    near(bulls(10, 1), [
+      [0, 62.75],
+      [62.75, 67.525],
+    ]);
+    const board = createBoardGeometry(scaleRing(NO_MODIFIERS, "bull", 20));
+    expect(board.rings.outerBull).toEqual({ inner: 84, outer: 84 });
+    expect(hitTest(at(0, 83.9), board).ring).toBe("bull");
+    expect(hitTest(at(0, 84.1), board).ring).toBe("single");
   });
 
   it("multiplies scales, in any order", () => {
