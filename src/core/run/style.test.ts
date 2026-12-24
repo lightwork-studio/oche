@@ -63,6 +63,21 @@ describe("a run's style", () => {
     }
   });
 
+  it("counts the least time for its darts into the clock a twist's card names", () => {
+    // Six seconds are above the least for three darts, and below it for four.
+    const twist = { id: "closing-time", numbers: { ms: 6000 } };
+    for (const [style, clock] of [
+      ["old-pair", "6 seconds a visit"],
+      [FIRST_STYLE, "6 seconds a visit"],
+      ["handful", "6.7 seconds a visit"],
+    ] as const) {
+      const session = withStyle(style);
+      const { foe } = session.run;
+      if (foe === null) throw new Error("the first leg has nobody to play");
+      expect(session.twistOf({ ...foe, twist }).detail, style).toBe(clock);
+    }
+  });
+
   it("scales the player's own rings and sway, not the opponent's", () => {
     const { gear } = styleOf("old-pair");
     // They keep no state, so a save has nothing of them to go stale.

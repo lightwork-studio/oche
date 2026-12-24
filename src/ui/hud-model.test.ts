@@ -728,6 +728,15 @@ describe("the HUD in a run", () => {
     const { screen } = hudModel(over, run({ screen: "shop", shop: { ...shop, view } }));
     if (screen?.kind !== "shop") throw new Error("the shop isn't on show");
     expect(screen.sets).toHaveLength(TRAITS.length);
+    // It counts to what three slots can hold, also with more of a kind than that takes.
+    expect(screen.setsHint).toBe("own 2 of a kind");
+    expect(new Set(screen.sets.map((s) => s.full))).toEqual(new Set([2]));
+    expect(screen.sets.find((s) => s.id === "gold")?.label).toBe("2 of 2");
+    const three = setProgress(["pint-money", "tip-jar", "day-shift"], GAME_CONTENT, gear.slots);
+    const fuller = { ...view, slots: { used: 3, total: gear.slots }, sets: three };
+    const shown = hudModel(over, run({ screen: "shop", shop: { ...shop, view: fuller } })).screen;
+    if (shown?.kind !== "shop") throw new Error("the shop isn't on show");
+    expect(shown.sets.find((s) => s.id === "gold")).toMatchObject({ owned: 3, label: "2 of 2" });
     for (const { bonuses } of screen.sets) {
       expect(bonuses.map((b) => [b.count, b.fits])).toEqual([
         [2, true],
@@ -823,6 +832,7 @@ describe("the HUD in a run", () => {
         },
       ],
       free: 1,
+      setsHint: "own 2 or 4 of a kind",
       sets: [
         {
           id: "gold",

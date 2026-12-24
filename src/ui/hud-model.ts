@@ -299,9 +299,9 @@ export interface HudTrait {
 export interface HudSet extends HudTrait {
   /** How many of the player's upgrades belong to it. */
   readonly owned: number;
-  /** How many the full set takes: its last bonus's count. */
+  /** How many the last bonus takes that the player has the slots for. */
   readonly full: number;
-  /** The progress in words: `2 of 4`. */
+  /** The progress to that in words: `2 of 4`. */
   readonly label: string;
   /** Its bonuses, the smallest first, each with how many upgrades it takes. */
   readonly bonuses: readonly {
@@ -332,6 +332,8 @@ export interface HudShop {
   readonly owned: readonly HudOwned[];
   /** Slots still free. */
   readonly free: number;
+  /** How many of a kind the bonuses in reach take: `own 2 or 4 of a kind`. */
+  readonly setsHint: string;
   /** Every set trait, in the same order on every visit, whether the player has any of it or not. */
   readonly sets: readonly HudSet[];
   readonly reroll: HudPrice & { readonly enabled: boolean };
@@ -905,14 +907,22 @@ function buyAction(offer: ShopOfferView): HudPrice {
   }
 }
 
+/** The counts of the bonuses of `sets` that the player has the slots for, or else the lowest one. */
+function countsInReach(sets: readonly SetProgress[]): number[] {
+  const bonuses = sets.flatMap((s) => s.bonuses);
+  const reach = bonuses.filter((b) => b.fits).map((b) => b.count);
+  if (reach.length === 0) return [Math.min(...bonuses.map((b) => b.count))];
+  return [...new Set(reach)].sort((a, b) => a - b);
+}
+
 function setOf(set: SetProgress, slots: number): HudSet {
-  const full = Math.max(...set.bonuses.map((b) => b.count));
+  const full = Math.max(...countsInReach([set]));
   return {
     id: set.trait,
     name: set.name,
     owned: set.owned,
     full,
-    label: `${set.owned} of ${full}`,
+    label: `${Math.min(set.owned, full)} of ${full}`,
     bonuses: set.bonuses.map(({ count, description, active, fits }) => ({
       count,
       text: fits ? description : `Out of reach: you have ${slots} slots`,
@@ -975,6 +985,7 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
       sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${o.refund} gold` },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
+    setsHint: `own ${countsInReach(view.sets).join(" or ")} of a kind`,
     sets: view.sets.map((set) => setOf(set, view.slots.total)),
     reroll:
       view.reroll.blocked === "rerolls"

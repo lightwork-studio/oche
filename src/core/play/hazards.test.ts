@@ -5,9 +5,11 @@ import { createBoardGeometry, NO_MODIFIERS, turnPoint } from "../board/geometry"
 import { hitTest } from "../board/hit-test";
 import { GAME_CONTENT } from "../content/game";
 import type { HazardState, ShuffleState } from "../content/hazards";
+import { styleOf } from "../content/styles";
 import { createPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, type ReplayDart } from "../match/match";
 import { createRng, type Rng } from "../rng";
+import { gearEffects } from "../run/style";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
 import { onBoard } from "./board-motion";
@@ -116,6 +118,21 @@ function harness(
 }
 
 describe("a pull onto a ring", () => {
+  it("reaches out from the ring on the player's own board, however wide that is", () => {
+    // The Old Pair's treble ends 110.6 mm out, a regulation one 107 mm out, and the tips reach 2 mm.
+    const outside: Vec2 = { x: 111.6, y: 0 };
+    const rings = gearEffects(styleOf("old-pair").gear);
+    const thrown = (effects: typeof rings) => {
+      const h = harness({ ...hazardConfig([]), effects: createPipeline(effects) });
+      h.throwAt(outside);
+      return h.state.darts[0]?.hit;
+    };
+    const tips = GAME_CONTENT.createEffect("lodestone-tips");
+    expect(thrown(rings)).toEqual(hitOf("S6"));
+    expect(thrown([tips])).toEqual(hitOf("S6"));
+    expect(thrown([...rings, tips])).toEqual(hitOf("T6"));
+  });
+
   it("goes by the board where it hangs, so a swinging one takes the ring along", () => {
     const swell = hazardConfig(["heavy-swell"]);
     const chalk = GAME_CONTENT.createEffect("chalk-line");

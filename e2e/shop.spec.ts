@@ -254,7 +254,10 @@ test.describe("the shop", () => {
         await expect(bonuses.nth(0)).not.toContainText("Out of reach");
         await expect(bonuses.nth(1)).toHaveAttribute("data-fits", "false");
         await expect(bonuses.nth(1)).toContainText("Out of reach: you have 3 slots");
+        await expect(set.locator(".hud-set-pip")).toHaveCount(2);
+        await expect(set.locator(".hud-set-count")).toHaveText(/^[0-2] of 2$/);
       }
+      await expect(page.getByTestId("shop-sets-label")).toHaveText("Sets · own 2 of a kind");
       expect(await shopFit(page)).toEqual(FITS);
     });
   }
@@ -263,6 +266,7 @@ test.describe("the shop", () => {
     await page.goto(scenarioUrl("run-shop-full", "1"));
     await waitForReady(page);
     await expect(page.getByTestId("shop-sets")).not.toContainText("Out of reach");
+    await expect(page.getByTestId("shop-sets-label")).toHaveText("Sets · own 2 or 4 of a kind");
   });
 
   // The whole shop is on one screen in every window the game is checked in, even with the wordiest
