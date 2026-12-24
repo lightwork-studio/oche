@@ -281,7 +281,7 @@ player is offered the Tuesday first.
 - **What a night changes.** The strengths and the hazard caps of the ladder (`tierLadder`), and
   nothing else. The same seed meets the same people, cards, twists and hazards on every night. The
   wage factor is there for the permanent progression and does nothing yet. What the nights are worth to
-  the simulator's bots is in [simulator.md](simulator.md#the-nights).
+  the simulator's bots is in [balance report](balance/README.md).
 - **A run's terms** (`src/core/run/terms.ts`, `RunState.terms`) are the night, whether the hints are
   on, and a copy of the numbers both gave it. They are fixed as the run starts, so a balance pass changes
   no run in play, and neither does the player.

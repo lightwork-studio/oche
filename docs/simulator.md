@@ -11,8 +11,8 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --form 100000 --with last-call`           | The same with upgrades, twists or hazards in force, by their IDs          |
 | `pnpm sim --outliers 40000 --hurry 1.33`            | Any of these with a bot that hurries more or less                         |
 | `pnpm sim --form 1500 --skill 3 --throws log.jsonl` | Writes a bot's throws to a [throw log](#fitting-the-bot-to-a-real-person) |
-| `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles)                          |
-| `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-nights)                          |
+| `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles-and-the-nights)                          |
+| `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-styles-and-the-nights)                          |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
@@ -38,8 +38,8 @@ choice, shopping and card picks (`policy.ts`).
 
 **Habits and house rules.** The human bot has read the card and the HUD, and plays by them
 (`answers.ts`): it leaves a copycat a poor number, throws a dart at the unlucky one or at the double
-somebody holds out for, and spreads its darts when two in a number feed the rival. It knows nothing the
-screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
+somebody holds out for once they are close to it, and spreads its darts when two in a number feed the
+rival. It leaves alone a rival the HUD calls wise to it or braced. It knows nothing the screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
 else about them. `quirk-answers.test.ts` holds each answer to at least 5 more legs in 100 than the same
 bot wins without it. _Last Orders_ needs none: it asks for trebles, and the bot feels its clock.
 
@@ -135,84 +135,28 @@ little more for its pace, and so is one that can't tell the tolerance. A hand th
 a millimetre or two does no harm: a mouse counts as moving once it is 6 mm away (`MOVED_MM` in
 `throw-log.ts`).
 
-## The styles
+## The styles and the nights
 
-What the four starting styles (`src/core/content/styles.ts`) are worth to the human bot, with
-everything unlocked and the seed `oche`:
+What the four starting styles (`src/core/content/styles.ts`) and the three league nights
+(`src/core/content/tiers.ts`) are worth to the human bot is in the [balance report](balance/README.md),
+with the seeds and commands to play the tables again. A change that moves the ladder, a style or an
+upgrade can move them apart, so play them again after one. `src/sim/balance.test.ts` holds league night
+to its targets over a small sample.
 
-| Style            | Runs won, skill 4 | Legs a run | Runs won, skill 5 | Legs a run | Runs won, skill 3 | Legs a run |
-| ---------------- | ----------------- | ---------- | ----------------- | ---------- | ----------------- | ---------- |
-| House Darts      | 5.6%              | 6.6        | 20.7%             | 8.6        | 0.0%              | 3.3        |
-| The Old Pair     | 5.9%              | 6.2        | 20.0%             | 8.5        | 0.0%              | 3.1        |
-| The Handful      | 4.2%              | 5.8        | 24.0%             | 8.9        | 0.7%              | 4.2        |
-| The All-Weathers | 4.6%              | 6.4        | 15.7%             | 8.4        | 0.0%              | 3.7        |
-
-1,000 runs a style at skill 4 and 300 at the others (`pnpm sim --runs 1000 --skill 4 --style <id>`).
-"Legs a run" is the legs won. The standard error of a win rate is about 0.7 points at skill 4 and 2.3
-at skill 5.
-
-- **The target** is runs won within 10 points of each other at skill 4. So few runs are won there that
-  this hardly tells the styles apart, so they were also set to win about as many legs.
-- **They play differently.** At skill 4 the Handful loses 932 darts to the clock in its 1,000 runs, the
-  House Darts 275, the All-Weathers 149 and the Old Pair 72. The Handful
-  wins the most at skill 5, so its fourth dart seems worth most to a quick and sure hand. That the
-  Old Pair suits a player who takes their time is a guess: nothing here measures it.
-- **For the balance task (M4.T7):** two of the three styles a player has to unlock don't beat the one they
-  start with. At skill 4 the Handful and the All-Weathers win fewer runs than the House Darts, and the
-  Old Pair about as many. Different is enough for a style, but an unlock should feel like more than that.
-- What the clock costs is a guess of the bot's ([below](#the-outlier-report)), so the Handful is the
-  one to look at again once the bot is fitted to real throws.
-- A balance pass that moves the ladder or an upgrade can move the styles apart: play this table again
-  after one.
-
-## The nights
-
-What the three league nights (`src/core/content/tiers.ts`) are to the human bot, with the _House Darts_,
-everything unlocked and the seed `oche`: 300 runs a skill on each (`pnpm sim --runs 300 --tier <id>`).
-
-Runs won:
-
-| Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
-| -------- | ------- | ------- | ------- | ------- | ------- |
-| Tuesday  | 0.0%    | 0.0%    | 9.0%    | 58.0%   | 86.3%   |
-| Thursday | 0.0%    | 0.0%    | 0.3%    | 16.3%   | 48.3%   |
-| Saturday | 0.0%    | 0.0%    | 0.0%    | 2.0%    | 12.7%   |
-
-Legs won a run:
-
-| Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
-| -------- | ------- | ------- | ------- | ------- | ------- |
-| Tuesday  | 1.5     | 4.1     | 8.3     | 11.7    | 12.7    |
-| Thursday | 0.7     | 2.1     | 5.0     | 8.8     | 10.9    |
-| Saturday | 0.3     | 0.9     | 2.6     | 5.3     | 7.1     |
-
-Run score with the night's factor, on average:
-
-| Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
-| -------- | ------- | ------- | ------- | ------- | ------- |
-| Tuesday  | 2,074   | 5,202   | 10,468  | 14,891  | 16,278  |
-| Thursday | 2,086   | 4,680   | 10,077  | 17,378  | 21,620  |
-| Saturday | 2,466   | 4,625   | 9,907   | 18,666  | 24,700  |
-
-Won runs that used a spare leg:
-
-| Night    | Skill 1 | Skill 2 | Skill 3  | Skill 4    | Skill 5    |
-| -------- | ------- | ------- | -------- | ---------- | ---------- |
-| Tuesday  | 0 of 0  | 0 of 0  | 24 of 27 | 129 of 174 | 123 of 259 |
-| Thursday | 0 of 0  | 0 of 0  | 1 of 1   | 34 of 49   | 83 of 145  |
-| Saturday | 0 of 0  | 0 of 0  | 0 of 0   | 0 of 6     | 0 of 38    |
-
-- **The spare legs do most of it.** On the Thursday the ladder is the one of the plain report, where the
-  first loss is the last, and yet the win rate is about three times that of the _House Darts_
-  [above](#the-styles) at skill 4, and more than twice at skill 5.
-- **A harder night pays more from skill 4 on.** At skills 2 and 3 the gentler one does, since a run there
-  gets so much further. At skill 1 a run is over so soon that it hardly matters. That is how the factors
-  were picked: with ×2 the Saturday was worth less than the Thursday at every skill. They and the
-  strengths are first values, and M4.T7 balances them.
-- A bot at skill 1 wins fewer than half of its first legs even on the Tuesday.
-- The standard error of a win rate is up to 2.9 points.
+- What the clock costs is a guess of the bot's ([below](#the-outlier-report)), so the Handful, with a
+  fourth dart in the same 15 seconds, is the style to look at again once the bot is fitted to real throws.
 - **The hints change nothing here.** The bot always knows its checkouts, so what playing without them costs
   a person isn't known, and their ×1.25 is a guess.
+
+## Reading a report of whole runs
+
+- **Reached** is the share of all runs that got as far as a leg. A leg's win rate is over the times it was
+  played, a spare leg's second go included.
+- **Pick lift** says how much more often the runs that held an upgrade were won than runs that got to the
+  same leg without it: 1 is no difference. The raw pick-to-win beside it mostly says how late an upgrade
+  is bought, so the balance goes by the pick lift. The line over the table gives the best and the
+  median, over the upgrades at least 100 runs held (`MIN_PICKS`). The error of a lift is about the lift
+  divided by the square root of the won runs that held it, so a skill that wins few runs needs thousands.
 
 ## The outlier report
 
@@ -236,7 +180,9 @@ right for wins and losses. An upgrade is measured at level 1 against an empty sl
 against the one below, and a set bonus against the same cards without it.
 
 A habit or a house rule is measured with the bot's answer to it, against the same rival without one. So a
-habit can win legs, and mostly does: it is there to be used against its owner.
+habit can win legs, and mostly does: it is there to be used against its owner. Habits are therefore not
+compared with each other but with 10 legs in 100 (`HABIT_WORTH`), what a good answer should win: 4 more
+than that is a gift, and a habit that costs 4 even when it is answered is too harsh.
 
 A hazard troubles both players, so its lift is what it costs the bot less what it costs the rival. One
 that hits the rival harder comes out as a gain, however much it spoils the bot's darts.
