@@ -192,6 +192,12 @@ export interface SettingsStore {
    * has rested for `DRAG_KEEP_MS`, or at `flush`.
    */
   drag(patch: Partial<Settings>): void;
+  /**
+   * Adds to what the player has seen. It is stored at the next `flush`, or with the next change, since a
+   * write may have to wait for the file and this comes up in the middle of play. The player changed nothing,
+   * so if it can't be stored, `kept` doesn't say so.
+   */
+  see(what: Seen): void;
   /** Stores what isn't stored yet, for example because the page is being left. */
   flush(): void;
   /** Whether the settings outlast the page: there is storage, and it took them last time. */
@@ -252,7 +258,12 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     const usual = patience.haste();
     const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
     // Another program held the file when the page started. The changes go on top of what is in it.
-    if (unread) settings = withPatch(load(haste()), changes);
+    // What the player has seen only ever grows, so what both have counts.
+    if (unread) {
+      const stored = load(haste());
+      const seen = [...stored.seen, ...(changes.seen ?? [])];
+      settings = withPatch(stored, { ...changes, seen });
+    }
     try {
       if (unread) throw new Error("the stored settings can't be read yet");
       storage.write(SETTINGS_FILE, serializeSettings(settings), haste());
@@ -260,9 +271,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       kept = true;
     } catch {
       // Storage is full or blocked. The settings still hold for this session.
-      kept = false;
+      if (Object.keys(changes).some((key) => key !== "seen")) kept = false;
     }
-    patience.tried(haste(), kept);
+    patience.tried(haste(), Object.keys(changes).length === 0);
     return kept !== before;
   }
   const apply = (patch: Partial<Settings>): void => {
@@ -291,6 +302,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       clearTimeout(timer);
       timer = setTimeout(flush, DRAG_KEEP_MS);
       notify();
+    },
+    see(what) {
+      if (!settings.seen.includes(what)) apply({ seen: [...settings.seen, what] });
     },
     flush,
     kept: () => kept,

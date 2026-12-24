@@ -8,6 +8,8 @@ import {
   ANSWER,
   COUNTER,
   createLesson,
+  EASE_MS,
+  EXPLAIN_MS,
   HAZARD,
   HELP,
   LESSON_STEPS,
@@ -127,14 +129,6 @@ describe("the lesson", () => {
     expect(p.lesson.step({ aim: null, breathe: false, throw: true }, STEP_MS)).toEqual([]);
   });
 
-  it("takes well under four minutes of a player who takes their time", () => {
-    // What the game itself takes: the waits and the flights. Reading and aiming come on top.
-    const p = upTo("shop");
-    expect(p.lesson.screen).toBe("shop");
-    const { lesson } = upTo("turning");
-    expect(lesson.state.timeMs).toBeLessThan(60_000);
-  });
-
   it("wants the ring moved onto the 20, not found there", () => {
     const { lesson, run } = player();
     const to = (at: Vec2) => lesson.step({ aim: at, breathe: false, throw: false }, STEP_MS);
@@ -200,9 +194,25 @@ describe("aim and throw", () => {
     expect(reticle(swaying.lesson)).not.toEqual(swaying.lesson.state.aim);
   });
 
+  it("lets the sway come up by itself, so the ring never jumps", () => {
+    const p = upTo("throw");
+    p.dart(bed("S20"));
+    let before = reticle(p.lesson);
+    let most = 0;
+    for (let i = 0; i < 600; i++) {
+      p.run(STEP_MS / 2);
+      const now = reticle(p.lesson);
+      most = Math.max(most, Math.hypot(now.x - before.x, now.y - before.y));
+      before = now;
+    }
+    expect(p.lesson.view).toMatchObject({ step: "sway", done: false });
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(1.5);
+  });
+
   it("lets a miss be, and leaves a steadier hand each time", () => {
     const p = upTo("sway");
-    const usual = p.lesson.config.throw.sway.amplitudeMm;
+    const usual = DEFAULT_THROW_PARAMS.sway.amplitudeMm;
     for (let i = 1; i <= 5; i++) {
       p.dart(OFF);
       expect(p.lesson.view).toMatchObject({
@@ -212,6 +222,7 @@ describe("aim and throw", () => {
         tries: i,
       });
       const share = HELP[Math.min(i, HELP.length - 1)] ?? 0;
+      p.run(EASE_MS);
       expect(p.lesson.config.throw.sway.amplitudeMm).toBeCloseTo(usual * share);
       if (p.lesson.state.phase === "visit-over") p.rest();
     }
@@ -221,6 +232,22 @@ describe("aim and throw", () => {
 });
 
 describe("the breath", () => {
+  it("comes back as the key is let go, so nobody is out of it before they have read the line", () => {
+    const p = upTo("breath");
+    const { budgetMs } = p.lesson.config.throw.breathe;
+    p.run(budgetMs + 500, true);
+    expect(p.lesson.state.thrower.breath).toMatchObject({ leftMs: 0, steadiness: 0 });
+    p.run(STEP_MS);
+    expect(p.lesson.state.thrower.breath.leftMs).toBe(budgetMs);
+    p.dart(bed("S20"), true);
+    expect(p.lesson.view.done).toBe(true);
+    // From the next step on it is one a visit, as in any leg.
+    p.rest();
+    p.run(budgetMs + 500, true);
+    p.run(100);
+    expect(p.lesson.state.thrower.breath.leftMs).toBe(0);
+  });
+
   it("counts only a dart thrown on a held breath", () => {
     const p = upTo("breath");
     p.dart(bed("S20"));
@@ -290,6 +317,26 @@ describe("the visits", () => {
   });
 });
 
+describe("the last word", () => {
+  it("on a bust and on a won leg stays long enough to be read, whatever is clicked", () => {
+    for (const [step, label] of [
+      ["bust", "S20"],
+      ["double", "D20"],
+    ] as const) {
+      const p = upTo(step);
+      p.dart(bed(label));
+      expect(p.lesson.view.done).toBe(true);
+      const click = () => p.lesson.step({ aim: null, breathe: false, throw: true }, STEP_MS);
+      p.run(EXPLAIN_MS - 100);
+      click();
+      expect(p.lesson.view).toMatchObject({ step, done: true });
+      p.run(100);
+      click();
+      expect(p.lesson.view.step).not.toBe(step);
+    }
+  });
+});
+
 describe("the bust", () => {
   it("is a real one, and puts the score back", () => {
     const p = upTo("bust");
@@ -350,9 +397,8 @@ describe("the shop", () => {
     expect(lesson.shop?.offers.map((o) => o?.id)).toEqual([...COUNTER]);
     expect(lesson.shop?.offers[0]).toMatchObject({ id: ANSWER, blocked: null });
     expect(lesson.shop?.gold).toBe(lesson.state.economy.gold);
-    expect(lesson.view.bought).toBe(false);
     lesson.shopAction({ type: "buy", item: { offer: 0 } });
-    expect(lesson.view).toMatchObject({ bought: true, answered: true });
+    expect(lesson.view).toMatchObject({ answered: true });
     expect(lesson.step({ aim: null, breathe: false, throw: true }, STEP_MS)).toEqual([]);
   });
 

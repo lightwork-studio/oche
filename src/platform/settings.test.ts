@@ -376,6 +376,56 @@ describe("settings store", () => {
     expect(createSettingsStore({ storage }).get()).toEqual(after);
   });
 
+  it("stores what the player has seen at the next flush or change, not in the middle of play", () => {
+    const storage = memoryStorage();
+    const write = vi.spyOn(storage, "write");
+    const store = createSettingsStore({ storage });
+    store.see("hazard");
+    store.see("hazard");
+    expect(store.get().seen).toEqual(["hazard"]);
+    expect(write).not.toHaveBeenCalled();
+    store.flush();
+    store.flush();
+    expect(write).toHaveBeenCalledTimes(1);
+    store.see("bust");
+    store.update({ volume: 5 });
+    expect(createSettingsStore({ storage }).get()).toMatchObject({
+      volume: 5,
+      seen: ["hazard", "bust"],
+    });
+  });
+
+  it("doesn't say that settings aren't kept when the player changed none", () => {
+    const storage = memoryStorage();
+    storage.write = () => {
+      throw new Error("EISDIR");
+    };
+    const store = createSettingsStore({ storage });
+    store.see("lesson");
+    store.flush();
+    expect(store.kept()).toBe(true);
+    store.update({ muted: true });
+    expect(store.kept()).toBe(false);
+  });
+
+  it("adds what the player has seen to what they had seen before, once it can read that", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 20, seen: ["lesson", "shop"] }),
+    );
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    store.see("bust");
+    store.flush();
+    storage.read = read;
+    store.flush();
+    const after = { volume: 20, seen: ["lesson", "shop", "bust"] };
+    expect(store.get()).toMatchObject(after);
+    expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+  });
+
   describe("a slider on the move", () => {
     /** A store that counts its writes. */
     function dragged(page: EventTarget | null = null) {

@@ -703,18 +703,21 @@ a double from 40 left, the shop, and a hazard with its answer.
   run's. Only the setting is fixed: what is left, what is on the counter, the gold and the hazard. The
   lesson watches for what a step asks and knows no rule itself.
 - **Nobody gets stuck.** Each step waits for the player, a miss costs nothing, and the hand sways less after
-  each. After the first look at the whole sway it is calmer than a run's, and the clock is 25 seconds.
+  each. After the first look at the whole sway it is calmer than a run's, and the clock is 25 seconds. In the
+  breath's own step, letting go of the key is enough for a new breath.
 - **No run.** `src/render/guide.ts` lays the lesson over the run's game, which stands at the title
   meanwhile and is told nothing. So the lesson counts for no stats, gold, unlocks or achievements.
 - **Offered once.** It is the title's first button for somebody without a run or a profile. Once they left
-  or finished it, or began a run, it is the quiet "How to play".
+  it, got to its last card, or began a run, it is the quiet "How to play".
 - **First-time hints** (`src/render/first-times.ts`). The first shop, the first hazard that acts and the first
   bust each get a sentence or two, once ever, in the shop's heading or beside the board. A run without hints
-  shows none, and they keep for one that has them.
+  shows none, and they keep for one that has them. The bust's keeps for a leg that ends on a double only.
 - **What was seen is in the settings** (`Settings.seen`), not in the profile. A new field there needs no
-  migration, and losing it costs no more than reading a line again.
+  migration, and losing it costs no more than reading a line again. It is stored at the next screen or pause,
+  never while the player aims, and the settings don't complain if it can't be.
 - **The words** are all in `src/ui/lesson-model.ts`, with placeholders for the controls, so a step names the
-  player's own keys, buttons or flick, also when they change device in the middle of it.
+  player's own keys, buttons or flick, also when they change device in the middle of it. They have to be true:
+  `lesson-truth.test.ts` plays the real lesson, well and clumsily, and holds every line against the leg.
 
 **Opponent AI.** For each dart, the AI picks a target from a precomputed checkout table (a search
 over all finishes of 3 or fewer darts that prefers stable routes). It then throws with Gaussian

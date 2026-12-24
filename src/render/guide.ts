@@ -1,6 +1,7 @@
 import { createLesson, LESSON_STEPS, type Lesson } from "../core/lesson/lesson";
 import {
   DEFAULT_PLAY_TIMING,
+  endsOnDoubles,
   hazardLevel,
   type PlayEvent,
   type PlayState,
@@ -21,12 +22,13 @@ import { type RunGame, type RunPage, SCREEN_GUARD_MS } from "./run-scene";
  * **It is offered once.** To somebody new it is the title's first button. Once they have done it or left
  * it, or have begun a run, it is a quiet one. That and the hints that were shown are in the settings
  * (`Settings.seen`), which need no new save, and where losing them costs nobody more than reading a line
- * again. Somebody with a run or a profile from before there was a lesson isn't new either.
+ * again. Somebody with a run or a profile from before there was a lesson isn't new either. They are stored
+ * at the next screen or pause, never while the player aims, since the file may keep the game waiting.
  *
  * What the run's game does without any of this is as it was: everything that isn't named here is its own.
  */
 export interface GuideOptions {
-  readonly settings: Pick<SettingsStore, "get" | "update">;
+  readonly settings: Pick<SettingsStore, "get" | "see" | "flush">;
   /** The page, whose losing the focus or the picture pauses the lesson, as it pauses a run. */
   readonly page?: RunPage | null;
   /** The lesson, for scenarios that open in the middle of one. */
@@ -38,8 +40,18 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   const page = options.page ?? null;
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
   const seen = (what: Seen): boolean => settings.get().seen.includes(what);
+  /** Whether something was seen since the settings were last stored. */
+  let unstored = false;
   const mark = (what: Seen): void => {
-    if (!seen(what)) settings.update({ seen: [...settings.get().seen, what] });
+    if (seen(what)) return;
+    settings.see(what);
+    unstored = true;
+  };
+  /** Stores it, once: where that fails, the settings try again by themselves. */
+  const store = (): void => {
+    if (!unstored) return;
+    unstored = false;
+    settings.flush();
   };
   const hints = createFirstTimes({ seen, mark });
 
@@ -73,6 +85,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   const pause = (): void => {
     if (lesson === null) game.pause?.();
     else if (lesson.screen !== "end") paused = true;
+    store();
   };
   const onVisibility = (): void => {
     if (page?.hidden() && lesson !== null) pause();
@@ -80,11 +93,13 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   const onLost = (): void => {
     // The run's game listens for itself.
     if (lesson !== null) pause();
+    else store();
   };
   page?.events.addEventListener("visibilitychange", onVisibility);
   page?.events.addEventListener("blur", onLost);
   page?.events.addEventListener("webglcontextlost", onLost, { capture: true });
 
+  const atEnd = (): boolean => lesson?.screen === "end";
   const ready = (): boolean => !paused && screenMs >= SCREEN_GUARD_MS;
 
   const watch = (events: readonly PlayEvent[], dtMs: number): void => {
@@ -93,11 +108,13 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     const levels = (config.hazards ?? []).map((h) => hazardLevel(state.inForce[h.id]));
     hints.step(dtMs, {
       hazard: levels.length > 0 && levels.every((level) => level > 0),
-      bust: events.some(
-        (e) =>
-          e.type === "landed" &&
-          e.match.some((m) => m.type === "bust" && config.seats[m.player]?.kind === "human"),
-      ),
+      // Where another bed ends the leg too, the hint would be wrong, so it keeps for the next bust.
+      bust:
+        events.some(
+          (e) =>
+            e.type === "landed" &&
+            e.match.some((m) => m.type === "bust" && config.seats[m.player]?.kind === "human"),
+        ) && endsOnDoubles(state, config),
       // What a new hazard does stands there until it acts, and so does what was just earned.
       taken: () =>
         state.phase === "leg-over" ||
@@ -167,9 +184,12 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       heldMs = Math.max(0, heldMs - dtMs);
       const events = lesson.step({ ...input, throw: input.throw && heldMs === 0 }, dtMs);
       screenMs = 0;
+      // It is done with the last step, whatever the player does with the card after it.
+      if (atEnd()) mark("lesson");
       return events;
     },
     idle(dtMs) {
+      store();
       if (lesson !== null) {
         if (!paused) screenMs += dtMs;
         return;
@@ -226,6 +246,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       // Somebody who starts a run has said what they think of the lesson.
       hints.clear();
       mark("lesson");
+      store();
     },
     back() {
       if (lesson === null) game.back?.();

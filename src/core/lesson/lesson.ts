@@ -39,7 +39,9 @@ import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../throw/thrower";
  * So nothing here knows what a bust or a treble is, it only watches for one.
  *
  * **Nobody gets stuck.** Every try that misses leaves the player a steadier hand (`HELP`), and after the
- * first look at the whole sway the hand is a calmer one than a run's (`HAND`). The clock is slower too.
+ * first look at the whole sway the hand is a calmer one than a run's (`HAND`). The clock is slower too, and
+ * in the breath's own step letting go of the key is enough for a new breath: one is shorter than the line
+ * that explains it.
  *
  * What a step says is the HUD's (`ui/lesson-model.ts`). This only knows how the step is going.
  */
@@ -88,10 +90,10 @@ export interface LessonView {
   readonly trouble: LessonTrouble | null;
   /** The tries that went wrong so far. */
   readonly tries: number;
+  /** Whether the visit is over, with its darts still in the board. */
+  readonly over: boolean;
   /** Whether a dart of the visit on show is in a treble. */
   readonly treble: boolean;
-  /** Whether the player has bought anything in the shop. */
-  readonly bought: boolean;
   /** Whether they own something that slows a turning board. */
   readonly answered: boolean;
 }
@@ -143,6 +145,8 @@ const HAND: Readonly<Record<LessonStep, number>> = {
 };
 /** What is left of that after each try that went wrong. */
 export const HELP = [1, 0.6, 0.35, 0.15] as const;
+/** How long the hand takes from none of its sway to all of it, in milliseconds, so the ring never jumps. */
+export const EASE_MS = 1500;
 
 /** How long a step stays once it is done, for its last word, in milliseconds. A throw moves on sooner. */
 const REST_MS: Readonly<Record<LessonStep, number>> = {
@@ -160,6 +164,9 @@ const REST_MS: Readonly<Record<LessonStep, number>> = {
 };
 /** How soon a throw moves on. */
 export const MOVE_ON_MS = 500;
+/** The same where the last word explains something new: what a bust does, and what winning a leg takes. */
+export const EXPLAIN_MS = 2500;
+const EXPLAINS: ReadonlySet<LessonStep> = new Set(["bust", "double"]);
 
 /** The clock of the first legs, which isn't on show: an hour. */
 const NO_CLOCK_MS = 3_600_000;
@@ -167,6 +174,8 @@ const NO_CLOCK_MS = 3_600_000;
 export const CLOCK_MS = 25_000;
 /** How long the darts stay in the board while the last word on them stands. */
 const STAY_MS = NO_CLOCK_MS;
+/** The same after a visit that has to be thrown again, for the line on why. */
+export const AGAIN_MS = 3000;
 
 /** The leg each step starts, or null for one that goes on in the leg of the step before. */
 const LEGS: Readonly<
@@ -216,14 +225,15 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
   /** Whether the dart in the air left on a held breath. */
   let held = false;
   let treble = false;
-  let bought = false;
+  /** The share of its sway the hand has now, on its way to what the step gives it. */
+  let share: number = HAND.aim;
   let screen: Lesson["screen"] = null;
   let run: RunState = { ...startRun("lesson", PLACEHOLDER_LADDER), hazards: [], choice: null };
 
   const now = (): LessonStep => LESSON_STEPS[at] ?? "turning";
+  const shareNow = (): number => HAND[now()] * (HELP[Math.min(tries, HELP.length - 1)] ?? 1);
   const hand = () => {
     const { sway } = usual;
-    const share = HAND[now()] * (HELP[Math.min(tries, HELP.length - 1)] ?? 1);
     return { ...usual, sway: { ...sway, amplitudeMm: sway.amplitudeMm * share } };
   };
 
@@ -259,11 +269,13 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
       match: { startScore, dartsPerVisit },
       visitTimeMs,
       get visitPauseMs() {
-        return done ? STAY_MS : DEFAULT_PLAY_TIMING.visitPauseMs;
+        if (done) return STAY_MS;
+        return trouble === "time" || AGAIN.has(now()) ? AGAIN_MS : DEFAULT_PLAY_TIMING.visitPauseMs;
       },
     };
   };
   const startLeg = (): PlayState => {
+    share = shareNow();
     const gold = LEGS[now()]?.gold ?? run.gold;
     return startPlay(config, rng, [], undefined, { gold, score: run.score });
   };
@@ -382,8 +394,8 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
         done,
         trouble,
         tries,
+        over: state.phase === "visit-over",
         treble,
-        bought,
         answered: run.upgrades.includes(ANSWER),
       };
     },
@@ -396,8 +408,11 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
       if (done && now() === "aim" && input.throw) goOn();
       if (done) {
         restMs += dtMs;
-        if (restMs >= REST_MS[now()] || (input.throw && restMs >= MOVE_ON_MS)) return goOn();
+        const moveOnMs = EXPLAINS.has(now()) ? EXPLAIN_MS : MOVE_ON_MS;
+        if (restMs >= REST_MS[now()] || (input.throw && restMs >= moveOnMs)) return goOn();
       }
+      const most = dtMs / EASE_MS;
+      share += Math.min(most, Math.max(-most, shareNow() - share));
       const steadiness = state.thrower.breath.steadiness;
       const before = state.aim;
       const played = stepPlay(state, config, { ...input, throw: input.throw && !done }, dtMs, rng);
@@ -415,6 +430,11 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
         if (aimedMs >= AIM_MS && (ledMm ?? 0) >= LED_MM) finish();
       }
       if (!done) judge(events);
+      if (now() === "breath" && state.phase === "aiming" && !input.breathe) {
+        const { thrower } = state;
+        const leftMs = usual.breathe.budgetMs;
+        state = { ...state, thrower: { ...thrower, breath: { ...thrower.breath, leftMs } } };
+      }
       const over = events.some((e) => e.type === "legOver");
       const cleared = over || events.some((e) => e.type === "cleared");
       // The next visit has darts of its own, and maybe a leg.
@@ -428,10 +448,7 @@ export function createLesson(usual: ThrowParams = DEFAULT_THROW_PARAMS): Lesson 
     shopAction(action) {
       if (screen !== "shop") return { ok: false, reason: "closed" };
       const result = shopAct(run, action, GAME_CONTENT, SHOP);
-      if (result.ok) {
-        run = result.run;
-        if (action.type === "buy") bought = true;
-      }
+      if (result.ok) run = result.run;
       return result;
     },
     leaveShop() {

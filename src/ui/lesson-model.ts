@@ -1,4 +1,4 @@
-import type { LessonStep, LessonView } from "../core/lesson/lesson";
+import { ANSWER, HELP, type LessonStep, type LessonView } from "../core/lesson/lesson";
 import type { ShopView } from "../core/run/shop";
 import type { Seen } from "../platform/settings";
 import type { HudModel } from "./hud-model";
@@ -119,7 +119,7 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
         : screen === "shop" && lesson.shop !== null
           ? {
               ...shopOf({ view: lesson.shop, leg: 0, venue: "", opponent: "" }, 1),
-              line: shopLine(lesson),
+              line: shopLine(lesson.shop),
               lesson: true,
             }
           : null,
@@ -146,10 +146,19 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
   };
 }
 
-function shopLine({ bought }: HudLessonInput): string {
-  return bought
-    ? "Yours until the end of the run. Continue when you've seen enough."
-    : "This is what gold is for, between legs. Buy something: Sea Legs will come in handy next.";
+/** What to do in the shop, by what is on the counter now: a reroll may have taken anything off it. */
+function shopLine({ owned, offers, staples }: ShopView): string {
+  if (owned.length > 0) return "Yours until the end of the run. Continue when you've seen enough.";
+  const buys = [...offers, ...staples].filter((o) => o?.blocked === null);
+  if (buys.length === 0) {
+    return "The gold you have left buys nothing here. Continue when you've seen enough.";
+  }
+  const answer = buys.find((o) => o?.id === ANSWER);
+  const what =
+    answer == null
+      ? "Buy something that sounds useful."
+      : `Buy something: ${answer.name} will come in handy next.`;
+  return `This is what gold is for, between legs. ${what}`;
 }
 
 type Said = Pick<HudLesson, "text" | "tone">;
@@ -176,9 +185,9 @@ function task(model: HudModel, { step, answered }: HudLessonInput): string {
     case "sway":
       return "Real hands drift, and the ring drifts with them. Throw as it crosses the 20.";
     case "breath":
-      return "{breathe} to steady your breath, and the drift settles. Then throw at the 20 before the breath runs out.";
+      return "{breathe} to steady your breath, and the drift settles. Throw at the 20 before it runs out, or let go for another.";
     case "visit":
-      return "You start on 501 and count down to exactly 0. Three darts a visit, before the clock at the top runs out.";
+      return "A leg starts on 501 and counts down to exactly 0. Three darts a visit, before the clock at the top runs out.";
     case "treble":
       return "Treble: the thin inner ring, counts three times. Go for the one in the 20, worth 60.";
     case "bust":
@@ -202,10 +211,9 @@ function out(model: HudModel, left: number): string {
     return "A leg has to end on a double: the thin outer ring, counts twice. You have 40 left, so hit the double 20.";
   }
   const [first, ...more] = model.checkout ?? [];
+  // Nobody has the bull's 50 left here: the step starts on 40.
   if (first !== undefined && more.length === 0) {
-    return first === "BULL"
-      ? "50 left. The bull counts as a double too, so it wins the leg."
-      : `${left} left now, so the double ${first.slice(1)} wins it.`;
+    return `${left} left now, so the double ${first.slice(1)} wins it.`;
   }
   if (first !== undefined) {
     return `${left} left, and no double is worth that. The way out is chalked up on the left, dart by dart.`;
@@ -214,11 +222,12 @@ function out(model: HudModel, left: number): string {
 }
 
 /** A word after a try that went wrong, with what to do, or null to say the task again. */
-function retry(model: HudModel, { step, trouble, tries }: HudLessonInput): string | null {
+function retry(model: HudModel, { step, trouble, tries, over }: HudLessonInput): string | null {
+  // Only while the darts are still in the board. Then it is about the task again.
   if (trouble === "time") {
-    return "Out of time, and the darts you still held count for nothing. No harm done: three more.";
+    return over ? "Out of time. No harm done: you get three more darts." : null;
   }
-  const steadier = tries <= 3;
+  const steadier = tries < HELP.length;
   switch (step) {
     case "throw":
       return "Not the 20, and nobody saw. {throw} to throw again.";
@@ -228,19 +237,26 @@ function retry(model: HudModel, { step, trouble, tries }: HudLessonInput): strin
         : "Missed, no harm done. Wait until the ring crosses the 20, then throw.";
     case "breath":
       return trouble === "no-breath"
-        ? "That one went without a held breath. {breathe}, let the ring settle, then throw."
-        : "Close enough to try again. {breathe}, let the ring settle on the 20, then throw.";
+        ? "That one left without a steady breath. {breathe}, let the ring settle, then throw."
+        : "Not the 20 yet. {breathe}, let the ring settle on the 20, then throw.";
     case "bust":
+      if (over) {
+        return leftOf(model) === 0
+          ? "Nothing left, on a double: that wins a leg. Now once more from 12, and go past it."
+          : `No bust: you still have ${leftOf(model)} left. Once more from 12, with something bigger.`;
+      }
       return leftOf(model) === 12
         ? "Not a bust yet. You have 12 left, so anything bigger does it: hit the 20."
         : null;
     case "double":
+      if (over && trouble === "missed") return "No double this time. You get another go, from 40.";
       if (leftOf(model) !== 40) return null;
-      return trouble === "bust"
-        ? "Bust, so it is 40 again. The double 20 is the thin bed at the very top."
-        : "Back on 40, with a steadier hand. The double 20 is the thin bed at the very top.";
+      if (trouble === "bust") {
+        return "Bust, so it is 40 again. The double 20 is the thin bed at the very top.";
+      }
+      return `Back on 40${steadier ? ", with a steadier hand" : ""}. The double 20 is the thin bed at the very top.`;
     case "turning":
-      return "It moved on you. Aim a little ahead of the 20, clockwise.";
+      return "Not the 20, and it keeps moving. Aim a little ahead of it, clockwise.";
     default:
       return null;
   }
@@ -255,17 +271,17 @@ function praise(model: HudModel, { step, treble }: HudLessonInput): string {
     case "sway":
       return "Timed like a regular.";
     case "breath":
-      return "Good. You get one breath a visit, so spend it where it counts.";
+      return "Good. In a leg you get one breath a visit, so spend it where it counts.";
     case "visit":
       return `${model.visit.total} scored, ${leftOf(model)} to go. That is a visit.`;
     case "treble":
       return treble
-        ? "A treble. Legs are won with those."
+        ? "A treble: three times the number, with one dart."
         : "Thin, isn't it? A plain 20 is no bad miss.";
     case "bust":
       return `Bust, so you are back on ${leftOf(model)}. Leaving 1 is a bust too: no double is worth 1.`;
     case "double":
-      return "Leg won. The bull would have done as well, and counts 50. Good darts pay gold, and a win pays best.";
+      return "Leg won. With 50 left, the bull wins it too. Good darts pay gold, and a win pays best.";
     case "shop":
       return "";
     case "hazard":

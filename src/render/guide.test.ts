@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLesson, HAZARD, type LessonStep } from "../core/lesson/lesson";
+import { createLesson, HAZARD, LESSON_STEPS, type LessonStep } from "../core/lesson/lesson";
 import { currentPlayer } from "../core/match/match";
 import { summarizePlay } from "../core/play/play";
 import { encodeRunSave } from "../core/run/save";
@@ -9,7 +9,9 @@ import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createSettingsStore, type Seen, type SettingsStore } from "../platform/settings";
 import { bed } from "../scenarios/legs";
+import { lessonAt } from "../scenarios/lesson";
 import { choiceRun, shopRun } from "../scenarios/runs";
+import { twistSession } from "../scenarios/twists";
 import { pickStyle } from "../testing/pick-style";
 import { hudModel } from "../ui/hud-model";
 import { withGuideOn } from "../ui/lesson-model";
@@ -219,6 +221,8 @@ describe("the lesson over the run's game", () => {
       else for (let j = 0; j < 90; j++) whole.step(IDLE, STEP);
     }
     expect(whole.guide?.().lesson?.screen).toBe("end");
+    // That was the lesson, also for somebody who closes the game at the last card.
+    expect(settings.get().seen).toEqual(["lesson"]);
     // Nothing is left to pause, and a click too soon does nothing.
     whole.pause?.();
     expect(whole.paused).toBe(false);
@@ -228,7 +232,19 @@ describe("the lesson over the run's game", () => {
     whole.newRun?.("");
     expect(whole.guide?.().lesson).toBeNull();
     expect(whole.hudRun()?.screen).toBe("style");
-    expect(settings.get().seen).toContain("lesson");
+  });
+
+  it("can be left from every step, and leaves the title as it was", () => {
+    for (const at of LESSON_STEPS) {
+      const settings = createSettingsStore({ storage: null });
+      const under = createRunGame("guide", { storage: memorySaveStorage() });
+      const game = withGuide(under, { settings, lesson: lessonAt(at) });
+      expect(step(game)).toBe(at);
+      game.quitToMenu?.();
+      expect(game.guide?.()).toMatchObject({ title: "known", lesson: null });
+      expect(game.hudRun()?.screen).toBe("title");
+      expect(settings.get().seen).toEqual(["lesson"]);
+    }
   });
 });
 
@@ -245,6 +261,45 @@ describe("the hints of a first run", () => {
     again.game.continueRun?.();
     again.go(100);
     expect(again.model().screen).toMatchObject({ kind: "shop", tip: null });
+  });
+
+  it("are stored at the next pause, not while the player aims", () => {
+    const files = memorySaveStorage();
+    const settings = createSettingsStore({ storage: files });
+    const storage = memorySaveStorage({
+      [RUN_SLOT]: encodeRunSave(twistSession("head-start").save()),
+    });
+    const under = createRunGame("guide", { storage, start: "play", profile: false });
+    const game = withGuide(under, { settings });
+    for (let i = 0; i < 20_000 && game.guide?.().hint == null; i++) {
+      const mine = game.state.turn === 0 && game.state.phaseMs > 300;
+      game.step({ aim: bed("S20").aim, breathe: false, throw: mine }, STEP);
+    }
+    expect(game.guide?.().hint).toBe("hazard");
+    expect(files.files.size).toBe(0);
+    game.pause?.();
+    expect(createSettingsStore({ storage: files }).get().seen).toEqual(["hazard"]);
+  });
+
+  it("keep the bust for a leg that ends on a double and nothing else", () => {
+    const storage = memorySaveStorage({
+      [RUN_SLOT]: encodeRunSave(twistSession("any-way-home").save()),
+    });
+    const { game, settings } = setUp({ storage, start: "play", profile: false });
+    let busts = 0;
+    for (let i = 0; i < 60_000 && !game.waiting; i++) {
+      const { state } = game;
+      const mine = state.turn === 0 && state.phase === "aiming" && state.phaseMs > 300;
+      const events = game.step({ aim: bed("T20").aim, breathe: false, throw: mine }, STEP);
+      for (const e of events) {
+        if (e.type !== "landed") continue;
+        if (e.match.some((m) => m.type === "bust" && m.player === 0)) busts++;
+      }
+      expect(game.guide?.().hint).not.toBe("bust");
+      if (state.phase === "leg-over") game.resultAction();
+    }
+    expect(busts).toBeGreaterThan(0);
+    expect(settings.get().seen).not.toContain("bust");
   });
 
   it("explain the first bust of the player's, not of the opponent's", () => {

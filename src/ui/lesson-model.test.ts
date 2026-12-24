@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { COUNTER, createLesson, LESSON_STEPS, type LessonStep } from "../core/lesson/lesson";
+import {
+  ANSWER,
+  COUNTER,
+  createLesson,
+  LESSON_STEPS,
+  type LessonStep,
+} from "../core/lesson/lesson";
 import { type PlaySummary, summarizePlay } from "../core/play/play";
 import { PAD, useBindings } from "../platform/bindings";
 import type { ControlsView } from "../platform/controls";
 import { NO_CHANGES, rebind, tableOf } from "../platform/remap";
+import { lessonAt } from "../scenarios/lesson";
 import { everyLessonLine } from "../testing/lesson-lines";
 import { doingOf } from "./controls-model";
 import { type HudModel, hudModel } from "./hud-model";
@@ -23,7 +30,7 @@ const lesson = (changes: Partial<HudLessonInput> = {}): HudLessonInput => ({
   trouble: null,
   tries: 0,
   treble: false,
-  bought: false,
+  over: false,
   answered: false,
   number: 1,
   count: LESSON_STEPS.length,
@@ -83,16 +90,35 @@ describe("the lesson's strip", () => {
       ).lesson?.text;
     expect(out(40, "D20")).toContain("hit the double 20");
     expect(out(20, "D10")).toBe("20 left now, so the double 10 wins it.");
-    expect(out(50, "BULL")).toContain("The bull counts as a double");
     expect(out(35, "3", "D16")).toContain("chalked up on the left");
     expect(out(35)).toContain("one dart won't end it");
   });
 
   it("promises a steadier hand only while there is one to give", () => {
-    const missed = (tries: number) =>
-      shown({ step: "sway", trouble: "missed", tries }).lesson?.text ?? "";
-    expect(missed(1)).toContain("steadier");
-    expect(missed(4)).not.toContain("steadier");
+    for (const step of ["sway", "double"] as const) {
+      const missed = (tries: number) =>
+        shown({ step, trouble: "missed", tries }, { scores: [40] }).lesson?.text ?? "";
+      expect(missed(1)).toContain("steadier");
+      expect(missed(4)).not.toContain("steadier");
+    }
+  });
+
+  it("says that the clock ran out only until the darts are out of the board", () => {
+    for (const step of ["visit", "treble", "bust", "double", "hazard", "turning"] as const) {
+      const scores = [step === "double" ? 40 : 12];
+      const late = (over: boolean) =>
+        shown({ step, trouble: "time", tries: 1, over }, { scores }).lesson?.text;
+      expect(late(true)).toMatch(/^Out of time/);
+      expect(late(false)).toBe(shown({ step }, { scores }).lesson?.text);
+    }
+  });
+
+  it("gives no advice on a visit that is over", () => {
+    const word = (step: LessonStep, left: number) =>
+      shown({ step, trouble: "missed", tries: 1, over: true }, { scores: [left] }).lesson?.text;
+    expect(word("double", 20)).toBe("No double this time. You get another go, from 40.");
+    expect(word("bust", 9)).toMatch(/^No bust: you still have 9 left/);
+    expect(word("bust", 0)).toMatch(/^Nothing left, on a double: that wins a leg/);
   });
 
   it("names the player's own controls, on the device they use", () => {
@@ -169,7 +195,38 @@ describe("the HUD in the lesson", () => {
     const shop = shown({ step: "shop", screen: "shop", shop: sold });
     expect(shop).toMatchObject({ lesson: null, turn: null, timer: null });
     expect(shop.screen).toMatchObject({ kind: "shop", lesson: true, gold: 60 });
-    expect(shop.screen?.kind === "shop" && shop.screen.line).toMatch(/gold is for/);
+  });
+
+  it("names the answer to the hazard only while it is there to buy", () => {
+    const real = lessonAt("shop");
+    const line = () => {
+      const { screen } = shown({ step: "shop", screen: "shop", shop: real.shop });
+      return screen?.kind === "shop" ? screen.line : "";
+    };
+    expect(line()).toMatch(/gold is for.*Sea Legs will come in handy/);
+    const there = () => real.shop?.offers.find((o) => o?.id === ANSWER)?.blocked === null;
+    let gone = 0;
+    while (real.shopAction({ type: "reroll" }).ok) {
+      if (!there()) gone++;
+      expect(line().includes("Sea Legs")).toBe(there());
+    }
+    expect(gone).toBeGreaterThan(0);
+    // Whatever is left of the gold, it says nothing of buying where nothing can be bought.
+    const { offers = [], staples = [] } = real.shop ?? {};
+    const buys = [...offers, ...staples].some((o) => o?.blocked === null);
+    expect(line()).toMatch(buys ? /Buy something that sounds useful/ : /buys nothing here/);
+  });
+
+  it("says what was bought stays, until it is sold again", () => {
+    const real = lessonAt("shop");
+    const line = () => {
+      const { screen } = shown({ step: "shop", screen: "shop", shop: real.shop });
+      return screen?.kind === "shop" ? screen.line : "";
+    };
+    real.shopAction({ type: "buy", item: { offer: 0 } });
+    expect(line()).toMatch(/^Yours until the end of the run/);
+    expect(real.shopAction({ type: "sell", slot: 0 }).ok).toBe(true);
+    expect(line()).not.toMatch(/^Yours/);
   });
 
   it("ends on a card that tells of the opponent", () => {

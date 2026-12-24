@@ -15,9 +15,9 @@ export function everyLessonLine(): readonly string[] {
     { scores: [12] },
     { scores: [40] },
     { scores: [20], checkout: route("D10") },
-    { scores: [50], checkout: route("BULL") },
     { scores: [35], checkout: route("3", "D16") },
     { scores: [35], checkout: null },
+    { scores: [0], checkout: null },
   ];
   const lines = new Set<string>();
   for (const step of LESSON_STEPS) {
@@ -25,6 +25,7 @@ export function everyLessonLine(): readonly string[] {
       for (const left of lefts) {
         for (const flags of [
           {},
+          { over: true },
           { done: true },
           { done: true, treble: true },
           { answered: true },

@@ -137,7 +137,8 @@ test.describe("the lesson", () => {
     const { run, settings } = await readState(page);
     expect(run).toMatchObject({ screen: "title", canContinue: false });
     expect(run?.profile?.totals).toMatchObject({ runs: 0, darts: 0, gold: 0 });
-    expect(settings.seen).toEqual([]);
+    // And they know it now, whichever button of the card they press, or none.
+    expect(settings.seen).toEqual(["lesson"]);
 
     await advance(page, GUARD_MS);
     await page.getByTestId("lesson-new-run").click();
@@ -179,5 +180,14 @@ test.describe("the lesson", () => {
     await advance(page, 20);
     await expect(page.getByTestId("title")).toBeVisible();
     expect(await label(page)).toBeNull();
+
+    // The shop has a button of its own for it.
+    await page.goto("/?scenario=lesson-shop&seed=1");
+    await waitForReady(page);
+    await advance(page, 600);
+    await page.getByTestId("shop-skip-lesson").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("shop")).toBeHidden();
+    await expect(page.getByTestId("title")).toBeVisible();
   });
 });
