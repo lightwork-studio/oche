@@ -6,38 +6,38 @@ none came out differently after a reload, and there is no P0 or P1. What the pri
 the P0 to P2. The P3 are fixed on the same branch, and each fix marks its bug here with the number of its pull request.
 There is no S13: it was G6, found a second time.
 
-| Bug         | Priority | What is wrong                                                                                                  | Fixed in |
-| ----------- | -------- | -------------------------------------------------------------------------------------------------------------- | -------- |
-| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower                        | open     |
-| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                                        | open     |
-| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                                      | open     |
-| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                                             | open     |
-| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit                         | open     |
-| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                                           | open     |
-| [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                                 | open     |
-| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card                        | open     |
-| [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                                         | open     |
-| [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                                      | open     |
-| [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                                           | open     |
-| [G6](#g6)   | P3       | Large numbers are written in two ways                                                                          | open     |
-| [G7](#g7)   | P3       | Achievement names with a comma read as two in the summary                                                      | open     |
-| [G8](#g8)   | P3       | In a squarer or tall window with larger text, the shop's Continue and Reroll are off the screen                | open     |
-| [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                                  | open     |
-| [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                                   | open     |
-| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                                    | open     |
-| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail ([issue 24](https://github.com/lightwork-studio/oche/issues/24))      | open     |
-| [S3](#s3)   | P3       | One run can get two numbers, and counts twice ([issue 43](https://github.com/lightwork-studio/oche/issues/43)) | open     |
-| [S4](#s4)   | P3       | One window alone can count a run twice                                                                         | open     |
-| [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                                          | open     |
-| [S6](#s6)   | P3       | Two tabs undo each other's settings                                                                            | open     |
-| [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                                              | open     |
-| [S8](#s8)   | P3       | Resume works while the picture is gone                                                                         | open     |
-| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                               | open     |
-| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                                      | open     |
-| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                                  | open     |
-| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                                             | open     |
-| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                                             | open     |
-| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                                | open     |
+| Bug         | Priority | What is wrong                                                                                   | Fixed in |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
+| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | open     |
+| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | open     |
+| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | open     |
+| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | open     |
+| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | open     |
+| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | open     |
+| [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | open     |
+| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
+| [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | open     |
+| [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | open     |
+| [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                            | open     |
+| [G6](#g6)   | P3       | Large numbers are written in two ways                                                           | open     |
+| [G7](#g7)   | P3       | Achievement names with a comma read as two in the summary                                       | open     |
+| [G8](#g8)   | P3       | In a squarer or tall window with larger text, the shop's Continue and Reroll are off the screen | open     |
+| [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
+| [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
+| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | open     |
+| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
+| [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | open     |
+| [S4](#s4)   | P3       | One window alone can count a run twice                                                          | open     |
+| [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
+| [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | open     |
+| [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                               | open     |
+| [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | open     |
+| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | open     |
+| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | open     |
+| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | open     |
+| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | open     |
+| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | open     |
+| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | open     |
 
 ## The rules
 
