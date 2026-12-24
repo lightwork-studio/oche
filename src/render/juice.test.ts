@@ -190,7 +190,7 @@ describe("cues from match events", () => {
       ...["TWO HUNDRED AND THIRTY-SEVEN", "TWO HUNDRED AND FORTY"],
       "NINE HUNDRED AND NINETY-NINE",
     ]);
-    expect(calledTotal(1240)).toBe("1240");
+    expect(calledTotal(1240)).toBe("1,240");
   });
 
   it("calls a bust with its sound and no hit-stop, over the treble that caused it", () => {

@@ -1,5 +1,6 @@
 import type { DailyDay } from "../core/meta/daily";
 import { compareDaily, type DailyScore } from "../core/run/daily";
+import { count } from "./count";
 import { GAME_NAME } from "./game-name";
 import type { HudNoticeKind, HudUnsaved } from "./hud-model";
 
@@ -93,11 +94,6 @@ export function dayName(day: string, today: string): string {
   return today.startsWith(`${year}-`) ? name : `${name} ${Number(year)}`;
 }
 
-/** A number as it reads: `12,345`. The same everywhere, whatever the system's language. */
-export function count(value: number): string {
-  return String(value).replace(/\B(?=(\d{3})+$)/g, ",");
-}
-
 /** `line` with its numbers on the same line as the words they count, where it wraps. */
 export const keepNumbers = (line: string): string =>
   line.replace(/(?<=\d) (?=[A-Za-z])| (?=\d)/g, "\u00a0");
@@ -121,12 +117,11 @@ function bestLine({ won, legs, eased }: DailyScore): string {
   return `${won ? "won" : `best ${legsLine(legs)}`}${eased ? `, ${EASED}` : ""}`;
 }
 
-/** The points' `rows` in the summary of a daily run (`scoreRows`), written like the day's best under them. */
+/** The points' `rows` in the summary of a daily run (`scoreRows`), marked like the day's best under them. */
 export function pointsRows(rows: readonly HudRow[], { eased }: DailyScore): readonly HudRow[] {
-  return rows.map(({ label, value }) => {
-    const counted = value.replace(/^\d+/, (points) => count(Number(points)));
-    return { label, value: eased && label === "Run score" ? `${counted}, ${EASED}` : counted };
-  });
+  return rows.map((row) =>
+    eased && row.label === "Run score" ? { ...row, value: `${row.value}, ${EASED}` } : row,
+  );
 }
 
 /** The date, where an unfinished run of it stands, and the day's best. */

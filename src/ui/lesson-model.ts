@@ -1,6 +1,7 @@
 import { ANSWER, HELP, type LessonStep, type LessonView } from "../core/lesson/lesson";
 import type { ShopView } from "../core/run/shop";
 import type { Seen } from "../platform/settings";
+import { count } from "./count";
 import type { HudModel } from "./hud-model";
 import { shopOf } from "./hud-model";
 
@@ -277,7 +278,7 @@ function praise(model: HudModel, { step, treble }: HudLessonInput): string {
     case "breath":
       return "Good. In a leg you get one breath a visit, so spend it where it counts.";
     case "visit":
-      return `${model.visit.total} scored, ${leftOf(model)} to go. That is a visit.`;
+      return `${count(model.visit.total)} scored, ${leftOf(model)} to go. That is a visit.`;
     case "treble":
       return treble
         ? "A treble: three times the number, with one dart."
