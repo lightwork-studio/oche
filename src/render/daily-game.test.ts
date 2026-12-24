@@ -6,6 +6,7 @@ import { SHOP } from "../core/content/shop";
 import { legLost, legWon, runWith } from "../core/meta/fixtures";
 import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
 import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../core/meta/profile-save";
+import { autoplayInput } from "../core/run/autoplay";
 import { contentVersion, dailyRun, dailySeed, dailyStyle } from "../core/run/daily";
 import { DAILY_FORMAT, decodeDailySave, encodeDailySave } from "../core/run/daily-save";
 import type { RunState } from "../core/run/run";
@@ -65,6 +66,12 @@ function toTitle(game: DailyGame): void {
   game.quitToMenu?.();
   expect(game.run()?.screen).toBe("title");
   idle(game, SCREEN_GUARD_MS + STEP);
+}
+/** Plays the leg at the oche until the player has won it. */
+function winLeg(game: DailyGame): void {
+  for (let i = 0; i < 60 * 60 * 20 && game.state.phase !== "leg-over"; i++) {
+    game.step(autoplayInput(game), STEP);
+  }
 }
 /** Lets the opponent win until the run is over, and shows its summary. */
 function loseRun(game: DailyGame): void {
@@ -562,6 +569,27 @@ describe("the room to get ready", () => {
     expect(rooms(game)).toEqual(["harbour-bar", "back-room"]);
     game.continueDaily();
     loseRun(game);
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+  });
+
+  it("stays the next leg's while the daily run is paused between two legs", () => {
+    const storage = { [RUN.save]: parked(7), [DAILY.save]: dailyFile(dailyWith(2, 2)) };
+    const game = open(memorySaveStorage(storage));
+    expect(game.venue).toBe("ski-lodge");
+    game.continueDaily();
+    settle(game);
+    game.stepUp?.();
+    // At the oche a pause may lead to the title.
+    game.pause?.();
+    expect(rooms(game)).toEqual(["back-room", "ski-lodge"]);
+    game.resume?.();
+    winLeg(game);
+    game.resultAction();
+    expect(game.run()?.screen).toBe("shop");
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+    game.pause?.();
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+    game.resume?.();
     expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
   });
 

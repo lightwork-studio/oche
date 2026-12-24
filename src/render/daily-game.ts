@@ -156,7 +156,8 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
    *   the other kind has a style to be picked first, and its room gets ready behind that.
    * - **At the daily run's question,** a new one's, and then the title's. The room on show is the unfinished
    *   run's already.
-   * - **While the daily run is paused,** the title's.
+   * - **While the daily run is paused,** the title's. But between two legs the next leg's stays ready, if it is
+   *   another one, since the player is more likely to go on.
    * - **On its summary,** another try's or the new day's, whichever the button starts, since that one starts at
    *   once. A short wait on the way to the title costs the player nothing. Then the title's.
    *
@@ -169,10 +170,14 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
       rooms.find((r) => r.venue !== on.venue || r.widest !== on.widest) ?? null;
     const settled = titleMs >= SCREEN_GUARD_MS;
     if (dailyOn()) {
-      if (daily.paused === true) return first(roomOf(other));
+      const next = ahead(daily);
+      if (daily.paused === true) {
+        const moves = daily.screen !== "summary" && next !== null && next.venue !== on.venue;
+        return moves ? next : first(roomOf(other));
+      }
       if (daily.screen === "summary") return first(newRoom(dayOf(now())), roomOf(other));
       if (daily.screen === "confirm") return settled ? first(newRoom(asked), roomOf(other)) : null;
-      return ahead(daily);
+      return next;
     }
     if (other.screen !== "title" && other.screen !== "book") return ahead(other);
     if (!settled) return null;

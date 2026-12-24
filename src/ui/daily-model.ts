@@ -205,7 +205,8 @@ export function dailyAsk(
 export function dailyRows({ run }: HudDailyInput): readonly HudRow[] {
   const kept = run?.kept ?? null;
   if (run === null || run.score === null || kept === null || kept.best === null) return [];
-  const isBest = compareDaily(run.score, kept.best) === 0;
+  // Not of a run that counts for nothing. The best it had reached before may still be the day's.
+  const isBest = run.counts !== "nothing" && compareDaily(run.score, kept.best) === 0;
   return [
     { label: "Best of the day", value: isBest ? "This one" : scoreLine(kept.best) },
     { label: "Tries", value: count(kept.tries) },

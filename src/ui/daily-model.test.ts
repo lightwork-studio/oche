@@ -148,6 +148,18 @@ describe("the summary's rows", () => {
     expect(rows(score({ eased: true }), score(), 2)).toEqual(["5 legs, run score 8,100", "2"]);
   });
 
+  it("don't call a run the best that counts for nothing", () => {
+    const run = {
+      day: TODAY,
+      score: score(),
+      kept: day({ best: score() }),
+      counts: "nothing" as const,
+    };
+    expect(dailyRows(input({ run }))[0]?.value).toBe("5 legs, run score 8,100");
+    // Under the floor alone, its score still counts for the day.
+    expect(dailyRows(input({ run: { ...run, counts: "day" } }))[0]?.value).toBe("This one");
+  });
+
   it("leave out what isn't kept", () => {
     expect(dailyRows(input())).toEqual([]);
     expect(
