@@ -1,7 +1,11 @@
 import type { Vec2 } from "../core/vec2";
+import { BINDINGS } from "../platform/bindings";
 import type { InputSnapshot, InputTracker } from "../platform/input";
-import { BREATHE_KEY } from "../render/throw-scene";
 import type { SceneFactory, SceneView } from "../render/view";
+
+/** What the script presses: the keys the game comes with. */
+export const [THROW = ""] = BINDINGS.throw.keys;
+export const [BREATHE = ""] = BINDINGS.breathe.keys;
 
 /**
  * Input a scenario plays by itself, so a screenshot can show a throw in progress. It goes through
@@ -38,11 +42,11 @@ export function scripted(scene: SceneFactory, script: InputScript): SceneFactory
         return {
           pointer: pointer(),
           buttons: [],
-          keys: b && timeMs >= b.fromMs && timeMs < b.toMs ? [BREATHE_KEY] : [],
+          keys: b && timeMs >= b.fromMs && timeMs < b.toMs ? [BREATHE] : [],
         };
       },
-      presses(button) {
-        return button === 0 ? (script.throwsAtMs ?? []).filter((t) => t <= timeMs).length : 0;
+      presses(code) {
+        return code === THROW ? (script.throwsAtMs ?? []).filter((t) => t <= timeMs).length : 0;
       },
       dispose() {},
     };

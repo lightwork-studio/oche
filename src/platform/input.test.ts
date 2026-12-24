@@ -23,15 +23,15 @@ function setup() {
 describe("input tracker", () => {
   it("counts presses of each button, even when let go before anyone looks", () => {
     const { tracker, pointer, win } = setup();
-    expect(tracker.presses(0)).toBe(0);
+    expect(tracker.presses("Mouse0")).toBe(0);
     pointer("pointerdown", 0);
     win.dispatchEvent(Object.assign(new Event("pointerup"), { button: 0 }));
     pointer("pointerdown", 0);
     win.dispatchEvent(Object.assign(new Event("pointerup"), { button: 0 }));
     pointer("pointerdown", 2);
-    expect(tracker.presses(0)).toBe(2);
-    expect(tracker.presses(2)).toBe(1);
-    expect(tracker.presses(1)).toBe(0);
+    expect(tracker.presses("Mouse0")).toBe(2);
+    expect(tracker.presses("Mouse2")).toBe(1);
+    expect(tracker.presses("Mouse1")).toBe(0);
     expect(tracker.snapshot().buttons).toEqual([2]);
   });
 
@@ -40,7 +40,7 @@ describe("input tracker", () => {
     pointer("pointerdown", 0);
     tracker.dispose();
     pointer("pointerdown", 0);
-    expect(tracker.presses(0)).toBe(1);
+    expect(tracker.presses("Mouse0")).toBe(1);
   });
 
   it("tells every place a fast mouse was, in window heights with up counting up", () => {
@@ -69,17 +69,39 @@ describe("input tracker", () => {
       ]),
     );
     win.dispatchEvent(event("pointerup", 0, 0));
-    expect(heard.map(({ type, button, dy }) => [type, button, dy])).toEqual([
-      ["down", 0, 0],
-      ["move", -1, 0.1],
-      ["move", -1, 0.2],
-      ["move", -1, 0.3],
-      ["up", 0, 0],
+    expect(heard.map(({ type, code, dy }) => [type, code, dy])).toEqual([
+      ["down", "Mouse0", 0],
+      ["move", null, 0.1],
+      ["move", null, 0.2],
+      ["move", null, 0.3],
+      ["up", "Mouse0", 0],
     ]);
     expect(heard.slice(1, 3).map((e) => e.atMs)).toEqual([7, 9]);
     stop?.();
     root.dispatchEvent(event("pointerdown", 0, 0));
     expect(heard).toHaveLength(5);
+  });
+
+  it("counts keys like buttons, once however long they are held, and not on a control", () => {
+    const { win, tracker, pointer } = setup();
+    const heard: PointerSample[] = [];
+    tracker.onPointer?.((e) => heard.push(e));
+    pointer("pointermove", -1, 50, 50);
+    const key = (type: string, more: object = {}) =>
+      win.dispatchEvent(Object.assign(new Event(type), { code: "KeyF" }, more));
+    key("keydown");
+    key("keydown", { repeat: true });
+    key("keyup");
+    expect(tracker.presses("KeyF")).toBe(1);
+    // The hand on the mouse is still.
+    expect(heard.slice(1).map(({ type, code, dx, dy }) => [type, code, dx, dy])).toEqual([
+      ["down", "KeyF", 0, 0],
+      ["up", "KeyF", 0, 0],
+    ]);
+    const onButton = Object.assign(new Event("keydown"), { code: "KeyF" });
+    Object.defineProperty(onButton, "target", { value: { closest: () => ({}) } });
+    win.dispatchEvent(onButton);
+    expect(tracker.presses("KeyF")).toBe(1);
   });
 
   it("gives a push up when the window loses the focus", () => {
@@ -127,8 +149,8 @@ describe("input tracker", () => {
   it("goes by the buttons that are down, since a browser tells of the first and the last alone", () => {
     const { root, win, tracker } = setup();
     const heard: string[] = [];
-    tracker.onPointer?.(({ type, button, dy }) => {
-      if (type !== "move" || dy !== 0) heard.push(`${type} ${button} ${dy}`);
+    tracker.onPointer?.(({ type, code, dy }) => {
+      if (type !== "move" || dy !== 0) heard.push(`${type} ${code} ${dy}`);
     });
     const send = (type: string, button: number, buttons: number, up = 0, target?: object): void => {
       const e = Object.assign(new Event(type), { button, buttons, clientX: 1, clientY: 1 });
@@ -148,8 +170,14 @@ describe("input tracker", () => {
     expect(tracker.snapshot().buttons).toEqual([2]);
     send("pointerup", 2, 0);
     expect(tracker.snapshot().buttons).toEqual([]);
-    expect([tracker.presses(0), tracker.presses(2)]).toEqual([1, 1]);
-    expect(heard).toEqual(["down 0 0", "down 2 0", "move -1 0.1", "up 0 0", "up 2 0"]);
+    expect([tracker.presses("Mouse0"), tracker.presses("Mouse2")]).toEqual([1, 1]);
+    expect(heard).toEqual([
+      "down Mouse0 0",
+      "down Mouse2 0",
+      "move null 0.1",
+      "up Mouse0 0",
+      "up Mouse2 0",
+    ]);
     // One let go out of sight is let go with whatever comes next.
     send("pointerdown", 0, 1);
     send("pointermove", -1, 0);

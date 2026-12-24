@@ -8,6 +8,7 @@ import {
 import type { Vec2 } from "../core/vec2";
 import { scenePixelRatio } from "../platform/desktop";
 import { type BoardMesh, createBoardMesh, MM } from "./board/board-mesh";
+import { safeSkin } from "./board/skins";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
 import type { Zoom } from "./camera-move";
 import { withCrowd } from "./crowd";
@@ -47,6 +48,7 @@ export function createBoardScene(
       },
       render(again = false) {
         const reducedMotion = settings.reducedMotion();
+        stage.setSafeColours(settings.get().colours === "safe");
         if (!stage.picture.needs(timeMs, reducedMotion) && !again) return false;
         stage.showRoom({ timeMs, level: 1, reducedMotion });
         stage.render();
@@ -94,6 +96,8 @@ export interface Stage {
    * zooms only while it draws, and reads the pointer through the resting view.
    */
   zoom(zoom: Zoom | null): void;
+  /** Paints the board's rings in the colour-blind safe palette, here and at every venue after. */
+  setSafeColours(on: boolean): void;
   /** The venue on stage. */
   readonly venue: VenueId;
   /**
@@ -203,9 +207,11 @@ function buildStage(
   scene.add(board.object);
 
   const bodyRadius = (): number => board.bodyRadius * MM;
+  let safe = false;
+  const paint = ({ skin }: Venue): void => board.paint(safe ? safeSkin(skin) : skin);
   const enter = (room: Venue): Venue => {
     scene.add(room.object);
-    board.paint(room.skin);
+    paint(room);
     background.setHex(room.background);
     return room;
   };
@@ -258,6 +264,11 @@ function buildStage(
       const share = 1 / zoom.by;
       const rest = 1 - share;
       camera.setViewOffset(aspect, 1, x * rest * aspect, y * rest, share * aspect, share);
+    },
+    setSafeColours(on) {
+      if (on === safe) return;
+      safe = on;
+      paint(venue);
     },
     get venue() {
       return venue.id;

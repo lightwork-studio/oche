@@ -8,7 +8,7 @@ import {
   type VenueOptions,
   WALL_Z,
 } from "../venue";
-import { frost } from "./ambience";
+import { fireWaver, frost, lodgeSeconds } from "./ambience";
 import { FRONT_ROW } from "./front-row";
 import { boardLamp, createVenueKit } from "./kit";
 import { drawGrain, drawHalo } from "./surfaces";
@@ -268,13 +268,12 @@ export function createSkiLodge({ boardRadius, createCanvas }: VenueOptions): Ven
       reach.value = frost(timeMs, reducedMotion);
       // The ice sits on the board, so it turns with it.
       rime.rotation.z = (-boardTurnDeg * Math.PI) / 180;
-      const s = (timeMs / 1000) * (reducedMotion ? 0.3 : 1);
+      const s = lodgeSeconds(timeMs, reducedMotion);
       flakes.forEach((map, i) => {
         map.offset.set(s * (0.03 + 0.03 * i), s * (0.11 + 0.08 * i));
       });
       // The fire wavers a little, slowly.
-      const waver = Math.sin(s * 2.3) * 0.6 + Math.sin(s * 3.9 + 1) * 0.4;
-      fire.full = fireFull * (1 + 0.14 * waver);
+      fire.full = fireFull * (1 + 0.14 * fireWaver(timeMs, reducedMotion));
       kit.dim(level);
     },
     dispose: () => kit.dispose(),

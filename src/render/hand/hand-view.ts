@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Vec2 } from "../../core/vec2";
 import { MM } from "../board/board-mesh";
-import { releasePoint } from "../camera";
+import { between, LANDSCAPE_FROM, releasePoint } from "../camera";
 import { createDartKit } from "../dart";
 import type { Reflections } from "../reflections";
 import { createHandModel, WRIST } from "./hand-model";
@@ -21,18 +21,46 @@ import type { HandPose } from "./hand-motion";
 
 /** The hand's size against life in a landscape window. */
 const HAND_SCALE = 0.35;
-/** Window shapes (width / height) between which the arm swings from upright to lying over. */
-const NARROW = { from: 1.2, to: 0.7 } as const;
 
-/** How narrow the window is for the hand: 0 for a landscape view, 1 for a tall one. */
-function narrowness(aspect: number): number {
-  const t = (NARROW.from - aspect) / (NARROW.from - NARROW.to);
-  return Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
+/** How the hand is held in a window of one shape. */
+interface Stance {
+  /** The hand's size, as a share of its size in a landscape window. */
+  readonly size: number;
+  /** Where the arm lies on screen, clockwise from straight down, in radians. */
+  readonly tilt: number;
+  /** How far the hand turns about the dart with the arm, in radians. */
+  readonly roll: number;
+}
+/** In a landscape window the arm comes up from below, left of the settings' button in the corner. */
+const LANDSCAPE: Stance = { size: 1, tilt: 0.28, roll: 0 };
+/**
+ * In a narrower one there is no room for the arm beside that button, so it comes in from the side, above
+ * it. That goes from one to the other at once: anything between crosses the button. Around 3:4 the board
+ * leaves the least room, and the hand is at its smallest. By window shape, and in between by the nearest two.
+ */
+const NARROWER: readonly (readonly [aspect: number, stance: Stance])[] = [
+  [0.6, { size: 0.72, tilt: 1.16, roll: 0.38 }],
+  [0.67, { size: 0.68, tilt: 1.4, roll: 0.38 }],
+  [0.72, { size: 0.57, tilt: 1.5, roll: 0.38 }],
+  [0.8, { size: 0.58, tilt: 1.55, roll: 0.38 }],
+  [1, { size: 0.68, tilt: 1.5, roll: 0.38 }],
+  [1.3, { size: 0.78, tilt: 1.4, roll: 0.38 }],
+];
+
+/** How the hand is held in a window of `aspect` (width / height). */
+function stanceFor(aspect: number): Stance {
+  if (!(aspect < LANDSCAPE_FROM)) return LANDSCAPE;
+  const at = (pick: (stance: Stance) => number): number =>
+    between(
+      NARROWER.map(([shape, stance]) => [shape, pick(stance)] as const),
+      aspect,
+    );
+  return { size: at((s) => s.size), tilt: at((s) => s.tilt), roll: at((s) => s.roll) };
 }
 
 /** The hand's size against life in a window of `aspect` (width / height). */
 export function handScale(aspect: number): number {
-  return HAND_SCALE * (1 - 0.28 * narrowness(aspect));
+  return HAND_SCALE * stanceFor(aspect).size;
 }
 
 /** The share of the flight in which the player's dart grows from the hand's size to life size. */
@@ -52,10 +80,6 @@ const DART_YAW = 0.06;
 const FOLLOW = 0.018;
 /** How far the hand drops along the arm to leave the view, in metres. */
 const RETREAT = 0.17;
-/** Where the arm lies on screen, clockwise from straight down, in radians: landscape and narrow. */
-const ARM_TILT = { wide: 0.28, narrow: 1.16 } as const;
-/** How far the hand turns about the dart with the arm in a narrow window, in radians. */
-const NARROW_ROLL = 0.38;
 
 export interface HandView {
   /** Puts the hand in `pose`, following `reticle` (board millimetres), with dart `index` in it. */
@@ -135,17 +159,16 @@ export function createHandView(options: { readonly reflections?: Reflections } =
   return {
     show(pose, reticle, index) {
       visible = pose.retreat < 1;
-      const narrow = narrowness(aspect);
+      const { tilt, roll } = stanceFor(aspect);
       const scale = handScale(aspect);
       rig.scale.setScalar(scale * MM);
       model.setGrip(pose.holding);
       dart.visible = pose.holding;
       // The flying dart starts at the same turn (`dartPoses`).
       dart.rotation.z = 0.4 + index * 1.3;
-      rolled.rotation.z = NARROW_ROLL * narrow;
+      rolled.rotation.z = roll;
       wrist.rotation.x = -pose.flick;
 
-      const tilt = ARM_TILT.wide + (ARM_TILT.narrow - ARM_TILT.wide) * narrow;
       arm.set(Math.sin(tilt), -Math.cos(tilt), 0.12).normalize();
       along.set(0, 0, 1).applyEuler(aimed.rotation);
       rig.position

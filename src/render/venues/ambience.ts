@@ -60,6 +60,18 @@ export function frost(timeMs: number, reducedMotion: boolean): number {
   return 0.3 + 0.7 * u * u * (3 - 2 * u);
 }
 
+/** How far the Ski Lodge's fire and snow run in `timeMs`, in seconds: a third as far with reduced motion. */
+export function lodgeSeconds(timeMs: number, reducedMotion: boolean): number {
+  return (timeMs / 1000) * (reducedMotion ? 0.3 : 1);
+}
+
+/** How the Ski Lodge's fire wavers, from -1 (low) to 1 (high). */
+export function fireWaver(timeMs: number, reducedMotion: boolean): number {
+  const s = lodgeSeconds(timeMs, reducedMotion);
+  const waver = Math.sin(s * 2.3) * 0.6 + Math.sin(s * 3.9 + 1) * 0.4;
+  return waver * (reducedMotion ? 0.4 : 1);
+}
+
 /**
  * How long the League Final's follow spots take to come round to the same picture, in milliseconds:
  * three sweeps of the left one and four of the right one.

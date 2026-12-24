@@ -407,6 +407,43 @@ describe("a leg at the oche", () => {
   });
 });
 
+describe("the sway assist", () => {
+  const offsets = (swayLeft?: number) => {
+    const c = config({ throw: { ...DEFAULT_THROW_PARAMS, scatterMm: 0 } });
+    const h = harness(c, "sway");
+    const seen: number[] = [];
+    for (let i = 0; i < 240; i++) {
+      h.step({ aim: { x: 0, y: 0 }, ...(swayLeft === undefined ? {} : { swayLeft }) });
+      const { reticle } = summarizePlay(h.state, c, swayLeft);
+      seen.push(Math.hypot(reticle.x, reticle.y));
+    }
+    h.step({ aim: { x: 0, y: 0 }, throw: true, ...(swayLeft === undefined ? {} : { swayLeft }) });
+    return { seen, state: h.state };
+  };
+
+  it("leaves a share of the sway, where the reticle shows and where the dart lands", () => {
+    const plain = offsets();
+    const steady = offsets(0.25);
+    expect(Math.max(...plain.seen)).toBeGreaterThan(20);
+    steady.seen.forEach((away, i) => {
+      expect(away).toBeCloseTo((plain.seen[i] ?? 0) * 0.25, 9);
+    });
+    const [far] = plain.state.darts;
+    const [near] = steady.state.darts;
+    expect(near?.landing.x).toBeCloseTo((far?.landing.x ?? 0) * 0.25, 9);
+    expect(near?.landing.y).toBeCloseTo((far?.landing.y ?? 0) * 0.25, 9);
+  });
+
+  it("is no part of the leg: nothing in its state or its save tells of it", () => {
+    const plain = offsets(1);
+    const steady = offsets(0.25);
+    expect(offsets().state).toEqual(plain.state);
+    const { darts: _, ...rest } = snapshotPlay(steady.state);
+    const { darts: __, ...before } = snapshotPlay(plain.state);
+    expect(rest).toEqual(before);
+  });
+});
+
 describe("a leg against the AI", () => {
   it("alternates visits: the AI's darts fly and stick like the player's, then it's the player's turn", () => {
     const c = versus();

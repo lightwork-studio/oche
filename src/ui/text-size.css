@@ -1,0 +1,322 @@
+/*
+ * The larger sizes of the HUD's writing, for the players who pick one in the settings. They only swap the
+ * kit's sizes (`kit.css`), and the small ones grow the most: what is large already reads, and has no room to
+ * grow. What a screen has to give up for them is under it. `e2e/text-size.spec.ts` looks for writing that
+ * is cut off or runs into something, on every screen in every size.
+ */
+[data-text-size="large"] .hud {
+  --kit-text-2xs: calc(14 * var(--u));
+  --kit-text-xs: calc(15 * var(--u));
+  --kit-text-s: calc(16 * var(--u));
+  --kit-text-m: calc(18 * var(--u));
+  --kit-text-l: calc(21 * var(--u));
+  --kit-text-xl: calc(25 * var(--u));
+}
+
+[data-text-size="largest"] .hud {
+  --kit-text-2xs: calc(16 * var(--u));
+  --kit-text-xs: calc(17 * var(--u));
+  --kit-text-s: calc(18 * var(--u));
+  --kit-text-m: calc(20 * var(--u));
+  --kit-text-l: calc(23 * var(--u));
+  --kit-text-xl: calc(27 * var(--u));
+}
+
+/*
+ * What the screens give up. A leg's notes on the right are wider, and shorter for it, as far as the board
+ * lets them: in a window about as wide as it is high they keep their width. A hazard with a note leaves the
+ * list until the note goes: it has the name too, and the hazard doesn't build up before.
+ */
+[data-text-size="large"] .hud {
+  --notes: max(calc(214 * var(--u)), min(calc(246 * var(--u)), calc(50vw - 180 * var(--u))));
+}
+
+[data-text-size="largest"] .hud {
+  --notes: max(calc(214 * var(--u)), min(calc(268 * var(--u)), calc(50vw - 180 * var(--u))));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  :is(.hud-hazards, .hud-twist, .hud-hazard-about, .hud-quirk) {
+  width: var(--notes);
+}
+
+/* Who starts stands beside the longest score. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-legs {
+  letter-spacing: 0;
+}
+
+/* A visit's slots keep their width, so "MISS" and "BULL" get what was beside them. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-slot {
+  font-size: var(--kit-text-xs);
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* What was just earned is its name and its mark, in one line: the record book has the rest. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-earned:not([data-over="true"]) {
+  gap: var(--kit-space-1);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-earned:not([data-over="true"])
+  :is(.hud-goal-how, .hud-earned-tag) {
+  display: none;
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-earned:not([data-over="true"])
+  .hud-earned-note {
+  width: calc(268 * var(--u));
+  padding-top: var(--kit-space-1);
+  padding-bottom: var(--kit-space-1);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard[data-noted],
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-hazards:not(:has(.hud-hazard:not([data-noted]))) {
+  display: none;
+}
+
+/* With notes in that column, of a hazard or of what was earned, the largest writing leaves out the word over the
+   twist and the habit in all but a widescreen window: their names stay. */
+@media (max-aspect-ratio: 17 / 10) {
+  [data-text-size="largest"]
+    .hud-right:has(.hud-hazard-about, .hud-earned-note)
+    :is(.hud-twist, .hud-quirk)
+    .hud-hazards-head {
+    display: none;
+  }
+}
+
+/* In a window about as high as it is wide, that leaves room for a habit under a twist to say what it is doing,
+   but not what to do about it: that is on the opponent's card. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
+  [data-text-size="largest"]
+    .hud-right:has(.hud-hazard-about)
+    .hud-twist:not([hidden])
+    ~ .hud-quirk
+    .hud-quirk-detail {
+    display: none;
+  }
+}
+
+/* The banner over that column is higher in a squarer window, where the notes stand at the column's foot. */
+@media (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
+    top: calc(136 * var(--u));
+  }
+}
+
+/* The line with the controls takes two lines at the foot of a squarer window, so what is in the corners there
+   stands higher. */
+@media (max-aspect-ratio: 3 / 2) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-rival {
+    bottom: calc(58 * var(--u));
+  }
+}
+
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-earned:not([data-over="true"]) {
+    bottom: calc(64 * var(--u));
+  }
+}
+
+@media (max-aspect-ratio: 2 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-earned:not([data-over="true"]) {
+    bottom: calc(262 * var(--u));
+  }
+}
+
+/* A notice about the save is higher too. In a widescreen window it stands clear of both lines of the controls,
+   and in a squarer one it takes their place until the player dismisses it. */
+@media (min-aspect-ratio: 17 / 10) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
+    bottom: calc(74 * var(--u));
+  }
+}
+
+@media (max-aspect-ratio: 17 / 10) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
+    bottom: calc(14 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-help {
+    visibility: hidden;
+  }
+}
+
+@media (max-aspect-ratio: 3 / 2) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
+    max-width: min(calc(640 * var(--u)), calc(100% - 144 * var(--u)));
+  }
+}
+
+/* The gamepad's buttons are higher as well, so a screen that waits for the player ends above them. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-prompts:not([hidden]))
+  :is(.hud-shop, .hud-screen:has(> .hud-styles)) {
+  padding-bottom: calc(32 * var(--u));
+}
+
+/* Side by side on an opponent's card, or one under the other where a wider font leaves no room. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-opponent-stats {
+  flex-wrap: wrap;
+  gap: 0 calc(14 * var(--u));
+}
+
+/* The run's summary has its rows two to a line. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-screen[data-kind="summary"]
+  .hud-screen-card {
+  width: min(calc(860 * var(--u)), calc(100% - 128 * var(--u)));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--kit-space-6);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary tr {
+  display: flex;
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary td:last-child {
+  flex: 1;
+  padding-left: var(--kit-space-4);
+}
+
+/* The styles' card is as wide as the window lets it. With the largest writing the picked night leaves out its
+   small talk, and in a squarer window the styles leave out where they come from. Both keep what they do. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-styles {
+  width: calc(1180 * var(--u));
+  padding-top: calc(14 * var(--u));
+  padding-bottom: calc(12 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-style-cards {
+  margin-top: calc(var(--kit-space-4) - var(--ring));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud .hud-style-back {
+  margin-top: var(--kit-space-3);
+}
+
+[data-text-size="largest"] .hud-night-about {
+  display: none;
+}
+
+@media (max-aspect-ratio: 8 / 5) {
+  [data-text-size="largest"] .hud-style-about {
+    display: none;
+  }
+}
+
+/* A staple's name, its key and its price fill half the counter, so each is a strip across all of it, with what
+   it does under them. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-staples {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kit-space-2);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-staple {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "name top buy"
+    "text text text";
+  padding-top: calc(7 * var(--u));
+  padding-bottom: calc(7 * var(--u));
+}
+
+/* What an upgrade does takes the lines it needs. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-text {
+  -webkit-line-clamp: 6;
+}
+
+/*
+ * The shop keeps its head and its two ways on where they are, and what is for sale and the sets scroll
+ * between them where they need more than there is. A focus that moves brings what it is on into view. In a
+ * window about as high as it is wide it is all one column, as in a higher one, and scrolls as a whole.
+ */
+@media (max-aspect-ratio: 5 / 4) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
+    position: static;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-sets {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-aspect-ratio: 1251 / 1000) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    width: min(calc(1248 * var(--u)), calc(100% - 32 * var(--u)));
+    padding-top: var(--kit-space-4);
+    overflow: hidden;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-heading {
+    display: flex;
+    align-items: baseline;
+    gap: var(--kit-space-4);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) calc(330 * var(--u));
+    gap: var(--kit-space-4);
+    min-height: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-side {
+    min-height: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) :is(.hud-shop-goods, .hud-shop-sets) {
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: var(--kit-space-3);
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
+    position: static;
+    margin-right: calc(44 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-line {
+    padding-right: calc(124 * var(--u));
+  }
+}
+
+@media (min-aspect-ratio: 1251 / 1000) and (max-aspect-ratio: 8 / 5) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr) calc(300 * var(--u));
+  }
+}
+
+@media (max-aspect-ratio: 8 / 5) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud-offer:not(.hud-staple)
+    .hud-offer-buy {
+    margin-right: calc(-6 * var(--u));
+    margin-left: calc(-6 * var(--u));
+    letter-spacing: 0;
+  }
+}

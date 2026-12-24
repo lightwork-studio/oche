@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { TestState } from "../src/testing/hook";
+import { drawNothing } from "./gpu-work";
 import {
   advance,
   coveredHud,
@@ -176,6 +177,8 @@ test.describe("the player's hand", () => {
 
   test("never covers the HUD, in any window", async ({ page }) => {
     test.setTimeout(120_000);
+    // Where the hand is comes from its pose, not from the pixels.
+    await drawNothing(page);
     await page.goto(scenarioUrl("run-start", "hand"));
     await waitForReady(page);
     const sizes = [
@@ -183,10 +186,13 @@ test.describe("the player's hand", () => {
       [1024, 768],
       [800, 600],
       [600, 900],
+      [1280, 1024],
+      [900, 900],
+      [768, 1024],
     ] as const;
     for (const [i, [width, height]] of sizes.entries()) {
-      if (i === 3) {
-        // The first three windows took the visit's darts. Wait for the opponent's visit to pass.
+      if (i > 0 && i % 3 === 0) {
+        // Three windows take a visit's darts. Wait for the opponent's visit to pass.
         const waiting = async (): Promise<boolean> => {
           const { game } = await readPlay(page);
           return game.turn !== 0 || game.phase !== "aiming";
@@ -210,7 +216,7 @@ test.describe("the player's hand", () => {
       await advance(page, 5 * STEP_MS);
       await check("following through");
       await advance(page, 5 * STEP_MS);
-      if (i !== 2) await check("dropping away");
+      if (i % 3 !== 2) await check("dropping away");
       await advance(page, 400);
     }
   });

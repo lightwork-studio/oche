@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BINDINGS } from "./bindings";
 import { PATIENCE_MS } from "./patience";
+import { tableOf } from "./remap";
 import {
   browserSettingsStore,
   createSettingsStore,
@@ -61,6 +63,10 @@ describe("settings store", () => {
       muted: false,
       reducedMotion: null,
       throwing: "click",
+      bindings: {},
+      colours: "usual",
+      textSize: "normal",
+      swayAssist: "off",
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -88,6 +94,10 @@ describe("settings store", () => {
       muted: true,
       reducedMotion: true,
       throwing: "click",
+      bindings: {},
+      colours: "usual",
+      textSize: "normal",
+      swayAssist: "off",
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -161,7 +171,10 @@ describe("settings store", () => {
         DEFAULT_SETTINGS,
       );
     }
-    expect(parseSettings(JSON.stringify({ ...good, version: SETTINGS_VERSION }))).toEqual(good);
+    expect(parseSettings(JSON.stringify({ ...good, version: SETTINGS_VERSION }))).toEqual({
+      ...DEFAULT_SETTINGS,
+      ...good,
+    });
   });
 
   it("keeps the valid fields and defaults the broken ones", () => {
@@ -190,6 +203,10 @@ describe("settings store", () => {
       muted: true,
       reducedMotion: false,
       throwing: "click",
+      bindings: {},
+      colours: "usual",
+      textSize: "normal",
+      swayAssist: "off",
     });
   });
 
@@ -210,6 +227,58 @@ describe("settings store", () => {
     }
   });
 
+  it("falls back one by one where the options and the keys make no sense", () => {
+    const parse = (changed: object) =>
+      parseSettings(JSON.stringify({ version: SETTINGS_VERSION, volume: 12, ...changed }));
+    expect(
+      parse({
+        colours: "loud",
+        textSize: "large",
+        swayAssist: 3,
+        bindings: { throw: { hand: "F5", pad: 5 }, reroll: { hand: "KeyT" } },
+      }),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      volume: 12,
+      textSize: "large",
+      bindings: { throw: { pad: 5 }, reroll: { hand: "KeyT" } },
+    });
+    expect(parse({ colours: null, textSize: "huge", swayAssist: "strong", bindings: 7 })).toEqual({
+      ...DEFAULT_SETTINGS,
+      volume: 12,
+      swayAssist: "strong",
+    });
+  });
+
+  it("gives a control that was on Ctrl its first key back, and keeps the rest of the file", () => {
+    const old = {
+      version: SETTINGS_VERSION,
+      volume: 35,
+      throwing: "flick",
+      bindings: {
+        breathe: { hand: "ControlLeft", pad: 5 },
+        throw: { hand: "KeyF" },
+        reroll: { hand: "ControlRight" },
+      },
+    };
+    const storage = memoryStorage(stored(old));
+    const store = createSettingsStore({ storage });
+    const read = {
+      ...DEFAULT_SETTINGS,
+      volume: 35,
+      throwing: "flick",
+      bindings: { throw: { hand: "KeyF" }, breathe: { pad: 5 } },
+    };
+    expect(store.get()).toEqual(read);
+    const table = tableOf(store.get().bindings);
+    expect(table.breathe.keys).toEqual(BINDINGS.breathe.keys);
+    expect(table.reroll.keys).toEqual(BINDINGS.reroll.keys);
+    // The next change stores the file without Ctrl.
+    store.update({ volume: 40 });
+    expect(storage.items.get(SETTINGS_FILE)).not.toContain("Control");
+    expect(createSettingsStore({ storage }).get()).toEqual({ ...read, volume: 40 });
+  });
+
   it("round-trips what it writes", () => {
     const settings = {
       volume: 0,
@@ -219,6 +288,10 @@ describe("settings store", () => {
       muted: true,
       reducedMotion: false,
       throwing: "flick",
+      bindings: { throw: { hand: "KeyF", pad: 5 }, pageRight: { pad: 7 } },
+      colours: "safe",
+      textSize: "largest",
+      swayAssist: "some",
     } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
@@ -296,6 +369,10 @@ describe("settings store", () => {
       muted: true,
       reducedMotion: true,
       throwing: "flick",
+      bindings: { reroll: { hand: "KeyT" } },
+      colours: "safe",
+      textSize: "large",
+      swayAssist: "strong",
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);

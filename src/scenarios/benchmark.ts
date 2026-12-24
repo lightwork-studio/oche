@@ -11,8 +11,9 @@ import type { InputTracker } from "../platform/input";
 import { PROFILE_SLOT } from "../platform/profile-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunGame, SCREEN_GUARD_MS } from "../render/run-scene";
-import { BREATHE_KEY, type OcheGame, ocheScene } from "../render/throw-scene";
+import { type OcheGame, ocheScene } from "../render/throw-scene";
 import type { RunScreen, SceneFactory, SceneView } from "../render/view";
+import { BREATHE, THROW } from "./scripted-input";
 
 /**
  * The benchmark: the game played by itself, one run after another, through everything a run draws.
@@ -169,8 +170,8 @@ export function benchmark(): SceneFactory {
     let breathing = false;
     let presses = 0;
     const input: InputTracker = {
-      snapshot: () => ({ pointer, buttons: [], keys: breathing ? [BREATHE_KEY] : [] }),
-      presses: (button) => (button === 0 ? presses : 0),
+      snapshot: () => ({ pointer, buttons: [], keys: breathing ? [BREATHE] : [] }),
+      presses: (code) => (code === THROW ? presses : 0),
       dispose() {},
     };
     const inner = ocheScene({ ...ctx, input }, game);

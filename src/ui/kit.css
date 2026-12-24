@@ -8,7 +8,7 @@
  * below, and so does every surface and tint behind text, the type, spacing, radii and shadows. Only
  * marks and edges that carry no text, and black shades under light text, are set where they are
  * drawn, each one listed in kit.test.ts. A token's name says what it is for, so a palette swap
- * (such as the colour-blind palette of M5.T2) changes the tokens and little else.
+ * (such as `palette.css`) changes the tokens and little else.
  */
 
 /* The fonts ship with the game (src/ui/fonts, OFL), so nothing loads from the network. */

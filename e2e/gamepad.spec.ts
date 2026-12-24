@@ -122,8 +122,15 @@ test.describe("with a gamepad only", () => {
     const volume = await page.getByTestId("volume").inputValue();
     await tap(page, PAD.left);
     expect(Number(await page.getByTestId("volume").inputValue())).toBe(Number(volume) - 5);
-    for (const next of ["volume-effects", "volume-music", "volume-crowd", "mute", "flick"])
+    for (const next of ["volume-effects", "volume-music", "volume-crowd", "mute"])
       await moves(page, PAD.down, next);
+    // The bumpers turn the pages from anywhere, and the prompts say so.
+    await expect(prompts(page)).toHaveText("LB RBPageASelectBBack");
+    await tap(page, PAD.rightBumper);
+    expect(await focused(page)).toBe("settings-tab-picture");
+    await tap(page, PAD.rightBumper);
+    expect(await focused(page)).toBe("settings-tab-game");
+    await moves(page, PAD.down, "flick");
     await tap(page, PAD.a);
     expect((await readState(page)).settings.throwing).toBe("flick");
     await tap(page, PAD.b);

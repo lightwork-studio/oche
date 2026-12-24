@@ -3,7 +3,9 @@ import {
   cameraFlash,
   FLASH_SLOT_MS,
   FROST_CYCLE_MS,
+  fireWaver,
   frost,
+  lodgeSeconds,
   SMOKE_LOOP_MS,
   SWEEP_LOOP_MS,
   smoke,
@@ -56,6 +58,15 @@ describe("the venues' signature hazards", () => {
     expect(full.range).toBeGreaterThan(0.3);
     expect(calm.range).toBeLessThan(full.range * 0.6);
     expect(calm.step).toBeLessThan(full.step * 0.6);
+  });
+
+  it("lets the lodge's fire waver less and more slowly with reduced motion, and its snow fall slower", () => {
+    const full = motion((t) => fireWaver(t, false));
+    const calm = motion((t) => fireWaver(t, true));
+    expect(full.range).toBeLessThanOrEqual(2);
+    expect(calm.range).toBeLessThan(full.range / 2);
+    expect(calm.step).toBeLessThan(full.step / 5);
+    expect(lodgeSeconds(10_000, true)).toBeLessThan(lodgeSeconds(10_000, false) / 3);
   });
 
   it("lets the smoke drift a quarter as fast with reduced motion", () => {

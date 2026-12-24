@@ -2,6 +2,7 @@ import type { AimedPoints } from "../core/play/aimed-points";
 import type { OcheConditions } from "../core/play/conditions";
 import { smokeOver } from "../core/play/cover";
 import type { PlayState } from "../core/play/play";
+import type { TextSize } from "../platform/settings";
 
 /**
  * The number beside the aim: what a dart on the aimed field would score, when effects change the
@@ -18,13 +19,23 @@ import type { PlayState } from "../core/play/play";
  *   hides.
  *
  * Sizes are in 720ths of the window height, like the reticle's, but the text is never smaller than
- * `LEAST_TEXT_PX`. The colours and the type are the UI kit's.
+ * `LEAST_TEXT_PX`. The colours and the type are the UI kit's, so the colour-blind safe palette reaches
+ * them too, and the player's text size makes all of it larger (`GROWN`). It moves only with the aim, so
+ * reduced motion changes nothing about it.
  */
 
 export interface AimPointsOverlay {
   resize(width: number, height: number): void;
-  /** Shows `points` beside the viewport position `aim` (0 to 1), `shown` strong, or nothing for null. */
-  draw(points: AimedPoints | null, aim: { x: number; y: number }, shown: number): void;
+  /**
+   * Shows `points` beside the viewport position `aim` (0 to 1), `shown` strong and in the player's text
+   * size, or nothing for null.
+   */
+  draw(
+    points: AimedPoints | null,
+    aim: { x: number; y: number },
+    shown: number,
+    size: TextSize,
+  ): void;
   dispose(): void;
 }
 
@@ -35,6 +46,12 @@ const AWAY = { x: 24, y: 13 };
 const FONT = 13;
 /** The smallest the text gets, in pixels. In a low window the whole number is scaled up to it. */
 const LEAST_TEXT_PX = 12;
+/** How much larger each text size makes it: as much as the kit's `--kit-text-xs`, which is as large. */
+export const GROWN: Readonly<Record<TextSize, number>> = Object.freeze({
+  normal: 1,
+  large: 15 / FONT,
+  largest: 17 / FONT,
+});
 /** How strong it is: a side note, and fainter still where the field is worth its plain score. */
 const STRONG = "0.85";
 const FAINT = "0.6";
@@ -46,8 +63,8 @@ const WIDEST = 42;
 const EDGE = 6;
 
 /** The size of the number's unit in a window `height` pixels high, in pixels. */
-export function aimPointsScale(height: number): number {
-  return Math.max(height / 720, LEAST_TEXT_PX / FONT);
+export function aimPointsScale(height: number, size: TextSize = "normal"): number {
+  return Math.max(height / 720, LEAST_TEXT_PX / FONT) * GROWN[size];
 }
 
 /**
@@ -71,8 +88,9 @@ export function placeAimPoints(
   y: number,
   width: number,
   height: number,
+  size: TextSize = "normal",
 ): { x: number; y: number; left: boolean } {
-  const u = aimPointsScale(height);
+  const u = aimPointsScale(height, size);
   const left = x + (AWAY.x + WIDEST + EDGE) * u > width;
   const above = y - (AWAY.y + FONT + EDGE) * u >= 0;
   const across = left ? x - AWAY.x * u : x + AWAY.x * u;
@@ -116,6 +134,7 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
   let atY = Number.NaN;
   let opacity = Number.NaN;
   let left = false;
+  let drawnSize: TextSize | null = null;
 
   const write = (points: AimedPoints): void => {
     const { bust, plain } = points;
@@ -141,7 +160,7 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
       height = Math.max(h, 1);
       atX = Number.NaN;
     },
-    draw(points, aim, shown) {
+    draw(points, aim, shown, size) {
       if (points === null) {
         if (drawn !== null) svg.style.display = "none";
         drawn = null;
@@ -154,13 +173,14 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
         svg.style.opacity = shown.toFixed(2);
       }
       let turned = false;
-      if (aim.x !== atX || aim.y !== atY) {
+      if (aim.x !== atX || aim.y !== atY || size !== drawnSize) {
+        drawnSize = size;
         atX = aim.x;
         atY = aim.y;
-        const at = placeAimPoints(aim.x * width, aim.y * height, width, height);
+        const at = placeAimPoints(aim.x * width, aim.y * height, width, height, size);
         turned = at.left !== left;
         left = at.left;
-        const u = aimPointsScale(height);
+        const u = aimPointsScale(height, size);
         group.setAttribute(
           "transform",
           `translate(${at.x.toFixed(2)} ${at.y.toFixed(2)}) scale(${u.toFixed(4)})`,

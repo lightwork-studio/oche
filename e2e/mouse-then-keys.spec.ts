@@ -52,6 +52,34 @@ test.describe("Enter after a click with the mouse", () => {
     await leavesTheShop(page, bought);
   });
 
+  test("leaves the shop, and Select on a key of its own sells nothing more", async ({ page }) => {
+    const bindings = { confirm: { hand: "KeyG" } };
+    await page.addInitScript(
+      (settings) => localStorage.setItem("oche.settings", settings),
+      JSON.stringify({ version: 1, bindings }),
+    );
+    await open(page, "run-shop");
+    const buy = page.locator('[data-testid^="shop-buy-"]:not([disabled])');
+    // The key does buy what has the focus, which then stays there.
+    await buy.first().focus();
+    await look(page);
+    await page.keyboard.press("KeyG");
+    await advance(page, 20);
+    await look(page);
+    const first = await upgrades(page);
+    expect(await focused(page)).toMatch(/^shop-/);
+    await clickSlowly(page, page.getByRole("button", { name: /^Pawn / }).first());
+    const kept = await upgrades(page);
+    expect(kept).toHaveLength(first.length - 1);
+    expect(await focused(page)).toBeNull();
+    await page.keyboard.press("KeyG");
+    await advance(page, 20);
+    await look(page);
+    expect(await upgrades(page)).toEqual(kept);
+    expect((await readState(page)).run?.screen).toBe("shop");
+    await leavesTheShop(page, kept);
+  });
+
   test("leaves the shop, and sells nothing more", async ({ page }) => {
     await open(page, "run-shop-full");
     await clickSlowly(page, page.getByRole("button", { name: /^Pawn / }).first());

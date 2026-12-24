@@ -645,7 +645,17 @@ whole flight on screen, and widens in narrow windows so the board is never cropp
 an aim, a throw, a push and whether the breath is held.
 
 - **One table.** `bindings.ts` says which keys and buttons do what. Whatever listens asks it, and every
-  prompt is written from it, so remapping (M5.T2) only has to change the table.
+  prompt is written from it, so remapping only changes the table.
+- **Remapping** (`remap.ts`). The settings keep only what the player changed. A key or button that is taken
+  swaps: the control that had it gets the other's. Escape, Enter and the arrows always work as well, so
+  nobody can lose the way to pause, to confirm or to the settings. A key that the other's place can't take is refused
+  with the reason. Keys are places on the keyboard (`code`), named by the player's own layout where the browser tells
+  (`navigator.keyboard`).
+- **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
+  `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
+  save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game
+  as everybody, and nothing compares two players yet. A shared board of scores would have to say who
+  used it.
 - **Flick** (`flick.ts`). As the button goes down the aim stays where it is and only sways, and the
   reticle closes. The push is read from the samples of the mouse: how far it leans from straight up, and how long its
   middle takes. Up to 10° and between 25 and 150 ms is clean and goes exactly where the reticle is as

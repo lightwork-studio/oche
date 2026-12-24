@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { BINDINGS, keyLabel, PAD, padKind, padLabel, pickOf } from "./bindings";
+import {
+  BINDINGS,
+  bindingsRevision,
+  codeLabel,
+  isKey,
+  keyLabel,
+  PAD,
+  padKind,
+  padLabel,
+  pickOf,
+  readKeyLayout,
+  useBindings,
+  useKeyLayout,
+} from "./bindings";
 import { createPadTracker, DEAD_ZONE, type PadState } from "./gamepad";
+import { tableOf } from "./remap";
 
 /** A pad that isn't there: the test holds its buttons. */
 function fakePad(index = 0, id = "Test Pad") {
@@ -145,6 +159,61 @@ describe("the bindings", () => {
       const buttons = place.flatMap((control) => [...BINDINGS[control].pad]);
       expect(new Set(buttons).size).toBe(buttons.length);
     }
+  });
+
+  it("have a name in words for every key a player can press, also one that is refused", () => {
+    const codes = [
+      ...["CapsLock", "NumLock", "ScrollLock", "PrintScreen", "ContextMenu", "IntlRo", "IntlYen"],
+      ...["Shift", "Control", "Alt", "Meta"].flatMap((k) => [`${k}Left`, `${k}Right`]),
+      ...["Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Tab", "Enter"],
+      ...["Escape", "Space", "ArrowUp", "NumpadEnter", "NumpadAdd", "NumpadDecimal", "Numpad7"],
+      ...["Backquote", "Minus", "BracketLeft", "Backslash", "IntlBackslash", "Quote", "Slash"],
+    ];
+    for (const code of codes) expect(codeLabel(code), code).not.toMatch(/[a-z][A-Z]|Intl|^Meta/);
+    expect(["CapsLock", "IntlRo", "IntlYen"].map(codeLabel)).toEqual(["Caps Lock", "Ro", "Yen"]);
+  });
+
+  it("say what is printed on the player's own keyboard, where the browser tells", async () => {
+    const nav = (printed: Record<string, string>) =>
+      ({
+        keyboard: { getLayoutMap: async () => new Map(Object.entries(printed)) },
+      }) as unknown as Navigator;
+    expect(["KeyQ", "Semicolon", "Numpad4", "Digit0", "Mouse2", "F7"].map(codeLabel)).toEqual([
+      "Q",
+      ";",
+      "Num 4",
+      "0",
+      "Right click",
+      "F7",
+    ]);
+    await readKeyLayout(nav({ KeyQ: "a", KeyR: "r", Semicolon: "ß", Space: " " }));
+    expect(["KeyQ", "Semicolon", "KeyZ", "Space"].map(codeLabel)).toEqual(["A", "ß", "Z", "Space"]);
+    expect(keyLabel("reroll")).toBe("R");
+    // A browser that doesn't tell changes nothing.
+    await readKeyLayout({} as Navigator);
+    expect(codeLabel("KeyQ")).toBe("A");
+    useKeyLayout(null);
+  });
+
+  it("are the player's where they changed them, for the keys, the pad and what is printed", () => {
+    const pad = fakePad();
+    const { tracker } = setup(pad);
+    const before = bindingsRevision();
+    useBindings(tableOf({ reroll: { hand: "KeyE", pad: PAD.select }, back: { hand: "KeyQ" } }));
+    expect(bindingsRevision()).toBeGreaterThan(before);
+    expect([keyLabel("reroll"), padLabel("reroll", "xbox")]).toEqual(["E", "View"]);
+    const key = (code: string) => ({ code });
+    expect([isKey(key("KeyE"), "reroll"), isKey(key("KeyR"), "reroll")]).toEqual([true, false]);
+    // Escape goes back whatever else does.
+    expect([isKey(key("KeyQ"), "back"), isKey(key("Escape"), "back")]).toEqual([true, true]);
+    pad.values[PAD.select] = 1;
+    tracker.poll();
+    expect([tracker.held("reroll"), tracker.presses("reroll")]).toEqual([true, 1]);
+    // A letter typed into a field is the field's.
+    const target = { tagName: "INPUT", type: "text" } as unknown as EventTarget;
+    expect(isKey({ code: "KeyE", key: "e", target }, "reroll")).toBe(false);
+    expect(isKey({ code: "Escape", key: "Escape", target }, "back")).toBe(true);
+    useBindings(BINDINGS);
   });
 
   it("read the number keys, on the top row and the keypad", () => {
