@@ -5,6 +5,7 @@ import type { Effect } from "../core/effects/effect";
 import { createPipeline } from "../core/effects/pipeline";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { openUpgrades } from "../core/meta/unlocks";
+import { DAILY_TIER, dailyStyle } from "../core/run/daily";
 import { planTasks, runSeed, runTask, type SimArgs, unlockedOf } from "./batch";
 import { PROBES } from "./probes";
 import { exitCodeOf, formatReport, type SimReport } from "./report";
@@ -158,6 +159,20 @@ describe("a batch's tasks", { timeout: 60_000 }, () => {
     expect(formatReport(failed)).toContain(
       'pnpm sim --replay "profile/s5/0" --skill 5 --profile new',
     );
+  });
+
+  it("are tries at one daily run when told so, and say how to replay one", () => {
+    const daily = "2026-12-24";
+    const night = { daily, style: dailyStyle(daily), tier: DAILY_TIER };
+    const args: SimArgs = { runs: 2, skills: [4], seed: "d", probes: 0, profile: "full", ...night };
+    expect(formatReport(simulate(args))).toContain("each a try at the daily run of 2026-12-24");
+    const failed = simulate({ ...args, runs: 1 }, { pipeline: createPipeline([broken]) });
+    expect(formatReport(failed)).toMatch(
+      /pnpm sim --replay "d\/s4\/0" --skill 4 --daily 2026-12-24$/m,
+    );
+    for (const wrong of [{ profile: "new" }, { style: "other" }, { tier: "monday" }] as const) {
+      expect(() => planTasks({ ...args, ...wrong })).toThrow(RangeError);
+    }
   });
 
   it("refuse arguments a batch can't take", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dailyStyle } from "../core/run/daily";
 import { DEFAULTS, parseCommand, parseSkills } from "./args";
 
 describe("the simulator's command line", () => {
@@ -70,6 +71,27 @@ describe("the simulator's command line", () => {
       parseCommand(["--replay", "x", "--skill", "2", "--style", "all-weathers"]),
     ).toMatchObject({ mode: "replay", style: "all-weathers" });
     expect(() => parseCommand(["--style", "borrowed"])).toThrow(/--style takes house-darts, /);
+  });
+
+  it("reads the day of a daily run, which has a style and a night of its own", () => {
+    const night = { daily: "2026-12-24", style: dailyStyle("2026-12-24"), tier: "thursday" };
+    expect(parseCommand(["--runs", "5", "--daily", "2026-12-24"])).toMatchObject({
+      mode: "batch",
+      args: { ...night, profile: "full" },
+    });
+    expect(parseCommand(["--replay", "x", "--skill", "2", "--daily=2026-12-24"])).toMatchObject({
+      mode: "replay",
+      ...night,
+    });
+    for (const [flag, value] of [
+      ["--style", "handful"],
+      ["--tier", "thursday"],
+      ["--profile", "full"],
+    ] as const) {
+      expect(() => parseCommand(["--daily", "2026-12-24", flag, value])).toThrow(
+        `${flag} doesn't go with --daily`,
+      );
+    }
   });
 
   it("reads a replay of one run or one probe leg", () => {
@@ -149,6 +171,11 @@ describe("the simulator's command line", () => {
       ["--workers", "0"],
       ["--profile", "old"],
       ["--style", "borrowed"],
+      ["--daily", "2026-02-30"],
+      ["--daily", "today"],
+      ["--daily", "2026-12-24", "--probes", "5"],
+      ["--daily", "2026-12-24", "--outliers", "5"],
+      ["--form", "9", "--daily", "2026-12-24"],
       ["--style", "handful", "--probes", "5"],
       ["--form", "9", "--style", "handful"],
       ["--frobnicate", "1"],
