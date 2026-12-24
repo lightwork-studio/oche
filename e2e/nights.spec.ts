@@ -136,6 +136,8 @@ test.describe("what a night does on screen", () => {
       "A spare leg covers it: you play this leg again. You have 1 left.",
     );
     await expect(page.getByTestId("result-action")).toHaveText("Play it again");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await page.getByTestId("result-action").click();
     await advance(page, 20);
     await drawFrame(page);

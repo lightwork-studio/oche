@@ -125,6 +125,8 @@ test.describe("the menus", () => {
     const first = await playLeg(page);
     expect(first.result?.winner).toBe(0);
     await expect(page.getByTestId("result-action")).toHaveText("Next leg");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await clickButton(page, "result-action");
     await advance(page, GUARD_MS);
 
@@ -155,6 +157,8 @@ test.describe("the menus", () => {
     expect(lost.result?.winner).toBe(1);
     expect(lost.scores[0]).toBe(501);
     await expect(page.getByTestId("result-action")).toHaveText("Run over");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await clickButton(page, "result-action");
     await advance(page, 20);
 

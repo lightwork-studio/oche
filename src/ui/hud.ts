@@ -444,17 +444,20 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const unsubscribe = options.settings.subscribe(showLooks);
   /**
    * The keys of the opponent cards: 1 and 2 pick. The settings, open over the cards, take the keys. On
-   * a boss's announcement Enter steps up.
+   * a boss's announcement Enter steps up, and on a leg's result it goes on. Neither gives its button the
+   * focus, which a click with the mouse must not leave there.
    */
   let choosing = false;
   let announcing = false;
+  let finished = false;
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
-    if (announcing && isKey(e, "onward")) {
+    if ((announcing || finished) && isKey(e, "onward")) {
       // A focused button takes Enter as its own click.
       if (document.activeElement instanceof HTMLButtonElement) return;
       e.preventDefault();
-      options.onStepUp?.();
+      if (announcing) options.onStepUp?.();
+      else options.onResultAction();
       return;
     }
     if (!choosing) return;
@@ -784,6 +787,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       help.hidden = model.result !== null || model.screen !== null || model.lesson !== null;
       result.hidden = model.result === null || model.screen !== null;
+      finished = !result.hidden && model.pause === null;
       if (model.result !== null) {
         const r = model.result;
         result.dataset.won = String(r.won);

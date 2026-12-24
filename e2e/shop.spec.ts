@@ -62,6 +62,8 @@ test.describe("the shop", () => {
 
     // "Next leg" opens the shop, with the gold the leg earned.
     await expect(page.getByTestId("result-action")).toHaveText("Next leg");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await page.getByTestId("result-action").click();
     // Test builds freeze time: the HUD draws the new screen once time moves. Nothing plays in it.
     // The shop ignores its buttons for a moment once it is on show, so a double click on "Next

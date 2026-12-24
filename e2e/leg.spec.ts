@@ -236,6 +236,7 @@ test.describe("a leg against the AI", () => {
 
     // The HUD shows a new state by the next display frame, so wait for the card to be drawn.
     await expect(page.getByTestId("result-action")).toHaveText("Rematch");
+    await advance(page, 400);
     const box = await page.getByTestId("result-action").boundingBox();
     if (!box) throw new Error("no rematch button on screen");
     const x = box.x + box.width / 2;
