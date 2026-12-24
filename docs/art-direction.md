@@ -451,8 +451,8 @@ upper left as if by the lamp over the board. It is built in code (`src/render/ha
 _The hand drawn back, ready to throw (`hand-rest`)._
 
 **The reticle with the Flick controls.** While the button is held the reticle's ring closes and an arrow
-over it points up: the hand has the dart, and this is the way to push. It opens again as the dart leaves
-or the player draws back.
+over it points up: the hand has the dart, and this is the way to push. The mouse pointer is gone for that
+moment and the reticle stays where it was. It opens again as the dart leaves or the player draws back.
 
 ## The crowd and the big moments
 
