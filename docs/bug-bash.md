@@ -8,13 +8,13 @@ There is no S13: it was G6, found a second time.
 
 | Bug         | Priority | What is wrong                                                                                   | Fixed in |
 | ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
-| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | open     |
+| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | #47      |
 | [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | open     |
 | [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | open     |
 | [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | open     |
 | [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | open     |
 | [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | open     |
-| [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | open     |
+| [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | #46      |
 | [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
 | [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | #51      |
 | [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | #51      |

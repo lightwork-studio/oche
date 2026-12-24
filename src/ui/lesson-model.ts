@@ -30,6 +30,8 @@ export interface HudLessonInput extends LessonView {
   readonly count: number;
   readonly screen: "shop" | "end" | null;
   readonly paused: boolean;
+  /** Whether it stands still for the settings over it. */
+  readonly held?: boolean;
   readonly shop: ShopView | null;
 }
 
@@ -134,6 +136,7 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
           quit: "Leave the lesson",
         }
       : null,
+    held: lesson.held === true,
     pausable: !paused && screen !== "end",
     notice: null,
     earned: [],

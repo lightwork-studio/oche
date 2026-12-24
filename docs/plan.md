@@ -277,7 +277,12 @@ but without a state slot, so no save holds it and changing one never breaks a le
 takes more upgrades than the run has slots shows as out of reach in the shop. An upgrade that pulls darts
 onto a ring reaches a few millimetres from the ring's edge on the player's own board, so it still catches
 some around a ring that a style or another upgrade has widened. Whatever is added, every upgrade has to
-change something with every style and beside the others (`styles-upgrades.test.ts`). What
+change something with every style and beside the others (`styles-upgrades.test.ts`). For the rings
+that goes payment by payment: whatever else is in the case, buying or raising an upgrade widens every ring
+its card names and narrows none, apart from the ring a trade gives up. Only the outer bull can get less
+than its card says, once the bulls reach past 67 mm (`BULLS` in `src/core/board/geometry.ts`). That is
+so for about 6% of raises and 2% of first purchases, nearly all with _The Old Pair_ and none with
+_House Darts_. What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
 unlocks narrow it. A run stores the set of upgrades that were unlocked when it
 started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
@@ -770,6 +775,9 @@ an aim, a throw, a push and whether the breath is held.
   fro. A click takes the aim in any case, and then the stick has to go back to its middle before it has it
   again, so one that is stuck leaves the mouse alone. The prompts follow, with the names of the kind of pad
   it is. Unplugging the one in use pauses the game. It is ignored while the window isn't in front.
+- **The settings stop the game.** Opened at the oche, they pause the leg or the lesson until they close, with
+  the board covered as under the pause menu, so nobody lines up a dart behind them. Then the game goes on with
+  the guard on throws a resumed pause has, or with the pause menu when the window lost the focus meanwhile.
 - **Focus** (`src/ui/focus.ts`, `focus-grid.ts`). One system moves the focus on every screen, for the arrow
   keys and the pad. It works out what is next from where the controls are, so a new page adds itself
   as a layer and says at most where the focus starts. When a control goes away or its page is drawn anew,

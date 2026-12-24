@@ -21,11 +21,15 @@ import type { Vec2 } from "../vec2";
  * - The bull is a disc: its radius scales. The outer bull is a band that starts at the bull's edge
  *   and keeps its scaled width, so a bigger bull pushes the outer bull outwards and a smaller one
  *   pulls it in.
- * - A ring may grow into a neighbouring single bed only up to that bed's middle line (its
- *   regulation middle). So rings never overlap, the treble and double never move because the
- *   other grew, and the result doesn't depend on the order of the scales. The bull and outer bull
- *   share the inner bed's limit, so a bull above about 7.54× squeezes the outer bull, and from
- *   about 9.05× the outer bull is gone.
+ * - The bulls have the room up to 84 mm (`BULLS.limit`), most of the inner single bed, and the
+ *   treble stops there on its way in. In the outer single bed the treble and the double each stop
+ *   at the bed's regulation middle. So rings never overlap, the treble and double never move because
+ *   another ring grew, and the result doesn't depend on the order of the scales.
+ * - Past 67 mm (`BULLS.easeFrom`) the bulls get less than half of what their scales ask for
+ *   (`BULLS.ease`). The widest a run can ask for is 100 mm, on a board whose treble starts at 87.
+ *   This way it ends at 82, so that Plumb Bob and Lodestone Tips never reach for the same dart, and
+ *   each payment still widens the outer bull, though by less than its card says.
+ *   `styles-upgrades.test.ts` checks that for every set of upgrades a case can hold.
  * - The single beds are whatever is left between the scoring rings. They have no scale of their
  *   own.
  * - Scale 0 removes a ring. Without the treble, the two single beds meet. Without the double, the
@@ -52,6 +56,16 @@ export const REGULATION = Object.freeze({
 export const STANDARD_ORDER: readonly number[] = Object.freeze([
   20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5,
 ]);
+
+/** How far out the bull and the outer bull may reach, in millimetres (see the top of this file). */
+export const BULLS = Object.freeze({
+  /** Up to here their edges are where the scales put them. */
+  easeFrom: 67,
+  /** The share of every millimetre past `easeFrom` that they still get. */
+  ease: 0.44,
+  /** No bull reaches further out, and no treble further in. */
+  limit: 84,
+});
 
 export const SEGMENT_COUNT = 20;
 export const SEGMENT_SPAN_DEG = 360 / SEGMENT_COUNT;
@@ -173,13 +187,13 @@ export interface BoardGeometry {
  * Resolves modifiers into the radii and angles that hit-testing and rendering use.
  *
  * Ring edges, with s the ring's width scale and R the regulation radii:
- * - bull: [0, min(R.bull · s, a)]
- * - outer bull: [bull edge, min(bull edge + (R.outerBull − R.bull) · s, a)]
+ * - bull: [0, reach(R.bull · s)]
+ * - outer bull: from the bull's edge to reach(R.bull · s of the bull + (R.outerBull − R.bull) · s)
  * - treble: centre 103, [max(103 − 4s, a), min(103 + 4s, b)]
  * - double: centre 166, [max(166 − 4s, b), 166 + 4s]
  *
- * where a = 57.45 and b = 134.5 are the middle lines of the regulation inner and outer single
- * beds.
+ * where a = 84 is the bulls' limit, b = 134.5 is the middle line of the regulation outer single bed,
+ * and reach(r) is r up to 67 and min(67 + (r − 67) · 0.44, a) from there.
  */
 export function createBoardGeometry(m: BoardModifiers = NO_MODIFIERS): BoardGeometry {
   for (const ring of SCALABLE_RINGS) assertScale(m.ringScale[ring], `scale of ${ring}`);
@@ -210,18 +224,16 @@ export function createBoardGeometry(m: BoardModifiers = NO_MODIFIERS): BoardGeom
 
 function resolveRings(scale: Readonly<Record<ScalableRing, number>>): BoardRings {
   const R = REGULATION;
-  const innerBedMiddle = (R.outerBullRadius + R.trebleInner) / 2;
   const outerBedMiddle = (R.trebleOuter + R.doubleInner) / 2;
 
-  const bullEdge = Math.min(R.bullRadius * scale.bull, innerBedMiddle);
-  const outerBullEdge = Math.min(
-    bullEdge + (R.outerBullRadius - R.bullRadius) * scale.outerBull,
-    innerBedMiddle,
-  );
+  const bullRadius = R.bullRadius * scale.bull;
+  const outerBullWidth = (R.outerBullRadius - R.bullRadius) * scale.outerBull;
+  const bullEdge = bullsReach(bullRadius);
+  const outerBullEdge = bullsReach(bullRadius + outerBullWidth);
   const treble = scaleAboutCentre(R.trebleInner, R.trebleOuter, scale.treble);
   const double = scaleAboutCentre(R.doubleInner, R.doubleOuter, scale.double);
   const trebleBand: Band = {
-    inner: Math.max(treble.inner, innerBedMiddle),
+    inner: Math.max(treble.inner, BULLS.limit),
     outer: Math.min(treble.outer, outerBedMiddle),
   };
   const doubleBand: Band = { inner: Math.max(double.inner, outerBedMiddle), outer: double.outer };
@@ -234,6 +246,12 @@ function resolveRings(scale: Readonly<Record<ScalableRing, number>>): BoardRings
     outerSingle: { inner: trebleBand.outer, outer: doubleBand.inner },
     double: doubleBand,
   };
+}
+
+/** Where an edge of the bulls ends up that the scales put at `radius`. */
+function bullsReach(radius: number): number {
+  const { easeFrom, ease, limit } = BULLS;
+  return radius <= easeFrom ? radius : Math.min(easeFrom + (radius - easeFrom) * ease, limit);
 }
 
 function scaleAboutCentre(inner: number, outer: number, scale: number): Band {
