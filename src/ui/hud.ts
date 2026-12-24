@@ -27,6 +27,7 @@ import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } fro
 import { createLessonPanel } from "./lesson-panel";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
+import type { ResetRuns } from "./progress-model";
 import { createEarnedNotes, createRecordBook } from "./progress-panel";
 import { createBossCard, createHabitLine, createQuirkPanel } from "./quirk-panel";
 import { createSettingsPanel } from "./settings-panel";
@@ -150,6 +151,8 @@ export interface HudOptions {
    * whether it was done. The settings only offer it when it is given.
    */
   readonly onResetProgress?: () => boolean;
+  /** The player's unfinished runs, for the question before that. */
+  readonly resetRuns?: () => ResetRuns;
   /** Called when the player pauses the game. */
   readonly onPause?: () => void;
   /** Called when the player resumes from the pause menu. */
@@ -381,6 +384,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   // The settings come after the shop and the menus, so their gear stays on top of them.
   const panel = createSettingsPanel(hud, options.settings, window, {
     onResetProgress: options.onResetProgress,
+    resetRuns: options.resetRuns,
     listenPad: options.listenPad,
   });
   const focus = createFocusSystem({

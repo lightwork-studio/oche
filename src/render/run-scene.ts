@@ -854,6 +854,12 @@ export function createRunGame(
       if (done) for (const { forget } of shared.runs) forget();
       return done;
     },
+    resetRuns() {
+      const inRun =
+        screen === null || screen === "shop" || screen === "choice" || screen === "boss";
+      const saved = shared.runs.filter((run) => run.canContinue && !(inRun && run === self));
+      return { inRun: inRun && session.run.status === "playing", saved: saved.length };
+    },
     get earnedShown() {
       return earned.shown;
     },

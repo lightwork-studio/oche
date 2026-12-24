@@ -125,6 +125,25 @@ export type ProgressNoticeKind = keyof typeof PROGRESS_NOTICES;
  */
 export const RESET_GUARD_MS = 300;
 
+/** The unfinished runs a reset is about: nothing of them counts after it (`resetProfile`). */
+export interface ResetRuns {
+  /** Whether the player is in one now. */
+  readonly inRun: boolean;
+  /** How many others are saved, which the title goes on with. */
+  readonly saved: number;
+}
+
+/** The question before a reset. */
+export function resetQuestion({ inRun, saved }: ResetRuns): string {
+  const question = "Clear your stats, unlocks, achievements and daily scores for good?";
+  if (inRun) {
+    const runs = saved === 0 ? "The run you're in goes" : "The run you're in and your saved one go";
+    return `${question} ${runs} on, but won't count.`;
+  }
+  if (saved === 0) return question;
+  return `${question} Your saved ${saved === 1 ? "run" : "runs"} can be played on, but won't count.`;
+}
+
 /** The record book. */
 export function bookOf(
   { profile, unsaved }: HudProgressInput,
