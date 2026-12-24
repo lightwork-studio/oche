@@ -33,7 +33,8 @@ function play(screen: FakeScreen, scheme: "click" | "flick"): Played {
     const wrist = createRng(`${seed}/wrist`);
     const mouse = fakeMouse(screen, scheme);
     for (let frame = 0; !session.between; frame++) {
-      if (frame > MOST_FRAMES) throw new Error(`leg ${leg} never ends: the darts don't get anywhere`);
+      if (frame > MOST_FRAMES)
+        throw new Error(`leg ${leg} never ends: the darts don't get anywhere`);
       const plan = hand.input(session);
       // Now and then the hand throws past the board, over the edge of the screen. Under it will do.
       const aim = plan.aim !== null && plan.aim.y > 140 ? { x: 0, y: 140 } : plan.aim;
