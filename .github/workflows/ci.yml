@@ -46,8 +46,8 @@ jobs:
       fail-fast: false
       matrix:
         # The shard count comes from the length of this list (strategy.job-total below), so the
-        # shards always cover every test.
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        # shards always cover every test. PWTEST_SHARD_WEIGHTS below needs one number for each.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -97,6 +97,12 @@ jobs:
         env:
           JOB_INDEX: ${{ strategy.job-index }}
           JOB_TOTAL: ${{ strategy.job-total }}
+          # How many tests each shard gets, relative to the others. Playwright deals them out in the order
+          # of the files, and a scenario takes about half as long again as another test, so the shards in
+          # the middle get fewer. Every test still runs in exactly one shard, whatever the numbers are, and
+          # Playwright stops when there isn't one for each shard. When one shard takes much longer than
+          # the rest, lower its number.
+          PWTEST_SHARD_WEIGHTS: "6:5:6:5:5:4:4:5:6"
         run: pnpm e2e --shard="$((JOB_INDEX + 1))/$JOB_TOTAL"
       - name: Upload e2e results
         if: failure()
