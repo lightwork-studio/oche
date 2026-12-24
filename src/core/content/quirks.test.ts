@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { checkoutSolver } from "../ai/checkout";
+import { chooseAim, opponentScatter } from "../ai/opponent";
 import { createBoardGeometry, NO_MODIFIERS, STANDARD_ORDER } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, type MatchState, reduce, startMatch } from "../match/match";
+import { scoredHit } from "../match/rules";
 import { BULL_AIM, calmConditions, leastVisitMs, NO_AIM } from "../play/conditions";
 import {
   conditionsOf as conditionsAt,
@@ -18,6 +20,7 @@ import {
   restorePlay,
   snapshotPlay,
   startPlay,
+  stepPlay,
 } from "../play/play";
 import { createRng } from "../rng";
 import { autoplay, autoplayInput } from "../run/autoplay";
@@ -330,6 +333,85 @@ describe("a leg with 1 left, brought back from a save", () => {
       const states = { [quirk]: leg.states[quirk] ?? null };
       expect(() => reload(leg, plain, states)).toThrow(/has 1 left, which no bed of theirs/);
     }
+  });
+});
+
+describe("a dart that scores nothing with 1 left", () => {
+  const onOne = (upgrade: string, quirk: string, startScore: number, ...visits: string[]): Leg => {
+    const effects = [upgrade, quirk].map((id) => GAME_CONTENT.createEffect(id));
+    return play({ ...start(effects, startScore), leaveOne: true }, ...visits);
+  };
+  /** The visit in play after the player's darts at these beds, thrown with a still hand. */
+  const thrown = (leg: Leg, ...labels: string[]) => {
+    const { state: start, config: usual } = atOche(leg);
+    const still = { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 };
+    const config = { ...usual, throw: { ...DEFAULT_THROW_PARAMS, sway: still, scatterMm: 0 } };
+    const rng = createRng("on-one");
+    let state = start;
+    for (const label of labels) {
+      const aim = label === "miss" ? { x: 0, y: 200 } : BEDS.find((t) => t.label === label)?.aim;
+      if (aim === undefined) throw new Error(`no bed ${label}`);
+      state = stepPlay(state, config, { aim, breathe: false, throw: true }, 1000 / 60, rng).state;
+      for (let t = 0; t < config.flightMs + 20; t += 1000 / 60) {
+        const idle = { aim: null, breathe: false, throw: false };
+        state = stepPlay(state, config, idle, 1000 / 60, rng).state;
+      }
+    }
+    return { state, config };
+  };
+
+  it.each([
+    ["any-way-home", "shuts-number", 63, ["S1 S1 T20", "S5 S5 S5"]],
+    ["wild-double", "closed-for-inspection", 61, ["T20 miss miss", "S5 S5 S5"]],
+  ] as const)("is a miss and no bust under %s and %s", (upgrade, quirk, startScore, visits) => {
+    let leg = onOne(upgrade, quirk, startScore, ...visits);
+    // The house rule comes round to the 1 in time. Until then both only miss.
+    for (let i = 0; i < 4 && !shutOf(quirk, leg).includes(1); i++) {
+      leg = play(leg, "miss miss miss", "miss miss miss");
+    }
+    expect(currentLeg(leg.match).scores[0]).toBe(1);
+    expect(shutOf(quirk, leg)).toContain(1);
+
+    const { state, config } = thrown(leg, "miss", "S1");
+    const visit = currentLeg(state.match).current;
+    expect(visit?.player).toBe(0);
+    expect(visit?.darts.map((d) => [d.outcome, d.hit.score, d.scoreAfter])).toEqual([
+      ["scored", 0, 1],
+      ["scored", 0, 1],
+    ]);
+    expect(state.phase).toBe("aiming");
+    // The crowd takes it for the misses it is.
+    const open = thrown(onOne(upgrade, quirk, 100_001), "miss", "miss").state;
+    expect(state.economy).toEqual(open.economy);
+    // A dart that scores more than the 1 busts as ever.
+    const over = STANDARD_ORDER.find((n) => n > 1 && !shutOf(quirk, leg).includes(n));
+    const bust = currentLeg(thrown(leg, "miss", `S${over}`).state.match).visits.at(-1);
+    expect([bust?.bust, bust?.darts.length]).toEqual(["below-zero", 2]);
+
+    const saved = JSON.parse(JSON.stringify(snapshotPlay(state)));
+    expect(saved.actions.at(-1).rules).toEqual({ canLeaveOne: true });
+    expect(restorePlay(config, saved)).toEqual(state);
+  });
+
+  it("is a miss for a rival whom Same Old Double keeps from finishing too", () => {
+    const leg = onOne("any-way-home", "same-old-double", 62, "S5 S5 S5", "T20 S1 miss");
+    const off = play(leg, "S16 miss miss");
+    expect(off.states["same-old-double"]).toEqual({ on: true });
+    const after = play({ ...off, leaveOne: false }, "miss miss miss");
+    expect(currentLeg(after.match).scores[1]).toBe(1);
+    const visit = currentLeg(after.match).visits.at(-1);
+    expect([visit?.player, visit?.bust, visit?.darts.length]).toEqual([1, null, 3]);
+  });
+
+  it("lets the rival go for a shut number when every open one would bust", () => {
+    const board = createBoardGeometry();
+    const shut = (hit: Hit) => ({
+      ...scoredHit(hit.segment === 1 ? bed("miss") : hit),
+      canFinish: false,
+    });
+    const scatter = opponentScatter({ average: 60, checkoutRate: 0.3 });
+    const { target } = chooseAim(1, 3, board, scatter, shut);
+    expect(target.hit.segment).toBe(1);
   });
 });
 

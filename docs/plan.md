@@ -684,7 +684,8 @@ rings and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout sol
 from whatever score is left and whatever may finish, so a twist needs nothing of its own there. Under
 _Any Way Home_ a dart may also leave 1, for the player and the rival, as long as one of their beds
 scores exactly 1 and may finish (`finishesFromOne`): with singles that score nothing, 1 is still a
-bust. _Closing Time_ shows the time the player really has, with their upgrades and the hazards. No
+bust. If the 1 shuts while someone is on it, a dart that scores nothing is a miss and not a bust
+(`staysOnOne`). _Closing Time_ shows the time the player really has, with their upgrades and the hazards. No
 twist can make a leg impossible, alone or with any upgrades and hazards, and its card says so when
 the finish is harder to hit (`src/core/content/twist-combos.test.ts`). The HUD shows the twist in
 force, with its icon.

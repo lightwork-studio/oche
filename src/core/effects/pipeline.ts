@@ -13,6 +13,7 @@ import {
   type HitScorer,
   type ScoredHit,
   scoredHit,
+  staysOnOne,
 } from "../match/rules";
 import { assertConditions, type OcheConditions } from "../play/conditions";
 import type { Rng } from "../rng";
@@ -286,12 +287,13 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
             extraDarts: Object.freeze(added.map((a) => Object.freeze(a))),
           });
     // Not an effect's to change: it follows from what the beds score and may finish.
-    const canLeaveOne = dart.canLeaveOne === true;
+    const points = wholeScore(scored.hit.score);
+    const canLeaveOne = dart.canLeaveOne === true || staysOnOne(dart.remaining, points);
     return Object.freeze({
       hit: Object.freeze({
         ring: scored.hit.ring,
         segment: scored.hit.segment,
-        score: wholeScore(scored.hit.score),
+        score: points,
       }),
       canFinish: scored.canFinish,
       forgiveBust: scored.forgiveBust,

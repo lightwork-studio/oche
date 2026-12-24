@@ -26,7 +26,9 @@ import type { Hit, Ring } from "../board/hit-test";
  * finish, a single 1 can, so a dart may leave 1 (`canLeaveOne`) as long as some bed of the player's
  * board scores exactly 1 for them and may finish. A player whose singles score nothing, or whose 1
  * is worth more, still busts on 1, because they could never get off it. `finishesFromOne`
- * (`src/core/ai/checkout.ts`) is that check, for play and for the solver alike.
+ * (`src/core/ai/checkout.ts`) is that check, for play and for the solver alike. The way out can shut
+ * while a player is on 1. A dart that scores nothing then leaves them where they are and doesn't bust
+ * (`staysOnOne`): whoever scores the dart, the pipeline or the solver, lets it leave 1.
  *
  * The rules compare remaining scores exactly. With regulation or other whole-number values every
  * score is a whole number. A board with fractional values can leave a fractional remaining score:
@@ -77,7 +79,7 @@ export interface DartRules {
   readonly extraDarts: number;
   /**
    * Whether the dart may leave exactly 1, because 1 can be finished (see "Leaving 1" above). When it
-   * is false, leaving 1 busts (`one-left`).
+   * is false, leaving 1 busts (`one-left`). True as well for a dart that stays on 1 (`staysOnOne`).
    */
   readonly canLeaveOne: boolean;
 }
@@ -101,10 +103,16 @@ export function scoredHit(hit: Hit): ScoredHit {
   };
 }
 
+/** Whether a dart worth `score` leaves a player on 1 who is there already, so that it can't bust. */
+export function staysOnOne(remaining: number, score: number): boolean {
+  return remaining === 1 && score === 0;
+}
+
 /**
  * Applies one dart to a remaining score. `canFinish` says whether reaching 0 checks out, by default
- * when the dart is in a finishing ring, and `canLeaveOne` whether it may leave 1. Throws a
- * `RangeError` for a malformed hit or score.
+ * when the dart is in a finishing ring, and `canLeaveOne` whether it may leave 1. A saved leg replays
+ * through here with the rules its darts were counted by, so a rule that changes belongs in those and
+ * not in here. Throws a `RangeError` for a malformed hit or score.
  */
 export function scoreDart(
   remaining: number,

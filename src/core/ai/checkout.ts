@@ -1,6 +1,6 @@
 import { createBoardCache } from "../board/board-cache";
 import type { BoardGeometry } from "../board/geometry";
-import { type HitScorer, type ScoredHit, scoreDart, scoredHit } from "../match/rules";
+import { type HitScorer, type ScoredHit, scoreDart, scoredHit, staysOnOne } from "../match/rules";
 import { boardTargets, type Target } from "./targets";
 
 /**
@@ -232,7 +232,7 @@ export function findCheckoutAcross(
     } else {
       for (const first of solver.targets) {
         const { hit, canFinish } = solver.scored(first);
-        const outcome = scoreDart(left, hit, canFinish, canLeaveOne);
+        const outcome = scoreDart(left, hit, canFinish, canLeaveOne || staysOnOne(left, hit.score));
         if (outcome.kind !== "scored") continue;
         const rest = best(outcome.remaining, count - 1, noBull);
         if (rest === null) continue;
@@ -316,7 +316,7 @@ function createSolver(
   const finishesOne = finishersByScore.has(1);
   const outcomeOf = (remaining: number, t: Target) => {
     const { hit, canFinish } = scored(t);
-    return scoreDart(remaining, hit, canFinish, finishesOne);
+    return scoreDart(remaining, hit, canFinish, finishesOne || staysOnOne(remaining, hit.score));
   };
 
   const penaltyOf = (darts: readonly Target[]): number[] =>
