@@ -732,8 +732,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       styles.update(model.screen?.kind === "style" ? model.screen : null);
       daily.update(model.screen?.kind === "daily" ? model.screen : null);
       earned.update(model.earned);
-      // Not over the pause menu, which can come up over the result.
-      earned.element.dataset.over = String(model.result !== null && model.pause === null);
+      // Not over the pause menu or the settings, which can come up over the result.
+      const over = model.result !== null && model.pause === null && !model.held;
+      earned.element.dataset.over = String(over);
       const s = model.screen;
       screen.hidden = s?.kind !== "summary" && s?.kind !== "choice" && s?.kind !== "boss";
       if (s?.kind === "summary" || s?.kind === "choice" || s?.kind === "boss") {
