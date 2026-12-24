@@ -1,6 +1,13 @@
 import type { Vec2 } from "../core/vec2";
 import { BINDINGS, type Control, type PadKind, STICKS, THROW_BUTTON } from "./bindings";
-import { type FlickResult, flickResult, readFlick, type Sample } from "./flick";
+import {
+  type FlickResult,
+  flickResult,
+  MAX_LEAN,
+  neverHard,
+  readFlick,
+  type Sample,
+} from "./flick";
 import type { PadTracker } from "./gamepad";
 import type { InputTracker } from "./input";
 
@@ -11,16 +18,19 @@ import type { InputTracker } from "./input";
  * hold their breath, and a throw. There are two ways to throw, and the player picks one in the settings:
  *
  * - **Click:** the mouse button or the right trigger throws at once.
- * - **Flick:** a push throws (`flick.ts`). While the mouse button is held the aim stands still, so the
- *   push doesn't move it, and after the throw it stays where it was: what the push moved the mouse is
- *   worked off bit by bit as the player aims again (`CATCH_UP`).
+ * - **Flick:** a push throws (`flick.ts`). While the mouse button is held the aim stands still and the
+ *   pointer is held in its place, so after the throw both are where they were and the player aims on from
+ *   there. Where the browser doesn't hold the pointer, the push moves it away from the aim. The way back
+ *   to where the push began then moves the pointer only, and going on away from there brings the aim along
+ *   and closer (`CATCH_UP`).
  *
  * With the gamepad the left stick moves the aim across the board from where it is, faster the further it
  * is pushed, and the aim stays where it is let go.
  *
  * In the menus (`menu`) it is the gamepad's presses. The keyboard's go to the page as events.
  *
- * `device` is what the player used last, for the prompts.
+ * `device` is what the player used last, for the prompts. A nudge of the mouse isn't use, and while a stick
+ * is out of its middle the mouse has to be clicked to take over.
  */
 export interface Controls {
   /** Looks at the gamepad and at what was used last. Call it before every step and every frame. */
@@ -32,6 +42,13 @@ export interface Controls {
   lost(): boolean;
   /** What the player does at the oche in one step. */
   step(dtMs: number, at: OcheView): ThrowInput;
+  /**
+   * Says that the game could take a throw in the step just made, and took it if there was one. Only then
+   * does the player hear how their flick went.
+   */
+  answered(): void;
+  /** The game is paused and makes no steps: a push is over, and no press is for the oche. */
+  rest(): void;
   /** What the gamepad pressed in the menus since the last call. */
   menu(): readonly MenuPress[];
   readonly view: ControlsView;
@@ -93,8 +110,11 @@ export interface ControlsView {
   readonly scheme: Scheme;
   /** Whether the dart is gripped for a flick. */
   readonly gripped: boolean;
-  /** How the last flick went, for `SAID_MS` after it, or `short` for one that threw nothing. */
-  readonly said: Pick<FlickResult, "speed" | "side"> | "short" | null;
+  /**
+   * How the last flick went, for `SAID_MS` after it: `short` for one that threw nothing, and `edge` if the
+   * top of the screen left no room for it.
+   */
+  readonly said: Pick<FlickResult, "speed" | "side"> | "short" | "edge" | null;
 }
 
 /** The shortest push with the mouse, as a share of the window's height. */
@@ -108,7 +128,7 @@ const STICK_BACK = 0.4;
 const KEPT_MS = 1500;
 /** How long how a flick went stays on show, in milliseconds of play. */
 export const SAID_MS = 1600;
-/** How much of each move after a flick goes to catching the aim up with the mouse. */
+/** How much faster the aim follows a pointer that moves on away from it, after a push that moved it there. */
 const CATCH_UP = 0.35;
 /** How fast a full stick moves the aim, in millimetres a second, and how far from the middle it goes. */
 export const STICK_SPEED = 430;
@@ -139,11 +159,18 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let gone = false;
   let padTouches = pads.touches;
   let handTouches = input.touches ?? 0;
+  let handMoves = input.moves ?? 0;
 
   /** The mouse's push while its button is held. */
-  let grip: { samples: Sample[]; readonly at: { x: number; y: number } | null } | null = null;
+  let grip: {
+    readonly samples: Sample[];
+    /** Where the aim stands. */
+    readonly at: { x: number; y: number } | null;
+    /** From when on no edge could stop the push, or null for never. */
+    freeFromMs: number | null;
+  } | null = null;
   /** The push let go since the last step: what it was, or null for none worth a throw. */
-  let released: { readonly result: FlickResult | null } | null = null;
+  let released: { readonly result: FlickResult | "short" | "edge" } | null = null;
   /** How far the mouse is from where the aim still is, after a flick. */
   let offset = NO_PUSH;
   let lastPointer: { readonly x: number; readonly y: number } | null = null;
@@ -157,54 +184,83 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let stick: Sample[] = [];
   let armed = true;
 
+  /** How the flick of the last step went, until the game says whether it could take one. */
+  let pending: ControlsView["said"] = null;
   let said: ControlsView["said"] = null;
   let saidMs = 0;
 
   const stopListening = input.onPointer?.((event) => {
     if (event.button === THROW_BUTTON && event.type === "down") {
-      if (!open || scheme() !== "flick") return;
-      grip = { samples: [event], at: aimPointer() };
+      if (!open || scheme() !== "flick" || event.control) return;
+      grip = { samples: [{ x: 0, y: 0, atMs: event.atMs }], at: aimPointer(), freeFromMs: null };
       released = null;
+      input.hold?.();
       return;
     }
-    if (grip === null) return;
-    if (event.type === "move") {
-      grip.samples.push(event);
-      while ((grip.samples[0]?.atMs ?? 0) < event.atMs - KEPT_MS) grip.samples.shift();
-    } else if (event.type === "up" && event.button === THROW_BUTTON) {
-      grip.samples.push(event);
-      const flick = readFlick(grip.samples, MOUSE_PUSH, event.atMs);
-      const pointer = input.snapshot().pointer;
-      offset =
-        pointer === null || grip.at === null
-          ? NO_PUSH
-          : { x: pointer.x - grip.at.x, y: pointer.y - grip.at.y };
-      lastPointer = pointer;
-      grip = null;
-      released = { result: flick === null ? null : flickResult(flick) };
-    } else if (event.type === "cancel") {
-      grip = null;
+    if (grip === null) {
+      if (event.type === "move") catchUp();
+      return;
     }
+    if (event.type === "cancel") {
+      drop();
+      return;
+    }
+    if (event.type === "down" || (event.type === "up" && event.button !== THROW_BUTTON)) return;
+    // Over the top edge nothing says how far the hand still goes up, so how far it goes aside says nothing
+    // of its lean either.
+    const over = !event.free && (input.snapshot().pointer?.y ?? 1) <= 0;
+    const { samples } = grip;
+    const last = samples.at(-1) ?? { x: 0, y: 0, atMs: event.atMs };
+    if (!event.free) grip.freeFromMs = null;
+    else if (grip.freeFromMs === null) grip.freeFromMs = last.atMs;
+    samples.push({ x: last.x + (over ? 0 : event.dx), y: last.y + event.dy, atMs: event.atMs });
+    if (event.type === "move") {
+      while ((samples[0]?.atMs ?? 0) < event.atMs - KEPT_MS) samples.shift();
+      return;
+    }
+    const flick = readFlick(samples, MOUSE_PUSH, event.atMs);
+    const free = flick !== null && grip.freeFromMs !== null && grip.freeFromMs <= flick.fromMs;
+    drop();
+    if (flick === null) released = { result: over ? "edge" : "short" };
+    else released = { result: free ? flickResult(flick) : neverHard(flickResult(flick)) };
   });
+
+  /** Ends the grip, with the aim where it is however far the pointer went. */
+  const drop = (): void => {
+    if (grip === null) return;
+    const { pointer } = input.snapshot();
+    offset =
+      pointer === null || grip.at === null
+        ? NO_PUSH
+        : { x: pointer.x - grip.at.x, y: pointer.y - grip.at.y };
+    lastPointer = pointer;
+    grip = null;
+    input.letGo?.();
+  };
 
   /** Where the mouse points, as far as the aim is concerned. */
   const aimPointer = (): { x: number; y: number } | null => {
     const { pointer } = input.snapshot();
     return pointer === null ? null : { x: pointer.x - offset.x, y: pointer.y - offset.y };
   };
+  /**
+   * After a move of the mouse, brings the pointer and the aim closer if a push took it away. On the way back
+   * the pointer comes to the aim, so a hand that returns to where it was finds the aim there too.
+   */
   const catchUp = (): void => {
     const { pointer } = input.snapshot();
-    if (pointer !== null && lastPointer !== null) {
-      const moved = Math.hypot(pointer.x - lastPointer.x, pointer.y - lastPointer.y);
-      const away = Math.hypot(offset.x, offset.y);
-      const left = Math.max(0, away - moved * CATCH_UP);
+    const away = Math.hypot(offset.x, offset.y);
+    if (pointer !== null && lastPointer !== null && away > 0) {
+      const { x, y } = lastPointer;
+      const on = ((pointer.x - x) * offset.x + (pointer.y - y) * offset.y) / away;
+      const left = Math.max(0, away - (on < 0 ? -on : on * CATCH_UP));
       offset = left === 0 ? NO_PUSH : { x: (offset.x * left) / away, y: (offset.y * left) / away };
     }
     lastPointer = pointer;
   };
 
-  /** The stick's push that got to the top in this step, or null. */
-  const stickFlick = (): FlickResult | null => {
+  /** The stick's push that got to the top in this step: how it went, `short` for no throw, or null for none. */
+  const stickFlick = (): FlickResult | "short" | null => {
     const { x, y } = pads.stick(STICKS.flick);
     const atMs = now();
     stick.push({ x, y, atMs });
@@ -215,15 +271,19 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       stick = [{ x, y, atMs }];
       return null;
     }
-    if (y < STICK_TOP) return null;
+    // The top is all of the rim that a push may lean to.
+    const lean = (Math.atan2(Math.abs(x), y) * 180) / Math.PI;
+    if (Math.hypot(x, y) < STICK_TOP || lean > MAX_LEAN) return null;
     armed = false;
     const flick = readFlick(stick, STICK_PUSH, atMs);
-    // A stick goes all the way however it is pushed, so it can't be pushed too hard.
-    if (flick === null) return null;
-    const result = flickResult(flick);
-    return result.speed === "hard"
-      ? { ...result, speed: "clean", push: { x: result.push.x, y: 0 } }
-      : result;
+    return flick === null ? "short" : neverHard(flickResult(flick));
+  };
+
+  /** A push begun before a screen came up is over, and the mouse points where it is again. */
+  const leave = (): void => {
+    drop();
+    released = null;
+    offset = NO_PUSH;
   };
 
   const seen = new Map<MenuPress, number>();
@@ -241,14 +301,19 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       pads.poll();
       const touched = pads.touches;
       const handled = input.touches ?? 0;
-      const pushed = (["left", "right"] as const).some((side) => {
+      const moved = input.moves ?? 0;
+      const out = (["left", "right"] as const).map((side) => {
         const { x, y } = pads.stick(side);
-        return Math.hypot(x, y) > 0.5;
+        return Math.hypot(x, y);
       });
-      if (handled !== handTouches) device = "mouse";
-      if (touched !== padTouches || pushed) device = "gamepad";
+      const resting = out.every((r) => r === 0);
+      if (handled !== handTouches || (moved !== handMoves && resting)) device = "mouse";
+      if (touched !== padTouches || out.some((r) => r > 0.5)) device = "gamepad";
       padTouches = touched;
       handTouches = handled;
+      handMoves = moved;
+      // The gamepad took over in the middle of a push.
+      if (device === "gamepad") drop();
       if (pads.kind !== null) pad = pads.kind;
       else if (device === "gamepad") {
         device = "mouse";
@@ -273,18 +338,16 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       clicks = input.presses(THROW_BUTTON);
       const triggered = pads.presses("throw") > triggers;
       triggers = pads.presses("throw");
-      if (!open || !flicking) {
-        // A push begun before a screen came up is over, and the mouse points where it is again.
-        grip = null;
-        offset = NO_PUSH;
-      }
+      if (!open || !flicking) leave();
       const pushed = released;
       released = null;
-      const thrown = flicking && open ? (pushed?.result ?? stickFlick()) : null;
-      if (thrown !== null || (pushed !== null && open)) {
-        said = thrown === null ? "short" : { speed: thrown.speed, side: thrown.side };
-        saidMs = SAID_MS;
-      } else if (saidMs > 0) {
+      const flicked = flicking && open ? (pushed?.result ?? stickFlick()) : null;
+      const thrown = typeof flicked === "string" ? null : flicked;
+      pending =
+        flicked === null || typeof flicked === "string"
+          ? flicked
+          : { speed: flicked.speed, side: flicked.side };
+      if (saidMs > 0) {
         saidMs -= dtMs;
         if (saidMs <= 0) said = null;
       }
@@ -304,7 +367,6 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
         aim = stickAim;
       } else {
         stickAim = null;
-        catchUp();
         const pointer = grip === null ? aimPointer() : grip.at;
         aim = pointer === null ? null : at.toBoard(pointer);
       }
@@ -316,6 +378,18 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
         push: thrown?.push ?? NO_PUSH,
         pressed: clicked || triggered || thrown !== null,
       };
+    },
+    answered() {
+      if (pending === null) return;
+      said = pending;
+      saidMs = SAID_MS;
+      pending = null;
+    },
+    rest() {
+      open = false;
+      leave();
+      clicks = input.presses(THROW_BUTTON);
+      triggers = pads.presses("throw");
     },
     menu() {
       const presses: MenuPress[] = [];
@@ -346,6 +420,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       return { device, pad, scheme: scheme(), gripped: grip !== null, said };
     },
     dispose() {
+      drop();
       stopListening?.();
     },
   };

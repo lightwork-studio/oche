@@ -163,8 +163,8 @@ export function createTestHook(launch: LaunchParams): TestHookController {
   let app: App | null = null;
   let ready = false;
   let failure: string | null = null;
-  /** The `PointerEvent.buttons` mask of the buttons injected input holds down. */
-  const pointer = { buttons: 0 };
+  /** What injected input has done with the pointer so far. */
+  const pointer: InjectedPointer = { buttons: 0, at: { x: 0, y: 0 } };
 
   const running = (): App => {
     if (failure !== null) {
@@ -264,7 +264,14 @@ function showState(show: ShowSummary | undefined): TestState["show"] {
 /** `PointerEvent.button` to its bit in `PointerEvent.buttons`. */
 const BUTTON_MASK: Readonly<Record<number, number>> = { 0: 1, 1: 4, 2: 2, 3: 8, 4: 16 };
 
-function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: number }): void {
+interface InjectedPointer {
+  /** The `PointerEvent.buttons` mask of the buttons held down. */
+  buttons: number;
+  /** Where it was last, in client pixels. It comes in from the page's corner. */
+  at: { readonly x: number; readonly y: number };
+}
+
+function dispatchInput(root: HTMLElement, event: TestInput, pointer: InjectedPointer): void {
   switch (event.type) {
     case "pointer-move":
     case "pointer-down":
@@ -293,6 +300,8 @@ function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: 
         composed: true,
         clientX,
         clientY,
+        movementX: clientX - pointer.at.x,
+        movementY: clientY - pointer.at.y,
         button,
         buttons: pointer.buttons,
         pointerId: 1,
@@ -302,6 +311,7 @@ function dispatchInput(root: HTMLElement, event: TestInput, pointer: { buttons: 
       if (event.atMs !== undefined) {
         Object.defineProperty(pointerEvent, "timeStamp", { value: event.atMs });
       }
+      pointer.at = { x: clientX, y: clientY };
       target.dispatchEvent(pointerEvent);
       return;
     }

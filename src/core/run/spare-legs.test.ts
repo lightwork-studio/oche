@@ -360,6 +360,29 @@ describe("saving a run with a spare leg used", { timeout: 60_000 }, () => {
     }
   });
 
+  it("keeps to the terms it was started on, whatever its tier has become", () => {
+    const { run } = start("kept", "tuesday").save();
+    // Tuesday had three spare legs then, and its score counted for more.
+    const old = { ...run, terms: { ...run.terms, spares: 3, tierScore: 0.9 } };
+    const { spares, score } = TIERS.find((t) => t.id === "tuesday") ?? {};
+    expect([spares, score]).not.toContain(3);
+    expect([spares, score]).not.toContain(0.9);
+    const session = again({ run: old, leg: null });
+    for (let left = 3; left > 0; left--) {
+      expect(sparesLeft(session.run)).toBe(left);
+      if (session.between) session.nextLeg();
+      loseLeg(session);
+      expect(session.run.status).toBe("playing");
+    }
+    expect(sparesLeft(session.run)).toBe(0);
+    session.nextLeg();
+    loseLeg(session);
+    expect(session.run.status).toBe("lost");
+    const ended = { ...session.run, score: 1000 };
+    expect(finalScore(ended)).toBe(900);
+    expect(runStats(ended, LADDER)).toMatchObject({ spares: 0, total: 900 });
+  });
+
   it("starts no run it couldn't save, whatever the tier and the hints", () => {
     for (const { id } of TIERS) {
       for (const hints of [true, false]) {

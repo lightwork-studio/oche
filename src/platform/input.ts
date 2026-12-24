@@ -1,3 +1,6 @@
+import { isKey } from "./bindings";
+import { createPointerHold } from "./pointer-hold";
+
 /** The player's input at one moment, in a form that is safe to copy and compare. */
 export interface InputSnapshot {
   /**
@@ -18,13 +21,23 @@ export interface InputTracker {
    * remembers the last count sees every click, even one pressed and let go between two steps.
    */
   presses(button: number): number;
-  /** How often the mouse or the keyboard has been used: moved, or a button or key pressed. */
+  /** How often a mouse button or a key has been pressed. */
   readonly touches?: number;
+  /** How often the mouse has been moved on purpose: a few pixels in a short time, not a nudge. */
+  readonly moves?: number;
   /**
    * Calls `listener` for everything the pointer does over the game, and wherever it goes while a button
    * that was pressed there is held. Every place a fast mouse was between two frames comes on its own.
    */
   onPointer?(listener: (event: PointerSample) => void): () => void;
+  /**
+   * Holds the pointer where it is until `letGo`, for a push that begins with this press: its movement
+   * goes on without an edge to stop it, and the pointer is back in its place afterwards. Where the
+   * browser refuses, the pointer just moves. Escape, and whatever else takes the pointer away, comes
+   * as a `cancel`, and that Escape does nothing else.
+   */
+  hold?(): void;
+  letGo?(): void;
   dispose(): void;
 }
 
@@ -33,12 +46,22 @@ export interface PointerSample {
   readonly type: "move" | "down" | "up" | "cancel";
   /** The button that went down or up, as a `PointerEvent.button` value. -1 for a move. */
   readonly button: number;
-  /** The place in window heights from the top left of the game, with +y up, so both axes measure alike. */
-  readonly x: number;
-  readonly y: number;
+  /** How far the hand moved since the one before, in window heights with +y up, so both axes measure alike. */
+  readonly dx: number;
+  readonly dy: number;
+  /** Whether the pointer was held (`hold`), so that no edge can have stopped it. */
+  readonly free: boolean;
+  /** Whether it was on a button or a switch of the page. */
+  readonly control: boolean;
   /** When it happened, in the page's time, which may be a while before the game hears of it. */
   readonly atMs: number;
 }
+
+/** How far the mouse has to go within how long to count as moved, in pixels and milliseconds. */
+export const NUDGE_PX = 6;
+export const NUDGE_MS = 250;
+/** How long an Escape that the browser took the pointer away for may still be on its way, in milliseconds. */
+const ESCAPE_MS = 250;
 
 /** Converts a position in client pixels to the 0..1 range over `rect`. */
 export function normalizePointer(
@@ -64,30 +87,59 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
 
   const listeners = new Set<(event: PointerSample) => void>();
   let touches = 0;
+  let moves = 0;
+  let nudge = { x: 0, y: 0, fromMs: Number.NEGATIVE_INFINITY };
+  /** From `hold` to `letGo`, whether the browser gave the pointer or not. */
+  let holding = false;
+  let lostAtMs = Number.NEGATIVE_INFINITY;
+
   const tell = (type: PointerSample["type"], e: PointerEvent, button: number): void => {
     if (listeners.size === 0) return;
-    const { left, top, height } = root.getBoundingClientRect();
+    const { height } = root.getBoundingClientRect();
     const unit = height > 0 ? height : 1;
+    const target = e.target as Element | null;
     const sample = {
       type,
       button,
-      x: (e.clientX - left) / unit,
-      y: -(e.clientY - top) / unit,
+      dx: e.movementX / unit,
+      dy: (0 - e.movementY) / unit,
+      free: held.held,
+      control: target?.closest?.("button, input") != null,
       atMs: e.timeStamp,
     };
     for (const listener of [...listeners]) listener(sample);
   };
+  /** Ends a push that can't go on. */
+  const cancel = (): void => {
+    holding = false;
+    held.leave();
+    const cancelled = { type: "cancel", button: -1, dx: 0, dy: 0, atMs: 0 } as const;
+    for (const listener of [...listeners]) listener({ ...cancelled, free: false, control: false });
+  };
+  const held = createPointerHold(root, () => {
+    lostAtMs = performance.now();
+    cancel();
+  });
 
   const place = (e: PointerEvent): void => {
-    const next = normalizePointer(e.clientX, e.clientY, root.getBoundingClientRect());
-    // The browser also reports a move when only the page under a still pointer has changed.
-    if (pointer === null || next.x !== pointer.x || next.y !== pointer.y) touches++;
-    pointer = next;
+    // Held, the pointer stays in its place.
+    if (held.held) return;
+    pointer = normalizePointer(e.clientX, e.clientY, root.getBoundingClientRect());
   };
   const onPointerMove = (e: PointerEvent): void => {
     place(e);
+    if (e.timeStamp - nudge.fromMs > NUDGE_MS) nudge = { x: 0, y: 0, fromMs: e.timeStamp };
+    nudge = { ...nudge, x: nudge.x + e.movementX, y: nudge.y + e.movementY };
+    if (Math.hypot(nudge.x, nudge.y) >= NUDGE_PX) {
+      moves++;
+      nudge = { x: 0, y: 0, fromMs: e.timeStamp };
+    }
     const all = e.getCoalescedEvents?.() ?? [];
-    for (const one of all.length > 0 ? all : [e]) tell("move", one, -1);
+    // The parts of a move come to the whole, or they can't be told from each other.
+    const off = (field: "movementX" | "movementY"): number =>
+      Math.abs(all.reduce((sum, one) => sum + one[field], 0) - e[field]);
+    const parts = all.length > 1 && off("movementX") < 1 && off("movementY") < 1 ? all : [e];
+    for (const one of parts) tell("move", one, -1);
   };
   const onPointerDown = (e: PointerEvent): void => {
     place(e);
@@ -108,9 +160,18 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
     buttons.delete(e.button);
     tell("up", e, e.button);
   };
-  const onPointerCancel = (e: PointerEvent): void => {
+  const onPointerCancel = (): void => {
     buttons.clear();
-    tell("cancel", e, -1);
+    cancel();
+  };
+  // On the way down, before anything else in the page hears of it: it takes the push back, and that's all.
+  const onEscape = (e: KeyboardEvent): void => {
+    if (!isKey(e, "pause")) return;
+    if (!holding && performance.now() - lostAtMs > ESCAPE_MS) return;
+    lostAtMs = Number.NEGATIVE_INFINITY;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (holding) cancel();
   };
   const onKeyDown = (e: KeyboardEvent): void => {
     touches++;
@@ -122,14 +183,14 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
   const onBlur = (): void => {
     keys.clear();
     buttons.clear();
-    const cancelled = { type: "cancel", button: -1, x: 0, y: 0, atMs: 0 } as const;
-    for (const listener of [...listeners]) listener(cancelled);
+    cancel();
   };
 
   root.addEventListener("pointermove", onPointerMove);
   root.addEventListener("pointerdown", onPointerDown);
   target.addEventListener("pointerup", onPointerUp);
   target.addEventListener("pointercancel", onPointerCancel);
+  target.addEventListener("keydown", onEscape, { capture: true });
   target.addEventListener("keydown", onKeyDown);
   target.addEventListener("keyup", onKeyUp);
   target.addEventListener("blur", onBlur);
@@ -148,6 +209,17 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
     get touches() {
       return touches;
     },
+    get moves() {
+      return moves;
+    },
+    hold() {
+      holding = true;
+      held.take();
+    },
+    letGo() {
+      holding = false;
+      held.leave();
+    },
     onPointer(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -158,6 +230,8 @@ export function createInputTracker(root: HTMLElement, target: Window = window): 
       target.removeEventListener("pointerup", onPointerUp);
       target.removeEventListener("pointercancel", onPointerCancel);
       listeners.clear();
+      held.dispose();
+      target.removeEventListener("keydown", onEscape, { capture: true });
       target.removeEventListener("keydown", onKeyDown);
       target.removeEventListener("keyup", onKeyUp);
       target.removeEventListener("blur", onBlur);

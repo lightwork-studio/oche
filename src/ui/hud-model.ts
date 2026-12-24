@@ -47,7 +47,7 @@ export interface HudModel {
   readonly checkout: readonly string[] | null;
   /** The player's visit timer, or null when it isn't their visit. */
   readonly timer: HudTimer | null;
-  /** The player's gold, run score, hot streak and crowd, or null when no seat is human. */
+  /** The player's gold, points, hot streak and crowd, or null when no seat is human. */
   readonly economy: HudEconomy | null;
   /** The result card, once the leg is over. */
   readonly result: HudResult | null;

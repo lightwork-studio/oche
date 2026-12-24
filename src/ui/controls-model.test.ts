@@ -33,6 +33,7 @@ describe("the line under the board", () => {
   it("says how the last flick went, for as long as the controls do", () => {
     const said = (value: ControlsView["said"]) => hintOf(view({ scheme: "flick", said: value }));
     expect(said("short")).toEqual({ text: "Too short: push up, then let go", about: "off" });
+    expect(said("edge").text).toBe("No room to push: bring the mouse down first");
     expect(said({ speed: "clean", side: "clean" })).toEqual({ text: "Clean throw", about: "good" });
     expect(said({ speed: "soft", side: "clean" })).toMatchObject({ about: "off" });
     expect(said({ speed: "hard", side: "left" }).text).toBe(

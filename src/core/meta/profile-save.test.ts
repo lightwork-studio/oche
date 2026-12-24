@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { STYLES } from "../content/styles";
+import { MAX_ATTEMPTS, TERM_LIMITS } from "../run/terms";
 import { checksumOf, type Migration, NewerSaveError, SaveError } from "../save-file";
 import { legLost, legWon, runWith } from "./fixtures";
-import { NEW_PROFILE } from "./profile";
+import { countRun, NEW_PROFILE } from "./profile";
 import {
   decodeProfile,
   encodeProfile,
@@ -61,6 +62,16 @@ describe("the profile's file", () => {
       expect(decodeProfile(text)).toEqual(profile);
       expect(encodeProfile(decodeProfile(text))).toBe(text);
     }
+  });
+
+  it("keeps a leg that was lost as often as any terms allow", () => {
+    const L = legLost({ gold: 0, basePay: 0 });
+    const run = runWith([], { tier: "tuesday" });
+    const terms = { ...run.terms, spares: TERM_LIMITS.spares.max };
+    const results = Array.from({ length: MAX_ATTEMPTS }, () => L);
+    const lost = countRun(NEW_PROFILE, { ...run, terms, results, status: "lost" }, GAME_CONTENT);
+    expect(lost.counted.runs[0]?.losses).toHaveLength(10);
+    expect(decodeProfile(encodeProfile(lost))).toEqual(lost);
   });
 
   it("keeps loading a profile from every version, with all of its progress", () => {

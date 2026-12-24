@@ -492,10 +492,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           called = null;
         }
         const { breathe } = hands;
+        const yours = yourVisit();
+        const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;
         const events = game.step(
           { aim: hands.aim, breathe, throw: hands.throw, push: hands.push },
           dtMs,
         );
+        const thrown = yours && events.some((e) => e.type === "released");
+        if (hands.throw ? thrown : aiming) controls.answered();
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
         const landed = cuesFor(events, config.seats, (landing) => {
@@ -545,6 +549,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         for (const press of controls.menu()) hud.press(press);
         // The player can't throw any more until they have picked something else up.
         if (controls.lost()) game.pause?.();
+        if (game.paused === true) controls.rest();
         showBoard();
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();

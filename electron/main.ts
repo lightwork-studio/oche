@@ -184,8 +184,10 @@ async function guardSession(): Promise<void> {
     proxyRules: "http://nowhere.invalid:1",
     proxyBypassRules: "<-loopback>",
   });
-  // The seed's Copy button writes text to the clipboard. The game needs nothing else.
-  const allowed = (permission: string): boolean => permission === "clipboard-sanitized-write";
+  // The seed's Copy button writes text to the clipboard, and a flick holds the pointer. The game needs
+  // nothing else.
+  const allowed = (permission: string): boolean =>
+    permission === "clipboard-sanitized-write" || permission === "pointerLock";
   defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
   defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(allowed(permission)),

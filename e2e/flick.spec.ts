@@ -12,7 +12,8 @@ import {
 
 /**
  * The Flick controls in the page: switched on in the settings, a push of the mouse throws. The pushes
- * have their times from the test, so a slow machine makes no slow throws of them.
+ * have their times from the test, so a slow machine makes no slow throws of them. Those with the browser's
+ * own mouse, which it holds in place, are as slow as the machine, so they are only checked for the throw.
  */
 
 /** Where the treble 20 is in the window, about. */
@@ -52,6 +53,15 @@ async function push(page: Page, dx: number, dy: number, ms: number, restMs = 0):
 }
 
 const game = async (page: Page) => (await readState(page)).game;
+
+const held = (page: Page) => page.evaluate(() => document.pointerLockElement !== null);
+
+/** Grips with the browser's own mouse at `T20` and pushes it up by `dy` pixels. It is still held then. */
+async function gripAndPush(page: Page, dy: number): Promise<void> {
+  await page.mouse.down();
+  await expect.poll(() => held(page), { timeout: 30_000 }).toBe(true);
+  await page.mouse.move(T20.x * 1280, T20.y * 720 - dy, { steps: 6 });
+}
 
 test.describe("the Flick controls", () => {
   test.describe.configure({ timeout: 120_000 });
@@ -106,6 +116,102 @@ test.describe("the Flick controls", () => {
     expect((await readState(page)).controls?.said).toBe("short");
     await push(page, 0, -0.2, 80);
     expect(await game(page)).toMatchObject({ phase: "aiming", dartsLeft: 3, darts: [] });
+  });
+
+  test("says how a flick went only when it threw a dart", async ({ page }) => {
+    await atTheOche(page);
+    await push(page, 0.12, 0.2, 80);
+    const said = (await readState(page)).controls?.said;
+    expect(said).toMatchObject({ side: "right" });
+    expect((await game(page))?.phase).toBe("flight");
+    // Another one while that dart is in the air throws nothing.
+    await push(page, 0, 0.2, 80);
+    expect((await game(page))?.darts).toHaveLength(1);
+    expect((await readState(page)).controls?.said).toEqual(said);
+    // Nor on the opponent's turn.
+    await advance(page, 1000);
+    for (let dart = 0; dart < 2; dart++) {
+      await push(page, 0, 0.2, 80);
+      await advance(page, 1700);
+    }
+    expect((await game(page))?.turn).toBe(1);
+    await push(page, 0, 0.2, 80);
+    expect((await readState(page)).controls?.said).toBeNull();
+  });
+
+  test("the browser holds the mouse for the push and has it back in its place, dart after dart", async ({
+    page,
+  }) => {
+    await atTheOche(page);
+    await page.mouse.move(T20.x * 1280, T20.y * 720);
+    await advance(page, 50);
+    const aim = (await game(page))?.aim;
+    for (let dart = 1; dart <= 3; dart++) {
+      // Further than the window goes.
+      await gripAndPush(page, 500);
+      await advance(page, 20);
+      expect(await game(page)).toMatchObject({ aim, darts: { length: dart - 1 } });
+      await page.mouse.up();
+      await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
+      await advance(page, 20);
+      const thrown = await game(page);
+      expect(thrown?.darts, `dart ${dart}`).toHaveLength(dart);
+      expect(thrown?.aim).toEqual(aim);
+      expect((await readState(page)).input.pointer).toEqual({
+        x: expect.closeTo(T20.x, 3),
+        y: expect.closeTo(T20.y, 3),
+      });
+      // A browser that is told where its mouse is has it at the end of the push. A real one hasn't moved.
+      await page.mouse.move(T20.x * 1280, T20.y * 720);
+      await advance(page, 700);
+    }
+  });
+
+  test("Escape takes a push back, and only that", async ({ page }) => {
+    await atTheOche(page);
+    await page.mouse.move(T20.x * 1280, T20.y * 720);
+    await advance(page, 50);
+    const aim = (await game(page))?.aim;
+    await gripAndPush(page, 150);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => held(page), { timeout: 30_000 }).toBe(false);
+    await page.mouse.up();
+    await advance(page, 20);
+    const state = await readState(page);
+    expect(state.game).toMatchObject({ phase: "aiming", dartsLeft: 3, aim });
+    expect(state.controls).toMatchObject({ gripped: false, said: null });
+    expect(state.run?.paused).toBe(false);
+    await page.keyboard.press("Escape");
+    expect((await readState(page)).run?.paused).toBe(true);
+    // Paused, a press beside the menu grips nothing.
+    await advance(page, 20);
+    await page.mouse.move(40, 300);
+    await page.mouse.down();
+    await drawFrame(page);
+    expect(await held(page)).toBe(false);
+    await page.mouse.up();
+  });
+
+  test("a click with the other controls never holds the mouse", async ({ page }) => {
+    await page.goto("/?seed=click");
+    await waitForReady(page);
+    await page.getByTestId("new-run").click();
+    await pickStyle(page);
+    await advance(page, 600);
+    await page.mouse.move(640, 300);
+    await page.evaluate(() => {
+      const asked = window as unknown as { asked: number };
+      asked.asked = 0;
+      Element.prototype.requestPointerLock = () => {
+        asked.asked++;
+        return Promise.resolve();
+      };
+    });
+    await page.mouse.down();
+    await advance(page, 20);
+    await page.mouse.up();
+    expect((await game(page))?.phase).toBe("flight");
+    expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
   });
 
   test("is still on after a reload, and off again when switched off", async ({ page }) => {

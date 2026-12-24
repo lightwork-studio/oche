@@ -29,7 +29,18 @@ export function createNightPanel(options: NightPanelOptions): NightPanel {
   const hintsNote = make("span", "hud-night-note", "hints-note");
   const hintsSwitch = make("input", "hud-switch", "hints");
   hintsSwitch.type = "checkbox";
-  hintsSwitch.addEventListener("change", () => options.onHints(hintsSwitch.checked));
+  let byMouse = false;
+  hints.addEventListener("pointerdown", () => {
+    byMouse = true;
+  });
+  hintsSwitch.addEventListener("keydown", () => {
+    byMouse = false;
+  });
+  hintsSwitch.addEventListener("change", () => {
+    // As for the nights: after a click with the mouse, Enter starts the run.
+    if (byMouse) hintsSwitch.blur();
+    options.onHints(hintsSwitch.checked);
+  });
   hints.append(hintsName, hintsNote, hintsSwitch);
   row.append(nights, hints);
   const about = make("div", "hud-night-about", "night-about");

@@ -369,14 +369,12 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
 
 /**
  * `profile`, which has counted `run`, with the visits of the leg the run was left in counted as well.
- * Counting them again, or the whole leg should the run come back, adds only what is new. Gold counts only
- * if the leg would pay it lost as well (`finishLeg`): totals never go down, so it couldn't be taken back.
+ * Counting them again, or the whole leg should the run come back, adds only what is new.
  */
 export function countLeft(profile: Profile, run: RunState, record: LegRecord): Profile {
   const counted = countedOf(profile, run);
   if (!playsOn(counted, run)) return profile;
-  const paid = sparesLeft(run) > 0 ? { gold: 0, basePay: 0 } : {};
-  const thrown = { ...thrownSoFar(run, record), ...paid };
+  const thrown = thrownSoFar(run, record);
   const next = countDarts(profile, thrown, [record], counted.left);
   const left = most(thrown, counted.left);
   return { ...next, counted: withCounted(next.counted, { ...counted, left }) };
@@ -393,9 +391,14 @@ export function withLegInPlay(profile: Profile, run: RunState, record: LegRecord
   return countDarts(profile, thrownSoFar(run, record), [record], counted.left);
 }
 
-/** The darts of the leg `run` is in: of `record`, and of every time it was lost before that. */
+/**
+ * The darts of the leg `run` is in: of `record`, and of every time it was lost before that. Its gold is
+ * among them only if the leg would pay it lost as well (`finishLeg`). Nothing it counts for could be taken
+ * back: totals never go down, and what is earned stays.
+ */
 function thrownSoFar(run: RunState, record: LegRecord): DartTotals {
-  return dartsOf([...run.results.filter((r) => r.leg === run.leg), record]);
+  const thrown = dartsOf([...run.results.filter((r) => r.leg === run.leg), record]);
+  return sparesLeft(run) > 0 ? { ...thrown, gold: 0, basePay: 0 } : thrown;
 }
 
 /** Whether the leg `run` is in is the one after those counted as won. */

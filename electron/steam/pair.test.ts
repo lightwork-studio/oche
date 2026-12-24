@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { GAME_CONTENT } from "../../src/core/content/game";
+import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
 import { FIRST_STYLE, STYLES } from "../../src/core/content/styles";
 import { legLost, legWon, runWith } from "../../src/core/meta/fixtures";
 import { countRun, NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../../src/core/meta/profile-save";
+import { autoplayInput } from "../../src/core/run/autoplay";
+import { loseLeg } from "../../src/core/run/losing";
 import type { RunState } from "../../src/core/run/run";
 import { encodeRunSave } from "../../src/core/run/save";
+import { startRunSession } from "../../src/core/run/session";
 import {
   type Finished,
   finishedIn,
@@ -124,19 +128,91 @@ it("keeps a run in play that came further than where it is over", () => {
   expect(join(later, pairOf(run(1, "a", 3))).replaced).toBeNull();
 });
 
-it("knows a lost leg that is played again from one that was won", () => {
-  const spare = (...results: readonly ("won" | "lost")[]): RunState => ({
-    ...runWith(
-      results.map((r) => (r === "won" ? legWon() : legLost())),
-      { tier: "tuesday" },
-      "a",
-    ),
-    number: 1,
+/** Run `number` on Tuesday Night, which has two spare legs, with its legs as they went: "WLW". */
+const tuesday = (legs: string, number = 1, seed = "a"): RunState => ({
+  ...runWith(
+    [...legs].map((l) => (l === "W" ? legWon() : legLost({ gold: 0, basePay: 0 }))),
+    { tier: "tuesday" },
+    seed,
+  ),
+  number,
+});
+const legsOf = (state: RunState | undefined): string =>
+  (state?.results ?? []).map((r) => (r.won ? "W" : "L")).join("");
+
+it.each([
+  ["WW", "WL"],
+  ["WW", "WLL"],
+  ["WWW", "WLL"],
+  ["WWW", "WLLW"],
+])("goes on with %s, not with %s: the legs won say how far a run came", (further, lost) => {
+  const [stays, other] = [pairOf(tuesday(further)), pairOf(tuesday(lost))];
+  expect(legsOf(join(stays, other).stays)).toBe(further);
+  // With as many legs won, the losses say it.
+  expect(legsOf(join(pairOf(tuesday("WL")), pairOf(tuesday("W"))).stays)).toBe("WL");
+  expect(goesOnFrom(other, stays)).toBe(false);
+});
+
+it("goes on with the copy that won its first leg, not with one three darts into playing it again", () => {
+  const session = startRunSession(
+    "a",
+    { ladder: PLACEHOLDER_LADDER },
+    { tier: "tuesday", number: 1 },
+  );
+  loseLeg(session);
+  session.nextLeg();
+  let thrown = 0;
+  for (let i = 0; i < 20_000 && thrown < 3; i++) {
+    const { events } = session.step(autoplayInput(session), 1000 / 60);
+    thrown += events.filter((e) => e.type === "released" && e.player === 0).length;
+  }
+  expect(thrown).toBe(3);
+  const save = session.save();
+  const replay = readPair({
+    run: encodeRunSave(save),
+    profile: encodeProfile(count(NEW_PROFILE, save.run)),
   });
-  const [once, twice, won] = [
-    pairOf(spare("won", "lost")),
-    pairOf(spare("won", "lost", "lost")),
-    pairOf(spare("won", "lost", "won")),
+  expect(legsOf(join(replay, pairOf(tuesday("W"))).stays)).toBe("W");
+});
+
+it("keeps a run in play that came further in legs than where it is over, however often it lost", () => {
+  const [over, further] = [pairOf(tuesday("WLLL")), pairOf(tuesday("WWW"))];
+  expect(over.save?.run.status).toBe("lost");
+  // The profile there may have counted it all: the run itself is still lost with it.
+  const all = encodeProfile(count(over.profile, tuesday("WWW"), tuesday("WLLL")));
+  const stays = readPair({ ...over.texts, profile: all });
+  expect(holdsMore(further, stays)).toBe(true);
+  expect(holdsMore(further, over)).toBe(true);
+  // Up to the leg it ended in, it has nothing more.
+  expect(holdsMore(pairOf(tuesday("W")), over)).toBe(false);
+});
+
+it("knows a run that came one leg further than its count, which was lost on an earlier leg", () => {
+  // Four legs were counted, and then an older copy of the run was lost on its second.
+  const counted = count(NEW_PROFILE, tuesday("WWWW"), tuesday("WLLL"), run(2, "b", 9));
+  expect(counted.counted.runs[0]).toMatchObject({ legs: 4, over: "lost", lostOn: 1 });
+  const stays = readPair({
+    run: encodeRunSave({ run: run(2, "b", 9), leg: null }),
+    profile: encodeProfile(counted),
+  });
+  expect(holdsMore(pairOf(tuesday("WWWWW")), stays)).toBe(true);
+  expect(holdsMore(pairOf(tuesday("WWWW")), stays)).toBe(false);
+  // Lost on the fifth itself, that leg was counted.
+  const later = pairOf(tuesday("WWWWLLL"), run(2, "b", 9));
+  expect(holdsMore(pairOf(tuesday("WWWWW")), later)).toBe(false);
+});
+
+it("knows a leg that was lost once more than was counted", () => {
+  const stays = pairOf(tuesday("WL"), tuesday("LLWWW", 2, "b"));
+  expect(holdsMore(pairOf(tuesday("WLL")), stays)).toBe(true);
+  expect(holdsMore(pairOf(tuesday("WL")), stays)).toBe(false);
+});
+
+it("knows a lost leg that is played again from one that was won", () => {
+  const [once, twice, won] = ["WL", "WLL", "WLW"].map((legs) => pairOf(tuesday(legs))) as [
+    Pair,
+    Pair,
+    Pair,
   ];
   // Two PCs that went on to another run each know as much of this one as they counted.
   const later = (pair: Pair): Pair => {
@@ -148,7 +224,7 @@ it("knows a lost leg that is played again from one that was won", () => {
   expect(holdsMore(once, later(twice))).toBe(false);
   expect(holdsMore(once, later(won))).toBe(false);
   expect(goesOnFrom(later(once), once)).toBe(true);
-  expect(goesOnFrom(later(once), pairOf(spare("won")))).toBe(true);
+  expect(goesOnFrom(later(once), pairOf(tuesday("W")))).toBe(true);
   expect(goesOnFrom(later(once), twice)).toBe(false);
 });
 
