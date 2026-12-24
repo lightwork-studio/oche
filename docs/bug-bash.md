@@ -24,7 +24,7 @@ There is no S13: it was G6, found a second time.
 | [G8](#g8)   | P3       | In a squarer or tall window with larger text, the shop's Continue and Reroll are off the screen | open     |
 | [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
 | [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
-| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | open     |
+| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | #49      |
 | [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
 | [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | open     |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | open     |
