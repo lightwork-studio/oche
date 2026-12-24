@@ -134,6 +134,31 @@ const statusOf = (id: string, leg: Leg, follows = true) => {
   return quirkStatus(GAME_CONTENT.get(id), state, state, { follows, lostMs });
 };
 
+/**
+ * The rival's visit, thrown at the oche with `left` to go, after the player's darts missed twice and
+ * hit `last`: what they had left before each dart, which darts were aimed at the treble 16, and
+ * whether the copycat is wise to the player after it.
+ */
+const copiedVisit = (left: number, last: string, seed: string) => {
+  const leg = play(start([GAME_CONTENT.createEffect("copycat")], left), `miss miss ${last}`);
+  const { state: before, config } = atOche(leg);
+  const rng = createRng(seed);
+  const idle = { aim: null, breathe: false, throw: false };
+  const treble = BEDS.find((t) => t.label === "T16")?.aim;
+  let state = before;
+  for (let i = 0; i < 2000 && currentLeg(state.match).visits.length === 1; i++) {
+    state = stepPlay(state, config, idle, 1000 / 60, rng).state;
+  }
+  const { visits, winner } = currentLeg(state.match);
+  expect(visits.at(-1)?.player).toBe(1);
+  return {
+    winner,
+    left: visits.at(-1)?.darts.map((d) => d.scoreBefore) ?? [],
+    at16: state.darts.map(({ reticle }) => reticle.x === treble?.x && reticle.y === treble?.y),
+    wise: (state.effects.copycat as CopycatState).last === WISE,
+  };
+};
+
 describe("the copycat", () => {
   it("throws at whatever number the player's last dart hit", () => {
     const aim = (...visits: string[]) => conditionsOf(legAfter("copycat", ...visits)).rivalAim;
@@ -168,7 +193,6 @@ describe("the copycat", () => {
 
   it.each([
     [501, "S16", true],
-    // One dart at the 16 is enough, before they go for the finish.
     [190, "S16", true],
     // They go out on T20 T18 D18, or set up another finish when they miss.
     [150, "S16", false],
@@ -178,19 +202,22 @@ describe("the copycat", () => {
   ] as const)(
     "with %i left and the player's %s before, is wise to it after: %s",
     (left, last, wise) => {
-      const leg = play(start([GAME_CONTENT.createEffect("copycat")], left), `miss miss ${last}`);
-      const { state: before, config } = atOche(leg);
-      const rng = createRng("copied");
-      const idle = { aim: null, breathe: false, throw: false };
-      let state = before;
-      for (let i = 0; i < 2000 && currentLeg(state.match).visits.length === 1; i++) {
-        state = stepPlay(state, config, idle, 1000 / 60, rng).state;
-      }
-      expect(currentLeg(state.match).visits.at(-1)?.player).toBe(1);
-      expect(currentLeg(state.match).winner).toBeNull();
-      expect((state.effects.copycat as CopycatState).last === WISE).toBe(wise);
+      expect(copiedVisit(left, last, "copied")).toMatchObject({ winner: null, wise });
     },
   );
+
+  it.each([
+    // No finish from 180, so the first dart goes at the 16. From 164 on there is one.
+    { name: "their first dart", left: [180, 164, 144], at16: [true, false, false] },
+    // The first dart goes for the finish from 170 and hits the single 1. From 169 there is none.
+    { name: "their second dart", left: [170, 169, 153], at16: [false, true, false] },
+  ])("is wise to it after a visit with only $name at the number", ({ left, at16 }) => {
+    // Where their darts land is up to the seed: the first one that leaves these scores.
+    const visit = Array.from({ length: 50 }, (_, i) =>
+      copiedVisit(left[0] ?? 0, "S16", `copied-${i}`),
+    ).find((v) => v.left.join() === left.join());
+    expect(visit).toEqual({ winner: null, left, at16, wise: true });
+  });
 
   it("says where they are going only while they play for score", () => {
     // Off a finish they go for the 5 the player left them, and once they can finish, for that.

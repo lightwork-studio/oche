@@ -596,20 +596,13 @@ function followedAim(state: PlayState, config: PlayConfig, visit: Visit): boolea
   const scatter = opponentScatter(seat.profile);
   const { geometry } = boardFor(state.boards, player);
   const leg = currentLeg(state.match).index;
-  let added = 0;
-  let followed = false;
-  // From the last dart back: the visit was that much shorter before a dart added to it.
-  for (let index = visit.darts.length - 1; index >= 0 && !followed; index--) {
-    const dart = visit.darts[index];
-    if (dart === undefined) continue;
-    added += dart.addedDarts;
-    const dartsAllowed = visit.dartsAllowed - added;
-    const remaining = dart.scoreBefore;
+  // The visit was this long at each of its darts: only the player's upgrades add darts to one.
+  const { dartsAllowed } = visit;
+  return visit.darts.some(({ scoreBefore: remaining }, index) => {
     const info = { player, own: false, leg, index, dartsAllowed, remaining };
     const scorer = pipeline.scorer(state.effects, info);
-    followed = followsFavour(remaining, dartsAllowed - index, geometry, scatter, scorer, rivalAim);
-  }
-  return followed;
+    return followsFavour(remaining, dartsAllowed - index, geometry, scatter, scorer, rivalAim);
+  });
 }
 
 /** How much of the treble's and the double's width ice has taken on the board `player` throws at. */

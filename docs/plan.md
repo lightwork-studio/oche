@@ -480,10 +480,11 @@ from playing, and the game tells them.
   couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
   counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
   its run, because the game stopped between the two saves, catches up when the run loads, from the run
-  and from its backup. A leg the player leaves for a new run counts its finished visits,
-  but not their gold while a spare leg is left, since the leg would pay nothing if it was lost. For the
-  same reason that gold earns no unlock before the leg is won. A lost leg
-  that is won after going back to an older save counts as won, and a won one stays won. A leg that is
+  and from its backup. A leg the player leaves for a new run counts its finished visits
+  and the gold of all its darts, those of the visit in play too, as each is paid when it lands. The
+  gold doesn't count while a spare leg is left, since the leg would pay nothing if it was lost. For
+  the same reason that gold earns no unlock before the leg is won. A lost leg that is won after going
+  back to an older save counts as won, and a won one stays won. A leg that is
   lost and played again with a spare leg counts each time it is played, so the profile remembers of a run
   how many legs it won and whom it lost to, and not only how many legs it played. When a lost leg
   is won after all, or one the player left is finished, the higher number of each kind of dart counts.
