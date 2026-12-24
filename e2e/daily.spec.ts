@@ -192,11 +192,14 @@ test.describe("the daily run", () => {
       await advance(page, GUARD_MS);
       await page.keyboard.press("Escape");
       await advance(page, 20);
+      // The HUD draws a new screen at the next display frame, and `boundingBox` doesn't wait for it.
+      await expect(page.getByTestId("quit-to-menu")).toBeVisible();
       const quit = await page.getByTestId("quit-to-menu").boundingBox();
       if (quit === null) throw new Error("there is no Quit to menu");
       const at = { x: quit.x + quit.width / 2, y: quit.y + quit.height / 2 };
       await page.mouse.click(at.x, at.y);
       await advance(page, 20);
+      await expect(page.getByTestId("daily-run")).toBeVisible();
       const daily = await page.getByTestId("daily-run").boundingBox();
       // Where it isn't under the pointer, the press goes to it all the same.
       const under = daily !== null && at.y >= daily.y && at.y <= daily.y + daily.height;
