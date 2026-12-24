@@ -13,7 +13,7 @@ marks its bug here with the number of its pull request.
 | [R4](#r4) | P3 | Some trebles score 1 point too few | open |
 | [R5](#r5) | P3 | Leaving a run in the middle of a visit counts darts and points of the unfinished visit | open |
 | [R6](#r6) | P3 | "Score 4,000 points" unlocks on points that the next dart takes back | open |
-| [G1](#g1) | P2 | The visit clock runs on while the settings are open over a leg | open |
+| [G1](#g1) | P2 | The visit clock runs on while the settings are open over a leg | #46 |
 | [G2](#g2) | P2 | A finished run's summary is lost if the player reloads or quits at the last result card | open |
 | [G3](#g3) | P3 | "Legs" on the scoreboard and the result card forgets the leg just lost | open |
 | [G4](#g4) | P3 | Enter does nothing on a leg's result card | open |
