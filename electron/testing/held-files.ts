@@ -15,6 +15,8 @@ export interface HeldFiles {
 
 /** How long the system may take to end the program that holds the files, on a PC at full load. */
 const LET_GO_LIMIT_MS = 30_000;
+/** How long the program that holds them may take to start. */
+const HOLD_LIMIT_MS = 30_000;
 
 /**
  * Holds `files` as a virus scanner or a backup program does. `all` keeps everybody else from
@@ -168,7 +170,7 @@ async function powershellThatSays(word: string, script: string): Promise<Helper>
     windowsHide: true,
   });
   const exit = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  await new Promise<void>((resolve, reject) => {
+  const said = new Promise<void>((resolve, reject) => {
     let errors = "";
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       errors += chunk;
@@ -178,6 +180,13 @@ async function powershellThatSays(word: string, script: string): Promise<Helper>
     });
     child.once("exit", () => reject(new Error(`couldn't hold the files: ${errors}`)));
   });
+  try {
+    await within(HOLD_LIMIT_MS, `the program that holds the files didn't say "${word}"`, said);
+  } catch (error) {
+    // Nobody else could let go of what it holds.
+    child.kill();
+    throw error;
+  }
   return {
     child,
     ended: () => within(LET_GO_LIMIT_MS, "the program that held the files didn't end", exit),

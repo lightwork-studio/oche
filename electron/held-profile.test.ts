@@ -38,7 +38,7 @@ afterEach(async () => {
   holds = [];
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
-});
+}, LIMIT);
 
 const files = createStore();
 function createStore() {

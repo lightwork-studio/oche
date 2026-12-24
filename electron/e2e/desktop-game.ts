@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 import { type CDPSession, chromium, type Page } from "@playwright/test";
 import { GAME_ORIGIN } from "../game-files";
 import { STEAM_APP_ID_VARIABLE } from "../steam/config";
+import { thenCleanUp } from "../testing/clean-up";
+import { type HeldFiles, holdFiles, scanNewFiles } from "../testing/held-files";
 import { within } from "../testing/within";
-import { findPage } from "./game-page";
+import { pageAfterCrash, startedPage } from "./game-page";
 
 export const DESKTOP_DIR = fileURLToPath(new URL("../../dist-desktop/", import.meta.url));
 export const APP_DIR = join(DESKTOP_DIR, "win-unpacked");
@@ -27,6 +29,8 @@ const GPU_ARGS = process.env.CI ? ["--use-angle=swiftshader", "--enable-unsafe-s
 const START_MS = 60_000;
 const PAGE_MS = 60_000;
 const END_MS = 60_000;
+/** How long PowerShell may take. It waits up to 30 s for a window, and takes a few seconds to start. */
+const POWERSHELL_MS = 60_000;
 /** How long the game may take to tell what a test asks its browser, or to crash when it is told to. */
 const REPLY_MS = 30_000;
 
@@ -69,6 +73,10 @@ export interface Desktop {
    * whatever app ID the game has: nobody's own Steam may see the tests' games.
    */
   start(steamAppId?: number): Promise<DesktopGame>;
+  /** Holds `files` as `holdFiles` does, at most until the test is over. */
+  hold(files: readonly string[], block: "all" | "writes"): Promise<HeldFiles>;
+  /** Scans the new files in the folder's `folder` as `scanNewFiles` does, at most until the test is over. */
+  scan(folder: string, ms: number): Promise<Pick<HeldFiles, "release">>;
   /** Starts the game on `folder` in the folder, when it isn't expected to get as far as a page. */
   launch(folder: string): DesktopProgram;
 }
@@ -77,6 +85,8 @@ export interface Desktop {
 interface Program extends DesktopProgram {
   /** Chromium's debugging address, once it listens there. */
   readonly endpoint: Promise<string>;
+  /** Fails with the exit code and what the game logged, once it has ended. */
+  readonly ended: Promise<never>;
   /** Every process of the game seen so far: its own, and the ones it started. */
   readonly pids: Set<number>;
 }
@@ -104,22 +114,31 @@ function launchGame(dir: string, running: Set<Program>, steamAppId?: number): Pr
   const pids = new Set([pid]);
   let output = "";
   const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
-  const endpoint = new Promise<string>((resolve, reject) => {
+  const logged = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  const ended = exit.then(async (code) => {
+    // Its last words can come after its end. A process it left behind could keep the log open.
+    await Promise.race([logged, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    throw new Error(`the game closed with ${code}:\n${output}`);
+  });
+  const listening = new Promise<string>((resolve) => {
     child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
       output += chunk;
       const url = /DevTools listening on (ws:\S+)/.exec(output)?.[1];
       if (url !== undefined) resolve(url);
     });
-    void exit.then((code) => reject(new Error(`the game closed with ${code}:\n${output}`)));
   });
-  // Nobody waits for it when the game isn't expected to have a page.
+  const endpoint = Promise.race([listening, ended]);
+  // Nobody waits for these when the game isn't expected to have a page, or to end.
+  ended.catch(() => {});
   endpoint.catch(() => {});
   const closed = async (): Promise<number | null> => {
+    const deadline = Date.now() + END_MS;
     const code = await within(END_MS, "the game didn't end", exit);
     // The processes the game started can outlive it for a moment, with its files still open.
-    const deadline = Date.now() + 30_000;
     while ([...pids].some(isRunning)) {
-      if (Date.now() > deadline) throw new Error("the game's processes are still running");
+      if (Date.now() > deadline) {
+        throw new Error(`the game's processes didn't end within ${END_MS / 1000} s`);
+      }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     running.delete(program);
@@ -129,6 +148,7 @@ function launchGame(dir: string, running: Set<Program>, steamAppId?: number): Pr
     pid,
     pids,
     endpoint,
+    ended,
     output: () => output,
     closed,
     async kill() {
@@ -157,8 +177,16 @@ async function startGame(
 ): Promise<DesktopGame> {
   const program = launchGame(dir, running, steamAppId);
   const endpoint = await within(START_MS, "the game didn't start", program.endpoint);
-  const browser = await chromium.connectOverCDP(endpoint, { timeout: START_MS });
-  const cdp: CDPSession = await browser.newBrowserCDPSession();
+  const { ended } = program;
+  const browser = await Promise.race([
+    ended,
+    chromium.connectOverCDP(endpoint, { timeout: START_MS }),
+  ]);
+  const cdp: CDPSession = await within(
+    REPLY_MS,
+    "the game took no command",
+    Promise.race([ended, browser.newBrowserCDPSession()]),
+  );
   /** The game's processes now, by what they do. */
   const processes = async () => {
     const { processInfo } = await within(
@@ -183,10 +211,9 @@ async function startGame(
   // core there is, and on CI's two that left the page and the test waiting for up to minutes.
   if (process.env.CI) setPriority(await gpu(), constants.priority.PRIORITY_BELOW_NORMAL);
   const errors: string[] = [];
-  const page = await findPage(endpoint, GAME_PAGE, {
-    when: "after its start",
+  const page = await startedPage(browser, GAME_PAGE, {
     limitMs: PAGE_MS,
-    browser,
+    ended,
     seen(page) {
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => {
@@ -211,7 +238,7 @@ async function startGame(
       void cdp.send("Page.crash").catch(() => {});
       await within(REPLY_MS, "the page didn't crash", gone);
     },
-    nextPage: () => findPage(endpoint, GAME_PAGE, { when: "after the crash", limitMs: PAGE_MS }),
+    nextPage: () => pageAfterCrash(endpoint, GAME_PAGE, { limitMs: PAGE_MS, ended }),
     async kill() {
       await processes();
       await program.kill();
@@ -224,30 +251,54 @@ async function startGame(
   };
 }
 
-/** Runs `use` with a user data folder of its own, then stops every game it started. */
+/**
+ * Runs `use` with a user data folder of its own. Then it stops every game that `use` started and lets go of
+ * every file it holds, also when it failed: a held file would keep the folder from being removed.
+ */
 export async function withDesktop(use: (desktop: Desktop) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "oche-desktop-"));
   const running = new Set<Program>();
-  try {
-    await use({
-      dir,
-      put(path, text) {
-        mkdirSync(dirname(join(dir, path)), { recursive: true });
-        writeFileSync(join(dir, path), text);
-      },
-      start: (steamAppId) => startGame(dir, running, steamAppId),
-      launch: (folder) => launchGame(join(dir, folder), running),
-    });
-  } finally {
-    for (const program of [...running]) await program.kill();
-    // Windows lets go of a closed program's files a moment later.
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-  }
+  const holds: Pick<HeldFiles, "release">[] = [];
+  const desktop: Desktop = {
+    dir,
+    put(path, text) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    },
+    start: (steamAppId) => startGame(dir, running, steamAppId),
+    async hold(files, block) {
+      const held = await holdFiles(files, block);
+      holds.push(held);
+      return held;
+    },
+    async scan(folder, ms) {
+      const scanner = await scanNewFiles(join(dir, folder), ms);
+      holds.push(scanner);
+      return scanner;
+    },
+    launch: (folder) => launchGame(join(dir, folder), running),
+  };
+  await thenCleanUp(
+    () => use(desktop),
+    [
+      () => [...running].map((program) => () => program.kill()),
+      () => holds.map((held) => () => held.release()),
+      // Windows lets go of a closed program's files a moment later.
+      () => [() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })],
+    ],
+  );
 }
 
 function powershell(script: string): string {
   const args = ["-NoProfile", "-NonInteractive", "-Command", script];
-  return execFileSync("powershell.exe", args, { encoding: "utf8", windowsHide: true }).trim();
+  const limits = { windowsHide: true, timeout: POWERSHELL_MS };
+  try {
+    return execFileSync("powershell.exe", args, { encoding: "utf8", ...limits }).trim();
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ETIMEDOUT")) throw error;
+    const [asked] = script.trim().split("\n").slice(-1);
+    throw new Error(`PowerShell didn't end within ${POWERSHELL_MS / 1000} s: ${asked?.trim()}`);
+  }
 }
 
 /** Whether Steam is installed for this user, running or not. */

@@ -24,6 +24,8 @@ import { type Haste, SAVE_WAIT_MS } from "../src/platform/storage";
 import { createFileStore, HELD_WAITS_MS, MAX_TEXT_BYTES, type WriteCalls } from "./file-store";
 import { type HeldFiles, holdFiles } from "./testing/held-files";
 
+/** Starting and ending the program that holds a file takes its time on a busy machine. */
+const HOLDING = { timeout: 90_000 };
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 let dir = "";
 /** Every folder these tests made. */
@@ -275,12 +277,12 @@ describe("the player's profile in the folder", () => {
   });
 });
 
-describe("a file another program holds", () => {
+describe("a file another program holds", HOLDING, () => {
   let held: HeldFiles | null = null;
   afterEach(async () => {
     await held?.release();
     held = null;
-  });
+  }, HOLDING.timeout);
   const fileOf = (name: string): string => join(dir, `${name}.save`);
   /** The store, which counts its pauses and lets go of the held files in pause number `letGoIn`. */
   function waiting(letGoIn = Number.POSITIVE_INFINITY) {
