@@ -855,6 +855,35 @@ describe("the run save slot", () => {
     expect(storage.files).toEqual(before);
   });
 
+  it("tells of what another window wrote, once each, and not of its own or of what is damaged", () => {
+    const told: number[] = [];
+    const storage = memorySaveStorage({ x: "1" });
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (Number.isNaN(Number(text))) throw new Error("damaged");
+        return Number(text);
+      },
+      onForeign: (value) => told.push(value),
+    });
+    slot.load();
+    slot.look();
+    slot.save("2");
+    slot.save("3");
+    expect(told).toEqual([]);
+    storage.files.set("x", "40");
+    slot.look();
+    slot.look();
+    slot.save("4");
+    expect(told).toEqual([40]);
+    // Found as it is saved over, too.
+    storage.files.set("x", "50");
+    slot.save("5");
+    storage.files.set("x", "damaged");
+    slot.look();
+    slot.save("6");
+    expect(told).toEqual([40, 50]);
+  });
+
   it("runs the full decode on load but only the quick check on save", () => {
     const decoded: string[] = [];
     const checked: string[] = [];

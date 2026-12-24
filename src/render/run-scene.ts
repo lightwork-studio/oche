@@ -4,6 +4,7 @@ import { SHOP } from "../core/content/shop";
 import { STYLES } from "../core/content/styles";
 import { hasTier } from "../core/content/tiers";
 import { currentLeg, currentPlayer } from "../core/match/match";
+import { countedLike } from "../core/meta/profile";
 import { lastStyle, lastTier, openStyles } from "../core/meta/unlocks";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
@@ -18,11 +19,16 @@ import {
   starterOf,
 } from "../core/run/run";
 import { parseSeedInput } from "../core/run/seed";
-import { type RunSession, startRunSession } from "../core/run/session";
+import { type RunSave, type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
 import { onLeave } from "../platform/leaving";
 import { createPatience, type Patience } from "../platform/patience";
-import { createProfileKeeper, type ProfileKeeper } from "../platform/profile-save";
+import {
+  createProfileKeeper,
+  type Elsewhere,
+  type ProfileKeeper,
+  runKey,
+} from "../platform/profile-save";
 import { dailySaveSlot, runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
 import {
@@ -162,6 +168,8 @@ export interface SavedRun {
   readonly unnumbered: boolean;
   /** Gives it its own number, if the profile can say it by now, and stores it with that. */
   settle(haste: Haste | undefined): void;
+  /** What its file says of one of its runs that needs a number. */
+  elsewhere: Elsewhere;
   /** Tries again what failed, while the other run is the one on show. */
   standBy(dtMs: number): void;
   /** Lets go of what it was about to show as earned, after a reset. */
@@ -181,10 +189,17 @@ export function shareProgress(options: RunSceneOptions = {}): SharedProgress {
   const patience = createPatience();
   const runs: SavedRun[] = [];
   const allNumbered = (): boolean => runs.every((r) => !r.unnumbered);
+  const elsewhere: Elsewhere = (keys) => {
+    for (const saved of runs) {
+      const said = saved.elsewhere(keys);
+      if (said !== null) return said;
+    }
+    return null;
+  };
   const keeper =
     options.profile === false
       ? null
-      : createProfileKeeper(storage, GAME_CONTENT, patience, allNumbered);
+      : createProfileKeeper(storage, GAME_CONTENT, patience, allNumbered, elsewhere);
   return { storage, patience, keeper, runs, preview: null };
 }
 
@@ -305,7 +320,17 @@ export function createRunGame(
   const start = options.start ?? "title";
   const inMenu = start === "title" || start === "book" || start === "style";
   const sessionOptions = { ladder, content, shop: table };
-  const slot = (daily === null ? runSaveSlot : dailySaveSlot)(storage, sessionOptions);
+  /** The runs other windows have saved in the slot, each as it was last seen there. */
+  const foreign = new Map<string, ForeignRun>();
+  /** How often one was seen. */
+  let sightings = 0;
+  const slot = (daily === null ? runSaveSlot : dailySaveSlot)(storage, sessionOptions, (save) => {
+    const key = runKey(save.run);
+    const at = ++sightings;
+    const first = foreign.get(key)?.first ?? at;
+    foreign.delete(key);
+    foreign.set(key, { save, first, at });
+  });
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
   const earned = createEarnedQueue();
 
@@ -345,6 +370,39 @@ export function createRunGame(
   let inSlot = !fresh;
   /** Whether the file holds a run with a stand-in number, as far as the game knows. */
   let unnumbered = !fresh && session.run.provisional;
+  /** The player's runs on this page, by their keys. */
+  const known = new Map<string, PageRun>();
+  /** Notes `session`'s run as it is now. The file holds it if it is `stored`. */
+  const note = (stored: boolean, from: Partial<PageRun> = {}): void => {
+    const key = runKey(session.run);
+    const before = known.get(key) ?? { loaded: false, not: [], since: null, ...from };
+    const since = before.since ?? (stored ? sightings : null);
+    known.set(key, { ...before, since, as: session.save() });
+  };
+  if (!fresh) note(true, { loaded: true });
+  /** What the file says of the run that has `keys` here (`Elsewhere`). */
+  const elsewhere = (keys: readonly string[], haste: Haste | undefined): ReturnType<Elsewhere> => {
+    const runs = keys.flatMap((key) => known.get(key) ?? []);
+    const last = runs.at(-1);
+    if (last === undefined) return null;
+    if (!slot.locked && !slot.readOnly) slot.look(haste);
+    const since = Math.min(...runs.map((run) => run.since ?? Number.POSITIVE_INFINITY));
+    const theirs = [...foreign.values()].filter(({ save }) => !save.run.provisional);
+    // What was there before the file held this run is another one.
+    const same = theirs.filter(({ save, first }) => first > since && isSameRun(save, last.as));
+    const number = same.at(-1)?.save.run.number;
+    if (number !== undefined) return number;
+    // Loaded with a stand-in, it may have had its number in another window before that. The seed of a daily
+    // run says too little for that: it may be an earlier try.
+    const maybe =
+      [...foreign.values()].some(({ at }) => at > since) ||
+      (daily === null && runs.some(({ loaded, as }) => loaded && as.run.provisional));
+    if (!maybe) return null;
+    const others = theirs.filter(
+      ({ save, first }) => first <= since || isSameRun(save, last.as) === false,
+    );
+    return { not: [...runs.flatMap((run) => run.not), ...others.map((o) => o.save.run.number)] };
+  };
   /** Whether the leg at the oche is a boss's: somebody with a house rule. */
   const atBoss = (): boolean => session.quirk?.rule === true;
   /**
@@ -462,7 +520,10 @@ export function createRunGame(
   /** Saves the run, and nothing of the profile. */
   const store = (haste: Haste | undefined): SaveResult => {
     const wasReadOnly = slot.readOnly;
-    const result = saveRun(slot, session, haste);
+    // Another window may have the number by now, and has saved the run with it. It mustn't be lost here.
+    const said = session.run.provisional ? elsewhere([runKey(session.run)], haste) : null;
+    const number = typeof said === "number" ? said : null;
+    const result = saveRun(slot, session, haste, number);
     saved = result;
     // A slot that refuses the save doesn't touch the file.
     if (result.ok || result.reason === "storage") patience.tried(haste, result.ok, slot.name);
@@ -474,7 +535,8 @@ export function createRunGame(
     failures = dirty ? failures + 1 : 0;
     if (result.ok) {
       inSlot = true;
-      unnumbered = session.run.provisional;
+      unnumbered = session.run.provisional && number === null;
+      note(true);
     }
     // A newer version wrote the save while this run played: from now on nothing is saved, and the
     // slot holds that version's save rather than this run.
@@ -513,6 +575,7 @@ export function createRunGame(
     settle(haste) {
       if (started && settle(session)) store(haste);
     },
+    elsewhere: (keys) => elsewhere(keys, "quick"),
     standBy: (dtMs) => tryAgain(dtMs),
     forget: () => earned.clear(),
     get unsaved() {
@@ -576,6 +639,7 @@ export function createRunGame(
     started = true;
     inSlot = true;
     unnumbered = session.run.provisional;
+    note(true, { loaded: true });
     dirty = false;
     failures = 0;
     catchUp(haste);
@@ -650,6 +714,9 @@ export function createRunGame(
         provisional,
       });
     }
+    // Whatever was counted before it started isn't this run, also if it has its seed.
+    const counted = keeper === null ? [] : countedLike(keeper.profile, session.run).runs;
+    note(false, { not: counted.filter((r) => r.seed === session.run.seed).map((r) => r.run) });
     night = null;
     earned.clear();
     started = true;
@@ -1001,6 +1068,49 @@ export function createRunGame(
             },
     }),
   };
+}
+
+/** A run another window has saved, and which sightings of such runs were its first and its last. */
+interface ForeignRun {
+  readonly save: RunSave;
+  readonly first: number;
+  readonly at: number;
+}
+
+/** One of the player's runs on the page. */
+interface PageRun {
+  /** How many saves of other windows had been seen as the file first held it, or null if it never did. */
+  readonly since: number | null;
+  /** Whether it came from the file. */
+  readonly loaded: boolean;
+  /** The numbers of runs with its seed that were counted before it started. */
+  readonly not: readonly number[];
+  /** As this page last stored, loaded or started it. */
+  readonly as: RunSave;
+}
+
+/**
+ * Whether `theirs`, another window's save, is the run `ours`: they started alike, and so did their first legs.
+ * After that the two windows may each have played on. Null if it can't be told.
+ */
+function isSameRun(theirs: RunSave, ours: RunSave): boolean | null {
+  const start = ({ seed, style, terms, unlocked, daily }: RunState): string =>
+    JSON.stringify([seed, style, terms, unlocked, daily]);
+  if (start(theirs.run) !== start(ours.run)) return false;
+  const [leg, ourLeg] = [theirs, ours].map(({ run }) => run.results[0]);
+  const [dart, ourDart] = [theirs, ours].map((save) => save.leg?.play.actions[0]);
+  // Every try at a day's run starts alike. Other runs only do if the player types in a seed again.
+  const isDaily = ours.run.daily !== undefined;
+  if (leg !== undefined && ourLeg !== undefined) {
+    return JSON.stringify(leg) === JSON.stringify(ourLeg) || (isDaily ? false : null);
+  }
+  if (leg === undefined && ourLeg === undefined) {
+    if (dart !== undefined && ourDart !== undefined) {
+      return JSON.stringify(dart) === JSON.stringify(ourDart);
+    }
+    if (dart === ourDart) return true;
+  }
+  return isDaily ? null : true;
 }
 
 /** Somebody a leg is against, as the HUD shows them. */
