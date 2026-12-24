@@ -876,9 +876,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Behind them, and behind the settings at the oche, the board is dimmed. */
+.hud-screen,
+.hud-veil {
   background:
     radial-gradient(ellipse at 50% 40%, rgba(60, 34, 14, 0.35), transparent 70%),
     radial-gradient(ellipse at center, rgba(9, 6, 4, 0.55), var(--kit-backdrop));
+}
+
+/* A press on it only closes the settings, whatever button of the leg is behind it. */
+.hud-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
 }
 
 .hud-screen-card {
@@ -1956,6 +1968,13 @@
   padding: calc(14 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
   background-color: var(--kit-panel-strong);
   cursor: default;
+}
+
+/* At the oche they stand over the board, where the pause menu does: nobody lines a dart up behind them. */
+.hud[data-held="true"] .hud-settings-panel {
+  position: fixed;
+  inset: 0;
+  margin: auto;
 }
 
 .hud-settings-title {

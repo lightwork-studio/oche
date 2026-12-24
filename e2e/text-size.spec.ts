@@ -172,7 +172,7 @@ const UNCOUNTED = {
 
 /** What a new player's first run earns, which their daily run can be. */
 const EARNED =
-  "Unlocked: Prize Cheque, Sea Legs, Brass Barrels, Encore. Achieved: First Round's on Them, Heads Turn at the Bar, On the Fixture List, Mind the Lampshade, and 4 more";
+  "Unlocked: Prize Cheque · Sea Legs · Brass Barrels · Encore. Achieved: First Round's on Them · Heads Turn at the Bar · On the Fixture List · Mind the Lampshade · and 4 more";
 
 /** An opponent's longest line, over their plate, and the longest notice about the save. */
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));

@@ -1,5 +1,6 @@
 import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
+import { count } from "./count";
 import type { FocusLayer } from "./focus";
 import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
 import { createSkip } from "./lesson-panel";
@@ -175,8 +176,8 @@ export function createShopPanel(
       tip.hidden = model.tip === null;
       tip.textContent = model.tip ?? "";
       skip.hidden = !model.lesson;
-      goldValue.textContent = String(model.gold);
-      gold.setAttribute("aria-label", `You have ${model.gold} gold`);
+      goldValue.textContent = count(model.gold);
+      gold.setAttribute("aria-label", `You have ${count(model.gold)} gold`);
       offers.replaceChildren(...model.offers.map((c) => itemCard(c, "hud-offer")));
       staples.replaceChildren(...model.staples.map((c) => itemCard(c, "hud-offer hud-staple")));
       ownedLabel.textContent = `Your dart case · ${model.slots}`;
@@ -275,7 +276,7 @@ function fill(target: HTMLButtonElement, price: HudPrice): void {
   target.replaceChildren(text(el("span"), price.text));
   if (price.gold !== null) {
     const tag = el("span", "hud-price");
-    tag.append(coin(), text(el("span"), String(price.gold)));
+    tag.append(coin(), text(el("span"), count(price.gold)));
     target.append(tag);
   }
   target.setAttribute("aria-label", price.label);

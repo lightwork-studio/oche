@@ -1031,7 +1031,7 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
     `sways ${percent(1 - (n.factor ?? 1))} less`,
     "your next dart can win the leg",
   ],
-  "breath-bonus": (n) => [`${n.ms} ms longer`],
+  "breath-bonus": (n) => [`${n.ms?.toLocaleString("en-US")} ms longer`],
   "ring-score": (n) =>
     Object.entries(n)
       .filter(([, f]) => f !== 1)
