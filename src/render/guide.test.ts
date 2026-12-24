@@ -145,6 +145,8 @@ describe("the lesson over the run's game", () => {
     game.startDaily?.();
     game.pause?.();
     game.quitToMenu?.();
+    // Long enough on the title, so that only the time since the lesson can hold the click back.
+    go(600);
     game.startLesson?.();
     go(600);
     game.startDaily?.();
