@@ -278,7 +278,7 @@ The goal is that it runs as a proper Windows game.
 
 - [x] **M6.T1** Daily run. _after: M4.T7_ #39
   - One seed per day and a local best score for it.
-- [ ] **M6.T3** Bug hunt. _after: M6.T1, and every task of M3–M5 except the live test of M5.T5_
+- [x] **M6.T3** Bug hunt. _after: M6.T1, and every task of M3–M5 except the live test of M5.T5_ #48
   - Play full runs on every difficulty and style through the test hook and the simulator.
   - Record every bug found in `docs/bug-bash.md`, with a priority and a way to reproduce it.
 - [ ] **M6.T4** Bug fixes. _after: M6.T3_
