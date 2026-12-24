@@ -21,6 +21,12 @@
   text-wrap: balance;
 }
 
+/* What a daily run no longer counts for, under the line it belongs to. */
+.hud-daily-uncounted {
+  text-align: center;
+  text-wrap: balance;
+}
+
 /* A line for each day: the date, the best of it, and the tries. */
 .hud-daily-days td {
   vertical-align: baseline;

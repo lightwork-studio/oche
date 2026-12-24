@@ -18,6 +18,7 @@ import {
   dailyLockedAsk,
   dailyNotice,
   dailyRows,
+  dailyUncounted,
   dayName,
   type HudDailyAsk,
   type HudDailyEntry,
@@ -258,6 +259,8 @@ export type HudScreen =
       readonly title: string;
       readonly line: string;
       readonly rows: readonly { readonly label: string; readonly value: string }[];
+      /** What a daily run no longer counts for, or null (`dailyUncounted`). */
+      readonly uncounted: string | null;
       /** What the run unlocked and achieved, a row for each. Empty when it was neither. */
       readonly earned: readonly { readonly label: string; readonly value: string }[];
       /** The run's seed, to copy and play again, or null for a daily run, which has its day. */
@@ -312,6 +315,8 @@ export interface HudPause {
   readonly line: string;
   /** The run's seed, to copy and play again, or null for the lesson, which has none. */
   readonly seed: string | null;
+  /** What a daily run no longer counts for, or null (`dailyUncounted`). */
+  readonly uncounted: string | null;
   /** Why this run isn't saved, or null when it is. */
   readonly note: string | null;
   /** The button that leaves for the title. */
@@ -853,6 +858,7 @@ function pauseOf(run: HudRunInput): HudPause {
         : `The daily run of ${dayName(daily.run.day, daily.day)}. ${whereOf(run)}`,
     // Typed in, a daily run's seed starts an ordinary run, which isn't the same for everybody.
     seed: daily?.run == null ? run.seed : null,
+    uncounted: dailyUncounted(daily?.run ?? null, keepsScores(run)),
     note: notSaving(run),
     quit: "Quit to menu",
   };
@@ -964,6 +970,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
             : pointsRows(scoreRows(stats), played.score)),
           ...(daily === null ? [] : dailyRows(daily)),
         ],
+        uncounted: dailyUncounted(played, keepsScores(run)),
         earned: run.progress == null ? [] : earnedInRun(run.progress),
         seed: played === null ? run.seed : null,
         again:

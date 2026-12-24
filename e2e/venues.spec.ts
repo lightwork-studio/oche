@@ -191,6 +191,30 @@ async function gpuWork(page: Page): Promise<GpuWork> {
   return page.evaluate(() => ({ ...(window as unknown as { gpuWork: GpuWork }).gpuWork }));
 }
 
+/** What the page has asked of the GPU once the next room is ready: its textures load one a frame. */
+async function roomReady(page: Page): Promise<GpuWork> {
+  let ready = await gpuWork(page);
+  for (let i = 0; i < 40; i++) {
+    await advance(page, 20);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    const now = await gpuWork(page);
+
+    if (now.textures === ready.textures) break;
+    ready = now;
+  }
+  return ready;
+}
+
+/**
+ * Expects that the way into a room that was `ready` held no frame up: nothing was left to compile, and
+ * nothing to load but the new lamp's shadow map.
+ */
+async function expectNoWork(page: Page, ready: GpuWork, way: string): Promise<void> {
+  const { shaders, textures } = await gpuWork(page);
+  expect(shaders, `shaders compiled on the way ${way}`).toBe(ready.shaders);
+  expect(textures, `textures loaded on the way ${way}`).toBeLessThanOrEqual(ready.textures + 1);
+}
+
 test.describe("venues", () => {
   for (const venue of VENUES) {
     test(`${venue.id}: the board reads through its hazard, which moves and calms down with reduced motion`, async ({
@@ -291,16 +315,8 @@ test.describe("venues", () => {
     const before = await meanColour(page, await page.screenshot({ clip: wall }));
     expect(before.blue).toBeGreaterThan(before.red * 1.5);
 
-    // The next run starts in the Back Room. Its shaders compile and its textures load behind the
-    // summary, one texture a frame.
-    let ready = await gpuWork(page);
-    for (let i = 0; i < 20; i++) {
-      await advance(page, 20);
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-      const now = await gpuWork(page);
-      if (now.textures === ready.textures) break;
-      ready = now;
-    }
+    // The next run starts in the Back Room, which gets ready behind the summary.
+    const ready = await roomReady(page);
     // Longer than the summary holds a press off for.
     await advance(page, 400);
     await page.getByTestId("summary-new-run").click();
@@ -313,10 +329,53 @@ test.describe("venues", () => {
     await expect(page.getByTestId("run-venue")).toHaveText("The Back Room", { timeout: 30_000 });
     const after = await meanColour(page, await page.screenshot({ clip: wall }));
     expect(after.red).toBeGreaterThan(after.blue * 1.5);
-    // So going there holds no frame up: nothing is left to compile, and nothing to load but the
-    // new lamp's shadow map.
-    const { shaders, textures } = await gpuWork(page);
-    expect(shaders, "shaders compiled on the way in").toBe(ready.shaders);
-    expect(textures, "textures loaded on the way in").toBeLessThanOrEqual(ready.textures + 1);
+    await expectNoWork(page, ready, "in");
+  });
+
+  test("the daily run's room is ready behind the title, and the title's behind its pause", async ({
+    page,
+  }) => {
+    // Three moves to another room, each of which can take the software GPU a while to draw for the first time.
+    test.setTimeout(180_000);
+    await countGpuWork(page);
+    const venue = () => expect.poll(async () => (await readState(page)).venue, { timeout: 30_000 });
+    // The other run waits at the Harbour Bar, and a daily run starts in the Back Room.
+    await page.goto(scenarioUrl("daily-title", "1"));
+    await waitForReady(page);
+    await venue().toBe("harbour-bar");
+    let ready = await roomReady(page);
+    await page.getByTestId("daily-run").click();
+    await advance(page, 20);
+    await venue().toBe("back-room");
+    await expect(page.getByTestId("run-night")).toHaveText("Daily run", { timeout: 30_000 });
+    await expectNoWork(page, ready, "to the daily run");
+
+    await advance(page, 600);
+    const before = await gpuWork(page);
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("quit-to-menu")).toBeVisible();
+    ready = await roomReady(page);
+    expect(ready.textures).toBeGreaterThan(before.textures);
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await venue().toBe("harbour-bar");
+    await expect(page.getByTestId("daily-run")).toBeVisible({ timeout: 30_000 });
+    await expectNoWork(page, ready, "back to the title");
+
+    // A new run of the other kind starts in the daily run's room, but its board may be of another size: the
+    // room is built for that one behind the styles.
+    await advance(page, 400);
+    await roomReady(page);
+    await page.getByTestId("new-run").click();
+    await advance(page, 400);
+    await page.getByTestId("confirm-new-run").click();
+    await advance(page, 400);
+    ready = await roomReady(page);
+    await page.getByTestId("style-house-darts").click();
+    await advance(page, 20);
+    await venue().toBe("back-room");
+    await expect(page.getByTestId("run-night")).not.toHaveText("Daily run", { timeout: 30_000 });
+    await expectNoWork(page, ready, "to a new run");
   });
 });

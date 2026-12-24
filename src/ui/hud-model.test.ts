@@ -517,7 +517,7 @@ describe("the HUD in a run", () => {
     const kept = { day: TODAY, content: "now", tries: 2, best: score };
     const daily = (changes: Partial<HudDailyInput> = {}): HudDailyInput => ({
       ...{ day: TODAY, content: "now", today: null, days: [], inPlay: null, unsaved: null },
-      ...{ notice: null, on: true, asked: TODAY, run: { day: TODAY, score, kept } },
+      ...{ notice: null, on: true, asked: TODAY, run: { day: TODAY, score, kept, counts: "all" } },
       ...changes,
     });
     const progress = (unsaved: "storage" | null) => ({
@@ -569,6 +569,39 @@ describe("the HUD in a run", () => {
       });
     });
 
+    /** What the question, the pause menu and the summary say of what the run counts for. */
+    const uncounted = (counts: "all" | "day" | "nothing", unsaved: "storage" | null = null) => {
+      const of = {
+        daily: daily({ run: { day: TODAY, score, kept, counts } }),
+        progress: { ...progress(unsaved), counts: counts === "all" },
+      };
+      const screens = (["confirm", "summary"] as const).map((screen) => {
+        const { screen: shown } = model({ ...of, screen });
+        return shown?.kind === "daily" || shown?.kind === "summary" ? shown.uncounted : undefined;
+      });
+      return [...screens, model({ ...of, paused: true }).pause?.uncounted];
+    };
+
+    it("says of a run from before a reset that it counts for nothing, and promises no score", () => {
+      const says = "This run no longer counts, not even for the day's best.";
+      expect(uncounted("nothing")).toEqual([says, says, says]);
+      expect(uncounted("nothing", "storage")).toEqual([says, says, says]);
+      const run = { day: TODAY, score, kept, counts: "nothing" } as const;
+      expect(model({ screen: "confirm", daily: daily({ run }) }).screen).toMatchObject({
+        line: expect.not.stringContaining("is kept either way"),
+      });
+    });
+
+    it("says of a run that is only counted for its day that it is, while that is saved", () => {
+      const says = "This run now only counts for the day's best.";
+      expect(uncounted("day")).toEqual([says, says, says]);
+      expect(uncounted("day", "storage")).toEqual([null, null, null]);
+    });
+
+    it("says nothing of what a run counts for that counts", () => {
+      expect(uncounted("all")).toEqual([null, null, null]);
+    });
+
     it("tells of its file on the title after the other run's, and then in that run", () => {
       const off = daily({ on: false, run: null, notice: "unreadable" });
       const says = (changes: Partial<HudRunInput>) => model(changes).notice;
@@ -612,6 +645,7 @@ describe("the HUD in a run", () => {
       title: "Paused",
       line: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       seed: "pub-42",
+      uncounted: null,
       note: null,
     });
     expect(paused.pausable).toBe(false);
@@ -642,6 +676,7 @@ describe("the HUD in a run", () => {
       ],
       seed: "pub-42",
       again: { label: "New run", day: null },
+      uncounted: null,
       earned: [],
     });
   });

@@ -72,6 +72,7 @@ export function createDailyQuestion(
   const { box, card } = overlay("daily-question", "Unfinished daily run");
   const title = el("div", "hud-result-title", "daily-question-title");
   const line = el("div", "hud-result-line", "daily-question-line");
+  const uncounted = el("div", "hud-menu-hint hud-daily-uncounted", "daily-question-uncounted");
   const goOn = button("hud-action hud-menu-button", "daily-go-on", "Go on with it", () =>
     options.onGoOn(),
   );
@@ -84,7 +85,7 @@ export function createDailyQuestion(
   const back = button("hud-action hud-action-quiet hud-menu-button", "daily-back", "Back", () =>
     options.onBack(),
   );
-  card.append(title, line, goOn, start, back);
+  card.append(title, line, uncounted, goOn, start, back);
   parent.append(box);
   let shown = false;
   return {
@@ -100,6 +101,8 @@ export function createDailyQuestion(
       if (ask === null) return;
       title.textContent = ask.title;
       line.textContent = ask.line;
+      uncounted.hidden = ask.uncounted === null;
+      uncounted.textContent = ask.uncounted ?? "";
       start.textContent = ask.start;
       if (opened) goOn.focus();
     },

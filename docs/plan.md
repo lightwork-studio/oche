@@ -136,6 +136,8 @@ What the player sees of it (`src/ui/daily-model.ts` has the words, `daily-panel.
   up from a run or another screen, which was the second of a double click. So does "Try again" on the summary.
 - **It asks only about an unfinished daily run,** since a new one takes its place: go on with it, or start the
   day's. A question left open past midnight still starts the day it names.
+- **One that no longer counts** says so in one line in the question, the pause menu and the summary: either it
+  now only counts for the day's best (two PCs' saves were joined), or for nothing (a reset came after it).
 - **At the oche** the plate with the leg says Daily run where it names the night, and the pause menu names the
   day. Hints and the lesson's tips are the same as in any run.
 - **At its end** the summary has the best of the day and the tries under the run score, and its button tries

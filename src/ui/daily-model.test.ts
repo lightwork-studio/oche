@@ -95,13 +95,19 @@ describe("the title's entry", () => {
 });
 
 describe("the question about an unfinished daily run", () => {
-  const run = { day: "2026-12-23", score: score(), kept: day({ day: "2026-12-23" }) };
+  const run = {
+    day: "2026-12-23",
+    score: score(),
+    kept: day({ day: "2026-12-23" }),
+    counts: "all",
+  } as const;
 
   it("names the day it is of, and the day a new one is of", () => {
     expect(dailyAsk(input({ run }), "Leg 4 of 13.", true)).toEqual({
       kind: "daily",
       title: "Daily run",
       line: "23 December: Leg 4 of 13. The score it got to is kept either way.",
+      uncounted: null,
       start: "Start 24 December's",
     });
     expect(dailyAsk(input({ run: { ...run, day: TODAY } }), "", true).start).toBe("Start again");
@@ -113,7 +119,7 @@ describe("the question about an unfinished daily run", () => {
   });
 
   it("promises no score that isn't there or isn't kept", () => {
-    const line = (changes: Partial<typeof run> | { score: null; kept: DailyDay }, keeps = true) =>
+    const line = (changes: Partial<NonNullable<HudDailyInput["run"]>>, keeps = true) =>
       dailyAsk(input({ run: { ...run, ...changes } }), "Here.", keeps).line;
     const kept = "23 December: Here. The score it got to is kept either way.";
     expect(line({})).toBe(kept);
@@ -126,24 +132,39 @@ describe("the question about an unfinished daily run", () => {
       "23 December: Here.",
     );
     expect(line({ kept: day({ best: score({ legs: 4 }) }) })).toBe("23 December: Here.");
+    expect(line({ counts: "nothing" })).toBe("23 December: Here.");
   });
 });
 
 describe("the summary's rows", () => {
   it("have the day's best and the tries, and say when this is the best", () => {
     const rows = (now: DailyScore, best: DailyScore, tries: number) =>
-      dailyRows(input({ run: { day: TODAY, score: now, kept: day({ best, tries }) } })).map(
-        (r) => r.value,
-      );
+      dailyRows(
+        input({ run: { day: TODAY, score: now, kept: day({ best, tries }), counts: "all" } }),
+      ).map((r) => r.value);
     expect(rows(score({ legs: 4 }), score(), 3)).toEqual(["5 legs, run score 8,100", "3"]);
     expect(rows(score(), score(), 1)).toEqual(["This one", "1"]);
     // The same again without the assist is the better one.
     expect(rows(score({ eased: true }), score(), 2)).toEqual(["5 legs, run score 8,100", "2"]);
   });
 
+  it("don't call a run the best that counts for nothing", () => {
+    const run = {
+      day: TODAY,
+      score: score(),
+      kept: day({ best: score() }),
+      counts: "nothing" as const,
+    };
+    expect(dailyRows(input({ run }))[0]?.value).toBe("5 legs, run score 8,100");
+    // Under the floor alone, its score still counts for the day.
+    expect(dailyRows(input({ run: { ...run, counts: "day" } }))[0]?.value).toBe("This one");
+  });
+
   it("leave out what isn't kept", () => {
     expect(dailyRows(input())).toEqual([]);
-    expect(dailyRows(input({ run: { day: TODAY, score: score(), kept: null } }))).toEqual([]);
+    expect(
+      dailyRows(input({ run: { day: TODAY, score: score(), kept: null, counts: "nothing" } })),
+    ).toEqual([]);
   });
 
   it("write the points as the best is written, with the assist by the run score", () => {

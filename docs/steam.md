@@ -128,9 +128,9 @@ What this can't do:
   unless both had counted the same daily runs, those started before that count no further on either PC.
   They can be played on, and still improve their day's best. The next one counts as usual.
 - A PC that joins the cloud's progress for the first time may have a daily run in play whose score no
-  longer improves. Run numbers only compare between PCs that share a history, and the joined profile
-  keeps the higher number of the two last resets, or of the runs before profile version 4. What the run
-  had reached stays, and the next one counts as usual.
+  longer improves. So may two PCs that were both reset since they last synced. Run numbers only compare
+  between PCs that share a history, and the joined profile keeps the higher number of the two last resets,
+  or of the runs before profile version 4. What the run had reached stays, and the next one counts as usual.
 - After a reset on another PC, nothing counts of the daily run this PC has from before it, its score
   included. The bridge gives it a number from before the reset (`electron/steam/replacement.ts`), and
   leaves the daily run's files alone otherwise.

@@ -32,6 +32,11 @@ export interface HudDailyInput {
     /** Null while no leg has ended. */
     readonly score: DailyScore | null;
     readonly kept: DailyDay | null;
+    /**
+     * What it still counts for: `day` is only the day's best, after the profiles of two PCs were joined, and
+     * `nothing` a run from before a reset, or of a day that isn't kept any more.
+     */
+    readonly counts: "all" | "day" | "nothing";
   } | null;
 }
 
@@ -51,6 +56,8 @@ export interface HudDailyAsk {
   readonly kind: "daily";
   readonly title: string;
   readonly line: string;
+  /** What the unfinished run doesn't count for any more, or null when it does (`dailyUncounted`). */
+  readonly uncounted: string | null;
   readonly start: string;
 }
 
@@ -152,6 +159,21 @@ export function dailyEntry(
 }
 
 /**
+ * What the player has to know of a daily run that no longer counts for all a run does, or null. `keepsScores`
+ * says whether the record book is saved: while it isn't, no score is promised.
+ */
+export function dailyUncounted(run: HudDailyInput["run"], keepsScores: boolean): string | null {
+  switch (run?.counts) {
+    case "nothing":
+      return "This run no longer counts, not even for the day's best.";
+    case "day":
+      return keepsScores ? "This run now only counts for the day's best." : null;
+    default:
+      return null;
+  }
+}
+
+/**
  * The question about the unfinished daily run, which stands at `where`. `keepsScores` says whether the record
  * book is saved.
  */
@@ -161,14 +183,20 @@ export function dailyAsk(
   keepsScores: boolean,
 ): HudDailyAsk {
   const unfinished = run?.day ?? asked;
-  // Not before a leg has ended, and not once a reset has let go of it.
+  // Not before a leg has ended. And not once a reset has let go of it: the day's best is another run's then.
   const [score, best] = [run?.score ?? null, run?.kept?.best ?? null];
-  const isKept = keepsScores && score !== null && best !== null && compareDaily(best, score) >= 0;
+  const isKept =
+    keepsScores &&
+    run?.counts !== "nothing" &&
+    score !== null &&
+    best !== null &&
+    compareDaily(best, score) >= 0;
   const kept = isKept ? " The score it got to is kept either way." : "";
   return {
     kind: "daily",
     title: "Daily run",
     line: `${dayName(unfinished, day)}: ${where}${kept}`,
+    uncounted: dailyUncounted(run, keepsScores),
     start: unfinished === asked ? "Start again" : `Start ${dayName(asked, day)}'s`,
   };
 }
@@ -177,7 +205,8 @@ export function dailyAsk(
 export function dailyRows({ run }: HudDailyInput): readonly HudRow[] {
   const kept = run?.kept ?? null;
   if (run === null || run.score === null || kept === null || kept.best === null) return [];
-  const isBest = compareDaily(run.score, kept.best) === 0;
+  // Not of a run that counts for nothing. The best it had reached before may still be the day's.
+  const isBest = run.counts !== "nothing" && compareDaily(run.score, kept.best) === 0;
   return [
     { label: "Best of the day", value: isBest ? "This one" : scoreLine(kept.best) },
     { label: "Tries", value: count(kept.tries) },

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { REGULATION } from "../core/board/geometry";
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { legLost, legWon, runWith } from "../core/meta/fixtures";
 import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
 import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../core/meta/profile-save";
+import { autoplayInput } from "../core/run/autoplay";
 import { contentVersion, dailyRun, dailySeed, dailyStyle } from "../core/run/daily";
 import { DAILY_FORMAT, decodeDailySave, encodeDailySave } from "../core/run/daily-save";
 import type { RunState } from "../core/run/run";
@@ -64,6 +66,12 @@ function toTitle(game: DailyGame): void {
   game.quitToMenu?.();
   expect(game.run()?.screen).toBe("title");
   idle(game, SCREEN_GUARD_MS + STEP);
+}
+/** Plays the leg at the oche until the player has won it. */
+function winLeg(game: DailyGame): void {
+  for (let i = 0; i < 60 * 60 * 20 && game.state.phase !== "leg-over"; i++) {
+    game.step(autoplayInput(game), STEP);
+  }
 }
 /** Lets the opponent win until the run is over, and shows its summary. */
 function loseRun(game: DailyGame): void {
@@ -496,6 +504,7 @@ describe("the daily run and the other run", () => {
     game.continueDaily();
     idle(game, SCREEN_GUARD_MS + STEP);
     stand(game, 2000);
+    expect(game.hudRun()?.daily?.run).toMatchObject({ kept: null, counts: "nothing" });
     toTitle(game);
     const again = open(storage);
     expect(again.daily()).toMatchObject({ today: null, days: [], inPlay: { day: DAY } });
@@ -504,6 +513,141 @@ describe("the daily run and the other run", () => {
     idle(again, SCREEN_GUARD_MS + STEP);
     again.confirmNewRun?.();
     expect(again.daily()?.today).toMatchObject({ tries: 1 });
+    expect(again.hudRun()?.daily?.run?.counts).toBe("all");
+  });
+
+  it("tell the HUD what the daily run still counts for", () => {
+    const run = dailyWith(2, 2);
+    const counts = (floor: number, since: number, days = count(run).daily.days) => {
+      const daily = { since, counted: { floor, runs: [] }, days };
+      const profile = { ...count(run), daily };
+      const game = open(
+        memorySaveStorage({ [DAILY.save]: dailyFile(run), [PROFILE.save]: encodeProfile(profile) }),
+      );
+      game.startDaily();
+      return game.hudRun()?.daily?.run?.counts;
+    };
+    expect(counts(1, 1)).toBe("all");
+    expect(counts(2, 1)).toBe("day");
+    expect(counts(2, 2)).toBe("nothing");
+    // A day that made way for others doesn't come back.
+    expect(counts(2, 1, [])).toBe("nothing");
+  });
+});
+
+describe("the room to get ready", () => {
+  const rooms = (game: DailyGame) => [game.venue, game.nextVenue ?? null];
+  const settle = (game: DailyGame) => idle(game, SCREEN_GUARD_MS + STEP);
+  const parked = (legs: number) =>
+    otherFile(
+      runWith(
+        Array.from({ length: legs }, () => legWon()),
+        { number: 1 },
+        "parked",
+      ),
+    );
+
+  it("is a new daily run's at the title, and the title's while the daily run is left", () => {
+    const game = open(memorySaveStorage({ [RUN.save]: parked(3) }));
+    expect(rooms(game)).toEqual(["harbour-bar", "back-room"]);
+    // The record book leads back to the title, so the room stays ready.
+    game.openBook?.();
+    expect(rooms(game)).toEqual(["harbour-bar", "back-room"]);
+    game.back?.();
+    settle(game);
+    game.startDaily();
+    expect(rooms(game)).toEqual(["back-room", null]);
+    game.pause?.();
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+    game.resume?.();
+    expect(rooms(game)).toEqual(["back-room", null]);
+    // The press that leads to the title doesn't have to build a room too.
+    game.pause?.();
+    game.quitToMenu?.();
+    expect(rooms(game)).toEqual(["harbour-bar", null]);
+    settle(game);
+    expect(rooms(game)).toEqual(["harbour-bar", "back-room"]);
+    game.continueDaily();
+    loseRun(game);
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+  });
+
+  it("stays the next leg's while the daily run is paused between two legs", () => {
+    const storage = { [RUN.save]: parked(7), [DAILY.save]: dailyFile(dailyWith(2, 2)) };
+    const game = open(memorySaveStorage(storage));
+    expect(game.venue).toBe("ski-lodge");
+    game.continueDaily();
+    settle(game);
+    game.stepUp?.();
+    // At the oche a pause may lead to the title.
+    game.pause?.();
+    expect(rooms(game)).toEqual(["back-room", "ski-lodge"]);
+    game.resume?.();
+    winLeg(game);
+    game.resultAction();
+    expect(game.run()?.screen).toBe("shop");
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+    game.pause?.();
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+    game.resume?.();
+    expect(rooms(game)).toEqual(["back-room", "harbour-bar"]);
+  });
+
+  it("is the unfinished daily run's at the title, and a new one's at the question", () => {
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(7, 2)) });
+    const game = open(storage);
+    const daily = game.nextVenue;
+    expect(["back-room", "harbour-bar", null]).not.toContain(daily);
+    expect(rooms(game)).toEqual(["back-room", daily]);
+    // A new run of the other kind has its styles to get its own ready behind.
+    game.newRun?.();
+    expect(rooms(game)).toEqual(["back-room", "back-room"]);
+    game.back?.();
+    settle(game);
+    game.startDaily();
+    expect(rooms(game)).toEqual([daily, null]);
+    settle(game);
+    expect(rooms(game)).toEqual([daily, "back-room"]);
+    // Where that one is on show, it is the title's, for the way back.
+    const first = open(
+      memorySaveStorage({ [RUN.save]: parked(3), [DAILY.save]: dailyFile(dailyWith(1, 2)) }),
+    );
+    first.startDaily();
+    settle(first);
+    expect(rooms(first)).toEqual(["back-room", "harbour-bar"]);
+  });
+
+  it("fits the board it will have, and is another one for a board of another size", () => {
+    const ways = (day: number) => {
+      const run = dailyWith(3, 2, `2026-12-${day}`);
+      const storage = { [RUN.save]: parked(3), [DAILY.save]: dailyFile(run) };
+      const clock = clockAt(20, day);
+      const game = open(memorySaveStorage(storage), clock);
+      const title = [...rooms(game), game.nextWidest];
+      game.continueDaily();
+      idle(game, 1000);
+      game.chooseOpponent?.("safer");
+      const { radius } = game.state.boards[0]?.geometry ?? { radius: 0 };
+      loseRun(game);
+      const over = [...rooms(game), game.nextWidest];
+      // After midnight the button starts the new day's.
+      clock.set(day + 1);
+      return { title, radius, over, later: [...rooms(game), game.nextWidest] };
+    };
+    // The Old Pair's double is a wide one.
+    expect(dailyStyle("2026-12-25")).toBe("old-pair");
+    const old = ways(25);
+    expect(old.radius).toBeGreaterThan(REGULATION.doubleOuter);
+    expect(old.title).toEqual(["harbour-bar", "harbour-bar", old.radius]);
+    // Another try's is next, rather than the title's, which would be this one with a smaller board.
+    expect(old.over).toEqual(["harbour-bar", "back-room", old.radius]);
+    // With the House Darts the title and the run share a room.
+    expect(dailyStyle("2026-12-21")).toBe("house-darts");
+    const house = ways(21);
+    expect(house.title).toEqual(["harbour-bar", null, null]);
+    expect(house.over).toEqual(["harbour-bar", "back-room", REGULATION.doubleOuter]);
+    expect(dailyStyle("2026-12-22")).toBe("all-weathers");
+    expect(house.later).toEqual(["harbour-bar", "back-room", expect.closeTo(170.6)]);
   });
 });
 

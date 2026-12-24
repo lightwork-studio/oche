@@ -128,6 +128,7 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
           title: "Paused",
           line: `In the lesson, ${lesson.number} of ${lesson.count}. Nothing in it counts for your record book.`,
           seed: null,
+          uncounted: null,
           note: null,
           quit: "Leave the lesson",
         }
