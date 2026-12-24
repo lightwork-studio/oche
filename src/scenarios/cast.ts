@@ -52,7 +52,7 @@ export function gallery(): SceneFactory {
     root.append(page);
     return {
       update() {},
-      render() {},
+      render: () => true,
       resize() {},
       dispose: () => page.remove(),
     };

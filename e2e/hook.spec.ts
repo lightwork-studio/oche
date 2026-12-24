@@ -41,6 +41,28 @@ test.describe("test hook in the test build", () => {
     expect(clock.timeMs).toBeCloseTo(1000, 6);
   });
 
+  test("is ready only once the graphics card has drawn the first frames", async ({ page }) => {
+    // A card that says it isn't done until the test lets it.
+    await page.addInitScript(() => {
+      const card = { asked: 0, done: false };
+      Object.assign(window, { card });
+      const { prototype } = WebGL2RenderingContext;
+      const { getSyncParameter } = prototype;
+      prototype.getSyncParameter = function (this: WebGL2RenderingContext, mark, name) {
+        card.asked++;
+        return card.done ? getSyncParameter.call(this, mark, name) : this.UNSIGNALED;
+      };
+    });
+    await page.goto(scenarioUrl("board-default", "1"));
+    type CardWindow = Window & { card: { asked: number; done: boolean } };
+    await page.waitForFunction(() => (window as unknown as CardWindow).card.asked > 20);
+    expect(await page.evaluate(() => window.__oche?.isReady())).toBe(false);
+    await page.evaluate(() => {
+      (window as unknown as CardWindow).card.done = true;
+    });
+    await waitForReady(page);
+  });
+
   test("injects pointer and key input that the game reads back", async ({ page }) => {
     await page.goto(scenarioUrl("board-default", "1"));
     await waitForReady(page);

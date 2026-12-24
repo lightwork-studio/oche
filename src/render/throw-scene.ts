@@ -45,6 +45,7 @@ import { boardOnShow, widestRadius } from "./board/changeover";
 import { createShutShade } from "./board/shut-shade";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
+import { compileAhead } from "./compile-ahead";
 import {
   createDartKit,
   dartPoses,
@@ -311,6 +312,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
 
     const canvas = stage.renderer.domElement;
     canvas.style.touchAction = "none";
+    // A setting may change the picture while the game stands still, in the pause menu.
+    cleanups.push(settings.subscribe(stage.picture.lose));
 
     const overlay = createReticleOverlay(root);
     cleanups.push(() => overlay.dispose());
@@ -423,6 +426,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
      */
     function warmUp(): void {
       const { renderer } = stage;
+      compileAhead(renderer, () => {
+        stage.compile();
+        show.compile(renderer);
+      });
       const viewport = renderer.getViewport(new THREE.Vector4());
       renderer.setViewport(0, 0, 1, 1);
       const path = pathFor(0, { x: 0, y: 0 });
@@ -517,7 +524,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
         banter = say(banter, banterMoment(events, config.seats), ctx.seed);
       },
-      render() {
+      render(again = false) {
         showBoard();
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
@@ -532,6 +539,14 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         });
         const play = summarizePlay(state, config);
         const reducedMotion = settings.reducedMotion();
+        const { waiting, paused = false } = game;
+        // Everything drawn from here on moves in steps, or follows from one of these. Only the HUD
+        // answers at once, as when the player dismisses a notice in the pause menu.
+        const changed = stage.picture.needs(steps, state, config, waiting, paused, reducedMotion);
+        if (!changed && !again) {
+          hud.update(hudModel(play, game.hudRun(), called));
+          return false;
+        }
         const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);
         // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
         // power cut is part of the leg.
@@ -637,6 +652,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const gold = goldView(juice);
         hud.gold(gold === null ? null : { ...gold, ...stage.boardToViewport(gold.at) });
         stage.zoom(null);
+        return true;
       },
       resize(width, height) {
         stage.resize(width, height);
