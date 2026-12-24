@@ -1280,8 +1280,12 @@
   color: var(--kit-card-ink);
 }
 
+/* Each of these icons is in a layer of its own. The shop shows many, all of drawn lines, and with them in
+   its panel's layer Chromium on Linux switches that layer to multisampling (`kit.css`). Then a part of it
+   that is painted again comes out a few colour levels off, now and then. */
 .hud-trait svg,
 .hud-set-head svg {
+  will-change: transform;
   flex: none;
   width: calc(15 * var(--u));
   height: calc(15 * var(--u));

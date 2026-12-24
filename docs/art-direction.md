@@ -431,7 +431,8 @@ that is full to the edge on one PC is cut off on the next**: leave that much roo
   the pointer is on, `--kit-shadow-text` keeps text readable straight on the scene, and
   `--kit-glow-focus` is the ring of keyboard focus, which card stock sets to its dark one. Every
   panel and chalkboard is drawn in a layer of its own (`will-change: transform`), so its edges come
-  out the same in every paint whatever else the HUD shows. A new kind of panel needs one too.
+  out the same in every paint whatever else the HUD shows. A new kind of panel needs one too. So do the
+  icons of a panel that shows many, as the shop's trait icons do.
 - **Chalk dust.** `--kit-chalk-dust` is a fine noise mask (an SVG filter, no file) over the chalk
   numerals, light enough that the strokes stay solid.
 
