@@ -3,12 +3,20 @@ import * as nodeFs from "node:fs";
 import { chmodSync } from "node:fs";
 import { dirname } from "node:path";
 import type { WriteCalls } from "../file-store";
+import { within } from "./within";
 
 /** Files another program holds, until the test lets go of them. */
 export interface HeldFiles {
-  /** Lets go at once, also while the game waits. More calls do nothing. */
-  release(): void;
+  /** Lets go, and resolves once the files are free. More calls do no harm. */
+  release(): Promise<void>;
+  /** Lets go in the middle of a call that keeps everything waiting, and returns once the files are free. */
+  releaseNow(): void;
 }
+
+/** How long the system may take to end the program that holds the files, on a PC at full load. */
+const LET_GO_LIMIT_MS = 30_000;
+/** How long the program that holds them may take to start. */
+const HOLD_LIMIT_MS = 30_000;
 
 /**
  * Holds `files` as a virus scanner or a backup program does. `all` keeps everybody else from
@@ -24,11 +32,9 @@ export async function holdFiles(
   if (process.platform !== "win32") {
     const paths = block === "all" ? files : files.map((file) => dirname(file));
     for (const path of paths) chmodSync(path, block === "all" ? 0o000 : 0o555);
-    return {
-      release() {
-        for (const path of paths) chmodSync(path, block === "all" ? 0o644 : 0o755);
-      },
-    };
+    return freed(() => {
+      for (const path of paths) chmodSync(path, block === "all" ? 0o644 : 0o755);
+    });
   }
   const share = block === "all" ? "None" : "Read";
   const list = files.map((file) => `'${file.replaceAll("'", "''")}'`).join(",");
@@ -37,8 +43,40 @@ export async function holdFiles(
     $held = foreach ($file in @(${list})) { [IO.File]::Open($file, 'Open', 'Read', '${share}') }
     [Console]::Out.WriteLine('held')
     Start-Sleep -Seconds 600`;
-  const child = await powershellThatSays("held", script);
-  return { release: () => child.kill() };
+  const { child, ended } = await powershellThatSays("held", script);
+  return {
+    async release() {
+      child.kill();
+      await ended();
+    },
+    releaseNow() {
+      child.kill();
+      for (const file of files) waitUntilFree(file);
+    },
+  };
+}
+
+/** Files that `letGo` frees on the spot, both ways. */
+function freed(letGo: () => void): HeldFiles {
+  return { release: async () => letGo(), releaseNow: letGo };
+}
+
+/**
+ * Waits until nobody holds `file`, without giving the thread away. The program that held it has only been
+ * told to end, and on a busy PC that takes a few hundred milliseconds.
+ */
+function waitUntilFree(file: string): void {
+  const deadline = Date.now() + LET_GO_LIMIT_MS;
+  for (;;) {
+    try {
+      // To read and write it, which either way of holding a file refuses.
+      nodeFs.closeSync(nodeFs.openSync(file, "r+"));
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) throw new Error(`${file} is still held`, { cause: error });
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
 }
 
 /** What `holdOne` holds, for `HOLDING_FS`. */
@@ -53,11 +91,9 @@ export async function holdOne(file: string, block: "all" | "writes"): Promise<He
   if (process.platform === "win32") return holdFiles([file], block);
   const unread = block === "all" ? await holdFiles([file], "all") : null;
   heldOnes.add(file);
-  return {
-    release() {
-      if (heldOnes.delete(file)) unread?.release();
-    },
-  };
+  return freed(() => {
+    if (heldOnes.delete(file)) unread?.releaseNow();
+  });
 }
 
 /** The file system for a store whose files `holdOne` holds. */
@@ -78,7 +114,7 @@ export const HOLDING_FS: WriteCalls = {
  * Opens every new `.tmp` file in the folder `dir` once for `ms` milliseconds, as a virus scanner
  * does. While it has one open, the file can't be renamed. Windows only.
  */
-export async function scanNewFiles(dir: string, ms: number): Promise<HeldFiles> {
+export async function scanNewFiles(dir: string, ms: number): Promise<Pick<HeldFiles, "release">> {
   const script = `
     $ErrorActionPreference = 'Stop'
     Add-Type -TypeDefinition @'
@@ -111,17 +147,30 @@ export async function scanNewFiles(dir: string, ms: number): Promise<HeldFiles> 
       }
 '@
     [Scanner]::Run('${dir.replaceAll("'", "''")}', ${ms})`;
-  const child = await powershellThatSays("scanning", script);
-  return { release: () => child.kill() };
+  const { child, ended } = await powershellThatSays("scanning", script);
+  return {
+    async release() {
+      child.kill();
+      await ended();
+    },
+  };
+}
+
+/** A program the tests started. */
+interface Helper {
+  readonly child: ChildProcess;
+  /** Waits until it is gone, and with it whatever it held. */
+  ended(): Promise<void>;
 }
 
 /** Starts a PowerShell script, and waits until it has written `word`. */
-async function powershellThatSays(word: string, script: string): Promise<ChildProcess> {
+async function powershellThatSays(word: string, script: string): Promise<Helper> {
   const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
-  await new Promise<void>((resolve, reject) => {
+  const exit = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  const said = new Promise<void>((resolve, reject) => {
     let errors = "";
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       errors += chunk;
@@ -131,5 +180,15 @@ async function powershellThatSays(word: string, script: string): Promise<ChildPr
     });
     child.once("exit", () => reject(new Error(`couldn't hold the files: ${errors}`)));
   });
-  return child;
+  try {
+    await within(HOLD_LIMIT_MS, `the program that holds the files didn't say "${word}"`, said);
+  } catch (error) {
+    // Nobody else could let go of what it holds.
+    child.kill();
+    throw error;
+  }
+  return {
+    child,
+    ended: () => within(LET_GO_LIMIT_MS, "the program that held the files didn't end", exit),
+  };
 }
