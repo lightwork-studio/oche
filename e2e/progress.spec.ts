@@ -109,7 +109,7 @@ test.describe("the record book", () => {
       await page.goto(scenarioUrl("record-book", "1"));
       await waitForReady(page);
       const book = page.getByTestId("book-page");
-      for (const tab of ["stats", "unlocks", "achievements"]) {
+      for (const tab of ["stats", "unlocks", "achievements", "daily"]) {
         await page.getByTestId(`book-tab-${tab}`).click();
         await expect(page.getByTestId(`book-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
         await expect(book).toHaveAttribute("data-page", tab);
@@ -117,7 +117,7 @@ test.describe("the record book", () => {
         // The wheel scrolls the page and nothing else, and its last line comes into view.
         await book.hover();
         await page.mouse.wheel(0, 5000);
-        const last = tab === "stats" ? book.locator("tr").last() : book.locator("li").last();
+        const last = book.locator("tr, li").last();
         await expect(last).toBeInViewport({ ratio: 0.99 });
         await expect(page.getByTestId("book-back")).toBeInViewport({ ratio: 1 });
       }
@@ -130,8 +130,8 @@ test.describe("the record book", () => {
     await page.goto(scenarioUrl("menu-title", "1"));
     await waitForReady(page);
     await expect(page.getByTestId("continue-run")).toBeFocused();
-    // Continue, New run, the seed, the lesson, the record book.
-    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+    // Continue, New run, the seed, the lesson, the daily run, the record book.
+    for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
     await expect(page.getByTestId("open-book")).toBeFocused();
     await page.keyboard.press("Enter");
     await advance(page, 20);
@@ -150,6 +150,9 @@ test.describe("the record book", () => {
     await page.keyboard.press("Home");
     await expect(book.locator("li").first()).toBeInViewport({ ratio: 0.99 });
     await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("book-tab-daily")).toBeFocused();
+    await expect(book).toContainText("You haven't played one yet");
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByTestId("book-tab-achievements")).toBeFocused();
     await expect(book.locator("li")).toHaveCount(25);

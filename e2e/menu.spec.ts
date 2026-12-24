@@ -306,20 +306,14 @@ test.describe("the menus", () => {
     await advance(page, 2000);
     expect(await game(page)).toEqual(before);
 
-    // A double click on New run asks, and the second click, which lands on "Start new run" as the
-    // question comes up under the pointer, replaces nothing.
-    const newRun = await page.getByTestId("new-run").boundingBox();
-    if (!newRun) throw new Error("no New run on screen");
-    // At the lower edge, left of the middle, where the two buttons overlap.
-    const at = { x: newRun.x + newRun.width / 4, y: newRun.y + newRun.height - 3 };
-    await page.mouse.click(at.x, at.y);
+    // New run asks, and a second click right after the first replaces nothing, even one on "Start new run".
+    // Where the two buttons are depends on what else the title has to say, so the click goes there itself.
+    await page.getByTestId("new-run").click();
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeVisible();
     const yes = await page.getByTestId("confirm-new-run").boundingBox();
     if (!yes) throw new Error("no Start new run on screen");
-    expect(at.x >= yes.x && at.x <= yes.x + yes.width).toBe(true);
-    expect(at.y >= yes.y && at.y <= yes.y + yes.height).toBe(true);
-    await page.mouse.click(at.x, at.y);
+    await page.mouse.click(yes.x + yes.width / 2, yes.y + yes.height / 2);
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeVisible();
     expect((await readState(page)).run).toMatchObject({ seed: "quit-e2e", screen: "confirm" });
