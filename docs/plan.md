@@ -452,6 +452,10 @@ both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and one
 The starting styles (#27) moved eight, two of which had moved before: seven by ring pulls that reach from
 the edge of the ring, and one by a pull that follows a swinging board.
 
+**Two tabs.** The browser can have the game open twice. So New run, the start of a daily run and Continue look
+at the run's file once more: if another tab has written it, its run is the one the question asks about and
+Continue goes on with. Two tabs that both play still save over each other, and the last save stays.
+
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
 own too (`src/core/run/daily-save.ts`): the day, the content version and whether the sway was eased, around a

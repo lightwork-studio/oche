@@ -207,7 +207,8 @@ export interface RunGame extends OcheGame {
  *   a run on the seed the player typed in (`parseSeedInput`), or on a seed of the game's when they
  *   typed none: the page's seed first, then numbered ones after it. A seed that isn't valid starts
  *   nothing. When the slot holds a run that could be continued, New run asks first, and only
- *   replaces it once the player says so; going back keeps it. For `SCREEN_GUARD_MS` after the
+ *   replaces it once the player says so; going back keeps it. It looks at the file again for that, since
+ *   the game may be open in another tab, and so does Continue, which goes on from what the file holds. For `SCREEN_GUARD_MS` after the
  *   question comes up, its answer is ignored, so a double click on New run doesn't also answer it.
  * - **The starting style.** Every new run begins with the player's pick of a style
  *   (`core/content/styles.ts`), after that question if there is one. The style of their last run is
@@ -364,10 +365,13 @@ export function createRunGame(
       : betweenScreen();
   /**
    * The new run waiting for the player to say it may replace the saved one, and for their style: its
-   * seed or null, and the screen New run was pressed on.
+   * seed or null, the screen New run was pressed on, and the saved run they said it for.
    */
-  let pending: { readonly seed: string | null; readonly from: "title" | "summary" } | null =
-    start === "style" ? { seed: null, from: "title" } : null;
+  let pending: {
+    readonly seed: string | null;
+    readonly from: "title" | "summary";
+    readonly over?: RunState;
+  } | null = start === "style" ? { seed: null, from: "title" } : null;
   /** The night and the hints of the new run, as picked so far. Null offers the last run's. */
   let night: { readonly tier: string; readonly hints: boolean } | null = null;
   const nightNow = (): { readonly tier: string; readonly hints: boolean } => {
@@ -555,24 +559,36 @@ export function createRunGame(
   const tryAgain = (dtMs: number): void => {
     if (screen === "title" && slot.locked) {
       lockedMs += dtMs;
-      if (lockedMs >= LOCKED_RETRY_MS) readLocked("quick");
+      if (lockedMs >= LOCKED_RETRY_MS) readAgain("quick");
       return;
     }
     if (dirty) unsavedMs += dtMs;
     if (retryDue()) save();
   };
-  /** Tries again to read a save that was locked, and offers its run on the title once it is. */
-  const readLocked = (haste?: Haste): void => {
+  /** Reads the save again: one that was locked, or that another tab has written. Then its run is on offer. */
+  const readAgain = (haste?: Haste): void => {
+    const wasLocked = slot.locked;
     lockedMs = 0;
     loaded = slot.load(haste);
     if (loaded.status === "locked") {
       patience.tried(haste, false, slot.name);
       return;
     }
+    // The run here is no older than the backup of a file that was damaged since.
+    if (!wasLocked && started && !slot.readOnly) {
+      if (loaded.status !== "loaded" || loaded.from === "backup") return;
+    }
     notice = noticeFor(loaded);
+    if (slot.readOnly) {
+      // A newer version's save took the run's place.
+      inSlot = false;
+      unnumbered = false;
+    }
     if (loaded.status !== "loaded") return;
     // The run played meanwhile gives way to it.
-    if (started) keeper?.leave(session.run, session.record());
+    if (started && !isRun(session.run, loaded.value.run)) {
+      keeper?.leave(session.run, session.record());
+    }
     session = loaded.value;
     started = true;
     inSlot = true;
@@ -580,6 +596,14 @@ export function createRunGame(
     dirty = false;
     failures = 0;
     catchUp(haste);
+  };
+  /**
+   * The last chance to find the saved run before the player goes on with it or replaces it: the file may have
+   * been held, or another tab may have written it since.
+   */
+  const findSaved = (): void => {
+    const haste = patience.haste();
+    if (slot.locked || (!slot.readOnly && slot.look(haste) === "changed")) readAgain(haste);
   };
   const flush = (): void => {
     if (dirty) save();
@@ -799,6 +823,14 @@ export function createRunGame(
       // The question about an unfinished daily run offers it too.
       if (screen === "confirm" ? !ready("confirm") : screen !== "title") return;
       if (!canContinue()) return;
+      // A run that isn't saved as it is goes on as it is.
+      if (!dirty) findSaved();
+      if (!canContinue()) {
+        // It ended in another tab.
+        screen = "title";
+        pending = null;
+        return;
+      }
       pending = null;
       screen = betweenScreen();
       shown = null;
@@ -811,9 +843,8 @@ export function createRunGame(
       if (input.kind === "invalid") return;
       const seed = input.kind === "seed" ? input.seed : null;
       pending = { seed, from: screen };
-      // The last chance to find the saved run before the question. After a run that wasn't saved,
-      // the summary asks too.
-      if (slot.locked) readLocked(patience.haste());
+      // Before the question. After a run that wasn't saved, the summary asks too.
+      findSaved();
       if (canContinue() || slot.locked) screen = "confirm";
       else if (daily === null) screen = "style";
       else begin(null, "");
@@ -822,12 +853,21 @@ export function createRunGame(
     confirmNewRun() {
       // Too soon after the question came up: the press was meant for New run.
       if (!ready("confirm") || pending === null) return;
+      pending = { ...pending, over: session.run };
       if (daily === null) screen = "style";
       else begin(null, "");
     },
     chooseStyle(style) {
       // Too soon after the styles came up: the press was meant for the screen before.
       if (!ready("style") || pending === null || !stylesOpen().includes(style)) return;
+      // Another tab may have started a run while the styles were on show.
+      const { over } = pending;
+      findSaved();
+      if (canContinue() && (over === undefined || !isRun(session.run, over))) {
+        screen = "confirm";
+        shown = null;
+        return;
+      }
       begin(pending.seed, style);
     },
     chooseTier(tier) {
@@ -1002,6 +1042,11 @@ export function createRunGame(
             },
     }),
   };
+}
+
+/** Whether two saves are of the same run. */
+function isRun(a: RunState, b: RunState): boolean {
+  return a.number === b.number && a.seed === b.seed;
 }
 
 /** Somebody a leg is against, as the HUD shows them. */
