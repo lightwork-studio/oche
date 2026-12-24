@@ -165,7 +165,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
    * - **At the daily run's question,** a new one's, and then the title's. The room on show is the unfinished
    *   run's already.
    * - **While the daily run is paused,** the title's. But between two legs the next leg's stays ready, if it is
-   *   another one, since the player is more likely to go on.
+   *   another one, since the player is more likely to go on. Behind the settings (`held`) there is no way to it.
    * - **On its summary,** another try's or the new day's, whichever the button starts, since that one starts at
    *   once. A short wait on the way to the title costs the player nothing. Then the title's.
    *
@@ -179,7 +179,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     const settled = titleMs >= SCREEN_GUARD_MS;
     if (dailyOn()) {
       const next = ahead(daily);
-      if (daily.paused === true) {
+      if (daily.paused === true && !daily.held) {
         const moves = daily.screen !== "summary" && next !== null && next.venue !== on.venue;
         return moves ? next : first(roomOf(other));
       }

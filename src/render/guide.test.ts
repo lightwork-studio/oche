@@ -222,6 +222,47 @@ describe("the lesson over the run's game", () => {
     expect(game.paused).toBe(true);
   });
 
+  it("stands still while the settings are open, and goes on without the pause menu", () => {
+    const { game, page, go, under, model } = setUp();
+    game.startLesson?.();
+    go(600);
+    const { state } = game;
+    game.settingsOver?.(true);
+    expect(game).toMatchObject({ waiting: true, paused: true, held: true });
+    expect(under.held).toBe(false);
+    expect(model()).toMatchObject({ pause: null, held: true });
+    for (let i = 0; i < 100; i++) game.step({ ...IDLE, throw: true }, STEP);
+    expect(game.state).toBe(state);
+    game.settingsOver?.(false);
+    expect(game).toMatchObject({ waiting: false, paused: false, held: false });
+    // The press that closed them throws nothing.
+    game.step({ ...IDLE, throw: true }, STEP);
+    expect(game.state.darts).toHaveLength(0);
+    expect(game.state.timeMs).toBeGreaterThan(state.timeMs);
+
+    // From the pause menu they go back to it, and to it as well when the page lost the focus meanwhile.
+    game.settingsOver?.(true);
+    page.fire("blur");
+    expect(model().pause).toBeNull();
+    game.settingsOver?.(false);
+    expect(model()).toMatchObject({ pause: { quit: "Leave the lesson" }, held: false });
+    game.settingsOver?.(true);
+    game.settingsOver?.(false);
+    expect(game.paused).toBe(true);
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+
+  it("passes the settings on to a run", () => {
+    const { game, under, go } = setUp({ start: "play" });
+    go(100);
+    game.settingsOver?.(true);
+    expect(game).toMatchObject({ paused: true, held: true });
+    expect(under.held).toBe(true);
+    game.settingsOver?.(false);
+    expect(under).toMatchObject({ paused: false, held: false });
+  });
+
   it("goes through its shop to the last card, and from there to a new run", () => {
     const settings = createSettingsStore({ storage: null });
     // Somebody who hits what they aim at, all the way through.
