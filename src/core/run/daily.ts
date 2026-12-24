@@ -33,7 +33,9 @@ import { finalScore } from "./terms";
  * **The content version** (`contentVersion`) names the game's rules and numbers. Two scores can be compared
  * only under the same one. A run that goes on after an update keeps the one it was started with, as it
  * keeps its day: that is the version its seed's first leg was dealt from, and nobody can start another run
- * under it any more, so its score stands beside today's and never against it.
+ * under it any more, so its score stands beside today's and never against it. Its later legs are dealt and
+ * played with the new numbers all the same. So a score under the old version may be partly the new one's,
+ * and nothing says so: it takes the place of a lower one that was played under the old version alone.
  */
 
 /** What makes a run a daily run. */

@@ -275,6 +275,22 @@ describe("the player's profile", () => {
     expect(saved(storage)).toEqual(keeper.profile);
   });
 
+  it("is saved after the run that is played, whatever becomes of another one's saves", () => {
+    const { storage, held } = holdable();
+    const keeper = open(storage);
+    const waits = runWith([legWon()], { number: 1 }, "waits");
+    keeper.track(waits, null, undefined, false);
+    expect(storage.files.size).toBe(0);
+    held.writes = true;
+    const played = runWith([legWon()], { number: 2 }, "played");
+    keeper.track(played, null, undefined, true);
+    // The one that waits is tried again, in vain, and nothing of it is new.
+    keeper.track(waits, null, undefined, false);
+    held.writes = false;
+    keeper.retry(PROFILE_RETRY_MS, undefined);
+    expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 2 });
+  });
+
   it("starts and saves a run whatever numbers the file holds", () => {
     const last = { run: 1_000_000_000, seed: "last", legs: 0, over: "lost" as const };
     const runs = [{ ...last, lostOn: 0, left: null, losses: ["regular"] }];
@@ -356,7 +372,8 @@ describe("a profile two windows write", () => {
     other.track(runWith([legWon()], other.newRun(9)), null);
     old.retry(PROFILE_RETRY_MS, undefined);
     const counted = { floor: 10, runs: [] };
-    expect(saved(storage)).toEqual({ ...NEW_PROFILE, counted, daily: { counted, days: [] } });
+    const daily = { since: 10, counted, days: [] };
+    expect(saved(storage)).toEqual({ ...NEW_PROFILE, counted, daily });
   });
 
   it("keeps its own when the other one left something damaged, with a copy of that", () => {

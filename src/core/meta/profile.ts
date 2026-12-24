@@ -17,7 +17,7 @@ import { setProgress } from "../run/sets";
 import { ownedLevel } from "../run/shop";
 import { BED_PATTERN, type LegRecord } from "../run/tally";
 import { finalScore, MAX_ATTEMPTS, sparesLeft } from "../run/terms";
-import { countDaily, type DailyDay, readDays } from "./daily";
+import { countDaily, type DailyDay, dailyDay, readDays } from "./daily";
 
 /**
  * The profile: what outlives the player's runs. It holds their lifetime stats, what they have
@@ -49,7 +49,8 @@ import { countDaily, type DailyDay, readDays } from "./daily";
  * **Daily runs** (`run/daily.ts`) are runs like any other here: they count for the stats, the unlocks and
  * the achievements, and are numbered with the others. But the last `COUNTED_RUNS` are kept apart for them
  * (`Profile.daily`). The game keeps one saved run of either kind, so however many daily runs are played,
- * the other run still counts when the player goes back to it, and the other way round.
+ * the other run still counts when the player goes back to it, and the other way round. A daily run that
+ * doesn't count any more can still improve its day's best, unless a reset came after it.
  *
  * **A leg that is never finished** counts for its darts once another run replaces the run
  * (`countLeft`). Should the run come back all the same, only what the leg adds to that counts. Its gold
@@ -96,6 +97,11 @@ export interface Profile {
   readonly achievements: readonly Earned[];
   /** The daily runs: which were counted, and the last days played with the best score of each. */
   readonly daily: {
+    /**
+     * The number of the last run before the last reset, or 0. Nothing a daily run up to it reaches is kept,
+     * its score included. One that is only under the floor can still improve its day's best.
+     */
+    readonly since: number;
     readonly counted: Counted;
     /** In the order they were played (`daily.ts`). */
     readonly days: readonly DailyDay[];
@@ -270,7 +276,7 @@ export const NEW_PROFILE: Profile = Object.freeze({
   hints: true,
   unlocks: Object.freeze([]),
   achievements: Object.freeze([]),
-  daily: Object.freeze({ counted: NONE_COUNTED, days: Object.freeze([]) }),
+  daily: Object.freeze({ since: 0, counted: NONE_COUNTED, days: Object.freeze([]) }),
 });
 
 /**
@@ -287,7 +293,8 @@ export function countedLike(profile: Profile, run: Pick<RunId, "daily">): Counte
   return run.daily === undefined ? profile.counted : profile.daily.counted;
 }
 
-function lastOf({ floor, runs }: Counted): number {
+/** The number of the last run counted, or the floor without one. */
+export function lastOf({ floor, runs }: Counted): number {
   return runs.at(-1)?.run ?? floor;
 }
 
@@ -308,8 +315,12 @@ export function countedOf(profile: Profile, run: RunId): CountedRun | null {
   );
 }
 
-/** Whether another run was counted under `run`'s number. */
+/**
+ * Whether another run was counted under `run`'s number. That is no matter to a run that doesn't count any
+ * more (`stillCounts`): with a new number it would count again.
+ */
 export function numberTaken(profile: Profile, run: RunId): boolean {
+  if (!stillCounts(profile, run)) return false;
   const own = countedLike(profile, run);
   // A player may type in a daily run's seed, so the seed alone doesn't tell the two kinds apart.
   return [profile.counted, profile.daily.counted].some((counted) =>
@@ -346,7 +357,7 @@ export function stillCounts(profile: Profile, run: Pick<RunId, "number" | "daily
 export function resetProfile(profile: Profile, run = 0): Profile {
   const floor = Math.min(Math.max(run, lastRunNumber(profile)), MAX_RUN_NUMBER);
   const counted: Counted = { floor, runs: [] };
-  return { ...NEW_PROFILE, counted, daily: { counted, days: [] } };
+  return { ...NEW_PROFILE, counted, daily: { since: floor, counted, days: [] } };
 }
 
 /** The shortest leg `Bests.leg` counts, in points: a Short Leg is no feat. */
@@ -357,7 +368,8 @@ export const FULL_LEG = 501;
  * `content`. A run whose number another one has isn't counted: it needs its own first (`ownNumber`).
  */
 export function countRun(profile: Profile, run: RunState, content: ContentRegistry): Profile {
-  if (!stillCounts(profile, run) || numberTaken(profile, run)) return profile;
+  if (!stillCounts(profile, run)) return withLateScore(profile, run);
+  if (numberTaken(profile, run)) return profile;
   let next = profile;
   let counted = countedOf(profile, run);
   const first = counted === null;
@@ -404,6 +416,17 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
       set: best(bests.set, ...setProgress(run.upgrades, content).map((s) => s.owned)),
     },
   };
+}
+
+/**
+ * `profile` with the score of `run`, a daily run that doesn't count any more, if it is better than its day's
+ * best. Its try was counted long ago. Nothing changes for one from before a reset.
+ */
+function withLateScore(profile: Profile, run: RunState): Profile {
+  const { since, days } = profile.daily;
+  if (run.daily === undefined || run.number <= since) return profile;
+  if (dailyDay(days, run.daily.day, run.daily.content) === null) return profile;
+  return { ...profile, daily: { ...profile.daily, days: countDaily(days, run, false) } };
 }
 
 /**
@@ -650,7 +673,8 @@ export function readProfile(value: unknown, path: string): Profile {
     "achievements",
     "daily",
   ]);
-  const daily = readObject(p.daily, `${path}.daily`, ["counted", "days"]);
+  const daily = readObject(p.daily, `${path}.daily`, ["since", "counted", "days"]);
+  const dailyCounted = readCounted(daily.counted, `${path}.daily.counted`);
   const { leg, ...bests } = NO_BESTS;
   const best = readObject(p.bests, `${path}.bests`, Object.keys(NO_BESTS));
   return {
@@ -674,7 +698,12 @@ export function readProfile(value: unknown, path: string): Profile {
     unlocks: readEarned(p.unlocks, `${path}.unlocks`),
     achievements: readEarned(p.achievements, `${path}.achievements`),
     daily: {
-      counted: readCounted(daily.counted, `${path}.daily.counted`),
+      since: readNumber(daily.since, `${path}.daily.since`, {
+        min: 0,
+        max: dailyCounted.floor,
+        integer: true,
+      }),
+      counted: dailyCounted,
       days: readDays(daily.days, `${path}.daily.days`),
     },
   };

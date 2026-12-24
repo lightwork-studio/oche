@@ -185,14 +185,15 @@ describe("the profile's file", () => {
     expect(v3.unlocks).toHaveLength(13);
     expect(v3.achievements).toHaveLength(8);
     // Nobody had played a daily run, and its numbers go on from the other runs'.
-    expect(v3.daily).toEqual({ counted: { floor: 0, runs: [] }, days: [] });
-    expect(v1.daily).toEqual({ counted: { floor: 2, runs: [] }, days: [] });
+    expect(v3.daily).toEqual({ since: 0, counted: { floor: 0, runs: [] }, days: [] });
+    expect(v1.daily).toEqual({ since: 2, counted: { floor: 2, runs: [] }, days: [] });
     expect(nextRunNumber(v1)).toBe(9);
 
     const v4 = decodeProfile(fixture(4));
     expect(v4).toMatchObject({
       counted: { runs: [{ run: 1 }, { run: 4, legs: 1, over: null }] },
       daily: {
+        since: 0,
         counted: {
           floor: 0,
           runs: [
@@ -223,7 +224,7 @@ describe("the profile's file", () => {
 
   it("brings version 3 to version 4: no daily run yet, and nothing else changes", () => {
     const { data } = JSON.parse(fixture(3));
-    const none = (floor: number) => ({ counted: { floor, runs: [] }, days: [] });
+    const none = (floor: number) => ({ since: floor, counted: { floor, runs: [] }, days: [] });
     expect(v3ToV4(data)).toEqual({ ...data, daily: none(0) });
     // After a reset, no daily run from before it counts either.
     const reset = { ...data, counted: { floor: 12, runs: [] } };
@@ -255,6 +256,8 @@ describe("the profile's file", () => {
     );
     const { days: _, ...without } = data.daily;
     expect(() => decodeProfile(file(4, { ...data, daily: without }))).toThrow(/days is missing/);
+    const late = file(4, { ...data, daily: { ...data.daily, since: 1 } });
+    expect(() => decodeProfile(late)).toThrow(/since must be at most 0/);
     // Two versions of the content on one day are two entries.
     const twice = [first, { ...first, content: "00000000" }];
     const both = file(4, { ...data, daily: { ...data.daily, days: twice } });

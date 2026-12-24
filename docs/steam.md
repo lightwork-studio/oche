@@ -102,10 +102,10 @@ these that tells them apart:
 5. the one that has counted more darts.
 
 It keeps its run and everything it has counted. The other profile adds its unlocks and achievements,
-its better bests, and each total where its own is higher (`src/core/meta/merge.ts`). **Nothing is ever
-added up.** So when two PCs were played apart, the totals are those of the PC that has more, and may
-miss some of the other's darts. They never show more than was played, and no unlock or achievement is
-lost.
+its better bests, each total where its own is higher, and the better score of each daily run's day
+(`src/core/meta/merge.ts`). **Nothing is ever added up.** So when two PCs were played apart, the totals
+are those of the PC that has more, and may miss some of the other's darts. They never show more than was
+played, and no unlock or achievement is lost.
 
 **What makes way** is kept beside the saves when it holds anything more, such as a run in play that
 came further than on the PC where it ended. The PC that finds the conflict keeps it, run and profile
@@ -122,9 +122,14 @@ What this can't do:
 
 - There is one run. The other one of a conflict can only be brought back by hand, from its copy. The
   visits of the leg it was in aren't counted.
-- The daily run in play isn't synced. It waits on the PC it was started on. Its tries and scores are in the
-  profile, and of two profiles that are joined the better score of each day stays, and the higher number
-  of tries.
+- The daily run isn't synced. It waits on the PC it was started on, and its tries and scores are in the
+  profile. When two profiles are joined, each day keeps the better score and the higher number of tries.
+  The profile that stays may not know the daily run of the other PC, which would then count twice. So
+  unless both had counted the same daily runs, those started before that count no further on either PC.
+  They can be played on, and still improve their day's best. The next one counts as usual.
+- After a reset on another PC, nothing counts of the daily run this PC has from before it, its score
+  included. The bridge gives it a number from before the reset (`electron/steam/replacement.ts`), and
+  leaves the daily run's files alone otherwise.
 - A reset wins over everything played elsewhere before that PC has heard of it. That play is only in
   the copy.
 - A PC that was reset before it ever synced takes the cloud's progress, since it had no part in it.

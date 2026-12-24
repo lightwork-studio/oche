@@ -52,9 +52,11 @@ interface Played {
   readonly darts: number;
   readonly won: number;
   readonly lost: number;
+  /** Its run: the seed, and for a daily run, whose tries share one, a name of the try's own. */
   readonly seed: string;
   /** The starting style of the run. */
   readonly style: string;
+  readonly isDaily: boolean;
 }
 
 /** What a copy of the saves may know of. */
@@ -100,6 +102,8 @@ function referee(pcs: readonly FakePc[]) {
   const copies = new Map<string, Known>();
   const known = new Map<FakePc, Known>();
   const of = (pc: FakePc): Known => known.get(pc) ?? NOTHING;
+  /** How many tries at the daily run were started on each PC. */
+  const tries = new Map<FakePc, number>();
   const inCloud = (pc: FakePc): Known => copies.get(pc.steam.text ?? "") ?? NOTHING;
   /** Totals that never go down but by a reset. */
   const RISING = ["runs", "runsWon", "legsWon", "darts", "scored", "tons", "bulls"] as const;
@@ -165,6 +169,15 @@ function referee(pcs: readonly FakePc[]) {
       expect(won + lost, `${at}: runs with ${id}`).toBeLessThanOrEqual(runsWith(id));
     if (style !== NEW_PROFILE.style)
       expect(runsWith(style), `${at}: runs with the last style`).toBeGreaterThan(0);
+    // Today's tries, but for those a reset came in: nothing of them counts any more.
+    const legs = new Map<string, number>();
+    for (const p of played) if (p.isDaily) legs.set(p.seed, (legs.get(p.seed) ?? 0) + p.won);
+    for (const p of gone) legs.delete(p.seed);
+    const today = pc.today();
+    expect(today?.tries ?? 0, `${at}: tries`).toBeLessThanOrEqual(legs.size);
+    expect(today?.best?.legs ?? 0, `${at}: the day's best`).toBeLessThanOrEqual(
+      Math.max(0, ...legs.values()),
+    );
     const run = pc.run();
     // A reset keeps the run it came in, whatever another PC has made of that.
     if (run !== null && over.has(run.seed) && gone.size === 0 && !of(pc).mayBeReset)
@@ -241,13 +254,28 @@ function referee(pcs: readonly FakePc[]) {
         mayBeReset,
         played: new Set([
           ...played,
-          { darts, won, lost: fresh.length - won, seed: run.seed, style: run.style },
+          {
+            ...{ darts, won, lost: fresh.length - won },
+            ...{ seed: run.seed, style: run.style, isDaily: false },
+          },
         ]),
         gone,
         over: run.status === "playing" ? over : new Set([...over, run.seed]),
         ended:
           run.status === "playing" ? ended : longer(ended, new Map([[run.seed, legsSeen(run)]])),
       });
+      check(pc, at);
+      shown.set(pc, shownBy(pc.profile()));
+    },
+    /** The player finishes a leg of the daily run on this PC, or of a new try. */
+    playsDaily(pc: FakePc, at: string, darts: number, won: boolean, again: boolean) {
+      const goesOn = pc.daily()?.status === "playing" && !again;
+      if (!goesOn) tries.set(pc, (tries.get(pc) ?? 0) + 1);
+      pc.playDaily(darts, won, again);
+      const seed = `daily ${tries.get(pc)} on ${pc.name}`;
+      const style = pc.daily()?.style ?? "";
+      const leg = { darts, won: won ? 1 : 0, lost: won ? 0 : 1, seed, style, isDaily: true };
+      known.set(pc, { ...of(pc), played: new Set([...of(pc).played, leg]) });
       check(pc, at);
       shown.set(pc, shownBy(pc.profile()));
     },
@@ -312,7 +340,8 @@ async function live(life: Life, seed: string): Promise<void> {
       await judge.starts(pc, at, () => pc.start({ ...trouble, sync }), isWhole);
       for (let play = upTo(4); play > 0; play--) {
         const isNew = chance(0.1);
-        if (chance(0.5)) judge.plays(pc, at, () => pc.throwDarts(1 + upTo(8), isNew));
+        if (chance(0.3)) judge.playsDaily(pc, at, 9 + upTo(30), chance(0.7), chance(0.2));
+        else if (chance(0.5)) judge.plays(pc, at, () => pc.throwDarts(1 + upTo(8), isNew));
         else {
           const darts = 9 + upTo(30);
           const won = chance(0.65);

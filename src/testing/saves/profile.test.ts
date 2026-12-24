@@ -298,7 +298,9 @@ describe("a profile that sees daily runs among the others", () => {
     expect(sums({ ...counted(shuffled), style, tier, hints })).toEqual(sums(once));
   });
 
-  it("goes on from a profile of version 3, wherever in the run before them the update came", () => {
+  // It counts the same saves again for every place the update can come.
+  const updated = { timeout: TIMEOUT };
+  it("goes on from version 3, wherever in the run before them the update came", updated, () => {
     const before = savesOf("counted-3", 1);
     const after = [...triesAt(FIRST, 2), ...triesAt(SECOND, 3, { leg: 0, darts: 20 })];
     const straight = sums(counted([...before, ...after]));
@@ -322,7 +324,7 @@ describe("a profile that sees daily runs among the others", () => {
 });
 
 /** What a profile from before the daily run gets for it, when it was never reset. Written here by hand, as the migration has its own. */
-const NO_DAILY = { counted: { floor: 0, runs: [] }, days: [] };
+const NO_DAILY = { since: 0, counted: { floor: 0, runs: [] }, days: [] };
 
 /** What version 3 held of `profile`, which has seen no daily run. */
 function inVersion3({ daily, ...profile }: Profile): Omit<Profile, "daily"> {
@@ -571,7 +573,11 @@ describe("a profile of version 2, from before there were nights and spare legs",
       ...data,
       ...{ tiers: { [ONLY_NIGHT]: { won: 0, lost: 4 } }, tier: ONLY_NIGHT, hints: true },
       counted: countedInVersion3(data.counted),
-      daily: { counted: { floor: data.counted.floor, runs: [] }, days: [] },
+      daily: {
+        since: data.counted.floor,
+        counted: { floor: data.counted.floor, runs: [] },
+        days: [],
+      },
     });
   });
 
@@ -630,7 +636,11 @@ describe("a profile of version 1, from before there were starting styles", () =>
       style: ONLY_STYLE,
       ...{ tiers: { [ONLY_NIGHT]: { won: 3, lost: 1 } }, tier: ONLY_NIGHT, hints: true },
       counted: countedInVersion3(data.counted),
-      daily: { counted: { floor: data.counted.floor, runs: [] }, days: [] },
+      daily: {
+        since: data.counted.floor,
+        counted: { floor: data.counted.floor, runs: [] },
+        days: [],
+      },
     });
   });
 

@@ -2,6 +2,7 @@ import { daysWithin, joinDays } from "./daily";
 import {
   type Bests,
   type Earned,
+  lastOf,
   MAX_ENTRIES,
   nextRunNumber,
   type Profile,
@@ -16,9 +17,14 @@ type Tallies = Readonly<Record<string, Tally>>;
  * One of them stays as it is, with the runs it has counted. The other one gives it only what can never
  * count twice: what it has earned, its better bests, and each total where its own is higher. Nothing
  * is ever added up, since nobody can say for sure what the two have in common. So the totals can be
- * lower than what was played on both, but never higher, and never lower than either showed. The daily
- * runs' days are joined in the same way (`joinDays`). The next run is offered with the style, the tier
- * and the hints of the one that stays.
+ * lower than what was played on both, but never higher, and never lower than either showed. The next run
+ * is offered with the style, the tier and the hints of the one that stays.
+ *
+ * **The daily runs.** Their days are joined in the same way (`joinDays`). The daily run itself isn't brought
+ * from PC to PC as the other run is: each PC keeps its own, whichever profile stays. The one that stays
+ * may not know the daily run of the other's PC, which would then count once more. So unless both counted
+ * the same daily runs, none of them counts on, here or there. It can be played on, and still improve its
+ * day's best.
  */
 export function joinProfiles(stays: Profile, other: Profile): Profile {
   const joinTallies = (a: Tallies, b: Tallies): Tallies =>
@@ -39,7 +45,16 @@ export function joinProfiles(stays: Profile, other: Profile): Profile {
     hints: stays.hints,
     unlocks: joinEarned(stays.unlocks, other.unlocks),
     achievements: joinEarned(stays.achievements, other.achievements),
-    daily: { counted: stays.daily.counted, days: joinDays(stays.daily.days, other.daily.days) },
+    daily: joinDaily(stays.daily, other.daily),
+  };
+}
+
+function joinDaily(stays: Profile["daily"], other: Profile["daily"]): Profile["daily"] {
+  const floor = Math.max(lastOf(stays.counted), lastOf(other.counted));
+  return {
+    since: Math.max(stays.since, other.since),
+    counted: same(stays.counted, other.counted) ? stays.counted : { floor, runs: [] },
+    days: joinDays(stays.days, other.days),
   };
 }
 

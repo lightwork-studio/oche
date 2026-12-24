@@ -153,8 +153,11 @@ export interface SavedRun {
   readonly run: RunState | null;
   /** Whether the title can go on with it. */
   readonly canContinue: boolean;
-  /** Whether it is stored as the profile last counted it. */
-  readonly stored: boolean;
+  /**
+   * Whether its file may still hold a run with a stand-in number. The profile can't be saved then: it counts
+   * the run under its own number, and would count it again when the file is loaded.
+   */
+  readonly unnumbered: boolean;
   /** Gives it its own number, if the profile can say it by now, and stores it with that. */
   settle(haste: Haste | undefined): void;
   /** Tries again what failed, while the other run is the one on show. */
@@ -175,11 +178,11 @@ export function shareProgress(options: RunSceneOptions = {}): SharedProgress {
   const storage = options.storage === undefined ? pageStorage(window).saves : options.storage;
   const patience = createPatience();
   const runs: SavedRun[] = [];
-  const allStored = (): boolean => runs.every((r) => r.stored);
+  const allNumbered = (): boolean => runs.every((r) => !r.unnumbered);
   const keeper =
     options.profile === false
       ? null
-      : createProfileKeeper(storage, GAME_CONTENT, patience, allStored);
+      : createProfileKeeper(storage, GAME_CONTENT, patience, allNumbered);
   return { storage, patience, keeper, runs, preview: null };
 }
 
@@ -338,6 +341,8 @@ export function createRunGame(
   let started = !fresh || !inMenu;
   /** Whether the slot holds `session`'s run: it was loaded from there, or saved there since. */
   let inSlot = !fresh;
+  /** Whether the file holds a run with a stand-in number, as far as the game knows. */
+  let unnumbered = !fresh && session.run.provisional;
   /** Whether the leg at the oche is a boss's: somebody with a house rule. */
   const atBoss = (): boolean => session.quirk?.rule === true;
   /**
@@ -465,10 +470,16 @@ export function createRunGame(
     // version's save refuses every one.
     dirty = !result.ok && result.reason !== "read-only" && storage !== null;
     failures = dirty ? failures + 1 : 0;
-    if (result.ok) inSlot = true;
+    if (result.ok) {
+      inSlot = true;
+      unnumbered = session.run.provisional;
+    }
     // A newer version wrote the save while this run played: from now on nothing is saved, and the
     // slot holds that version's save rather than this run.
-    if (slot.readOnly) inSlot = false;
+    if (slot.readOnly) {
+      inSlot = false;
+      unnumbered = false;
+    }
     if (slot.readOnly && !wasReadOnly) notice = "newer";
     // A save that is refused has its notice. One that failed is warned about once, not at every try.
     const refused = !result.ok && (result.reason === "read-only" || result.reason === "locked");
@@ -494,8 +505,8 @@ export function createRunGame(
     get canContinue() {
       return canContinue();
     },
-    get stored() {
-      return !(dirty && saved?.ok === false && saved.reason === "storage");
+    get unnumbered() {
+      return unnumbered;
     },
     settle(haste) {
       if (started && settle(session)) store(haste);
@@ -562,6 +573,7 @@ export function createRunGame(
     session = loaded.value;
     started = true;
     inSlot = true;
+    unnumbered = session.run.provisional;
     dirty = false;
     failures = 0;
     catchUp(haste);
