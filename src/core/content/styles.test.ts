@@ -46,8 +46,8 @@ describe("the starting styles", () => {
 
   it("say what they do, what helps first", () => {
     expect(gearLines(styleOf("old-pair").gear)).toEqual([
-      { text: "Trebles 110% wider", tone: "good" },
-      { text: "Doubles 120% wider", tone: "good" },
+      { text: "Trebles 100% wider", tone: "good" },
+      { text: "Doubles 110% wider", tone: "good" },
       { text: "Bulls 50% wider", tone: "good" },
       { text: "Aim sways 35% less", tone: "good" },
       { text: "Room for 4 upgrades", tone: "plain" },

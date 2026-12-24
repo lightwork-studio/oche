@@ -85,7 +85,7 @@ export const STYLES: readonly StyleDef[] = Object.freeze([
     "old-pair",
     "The Old Pair",
     "Heavy, true, and one short: the third went behind the radiator years ago.",
-    { darts: 2, treble: 2.1, double: 2.2, outerBull: 1.5, bull: 1.5, sway: 0.65 },
+    { darts: 2, treble: 2, double: 2.1, outerBull: 1.5, bull: 1.5, sway: 0.65 },
   ),
   style(
     "handful",
