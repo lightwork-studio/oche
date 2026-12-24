@@ -372,6 +372,8 @@ test.describe("what the player earns", () => {
       });
     }
     await page.setViewportSize({ width: 1280, height: 720 });
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await page.getByTestId("result-action").click();
     await advance(page, 400);
     await expect(page.getByTestId("summary-earned")).toContainText("Unlocked: Second Wind");

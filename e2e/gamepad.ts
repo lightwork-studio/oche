@@ -31,26 +31,41 @@ declare global {
   }
 }
 
-/** Puts a gamepad on the page, from its next load on, that only does what the test tells it. */
-export async function plugIn(page: Page, id = "Xbox 360 Controller"): Promise<void> {
-  await page.addInitScript((id) => {
-    const pad: FakePad = { id, connected: true, axes: [0, 0, 0, 0], values: Array(17).fill(0) };
-    window.__pad = pad;
-    // A new object each time, as a browser gives a page the pad's state at that moment.
-    navigator.getGamepads = () => [
-      pad.connected
-        ? ({
-            id: pad.id,
-            index: 0,
-            connected: true,
-            mapping: "standard",
-            timestamp: performance.now(),
-            axes: [...pad.axes],
-            buttons: pad.values.map((value) => ({ value, pressed: value > 0, touched: value > 0 })),
-          } as unknown as Gamepad)
-        : null,
-    ];
-  }, id);
+/**
+ * Puts a gamepad on the page, from its next load on, that only does what the test tells it. `other` makes it
+ * a device that isn't a gamepad, with its axes where they rest.
+ */
+export async function plugIn(
+  page: Page,
+  id = "Xbox 360 Controller",
+  other: { readonly axes: readonly number[] } | null = null,
+): Promise<void> {
+  await page.addInitScript(
+    ({ id, other }) => {
+      const axes = [...(other?.axes ?? [0, 0, 0, 0])];
+      const pad: FakePad = { id, connected: true, axes, values: Array(other ? 0 : 17).fill(0) };
+      window.__pad = pad;
+      // A new object each time, as a browser gives a page the pad's state at that moment.
+      navigator.getGamepads = () => [
+        pad.connected
+          ? ({
+              id: pad.id,
+              index: 0,
+              connected: true,
+              mapping: other === null ? "standard" : "",
+              timestamp: performance.now(),
+              axes: [...pad.axes],
+              buttons: pad.values.map((value) => ({
+                value,
+                pressed: value > 0,
+                touched: value > 0,
+              })),
+            } as unknown as Gamepad)
+          : null,
+      ];
+    },
+    { id, other },
+  );
 }
 
 /** Holds a button down, or lets it go. The game sees it when it next looks. */

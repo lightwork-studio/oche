@@ -17,13 +17,14 @@ import { createPadTracker, DEAD_ZONE, type PadState } from "./gamepad";
 import { tableOf } from "./remap";
 
 /** A pad that isn't there: the test holds its buttons. */
-function fakePad(index = 0, id = "Test Pad") {
+function fakePad(index = 0, id = "Test Pad", mapping = "standard") {
   const values = Array.from({ length: 17 }, () => 0);
   const axes = [0, 0, 0, 0];
   const state: PadState = {
     id,
     index,
     connected: true,
+    mapping,
     axes,
     get buttons() {
       return values.map((value) => ({ value, pressed: value > 0 }));
@@ -129,6 +130,87 @@ describe("the gamepad", () => {
     tracker.poll();
     tracker.poll();
     expect(tracker.touches).toBe(1);
+  });
+
+  it("leaves out a throttle, pedals and an old joystick, whatever they do", () => {
+    const pedals = fakePad(0, "Pedals", "");
+    pedals.axes.splice(0, 4, 0, -1, 0);
+    const throttle = fakePad(1, "Throttle", "");
+    throttle.axes.splice(0, 4, -1, -1, 0, 0);
+    const { tracker } = setup(pedals, throttle);
+    tracker.poll();
+    throttle.axes.splice(0, 4, 0, 0, 0, 0);
+    tracker.poll();
+    throttle.axes.splice(0, 4, 1, 0, 0, 0);
+    throttle.values[PAD.south] = 1;
+    tracker.poll();
+    expect([tracker.kind, tracker.touches, tracker.downs]).toEqual([null, 0, 0]);
+    expect(tracker.stick("left")).toEqual({ x: 0, y: 0 });
+  });
+
+  it("finds the gamepad behind a throttle", () => {
+    const throttle = fakePad(0, "Throttle", "");
+    throttle.axes.splice(0, 2, -1, -1);
+    const pad = fakePad(1, "DualSense Wireless Controller");
+    const { tracker } = setup(throttle, pad);
+    tracker.poll();
+    expect([tracker.kind, tracker.touches]).toEqual(["playstation", 0]);
+    pad.axes[0] = 1;
+    tracker.poll();
+    expect([tracker.stick("left").x, tracker.touches]).toEqual([1, 1]);
+  });
+
+  it("counts a stick only once it has been in its middle, each for itself", () => {
+    const pad = fakePad();
+    pad.axes.splice(0, 4, -1, -1, 0, 0);
+    const { tracker } = setup(pad);
+    tracker.poll();
+    expect([tracker.stick("left"), tracker.touches]).toEqual([{ x: 0, y: 0 }, 0]);
+    // The other stick and the buttons work meanwhile.
+    pad.axes[3] = -1;
+    pad.values[PAD.south] = 1;
+    tracker.poll();
+    expect([tracker.stick("right").y, tracker.presses("confirm")]).toEqual([1, 1]);
+    // A worn stick rests a little off the middle, and that is at rest too.
+    pad.axes.splice(0, 2, 0.2, 0.05);
+    tracker.poll();
+    pad.axes.splice(0, 2, 0, -1);
+    tracker.poll();
+    expect(tracker.stick("left")).toEqual({ x: 0, y: 1 });
+  });
+
+  it("knows a pad's sticks again after the page was behind, another pad's turn or a lost connection", () => {
+    const one = fakePad(0, "One");
+    const two = fakePad(1, "Two");
+    const { page, tracker } = setup(one, two);
+    tracker.poll();
+    one.axes[0] = 1;
+    page.active = false;
+    tracker.poll();
+    page.active = true;
+    tracker.poll();
+    expect(tracker.stick("left").x).toBe(1);
+    // The second pad takes over with its stick already out.
+    two.axes[0] = -1;
+    tracker.poll();
+    two.values[PAD.south] = 1;
+    tracker.poll();
+    expect(tracker.stick("left").x).toBe(-1);
+    page.pads = [one.state, null];
+    tracker.poll();
+    page.pads = [one.state, two.state];
+    two.values[PAD.south] = 0;
+    tracker.poll();
+    two.values[PAD.south] = 1;
+    tracker.poll();
+    expect([tracker.kind, tracker.stick("left").x]).toEqual(["xbox", -1]);
+    // Another device in its place starts afresh.
+    const three = fakePad(1, "Three");
+    three.axes[0] = -1;
+    three.values[PAD.south] = 1;
+    page.pads = [null, three.state];
+    tracker.poll();
+    expect(tracker.stick("left").x).toBe(0);
   });
 });
 

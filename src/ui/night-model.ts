@@ -1,5 +1,6 @@
 import { TIERS, tierLines, tierOf } from "../core/content/tiers";
 import { NO_HINTS_SCORE, type RunTerms, scoreFactor, termsOf } from "../core/run/terms";
+import { count } from "./count";
 
 /**
  * The difficulty tier and the hints as the player reads them: the night of the week a run is
@@ -99,7 +100,7 @@ export function scoreRows(run: {
     ...(terms.hintsScore === 1 ? [] : [`no hints ${factorOf(terms.hintsScore)}`]),
   ];
   return [
-    { label: "Points", value: [run.score, ...factors].join(", ") },
-    { label: "Run score", value: String(run.total) },
+    { label: "Points", value: [count(run.score), ...factors].join(", ") },
+    { label: "Run score", value: count(run.total) },
   ];
 }

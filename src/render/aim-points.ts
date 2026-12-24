@@ -3,6 +3,7 @@ import type { OcheConditions } from "../core/play/conditions";
 import { smokeOver } from "../core/play/cover";
 import type { PlayState } from "../core/play/play";
 import type { TextSize } from "../platform/settings";
+import { count } from "../ui/count";
 
 /**
  * The number beside the aim: what a dart on the aimed field would score, when effects change the
@@ -139,7 +140,7 @@ export function createAimPointsOverlay(root: HTMLElement): AimPointsOverlay {
   const write = (points: AimedPoints): void => {
     const { bust, plain } = points;
     const change = bust ? 0 : Math.sign(points.points - plain);
-    text.textContent = bust ? "Bust" : String(points.points);
+    text.textContent = bust ? "Bust" : count(points.points);
     const ink = bust || change < 0 ? "--kit-alarm" : change > 0 ? "--kit-brass-light" : "--kit-ink";
     group.style.fill = `var(${ink})`;
     group.style.opacity = bust || change !== 0 ? STRONG : FAINT;

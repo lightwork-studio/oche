@@ -208,14 +208,29 @@ describe("what was just earned", () => {
     const name = (id: string): string =>
       hasStyle(id) ? styleOf(id).name : GAME_CONTENT.get(id).name;
     expect(earnedInRun(input({ profile, run: 2 }))).toEqual([
-      { label: "Unlocked", value: `${name("prize-cheque")}, ${name("second-wind")}` },
+      { label: "Unlocked", value: `${name("prize-cheque")} · ${name("second-wind")}` },
     ]);
     expect(earnedInRun(input({ profile, run: 9 }))).toEqual([]);
 
     const many = { ...profile, unlocks: UNLOCKS.map(({ id }) => ({ id, run: 3 })) };
     const [unlocked] = earnedInRun(input({ profile: many, run: 3 }));
     const shown = UNLOCKS.slice(0, SUMMARY_NAMES).map((u) => name(u.id));
-    expect(unlocked?.value).toBe(`${shown.join(", ")}, and ${UNLOCKS.length - SUMMARY_NAMES} more`);
+    expect(unlocked?.value).toBe(
+      `${shown.join(" · ")} · and ${UNLOCKS.length - SUMMARY_NAMES} more`,
+    );
+  });
+
+  it("shows where a name with a comma ends in the summary", () => {
+    const names = ["New Lampshade, Please", "They Heard It Next Door", "My Double, That One"];
+    const achievements = names.map((n) => {
+      const id = ACHIEVEMENTS.find((a) => a.name === n)?.id;
+      if (id === undefined) throw new Error(`no achievement called ${n}`);
+      return { id, run: 2 };
+    });
+    const [achieved] = earnedInRun(
+      input({ profile: { ...played(), unlocks: [], achievements }, run: 2 }),
+    );
+    expect(achieved?.value.split(" · ")).toEqual(names);
   });
 
   it("leaves out of the last run's summary what was met before the game had it", () => {
