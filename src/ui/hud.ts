@@ -589,9 +589,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        const won = p.legs === null ? null : `Legs ${p.legs}`;
-        const starts = won === null ? "Starts" : "starts";
-        r.legs.textContent = [won, p.first ? starts : null].filter((t) => t !== null).join("  ·  ");
+        // A run has one leg against each opponent, so it says who starts and counts none.
+        const starts = p.first ? "Starts" : "";
+        r.legs.textContent = p.legs === null ? starts : `Legs ${p.legs}`;
         r.legs.hidden = r.legs.textContent === "";
         r.score.textContent = count(p.score);
       });
