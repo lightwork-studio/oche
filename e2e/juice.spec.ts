@@ -1,6 +1,15 @@
 import type { Page } from "@playwright/test";
 import type { TestState } from "../src/testing/hook";
-import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
+import {
+  advance,
+  expect,
+  pickStyle,
+  readState,
+  scenarioUrl,
+  settingsPage,
+  test,
+  waitForReady,
+} from "./support";
 
 async function game(page: Page): Promise<NonNullable<TestState["game"]>> {
   const { game } = await readState(page);
@@ -142,6 +151,10 @@ test.describe("juice", () => {
       muted: false,
       reducedMotion: false,
       throwing: "click",
+      swayAssist: "off",
+      textSize: "normal",
+      colours: "usual",
+      bindings: {},
     });
     const panel = page.getByTestId("settings-panel");
     await expect(panel).toBeHidden();
@@ -157,6 +170,7 @@ test.describe("juice", () => {
     }
     await page.getByTestId("mute").check();
     await page.getByTestId("mute").uncheck();
+    await settingsPage(page, "picture");
     await page.getByTestId("reduced-motion").check();
     await expect(page.getByTestId("hud")).toHaveAttribute("data-reduced-motion", "true");
 
@@ -177,6 +191,10 @@ test.describe("juice", () => {
       muted: false,
       reducedMotion: true,
       throwing: "click",
+      swayAssist: "off",
+      textSize: "normal",
+      colours: "usual",
+      bindings: {},
     });
 
     await page.keyboard.press("Escape");
@@ -196,6 +214,10 @@ test.describe("juice", () => {
       muted: false,
       reducedMotion: true,
       throwing: "click",
+      swayAssist: "off",
+      textSize: "normal",
+      colours: "usual",
+      bindings: {},
     });
     await expect(page.getByTestId("hud")).toHaveAttribute("data-reduced-motion", "true");
     await page.getByTestId("settings-button").click();
@@ -228,20 +250,28 @@ test.describe("juice", () => {
     expect(after.input.keys).toEqual([]);
     expect(after.game?.breath).toEqual(before.breath);
 
-    // Tab stays in the dialog: on to the flick, reduce motion, resetting the progress, the gear, and
-    // round to the volume.
-    await page.keyboard.press("Tab");
-    await expect(page.getByTestId("flick")).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByTestId("reduced-motion")).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByTestId("reset-open")).toBeFocused();
+    // Tab stays in the dialog: round to the gear, and on to the tab of the open page.
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("settings-button")).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(page.getByTestId("volume")).toBeFocused();
+    await expect(page.getByTestId("settings-tab-sound")).toBeFocused();
+    // The arrows turn the pages, and Tab goes on into the one that is open.
+    for (const [tab, first] of [
+      ["picture", "text-size"],
+      ["game", "flick"],
+      ["controls", "bind-throw-hand"],
+    ] as const) {
+      await page.keyboard.press("ArrowRight");
+      await expect(page.getByTestId(`settings-tab-${tab}`)).toBeFocused();
+      await expect(page.getByTestId(`settings-page-${tab}`)).toBeVisible();
+      await page.keyboard.press("Tab");
+      await expect(page.getByTestId(first)).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+    }
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByTestId("settings-button")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByTestId("bindings-reset")).toBeFocused();
 
     // Escape closes it and leaves nothing focused, so Space is the breath again.
     await page.keyboard.press("Escape");

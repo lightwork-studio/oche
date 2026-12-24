@@ -27,8 +27,8 @@ import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
-import { BINDINGS } from "../platform/bindings";
 import { createControls } from "../platform/controls";
+import { SWAY_LEFT } from "../platform/settings";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { createUiSounds } from "../ui/ui-sounds";
@@ -84,9 +84,6 @@ import { createThrowShow } from "./throw-show";
 import type { VenueId } from "./venue";
 import { DEFAULT_VENUE } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
-
-/** The key held to steady the breath. */
-export const BREATHE_KEY = BINDINGS.breathe.keys[0] ?? "Space";
 
 export interface ThrowSceneOptions {
   /** The board before effects. */
@@ -352,6 +349,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (cue !== null) audio.play(cue, steps * FIXED_STEP_MS);
       },
       onLeaveShop: () => game.leaveShop?.(),
+      listenPad: (heard) => controls.listen(heard),
       onFocusMove: () => audio.play({ name: "hover" }, steps * FIXED_STEP_MS),
       settings,
     });
@@ -399,6 +397,10 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     const surface = new THREE.Vector3();
     /** Flight paths by dart, kept while the dart's landing stays the same. */
     const paths = new Map<number, { landing: { x: number; y: number }; path: FlightPath }>();
+
+    /** The share of the sway the player's assist leaves, for the throw and the reticle alike. */
+    const swayLeft = (): number => SWAY_LEFT[settings.get().swayAssist];
+    const summarize = () => summarizePlay(game.state, game.config, swayLeft());
 
     /** Whether the visit on show is the player's, whose darts leave from the hand on screen. */
     const yourVisit = (): boolean => game.config.seats[game.state.turn]?.kind === "human";
@@ -465,7 +467,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         show.stepMarks(dtMs);
         controls.poll();
         const hands = controls.step(dtMs, {
-          open: !game.waiting,
+          open: !game.waiting && !hud.settingsOpen(),
           aim: game.state.aim,
           toBoard: (pointer) => stage.viewportToBoard(pointer),
         });
@@ -495,7 +497,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const yours = yourVisit();
         const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;
         const events = game.step(
-          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push },
+          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push, swayLeft: swayLeft() },
           dtMs,
         );
         const thrown = yours && events.some((e) => e.type === "released");
@@ -546,11 +548,13 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // Every frame, not every step: a paused game takes no steps, and its menu has a gamepad too. It
         // comes first, so what a press changes is in this frame, also when it would have been left out.
         controls.poll();
-        for (const press of controls.menu()) hud.press(press);
+        const waits = game.waiting || game.paused === true || hud.settingsOpen();
+        for (const press of controls.menu(waits)) hud.press(press);
         // The player can't throw any more until they have picked something else up.
         if (controls.lost()) game.pause?.();
         if (game.paused === true) controls.rest();
         showBoard();
+        stage.setSafeColours(settings.get().colours === "safe");
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
         if (game.nextVenue) stage.prepareVenue(game.nextVenue);
@@ -562,7 +566,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           mood: game.paused === true ? "paused" : game.waiting ? "calm" : "play",
           crowd: crowdLevel(state, config),
         });
-        const play = summarizePlay(state, config);
+        const play = summarize();
         const reducedMotion = settings.reducedMotion();
         const { waiting, paused = false } = game;
         const { gripped } = controls.view;
@@ -678,6 +682,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           yours && run?.stats.terms.hints !== false ? pointsNow(state, config, board) : null,
           aimAt,
           aimPointsShown(state, play.conditions, shown),
+          settings.get().textSize,
         );
         if (shaking) {
           stage.camera.quaternion.copy(rest);
@@ -701,8 +706,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),
       venue: () => stage.venue,
-      play: () => summarizePlay(game.state, game.config),
-      hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun(), called),
+      play: summarize,
+      hud: (): HudModel => hudModel(summarize(), game.hudRun(), called),
       controls: () => controls.view,
       run: () => game.run(),
       juice: () => {

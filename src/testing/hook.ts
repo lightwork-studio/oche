@@ -4,6 +4,8 @@ import type { PlaySummary } from "../core/play/play";
 import type { Vec2 } from "../core/vec2";
 import type { ControlsView, Scheme } from "../platform/controls";
 import { BUTTON_BITS, type InputSnapshot } from "../platform/input";
+import type { BindingChanges } from "../platform/remap";
+import type { Colours, SwayAssist, TextSize } from "../platform/settings";
 import type { BanterView } from "../render/banter";
 import type { ClockMode } from "../render/loop";
 import type { MomentsSummary } from "../render/moments";
@@ -123,6 +125,10 @@ export interface TestState {
     readonly muted: boolean;
     readonly reducedMotion: boolean;
     readonly throwing: Scheme;
+    readonly bindings: BindingChanges;
+    readonly colours: Colours;
+    readonly textSize: TextSize;
+    readonly swayAssist: SwayAssist;
   };
 }
 

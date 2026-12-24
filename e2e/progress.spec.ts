@@ -5,25 +5,24 @@ import { quirkDetail } from "../src/core/content/quirks";
 import { ACHIEVEMENTS } from "../src/core/meta/achievements";
 import { NEW_PROFILE } from "../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { NOTICES } from "../src/ui/hud-model";
 import { RESET_GUARD_MS } from "../src/ui/progress-model";
 import {
   advance,
-  expect as expectSoon,
+  expect,
   pickStyle,
   readState,
   scenarioUrl,
+  settingsPage,
   test,
   waitForReady,
 } from "./support";
 
 /**
  * What outlives a run: the record book, the notes of what was just earned, the summary's lines and
- * the reset. The HUD draws a new screen with the next frame, and CI's software GPU can hold one up
- * for longer than the default 5 s.
+ * the reset.
  */
-const FRAME_WAIT_MS = 30_000;
-const expect = expectSoon.configure({ timeout: FRAME_WAIT_MS });
 
 const PROFILE_KEY = "oche.save.profile";
 const SIZES = [
@@ -185,7 +184,7 @@ test.describe("what the player earns", () => {
       await advance(page, 1500);
       const notes = page.locator(".hud-earned-note");
       await expect(notes).toHaveCount(3);
-      const clash = (longest: typeof LONGEST): string[] => {
+      const clash = ({ longest, sizes }: { longest: typeof LONGEST; sizes: readonly string[] }) => {
         const hook = window.__oche;
         if (!hook) throw new Error("no test hook on this page");
         // Time is frozen, so the HUD doesn't draw over what is set here before it is measured: the
@@ -232,9 +231,16 @@ test.describe("what the player earns", () => {
           "banter",
         ];
         const found: string[] = [];
-        for (const note of document.querySelectorAll(".hud-earned-note")) {
+        const root = document.querySelector<HTMLElement>("[data-text-size]");
+        if (root === null) throw new Error("the page has no text size");
+        const set = root.dataset.textSize;
+        const everySize = sizes.flatMap((size) =>
+          [...document.querySelectorAll(".hud-earned-note")].map((note) => ({ size, note })),
+        );
+        for (const { size, note } of everySize) {
+          root.dataset.textSize = size;
           const b = note.getBoundingClientRect();
-          const name = note.textContent;
+          const name = `${size}: ${note.textContent}`;
           if (b.left < 0 || b.right > innerWidth || b.bottom > innerHeight) {
             found.push(`${name} leaves the window`);
           }
@@ -253,12 +259,14 @@ test.describe("what the player earns", () => {
             }
           }
         }
+        root.dataset.textSize = set;
         return found;
       };
-      expect(await page.evaluate(clash, LONGEST)).toEqual([]);
+      const words = { longest: LONGEST, sizes: TEXT_SIZES };
+      expect(await page.evaluate(clash, words)).toEqual([]);
       // With a notice about the save up, they are clear of that as well.
       await showNotice(page, LONGEST.notice);
-      expect(await page.evaluate(clash, LONGEST), "with a notice").toEqual([]);
+      expect(await page.evaluate(clash, words), "with a notice").toEqual([]);
       // Each comes with its sound.
       expect((await readState(page)).sounds.filter((s) => s.name === "unlock")).toHaveLength(3);
       // And goes again on its own.
@@ -404,6 +412,7 @@ test.describe("resetting the progress", () => {
     await page.goto("/?seed=reset-e2e");
     await waitForReady(page);
     await page.getByTestId("title-settings").click();
+    await settingsPage(page, "game");
     await page.getByTestId("reset-open").click();
     // The focus is on the way out, and Escape takes it too, without closing the settings.
     await expect(page.getByTestId("reset-keep")).toBeFocused();
@@ -453,6 +462,7 @@ test.describe("resetting the progress", () => {
       expect((await readState(page)).run?.paused).toBe(true);
     }
     await page.getByTestId(`${where}-settings`).click();
+    await settingsPage(page, "game");
     await expect(page.getByTestId("reset-open")).toBeVisible();
   }
 
@@ -573,6 +583,7 @@ test.describe("resetting the progress", () => {
       await page.goto(scenarioUrl("menu-title", "1"));
       await waitForReady(page);
       await page.getByTestId("title-settings").click();
+      await settingsPage(page, "game");
       const was = await boxOf(page, "reset-open");
       await page.getByTestId("reset-open").click();
       await expect(page.getByTestId("reset-question")).toBeVisible();

@@ -74,6 +74,16 @@ export async function onlyCount(page: Page, on: boolean): Promise<void> {
   await page.evaluate((on) => void Object.assign(window, { onlyCounts: on }), on);
 }
 
+/**
+ * From the page's next load on, its draw calls draw nothing. For the tests that look only at the HUD, at
+ * what the game says or at where things are: the game does all of its own work, and the software GPU's
+ * share, which is most of what a load and a new window size cost, falls away.
+ */
+export async function drawNothing(page: Page): Promise<void> {
+  await countGpuWork(page);
+  await page.addInitScript(() => void Object.assign(window, { onlyCounts: true }));
+}
+
 /** Moves on by `ms`, and says what the page has made on the GPU by then and what the frame drew. */
 export async function gpuWork(page: Page, ms: number): Promise<GpuWork> {
   return page.evaluate(async (ms) => {

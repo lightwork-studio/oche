@@ -7,7 +7,7 @@ import { RUN_SLOT } from "../src/platform/run-save";
 import { slotFiles } from "../src/platform/save-slot";
 import { SAVE_KEY_PREFIX } from "../src/platform/storage";
 import { focused, lean, look, PAD, plugIn, tap } from "./gamepad";
-import { countGpuWork, type GpuWork, gpuWork } from "./gpu-work";
+import { countGpuWork, drawNothing, type GpuWork, gpuWork } from "./gpu-work";
 import {
   advance,
   drawFrame,
@@ -15,6 +15,7 @@ import {
   readState,
   scenarioUrl,
   sendInput,
+  settingsPage,
   test,
   waitForReady,
 } from "./support";
@@ -102,6 +103,7 @@ test.describe("frames that are left out", () => {
     await page.goto(scenarioUrl("run-no-hints", "1"));
     await waitForReady(page);
     await page.getByTestId("settings-button").click();
+    await settingsPage(page, "game");
     await page.getByTestId("flick").click();
     await page.keyboard.press("Escape");
     await advance(page, GUARD_MS);
@@ -147,6 +149,7 @@ test.describe("the points beside the aim", () => {
     const beside = await number.boundingBox();
 
     await page.getByTestId("settings-button").click();
+    await settingsPage(page, "game");
     await page.getByTestId("flick").click();
     await page.keyboard.press("Escape");
     await sendInput(page, { type: "pointer-move", x: 0.5, y: 0.5 });
@@ -161,6 +164,47 @@ test.describe("the points beside the aim", () => {
     await drawFrame(page);
     await expect(number).toHaveText("70");
     expect(await number.boundingBox()).toEqual(bull);
+  });
+
+  test("grow with the text size and take the safe colours, at once and as quiet as before", async ({
+    page,
+  }) => {
+    // The number is part of the page, not of the picture.
+    await drawNothing(page);
+    await page.goto(scenarioUrl("leg-changed-scores", "1"));
+    await waitForReady(page);
+    const number = page.getByTestId("aim-points");
+    // A single pays nothing here, so it is the number with the triangle down.
+    const single = await page.evaluate(() => window.__oche?.boardToViewport({ x: 0, y: 70 }));
+    await sendInput(page, { type: "pointer-move", x: single?.x ?? 0, y: single?.y ?? 0 });
+    await advance(page, 20);
+    await expect(number).toHaveText("0", SOON);
+    const look = () =>
+      number.evaluate((text) => {
+        const group = text.parentElement;
+        const mark = group?.querySelector("path");
+        if (!group || !mark) throw new Error("the number has no triangle");
+        const { fill, opacity } = getComputedStyle(group);
+        const { height } = text.getBoundingClientRect();
+        return { fill, opacity, height, mark: getComputedStyle(mark).fill };
+      });
+    const usual = await look();
+    expect(usual).toMatchObject({ fill: "rgb(255, 128, 98)", opacity: "0.85" });
+    expect(usual.mark).toBe(usual.fill);
+
+    await page.getByTestId("settings-button").click();
+    await settingsPage(page, "picture");
+    await page.getByTestId("text-size").selectOption("largest");
+    await page.getByTestId("safe-colours").click();
+    await page.keyboard.press("Escape");
+    // No time passes, so only the settings can have it drawn again.
+    await advance(page, 0);
+    await expect.poll(async () => (await look()).height / usual.height, SOON).toBeCloseTo(17 / 13);
+    expect(await look()).toMatchObject({
+      fill: "rgb(255, 124, 154)",
+      mark: "rgb(255, 124, 154)",
+      opacity: "0.85",
+    });
   });
 
   test("are a hint: a run without hints doesn't show them", async ({ page }) => {

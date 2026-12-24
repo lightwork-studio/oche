@@ -1,5 +1,5 @@
 import type { DisplayState } from "../src/platform/desktop";
-import { expect, test, waitForReady } from "./support";
+import { expect, settingsPage, test, waitForReady } from "./support";
 
 /** The desktop build's options, which `electron/e2e/` tests, have no place in a browser. */
 test("a browser shows no display options and no Quit game", async ({ page }) => {
@@ -70,12 +70,10 @@ test.describe("with the desktop build's options", () => {
       await page.getByTestId("title-settings").click();
       await page.getByTestId("mute").check();
       await expect(page.getByTestId("settings-not-kept")).toBeVisible();
+      await settingsPage(page, "picture");
       await expect(page.getByTestId("vsync-note")).toHaveText(
         "Restart the game to turn VSync off.",
       );
-      // The tallest it gets: with the question before a reset.
-      await page.getByTestId("reset-open").click();
-      await expect(page.getByTestId("reset-question")).toBeVisible();
       const panel = page.getByTestId("settings-panel");
       const box = await panel.boundingBox();
       if (box === null) throw new Error("the panel isn't on screen");
@@ -89,6 +87,8 @@ test.describe("with the desktop build's options", () => {
         return [...el.querySelectorAll<HTMLElement>("*:not(option)")]
           .filter((part) => {
             const r = part.getBoundingClientRect();
+            // The other pages.
+            if (part.getClientRects().length === 0) return false;
             const inside =
               r.top >= outer.top &&
               r.bottom <= outer.bottom &&

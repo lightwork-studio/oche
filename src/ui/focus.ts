@@ -1,4 +1,4 @@
-import { isKey } from "../platform/bindings";
+import { BINDINGS, isKey } from "../platform/bindings";
 import type { MenuPress } from "../platform/controls";
 import { type Direction, nextInGrid } from "./focus-grid";
 
@@ -14,10 +14,14 @@ import { type Direction, nextInGrid } from "./focus-grid";
  * be read.
  *
  * - **Keyboard:** the arrows move the focus. Left and right belong to a slider, a list or a text field
- *   while it has the focus. Tab, Enter and Space work as in any page.
+ *   while it has the focus. Tab, Enter and Space work as in any page. Where the player has put these
+ *   controls on keys of their own, those do the same.
  * - **Gamepad:** the stick and the arrows' pad move it, the bottom button presses. Left and right change a
  *   slider or a list. While the gamepad is in use something on the screen always has the focus, and
  *   `data-device` on the HUD has it drawn (`focus.css`).
+ *
+ * A list that is only read has the focus where it is longer than its place (`.hud-scrolls`): up and down
+ * scroll it, and leave it at its ends.
  *
  * A control that is drawn again, such as an offer that was just bought, keeps the focus: by its test ID,
  * or else the nearest one takes it. That is for a player with the keys. A click with the mouse focuses a
@@ -91,7 +95,9 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
   };
   const focus = (layer: FocusLayer, element: HTMLElement): void => {
     element.focus();
-    element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    // All of what it stands on, such as the item a button buys.
+    const whole = element.closest(".hud-offer, .hud-owned") ?? element;
+    whole.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     note(layer, element);
   };
   const start = (layer: FocusLayer, to: Direction | null): void => {
@@ -129,6 +135,8 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
     const from = focusedIn(layer);
     if (from === null) {
       start(layer, to);
+    } else if (from.matches(".hud-scrolls") && scroll(from, to)) {
+      return;
     } else {
       const all = controlsIn(layer);
       const at = all.indexOf(from);
@@ -144,11 +152,32 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
-    const to = DIRECTIONS.find((d) => isKey(e, d));
-    const layer = to === undefined ? null : top();
-    if (to === undefined || layer === null) return;
+    const layer = top();
+    if (layer === null) return;
     const focused = focusedIn(layer);
-    if ((to === "left" || to === "right") && focused !== null && takesSideways(focused)) return;
+    // The browser presses with Enter by itself.
+    if (isKey(e, "confirm") && !BINDINGS.confirm.keys.includes(e.code)) {
+      if (e.repeat || focused === null || isTextField(focused)) return;
+      if (focused.getAttribute("aria-disabled") === "true") return;
+      e.preventDefault();
+      // The key may also be the way on, and what it pressed may have opened another screen by now.
+      e.stopImmediatePropagation();
+      focused.click();
+      return;
+    }
+    // On the arrows the pages are the layer's own to turn, with left and right.
+    const page = (["pageLeft", "pageRight"] as const).find((p) => isKey(e, p));
+    if (page !== undefined && !BINDINGS[page].keys.includes(e.code) && layer.press?.(page)) {
+      e.preventDefault();
+      return;
+    }
+    const to = DIRECTIONS.find((d) => isKey(e, d));
+    if (to === undefined) return;
+    if ((to === "left" || to === "right") && focused !== null && takesSideways(focused)) {
+      // The browser only knows the arrows.
+      if (!BINDINGS[to].keys.includes(e.code) && change(focused, to)) e.preventDefault();
+      return;
+    }
     if (layer.press?.(to) !== true) move(layer, to);
     e.preventDefault();
   };
@@ -234,6 +263,21 @@ function isOff(element: HTMLElement): boolean {
 /** Where a control counts as being: a setting is its whole row, so rows of different controls line up. */
 function placeOf(element: HTMLElement): DOMRect {
   return (element.closest<HTMLElement>("label") ?? element).getBoundingClientRect();
+}
+
+function isTextField(element: HTMLElement): boolean {
+  return element instanceof HTMLInputElement && element.type === "text";
+}
+
+/** How far a press scrolls a list, as a share of what is in view. */
+const SCROLL = 0.4;
+
+/** Scrolls a list up or down, and says whether there was more of it that way. */
+function scroll(list: HTMLElement, to: Direction): boolean {
+  if (to !== "up" && to !== "down") return false;
+  const before = list.scrollTop;
+  list.scrollTop += (to === "down" ? SCROLL : -SCROLL) * list.clientHeight;
+  return Math.abs(list.scrollTop - before) >= 1;
 }
 
 /** Whether left and right already mean something to a control. */

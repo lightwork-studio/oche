@@ -1,17 +1,27 @@
+import "./settings.css";
+import { isKey, type PadKind } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
 import type { SettingsStore } from "../platform/settings";
+import { createBindingRows, type ListenPad } from "./binding-rows";
 import { createDisplaySettings } from "./display-settings";
 import type { FocusLayer } from "./focus";
 import { createResetProgress } from "./reset-progress";
-import { settingRow, toggle } from "./setting-rows";
+import { choice, settingNote, settingRow, toggle } from "./setting-rows";
 
 /**
- * The settings panel: a gear button in the bottom right corner of the HUD that opens a small panel
- * with the mixer (the master volume, then the effects, the music and the crowd under it), a mute
- * switch, how the player throws and reduced motion, and in the desktop build the display options (`display-settings.ts`).
- * In the game it also clears the player's progress, after a question (`reset-progress.ts`).
+ * The settings panel: a gear button in the bottom right corner of the HUD that opens a panel with four
+ * pages, each a tab. The panel has one size, so the tabs stay where they are under the pointer.
+ *
+ * - **Sound:** the mixer, which is the master volume and then the effects, the music and the crowd under it,
+ *   and a mute switch.
+ * - **Picture:** the size of the writing, the colour-blind safe colours and reduced motion, and in the desktop
+ *   build the display options (`display-settings.ts`).
+ * - **Game:** how the player throws, the sway assist, and in the game a way to clear the player's progress,
+ *   after a question (`reset-progress.ts`).
+ * - **Controls:** the keys and buttons (`binding-rows.ts`).
+ *
  * Changes apply at once and are kept, a volume once its slider rests. When they can't be kept, a
- * note says so.
+ * note says so, under every page.
  *
  * The panel must never throw a dart. A press on the gear or the panel stops there, like the
  * rematch button's, and keys pressed in it stay out of the game. Escape or a click anywhere
@@ -19,7 +29,8 @@ import { settingRow, toggle } from "./setting-rows";
  * Escape that closes it is spent too (`preventDefault`), so it doesn't also pause the game or
  * back out of a menu.
  *
- * From the keyboard, the gear comes first in tab order and the panel's controls after it. Opening
+ * From the keyboard, the gear comes first in tab order, then the open page's tab and the page's controls.
+ * The arrows go from tab to tab and open them, and so do the gamepad's page buttons from anywhere. Opening
  * the panel moves focus to the volume slider, and while it is open Tab cycles through the gear
  * and the panel's controls only. Closing it leaves nothing focused, so Space steadies the breath
  * again rather than pressing the gear or a switch.
@@ -30,19 +41,35 @@ export interface SettingsPanel {
   /** Opens the panel, as the gear does: from the title or the pause menu. */
   open(): void;
   close(): void;
-  /** One step back, as Escape does: out of the question before a reset, or out of the panel. */
+  /** One step back, as Escape does: out of a question or a wait for a key, or out of the panel. */
   back(): void;
+  /** Takes whose names the gamepad's buttons go by, and writes the keys and buttons anew. */
+  showControls(pad: PadKind): void;
   /** The panel, for the focus. */
   readonly layer: FocusLayer;
   dispose(): void;
 }
 
+export interface SettingsPanelOptions {
+  /** Clears the player's progress, and says whether it did. Left out, the panel doesn't offer it. */
+  readonly onResetProgress?: (() => boolean) | undefined;
+  /** Hands over the gamepad's next button, for the page of the controls. */
+  readonly listenPad?: ListenPad | undefined;
+}
+
+const PAGES = [
+  ["sound", "Sound"],
+  ["picture", "Picture"],
+  ["game", "Game"],
+  ["controls", "Controls"],
+] as const;
+type Page = (typeof PAGES)[number][0];
+
 export function createSettingsPanel(
   parent: HTMLElement,
   settings: SettingsStore,
   win: Window = window,
-  /** Clears the player's progress, and says whether it did. Left out, the panel doesn't offer it. */
-  onResetProgress?: () => boolean,
+  options: SettingsPanelOptions = {},
 ): SettingsPanel {
   const box = el("div", "hud-settings", "settings");
 
@@ -64,38 +91,98 @@ export function createSettingsPanel(
   title.textContent = "Settings";
 
   const sliders = MIXER.map(([key, label, testId]) => ({ key, ...slider(label, testId) }));
-
-  const flick = toggle("Flick to throw", "flick");
-  const flickNote = el("div", "hud-setting-note", "flick-note");
-  flickNote.textContent = "Hold, push up and let go. Straight and quick flies true.";
   const mute = toggle("Mute", "mute");
-  const motion = toggle("Reduce motion", "reduced-motion");
-  const note = el("div", "hud-setting-note");
-  note.textContent = "No camera shake or hit pause, and calmer callouts.";
 
+  const textSize = choice("Text size", "text-size", [
+    ["normal", "Normal"],
+    ["large", "Large"],
+    ["largest", "Largest"],
+  ]);
+  const colours = toggle("Colour-blind safe colours", "safe-colours");
+  const coloursNote = settingNote("For the board's rings, the rarities and good and bad news.");
+  const motion = toggle("Reduce motion", "reduced-motion");
+  const motionNote = settingNote("A still camera, no hit pause, and a calmer room and callouts.");
   const desktop = desktopBridge(win);
   const display = desktop === null ? null : createDisplaySettings(desktop.display, win);
 
-  const notKept = el("div", "hud-setting-note hud-settings-not-kept", "settings-not-kept");
-  notKept.setAttribute("role", "status");
-  notKept.textContent = "Oche can't save your settings here, so they only last until you close it.";
-  const reset = onResetProgress === undefined ? null : createResetProgress(onResetProgress);
-
-  panel.append(
-    title,
-    ...sliders.map((s) => s.row),
-    mute.row,
-    flick.row,
-    flickNote,
-    motion.row,
-    note,
-    ...(display?.rows ?? []),
-    notKept,
-    ...(reset === null ? [] : [reset.element]),
+  const flick = toggle("Flick to throw", "flick");
+  const flickNote = settingNote(
+    "Hold, push up and let go. Straight and quick flies true.",
+    "flick-note",
   );
+  const sway = choice("Sway assist", "sway-assist", [
+    ["off", "Off"],
+    ["some", "Some"],
+    ["strong", "Strong"],
+  ]);
+  const swayNote = settingNote(
+    "Steadies your hand. Scores, unlocks and achievements all still count.",
+    "sway-note",
+  );
+  const { onResetProgress } = options;
+  const reset = onResetProgress === undefined ? null : createResetProgress(onResetProgress);
+  const bindings = createBindingRows(settings, win, options.listenPad);
+
+  const notKept = settingNote(
+    "Oche can't save your settings here, so they only last until you close it.",
+    "settings-not-kept",
+  );
+  notKept.classList.add("hud-settings-not-kept");
+  notKept.setAttribute("role", "status");
+
+  const contents: Readonly<Record<Page, readonly HTMLElement[]>> = {
+    sound: [...sliders.map((s) => s.row), mute.row],
+    picture: [
+      textSize.row,
+      colours.row,
+      coloursNote,
+      motion.row,
+      motionNote,
+      ...(display?.rows ?? []),
+    ],
+    game: [flick.row, flickNote, sway.row, swayNote, ...(reset === null ? [] : [reset.element])],
+    controls: [bindings.element],
+  };
+  const tabs = el("div", "hud-settings-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Settings");
+  const pages = PAGES.map(([id, label]) => {
+    const tab = el("button", "hud-settings-tab", `settings-tab-${id}`);
+    tab.type = "button";
+    tab.id = `hud-settings-tab-${id}`;
+    tab.textContent = label;
+    tab.setAttribute("role", "tab");
+    const page = el("div", "hud-settings-page", `settings-page-${id}`);
+    page.id = `hud-settings-page-${id}`;
+    page.setAttribute("role", "tabpanel");
+    page.setAttribute("aria-labelledby", tab.id);
+    tab.setAttribute("aria-controls", page.id);
+    page.append(...contents[id]);
+    // Reaching a tab with an arrow opens it, as a click does.
+    for (const type of ["click", "focus"]) tab.addEventListener(type, () => turnTo(id));
+    tabs.append(tab);
+    return { id, tab, page };
+  });
+  panel.append(title, tabs, ...pages.map((p) => p.page), notKept);
   // The gear comes first, for the tab order. The stylesheet draws the panel above it.
   box.append(gear, panel);
   parent.append(box);
+
+  let current: Page = "sound";
+  function turnTo(id: Page): void {
+    if (current !== id) {
+      reset?.close();
+      bindings.close();
+    }
+    current = id;
+    for (const p of pages) {
+      const on = p.id === id;
+      p.page.hidden = !on;
+      p.tab.setAttribute("aria-selected", String(on));
+      p.tab.tabIndex = on ? 0 : -1;
+    }
+  }
+  turnTo(current);
 
   const sync = (): void => {
     const s = settings.get();
@@ -106,6 +193,9 @@ export function createSettingsPanel(
     mute.input.checked = s.muted;
     flick.input.checked = s.throwing === "flick";
     motion.input.checked = settings.reducedMotion();
+    colours.input.checked = s.colours === "safe";
+    textSize.pick(s.textSize);
+    sway.pick(s.swayAssist);
     box.dataset.muted = String(s.muted || s.volume === 0);
     notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
   };
@@ -123,6 +213,15 @@ export function createSettingsPanel(
   motion.input.addEventListener("change", () =>
     settings.update({ reducedMotion: motion.input.checked }),
   );
+  colours.input.addEventListener("change", () =>
+    settings.update({ colours: colours.input.checked ? "safe" : "usual" }),
+  );
+  textSize.input.addEventListener("change", () =>
+    settings.update({ textSize: textSize.picked() ?? "normal" }),
+  );
+  sway.input.addEventListener("change", () =>
+    settings.update({ swayAssist: sway.picked() ?? "off" }),
+  );
 
   let open = false;
   const setOpen = (next: boolean): void => {
@@ -132,6 +231,8 @@ export function createSettingsPanel(
     box.dataset.open = String(open);
     gear.setAttribute("aria-expanded", String(open));
     reset?.close();
+    bindings.close();
+    turnTo("sound");
     if (open) sliders[0]?.input.focus();
     else blurInside();
   };
@@ -140,20 +241,17 @@ export function createSettingsPanel(
     if (focused instanceof HTMLElement && box.contains(focused)) focused.blur();
   };
   const goBack = (): void => {
-    // At the question it is a no to it.
-    if (reset?.back() === true) return;
+    // At the question it is a no to it, and while a key is waited for, it stays as it is.
+    if (reset?.back() === true || bindings.back()) return;
     setOpen(false);
     blurInside();
   };
-  /** The stops Tab cycles through while the panel is open. */
+  /** The stops Tab cycles through while the panel is open: what is on show and can take the focus. */
   const stops = (): readonly HTMLElement[] => [
     gear,
-    ...sliders.map((s) => s.input),
-    mute.input,
-    flick.input,
-    motion.input,
-    ...(display?.stops ?? []),
-    ...(reset?.stops() ?? []),
+    ...[...panel.querySelectorAll<HTMLElement>("button, input, select")].filter(
+      (e) => e.tabIndex >= 0 && e.closest("[hidden]") === null,
+    ),
   ];
   gear.addEventListener("click", () => setOpen(!open));
 
@@ -162,7 +260,7 @@ export function createSettingsPanel(
   box.addEventListener("pointerdown", stop);
   box.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Escape") {
+    if (isKey(e, "back")) {
       e.preventDefault();
       goBack();
     } else if (e.key === "Tab" && open) {
@@ -184,7 +282,7 @@ export function createSettingsPanel(
     setOpen(false);
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (open && e.key === "Escape") {
+    if (open && isKey(e, "back")) {
       e.preventDefault();
       setOpen(false);
     }
@@ -198,11 +296,23 @@ export function createSettingsPanel(
     open: () => setOpen(true),
     close: () => setOpen(false),
     back: goBack,
-    layer: { element: panel, shown: () => open, first: () => sliders[0]?.input },
+    showControls: (pad) => bindings.show(pad),
+    layer: {
+      element: panel,
+      shown: () => open,
+      first: () => sliders[0]?.input,
+      press(press) {
+        if (press !== "pageLeft" && press !== "pageRight") return false;
+        const at = PAGES.findIndex(([id]) => id === current) + (press === "pageRight" ? 1 : -1);
+        pages[(at + pages.length) % pages.length]?.tab.focus();
+        return true;
+      },
+    },
     dispose() {
       unsubscribe();
       stopDisplay?.();
       display?.dispose();
+      bindings.dispose();
       win.removeEventListener("pointerdown", onOutside, { capture: true });
       win.removeEventListener("keydown", onKey);
       box.remove();

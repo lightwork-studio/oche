@@ -242,7 +242,7 @@ The goal is that it runs as a proper Windows game.
   - Windowed and fullscreen, resolution and vsync options, pause when the window loses focus,
     and save files in the user data folder.
   - CI builds a Windows zip as an artifact.
-- [ ] **M5.T2** Options and accessibility. _after: M3.T5, M3.T6, M4.T1, M4.T2, M4.T5, M4.T6_
+- [x] **M5.T2** Options and accessibility. _after: M3.T5, M3.T6, M4.T1, M4.T2, M4.T5, M4.T6_ #32
   - Key and button remapping, a colour-blind safe palette for rings and HUD, text size, a sway
     assist, and a reduced-motion audit.
 - [x] **M5.T3** Performance. _after: M3.T3–M3.T5, M4.T2, M4.T5_ _(Additive CI change.)_ #25

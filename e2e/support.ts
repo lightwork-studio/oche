@@ -1,7 +1,12 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, type Page, expect as playwrightExpect } from "@playwright/test";
 import type { TestInput, TestState } from "../src/testing/hook";
 
-export { expect };
+/**
+ * Checks on the page wait up to 30 s, or until the test's own limit. The HUD shows a new state with the next
+ * frame, and CI's software GPU can hold one up for longer than Playwright's own 5 s. A check still passes as
+ * soon as it is met.
+ */
+export const expect = playwrightExpect.configure({ timeout: 30_000 });
 
 /** The URL of `scenario` with `seed` in the test build. */
 export function scenarioUrl(scenario: string, seed: string): string {
@@ -72,6 +77,15 @@ export async function resizeTo(
       return { width: Number.parseFloat(width), height: Number.parseFloat(height) };
     });
   await expect.poll(picture, { timeout: 30_000 }).toEqual({ ...size });
+}
+
+/** Turns the open settings to one of their pages. */
+export async function settingsPage(
+  page: Page,
+  to: "sound" | "picture" | "game" | "controls",
+): Promise<void> {
+  await page.getByTestId(`settings-tab-${to}`).click();
+  await expect(page.getByTestId(`settings-page-${to}`)).toBeVisible();
 }
 
 /** Those of the HUD's `parts` that the hand's footprint reaches into, by test ID. */

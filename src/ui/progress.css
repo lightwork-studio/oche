@@ -267,7 +267,7 @@
    card leaves no room for that, so its row goes above the card. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud > .hud-notice {
-    max-width: min(calc(640 * var(--u)), calc(100% - 48 * var(--u)));
+    max-width: min(calc(680 * var(--u)), calc(100% - 48 * var(--u)));
   }
 
   .hud:has(> .hud-notice:not([hidden])) .hud-earned:not([data-over="true"]) {
@@ -340,6 +340,11 @@
   font-weight: 500;
   line-height: 1.35;
   text-align: left;
+}
+
+/* What was earned makes the card nearly as high as the window, so it is wider and keeps to fewer lines. */
+.hud-screen[data-kind="summary"]:where(:has(.hud-summary-earned:not([hidden]))) .hud-screen-card {
+  width: calc(430 * var(--u));
 }
 
 .hud-summary-earned b {

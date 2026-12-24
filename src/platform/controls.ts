@@ -1,5 +1,12 @@
 import type { Vec2 } from "../core/vec2";
-import { BINDINGS, type Control, type PadKind, STICKS, THROW_BUTTON } from "./bindings";
+import {
+  bindingOf,
+  bindingsInUse,
+  type Control,
+  mouseCode,
+  type PadKind,
+  STICKS,
+} from "./bindings";
 import {
   type FlickResult,
   flickResult,
@@ -17,7 +24,7 @@ import type { InputTracker } from "./input";
  * At the oche (`step`) it is one throw input, whatever it came from: where the player points, whether they
  * hold their breath, and a throw. There are two ways to throw, and the player picks one in the settings:
  *
- * - **Click:** the mouse button or the right trigger throws at once.
+ * - **Click:** the mouse button, a key of the player's choice or the right trigger throws at once.
  * - **Flick:** a push throws (`flick.ts`). While the mouse button is held the aim stands still and the
  *   pointer is held in its place, so after the throw both are where they were and the player aims on from
  *   there. Where the browser doesn't hold the pointer, the push moves it away from the aim. The way back
@@ -49,8 +56,16 @@ export interface Controls {
   answered(): void;
   /** The game is paused and makes no steps: a push is over, and no press is for the oche. */
   rest(): void;
-  /** What the gamepad pressed in the menus since the last call. */
-  menu(): readonly MenuPress[];
+  /**
+   * What the gamepad pressed in the menus since the last call. `waits` says that a screen is up, so a
+   * button that also throws at the oche throws nothing by what it does there.
+   */
+  menu(waits?: boolean): readonly MenuPress[];
+  /**
+   * Hands the next button of the gamepad to `heard`, once, in place of what it does: the settings ask for
+   * one to put a control on. Null stops waiting for it.
+   */
+  listen(heard: ((button: number) => void) | null): void;
   readonly view: ControlsView;
 }
 
@@ -58,7 +73,7 @@ export type Device = "mouse" | "gamepad";
 export type Scheme = "click" | "flick";
 
 export interface OcheView {
-  /** Whether the oche is the player's: no screen waits and nothing is paused. */
+  /** Whether the oche is the player's: no screen waits, the settings are shut and nothing is paused. */
   readonly open: boolean;
   /** Where the aim is now. */
   readonly aim: Vec2;
@@ -178,8 +193,14 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let stickAim: Vec2 | null = null;
   /** Whether the player may throw, as of the last step. */
   let open = false;
-  let clicks = input.presses(THROW_BUTTON);
+  /** How often what throws has been pressed. */
+  const throwPresses = (): number =>
+    bindingOf("throw").keys.reduce((n, code) => n + input.presses(code), 0);
+  const throws = (code: string | null): boolean =>
+    code !== null && bindingOf("throw").keys.includes(code);
+  let clicks = throwPresses();
   let triggers = pads.presses("throw");
+  let bound = bindingsInUse();
 
   let stick: Sample[] = [];
   let armed = true;
@@ -190,7 +211,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let saidMs = 0;
 
   const stopListening = input.onPointer?.((event) => {
-    if (event.button === THROW_BUTTON && event.type === "down") {
+    if (event.type === "down" && throws(event.code)) {
       if (!open || scheme() !== "flick" || event.control) return;
       grip = { samples: [{ x: 0, y: 0, atMs: event.atMs }], at: aimPointer(), freeFromMs: null };
       released = null;
@@ -205,7 +226,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       drop();
       return;
     }
-    if (event.type === "down" || (event.type === "up" && event.button !== THROW_BUTTON)) return;
+    if (event.type === "down" || (event.type === "up" && !throws(event.code))) return;
     // Over the top edge nothing says how far the hand still goes up, so how far it goes aside says nothing
     // of its lean either.
     const over = !event.free && (input.snapshot().pointer?.y ?? 1) <= 0;
@@ -296,9 +317,30 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     return by > (was ? MOVE_OFF : MOVE_AT) && by > across;
   };
 
+  let heard: ((button: number) => void) | null = null;
+  let heardDowns = 0;
+  /**
+   * A press before the controls moved to other buttons was never one of what they do now, and neither is
+   * the one the settings were given: a direction it holds down waits until it is let go.
+   */
+  const startOver = (): void => {
+    clicks = throwPresses();
+    triggers = pads.presses("throw");
+    drop();
+    for (const press of PRESSES) seen.set(press, pads.presses(press));
+    for (const move of MOVES) {
+      seen.set(move, pads.presses(move));
+      if (pads.held(move)) holding.set(move, Number.POSITIVE_INFINITY);
+    }
+  };
+
   return {
     poll() {
       pads.poll();
+      if (bound !== bindingsInUse()) {
+        bound = bindingsInUse();
+        startOver();
+      }
       const touched = pads.touches;
       const handled = input.touches ?? 0;
       const moved = input.moves ?? 0;
@@ -335,8 +377,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     step(dtMs, at) {
       open = at.open;
       const flicking = scheme() === "flick";
-      const clicked = input.presses(THROW_BUTTON) > clicks;
-      clicks = input.presses(THROW_BUTTON);
+      const clicked = throwPresses() > clicks;
+      clicks = throwPresses();
       const triggered = pads.presses("throw") > triggers;
       triggers = pads.presses("throw");
       if (!open || !flicking) leave();
@@ -357,7 +399,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       let aim: Vec2 | null;
       if (device === "gamepad") {
         const { x, y } = pads.stick(STICKS.aim);
-        const speed = (Math.hypot(x, y) * STICK_SPEED * dtMs) / 1000;
+        // Behind a screen the stick moves the focus.
+        const speed = open ? (Math.hypot(x, y) * STICK_SPEED * dtMs) / 1000 : 0;
         const from = stickAim ?? at.aim;
         const next = { x: from.x + x * speed, y: from.y + y * speed };
         const r = Math.hypot(next.x, next.y);
@@ -371,10 +414,11 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
         const pointer = grip === null ? aimPointer() : grip.at;
         aim = pointer === null ? null : at.toBoard(pointer);
       }
-      const { keys } = input.snapshot();
+      const { keys, buttons } = input.snapshot();
+      const down = [...keys, ...buttons.map(mouseCode)];
       return {
         aim,
-        breathe: BINDINGS.breathe.keys.some((k) => keys.includes(k)) || pads.held("breathe"),
+        breathe: bindingOf("breathe").keys.some((k) => down.includes(k)) || pads.held("breathe"),
         throw: open && (flicking ? thrown !== null : clicked || triggered),
         push: thrown?.push ?? NO_PUSH,
         pressed: clicked || triggered || thrown !== null,
@@ -389,11 +433,26 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     rest() {
       open = false;
       leave();
-      clicks = input.presses(THROW_BUTTON);
+      clicks = throwPresses();
       triggers = pads.presses("throw");
     },
-    menu() {
+    listen(next) {
+      heard = next;
+      heardDowns = pads.downs;
+    },
+    menu(waits = false) {
       const presses: MenuPress[] = [];
+      if (heard !== null) {
+        const button = pads.downs > heardDowns ? pads.lastButton : null;
+        startOver();
+        if (button !== null) {
+          const tell = heard;
+          heard = null;
+          tell(button);
+        }
+        return presses;
+      }
+      if (waits) triggers = pads.presses("throw");
       for (const press of PRESSES) {
         const count = pads.presses(press);
         if (count > (seen.get(press) ?? 0)) presses.push(press);
