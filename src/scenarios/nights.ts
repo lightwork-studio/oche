@@ -30,7 +30,7 @@ const sceneOf = (session: RunSession): SceneFactory => {
 };
 
 /** The run's seed, with which the rival checks out in their next visit (`nights.test.ts` checks it). */
-const LOST_SEED = "spare-12";
+const LOST_SEED = "spare-3";
 
 /** On Tuesday Night, the rival on 32 and to throw: they win the leg, and a spare covers it. */
 export function spareSession(seed = LOST_SEED): RunSession {

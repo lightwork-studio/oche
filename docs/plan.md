@@ -274,9 +274,9 @@ player is offered the Tuesday first.
 
 | Night    | Opponents' average | Their checkout rate | Hazards     | Spare legs | Run score | Wage |
 | -------- | ------------------ | ------------------- | ----------- | ---------- | --------- | ---- |
-| Tuesday  | ×0.88              | ×0.85               | 1 level off | 2          | ×1        | ×1   |
+| Tuesday  | ×0.76              | ×0.75               | 1 level off | 2          | ×1        | ×1   |
 | Thursday | ×1                 | ×1                  | as they are | 1          | ×1.5      | ×1   |
-| Saturday | ×1.08              | ×1.10               | 1 level on  | 0          | ×2.5      | ×1   |
+| Saturday | ×1.04              | ×1.05               | 1 level on  | 0          | ×2.5      | ×1   |
 
 - **What a night changes.** The strengths and the hazard caps of the ladder (`tierLadder`), and
   nothing else. The same seed meets the same people, cards, twists and hazards on every night. The
