@@ -278,9 +278,11 @@ takes more upgrades than the run has slots shows as out of reach in the shop. An
 onto a ring reaches a few millimetres from the ring's edge on the player's own board, so it still catches
 some around a ring that a style or another upgrade has widened. Whatever is added, every upgrade has to
 change something with every style and beside the others (`styles-upgrades.test.ts`). For the rings
-that goes level by level: whatever else is in the case, a raise widens every ring its card names and
-narrows none. Only the outer bull can get less than its card says, once the bulls reach past 62 mm
-(`BULLS` in `src/core/board/geometry.ts`). What
+that goes payment by payment: whatever else is in the case, buying or raising an upgrade widens every ring
+its card names and narrows none, apart from the ring a trade gives up. Only the outer bull can get less
+than its card says, once the bulls reach past 67 mm (`BULLS` in `src/core/board/geometry.ts`). Of all
+cases with at least one of the three upgrades that widen it, that is so for 1,486 of 24,198 raises and
+257 of 12,099 first purchases, nearly all with _The Old Pair_ and none with _House Darts_. What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
 unlocks narrow it. A run stores the set of upgrades that were unlocked when it
 started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.

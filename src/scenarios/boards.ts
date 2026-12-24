@@ -20,7 +20,7 @@ export function wideTreble(): SceneFactory {
 
 /**
  * The widest rings a run can have, a full case with the starting style that has the widest: the treble
- * reaches in to 87 mm and the outer bull out to 81.
+ * reaches in to 87 mm and the outer bull out to 82.
  */
 export function widestRings(): SceneFactory {
   const upgrades = ["fat-wire", "dinner-plate", "bullseye-lens", "old-faithful"];
