@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { scoreFactor, termsOf } from "../src/core/run/terms";
+import { count } from "../src/ui/count";
 import { nightFactor } from "./content";
 import {
   advance,
@@ -136,6 +137,8 @@ test.describe("what a night does on screen", () => {
       "A spare leg covers it: you play this leg again. You have 1 left.",
     );
     await expect(page.getByTestId("result-action")).toHaveText("Play it again");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await page.getByTestId("result-action").click();
     await advance(page, 20);
     await drawFrame(page);
@@ -163,7 +166,7 @@ test.describe("what a night does on screen", () => {
   test("a leg counts points, by the name the summary has for them", async ({ page }) => {
     await page.goto(scenarioUrl("run-no-hints", "1"));
     await waitForReady(page);
-    await expect(page.getByTestId("score-row")).toHaveText(/^Points\s*\d+$/);
+    await expect(page.getByTestId("score-row")).toHaveText(/^Points\s*[\d,]+$/);
     await expect(page.getByTestId("score-row")).not.toContainText("Run score");
   });
 
@@ -176,9 +179,9 @@ test.describe("what a night does on screen", () => {
     await expect(page.getByTestId("run-bar")).toBeHidden();
     const { tierScore, hintsScore } = termsOf("saturday", false);
     expect(points).toContain(`Saturday ×${tierScore}, no hints ×${hintsScore}`);
-    const plain = Number(/\d+/.exec(points ?? "")?.[0]);
+    const plain = Number(/[\d,]*\d/.exec(points ?? "")?.[0].replaceAll(",", ""));
     await expect(rows.filter({ hasText: "Run score" })).toContainText(
-      String(Math.round(plain * scoreFactor(termsOf("saturday", false)))),
+      count(Math.round(plain * scoreFactor(termsOf("saturday", false)))),
     );
   });
 });

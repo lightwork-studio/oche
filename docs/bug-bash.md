@@ -16,15 +16,15 @@ There is no S13: it was G6, found a second time.
 | [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | open     |
 | [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | #46      |
 | [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
-| [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | open     |
-| [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | open     |
-| [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                            | open     |
-| [G6](#g6)   | P3       | Large numbers are written in two ways                                                           | open     |
-| [G7](#g7)   | P3       | Achievement names with a comma read as two in the summary                                       | open     |
+| [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | #51      |
+| [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | #51      |
+| [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                            | #51      |
+| [G6](#g6)   | P3       | Large numbers are written in two ways                                                           | #51      |
+| [G7](#g7)   | P3       | Achievement names with a comma read as two in the summary                                       | #51      |
 | [G8](#g8)   | P3       | In a squarer or tall window with larger text, the shop's Continue and Reroll are off the screen | open     |
 | [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
 | [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
-| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | open     |
+| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | #49      |
 | [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
 | [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | #54      |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | #54      |

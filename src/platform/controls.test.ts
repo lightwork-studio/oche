@@ -25,6 +25,7 @@ function setup(scheme: Scheme = "click") {
     id: "Test Pad",
     index: 0,
     connected: true,
+    mapping: "standard",
     axes,
     get buttons() {
       return values.map((value) => ({ value, pressed: value > 0 }));
@@ -77,7 +78,12 @@ function setup(scheme: Scheme = "click") {
     }
     pointer("pointerup", x + lean, y - length, from + ms + 5);
   };
-  return { controls, step, pointer, key, flick, page, values, axes, aimNow: () => aim };
+  /** A gamepad at rest, before the player takes it up. */
+  const plugIn = (): void => {
+    page.pad = true;
+    controls.poll();
+  };
+  return { controls, step, plugIn, pointer, key, flick, page, values, axes, aimNow: () => aim };
 }
 
 describe("throwing with a click", () => {
@@ -389,10 +395,10 @@ describe("throwing with a flick", () => {
 
 describe("the gamepad at the oche", () => {
   it("moves the aim on from where the mouse left it, faster the further the stick goes", () => {
-    const { step, pointer, page, axes, controls } = setup();
+    const { step, plugIn, pointer, axes, controls } = setup();
     pointer("pointermove", 120, 40);
     step();
-    page.pad = true;
+    plugIn();
     axes[0] = 1;
     const first = step().aim;
     expect(controls.device).toBe("gamepad");
@@ -421,10 +427,10 @@ describe("the gamepad at the oche", () => {
   });
 
   it("keeps the aim when the mouse is only nudged", () => {
-    const { step, pointer, page, axes, controls } = setup();
+    const { step, plugIn, pointer, axes, controls } = setup();
     pointer("pointermove", 120, 40);
     step();
-    page.pad = true;
+    plugIn();
     axes[1] = -1;
     for (let i = 0; i < 10; i++) step();
     axes[1] = 0;
@@ -441,8 +447,8 @@ describe("the gamepad at the oche", () => {
   });
 
   it("keeps the aim while a stick is out of its middle, unless the mouse is clicked", () => {
-    const { step, pointer, page, axes, controls } = setup();
-    page.pad = true;
+    const { step, plugIn, pointer, axes, controls } = setup();
+    plugIn();
     axes[0] = 0.3;
     step();
     expect(controls.device).toBe("gamepad");
@@ -466,8 +472,8 @@ describe("the gamepad at the oche", () => {
   it.each(["click", "flick"] as const)(
     "leaves the aim to the mouse with a stick stuck far out (%s)",
     (scheme) => {
-      const { step, pointer, flick, page, axes, controls } = setup(scheme);
-      page.pad = true;
+      const { step, plugIn, pointer, flick, axes, controls } = setup(scheme);
+      plugIn();
       axes[0] = 0.6;
       step();
       expect(controls.device).toBe("gamepad");
@@ -564,8 +570,8 @@ describe("the gamepad in the menus", () => {
   });
 
   it("takes the left stick as a direction, the one it leans to the most", () => {
-    const { step, page, axes, controls } = setup();
-    page.pad = true;
+    const { step, plugIn, axes, controls } = setup();
+    plugIn();
     const at = (right: number, down: number) => {
       axes.splice(0, 2, right, down);
       step();

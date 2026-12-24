@@ -266,6 +266,33 @@ test.describe("with a gamepad only", () => {
     expect((await readState(page)).run?.paused).toBe(true);
   });
 
+  test("a throttle and pedals move neither the focus nor the aim", async ({ page }) => {
+    for (const [name, axes] of [
+      ["Pedals", [0, -1, 0]],
+      ["Throttle", [-1, -1, 0, 0]],
+    ] as const) {
+      await plugIn(page, name, { axes });
+      await page.goto("/?seed=throttle");
+      await waitForReady(page);
+      const start = await focused(page);
+      for (let i = 0; i < 20; i++) await advance(page, 100);
+      expect(await focused(page), name).toBe(start);
+      await expect(prompts(page), name).toBeHidden();
+    }
+
+    await page.goto(scenarioUrl("run-no-hints", "1"));
+    await waitForReady(page);
+    await sendInput(page, { type: "pointer-move", x: 0.5, y: 0.5 });
+    await advance(page, 50);
+    const before = await readState(page);
+    expect(before.controls).toMatchObject({ device: "mouse" });
+    await sendInput(page, { type: "pointer-move", x: 0.55, y: 0.4 });
+    await advance(page, 500);
+    const to = (await readState(page)).game?.aim ?? { x: 0, y: 0 };
+    expect(to.x).toBeGreaterThan((before.game?.aim.x ?? 0) + 10);
+    expect(to.y).toBeGreaterThan((before.game?.aim.y ?? 0) + 10);
+  });
+
   for (const scenario of [
     "run-shop",
     "run-shop-full",
