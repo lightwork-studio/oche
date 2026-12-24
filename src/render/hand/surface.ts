@@ -42,7 +42,8 @@ export function surfaceOf(distance: Distance, bounds: Bounds, cell: number): Sur
   // The distance at every grid point near the surface. Points in skipped blocks keep the block's
   // sign, which is all that the cells around them need.
   const field = new Float32Array(nx * ny * nz);
-  const reach = (BLOCK * cell * Math.sqrt(3)) / 2 + cell;
+  // From the middle of a block to its corners, and one cell more to the points next to it.
+  const reach = (((BLOCK - 1) / 2) * Math.sqrt(3) + 1) * cell;
   for (let k = 0; k < nz; k += BLOCK) {
     for (let j = 0; j < ny; j += BLOCK) {
       for (let i = 0; i < nx; i += BLOCK) {

@@ -5,6 +5,7 @@ import {
   MAX_QUEUED_FRAMES,
   MIN_QUEUED_FRAMES,
   QUEUE_BUDGET_MS,
+  whenDrawn,
 } from "./frame-queue";
 
 /**
@@ -152,5 +153,37 @@ describe("the frame queue", () => {
     run(100);
     state.lost = true;
     expect(run(1).perSecond).toBeGreaterThan(0);
+  });
+});
+
+describe("whenDrawn", () => {
+  /** A card that finishes a mark after `looks` looks, or loses its context after them. */
+  function card(looks: number, lost = false) {
+    let looked = 0;
+    let marks = 1;
+    const gl = {
+      SYNC_STATUS: 1,
+      SIGNALED: 2,
+      SYNC_GPU_COMMANDS_COMPLETE: 3,
+      fenceSync: () => ({}),
+      flush: () => {},
+      isSync: () => !(lost && looked >= looks),
+      getSyncParameter: () => (looked++ >= looks && !lost ? 2 : 0),
+      deleteSync: () => marks--,
+    } as unknown as WebGL2RenderingContext;
+    return { gl, looked: () => looked, marks: () => marks };
+  }
+
+  it("waits until the card has drawn everything so far, and keeps no mark", async () => {
+    const { gl, looked, marks } = card(3);
+    await whenDrawn(gl);
+    expect(looked()).toBe(4);
+    expect(marks()).toBe(0);
+  });
+
+  it("doesn't wait for a context that is lost", async () => {
+    const { gl, looked } = card(2, true);
+    await whenDrawn(gl);
+    expect(looked()).toBe(2);
   });
 });

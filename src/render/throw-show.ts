@@ -6,6 +6,7 @@ import type { FlightPath } from "./dart";
 import { HAND_START, type HandClip, handPose, stepHand } from "./hand/hand-motion";
 import { createHandView } from "./hand/hand-view";
 import { addLandings, LANDING_START, stepLandings } from "./landing";
+import type { Reflections } from "./reflections";
 import { createThrowVfx, type Trail } from "./throw-vfx";
 
 /**
@@ -24,6 +25,8 @@ export interface ThrowShow {
   step(cue: ShowCue, events: readonly PlayEvent[], dtMs: number): void;
   /** Sets up the frame that is about to be drawn. */
   pose(view: ShowView): void;
+  /** Has the graphics driver start on the hand's shaders (`HandView.compile`). */
+  compile(renderer: THREE.WebGLRenderer): void;
   /** Draws the hand over the frame `eye` has drawn. */
   renderHand(renderer: THREE.WebGLRenderer, eye: THREE.PerspectiveCamera): void;
   setLight(level: number): void;
@@ -73,7 +76,7 @@ export interface ShowSummary {
 }
 
 export interface ThrowShowOptions {
-  readonly reflections: THREE.Texture;
+  readonly reflections: Reflections;
   /** The board's centre in the world. */
   readonly centre: THREE.Vector3;
   /** The z of what a dart hits at a point in front of the board, in metres from the centre. */
@@ -122,6 +125,7 @@ export function createThrowShow(options: ThrowShowOptions): ThrowShow {
         eye: view.eye,
       });
     },
+    compile: (renderer) => hand.compile(renderer),
     renderHand: (renderer, eye) => hand.render(renderer, eye),
     setLight: (level) => hand.setLight(level),
     resize: (aspect, fovDeg) => hand.resize(aspect, fovDeg),

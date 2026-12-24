@@ -38,6 +38,11 @@ export async function countGpuWork(page: Page): Promise<void> {
         },
       });
     }
+    const onlyCounts = () => (window as unknown as { onlyCounts?: boolean }).onlyCounts === true;
+    const { clear } = prototype;
+    prototype.clear = function (this: WebGL2RenderingContext, mask) {
+      if (!onlyCounts()) clear.call(this, mask);
+    };
     /** `counts` finds the corners and the instances of a draw among its arguments. */
     const watch = (
       name: "drawArrays" | "drawElements" | "drawArraysInstanced" | "drawElementsInstanced",
@@ -49,7 +54,7 @@ export async function countGpuWork(page: Page): Promise<void> {
           const [corners = 0, instances = 1] = counts(args);
           work.draws++;
           work.triangles += (corners / 3) * instances;
-          draw.apply(this, args);
+          if (!onlyCounts()) draw.apply(this, args);
         },
       });
     };
@@ -58,6 +63,15 @@ export async function countGpuWork(page: Page): Promise<void> {
     watch("drawArraysInstanced", (a) => [a[2], a[3]]);
     watch("drawElementsInstanced", (a) => [a[1], a[4]]);
   });
+}
+
+/**
+ * From now on the page's draw calls are counted but draw nothing (`on`), or draw again. The game does
+ * all of its own work either way. A software GPU spends most of a frame on the pixels, so this makes
+ * many frames cheap to count. The canvas keeps its last picture.
+ */
+export async function onlyCount(page: Page, on: boolean): Promise<void> {
+  await page.evaluate((on) => void Object.assign(window, { onlyCounts: on }), on);
 }
 
 /** Moves on by `ms`, and says what the page has made on the GPU by then and what the frame drew. */

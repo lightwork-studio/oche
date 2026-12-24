@@ -103,7 +103,11 @@ if (problem !== null) {
   // meant for websites. Here it would leave the game running behind a frozen picture.
   app.disableDomainBlockingFor3DAPIs();
   protocol.registerSchemesAsPrivileged([
-    { scheme: GAME_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    {
+      scheme: GAME_SCHEME,
+      // From the second start on, Chromium takes the game's code compiled from its cache.
+      privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
+    },
   ]);
   // No page may leave the game, open a window or embed another page, whichever page it is.
   app.on("web-contents-created", (_event, contents) => {
