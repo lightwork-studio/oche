@@ -72,7 +72,14 @@
       "v6-13 leg 2 shop, bought": "won, 17 darts, 0 to 187 left, 138 gold, 2954 points, darts 3917d2c4",
       "v6-5 leg 7 try 1 step 1567": "won, 16 darts, 0 to 149 left, 668 gold, 9211 points, darts 779937f1",
       "v6-5 leg 7 try 1 step 1834": "won, 19 darts, 0 to 54 left, 662 gold, 9225 points, darts 6ff724c3",
-      "v6-10 leg 9 start": "won, 9 darts, 0 to 181 left, 860 gold, 10042 points, darts 3eee08ed"
+      "v6-10 leg 9 start": "won, 9 darts, 0 to 181 left, 860 gold, 10042 points, darts 3eee08ed",
+      "v6-15 leg 1 try 1 step 933": "won, 14 darts, 0 to 345 left, 73 gold, 974 points, darts 4c20db20",
+      "v6-15 leg 2 start": "won, 14 darts, 0 to 283 left, 142 gold, 2252 points, darts 3616994a",
+      "v6-15 leg 3 start": {
+        "then": "won, 18 darts, 0 to 176 left, 183 gold, 3642 points, darts df50b4ab",
+        "now": "won, 18 darts, 0 to 252 left, 201 gold, 3642 points, darts 65a151a0",
+        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own."
+      }
     }
   },
   "7": {
@@ -157,7 +164,10 @@
         "then": "lost, 12 darts, 13 to 0 left, 794 gold, 12470 points, darts cdf20ee1",
         "now": "lost, 12 darts, 18 to 0 left, 791 gold, 12428 points, darts b90de2d7",
         "why": "Version 8 (#7) raised Top Shelf Only's trebles from 1.5 to 1.8 times."
-      }
+      },
+      "v7-20 leg 1 try 1 step 917": "won, 24 darts, 0 to 229 left, 67 gold, 966 points, darts 59f0e9d7",
+      "v7-20 leg 2 start": "won, 17 darts, 0 to 198 left, 78 gold, 1826 points, darts 1c006923",
+      "v7-20 leg 3 start": "won, 16 darts, 0 to 265 left, 100 gold, 3189 points, darts 9074398d"
     }
   },
   "8": {
@@ -212,7 +222,10 @@
       "v8-25 leg 6 start": "lost, 18 darts, 30 to 0 left, 351 gold, 6231 points, darts 66c30955",
       "v8-32 leg 5 start": "lost, 15 darts, 17 to 0 left, 141 gold, 5173 points, darts 39607796",
       "v8-44 leg 3 start": "lost, 20 darts, 69 to 0 left, 87 gold, 3903 points, darts 7d6d530a",
-      "v8-54 leg 3 start": "won, 16 darts, 0 to 288 left, 76 gold, 3322 points, darts c1696a43"
+      "v8-54 leg 3 start": "won, 16 darts, 0 to 288 left, 76 gold, 3322 points, darts c1696a43",
+      "v8-55 leg 1 try 1 step 2089": "won, 17 darts, 0 to 275 left, 62 gold, 979 points, darts c693fa68",
+      "v8-55 leg 2 start": "won, 18 darts, 0 to 246 left, 98 gold, 2450 points, darts 56e20369",
+      "v8-55 leg 3 start": "won, 17 darts, 0 to 204 left, 135 gold, 3349 points, darts c5fef1ab"
     }
   },
   "9": {
@@ -265,7 +278,12 @@
       "v9-20 leg 3 start": "won, 14 darts, 0 to 337 left, 97 gold, 3267 points, darts 465dc112",
       "v9-16 leg 8 start": "won, 14 darts, 0 to 215 left, 733 gold, 9518 points, darts dd949c31",
       "v9-18 leg 4 start": "won, 21 darts, 0 to 306 left, 224 gold, 5369 points, darts 73aaf3c1",
-      "v9-29 leg 4 start": "lost, 22 darts, 6 to 0 left, 185 gold, 4869 points, darts 1c4c8f89"
+      "v9-29 leg 4 start": "lost, 22 darts, 6 to 0 left, 185 gold, 4869 points, darts 1c4c8f89",
+      "v9-30 leg 2 start": "won, 18 darts, 0 to 217 left, 121 gold, 2524 points, darts 106d3c80",
+      "v9-30 leg 3 start": "won, 10 darts, 0 to 202 left, 106 gold, 3701 points, darts ee6279d1",
+      "v9-30 leg 5 try 3 step 2758": "lost, 27 darts, 14 to 0 left, 315 gold, 5292 points, darts 483392be",
+      "v9-30 leg 6 try 1 step 2162": "won, 16 darts, 0 to 263 left, 359 gold, 6246 points, darts 5688ae1d",
+      "v9-30 leg 6 try 1 step 2414": "won, 16 darts, 0 to 263 left, 359 gold, 6246 points, darts 5688ae1d"
     }
   },
   "10": {
@@ -334,7 +352,12 @@
       "v10-18 leg 5 start": "won, 18 darts, 0 to 206 left, 283 gold, 5295 points, darts 5383e6eb",
       "v10-18 leg 7 start": "won, 23 darts, 0 to 126 left, 445 gold, 7384 points, darts 3cde3f79",
       "v10-19 leg 5 start": "won, 25 darts, 0 to 79 left, 179 gold, 4859 points, darts fd076cd5",
-      "v10-24 leg 3 start": "won, 17 darts, 0 to 226 left, 94 gold, 3813 points, darts e1a94062"
+      "v10-24 leg 3 start": "won, 17 darts, 0 to 226 left, 94 gold, 3813 points, darts e1a94062",
+      "v10-27 leg 2 start": "won, 14 darts, 0 to 243 left, 79 gold, 2316 points, darts a7ce6bf5",
+      "v10-27 leg 3 start": "won, 19 darts, 0 to 297 left, 102 gold, 3663 points, darts 20afb7ce",
+      "v10-27 leg 4 try 6 step 3911": "lost, 21 darts, 28 to 0 left, 210 gold, 5127 points, darts f72f7c73",
+      "v10-27 leg 8 try 5 step 2543": "lost, 17 darts, 11 to 0 left, 529 gold, 8740 points, darts 0c960445",
+      "v10-27 leg 9 try 1 step 1427": "won, 13 darts, 0 to 136 left, 599 gold, 10167 points, darts 6c0d9144"
     }
   },
   "11": {
@@ -418,7 +441,12 @@
       "v11-18 leg 5 start": "lost, 13 darts, 4 to 0 left, 282 gold, 5594 points, darts 77b507bd",
       "v11-20 leg 8 start": "won, 15 darts, 0 to 210 left, 429 gold, 9671 points, darts f2d74abe",
       "v11-30 leg 10 start": "lost, 20 darts, 18 to 0 left, 929 gold, 12633 points, darts b19671ec",
-      "v11-32 leg 3 start": "won, 16 darts, 0 to 232 left, 168 gold, 3194 points, darts 469eb0bb"
+      "v11-32 leg 3 start": "won, 16 darts, 0 to 232 left, 168 gold, 3194 points, darts 469eb0bb",
+      "v11-33 leg 2 start": "won, 16 darts, 0 to 160 left, 80 gold, 2340 points, darts ad20a2b4",
+      "v11-33 leg 3 start": "won, 23 darts, 0 to 217 left, 263 gold, 3845 points, darts 061b78ba",
+      "v11-33 leg 3 try 1 step 917": "won, 15 darts, 0 to 257 left, 272 gold, 3697 points, darts 6ce7ab49",
+      "v11-37 leg 4 try 8 step 2985": "lost, 22 darts, 10 to 0 left, 273 gold, 5003 points, darts 41c82fd6",
+      "v11-40 leg 5 try 1 step 1443": "won, 14 darts, 0 to 152 left, 395 gold, 6394 points, darts 99f58bee"
     }
   }
 }

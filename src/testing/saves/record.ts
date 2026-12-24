@@ -1,6 +1,6 @@
 import { GAME_CONTENT } from "../../core/content/game";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
-import type { Dart } from "../../core/match/match";
+import { currentLeg, currentPlayer, type Dart } from "../../core/match/match";
 import { createRng, type Rng } from "../../core/rng";
 import type { NewRun } from "../../core/run/run";
 import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../../core/run/save";
@@ -27,7 +27,7 @@ export interface SaveSet {
   readonly saves: readonly OldSave[];
   /** How each save's leg ended with the code that wrote the set, by the save's name (`endOf`). */
   readonly ends: Readonly<Record<string, string>>;
-  /** The content that no leg of the set is played with, as `kind id`. */
+  /** The content that no leg of the set is played with, and the `MOMENTS` that no save is from. */
   readonly missing: readonly string[];
 }
 
@@ -71,8 +71,21 @@ const RUNS = 14;
 const TRIES = 40;
 /** Runs after those that go for the content the others didn't come across, at most. */
 const MORE_RUNS = 90;
+/** Runs after those for the `MOMENTS`, at most. */
+const MOMENT_RUNS = 30;
 /** Steps between two saves within a visit, on average. */
 const STEPS_PER_SAVE = 400;
+
+/** How long the game holds the player's clicks off as a leg starts. */
+const GUARD_MS = 500;
+/** The twist that lets a leg be finished on any bed, and so go on with 1 left. The first is version 9's. */
+const ANY_FINISH = "any-way-home";
+/** Moments in a leg that are too short or too rare to be in a set by luck, as `momentsIn` says them. */
+const MOMENTS: readonly string[] = [
+  ...["the clicks held off, player's turn", "the clicks held off, rival's turn"],
+  "a dart on show that the clock threw",
+  ...["the player on 1, player's turn", "the player on 1, rival's turn"],
+];
 
 /** Plays the runs and chooses the saves. The same code always makes the same set. */
 export function recordSet(): SaveSet {
@@ -99,7 +112,17 @@ export function recordSet(): SaveSet {
     climb(`v${SAVE_VERSION}-${runs + 1}`, {}, more, { givesUp: false, missing, found });
   }
   saves.push(...chooseSaves(more, (text) => contentIn(text).filter((t) => wanted.has(t))));
-  return { version: SAVE_VERSION, saves, ends: endsOf(saves), missing: [...missing] };
+  // The moments come from runs of their own, so that they add to a set and change nothing else in it.
+  const moments = new Set(MOMENTS);
+  const only = (session: RunSession): boolean =>
+    momentsIn(session).filter((moment) => moments.delete(moment)).length > 0;
+  for (let i = 0; i < MOMENT_RUNS && moments.size > 0; i++, runs++) {
+    climb(`v${SAVE_VERSION}-${runs + 1}`, STARTS[i % STARTS.length], saves, {
+      givesUp: false,
+      only,
+    });
+  }
+  return { version: SAVE_VERSION, saves, ends: endsOf(saves), missing: [...missing, ...moments] };
 }
 
 /** All the content the ladder can play a leg with, and each level an upgrade can have, as `contentIn` says it. */
@@ -130,6 +153,17 @@ function contentIn(text: string): string[] {
   ];
 }
 
+/** Which of the `MOMENTS` the leg at the oche is in. */
+function momentsIn({ between, state }: RunSession): string[] {
+  if (between) return [];
+  const turn = currentPlayer(state.match) === 0 ? "player's turn" : "rival's turn";
+  return [
+    ...(state.guardMs > 0 ? [`the clicks held off, ${turn}`] : []),
+    ...(state.darts.some((dart) => dart.timedOut) ? ["a dart on show that the clock threw"] : []),
+    ...(currentLeg(state.match).scores[0] === 1 ? [`the player on 1, ${turn}`] : []),
+  ];
+}
+
 export function endsOf(saves: readonly OldSave[]): Record<string, string> {
   return Object.fromEntries(saves.map((save) => [save.name, endOf(save)]));
 }
@@ -144,6 +178,11 @@ interface Climb {
   readonly missing?: ReadonlySet<string>;
   /** Is told every save. */
   readonly found?: (text: string) => void;
+  /**
+   * Keeps only the saves this says yes to, asked after every step. Such a run is played for the
+   * `MOMENTS`: its legs start with the clicks held off, and it goes for legs with any finish.
+   */
+  readonly only?: (session: RunSession) => boolean;
 }
 
 /**
@@ -154,6 +193,7 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
   const rng = createRng(`${seed}/record`);
   let session = startRunSession(seed, { ladder: LADDER }, start);
   const keep = (stage: string): void => {
+    if (how.only?.(session) === false) return;
     const name = `${seed} leg ${session.run.leg + 1} ${stage}`;
     const text = encodeRunSave(session.save());
     out.push({ name, text });
@@ -162,13 +202,17 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
   keep("start");
   let legStart = encodeRunSave(session.save());
   for (let tries = 0; ; ) {
-    const style = HANDS[rng.int(0, HANDS.length - 1)] ?? "plain";
+    const luck = HANDS[rng.int(0, HANDS.length - 1)] ?? "plain";
+    const { choice } = session.run;
+    const anyFinish = choice !== null && choice[choice.picked ?? "safer"].twist.id === ANY_FINISH;
+    const style = how.only !== undefined && anyFinish ? "one-left" : luck;
     const hand = createHand(`${seed}/${session.run.leg}/${tries}`, style);
     for (let i = 1; !session.between; i++) {
       const { checkpoint } = session.step(hand.input(session), STEP_MS);
       if (checkpoint) hand.next();
       const chance = checkpoint ? 0.15 : 1 / STEPS_PER_SAVE;
-      if (!session.between && rng.next() < chance) keep(`try ${tries + 1} step ${i}`);
+      if (session.between) break;
+      if (how.only !== undefined || rng.next() < chance) keep(`try ${tries + 1} step ${i}`);
     }
     if (session.run.status === "lost") {
       if (tries === 0) keep("lost");
@@ -187,10 +231,11 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
     keep("after the shop");
     if (session.run.choice !== null) {
       const byLuck = rng.next() < 0.5 ? "riskier" : "safer";
-      session.choose(cardWith(session.run.choice, how.missing) ?? byLuck);
+      const wanted = how.only === undefined ? how.missing : new Set([ANY_FINISH]);
+      session.choose(cardWith(session.run.choice, wanted) ?? byLuck);
       keep("picked");
     }
-    session.nextLeg();
+    session.nextLeg(how.only === undefined ? 0 : GUARD_MS);
     keep("start");
     legStart = encodeRunSave(session.save());
   }

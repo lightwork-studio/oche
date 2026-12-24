@@ -37,7 +37,7 @@ const LONG = import.meta.env.MODE === "saves-long";
 const TIMEOUT = { timeout: LONG ? 1_200_000 : 120_000 };
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 
-/** Today's saves, and two of the version before. */
+/** The saves of today's version, and those of the version before. */
 const TODAY = readSet(SAVE_VERSION).map((s) => s.text);
 const BEFORE = readSet(SAVE_VERSION - 1).map((s) => s.text);
 const inLeg = (text: string): boolean => JSON.parse(text).data.leg !== null;

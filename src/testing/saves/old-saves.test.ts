@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
-import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../../core/run/save";
-import { type RunSession, resumeRunSession } from "../../core/run/session";
-import { differences, inTodaysWords, type SaveData } from "./expected";
-import { endOf, type OldSave } from "./record";
+import { currentLeg } from "../../core/match/match";
+import { SAVE_VERSION } from "../../core/run/save";
+import { changesIn, load, problemsIn } from "./expected";
 import { endToday, FIRST_SET, readNotes, readSet, setVersions } from "./sets";
+import { endOf, SHORTEST_REASON } from "./today";
 
 /**
  * Real saves of every version since 6, written by the game's code of that version at every stage of a
@@ -14,46 +13,15 @@ import { endToday, FIRST_SET, readNotes, readSet, setVersions } from "./sets";
  * `further.test.ts` plays some of them on.
  */
 
-const LADDER = PLACEHOLDER_LADDER;
 const TIMEOUT = { timeout: 120_000 };
 /** The saves of a set that one test checks. */
 const PART = 16;
-const load = (text: string): RunSession =>
-  resumeRunSession(decodeRunSave(text, LADDER), { ladder: LADDER });
 
 /** What the test says to do about a leg that ends otherwise. */
 const ENDS_ONLY =
   "Only the ends differ. If the change means to play a saved leg differently, see `pnpm saves:ends`";
 const NOT_THE_ENDS =
   "A save lost something, or a migration made something else of it than its version played with (`expected.ts`). This is no matter for `pnpm saves:ends`";
-
-/** What a save holds, as it is in its file. */
-const plain = (data: unknown): SaveData => JSON.parse(JSON.stringify(data));
-
-/** What is wrong with the save before its leg goes on. */
-function changesIn(save: OldSave, version: number): string[] {
-  const file = JSON.parse(save.text);
-  if (file.version !== version) return [`is of version ${file.version}`];
-  const session = load(save.text);
-  const now = plain(session.save());
-  const expected = inTodaysWords(version, file.data);
-  // A run between two legs may start the next one as it loads.
-  const wrong = differences(expected, file.data.leg === null ? { ...now, leg: null } : now);
-  if (wrong.length > 0) return wrong.slice(0, 5);
-  const again = encodeRunSave(session.save());
-  return encodeRunSave(load(again).save()) === again ? [] : ["changes when it is saved again"];
-}
-
-/** The problems `check` finds in the saves, each with the name of its save. */
-function problemsIn(saves: readonly OldSave[], check: (save: OldSave) => string[]): string[] {
-  return saves.flatMap((save) => {
-    try {
-      return check(save).map((problem) => `${save.name}: ${problem}`);
-    } catch (error) {
-      return [`${save.name}: ${error instanceof Error ? error.message : String(error)}`];
-    }
-  });
-}
 
 describe("saves of older versions", () => {
   it("has a set for every version", () => {
@@ -108,7 +76,7 @@ describe("saves of older versions", () => {
     if (commit !== null) expect(commit).toMatch(/^[0-9a-f]{10}$/);
     for (const [name, end] of Object.entries(ends)) {
       if (typeof end === "string") continue;
-      expect(end.why.length, name).toBeGreaterThan(20);
+      expect(end.why.length, name).toBeGreaterThanOrEqual(SHORTEST_REASON);
       expect(end.now, name).not.toBe(end.then);
     }
   });
@@ -125,6 +93,18 @@ describe("saves of older versions", () => {
     expect([...stages]).toEqual(
       expect.arrayContaining(["aiming", "flight", "visit-over", "shop", "cards", "won", "lost"]),
     );
+  });
+
+  it.each(setVersions())("of version %i are from the short moments of a leg too", (version) => {
+    const plays = readSet(version).flatMap(({ text }) => JSON.parse(text).data.leg?.play ?? []);
+    expect(plays.some((play) => play.guardMs > 0)).toBe(true);
+    expect(plays.some((play) => play.darts.some((d: { timedOut: boolean }) => d.timedOut))).toBe(
+      true,
+    );
+    // Nobody could be on 1 before there was a twist that lets any bed finish the leg.
+    if (version < 9) return;
+    const inLeg = readSet(version).filter(({ text }) => JSON.parse(text).data.leg !== null);
+    expect(inLeg.some(({ text }) => currentLeg(load(text).state.match).scores[0] === 1)).toBe(true);
   });
 
   it.each(setVersions().filter((v) => v >= 10))(

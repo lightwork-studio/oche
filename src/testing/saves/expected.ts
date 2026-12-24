@@ -1,6 +1,9 @@
 import { GAME_CONTENT } from "../../core/content/game";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { dealKey } from "../../core/run/deal";
+import { decodeRunSave, encodeRunSave } from "../../core/run/save";
+import { type RunSession, resumeRunSession } from "../../core/run/session";
+import type { OldSave } from "./record";
 
 /**
  * What the game has to make of an old save: what the file held, under today's names, and for every
@@ -161,4 +164,39 @@ export function differences(expected: unknown, now: unknown, path = ""): string[
   }
   if (Object.is(expected, now)) return [];
   return [`${path} should be ${JSON.stringify(expected)} and is ${JSON.stringify(now)}`];
+}
+
+const OPTIONS = { ladder: PLACEHOLDER_LADDER };
+export const load = (text: string): RunSession =>
+  resumeRunSession(decodeRunSave(text, OPTIONS.ladder), OPTIONS);
+
+/** What a save holds, as it is in its file. */
+const plain = (data: unknown): SaveData => JSON.parse(JSON.stringify(data));
+
+/** What is wrong with the save before its leg goes on. */
+export function changesIn(save: OldSave, version: number): string[] {
+  const file = JSON.parse(save.text);
+  if (file.version !== version) return [`is of version ${file.version}`];
+  const session = load(save.text);
+  const now = plain(session.save());
+  const expected = inTodaysWords(version, file.data);
+  // A run between two legs may start the next one as it loads.
+  const wrong = differences(expected, file.data.leg === null ? { ...now, leg: null } : now);
+  if (wrong.length > 0) return wrong.slice(0, 5);
+  const again = encodeRunSave(session.save());
+  return encodeRunSave(load(again).save()) === again ? [] : ["changes when it is saved again"];
+}
+
+/** The problems `check` finds in the saves, each with the name of its save. */
+export function problemsIn(
+  saves: readonly OldSave[],
+  check: (save: OldSave) => string[],
+): string[] {
+  return saves.flatMap((save) => {
+    try {
+      return check(save).map((problem) => `${save.name}: ${problem}`);
+    } catch (error) {
+      return [`${save.name}: ${error instanceof Error ? error.message : String(error)}`];
+    }
+  });
 }
