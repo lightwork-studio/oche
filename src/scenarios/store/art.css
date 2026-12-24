@@ -1,0 +1,89 @@
+/* The store's pictures (art.ts). The game's name is painted on a canvas. */
+.store-title {
+  position: absolute;
+}
+
+/* The name on a plank, where there is no dark behind it. */
+.store-plank {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -0.15em 0 0 -0.33em;
+  padding: 0.12em 0.3em 0.24em;
+  border: 0.03em solid var(--kit-brass);
+  border-radius: 0.08em;
+  background: var(--kit-panel-strong);
+  box-shadow: 0 0.06em 0.3em rgba(0, 0, 0, 0.8);
+}
+
+.store-wall {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(6, var(--cell));
+  place-content: center;
+}
+
+.store-wall .hud-portrait {
+  width: var(--cell);
+  height: var(--cell);
+  border-radius: 0;
+}
+
+.store-card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  border: 0;
+  border-radius: 0;
+  background: var(--kit-grain), var(--kit-wood-dark);
+}
+
+/* A painted line over a brass rule with a diamond, as under the name on the title screen. */
+.store-card-line {
+  position: relative;
+  padding-bottom: calc(26 * var(--u));
+  color: var(--kit-brass-light);
+  font: 400 calc(62 * var(--u)) / 1.15 var(--kit-font-sign);
+  text-align: center;
+  text-shadow:
+    0 calc(3 * var(--u)) 0 #5a360c,
+    0 calc(6 * var(--u)) 0 rgba(30, 16, 4, 0.8);
+}
+
+.store-card-line::before,
+.store-card-line::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+}
+
+.store-card-line::before {
+  left: 0;
+  right: 0;
+  height: calc(2 * var(--u));
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--kit-brass) 25%,
+    var(--kit-brass) 75%,
+    transparent
+  );
+}
+
+.store-card-line::after {
+  left: 50%;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  margin: 0 0 calc(-6 * var(--u)) calc(-7 * var(--u));
+  background: var(--kit-brass);
+  box-shadow: 0 0 0 calc(4 * var(--u)) var(--kit-wood-dark);
+  transform: rotate(45deg);
+}
+
+/* The dark over the stage, down to `--to` and gone a little under it. */
+.store-dark {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#12040a var(--to), transparent calc(var(--to) + 16%));
+}

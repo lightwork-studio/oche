@@ -5,6 +5,7 @@ import type { SettingsStore } from "../platform/settings";
 import { createBindingRows, type ListenPad } from "./binding-rows";
 import { createDisplaySettings } from "./display-settings";
 import type { FocusLayer } from "./focus";
+import { GAME_NAME } from "./game-name";
 import { createResetProgress } from "./reset-progress";
 import { choice, settingNote, settingRow, toggle } from "./setting-rows";
 
@@ -124,7 +125,7 @@ export function createSettingsPanel(
   const bindings = createBindingRows(settings, win, options.listenPad);
 
   const notKept = settingNote(
-    "Oche can't save your settings here, so they only last until you close it.",
+    `${GAME_NAME} can't save your settings here, so they only last until you close it.`,
     "settings-not-kept",
   );
   notKept.classList.add("hud-settings-not-kept");

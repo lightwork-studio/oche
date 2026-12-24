@@ -259,6 +259,32 @@ test.describe("the mixer, rendered offline", () => {
       expect(loudest(cheered, 2, 5) - loudest(full, 2, 5), venue).toBeGreaterThan(5);
     }
   });
+
+  test("records a request as a WAV file that holds what the mixer measured", async ({ page }) => {
+    const request: AudioRequest = {
+      seconds: 2,
+      events: [{ at: 1, cue: { name: "thunk", ring: "treble", dart: 0 } }],
+    };
+    const wav = Buffer.from(
+      await page.evaluate((r) => window.__oche?.recordAudio(r) ?? "", request),
+      "base64",
+    );
+    expect(wav.toString("latin1", 0, 4)).toBe("RIFF");
+    expect(wav.toString("latin1", 8, 16)).toBe("WAVEfmt ");
+    expect([wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34)]).toEqual([
+      2, 48_000, 16,
+    ]);
+    expect(wav.length).toBe(44 + 2 * 48_000 * 4);
+    const peak = (fromS: number, toS: number): number => {
+      let top = 0;
+      for (let at = 44 + fromS * 48_000 * 4; at < 44 + toS * 48_000 * 4; at += 2) {
+        top = Math.max(top, Math.abs(wav.readInt16LE(at)) / 0x7fff);
+      }
+      return top;
+    };
+    expect(peak(0, 0.9)).toBeLessThan(0.001);
+    expect(peak(1, 2)).toBeCloseTo((await render(page, request)).peak, 3);
+  });
 });
 
 /** Throws a dart at a board point, and waits until it has landed. */

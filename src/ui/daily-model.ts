@@ -1,5 +1,6 @@
 import type { DailyDay } from "../core/meta/daily";
 import { compareDaily, type DailyScore } from "../core/run/daily";
+import { GAME_NAME } from "./game-name";
 import type { HudNoticeKind, HudUnsaved } from "./hud-model";
 
 /**
@@ -238,14 +239,11 @@ const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.s
  * the record book, which has the scores, is saved.
  */
 export const DAILY_NOTICES = {
-  newer:
-    "Your daily run is from a newer version of Oche. It is kept as it is, and one you play here can't be gone on with later.",
+  newer: `Your daily run is from a newer version of ${GAME_NAME}. It is kept as it is, and one you play here can't be gone on with later.`,
   unreadable: "Your daily run couldn't be read. The damaged save is kept.",
-  "unreadable-lost":
-    "Your daily run couldn't be read. Oche couldn't keep a copy of the damaged save.",
+  "unreadable-lost": `Your daily run couldn't be read. ${GAME_NAME} couldn't keep a copy of the damaged save.`,
   backup: "Your daily run's last save couldn't be read, so it goes on from the save before it.",
-  locked:
-    "Your daily run can't be read right now. Another program may be using it. Oche keeps trying, and leaves the save as it is.",
+  locked: `Your daily run can't be read right now. Another program may be using it. ${GAME_NAME} keeps trying, and leaves the save as it is.`,
 } as const;
 
 const KEPT_NOTICES: Partial<Record<HudNoticeKind, string>> = {
@@ -254,8 +252,7 @@ const KEPT_NOTICES: Partial<Record<HudNoticeKind, string>> = {
 };
 
 /** `locked` once a daily run plays all the same. */
-const LOCKED_IN_RUN =
-  "This daily run can't be gone on with later. The one before it couldn't be read, so Oche leaves that as it is.";
+const LOCKED_IN_RUN = `This daily run can't be gone on with later. The one before it couldn't be read, so ${GAME_NAME} leaves that as it is.`;
 
 /** What a notice about the daily run's file says, before a run or in one. */
 export function dailyNotice(
@@ -279,9 +276,8 @@ export function dailyLockedAsk(keepsScores: boolean): string {
 
 /** What the title and the pause menu say while daily runs aren't saved, by why. */
 export const DAILY_NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
-  newer:
-    "Your daily run is from a newer version of Oche, so it is kept as it is and one you play here isn't saved.",
+  newer: `Your daily run is from a newer version of ${GAME_NAME}, so it is kept as it is and one you play here isn't saved.`,
   locked:
     "Your daily run can't be read right now, so it is kept as it is and one you play here isn't saved.",
-  storage: "Oche can't write its saves here, so the runs you play aren't kept.",
+  storage: `${GAME_NAME} can't write its saves here, so the runs you play aren't kept.`,
 };

@@ -71,6 +71,17 @@ export async function renderAudio(request: AudioRequest): Promise<AudioMeasure> 
   }
 }
 
+/** Renders a request like `renderAudio`, and returns the sound itself: a 16-bit WAV file, in base64. */
+export async function recordAudio(request: AudioRequest): Promise<string> {
+  const maker = createSoundMaker();
+  try {
+    const { buffer } = await mixOffline(request, maker);
+    return base64(wavOf(buffer));
+  } finally {
+    maker.dispose();
+  }
+}
+
 export async function mixOffline(
   request: AudioRequest,
   maker: SoundMaker,
@@ -168,4 +179,43 @@ function measure(buffer: AudioBuffer): Omit<AudioMeasure, "parts"> {
     rms: squares.map((s) => Math.sqrt(s / (size * buffer.numberOfChannels))),
     step,
   };
+}
+
+/** The buffer as a WAV file with 16-bit samples, its channels interleaved. */
+function wavOf(buffer: AudioBuffer): Uint8Array {
+  const { numberOfChannels: channels, sampleRate, length } = buffer;
+  const frame = channels * 2;
+  const wav = new DataView(new ArrayBuffer(44 + length * frame));
+  const word = (at: number, letters: string): void => {
+    for (let i = 0; i < letters.length; i++) wav.setUint8(at + i, letters.charCodeAt(i));
+  };
+  word(0, "RIFF");
+  wav.setUint32(4, 36 + length * frame, true);
+  word(8, "WAVEfmt ");
+  wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true);
+  wav.setUint16(22, channels, true);
+  wav.setUint32(24, sampleRate, true);
+  wav.setUint32(28, sampleRate * frame, true);
+  wav.setUint16(32, frame, true);
+  wav.setUint16(34, 16, true);
+  word(36, "data");
+  wav.setUint32(40, length * frame, true);
+  for (let c = 0; c < channels; c++) {
+    const samples = buffer.getChannelData(c);
+    for (let i = 0; i < length; i++) {
+      const x = Math.min(1, Math.max(-1, samples[i] ?? 0));
+      wav.setInt16(44 + i * frame + c * 2, Math.round(x * 0x7fff), true);
+    }
+  }
+  return new Uint8Array(wav.buffer);
+}
+
+function base64(bytes: Uint8Array): string {
+  let text = "";
+  // In pieces, since a call takes only so many arguments.
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(text);
 }

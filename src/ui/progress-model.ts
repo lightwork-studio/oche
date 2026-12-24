@@ -15,6 +15,7 @@ import {
 } from "../core/meta/stats";
 import { isOpen, UNLOCKS } from "../core/meta/unlocks";
 import { count, dailyPage, type HudDailyInput, type HudDailyPage } from "./daily-model";
+import { GAME_NAME } from "./game-name";
 
 /**
  * What the player reads of their profile (`core/meta/`), as plain data: the record book with its
@@ -101,25 +102,19 @@ export interface HudGoal {
 export const PROGRESS_NOT_SAVING: Readonly<
   Record<NonNullable<HudProgressInput["unsaved"]>, string>
 > = {
-  newer:
-    "Your record book is from a newer version of Oche, so it is kept as it is and what you earn here isn't saved.",
-  locked:
-    "Your record book can't be read right now, so it is kept as it is. Oche keeps trying, and adds what you earn once it can.",
-  storage: "Oche can't write your record book here, so what you earn isn't kept.",
+  newer: `Your record book is from a newer version of ${GAME_NAME}, so it is kept as it is and what you earn here isn't saved.`,
+  locked: `Your record book can't be read right now, so it is kept as it is. ${GAME_NAME} keeps trying, and adds what you earn once it can.`,
+  storage: `${GAME_NAME} can't write your record book here, so what you earn isn't kept.`,
 };
 
 /** What each notice about the profile's file says. */
 export const PROGRESS_NOTICES = {
-  "progress-newer":
-    "Your record book is from a newer version of Oche. It is kept as it is, and what you earn here won't be saved.",
+  "progress-newer": `Your record book is from a newer version of ${GAME_NAME}. It is kept as it is, and what you earn here won't be saved.`,
   "progress-unreadable":
     "Your record book couldn't be read, so your stats, unlocks and achievements start again. The damaged file is kept.",
-  "progress-unreadable-lost":
-    "Your record book couldn't be read, so your stats, unlocks and achievements start again. Oche couldn't keep a copy of the damaged file.",
-  "progress-backup":
-    "Your latest record book couldn't be read, so Oche went back to the one before it.",
-  "progress-locked":
-    "Your record book can't be read right now. Another program, such as a virus scanner, may be using it. You can play on: Oche keeps trying, and adds what you earn once it can.",
+  "progress-unreadable-lost": `Your record book couldn't be read, so your stats, unlocks and achievements start again. ${GAME_NAME} couldn't keep a copy of the damaged file.`,
+  "progress-backup": `Your latest record book couldn't be read, so ${GAME_NAME} went back to the one before it.`,
+  "progress-locked": `Your record book can't be read right now. Another program, such as a virus scanner, may be using it. You can play on: ${GAME_NAME} keeps trying, and adds what you earn once it can.`,
 } as const;
 
 export type ProgressNoticeKind = keyof typeof PROGRESS_NOTICES;

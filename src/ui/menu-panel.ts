@@ -3,6 +3,7 @@ import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
 import { createDailyEntry } from "./daily-panel";
 import type { FocusLayer } from "./focus";
+import { GAME_NAME } from "./game-name";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
 import { button, el, overlay, text } from "./menu-parts";
 
@@ -57,7 +58,7 @@ export function createMenuPanel(
   win: Window = window,
 ): MenuPanel {
   // The title.
-  const title = overlay("title", "Oche");
+  const title = overlay("title", GAME_NAME);
   title.card.classList.add("hud-title-card");
   const name = el("div", "hud-menu-name", "title-name");
   const tagline = el("div", "hud-result-line", "title-line");

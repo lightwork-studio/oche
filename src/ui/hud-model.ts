@@ -25,6 +25,7 @@ import {
   type HudDailyInput,
   pointsRows,
 } from "./daily-model";
+import { GAME_NAME } from "./game-name";
 import type { HudLesson, HudLessonOffer, HudTip } from "./lesson-model";
 import { nightLine, nightRules, scoreRows, spareNote } from "./night-model";
 import {
@@ -700,20 +701,16 @@ function opponentOf(play: PlaySummary): HudOpponent | null {
 
 /** What each notice about the run's save says. */
 export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
-  newer:
-    "Your saved run is from a newer version of Oche. It is kept as it is, and runs played here won't be saved.",
+  newer: `Your saved run is from a newer version of ${GAME_NAME}. It is kept as it is, and runs played here won't be saved.`,
   unreadable: "Your saved run couldn't be read. The damaged save is kept.",
-  "unreadable-lost":
-    "Your saved run couldn't be read. Oche couldn't keep a copy of the damaged save, so the next run replaces it.",
+  "unreadable-lost": `Your saved run couldn't be read. ${GAME_NAME} couldn't keep a copy of the damaged save, so the next run replaces it.`,
   backup: "Your last save couldn't be read, so the run goes on from the save before it.",
-  locked:
-    "Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. Oche keeps trying, and leaves the save as it is.",
+  locked: `Your saved run can't be read right now. Another program, such as a virus scanner, may be using it. ${GAME_NAME} keeps trying, and leaves the save as it is.`,
   ...PROGRESS_NOTICES,
 };
 
 /** `locked` once a run plays, which the player chose to start without saving. */
-const LOCKED_IN_RUN =
-  "This run isn't being saved. Your saved run couldn't be read, so Oche leaves it as it is, and tries again when you go back to the title.";
+const LOCKED_IN_RUN = `This run isn't being saved. Your saved run couldn't be read, so ${GAME_NAME} leaves it as it is, and tries again when you go back to the title.`;
 
 function noticeOf(run: HudRunInput): HudNotice | null {
   const { screen } = run;
@@ -832,11 +829,10 @@ function whereOf(run: HudRunInput): string {
 
 /** What the title and the pause menu say while runs aren't saved, by why. */
 const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
-  newer:
-    "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
+  newer: `Your save is from a newer version of ${GAME_NAME}, so it is kept as it is and runs played here aren't saved.`,
   locked:
     "Your saved run can't be read right now, so it is kept as it is and runs played here aren't saved.",
-  storage: "Oche can't write its saves here, so the runs you play aren't kept.",
+  storage: `${GAME_NAME} can't write its saves here, so the runs you play aren't kept.`,
 };
 
 /** Why the run isn't saved or, when it is, why what it earns isn't. Null when both are. */
@@ -872,7 +868,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
     case "title":
       return {
         kind: "title",
-        title: "Oche",
+        title: GAME_NAME,
         line: "A darts run up the pub ladder, one leg of 501 at a time.",
         resume: run.canContinue ? whereOf(run) : null,
         uncounted:

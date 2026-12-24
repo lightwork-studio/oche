@@ -6,6 +6,7 @@ import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { FIRST_STYLE } from "../core/content/styles";
+import { LEVEL_TIER } from "../core/content/tiers";
 import { NO_EFFECTS } from "../core/effects/pipeline";
 import { replay } from "../core/match/match";
 import { type EconomyState, earn, startEconomy } from "../core/run/economy";
@@ -95,7 +96,7 @@ export const CHOICE_SEED = "choice-3120";
  */
 export function choiceRun(legs = 3): RunState {
   const ladder = PLACEHOLDER_LADDER;
-  let run = startRun(CHOICE_SEED, ladder);
+  let run = startRun(CHOICE_SEED, ladder, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER });
   LEGS.slice(0, legs).forEach((codes, leg) => {
     const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(codes));
     const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });
@@ -164,7 +165,7 @@ export function fullShopRun(): RunState {
   const ladder = PLACEHOLDER_LADDER;
   /** What the player buys off the counter in each shop. */
   const buys: readonly (readonly number[])[] = [[0, 1, 2], [1], [2], []];
-  let run = startRun("full-2118", ladder);
+  let run = startRun("full-2118", ladder, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER });
   buys.forEach((offers, leg) => {
     if (run.shop !== null) run = closeShop(run);
     if (awaitsChoice(run)) run = chooseOpponent(run, "safer");

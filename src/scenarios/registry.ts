@@ -625,6 +625,21 @@ export const scenarios: readonly Scenario[] = [
       "The game playing itself, run after run through every venue, for the measurements.",
     load: async () => (await import("./benchmark")).benchmark(),
   },
+  {
+    name: "store-run",
+    description:
+      "The moments of real runs on the store page and in the trailer, one for each seed: the names are in store/moments.ts. The shot is the dart that wins a run, against Hortense.",
+    shotSeeds: ["last-leg"],
+    shotAtMs: 1650,
+    load: async () => (await import("./store/runs")).storeRun(),
+  },
+  {
+    name: "store-art",
+    description:
+      "The store page's pictures and the trailer's cards, one for each seed: the names are in store/pictures.ts. The shot is the main capsule.",
+    shotSeeds: ["main-capsule"],
+    load: async () => (await import("./store/art")).storeArt(),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {
