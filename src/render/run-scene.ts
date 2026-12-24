@@ -42,6 +42,7 @@ import type {
 import { createDailyGame } from "./daily-game";
 import { createEarnedQueue } from "./earned";
 import { withGuide } from "./guide";
+import { watchPicture } from "./lost-picture";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
@@ -242,7 +243,8 @@ export interface RunGame extends OcheGame {
  *   started.
  * - **Pause.** In a run, in its leg, its shop, at its opponent cards or a boss's screen, the player
  *   can pause, and the game pauses by itself when the page loses the focus or is hidden, or when
- *   the graphics card loses the picture, so the turn's timer doesn't run on behind a frozen one.
+ *   the graphics card loses the picture, so the turn's timer doesn't run on behind a frozen one. It stays
+ *   paused until the picture is back (`lost-picture.ts`), and a run started without one pauses at once.
  *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
  *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
  *   menu shows the run's seed, resumes, and quits to the title, saving the run first.
@@ -675,6 +677,13 @@ export function createRunGame(
   };
 
   const page = options.page ?? null;
+  const picture = page === null ? null : watchPicture(page.events);
+  /** Pauses what the player got into without a picture, and says whether it did. */
+  const pauseUnseen = (): boolean => {
+    if (picture == null || picture.lost() === null || !canPause()) return false;
+    pause();
+    return true;
+  };
   const onVisibility = (): void => {
     if (page?.hidden()) {
       flush();
@@ -733,7 +742,7 @@ export function createRunGame(
     },
     idle(dtMs) {
       // Paused, the frame loop takes no steps; should anything call this, no time passes either.
-      if (paused) return;
+      if (paused || pauseUnseen()) return;
       if (screen !== shown) {
         shown = screen;
         screenMs = 0;
@@ -743,7 +752,7 @@ export function createRunGame(
       tryAgain(dtMs);
     },
     step(input, dtMs) {
-      if (screen !== null || paused) return [];
+      if (screen !== null || paused || pauseUnseen()) return [];
       shown = null;
       earned.step(dtMs);
       const step = session.step({ ...input, rematch: false }, dtMs);
@@ -883,7 +892,7 @@ export function createRunGame(
     },
     pause,
     resume() {
-      if (!paused) return;
+      if (!paused || (picture !== null && picture.lost() !== null)) return;
       paused = false;
       session.guard(guardMs);
       // A screen under the pause menu starts its guard again, so the click that resumed doesn't
@@ -907,6 +916,7 @@ export function createRunGame(
       page?.events.removeEventListener("visibilitychange", onVisibility);
       page?.events.removeEventListener("blur", pause);
       page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
+      picture?.dispose();
       stayed?.();
       profileStayed?.();
     },
@@ -935,6 +945,7 @@ export function createRunGame(
         quirkNow: session.quirkNow,
         screen,
         paused,
+        lostPicture: picture?.lost() ?? null,
         pausable: canPause(),
         canContinue: canContinue(),
         unsaved: unsaved(),

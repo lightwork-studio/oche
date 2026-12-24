@@ -647,8 +647,20 @@ describe("the HUD in a run", () => {
       seed: "pub-42",
       uncounted: null,
       note: null,
+      held: null,
     });
     expect(paused.pausable).toBe(false);
+    const held = (changes: Partial<HudRunInput>) =>
+      hudModel(play(), run({ paused: true, ...changes })).pause?.held;
+    expect(held({ lostPicture: "gone" })).toBe(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    expect(held({ lostPicture: "still-gone" })).toBe(
+      "The picture is still gone. Reload the page to get it back. Your run is saved.",
+    );
+    expect(held({ lostPicture: "still-gone", unsaved: "storage" })).toBe(
+      "The picture is still gone. Reload the page to get it back.",
+    );
     expect(hudModel(play(), run({ paused: true, unsaved: "newer" })).pause?.note).toBe(
       "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
     );

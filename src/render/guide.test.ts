@@ -82,6 +82,25 @@ function dart(game: RunGame, at: Vec2, breathe = false): void {
   for (let i = 0; i < 25; i++) game.step({ ...IDLE, breathe }, STEP);
 }
 
+describe("the lesson without a picture", () => {
+  it("stays paused until it is back, and says why", () => {
+    const { game, go, page, model } = setUp();
+    page.fire("webglcontextlost");
+    game.startLesson?.();
+    go(100);
+    expect(game.paused).toBe(true);
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    expect(model().pause?.held).toBe(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    page.fire("webglcontextrestored");
+    expect(model().pause?.held).toBeNull();
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+});
+
 describe("the title", () => {
   it("offers somebody new the lesson first, and once", () => {
     const { game, go, model, settings, stored } = setUp();

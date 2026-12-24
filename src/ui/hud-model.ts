@@ -10,6 +10,7 @@ import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import type { LostPicture } from "../render/lost-picture";
 import {
   DAILY_NOT_SAVING,
   DAILY_NOTICES,
@@ -320,6 +321,8 @@ export interface HudPause {
   readonly uncounted: string | null;
   /** Why this run isn't saved, or null when it is. */
   readonly note: string | null;
+  /** Why the player can't go on now, or null when they can. */
+  readonly held: string | null;
   /** The button that leaves for the title. */
   readonly quit: string;
 }
@@ -466,6 +469,8 @@ export interface HudRunInput {
   readonly screen: Exclude<HudScreen["kind"], "lesson-end" | "daily"> | null;
   /** Whether the game is paused. */
   readonly paused: boolean;
+  /** Whether the graphics card has lost the picture, which holds the pause. */
+  readonly lostPicture?: LostPicture | null;
   /** Whether the game can be paused now. */
   readonly pausable: boolean;
   /** Whether the save slot holds a run to continue. */
@@ -856,8 +861,16 @@ function pauseOf(run: HudRunInput): HudPause {
     seed: daily?.run == null ? run.seed : null,
     uncounted: dailyUncounted(daily?.run ?? null, keepsScores(run)),
     note: notSaving(run),
+    held: heldBy(run.lostPicture ?? null, notSaving(run) === null),
     quit: "Quit to menu",
   };
+}
+
+/** What the pause menu says while there is no picture. `saved` says whether the run is. */
+export function heldBy(lost: LostPicture | null, saved: boolean): string | null {
+  if (lost === null) return null;
+  if (lost === "gone") return "The picture is gone for a moment. You can go on once it is back.";
+  return `The picture is still gone. Reload the page to get it back.${saved ? " Your run is saved." : ""}`;
 }
 
 function screenOf(run: HudRunInput): HudScreen | null {

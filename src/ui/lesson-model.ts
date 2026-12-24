@@ -1,8 +1,9 @@
 import { ANSWER, HELP, type LessonStep, type LessonView } from "../core/lesson/lesson";
 import type { ShopView } from "../core/run/shop";
 import type { Seen } from "../platform/settings";
+import type { LostPicture } from "../render/lost-picture";
 import type { HudModel } from "./hud-model";
-import { shopOf } from "./hud-model";
+import { heldBy, shopOf } from "./hud-model";
 
 /**
  * What the lesson and the first runs' hints put on the HUD, as plain data (`hud.ts`,
@@ -29,6 +30,8 @@ export interface HudLessonInput extends LessonView {
   readonly count: number;
   readonly screen: "shop" | "end" | null;
   readonly paused: boolean;
+  /** Whether the graphics card has lost the picture, which holds the pause. */
+  readonly lostPicture?: LostPicture | null;
   readonly shop: ShopView | null;
 }
 
@@ -130,6 +133,7 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
           seed: null,
           uncounted: null,
           note: null,
+          held: heldBy(lesson.lostPicture ?? null, false),
           quit: "Leave the lesson",
         }
       : null,

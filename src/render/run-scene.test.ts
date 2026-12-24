@@ -723,6 +723,30 @@ describe("the run in the game", () => {
     expect(game.run()).toMatchObject({ paused: false });
   });
 
+  it("can't go on without a picture, whichever way the player tries", () => {
+    const storage = memorySaveStorage();
+    const page = testPage();
+    const game = inRun("no-picture", { storage, page });
+    play(game, 30, false);
+    const { phaseMs } = game.state;
+    page.fire("webglcontextlost");
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    expect(game.hudRun()).toMatchObject({ paused: true, lostPicture: "gone" });
+    // From the title it can be gone on with, and stands still at once.
+    game.quitToMenu?.();
+    game.continueRun?.();
+    play(game, 30, false);
+    expect(game.paused).toBe(true);
+    expect(game.state.phaseMs).toBe(phaseMs);
+    page.fire("webglcontextrestored");
+    expect(game.hudRun()).toMatchObject({ paused: true, lostPicture: null });
+    game.resume?.();
+    play(game, 1, false);
+    expect(game.paused).toBe(false);
+    expect(game.state.phaseMs).toBeGreaterThan(phaseMs);
+  });
+
   it("plays without saving when there is no storage", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

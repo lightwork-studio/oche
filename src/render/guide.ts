@@ -9,6 +9,7 @@ import {
 import type { Seen, SettingsStore } from "../platform/settings";
 import type { HudGuideInput } from "../ui/lesson-model";
 import { createFirstTimes } from "./first-times";
+import { watchPicture } from "./lost-picture";
 import { type RunGame, type RunPage, SCREEN_GUARD_MS } from "./run-scene";
 
 /**
@@ -110,6 +111,8 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   page?.events.addEventListener("visibilitychange", onVisibility);
   page?.events.addEventListener("blur", onLost);
   page?.events.addEventListener("webglcontextlost", onLost, { capture: true });
+  const picture = page === null ? null : watchPicture(page.events);
+  const unseen = (): boolean => picture !== null && picture.lost() !== null;
 
   const atEnd = (): boolean => lesson?.screen === "end";
   const ready = (): boolean => !paused && screenMs >= SCREEN_GUARD_MS;
@@ -195,6 +198,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         watch(events, dtMs);
         return events;
       }
+      if (unseen()) pause();
       if (paused || lesson.screen !== null) return [];
       heldMs = Math.max(0, heldMs - dtMs);
       const events = lesson.step({ ...input, throw: input.throw && heldMs === 0 }, dtMs);
@@ -206,6 +210,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     idle(dtMs) {
       store();
       if (lesson !== null) {
+        if (unseen()) pause();
         if (!paused) screenMs += dtMs;
         return;
       }
@@ -232,6 +237,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
             count: LESSON_STEPS.length,
             screen,
             paused,
+            lostPicture: picture?.lost() ?? null,
             shop,
           },
         };
@@ -286,7 +292,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         game.resume?.();
         return;
       }
-      if (!paused) return;
+      if (!paused || unseen()) return;
       paused = false;
       heldMs = guardMs;
       screenMs = 0;
@@ -312,6 +318,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       page?.events.removeEventListener("visibilitychange", onVisibility);
       page?.events.removeEventListener("blur", onLost);
       page?.events.removeEventListener("webglcontextlost", onLost, { capture: true });
+      picture?.dispose();
       game.dispose?.();
     },
   };
