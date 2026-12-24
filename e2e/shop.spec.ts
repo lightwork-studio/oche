@@ -221,14 +221,15 @@ test.describe("the shop", () => {
     const shop = async () => (await readState(page)).run?.upgrades ?? [];
     const before = await shop();
     const staple = shopOf(await readState(page)).staples.find((s) => s.state === "buy");
-    if (staple === undefined) throw new Error("the shop has nothing on tap that can be bought");
+    if (typeof staple?.item !== "object") throw new Error("there is nothing on tap to buy");
+    const id = staple.item.staple;
     const buy = page.getByTestId(`shop-buy-${staple.key}`);
     await buy.dblclick();
-    expect(await shop()).toEqual([...before, staple.item]);
+    expect(await shop()).toEqual([...before, id]);
     // Longer than a double press takes.
     await page.waitForTimeout(400);
     await buy.click();
-    expect(await shop()).toEqual([...before, staple.item, staple.item]);
+    expect(await shop()).toEqual([...before, id, id]);
 
     // The upgrades move up when one is sold: the second press would sell the next one.
     await page.waitForTimeout(400);
