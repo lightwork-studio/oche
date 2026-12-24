@@ -504,12 +504,8 @@ from playing, and the game tells them.
   after damaged or held files, or with the same day played in two windows, two tries can count as one. When
   the profiles of two PCs are joined, no daily run of either counts on, unless both had counted the same
   ([steam.md](steam.md)). In all these cases the tries and totals are too low, never too high, and the best
-  score stays.
-- **Two windows with one run.** Either of them can give a run with a stand-in its number. So before a run gets
-  a new one, the game asks the profile and the run's own file whether it has one: a number this window once
-  gave it, the number another window saved it with, or that of a counted run with its seed that no other run
-  explains. `src/testing/saves/windows.test.ts` plays random histories with two windows, held and damaged
-  files and crashes, and no run or lost leg may count twice in any of them.
+  score stays. One rare case can count a run of either kind twice: it was started while the profile was
+  held, and a second window opened it and gave it its number before the first one did.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
