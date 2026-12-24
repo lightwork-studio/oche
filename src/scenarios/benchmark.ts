@@ -1,5 +1,6 @@
 import { type Ladder, type LadderLeg, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { STYLES } from "../core/content/styles";
+import { TIERS } from "../core/content/tiers";
 import { ACHIEVEMENTS } from "../core/meta/achievements";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { encodeProfile } from "../core/meta/profile-save";
@@ -23,6 +24,12 @@ import type { RunScreen, SceneFactory, SceneView } from "../render/view";
 /** Opponents the test player beats, so its runs get to the end of the ladder. */
 const WEAK = Object.freeze({ average: 12, checkoutRate: 0.01 });
 const LESS_WEAK = Object.freeze({ average: 13, checkoutRate: 0.01 });
+/** One who finishes a leg the test player throws away, and is still beaten when it plays on. */
+const ABLE = Object.freeze({ average: 45, checkoutRate: 0.5 });
+/** The leg of the tour that opponent plays, and the player throws away once while a spare covers it. */
+const LOST_LEG = 0;
+/** Where the darts of that leg go: beside the board. */
+const WIDE = Object.freeze({ x: 0, y: 260 });
 
 /** The first leg at each venue of the ladder, with the last venue's boss instead of its first leg. */
 const tourLegs = (ladder: Ladder): LadderLeg[] =>
@@ -30,7 +37,8 @@ const tourLegs = (ladder: Ladder): LadderLeg[] =>
     const legs = ladder.legs.filter((leg) => leg.venue === venue.id);
     const leg = i === ladder.venues.length - 1 ? legs.at(-1) : legs[0];
     if (leg === undefined) throw new Error(`${venue.id} has no leg`);
-    return { ...leg, strength: WEAK, ...(leg.rival === undefined ? {} : { rival: LESS_WEAK }) };
+    const strength = i === LOST_LEG ? ABLE : WEAK;
+    return { ...leg, strength, ...(leg.rival === undefined ? {} : { rival: LESS_WEAK }) };
   });
 
 /** The game's ladder with one leg at each venue. */
@@ -55,9 +63,9 @@ const REPEATED_RUNS = 10;
 
 /**
  * Plays `game` like somebody at the mouse: through its screens, buying what they can afford. Its runs
- * are on seeds made from `seed`, and a seed always comes with the same style: the first two seeds with
- * the first two styles, and the runs on seeds of their own with all of them in turns. Those start with
- * the first style again, as run 3 does, so what the page holds as run 3 and run 11 start can be
+ * are on seeds made from `seed`, and a seed always comes with the same style and night: the first two
+ * seeds with the first two of each, and the runs on seeds of their own with all of them in turns. Those
+ * start with the first ones again, as run 3 does, so what the page holds as run 3 and run 11 start can be
  * compared: another style has other slots in the HUD.
  */
 function player(game: OcheGame, seed: string) {
@@ -67,12 +75,12 @@ function player(game: OcheGame, seed: string) {
   let bookRead = false;
   let picks = 0;
   let runs = 0;
-  /** Which of `STYLES` the run being started is played with. */
-  let style = 0;
+  /** Which of `STYLES` and of `TIERS` the run being started is played with. */
+  let turn = 0;
   const nextSeed = (): string => {
     const run = runs++;
     const repeated = run < REPEATED_RUNS;
-    style = (repeated ? run % RUN_SEEDS : run - REPEATED_RUNS) % STYLES.length;
+    turn = repeated ? run % RUN_SEEDS : run - REPEATED_RUNS;
     return `${seed}-${repeated ? run % RUN_SEEDS : run}`;
   };
 
@@ -90,7 +98,8 @@ function player(game: OcheGame, seed: string) {
         game.confirmNewRun?.();
         return;
       case "style":
-        game.chooseStyle?.(STYLES[style]?.id ?? "");
+        game.chooseTier?.(TIERS[turn % TIERS.length]?.id ?? "");
+        game.chooseStyle?.(STYLES[turn % STYLES.length]?.id ?? "");
         return;
       case "shop":
         game.leaveShop?.();
@@ -144,6 +153,12 @@ const REGULAR = encodeProfile({
   achievements: ACHIEVEMENTS.map(({ id }) => ({ id, run: 1 })),
 });
 
+/** Whether the test player throws this leg away, to play it again on one of the night's spare legs. */
+const givesAway = (game: OcheGame): boolean => {
+  const run = game.run();
+  return run?.leg === LOST_LEG && run.stats.legsLost === 0 && run.stats.spares > 0;
+};
+
 export function benchmark(): SceneFactory {
   return (ctx) => {
     const storage = memorySaveStorage({ [PROFILE_SLOT]: REGULAR });
@@ -165,7 +180,8 @@ export function benchmark(): SceneFactory {
       update(dtMs) {
         goOn(dtMs);
         const { aim, breathe, throw: throws } = autoplayInput(game);
-        if (aim !== null) pointer = view?.boardToViewport?.(aim) ?? null;
+        const at = aim !== null && givesAway(game) ? WIDE : aim;
+        if (at !== null) pointer = view?.boardToViewport?.(at) ?? null;
         breathing = breathe;
         if (throws && !game.waiting) presses++;
         inner.update(dtMs);
