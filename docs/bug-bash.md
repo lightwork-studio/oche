@@ -8,7 +8,7 @@ There is no S13: it was G6, found a second time.
 
 | Bug         | Priority | What is wrong                                                                                   | Fixed in |
 | ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
-| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | open     |
+| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | #47      |
 | [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | open     |
 | [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | open     |
 | [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | open     |

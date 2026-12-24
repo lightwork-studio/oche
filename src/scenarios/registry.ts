@@ -42,6 +42,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./boards")).wideTreble(),
   },
   {
+    name: "board-widest",
+    description:
+      "The widest rings a run can have: the Old Pair with Fat Wire, Dinner Plate, Bullseye Lens and Old Faithful at their top levels, seen from the oche.",
+    load: async () => (await import("./boards")).widestRings(),
+  },
+  {
     name: "venue-back-room",
     description:
       "A leg at the Back Room: brick, the open cabinet and smoke drifting through the lamplight.",
