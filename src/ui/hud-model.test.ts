@@ -1159,6 +1159,21 @@ describe("the HUD in a run", () => {
       "In the shop, before leg 5 of 13 at The Harbour Bar.",
     );
   });
+
+  it("names the leg just played in the pause menu over its result, not the shop or the cards to come", () => {
+    // The run has them as soon as the leg is won.
+    const won = run({ shop, choice, paused: true });
+    expect(hudModel(over, won).pause?.line).toBe(
+      "You won leg 4 of 13 at The Harbour Bar, against Deckhand.",
+    );
+    const lost = play({
+      phase: "leg-over",
+      result: { ...(over.result as NonNullable<typeof over.result>), winner: 1 },
+    });
+    expect(hudModel(lost, run({ paused: true })).pause?.line).toBe(
+      "You lost leg 4 of 13 at The Harbour Bar, against Deckhand.",
+    );
+  });
   const LONG_NIGHT = {
     id: "long-night",
     name: "Long Night",

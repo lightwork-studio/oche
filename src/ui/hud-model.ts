@@ -681,7 +681,7 @@ export function hudModel(
         ? null
         : { ...habitOf(run.foe.quirk), status: run.quirkNow },
     screen: run === null ? null : screenOf(run),
-    pause: run?.paused === true ? pauseOf(run) : null,
+    pause: run?.paused === true ? pauseOf(run, play) : null,
     pausable: run?.pausable === true,
     notice: run === null ? null : noticeOf(run),
     earned,
@@ -827,6 +827,16 @@ function whereOf(run: HudRunInput): string {
   return `Leg ${run.leg + 1} of ${legs} at ${run.venue}, against ${run.opponent}.`;
 }
 
+/**
+ * The leg just played, while its result card is up, or null. The run is at its shop or in the next leg by
+ * then, but the player isn't yet.
+ */
+function playedOf(run: HudRunInput, { result, seats }: PlaySummary): string | null {
+  if (run.screen !== null || result === null) return null;
+  const verb = seats[result.winner]?.kind === "human" ? "won" : "lost";
+  return `You ${verb} leg ${run.leg + 1} of ${run.stats.legs} at ${run.venue}, against ${run.opponent}.`;
+}
+
 /** What the title and the pause menu say while runs aren't saved, by why. */
 const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
   newer: `Your save is from a newer version of ${GAME_NAME}, so it is kept as it is and runs played here aren't saved.`,
@@ -844,14 +854,15 @@ function notSaving({ unsaved, progress, daily, screen }: HudRunInput): string | 
   return why === null ? null : PROGRESS_NOT_SAVING[why];
 }
 
-function pauseOf(run: HudRunInput): HudPause {
+function pauseOf(run: HudRunInput, play: PlaySummary): HudPause {
   const daily = run.daily ?? null;
+  const where = playedOf(run, play) ?? whereOf(run);
   return {
     title: "Paused",
     line:
       daily?.run == null
-        ? whereOf(run)
-        : `The daily run of ${dayName(daily.run.day, daily.day)}. ${whereOf(run)}`,
+        ? where
+        : `The daily run of ${dayName(daily.run.day, daily.day)}. ${where}`,
     // Typed in, a daily run's seed starts an ordinary run, which isn't the same for everybody.
     seed: daily?.run == null ? run.seed : null,
     uncounted: dailyUncounted(daily?.run ?? null, keepsScores(run)),
