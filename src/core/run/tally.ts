@@ -144,9 +144,9 @@ export function recordLeg(
   return {
     leg: run.leg,
     won,
-    // Not `legStats`' number, which has the visit being thrown in it.
+    // Not `legStats`' numbers, which have the visit being thrown in them. A bust can take its points back.
     darts: darts.length,
-    scored: stats.scored,
+    scored: visits.reduce((points, v) => points + v.scored, 0),
     bestVisit: visits.reduce((best, v) => Math.max(best, v.scored), 0),
     checkout: won ? stats.checkout : null,
     tally: {
