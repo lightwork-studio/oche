@@ -2,8 +2,16 @@ import { checkoutSolver } from "../core/ai/checkout";
 import { createBoardGeometry } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
 import { GAME_CONTENT } from "../core/content/game";
+import type { EffectFactory } from "../core/content/schema";
+import {
+  NO_RING_FACTOR,
+  NO_RING_SCALE,
+  ringScale,
+  ringScore,
+  segmentValue,
+} from "../core/content/upgrade-factories";
+import type { Effect } from "../core/effects/effect";
 import { createPipeline } from "../core/effects/pipeline";
-import { upgradeEffects } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
 import type { Vec2 } from "../core/vec2";
 import { createThrowScene } from "../render/throw-scene";
@@ -42,6 +50,16 @@ export const STEADY: ThrowParams = {
   sway: { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 },
   scatterMm: 0,
 };
+
+/**
+ * An upgrade of the player's with numbers of its own. A scenario that shows what a kind of upgrade does
+ * uses these rather than the shop's, so a change to the shop's numbers changes neither its picture nor
+ * what a test reads off it.
+ */
+function owned(id: string, factory: EffectFactory, numbers: Record<string, number>): Effect {
+  const { priority, scope } = factory;
+  return { ...factory.create({ id, priority, scope, numbers }), owned: true };
+}
 
 /** Mid-leg on 100: one dart thrown at the treble 20, the checkout route and the timer running. */
 export function hud(): SceneFactory {
@@ -137,15 +155,15 @@ export function spareFlight(): SceneFactory {
 }
 
 /**
- * A board of the player's own: the Fat Wire and the Wide Lane at level 3 and the Old Faithful, which
- * with their sets' first bonuses make the rings about as wide as they get. The player opens with
+ * A board of the player's own: a treble ring of 16.8 mm and a double ring of 20 mm, about as wide as
+ * the shop's upgrades and sets make them, where the house's are 8 mm. The player opens with
  * three trebles, and Walt's visit follows at the house's board, with its rings as they come. The
  * player is back at their own board after about 8 s, with the shot's seed.
  */
 export function ownBoard(): SceneFactory {
-  const owned = ["fat-wire", "wide-lane", "old-faithful"];
-  const levels = { "fat-wire": 3, "wide-lane": 3 };
-  const effects = createPipeline(upgradeEffects(owned, GAME_CONTENT, levels));
+  const effects = createPipeline([
+    owned("wide-rings", ringScale, { ...NO_RING_SCALE, treble: 2.1, double: 2.5 }),
+  ]);
   return scripted(createThrowScene({ throw: STEADY, effects }), {
     aims: [{ fromMs: 0, at: bed("T20").aim }],
     throwsAtMs: [500, 1000, 1500],
@@ -159,11 +177,15 @@ export function ownBoard(): SceneFactory {
  * is on the bull.
  */
 export function changedScores(): SceneFactory {
-  const owned = ["friendly-neighbour", "top-shelf-only", "cannonballs"];
+  const factors = { ...NO_RING_FACTOR, treble: 1.8, outerBull: 1.4, bull: 1.4, single: 0 };
   const id = "smoke-bank";
   const smoke = GAME_CONTENT.createEffect(id, id, { cap: 2 });
   return createThrowScene({
-    effects: createPipeline([...upgradeEffects(owned, GAME_CONTENT), smoke]),
+    effects: createPipeline([
+      owned("five", segmentValue, { segment: 5, value: 15 }),
+      owned("rings", ringScore, factors),
+      smoke,
+    ]),
     hazards: [{ id, name: GAME_CONTENT.get(id).name, cap: 2 }],
     effectStates: { [id]: { visits: 4, level: 2 } },
   });

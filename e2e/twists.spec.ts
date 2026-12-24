@@ -1,5 +1,6 @@
 import { GAME_CONTENT } from "../src/core/content/game";
 import { twistDetail } from "../src/core/content/twists";
+import { twistLine } from "./content";
 import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
 /** Every twist's name, detail line and text, with the widest numbers a leg gives them. */
@@ -21,7 +22,7 @@ test.describe("a leg's rule twist", () => {
     await waitForReady(page);
     await expect(page.getByTestId("twist")).toBeVisible();
     await expect(page.getByTestId("twist-name")).toHaveText("Winner Stays On");
-    await expect(page.getByTestId("twist-detail")).toHaveText("Score 100 or more to throw again");
+    await expect(page.getByTestId("twist-detail")).toHaveText(twistLine("stay-on"));
     await expect(page.getByTestId("twist").locator("svg")).toHaveAttribute("data-icon", "stay-on");
     // The player's visit is over, and the HUD says that the next one is theirs as well.
     const over = (await readState(page)).game;
@@ -82,7 +83,7 @@ test.describe("a leg's rule twist", () => {
     await page.goto(scenarioUrl("twist-quiet-night", "1"));
     await waitForReady(page);
     await expect(page.getByTestId("twist-name")).toHaveText("Quiet Night");
-    await expect(page.getByTestId("twist-detail")).toHaveText("No hazards, rings 25% narrower");
+    await expect(page.getByTestId("twist-detail")).toHaveText(twistLine("quiet-night"));
     await expect(page.getByTestId("hazards")).toBeHidden();
     const { game } = await readState(page);
     expect(game).toMatchObject({ phase: "aiming", spinDeg: 0 });

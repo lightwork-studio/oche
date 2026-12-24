@@ -114,6 +114,8 @@ const MOMENTS: readonly string[] = [
   ...["the clicks held off, player's turn", "the clicks held off, rival's turn"],
   "a dart on show that the clock threw",
   ...["the player on 1, player's turn", "the player on 1, rival's turn"],
+  // Only Tuesday Night has a second spare leg, and version 13 was the first with any.
+  ...(SAVE_VERSION >= 13 ? ["a leg lost twice", "a leg at its third go"] : []),
 ];
 
 /** Plays the runs and chooses the saves. The same code always makes the same set. */
@@ -183,11 +185,14 @@ function contentIn(text: string): string[] {
   ];
 }
 
-/** Which of the `MOMENTS` the leg at the oche is in. */
-function momentsIn({ between, state }: RunSession): string[] {
-  if (between) return [];
+/** Which of the `MOMENTS` the run is in. */
+function momentsIn({ between, state, run }: RunSession): string[] {
+  const losses = run.results.filter(({ won, leg }) => !won && leg === run.leg).length;
+  const twice = run.status === "playing" && losses === 2;
+  if (between) return twice ? ["a leg lost twice"] : [];
   const turn = currentPlayer(state.match) === 0 ? "player's turn" : "rival's turn";
   return [
+    ...(twice ? ["a leg at its third go"] : []),
     ...(state.guardMs > 0 ? [`the clicks held off, ${turn}`] : []),
     ...(state.darts.some((dart) => dart.timedOut) ? ["a dart on show that the clock threw"] : []),
     ...(currentLeg(state.match).scores[0] === 1 ? [`the player on 1, ${turn}`] : []),

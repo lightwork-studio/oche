@@ -208,7 +208,8 @@
    Every panel is drawn in a layer of its own (`will-change`). With all the HUD in one layer, what was
    painted before a panel could change the anti-aliasing of its edge and shadow by a few colour
    levels, so two loads of a picture could differ. On Linux, Chromium switches a whole layer to
-   multisampling once it holds a few drawn lines, such as the hazard and twist icons. */
+   multisampling once it holds a few drawn lines, such as the hazard and twist icons. A layer of its own
+   doesn't help a panel with that many lines in itself: there the icons need layers (`.hud-trait svg`). */
 .hud-panel {
   will-change: transform;
   border: 1px solid #45321a;

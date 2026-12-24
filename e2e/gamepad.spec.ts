@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { nightFactor, price, reroll } from "./content";
 import { connect, focused, focusShows, hold, lean, look, PAD, plugIn, tap } from "./gamepad";
 import {
   advance,
@@ -75,7 +76,7 @@ test.describe("with a gamepad only", () => {
     await moves(page, PAD.right, "hints");
     await tap(page, PAD.a);
     await expect(page.getByTestId("hints")).not.toBeChecked();
-    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×1.875");
+    await expect(page.getByTestId("night-factor")).toHaveText(nightFactor("thursday", false));
     await moves(page, PAD.left, "night-saturday");
     await moves(page, PAD.left, "night-thursday");
     await moves(page, PAD.left, "night-tuesday");
@@ -155,17 +156,19 @@ test.describe("with a gamepad only", () => {
         .evaluate((e) => getComputedStyle(e, "::after").content);
     expect(await cap("shop-reroll")).toBe('"X"');
     expect(await cap("shop-continue")).toBe('"Y"');
+    const gold = Number(await page.getByTestId("shop-gold").textContent());
+    const cost = price((await readState(page)).run?.shop?.offers[2]?.id ?? "");
     await tap(page, PAD.a);
     await advance(page, 20);
     // It is sold, and something near it has the focus now.
     await look(page);
     expect((await readState(page)).hud?.screen).toMatchObject({ kind: "shop" });
-    await expect(page.getByTestId("shop-gold")).toHaveText("42");
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - cost));
     expect(await focused(page)).toMatch(/^shop-/);
     expect(await focusShows(page)).toBe(true);
     await tap(page, PAD.x);
     await advance(page, 20);
-    await expect(page.getByTestId("shop-gold")).toHaveText("37");
+    await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - cost - reroll(0)));
     expect(await focusShows(page)).toBe(true);
     await tap(page, PAD.y);
     await advance(page, 20);

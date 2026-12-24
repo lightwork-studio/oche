@@ -364,6 +364,12 @@ read, and every other save looks as it did. The loader has to refuse the field w
 far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
 a _Heavy Swell_ has built up, and refused at any other time.
 
+What an effect keeps (`Effect.initialState`) is part of the format too. A value it never had before needs a
+new version, even though nothing has to be rewritten: an older build would take the save for a damaged one
+and start over, where a newer version makes it leave the file alone. Version 14 came that way, with the
+visits in which _Copycat_ is wise to the player and _Same Old Double_ is braced. Its migration passes a
+version 13 save on as it is and refuses the values that version 13 never wrote.
+
 **Old saves in the tests.** `src/testing/saves/` checks saves the way players use them. Its tests run with
 `pnpm test`:
 
@@ -382,13 +388,13 @@ a _Heavy Swell_ has built up, and refused at any other time.
 
 What to run, and when:
 
-- `pnpm saves:add` in every change that raises the save version, once its format is final. It records a
-  set with the new version's code, and a test fails until there is one. If a run can now start with
-  something else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields
-  into `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the
-  set is played with, and which short moments of a leg no save is from. It doesn't replace a set: until the version is released, `--replace` does, and from
-  then on the set stands for the files players have. `ends.json` keeps the commit and Git's hash of the
-  `src/core` that wrote each set.
+- `pnpm saves:add` in every change that raises the save version, once its format is final. It records a set
+  with the new version's code, and a test fails until there is one. If a run can now start with something
+  else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields into
+  `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the set is
+  played with, and which short moments of a leg no save is from. It doesn't replace a set: until the version
+  is released, `--replace` does, and from then on the set stands for the files players have. `ends.json`
+  keeps the commit and Git's hash of the `src/core` that wrote each set.
 - `pnpm saves:add <commit>` records a set with older code. The ends it writes are that code's. Where today's
   code plays a leg differently, as it does for some of versions 6 and 7, the tests fail until
   `pnpm saves:ends` has written down today's end and why.
@@ -399,18 +405,23 @@ What to run, and when:
   It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They
   should all have what was changed. Then `pnpm saves:ends "<why>" [words of a name]...` writes today's end
   and the reason beside the end the save had when it was written, which stays for good. The reason takes
-  the place of the one before, so it says all that moved the leg since then. To correct a wrong reason,
-  run it again with the right one and the names of the saves, which also works when their ends stay. A test that names a field is
-  never a matter for this script, which does nothing until `expected.ts` and the game agree.
+  the place of the one before, so it says all that moved the leg since then, and nothing that didn't: with
+  only the changes it names, the leg ends as it does today, and with fewer changes it doesn't. That a save
+  has a changed upgrade isn't enough, and undoing one change after the other can stop at more than it
+  takes. Where several smallest sets give today's end, the reason names one of them. To correct a wrong
+  reason, run it again with the right one and the names of the saves, which also works when their ends
+  stay. A test that names a field is never a matter for this script, which does nothing until `expected.ts`
+  and the game agree.
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
 175 older saves end differently today, nearly all of them by the balance pass (M4.T7), which changed the
-numbers of most upgrades, three of the set bonuses and two habits: `ends.json` names for each save what it
-is played with that changed. Before it 27 had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its
-board for each player, six by both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and
-one by that and the boards. The starting styles (#27) moved eight, two of which had moved before: seven by
-ring pulls that reach from the edge of the ring, and one by a pull that follows a swinging board.
+numbers of most upgrades, three of the set bonuses and two habits. `ends.json` names for each save the
+smallest set of the pass's changes that gives today's end, found by trying every smaller one. Before it 27
+had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its board for each player, six by
+both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and one by that and the boards.
+The starting styles (#27) moved eight, two of which had moved before: seven by ring pulls that reach from
+the edge of the ring, and one by a pull that follows a swinging board.
 
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its

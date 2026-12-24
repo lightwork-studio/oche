@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { scoreFactor, termsOf } from "../src/core/run/terms";
+import { nightFactor } from "./content";
 import {
   advance,
   drawFrame,
@@ -34,12 +36,8 @@ async function openStyles(page: Page, seed: string): Promise<void> {
 }
 
 const SATURDAY_BARE = {
-  tier: "saturday",
-  hints: false,
-  spares: 0,
-  tierScore: 2.5,
-  hintsScore: 1.25,
-  wage: 1,
+  ...termsOf("saturday", false),
+  ...{ tier: "saturday", hints: false, spares: 0 },
 };
 
 test.describe("the night of a run", () => {
@@ -49,7 +47,7 @@ test.describe("the night of a run", () => {
     await openStyles(page, "night-keys");
     await expect(page.getByTestId("night-tuesday")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("night-lines")).toContainText("2 spare legs");
-    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×1");
+    await expect(page.getByTestId("night-factor")).toHaveText(nightFactor("tuesday"));
     await expect(page.getByTestId("style-house-darts")).toBeFocused();
     await advance(page, GUARD_MS);
     for (const [key, id] of [
@@ -73,7 +71,7 @@ test.describe("the night of a run", () => {
     await page.keyboard.press("Space");
     await advance(page, 20);
     await drawFrame(page);
-    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×3.125");
+    await expect(page.getByTestId("night-factor")).toHaveText(nightFactor("saturday", false));
     await page.keyboard.press("1");
     await advance(page, 20);
     await drawFrame(page);
@@ -107,7 +105,7 @@ test.describe("the night of a run", () => {
     await openStyles(page, "night-mouse");
     await page.getByTestId("night-thursday").click();
     await advance(page, GUARD_MS);
-    await expect(page.getByTestId("night-factor")).toHaveText("Run score ×1.5");
+    await expect(page.getByTestId("night-factor")).toHaveText(nightFactor("thursday"));
     await page.keyboard.press("Enter");
     await advance(page, 20);
     await drawFrame(page);
@@ -176,10 +174,11 @@ test.describe("what a night does on screen", () => {
     await expect(rows.filter({ hasText: "Night" })).toContainText("Saturday Night · no hints");
     const points = await rows.filter({ hasText: "Points" }).textContent();
     await expect(page.getByTestId("run-bar")).toBeHidden();
-    expect(points).toContain("Saturday ×2.5, no hints ×1.25");
+    const { tierScore, hintsScore } = termsOf("saturday", false);
+    expect(points).toContain(`Saturday ×${tierScore}, no hints ×${hintsScore}`);
     const plain = Number(/\d+/.exec(points ?? "")?.[0]);
     await expect(rows.filter({ hasText: "Run score" })).toContainText(
-      String(Math.round(plain * 3.125)),
+      String(Math.round(plain * scoreFactor(termsOf("saturday", false)))),
     );
   });
 });

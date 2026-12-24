@@ -25,8 +25,9 @@ async function ringWidths(page: Page): Promise<{ treble: number; double: number 
   };
 }
 
-// The scenario's board of the player's own has a treble ring about 17 mm wide and a double ring
-// about 20 mm wide, where the house's are 8 mm. The wires take 1.4 mm off what shows of each.
+// The scenario's board of the player's own has a treble ring 16.8 mm wide and a double ring 20 mm
+// wide, whatever the shop's upgrades do, where the house's are 8 mm. The wires take 1.4 mm off what
+// shows of each.
 for (const reduced of [false, true]) {
   test(`the board shows the thrower's rings as the turn changes, ${
     reduced ? "at once with reduced motion" : "sliding there and back"
