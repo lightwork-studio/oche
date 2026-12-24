@@ -704,7 +704,8 @@ a double from 40 left, the shop, and a hazard with its answer.
   lesson watches for what a step asks and knows no rule itself.
 - **Nobody gets stuck.** Each step waits for the player, a miss costs nothing, and the hand sways less after
   each. After the first look at the whole sway it is calmer than a run's, and the clock is 25 seconds. In the
-  breath's own step, letting go of the key is enough for a new breath.
+  breath's own step, letting go of the key is enough for a new breath. The ring never jumps: the aim and the
+  drift of the hand go on from one visit and one leg to the next.
 - **No run.** `src/render/guide.ts` lays the lesson over the run's game, which stands at the title
   meanwhile and is told nothing. So the lesson counts for no stats, gold, unlocks or achievements.
 - **Offered once.** It is the title's first button for somebody without a run or a profile. Once they left

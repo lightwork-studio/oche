@@ -4,7 +4,7 @@ import { drawNothing } from "./gpu-work";
 import {
   advance,
   drawFrame,
-  expect as expectSoon,
+  expect,
   pickStyle,
   readState,
   scenarioUrl,
@@ -21,9 +21,6 @@ import {
  * the unit tests beside `remap.ts`, `play.ts`, `palette.css` and `skins.ts`, and that every screen holds
  * the larger writing in `text-size.spec.ts`.
  */
-
-/** CI's software GPU can hold a new frame up for longer than the default 5 s. */
-const expect = expectSoon.configure({ timeout: 30_000 });
 
 const hint = (page: Page) => page.getByTestId("controls-hint");
 const said = (page: Page) => page.getByTestId("bindings-said");

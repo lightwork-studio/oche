@@ -8,18 +8,8 @@ import { doingOf, hintOf, promptsOf } from "../src/ui/controls-model";
 import { NOTICES } from "../src/ui/hud-model";
 import { withControls } from "../src/ui/lesson-model";
 import { drawNothing } from "./gpu-work";
-import {
-  advance,
-  expect as expectSoon,
-  resizeTo,
-  scenarioUrl,
-  test,
-  waitForReady,
-} from "./support";
+import { advance, expect, resizeTo, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
-
-/** CI's software GPU can hold a new frame up for longer than the default 5 s. */
-const expect = expectSoon.configure({ timeout: 30_000 });
 
 /** How far out the board goes, its numbers included. */
 const BOARD_MM = 225;
@@ -28,9 +18,11 @@ const WINDOWS = [
   [800, 600],
   [1080, 720],
   [1280, 720],
+  [1280, 800],
   [1920, 1080],
   [3440, 1440],
   [1280, 1024],
+  [1000, 900],
   [900, 900],
   [600, 900],
 ] as const;
@@ -58,6 +50,8 @@ const SCREENS: readonly Screen[] = [
   { scenario: "leg-spare-flight", shows: ['[data-testid="checkout-hint"]', 1] },
   { scenario: "leg-four-darts", atMs: 2900, shows: [".hud-slot:not(:empty)", 3] },
   { scenario: "twist-stay-on", shows: [".hud-hazard-about", 2] },
+  { scenario: "twist-head-start", shows: [".hud-hazard-about", 2] },
+  { scenario: "habit-shuts-up-shop", shows: [".hud-hazard-about", 2] },
   {
     scenario: "leg-lost",
     seed: "16",

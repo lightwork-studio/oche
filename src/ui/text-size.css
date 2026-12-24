@@ -77,16 +77,31 @@
   display: none;
 }
 
-/* The banner over that column is higher in a squarer window, where the notes stand at the column's foot. While
-   there are any, or notes of what was earned, the largest writing leaves out the word over the twist and the habit: their names stay. */
-@media (max-aspect-ratio: 4 / 3) {
+/* With notes in that column, of a hazard or of what was earned, the largest writing leaves out the word over the
+   twist and the habit in all but a widescreen window: their names stay. */
+@media (max-aspect-ratio: 17 / 10) {
   [data-text-size="largest"]
     .hud-right:has(.hud-hazard-about, .hud-earned-note)
     :is(.hud-twist, .hud-quirk)
     .hud-hazards-head {
     display: none;
   }
+}
 
+/* In a window about as high as it is wide, that leaves room for a habit under a twist to say what it is doing,
+   but not what to do about it: that is on the opponent's card. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
+  [data-text-size="largest"]
+    .hud-right:has(.hud-hazard-about)
+    .hud-twist:not([hidden])
+    ~ .hud-quirk
+    .hud-quirk-detail {
+    display: none;
+  }
+}
+
+/* The banner over that column is higher in a squarer window, where the notes stand at the column's foot. */
+@media (max-aspect-ratio: 4 / 3) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
     top: calc(136 * var(--u));
   }
@@ -116,24 +131,29 @@
   }
 }
 
-/* A notice about the save is higher too. In a wide window it stands clear of both lines of the controls, and in
-   a squarer one it takes their place until the player dismisses it. */
-@media (min-aspect-ratio: 3 / 2) {
+/* A notice about the save is higher too. In a widescreen window it stands clear of both lines of the controls,
+   and in a squarer one it takes their place until the player dismisses it. */
+@media (min-aspect-ratio: 17 / 10) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
     bottom: calc(74 * var(--u));
   }
 }
 
-@media (max-aspect-ratio: 3 / 2) {
+@media (max-aspect-ratio: 17 / 10) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
     bottom: calc(14 * var(--u));
-    max-width: min(calc(640 * var(--u)), calc(100% - 144 * var(--u)));
   }
 
   :is([data-text-size="large"], [data-text-size="largest"])
     .hud:has(> .hud-notice:not([hidden]))
     > .hud-help {
     visibility: hidden;
+  }
+}
+
+@media (max-aspect-ratio: 3 / 2) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
+    max-width: min(calc(640 * var(--u)), calc(100% - 144 * var(--u)));
   }
 }
 
@@ -196,6 +216,27 @@
   [data-text-size="largest"] .hud-style-about {
     display: none;
   }
+}
+
+/* A staple's name, its key and its price fill half the counter, so each is a strip across all of it, with what
+   it does under them. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-staples {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kit-space-2);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-staple {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "name top buy"
+    "text text text";
+  padding-top: calc(7 * var(--u));
+  padding-bottom: calc(7 * var(--u));
+}
+
+/* What an upgrade does takes the lines it needs. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-text {
+  -webkit-line-clamp: 6;
 }
 
 /*
@@ -262,10 +303,6 @@
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-line {
     padding-right: calc(124 * var(--u));
   }
-
-  :is([data-text-size="large"], [data-text-size="largest"]) .hud-owned-text {
-    -webkit-line-clamp: 6;
-  }
 }
 
 @media (min-aspect-ratio: 1251 / 1000) and (max-aspect-ratio: 8 / 5) {
@@ -281,12 +318,5 @@
     margin-right: calc(-6 * var(--u));
     margin-left: calc(-6 * var(--u));
     letter-spacing: 0;
-  }
-
-  :is([data-text-size="large"], [data-text-size="largest"]) .hud-staple {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "name top buy"
-      "text text text";
   }
 }

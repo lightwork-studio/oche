@@ -248,9 +248,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
 
   /**
    * Stores the changes that aren't stored yet, and says whether `kept` changed or stored settings came in
-   * that couldn't be read before. After waiting in
-   * vain for the file, the page doesn't stand still for it at every change. `leftMs` is for the last
-   * chance to store them, which always waits, as long as it says.
+   * that couldn't be read before. After waiting in vain for the file, the page doesn't stand still for it
+   * at every change. `leftMs` is for the last chance to store them, which always waits, as long as it says.
    */
   function store(leftMs?: () => number): boolean {
     clearTimeout(timer);

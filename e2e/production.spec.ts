@@ -111,9 +111,8 @@ test.describe("production build", () => {
       });
     });
     await page.getByTestId("new-run").click();
-    // The title goes with the next frame, and soon after a page load the software GPU can hold that
-    // up for longer than the default 5 s.
-    await expect(page.getByTestId("title")).toBeHidden({ timeout: 30_000 });
+    // The title goes with the next frame.
+    await expect(page.getByTestId("title")).toBeHidden();
     // A new player's one open style has the focus. A pick in the first moment is held off, so Enter
     // is pressed until it counts.
     const house = page.getByTestId("style-house-darts");

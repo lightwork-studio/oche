@@ -1,9 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect as expectSoon, pickStyle, readState, test, waitForReady } from "./support";
-
-/** CI's software GPU can hold a new frame up for longer than the default 5 s. */
-const expect = expectSoon.configure({ timeout: 30_000 });
+import { advance, expect, pickStyle, readState, test, waitForReady } from "./support";
 
 const RUN_KEY = "oche.save.run";
 const PROFILE_KEY = "oche.save.profile";

@@ -487,6 +487,7 @@ test("holds the mouse for a flick, and has it back where it was", async () => {
     const { page, pid } = await desktop.start();
     await newRun(page);
     await page.getByTestId("settings-button").click(FRAME);
+    await page.getByTestId("settings-tab-game").click(FRAME);
     await page.getByTestId("flick").click(FRAME);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("settings-panel")).toBeHidden(FRAME);

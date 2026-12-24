@@ -406,10 +406,10 @@ panels by the board are wider where the board leaves room, notes of what was ear
 the controls takes two, the summary has its rows two to a line, the styles leave out where they come from in a
 squarer window, and what is for sale and the sets in the shop scroll between its head and its buttons.
 
-`e2e/text-size.spec.ts` looks for writing that is cut off, sticks out or lies over something, on the thirteen
-fullest screens in every size and in eight windows from 600×900 to 3440×1440, each once more in letters 6 %
-wider. Another system rounds letters differently, so **a page that is full to the edge on one PC is cut off on the
-next**: leave that much room.
+`e2e/text-size.spec.ts` looks for writing that is cut off, sticks out or lies over something, on the fifteen
+fullest screens in every size and in ten windows from 600×900 to 3440×1440, each once more in letters 8 %
+wider. Linux rounds the width of each letter to a whole pixel, which makes a line up to 5 % wider. So **a page
+that is full to the edge on one PC is cut off on the next**: leave that much room, and some to spare.
 
 ## Shapes, space and depth
 
