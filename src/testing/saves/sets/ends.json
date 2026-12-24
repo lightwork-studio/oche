@@ -119,7 +119,7 @@
       "v7-4 leg 5 start": {
         "then": "lost, 24 darts, 6 to 0 left, 282 gold, 6762 points, darts c09b1ffc",
         "now": "lost, 24 darts, 6 to 0 left, 282 gold, 6762 points, darts 1c9b6b08",
-        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own. #27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips, Chalked Fingers and the Treble Club."
+        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own. #27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips."
       },
       "v7-7 leg 3 try 1 step 378": "won, 12 darts, 0 to 401 left, 223 gold, 3812 points, darts 320dbfa0",
       "v7-13 leg 9 try 2 step 319": "lost, 17 darts, 8 to 0 left, 953 gold, 13238 points, darts d05c354b",
@@ -411,7 +411,7 @@
       "v9-2 leg 8 try 1 step 532": {
         "then": "lost, 14 darts, 69 to 0 left, 393 gold, 7235 points, darts fe4184fd",
         "now": "lost, 22 darts, 13 to 0 left, 412 gold, 7453 points, darts beba3704",
-        "why": "The balance pass (M4.T7) changed Fresh Flights and Top Shelf Only."
+        "why": "The balance pass (M4.T7) changed Top Shelf Only."
       },
       "v9-2 leg 8 try 1 step 1172": {
         "then": "lost, 21 darts, 25 to 0 left, 362 gold, 6941 points, darts b98a7941",
@@ -730,7 +730,7 @@
       "v11-7 leg 9 try 1 step 1100": {
         "then": "won, 20 darts, 0 to 20 left, 1011 gold, 10967 points, darts 040e753e",
         "now": "lost, 21 darts, 16 to 0 left, 919 gold, 10957 points, darts e37aee6c",
-        "why": "The balance pass (M4.T7) changed Old Faithful, Fresh Flights and the Treble Club."
+        "why": "The balance pass (M4.T7) changed Old Faithful."
       },
       "v11-7 leg 13 start": {
         "then": "lost, 27 darts, 3 to 0 left, 1266 gold, 14917 points, darts 0ad3a6f6",
@@ -831,7 +831,7 @@
       "v11-30 leg 10 start": {
         "then": "lost, 20 darts, 18 to 0 left, 929 gold, 12633 points, darts b19671ec",
         "now": "lost, 20 darts, 18 to 0 left, 949 gold, 12633 points, darts b19671ec",
-        "why": "The balance pass (M4.T7) changed Fresh Flights and Encore."
+        "why": "The balance pass (M4.T7) changed Encore."
       },
       "v11-32 leg 3 start": {
         "then": "won, 16 darts, 0 to 232 left, 168 gold, 3194 points, darts 469eb0bb",
