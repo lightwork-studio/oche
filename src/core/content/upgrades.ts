@@ -597,13 +597,13 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "upgrade",
     name: "Top Shelf Only",
     description:
-      "With more than 170 left, your trebles score 50% more, but your singles score 40% less.",
+      "With more than 170 left, your trebles score 40% more, but your singles score 40% less.",
     rarity: "legendary",
     tags: ["darts"],
     traits: ["treble"],
     effect: {
       type: "early-score",
-      numbers: { above: 170, ...NO_RING_FACTOR, treble: 1.5, single: 0.6 },
+      numbers: { above: 170, ...NO_RING_FACTOR, treble: 1.4, single: 0.6 },
     },
   },
   {

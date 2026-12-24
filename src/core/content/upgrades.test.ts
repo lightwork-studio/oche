@@ -564,20 +564,20 @@ describe("the dart count and value upgrades", () => {
     expect(currentLeg(match).scores[0]).toBe(501 - 216);
   });
 
-  it("Top Shelf Only scores trebles 50% more and singles 40% less with more than 170 left", () => {
+  it("Top Shelf Only scores trebles 40% more and singles 40% less with more than 170 left", () => {
     const pipeline = owning("top-shelf-only");
-    expect(pipeline.score(T20, {}, own()).hit.score).toBe(90);
+    expect(pipeline.score(T20, {}, own()).hit.score).toBe(84);
     expect(pipeline.score(S20, {}, own()).hit.score).toBe(12);
     expect(pipeline.score(D20, {}, own())).toMatchObject({ hit: D20, canFinish: true });
     expect(pipeline.score(BULL, {}, own()).hit.score).toBe(50);
     expect(pipeline.score(S20, {}, THEIRS).hit.score).toBe(20);
     const { match } = play(pipeline, [T20, S20, T20]);
-    expect(currentLeg(match).scores[0]).toBe(501 - 192);
+    expect(currentLeg(match).scores[0]).toBe(501 - 180);
   });
 
   it("Top Shelf Only leaves every finish alone: from 170 down each dart scores as usual", () => {
     const pipeline = owning("top-shelf-only");
-    expect(pipeline.score(T20, {}, own(171)).hit.score).toBe(90);
+    expect(pipeline.score(T20, {}, own(171)).hit.score).toBe(84);
     for (const left of [170, 60, 3]) {
       for (const hit of [T20, S20, D20, BULL]) {
         expect(pipeline.score(hit, {}, own(left)).hit, `${left}`).toEqual(hit);
@@ -863,20 +863,20 @@ describe("the upgrades with the opponents' twists", () => {
   it("Short Leg's 301 is nearly gone in one visit of four with Top Shelf Only and Spare Flight", () => {
     const pipeline = withTwist("short-leg", darts);
     expect(startOf(pipeline)).toBe(301);
-    // Two trebles at 50% more leave 121, from where every dart scores as usual, and the third dart
-    // scored, so a fourth follows: 41 left. A single 1 and the double 20 check out in the next visit.
-    const S1: Hit = { ring: "single", segment: 1, score: 1 };
+    // Two trebles at 40% more leave 133, from where every dart scores as usual, and the third dart
+    // scored, so a fourth follows: 53 left. A single 13 and the double 20 check out in the next visit.
+    const S13: Hit = { ring: "single", segment: 13, score: 13 };
     const first = [T20, T20, T20, S20];
-    const won = play(pipeline, [...first, S1, D20], 0, startOf(pipeline));
+    const won = play(pipeline, [...first, S13, D20], 0, startOf(pipeline));
     expect(won.match.winner).toBe(0);
     const mine = currentLeg(won.match).visits.filter((v) => v.player === 0);
     expect(mine).toHaveLength(2);
-    expect(mine[0]).toMatchObject({ dartsAllowed: 4, scored: 260 });
+    expect(mine[0]).toMatchObject({ dartsAllowed: 4, scored: 248 });
     // The leg is over, so the next leg gets its spare dart again.
     expect(won.states["spare-flight"]).toBe(0);
-    // Without Spare Flight the visit stops on 61; without Top Shelf Only the same darts score 200.
+    // Without Spare Flight the visit stops on 73; without Top Shelf Only the same darts score 200.
     const noSpare = play(withTwist("short-leg", ["top-shelf-only"]), first, 0, 301);
-    expect(currentLeg(noSpare.match).visits[0]).toMatchObject({ dartsAllowed: 3, scored: 240 });
+    expect(currentLeg(noSpare.match).visits[0]).toMatchObject({ dartsAllowed: 3, scored: 228 });
     const plain = play(withTwist("short-leg", ["spare-flight"]), first, 0, 301);
     expect(currentLeg(plain.match).scores[0]).toBe(101);
   });

@@ -58,8 +58,7 @@ Final lists will be kept as data in `src/core/content/`.
   - Hand and sway: _Chalked Fingers_ (less sway), _Deep Lungs_ (a longer breathe each visit),
     _Ice in the Veins_ (much less sway when one dart can win).
   - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Cannonballs_ (the bulls
-    score ×1.3), _Top Shelf Only_ (with more than 170 left, trebles score half as much again and singles
-    less).
+    score ×1.3), _Top Shelf Only_ (with more than 170 left, trebles score ×1.4 and singles less).
   - Economy: _Tab Runner_ (gold for a scoring streak), _Golden Arrows_ (double gold for every dart),
     _Tip Jar_ (interest on gold you hold).
   - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.

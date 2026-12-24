@@ -93,7 +93,7 @@ export const PROBES: readonly Probe[] = Object.freeze([
   {
     id: "short-leg",
     question:
-      "Is the riskier card's Short Leg (the rival at 301) about as easy as the safer card's 501, while it pays 40 against 10?",
+      "Is the riskier card's Short Leg (the rival at 301) about as easy as the safer card's 501, while it pays 65 against 10?",
     leg: 3,
     gold: 0,
     variants: [
@@ -120,7 +120,7 @@ export const PROBES: readonly Probe[] = Object.freeze([
   },
   {
     id: "top-shelf",
-    question: "Does Top Shelf Only leave the player on scores it can't finish (3 and 5)?",
+    question: "Is Top Shelf Only's trade worth it: trebles up and singles down above 170?",
     leg: 2,
     gold: 0,
     variants: [

@@ -147,9 +147,9 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
   });
 
   it("follows no route its later darts won't score, where an upgrade stops on the way down", () => {
-    // Top Shelf Only pays trebles half as much again above 170 left, and not from there on. From 171
-    // the treble 20 leaves 81, and with every treble at 90 that would be one more and a double. As
-    // the darts score, the treble 17 leaves 94: a treble 18 and tops.
+    // Top Shelf Only pays trebles 1.4 times above 170 left, and not from there on. From 171 the treble
+    // 20 leaves 87, and with every treble at 1.4 times that would be a treble 17 and the double 8. As
+    // the darts score, the treble 17 leaves 100: a treble 20 and tops.
     const config: PlayConfig = {
       ...scoringLeg(),
       match: { startScore: 171 },

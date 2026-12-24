@@ -194,16 +194,16 @@ describe("upgrades that touch the same number", () => {
 
   it("multiply a treble's score, rounded once at the end", () => {
     const t20 = (ids: string[], left = 501) => owning(ids).score(T20, {}, own(left)).hit.score;
-    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(Math.round(60 * 1.2 * 1.5));
+    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(Math.round(60 * 1.2 * 1.4));
     expect(t20(["brass-barrels", "needle-point"])).toBe(Math.round(60 * 1.2 * 1.5));
     expect(t20(["brass-barrels", "fast-start"])).toBe(90);
     expect(t20(["brass-barrels", "fast-start"], 300)).toBe(72);
     expect(t20(["needle-point", "fast-start"])).toBe(113);
-    expect(t20(["needle-point", "top-shelf-only"])).toBe(135);
-    expect(t20(["top-shelf-only", "fast-start"])).toBe(Math.round(60 * 1.5 * 1.25));
+    expect(t20(["needle-point", "top-shelf-only"])).toBe(Math.round(60 * 1.5 * 1.4));
+    expect(t20(["top-shelf-only", "fast-start"])).toBe(Math.round(60 * 1.4 * 1.25));
     // The full Treble Club adds 15%.
     expect(t20(["brass-barrels", "needle-point", "top-shelf-only", "fast-start"])).toBe(
-      Math.round(60 * 1.2 * 1.5 * 1.5 * 1.25 * 1.15),
+      Math.round(60 * 1.2 * 1.5 * 1.4 * 1.25 * 1.15),
     );
   });
 
