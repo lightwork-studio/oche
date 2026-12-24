@@ -1509,8 +1509,6 @@
 }
 
 .hud-shop-foot {
-  position: sticky;
-  bottom: 0;
   display: grid;
   gap: calc(10 * var(--u));
   margin-top: auto;
@@ -1563,20 +1561,65 @@
 }
 
 /* In a window about as high as it is wide, or higher, the sets go below, two to a row, and the buttons under
-   them: beside them the offers would be narrower than their prices. A 5:4 screen still has room for both. */
+   them: beside them the offers would be narrower than their prices. A 5:4 screen still has room for both.
+   What is for sale and the sets scroll as one where they need more than there is. The buttons keep their
+   place under that, at the foot of the card, out of its flow because they are a part of what scrolls. */
 @media (max-aspect-ratio: 1249 / 1000) {
+  .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(72 * var(--u));
+    overflow: hidden;
+  }
+
   .hud-shop-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: var(--kit-space-3);
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
   }
 
   .hud-shop-foot {
-    position: static;
+    position: absolute;
+    right: var(--kit-space-6);
+    bottom: calc(14 * var(--u));
+    left: var(--kit-space-6);
     grid-template-columns: repeat(2, 1fr);
+    padding-top: 0;
   }
 
   .hud-shop-sets {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Beside each other, what is for sale and the sets scroll on their own where they need more than there is, so
+   the buttons stay under the sets and nothing runs under the settings' gear. */
+@media (min-aspect-ratio: 1249 / 1000) {
+  .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .hud-shop-body {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .hud-shop-side {
+    min-height: 0;
+  }
+
+  .hud-shop-goods,
+  .hud-shop-sets {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
   }
 }
 

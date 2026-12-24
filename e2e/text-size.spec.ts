@@ -21,11 +21,14 @@ const WINDOWS = [
   [1280, 720],
   [1280, 800],
   [1920, 1080],
+  [2560, 1080],
   [3440, 1440],
   [1280, 1024],
   [1000, 900],
   [900, 900],
+  [768, 1024],
   [600, 900],
+  [600, 1000],
 ] as const;
 
 /** What to look at: a scenario, played on to the moment it is here for. */
@@ -374,4 +377,36 @@ test("the arrow keys get to all of a shop that the largest writing makes too lon
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
   await expect(lastSet).toBeInViewport({ ratio: 0.9 });
   await expect(sets).not.toBeFocused();
+});
+
+test("the arrow keys get to all of a shop in one column, with its ways on always there", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.addInitScript(() =>
+    localStorage.setItem("oche.settings", JSON.stringify({ version: 1, textSize: "large" })),
+  );
+  await page.setViewportSize({ width: 1280, height: 1024 });
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  const lastSet = page.getByTestId("shop-sets").locator("li").last();
+  const ways = [page.getByTestId("shop-reroll"), page.getByTestId("shop-continue")];
+  const waysShow = async (): Promise<void> => {
+    for (const way of ways) await expect(way).toBeInViewport({ ratio: 1 });
+  };
+  await waysShow();
+  await expect(lastSet).not.toBeInViewport({ ratio: 0.9 });
+  const inWays = (): Promise<boolean> =>
+    page.evaluate(() => document.activeElement?.closest(".hud-shop-foot") != null);
+  // Down through the offers and the player's upgrades to the sets, and from there to the buttons.
+  let seen = false;
+  for (let i = 0; i < 24 && !(await inWays()); i++) {
+    await page.keyboard.press("ArrowDown");
+    seen ||= await page.getByTestId("shop-sets").evaluate((e) => e === document.activeElement);
+  }
+  expect(seen, "the sets had the focus").toBe(true);
+  await expect(lastSet).toBeInViewport({ ratio: 0.9 });
+  expect(await inWays()).toBe(true);
+  await waysShow();
 });

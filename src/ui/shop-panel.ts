@@ -113,11 +113,13 @@ export function createShopPanel(
   let last = "";
 
   // Longer than their place, which the largest writing makes them, the sets take the focus to be scrolled.
+  // Where they scroll with the counter, the focus brings them into view.
+  const tooLong = (e: HTMLElement): boolean => e.scrollHeight > e.clientHeight + 1;
   const readable = new ResizeObserver(() => {
-    if (sets.scrollHeight > sets.clientHeight + 1) sets.tabIndex = 0;
+    if (tooLong(sets) || tooLong(body)) sets.tabIndex = 0;
     else sets.removeAttribute("tabindex");
   });
-  readable.observe(sets);
+  for (const e of [sets, body, goods]) readable.observe(e);
 
   const leaveShop = (): void => {
     blurInside();

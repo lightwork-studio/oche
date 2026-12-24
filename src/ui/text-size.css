@@ -251,31 +251,51 @@
 /*
  * The shop keeps its head and its two ways on where they are, and what is for sale and the sets scroll
  * between them where they need more than there is. A focus that moves brings what it is on into view. In a
- * window about as high as it is wide it is all one column, as in a higher one, and scrolls as a whole.
+ * window about as high as it is wide it is all one column, as in a higher one, and scrolls as one (`hud.css`).
  */
 @media (max-aspect-ratio: 5 / 4) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(72 * var(--u));
+    overflow: hidden;
+  }
+
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    grid-template-rows: auto;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: var(--kit-space-3);
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
-    position: static;
+    position: absolute;
+    right: var(--kit-space-6);
+    bottom: calc(14 * var(--u));
+    left: var(--kit-space-6);
     grid-template-columns: repeat(2, 1fr);
+    padding-top: 0;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-sets {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    :is(.hud-shop-goods, .hud-shop-side, .hud-shop-sets) {
+    min-height: auto;
+    overflow-y: visible;
+  }
 }
 
 @media (min-aspect-ratio: 1251 / 1000) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
-    display: flex;
-    flex-direction: column;
     width: min(calc(1248 * var(--u)), calc(100% - 32 * var(--u)));
     padding-top: var(--kit-space-4);
-    overflow: hidden;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-heading {
@@ -286,26 +306,15 @@
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
     flex: 1;
-    grid-template-rows: minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr) calc(330 * var(--u));
     gap: var(--kit-space-4);
-    min-height: 0;
-  }
-
-  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-side {
-    min-height: 0;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) :is(.hud-shop-goods, .hud-shop-sets) {
-    min-height: 0;
-    overflow-y: auto;
     padding-right: var(--kit-space-3);
-    scrollbar-color: var(--kit-brass-deep) transparent;
-    scrollbar-width: thin;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
-    position: static;
     margin-right: calc(44 * var(--u));
   }
 
