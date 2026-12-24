@@ -510,14 +510,15 @@ test.describe("the benchmark", () => {
     ).toEqual([]);
 
     // The checks have to notice a game that keeps things. This keeps what eight runs would leave if
-    // each of their 32 legs kept where its darts landed and a small typed array, and each run an element that is no
-    // longer on the page, and one listener and one shape on the GPU.
+    // each of their 32 legs kept where its darts landed and a small typed array, and each run an
+    // element that is no longer on the page, and one listener and one shape on the GPU. The data is
+    // about 150 kB, well over the limit, so another version of the browser doesn't tip it.
     await page.evaluate(async () => {
       const { three } = window as unknown as ThreeWindow;
       const left = Array.from({ length: 8 }, () => document.createElement("div"));
       left[0]?.addEventListener("click", () => {});
       const leak = Array.from({ length: 32 }, () => ({
-        darts: Array.from({ length: 60 }, (_, n) => ({ x: n / 7, y: n / 11 })),
+        darts: Array.from({ length: 96 }, (_, n) => ({ x: n / 7, y: n / 11 })),
         picture: new Uint8Array(1024),
       }));
       Object.assign(window, { leak, left });

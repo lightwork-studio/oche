@@ -19,7 +19,9 @@ import {
 // pixels each time it loads with the same seed. Otherwise its screenshots can't be trusted.
 //
 // Its frames must also keep to the budget of draw calls and triangles: the frame of the screenshot,
-// and one every tenth of a second for `AFTER_MS` after it.
+// and one every tenth of a second for `AFTER_MS` after it. What a scenario draws on the way to its
+// screenshot isn't counted. Both loads jump there in one go, because stopping on the way draws a
+// slightly different picture in some scenarios. So a spike only in that time goes unnoticed here.
 //
 // The second load draws its picture once more on request, while the first draws it only if the scene
 // finds that something changed. So a scene that wrongly leaves a frame out differs too.
