@@ -137,6 +137,18 @@ test.describe("the menus", () => {
     const first = await playLeg(page);
     expect(first.result?.winner).toBe(0);
     await expect(page.getByTestId("result-action")).toHaveText("Next leg");
+    // What it earned stands out over the result, but not over the settings.
+    const earned = page.getByTestId("earned");
+    await expect(earned.locator(".hud-earned-note")).not.toHaveCount(0);
+    await expect(earned).toHaveAttribute("data-over", "true");
+    await page.getByTestId("settings-button").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("settings-panel")).toBeVisible();
+    await expect(earned).toHaveAttribute("data-over", "false");
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(earned).toHaveAttribute("data-over", "true");
+    await advance(page, 600);
     await clickButton(page, "result-action");
     await advance(page, GUARD_MS);
 
