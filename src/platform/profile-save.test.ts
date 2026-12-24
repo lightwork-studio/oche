@@ -355,7 +355,8 @@ describe("a profile two windows write", () => {
     held.writes = false;
     other.track(runWith([legWon()], other.newRun(9)), null);
     old.retry(PROFILE_RETRY_MS, undefined);
-    expect(saved(storage)).toEqual({ ...NEW_PROFILE, counted: { floor: 10, runs: [] } });
+    const counted = { floor: 10, runs: [] };
+    expect(saved(storage)).toEqual({ ...NEW_PROFILE, counted, daily: { counted, days: [] } });
   });
 
   it("keeps its own when the other one left something damaged, with a copy of that", () => {

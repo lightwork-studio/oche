@@ -4,7 +4,7 @@ import { STYLES } from "../content/styles";
 import { MAX_ATTEMPTS, TERM_LIMITS } from "../run/terms";
 import { checksumOf, type Migration, NewerSaveError, SaveError } from "../save-file";
 import { legLost, legWon, runWith } from "./fixtures";
-import { countRun, NEW_PROFILE } from "./profile";
+import { countRun, NEW_PROFILE, nextRunNumber } from "./profile";
 import {
   decodeProfile,
   encodeProfile,
@@ -13,6 +13,7 @@ import {
   PROFILE_VERSION,
   v1ToV2,
   v2ToV3,
+  v3ToV4,
 } from "./profile-save";
 import { track } from "./track";
 import { openStyles, openUpgrades } from "./unlocks";
@@ -35,6 +36,11 @@ import { openStyles, openUpgrades } from "./unlocks";
  *   left another in the middle of a leg played again, and are in run 5 on Tuesday Night (`run-v13.save`),
  *   without hints, playing their fourth leg again: 15 legs won and 8 lost, 506 darts, 13 unlocks and 8
  *   achievements. A simple bot played these too, and lost legs on purpose.
+ * - `profile-v4.save` was written by version 4. Its player lost a run on Tuesday Night, and then the daily
+ *   runs of the 23rd and the 24th of December 2026, the second with the sway eased. They left a run without
+ *   hints in its second leg, and are three legs into another try at the daily run of the 24th
+ *   (`daily/daily-v1.save` of the runs): 30 legs won and 7 lost, 835 darts, 17 unlocks and 11 achievements.
+ *   The simulator's bot played these.
  */
 const FIXTURES = import.meta.glob<string>("./fixtures/*.save", {
   query: "?raw",
@@ -178,7 +184,81 @@ describe("the profile's file", () => {
     });
     expect(v3.unlocks).toHaveLength(13);
     expect(v3.achievements).toHaveLength(8);
-    expect(encodeProfile(v3)).toBe(fixture(3));
+    // Nobody had played a daily run, and its numbers go on from the other runs'.
+    expect(v3.daily).toEqual({ counted: { floor: 0, runs: [] }, days: [] });
+    expect(v1.daily).toEqual({ counted: { floor: 2, runs: [] }, days: [] });
+    expect(nextRunNumber(v1)).toBe(9);
+
+    const v4 = decodeProfile(fixture(4));
+    expect(v4).toMatchObject({
+      counted: { runs: [{ run: 1 }, { run: 4, legs: 1, over: null }] },
+      daily: {
+        counted: {
+          floor: 0,
+          runs: [
+            { run: 2, seed: "daily-2026-12-23", legs: 8, over: "lost" },
+            { run: 3, seed: "daily-2026-12-24", legs: 10, over: "lost" },
+            { run: 5, seed: "daily-2026-12-24", legs: 3, over: null },
+          ],
+        },
+        days: [
+          {
+            ...{ day: "2026-12-23", content: "5a04554b", tries: 1 },
+            best: { won: false, legs: 8, points: 14969, eased: false },
+          },
+          {
+            ...{ day: "2026-12-24", content: "5a04554b", tries: 2 },
+            best: { won: false, legs: 10, points: 18047, eased: true },
+          },
+        ],
+      },
+      totals: { runs: 5, runsLost: 3, legsWon: 30, legsLost: 7, darts: 835 },
+      // Those of the last run whose player picked them.
+      ...{ style: "house-darts", tier: "tuesday", hints: false },
+    });
+    expect(v4.unlocks).toHaveLength(17);
+    expect(v4.achievements).toHaveLength(11);
+    expect(encodeProfile(v4)).toBe(fixture(4));
+  });
+
+  it("brings version 3 to version 4: no daily run yet, and nothing else changes", () => {
+    const { data } = JSON.parse(fixture(3));
+    const none = (floor: number) => ({ counted: { floor, runs: [] }, days: [] });
+    expect(v3ToV4(data)).toEqual({ ...data, daily: none(0) });
+    // After a reset, no daily run from before it counts either.
+    const reset = { ...data, counted: { floor: 12, runs: [] } };
+    expect(decodeProfile(file(3, reset)).daily).toEqual(none(12));
+    expect(() => decodeProfile(file(3, { ...data, daily: none(0) }))).toThrow(
+      /daily: version 3 has no such field/,
+    );
+    // What isn't version 3's shape passes on as it is, for the reader to reject.
+    expect(v3ToV4([3])).toEqual([3]);
+    expect(v3ToV4({ counted: null })).toEqual({ counted: null });
+  });
+
+  it("refuses daily runs that nobody can have played", () => {
+    const { data } = JSON.parse(fixture(4));
+    const [first, second] = data.daily.days;
+    const refuse = (days: unknown, message: RegExp) =>
+      expect(() => decodeProfile(file(4, { ...data, daily: { ...data.daily, days } }))).toThrow(
+        message,
+      );
+    refuse([{ ...first, day: "2026-02-30" }], /days\[0\]\.day isn't a day/);
+    refuse([{ ...first, content: "today" }], /content has the wrong form/);
+    refuse([{ ...first, tries: 0 }], /tries must be at least 1/);
+    refuse([{ ...first, best: { ...first.best, legs: -1 } }], /legs must be at least 0/);
+    refuse([{ ...first, best: { ...first.best, luck: 1 } }], /luck isn't a known field/);
+    refuse([first, second, first], /has 2026-12-23 twice/);
+    refuse(
+      Array.from({ length: 31 }, (_, i) => ({ ...first, content: `0000000${i % 10}` })),
+      /at most 30 items/,
+    );
+    const { days: _, ...without } = data.daily;
+    expect(() => decodeProfile(file(4, { ...data, daily: without }))).toThrow(/days is missing/);
+    // Two versions of the content on one day are two entries.
+    const twice = [first, { ...first, content: "00000000" }];
+    const both = file(4, { ...data, daily: { ...data.daily, days: twice } });
+    expect(decodeProfile(both).daily.days).toEqual(twice);
   });
 
   it("brings version 1 to version 2: every run that ended was played with the first style", () => {
@@ -287,7 +367,7 @@ describe("the profile's file", () => {
 
   it("is brought up to date one version at a time, when there are more", () => {
     // Two versions that never were, each filling in a field the one before lacked.
-    const { totals, bests, ...early } = JSON.parse(fixture(3)).data;
+    const { totals, bests, ...early } = JSON.parse(fixture(4)).data;
     const migrations: Record<number, Migration> = {
       1: (data) => ({ ...(data as object), bests }),
       2: (data) => {
@@ -296,8 +376,8 @@ describe("the profile's file", () => {
       },
     };
     const three = { version: 3, migrations };
-    expect(decodeProfile(file(1, early), three)).toEqual(decodeProfile(fixture(3)));
-    expect(decodeProfile(file(2, { ...early, bests }), three)).toEqual(decodeProfile(fixture(3)));
+    expect(decodeProfile(file(1, early), three)).toEqual(decodeProfile(fixture(4)));
+    expect(decodeProfile(file(2, { ...early, bests }), three)).toEqual(decodeProfile(fixture(4)));
     // Without a step it says so, and doesn't guess.
     expect(() => decodeProfile(file(0, early))).toThrow(/no way to read a version 0 save/);
   });

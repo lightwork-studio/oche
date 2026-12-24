@@ -1,5 +1,6 @@
 import type { ContentRegistry } from "../core/content/registry";
 import {
+  countedLike,
   MAX_ENTRIES,
   NEW_PROFILE,
   nextRunNumber,
@@ -62,6 +63,9 @@ export type ProfileNotice = "newer" | "unreadable" | "unreadable-lost" | "backup
  * A run whose number another one was counted under gets a new one in the same way: the saved run may
  * have been held, and new to the profile, as the other one started. The number of any other run never
  * changes.
+ *
+ * **Two saved runs.** The daily run has a slot of its own (`run-save.ts`), and the profile counts both it
+ * and the other run. Whoever plays them gives both their numbers before the profile is saved.
  */
 export interface ProfileKeeper {
   readonly profile: Profile;
@@ -135,7 +139,10 @@ interface FreshlyEarned extends EarnedNow {
   readonly of: string;
 }
 
-/** Tells the runs of a page apart, also those whose number is only a stand-in. */
+/**
+ * Tells the runs of a page apart, also those whose number is only a stand-in. All runs of a page have
+ * numbers of their own, so two tries at one day's daily run differ in it.
+ */
 function keyOf({ number, provisional, seed }: RunState): string {
   return `${provisional ? "stand-in" : "run"} ${number} ${seed}`;
 }
@@ -145,6 +152,8 @@ export function createProfileKeeper(
   content: ContentRegistry,
   /** Shared with the run's saves: when one of them has waited in vain, neither waits for a while. */
   patience: Patience,
+  /** Whether every saved run is stored as the profile counted it. While one isn't, neither is the profile. */
+  allStored: () => boolean = () => true,
 ): ProfileKeeper {
   const slot = createSaveSlot(storage, PROFILE_SLOT, {
     decode: (text) => decodeProfile(text),
@@ -175,7 +184,9 @@ export function createProfileKeeper(
   /** The number in place of the stand-in of `run`, going by `counted`. */
   const numberFor = (run: RunState, counted: Profile): number => {
     const known = backups.has(keyOf(run))
-      ? counted.counted.runs.filter((r) => r.seed === run.seed).at(-1)
+      ? countedLike(counted, run)
+          .runs.filter((r) => r.seed === run.seed)
+          .at(-1)
       : undefined;
     return known?.run ?? nextRunNumber(counted);
   };
@@ -200,13 +211,12 @@ export function createProfileKeeper(
     }
     // What was earned in the middle of a leg that isn't over. What the file lacks beyond that, another
     // window has reset.
-    for (const { kind, id, of } of fresh) {
-      const run = owed.get(of)?.run.number;
+    for (const { kind, id, of: key } of fresh) {
+      const of = owed.get(key)?.run;
       const list = kind === "unlock" ? "unlocks" : "achievements";
-      if (run === undefined || run <= next.counted.floor || next[list].length >= MAX_ENTRIES)
-        continue;
+      if (of === undefined || !stillCounts(next, of) || next[list].length >= MAX_ENTRIES) continue;
       if (next[list].some((e) => e.id === id)) continue;
-      next = { ...next, [list]: [...next[list], { id, run }] };
+      next = { ...next, [list]: [...next[list], { id, run: of.number }] };
     }
     profile = next;
     dirty = !same(next, file);
@@ -260,7 +270,7 @@ export function createProfileKeeper(
   };
   const save = (haste?: Haste): void => {
     // A held file is read before anything is saved over it (`read`).
-    if (dirty && !slot.locked && runStored) write(haste);
+    if (dirty && !slot.locked && runStored && allStored()) write(haste);
   };
   const read = (haste?: Haste): boolean => slot.locked && reload(haste);
   /**
@@ -312,7 +322,7 @@ export function createProfileKeeper(
     get unsaved() {
       if (slot.readOnly) return "newer";
       if (slot.locked) return "locked";
-      const failed = (saved !== null && !saved.ok) || (dirty && !runStored);
+      const failed = (saved !== null && !saved.ok) || (dirty && !(runStored && allStored()));
       return storage === null || failed ? "storage" : null;
     },
     get notice() {

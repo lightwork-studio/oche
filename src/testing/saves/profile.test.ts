@@ -8,6 +8,8 @@ import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../../core/meta/pr
 import { track } from "../../core/meta/track";
 import { withMetUnlocks } from "../../core/meta/unlocks";
 import { createRng } from "../../core/rng";
+import { dailyRun } from "../../core/run/daily";
+import { decodeDailySave, encodeDailySave } from "../../core/run/daily-save";
 import type { NewRun, RunState } from "../../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../../core/run/save";
 import { type RunSession, resumeRunSession, startRunSession } from "../../core/run/session";
@@ -36,8 +38,15 @@ interface Sight {
   readonly left: boolean;
 }
 
-const again = (session: RunSession): RunSession =>
-  resumeRunSession(decodeRunSave(encodeRunSave(session.save()), EASY_LADDER), OPTIONS);
+/** `session` as its file has it. A daily run's is a file of its own. */
+function again(session: RunSession): RunSession {
+  const save = session.save();
+  const read =
+    save.run.daily === undefined
+      ? decodeRunSave(encodeRunSave(save), EASY_LADDER)
+      : decodeDailySave(encodeDailySave(save), EASY_LADDER);
+  return resumeRunSession(read, OPTIONS);
+}
 
 function sightOf(session: RunSession, left = false): Sight {
   const loaded = again(session);
@@ -153,9 +162,13 @@ function counted(sights: readonly Sight[], from = NEW_PROFILE): Profile {
 }
 
 /** What must be the same in any order: all of it but the order and the run things were earned in. */
-function sums({ unlocks, achievements, ...profile }: Profile): unknown {
+function sums({ unlocks, achievements, daily, ...profile }: Profile): unknown {
   const ids = (earned: Profile["unlocks"]): string[] => earned.map((e) => e.id).sort();
-  return { ...profile, unlocks: ids(unlocks), achievements: ids(achievements) };
+  const days = [...daily.days].sort((a, b) => (a.day < b.day ? -1 : 1));
+  return {
+    ...profile,
+    ...{ unlocks: ids(unlocks), achievements: ids(achievements), daily: { ...daily, days } },
+  };
 }
 
 describe("a profile that sees the same runs", () => {
@@ -242,6 +255,85 @@ describe("a profile that sees the same runs", () => {
     expect(sums(counted(shuffled))).toEqual(sums(once));
   });
 });
+
+describe("a profile that sees daily runs among the others", () => {
+  const [FIRST, SECOND] = ["2026-12-23", "2026-12-24"];
+  /** The saves of a try at the daily run of `day`. Each number throws its own darts. */
+  const triesAt = (day: string, number: number, leave?: Leave): Sight[] => {
+    const { seed, start } = dailyRun(day, "5a04554b");
+    return savesOf(seed, number, leave, start);
+  };
+  const runs = [
+    triesAt(FIRST, 1),
+    savesOf("counted-2", 2, { leg: 1, darts: 30 }),
+    triesAt(SECOND, 3, { leg: 0, darts: 20 }),
+    triesAt(SECOND, 4),
+    savesOf("counted-3", 5),
+  ];
+  const once = counted(runs.flat());
+
+  it("counts each try once, and keeps the best of each day", () => {
+    const results = runs.flatMap((s) => s.at(-1)?.run.results ?? []);
+    expect(once.totals).toMatchObject({
+      runs: runs.length,
+      legsWon: results.filter((r) => r.won).length,
+      legsLost: results.filter((r) => !r.won).length,
+    });
+    const legs = (sights: readonly Sight[] | undefined): number =>
+      (sights?.at(-1)?.run.results ?? []).filter((r) => r.won).length;
+    expect(once.daily.days).toMatchObject([
+      { day: FIRST, tries: 1, best: { legs: legs(runs[0]) } },
+      { day: SECOND, tries: 2, best: { legs: legs(runs[3]) } },
+    ]);
+  });
+
+  it.each([1, 2, 3, 4])("ends the same in any order (shuffle %i)", (n) => {
+    const rng = createRng(`daily-shuffle-${n}`);
+    const shuffled = [...runs.flat(), ...runs.flat()]
+      .map((save) => ({ save, at: rng.next() }))
+      .sort((a, b) => a.at - b.at)
+      .map(({ save }) => save);
+    // The other runs leave their own choices behind, and those come in another order here.
+    const { style, tier, hints } = once;
+    expect(sums({ ...counted(shuffled), style, tier, hints })).toEqual(sums(once));
+  });
+
+  it("goes on from a profile of version 3, wherever in the run before them the update came", () => {
+    const before = savesOf("counted-3", 1);
+    const after = [...triesAt(FIRST, 2), ...triesAt(SECOND, 3, { leg: 0, darts: 20 })];
+    const straight = sums(counted([...before, ...after]));
+    for (let i = 0; i <= before.length; i++) {
+      const then = updatedFrom3(counted(before.slice(0, i)));
+      expect(then.daily).toEqual(NO_DAILY);
+      const rest = [...before.slice(i), ...after];
+      expect(sums(counted(rest, then)), `updated after ${i} saves`).toEqual(straight);
+      const all = [...before, ...after];
+      expect(sums(counted(all, then)), `seen again after ${i}`).toEqual(straight);
+    }
+  });
+
+  it("keeps all that version 3 had", () => {
+    const file = new URL("../../core/meta/fixtures/profile-v3.save", import.meta.url);
+    const text = readFileSync(file, "utf8");
+    const { version, data } = JSON.parse(text);
+    expect(version).toBe(3);
+    expect(decodeProfile(text)).toEqual({ ...data, daily: NO_DAILY });
+  });
+});
+
+/** What a profile from before the daily run gets for it, when it was never reset. Written here by hand, as the migration has its own. */
+const NO_DAILY = { counted: { floor: 0, runs: [] }, days: [] };
+
+/** What version 3 held of `profile`, which has seen no daily run. */
+function inVersion3({ daily, ...profile }: Profile): Omit<Profile, "daily"> {
+  expect(daily).toEqual(NO_DAILY);
+  return profile;
+}
+
+/** `profile` after the game was updated from version 3 to today's, as the game loads it. */
+function updatedFrom3(profile: Profile): Profile {
+  return withMetUnlocks(decodeProfile(sealed(3, inVersion3(profile), PROFILE_FORMAT)));
+}
 
 describe("a run that comes back", () => {
   const whole = savesOf("counted-2", 2);
@@ -438,7 +530,8 @@ interface CountedBefore {
 }
 
 /** What version 2 held of `profile`, whose runs had no night, and so lost one leg at most. */
-function inVersion2({ tiers: _, tier: __, hints: ___, ...profile }: Profile): Data {
+function inVersion2(before: Profile): Data {
+  const { tiers: _, tier: __, hints: ___, ...profile } = inVersion3(before);
   const runs = profile.counted.runs.map(({ lostOn: _, losses, legs, ...run }): CountedBefore => {
     expect(losses.length).toBeLessThanOrEqual(1);
     return { ...run, legs: legs + (run.over === "lost" ? 1 : 0), lostTo: losses[0] ?? null };
@@ -478,6 +571,7 @@ describe("a profile of version 2, from before there were nights and spare legs",
       ...data,
       ...{ tiers: { [ONLY_NIGHT]: { won: 0, lost: 4 } }, tier: ONLY_NIGHT, hints: true },
       counted: countedInVersion3(data.counted),
+      daily: { counted: { floor: data.counted.floor, runs: [] }, days: [] },
     });
   });
 
@@ -536,6 +630,7 @@ describe("a profile of version 1, from before there were starting styles", () =>
       style: ONLY_STYLE,
       ...{ tiers: { [ONLY_NIGHT]: { won: 3, lost: 1 } }, tier: ONLY_NIGHT, hints: true },
       counted: countedInVersion3(data.counted),
+      daily: { counted: { floor: data.counted.floor, runs: [] }, days: [] },
     });
   });
 

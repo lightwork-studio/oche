@@ -6,12 +6,13 @@ import { type Profile, readProfile } from "./profile";
  * The profile's file: a save envelope (`save-file.ts`) whose `data` is the `Profile`. It has a format
  * and versions of its own, so the run's and the profile's can change apart.
  *
- * Version 1 is the first (M4.T8), version 2 added the starting styles (`v1ToV2`) and version 3 the
- * difficulty tiers and legs that can be lost and played again (`v2ToV3`). `fixtures/` holds a profile from
+ * Version 1 is the first (M4.T8), version 2 added the starting styles (`v1ToV2`), version 3 the
+ * difficulty tiers and legs that can be lost and played again (`v2ToV3`), and version 4 the daily runs
+ * (`v3ToV4`). `fixtures/` holds a profile from
  * each version, and every one of them keeps loading.
  */
 export const PROFILE_FORMAT = "oche-profile";
-export const PROFILE_VERSION = 3;
+export const PROFILE_VERSION = 4;
 
 /** The style every run was played with in version 1. Written out, so the migration stays as it is. */
 const V2_STYLE = "house-darts";
@@ -82,6 +83,21 @@ export function v2ToV3(data: unknown): unknown {
   return { ...next, counted: { ...counted, runs } };
 }
 
+/**
+ * Version 3 to 4, the daily run (M6.T1): the profile gains what was counted of the daily runs, and their
+ * days (`Profile.daily`): none yet. Its floor is that of the other runs, so that after a reset neither
+ * kind of run counts that began before it. A `daily` field, which version 3 never wrote, is rejected with a
+ * `DataError`, and data that isn't shaped like version 3 is passed on as it is, for the reader to reject.
+ */
+export function v3ToV4(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.counted)) return data;
+  if (Object.hasOwn(data, "daily")) {
+    throw new DataError("save.data.daily: version 3 has no such field");
+  }
+  const { floor } = data.counted;
+  return { ...data, daily: { counted: { floor, runs: [] }, days: [] } };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -90,6 +106,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export const PROFILE_MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
   2: v2ToV3,
+  3: v3ToV4,
 });
 
 const FORMAT: SaveFormat = Object.freeze({
