@@ -49,6 +49,8 @@ for (const scenario of scenarios) {
       await waitForReady(page);
       expect(await readState(page)).toMatchObject({ scenario: scenario.name, seed });
       const drawn = await gpuWork(page, atMs);
+      // A scenario whose save is refused shows another run instead, with a note that says so.
+      await expect(page.getByTestId("save-notice")).toBeHidden();
       const shot = `${SHOTS_DIR}${scenario.name}--seed-${seed}.png`;
       const first = await stableScreenshot(page, shot);
       expect(readFileSync(shot).equals(first), "the screenshot was saved").toBe(true);
