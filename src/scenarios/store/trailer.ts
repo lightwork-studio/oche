@@ -27,26 +27,31 @@ function card(name: string, ms: number): TrailerShot {
   return { name, scenario: "store-art", seed: name, fromMs: 0, ms };
 }
 
+/** A shot of a moment of a run at the oche (`moments.ts`). */
+function run(name: string, moment: string, fromMs: number, ms: number): TrailerShot {
+  return { name, scenario: "store-run", seed: moment, fromMs, ms };
+}
+
 export const TRAILER: readonly TrailerShot[] = [
-  { name: "maximum", scenario: "crowd-back-room", fromMs: 250, ms: 3300 },
+  run("maximum", "maximum-back-room", 750, 3300),
   card("trailer-card-goal", 1300),
-  // The result card would come over the next frame, here and in "last-leg".
-  { name: "checkout", scenario: "moment-punch-in", fromMs: 4700, ms: 3100 },
+  // The result card comes soon after, here and in "last-leg".
+  run("checkout", "checkout-ski-lodge", 1200, 2900),
   card("trailer-card-gold", 1200),
-  { name: "streak", scenario: "leg-hot-streak", fromMs: 7700, ms: 1700 },
+  run("streak", "streak", 1150, 2200),
   { name: "shop", scenario: "run-shop-full", fromMs: 0, ms: 1800 },
   card("trailer-card-hazards", 1300),
-  { name: "swell", scenario: "hazard-heavy-swell", fromMs: 400, ms: 1900 },
-  { name: "smoke", scenario: "hazard-smoke-bank", fromMs: 2900, ms: 1700 },
-  { name: "ice", scenario: "hazard-iced-rings", fromMs: 500, ms: 1700 },
-  { name: "clock", scenario: "twist-closing-time", fromMs: 5200, ms: 1600 },
-  { name: "spotlight", scenario: "hazard-spotlight", fromMs: 500, ms: 2000 },
+  run("swell", "heavy-swell", 900, 1900),
+  run("smoke", "smoke-bank", 2900, 1800),
+  run("ice", "iced-rings", 700, 1700),
+  { name: "clock", scenario: "twist-closing-time", fromMs: 7700, ms: 2000 },
+  run("spotlight", "spotlight", 300, 2000),
   card("trailer-card-run", 1700),
   { name: "opponents", scenario: "run-choice", fromMs: 0, ms: 1600 },
-  { name: "harbour", scenario: "crowd-harbour-bar", fromMs: 1300, ms: 2000 },
+  run("harbour", "maximum-harbour-bar", 1900, 1900),
   { name: "boss", scenario: "boss-league-final", fromMs: 0, ms: 1800 },
   { name: "boss-leg", scenario: "rule-any-other-business", fromMs: 0, ms: 1800 },
-  { name: "last-leg", scenario: "moment-run-won", fromMs: 700, ms: 2300 },
+  run("last-leg", "last-leg", 500, 2500),
   { name: "trailer-end", scenario: "store-art", seed: "trailer-end", fromMs: 0, ms: 3600 },
 ];
 

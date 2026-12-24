@@ -64,10 +64,11 @@ describe("the store's pictures", () => {
 });
 
 describe("the store's screenshots", () => {
-  it("are eight to ten different scenarios, in the README's order", () => {
+  it("are eight to ten different scenes, in the README's order", () => {
     expect(STORE_SCREENSHOTS.length).toBeGreaterThanOrEqual(8);
     expect(STORE_SCREENSHOTS.length).toBeLessThanOrEqual(10);
-    expect(new Set(STORE_SCREENSHOTS.map((s) => s.scenario)).size).toBe(STORE_SCREENSHOTS.length);
+    const scenes = new Set(STORE_SCREENSHOTS.map((s) => `${s.scenario} ${s.seed}`));
+    expect(scenes.size).toBe(STORE_SCREENSHOTS.length);
     for (const { scenario } of STORE_SCREENSHOTS) expect(findScenario(scenario)).toBeDefined();
     const files = [...readme.matchAll(/^\| `(\d\d-[a-z0-9-]+)\.png` +\| (.+?) +\|$/gm)];
     expect(files.map((m) => [m[1], m[2]])).toEqual(

@@ -138,6 +138,12 @@ export function headGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+/**
+ * How many sides an arm has. With half as many, all the light on its edge falls on the last side before the
+ * outline, and where that one is seen edge on it is a broken line of bright pixels beside a dark arm.
+ */
+const ARM_SIDES = 16;
+
 /** The upper arm, from the shoulder to the elbow. */
 export function upperArmGeometry(): THREE.BufferGeometry {
   const { upperArm } = FIGURE;
@@ -149,7 +155,7 @@ export function upperArmGeometry(): THREE.BufferGeometry {
       [0, 0.056, 0.056],
       [0.045, 0.026, 0.026],
     ],
-    8,
+    ARM_SIDES,
   );
 }
 
@@ -166,7 +172,7 @@ export function forearmGeometry(): THREE.BufferGeometry {
       [0, 0.04, 0.04],
       [0.03, 0.02, 0.02],
     ],
-    8,
+    ARM_SIDES,
     (y) => y < -forearm,
   );
 }

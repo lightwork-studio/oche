@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CAST } from "../../core/content/cast";
+import { GAME_CONTENT } from "../../core/content/game";
 import { HAZARD_CONTENT } from "../../core/content/hazards";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
+import { SHOP } from "../../core/content/shop";
 import { STYLES } from "../../core/content/styles";
 import { TIERS } from "../../core/content/tiers";
 import { TRAIT_DEFS } from "../../core/content/traits";
@@ -10,6 +12,8 @@ import { TWIST_CONTENT } from "../../core/content/twists";
 import { UPGRADE_CONTENT } from "../../core/content/upgrades";
 import { VENUE_HAZARD_CONTENT } from "../../core/content/venue-hazards";
 import { ACHIEVEMENTS } from "../../core/meta/achievements";
+import { NEW_PROFILE } from "../../core/meta/profile";
+import { openStyles } from "../../core/meta/unlocks";
 import { GAME_NAME } from "../../ui/game-name";
 
 const text = readFileSync(new URL("../../../docs/store/description.md", import.meta.url), "utf8");
@@ -29,10 +33,13 @@ describe("the store's texts", () => {
     }
     expect(under("System requirements")).toContain("Guesses");
     expect(under("AI disclosure")).toContain("draft for the maintainer");
+    expect(under("AI disclosure")).toMatch(/maintainer has to confirm this.*reviewed and tested/);
   });
 
   it("leave the name to the game", () => {
-    expect(text).toContain("{name}");
+    expect(under("About this game")).toContain("{name} is a darts game");
+    // Everything around the texts is there once the name is filled in too, and still has to make sense.
+    expect(text.match(/\{name\}/g)).toHaveLength(1);
     expect(text).not.toMatch(new RegExp(`\\b${GAME_NAME}\\b`));
   });
 
@@ -46,16 +53,25 @@ describe("the store's texts", () => {
   it("count what the game has", () => {
     const { legs } = PLACEHOLDER_LADDER;
     const hazards = new Set([...HAZARD_CONTENT, ...VENUE_HAZARD_CONTENT].map((h) => h.id));
+    const quirks = [...CAST.values()].flatMap(({ quirk }) =>
+      quirk === undefined ? [] : [GAME_CONTENT.get(quirk).kind],
+    );
+    const start = openStyles(NEW_PROFILE);
     expect({
       legs: legs.length,
       venues: new Set(legs.map((l) => l.venue)).size,
       bosses: legs.filter((l) => l.opponent !== undefined).length,
       opponents: CAST.size,
+      habits: quirks.filter((kind) => kind === "habit").length,
+      rules: quirks.filter((kind) => kind === "rule").length,
       upgrades: UPGRADE_CONTENT.length,
+      setsOfAnUpgrade: [...new Set(UPGRADE_CONTENT.map((u) => u.traits?.length))].sort(),
+      extras: SHOP.staples.map(({ id }) => [id, GAME_CONTENT.get(id).traits?.length ?? 0]),
       sets: TRAIT_DEFS.length,
       hazards: hazards.size,
       twists: TWIST_CONTENT.length,
-      styles: STYLES.length,
+      startingStyles: start.length,
+      stylesToUnlock: STYLES.length - start.length,
       nights: TIERS.length,
       achievements: ACHIEVEMENTS.length,
     }).toEqual({
@@ -63,24 +79,39 @@ describe("the store's texts", () => {
       venues: 4,
       bosses: 4,
       opponents: 24,
+      habits: 8,
+      rules: 4,
       upgrades: 40,
+      setsOfAnUpgrade: [1, 2],
+      extras: [
+        ["fresh-flights", 0],
+        ["bar-towel", 0],
+      ],
       sets: 5,
       hazards: 12,
       twists: 10,
-      styles: 4,
+      startingStyles: 1,
+      stylesToUnlock: 3,
       nights: 3,
       achievements: 25,
     });
     const features = under("Features");
     for (const said of [
       "13 legs through four venues",
-      "24 opponents",
-      "four of them bosses",
+      "24 opponents with their own faces and opinions",
+      "eight have a habit that changes the leg, and four are bosses with a house rule",
       "40 upgrades, five sets, 12 hazards and ten rule twists",
     ]) {
       expect(features).toContain(said);
     }
-    expect(under("About this game")).toContain("Four sets of darts to start with, three nights");
-    expect(under("About this game")).toContain("25 achievements");
+    const about = under("About this game");
+    for (const said of [
+      "Each belongs to one or two of five sets",
+      "Every shop also sells fresh flights and a bar towel",
+      "Three nights of rising difficulty, three more sets of darts to unlock",
+      "25 achievements",
+    ]) {
+      expect(about).toContain(said);
+    }
   });
 });

@@ -185,6 +185,8 @@ const UNDER_THE_NAME = [
   { down: 0.09, soft: 0, colour: "rgba(30, 16, 4, 0.8)" },
   { down: 0.045, soft: 0, colour: "#5a360c" },
 ];
+/** How far the soft shadow reaches in a see-through picture, as a share of that: it has to end inside it. */
+const SOFT_IF_CLEAR = 0.4;
 /** Room round the letters for the soft shadow, in `em`. */
 const NAME_MARGIN = 0.6;
 
@@ -215,7 +217,7 @@ function paintName(page: HTMLElement, picture: StorePicture, title: Title): void
   for (const { down, soft, colour } of UNDER_THE_NAME) {
     // The letters themselves are painted out of sight, and only their shadow falls on the canvas.
     ctx.shadowColor = colour;
-    ctx.shadowBlur = soft * em;
+    ctx.shadowBlur = soft * em * (picture.clear === true ? SOFT_IF_CLEAR : 1);
     ctx.shadowOffsetX = 2 * canvas.width;
     ctx.shadowOffsetY = down * em;
     ctx.fillText(GAME_NAME, margin - 2 * canvas.width, base);

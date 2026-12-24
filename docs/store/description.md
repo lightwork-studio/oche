@@ -1,9 +1,8 @@
 # Store texts
 
-Drafts for the Steam page. `{name}` stands for the game's name: `pnpm store:shots` writes this file to
-`test-results/store/description.md` with the name filled in, to copy from there. Each
-paragraph is one line, because Steam keeps line breaks. The numbers are checked
-against the game's content by `src/scenarios/store/texts.test.ts`.
+Drafts for the Steam page. Copy them from `test-results/store/description.md`, which `pnpm store:shots` writes with
+the game's name filled in. Each paragraph is one line, because Steam keeps line breaks.
+`src/scenarios/store/texts.test.ts` checks the numbers against the game's content.
 
 ## Short description
 
@@ -17,7 +16,7 @@ You throw every dart yourself. Aim against the sway of your own hand, hold your 
 
 **Every dart pays**
 
-Singles pay a little gold, trebles and the bull the most, and a 180 or a checkout pays more the louder the crowd is. Between legs you spend it in the shop. 40 upgrades change how you throw and what your darts are worth: wider doubles, a steadier hand, more gold for every treble. They belong to five sets, which pay a bonus once you hold enough of one, and your dart case only has a few slots.
+Singles pay a little gold, trebles and the bull the most, and a 180 or a checkout pays more the louder the crowd is. Between legs you spend it in the shop. 40 upgrades change how you throw and what your darts are worth: wider doubles, a steadier hand, more gold for every treble. Each belongs to one or two of five sets, which pay a bonus once you hold enough of one, and your dart case only has a few slots. Every shop also sells fresh flights and a bar towel, two cheap extras that belong to no set.
 
 **Every pub fights back**
 
@@ -29,14 +28,14 @@ From the second venue on you choose between two of the regulars. The riskier one
 
 **Another night**
 
-Four sets of darts to start with, three nights of rising difficulty, and a record book with your averages, your best visits and 25 achievements. A lost run still counts towards new darts and upgrades.
+Three nights of rising difficulty, three more sets of darts to unlock and start a run with, and a record book with your averages, your best visits and 25 achievements. A lost run still counts towards new darts and upgrades.
 
 ## Features
 
 - 13 legs through four venues: The Back Room, The Harbour Bar, The Ski Lodge and The League Final
-- 24 opponents with their own averages, habits and opinions, four of them bosses
+- 24 opponents with their own faces and opinions: eight have a habit that changes the leg, and four are bosses with a house rule
 - 40 upgrades, five sets, 12 hazards and ten rule twists
-- Two ways to throw with the mouse, and full gamepad support
+- Two ways to throw with the mouse, and playable with a gamepad
 - Controls you can remap, three text sizes, colours for colour-blind players, reduced motion and an aim assist
 - A short lesson for anyone who has never counted down from 501
 - Single-player, offline, in English
@@ -95,8 +94,10 @@ What the repository can't show is who or what wrote that code, the tunes in it a
 them, the answer is yes, and this can be the text:
 
 > Parts of the game's code were written with the help of AI tools, including code that draws its pictures and
-> makes its music and sounds, and parts of its texts. All of it was directed, reviewed and tested by the
-> developer. The game contains no pictures or recordings from an AI generator, and generates nothing with AI
+> makes its music and sounds, and parts of its texts. **[The maintainer has to confirm this sentence or take it
+> out:]** All of it was directed, reviewed and tested by the developer. The game contains no pictures or recordings from an AI generator, and generates nothing with AI
 > while it is played.
+
+The repository can't show the sentence marked above either: it says what a person did.
 
 If they didn't, the answer is no and no text is needed.

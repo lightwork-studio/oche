@@ -6,6 +6,8 @@ export interface StoreScreenshot {
   /** The file's name, without its place in the order. */
   readonly name: string;
   readonly scenario: string;
+  /** The scenario's first seed when left out. For `store-run`, the moment of a run (`moments.ts`). */
+  readonly seed?: string;
   /** The moment, in milliseconds of frozen time. The scenario's own shot when left out. */
   readonly atMs?: number;
   /** The `data-testid` of a button to press at that moment. */
@@ -17,16 +19,24 @@ export interface StoreScreenshot {
 export const STORE_SCREENSHOTS: readonly StoreScreenshot[] = [
   {
     name: "final-180",
-    scenario: "crowd-league-final",
-    atMs: 2650,
+    scenario: "store-run",
+    seed: "maximum-league-final",
+    atMs: 3480,
     shows: "A 180 at the League Final",
   },
-  { name: "throw", scenario: "hand-flight", shows: "The throw, in the Back Room" },
+  {
+    name: "throw",
+    scenario: "store-run",
+    seed: "throw",
+    atMs: 1300,
+    shows: "The throw, in the Back Room",
+  },
   { name: "shop", scenario: "run-shop-full", shows: "The shop between legs" },
   {
     name: "one-dart-to-win",
-    scenario: "moment-punch-in",
-    atMs: 5400,
+    scenario: "store-run",
+    seed: "checkout-ski-lodge",
+    atMs: 2000,
     shows: "One dart from winning, at the Ski Lodge",
   },
   {
@@ -37,8 +47,9 @@ export const STORE_SCREENSHOTS: readonly StoreScreenshot[] = [
   },
   {
     name: "hazard",
-    scenario: "hazard-smoke-bank",
-    atMs: 4300,
+    scenario: "store-run",
+    seed: "smoke-bank",
+    atMs: 4600,
     shows: "A hazard: smoke over half the board",
   },
   { name: "opponents", scenario: "run-choice", shows: "The choice between two opponents" },

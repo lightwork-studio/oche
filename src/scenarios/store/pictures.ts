@@ -139,7 +139,8 @@ export const STORE_PICTURES: readonly StorePicture[] = [
     width: 1280,
     height: 480,
     scene: "sign",
-    title: { x: 0.5, y: 0.47, width: 0.97 },
+    // Small enough that its shadow ends inside the picture too.
+    title: { x: 0.5, y: 0.46, width: 0.8 },
     clear: true,
     use: "store",
   },

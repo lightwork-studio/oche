@@ -14,9 +14,22 @@ scripts that run again after a change. Nothing comes from elsewhere, so nothing 
 
 `test-results/` is ignored by git. The trailer's shots are listed in [`trailer.md`](trailer.md).
 
-**"Oche" is a working title.** The name is in one place, `GAME_NAME` in `src/ui/game-name.ts`. The title
-screen and every picture and text here take it from there. A new name means changing that line and running
-both scripts again, then looking at every capsule: a longer word gets smaller, because it keeps its width.
+## A new name
+
+**"Oche" is a working title.** What a player reads in the game, and every picture and text here, takes it from
+`GAME_NAME` in `src/ui/game-name.ts`. A new name means changing that line, running both scripts again and
+looking at every capsule: a longer word gets smaller, because it keeps its width. A test finds the name written
+out anywhere else in `src/ui` and `index.html`. These can't take it from there, or shouldn't:
+
+- **The desktop build** (`electron/`): the program and its ZIP (`package.ts`), the window's title (`version.ts`),
+  the messages when it can't start or has stopped and the save folder (`main.ts`), and the icon's own title
+  (`icon.svg`). They are plain Node.js, apart from the page. **Renaming the save folder leaves the players' saves
+  behind**, so do that before the first release or move the old folder.
+- **The identifiers**: the package's name, the app ID `studio.lightwork.oche` and the page's address
+  `oche://game/`.
+- **The typefaces** `Oche Sign`, `Oche Chalk` and `Oche UI`, which only the code sees.
+- **The tools and the documentation**: the balance simulator's help and report, the scenarios' tests, and the
+  `README.md` and `docs/`.
 
 ## Running it
 
@@ -24,15 +37,24 @@ both scripts again, then looking at every capsule: a longer word gets smaller, b
   at a time. No window opens and no sound plays. On a desktop PC the pictures take half a minute and the
   trailer about four.
 - The game's clock stands still while a picture is taken, so two runs on one PC give the same files, byte for byte.
-- `OCHE_E2E_PORT_BASE=17000` moves the server when port 4600 is taken.
+- `OCHE_E2E_PORT_BASE=17000` moves the server when port 5181 is taken.
 - **The trailer needs [ffmpeg](https://ffmpeg.org/) with libx264.** It isn't part of this repository and
   no script downloads it. Install it and put it on the `PATH`, or name it in `OCHE_FFMPEG`.
 - `STORE_FPS=60 pnpm store:trailer` films at 60 frames a second, which takes twice as long.
 - `pnpm store:trailer --no-deps` joins the shots that are already filmed. Use it when only the sound or the
   fades changed.
 
-The code is in `e2e/store/` (the scripts) and `src/scenarios/store/` (the pictures, the lists and the scene
-`store-art`). `pictures.ts` has the capsules, `screenshots.ts` the screenshots and `trailer.ts` the shots.
+**Everything shown of the game is a player's to see.** Most shots at the oche come from saves of whole runs (the
+scenario `store-run`): `pnpm store:runs` has the balance simulator's best bot play runs until it finds each moment in
+`src/scenarios/store/moments.ts`, and keeps the saves in `runs.json`. The game goes on from there, so the leg, the
+opponent, the gold, the upgrades and the hazards are what the run has. The others, a boss's leg and a twist's, use
+scenarios that put a run at that leg and play it on. `runs.test.ts` checks that every
+screenshot and every shot of the trailer is a scene of a run whose save the game takes, or a menu before one,
+and that each save still leads to its moment. When it fails after a change to the rules, run `pnpm store:runs`
+again (three minutes), then look at the pictures and the trailer.
+
+The code is in `e2e/store/` (the scripts) and `src/scenarios/store/` (the pictures, the lists and the scenes
+`store-art` and `store-run`). `pictures.ts` has the capsules, `screenshots.ts` the screenshots and `trailer.ts` the shots.
 
 ## What Steam asks for
 
@@ -78,10 +100,12 @@ From [Graphical Asset Rules](https://partner.steamgames.com/doc/store/assets/rul
 
 - A capsule shows artwork, the game's name and an official subtitle, and nothing else: no review scores, no
   awards, no discounts or other marketing, no other product.
-- Every capsule is fit for all ages. Ours show raised glasses of beer in a pub crowd. Nothing in the rules
-  names that, but Valve decides when it reviews the page.
+- The artwork on every capsule has to be fit for PG-13, a rating for ages 13 and up. Ours show raised glasses of
+  beer in a pub crowd. The rules don't name alcohol, but Valve decides when it reviews the page.
 - Screenshots show the game as it is played: no concept art, no rendered scenes, no added text.
-- At least four screenshots are marked as suitable for all ages in Steamworks.
+- At least four screenshots should be marked "suitable for all ages" in Steamworks, or they may not show on the
+  front page. Valve names gore, violence and suggestive themes as what they can't have. Ours have none of it. If
+  in doubt about the beer, mark `03`, `07`, `08` and `09`, which have no glass in them.
 
 ### Trailer
 
@@ -89,6 +113,21 @@ From [Trailers](https://partner.steamgames.com/doc/store/trailer): up to 1920×1
 second (or 29.97 and 59.94), 5,000 Kbps or more, H.264 and AAC in an `.mp4`, `.mov` or `.wmv`. The game
 itself comes first, with its HUD, since many people give a trailer less than ten seconds and watch it
 without sound.
+
+### Gamepad
+
+The texts say "Playable with a gamepad", and no more. In Steamworks, "full controller support" is a claim of its
+own. What it asks for is in
+[Steam Input](https://partner.steamgames.com/doc/features/steam_controller/getting_started_for_devs):
+
+| Full support asks for                                                      | The game                                                                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Prompts with the symbols of the player's own controller                    | Has the names for Xbox, PlayStation and Nintendo pads as text, not Valve's pictures         |
+| The player's controls as actions in Steam's configurator, over Steam Input | Missing: it reads the pad through the browser, and has its own screen to change the buttons |
+| An official configuration published for each kind of controller            | Missing                                                                                     |
+| A text-entry screen that opens by itself where the game wants a keyboard   | Missing: the field for a run's seed needs a keyboard. A run starts without it               |
+| Mouse, keyboard and gamepad at the same time                               | Has it                                                                                      |
+| No launcher that needs a mouse or a keyboard                               | Has none                                                                                    |
 
 ## The capsules
 

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { DEFAULT_SEED } from "../../src/scenarios/registry";
 import { TRAILER } from "../../src/scenarios/store/trailer";
-import { advance, drawFrame, readState, scenarioUrl, test, waitForReady } from "../support";
+import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "../support";
 import { h264, startFfmpeg } from "./ffmpeg";
 import { type ClipNotes, clipOf, FPS, framesOf } from "./film";
 import { CLIPS_DIR } from "./paths";
@@ -18,7 +18,10 @@ for (const shot of TRAILER) {
     await page.goto(scenarioUrl(shot.scenario, shot.seed ?? DEFAULT_SEED));
     await waitForReady(page);
     await advance(page, shot.fromMs);
-    const from = (await readState(page)).clock.timeMs;
+    const { clock, run } = await readState(page);
+    // A leg outside a run is a scenario's alone. No player sees one.
+    if (shot.scenario !== "store-art") expect(run, `${shot.scenario} shows a run`).not.toBeNull();
+    const from = clock.timeMs;
 
     const film = startFfmpeg([
       ...["-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-"],
