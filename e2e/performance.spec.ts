@@ -1,4 +1,5 @@
 import type { CDPSession, Page } from "@playwright/test";
+import { STYLES } from "../src/core/content/styles";
 import { expectInBudget, FRAME_BUDGET, type FrameWork, frameWork } from "./frame-budget";
 import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
 import {
@@ -261,16 +262,17 @@ const MAY_GROW: Kept = {
   programs: 0,
 };
 
-/** How many runs on seeds of their own follow. */
+/** How many runs on seeds of their own follow: one with each of the starting styles. */
 const NEW_RUNS = 4;
 
 /**
- * How much more may be there after `NEW_RUNS` runs that the game hasn't seen before. Here the caches
- * grow: the game keeps what it worked out about the last 24 boards (`board-cache.ts`), and a new run
- * brings new ones. These four add about 480 kB of data, and with all 24 boards it would be some
- * 1,100 kB. So this finds what grows by 150 kB and more with every new run. Less than that, it can't
- * tell from the caches. The page is at another screen than before, so its nodes and listeners differ
- * by a few either way.
+ * How much more may be there after `NEW_RUNS` runs that the game hasn't seen before. These four, one
+ * with each style, add about 570 kB of data. Some 510 kB of that is what the game worked out about
+ * boards new to it, mostly their checkout routes and the rest how the opponents rank their beds, and as
+ * it keeps that for the last 24 boards only (`board-cache.ts`), the growth levels off: at 1,000 to
+ * 1,500 kB over 92 new runs. So this finds what grows by 150 kB and more with every new run. Less than
+ * that, it can't tell from the caches. The page is at another screen than before, so its nodes and
+ * listeners differ by a few either way.
  */
 const MAY_GROW_WITH_NEW_RUNS: Kept = {
   ...MAY_GROW,
@@ -387,6 +389,8 @@ interface Played {
   readonly most: FrameWork;
   /** The venues, screens and results it went through. */
   readonly seen: string[];
+  /** The styles its runs were played with. */
+  readonly styles: string[];
   /** Where the HUD still showed another turn or score than the game had, one frame later. */
   readonly behind: string[];
 }
@@ -398,6 +402,7 @@ function playToRun(page: Page, run: number): Promise<Played> {
     if (hook === undefined) throw new Error("no test hook on this page");
     const total = (window as unknown as { gpuWork: FrameWork }).gpuWork;
     const seen = new Set<string>();
+    const styles = new Set<string>();
     const most = { draws: 0, triangles: 0 };
     const behind: string[] = [];
     const shown = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent;
@@ -406,17 +411,16 @@ function playToRun(page: Page, run: number): Promise<Played> {
       const state = hook.state();
       if (state.run === null || state.game === null) throw new Error("no run to play");
       if (state.run.number >= run) {
-        return { frames, most, seen: [...seen].sort(), behind };
+        return { frames, most, seen: [...seen].sort(), styles: [...styles].sort(), behind };
       }
       const at = state.run.screen ?? (state.game.phase === "leg-over" ? "result" : "leg");
       seen.add(at === "leg" ? `leg at ${state.venue}` : at);
+      if (at === "leg") styles.add(state.run.style);
       const before = { ...total };
-      // A leg is long and its frames are alike, but every screen gets a frame or two. So this stops
-      // where the leg does: the test player looks at each screen for little more than a second, and
-      // four at once would jump over the result and the summary.
-      if (at !== "leg") hook.advance(700);
-      else
-        for (let s = 0; s < 4 && hook.state().game?.phase !== "leg-over"; s++) hook.advance(1000);
+      // A leg is long and its frames are alike, but the test player looks at each screen for little
+      // more than a second, and every one gets a frame or two. One step a display frame: a second
+      // step in the same one is drawn in the next, and the two would count as one frame.
+      hook.advance(at === "leg" ? 1000 : 700);
       await new Promise((r) => requestAnimationFrame(r));
       const { hud, run: now } = hook.state();
       const turn = document.querySelector('[data-testid="turn"]')?.getAttribute("data-you");
@@ -534,6 +538,8 @@ test.describe("the benchmark", () => {
       "title",
     ];
     for (const { seen } of stretches) expect(seen).toEqual(everywhere);
+    // The new runs are played with every style there is, for what each adds to a frame and to memory.
+    expect(news.styles).toEqual(STYLES.map(({ id }) => id).sort());
     expectInBudget(most, "the benchmark's frames");
     // A frame that is left out must not leave the HUD behind.
     expect(
