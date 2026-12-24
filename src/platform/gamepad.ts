@@ -9,6 +9,10 @@ import { bindingOf, type Control, type PadKind, padKind } from "./bindings";
  *
  * With several pads the one touched last is the player's. While the page isn't in front the pad is let
  * go, so playing something else with it throws no darts here.
+ *
+ * Browsers list throttles, pedals and joysticks as gamepads too. Only a pad in the browser's standard layout
+ * is used, since on anything else nobody knows which axis is a stick, and a lever rests at its end. For the
+ * same reason a stick counts only once it has been seen in its middle, so one that is stuck does nothing.
  */
 export interface PadTracker {
   /** Reads the pad as it is now. */
@@ -34,6 +38,8 @@ export interface PadState {
   readonly id: string;
   readonly index: number;
   readonly connected: boolean;
+  /** `standard` when the browser knows the pad, so that its buttons and sticks are where the game looks. */
+  readonly mapping: string;
   readonly axes: readonly number[];
   readonly buttons: readonly { readonly pressed: boolean; readonly value: number }[];
 }
@@ -54,10 +60,19 @@ const LET_GO_AT = 0.35;
 
 const CENTRE: Vec2 = Object.freeze({ x: 0, y: 0 });
 
+/** Which sticks of a pad have been seen in their middle. */
+interface Rested {
+  readonly id: string;
+  left: boolean;
+  right: boolean;
+}
+
 export function createPadTracker(source: PadSource): PadTracker {
   const down = new Set<number>();
   const counts = new Map<number, number>();
   let sticks = { left: CENTRE, right: CENTRE };
+  /** For every pad that was ever here, by its index. One that comes back with the same name is the same. */
+  const rested = new Map<number, Rested>();
   let current: { readonly index: number; readonly id: string } | null = null;
   let touches = 0;
   let lastButton: number | null = null;
@@ -68,9 +83,21 @@ export function createPadTracker(source: PadSource): PadTracker {
     sticks = { left: CENTRE, right: CENTRE };
   };
 
+  const seeRest = (pad: PadState): void => {
+    const known = rested.get(pad.index);
+    const seen: Rested = known?.id === pad.id ? known : { id: pad.id, left: false, right: false };
+    seen.left ||= isAtRest(pad.axes[0], pad.axes[1]);
+    seen.right ||= isAtRest(pad.axes[2], pad.axes[3]);
+    rested.set(pad.index, seen);
+  };
+
   return {
     poll() {
-      const pads = source.pads().filter((p): p is PadState => p?.connected === true);
+      const pads = source
+        .pads()
+        .filter((p): p is PadState => p?.connected === true && p.mapping === "standard");
+      // All of them, so that a stick which is out as its pad takes over counts at once.
+      for (const pad of pads) seeRest(pad);
       const mine = pads.find((p) => p.index === current?.index);
       // Another pad takes over once a button on it goes down.
       const other = pads.find((p) => p !== mine && p.buttons.some((b) => isDown(b, false)));
@@ -99,9 +126,10 @@ export function createPadTracker(source: PadSource): PadTracker {
         } else down.delete(i);
       });
       const before = sticks;
+      const real = rested.get(pad.index);
       sticks = {
-        left: stickAt(before.left !== CENTRE, pad.axes[0], pad.axes[1]),
-        right: stickAt(before.right !== CENTRE, pad.axes[2], pad.axes[3]),
+        left: real?.left ? stickAt(before.left !== CENTRE, pad.axes[0], pad.axes[1]) : CENTRE,
+        right: real?.right ? stickAt(before.right !== CENTRE, pad.axes[2], pad.axes[3]) : CENTRE,
       };
       if (
         (before.left === CENTRE && sticks.left !== CENTRE) ||
@@ -132,6 +160,11 @@ function isDown({ pressed, value }: PadState["buttons"][number], was: boolean): 
   // A digital button says 0 or 1. A trigger says how far it is, and `pressed` for any of it.
   const at = Number.isFinite(value) ? value : pressed ? 1 : 0;
   return at >= (was ? LET_GO_AT : PRESS_AT);
+}
+
+/** Whether a stick's two axes say it is in its middle. An axis that isn't there says nothing. */
+function isAtRest(right: number | undefined, down: number | undefined): boolean {
+  return right !== undefined && down !== undefined && Math.hypot(right, down) <= LEAVES_AT;
 }
 
 /**
