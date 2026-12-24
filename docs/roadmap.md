@@ -1,7 +1,8 @@
 # Roadmap
 
 The order of work from the first throw to a 1.0 release candidate. The design is in
-[plan.md](plan.md). Each task is one pull request, delivered under
+[plan.md](plan.md). Each task is one pull request, or a few small ones on a
+[feature branch](review-and-merge.md#feature-branches), delivered under
 [review-and-merge.md](review-and-merge.md).
 
 **Done** means milestone M6 is merged. At that point a Windows build plays a complete, balanced
@@ -15,6 +16,10 @@ Steam-side work that only the maintainer can do.
   of M0.T1 to M2.T9 and of M3.T1 are from before this repository was published, so they don't match
   its pull requests.
 - A task PR's title starts with its ID and a colon (for example `M1.T2: …`).
+- On a [feature branch](review-and-merge.md#feature-branches), a task that is merged there counts as merged
+  for the other tasks on that branch. Its line is ticked by the small pull request that finishes it. Tasks
+  that change saves can follow each other there in the same way, still one at a time. While a feature branch
+  holds one that isn't on `main` yet, the next one goes to the same branch, not to `main`.
 - A PR that needs the maintainer carries the label `waiting-on-maintainer`, and its description
   ends with the question. Only an answer from the maintainer releases it (see
   [review-and-merge.md](review-and-merge.md#maintainer-approval)).
@@ -22,8 +27,8 @@ Steam-side work that only the maintainer can do.
   the same time. When several tasks are eligible, the first in file order goes first.
 - Tasks that can make an older save unreadable merge one at a time, because each one may add the next
   save version. The next one may be built on top of the one before as soon as that is in review, and
-  then takes over every later change to it. Its pull request targets `main`, and its review starts once
-  the one before is merged and `main` is brought in. These are M3.T3,
+  then takes over every later change to it. Its pull request targets the same branch as the one before, and
+  its review starts once that one is merged and the branch is brought in. These are M3.T3,
   M4.T1–M4.T8 and M6.T1, and any other task that changes the save format or the content a save is
   checked against (the ladder, its pools, opponents, card rewards and content IDs).
 - Each task lists acceptance criteria that tests prove. Every visible task adds screenshots to its
@@ -45,9 +50,11 @@ One agent session, the lead, works through this file until M6 is merged or nothi
    whose title starts with a task ID or with `Fix main:`, is that task's work, unless it waits on the
    maintainer. Continue it instead of starting the task again. A task with such a PR is never handed
    to a new builder. This is also how a new lead resumes after a lost session. PRs from anyone else
-   don't count, and they don't hold a task back.
+   don't count, and they don't hold a task back. A `feature/*` branch that isn't merged is open work too:
+   the tasks ticked in its copy of this file are done, a task with a small pull request merged there but no
+   tick goes on there, and the branch goes to `main` before a new one is started.
 3. **Otherwise take the next task:** the first `[ ]` task in file order that isn't a checkpoint, has
-   no open PR, and whose prerequisites are merged. A task whose last PR was closed without merging
+   no open PR and no tick on a feature branch, and whose prerequisites are merged. A task whose last PR was closed without merging
    waits for the maintainer: the lead asks in chat and lists it in step 7, and when the maintainer
    says to retry, it reopens that PR or starts a new one, as they say. Tasks whose prerequisites are
    all merged and that touch different areas may be built in parallel, across milestones too. Of the
