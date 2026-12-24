@@ -10,6 +10,7 @@ import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import { GAME_NAME } from "./game-name";
 import type { HudLesson, HudLessonOffer, HudTip } from "./lesson-model";
 import { nightLine, nightRules, scoreRows, spareNote } from "./night-model";
 import {
@@ -819,7 +820,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
     case "title":
       return {
         kind: "title",
-        title: "Oche",
+        title: GAME_NAME,
         line: "A darts run up the pub ladder, one leg of 501 at a time.",
         resume: run.canContinue ? whereOf(run) : null,
         uncounted:

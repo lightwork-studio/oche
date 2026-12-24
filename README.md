@@ -15,6 +15,7 @@ pnpm exec playwright install chromium
 pnpm dev            # play with hot reload
 pnpm check:static   # lint, types, tests and build. CI adds the browser tests
 pnpm shots          # screenshots of every scenario in test-results/shots/
+pnpm store:shots    # the Steam page's pictures. docs/store/README.md has these and the trailer
 ```
 
 ## License

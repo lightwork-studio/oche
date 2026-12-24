@@ -70,6 +70,8 @@ export interface OcheTestHook {
    * It plays nothing and doesn't touch what the page plays.
    */
   renderAudio(request: AudioRequest): Promise<AudioMeasure>;
+  /** Renders the sound the same way and returns it as a WAV file in base64, for the trailer. */
+  recordAudio(request: AudioRequest): Promise<string>;
 }
 
 export interface TestState {
@@ -244,6 +246,10 @@ export function createTestHook(launch: LaunchParams): TestHookController {
     async renderAudio(request) {
       const { renderAudio } = await import("./audio-lab");
       return renderAudio(request);
+    },
+    async recordAudio(request) {
+      const { recordAudio } = await import("./audio-lab");
+      return recordAudio(request);
     },
   };
 

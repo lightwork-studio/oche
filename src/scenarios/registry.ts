@@ -607,6 +607,13 @@ export const scenarios: readonly Scenario[] = [
       "The game playing itself, run after run through every venue, for the measurements.",
     load: async () => (await import("./benchmark")).benchmark(),
   },
+  {
+    name: "store-art",
+    description:
+      "The store page's pictures and the trailer's cards, one for each seed: the names are in store/pictures.ts. The shot is the main capsule.",
+    shotSeeds: ["main-capsule"],
+    load: async () => (await import("./store/art")).storeArt(),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {
