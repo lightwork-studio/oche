@@ -64,7 +64,7 @@ describe("the breath on the right button and the throw on the left", () => {
     ["before", "after"],
     ["in", "in"],
     ["in", "after"],
-  ])("throws a flick with the breath taken %s it and let go %s it", (taken, let_go) => {
+  ])("throws a flick with the breath taken %s it and let go %s it", (taken, letGo) => {
     const { pointer, step, controls, now } = player("flick");
     if (taken === "before") pointer.down(RIGHT);
     pointer.down(LEFT);
@@ -78,13 +78,56 @@ describe("the breath on the right button and the throw on the left", () => {
       last = { x, y };
     }
     expect(pointer.locked()).toBe(true);
-    if (let_go === "in") pointer.up(RIGHT);
+    if (letGo === "in") pointer.up(RIGHT);
     expect(controls.view.gripped).toBe(true);
     pointer.up(LEFT);
     expect(controls.view.gripped).toBe(false);
-    expect(step()).toMatchObject({ throw: true, breathe: let_go === "after" });
+    expect(step()).toMatchObject({ throw: true, breathe: letGo === "after" });
     expect(pointer.locked()).toBe(false);
-    if (let_go === "after") pointer.up(RIGHT);
+    if (letGo === "after") pointer.up(RIGHT);
     expect(step()).toMatchObject({ throw: false, breathe: false });
   });
+
+  /** Every order of pressing and letting go of both: small letters go up. */
+  const ORDERS = ["LlRr", "LRlr", "LRrl", "RrLl", "RLrl", "RLlr"];
+  const orders = ORDERS.flatMap((order) =>
+    [0, 15, 200].flatMap((lockAfterMs) =>
+      ["Mouse2", "Space"].map((breath) => ({ order, lockAfterMs, breath })),
+    ),
+  );
+
+  it.each(orders)(
+    "leaves nothing held after a flick, $order with the lock after $lockAfterMs ms and the breath on $breath",
+    ({ order, lockAfterMs, breath }) => {
+      useBindings(tableOf({ breathe: { hand: breath } }));
+      const { pointer, step, controls, input } = fakeMouse({ ...SCREEN, lockAfterMs }, "flick");
+      pointer.point(0, 50);
+      step();
+      const held = new Set<number>();
+      for (const act of order) {
+        const button = act.toUpperCase() === "L" ? LEFT : RIGHT;
+        if (act === act.toUpperCase()) {
+          held.add(button);
+          pointer.down(button);
+        } else {
+          held.delete(button);
+          pointer.up(button);
+        }
+        expect(input.snapshot().buttons, act).toEqual([...held].sort());
+        expect(controls.view.gripped, act).toBe(held.has(LEFT));
+        // The hand goes on, and the lock comes while it does.
+        for (let i = 0; i < 6; i++) pointer.move(0, i % 2 === 0 ? -2 : 2);
+        step();
+        if (!controls.view.gripped) expect(pointer.locked(), act).toBe(false);
+      }
+      for (let i = 0; i < 20; i++) {
+        step();
+        pointer.move(0, i % 2 === 0 ? -2 : 2);
+      }
+      expect(input.snapshot().buttons).toEqual([]);
+      expect(controls.view.gripped).toBe(false);
+      expect(pointer.locked()).toBe(false);
+      expect(step()).toMatchObject({ throw: false, breathe: false });
+    },
+  );
 });

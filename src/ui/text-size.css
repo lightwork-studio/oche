@@ -91,7 +91,7 @@
    stands higher. */
 @media (max-aspect-ratio: 3 / 2) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-rival {
-    bottom: calc(64 * var(--u));
+    bottom: calc(58 * var(--u));
   }
 }
 

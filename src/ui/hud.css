@@ -543,7 +543,7 @@
 @media (max-aspect-ratio: 3 / 2) {
   .hud-help {
     right: calc(54 * var(--u));
-    bottom: calc(10 * var(--u));
+    bottom: calc(6 * var(--u));
     left: calc(54 * var(--u));
   }
 }

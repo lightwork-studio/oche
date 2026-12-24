@@ -401,11 +401,15 @@ Sizes are in `--u`, a 720th of the window height, so the UI scales with the wind
 
 **Larger writing.** The settings have two larger sizes of it, for the whole HUD (`src/ui/text-size.css`).
 They only swap the tokens from `--kit-text-2xs` to `--kit-text-xl`: the smallest grow by a third, and what is
-large already stays. Where a screen has no room for that, it makes some: panels by the board are wider, the
-summary has its rows two to a line, the styles leave out where they come from in a squarer window, and what is for sale
-and the sets in the shop scroll between its head and its buttons. `e2e/text-size.spec.ts` looks for writing
-that is cut off, sticks out or lies over something, on the fullest screens in every size, in five
-windows from 800×600 to 3440×1440.
+large already stays. Where a screen has no room for that, it makes some:
+panels by the board are wider where the board leaves room, notes of what was earned are one line, the line with
+the controls takes two, the summary has its rows two to a line, the styles leave out where they come from in a
+squarer window, and what is for sale and the sets in the shop scroll between its head and its buttons.
+
+`e2e/text-size.spec.ts` looks for writing that is cut off, sticks out or lies over something, on the thirteen
+fullest screens in every size and in eight windows from 600×900 to 3440×1440, each once more in letters 6 %
+wider. Another system rounds letters differently, so **a page that is full to the edge on one PC is cut off on the
+next**: leave that much room.
 
 ## Shapes, space and depth
 

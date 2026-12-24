@@ -40,10 +40,10 @@
 }
 
 /* In a squarer window the line with the controls reaches under the corner, so the plate moves up, clear of the
-   second line that long names of keys give it. */
+   second line that long names of keys give it. There is no more room under the line over it. */
 @media (max-aspect-ratio: 3 / 2) {
   .hud-rival {
-    bottom: calc(52 * var(--u));
+    bottom: calc(46 * var(--u));
   }
 }
 

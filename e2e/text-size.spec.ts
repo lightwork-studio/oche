@@ -20,7 +20,7 @@ const expect = expectSoon.configure({ timeout: 30_000 });
 
 const WINDOWS = [
   [800, 600],
-  [1024, 768],
+  [1080, 720],
   [1280, 720],
   [1920, 1080],
   [3440, 1440],
@@ -46,6 +46,7 @@ interface Screen {
 /** The screens with the most to say. Every other screen has the same parts with less in them. */
 const SCREENS: readonly Screen[] = [
   { scenario: "leg-earned-twist", atMs: 1500, shows: [".hud-earned-note", 3] },
+  { scenario: "leg-spare-flight", shows: ['[data-testid="checkout-hint"]', 1] },
   { scenario: "leg-four-darts", atMs: 2900, shows: [".hud-slot:not(:empty)", 3] },
   { scenario: "twist-stay-on", shows: [".hud-hazard-about", 2] },
   {
