@@ -230,6 +230,26 @@ describe("the daily run in the game", () => {
     expect(savedProfile(storage).totals.runs).toBe(2);
   });
 
+  it("asks again when another tab started one behind the question", () => {
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(2, 1)) });
+    const second = open(storage);
+    second.startDaily();
+    expect(second.run()).toMatchObject({ screen: "confirm", number: 1 });
+    const first = open(storage);
+    const again = (game: DailyGame): void => {
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+    };
+    first.startDaily();
+    again(first);
+    const before = text(storage, DAILY.save);
+    again(second);
+    expect(second.run()).toMatchObject({ screen: "confirm", number: 2 });
+    expect(text(storage, DAILY.save)).toBe(before);
+    again(second);
+    expect(second.run()).toMatchObject({ screen: null, number: 3 });
+  });
+
   it("doesn't start with the second press of a double click that led to the title", () => {
     const storage = memorySaveStorage();
     const game = open(storage);

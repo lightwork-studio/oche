@@ -13,9 +13,11 @@ import { checksumOf } from "../core/save-file";
 import { createPatience } from "./patience";
 import {
   createProfileKeeper,
+  type Elsewhere,
   PROFILE_RETRY_MS,
   PROFILE_SLOT,
   type ProfileKeeper,
+  runKey,
 } from "./profile-save";
 import { memorySaveStorage, type SaveStorage, slotFiles } from "./save-slot";
 
@@ -559,6 +561,61 @@ describe("a profile another program holds", () => {
     expect(keeper.profile.unlocks.at(-1)).toEqual({ id: "cannonballs", run: 9 });
     // Its bulls don't count until the leg does.
     expect(keeper.profile.totals.bulls).toBe(decodeProfile(V1_PROFILE).totals.bulls);
+  });
+
+  it("keeps the number a run was counted under when the files turn out to be damaged", () => {
+    const storage = memorySaveStorage();
+    const { read } = storage;
+    let held = false;
+    storage.read = (name) => {
+      if (held && name === FILES.backup) throw new Error("EBUSY");
+      return read(name);
+    };
+    const keeper = open(storage);
+    keeper.track(runWith([legWon()], keeper.newRun(0)), null);
+    storage.files.set(FILES.save, "{");
+    held = true;
+    const start = keeper.newRun(1);
+    expect(start).toMatchObject({ number: 2, provisional: true });
+    const run = runWith([legWon(), legLost()], start, "second");
+    keeper.track(run, null);
+    expect(keeper.unsaved).toBe("locked");
+    held = false;
+    expect(keeper.read()).toBe(true);
+    expect(keeper.numberOf(run)).toBe(2);
+    keeper.track({ ...run, number: 2, provisional: false }, null);
+    expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 2, legsLost: 1 });
+  });
+
+  it("asks the run's own file before a run gets a new number, and then the profile", () => {
+    const first = runWith([legWon()], { number: 1 }, "played");
+    const theirs = runWith([], { number: 2 }, "shared");
+    const other = open(memorySaveStorage());
+    other.track(first, null);
+    other.track(theirs, null);
+    const file = encodeProfile(other.profile);
+    const mine = runWith([], { number: 1, provisional: true }, "shared");
+    const asked: (readonly string[])[] = [];
+    const numberWith = (said: ReturnType<Elsewhere>): number | null => {
+      const elsewhere: Elsewhere = (keys) => {
+        asked.push(keys);
+        return said;
+      };
+      const storage = memorySaveStorage({ [FILES.save]: file });
+      const all = (): boolean => true;
+      return createProfileKeeper(
+        ...([storage, GAME_CONTENT, createPatience(), all, elsewhere] as const),
+      ).numberOf(mine);
+    };
+    // The number the other window saved it with, also before the profile knows it.
+    expect(numberWith(5)).toBe(5);
+    // Not if a different run was counted under that by now.
+    expect(numberWith(1)).toBe(2);
+    // The one counted with its seed, if another window may have it, and not if that is another run.
+    expect(numberWith({ not: [] })).toBe(2);
+    expect(numberWith({ not: [2] })).toBe(3);
+    expect(numberWith(null)).toBe(3);
+    expect(asked[0]).toEqual([runKey(mine)]);
   });
 
   it("is the profile that counted meanwhile when the file turns out to be damaged", () => {

@@ -134,6 +134,8 @@ export interface SaveCodec<T> {
   readonly check?: (text: string) => void;
   /** Whether an error `decode` threw means the text is a newer game's save. None are by default. */
   readonly isNewer?: (error: unknown) => boolean;
+  /** Told of each good save the slot finds in the file that it didn't load or write: another window did. */
+  readonly onForeign?: (value: T) => void;
 }
 
 /** The slot `name` on `storage`, or a slot that keeps nothing when `storage` is null. */
@@ -154,6 +156,8 @@ export function createSaveSlot<T>(
   let backedUp: string | null = null;
   let readOnly = false;
   let locked = false;
+  /** The last save of another window that `codec.onForeign` was told of. */
+  let told: string | null = null;
   /** How long the load or save under way may still wait for a file another program holds. */
   let haste: () => Haste = sharedHaste();
 
@@ -206,6 +210,12 @@ export function createSaveSlot<T>(
     const text = read(file, problems);
     locked = problems.length > failures;
     return locked ? null : { text };
+  };
+  /** Tells of `text`, which is in the file and holds `value`, if another window wrote it. */
+  const tell = (text: string, value: T): void => {
+    if (text === seen || text === told) return;
+    told = text;
+    codec.onForeign?.(value);
   };
   const newer = (file: string, message: string, problems: string[]): LoadResult<T> => {
     readOnly = true;
@@ -265,7 +275,12 @@ export function createSaveSlot<T>(
       const problems: string[] = [];
       const text = read(files.save, problems);
       if (problems.length > 0) return "held";
-      return text === null || text === seen ? "same" : "changed";
+      if (text === null || text === seen) return "same";
+      if (codec.onForeign !== undefined && text !== told) {
+        const decoded = tryDecode(text);
+        if (decoded.ok) tell(text, decoded.value);
+      }
+      return "changed";
     },
     save(text, hurry) {
       haste = sharedHaste(hurry);
@@ -296,6 +311,7 @@ export function createSaveSlot<T>(
       }
       if (previous !== null) {
         const decoded = previous === known ? null : tryDecode(previous);
+        if (decoded?.ok === true) tell(previous, decoded.value);
         if (decoded !== null && !decoded.ok) {
           if (decoded.newer) {
             readOnly = true;

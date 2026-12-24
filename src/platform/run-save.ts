@@ -20,6 +20,9 @@ export const RUN_SLOT = "run";
  */
 export const DAILY_SLOT = "daily";
 
+/** Told of each run another window has saved in the slot (`SaveCodec.onForeign`). */
+export type OnForeignRun = (save: RunSave) => void;
+
 /**
  * The run's save slot. Loading gives the run resumed as a session, so a save only counts as read
  * once its leg has been replayed under the rules. Saving checks the file's format, checksum and
@@ -28,16 +31,18 @@ export const DAILY_SLOT = "daily";
 export function runSaveSlot(
   storage: SaveStorage | null,
   options: RunSessionOptions,
+  onForeign?: OnForeignRun,
 ): SaveSlot<RunSession> {
-  return slotOf(storage, options, RUN_SLOT, decodeRunSave);
+  return slotOf(storage, options, RUN_SLOT, decodeRunSave, onForeign);
 }
 
 /** The daily run's save slot. It works as the run's does. */
 export function dailySaveSlot(
   storage: SaveStorage | null,
   options: RunSessionOptions,
+  onForeign?: OnForeignRun,
 ): SaveSlot<RunSession> {
-  return slotOf(storage, options, DAILY_SLOT, decodeDailySave);
+  return slotOf(storage, options, DAILY_SLOT, decodeDailySave, onForeign);
 }
 
 function slotOf(
@@ -45,6 +50,7 @@ function slotOf(
   options: RunSessionOptions,
   name: string,
   decode: typeof decodeDailySave,
+  onForeign: OnForeignRun = () => {},
 ): SaveSlot<RunSession> {
   const content = options.content === undefined ? {} : { content: options.content };
   const read = (text: string): RunSave => decode(text, options.ladder, content);
@@ -54,15 +60,22 @@ function slotOf(
       read(text);
     },
     isNewer: (error) => error instanceof NewerSaveError,
+    onForeign: (session) => onForeign(session.save()),
   });
 }
 
-/** Saves the session's run in `slot`, which must be the one for its kind. */
+/**
+ * Saves the session's run in `slot`, which must be the one for its kind. `number` is its own number, when
+ * the session has only a stand-in for it yet.
+ */
 export function saveRun(
   slot: SaveSlot<RunSession>,
   session: RunSession,
   haste?: Haste,
+  number: number | null = null,
 ): SaveResult {
   const encode = session.run.daily === undefined ? encodeRunSave : encodeDailySave;
-  return slot.save(encode(session.save()), haste);
+  const save = session.save();
+  const run = number === null ? save.run : { ...save.run, number, provisional: false };
+  return slot.save(encode({ ...save, run }), haste);
 }

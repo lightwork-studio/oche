@@ -1,6 +1,7 @@
 import type { ContentRegistry } from "../core/content/registry";
 import {
   countedLike,
+  countedOf,
   MAX_ENTRIES,
   NEW_PROFILE,
   nextRunNumber,
@@ -62,7 +63,9 @@ export type ProfileNotice = "newer" | "unreadable" | "unreadable-lost" | "backup
  * next. It gets a stand-in (`RunState.provisional`), and its own once the file was read (`numberOf`).
  * A run whose number another one was counted under gets a new one in the same way: the saved run may
  * have been held, and new to the profile, as the other one started. The number of any other run never
- * changes.
+ * changes. The game may be open in two windows that hold the same run, and either can give it its number.
+ * So before a run gets one, the profile and the run's own file are asked whether it has one already
+ * (`numberIn`), and no run counts twice. Where they can't tell two runs apart, the two count as one.
  *
  * **Two saved runs.** The daily run has a slot of its own (`run-save.ts`), and the profile counts both it
  * and the other run. Whoever plays them gives both their numbers before the profile is saved. Beyond that,
@@ -137,6 +140,24 @@ interface OwedRun {
   readonly left: LegRecord | null;
 }
 
+/**
+ * What the page knows of a run that needs a number from the run's own file. `keys` are all the keys it has
+ * known the run by (`runKey`). It is the number another window has saved the run with. Or it is which
+ * numbers aren't the run's, when another window may have counted it under one the page hasn't seen. Null
+ * when no other window can have it.
+ */
+export type Elsewhere = (
+  keys: readonly string[],
+) => number | { readonly not: readonly number[] } | null;
+
+/** What a run of this page went by. */
+interface Names {
+  /** Its keys, those with a stand-in too. */
+  readonly keys: readonly string[];
+  /** Its numbers, without a stand-in. The last one is its own. */
+  readonly numbers: readonly number[];
+}
+
 /** Something earned since the last save, in the run with the key `of`. */
 interface FreshlyEarned extends EarnedNow {
   readonly of: string;
@@ -146,7 +167,7 @@ interface FreshlyEarned extends EarnedNow {
  * Tells the runs of a page apart, also those whose number is only a stand-in. All runs of a page have
  * numbers of their own, so two tries at one day's daily run differ in it.
  */
-function keyOf({ number, provisional, seed }: RunState): string {
+export function runKey({ number, provisional, seed }: RunState): string {
   return `${provisional ? "stand-in" : "run"} ${number} ${seed}`;
 }
 
@@ -157,6 +178,8 @@ export function createProfileKeeper(
   patience: Patience,
   /** Whether every saved run is stored under its own number. While one isn't, the profile isn't saved. */
   allNumbered: () => boolean = () => true,
+  /** Without it, no other window has any of the runs. */
+  elsewhere: Elsewhere = () => null,
 ): ProfileKeeper {
   const slot = createSaveSlot(storage, PROFILE_SLOT, {
     decode: (text) => decodeProfile(text),
@@ -180,18 +203,63 @@ export function createProfileKeeper(
   let fresh: readonly FreshlyEarned[] = [];
   /** The floor of a reset, or null for none. */
   let resetAt: number | null = null;
-  /** The numbers given to runs that had a stand-in, by their key. */
-  const numbers = new Map<string, number>();
+  /** What every run of this page went by, by each key it had. */
+  const names = new Map<string, Names>();
   /** The runs with a stand-in that came from the backup, by their key. */
   const backups = new Set<string>();
-  /** The number in place of the stand-in of `run`, going by `counted`. */
-  const numberFor = (run: RunState, counted: Profile): number => {
-    const known = backups.has(keyOf(run))
-      ? countedLike(counted, run)
-          .runs.filter((r) => r.seed === run.seed)
-          .at(-1)
-      : undefined;
-    return known?.run ?? nextRunNumber(counted);
+  const namesOf = (run: RunState): Names =>
+    names.get(runKey(run)) ?? { keys: [runKey(run)], numbers: run.provisional ? [] : [run.number] };
+  /** Notes that `run` is number `number` from now on, and gives it as that. */
+  const give = (run: RunState, number: number): RunState => {
+    const own: RunState = { ...run, number, provisional: false };
+    const { keys, numbers } = namesOf(run);
+    const all: Names = {
+      keys: [...new Set([...keys, runKey(own)])],
+      numbers: [...numbers.filter((n) => n !== number), number],
+    };
+    for (const key of all.keys) names.set(key, all);
+    return own;
+  };
+  /**
+   * The number `run` counts under, going by `counted`. No run may count under two, so before it gets a new
+   * one, everything is asked that can say it has one already:
+   * - the profile, for any number this page knows the run by. Another window may have counted it under one
+   *   that this page has given up;
+   * - the run's own file, which another window saves with the number before it saves the profile;
+   * - the profile once more, for a run with the same seed that isn't another one of this page, but only
+   *   when another window or an older game may have counted it. A player can play a seed twice, and all
+   *   tries at a daily run share theirs.
+   */
+  const numberIn = (run: RunState, counted: Profile): number => {
+    if (!run.provisional && !stillCounts(counted, run)) return run.number;
+    const { runs } = countedLike(counted, run);
+    const under = (number: number): boolean =>
+      runs.some((r) => r.run === number && r.seed === run.seed);
+    const free = (number: number): boolean => !numberTaken(counted, { ...run, number });
+    const { keys, numbers: known } = namesOf(run);
+    const own = known.at(-1);
+    if (own !== undefined && under(own)) return own;
+    const before = known.filter(under).at(-1);
+    if (before !== undefined) return before;
+    if (own !== undefined && free(own)) return own;
+    const said = elsewhere(keys);
+    if (typeof said === "number" && free(said)) return said;
+    if (said !== null || backups.has(runKey(run))) {
+      const not = typeof said === "object" && said !== null ? said.not : [];
+      const twin = runs
+        .filter((r) => r.seed === run.seed && !not.includes(r.run))
+        .filter((r) => !names.has(runKey({ ...run, number: r.run, provisional: false })))
+        .at(-1);
+      if (twin !== undefined) return twin.run;
+    }
+    return own === undefined ? nextRunNumber(counted) : ownNumber(counted, { ...run, number: own });
+  };
+
+  /** Owes `own` in place of `run`, which is the same run under the number it had before. */
+  const owe = (run: RunState, own: RunState, left: LegRecord | null): void => {
+    owed.delete(runKey(run));
+    owed.set(runKey(own), { run: own, left });
+    fresh = fresh.map((e) => (e.of === runKey(run) ? { ...e, of: runKey(own) } : e));
   };
 
   /** Makes `read` the profile, with everything owed on top. */
@@ -205,12 +273,9 @@ export function createProfileKeeper(
     );
     owed.clear();
     for (const { run, left } of runs) {
-      const number = run.provisional ? numberFor(run, next) : ownNumber(next, run);
-      const own: RunState = { ...run, number, provisional: false };
-      if (keyOf(own) !== keyOf(run)) numbers.set(keyOf(run), number);
+      const own = give(run, numberIn(run, next));
       next = track(next, own, left, content, true).profile;
-      owed.set(keyOf(own), { run: own, left });
-      fresh = fresh.map((e) => (e.of === keyOf(run) ? { ...e, of: keyOf(own) } : e));
+      owe(run, own, left);
     }
     // What was earned in the middle of a leg that isn't over. What the file lacks beyond that, another
     // window has reset.
@@ -242,7 +307,16 @@ export function createProfileKeeper(
     // Once the profile goes on from the file, only a newer text of the file itself says more.
     if (loaded.status === "loaded" && (loaded.from === "save" || !based)) rebase(loaded.value);
     else if (!based) rebase(NEW_PROFILE);
-    else dirty = true;
+    else {
+      // The profile goes on as it is, and has counted the runs with a stand-in under that. It is their own
+      // number now: under another one they would count again.
+      for (const { run, left } of [...owed.values()]) {
+        if (run.provisional && countedOf(profile, run) !== null) {
+          owe(run, give(run, run.number), left);
+        }
+      }
+      dirty = true;
+    }
     based = true;
     return true;
   };
@@ -292,7 +366,9 @@ export function createProfileKeeper(
     // It counts under its own number, also before whoever holds it has given it that.
     const number = seen.provisional ? null : numberOf(seen);
     const run = number === null ? seen : { ...seen, number };
-    const key = keyOf(run);
+    // Known by its number, it isn't taken for another run with its seed.
+    if (!run.provisional) give(run, run.number);
+    const key = runKey(run);
     const before = owed.get(key);
     const leftBefore =
       before?.run.results.length === run.results.length ? (before?.left ?? null) : null;
@@ -308,8 +384,10 @@ export function createProfileKeeper(
 
   const numberOf = (run: RunState): number | null => {
     if (slot.locked || slot.readOnly) return null;
-    if (run.provisional) return numbers.get(keyOf(run)) ?? numberFor(run, profile);
-    return numberTaken(profile, run) ? (numbers.get(keyOf(run)) ?? ownNumber(profile, run)) : null;
+    const number = numberIn(run, profile);
+    if (number === run.number && !run.provisional) return null;
+    give(run, number);
+    return number;
   };
 
   return {
@@ -345,7 +423,7 @@ export function createProfileKeeper(
       };
     },
     fromBackup(run) {
-      if (run.provisional) backups.add(keyOf(run));
+      if (run.provisional) backups.add(runKey(run));
     },
     numberOf,
     counts: (run) => run.provisional || stillCounts(profile, run),
