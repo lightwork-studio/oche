@@ -265,8 +265,9 @@ The goal is that it runs as a proper Windows game.
   - Achievements and cloud saves through `steamworks.js`, built and tested against Steam's public
     test app ID 480. Without Steam they do nothing.
   - The code is merged and tested with a stand-in for Steam. What is left is the live test, which needs the
-    maintainer's Steam account ([#23](https://github.com/lightwork-studio/oche/issues/23)). M6.T3 and
-    M6.T5 don't wait for it. M6.T6 does.
+    maintainer's Steam account ([#23](https://github.com/lightwork-studio/oche/issues/23)). Don't build it
+    again. A fault that the live test finds is fixed under this task. M6.T3 and M6.T5 don't wait for it.
+    M6.T6 does.
   - The real app ID is a config value the maintainer fills in later, which doesn't block this
     task.
 
@@ -277,7 +278,7 @@ The goal is that it runs as a proper Windows game.
 
 - [ ] **M6.T1** Daily run. _after: M4.T7_
   - One seed per day and a local best score for it.
-- [ ] **M6.T3** Bug hunt. _after: every task of M3–M5 except the live test of M5.T5, M6.T1_
+- [ ] **M6.T3** Bug hunt. _after: M6.T1, and every task of M3–M5 except the live test of M5.T5_
   - Play full runs on every difficulty and style through the test hook and the simulator.
   - Record every bug found in `docs/bug-bash.md`, with a priority and a way to reproduce it.
 - [ ] **M6.T4** Bug fixes. _after: M6.T3_
