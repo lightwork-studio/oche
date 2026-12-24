@@ -97,7 +97,7 @@ export const STYLES: readonly StyleDef[] = Object.freeze([
     "all-weathers",
     "The All-Weathers",
     "They have seen storms, spilt pints and a power cut. The tin they come in is a small one.",
-    { slots: 3, hazards: 0.1, double: 1.15 },
+    { slots: 3, hazards: 0.1, treble: 1.15, double: 1.15, outerBull: 1.15, bull: 1.15 },
   ),
 ]);
 

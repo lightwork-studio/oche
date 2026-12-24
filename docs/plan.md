@@ -81,7 +81,7 @@ Final lists will be kept as data in `src/core/content/`.
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
   start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
   darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
-  touch you, and one upgrade fewer fits in the case).
+  touch you, every ring is a little wider, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
 - **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
@@ -539,7 +539,7 @@ always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
   left out, from 0 to 1): a player at half strength feels level 2 as level 1. The level, the pips and
   the save don't change, and the rival always feels all of it, so each board shows its own ice. How the board moves and the numbers
   printed on it follow the player's strength for both, since there is only one board. The run's gear
-  sets it (`Gear.hazards`): the _All-Weathers_ feel a quarter.
+  sets it (`Gear.hazards`): the _All-Weathers_ feel a tenth.
 
 **The ladder.** 13 legs over 4 venues (`src/core/content/ladder.ts`): three each, and four at the
 League Final. The last leg of a venue is its boss's. Everybody else is drawn from the venue's regulars

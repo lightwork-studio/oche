@@ -287,35 +287,41 @@ const FIXTURE_V6_NEXT_DARTS: readonly string[] = [
 /**
  * The same for `run-v7.save`: a short leg of 301 against the rival the player picked, named by ID,
  * on a turning board, to the checkout that wins it.
+ *
+ * The balance pass (M4.T7) has the Chalked Fingers steady the hand more, so the player's darts land
+ * a little elsewhere. The rival's are as they were.
  */
 const FIXTURE_V7_NEXT_DARTS: readonly string[] = [
-  "single 15 33.042,-107.569 dart:1/25",
-  "treble 20 75.712,69.465",
+  "single 15 32.831,-107.172 dart:1/25",
+  "treble 20 75.294,69.749",
   "single 20 105.651,52.992",
   "single 20 83.358,38.945",
   "single 5 108.356,59.820",
-  "treble 20 99.912,10.941 dart:4/85",
-  "treble 15 -64.667,-76.547 dart:4/67",
-  "double 8 -29.634,167.659 dart:6/25 checkout:54/192",
+  "treble 20 100.044,10.654 dart:4/85",
+  "treble 15 -64.462,-76.659 dart:4/67",
+  "double 8 -29.970,167.604 dart:6/25 checkout:54/192",
 ];
 
 /**
  * The same for `run-v8.save`: a long night on a turning board with two upgrades above their first
  * level and the first bonus of two sets. A change to a level's or a bonus's numbers moves them.
+ *
+ * The balance pass (M4.T7) has the Chalked Fingers and the Cool Heads steady the hand more, so the
+ * player's darts land a little elsewhere. The rival's are as they were.
  */
 const FIXTURE_V8_NEXT_DARTS: readonly string[] = [
-  "single 20 59.779,75.856 dart:2/59",
-  "treble 20 72.944,69.893 dart:6/179",
+  "single 20 60.323,76.648 dart:2/59",
+  "treble 20 73.148,70.485 dart:6/179",
   "single 20 85.330,38.704",
   "single 20 86.989,37.878",
   "treble 20 96.142,37.010",
-  "treble 20 104.361,8.723 dart:7/210",
-  "single 20 114.376,-7.950 dart:2/70",
-  "treble 20 101.175,-16.305 dart:7/210",
+  "treble 20 104.084,7.877 dart:7/210",
+  "single 20 113.517,-7.571 dart:2/70",
+  "treble 20 100.904,-15.652 dart:7/210",
   "single 20 92.304,-66.793",
   "single 20 57.312,-71.562",
   "single 20 35.763,-76.075",
-  "single 19 27.433,92.135 dart:2/76",
+  "single 19 27.395,92.384 dart:2/76",
 ];
 
 /**
@@ -330,16 +336,21 @@ const FIXTURE_V9_NEXT_DARTS: readonly string[] = [
   "double 20 37.118,-162.205 dart:13/135 checkout:53/176",
 ];
 
-/** The same for `run-v10.save`, on a turning board with four upgrades, to the checkout. */
+/**
+ * The same for `run-v10.save`, on a turning board with four upgrades, to the checkout.
+ *
+ * The balance pass (M4.T7) has the Closing In and the Cool Heads steady the hand more, so the
+ * player's darts land a little elsewhere. The rival's are as they were.
+ */
 const FIXTURE_V10_NEXT_DARTS: readonly string[] = [
-  "single 17 -36.460,-108.800 dart:3/49",
-  "single 20 70.127,86.773 dart:3/58",
+  "single 17 -36.210,-108.414 dart:3/49",
+  "single 20 70.260,87.024 dart:3/58",
   "treble 20 91.136,52.652",
   "single 20 101.104,41.554",
   "single 1 119.078,-18.757",
-  "single 16 -12.839,92.573 dart:3/53",
-  "single 8 45.374,133.466 dart:3/27",
-  "double 20 116.554,-119.249 dart:7/135 checkout:40/111",
+  "single 16 -13.192,92.996 dart:3/53",
+  "single 8 44.806,133.145 dart:3/27",
+  "double 20 116.843,-119.452 dart:7/135 checkout:40/111",
 ];
 
 /** The same for `run-v10-swell.save`, on a board that swings further by the end, to the checkout. */
@@ -358,36 +369,46 @@ const FIXTURE_V10_SWELL_NEXT_DARTS: readonly string[] = [
   "double 8 -172.475,-43.858 dart:12/55 checkout:51/37",
 ];
 
-/** The same for `run-v11.save`, against a boss whose rule shuts a quarter of the board. */
+/**
+ * The same for `run-v11.save`, against a boss whose rule shuts a quarter of the board.
+ *
+ * The balance pass (M4.T7) has the Cool Heads steady the hand more and the Fat Wire widen the treble
+ * less, so the player's darts land a little elsewhere. The rival's are as they were.
+ */
 const FIXTURE_V11_NEXT_DARTS: readonly string[] = [
-  "treble 20 59.706,76.772",
-  "treble 20 70.731,72.242",
+  "single 20 59.583,76.988",
+  "treble 20 70.614,72.452",
   "single 19 -84.746,-29.244",
   "single 19 -96.311,-14.090",
   "treble 19 -101.900,13.751",
-  "single 20 93.253,2.130 dart:1/25",
-  "single 20 91.974,-10.394 dart:1/25",
-  "treble 20 105.704,-20.377 dart:6/77",
+  "single 20 93.637,2.140 dart:1/25",
+  "single 20 92.255,-10.010 dart:1/25",
+  "treble 20 105.557,-20.175 dart:6/77",
   "single 19 -56.389,71.308",
   "single 1 70.297,-98.801",
   "single 4 -14.093,-65.402",
-  "treble 20 3.984,-106.472 dart:7/101",
+  "treble 20 4.182,-106.254 dart:7/101",
 ];
 
-/** The same for `run-v12.save`, whose player throws four darts a visit and their opponent three. */
+/**
+ * The same for `run-v12.save`, whose player throws four darts a visit and their opponent three.
+ *
+ * The balance pass (M4.T7) has the Hot Hand and the Cool Heads steady the hand more, so the
+ * player's darts land a little elsewhere. The rival's are as they were.
+ */
 const FIXTURE_V12_NEXT_DARTS: readonly string[] = [
-  "single 20 77.631,62.847 dart:2/47",
+  "single 20 78.191,63.448 dart:2/47",
   "single 5 73.478,82.138",
   "single 5 78.862,44.174",
   "single 20 54.149,2.662",
-  "single 20 114.476,2.751 dart:3/55",
-  "single 20 118.147,-12.091 dart:3/55",
-  "treble 17 -99.104,-11.857 dart:11/142",
-  "outer-bull null -5.083,-7.230 dart:9/72",
+  "single 20 114.075,2.517 dart:3/55",
+  "single 20 117.787,-12.021 dart:3/55",
+  "treble 17 -98.940,-11.930 dart:11/142",
+  "outer-bull null -4.493,-6.742 dart:9/72",
   "treble 1 56.419,-73.103",
   "single 20 81.322,-82.439",
   "single 1 23.020,-86.355",
-  "single 9 103.694,-86.042 dart:3/30",
+  "single 9 103.851,-86.231 dart:3/30",
 ];
 
 /** The style of every run before version 12, as `v11ToV12` gives it. */
@@ -721,11 +742,11 @@ describe("the save file", () => {
     expect(v6.state.match.legs[0]?.scores).toEqual([281, 429]);
     const own = v6.state.match.legs[0]?.visits.filter((v) => v.player === 0) ?? [];
     expect(own[0]).toMatchObject({ dartsAllowed: 4, scored: 160 });
-    // The upgrades are in force: a treble ring 25% wider and a double ring 30% wider. The Spare
+    // The upgrades are in force: a treble ring 20% wider and a double ring 30% wider. The Spare
     // Flight and the Wide Lane are both of the Double Act, so its first set bonus (M4.T1) widens the
     // double ring by 20% more. The Deckhand throws at the board without them.
-    expect(v6.state.geometry.rings.treble.inner).toBeCloseTo(98, 9);
-    expect(v6.state.geometry.rings.treble.outer).toBeCloseTo(108, 9);
+    expect(v6.state.geometry.rings.treble.inner).toBeCloseTo(98.2, 9);
+    expect(v6.state.geometry.rings.treble.outer).toBeCloseTo(107.8, 9);
     expect(v6.state.geometry.rings.double.inner).toBeCloseTo(166 - 4 * 1.3 * 1.2, 9);
     expect(v6.state.geometry.rings.double.outer).toBeCloseTo(166 + 4 * 1.3 * 1.2, 9);
     const theirs = v6.state.boards[1]?.geometry.rings;
@@ -2312,8 +2333,12 @@ const V9_UPGRADES = [
 /** What the leg of `run-v9.save` had paid, 472 gold after the run's 426, with its meters. */
 const V9_BASE_PAY = { gold: 46, crowd: 55, streak: 3 };
 
-/** What the shop offers after the version 9 fixture's leg, as version 9 drew it. */
-const V9_NEXT_OFFERS: readonly string[] = ["needle-point", "sea-legs", "prize-cheque"];
+/**
+ * What the shop offers after the version 9 fixture's leg, from the pool version 9 drew from. Version 9
+ * drew the Needle Point first; the balance pass (M4.T7) made other upgrades rare, and the draw goes by
+ * today's rarities.
+ */
+const V9_NEXT_OFFERS: readonly string[] = ["brass-barrels", "sea-legs", "prize-cheque"];
 
 describe("migrating old saves", () => {
   it("brings data up one version at a time, in order", () => {
@@ -2820,7 +2845,7 @@ describe("migrating old saves", () => {
     expect(decodeRunSave(fixture(9), LADDER)).toMatchObject({
       run: { number: 1, unlocked: V9_UPGRADES },
     });
-    // The shop goes on from the pool version 9 drew from, so the run's next counter is the same.
+    // The shop goes on from the pool version 9 drew from, so the run's next counter has the same number of upgrades to draw from.
     const session = resumeRunSession(decodeRunSave(fixture(9), LADDER), OPTIONS);
     for (let i = 0; i < 20_000 && !session.between; i++) {
       session.step(autoplayInput(session), STEP);

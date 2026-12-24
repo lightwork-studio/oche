@@ -54,7 +54,7 @@ describe("the starting styles", () => {
       { text: "2 darts a visit", tone: "bad" },
     ]);
     expect(gearLines(styleOf("all-weathers").gear)).toEqual([
-      { text: "Doubles 15% wider", tone: "good" },
+      { text: "Every ring 15% wider", tone: "good" },
       { text: "Hazards hit you 90% softer", tone: "good" },
       { text: "3 darts a visit", tone: "plain" },
       { text: "Room for 3 upgrades", tone: "bad" },
