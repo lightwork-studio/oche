@@ -40,6 +40,8 @@ export interface Settings {
   readonly textSize: TextSize;
   /** How much steadier the player's hand is than the game's own (`SWAY_LEFT`). */
   readonly swayAssist: SwayAssist;
+  /** What the game has explained to the player already, so that it doesn't again (`render/guide.ts`). */
+  readonly seen: readonly Seen[];
 }
 
 export const COLOURS = ["usual", "safe"] as const;
@@ -48,6 +50,9 @@ export const TEXT_SIZES = ["normal", "large", "largest"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export const SWAY_ASSISTS = ["off", "some", "strong"] as const;
 export type SwayAssist = (typeof SWAY_ASSISTS)[number];
+/** The lesson, done or skipped, and the hints for the first shop, hazard and bust of a run. */
+export const SEEN = ["lesson", "shop", "hazard", "bust"] as const;
+export type Seen = (typeof SEEN)[number];
 
 /** The share of the sway that is left with each sway assist. */
 export const SWAY_LEFT: Readonly<Record<SwayAssist, number>> = Object.freeze({
@@ -68,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   colours: "usual",
   textSize: "normal",
   swayAssist: "off",
+  seen: Object.freeze([]),
 });
 
 /** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
@@ -106,11 +112,17 @@ export function parseSettings(raw: string | null): Settings {
     colours: oneOf(COLOURS, stored.colours, DEFAULT_SETTINGS.colours),
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, stored.swayAssist, DEFAULT_SETTINGS.swayAssist),
+    seen: seenOf(stored.seen),
   };
 }
 
 function oneOf<T>(all: readonly T[], value: unknown, fallback: T): T {
   return all.find((one) => one === value) ?? fallback;
+}
+
+/** What of `value` the game knows, once each and in one order. */
+function seenOf(value: unknown): readonly Seen[] {
+  return Array.isArray(value) ? SEEN.filter((one) => value.includes(one)) : [];
 }
 
 function storedVolume(value: unknown, fallback: number): number {
@@ -131,6 +143,7 @@ export function serializeSettings(settings: Settings): string {
     colours: settings.colours,
     textSize: settings.textSize,
     swayAssist: settings.swayAssist,
+    seen: settings.seen,
   });
 }
 
@@ -157,6 +170,7 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
     colours: oneOf(COLOURS, next.colours, DEFAULT_SETTINGS.colours),
     textSize: oneOf(TEXT_SIZES, next.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, next.swayAssist, DEFAULT_SETTINGS.swayAssist),
+    seen: seenOf(next.seen),
   };
 }
 
@@ -178,6 +192,12 @@ export interface SettingsStore {
    * has rested for `DRAG_KEEP_MS`, or at `flush`.
    */
   drag(patch: Partial<Settings>): void;
+  /**
+   * Adds to what the player has seen. It is stored at the next `flush`, or with the next change, since a
+   * write may have to wait for the file and this comes up in the middle of play. The player changed nothing,
+   * so if it can't be stored, `kept` doesn't say so.
+   */
+  see(what: Seen): void;
   /** Stores what isn't stored yet, for example because the page is being left. */
   flush(): void;
   /** Whether the settings outlast the page: there is storage, and it took them last time. */
@@ -227,9 +247,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   }
 
   /**
-   * Stores the changes that aren't stored yet, and says whether `kept` changed. After waiting in
-   * vain for the file, the page doesn't stand still for it at every change. `leftMs` is for the last
-   * chance to store them, which always waits, as long as it says.
+   * Stores the changes that aren't stored yet, and says whether `kept` changed or stored settings came in
+   * that couldn't be read before. After waiting in vain for the file, the page doesn't stand still for it
+   * at every change. `leftMs` is for the last chance to store them, which always waits, as long as it says.
    */
   function store(leftMs?: () => number): boolean {
     clearTimeout(timer);
@@ -238,7 +258,13 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     const usual = patience.haste();
     const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
     // Another program held the file when the page started. The changes go on top of what is in it.
-    if (unread) settings = withPatch(load(haste()), changes);
+    // What the player has seen only ever grows, so what both have counts.
+    const late = unread;
+    if (unread) {
+      const stored = load(haste());
+      const seen = [...stored.seen, ...(changes.seen ?? [])];
+      settings = withPatch(stored, { ...changes, seen });
+    }
     try {
       if (unread) throw new Error("the stored settings can't be read yet");
       storage.write(SETTINGS_FILE, serializeSettings(settings), haste());
@@ -246,10 +272,10 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       kept = true;
     } catch {
       // Storage is full or blocked. The settings still hold for this session.
-      kept = false;
+      if (Object.keys(changes).some((key) => key !== "seen")) kept = false;
     }
-    patience.tried(haste(), kept);
-    return kept !== before;
+    patience.tried(haste(), Object.keys(changes).length === 0);
+    return kept !== before || (late && !unread);
   }
   const apply = (patch: Partial<Settings>): void => {
     settings = withPatch(settings, patch);
@@ -277,6 +303,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       clearTimeout(timer);
       timer = setTimeout(flush, DRAG_KEEP_MS);
       notify();
+    },
+    see(what) {
+      if (!settings.seen.includes(what)) apply({ seen: [...settings.seen, what] });
     },
     flush,
     kept: () => kept,

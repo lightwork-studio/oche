@@ -15,6 +15,7 @@ import {
   type PlayEvent,
   type PlayInput,
   type PlayState,
+  type PlaySummary,
   poseOf,
   type Seat,
   startPlay,
@@ -31,6 +32,7 @@ import { createControls } from "../platform/controls";
 import { SWAY_LEFT } from "../platform/settings";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
+import { type HudGuideInput, withGuideOn } from "../ui/lesson-model";
 import { createUiSounds } from "../ui/ui-sounds";
 import { aimPointsShown, createAimPointsOverlay } from "./aim-points";
 import {
@@ -169,6 +171,10 @@ export interface OcheGame {
   back?(): void;
   /** The title's Record book button. */
   openBook?(): void;
+  /** What explains the game to a new player: the lesson, and the hints of a first run (`guide.ts`). */
+  guide?(): HudGuideInput;
+  /** The title's button for the lesson. */
+  startLesson?(): void;
   /** Clears the player's stats, unlocks and achievements, and says whether it did. */
   resetProgress?(): boolean;
   /**
@@ -336,6 +342,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onChooseHints: (on) => game.chooseHints?.(on),
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
+      onStartLesson: () => game.startLesson?.(),
       ...(game.resetProgress === undefined
         ? {}
         : { onResetProgress: () => game.resetProgress?.() ?? false }),
@@ -401,6 +408,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     /** The share of the sway the player's assist leaves, for the throw and the reticle alike. */
     const swayLeft = (): number => SWAY_LEFT[settings.get().swayAssist];
     const summarize = () => summarizePlay(game.state, game.config, swayLeft());
+    const hudOf = (play: PlaySummary, run: HudRunInput | null): HudModel =>
+      withGuideOn(hudModel(play, run, called), game.guide?.() ?? null);
 
     /** Whether the visit on show is the player's, whose darts leave from the hand on screen. */
     const yourVisit = (): boolean => game.config.seats[game.state.turn]?.kind === "human";
@@ -573,7 +582,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         // The HUD answers at once, as when the player dismisses a notice in the pause menu, or picks up
         // the gamepad there and the prompts go by its buttons.
         const run = game.hudRun();
-        hud.update(hudModel(play, run, called));
+        hud.update(hudOf(play, run));
         hud.controls(controls.view);
         // Everything drawn from here on moves in steps, or follows from one of these.
         const changed = stage.picture.needs(
@@ -707,7 +716,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       viewportToBoard: (point) => stage.viewportToBoard(point),
       venue: () => stage.venue,
       play: summarize,
-      hud: (): HudModel => hudModel(summarize(), game.hudRun(), called),
+      hud: () => hudOf(summarize(), game.hudRun()),
       controls: () => controls.view,
       run: () => game.run(),
       juice: () => {

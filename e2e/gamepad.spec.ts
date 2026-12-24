@@ -52,6 +52,7 @@ test.describe("with a gamepad only", () => {
     await open(page, "/?seed=pad-run");
     // Plugged in, but not used yet: the page is still the mouse's.
     await expect(prompts(page)).toBeHidden();
+    await moves(page, PAD.down, "new-run");
     await moves(page, PAD.down, "seed-input");
     await expect(prompts(page)).toHaveText("ASelect");
     await moves(page, PAD.up, "new-run");

@@ -11,7 +11,8 @@ import type { HudPause, HudScreen, HudTitle } from "./hud-model";
  *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
  *   (`progress-panel.ts`) and Settings.
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
- *   build adds Quit game, since a fullscreen window has no close button.
+ *   build adds Quit game, since a fullscreen window has no close button. Somebody new is offered the
+ *   lesson first, with New run right under it. Later the lesson is a quiet button further down.
  * - **The question** before a new run replaces the saved one: start the new run, or keep the
  *   saved one. The focus starts on keeping it.
  * - **The pause menu**, over the leg or the shop: where the run stands, its seed with a copy
@@ -42,6 +43,7 @@ export interface MenuPanelOptions {
   readonly onQuitToMenu: () => void;
   readonly onSettings: () => void;
   readonly onOpenBook: () => void;
+  readonly onStartLesson: () => void;
 }
 
 export function createMenuPanel(
@@ -88,6 +90,9 @@ export function createMenuPanel(
     "Record book",
     () => options.onOpenBook(),
   );
+  const learn = button("hud-action hud-menu-button", "start-lesson", "How to play", () =>
+    options.onStartLesson(),
+  );
   const titlePair = el("div", "hud-menu-pair");
   titlePair.append(openBook, titleSettings);
   const titleNote = el("div", "hud-menu-note", "title-note");
@@ -97,6 +102,7 @@ export function createMenuPanel(
     resume,
     continueRun,
     uncounted,
+    learn,
     newRun,
     seedLabel,
     seedHint,
@@ -191,6 +197,11 @@ export function createMenuPanel(
     options.onNewRun(seedField.value);
   };
 
+  /** Whether the title leads with the lesson, for somebody new. */
+  let learnFirst = false;
+  const titleFirst = (): HTMLElement =>
+    !continueRun.hidden ? continueRun : learnFirst ? learn : newRun;
+
   /** Which menu is on show, so the focus moves only when that changes. */
   let shown: "title" | "confirm" | "pause" | null = null;
   /** Whether the record book was on show, which the title opened. */
@@ -221,7 +232,9 @@ export function createMenuPanel(
         if (next === "pause" && paused !== null) {
           pauseTitle.textContent = paused.title;
           pauseLine.textContent = paused.line;
-          pauseSeed.set(paused.seed);
+          pauseSeed.element.hidden = paused.seed === null;
+          if (paused.seed !== null) pauseSeed.set(paused.seed);
+          quit.textContent = paused.quit;
           pauseNote.hidden = paused.note === null;
           pauseNote.textContent = paused.note ?? "";
         }
@@ -242,7 +255,7 @@ export function createMenuPanel(
       blurInside();
       // Back from the book or the styles, the focus is where it was.
       if (next === "title") {
-        const usual = continueRun.hidden ? newRun : continueRun;
+        const usual = titleFirst();
         (fromBook ? openBook : fromStyles ? newRun : usual).focus();
       }
       if (next === "confirm") keep.focus();
@@ -253,7 +266,7 @@ export function createMenuPanel(
         {
           element: title.box,
           shown: () => shown === "title",
-          first: () => (continueRun.hidden ? newRun : continueRun),
+          first: () => titleFirst(),
         },
         { element: confirm.box, shown: () => shown === "confirm", first: () => keep },
       ],
@@ -275,9 +288,24 @@ export function createMenuPanel(
     uncounted.hidden = model.uncounted === null;
     uncounted.textContent = model.uncounted ?? "";
     // With a run to continue, that is the way on; otherwise a new run is.
-    newRun.classList.toggle("hud-action-quiet", model.resume !== null);
+    newRun.classList.toggle(
+      "hud-action-quiet",
+      model.resume !== null || model.lesson?.first === true,
+    );
+    drawLesson(model);
     titleNote.hidden = model.note === null;
     titleNote.textContent = model.note ?? "";
+  }
+
+  /** The lesson's button: first of all for somebody new, and a quiet one below the others after that. */
+  function drawLesson({ lesson }: HudTitle): void {
+    learn.hidden = lesson === null;
+    learnFirst = lesson?.first === true;
+    learn.classList.toggle("hud-action-quiet", !learnFirst);
+    learn.textContent = lesson?.label ?? "";
+    // Moved only when its place changes, since moving it takes the focus off it.
+    const next = learnFirst ? newRun : titlePair;
+    if (learn.nextElementSibling !== next) next.before(learn);
   }
 
   function blurInside(): void {
