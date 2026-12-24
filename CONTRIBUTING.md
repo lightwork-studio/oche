@@ -1,8 +1,9 @@
 # Contributing to Oche
 
 Oche's source is public to read, but it is not open source (see [LICENSE.md](LICENSE.md)), and we don't
-accept outside pull requests. Maintainers open a focused pull request against `main` for every change,
-and describe what changes for players, what they tested and how to undo it.
+accept outside pull requests. Maintainers open a focused pull request for every change, against `main` or a
+[feature branch](docs/review-and-merge.md#feature-branches), and describe what changes for players, what they
+tested and how to undo it.
 
 ## Local setup
 

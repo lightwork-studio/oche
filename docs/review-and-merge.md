@@ -5,9 +5,11 @@ show it works. For a roadmap task, that is its acceptance criteria in [roadmap.m
 Keep unrelated fixes in separate pull requests, so each change can be reviewed and reverted on
 its own. Begin the title of a task PR with the task ID (for example `M1.T2: …`).
 
-Open a draft pull request while the change is in progress. Run `pnpm check` before asking for
-review. A change to behaviour needs a test that exercises a realistic case and would fail without
-the change.
+Open a draft pull request while the change is in progress. Before asking for review, run
+`pnpm check:static` (lint, types, unit tests and the build) and the browser tests the change affects.
+Add `pnpm sim:smoke` when it touches the rules of the game or its content. The full browser suite runs on
+CI, not on the maintainer's machine. The PR says what ran locally. A change to behaviour needs a test that
+exercises a realistic case and would fail without the change.
 
 A visible change needs screenshots in the PR, taken from the build. Push them to the
 `pr-screenshots` branch under `pr-<number>/`. Link each one in the description as
@@ -49,9 +51,27 @@ after a round, a resolved conflict included, gets another round.
 A review still covers the head when the only later changes are non-substantive: bringing in `main`
 without conflicts, or ticking the task's own roadmap line.
 
+## Feature branches
+
+Changes that build on each other can be collected on a branch named `feature/<name>`. A change that stands
+on its own goes straight to `main`.
+
+- Each small pull request targets the feature branch. CI doesn't run for it. It merges once its local checks
+  have passed on the exact head, as listed at the top of this page, its review rounds are complete and its
+  findings are resolved. What needs a second reviewer or the maintainer's approval on `main` needs it here
+  as well.
+- The feature branch then goes to `main` in a pull request of its own, and everything under
+  [Merging](#merging) applies to it: the full `check` on the exact head first of all. It lists the small pull
+  requests and the head at which each was reviewed.
+- What was reviewed there isn't reviewed again. A reviewer looks at how the parts work together, and at
+  everything no small pull request had: resolved conflicts and fixes made on the way.
+- A failure that `check` finds is fixed on the feature branch. Nothing is merged to `main` in the hope of a
+  later fix.
+- Keep it short: about five small pull requests or a day of work, with `main` brought in before each `check`.
+
 ## Merging
 
-Before a squash merge, run `git fetch origin main` and verify all of these for the exact head:
+This is for pull requests to `main`. Before a squash merge, run `git fetch origin main` and verify all of these for the exact head:
 
 1. **CI passed.** The latest `check` run for this head succeeded. Pending, skipped or cancelled
    doesn't count. One re-run of a failure that looks flaky is allowed, and it is noted in the PR.

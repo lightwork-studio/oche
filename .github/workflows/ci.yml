@@ -1,6 +1,9 @@
 name: CI
 on:
+  # Small pull requests to a feature branch are checked when that branch goes to main
+  # (docs/review-and-merge.md).
   pull_request:
+    branches: [main]
   push:
     branches: [main]
   # Run by hand on a branch, for its Windows zip.
@@ -72,7 +75,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for e2e tests
-        run: pnpm exec playwright install --with-deps chromium
+        # Takes well under a minute. Ubuntu's package servers sometimes stop in the middle of a download, and
+        # apt would wait until the job runs out of time.
+        timeout-minutes: 5
+        run: |
+          echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-timeouts
+          pnpm exec playwright install --with-deps chromium
       - name: Run this shard of the browser tests
         shell: bash
         env:

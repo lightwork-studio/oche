@@ -1,7 +1,8 @@
 # Roadmap
 
 The order of work from the first throw to a 1.0 release candidate. The design is in
-[plan.md](plan.md). Each task is one pull request, delivered under
+[plan.md](plan.md). Each task is one pull request, or a few small ones on a
+[feature branch](review-and-merge.md#feature-branches), delivered under
 [review-and-merge.md](review-and-merge.md).
 
 **Done** means milestone M6 is merged. At that point a Windows build plays a complete, balanced
@@ -15,6 +16,9 @@ Steam-side work that only the maintainer can do.
   of M0.T1 to M2.T9 and of M3.T1 are from before this repository was published, so they don't match
   its pull requests.
 - A task PR's title starts with its ID and a colon (for example `M1.T2: …`).
+- On a [feature branch](review-and-merge.md#feature-branches), a task that is merged there counts as merged
+  for the other tasks on that branch. Its line is ticked by the small pull request that finishes it. Tasks
+  that change saves can follow each other there in the same way, still one at a time.
 - A PR that needs the maintainer carries the label `waiting-on-maintainer`, and its description
   ends with the question. Only an answer from the maintainer releases it (see
   [review-and-merge.md](review-and-merge.md#maintainer-approval)).
