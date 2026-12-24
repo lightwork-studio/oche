@@ -372,12 +372,12 @@ export function createRunGame(
   let unnumbered = !fresh && session.run.provisional;
   /** The player's runs on this page, by their keys. */
   const known = new Map<string, PageRun>();
-  /** Notes `session`'s run as it is now. The file holds it if it is `stored`. */
-  const note = (stored: boolean, from: Partial<PageRun> = {}): void => {
-    const key = runKey(session.run);
+  /** Notes the run of `held` as it is now. The file holds it if it is `stored`. */
+  const note = (stored: boolean, from: Partial<PageRun> = {}, held = session): void => {
+    const key = runKey(held.run);
     const before = known.get(key) ?? { loaded: false, not: [], since: null, ...from };
     const since = before.since ?? (stored ? sightings : null);
-    known.set(key, { ...before, since, as: session.save() });
+    known.set(key, { ...before, since, as: held.save() });
   };
   if (!fresh) note(true, { loaded: true });
   /** What the file says of the run that has `keys` here (`Elsewhere`). */
@@ -392,11 +392,11 @@ export function createRunGame(
     const same = theirs.filter(({ save, first }) => first > since && isSameRun(save, last.as));
     const number = same.at(-1)?.save.run.number;
     if (number !== undefined) return number;
-    // Loaded with a stand-in, it may have had its number in another window before that. The seed of a daily
-    // run says too little for that: it may be an earlier try.
+    // Loaded with a stand-in, or with a number another run has, it may have had its own in another window
+    // before that. The seed of a daily run says too little for that: it may be an earlier try.
     const maybe =
       [...foreign.values()].some(({ at }) => at > since) ||
-      (daily === null && runs.some(({ loaded, as }) => loaded && as.run.provisional));
+      (daily === null && runs.some(({ loaded }) => loaded));
     if (!maybe) return null;
     const others = theirs.filter(
       ({ save, first }) => first <= since || isSameRun(save, last.as) === false,
@@ -499,6 +499,7 @@ export function createRunGame(
       !same(before.run, session.run) &&
       (unnumbered(session.run) || !unnumbered(before.run))
     ) {
+      if (daily === null) note(true, { loaded: true }, before);
       settle(before);
       keeper.leave(before.run, before.record());
     }
