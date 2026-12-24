@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DailyDay } from "../core/meta/daily";
 import type { DailyScore } from "../core/run/daily";
+import { count } from "./count";
 import {
-  count,
   DAILY_NOTICES,
   dailyAsk,
   dailyEntry,
@@ -169,8 +169,8 @@ describe("the summary's rows", () => {
 
   it("write the points as the best is written, with the assist by the run score", () => {
     const rows = [
-      { label: "Points", value: "6240, Thursday ×1.5" },
-      { label: "Run score", value: "9360" },
+      { label: "Points", value: "6,240, Thursday ×1.5" },
+      { label: "Run score", value: "9,360" },
     ];
     const values = (eased: boolean) => pointsRows(rows, score({ eased })).map((r) => r.value);
     expect(values(false)).toEqual(["6,240, Thursday ×1.5", "9,360"]);

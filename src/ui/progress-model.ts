@@ -14,7 +14,8 @@ import {
   statOf,
 } from "../core/meta/stats";
 import { isOpen, UNLOCKS } from "../core/meta/unlocks";
-import { count, dailyPage, type HudDailyInput, type HudDailyPage } from "./daily-model";
+import { count } from "./count";
+import { dailyPage, type HudDailyInput, type HudDailyPage } from "./daily-model";
 import { GAME_NAME } from "./game-name";
 
 /**

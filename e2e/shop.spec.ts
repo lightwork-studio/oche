@@ -1,10 +1,13 @@
 import type { Page } from "@playwright/test";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { UPGRADE_CONTENT } from "../src/core/content/upgrades";
+import { encodeRunSave } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
+import { shopRun } from "../src/scenarios/runs";
 import type { HudShop } from "../src/ui/hud-model";
 import { price, refund, reroll } from "./content";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import { textFaults } from "./text-fit";
 
 type State = Awaited<ReturnType<typeof readState>>;
 
@@ -34,6 +37,31 @@ function shopOf(state: State): HudShop {
 }
 
 test.describe("the shop", () => {
+  test("writes thousands with a comma, there and at the oche, and has room for them", async ({
+    page,
+  }) => {
+    const run = { ...shopRun(), gold: 12_345, score: 1_234_567 };
+    await page.addInitScript(
+      (text) => localStorage.setItem("oche.save.run", text),
+      encodeRunSave({ run, leg: null }),
+    );
+    await page.goto("/?seed=rich-e2e");
+    await waitForReady(page);
+    await page.getByTestId("continue-run").click();
+    await advance(page, 400);
+    await expect(page.getByTestId("shop-gold")).toHaveText("12,345");
+    expect(await textFaults(page)).toEqual([]);
+    await page.getByTestId("shop-continue").click();
+    await advance(page, 400);
+    if ((await readState(page)).run?.screen === "choice") {
+      await page.getByTestId("card-safer").click();
+      await advance(page, 400);
+    }
+    await expect(page.getByTestId("gold")).toHaveText("12,345");
+    await expect(page.getByTestId("run-score")).toHaveText("1,234,567");
+    expect(await textFaults(page)).toEqual([]);
+  });
+
   test("opens after a won leg: buy, reroll, continue, and the upgrade plays in the next leg", async ({
     page,
   }) => {

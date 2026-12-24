@@ -666,6 +666,38 @@ describe("the HUD in a run", () => {
     );
   });
 
+  it("writes every large number the same way: sums, points and prices", () => {
+    const rich = { ...stats, status: "won", darts: 1002, gold: 12345, score: 17397, total: 26096 };
+    const summary = (changes: Partial<HudRunInput> = {}) => {
+      const s = hudModel(play(), run({ stats: rich as RunStats, screen: "summary", ...changes }));
+      if (s.screen?.kind !== "summary") throw new Error("no summary");
+      const { rows } = s.screen;
+      return ["Darts", "Gold", "Points", "Run score"].map(
+        (label) => rows.find((r) => r.label === label)?.value,
+      );
+    };
+    expect(summary()).toEqual(["1,002", "12,345", "17,397", "26,096"]);
+    const day = "2026-12-24";
+    const score = { won: true, legs: 13, points: 26096, eased: false };
+    const daily = {
+      ...{ day, content: "now", style: "house-darts", tier: "thursday", today: null, days: [] },
+      ...{ inPlay: null, loaded: "loaded", unsaved: null, notice: null, on: true, asked: day },
+      run: { day, score, kept: null, counts: "nothing" },
+    } as const;
+    expect(summary({ daily })).toEqual(["1,002", "12,345", "17,397", "26,096"]);
+    // What the buttons are called, whose number is the panel's to draw.
+    const dear = { ...shop.view.offers[0], price: 1200, blocked: "gold" } as ShopOfferView;
+    const view = { ...shop.view, offers: [dear], reroll: { cost: 1005, blocked: null } };
+    const { screen } = hudModel(over, run({ screen: "shop", shop: { ...shop, view } }));
+    if (screen?.kind !== "shop") throw new Error("no shop");
+    expect(screen.offers[0]?.action).toMatchObject({
+      gold: 1200,
+      label: expect.stringContaining("costs 1,200 gold"),
+    });
+    expect(screen.reroll.label).toBe("Reroll the counter for 1,005 gold");
+    expect(hudModel(over, run({ purse: 1500 })).result?.purse).toBe("+1,500 gold for the win");
+  });
+
   it("sums a lost run up: legs won, venue reached, darts, average, best visit, checkouts, gold and run score", () => {
     const lost: RunStats = { ...stats, status: "lost", legsPlayed: 4 };
     expect(hudModel(play(), run({ stats: lost, screen: "summary" })).screen).toEqual({
@@ -683,8 +715,8 @@ describe("the HUD in a run", () => {
         { label: "Best visit", value: "140" },
         { label: "Checkouts", value: "3 (best 81)" },
         { label: "Gold", value: "214" },
-        { label: "Points", value: "3120" },
-        { label: "Run score", value: "3120" },
+        { label: "Points", value: "3,120" },
+        { label: "Run score", value: "3,120" },
       ],
       seed: "pub-42",
       again: { label: "New run", day: null },
@@ -763,16 +795,16 @@ describe("the HUD in a run", () => {
     };
     // Always by the same two names, as the HUD has the points in the leg.
     expect(rows(termsOf("tuesday"), 3120)).toEqual([
-      { label: "Points", value: "3120" },
-      { label: "Run score", value: "3120" },
+      { label: "Points", value: "3,120" },
+      { label: "Run score", value: "3,120" },
     ]);
     expect(rows(termsOf("tuesday", false), 3900)).toEqual([
-      { label: "Points", value: "3120, no hints ×1.25" },
-      { label: "Run score", value: "3900" },
+      { label: "Points", value: "3,120, no hints ×1.25" },
+      { label: "Run score", value: "3,900" },
     ]);
     expect(rows(termsOf("thursday", false), 5850)).toEqual([
-      { label: "Points", value: "3120, Thursday ×1.5, no hints ×1.25" },
-      { label: "Run score", value: "5850" },
+      { label: "Points", value: "3,120, Thursday ×1.5, no hints ×1.25" },
+      { label: "Run score", value: "5,850" },
     ]);
   });
 

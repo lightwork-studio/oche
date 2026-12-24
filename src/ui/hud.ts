@@ -20,6 +20,7 @@ import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
 import type { ListenPad } from "./binding-rows";
 import { hintOf, promptsOf } from "./controls-model";
+import { count } from "./count";
 import { createDailyQuestion } from "./daily-panel";
 import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
@@ -588,13 +589,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        const count = p.legs === null ? null : `Legs ${p.legs}`;
-        const starts = count === null ? "Starts" : "starts";
-        r.legs.textContent = [count, p.first ? starts : null]
-          .filter((t) => t !== null)
-          .join("  ·  ");
+        const won = p.legs === null ? null : `Legs ${p.legs}`;
+        const starts = won === null ? "Starts" : "starts";
+        r.legs.textContent = [won, p.first ? starts : null].filter((t) => t !== null).join("  ·  ");
         r.legs.hidden = r.legs.textContent === "";
-        r.score.textContent = String(p.score);
+        r.score.textContent = count(p.score);
       });
 
       const v = model.visit;
@@ -615,7 +614,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
           return slot;
         }),
       );
-      total.textContent = String(v.total);
+      total.textContent = count(v.total);
       status.hidden = v.status === null;
       status.dataset.status = v.status ?? "";
       status.textContent = STATUS[v.status ?? "none"];
@@ -632,8 +631,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       economy.hidden = model.economy === null;
       if (model.economy !== null) {
         const e = model.economy;
-        goldValue.textContent = String(e.gold);
-        scoreValue.textContent = String(e.score);
+        goldValue.textContent = count(e.gold);
+        scoreValue.textContent = count(e.score);
         streak.dataset.level = String(e.streak.level);
         streakPips.replaceChildren(
           ...Array.from({ length: e.streak.cap }, (_, i) => {
@@ -805,7 +804,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
             const tr = el("tr");
             tr.append(
               text(el("td"), row.name),
-              text(el("td"), String(row.darts)),
+              text(el("td"), count(row.darts)),
               text(el("td"), row.average),
             );
             return tr;

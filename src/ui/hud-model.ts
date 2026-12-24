@@ -10,6 +10,7 @@ import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import { count } from "./count";
 import {
   DAILY_NOT_SAVING,
   DAILY_NOTICES,
@@ -796,7 +797,7 @@ function foeOf(foe: HudFoeInput): Pick<HudCard, "opponent" | "character" | "stat
       { label: "Average", value: foe.average.toFixed(0) },
       { label: "Checkout", value: `${(foe.checkoutRate * 100).toFixed(0)}%` },
     ],
-    reward: `+${foe.gold} gold for the win`,
+    reward: `+${count(foe.gold)} gold for the win`,
   };
 }
 
@@ -961,17 +962,17 @@ function screenOf(run: HudRunInput): HudScreen | null {
             label: "Venue reached",
             value: `${stats.venue.name} (${stats.venue.index + 1} of ${stats.venues})`,
           },
-          { label: "Darts", value: String(stats.darts) },
+          { label: "Darts", value: count(stats.darts) },
           { label: "Average", value: stats.average.toFixed(2) },
-          { label: "Best visit", value: String(stats.bestVisit) },
+          { label: "Best visit", value: count(stats.bestVisit) },
           {
             label: "Checkouts",
             value:
               stats.bestCheckout === null
-                ? String(stats.checkouts)
-                : `${stats.checkouts} (best ${stats.bestCheckout})`,
+                ? count(stats.checkouts)
+                : `${count(stats.checkouts)} (best ${count(stats.bestCheckout)})`,
           },
-          { label: "Gold", value: String(stats.gold) },
+          { label: "Gold", value: count(stats.gold) },
           ...(played?.score == null
             ? scoreRows(stats)
             : pointsRows(scoreRows(stats), played.score)),
@@ -1016,19 +1017,20 @@ function levelLabel(level: number, maxLevel: number): string | null {
 /** The button of an offer or a staple. An offer above level 1 raises the upgrade the player has. */
 function buyAction(offer: ShopOfferView): HudPrice {
   const { name, level, price: gold } = offer;
+  const costs = `${count(gold)} gold`;
   switch (offer.blocked) {
     case "gold":
-      return { text: "Too dear", gold, label: `${name} costs ${gold} gold, which is too dear` };
+      return { text: "Too dear", gold, label: `${name} costs ${costs}, which is too dear` };
     case "slots":
       return {
         text: "Slots full",
         gold,
-        label: `${name} costs ${gold} gold, but your slots are full`,
+        label: `${name} costs ${costs}, but your slots are full`,
       };
     case null:
       return level > 1
-        ? { text: "Raise for", gold, label: `Raise ${name} to level ${level} for ${gold} gold` }
-        : { text: "Yours for", gold, label: `Buy ${name} for ${gold} gold` };
+        ? { text: "Raise for", gold, label: `Raise ${name} to level ${level} for ${costs}` }
+        : { text: "Yours for", gold, label: `Buy ${name} for ${costs}` };
   }
 }
 
@@ -1109,7 +1111,7 @@ export function shopOf(shop: HudShopInput, legs: number): HudShop {
       description: o.description,
       level: levelLabel(o.level, o.maxLevel),
       traits: o.traits,
-      sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${o.refund} gold` },
+      sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${count(o.refund)} gold` },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
     setsHint: `own ${countsInReach(view.sets).join(" or ")} of a kind`,
@@ -1120,7 +1122,7 @@ export function shopOf(shop: HudShopInput, legs: number): HudShop {
         : {
             text: "Reroll",
             gold: view.reroll.cost,
-            label: `Reroll the counter for ${view.reroll.cost} gold`,
+            label: `Reroll the counter for ${count(view.reroll.cost)} gold`,
             enabled: view.reroll.blocked === null,
           },
   };
@@ -1192,7 +1194,8 @@ function resultOf(
     legs: run === null ? play.legsWon.join(" – ") : null,
     action: run === null ? "Rematch" : runAction(run, won),
     spare: !won && run?.stats.status === "playing" ? spareNote(run.stats.spares) : null,
-    purse: won && run !== null && run.purse !== null ? `+${run.purse} gold for the win` : null,
+    purse:
+      won && run !== null && run.purse !== null ? `+${count(run.purse)} gold for the win` : null,
     rows: result.stats.map((s, i) => ({
       name: play.seats[i]?.name ?? `Player ${i + 1}`,
       darts: s.darts,
