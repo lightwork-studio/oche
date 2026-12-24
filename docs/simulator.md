@@ -11,8 +11,8 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --form 100000 --with last-call`           | The same with upgrades, twists or hazards in force, by their IDs          |
 | `pnpm sim --outliers 40000 --hurry 1.33`            | Any of these with a bot that hurries more or less                         |
 | `pnpm sim --form 1500 --skill 3 --throws log.jsonl` | Writes a bot's throws to a [throw log](#fitting-the-bot-to-a-real-person) |
-| `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles-and-the-nights)                          |
-| `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-styles-and-the-nights)                          |
+| `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles-and-the-nights)           |
+| `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-styles-and-the-nights)           |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
