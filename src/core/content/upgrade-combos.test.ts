@@ -194,17 +194,29 @@ describe("upgrades that touch the same number", () => {
 
   it("multiply a treble's score, rounded once at the end", () => {
     const t20 = (ids: string[], left = 501) => owning(ids).score(T20, {}, own(left)).hit.score;
-    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(Math.round(60 * 1.2 * 1.4));
-    expect(t20(["brass-barrels", "needle-point"])).toBe(Math.round(60 * 1.2 * 1.5));
+    expect(t20(["brass-barrels", "top-shelf-only"])).toBe(101);
+    expect(t20(["brass-barrels", "needle-point"])).toBe(108);
     expect(t20(["brass-barrels", "fast-start"])).toBe(90);
     expect(t20(["brass-barrels", "fast-start"], 300)).toBe(72);
     expect(t20(["needle-point", "fast-start"])).toBe(113);
-    expect(t20(["needle-point", "top-shelf-only"])).toBe(Math.round(60 * 1.5 * 1.4));
-    expect(t20(["top-shelf-only", "fast-start"])).toBe(Math.round(60 * 1.4 * 1.25));
-    // The full Treble Club adds 15%.
-    expect(t20(["brass-barrels", "needle-point", "top-shelf-only", "fast-start"])).toBe(
-      Math.round(60 * 1.2 * 1.5 * 1.4 * 1.25 * 1.15),
-    );
+    expect(t20(["needle-point", "top-shelf-only"])).toBe(126);
+    expect(t20(["top-shelf-only", "fast-start"])).toBe(105);
+    // The full Treble Club adds 15%: 217.35.
+    expect(t20(["brass-barrels", "needle-point", "top-shelf-only", "fast-start"])).toBe(217);
+  });
+
+  it("round a half up, wherever floating point puts the product", () => {
+    const worth = (segment: number, ids: string[], levels: Record<string, number> = {}) => {
+      const t: Hit = { ring: "treble", segment, score: 3 * segment };
+      return owning(ids, levels).score(t, {}, own()).hit.score;
+    };
+    expect(worth(19, ["brass-barrels", "fast-start"])).toBe(86); // 57 × 1.2 × 1.25 = 85.5
+    const barrels = { "brass-barrels": 2 };
+    expect(worth(6, ["brass-barrels", "top-shelf-only"], barrels)).toBe(32); // 18 × 1.25 × 1.4 = 31.5
+    expect(worth(5, ["needle-point", "top-shelf-only"])).toBe(32); // 15 × 1.5 × 1.4 = 31.5
+    // Needle Point with three of its trait that don't touch the score: 60 × 1.5 × 1.15 = 103.5.
+    const club = ["needle-point", "fat-wire", "lodestone-tips", "hot-hand"];
+    expect(worth(20, club)).toBe(104);
   });
 
   it("score a treble 5 from the 12 the Friendly Neighbour makes it worth, then multiply", () => {
@@ -278,7 +290,7 @@ describe("upgrades that touch the same number", () => {
     // The full set's 50% comes after what the others add to a checkout.
     const kitty = ["prize-cheque", "tip-jar", "gold-watch", "pint-money"];
     const checkout: Reward = { kind: "checkout", gold: 20, score: 40 };
-    expect(rewardOf(owning(kitty), checkout, D20).gold).toBe(Math.round((20 + 15 + 20) * 1.5));
+    expect(rewardOf(owning(kitty), checkout, D20).gold).toBe(83);
     // Golden Arrows leaves the bonuses alone.
     expect(rewardOf(owning(["golden-arrows"]), checkout, D20).gold).toBe(20);
   });

@@ -45,8 +45,9 @@ import {
  *   overrides it, and of two effects that set the same thing the later one wins.
  *
  * **Scores are whole numbers.** After every scoring hook has run, the pipeline rounds the dart's
- * score to the nearest whole number, halves rounding up (`Math.round`: 31.5 → 32, −2.5 → −2). A
- * stack of multipliers is rounded once, at the end. So every score the match counts in play is
+ * score to the nearest whole number, halves rounding up (`wholeScore`: 31.5 → 32, −2.5 → −2). A
+ * stack of multipliers is rounded once, at the end, and a product that is a half on paper counts as
+ * one, though floating point may put it just below. So every score the match counts in play is
  * whole, a start score of 301, 501 or 701 can always be finished, and the checkout solver, given
  * `scorer`, plans with exactly the scores the match will count.
  *
@@ -199,9 +200,16 @@ export function compareEffects(a: Effect, b: Effect): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** Rounds a score to a whole number as the pipeline does: to the nearest, halves up. */
+/** Six decimals: far coarser than floating point noise, and finer than anyone could count by hand. */
+const SCORE_PARTS = 1e6;
+
+/**
+ * Rounds a score to a whole number as the pipeline does: to the nearest, halves up. 57 × 1.2 × 1.25 is
+ * 85.5 and counts as 86, though in floating point it comes to 85.49999999999999.
+ */
 export function wholeScore(score: number): number {
-  return Math.round(score) + 0; // + 0 turns -0 into 0
+  const exact = Math.round(score * SCORE_PARTS) / SCORE_PARTS;
+  return Math.round(exact) + 0; // + 0 turns -0 into 0
 }
 
 /**
