@@ -511,7 +511,7 @@ export function createRunGame(
       !same(before.run, session.run) &&
       (unnumbered(session.run) || !unnumbered(before.run))
     ) {
-      note(true, { loaded: true }, before);
+      if (daily === null) note(true, { loaded: true }, before);
       settle(before);
       keeper.leave(before.run, before.record());
     }
