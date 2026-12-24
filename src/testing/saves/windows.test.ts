@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { decodeProfile } from "../../core/meta/profile-save";
+import { decodeRunSave } from "../../core/run/save";
 import { PROFILE_SLOT } from "../../platform/profile-save";
+import { RUN_SLOT } from "../../platform/run-save";
 import type { memorySaveStorage } from "../../platform/save-slot";
 import { createDailyGame, type DailyGame } from "../../render/daily-game";
 import { FIXED_STEP_MS } from "../../render/loop";
@@ -15,7 +18,7 @@ import { type HistoryKind, heldStorage, playHistory } from "./windows";
 
 const LONG = import.meta.env.MODE === "saves-long";
 /** Histories of each of the eight kinds. */
-const COUNT = LONG ? 150 : 5;
+const COUNT = LONG ? 300 : 5;
 const TIMEOUT = { timeout: LONG ? 1_200_000 : 120_000 };
 
 const NOW = new Date(2026, 11, 24, 20);
@@ -44,6 +47,18 @@ function startRun(game: DailyGame): void {
   }
   pickStyle(game);
 }
+/** The files after one run, with the profile held. */
+function heldAfterARun() {
+  const files = heldStorage();
+  const before = open("before", files.storage);
+  startRun(before);
+  toTitle(before);
+  before.dispose?.();
+  files.held.add("read profile");
+  return files;
+}
+const savedRun = (storage: Storage) =>
+  decodeRunSave(storage.files.get(RUN_SLOT) ?? "", PLACEHOLDER_LADDER).run;
 const counted = (storage: Storage) =>
   decodeProfile(storage.files.get(PROFILE_SLOT) ?? "").totals.runs;
 
@@ -57,12 +72,10 @@ afterEach(() => {
 describe("a run in two windows counts once", () => {
   it("when the other window gave it its number, while the profile was held here", () => {
     for (const throwing of [false, true]) {
-      const { storage, held } = heldStorage();
+      const { storage, held } = heldAfterARun();
       const a = open("a", storage);
       startRun(a);
-      toTitle(a);
-      held.add("read profile");
-      startRun(a);
+      expect(savedRun(storage).provisional).toBe(true);
       if (throwing) throwAt(a, 20);
       const b = open("b", storage);
       held.clear();
@@ -74,6 +87,7 @@ describe("a run in two windows counts once", () => {
         throwAt(a, 60);
       }
       toTitle(a);
+      idle(a, 1500);
       expect(counted(storage)).toBe(2);
       idle(b, 1500);
       expect(counted(storage)).toBe(2);
@@ -82,11 +96,8 @@ describe("a run in two windows counts once", () => {
   });
 
   it("when the other window has another run in the file by the time this one looks", () => {
-    const { storage, held } = heldStorage();
+    const { storage, held } = heldAfterARun();
     const a = open("a", storage);
-    startRun(a);
-    toTitle(a);
-    held.add("read profile");
     startRun(a);
     throwAt(a, 20);
     const b = open("b", storage);
@@ -95,6 +106,7 @@ describe("a run in two windows counts once", () => {
     startRun(b);
     toTitle(b);
     toTitle(a);
+    idle(a, 1500);
     idle(b, 1500);
     expect(counted(storage)).toBe(3);
     expect(open("c", storage).run()?.profile?.totals.runs).toBe(3);
