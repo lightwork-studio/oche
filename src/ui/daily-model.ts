@@ -40,7 +40,7 @@ export interface HudDailyEntry {
   /** The day it plays, which goes back to the game with the press. */
   readonly day: string;
   readonly name: string;
-  /** The date, and how it went so far: `24 December · best 5 legs, run score 8,100`. */
+  /** The date, and how it went so far: `24 December · best 5 legs`. */
   readonly line: string;
   /** That the player's saved run is safe, or null without one. */
   readonly safe: string | null;
@@ -97,13 +97,20 @@ export const keepNumbers = (line: string): string =>
 /** What a score says of a sway that was eased. */
 const EASED = "sway assist";
 
+const legsLine = (legs: number): string => `${legs} ${legs === 1 ? "leg" : "legs"}`;
+
 /** A score in one line, as it is compared: `5 legs, run score 8,100`. */
 export function scoreLine({ won, legs, points, eased }: DailyScore): string {
   return [
-    won ? "run won" : `${legs} ${legs === 1 ? "leg" : "legs"}`,
+    won ? "run won" : legsLine(legs),
     `run score ${count(points)}`,
     ...(eased ? [EASED] : []),
   ].join(", ");
+}
+
+/** The day's best on the title, which leaves the run score to the summary and the record book. */
+function bestLine({ won, legs, eased }: DailyScore): string {
+  return `${won ? "won" : `best ${legsLine(legs)}`}${eased ? `, ${EASED}` : ""}`;
 }
 
 /** The points' `rows` in the summary of a daily run (`scoreRows`), written like the day's best under them. */
@@ -128,7 +135,7 @@ export function dailyLine(
         : `${dayName(inPlay.day, day)}'s isn't finished`,
     );
   }
-  if (best !== null) parts.push(`best ${scoreLine(best)}`);
+  if (best !== null) parts.push(bestLine(best));
   return parts.join(" · ");
 }
 
@@ -144,11 +151,20 @@ export function dailyEntry(
   };
 }
 
-/** The question about the unfinished daily run, which stands at `where`. */
-export function dailyAsk({ day, asked, run }: HudDailyInput, where: string): HudDailyAsk {
+/**
+ * The question about the unfinished daily run, which stands at `where`. `keepsScores` says whether the record
+ * book is saved.
+ */
+export function dailyAsk(
+  { day, asked, run }: HudDailyInput,
+  where: string,
+  keepsScores: boolean,
+): HudDailyAsk {
   const unfinished = run?.day ?? asked;
-  // Not before it won a leg, and not once a reset has let go of it.
-  const kept = run?.kept?.best == null ? "" : " The score it got to is kept either way.";
+  // Not before a leg has ended, and not once a reset has let go of it.
+  const [score, best] = [run?.score ?? null, run?.kept?.best ?? null];
+  const isKept = keepsScores && score !== null && best !== null && compareDaily(best, score) >= 0;
+  const kept = isKept ? " The score it got to is kept either way." : "";
   return {
     kind: "daily",
     title: "Daily run",
@@ -161,7 +177,7 @@ export function dailyAsk({ day, asked, run }: HudDailyInput, where: string): Hud
 export function dailyRows({ run }: HudDailyInput): readonly HudRow[] {
   const kept = run?.kept ?? null;
   if (run === null || run.score === null || kept === null || kept.best === null) return [];
-  const isBest = compareDaily(run.score, kept.best) >= 0;
+  const isBest = compareDaily(run.score, kept.best) === 0;
   return [
     { label: "Best of the day", value: isBest ? "This one" : scoreLine(kept.best) },
     { label: "Tries", value: count(kept.tries) },
@@ -188,21 +204,49 @@ export function dailyPage({ day: today, content, days }: HudDailyInput): HudDail
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** What the notices about a run's save say when it is the daily run's. */
+/**
+ * What the notices about a run's save say when it is the daily run's. `KEPT_NOTICES` have more to say while
+ * the record book, which has the scores, is saved.
+ */
 export const DAILY_NOTICES = {
   newer:
     "Your daily run is from a newer version of Oche. It is kept as it is, and one you play here can't be gone on with later.",
-  unreadable: "Your daily run couldn't be read. The damaged save is kept, and so are your scores.",
+  unreadable: "Your daily run couldn't be read. The damaged save is kept.",
   "unreadable-lost":
-    "Your daily run couldn't be read. Oche couldn't keep a copy of the damaged save. Your scores are kept.",
+    "Your daily run couldn't be read. Oche couldn't keep a copy of the damaged save.",
   backup: "Your daily run's last save couldn't be read, so it goes on from the save before it.",
   locked:
     "Your daily run can't be read right now. Another program may be using it. Oche keeps trying, and leaves the save as it is.",
 } as const;
 
+const KEPT_NOTICES: Partial<Record<HudNoticeKind, string>> = {
+  unreadable: "Your scores are kept too.",
+  "unreadable-lost": "Your scores are kept.",
+};
+
 /** `locked` once a daily run plays all the same. */
-export const DAILY_LOCKED_IN_RUN =
-  "This daily run can't be gone on with later. The one before it couldn't be read, so Oche leaves that as it is. Your score still counts.";
+const LOCKED_IN_RUN =
+  "This daily run can't be gone on with later. The one before it couldn't be read, so Oche leaves that as it is.";
+
+/** What a notice about the daily run's file says, before a run or in one. */
+export function dailyNotice(
+  kind: keyof typeof DAILY_NOTICES,
+  inRun: boolean,
+  keepsScores: boolean,
+): string {
+  const [text, kept] =
+    kind === "locked" && inRun
+      ? [LOCKED_IN_RUN, "Your score still counts."]
+      : [DAILY_NOTICES[kind], KEPT_NOTICES[kind]];
+  return keepsScores && kept !== undefined ? `${text} ${kept}` : text;
+}
+
+/** The question before a daily run that can't be saved. */
+export function dailyLockedAsk(keepsScores: boolean): string {
+  const text =
+    "Your daily run can't be read right now. It is kept as it is, and a new one can't be gone on with later.";
+  return keepsScores ? `${text} Its score still counts.` : text;
+}
 
 /** What the title and the pause menu say while daily runs aren't saved, by why. */
 export const DAILY_NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {

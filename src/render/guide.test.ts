@@ -154,8 +154,14 @@ describe("the lesson over the run's game", () => {
     expect(under.hudRun()?.screen).toBe("title");
     game.pause?.();
     game.quitToMenu?.();
-    game.continueDaily?.();
-    expect(game.hudRun()).toMatchObject({ screen: null, daily: { on: true } });
+    // Too soon after the lesson: the second click of a double click on its last button.
+    game.startDaily?.();
+    go(SCREEN_GUARD_MS - 2 * STEP);
+    game.startDaily?.();
+    expect(game.hudRun()?.screen).toBe("title");
+    go(3 * STEP);
+    game.startDaily?.();
+    expect(game.hudRun()).toMatchObject({ screen: "confirm", daily: { on: true } });
   });
 
   it("touches nothing of the player's: no save, no stats, no run", () => {

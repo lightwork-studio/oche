@@ -10,7 +10,7 @@ import { LEAVE_WAIT_MS } from "../src/platform/leaving";
 import { PATIENCE_MS } from "../src/platform/patience";
 import { createSettingsStore, parseSettings } from "../src/platform/settings";
 import { SAVE_WAIT_MS } from "../src/platform/storage";
-import { createRunGame, type RunPage } from "../src/render/run-scene";
+import { createRunGame, type RunPage, SCREEN_GUARD_MS } from "../src/render/run-scene";
 import { pickStyle } from "../src/testing/pick-style";
 import { createFileStore } from "./file-store";
 
@@ -167,6 +167,8 @@ describe("the player's profile, while a file stays held", () => {
     const next = (): void => {
       while (game.state.phase !== "leg-over") play(60);
       game.resultAction();
+      // The summary ignores a press in its first moment.
+      game.idle?.(SCREEN_GUARD_MS);
       game.newRun?.();
       pickStyle(game);
     };
@@ -197,6 +199,7 @@ describe("the time one save may take", () => {
     waitInVain(60_000);
     while (game.state.phase !== "leg-over") play(60);
     game.resultAction();
+    game.idle?.(SCREEN_GUARD_MS);
     vi.advanceTimersByTime(PATIENCE_MS);
     // Each file gets through, but only after a wait of its own.
     scanner.untilMs = 0;

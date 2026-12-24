@@ -807,6 +807,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       focus.dispose();
       window.removeEventListener("keydown", onEscape);
       menus.dispose();
+      daily.dispose();
       book.dispose();
       styles.dispose();
       shop.dispose();

@@ -106,8 +106,9 @@ roadmap).
 
 One run a day that is the same for everybody (`src/core/run/daily.ts`).
 
-- **The day** is the date on the player's own clock as the run begins, and the run keeps it. A run played
-  past midnight, or through a change of the clock or the time zone, stays that day's.
+- **The day** is the one on the button, or in the question before the run: the date on the player's own clock
+  as they were drawn. The run keeps it. A run played past midnight, or through a change of the clock or the
+  time zone, stays that day's.
 - **The same for everybody.** The day gives the seed and one of the starting styles. The night is always
   Thursday, which plays the ladder as it is written, with the hints on, and every upgrade can turn up.
   Nothing from the player's profile makes it easier or harder. It doesn't change the style, the night
@@ -128,10 +129,11 @@ One run a day that is the same for everybody (`src/core/run/daily.ts`).
 
 What the player sees of it (`src/ui/daily-model.ts` has the words, `daily-panel.ts` draws them):
 
-- **On the title** it is one quiet button under New run, with the date, the day's best and the leg an
-  unfinished try is on. With another run saved, a line under it says that this run waits. The title asks the
+- **On the title** it is one quiet button under New run, with the date, the legs of the day's best and the leg
+  an unfinished try is on. With another run saved, a line under it says that this run waits. The title asks the
   clock with every frame, so it shows the new day at midnight, and the press plays the day that was on the
-  button. The lesson has to be left first.
+  button. The lesson has to be left first. It starts at once, so it ignores a press just after the title came
+  up from a run or another screen, which was the second of a double click. So does "Try again" on the summary.
 - **It asks only about an unfinished daily run,** since a new one takes its place: go on with it, or start the
   day's. A question left open past midnight still starts the day it names.
 - **At the oche** the plate with the leg says Daily run where it names the night, and the pause menu names the

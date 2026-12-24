@@ -11,11 +11,12 @@ import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
 import {
-  DAILY_LOCKED_IN_RUN,
   DAILY_NOT_SAVING,
   DAILY_NOTICES,
   dailyAsk,
   dailyEntry,
+  dailyLockedAsk,
+  dailyNotice,
   dailyRows,
   dayName,
   type HudDailyAsk,
@@ -714,14 +715,24 @@ function noticeOf(run: HudRunInput): HudNotice | null {
   // The title is where the player hears of the daily run's file too, after the other run's.
   const daily = screen === "title" ? (run.daily?.notice ?? null) : null;
   const own = run.notice !== null && !Object.hasOwn(PROGRESS_NOTICES, run.notice);
-  if (daily !== null && !own) return { kind: daily, text: { ...NOTICES, ...DAILY_NOTICES }[daily] };
-  const { notice } = run;
-  if (notice === null) return null;
   const beforeRun = screen === "title" || screen === "confirm" || screen === "style";
-  const about = run.daily?.on === true ? { ...NOTICES, ...DAILY_NOTICES } : NOTICES;
-  const inRun = run.daily?.on === true ? DAILY_LOCKED_IN_RUN : LOCKED_IN_RUN;
-  const text = notice === "locked" && !beforeRun ? inRun : about[notice];
-  return { kind: notice, text };
+  const { notice } = run;
+  const about = daily !== null && !own ? daily : own && run.daily?.on === true ? notice : null;
+  if (about !== null && Object.hasOwn(DAILY_NOTICES, about)) {
+    const kind = about as keyof typeof DAILY_NOTICES;
+    return { kind, text: dailyNotice(kind, !beforeRun, keepsScores(run)) };
+  }
+  if (notice === null) return null;
+  return {
+    kind: notice,
+    text: notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice],
+  };
+}
+
+/** Whether the record book, which the daily run's scores are in, is saved, and wasn't just lost. */
+function keepsScores({ progress, notice }: HudRunInput): boolean {
+  const lost = notice === "progress-unreadable" || notice === "progress-unreadable-lost";
+  return (progress?.unsaved ?? null) === null && !lost;
 }
 
 function economyOf(e: NonNullable<PlaySummary["economy"]>): HudEconomy {
@@ -814,10 +825,6 @@ function whereOf(run: HudRunInput): string {
   return `Leg ${run.leg + 1} of ${legs} at ${run.venue}, against ${run.opponent}.`;
 }
 
-/** The question before a daily run that can't be saved. */
-const DAILY_LOCKED_ASK =
-  "Your daily run can't be read right now. It is kept as it is, and a new one can't be gone on with later. Its score still counts.";
-
 /** What the title and the pause menu say while runs aren't saved, by why. */
 const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
   newer:
@@ -881,11 +888,11 @@ function screenOf(run: HudRunInput): HudScreen | null {
           title: "Play without saving?",
           line:
             run.daily?.on === true
-              ? DAILY_LOCKED_ASK
+              ? dailyLockedAsk(keepsScores(run))
               : "Your saved run can't be read right now. It is kept as it is, and a new run won't be saved.",
         };
       }
-      if (run.daily?.on === true) return dailyAsk(run.daily, whereOf(run));
+      if (run.daily?.on === true) return dailyAsk(run.daily, whereOf(run), keepsScores(run));
       return {
         kind: "confirm",
         title: "Start a new run?",

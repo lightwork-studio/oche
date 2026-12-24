@@ -17,6 +17,7 @@ import {
   type RunGame,
   type RunSceneOptions,
   type SavedRun,
+  SCREEN_GUARD_MS,
   shareProgress,
 } from "./run-scene";
 
@@ -104,8 +105,19 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
   for (const key of Object.keys(other) as (keyof RunGame)[]) {
     routed[key] = { enumerable: true, get: () => (dailyOn() ? daily : other)[key] };
   }
+  /**
+   * How long the title has been back after a run or another screen, up to its guard time. The daily run is
+   * the one thing on it that starts at once, so a double click on the button that led there mustn't.
+   */
+  let titleMs = SCREEN_GUARD_MS;
+  /** Does `leave`, which may lead to the title. */
+  const leaving = (leave: () => void): void => {
+    const was = canStart();
+    leave();
+    if (!was && canStart()) titleMs = 0;
+  };
   const start = (day = dayOf(now())): void => {
-    if (!canStart() && daily.screen !== "summary") return;
+    if (canStart() ? titleMs < SCREEN_GUARD_MS : daily.screen !== "summary") return;
     asked = isDay(day) ? day : dayOf(now());
     daily.newRun?.();
   };
@@ -150,6 +162,8 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     | "earnedShown"
     | "dispose"
     | "newRun"
+    | "back"
+    | "quitToMenu"
     | "dismissNotice"
     | "hudRun"
     | "startDaily"
@@ -159,6 +173,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     idle(dtMs) {
       const [on, off] = dailyOn() ? [daily, otherRun] : [other, dailySaved];
       on.idle?.(dtMs);
+      if (canStart()) titleMs = Math.min(SCREEN_GUARD_MS, titleMs + dtMs);
       // Only here, where the game stands still anyway.
       if (on.paused !== true) off.standBy(dtMs);
     },
@@ -176,6 +191,12 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     newRun(seed) {
       if (dailyOn()) start();
       else other.newRun?.(seed);
+    },
+    back() {
+      leaving(() => (dailyOn() ? daily : other).back?.());
+    },
+    quitToMenu() {
+      leaving(() => (dailyOn() ? daily : other).quitToMenu?.());
     },
     dismissNotice() {
       (dailyOn() || tellsDaily() ? daily : other).dismissNotice?.();

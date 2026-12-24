@@ -63,6 +63,7 @@ function toTitle(game: DailyGame): void {
   game.pause?.();
   game.quitToMenu?.();
   expect(game.run()?.screen).toBe("title");
+  idle(game, SCREEN_GUARD_MS + STEP);
 }
 /** Lets the opponent win until the run is over, and shows its summary. */
 function loseRun(game: DailyGame): void {
@@ -73,6 +74,7 @@ function loseRun(game: DailyGame): void {
   expect(game.run()?.status).toBe("lost");
   game.resultAction();
   expect(game.run()?.screen).toBe("summary");
+  idle(game, SCREEN_GUARD_MS + STEP);
 }
 /** Starts another run than the daily one. */
 function startOther(game: DailyGame): void {
@@ -190,12 +192,71 @@ describe("the daily run in the game", () => {
     game.back?.();
     expect(game.run()?.screen).toBe("title");
     expect(savedDaily(storage).number).toBe(1);
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.startDaily();
     idle(game, SCREEN_GUARD_MS + STEP);
     game.confirmNewRun?.();
     expect(game.run()).toMatchObject({ screen: null, number: 2 });
     expect(game.daily()?.today).toMatchObject({ tries: 2, best: { won: false, legs: 2 } });
     expect(savedDaily(storage).number).toBe(2);
+  });
+
+  it("doesn't start with the second press of a double click that led to the title", () => {
+    const storage = memorySaveStorage();
+    const game = open(storage);
+    const goBack: Record<string, () => void> = {
+      "the pause menu of the other run": () => {
+        startOther(game);
+        game.pause?.();
+        game.quitToMenu?.();
+      },
+      "the record book": () => {
+        game.openBook?.();
+        game.back?.();
+      },
+      "the question before a new run": () => {
+        game.newRun?.();
+        game.back?.();
+      },
+    };
+    for (const [from, back] of Object.entries(goBack)) {
+      back();
+      game.startDaily();
+      idle(game, SCREEN_GUARD_MS - 2 * STEP);
+      game.startDaily();
+      expect(game.run()?.screen, from).toBe("title");
+      idle(game, 3 * STEP);
+    }
+    expect(storage.files.has(DAILY.save)).toBe(false);
+    game.startDaily();
+    expect(game.run()).toMatchObject({ screen: null, daily: { day: DAY } });
+    // From a daily run, and its summary, no other try starts.
+    game.pause?.();
+    game.quitToMenu?.();
+    game.startDaily();
+    expect(game.run()?.screen).toBe("title");
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.continueDaily();
+    loseRun(game);
+    game.quitToMenu?.();
+    game.startDaily();
+    expect(game.run()?.screen).toBe("title");
+    expect(game.daily()?.today?.tries).toBe(1);
+  });
+
+  it("shows its summary before a second press on the last result can try again", () => {
+    const lost = runWith([legLost(), legLost()], { ...dailyRun(DAY, TODAY).start }, dailySeed(DAY));
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(lost) });
+    const game = createDailyGame("page", { storage, now: clockAt().now, start: "daily" });
+    expect(game.run()?.screen).toBe("summary");
+    game.newRun?.();
+    idle(game, SCREEN_GUARD_MS - 2 * STEP);
+    game.newRun?.();
+    expect(game.run()?.screen).toBe("summary");
+    expect(game.daily()?.today?.tries).toBe(1);
+    idle(game, 3 * STEP);
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ screen: null, daily: { day: DAY } });
   });
 
   it("goes on with the unfinished one from that question, once a double click is over", () => {
@@ -334,7 +395,7 @@ describe("the clock", () => {
     idle(game, SCREEN_GUARD_MS + STEP);
     game.confirmNewRun?.();
     loseRun(game);
-    game.quitToMenu?.();
+    toTitle(game);
     const three = { day: "2026-12-23", tries: 1, best: { legs: 0 } };
     expect(savedProfile(storage).daily.days).toMatchObject([four, three]);
     // And back: the day has its score, and another try is one more.

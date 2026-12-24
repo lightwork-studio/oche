@@ -261,6 +261,7 @@ describe("the profile, while another program holds the files", () => {
       const held = await hold(PROFILE_SLOT, "writes");
       finish(game, "lose");
       game.resultAction();
+      idle(game, 400);
       game.newRun?.();
       pickStyle(game);
       expect(game.run()).toMatchObject({ number: 6, screen: null });

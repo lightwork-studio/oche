@@ -117,8 +117,9 @@ export const LOCKED_RETRY_MS = 1000;
  * How long a screen ignores its buttons and keys once it is on show, in milliseconds of the
  * screen's time: the second click of a double click, or a key pressed twice, meant for the button
  * that brought the screen up doesn't act on it. It covers the question before a new run (its
- * "Start new run" sits where New run was), the starting styles, the shop and the opponent cards, and it starts again
- * when the game resumes from a pause over one of them.
+ * "Start new run" sits where New run was), the starting styles, the shop, the opponent cards, a new
+ * run on the summary and the daily run on the title (`daily-game.ts`), and it starts again when the
+ * game resumes from a pause over one of them.
  */
 export const SCREEN_GUARD_MS = 300;
 
@@ -172,7 +173,7 @@ export interface SavedRun {
   readonly loaded: LoadResult<RunSession>["status"];
 }
 
-/** How a new daily run starts. It is asked as the run begins, so that its day is that moment's. */
+/** How a new daily run starts: on the day that was on the button, or in the question before it. */
 export type DailyStart = () => ReturnType<typeof dailyRun>;
 
 export function shareProgress(options: RunSceneOptions = {}): SharedProgress {
@@ -803,7 +804,8 @@ export function createRunGame(
       session.guard(guardMs);
     },
     newRun(text = "") {
-      if (screen !== "title" && screen !== "summary") return;
+      // Too soon after the summary came up: the press was meant for the last leg's result.
+      if (screen !== "title" && (screen !== "summary" || !ready("summary"))) return;
       const input = parseSeedInput(text);
       if (input.kind === "invalid") return;
       const seed = input.kind === "seed" ? input.seed : null;

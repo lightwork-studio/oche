@@ -75,9 +75,13 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   /** Whether they were as the title came up. It is asked on every frame, and a run's view isn't small. */
   let fresh: boolean | null = null;
 
+  /** How long the title has been back since the lesson, up to its guard time (`startDaily`). */
+  let backMs = SCREEN_GUARD_MS;
+
   /** Back to the title behind the lesson, which has been offered now. */
   const leave = (): void => {
     lesson = null;
+    backMs = 0;
     paused = false;
     fresh = null;
     mark("lesson");
@@ -205,6 +209,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         if (!paused) screenMs += dtMs;
         return;
       }
+      backMs = Math.min(SCREEN_GUARD_MS, backMs + dtMs);
       game.idle?.(dtMs);
       if (game.paused === true) return;
       hints.wait({ shop: () => game.hudRun()?.screen === "shop", on: terms });
@@ -258,8 +263,9 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       begun();
     },
     startDaily(day) {
-      // The title is behind the lesson, and nothing starts from there.
-      if (lesson !== null) return;
+      // The title is behind the lesson, and nothing starts from there. Nor just after it: the press was
+      // meant for the lesson's last button.
+      if (lesson !== null || backMs < SCREEN_GUARD_MS) return;
       game.startDaily?.(day);
       begun();
     },

@@ -247,6 +247,7 @@ describe("the run in the game", () => {
   it("goes back from the styles to the summary they were opened on", () => {
     const storage = memorySaveStorage({ [FILES.save]: lostRunSave() });
     const game = inRun("lost", { storage });
+    idle(game, SCREEN_GUARD_MS);
     game.newRun?.();
     expect(game.run()?.screen).toBe("style");
     game.back?.();
@@ -455,6 +456,7 @@ describe("the run in the game", () => {
     // The page's seed is the lost run's, so the new run takes the next one.
     const game = inRun("lost", { storage });
     expect(game.run()).toMatchObject({ seed: "lost", screen: "summary" });
+    idle(game, SCREEN_GUARD_MS);
     game.newRun?.();
     pickStyle(game);
     expect(game.run()).toMatchObject({ seed: "lost-1", leg: 0, status: "playing", screen: null });
@@ -1532,10 +1534,12 @@ describe("when another program holds the save", () => {
     game.newRun?.();
     toSummary();
     // Still held: the same question, and the notice is back in the run it starts.
+    idle(game, SCREEN_GUARD_MS);
     game.newRun?.();
     expect(game.run()?.screen).toBe("confirm");
     expect(game.hudRun()).toMatchObject({ unsaved: "locked" });
     toSummary();
+    idle(game, SCREEN_GUARD_MS);
 
     // Let go of: the question is about the saved run, and keeping it leads to it.
     held.reads = false;
@@ -1554,6 +1558,7 @@ describe("when another program holds the save", () => {
     finish(game, false);
     game.resultAction?.();
     held.reads = false;
+    idle(game, SCREEN_GUARD_MS);
     game.newRun?.();
     pickStyle(game);
     expect(game.run()).toMatchObject({ screen: null, notice: null, saved: { ok: true } });

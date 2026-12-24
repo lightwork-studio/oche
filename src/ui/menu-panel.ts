@@ -264,8 +264,8 @@ export function createMenuPanel(
       shown = next;
       inBook = screen?.kind === "book";
       // A run started from the title clears the seed typed for it.
-      const left = from === "title" || from === "confirm" || fromStyles;
-      if (left && next === null && !inBook && !inStyles) {
+      const left = from === "title" || from === "confirm" || fromStyles || fromDaily;
+      if (left && next === null && !inBook && !inStyles && !inDaily) {
         seedField.value = "";
         checkSeed();
       }

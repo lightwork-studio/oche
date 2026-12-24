@@ -301,6 +301,8 @@ test.describe("venues", () => {
       if (now.textures === ready.textures) break;
       ready = now;
     }
+    // Longer than the summary holds a press off for.
+    await advance(page, 400);
     await page.getByTestId("summary-new-run").click();
     await pickStyle(page);
     await advance(page, 100);

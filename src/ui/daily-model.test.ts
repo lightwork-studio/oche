@@ -3,10 +3,11 @@ import type { DailyDay } from "../core/meta/daily";
 import type { DailyScore } from "../core/run/daily";
 import {
   count,
-  DAILY_LOCKED_IN_RUN,
   DAILY_NOTICES,
   dailyAsk,
   dailyEntry,
+  dailyLockedAsk,
+  dailyNotice,
   dailyPage,
   dailyRows,
   dayName,
@@ -63,13 +64,24 @@ describe("the title's entry", () => {
     const inPlay = { day: TODAY, leg: 3, legs: 13 };
     expect(line({})).toBe("24 December");
     expect(line({ today: day({ best: null }) })).toBe("24 December");
-    expect(line({ today: day() })).toBe("24 December · best 5 legs, run score 8,100");
-    expect(line({ inPlay })).toBe("24 December · on leg 4 of 13");
-    expect(line({ inPlay, today: day() })).toBe(
-      "24 December · on leg 4 of 13 · best 5 legs, run score 8,100",
+    expect(line({ today: day() })).toBe("24 December · best 5 legs");
+    expect(line({ today: day({ best: score({ legs: 1, eased: true }) }) })).toBe(
+      "24 December · best 1 leg, sway assist",
     );
+    expect(line({ inPlay })).toBe("24 December · on leg 4 of 13");
+    expect(line({ inPlay, today: day() })).toBe("24 December · on leg 4 of 13 · best 5 legs");
     expect(line({ inPlay: { ...inPlay, day: "2026-12-23" } })).toBe(
       "24 December · 23 December's isn't finished",
+    );
+  });
+
+  it("says that the day was won", () => {
+    const won = (changes: Partial<DailyScore> = {}) =>
+      day({ best: score({ won: true, legs: 13, points: 52000, ...changes }) });
+    expect(line({ today: won() })).toBe("24 December · won");
+    expect(line({ today: won({ eased: true }) })).toBe("24 December · won, sway assist");
+    expect(line({ today: won(), inPlay: { day: TODAY, leg: 3, legs: 13 } })).toBe(
+      "24 December · on leg 4 of 13 · won",
     );
   });
 
@@ -86,26 +98,34 @@ describe("the question about an unfinished daily run", () => {
   const run = { day: "2026-12-23", score: score(), kept: day({ day: "2026-12-23" }) };
 
   it("names the day it is of, and the day a new one is of", () => {
-    expect(dailyAsk(input({ run }), "Leg 4 of 13.")).toEqual({
+    expect(dailyAsk(input({ run }), "Leg 4 of 13.", true)).toEqual({
       kind: "daily",
       title: "Daily run",
       line: "23 December: Leg 4 of 13. The score it got to is kept either way.",
       start: "Start 24 December's",
     });
-    expect(dailyAsk(input({ run: { ...run, day: TODAY } }), "").start).toBe("Start again");
+    expect(dailyAsk(input({ run: { ...run, day: TODAY } }), "", true).start).toBe("Start again");
   });
 
   it("keeps to the day it was asked for as midnight passes", () => {
     const asked = input({ day: "2026-12-25", run });
-    expect(dailyAsk(asked, "").start).toBe("Start 24 December's");
+    expect(dailyAsk(asked, "", true).start).toBe("Start 24 December's");
   });
 
-  it("promises no score before there is one", () => {
-    const none = { ...run, score: null, kept: day({ best: null }) };
-    expect(dailyAsk(input({ run: none }), "Leg 1 of 13.").line).toBe("23 December: Leg 1 of 13.");
-    expect(dailyAsk(input({ run: { ...run, kept: null } }), "Here.").line).toBe(
+  it("promises no score that isn't there or isn't kept", () => {
+    const line = (changes: Partial<typeof run> | { score: null; kept: DailyDay }, keeps = true) =>
+      dailyAsk(input({ run: { ...run, ...changes } }), "Here.", keeps).line;
+    const kept = "23 December: Here. The score it got to is kept either way.";
+    expect(line({})).toBe(kept);
+    expect(line({ kept: day({ best: score({ legs: 6 }) }) })).toBe(kept);
+    // The record book isn't saved.
+    expect(line({}, false)).toBe("23 December: Here.");
+    // Before a leg has ended, though an earlier try has a score, and after a reset, when a later one may.
+    expect(line({ score: null, kept: day() })).toBe("23 December: Here.");
+    expect(dailyAsk(input({ run: { ...run, kept: null } }), "Here.", true).line).toBe(
       "23 December: Here.",
     );
+    expect(line({ kept: day({ best: score({ legs: 4 }) }) })).toBe("23 December: Here.");
   });
 });
 
@@ -169,7 +189,35 @@ describe("the record book's days", () => {
 it("tells of the daily run's file in no more words than of the others", () => {
   // `text-size.spec.ts` checks that the longest of those fits.
   const longest = Math.max(...Object.values(NOTICES).map((text) => text.length));
-  for (const text of [...Object.values(DAILY_NOTICES), DAILY_LOCKED_IN_RUN]) {
+  const kinds = Object.keys(DAILY_NOTICES) as (keyof typeof DAILY_NOTICES)[];
+  for (const text of kinds.flatMap((k) => [
+    dailyNotice(k, false, true),
+    dailyNotice(k, true, true),
+  ])) {
     expect(text.length, text).toBeLessThanOrEqual(longest);
   }
+});
+
+describe("what is said of a daily run's file", () => {
+  it("promises that scores are kept only while they are", () => {
+    const both = (say: (keeps: boolean) => string) => [say(true), say(false)];
+    for (const kind of ["unreadable", "unreadable-lost"] as const) {
+      const [kept, not] = both((keeps) => dailyNotice(kind, false, keeps));
+      expect(kept).toMatch(/^Your daily run couldn't be read\..* Your scores are kept( too)?\.$/);
+      expect(kept?.startsWith(DAILY_NOTICES[kind])).toBe(true);
+      expect(not).toBe(DAILY_NOTICES[kind]);
+    }
+    const inRun =
+      "This daily run can't be gone on with later. The one before it couldn't be read, so Oche leaves that as it is.";
+    expect(both((keeps) => dailyNotice("locked", true, keeps))).toEqual([
+      `${inRun} Your score still counts.`,
+      inRun,
+    ]);
+    const ask =
+      "Your daily run can't be read right now. It is kept as it is, and a new one can't be gone on with later.";
+    expect(both(dailyLockedAsk)).toEqual([`${ask} Its score still counts.`, ask]);
+    // The others promise nothing of the kind.
+    expect(dailyNotice("locked", false, true)).toBe(DAILY_NOTICES.locked);
+    expect(dailyNotice("backup", true, true)).toBe(DAILY_NOTICES.backup);
+  });
 });
