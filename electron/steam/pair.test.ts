@@ -10,7 +10,7 @@ import { autoplayInput } from "../../src/core/run/autoplay";
 import { loseLeg } from "../../src/core/run/losing";
 import type { RunState } from "../../src/core/run/run";
 import { encodeRunSave } from "../../src/core/run/save";
-import { startRunSession } from "../../src/core/run/session";
+import { resumeRunSession, startRunSession } from "../../src/core/run/session";
 import {
   type Finished,
   finishedIn,
@@ -173,6 +173,37 @@ it("goes on with the copy that won its first leg, not with one three darts into 
     profile: encodeProfile(count(NEW_PROFILE, save.run)),
   });
   expect(legsOf(join(replay, pairOf(tuesday("W"))).stays)).toBe("W");
+});
+
+/** Run 1 on Tuesday Night after `legs`, `actions` into its next leg, on a PC with `more` darts in its past. */
+function inLeg(legs: string, actions: number, more = 0): Pair {
+  const session = resumeRunSession(
+    { run: tuesday(legs), leg: null },
+    { ladder: PLACEHOLDER_LADDER },
+  );
+  const thrown = () => session.save().leg?.play.actions.length ?? 0;
+  for (let i = 0; i < 40_000 && thrown() < actions; i++) {
+    session.step(autoplayInput(session), 1000 / 60);
+  }
+  expect(thrown()).toBe(actions);
+  const save = session.save();
+  const { totals, ...profile } = count(NEW_PROFILE, save.run);
+  return readPair({
+    run: encodeRunSave(save),
+    profile: encodeProfile({ ...profile, totals: { ...totals, darts: totals.darts + more } }),
+  });
+}
+
+it("goes on with a lost leg rather than with the same leg before it was over, so no spare comes back", () => {
+  const [lost, before] = [pairOf(tuesday("WL")), inLeg("W", 30, 500)];
+  expect(before.profile.totals.darts).toBeGreaterThan(lost.profile.totals.darts);
+  expect(legsOf(join(lost, before).stays)).toBe("WL");
+});
+
+it("knows which of two copies in the same leg came further in it", () => {
+  const [further, less] = [inLeg("W", 30), inLeg("W", 0)];
+  expect(holdsMore(further, less)).toBe(true);
+  expect(holdsMore(less, further)).toBe(false);
 });
 
 it("keeps a run in play that came further in legs than where it is over, however often it lost", () => {
