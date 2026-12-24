@@ -5,39 +5,39 @@ the **game as it is played** in the browser (G), and **everything around it** (S
 none came out differently after a reload, and there is no P0 or P1. What the priorities mean is in [review-and-merge.md](review-and-merge.md). M6.T4 fixes them, the P3 too, and each fix
 marks its bug here with the number of its pull request.
 
-| Bug | Priority | What is wrong | Fixed in |
-| --- | --- | --- | --- |
-| [R1](#r1) | P2 | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower | open |
-| [R2](#r2) | P3 | A miss is a bust when you have 1 left and the 1 is shut | open |
-| [R3](#r3) | P3 | The game says "Wise to you for a visit" though the Copycat copied nothing | open |
-| [R4](#r4) | P3 | Some trebles score 1 point too few | open |
-| [R5](#r5) | P3 | Leaving a run in the middle of a visit counts darts and points of the unfinished visit | open |
-| [R6](#r6) | P3 | "Score 4,000 points" unlocks on points that the next dart takes back | open |
-| [G1](#g1) | P2 | The visit clock runs on while the settings are open over a leg | open |
-| [G2](#g2) | P2 | A finished run's summary is lost if the player reloads or quits at the last result card | open |
-| [G3](#g3) | P3 | "Legs" on the scoreboard and the result card forgets the leg just lost | open |
-| [G4](#g4) | P3 | Enter does nothing on a leg's result card | open |
-| [G5](#g5) | P3 | The pause menu says "In the shop" over a result card | open |
-| [G6](#g6) | P3 | Large numbers are written in two ways | open |
-| [G7](#g7) | P3 | Achievement names with a comma read as two in the summary | open |
-| [G8](#g8) | P3 | In a squarer or tall window with larger text, the shop's Continue and Reroll are off the screen | open |
-| [G9](#g9) | P3 | Values in the record book break over two or three lines with the largest text | open |
-| [G10](#g10) | P3 | Hazard notes cover the player's hand in a small window with the largest text | open |
-| [S1](#s1) | P2 | A throttle, pedals or an old joystick moves the menus and the aim by itself | open |
-| [S2](#s2) | P2 | The desktop tests sometimes hang or fail (#24) | open |
-| [S3](#s3) | P3 | One run can get two numbers, and counts twice (#43) | open |
-| [S4](#s4) | P3 | One window alone can count a run twice | open |
-| [S5](#s5) | P3 | Settings from a newer version are lost without a word | open |
-| [S6](#s6) | P3 | Two tabs undo each other's settings | open |
-| [S7](#s7) | P3 | A second tab starts a new run over the first tab's without asking | open |
-| [S8](#s8) | P3 | Resume works while the picture is gone | open |
-| [S9](#s9) | P3 | The page stays black until everything has loaded | open |
-| [S10](#s10) | P3 | Without WebGL the player reads an error of the 3D library | open |
-| [S11](#s11) | P3 | Two crashes end the game, however long it ran well in between | open |
-| [S12](#s12) | P3 | The question before a reset doesn't fit most cases | open |
-| [S13](#s13) | P3 | The summary writes the same numbers in two ways | open |
-| [S14](#s14) | P3 | A double click on something "on tap" buys it twice | open |
-| [S15](#s15) | P3 | A unit test leaves a folder behind at every run | open |
+| Bug         | Priority | What is wrong                                                                                   | Fixed in |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
+| [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | open     |
+| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | open     |
+| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | open     |
+| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | open     |
+| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | open     |
+| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | open     |
+| [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | open     |
+| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
+| [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | open     |
+| [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | open     |
+| [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                            | open     |
+| [G6](#g6)   | P3       | Large numbers are written in two ways                                                           | open     |
+| [G7](#g7)   | P3       | Achievement names with a comma read as two in the summary                                       | open     |
+| [G8](#g8)   | P3       | In a squarer or tall window with larger text, the shop's Continue and Reroll are off the screen | open     |
+| [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
+| [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
+| [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | open     |
+| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (#24)                                                  | open     |
+| [S3](#s3)   | P3       | One run can get two numbers, and counts twice (#43)                                             | open     |
+| [S4](#s4)   | P3       | One window alone can count a run twice                                                          | open     |
+| [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
+| [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | open     |
+| [S7](#s7)   | P3       | A second tab starts a new run over the first tab's without asking                               | open     |
+| [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | open     |
+| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | open     |
+| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | open     |
+| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | open     |
+| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | open     |
+| [S13](#s13) | P3       | The summary writes the same numbers in two ways                                                 | open     |
+| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | open     |
+| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | open     |
 
 ## The rules
 
@@ -49,13 +49,13 @@ Found without a browser, by comparing the game with a second model of the rules 
 
 **How to reproduce.** Build the board from the style's gear and the upgrades owned, and measure the rings.
 
-| Style | Owned | Level bought | Width of the 25, before and after | Expected from the text |
-| --- | --- | --- | --- | --- |
-| The Old Pair | Bullseye Lens 1 | Dinner Plate 2 to 3 | 40.3 mm, 40.3 mm | 46.4 mm |
-| The Old Pair | Bullseye Lens 1, Old Faithful 1 | Dinner Plate 1 to 2 | 38.2 mm, 38.2 mm | 45.0 mm |
-| The Old Pair | Dinner Plate 1, Old Faithful 3 | Bullseye Lens 1 to 2 | 36.5 mm, 33.0 mm | 41.1 mm |
-| House Darts | Bullseye Lens 3, Old Faithful 2 | Dinner Plate 2 to 3 | 39.6 mm, 39.6 mm | 45.6 mm |
-| The All-Weathers | Bullseye Lens 2, Old Faithful 2 | Dinner Plate 2 to 3 | 39.5 mm, 39.5 mm | 45.4 mm |
+| Style            | Owned                           | Level bought         | Width of the 25, before and after | Expected from the text |
+| ---------------- | ------------------------------- | -------------------- | --------------------------------- | ---------------------- |
+| The Old Pair     | Bullseye Lens 1                 | Dinner Plate 2 to 3  | 40.3 mm, 40.3 mm                  | 46.4 mm                |
+| The Old Pair     | Bullseye Lens 1, Old Faithful 1 | Dinner Plate 1 to 2  | 38.2 mm, 38.2 mm                  | 45.0 mm                |
+| The Old Pair     | Dinner Plate 1, Old Faithful 3  | Bullseye Lens 1 to 2 | 36.5 mm, 33.0 mm                  | 41.1 mm                |
+| House Darts      | Bullseye Lens 3, Old Faithful 2 | Dinner Plate 2 to 3  | 39.6 mm, 39.6 mm                  | 45.6 mm                |
+| The All-Weathers | Bullseye Lens 2, Old Faithful 2 | Dinner Plate 2 to 3  | 39.5 mm, 39.5 mm                  | 45.4 mm                |
 
 **What happens.** The bull and the 25 together stop at a radius of 57.45 mm. Once they are there, a higher Dinner Plate does
 nothing at all, and level 3 costs 40 gold. A higher Bullseye Lens or Old Faithful widens the bull and takes that from the 25,
@@ -126,12 +126,12 @@ wise afterwards, and one who copied is.
 
 **How to reproduce.** Level 1 upgrades unless a level is given.
 
-| Owned | Dart | Counts | Should count |
-| --- | --- | --- | --- |
-| Brass Barrels, Fast Start, more than 300 left | T19 | 85 | 57 × 1.2 × 1.25 = 85.5, so 86 |
-| Brass Barrels 2, Top Shelf Only, more than 170 left | T6 | 31 | 18 × 1.25 × 1.4 = 31.5, so 32 |
-| Needle Point, Top Shelf Only, more than 170 left | T5 | 31 | 15 × 1.5 × 1.4 = 31.5, so 32 |
-| Needle Point and the Treble Club bonus for four | T20 | 103 | 60 × 1.5 × 1.15 = 103.5, so 104 |
+| Owned                                               | Dart | Counts | Should count                    |
+| --------------------------------------------------- | ---- | ------ | ------------------------------- |
+| Brass Barrels, Fast Start, more than 300 left       | T19  | 85     | 57 × 1.2 × 1.25 = 85.5, so 86   |
+| Brass Barrels 2, Top Shelf Only, more than 170 left | T6   | 31     | 18 × 1.25 × 1.4 = 31.5, so 32   |
+| Needle Point, Top Shelf Only, more than 170 left    | T5   | 31     | 15 × 1.5 × 1.4 = 31.5, so 32    |
+| Needle Point and the Treble Club bonus for four     | T20  | 103    | 60 × 1.5 × 1.15 = 103.5, so 104 |
 
 **What happens.** A product that is exactly a half is sometimes rounded down, because the factors are multiplied as floating point
 numbers and end up just under the half. The same slip is in the rewards. A T20 at streak 1 and crowd 38 adds 103 to the run's
