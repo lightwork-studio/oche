@@ -74,7 +74,7 @@ the shape round the board, the wall's colour and the second light.
 - **Skins** are in [`src/render/board/skins.ts`](../src/render/board/skins.ts). They change colours
   only. A ring stands off the beds beside it by 3:1, the light and dark beds off each other and
   the numbers off the surround by 7:1. Each skin has its two ring colours in one place, for
-  M5.T2's palette.
+  the colour-blind safe palette (`safeRings`).
 - **Every venue has room for its crowd** (`Venue.crowd`), in view and clear of the board. See
   [The crowd and the big moments](#the-crowd-and-the-big-moments).
 - **Everything is made in code,** textures included, so there are no asset files.
@@ -441,25 +441,25 @@ and `cast.css`: a line of banter then only fades, in place.
 Reduced motion follows the system's setting until the player picks for themselves in the settings. This is
 every motion in the game and what becomes of it. A new one gets a row here, and a calmer form.
 
-| What moves                                | With reduced motion                                             | Where                                 |
-| ----------------------------------------- | --------------------------------------------------------------- | ------------------------------------- |
-| Buttons, cards and switches in the HUD    | Change at once, without a lift or a slide                       | `kit.css`                             |
-| Callouts, the gold float, banter          | Fade in place                                                   | `hud.css`, `cast.css`                 |
-| Camera: the punch-in and the push-in      | Gone                                                            | `moments.ts`                          |
-| Shake and hit-stop as a dart lands        | Gone                                                            | `juice.ts`                            |
-| The player's hand                         | In place or gone, and only opens and closes                     | `hand/hand-motion.ts`                 |
-| The streak behind a dart                  | Gone                                                            | `throw-vfx.ts`                        |
-| Landing marks                             | Stand still and fade                                            | `landing.ts`                          |
-| The change to the other thrower's board   | At once                                                         | `board/changeover.ts`                 |
-| Ice sliding with the rings                | At once                                                         | `hazards/ice.ts`                      |
-| The crowd                                 | Nobody sways, jumps or claps: they change their pose slowly     | `crowd/crowd-motion.ts`               |
-| Beer mats, flags, snow, confetti          | Gone                                                            | `crowd/crowd-view.ts`                 |
-| Back Room: smoke in the lamplight         | A quarter of the speed, half as thick                           | `venues/ambience.ts`                  |
-| Harbour Bar: the room's lean, the horizon | A fifth of the lean, at half the speed                          | `venues/ambience.ts`                  |
-| Ski Lodge: frost, fire, snow outside      | The frost stands still, the rest runs at a third of the speed   | `venues/ambience.ts`                  |
-| League Final: spots, bulbs, flashes       | The spots rest beside the board, the bulbs glow, no flash       | `venues/ambience.ts`, `league-final.ts` |
-| Power cut: the lights dip                 | A third as deep, and slower                                     | `flicker.ts`                          |
-| Smoke hazard, spotlight, jukebox          | No churn, no sweep over the room, no beat. They cover the same  | `hazards/hazard-show.ts`              |
+| What moves                                | With reduced motion                                            | Where                                   |
+| ----------------------------------------- | -------------------------------------------------------------- | --------------------------------------- |
+| Buttons, cards and switches in the HUD    | Change at once, without a lift or a slide                      | `kit.css`                               |
+| Callouts, the gold float, banter          | Fade in place                                                  | `hud.css`, `cast.css`                   |
+| Camera: the punch-in and the push-in      | Gone                                                           | `moments.ts`                            |
+| Shake and hit-stop as a dart lands        | Gone                                                           | `juice.ts`                              |
+| The player's hand                         | In place or gone, and only opens and closes                    | `hand/hand-motion.ts`                   |
+| The streak behind a dart                  | Gone                                                           | `throw-vfx.ts`                          |
+| Landing marks                             | Stand still and fade                                           | `landing.ts`                            |
+| The change to the other thrower's board   | At once                                                        | `board/changeover.ts`                   |
+| Ice sliding with the rings                | At once                                                        | `hazards/ice.ts`                        |
+| The crowd                                 | Nobody sways, jumps or claps: they change their pose slowly    | `crowd/crowd-motion.ts`                 |
+| Beer mats, flags, snow, confetti          | Gone                                                           | `crowd/crowd-view.ts`                   |
+| Back Room: smoke in the lamplight         | A quarter of the speed, half as thick                          | `venues/ambience.ts`                    |
+| Harbour Bar: the room's lean, the horizon | A fifth of the lean, at half the speed                         | `venues/ambience.ts`                    |
+| Ski Lodge: frost, fire, snow outside      | The frost stands still, the rest runs at a third of the speed  | `venues/ambience.ts`                    |
+| League Final: spots, bulbs, flashes       | The spots rest beside the board, the bulbs glow, no flash      | `venues/ambience.ts`, `league-final.ts` |
+| Power cut: the lights dip                 | A third as deep, and slower                                    | `flicker.ts`                            |
+| Smoke hazard, spotlight, jukebox          | No churn, no sweep over the room, no beat. They cover the same | `hazards/hazard-show.ts`                |
 
 These **stay as they are**, because they are the game and not its dress. The rules decide where a dart
 lands with them, so a calmer picture would show the player something that isn't so:
