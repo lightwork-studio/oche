@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
+import { count } from "../src/ui/count";
 import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
 
 type State = Awaited<ReturnType<typeof readState>>;
@@ -36,10 +37,10 @@ const TREBLE_20: Vec2 = { x: 0, y: 103 };
 async function expectHudOnScreen(page: Page): Promise<void> {
   const { hud } = await read(page);
   for (const [i, p] of hud.players.entries()) {
-    await expect(page.getByTestId(`score-${i}`)).toHaveText(String(p.score));
+    await expect(page.getByTestId(`score-${i}`)).toHaveText(count(p.score));
     await expect(page.getByTestId(`player-${i}`)).toHaveAttribute("data-active", String(p.active));
   }
-  await expect(page.getByTestId("visit-total")).toHaveText(String(hud.visit.total));
+  await expect(page.getByTestId("visit-total")).toHaveText(count(hud.visit.total));
   await expect(page.getByTestId("darts-left")).toHaveAttribute(
     "data-left",
     String(hud.visit.dartsLeft),
@@ -54,8 +55,8 @@ async function expectHudOnScreen(page: Page): Promise<void> {
   const economy = hud.economy;
   if (economy === null) throw new Error("the player's leg shows no economy");
   await expect(page.getByTestId("economy")).toBeVisible();
-  await expect(page.getByTestId("gold")).toHaveText(String(economy.gold));
-  await expect(page.getByTestId("run-score")).toHaveText(String(economy.score));
+  await expect(page.getByTestId("gold")).toHaveText(count(economy.gold));
+  await expect(page.getByTestId("run-score")).toHaveText(count(economy.score));
   await expect(page.getByTestId("streak")).toHaveAttribute(
     "data-level",
     String(economy.streak.level),
@@ -138,9 +139,11 @@ test.describe("a leg against the AI", () => {
     await expect(page.getByTestId("result-stats")).toContainText(
       `You${darts}${result.stats[0]?.average.toFixed(2)}`,
     );
-    await expect(page.getByTestId("result-legs")).toHaveText(
-      `Legs ${result.winner === 0 ? "1 – 0" : "0 – 1"}`,
-    );
+    // Against an opponent there is only the one leg, so nothing counts them.
+    await expect(page.getByTestId("result-legs")).toBeHidden();
+    await expect(page.getByTestId("scoreboard")).not.toContainText("Legs");
+    await expect(page.getByTestId("player-0")).toContainText("Starts");
+    await expect(page.getByTestId("player-1")).not.toContainText("Starts");
 
     // The result stands until the rematch: time passes and clicks on the board throw nothing.
     const atBoard = { x: 0.5, y: 0.2 };
@@ -234,6 +237,7 @@ test.describe("a leg against the AI", () => {
 
     // The HUD shows a new state by the next display frame, so wait for the card to be drawn.
     await expect(page.getByTestId("result-action")).toHaveText("Rematch");
+    await advance(page, 400);
     const box = await page.getByTestId("result-action").boundingBox();
     if (!box) throw new Error("no rematch button on screen");
     const x = box.x + box.width / 2;

@@ -14,7 +14,8 @@ import {
   statOf,
 } from "../core/meta/stats";
 import { isOpen, UNLOCKS } from "../core/meta/unlocks";
-import { count, dailyPage, type HudDailyInput, type HudDailyPage } from "./daily-model";
+import { count } from "./count";
+import { dailyPage, type HudDailyInput, type HudDailyPage } from "./daily-model";
 import { GAME_NAME } from "./game-name";
 
 /**
@@ -350,7 +351,8 @@ export function earnedInRun({ profile, run }: HudProgressInput): HudStatGroup["r
     if (names.length === 0) return [];
     const more = names.length - SUMMARY_NAMES;
     const shown = more > 0 ? [...names.slice(0, SUMMARY_NAMES), `and ${more} more`] : names;
-    return [{ label, value: shown.join(", ") }];
+    // Some names have a comma of their own.
+    return [{ label, value: shown.join(" · ") }];
   };
   const ids = (list: Profile["unlocks"]): string[] =>
     list.filter((e) => e.run === run).map((e) => e.id);

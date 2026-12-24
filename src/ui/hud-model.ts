@@ -11,6 +11,7 @@ import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
 import type { LostPicture } from "../render/lost-picture";
+import { count } from "./count";
 import {
   DAILY_NOT_SAVING,
   DAILY_NOTICES,
@@ -529,8 +530,8 @@ export interface HudCardInput extends HudFoeInput {
 export interface HudPlayer {
   readonly name: string;
   readonly score: number;
-  /** Legs won since play started, across rematches. */
-  readonly legs: number;
+  /** Legs won since play started, across rematches. Null in a run, which plays one leg against each opponent. */
+  readonly legs: number | null;
   /** Whether it is this player's visit on show. */
   readonly active: boolean;
   /** Whether this is the person at the keyboard. */
@@ -578,8 +579,8 @@ export interface HudResult {
   readonly title: string;
   /** One sentence on how the leg was won. */
   readonly line: string;
-  /** The legs won since play started, for example `2 – 1`, in player order. */
-  readonly legs: string;
+  /** The legs won since play started, for example `2 – 1`, in player order. Null in a run (`HudPlayer.legs`). */
+  readonly legs: string | null;
   /**
    * The label of the card's button: `Rematch` for a single leg. In a run, `Next leg` after a win,
    * `Play it again` after a loss that a spare leg covers, `Run over` after any other, and `Finish run`
@@ -633,7 +634,7 @@ export function hudModel(
   const players = play.scores.map((score, i) => ({
     name: play.seats[i]?.name ?? `Player ${i + 1}`,
     score,
-    legs: play.legsWon[i] ?? 0,
+    legs: run === null ? (play.legsWon[i] ?? 0) : null,
     active: !over && i === play.turn,
     you: play.seats[i]?.kind === "human",
     first: starter(play.seats[i]?.kind === "human"),
@@ -690,7 +691,7 @@ export function hudModel(
         ? null
         : { ...habitOf(run.foe.quirk), status: run.quirkNow },
     screen: run === null ? null : screenOf(run),
-    pause: run?.paused === true ? pauseOf(run) : null,
+    pause: run?.paused === true ? pauseOf(run, play) : null,
     held: run?.held === true,
     pausable: run?.pausable === true,
     notice: run === null ? null : noticeOf(run),
@@ -806,7 +807,7 @@ function foeOf(foe: HudFoeInput): Pick<HudCard, "opponent" | "character" | "stat
       { label: "Average", value: foe.average.toFixed(0) },
       { label: "Checkout", value: `${(foe.checkoutRate * 100).toFixed(0)}%` },
     ],
-    reward: `+${foe.gold} gold for the win`,
+    reward: `+${count(foe.gold)} gold for the win`,
   };
 }
 
@@ -837,6 +838,16 @@ function whereOf(run: HudRunInput): string {
   return `Leg ${run.leg + 1} of ${legs} at ${run.venue}, against ${run.opponent}.`;
 }
 
+/**
+ * The leg just played, while its result card is up, or null. The run is at its shop or in the next leg by
+ * then, but the player isn't yet.
+ */
+function playedOf(run: HudRunInput, { result, seats }: PlaySummary): string | null {
+  if (run.screen !== null || result === null) return null;
+  const verb = seats[result.winner]?.kind === "human" ? "won" : "lost";
+  return `You ${verb} leg ${run.leg + 1} of ${run.stats.legs} at ${run.venue}, against ${run.opponent}.`;
+}
+
 /** What the title and the pause menu say while runs aren't saved, by why. */
 const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
   newer: `Your save is from a newer version of ${GAME_NAME}, so it is kept as it is and runs played here aren't saved.`,
@@ -854,14 +865,15 @@ function notSaving({ unsaved, progress, daily, screen }: HudRunInput): string | 
   return why === null ? null : PROGRESS_NOT_SAVING[why];
 }
 
-function pauseOf(run: HudRunInput): HudPause {
+function pauseOf(run: HudRunInput, play: PlaySummary): HudPause {
   const daily = run.daily ?? null;
+  const where = playedOf(run, play) ?? whereOf(run);
   return {
     title: "Paused",
     line:
       daily?.run == null
-        ? whereOf(run)
-        : `The daily run of ${dayName(daily.run.day, daily.day)}. ${whereOf(run)}`,
+        ? where
+        : `The daily run of ${dayName(daily.run.day, daily.day)}. ${where}`,
     // Typed in, a daily run's seed starts an ordinary run, which isn't the same for everybody.
     seed: daily?.run == null ? run.seed : null,
     uncounted: dailyUncounted(daily?.run ?? null, keepsScores(run)),
@@ -968,17 +980,17 @@ function screenOf(run: HudRunInput): HudScreen | null {
             label: "Venue reached",
             value: `${stats.venue.name} (${stats.venue.index + 1} of ${stats.venues})`,
           },
-          { label: "Darts", value: String(stats.darts) },
+          { label: "Darts", value: count(stats.darts) },
           { label: "Average", value: stats.average.toFixed(2) },
-          { label: "Best visit", value: String(stats.bestVisit) },
+          { label: "Best visit", value: count(stats.bestVisit) },
           {
             label: "Checkouts",
             value:
               stats.bestCheckout === null
-                ? String(stats.checkouts)
-                : `${stats.checkouts} (best ${stats.bestCheckout})`,
+                ? count(stats.checkouts)
+                : `${count(stats.checkouts)} (best ${count(stats.bestCheckout)})`,
           },
-          { label: "Gold", value: String(stats.gold) },
+          { label: "Gold", value: count(stats.gold) },
           ...(played?.score == null
             ? scoreRows(stats)
             : pointsRows(scoreRows(stats), played.score)),
@@ -1023,19 +1035,20 @@ function levelLabel(level: number, maxLevel: number): string | null {
 /** The button of an offer or a staple. An offer above level 1 raises the upgrade the player has. */
 function buyAction(offer: ShopOfferView): HudPrice {
   const { name, level, price: gold } = offer;
+  const costs = `${count(gold)} gold`;
   switch (offer.blocked) {
     case "gold":
-      return { text: "Too dear", gold, label: `${name} costs ${gold} gold, which is too dear` };
+      return { text: "Too dear", gold, label: `${name} costs ${costs}, which is too dear` };
     case "slots":
       return {
         text: "Slots full",
         gold,
-        label: `${name} costs ${gold} gold, but your slots are full`,
+        label: `${name} costs ${costs}, but your slots are full`,
       };
     case null:
       return level > 1
-        ? { text: "Raise for", gold, label: `Raise ${name} to level ${level} for ${gold} gold` }
-        : { text: "Yours for", gold, label: `Buy ${name} for ${gold} gold` };
+        ? { text: "Raise for", gold, label: `Raise ${name} to level ${level} for ${costs}` }
+        : { text: "Yours for", gold, label: `Buy ${name} for ${costs}` };
   }
 }
 
@@ -1116,7 +1129,7 @@ export function shopOf(shop: HudShopInput, legs: number): HudShop {
       description: o.description,
       level: levelLabel(o.level, o.maxLevel),
       traits: o.traits,
-      sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${o.refund} gold` },
+      sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${count(o.refund)} gold` },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
     setsHint: `own ${countsInReach(view.sets).join(" or ")} of a kind`,
@@ -1127,7 +1140,7 @@ export function shopOf(shop: HudShopInput, legs: number): HudShop {
         : {
             text: "Reroll",
             gold: view.reroll.cost,
-            label: `Reroll the counter for ${view.reroll.cost} gold`,
+            label: `Reroll the counter for ${count(view.reroll.cost)} gold`,
             enabled: view.reroll.blocked === null,
           },
   };
@@ -1196,10 +1209,11 @@ function resultOf(
     won,
     title: !won ? "Leg lost" : run?.foe.quirk?.rule === true ? `${run.opponent} beaten` : "Leg won",
     line: `${won ? "You" : name} checked out${from} in ${stats?.darts ?? 0} darts.`,
-    legs: play.legsWon.join(" – "),
+    legs: run === null ? play.legsWon.join(" – ") : null,
     action: run === null ? "Rematch" : runAction(run, won),
     spare: !won && run?.stats.status === "playing" ? spareNote(run.stats.spares) : null,
-    purse: won && run !== null && run.purse !== null ? `+${run.purse} gold for the win` : null,
+    purse:
+      won && run !== null && run.purse !== null ? `+${count(run.purse)} gold for the win` : null,
     rows: result.stats.map((s, i) => ({
       name: play.seats[i]?.name ?? `Player ${i + 1}`,
       darts: s.darts,

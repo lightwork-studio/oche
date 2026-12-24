@@ -20,6 +20,7 @@ import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
 import type { ListenPad } from "./binding-rows";
 import { hintOf, promptsOf } from "./controls-model";
+import { count } from "./count";
 import { createDailyQuestion } from "./daily-panel";
 import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
@@ -38,8 +39,8 @@ import { twistIcon } from "./twist-icons";
 /**
  * The HUD: plain HTML over the canvas, drawn from a `HudModel`. Its look lives in `hud.css`.
  *
- * - Top left, the scoreboard: each player's name, legs won and remaining score, with a marker by
- *   the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
+ * - Top left, the scoreboard: each player's name and remaining score, in a run who starts and outside one
+ *   the legs won, with a marker by the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
  *   darts left in the hand, how the visit ended, and on the player's own visit the checkout route.
  *   Under that, the economy: the player's gold and points, the hot streak with its multiplier,
  *   and the crowd meter with its multiplier.
@@ -454,17 +455,20 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const unsubscribe = options.settings.subscribe(showLooks);
   /**
    * The keys of the opponent cards: 1 and 2 pick. The settings, open over the cards, take the keys. On
-   * a boss's announcement Enter steps up.
+   * a boss's announcement Enter steps up, and on a leg's result it goes on. Neither gives its button the
+   * focus, which a click with the mouse must not leave there.
    */
   let choosing = false;
   let announcing = false;
+  let finished = false;
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
-    if (announcing && isKey(e, "onward")) {
+    if ((announcing || finished) && isKey(e, "onward")) {
       // A focused button takes Enter as its own click.
       if (document.activeElement instanceof HTMLButtonElement) return;
       e.preventDefault();
-      options.onStepUp?.();
+      if (announcing) options.onStepUp?.();
+      else options.onResultAction();
       return;
     }
     if (!choosing) return;
@@ -595,8 +599,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        r.legs.textContent = p.first ? `Legs ${p.legs}  ·  starts` : `Legs ${p.legs}`;
-        r.score.textContent = String(p.score);
+        // A run has one leg against each opponent, so it says who starts and counts none.
+        const starts = p.first ? "Starts" : "";
+        r.legs.textContent = p.legs === null ? starts : `Legs ${p.legs}`;
+        r.legs.hidden = r.legs.textContent === "";
+        r.score.textContent = count(p.score);
       });
 
       const v = model.visit;
@@ -617,7 +624,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
           return slot;
         }),
       );
-      total.textContent = String(v.total);
+      total.textContent = count(v.total);
       status.hidden = v.status === null;
       status.dataset.status = v.status ?? "";
       status.textContent = STATUS[v.status ?? "none"];
@@ -634,8 +641,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       economy.hidden = model.economy === null;
       if (model.economy !== null) {
         const e = model.economy;
-        goldValue.textContent = String(e.gold);
-        scoreValue.textContent = String(e.score);
+        goldValue.textContent = count(e.gold);
+        scoreValue.textContent = count(e.score);
         streak.dataset.level = String(e.streak.level);
         streakPips.replaceChildren(
           ...Array.from({ length: e.streak.cap }, (_, i) => {
@@ -792,6 +799,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       help.hidden = model.result !== null || model.screen !== null || model.lesson !== null;
       result.hidden = model.result === null || model.screen !== null;
+      finished = !result.hidden && model.pause === null;
       if (model.result !== null) {
         const r = model.result;
         result.dataset.won = String(r.won);
@@ -809,13 +817,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
             const tr = el("tr");
             tr.append(
               text(el("td"), row.name),
-              text(el("td"), String(row.darts)),
+              text(el("td"), count(row.darts)),
               text(el("td"), row.average),
             );
             return tr;
           }),
         );
-        legs.textContent = `Legs  ${r.legs}`;
+        legs.hidden = r.legs === null;
+        legs.textContent = `Legs  ${r.legs ?? ""}`;
         action.textContent = r.action;
       }
     },

@@ -121,6 +121,7 @@ export const LOCKED_RETRY_MS = 1000;
  * "Start new run" sits where New run was), the starting styles, the shop, the opponent cards, a new
  * run on the summary and the daily run on the title (`daily-game.ts`), and it starts again when the
  * game resumes from a pause over one of them.
+ * The scene does the same for the button on a leg's result (`throw-scene.ts`).
  */
 export const SCREEN_GUARD_MS = 300;
 
