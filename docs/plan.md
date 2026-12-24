@@ -270,8 +270,8 @@ a _Heavy Swell_ has built up, and refused at any other time.
 - **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
   game's code of that version. They load, keep what they had, get for every newer field what their
   version played with, and play their leg to its end in `sets/ends.json`. What a loaded save has to hold
-  is written by hand in `expected.ts`, apart from the migrations it checks. Some of them go on for a few
-  more legs (`further.test.ts`).
+  is written by hand in `expected.ts`, apart from the migrations it checks. Some of them go on into
+  the next legs (`further.test.ts`).
 - **Damage** (`damage.test.ts`) and **the profile** (`profile.test.ts`), which counts the same runs to the
   same totals in any order.
 
