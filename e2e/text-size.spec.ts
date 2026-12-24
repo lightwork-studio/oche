@@ -22,9 +22,11 @@ const WINDOWS = [
   [800, 600],
   [1080, 720],
   [1280, 720],
+  [1280, 800],
   [1920, 1080],
   [3440, 1440],
   [1280, 1024],
+  [1000, 900],
   [900, 900],
   [600, 900],
 ] as const;
@@ -49,6 +51,8 @@ const SCREENS: readonly Screen[] = [
   { scenario: "leg-spare-flight", shows: ['[data-testid="checkout-hint"]', 1] },
   { scenario: "leg-four-darts", atMs: 2900, shows: [".hud-slot:not(:empty)", 3] },
   { scenario: "twist-stay-on", shows: [".hud-hazard-about", 2] },
+  { scenario: "twist-head-start", shows: [".hud-hazard-about", 2] },
+  { scenario: "habit-shuts-up-shop", shows: [".hud-hazard-about", 2] },
   {
     scenario: "leg-lost",
     seed: "16",

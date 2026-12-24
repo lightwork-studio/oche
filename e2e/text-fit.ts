@@ -2,11 +2,13 @@ import type { Page } from "@playwright/test";
 import { TEXT_SIZES } from "../src/platform/settings";
 
 /**
- * How much larger the letters of the wide cut are, in percent. The same font comes out a little wider or
- * narrower on another system, which rounds its letters in another way, and a line that is full on one takes
- * a second line on the other. So every screen has to have room for this much more.
+ * How much larger the letters of the wide cut are, in percent. The game brings its fonts along, but Linux rounds
+ * each letter's width to a whole pixel, and a line that is full on one system takes a second line on another.
+ * Measured on lines of the game in letters of 9 to 40 pixels, that makes a line up to 5.1 % wider. So every
+ * screen has to have room for a little more than that. The wide cut itself isn't rounded, so it is the same
+ * everywhere, and a page that is too full fails on every system.
  */
-const WIDE = 106;
+const WIDE = 108;
 
 /**
  * What is wrong with the HUD's writing as it stands on the page, in every text size, each in the game's fonts
@@ -41,6 +43,8 @@ async function faultsOnPage({
     if (faces.length === 0) throw new Error("the page has no fonts of its own");
     const style = document.createElement("style");
     style.id = "wide-fonts";
+    // Without the rounding, also on buttons, which don't take that over from what they are in.
+    const exact = "[data-wide] * { text-rendering: geometricPrecision; }";
     style.textContent = faces
       .map(({ style: face, parentStyleSheet }) => {
         const url = /url\("?([^")]+)"?\)/.exec(face.getPropertyValue("src"))?.[1] ?? "";
@@ -49,6 +53,7 @@ async function faultsOnPage({
         const weight = face.getPropertyValue("font-weight");
         return `@font-face { font-family: "${family} Wide"; src: url("${file}"); font-weight: ${weight}; size-adjust: ${wide}%; }`;
       })
+      .concat(exact)
       .join("\n");
     document.head.append(style);
     const made = [...document.fonts].filter((f) => f.family.includes("Wide"));
@@ -57,6 +62,7 @@ async function faultsOnPage({
   };
   const setCut = (cut: "own" | "wide"): void => {
     for (const kind of kinds) hud.style.removeProperty(kind);
+    hud.toggleAttribute("data-wide", cut === "wide");
     if (cut === "own") return;
     for (const kind of kinds) {
       const own = getComputedStyle(hud).getPropertyValue(kind);
@@ -66,8 +72,8 @@ async function faultsOnPage({
 
   /**
    * What is wrong with the writing now: writing that leaves the window, is cut off by what holds it, sticks
-   * out of its panel, card or button, or lies over other writing, and pieces of the HUD that lie over
-   * each other.
+   * out of its panel, card or button, or lies over other writing, buttons and cards that stick out of what
+   * they are on, and pieces of the HUD that lie over each other.
    */
   const look = (): string[] => {
     const faults: string[] = [];
@@ -135,7 +141,7 @@ async function faultsOnPage({
       ".hud-panel, .hud-chalkboard, .hud-cardstock, button, .hud-owned, .hud-badge, .hud-slot, .hud-banter";
     /** Whether `a` keeps to `b`, up and down only where `b` doesn't scroll. Nothing scrolls sideways. */
     const keepsTo = (a: Rect, b: Rect, scrolled: boolean): boolean =>
-      inside(scrolled ? { ...a, top: b.top, bottom: b.bottom } : a, b);
+      inside(scrolled ? { left: a.left, right: a.right, top: b.top, bottom: b.bottom } : a, b);
     for (const { e, rects, says } of texts) {
       let scrolled = false;
       let boxed = false;
@@ -155,6 +161,19 @@ async function faultsOnPage({
       }
       const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       if (rects.some((t) => !keepsTo(t, view, scrolled))) faults.push(`out of the window: ${says}`);
+    }
+    // A button keeps to its card and a card to its panel, not just the writing to the button.
+    for (const e of hud.querySelectorAll<HTMLElement>(BOXES)) {
+      const holder = e.parentElement?.closest<HTMLElement>(BOXES);
+      if (holder === null || holder === undefined || !onTop(e) || !seen(e)) continue;
+      let scrolled = false;
+      for (let at = e.parentElement; at !== null && !scrolled; at = at.parentElement) {
+        scrolled = scrolls(at);
+        if (at === holder) break;
+      }
+      if (!keepsTo(e.getBoundingClientRect(), holder.getBoundingClientRect(), scrolled)) {
+        faults.push(`out of ${nameOf(holder)}: ${nameOf(e)}`);
+      }
     }
     texts.forEach((a, i) => {
       for (const b of texts.slice(i + 1)) {

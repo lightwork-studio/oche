@@ -1402,7 +1402,7 @@
   font-weight: 500;
   line-height: 1.25;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 .hud-owned .hud-traits {
@@ -1558,15 +1558,9 @@
   }
 }
 
-/* In a portrait window the sets go below, two to a row, and the buttons under them. */
-/* The case is at its narrowest just before it gets a row of its own: a wider font needs a third line there. */
-@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 5 / 4) {
-  .hud-owned-text {
-    -webkit-line-clamp: 3;
-  }
-}
-
-@media (max-aspect-ratio: 1 / 1) {
+/* In a window about as high as it is wide, or higher, the sets go below, two to a row, and the buttons under
+   them: beside them the offers would be narrower than their prices. A 5:4 screen still has room for both. */
+@media (max-aspect-ratio: 1249 / 1000) {
   .hud-shop-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;

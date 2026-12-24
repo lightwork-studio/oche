@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BINDINGS } from "./bindings";
 import { PATIENCE_MS } from "./patience";
+import { tableOf } from "./remap";
 import {
   browserSettingsStore,
   createSettingsStore,
@@ -246,6 +248,35 @@ describe("settings store", () => {
       volume: 12,
       swayAssist: "strong",
     });
+  });
+
+  it("gives a control that was on Ctrl its first key back, and keeps the rest of the file", () => {
+    const old = {
+      version: SETTINGS_VERSION,
+      volume: 35,
+      throwing: "flick",
+      bindings: {
+        breathe: { hand: "ControlLeft", pad: 5 },
+        throw: { hand: "KeyF" },
+        reroll: { hand: "ControlRight" },
+      },
+    };
+    const storage = memoryStorage(stored(old));
+    const store = createSettingsStore({ storage });
+    const read = {
+      ...DEFAULT_SETTINGS,
+      volume: 35,
+      throwing: "flick",
+      bindings: { throw: { hand: "KeyF" }, breathe: { pad: 5 } },
+    };
+    expect(store.get()).toEqual(read);
+    const table = tableOf(store.get().bindings);
+    expect(table.breathe.keys).toEqual(BINDINGS.breathe.keys);
+    expect(table.reroll.keys).toEqual(BINDINGS.reroll.keys);
+    // The next change stores the file without Ctrl.
+    store.update({ volume: 40 });
+    expect(storage.items.get(SETTINGS_FILE)).not.toContain("Control");
+    expect(createSettingsStore({ storage }).get()).toEqual({ ...read, volume: 40 });
   });
 
   it("round-trips what it writes", () => {
