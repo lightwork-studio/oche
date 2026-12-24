@@ -11,7 +11,7 @@ import {
 } from "./support";
 
 /**
- * The night of a run and its checkout hints: picked with the keyboard or the mouse on the screen before it,
+ * The night of a run and its hints: picked with the keyboard or the mouse on the screen before it,
  * kept in the save and offered again, and what they do on screen.
  */
 
@@ -160,6 +160,13 @@ test.describe("what a night does on screen", () => {
     await advance(page, 600);
     await drawFrame(page);
     await expect(page.getByTestId("checkout-hint")).toBeVisible();
+  });
+
+  test("a leg counts points, by the name the summary has for them", async ({ page }) => {
+    await page.goto(scenarioUrl("run-no-hints", "1"));
+    await waitForReady(page);
+    await expect(page.getByTestId("score-row")).toHaveText(/^Points\s*\d+$/);
+    await expect(page.getByTestId("score-row")).not.toContainText("Run score");
   });
 
   test("the summary tells the points, the factors and what they come to", async ({ page }) => {

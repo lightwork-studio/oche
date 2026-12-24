@@ -499,7 +499,7 @@ export function shopView(
       const level = ownedLevel(run, id);
       return { ...upgrade(id, level), refund: refundOf(id, content, table, level) };
     }),
-    sets: setProgress(run.upgrades, content),
+    sets: setProgress(run.upgrades, content, run.gear.slots),
     reroll: {
       cost,
       blocked: shop.rerolls >= MAX_REROLLS ? "rerolls" : run.gold < cost ? "gold" : null,

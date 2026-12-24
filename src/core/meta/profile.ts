@@ -16,7 +16,7 @@ import { MAX_RUN_NUMBER, MAX_SEED_LENGTH, type RunState } from "../run/run";
 import { setProgress } from "../run/sets";
 import { ownedLevel } from "../run/shop";
 import { BED_PATTERN, type LegRecord } from "../run/tally";
-import { finalScore, MAX_ATTEMPTS } from "../run/terms";
+import { finalScore, MAX_ATTEMPTS, sparesLeft } from "../run/terms";
 
 /**
  * The profile: what outlives the player's runs. It holds their lifetime stats, what they have
@@ -46,7 +46,8 @@ import { finalScore, MAX_ATTEMPTS } from "../run/terms";
  * number, nothing of the other is mistaken for it, and it gets a number of its own (`ownNumber`).
  *
  * **A leg that is never finished** counts for its darts once another run replaces the run
- * (`countLeft`). Should the run come back all the same, only what the leg adds to that counts.
+ * (`countLeft`). Should the run come back all the same, only what the leg adds to that counts. Its gold
+ * counts too, but not while a spare leg is left: lost then, the leg would pay nothing.
  *
  * **Totals and bests.** `totals` add up, leg by leg. `bests` only ever get better, so they may be
  * taken from a run at any time.
@@ -133,9 +134,12 @@ export interface Tally {
 /** Something the player earned, and in which run. */
 export interface Earned {
   readonly id: string;
-  /** The number of the run it was earned in. */
+  /** The number of the run it was earned in, or `EARNED_BEFORE`. */
   readonly run: number;
 }
+
+/** `Earned.run` of what was earned before the game had it to earn. Runs are numbered from 1. */
+export const EARNED_BEFORE = 0;
 
 /** What adds up over every leg and run. */
 export interface Totals {
@@ -323,7 +327,10 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
   if (counted === null) {
     const { number, seed, style, terms } = run;
     counted = { run: number, seed, legs: 0, over: null, lostOn: null, left: null, losses: [] };
-    next = { ...addTo(next, { runs: 1 }), style, tier: terms.tier, hints: terms.hints };
+    // A run from before the last one may be counted late, and wasn't the last one played.
+    const isLast = number > lastRunNumber(profile);
+    const played = isLast ? { style, tier: terms.tier, hints: terms.hints } : {};
+    next = { ...addTo(next, { runs: 1 }), ...played };
   }
   const { lostOn } = counted;
   if (lostOn !== null && run.results.some((r) => r.leg === lostOn && r.won)) {
@@ -384,9 +391,14 @@ export function withLegInPlay(profile: Profile, run: RunState, record: LegRecord
   return countDarts(profile, thrownSoFar(run, record), [record], counted.left);
 }
 
-/** The darts of the leg `run` is in: of `record`, and of every time it was lost before that. */
+/**
+ * The darts of the leg `run` is in: of `record`, and of every time it was lost before that. Its gold is
+ * among them only if the leg would pay it lost as well (`finishLeg`). Nothing it counts for could be taken
+ * back: totals never go down, and what is earned stays.
+ */
 function thrownSoFar(run: RunState, record: LegRecord): DartTotals {
-  return dartsOf([...run.results.filter((r) => r.leg === run.leg), record]);
+  const thrown = dartsOf([...run.results.filter((r) => r.leg === run.leg), record]);
+  return sparesLeft(run) > 0 ? { ...thrown, gold: 0, basePay: 0 } : thrown;
 }
 
 /** Whether the leg `run` is in is the one after those counted as won. */

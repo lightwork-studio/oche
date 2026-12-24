@@ -40,7 +40,7 @@ async function openChoice(page: Page, width: number, height: number): Promise<vo
   await expect(page.getByTestId("style-choice")).toBeVisible({ timeout: 30_000 });
 }
 
-/** What leaves its card, its panel or the window, or lies over its neighbour. */
+/** What leaves its card, its panel or the window, lies over its neighbour or runs into it. */
 async function misfits(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const found: string[] = [];
@@ -67,6 +67,19 @@ async function misfits(page: Page): Promise<string[]> {
       inside(card, panel.getBoundingClientRect(), "the panel");
       const box = card.getBoundingClientRect();
       for (const e of card.querySelectorAll("*")) inside(e, box, "its card");
+      // Two lines side by side read as two: a gap wider than the spaces in them.
+      const lines = [...card.querySelectorAll(".hud-style-line")].map((line) => {
+        const words = document.createRange();
+        words.selectNodeContents(line);
+        return { text: line.textContent, box: words.getBoundingClientRect() };
+      });
+      for (const [i, left] of lines.entries()) {
+        const right = lines[i + 1];
+        if (right === undefined || right.box.top >= left.box.bottom) continue;
+        if (right.box.left - left.box.right < 10) {
+          found.push(`"${left.text}" runs into "${right.text}"`);
+        }
+      }
       for (const other of cards) {
         if (other === card) continue;
         const o = other.getBoundingClientRect();

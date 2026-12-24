@@ -526,15 +526,26 @@
 
 .hud-help {
   position: absolute;
-  left: 0;
-  right: 0;
+  right: calc(276 * var(--u));
   bottom: calc(18 * var(--u));
+  left: calc(276 * var(--u));
   text-align: center;
+  text-wrap: balance;
   color: var(--kit-ink);
   font-size: var(--kit-text-m);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-shadow: var(--kit-shadow-text);
+}
+
+/* It keeps between the opponent's plate and the settings' button, on a second line where it has to. In a
+   squarer window the plate is over it (`cast.css`), so there it has the whole foot but the button's corner. */
+@media (max-aspect-ratio: 3 / 2) {
+  .hud-help {
+    right: calc(54 * var(--u));
+    bottom: calc(6 * var(--u));
+    left: calc(54 * var(--u));
+  }
 }
 
 /* The result card, over a darkened board. */
@@ -1482,6 +1493,11 @@
   font-weight: 600;
 }
 
+/* One that takes more slots than there are. */
+.hud-set-bonus[data-fits="false"] {
+  font-style: italic;
+}
+
 /* The way on, at the bottom of the column with the sets. */
 .hud-shop-side {
   display: flex;
@@ -1543,6 +1559,13 @@
 }
 
 /* In a portrait window the sets go below, two to a row, and the buttons under them. */
+/* The case is at its narrowest just before it gets a row of its own: a wider font needs a third line there. */
+@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 5 / 4) {
+  .hud-owned-text {
+    -webkit-line-clamp: 3;
+  }
+}
+
 @media (max-aspect-ratio: 1 / 1) {
   .hud-shop-body {
     grid-template-columns: minmax(0, 1fr);
@@ -1732,6 +1755,13 @@
   font-size: var(--kit-text-s);
 }
 
+/* In a wider window it stands clear of a second line of the controls (`.hud-help`), which stand higher there. */
+@media (min-aspect-ratio: 3 / 2) {
+  .hud-notice {
+    bottom: calc(60 * var(--u));
+  }
+}
+
 /*
  * The callout for a big moment, below the board's centre so the trebles above stay clear. The
  * game sets --enter, --pop and --leave (0 to 1) on every frame from its own clock, so the
@@ -1773,6 +1803,11 @@
 .hud-callout[data-tone="maximum"] {
   --tone: var(--kit-gold);
   --tone-shade: #5a360c;
+  /* A longer total than 180 takes a second line in a narrow window. */
+  width: max-content;
+  max-width: calc(100% - 24 * var(--u));
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .hud-callout[data-tone="bust"] {

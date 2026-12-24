@@ -6,6 +6,7 @@ import type { ContentRegistry } from "../content/registry";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
+import { calmConditions } from "../play/conditions";
 import {
   baseConditions,
   conditionsOf,
@@ -467,7 +468,7 @@ function createSession(
       const effect = content.createEffect(twist.id, twist.id, twist.numbers);
       const effects = createPipeline([...ownOf().effects, effect]);
       const { visitTimeMs } = effects.conditions(
-        baseConditions(DEFAULT_PLAY_TIMING),
+        calmConditions(DEFAULT_PLAY_TIMING.visitTimeMs, run.gear.darts),
         effects.initialStates(),
       );
       return twistInfo(twist, content, visitTimeMs);

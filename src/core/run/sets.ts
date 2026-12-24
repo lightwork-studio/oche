@@ -1,5 +1,6 @@
 import type { ContentRegistry } from "../content/registry";
 import type { Trait } from "../content/schema";
+import { PLAIN_GEAR } from "../content/styles";
 import { bonusId, TRAIT_DEFS } from "../content/traits";
 import type { Effect } from "../effects/effect";
 
@@ -20,11 +21,17 @@ export interface SetProgress {
     readonly count: number;
     readonly description: string;
     readonly active: boolean;
+    /** Whether the player has the slots to hold as many upgrades. */
+    readonly fits: boolean;
   }[];
 }
 
-/** Every trait's progress with `upgrades` owned, in the traits' order. */
-export function setProgress(upgrades: readonly string[], content: ContentRegistry): SetProgress[] {
+/** Every trait's progress with `upgrades` owned and room for `slots`, in the traits' order. */
+export function setProgress(
+  upgrades: readonly string[],
+  content: ContentRegistry,
+  slots: number = PLAIN_GEAR.slots,
+): SetProgress[] {
   return TRAIT_DEFS.map((def) => {
     const owned = upgrades.filter((id) => content.get(id).traits?.includes(def.id)).length;
     return {
@@ -35,6 +42,7 @@ export function setProgress(upgrades: readonly string[], content: ContentRegistr
         count,
         description,
         active: owned >= count,
+        fits: count <= slots,
       })),
     };
   });

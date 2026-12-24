@@ -130,7 +130,7 @@ const STEP = 1000 / 60;
  *   it has thrown three darts of a visit, with the fourth to come, at 161 to Osric's 432. Its hazards
  *   that leg are the spinning board and the heavy swell, both at level 1, with the board turned 43.75°.
  * - `run-v13.save` was written by version 13 in the player's fifth run, of the seed `fixture-v13-1`, on
- *   Tuesday Night without the checkout hints, with the Handful. The test player had won the first three
+ *   Tuesday Night without the hints, with the Handful. The test player had won the first three
  *   legs with 207 gold and a run score of 4235, buying the Spare Flight (raised to level 2), the Silver
  *   Service, the Gold Watch and the Slow Pulse. It lost the fourth leg, against the riskier card (Winner
  *   Stays On), with a spare leg left, and plays it again: it has thrown two darts of a visit, at 360

@@ -48,7 +48,7 @@ export interface HudModel {
   readonly checkout: readonly string[] | null;
   /** The player's visit timer, or null when it isn't their visit. */
   readonly timer: HudTimer | null;
-  /** The player's gold, run score, hot streak and crowd, or null when no seat is human. */
+  /** The player's gold, points, hot streak and crowd, or null when no seat is human. */
   readonly economy: HudEconomy | null;
   /** The result card, once the leg is over. */
   readonly result: HudResult | null;
@@ -319,15 +319,17 @@ export interface HudTrait {
 export interface HudSet extends HudTrait {
   /** How many of the player's upgrades belong to it. */
   readonly owned: number;
-  /** How many the full set takes: its last bonus's count. */
+  /** How many the last bonus takes that the player has the slots for. */
   readonly full: number;
-  /** The progress in words: `2 of 4`. */
+  /** The progress to that in words: `2 of 4`. */
   readonly label: string;
   /** Its bonuses, the smallest first, each with how many upgrades it takes. */
   readonly bonuses: readonly {
     readonly count: number;
     readonly text: string;
     readonly active: boolean;
+    /** Whether the player has the slots for it. Without them the text says so instead. */
+    readonly fits: boolean;
   }[];
 }
 
@@ -354,6 +356,8 @@ export interface HudShop {
   readonly owned: readonly HudOwned[];
   /** Slots still free. */
   readonly free: number;
+  /** How many of a kind the bonuses in reach take: `own 2 or 4 of a kind`. */
+  readonly setsHint: string;
   /** Every set trait, in the same order on every visit, whether the player has any of it or not. */
   readonly sets: readonly HudSet[];
   readonly reroll: HudPrice & { readonly enabled: boolean };
@@ -687,7 +691,7 @@ const LOCKED_IN_RUN =
 function noticeOf(run: HudRunInput): HudNotice | null {
   const { notice, screen } = run;
   if (notice === null) return null;
-  const beforeRun = screen === "title" || screen === "confirm";
+  const beforeRun = screen === "title" || screen === "confirm" || screen === "style";
   const text = notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice];
   return { kind: notice, text };
 }
@@ -942,15 +946,28 @@ function buyAction(offer: ShopOfferView): HudPrice {
   }
 }
 
-function setOf(set: SetProgress): HudSet {
-  const full = Math.max(...set.bonuses.map((b) => b.count));
+/** The counts of the bonuses of `sets` that the player has the slots for, or else the lowest one. */
+function countsInReach(sets: readonly SetProgress[]): number[] {
+  const bonuses = sets.flatMap((s) => s.bonuses);
+  const reach = bonuses.filter((b) => b.fits).map((b) => b.count);
+  if (reach.length === 0) return [Math.min(...bonuses.map((b) => b.count))];
+  return [...new Set(reach)].sort((a, b) => a - b);
+}
+
+function setOf(set: SetProgress, slots: number): HudSet {
+  const full = Math.max(...countsInReach([set]));
   return {
     id: set.trait,
     name: set.name,
     owned: set.owned,
     full,
-    label: `${set.owned} of ${full}`,
-    bonuses: set.bonuses.map((b) => ({ count: b.count, text: b.description, active: b.active })),
+    label: `${Math.min(set.owned, full)} of ${full}`,
+    bonuses: set.bonuses.map(({ count, description, active, fits }) => ({
+      count,
+      text: fits ? description : `Out of reach: you have ${slots} slots`,
+      active,
+      fits,
+    })),
   };
 }
 
@@ -1009,7 +1026,8 @@ export function shopOf(shop: HudShopInput, legs: number): HudShop {
       sell: { text: "Pawn", gold: o.refund, label: `Pawn ${o.name} for ${o.refund} gold` },
     })),
     free: Math.max(0, view.slots.total - view.slots.used),
-    sets: view.sets.map(setOf),
+    setsHint: `own ${countsInReach(view.sets).join(" or ")} of a kind`,
+    sets: view.sets.map((set) => setOf(set, view.slots.total)),
     reroll:
       view.reroll.blocked === "rerolls"
         ? { text: "No more rerolls", gold: null, label: "No more rerolls", enabled: false }

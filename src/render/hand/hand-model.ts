@@ -108,27 +108,6 @@ function palmBones(hand: Skeleton): Bone[] {
   ];
 }
 
-/** The distance to a bone's skin. It runs a few hundred thousand times for a hand. */
-function boneDistance(bone: Bone): Distance {
-  const [ax, ay, az] = bone.a;
-  const bx = bone.b[0] - ax;
-  const by = bone.b[1] - ay;
-  const bz = bone.b[2] - az;
-  const perLength = 1 / (bx * bx + by * by + bz * bz);
-  const { ra, rb } = bone;
-  return (x, y, z) => {
-    const px = x - ax;
-    const py = y - ay;
-    const pz = z - az;
-    const along = (px * bx + py * by + pz * bz) * perLength;
-    const t = Math.min(1, Math.max(0, along));
-    const dx = px - bx * t;
-    const dy = py - by * t;
-    const dz = pz - bz * t;
-    return Math.sqrt(dx * dx + dy * dy + dz * dz) - (ra + (rb - ra) * t);
-  };
-}
-
 /** The smaller of two distances, rounded where they meet, over about `k` millimetres. */
 function softMin(a: number, b: number, k: number): number {
   const gap = a < b ? b - a : a - b;
@@ -138,11 +117,39 @@ function softMin(a: number, b: number, k: number): number {
   return least - (h * h) / (4 * k);
 }
 
-/** Several shapes as one, rounded where they meet. */
-function joined(parts: readonly Distance[], k: number): Distance {
+/** Numbers a bone takes in `bonesDistance`'s table. */
+const PER_BONE = 9;
+
+/**
+ * The distance to the skin over `bones` as one shape, rounded where they meet, over about `k`
+ * millimetres. It runs a few hundred thousand times for a hand, so the bones are one flat table.
+ */
+function bonesDistance(bones: readonly Bone[], k: number): Distance {
+  const table = new Float64Array(bones.length * PER_BONE);
+  bones.forEach(({ a, b, ra, rb }, i) => {
+    const bx = b[0] - a[0];
+    const by = b[1] - a[1];
+    const bz = b[2] - a[2];
+    const perLength = 1 / (bx * bx + by * by + bz * bz);
+    table.set([...a, bx, by, bz, perLength, ra, rb - ra], i * PER_BONE);
+  });
   return (x, y, z) => {
     let d = FAR;
-    for (const part of parts) d = softMin(d, part(x, y, z), k);
+    for (let i = 0; i < table.length; i += PER_BONE) {
+      const px = x - (table[i] as number);
+      const py = y - (table[i + 1] as number);
+      const pz = z - (table[i + 2] as number);
+      const bx = table[i + 3] as number;
+      const by = table[i + 4] as number;
+      const bz = table[i + 5] as number;
+      const along = (px * bx + py * by + pz * bz) * (table[i + 6] as number);
+      const t = Math.min(1, Math.max(0, along));
+      const dx = px - bx * t;
+      const dy = py - by * t;
+      const dz = pz - bz * t;
+      const thick = (table[i + 7] as number) + (table[i + 8] as number) * t;
+      d = softMin(d, Math.sqrt(dx * dx + dy * dy + dz * dz) - thick, k);
+    }
     return d;
   };
 }
@@ -150,14 +157,45 @@ function joined(parts: readonly Distance[], k: number): Distance {
 /** Farther than anything on the hand, in millimetres. */
 const FAR = 1e6;
 
+/** Over how much a finger is rounded into the hand, into the finger beside it and at its joints. */
+const ROUNDED = { hand: 10, fingers: 2.5, joints: 3 } as const;
+
 /** The skin: soft where a finger meets the hand, a crease where two fingers touch. */
 function skinDistance(hand: Skeleton): Distance {
-  const palm = joined(palmBones(hand).map(boneDistance), 14);
-  const digits = [hand.index, hand.middle, hand.ring, hand.little, hand.thumb].map((digit) =>
-    joined(digitBones(digit).map(boneDistance), 3),
+  const palm = bonesDistance(palmBones(hand), 14);
+  const digits = [hand.index, hand.middle, hand.ring, hand.little, hand.thumb].map((digit) => ({
+    distance: bonesDistance(digitBones(digit), ROUNDED.joints),
+    ...ballAround(digit),
+  }));
+  // Each finger's rounding takes a quarter of `ROUNDED.fingers` off at most, so past this over the
+  // palm's distance a finger can't reach the skin, not even by way of the others.
+  const clear = ROUNDED.hand + ROUNDED.fingers * (1 + digits.length / 4);
+  return (x, y, z) => {
+    const toPalm = palm(x, y, z);
+    let d = FAR;
+    for (const { distance, centre, radius } of digits) {
+      const dx = x - centre[0];
+      const dy = y - centre[1];
+      const dz = z - centre[2];
+      const least = Math.sqrt(dx * dx + dy * dy + dz * dz) - radius;
+      // Most points are near one or two fingers. The others wouldn't change the result.
+      if (least >= Math.min(toPalm + clear, d + ROUNDED.fingers)) continue;
+      d = softMin(d, distance(x, y, z), ROUNDED.fingers);
+    }
+    return softMin(toPalm, d, ROUNDED.hand);
+  };
+}
+
+/** A ball with the whole finger in it, its rounded joints too. */
+function ballAround({ joints, radii }: Digit): { readonly centre: Point; readonly radius: number } {
+  const middle = (axis: 0 | 1 | 2): number =>
+    joints.reduce((sum, joint) => sum + joint[axis], 0) / joints.length;
+  const centre: Point = [middle(0), middle(1), middle(2)];
+  const reach = joints.map(
+    ([x, y, z], i) =>
+      Math.hypot(x - centre[0], y - centre[1], z - centre[2]) + (radii[i] ?? 0) + ROUNDED.joints,
   );
-  const fingers = joined(digits, 2.5);
-  return (x, y, z) => softMin(palm(x, y, z), fingers(x, y, z), 10);
+  return { centre, radius: Math.max(...reach) };
 }
 
 const BOUNDS: Bounds = { min: [-36, -160, -44], max: [92, 60, 128] };

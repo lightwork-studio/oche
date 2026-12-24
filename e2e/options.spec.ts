@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { focused, hold, look, PAD, plugIn, tap } from "./gamepad";
+import { drawNothing } from "./gpu-work";
 import {
   advance,
   drawFrame,
@@ -54,6 +55,7 @@ test("keys, mouse buttons and the other options are the player's to pick, and ar
   page,
 }) => {
   test.setTimeout(150_000);
+  await drawNothing(page);
   await page.goto("/?seed=options");
   await waitForReady(page);
   await page.getByTestId("title-settings").click();
@@ -140,8 +142,8 @@ test("the safe colours change the board and the HUD at once, and back", async ({
     await settingsPage(page, "picture");
     await page.getByTestId("safe-colours").click();
     await page.keyboard.press("Escape");
-    // The scene draws what is new with its next step.
-    await advance(page, 20);
+    // It shows in the next frame, also when no time passes that would move anything.
+    await advance(page, 0);
   };
   await turn();
   await expect.poll(alarm).not.toBe(usual);
@@ -163,6 +165,7 @@ test("the safe colours change the board and the HUD at once, and back", async ({
 
 test("a gamepad's buttons are changed with the gamepad", async ({ page }) => {
   test.setTimeout(120_000);
+  await drawNothing(page);
   await plugIn(page);
   await page.goto(scenarioUrl("run-paused", "1"));
   await waitForReady(page);
@@ -190,4 +193,63 @@ test("a gamepad's buttons are changed with the gamepad", async ({ page }) => {
   await advance(page, 50);
   expect((await readState(page)).game?.phase).toBe("flight");
   await hold(page, PAD.rightBumper, 0);
+
+  // With the settings open over the leg every button is for them: the answer, and what selects.
+  await advance(page, 1500);
+  await page.getByTestId("settings-button").click();
+  await settingsPage(page, "controls");
+  await page.getByTestId("bind-throw-pad").focus();
+  const game = async () => (await readState(page)).game;
+  const before = await game();
+  expect(before?.phase).toBe("aiming");
+  // A step hears of the button before the page does.
+  const press = async (button: number): Promise<void> => {
+    await hold(page, button);
+    await advance(page, 50);
+    await look(page);
+    await hold(page, button, 0);
+    await advance(page, 50);
+    await look(page);
+  };
+  for (const [button, name] of [
+    [PAD.rightTrigger, "RT"],
+    [PAD.a, "A"],
+  ] as const) {
+    await press(PAD.a);
+    await press(button);
+    await expect(said(page)).toHaveText(`Throw is on ${name} now.`);
+  }
+  await press(PAD.a);
+  await expect(said(page)).toContainText("Press a gamepad button for Throw.");
+  const after = await game();
+  expect(after?.phase).toBe("aiming");
+  expect(after?.darts).toEqual(before?.darts);
+});
+
+test("a mouse with the breath on one button throws with the other", async ({ page }) => {
+  test.setTimeout(90_000);
+  await drawNothing(page);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "oche.settings",
+      JSON.stringify({ version: 1, bindings: { breathe: { hand: "Mouse2" } } }),
+    ),
+  );
+  await page.goto(scenarioUrl("run-no-hints", "1"));
+  await waitForReady(page);
+  await advance(page, 600);
+  await page.mouse.move(640, 290);
+  await page.mouse.down({ button: "right" });
+  await advance(page, 500);
+  expect((await readState(page)).game?.breath.steadiness).toBeGreaterThan(0.5);
+  await page.mouse.down();
+  await advance(page, 20);
+  const thrown = await readState(page);
+  expect(thrown.game?.phase).toBe("flight");
+  expect(thrown.input.buttons).toEqual([0, 2]);
+  // Whichever is let go first, the other is still held.
+  await page.mouse.up({ button: "right" });
+  expect((await readState(page)).input.buttons).toEqual([0]);
+  await page.mouse.up();
+  expect((await readState(page)).input.buttons).toEqual([]);
 });

@@ -329,6 +329,55 @@ describe("both sides have changed", { timeout: 30_000 }, () => {
   });
 });
 
+describe("runs with starting styles", { timeout: 30_000 }, () => {
+  it("starts a new run in the page's own game", async () => {
+    const pc = createPc({ text: null }, "a");
+    await pc.start();
+    expect(pc.throwDarts(4, true)).toBe(4);
+    expect(pc.run()).toMatchObject({ status: "playing" });
+  });
+
+  it("replaces a run in the middle of a leg in the page's own game, and counts both once", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => {
+      expect(a.throwDarts(5)).toBe(5);
+      expect(a.throwDarts(4, true)).toBe(4);
+    });
+    expect(a.run()).toMatchObject({ number: 2, status: "playing", results: [] });
+    expect(a.run()?.seed).not.toBe("first");
+    const { totals } = a.profile();
+    // Of the leg left behind the finished visits count.
+    expect(totals).toMatchObject({ runs: 2, legsWon: 1 });
+    expect(totals.darts).toBeGreaterThan(20);
+    await visit(b);
+    expect(b.texts()).toEqual(a.texts());
+  });
+
+  it("joins PCs that played different styles, each run under its own", async () => {
+    const { a, b } = await twoPcs();
+    await visit(a, () => a.playLeg("", 15, false));
+    await visit(b);
+    await offline(a, () => {
+      a.playLeg("on-a", 16, false, "old-pair");
+      a.playLeg("on-a-2", 17, true, "handful");
+    });
+    await offline(b, () => {
+      b.playLeg("on-b", 30, false, "all-weathers");
+      b.playLeg("on-b-2", 31, true, "all-weathers");
+    });
+    for (const pc of [a, b, a, b]) await visit(pc);
+    expect(a.texts()).toEqual(b.texts());
+    const { styles, style } = a.profile();
+    expect(Object.keys(styles)).toHaveLength(3);
+    expect(styles).toMatchObject({
+      "old-pair": { won: 0, lost: 1 },
+      "all-weathers": { won: 0, lost: 1 },
+    });
+    // The next run is offered with the style of the run that is there to go on with.
+    expect(style).toBe(a.run()?.style);
+  });
+});
+
 describe("a reset", { timeout: 30_000 }, () => {
   it("reaches the other PC, which keeps a copy of what it took away", async () => {
     const { a, b } = await twoPcs();

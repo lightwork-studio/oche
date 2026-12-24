@@ -317,6 +317,13 @@ apart from a short list of marks, edges and black shades that carry no dark text
 
 Text that sits straight on the 3D scene (the controls line, the callout, the gold float) carries
 `--kit-shadow-text` or a dark banner behind it, so it reads on the brightest part of the board.
+The number beside the aim, which shows what the aimed field scores once effects change the scoring
+([`src/render/aim-points.ts`](../src/render/aim-points.ts)), has the reticle's dark outline instead.
+It is small and a little see-through, and fades with the smoke over the aim.
+It is brass light with a triangle up for more than the field's plain score, alarm with a triangle
+down for less, ink without a triangle for the same, and the word "Bust" for a bust.
+A run without hints doesn't show it. The player's text size enlarges it, and the colour-blind safe
+palette swaps its colours like the HUD's.
 
 ### Colour-blind safety
 
@@ -335,12 +342,13 @@ and nothing else. With them off, nothing changes.
 - **What the setting swaps:** the board's green and red rings become blue and orange on the classic board. The other
   venues' boards already pass and stay. `--kit-alarm` becomes a rose and `--kit-good` a cyan, and the
   rarity tones and inks go from dark to light as well as round the colours. In the player's dart case,
-  where a rarity is only the edge of a row, each also gets a line of its own: dotted, dashed or double.
+  where a rarity is only the edge of a row, each also gets a line of its own: dotted, dashed or double. On a starting style's card what it gives is in the
+  rarities' blue instead of a green, away from the claret of its price. Both have a sign before them too.
 - **What stays:** brass and blue for whose turn it is, and claret and navy for the two cards. They pass as
   they are.
 - **How it is measured.** `src/testing/colour-vision.ts` shows a colour as someone with full protanopia,
-  deuteranopia or tritanopia sees it, and measures how far apart two are (CIEDE2000, where about 2 can just be told
-  apart side by side). `palette.test.ts` and `skins.test.ts` hold every pair that means something
+  deuteranopia or tritanopia sees it, and measures how far apart two are (CIEDE2000, where about 1 is the least
+  an eye tells side by side). `palette.test.ts` and `skins.test.ts` hold every pair that means something
   different to a least distance for all three. `kit.test.ts` holds the swapped colours to the
   contrast targets above.
 
@@ -393,11 +401,15 @@ Sizes are in `--u`, a 720th of the window height, so the UI scales with the wind
 
 **Larger writing.** The settings have two larger sizes of it, for the whole HUD (`src/ui/text-size.css`).
 They only swap the tokens from `--kit-text-2xs` to `--kit-text-xl`: the smallest grow by a third, and what is
-large already stays. Where a screen has no room for that, it makes some: panels by the board are wider, the
-summary has its rows two to a line, the styles leave out where they come from in a squarer window, and what is for sale
-and the sets in the shop scroll between its head and its buttons. `e2e/text-size.spec.ts` looks for writing
-that is cut off, sticks out or lies over something, on the fullest screens in every size, in five
-windows from 800×600 to 3440×1440.
+large already stays. Where a screen has no room for that, it makes some:
+panels by the board are wider where the board leaves room, notes of what was earned are one line, the line with
+the controls takes two, the summary has its rows two to a line, the styles leave out where they come from in a
+squarer window, and what is for sale and the sets in the shop scroll between its head and its buttons.
+
+`e2e/text-size.spec.ts` looks for writing that is cut off, sticks out or lies over something, on the thirteen
+fullest screens in every size and in eight windows from 600×900 to 3440×1440, each once more in letters 6 %
+wider. Another system rounds letters differently, so **a page that is full to the edge on one PC is cut off on the
+next**: leave that much room.
 
 ## Shapes, space and depth
 
@@ -467,7 +479,9 @@ lands with them, so a calmer picture would show the player something that isn't 
 - the reticle's sway and drift, and how it follows the hand. The settings' sway assist makes it steadier;
 - a board that spins, swings or rides the heavy swell, and the darts in it;
 - a sticky floor that holds the aim back, and the smoke and the light as they move over the board;
-- a dart's flight, which is a quarter of a second.
+- a dart's flight, which is a quarter of a second;
+- the points beside the aim, which go where the aim goes and fade with the smoke. Nothing in them moves by
+  itself.
 
 ## The hand and the darts
 
@@ -497,8 +511,8 @@ upper left as if by the lamp over the board. It is built in code (`src/render/ha
 _The hand drawn back, ready to throw (`hand-rest`)._
 
 **The reticle with the Flick controls.** While the button is held the reticle's ring closes and an arrow
-over it points up: the hand has the dart, and this is the way to push. It opens again as the dart leaves
-or the player draws back.
+over it points up: the hand has the dart, and this is the way to push. The mouse pointer is gone for that
+moment and the reticle stays where it was. It opens again as the dart leaves or the player draws back.
 
 ## The crowd and the big moments
 

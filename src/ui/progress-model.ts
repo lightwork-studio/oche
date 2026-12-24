@@ -13,7 +13,7 @@ import {
   progressOf,
   statOf,
 } from "../core/meta/stats";
-import { UNLOCKS } from "../core/meta/unlocks";
+import { isOpen, UNLOCKS } from "../core/meta/unlocks";
 
 /**
  * What the player reads of their profile (`core/meta/`), as plain data: the record book with its
@@ -133,11 +133,12 @@ export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
     kind: "book",
     title: "Record book",
     note: unsaved === null ? null : PROGRESS_NOT_SAVING[unsaved],
-    statsLine: "Visits count at the board's own values, whatever your upgrades add to them.",
+    statsLine:
+      "Visits count by their first three darts, at the board's own values, whatever your upgrades add.",
     stats: statGroups(profile),
     unlocks: goalsOf(
       UNLOCKS.map((u) => {
-        const done = profile.unlocks.some((e) => e.id === u.id);
+        const done = isOpen(profile, u.kind, u.id);
         const goal = (name: string): HudGoal =>
           goalOf(u.id, name, u.how, done, progressOf(profile, u.condition));
         if (u.kind === "style") {

@@ -15,8 +15,11 @@ import type { Vec2 } from "../core/vec2";
  * is the same: when to let go. It has no randomness: the same push always does the same.
  *
  * **Fair on every setup.** Lengths only count against each other, so neither the mouse's speed nor the
- * window's size changes a throw. Times come from the events themselves, not from the frame they were
- * seen in, and are read between the samples, so neither the frame rate nor the mouse's report rate does.
+ * window's size changes a throw, as long as the whole push is seen. The pointer is held for that
+ * (`pointer-hold.ts`): the edge of the screen would cut a push off and make it look too fast. Where the
+ * browser doesn't allow it, no push counts as hard (`neverHard`). Times come from the events themselves, not
+ * from the frame they were seen in, and are read between the samples, so the frame rate changes nothing and
+ * the mouse's report rate no more than a few millimetres.
  *
  * This is all outside the core. What comes out is a push in millimetres (`PlayInput.push`), and breath,
  * sway and hazards work on the dart as on any other.
@@ -35,6 +38,8 @@ export interface Flick {
   readonly leanDeg: number;
   /** How long its middle takes, from a tenth to nine tenths of the way, in milliseconds. */
   readonly tookMs: number;
+  /** When that middle begins, in the samples' time. */
+  readonly fromMs: number;
 }
 
 /** A push may lean this far and still be straight, in degrees. A wrist's own arc stays inside. */
@@ -59,7 +64,7 @@ export interface FlickResult {
 }
 
 /** What `flick` does to the dart. */
-export function flickResult({ leanDeg, tookMs }: Flick): FlickResult {
+export function flickResult({ leanDeg, tookMs }: Pick<Flick, "leanDeg" | "tookMs">): FlickResult {
   const lean = Math.max(0, Math.abs(leanDeg) - CLEAN_LEAN) * Math.sign(leanDeg);
   const x = clamp(lean * SIDE_MM, -SIDE_MAX, SIDE_MAX);
   const slow = Math.max(0, tookMs - CLEAN_MS.max);
@@ -70,6 +75,16 @@ export function flickResult({ leanDeg, tookMs }: Flick): FlickResult {
     speed: slow > 0 ? "soft" : fast > 0 ? "hard" : "clean",
     side: x < 0 ? "left" : x > 0 ? "right" : "clean",
   };
+}
+
+/**
+ * `result` of a push that can't have been too hard, whatever its time says: a stick goes all the way
+ * however it is pushed, and a pointer may have been stopped by the edge of the screen.
+ */
+export function neverHard(result: FlickResult): FlickResult {
+  return result.speed === "hard"
+    ? { ...result, speed: "clean", push: { x: result.push.x, y: 0 } }
+    : result;
 }
 
 /** Furthest a push may lean from straight up and still throw, in degrees. */
@@ -110,7 +125,8 @@ export function readFlick(
   const at = (share: number): number => timeAt(push, start.y + rise * share);
   const held = Math.max(0, releasedMs - end.atMs - HOLD_MS);
   // The slow start and the slow end of a push are where hands and mice differ the most.
-  return { leanDeg, tookMs: Math.max(0, at(0.9) - at(0.1)) + held };
+  const fromMs = at(0.1);
+  return { leanDeg, tookMs: Math.max(0, at(0.9) - fromMs) + held, fromMs };
 }
 
 /**

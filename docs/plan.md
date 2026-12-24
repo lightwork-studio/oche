@@ -95,9 +95,10 @@ Final lists will be kept as data in `src/core/content/`.
 
 ### Scoring
 
-A run score adds up points per dart, times a streak, times the crowd, plus effect bonuses.
-The end of the run multiplies it once, for the night it was played on and for playing without the
-checkout hints. How somebody throws makes no difference, since no way of throwing is stronger. A daily
+**Points** add up at the oche: those of each dart, times a streak, times the crowd, plus effect bonuses.
+At the end of the run they are multiplied once, for the night it was played on and for playing without the
+hints, and that is the **run score**. The game calls the two numbers by these names everywhere.
+How somebody throws makes no difference, since no way of throwing is known to be stronger. A daily
 seeded run keeps a local best score. A global leaderboard may come later (see the roadmap).
 
 ## Tech
@@ -225,7 +226,11 @@ slot, each level costs half the first price more than the one before, and pawnin
 everything paid. The run keeps only the levels above the first (`RunState.levels`). The traits and
 their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` works out which are in
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
-but without a state slot, so no save holds it and changing one never breaks a leg in play. What
+but without a state slot, so no save holds it and changing one never breaks a leg in play. A bonus that
+takes more upgrades than the run has slots shows as out of reach in the shop. An upgrade that pulls darts
+onto a ring reaches a few millimetres from the ring's edge on the player's own board, so it still catches
+some around a ring that a style or another upgrade has widened. Whatever is added, every upgrade has to
+change something with every style and beside the others (`styles-upgrades.test.ts`). What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
 unlocks narrow it. A run stores the set of upgrades that were unlocked when it
 started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
@@ -242,7 +247,8 @@ progression can raise the numbers of a run without a style of its own.
   leg's hazards are built with. Plain gear makes no effect at all, so a run with the _House Darts_
   plays, dart for dart, as it did before there were styles.
 - **The opponent** always has three darts and never feels the player's style. The 15 seconds and the
-  breath are for the visit, however many darts it has.
+  breath are for the visit, however many darts it has. Only the least time that effects leave for one
+  goes by the darts: 5 seconds for three, and as much a dart for two or four (`leastVisitMs`).
 - **Not every visit has three darts.** What goes by the player's own number: the visit on screen, the
   darts left, the hand, the checkout solver and the simulator's bots, an upgrade that adds a dart
   (_Spare Flight_), the effects that name the first or the last dart, and the base pay, since a style
@@ -252,12 +258,14 @@ progression can raise the numbers of a run without a style of its own.
   score that takes all of them, such as 200, shows no route.
 - **A 180 is three treble 20s.** The profile's tons, 180s and best visit count the first three darts
   of a visit (`src/core/run/tally.ts`), or four darts would make them ordinary. Two darts can't
-  score one, which is part of the _Old Pair_'s price. The callout comes when the first three darts or
-  the whole visit make exactly 180.
+  score one, which is part of the _Old Pair_'s price. The callout comes when a visit
+  whose first three darts, or all of them, make exactly 180 is over. It says the visit's total, so four
+  treble 20s are called as 240, and the camera goes for the dart that made the 180. A dart from
+  _Spare Flight_ is called in the same way.
 - **Choosing.** New run always asks, with the last style used already in focus, so somebody who
   just wants to play presses once more. A locked style shows what opens it and how far the player is.
   The question about a saved run comes first, and nothing is replaced before a style is picked.
-  The night and the checkout hints are on the same screen, set as they were last time, so they are
+  The night and the hints are on the same screen, set as they were last time, so they are
   no further question.
 
 **League nights.** The difficulty is the night of the week a run is played on
@@ -277,11 +285,11 @@ player is offered the Tuesday first.
 - **A run's terms** (`src/core/run/terms.ts`, `RunState.terms`) are the night, whether the hints are
   on, and a copy of the numbers both gave it. They are fixed as the run starts, so a balance pass changes
   no run in play, and neither does the player.
-- **The score.** The run adds up its score at plain values, and the factors apply once to the whole of
-  it, in the summary and in the player's best (`finalScore`). Without hints it is another ×1.25. The
+- **The score.** The run adds up its points at plain values, and the factors apply once to the whole of
+  them, in the summary and in the player's best (`finalScore`). Without hints it is another ×1.25. The
   points at the oche are the same on every night.
-- **Hints** are what the game works out for the player: the checkout route. Anything new of that kind
-  belongs to the same switch.
+- **Hints** are what the game works out for the player: the checkout route, and the points of the aimed
+  field beside the aim (`src/render/aim-points.ts`). Anything new of that kind belongs to the same switch.
 - **A spare leg.** A leg lost while a spare is left is played again. The run goes back to what it had as
   the leg began: gold, score, upgrades and what the effects remember. There is no shop in between. The
   opponent, the card, the twist and the hazards stay, but the leg has a seed of its own, so the sway and
@@ -299,13 +307,14 @@ version with a migration (`src/core/run/save.ts`):
 - removing or renaming an upgrade, or removing one of its levels. Every run lists the upgrades it can
   draw from, so this touches every save, not only those of players who own it;
 - fewer charges a leg (`perLeg`) than a saved leg has spent;
-- fewer slots, or fewer offers on the counter;
+- fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
 - removing or renaming a hazard, a twist, a habit, a house rule, a starting style or a night, or
   removing an opponent;
-- narrowing what a style's or a night's numbers may be (`GEAR_LIMITS`, `TERM_LIMITS`) past what a saved
-  run holds;
+- adding, removing or renaming a number of the gear or the terms (`Gear`, `RunTerms`), since a run has to
+  hold exactly those, or narrowing what one may be (`GEAR_LIMITS`, `TERM_LIMITS`) past what a saved run
+  holds;
 - building one of the first four with another factory, adding, removing or renaming one of its factory's
   numbers, or narrowing a number's range past one a saved leg can hold;
 - whether a twist clears the hazards (`Effect.clearsHazards`), or any other change to which numbers a
@@ -317,10 +326,10 @@ version with a migration (`src/core/run/save.ts`):
 
 These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
 rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
-play goes on with the new numbers. A style's and a night's numbers can change too, but a run in play keeps
-its own: what the night does to the score and how many spare legs it has, and the strengths and caps of
-the leg it is at. The one exception is what a single 1 scores: a leg saved with a
-player on 1 is refused when nothing finishes 1 any more.
+play goes on with the new numbers. What a style or a night gives can change too, fewer slots and fewer
+spare legs included, but a run in play keeps its own numbers: its gear, its terms, and the strengths and
+caps of the leg it is at. The one exception is what a single 1 scores: a leg saved with a player on 1
+is refused when nothing finishes 1 any more.
 
 New content needs no new version, so an older copy of the game that lacks it takes the save for a
 damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over it.
@@ -331,6 +340,52 @@ can't appear without content that older builds refuse anyway. Such a save was ne
 read, and every other save looks as it did. The loader has to refuse the field without that content. How
 far the board had swung when a dart stuck (`ThrownDart.shift`) came that way: it is only written while
 a _Heavy Swell_ has built up, and refused at any other time.
+
+**Old saves in the tests.** `src/testing/saves/` checks saves the way players use them. Its tests run with
+`pnpm test`:
+
+- **Twins** (`twins.test.ts`): a leg that is saved and loaded after every step that saves goes dart for
+  dart like the same leg played straight through. The legs are put together from the registries, so new
+  upgrades, hazards, twists, habits and house rules are in it on their own. Anything else a leg or a run
+  can be played with, such as the night, a spare leg or Flick, gets a line in `DIMENSIONS` (`legs.ts`).
+- **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
+  game's code of that version. They load, keep what they had, get for every newer field what their
+  version played with, and play their leg to its end in `sets/ends.json`. What a loaded save has to hold
+  is written by hand in `expected.ts`, apart from the migrations it checks. Some of them go on into
+  the next legs (`further.test.ts`).
+- **Damage** (`damage.test.ts`) and **the profile** (`profile.test.ts`), which counts the same runs to the
+  same totals in any order, those with a leg lost and played again among them. A new profile version gets
+  its tests there: what the version before it had, and that it counts on from there.
+
+What to run, and when:
+
+- `pnpm saves:add` in every change that raises the save version, once its format is final. It records a
+  set with the new version's code, and a test fails until there is one. If a run can now start with
+  something else, add it to `STARTS` in `record.ts` first. Write what older saves get for the new fields
+  into `expected.ts`, by hand. Commit the set and `ends.json`. The script says which content no leg of the
+  set is played with, and which short moments of a leg no save is from. It doesn't replace a set: until the version is released, `--replace` does, and from
+  then on the set stands for the files players have. `ends.json` keeps the commit and Git's hash of the
+  `src/core` that wrote each set.
+- `pnpm saves:add <commit>` records a set with older code. The ends it writes are that code's. Where today's
+  code plays a leg differently, as it does for some of versions 6 and 7, the tests fail until
+  `pnpm saves:ends` has written down today's end and why.
+- Nothing, when the ladder gets more legs. That needs no new version, and a run in play goes on up the
+  longer ladder, which the tests expect.
+- `pnpm saves:ends` when only the ends of old saves differ, and the change is meant to do that: a leg in
+  play goes on with today's upgrades and set bonuses, and a leg that hasn't started takes today's numbers.
+  It lists the saves that moved with their upgrades, hazards, twist and quirk, and changes nothing. They
+  should all have what was changed. Then `pnpm saves:ends "<why>" [words of a name]...` writes today's end
+  and the reason beside the end the save had when it was written, which stays for good. The reason takes
+  the place of the one before, so it says all that moved the leg since then. To correct a wrong reason,
+  run it again with the right one and the names of the saves, which also works when their ends stay. A test that names a field is
+  never a matter for this script, which does nothing until `expected.ts` and the game agree.
+- `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
+  files than `pnpm test`, in about three minutes.
+
+27 older saves end differently today. Version 8 moved 21 of them: seven by its set bonuses, four by its
+board for each player, six by both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and
+one by that and the boards. The starting styles (#27) moved eight, two of which had moved before: seven by
+ring pulls that reach from the edge of the ring, and one by a pull that follows a swinging board.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
@@ -348,7 +403,9 @@ from playing, and the game tells them.
   couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
   counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
   its run, because the game stopped between the two saves, catches up when the run loads, from the run
-  and from its backup. A leg the player leaves for a new run counts its finished visits. A lost leg
+  and from its backup. A leg the player leaves for a new run counts its finished visits,
+  but not their gold while a spare leg is left, since the leg would pay nothing if it was lost. For the
+  same reason that gold earns no unlock before the leg is won. A lost leg
   that is won after going back to an older save counts as won, and a won one stays won. A leg that is
   lost and played again with a spare leg counts each time it is played, so the profile remembers of a run
   how many legs it won and whom it lost to, and not only how many legs it played. When a lost leg
@@ -365,7 +422,9 @@ from playing, and the game tells them.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
-  is open. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
+  is open. A player who did enough before the game had an unlock has it as soon as the profile is read
+  (`withMetUnlocks`), so nothing says it is new in a later run. It is kept as run 0's, which no run is,
+  so no run's summary lists it. It is written with the profile's next change. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
   profile and for the names Steam has for them ([steam.md](steam.md)).
 - **Styles.** The profile keeps the runs won and lost with each starting style, and the style of the
   last run, which is the next one offered. Runs finished before there were styles count as the _House
@@ -431,8 +490,8 @@ can change freely too, and saves outlive it:
   and an opponent that are missing included, so nothing in it can have been changed;
 - a save dealt from other tables can't be compared with a draw that is gone. It must hold only what
   the content allows: hazards, twists, opponents and habits that exist, each once, and numbers in their
-  factories' ranges, which are what keeps a leg playable, together with a floor of five seconds under
-  a visit's time (`MIN_VISIT_TIME_MS`). It goes on as it was, and the next leg is dealt from today's
+  factories' ranges, which are what keeps a leg playable, together with a floor under a
+  visit's time, five seconds for three darts (`leastVisitMs`). It goes on as it was, and the next leg is dealt from today's
   tables.
 
 Naming other tables gives a tampered save the second, looser check. That is accepted: a save is a file
@@ -511,10 +570,10 @@ The cards, the announcement and the leg's first visit say so.
 A quirk takes hold when the darts are pulled out, and the HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
-`MIN_VISIT_TIME_MS`, and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
+five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
 A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
 takes its full second off the clock while the leg's hazards leave room for all of them above
-`MIN_VISIT_TIME_MS`, and an equal share of the room when they don't, so every treble still counts both
+that, and an equal share of the room when they don't, so every treble still counts both
 ways. The HUD says the time really lost.
 
 A quirk passes, so a check on a saved leg can't go by what it is doing at the time: a player on 1 loads
@@ -603,19 +662,38 @@ an aim, a throw, a push and whether the breath is held.
   middle takes. Up to 10° and between 25 and 150 ms is clean and goes exactly where the reticle is as
   the player lets go. A slower push drops, a crooked one goes to its side, and the help line says
   what was off. Holding still at the top makes it softer, and drawing back lets the player think again.
-  - **Fair.** Only times and angles count, never lengths, so the mouse's speed and the window's size
-    change nothing. Times are the events' own, so the frame rate doesn't either (`flick.test.ts`).
+  - **The pointer is held** from the press until the dart leaves (`pointer-hold.ts`, the browser's pointer
+    lock), so no edge stops a push, and the pointer is back in its place for the next dart. Escape,
+    or the window losing the focus, takes the push back and throws nothing. That Escape doesn't pause
+    the game too. A click with the other controls never holds the pointer.
+  - **Where the browser won't hold it,** the pointer moves with the push. On its way back the hand moves
+    only the pointer and not the aim, so three darts in a row go where the first one went. A push the
+    top of the screen cut short can look too fast, so there no push counts as hard, and one with no room left
+    to push throws nothing and says so. What is left: after a push past the edge, nobody knows how far
+    the hand really went, so when it comes all the way back it takes the aim down by the rest.
+  - **Fair.** Only times and angles count, never lengths. Held, the whole push is seen, so the mouse's
+    speed and the window's size change nothing, and the edges don't either. Times are the events' own, so
+    the frame rate changes nothing, and how often the mouse reports a few millimetres at most.
   - **As strong as a click.** `flick-strength.test.ts` throws at the treble 20 with the same made-up hands
-    both ways. A steady hand scores 45.0 points a dart with a click and 44.8 with a flick, a beginner's
-    44.3 and 43.6, and a wild push 20.5. How hands really push is a guess. So flicking needs no factor on
-    the score.
+    both ways, and each push goes through a made-up mouse, the edges of the screen and the game's own
+    reading. A steady hand scores 45.3 points a dart with a click and with a flick, a beginner's 44.6 and
+    43.7, and a wild push 21.6. The steady hand stays within 5% of the click in windows from 800 × 600 to
+    3840 × 2160 and from 800 to 6400 DPI, with the pointer held and without. `flick-leg.test.ts` plays
+    whole legs both ways, and the darts land as close to where the player meant them, within a tenth. How
+    real hands push still has to show. Flicking needs no factor on the score by this.
 - **Gamepad** (`gamepad.ts`, `controls.ts`). It is polled once a frame through the browser's standard
   layout, in the desktop build too. Pressing a button or moving a stick makes it the device in use, and
-  moving the mouse or pressing a key gives that back. The prompts follow, with the names of the kind of pad
+  pressing a key, clicking, or moving the mouse by 6 pixels within a quarter of a second gives that back. A
+  nudge of the table doesn't, nor does the mouse while a stick is out of its dead zone. A stick has to go
+  further to leave that zone (0.24) than to be back in it (0.18), so one at its edge doesn't switch to and
+  fro. A click takes the aim in any case, and then the stick has to go back to its middle before it has it
+  again, so one that is stuck leaves the mouse alone. The prompts follow, with the names of the kind of pad
   it is. Unplugging the one in use pauses the game. It is ignored while the window isn't in front.
 - **Focus** (`src/ui/focus.ts`, `focus-grid.ts`). One system moves the focus on every screen, for the arrow
   keys and the pad. It works out what is next from where the controls are, so a new page adds itself
-  as a layer and says at most where the focus starts.
+  as a layer and says at most where the focus starts. When a control goes away or its page is drawn anew,
+  the focus comes back to the same place, but only if a key or the pad brought it there: after a click
+  with the mouse, Enter must not press what now stands where the click was.
 
 **The lesson.** Eleven short steps teach somebody who never threw a dart (`src/core/lesson/lesson.ts`): the
 ring, the throw, the sway, the breath, a visit from 501 against the clock, the treble, a bust on purpose,

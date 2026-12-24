@@ -210,6 +210,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./legs")).ownBoard(),
   },
   {
+    name: "leg-changed-scores",
+    description:
+      "Upgrades that change what fields score, and the number beside the aim that shows it: more for trebles, bulls and the 5, nothing for singles. It fades as smoke drifts over the aim. The mouse aims.",
+    load: async () => (await import("./legs")).changedScores(),
+  },
+  {
     name: "leg-wide-labels",
     description:
       "A visit of four darts with the widest labels: a miss and three bulls. Played on, the next visit is a miss and two bulls.",
@@ -428,6 +434,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./runs")).shopFull(),
   },
   {
+    name: "run-shop-three-slots",
+    description:
+      "The shop after the first leg with the All-Weathers: three slots, so the bonuses for a full set of four are out of reach.",
+    load: async () => (await import("./runs")).shopThreeSlots(),
+  },
+  {
     name: "run-choice",
     description:
       "After three legs won and the shop left, the fourth leg's two opponent cards at the Harbour Bar: Nell, the riskier rival, on a long night of 701, and Bram, the gentler, with a side bet.",
@@ -540,7 +552,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "run-no-hints",
     description:
-      "A leg on Saturday Night without the checkout hints: the player is on 100 and gets no route.",
+      "A leg on Saturday Night without the hints: the player is on 100 and gets no route.",
     shotAtMs: 600,
     load: async () => (await import("./nights")).noHints(),
   },
@@ -576,6 +588,12 @@ export const scenarios: readonly Scenario[] = [
       "The same notes under a habit, a twist and two hazards, the fullest the right column gets.",
     shotAtMs: 1500,
     load: async () => (await import("./progress")).twistEarned(),
+  },
+  {
+    name: "benchmark",
+    description:
+      "The game playing itself, run after run through every venue, for the measurements.",
+    load: async () => (await import("./benchmark")).benchmark(),
   },
 ];
 

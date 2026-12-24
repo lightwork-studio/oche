@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   type BoardGeometry,
   type BoardModifiers,
@@ -13,6 +12,8 @@ import { safeSkin } from "./board/skins";
 import { BASE_FOV_DEG, EYE_HEIGHT, verticalFovDeg } from "./camera";
 import type { Zoom } from "./camera-move";
 import { withCrowd } from "./crowd";
+import { createPicture, type Picture } from "./picture";
+import { createReflections, type Reflections } from "./reflections";
 import {
   BOARD_CENTRE_HEIGHT,
   OCHE_DISTANCE,
@@ -37,21 +38,30 @@ export function createBoardScene(
 ): SceneFactory {
   return ({ root, settings }: SceneContext): SceneView => {
     const stage = createStage(root, modifiers, venue);
+    // A setting may change the picture while its state stays the same.
+    const unsubscribe = settings.subscribe(stage.picture.lose);
     let timeMs = 0;
     return {
       update(dtMs) {
         // Nothing moves on a bare board, only in the room around it.
         timeMs += dtMs;
       },
-      render() {
-        stage.showRoom({ timeMs, level: 1, reducedMotion: settings.reducedMotion() });
+      render(again = false) {
+        const reducedMotion = settings.reducedMotion();
+        stage.setSafeColours(settings.get().colours === "safe");
+        if (!stage.picture.needs(timeMs, reducedMotion) && !again) return false;
+        stage.showRoom({ timeMs, level: 1, reducedMotion });
         stage.render();
+        return true;
       },
       venue: () => stage.venue,
       resize: (width, height) => stage.resize(width, height),
       boardToViewport: (point) => stage.boardToViewport(point),
       viewportToBoard: (point) => stage.viewportToBoard(point),
-      dispose: () => stage.dispose(),
+      dispose() {
+        unsubscribe();
+        stage.dispose();
+      },
     };
   };
 }
@@ -68,8 +78,18 @@ export interface Stage {
   /** The board the stage draws now (`board.geometry`). */
   readonly geometry: BoardGeometry;
   /** The room reflection, for metal that should mirror the same room as the wire. */
-  readonly reflections: THREE.Texture;
+  readonly reflections: Reflections;
+  /**
+   * What the canvas shows, for a scene to leave out the frames that would draw it again. It is lost
+   * when the canvas gets another size, the room changes or the graphics card loses it.
+   */
+  readonly picture: Picture;
   render(): void;
+  /**
+   * Has the graphics driver start on the shaders of everything in the scene, shown or not, in the
+   * background where it can.
+   */
+  compile(): void;
   /**
    * Enlarges the picture about a point of the board, for the frames drawn until it is called with
    * null. `boardToViewport` and `viewportToBoard` go with the picture while it lasts. So a scene
@@ -157,17 +177,21 @@ function buildStage(
   renderer.shadowMap.type = THREE.PCFShadowMap;
   root.appendChild(renderer.domElement);
 
+  const picture = createPicture();
+
   const scene = new THREE.Scene();
   const background = new THREE.Color();
   scene.background = background;
 
-  // A faint studio reflection, so the metal wire has something to mirror.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  room.dispose();
-  pmrem.dispose();
-  scene.environment = environment.texture;
+  const reflections = createReflections(renderer);
+  scene.environment = reflections.texture;
+  // A graphics card that was reset has lost the picture, and the reflections with it.
+  renderer.domElement.addEventListener("webglcontextlost", () => reflections.lose());
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    reflections.redraw();
+    scene.environment = reflections.texture;
+    picture.lose();
+  });
 
   const camera = new THREE.PerspectiveCamera(BASE_FOV_DEG, 1, 0.05, 30);
   camera.position.set(0, EYE_HEIGHT, OCHE_DISTANCE);
@@ -176,7 +200,7 @@ function buildStage(
 
   const geometry = createBoardGeometry(modifiers);
   const board: BoardMesh = createBoardMesh(geometry, {
-    reflections: environment.texture,
+    reflections,
     roomFor,
   });
   board.object.position.set(0, BOARD_CENTRE_HEIGHT, 0);
@@ -223,9 +247,13 @@ function buildStage(
     get geometry() {
       return board.geometry;
     },
-    reflections: environment.texture,
+    reflections,
+    picture,
     render() {
       renderer.render(scene, camera);
+    },
+    compile() {
+      renderer.compile(scene, camera);
     },
     zoom(zoom) {
       camera.clearViewOffset();
@@ -247,6 +275,7 @@ function buildStage(
     },
     setVenue(id) {
       if (id === venue.id && bodyRadius() === fitted) return false;
+      picture.lose();
       const ready = prepared;
       prepared = null;
       const old = venue;
@@ -304,6 +333,7 @@ function buildStage(
       return venue.swingRadius ?? 0;
     },
     resize(width, height) {
+      picture.lose();
       renderer.setPixelRatio(scenePixelRatio(window, height));
       renderer.setSize(width, height);
       camera.aspect = width / Math.max(height, 1);
@@ -329,7 +359,7 @@ function buildStage(
       board.dispose();
       venue.dispose();
       prepared?.room.dispose();
-      environment.dispose();
+      reflections.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();

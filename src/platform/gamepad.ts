@@ -44,8 +44,10 @@ export interface PadSource {
   active(): boolean;
 }
 
-/** How far from the middle a stick counts as moved. Worn sticks rest up to a tenth away from it. */
+/** How far from the middle a stick counts as back in it. Worn sticks rest up to a tenth away from it. */
 export const DEAD_ZONE = 0.18;
+/** How far it has to go to count as moved, so one that rests at the edge of the dead zone stays quiet. */
+export const LEAVES_AT = 0.24;
 /** How far a trigger goes down to count as pressed, and how far up again to be let go. */
 const PRESS_AT = 0.5;
 const LET_GO_AT = 0.35;
@@ -98,8 +100,8 @@ export function createPadTracker(source: PadSource): PadTracker {
       });
       const before = sticks;
       sticks = {
-        left: stickAt(pad.axes[0], pad.axes[1]),
-        right: stickAt(pad.axes[2], pad.axes[3]),
+        left: stickAt(before.left !== CENTRE, pad.axes[0], pad.axes[1]),
+        right: stickAt(before.right !== CENTRE, pad.axes[2], pad.axes[3]),
       };
       if (
         (before.left === CENTRE && sticks.left !== CENTRE) ||
@@ -132,11 +134,14 @@ function isDown({ pressed, value }: PadState["buttons"][number], was: boolean): 
   return at >= (was ? LET_GO_AT : PRESS_AT);
 }
 
-/** A stick's place from its two axes, with the dead zone taken out and what is left stretched over it. */
-function stickAt(right = 0, down = 0): Vec2 {
+/**
+ * A stick's place from its two axes, with the dead zone taken out and what is left stretched over it. `was`
+ * says whether it was out of its middle before.
+ */
+function stickAt(was: boolean, right = 0, down = 0): Vec2 {
   if (!Number.isFinite(right) || !Number.isFinite(down)) return CENTRE;
   const r = Math.hypot(right, down);
-  if (r <= DEAD_ZONE) return CENTRE;
+  if (r <= (was ? DEAD_ZONE : LEAVES_AT)) return CENTRE;
   const length = Math.min(1, (r - DEAD_ZONE) / (1 - DEAD_ZONE));
   return { x: (right / r) * length, y: (-down / r) * length };
 }

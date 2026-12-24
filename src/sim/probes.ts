@@ -1,6 +1,7 @@
 import { GAME_CONTENT } from "../core/content/game";
 import { drawHazards, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
+import { FIRST_STYLE } from "../core/content/styles";
 import { createRng } from "../core/rng";
 import { type Against, drawChoice, drawFoe, type Risk } from "../core/run/choice";
 import { type RunState, startRun } from "../core/run/run";
@@ -31,6 +32,8 @@ export interface ProbeVariant {
   readonly upgrades: readonly string[];
   /** Their levels, where above the first. */
   readonly levels?: Readonly<Record<string, number>>;
+  /** The run's starting style, by ID: the first when left out. */
+  readonly style?: string;
 }
 
 /** A difference worth reading: `variant` against `baseline`. */
@@ -226,7 +229,8 @@ export function playProbe(
   const ladder = options.ladder ?? PLACEHOLDER_LADDER;
   const content = options.content ?? GAME_CONTENT;
   const table = options.shop ?? SHOP;
-  const start = startRun(seed, ladder, options.pipeline);
+  const { style = FIRST_STYLE } = variant;
+  const start = startRun(seed, ladder, options.pipeline, content, { style });
   const run: RunState = {
     ...start,
     leg: probe.leg,

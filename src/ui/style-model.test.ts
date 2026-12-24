@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
 import { STYLES } from "../core/content/styles";
-import { NEW_PROFILE } from "../core/meta/profile";
+import { runWith } from "../core/meta/fixtures";
+import { NEW_PROFILE, type Profile, resetProfile } from "../core/meta/profile";
+import { track } from "../core/meta/track";
 import { stylesOf } from "./style-model";
 
 /** The night and the hints picked so far. */
@@ -31,7 +34,7 @@ describe("the starting styles on screen", () => {
   it("say how far the player is, how they did with each, and which one they had last", () => {
     const profile = {
       ...NEW_PROFILE,
-      totals: { ...NEW_PROFILE.totals, darts: 120, runsWon: 1, runsLost: 8 },
+      totals: { ...NEW_PROFILE.totals, darts: 120, runs: 9, runsWon: 1, runsLost: 8 },
       styles: { "old-pair": { won: 1, lost: 3 }, "house-darts": { won: 0, lost: 5 } },
       style: "old-pair",
     };
@@ -48,6 +51,24 @@ describe("the starting styles on screen", () => {
     expect(cards[2]?.label).toMatch(
       /^The Handful, locked\. 4 darts a visit\. .*To unlock: Throw 300 darts, 120 of 300\.$/,
     );
+  });
+
+  it("say which one the player had last once a run was started with it, finished or not", () => {
+    const start = (profile: Profile, number: number, style: string) =>
+      track(profile, { ...runWith([], { number }), style }, null, GAME_CONTENT).profile;
+    const tags = (profile: Profile, last = profile.style) =>
+      stylesOf({ ...NIGHT, last, open: STYLES.map((s) => s.id), profile }).cards.map((c) => c.tag);
+    expect(tags(NEW_PROFILE)).toEqual(["Yours", "Yours", "Yours", "Yours"]);
+    const first = start(NEW_PROFILE, 1, "house-darts");
+    expect(first.styles).toEqual({});
+    expect(tags(first)).toEqual(["Last used", "Yours", "Yours", "Yours"]);
+    const second = start(first, 2, "handful");
+    expect(tags(second)).toEqual(["Yours", "Yours", "Last used", "Yours"]);
+    // Offered first in place of one that is gone, and not since a reset.
+    expect(tags({ ...second, style: "from-another-game" }, "house-darts")).not.toContain(
+      "Last used",
+    );
+    expect(tags(resetProfile(second, 2))).not.toContain("Last used");
   });
 
   it("have every one open without a profile", () => {

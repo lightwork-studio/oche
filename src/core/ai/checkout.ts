@@ -110,11 +110,17 @@ export interface CheckoutSolver {
   finishPenalty(target: Target): number;
 }
 
+/**
+ * How many boards' routes are kept. A leg goes through eight at most, and the routes are most of what
+ * the game keeps of a board, so this is less than other work per board gets.
+ */
+export const CHECKOUT_BOARDS = 12;
+
 /** Per board, by what it is: its beds, and its solvers by how they score the beds. */
 const boards = createBoardCache<{
   readonly targets: readonly Target[];
   readonly byScoring: Map<string, CheckoutSolver>;
-}>();
+}>(CHECKOUT_BOARDS);
 /** A fast path for a geometry object and scorer asked before, as play asks every frame. */
 const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, CheckoutSolver>>();
 

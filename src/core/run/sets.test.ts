@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { TRAITS, type Trait } from "../content/schema";
-import { PLAIN_GEAR } from "../content/styles";
+import { PLAIN_GEAR, STYLES } from "../content/styles";
 import { bonusId, TRAIT_DEFS } from "../content/traits";
 import { UPGRADE_CONTENT } from "../content/upgrades";
 import { createPipeline } from "../effects/pipeline";
@@ -70,6 +70,17 @@ describe("a run's set bonuses", () => {
     const pipeline = createPipeline(ownedEffects(run, GAME_CONTENT));
     expect(pipeline.effects.map((e) => e.id)).toContain("treble-set-4");
     expect(Object.keys(pipeline.initialStates()).sort()).toEqual([...run.upgrades].sort());
+  });
+
+  it("show which bonuses take more slots than the player's style has", () => {
+    for (const { id, gear } of STYLES) {
+      for (const { bonuses } of setProgress([], GAME_CONTENT, gear.slots)) {
+        expect(
+          bonuses.map((b) => b.fits),
+          id,
+        ).toEqual([true, gear.slots >= 4]);
+      }
+    }
   });
 
   it("show how far each trait has come, and what its bonuses do", () => {

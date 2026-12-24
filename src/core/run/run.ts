@@ -62,7 +62,7 @@ export type { LegRecord } from "./tally";
  *
  * - The run starts on the ladder's first leg. Winning a leg moves it to the next leg, and winning
  *   the last leg wins the run. Losing a leg ends the run, unless the player has a spare leg.
- * - **Terms.** The run is played on a difficulty tier, with or without checkout hints (`terms.ts`),
+ * - **Terms.** The run is played on a difficulty tier, with or without hints (`terms.ts`),
  *   which are fixed as it starts. The tier bends how strong the opponents are and how far the hazards
  *   build up (`ladderOf`), and gives the player their spare legs.
  * - **Spare legs.** A leg lost with a spare leg left is played again: against the same opponent, with the
@@ -227,7 +227,7 @@ export interface NewRun {
    * had before there were tiers (`PLAIN_TERMS`), and `hints` changes nothing.
    */
   readonly tier?: string;
-  /** Whether the checkout hints are on. They are when left out. */
+  /** Whether the hints are on. They are when left out. */
   readonly hints?: boolean;
 }
 

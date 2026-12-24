@@ -2,7 +2,7 @@ import { TIERS, tierLines, tierOf } from "../core/content/tiers";
 import { NO_HINTS_SCORE, type RunTerms, scoreFactor, termsOf } from "../core/run/terms";
 
 /**
- * The difficulty tier and the checkout hints as the player reads them: the night of the week a run is
+ * The difficulty tier and the hints as the player reads them: the night of the week a run is
  * played on. As plain data: the choice before a new run, the line beside the leg, a leg lost with a
  * spare left, and what they make of the run score. `night-panel.ts` and `hud.ts` only draw it.
  */
@@ -33,7 +33,11 @@ export function nightOf(tier: string, hints: boolean): HudNight {
     tiers: TIERS.map(({ id, name }) => ({ id, name, picked: id === tier })),
     about: picked.about,
     lines,
-    hints: { on: hints, label: "Checkout hints", note: `Off: ${factorOf(NO_HINTS_SCORE)}` },
+    hints: {
+      on: hints,
+      label: "Checkout and points hints",
+      note: `Off: ${factorOf(NO_HINTS_SCORE)}`,
+    },
     factor: `Run score ${factorOf(scoreFactor(termsOf(tier, hints)))}`,
   };
 }
@@ -79,8 +83,8 @@ export function spareNote(left: number): string {
 }
 
 /**
- * The run score in the summary: the score itself, or with factors the plain score, each factor, and what
- * they come to.
+ * The score in the summary: the points, as the HUD counts them up in the legs, with each factor on them, and
+ * the run score they come to. The two names are for these two numbers everywhere.
  */
 export function scoreRows(run: {
   readonly score: number;
@@ -94,9 +98,8 @@ export function scoreRows(run: {
       : [`${tierOf(terms.tier).name.split(" ")[0]} ${factorOf(terms.tierScore)}`]),
     ...(terms.hintsScore === 1 ? [] : [`no hints ${factorOf(terms.hintsScore)}`]),
   ];
-  if (factors.length === 0) return [{ label: "Run score", value: String(run.total) }];
   return [
-    { label: "Points", value: `${run.score}, ${factors.join(", ")}` },
+    { label: "Points", value: [run.score, ...factors].join(", ") },
     { label: "Run score", value: String(run.total) },
   ];
 }

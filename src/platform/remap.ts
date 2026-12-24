@@ -66,14 +66,15 @@ function ownerOf(code: string): Control | "pick" | null {
 /** The keys the game may take: the typing keys, the keypad, and those that type nothing but belong to nobody. */
 const KEYS =
   /^(?:Key[A-Z]|Digit\d|Numpad(?:\d|Enter|Add|Subtract|Multiply|Divide|Decimal)|Arrow(?:Up|Down|Left|Right)|Space|Enter|Escape|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|IntlBackslash|IntlRo|IntlYen|Semicolon|Quote|Comma|Period|Slash|CapsLock)$/;
-const MODIFIERS = /^(?:Shift|Control)(?:Left|Right)$/;
+/** Not Ctrl: held for the breath it makes Ctrl+R and Ctrl+W of the keys beside it, and Ctrl+Escape of a pause. */
+const SHIFT = /^Shift(?:Left|Right)$/;
 const MOUSE = /^Mouse[0-4]$/;
 
 /** Why a control can't have a key. */
 export type Refusal =
   /** The browser or the system uses the key. */
   | { readonly why: "system" }
-  /** The mouse, Shift and Ctrl only work at the oche. */
+  /** The mouse and Shift only work at the oche. */
   | { readonly why: "oche" }
   /** The key always does something else on a screen. */
   | { readonly why: "always"; readonly by: Control | "pick" }
@@ -90,7 +91,7 @@ function barred(control: Control, device: Device, input: string | number): Refus
   const code = String(input);
   if (BINDINGS[control].keys.includes(code)) return null;
   const onScreens = PLACES[control].includes("screen");
-  if (MOUSE.test(code) || MODIFIERS.test(code)) return onScreens ? { why: "oche" } : null;
+  if (MOUSE.test(code) || SHIFT.test(code)) return onScreens ? { why: "oche" } : null;
   if (!KEYS.test(code)) return { why: "system" };
   if (code === "Escape") return { why: "always", by: "pause" };
   const by = onScreens ? ownerOf(code) : null;

@@ -50,6 +50,7 @@ const TOLD_APART: readonly { what: string; pairs: [string, string][]; least: num
     pairs: pairs("common-ink", "uncommon-ink", "rare-ink", "legendary-ink"),
     least: 14,
   },
+  { what: "what a style gives and its price", pairs: [["rare-ink", "claret"]], least: 35 },
   { what: "the riskier card and the gentler", pairs: [["claret", "navy"]], least: 25 },
 ];
 
@@ -70,6 +71,16 @@ describe("the colour-blind safe palette", () => {
       );
     expect(closest([["alarm", "good"]])).toBeLessThan(10);
     expect(closest(pairs("common", "uncommon", "rare", "legendary"))).toBeLessThan(5);
+  });
+
+  it("writes what a style gives in the blue that is told apart from its price", () => {
+    expect(PALETTE).toMatch(
+      /\.hud-style-line\[data-tone="good"\] \{\s*color: var\(--kit-rare-ink\)/,
+    );
+    // The green of the usual look isn't, and the signs before the lines hold in both.
+    for (const vision of ["protan", "deutan"] as const) {
+      expect(apart(vision, hex(USUAL, "uncommon-ink"), hex(USUAL, "claret"))).toBeLessThan(10);
+    }
   });
 
   it("gives each rarity in the dart case an edge of its own, not only a colour", () => {

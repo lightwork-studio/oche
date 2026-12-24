@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { TestState } from "../src/testing/hook";
+import { drawNothing } from "./gpu-work";
 import {
   advance,
   coveredHud,
@@ -176,6 +177,8 @@ test.describe("the player's hand", () => {
 
   test("never covers the HUD, in any window", async ({ page }) => {
     test.setTimeout(120_000);
+    // Where the hand is comes from its pose, not from the pixels.
+    await drawNothing(page);
     await page.goto(scenarioUrl("run-start", "hand"));
     await waitForReady(page);
     const sizes = [

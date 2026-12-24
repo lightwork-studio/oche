@@ -150,7 +150,7 @@ export interface RunGame extends OcheGame {
  * - **The starting style.** Every new run begins with the player's pick of a style
  *   (`core/content/styles.ts`), after that question if there is one. The style of their last run is
  *   the first offered, so one more press starts the run. One they haven't unlocked can't be picked.
- *   The same screen sets the night (`core/content/tiers.ts`) and the checkout hints, as the last run had
+ *   The same screen sets the night (`core/content/tiers.ts`) and the hints, as the last run had
  *   them until the player changes them.
  *   Nothing is replaced before the pick, and going back returns to where New run was pressed. For
  *   `SCREEN_GUARD_MS` after the styles come up a pick is ignored.

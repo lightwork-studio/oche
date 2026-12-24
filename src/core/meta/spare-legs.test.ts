@@ -101,6 +101,28 @@ describe("counting legs played again", () => {
     expect(told(won)).toMatchObject({ legsWon: 2, legsLost: 1, darts: 15 + 18 + 15 });
   });
 
+  it("counts no gold of a leg left with a spare left, since losing it would pay nothing", () => {
+    const at = legLost({ gold: 50, basePay: 40 });
+    const gold = ({ totals }: Profile) => [totals.gold, totals.basePay];
+    const start = tuesday([W]);
+    const before = count(NEW_PROFILE, start);
+    const left = countLeft(before, start, at);
+    expect(left.totals.darts).toBe(15 + 18);
+    expect(gold(left)).toEqual(gold(before));
+    // It comes back and is lost: the same as if it had never been left.
+    const lost = tuesday([W, L]);
+    expect(count(left, lost)).toEqual(count(before, lost));
+    // With one spare left it is the same as with two.
+    const one = tuesday([W, L]);
+    const counted = count(NEW_PROFILE, one);
+    expect(gold(countLeft(counted, one, at))).toEqual(gold(counted));
+    // The last go of all pays what it earned, lost or won, and so it does when it is left.
+    const last = tuesday([W, L, L]);
+    const over = countLeft(count(NEW_PROFILE, last), last, at);
+    expect(over.totals.gold - before.totals.gold).toBe(50);
+    expect(over.totals.basePay - before.totals.basePay).toBe(40);
+  });
+
   it("remembers the tier and the hints of the last run started, and the runs of each tier", () => {
     const first = count(NEW_PROFILE, runWith([legLost()], { tier: "saturday", hints: false }));
     expect(first).toMatchObject({ tier: "saturday", hints: false });

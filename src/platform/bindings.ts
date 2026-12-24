@@ -230,6 +230,15 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   ShiftRight: "Right Shift",
   ControlLeft: "Left Ctrl",
   ControlRight: "Right Ctrl",
+  AltLeft: "Left Alt",
+  AltRight: "Right Alt",
+  MetaLeft: "The Windows or Command key",
+  MetaRight: "The Windows or Command key",
+  CapsLock: "Caps Lock",
+  NumLock: "Num Lock",
+  ScrollLock: "Scroll Lock",
+  PrintScreen: "Print Screen",
+  ContextMenu: "The menu key",
   PageUp: "Page Up",
   PageDown: "Page Down",
   NumpadEnter: "Num Enter",
@@ -240,7 +249,7 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   NumpadDecimal: "Num .",
 };
 
-/** What a US keyboard has on the keys that aren't letters or digits. */
+/** What a US keyboard has on the keys that aren't letters or digits, and what the two it lacks are called. */
 const US_KEYS: Readonly<Record<string, string>> = {
   Backquote: "`",
   Minus: "-",
@@ -254,6 +263,8 @@ const US_KEYS: Readonly<Record<string, string>> = {
   Comma: ",",
   Period: ".",
   Slash: "/",
+  IntlRo: "Ro",
+  IntlYen: "Yen",
 };
 
 let layout: ReadonlyMap<string, string> | null = null;

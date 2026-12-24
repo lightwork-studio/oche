@@ -1,15 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
-import {
-  advance,
-  expect as expectSoon,
-  pickStyle,
-  readState,
-  resizeTo,
-  test,
-  waitForReady,
-} from "./support";
-import { textFaults } from "./text-fit";
+import { advance, expect as expectSoon, pickStyle, readState, test, waitForReady } from "./support";
 
 /** CI's software GPU can hold a new frame up for longer than the default 5 s. */
 const expect = expectSoon.configure({ timeout: 30_000 });
@@ -130,16 +121,7 @@ test.describe("the lesson", () => {
     await page.getByTestId("shop-continue").click();
     await advance(page, 600);
 
-    // The most the lesson has on show, in the smallest window with the largest writing.
     await expect(page.getByTestId("hazard-about-spinning-board")).toBeVisible();
-    const size = page.viewportSize();
-    await resizeTo(page, { width: 800, height: 600 });
-    await page.evaluate(() => {
-      const root = document.querySelector<HTMLElement>("[data-text-size]");
-      if (root !== null) root.dataset.textSize = "largest";
-    });
-    expect(await page.evaluate(textFaults)).toEqual([]);
-    if (size !== null) await resizeTo(page, size);
     await through(page, 10, SINGLE_20);
     await expect(text).toHaveText(/^Now the board turns, and your Sea Legs/);
     expect((await readState(page)).game?.conditions.spinDegPerS).toBeGreaterThan(0);

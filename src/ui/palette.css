@@ -25,6 +25,11 @@
   --kit-legendary-ink: #99124f;
 }
 
+/* What a starting style gives is in the rarities' blue here: any green is too near the claret of its price. */
+[data-colours="safe"] .hud-style-line[data-tone="good"] {
+  color: var(--kit-rare-ink);
+}
+
 /* In the dart case an upgrade's rarity is only the edge of its row, so there each has a line of its own too. */
 [data-colours="safe"] .hud-owned[data-rarity="uncommon"] {
   border-left-style: dotted;

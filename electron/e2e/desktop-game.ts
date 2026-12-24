@@ -149,10 +149,15 @@ async function startGame(
     for (const { id } of processInfo) program.pids.add(id);
     return processInfo;
   };
+  /** The process that draws. The debugging port can be open a moment before it is there. */
   const gpu = async (): Promise<number> => {
-    const found = (await processes()).find(({ type }) => type === "GPU");
-    if (found === undefined) throw new Error("the game has no GPU process");
-    return found.id;
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const found = (await processes()).find(({ type }) => type === "GPU");
+      if (found !== undefined) return found.id;
+      if (Date.now() > deadline) throw new Error("the game has no GPU process");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   };
   // Chromium lets the process that draws go before all others. Drawing in software takes every
   // core there is, and on CI's two that left the page and the test waiting for up to minutes.
@@ -240,10 +245,19 @@ const WINDOW_API = `
       [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool draw);
 '@`;
 
+/** Waits for the window of process `pid`, which the game shows once its page is there. */
+const windowOf = (pid: number): string => `
+    $ErrorActionPreference = 'Stop'
+    $process = Get-Process -Id ${pid}
+    for ($i = 0; $process.MainWindowHandle -eq 0; $i++) {
+      if ($i -ge 300) { throw 'the game has no window' }
+      Start-Sleep -Milliseconds 100
+      $process.Refresh()
+    }`;
+
 function callWindow(pid: number, call: string): void {
-  powershell(`${WINDOW_API}
-    $window = (Get-Process -Id ${pid}).MainWindowHandle
-    if ($window -eq 0) { throw "the game has no window" }
+  powershell(`${WINDOW_API}${windowOf(pid)}
+    $window = $process.MainWindowHandle
     [void][Win32.User]::${call}`);
 }
 
@@ -257,9 +271,63 @@ export function snapWindow(pid: number, width: number, height: number): void {
   callWindow(pid, `MoveWindow($window, 0, 0, ${width}, ${height}, $true)`);
 }
 
+export interface MousePlace {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Flicks with the mouse of Windows itself, not the page's: from `at` in the client area of the window of
+ * process `pid`, it holds the button for a while, pushes up by `length` and lets go. Gives where the pointer
+ * of Windows was before that and is after it.
+ */
+export function flickWithMouse(
+  pid: number,
+  at: MousePlace,
+  length: number,
+): { before: MousePlace; after: MousePlace } {
+  const told = powershell(`
+    Add-Type -Namespace Win32 -Name Mouse -MemberDefinition @'
+      [StructLayout(LayoutKind.Sequential)] public struct Place { public int X; public int Y; }
+      [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Place place);
+      [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+      [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+      [DllImport("user32.dll")] public static extern bool GetCursorPos(out Place place);
+      [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
+'@${windowOf(pid)}
+    $mouse = [Win32.Mouse]
+    $place = New-Object Win32.Mouse+Place
+    $place.X = ${Math.round(at.x)}
+    $place.Y = ${Math.round(at.y)}
+    [void]$mouse::SetForegroundWindow($process.MainWindowHandle)
+    [void]$mouse::ClientToScreen($process.MainWindowHandle, [ref]$place)
+    [void]$mouse::SetCursorPos($place.X, $place.Y)
+    $mouse::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 3000
+    [void]$mouse::GetCursorPos([ref]$place)
+    "$($place.X) $($place.Y)"
+    $mouse::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 3000
+    foreach ($i in 1..10) {
+      $mouse::mouse_event(1, 0, ${-Math.round(length / 10)}, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 10
+    }
+    $mouse::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 3000
+    [void]$mouse::GetCursorPos([ref]$place)
+    "$($place.X) $($place.Y)"`);
+  const [before, after] = told.split(/\r?\n/).map((line) => {
+    const [x = Number.NaN, y = Number.NaN] = line.split(" ").map(Number);
+    return { x, y };
+  });
+  if (before === undefined || after === undefined) throw new Error(`no places in: ${told}`);
+  return { before, after };
+}
+
 /** The title of the window of process `pid`. */
 export function titleOf(pid: number): string {
-  return powershell(`(Get-Process -Id ${pid}).MainWindowTitle`);
+  return powershell(`${windowOf(pid)}
+    $process.MainWindowTitle`);
 }
 
 /**

@@ -11,7 +11,7 @@ import { legLost, legWon, runWith } from "./fixtures";
 import { NEW_PROFILE, type Profile, resetProfile, withLegInPlay } from "./profile";
 import { favouriteDouble, lifetimeAverage, progressOf, statOf } from "./stats";
 import { track } from "./track";
-import { isOpen, lastStyle, openStyles, openUpgrades, UNLOCKS } from "./unlocks";
+import { isOpen, lastStyle, openStyles, openUpgrades, UNLOCKS, withMetUnlocks } from "./unlocks";
 
 /** Everyone a run on the ladder can meet. */
 const OPPONENTS = everyoneOn(PLACEHOLDER_LADDER);
@@ -99,12 +99,23 @@ describe("the unlocks", () => {
     expect(openStyles(NEW_PROFILE)).toEqual([FIRST_STYLE]);
     const some = { ...NEW_PROFILE, unlocks: [{ id: "handful", run: 1 }] };
     expect(openStyles(some)).toEqual([FIRST_STYLE, "handful"]);
-    // Somebody who threw them before there were styles has it from their first pick on.
+  });
+
+  it("are had from the start by a player who did enough before there were such unlocks", () => {
     const totals = { ...NEW_PROFILE.totals, darts: 300 };
-    expect(openStyles({ ...NEW_PROFILE, totals })).toEqual([FIRST_STYLE, "handful"]);
-    expect(openStyles({ ...NEW_PROFILE, totals: { ...totals, darts: 299 } })).toEqual([
-      FIRST_STYLE,
+    const counted = { floor: 4, runs: [] };
+    const profile = withMetUnlocks({ ...NEW_PROFILE, totals, counted });
+    // As no run's, whatever kind it opens, and once.
+    expect(profile.unlocks).toEqual([
+      { id: "handful", run: 0 },
+      { id: "gold-watch", run: 0 },
     ]);
+    expect(openStyles(profile)).toEqual([FIRST_STYLE, "handful"]);
+    expect(withMetUnlocks(profile)).toBe(profile);
+    expect(track(profile, runWith([], { number: 5 }), null, GAME_CONTENT).earned).toEqual([]);
+    const less = { ...NEW_PROFILE, totals: { ...totals, darts: 299 }, unlocks: profile.unlocks };
+    expect(withMetUnlocks(less)).toBe(less);
+    expect(withMetUnlocks(NEW_PROFILE)).toBe(NEW_PROFILE);
   });
 
   it("offer the last style again, unless the player can't have it", () => {
@@ -229,6 +240,32 @@ describe("keeping track", () => {
     // And a run from before a reset adds nothing.
     const later = resetProfile(profile, 1);
     expect(see(later, runWith(legs), inPlay)).toEqual({ profile: later, earned: [] });
+  });
+
+  it("earns nothing by gold the leg in play would only pay when it is won", () => {
+    // 20 gold short of an unlock, with 30 in the leg.
+    const rich = with_({ totals: { gold: 1980 } });
+    const inPlay = legWon({ won: false, checkout: null }, { finish: null, gold: 30 });
+    const L = legLost({ gold: 0, basePay: 0 });
+    const on = (...results: Parameters<typeof runWith>[0]) => runWith(results, { tier: "tuesday" });
+    // Two spare legs left, and one.
+    for (const run of [on(), on(L)]) {
+      const thrown = see(rich, run, inPlay);
+      expect(ids(thrown.earned)).not.toContain("golden-arrows");
+      // It is lost, and pays nothing.
+      const lost = see(thrown.profile, { ...run, results: [...run.results, L] });
+      expect(lost.profile.totals.gold).toBe(1980);
+      expect(ids(lost.profile.unlocks)).not.toContain("golden-arrows");
+      // Or the player leaves the run for another one.
+      const left = track(thrown.profile, run, inPlay, GAME_CONTENT, true);
+      expect(left.profile.totals.gold).toBe(1980);
+      expect(ids(left.profile.unlocks)).not.toContain("golden-arrows");
+    }
+    // The last go pays it either way, so there it counts at once.
+    const last = see(rich, on(L, L), inPlay);
+    expect(ids(last.earned)).toContain("golden-arrows");
+    // As it does once the leg is won.
+    expect(ids(see(rich, on(legWon({}, { gold: 30 }))).earned)).toContain("golden-arrows");
   });
 
   it("counts a leg the player leaves for good, and earns what that makes", () => {
