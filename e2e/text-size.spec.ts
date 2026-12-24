@@ -5,18 +5,8 @@ import { tableOf } from "../src/platform/remap";
 import { hintOf, promptsOf } from "../src/ui/controls-model";
 import { NOTICES } from "../src/ui/hud-model";
 import { drawNothing } from "./gpu-work";
-import {
-  advance,
-  expect as expectSoon,
-  resizeTo,
-  scenarioUrl,
-  test,
-  waitForReady,
-} from "./support";
+import { advance, expect, resizeTo, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
-
-/** CI's software GPU can hold a new frame up for longer than the default 5 s. */
-const expect = expectSoon.configure({ timeout: 30_000 });
 
 const WINDOWS = [
   [800, 600],
