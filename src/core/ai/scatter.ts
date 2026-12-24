@@ -1,5 +1,6 @@
 import type { BoardGeometry } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
+import { createHitTester } from "../board/hit-tester";
 import type { Rng } from "../rng";
 import type { Vec2 } from "../vec2";
 
@@ -51,10 +52,9 @@ export function expectedOver(
 ): number {
   assertSigma(sigma);
   if (sigma === 0) return value(hitTest(aim, geometry));
+  const hitAt = createHitTester(geometry);
   let sum = 0;
-  for (const o of OFFSETS) {
-    sum += value(hitTest({ x: aim.x + o.x * sigma, y: aim.y + o.y * sigma }, geometry));
-  }
+  for (const o of OFFSETS) sum += value(hitAt(aim.x + o.x * sigma, aim.y + o.y * sigma));
   return sum / QUADRATURE_POINTS;
 }
 

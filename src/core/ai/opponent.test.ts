@@ -151,6 +151,22 @@ describe("opponent calibration", () => {
     }
   });
 
+  it("keeps every fitted σ to the last digit, so saved runs and the balance stay as they are", () => {
+    // Some of the ladder's strengths, as bisecting the whole curves fits them.
+    expect(opponentScatter({ average: 40, checkoutRate: 0.15 })).toEqual({
+      scoring: 39.96198916541288,
+      finishing: 18.03531336080159,
+    });
+    expect(opponentScatter({ average: 54, checkoutRate: 0.23 })).toEqual({
+      scoring: 19.247068309937575,
+      finishing: 13.043034088687145,
+    });
+    expect(opponentScatter({ average: 88, checkoutRate: 0.42 })).toEqual({
+      scoring: 10.114502877159484,
+      finishing: 7.242862925257728,
+    });
+  });
+
   it("rejects stats out of reach", () => {
     for (const bad of [
       { average: 180, checkoutRate: 0.3 },

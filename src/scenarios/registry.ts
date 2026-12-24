@@ -530,6 +530,12 @@ export const scenarios: readonly Scenario[] = [
     shotAtMs: 1500,
     load: async () => (await import("./progress")).twistEarned(),
   },
+  {
+    name: "benchmark",
+    description:
+      "The game playing itself, run after run through every venue, for the measurements.",
+    load: async () => (await import("./benchmark")).benchmark(),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {

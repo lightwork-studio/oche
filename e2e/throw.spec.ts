@@ -1,6 +1,16 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
+import {
+  advance,
+  drawFrame,
+  expect,
+  readState,
+  resizeTo,
+  scenarioUrl,
+  sendInput,
+  test,
+  waitForReady,
+} from "./support";
 
 type Game = NonNullable<Awaited<ReturnType<typeof readState>>["game"]>;
 
@@ -135,6 +145,27 @@ test.describe("throwing at the board", () => {
 
     await aimAt(TREBLE_20);
     await expect(number).toBeVisible(soon);
+    // It stays beside the aim in a window of another size.
+    for (const size of [
+      { width: 960, height: 540 },
+      { width: 1600, height: 900 },
+      { width: 1280, height: 720 },
+    ]) {
+      await resizeTo(page, size);
+      await drawFrame(page);
+      const aim = await toViewport(page, (await readGame(page)).aim);
+      const box = await number.boundingBox();
+      if (box === null) throw new Error("the number isn't on screen");
+      const u = Math.max(size.height / 720, 12 / 13);
+      const right = box.x - aim.x * size.width;
+      const up = aim.y * size.height - (box.y + box.height);
+      const at = `beside the aim at ${size.width} × ${size.height}`;
+      expect(right, at).toBeGreaterThan(20 * u);
+      expect(right, at).toBeLessThan(40 * u);
+      expect(up, at).toBeGreaterThan(0);
+      expect(up, at).toBeLessThan(20 * u);
+    }
+
     // The smoke comes over the aim, and hides the number with the field.
     const strength = () => number.evaluate((text) => Number(text.closest("svg")?.style.opacity));
     await expect.poll(strength, soon).toBeGreaterThan(0.95);

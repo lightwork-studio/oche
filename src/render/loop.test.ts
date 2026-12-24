@@ -5,18 +5,22 @@ import type { SceneView } from "./view";
 function recordingView() {
   const log: string[] = [];
   const steps: number[] = [];
+  /** Of each draw, whether the loop asked for the same picture again. */
+  const again: boolean[] = [];
   const view: SceneView = {
     update(dt) {
       steps.push(dt);
       log.push("update");
     },
-    render() {
+    render(asked = false) {
       log.push("render");
+      again.push(asked);
+      return true;
     },
     resize() {},
     dispose() {},
   };
-  return { view, log, steps };
+  return { view, log, steps, again };
 }
 
 /** Replaces requestAnimationFrame with a queue the test runs by hand. */
@@ -123,6 +127,23 @@ describe("startManualLoop", () => {
     loop.redraw();
     expect(log).toEqual(["render", "render", "render"]);
     expect(loop.frame).toBe(0);
+  });
+
+  it("asks for the same picture again on a redraw, also on one that waits for the next frame", () => {
+    const display = fakeDisplay();
+    const { view, again } = recordingView();
+    const loop = startManualLoop(view);
+    expect(again).toEqual([false]);
+    // Both wait for the next frame, and share it. An asset that has just loaded must show.
+    loop.redraw();
+    loop.advance(0);
+    display.frameAt(16);
+    expect(again).toEqual([false, true]);
+    display.frameAt(32);
+    loop.advance(0);
+    display.frameAt(48);
+    loop.redraw();
+    expect(again).toEqual([false, true, false, true]);
   });
 
   it("takes no steps while the view is paused, drops that time, and still draws", () => {
@@ -248,6 +269,61 @@ describe("startRealtimeLoop", () => {
     display.frameAt(51);
     expect(log.filter((e) => e === "render")).toHaveLength(2);
     expect(drawn).toBe(2);
+  });
+
+  it("asks for the same picture again only without VSync, and not while paused", () => {
+    const queue = { hasRoom: () => true, drawn() {}, limit: 1 };
+    for (const [name, given, paused, again] of [
+      ["with VSync", null, false, false],
+      ["without VSync", queue, false, true],
+      ["without VSync, paused", queue, true, false],
+    ] as const) {
+      const display = fakeDisplay();
+      const seen = recordingView();
+      const loop = startRealtimeLoop({ ...seen.view, paused: () => paused }, given);
+      // Faster than the game steps, so most turns have nothing new to show.
+      for (let t = 0; t < 40; t += 2) display.frameAt(t);
+      expect(new Set(seen.again), name).toEqual(new Set([again]));
+      loop.redraw();
+      expect(seen.again.at(-1), `${name}, redraw`).toBe(true);
+    }
+  });
+
+  it("counts only the frames it drew in the queue, and tells its watch of every turn", () => {
+    const display = fakeDisplay();
+    let clock = 0;
+    vi.stubGlobal("performance", { now: () => clock });
+    let changed = true;
+    const slow = {
+      ...recordingView().view,
+      render() {
+        clock += changed ? 4 : 1;
+        return changed;
+      },
+    };
+    let room = true;
+    let queued = 0;
+    const turns: [number, number, boolean][] = [];
+    startRealtimeLoop(
+      slow,
+      { hasRoom: () => room, drawn: () => queued++, limit: 1 },
+      { frame: (atMs, workMs, drew) => turns.push([atMs, workMs, drew]) },
+    );
+    display.frameAt(0);
+    changed = false;
+    display.frameAt(20);
+    changed = true;
+    room = false;
+    display.frameAt(40);
+    room = true;
+    display.frameAt(60);
+    expect(turns).toEqual([
+      [0, 4, true],
+      [20, 1, false],
+      [40, 0, false],
+      [60, 4, true],
+    ]);
+    expect(queued).toBe(2);
   });
 
   it("takes no steps while the view is paused, keeps drawing, and doesn't jump on resume", () => {

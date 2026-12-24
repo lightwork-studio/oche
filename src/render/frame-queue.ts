@@ -106,3 +106,18 @@ export function createFrameQueue(
     },
   };
 }
+
+/** How often `whenDrawn` looks, in milliseconds. */
+const LOOK_EVERY_MS = 4;
+
+/** Settles once the graphics card has drawn everything the page asked of it so far. */
+export async function whenDrawn(gl: WebGL2RenderingContext): Promise<void> {
+  const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  // Once the context is lost there is nothing left to draw, and its marks never read as finished.
+  while (mark !== null && gl.isSync(mark)) {
+    if (gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED) break;
+    await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS));
+  }
+  gl.deleteSync(mark);
+}
