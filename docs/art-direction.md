@@ -347,8 +347,8 @@ and nothing else. With them off, nothing changes.
 - **What stays:** brass and blue for whose turn it is, and claret and navy for the two cards. They pass as
   they are.
 - **How it is measured.** `src/testing/colour-vision.ts` shows a colour as someone with full protanopia,
-  deuteranopia or tritanopia sees it, and measures how far apart two are (CIEDE2000, where about 2 can just be told
-  apart side by side). `palette.test.ts` and `skins.test.ts` hold every pair that means something
+  deuteranopia or tritanopia sees it, and measures how far apart two are (CIEDE2000, where about 1 is the least
+  an eye tells side by side). `palette.test.ts` and `skins.test.ts` hold every pair that means something
   different to a least distance for all three. `kit.test.ts` holds the swapped colours to the
   contrast targets above.
 

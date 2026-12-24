@@ -39,6 +39,9 @@ describe("what the settings say about a key or a button", () => {
 
   it("says why a key can't be had, and by what", () => {
     expect(said("reroll", "hand", "F5")).toContain("belongs to the browser or the system");
+    expect(said("breathe", "hand", "ControlLeft")).toBe(
+      "Left Ctrl belongs to the browser or the system. Pick another key.",
+    );
     expect(said("throw", "hand", "Escape")).toBe("Esc is always Pause. Pick another key.");
     expect(said("reroll", "hand", "Digit1")).toBe(
       "1 always picks what has that number. Pick another key.",

@@ -87,9 +87,9 @@ describe("rebinding", () => {
       const step = rebind(NO_CHANGES, control, device, input);
       return step.ok ? "fine" : step.why;
     };
-    expect(
-      ["F5", "Tab", "MetaLeft", "AltLeft", "nonsense", ""].map((k) => why("throw", k)),
-    ).toEqual(Array.from({ length: 6 }, () => "system"));
+    // A held Ctrl would make shortcuts of the other keys, such as Ctrl+W.
+    const theirs = ["F5", "Tab", "MetaLeft", "AltLeft", "ControlLeft", "ControlRight", "none", ""];
+    expect(theirs.map((k) => why("breathe", k))).toEqual(theirs.map(() => "system"));
     expect([why("throw", 16, "pad"), why("throw", 1.5, "pad")]).toEqual(["system", "system"]);
     expect([why("reroll", "Digit1"), why("reroll", "Enter"), why("reroll", "ArrowUp")]).toEqual([
       "always",

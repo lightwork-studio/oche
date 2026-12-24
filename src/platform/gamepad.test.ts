@@ -161,6 +161,18 @@ describe("the bindings", () => {
     }
   });
 
+  it("have a name in words for every key a player can press, also one that is refused", () => {
+    const codes = [
+      ...["CapsLock", "NumLock", "ScrollLock", "PrintScreen", "ContextMenu", "IntlRo", "IntlYen"],
+      ...["Shift", "Control", "Alt", "Meta"].flatMap((k) => [`${k}Left`, `${k}Right`]),
+      ...["Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Tab", "Enter"],
+      ...["Escape", "Space", "ArrowUp", "NumpadEnter", "NumpadAdd", "NumpadDecimal", "Numpad7"],
+      ...["Backquote", "Minus", "BracketLeft", "Backslash", "IntlBackslash", "Quote", "Slash"],
+    ];
+    for (const code of codes) expect(codeLabel(code), code).not.toMatch(/[a-z][A-Z]|Intl|^Meta/);
+    expect(["CapsLock", "IntlRo", "IntlYen"].map(codeLabel)).toEqual(["Caps Lock", "Ro", "Yen"]);
+  });
+
   it("say what is printed on the player's own keyboard, where the browser tells", async () => {
     const nav = (printed: Record<string, string>) =>
       ({
