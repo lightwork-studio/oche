@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { FIRST_STYLE, STYLES } from "../../core/content/styles";
 import { currentLeg } from "../../core/match/match";
 import { SAVE_VERSION } from "../../core/run/save";
 import { changesIn, load, problemsIn } from "./expected";
+import { STARTS } from "./record";
 import { endToday, FIRST_SET, readNotes, readSet, setVersions } from "./sets";
 import { endOf, SHORTEST_REASON } from "./today";
 
@@ -120,4 +122,22 @@ describe("saves of older versions", () => {
       expect(runs.some((run) => run.number > 1 && run.provisional)).toBe(true);
     },
   );
+
+  it.each(setVersions().filter((v) => v >= 12))(
+    "of version %i are of every starting style, in a leg and in the shop",
+    (version) => {
+      const saves = readSet(version).map(({ text }) => JSON.parse(text).data);
+      const stylesOf = (which: typeof saves): Set<string> => new Set(which.map((d) => d.run.style));
+      const styles = expect.arrayContaining(["house-darts", "old-pair", "handful", "all-weathers"]);
+      expect([...stylesOf(saves.filter((d) => d.leg !== null))]).toEqual(styles);
+      expect([...stylesOf(saves.filter((d) => d.run.shop !== null))]).toEqual(styles);
+    },
+  );
+
+  it("of the next version will be of every starting style", () => {
+    const styles = new Set(STARTS.map((start) => start.style ?? FIRST_STYLE));
+    expect([...styles].sort(), "give each style a start in `STARTS` (`record.ts`)").toEqual(
+      STYLES.map((s) => s.id).sort(),
+    );
+  });
 });

@@ -50,17 +50,30 @@ const OPEN_AT_FIRST: readonly string[] = [
   ...["tab-runner", "silver-service", "tip-jar"],
 ];
 
+/** A new player's first run. */
+const FIRST_RUN: NewRun = { number: 1, unlocked: OPEN_AT_FIRST };
+/** A later one, with some more open. */
+const LATER_RUN: NewRun = {
+  number: 23,
+  unlocked: [...OPEN_AT_FIRST, "prize-cheque", "gold-watch", "second-wind"],
+};
+/** One that started while the profile couldn't be read, so with a stand-in for its number. */
+const STAND_IN: NewRun = { number: 7, provisional: true, unlocked: OPEN_AT_FIRST };
+
 /**
- * What the runs start with, in turn, as `startRunSession` takes it: everything open, a new player's
- * first run, a later one with some more open, and one that started while the profile couldn't be read.
- * Versions before 10 start every run the same. When a new version gives a run another choice at its
- * start, add a start for each value of it.
+ * What the runs start with, in turn, as `startRunSession` takes it. The first of every four has
+ * everything open. The starting styles are named as version 12, the first with any, names them.
+ *
+ * Every third run gives up when it loses (`recordSet`), the ninth of these too, so its style has another.
+ *
+ * When a new version gives a run another choice at its start, add a start for each value of it, four at
+ * a time or in the ones there are: older versions leave out what they don't know, so for them it stays
+ * the same four in turn, and the same code goes on making the same set.
  */
-const STARTS: readonly NewRun[] = [
-  {},
-  { number: 1, unlocked: OPEN_AT_FIRST },
-  { number: 23, unlocked: [...OPEN_AT_FIRST, "prize-cheque", "gold-watch", "second-wind"] },
-  { number: 7, provisional: true, unlocked: OPEN_AT_FIRST },
+export const STARTS: readonly NewRun[] = [
+  ...[{}, FIRST_RUN, LATER_RUN, STAND_IN],
+  ...[{ style: "handful" }, FIRST_RUN, { ...LATER_RUN, style: "old-pair" }, STAND_IN],
+  ...[{ style: "handful" }, FIRST_RUN, { ...LATER_RUN, style: "all-weathers" }, STAND_IN],
 ];
 
 const LADDER = PLACEHOLDER_LADDER;
@@ -337,12 +350,18 @@ function thingsIn(text: string, perEffect: Map<string, Set<string>>): string[] {
     : isData(at(run, "shop"))
       ? `shop, ${list(at(run, "shop", "offers")).filter((o) => o === null).length} sold`
       : `${at(run, "status")}, cards ${isData(at(run, "choice"))}, picked ${isData(picked)}`;
-  const start = `${at(run, "number")} ${at(run, "provisional")} ${list(at(run, "unlocked")).length}`;
+  const number = `${at(run, "number")} ${at(run, "provisional")}`;
+  const start = `${number} ${list(at(run, "unlocked")).length} ${at(run, "style")}`;
   const things = [
     `stage ${stage}`,
     `stage start ${start}, playing ${isData(play)}`,
     `leg ${at(run, "leg")}, playing ${isData(play)}`,
   ];
+  const style = at(run, "style");
+  if (style !== undefined) {
+    const where = isData(play) ? "in a leg" : isData(at(run, "shop")) ? "in the shop" : "between";
+    things.push(`stage style ${style}, ${where}`);
+  }
   if (!isData(play)) return things;
   for (const id of list(at(run, "upgrades"))) {
     things.push(`upgrade ${id} ${at(run, "levels", String(id)) ?? 1}`);
@@ -374,6 +393,7 @@ export function playedWith({ text }: OldSave): string {
   const raised = Object.entries(isData(levels) ? levels : {}).map(([id, n]) => `${id} at ${n}`);
   return [
     `upgrades ${list(at(run, "upgrades"))}${raised.length > 0 ? ` (${raised.join(", ")})` : ""}`,
+    ...(at(run, "style") === undefined ? [] : [`style ${at(run, "style")}`]),
     `hazards ${list(at(run, "hazards"))}`,
     `twist ${at(picked, "twist", "id") ?? "none"}`,
     `quirk ${at(picked, "quirk") ?? at(run, "foe", "quirk") ?? "none"}`,

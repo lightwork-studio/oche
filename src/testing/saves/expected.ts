@@ -76,6 +76,15 @@ const UPGRADES_OF_9 = [
   ...["encore", "golden-arrows"],
 ];
 
+/** What versions 6 to 11 played every run with: three plain darts a visit, and four slots. */
+const STYLE_UP_TO_11 = {
+  style: "house-darts",
+  gear: {
+    ...{ darts: 3, slots: 4, sway: 1, hazards: 1 },
+    ...{ treble: 1, double: 1, outerBull: 1, bull: 1 },
+  },
+};
+
 /** What today's game holds once it has loaded `data`, a save of `version`. */
 export function inTodaysWords(version: number, data: SaveData): SaveData {
   let { run, leg } = data;
@@ -110,6 +119,7 @@ export function inTodaysWords(version: number, data: SaveData): SaveData {
       choice: withCards(run.choice, (card) => ({ ...card, ...strengthOf(String(card.opponent)) })),
     };
   }
+  if (version < 12) run = { ...run, ...STYLE_UP_TO_11 };
   // A run in play goes on up today's ladder.
   if (run.status === "playing") run = { ...run, legs: PLACEHOLDER_LADDER.legs.length };
   // The tables that dealt the leg are only named while they are today's (`core/run/deal.ts`).

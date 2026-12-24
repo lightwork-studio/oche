@@ -341,9 +341,10 @@ What to run, and when:
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
-The ends of versions 8 and later have never moved. 21 older saves end differently, all by version 8:
-seven by its set bonuses, four by its board for each player, six by both, three by Top Shelf Only, whose
-trebles went from 1.5 to 1.8 times, and one by that and the boards.
+27 older saves end differently today. Version 8 moved 21 of them: seven by its set bonuses, four by its
+board for each player, six by both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and
+one by that and the boards. The starting styles (#27) moved eight, two of which had moved before: seven by
+ring pulls that reach from the edge of the ring, and one by a pull that follows a swinging board.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,

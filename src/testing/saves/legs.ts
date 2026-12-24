@@ -3,6 +3,7 @@ import { GAME_CONTENT } from "../../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { maxLevel } from "../../core/content/schema";
 import { SHOP } from "../../core/content/shop";
+import { STYLES } from "../../core/content/styles";
 import { NEW_PROFILE } from "../../core/meta/profile";
 import { openUpgrades } from "../../core/meta/unlocks";
 import { createRng, type Rng } from "../../core/rng";
@@ -42,7 +43,7 @@ export interface Dimension {
   put(leg: LegPlan, value: string): LegPlan;
 }
 
-/** The upgrades a leg has. One slot stays free, so that a run that starts with fewer can have them. */
+/** The upgrades a leg has: as many as fit into the case of every starting style. */
 const UPGRADES_AT_ONCE = 3;
 
 /** The value for a leg without any. */
@@ -76,6 +77,11 @@ export const DIMENSIONS: readonly Dimension[] = Object.freeze([
     ...leg,
     start: { ...leg.start, ...PROFILES[v] },
   })),
+  dimension(
+    "style",
+    STYLES.map((s) => s.id),
+    (leg, style) => ({ ...leg, start: { ...leg.start, style } }),
+  ),
   dimension("starter", ["player", "rival"], (leg, starter) => ({ ...leg, starter })),
   dimension("hand", HANDS, (leg, hand) => ({ ...leg, hand })),
   dimension("rival", Object.keys(RIVALS), (leg, v) => ({ ...leg, rival: RIVALS[v] ?? leg.rival })),

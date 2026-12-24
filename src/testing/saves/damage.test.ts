@@ -10,6 +10,7 @@ import {
   PROFILE_VERSION,
 } from "../../core/meta/profile-save";
 import { track } from "../../core/meta/track";
+import { withMetUnlocks } from "../../core/meta/unlocks";
 import { createRng, type Rng } from "../../core/rng";
 import {
   decodeRunSave,
@@ -50,15 +51,19 @@ const PLAYING = pick(TODAY, inLeg);
 const IN_SHOP = pick(TODAY, (text) => JSON.parse(text).data.run.shop !== null);
 const OLDER = pick(BEFORE, inLeg);
 
-/** The profile of somebody who has played, and what it was a few runs before. */
-const PROFILE = readFileSync(
-  new URL(`../../core/meta/fixtures/profile-v${PROFILE_VERSION}.save`, import.meta.url),
-  "utf8",
-);
+/** The profile of somebody who has played, of `version`. */
+const profileOf = (version: number): string =>
+  readFileSync(
+    new URL(`../../core/meta/fixtures/profile-v${version}.save`, import.meta.url),
+    "utf8",
+  );
+const PROFILE = profileOf(PROFILE_VERSION);
+const OLDER_PROFILE = profileOf(PROFILE_VERSION - 1);
 const FINISHED = decodeRunSave(
   pick(TODAY, (text) => JSON.parse(text).data.run.status === "won"),
   PLACEHOLDER_LADDER,
 ).run;
+/** One of a single run, for a backup. */
 const PROFILE_BEFORE = encodeProfile(track(NEW_PROFILE, FINISHED, null, GAME_CONTENT).profile);
 
 const slotOn = (files: Readonly<Record<string, string>>) => {
@@ -96,6 +101,11 @@ describe("a damaged save", () => {
     {
       name: "a profile",
       text: PROFILE,
+      read: (text: string) => encodeProfile(decodeProfile(text)),
+    },
+    {
+      name: "a profile of the version before",
+      text: OLDER_PROFILE,
       read: (text: string) => encodeProfile(decodeProfile(text)),
     },
   ];
@@ -229,11 +239,19 @@ function edited(text: string, field: string, value: unknown): string {
 }
 
 describe("a damaged profile", () => {
-  const { totals, ...rest } = JSON.parse(PROFILE).data;
-  const broken = brokenWaysOf(
-    PROFILE,
-    sealed(PROFILE_VERSION, { ...rest, totals: { ...totals, darts: -1 } }, PROFILE_FORMAT),
-  );
+  /** Every way in which `text` breaks. */
+  const brokenProfile = (text: string): ReturnType<typeof brokenWaysOf> => {
+    const { version, data } = JSON.parse(text);
+    const totals = { ...data.totals, darts: -1 };
+    return brokenWaysOf(text, sealed(version, { ...data, totals }, PROFILE_FORMAT));
+  };
+  const broken = [
+    ...brokenProfile(PROFILE),
+    ...brokenProfile(OLDER_PROFILE).map(({ what, text }) => ({
+      what: `of the version before and ${what}`,
+      text,
+    })),
+  ];
 
   /** The profile as the game has it with these files. It says on the console what was wrong. */
   function keeperOn(start: Readonly<Record<string, string>>): {
@@ -262,6 +280,19 @@ describe("a damaged profile", () => {
     expect(decodeProfile(files.get("profile") ?? "")).toEqual(keeper.profile);
     expect(keeper.profile.totals.runs).toBe(2);
     expect(files.get("profile.backup")).toBe(PROFILE_BEFORE);
+  });
+
+  it("falls back to a backup of the version before, which stays as it is", () => {
+    const cut = PROFILE.slice(0, 500);
+    const { files, keeper } = keeperOn({ profile: cut, "profile.backup": OLDER_PROFILE });
+    expect(keeper.notice).toBe("backup");
+    expect(keeper.profile).toEqual(withMetUnlocks(decodeProfile(OLDER_PROFILE)));
+    const { runs } = keeper.profile.totals;
+    keeper.track({ ...FINISHED, number: 100, seed: "after the damage" }, null);
+    expect(files.get("profile.backup")).toBe(OLDER_PROFILE);
+    const written = files.get("profile") ?? "";
+    expect(JSON.parse(written).version).toBe(PROFILE_VERSION);
+    expect(decodeProfile(written).totals.runs).toBe(runs + 1);
   });
 
   it.each(broken)("that was $what, and has no backup, starts a new one and is kept", ({ text }) => {
@@ -375,11 +406,11 @@ describe("a save that somebody edited, with a checksum that fits", () => {
     let refused = 0;
     let counted = 0;
     for (let i = 0; i < (LONG ? 5000 : 400); i++) {
-      const { data } = JSON.parse(PROFILE);
+      const { version, data } = JSON.parse(i % 2 === 0 ? PROFILE : OLDER_PROFILE);
       const what = editOne(data, rng, () => true);
       if (what === null) continue;
       try {
-        const profile = profileOrNull(sealed(PROFILE_VERSION, data, PROFILE_FORMAT));
+        const profile = profileOrNull(sealed(version, data, PROFILE_FORMAT));
         if (profile === null) {
           refused++;
           continue;
@@ -389,7 +420,7 @@ describe("a save that somebody edited, with a checksum that fits", () => {
         const next = track(profile, run, null, GAME_CONTENT).profile;
         expect(decodeProfile(encodeProfile(next))).toEqual(next);
       } catch (error) {
-        broken.push(`${what}: ${error instanceof Error ? error.message : error}`);
+        broken.push(`v${version}${what}: ${error instanceof Error ? error.message : error}`);
       }
     }
     expect(broken).toEqual([]);

@@ -3,7 +3,8 @@ import { GAME_CONTENT } from "../../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { CONTENT_KINDS, type ContentKind, maxLevel } from "../../core/content/schema";
 import { SHOP } from "../../core/content/shop";
-import { currentLeg } from "../../core/match/match";
+import { FIRST_STYLE, STYLES } from "../../core/content/styles";
+import { currentLeg, visitDartsOf } from "../../core/match/match";
 import { PLAYER } from "../../core/run/run";
 import { type RunSession, resumeRunSession, startRunSession } from "../../core/run/session";
 import { isStaple } from "../../core/run/shop";
@@ -139,6 +140,19 @@ describe("a leg that is saved and loaded all the way goes as one that isn't", ()
     }
   });
 
+  it("plays every starting style, with its numbers", () => {
+    // Asked of the legs at the oche too. No state in a save names what a style does there.
+    const played = new Map(
+      cases.map(({ seed, picks }) => {
+        const { run, state } = legOf(seed, planOf(picks));
+        return [run.style, { ...run.gear, darts: visitDartsOf(state.match.config, PLAYER) }];
+      }),
+    );
+    expect(Object.fromEntries(played)).toEqual(
+      Object.fromEntries(STYLES.map(({ id, gear }) => [id, gear])),
+    );
+  });
+
   it(
     "with busts, one of them forgiven, a visit that runs out, an extra dart, and either winner",
     TIMEOUT,
@@ -236,10 +250,15 @@ describe("a leg with somebody on 1 saves and loads", () => {
 
 describe("a whole run that is saved and loaded all the way goes as one that isn't", () => {
   const profiles = Object.values(PROFILES);
-  /** Run `i`, by a player with one profile or another, the first with little open to them. */
+  /**
+   * Run `i`, by a player with one profile or another, the first with little open to them, and a starting
+   * style that changes from one round of the profiles to the next. The first round has the second style.
+   */
   const play = (name: string, i: number, ladder: Ladder, alone = false): Played => {
     const seed = `${name}-${i}`;
-    const start = profiles[(i - 1) % profiles.length];
+    const round = Math.floor((i - 1) / profiles.length);
+    const style = STYLES[(round + 1) % STYLES.length]?.id ?? FIRST_STYLE;
+    const start = { ...profiles[(i - 1) % profiles.length], style };
     return playRun(startRunSession(seed, { ladder }, start), seed, ladder, { alone });
   };
 

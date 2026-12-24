@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../../core/content/game";
+import { STYLES } from "../../core/content/styles";
 import { COUNTED_RUNS, NEW_PROFILE, type Profile } from "../../core/meta/profile";
-import { decodeProfile, encodeProfile } from "../../core/meta/profile-save";
+import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../../core/meta/profile-save";
 import { track } from "../../core/meta/track";
+import { withMetUnlocks } from "../../core/meta/unlocks";
 import { createRng } from "../../core/rng";
 import type { RunState } from "../../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../../core/run/save";
@@ -10,6 +13,7 @@ import { type RunSession, resumeRunSession, startRunSession } from "../../core/r
 import type { LegRecord } from "../../core/run/tally";
 import { createHand, type Hand } from "./hand";
 import { EASY_LADDER } from "./legs";
+import { sealed } from "./sets";
 import { STEP_MS } from "./twins";
 
 /**
@@ -38,6 +42,9 @@ function sightOf(session: RunSession, left = false): Sight {
   return { run: loaded.run, inPlay: loaded.record(), left };
 }
 
+/** The starting style of run `number`: the first four have one each, and it starts over after that. */
+const styleOfRun = (number: number): string => STYLES[(number - 1) % STYLES.length]?.id ?? "";
+
 /**
  * The saves of a run on `seed`, as they are read back, up to its end, or to `leave`, where the player
  * leaves it: a leg, and the darts of both in it.
@@ -47,7 +54,7 @@ function savesOf(
   number: number,
   leave?: { readonly leg: number; readonly darts: number },
 ): Sight[] {
-  const session = startRunSession(seed, OPTIONS, { number });
+  const session = startRunSession(seed, OPTIONS, { number, style: styleOfRun(number) });
   const sights: Sight[] = [];
   const see = (left = false): void => {
     sights.push(sightOf(session, left));
@@ -80,7 +87,7 @@ function toNextLeg(session: RunSession): void {
 function lostAndWon(number: number): { before: Sight[]; lost: Sight; won: Sight } {
   for (let i = 1; i <= 50; i++) {
     const seed = `lost-and-won-${i}`;
-    let session = startRunSession(seed, OPTIONS, { number });
+    let session = startRunSession(seed, OPTIONS, { number, style: styleOfRun(number) });
     const before: Sight[] = [];
     let legStart = again(session);
     const play = (hand: Hand): void => {
@@ -106,12 +113,12 @@ function lostAndWon(number: number): { before: Sight[]; lost: Sight; won: Sight 
   throw new Error("no run is lost and then won");
 }
 
-/** The profile after it saw `sights` in turn, written to its file and read back each time. */
-function counted(sights: readonly Sight[]): Profile {
+/** `from` after it saw `sights` in turn, written to its file and read back each time. */
+function counted(sights: readonly Sight[], from = NEW_PROFILE): Profile {
   return sights.reduce<Profile>((profile, { run, inPlay, left }) => {
     const next = track(profile, run, inPlay, GAME_CONTENT, left).profile;
     return decodeProfile(encodeProfile(next));
-  }, NEW_PROFILE);
+  }, from);
 }
 
 /** What must be the same in any order: all of it but the order and the run things were earned in. */
@@ -148,15 +155,33 @@ describe("a profile that sees the same runs", () => {
       darts: [...results, ...left].reduce((sum, r) => sum + r.darts, 0),
     });
     expect(results.length).toBeGreaterThan(5);
+    // Each run with the style it was started with, and the last one's is offered next.
+    const ended = last.flatMap((s) =>
+      s === undefined || s.run.status === "playing" ? [] : [s.run],
+    );
+    expect(once.styles).toEqual(
+      Object.fromEntries(
+        ended.map(({ style, status }) => [
+          style,
+          { won: status === "won" ? 1 : 0, lost: status === "lost" ? 1 : 0 },
+        ]),
+      ),
+    );
+    expect(ended.length).toBe(3);
+    expect(once.style).toBe(styleOfRun(runs.length));
   });
 
   it("ends the same from the last save of each alone", () => {
-    const { totals, bests, finishes, opponents } = counted(runs.flatMap((s) => s.slice(-1)));
-    expect({ totals, bests, finishes, opponents }).toEqual({
+    const { totals, bests, finishes, opponents, styles, style } = counted(
+      runs.flatMap((s) => s.slice(-1)),
+    );
+    expect({ totals, bests, finishes, opponents, styles, style }).toEqual({
       totals: once.totals,
       bests: once.bests,
       finishes: once.finishes,
       opponents: once.opponents,
+      styles: once.styles,
+      style: once.style,
     });
   });
 
@@ -229,10 +254,61 @@ describe("a run that comes back", () => {
     });
     expect(after.opponents).toEqual(only.opponents);
     expect(after.finishes).toEqual(only.finishes);
+    expect(had.styles[styleOfRun(1)]).toEqual({ won: 0, lost: 1 });
+    expect(after.styles[styleOfRun(1)]).toEqual({ won: only.totals.runsWon, lost: 0 });
     // Of the leg played twice, the longer try counts.
     const dartsIn = (sight: Sight): number => sight.run.results.at(-1)?.darts ?? 0;
     const earlier = counted(before).totals.darts;
     expect(after.totals.darts).toBe(earlier + Math.max(dartsIn(lost), dartsIn(won)));
     expect(sums(counted([...before, lost, won, won, lost, won]))).toEqual(sums(after));
+  });
+});
+
+describe("a profile of version 1, from before there were starting styles", () => {
+  /** What all runs were played with then. Written here by hand, as the migration has its own. */
+  const ONLY_STYLE = "house-darts";
+
+  /** The profile's file as version 1 wrote it, which knew no styles and had none to unlock. */
+  function asVersion1({ styles: _, style: __, ...profile }: Profile): string {
+    const known = profile.unlocks.filter(({ id }) => !STYLES.some((s) => s.id === id));
+    return sealed(1, { ...profile, unlocks: known }, PROFILE_FORMAT);
+  }
+
+  /** `profile` after the game was updated from version 1 to today's, as the game loads it. */
+  const updated = (profile: Profile): Profile => withMetUnlocks(decodeProfile(asVersion1(profile)));
+
+  it("keeps all it had, with its runs counted for the only style", () => {
+    const file = new URL("../../core/meta/fixtures/profile-v1.save", import.meta.url);
+    const text = readFileSync(file, "utf8");
+    const { version, data } = JSON.parse(text);
+    expect(version).toBe(1);
+    expect(data.totals).toMatchObject({ runsWon: 3, runsLost: 1 });
+    expect(decodeProfile(text)).toEqual({
+      ...data,
+      styles: { [ONLY_STYLE]: { won: 3, lost: 1 } },
+      style: ONLY_STYLE,
+    });
+  });
+
+  it("counts on to the same totals, wherever in a run the update came", () => {
+    // Both of these have the first style, which is the one there was.
+    const sights = [...savesOf("counted-1", 1), ...savesOf("counted-5", 5)];
+    expect(new Set(sights.map((s) => s.run.style))).toEqual(new Set([ONLY_STYLE]));
+    const straight = counted(sights);
+    for (let i = 0; i <= sights.length; i++) {
+      const then = updated(counted(sights.slice(0, i)));
+      expect(sums(counted(sights.slice(i), then)), `updated after ${i} saves`).toEqual(
+        sums(straight),
+      );
+      // A save that comes again after the update counts no second time.
+      expect(sums(counted(sights, then)), `seen again after ${i}`).toEqual(sums(straight));
+    }
+  });
+
+  it("takes a lost run back that is won after the update", { timeout: TIMEOUT }, () => {
+    const { before, lost, won } = lostAndWon(1);
+    const then = updated(counted([...before, lost]));
+    expect(then.styles).toEqual({ [ONLY_STYLE]: { won: 0, lost: 1 } });
+    expect(sums(counted([won], then))).toEqual(sums(counted([...before, lost, won])));
   });
 });
