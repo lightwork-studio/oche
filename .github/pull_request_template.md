@@ -19,6 +19,7 @@ to revert or recover.
 
 Record the reviewer, the reviewed commit, the findings and what happened to each, plus each
 review or CI round. Note any changes after review. Before merging, verify every item under
-"Merging" in `docs/review-and-merge.md`: a passing `check` on the exact head, resolved feedback, a
+"Merging" in `docs/review-and-merge.md`, or under "Feature branches" there for a small pull request to
+one: a passing `check` on the exact head, resolved feedback, a
 current base, a green `main`, the task ticked with this PR number, and approval when the change
 needs it.

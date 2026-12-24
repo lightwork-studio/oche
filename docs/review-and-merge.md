@@ -1,6 +1,6 @@
 # Review and merge
 
-Start from current `main`. Decide what the change should do and write down the case that will
+Start from current `main`, or from the [feature branch](#feature-branches) the change belongs to. Decide what the change should do and write down the case that will
 show it works. For a roadmap task, that is its acceptance criteria in [roadmap.md](roadmap.md).
 Keep unrelated fixes in separate pull requests, so each change can be reviewed and reverted on
 its own. Begin the title of a task PR with the task ID (for example `M1.T2: …`).
@@ -60,18 +60,27 @@ on its own goes straight to `main`.
   have passed on the exact head, as listed at the top of this page, its review rounds are complete and its
   findings are resolved. What needs a second reviewer or the maintainer's approval on `main` needs it here
   as well.
+- Everything on the feature branch comes from a small pull request or a merge of `main`. Nothing else is
+  pushed to it.
 - The feature branch then goes to `main` in a pull request of its own, and everything under
-  [Merging](#merging) applies to it: the full `check` on the exact head first of all. It lists the small pull
-  requests and the head at which each was reviewed.
-- What was reviewed there isn't reviewed again. A reviewer looks at how the parts work together, and at
-  everything no small pull request had: resolved conflicts and fixes made on the way.
-- A failure that `check` finds is fixed on the feature branch. Nothing is merged to `main` in the hope of a
-  later fix.
+  [Merging](#merging) applies to it: the full `check` on the exact head first of all. Its title starts with
+  the IDs of all its tasks (`M1.T2, M1.T3: …`). It lists the small pull requests, the head at which each was
+  reviewed, and every merge of `main` that had conflicts.
+- A reviewer looks at how the parts work together and at the resolved conflicts, not at every part again.
+  Where a part [needs additional review](#changes-that-need-additional-review), the second reviewer looks at
+  it again in the whole diff.
+- An approval given to a small pull request doesn't carry over. If the diff to `main` holds a change that
+  needs the maintainer's approval, its own final head needs it.
+- A failure that `check` finds is fixed in another small pull request to the feature branch. Nothing is merged
+  to `main` in the hope of a later fix.
 - Keep it short: about five small pull requests or a day of work, with `main` brought in before each `check`.
+
+A pull request whose base is changed to `main` gets no CI from that alone. Close and reopen it, or push.
 
 ## Merging
 
-This is for pull requests to `main`. Before a squash merge, run `git fetch origin main` and verify all of these for the exact head:
+This is for pull requests to `main`. Before a squash merge, run `git fetch origin main` and verify all of
+these for the exact head:
 
 1. **CI passed.** The latest `check` run for this head succeeded. Pending, skipped or cancelled
    doesn't count. One re-run of a failure that looks flaky is allowed, and it is noted in the PR.
@@ -92,7 +101,8 @@ This is for pull requests to `main`. Before a squash merge, run `git fetch origi
    This check applies from the second merge on. PR #1 is the only one merged before `main` has a
    run.
 5. **The task is ticked.** A task PR's title starts with its ID, and its roadmap line is `[x]`
-   with this PR's number.
+   with this PR's number. For a feature branch, that holds for every task on it, each with the number of
+   the small pull request that finished it.
 6. **Approval is in place** when the change [needs it](#gate-changes).
 
 Mark a draft ready (`gh pr ready <n>`), then merge exactly the verified head with
@@ -125,7 +135,8 @@ A gate change is a change to any of these:
 - in `docs/roadmap.md`, everything except ticking a task's own line
 - any added tool directive or skipped or focused test, as listed above
 
-Compare `git diff --name-only origin/main...<head>` and the diff hunks against this list.
+Compare `git diff --name-only origin/<base>...<head>` and the diff hunks against this list. The base is `main`,
+or the feature branch for a small pull request to one.
 
 - **Additive or neutral.** A gate change adds or tightens checks (a new CI step, a new script in
   `check`, a stricter compiler or lint option, a config that only adds coverage), or leaves them as

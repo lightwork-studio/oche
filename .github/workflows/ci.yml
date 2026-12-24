@@ -74,13 +74,23 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Cache the system packages Chromium needs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/apt-archives
+          key: apt-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for e2e tests
-        # Takes well under a minute. Ubuntu's package servers sometimes stop in the middle of a download, and
-        # apt would wait until the job runs out of time.
+        # Ubuntu's package server is sometimes so slow that these 22 MB take more than 12 minutes, so apt
+        # keeps them in a folder that is cached. It still checks each one against the signed package list,
+        # and downloads what is missing or has a newer version. Usually this takes well under a minute.
         timeout-minutes: 5
         run: |
-          echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-timeouts
+          archives="$HOME/.cache/apt-archives"
+          mkdir -p "$archives/partial"
+          echo "Dir::Cache::archives \"$archives\";" | sudo tee /etc/apt/apt.conf.d/99-archives
           pnpm exec playwright install --with-deps chromium
+          sudo rm -rf "$archives/partial" "$archives/lock"
+          sudo chown -R "$(id -u)" "$archives"
       - name: Run this shard of the browser tests
         shell: bash
         env:
