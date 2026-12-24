@@ -262,6 +262,7 @@ function handsOn(device: "mouse" | "gamepad", scheme: Scheme): Hands {
     id: "Test Pad",
     index: 0,
     connected: true,
+    mapping: "standard",
     axes,
     get buttons() {
       return values.map((value) => ({ value, pressed: value > 0 }));

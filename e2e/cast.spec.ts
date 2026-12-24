@@ -176,6 +176,8 @@ test.describe("the cast", () => {
     );
     // The plate and its line make way for the card, and the rematch starts without a word.
     await expect(page.getByTestId("rival")).toBeHidden();
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await page.getByTestId("result-action").click();
     await advance(page, 100);
     await expect(page.getByTestId("rival")).toBeVisible();

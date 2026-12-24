@@ -148,6 +148,7 @@ test.describe("the menus", () => {
     await page.keyboard.press("Escape");
     await advance(page, 20);
     await expect(earned).toHaveAttribute("data-over", "true");
+    // The card ignores a press in its first moment, and right after the settings.
     await advance(page, 600);
     await clickButton(page, "result-action");
     await advance(page, GUARD_MS);
@@ -179,6 +180,8 @@ test.describe("the menus", () => {
     expect(lost.result?.winner).toBe(1);
     expect(lost.scores[0]).toBe(501);
     await expect(page.getByTestId("result-action")).toHaveText("Run over");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await clickButton(page, "result-action");
     await advance(page, 20);
 

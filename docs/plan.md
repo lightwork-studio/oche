@@ -768,13 +768,15 @@ an aim, a throw, a push and whether the breath is held.
     whole legs both ways, and the darts land as close to where the player meant them, within a tenth. How
     real hands push still has to show. Flicking needs no factor on the score by this.
 - **Gamepad** (`gamepad.ts`, `controls.ts`). It is polled once a frame through the browser's standard
-  layout, in the desktop build too. Pressing a button or moving a stick makes it the device in use, and
-  pressing a key, clicking, or moving the mouse by 6 pixels within a quarter of a second gives that back. A
-  nudge of the table doesn't, nor does the mouse while a stick is out of its dead zone. A stick has to go
-  further to leave that zone (0.24) than to be back in it (0.18), so one at its edge doesn't switch to and
-  fro. A click takes the aim in any case, and then the stick has to go back to its middle before it has it
-  again, so one that is stuck leaves the mouse alone. The prompts follow, with the names of the kind of pad
-  it is. Unplugging the one in use pauses the game. It is ignored while the window isn't in front.
+  layout, in the desktop build too. A device without that layout, such as a throttle, pedals or an old
+  joystick, isn't used, and a stick counts only once it has been seen in its middle. Pressing a button or
+  moving a stick makes it the device in use, and pressing a key, clicking, or moving the mouse by 6 pixels
+  within a quarter of a second gives that back. A nudge of the table doesn't, nor does the mouse while a
+  stick is out of its dead zone. A stick has to go further to leave that zone (0.24) than to be back in it
+  (0.18), so one at its edge doesn't switch to and fro. A click takes the aim in any case, and then the
+  stick has to go back to its middle before it has it again, so one that is stuck leaves the mouse alone.
+  The prompts follow, with the names of the kind of pad it is. Unplugging the one in use pauses the game. It
+  is ignored while the window isn't in front.
 - **The settings stop the game.** Opened at the oche, they pause the leg or the lesson until they close, with
   the board covered as under the pause menu, so nobody lines up a dart behind them. Then the game goes on with
   the guard on throws a resumed pause has, or with the pause menu when the window lost the focus meanwhile.
