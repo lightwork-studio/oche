@@ -1,5 +1,6 @@
 import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
+import { createDoublePress } from "./double-press";
 import type { FocusLayer } from "./focus";
 import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
 import { createSkip } from "./lesson-panel";
@@ -29,7 +30,8 @@ import { traitIcon } from "./trait-icons";
  * and a shop with more is bought from with the mouse or Tab past the ninth. A button clicked with
  * the mouse gives the focus back, so Enter after a click on Reroll continues rather than rerolling
  * again; a button reached with Tab keeps it, and Enter presses it. While `blocked` says so (the
- * settings are open over the shop), the shop's keys do nothing. A press on the shop never reaches
+ * settings are open over the shop), the shop's keys do nothing. The second press of a double click doesn't
+ * buy, sell or reroll once more, nor does that of a key or a gamepad's button (`double-press.ts`). A press on the shop never reaches
  * the game, so a click never throws a dart. Leaving the shop takes the focus off its buttons, so
  * Space steadies the breath again rather than pressing one.
  */
@@ -85,7 +87,7 @@ export function createShopPanel(
 
   const foot = el("div", "hud-shop-foot");
   const reroll = button("hud-action hud-action-quiet", "shop-reroll", () =>
-    options.onShop({ type: "reroll" }),
+    act({ type: "reroll" }),
   );
   const leave = button("hud-action", "shop-continue", () => leaveShop());
   leave.append(text(el("span"), "Continue"), keyHint("onward"));
@@ -108,6 +110,11 @@ export function createShopPanel(
   card.append(head, body);
   box.append(card);
   parent.append(box);
+
+  const isSecond = createDoublePress(() => performance.now());
+  const act = (action: ShopAction): void => {
+    if (!isSecond(JSON.stringify(action))) options.onShop(action);
+  };
 
   let current: HudShop | null = null;
   let last = "";
@@ -136,7 +143,7 @@ export function createShopPanel(
     if (options.blocked?.() === true) return;
     if (isKey(e, "reroll")) {
       // Asked for without the gold, the shop says no, and that is heard.
-      options.onShop({ type: "reroll" });
+      act({ type: "reroll" });
       return;
     }
     if (isKey(e, "onward")) {
@@ -150,8 +157,7 @@ export function createShopPanel(
     const digit = pickOf(e.code);
     if (digit === null) return;
     const item = [...shop.offers, ...shop.staples].find((c) => c.key === digit);
-    if (item !== undefined && item.state !== "sold")
-      options.onShop({ type: "buy", item: item.item });
+    if (item !== undefined && item.state !== "sold") act({ type: "buy", item: item.item });
   };
   win.addEventListener("keydown", onKey);
 
@@ -194,7 +200,7 @@ export function createShopPanel(
       element: box,
       shown: () => current !== null,
       press(press) {
-        if (press === "reroll") options.onShop({ type: "reroll" });
+        if (press === "reroll") act({ type: "reroll" });
         else if (press === "onward") leaveShop();
         else return false;
         return true;
@@ -223,7 +229,7 @@ export function createShopPanel(
     top.append(text(el("span", "hud-offer-rarity"), c.rarityLabel));
     if (NUMBER_KEY.test(c.key)) top.append(keyCap(c.key));
     const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, () =>
-      options.onShop({ type: "buy", item: c.item }),
+      act({ type: "buy", item: c.item }),
     );
     fill(buy, c.action);
     buy.disabled = c.state !== "buy";
@@ -252,7 +258,7 @@ export function createShopPanel(
       about.append(tags);
     }
     const sell = button("hud-action hud-action-quiet hud-owned-sell", `shop-sell-${o.slot}`, () =>
-      options.onShop({ type: "sell", slot: o.slot }),
+      act({ type: "sell", slot: o.slot }),
     );
     fill(sell, o.sell);
     row.append(about, sell);
