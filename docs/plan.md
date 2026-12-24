@@ -333,8 +333,8 @@ from playing, and the game tells them.
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
   is open. A player who did enough before the game had an unlock has it as soon as the profile is read
-  (`withMetUnlocks`), so nothing says it is new in the middle of a later run. It is written with the
-  profile's next change. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
+  (`withMetUnlocks`), so nothing says it is new in a later run. It is kept as run 0's, which no run is,
+  so no run's summary lists it. It is written with the profile's next change. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
   profile and for the names Steam has for them ([steam.md](steam.md)).
 - **Styles.** The profile keeps the runs won and lost with each starting style, and the style of the
   last run, which is the next one offered. Runs finished before there were styles count as the _House

@@ -395,6 +395,18 @@ describe("two runs that got the same number", () => {
 });
 
 describe("a profile another program holds", () => {
+  it("isn't written once it can be read when nothing was played, whatever unlocks it has met", () => {
+    const { storage, held } = holdable({ [FILES.save]: V1_PROFILE });
+    held.reads = true;
+    const keeper = open(storage);
+    held.reads = false;
+    expect(keeper.retry(PROFILE_RETRY_MS, undefined)).toBe(true);
+    keeper.save();
+    keeper.retry(PROFILE_RETRY_MS, undefined);
+    expect(keeper.profile).toEqual(withMetUnlocks(decodeProfile(V1_PROFILE)));
+    expect(storage.files.get(FILES.save)).toBe(V1_PROFILE);
+  });
+
   it("isn't written over, and gets what was played meanwhile once it can be read", () => {
     const { storage, held } = holdable({ [FILES.save]: V1_PROFILE });
     held.reads = true;
@@ -451,9 +463,9 @@ describe("a profile another program holds", () => {
       // They had done enough for all the styles by their last run in the file, before there were any.
       unlocks: [
         ...v1.unlocks,
-        { id: "old-pair", run: 8 },
-        { id: "handful", run: 8 },
-        { id: "all-weathers", run: 8 },
+        { id: "old-pair", run: 0 },
+        { id: "handful", run: 0 },
+        { id: "all-weathers", run: 0 },
         { id: "second-wind", run: 9 },
         { id: "crowd-pleaser", run: 9 },
       ],

@@ -105,10 +105,10 @@ describe("the unlocks", () => {
     const totals = { ...NEW_PROFILE.totals, darts: 300 };
     const counted = { floor: 4, runs: [] };
     const profile = withMetUnlocks({ ...NEW_PROFILE, totals, counted });
-    // As the last run's, whatever kind it opens, and once.
+    // As no run's, whatever kind it opens, and once.
     expect(profile.unlocks).toEqual([
-      { id: "handful", run: 4 },
-      { id: "gold-watch", run: 4 },
+      { id: "handful", run: 0 },
+      { id: "gold-watch", run: 0 },
     ]);
     expect(openStyles(profile)).toEqual([FIRST_STYLE, "handful"]);
     expect(withMetUnlocks(profile)).toBe(profile);

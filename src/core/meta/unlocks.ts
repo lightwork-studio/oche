@@ -1,6 +1,6 @@
 import type { ContentRegistry } from "../content/registry";
 import { FIRST_STYLE, STYLES } from "../content/styles";
-import { lastRunNumber, MAX_ENTRIES, type Profile } from "./profile";
+import { EARNED_BEFORE, MAX_ENTRIES, type Profile } from "./profile";
 import { type Condition, progressOf } from "./stats";
 
 /**
@@ -73,17 +73,18 @@ export function isOpen(profile: Profile, kind: UnlockKind, id: string): boolean 
 }
 
 /**
- * `profile` with every unlock whose condition holds already, as its last run's. A player who did
- * enough before the game had the unlock has it from the start, and isn't told about it in the middle
- * of a later run. The game's profile gets this whenever it is read (`platform/profile-save.ts`).
+ * `profile` with every unlock whose condition holds already, as no run's (`EARNED_BEFORE`): the last
+ * run may still be in play, and its summary lists what it earned. A player who did enough before the
+ * game had the unlock has it from the start, and isn't told about it in a later run. The game's
+ * profile gets this whenever it is read (`platform/profile-save.ts`).
  */
 export function withMetUnlocks(profile: Profile): Profile {
   const met = UNLOCKS.filter(
     (u) => !profile.unlocks.some((e) => e.id === u.id) && progressOf(profile, u.condition).done,
   ).slice(0, Math.max(0, MAX_ENTRIES - profile.unlocks.length));
   if (met.length === 0) return profile;
-  const run = lastRunNumber(profile);
-  return { ...profile, unlocks: [...profile.unlocks, ...met.map(({ id }) => ({ id, run }))] };
+  const unlocks = met.map(({ id }) => ({ id, run: EARNED_BEFORE }));
+  return { ...profile, unlocks: [...profile.unlocks, ...unlocks] };
 }
 
 /** The starting styles that are open to a player with `profile`, by ID, in the game's order. */

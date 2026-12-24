@@ -117,9 +117,12 @@ export interface Tally {
 /** Something the player earned, and in which run. */
 export interface Earned {
   readonly id: string;
-  /** The number of the run it was earned in. */
+  /** The number of the run it was earned in, or `EARNED_BEFORE`. */
   readonly run: number;
 }
+
+/** `Earned.run` of what was earned before the game had it to earn. Runs are numbered from 1. */
+export const EARNED_BEFORE = 0;
 
 /** What adds up over every leg and run. */
 export interface Totals {
@@ -239,7 +242,7 @@ export const NEW_PROFILE: Profile = Object.freeze({
 export const COUNTED_RUNS = 8;
 
 /** The number of the last run the profile has seen, or 0 before the first. */
-export function lastRunNumber({ counted }: Profile): number {
+function lastRunNumber({ counted }: Profile): number {
   return counted.runs.at(-1)?.run ?? counted.floor;
 }
 

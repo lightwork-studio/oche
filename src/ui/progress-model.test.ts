@@ -207,4 +207,17 @@ describe("what was just earned", () => {
     const shown = UNLOCKS.slice(0, SUMMARY_NAMES).map((u) => name(u.id));
     expect(unlocked?.value).toBe(`${shown.join(", ")}, and ${UNLOCKS.length - SUMMARY_NAMES} more`);
   });
+
+  it("leaves out of the last run's summary what was met before the game had it", () => {
+    // Version 1's last run, still in play, really earned one. The three styles came later.
+    const v1 = decodeProfile(V1_PROFILE);
+    const run = v1.counted.runs.at(-1)?.run ?? 0;
+    expect(run).toBeGreaterThan(0);
+    const before = { ...v1, unlocks: [...v1.unlocks, { id: "wild-double", run }] };
+    const profile = withMetUnlocks(before);
+    expect(profile.unlocks.length).toBeGreaterThan(before.unlocks.length);
+    const summary = earnedInRun(input({ profile, run }));
+    expect(summary).toEqual(earnedInRun(input({ profile: before, run })));
+    expect(summary[0]?.value).toContain(GAME_CONTENT.get("wild-double").name);
+  });
 });

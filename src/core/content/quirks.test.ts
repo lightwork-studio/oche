@@ -376,6 +376,23 @@ describe("the bosses' house rules", () => {
     expect(pipeline.conditions(calmConditions(4000), spent).visitTimeMs).toBe(4000);
   });
 
+  it("the clock shares out what is above the least time for the player's own darts a visit", () => {
+    const id = "last-orders";
+    const { pipeline } = legAfter(id);
+    for (const darts of [2, 3, 4]) {
+      const base = calmConditions(7680, darts);
+      const time = Array.from({ length: 8 }, (_, taken) => {
+        const states = { [id]: { rounds: 9, taken, fed: false } };
+        return pipeline.conditions(base, states).visitTimeMs;
+      });
+      for (const [i, t] of time.slice(1).entries()) {
+        const step = (time[i] ?? 0) - t;
+        expect(step, `${darts} darts`).toBeCloseTo((7680 - leastVisitMs(darts)) / 7);
+      }
+      expect(time[7], `${darts} darts`).toBeCloseTo(leastVisitMs(darts));
+    }
+  });
+
   it("the clock says the time really lost", { timeout: 60_000 }, () => {
     const run = { ...runAgainst("last-orders"), hazards: ["last-call"] };
     const session = resumeRunSession({ run, leg: null }, { ladder: PLACEHOLDER_LADDER });
