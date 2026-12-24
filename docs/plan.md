@@ -123,6 +123,23 @@ One run a day that is the same for everybody (`src/core/run/daily.ts`).
   the player does at the board, so the fixed set-up earns nothing by itself.
 - **Only on this PC.** Nothing is sent anywhere, and the clock is taken at its word.
 
+What the player sees of it (`src/ui/daily-model.ts` has the words, `daily-panel.ts` draws them):
+
+- **On the title** it is one quiet button under New run, with the date, the day's best and the leg an
+  unfinished try is on. With another run saved, a line under it says that this run waits. The title asks the
+  clock with every frame, so it shows the new day at midnight, and the press plays the day that was on the
+  button. The lesson has to be left first.
+- **It asks only about an unfinished daily run,** since a new one takes its place: go on with it, or start the
+  day's. A question left open past midnight still starts the day it names.
+- **At the oche** the plate with the leg says Daily run where it names the night, and the pause menu names the
+  day. Hints and the lesson's tips are the same as in any run.
+- **At its end** the summary has the best of the day and the tries under the run score, and its button tries
+  again, or plays the new day's. The seed isn't offered there or in the pause menu, since typed in it starts
+  an ordinary run.
+- **In the record book** a page has the last days played, each with its best and its tries. A score of another
+  version is marked as such.
+- **The sway assist** is said in two words after a score, wherever the score is.
+
 ## Tech
 
 - **App:** Vite and TypeScript (strict). Three.js renders the scene: the board, darts, the
