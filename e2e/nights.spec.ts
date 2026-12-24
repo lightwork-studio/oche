@@ -11,7 +11,7 @@ import {
 } from "./support";
 
 /**
- * The night of a run and its checkout hints: picked with the keyboard or the mouse on the screen before it,
+ * The night of a run and its hints: picked with the keyboard or the mouse on the screen before it,
  * kept in the save and offered again, and what they do on screen.
  */
 

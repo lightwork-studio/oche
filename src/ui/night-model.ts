@@ -2,7 +2,7 @@ import { TIERS, tierLines, tierOf } from "../core/content/tiers";
 import { NO_HINTS_SCORE, type RunTerms, scoreFactor, termsOf } from "../core/run/terms";
 
 /**
- * The difficulty tier and the checkout hints as the player reads them: the night of the week a run is
+ * The difficulty tier and the hints as the player reads them: the night of the week a run is
  * played on. As plain data: the choice before a new run, the line beside the leg, a leg lost with a
  * spare left, and what they make of the run score. `night-panel.ts` and `hud.ts` only draw it.
  */
@@ -33,7 +33,11 @@ export function nightOf(tier: string, hints: boolean): HudNight {
     tiers: TIERS.map(({ id, name }) => ({ id, name, picked: id === tier })),
     about: picked.about,
     lines,
-    hints: { on: hints, label: "Checkout hints", note: `Off: ${factorOf(NO_HINTS_SCORE)}` },
+    hints: {
+      on: hints,
+      label: "Checkout and points hints",
+      note: `Off: ${factorOf(NO_HINTS_SCORE)}`,
+    },
     factor: `Run score ${factorOf(scoreFactor(termsOf(tier, hints)))}`,
   };
 }

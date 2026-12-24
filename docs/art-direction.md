@@ -322,6 +322,7 @@ The number beside the aim, which shows what the aimed field scores once effects 
 It is small and a little see-through, and fades with the smoke over the aim.
 It is brass light with a triangle up for more than the field's plain score, alarm with a triangle
 down for less, ink without a triangle for the same, and the word "Bust" for a bust.
+A run without hints doesn't show it.
 
 ### Colour-blind safety
 

@@ -3,7 +3,7 @@ import type { HudNight } from "./night-model";
 
 /**
  * The night and the hints of a new run, over the styles on the screen before it (`style-panel.ts`): a
- * button for each night, the picked one lit, a switch for the checkout hints, and what they do. A pick
+ * button for each night, the picked one lit, a switch for the hints, and what they do. A pick
  * applies at once and starts nothing.
  *
  * The controls stay the same elements while the picks change, so what has the focus keeps it.

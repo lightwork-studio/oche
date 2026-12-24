@@ -526,7 +526,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "run-no-hints",
     description:
-      "A leg on Saturday Night without the checkout hints: the player is on 100 and gets no route.",
+      "A leg on Saturday Night without the hints: the player is on 100 and gets no route.",
     shotAtMs: 600,
     load: async () => (await import("./nights")).noHints(),
   },

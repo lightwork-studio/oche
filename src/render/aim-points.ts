@@ -5,8 +5,8 @@ import type { PlayState } from "../core/play/play";
 
 /**
  * The number beside the aim: what a dart on the aimed field would score, when effects change the
- * player's scoring (`core/play/aimed-points.ts`). It is one overlay over the scene, so leaving out
- * its `draw` switches it off.
+ * player's scoring (`core/play/aimed-points.ts`). It is one of the hints, so a run without them never
+ * draws it (`throw-scene.ts`).
  *
  * - It sits up and to the right of the aim point, clear of the reticle at rest and of the hand below,
  *   and goes to the other side where the window ends.
