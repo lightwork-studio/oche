@@ -82,6 +82,14 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     fresh = null;
     mark("lesson");
   };
+  /** After a press that may have started a run. */
+  const begun = (): void => {
+    if (game.waiting) return;
+    // Somebody who starts a run has said what they think of the lesson.
+    hints.clear();
+    mark("lesson");
+    store();
+  };
   const pause = (): void => {
     if (lesson === null) game.pause?.();
     else if (lesson.screen !== "end") paused = true;
@@ -141,6 +149,9 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     | "guide"
     | "startLesson"
     | "newRun"
+    | "confirmNewRun"
+    | "startDaily"
+    | "continueDaily"
     | "chooseStyle"
     | "back"
     | "pause"
@@ -239,14 +250,25 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         leave();
       }
       game.newRun?.(seed);
+      begun();
+    },
+    confirmNewRun() {
+      if (lesson !== null) return;
+      game.confirmNewRun?.();
+      begun();
+    },
+    startDaily(day) {
+      // The title is behind the lesson, and nothing starts from there.
+      if (lesson !== null) return;
+      game.startDaily?.(day);
+      begun();
+    },
+    continueDaily() {
+      if (lesson === null) game.continueDaily?.();
     },
     chooseStyle(style) {
       game.chooseStyle?.(style);
-      if (game.waiting) return;
-      // Somebody who starts a run has said what they think of the lesson.
-      hints.clear();
-      mark("lesson");
-      store();
+      begun();
     },
     back() {
       if (lesson === null) game.back?.();

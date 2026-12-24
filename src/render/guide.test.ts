@@ -15,6 +15,7 @@ import { twistSession } from "../scenarios/twists";
 import { pickStyle } from "../testing/pick-style";
 import { hudModel } from "../ui/hud-model";
 import { withGuideOn } from "../ui/lesson-model";
+import { createDailyGame } from "./daily-game";
 import { withGuide } from "./guide";
 import {
   createRunGame,
@@ -38,7 +39,14 @@ function testPage(): RunPage & { shown: boolean; fire(type: string): void } {
   return page;
 }
 
-function setUp(options: RunSceneOptions = {}, seen: readonly Seen[] = []) {
+/** The same with the daily run beside the other one, as the page has it. */
+const daily = () => setUp({}, [], createDailyGame);
+
+function setUp(
+  options: RunSceneOptions = {},
+  seen: readonly Seen[] = [],
+  create: typeof createRunGame | typeof createDailyGame = createRunGame,
+) {
   const storage = options.storage ?? memorySaveStorage();
   const files = memorySaveStorage();
   const settings: SettingsStore = createSettingsStore({ storage: files });
@@ -46,7 +54,7 @@ function setUp(options: RunSceneOptions = {}, seen: readonly Seen[] = []) {
   /** What of it another start of the game would know. */
   const stored = () => createSettingsStore({ storage: files }).get().seen;
   const page = testPage();
-  const under = createRunGame("guide", { storage, page, ...options });
+  const under = create("guide", { storage, page, ...options });
   const game = withGuide(under, { settings, page });
   const go = (ms: number): void => {
     for (let t = 0; t < ms; t += STEP) {
@@ -106,6 +114,15 @@ describe("the title", () => {
     expect(game.guide?.().title).toBe("known");
   });
 
+  it("offers it quietly once the daily run was started instead", () => {
+    const { game, settings, stored, model } = daily();
+    expect(model().screen).toMatchObject({ lesson: { first: true }, daily: { name: "Daily run" } });
+    game.startDaily?.();
+    expect(game.hudRun()).toMatchObject({ screen: null, daily: { on: true } });
+    expect(settings.get().seen).toEqual(["lesson"]);
+    expect(stored()).toEqual(["lesson"]);
+  });
+
   it("leaves whoever only looks at the styles somebody new", () => {
     const { game, go } = setUp();
     game.newRun?.();
@@ -123,6 +140,24 @@ describe("the title", () => {
 });
 
 describe("the lesson over the run's game", () => {
+  it("lets no daily run start or go on under it", () => {
+    const { game, under, go } = daily();
+    game.startDaily?.();
+    game.pause?.();
+    game.quitToMenu?.();
+    game.startLesson?.();
+    go(600);
+    game.startDaily?.();
+    game.continueDaily?.();
+    game.confirmNewRun?.();
+    expect(step(game)).toBe("aim");
+    expect(under.hudRun()?.screen).toBe("title");
+    game.pause?.();
+    game.quitToMenu?.();
+    game.continueDaily?.();
+    expect(game.hudRun()).toMatchObject({ screen: null, daily: { on: true } });
+  });
+
   it("touches nothing of the player's: no save, no stats, no run", () => {
     const { game, under, storage, go } = setUp({}, ["lesson"]);
     const files = () => [...(storage as ReturnType<typeof memorySaveStorage>).files];

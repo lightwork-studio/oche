@@ -27,7 +27,7 @@
 
 /* A tab: a quiet plate, and a brass one for the page that is open. */
 .hud-book-tab {
-  flex: 1;
+  flex: 1 auto;
   padding: calc(9 * var(--u)) var(--kit-space-3) var(--kit-space-3);
   border: 1px solid var(--kit-edge);
   border-radius: var(--kit-radius-m) var(--kit-radius-m) 0 0;
@@ -54,6 +54,7 @@
 }
 
 .hud-book-count {
+  white-space: nowrap;
   font-size: var(--kit-text-xs);
   letter-spacing: 0.02em;
   text-transform: none;

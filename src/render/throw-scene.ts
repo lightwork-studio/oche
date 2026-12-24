@@ -148,9 +148,12 @@ export interface OcheGame {
   run(): RunView | null;
   /** The title's Continue button. */
   continueRun?(): void;
-  /** Starts today's daily run from the title, or asks first when an unfinished one would be lost. */
-  startDaily?(): void;
-  /** Goes on with the saved daily run from the title. */
+  /**
+   * Starts the daily run of `day`, from the title or the summary of one, or asks first when an unfinished
+   * one would be lost.
+   */
+  startDaily?(day?: string): void;
+  /** Goes on with the saved daily run, from the title or that question. */
   continueDaily?(): void;
   /** What the title says of the daily run (`daily-game.ts`), or null where there is none. */
   daily?(): DailyView | null;
@@ -350,6 +353,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
       onStartLesson: () => game.startLesson?.(),
+      onStartDaily: (day) => game.startDaily?.(day),
+      onContinueDaily: () => game.continueDaily?.(),
       ...(game.resetProgress === undefined
         ? {}
         : { onResetProgress: () => game.resetProgress?.() ?? false }),

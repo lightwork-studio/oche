@@ -1,0 +1,55 @@
+/*
+ * The daily run on the title and in the record book. Colours, type and shared components come from the UI
+ * kit (`kit.css`), as in hud.css.
+ */
+
+/* The title's entry: the name as on the buttons beside it, and under it the date and how it went. */
+.hud .hud-daily {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kit-space-1);
+}
+
+.hud-daily-line {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+  text-wrap: balance;
+}
+
+/* A line for each day: the date, the best of it, and the tries. */
+.hud-daily-days td {
+  vertical-align: baseline;
+  text-align: left;
+}
+
+.hud-daily-days td:first-child {
+  color: var(--kit-ink-soft);
+}
+
+.hud-daily-days td:nth-child(2) {
+  color: var(--kit-ink);
+  font-weight: 700;
+}
+
+.hud-daily-days td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hud-daily-note {
+  font-size: var(--kit-text-2xs);
+  font-weight: 500;
+}
+
+/* With everything the title can say at once, a note about the saves too, its card scrolls in a low window. */
+.hud-title-card {
+  max-height: calc(100% - 58 * var(--u));
+  overflow-y: auto;
+  scrollbar-color: var(--kit-brass-deep) transparent;
+  scrollbar-width: thin;
+}

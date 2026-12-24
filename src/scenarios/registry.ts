@@ -588,6 +588,24 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./progress")).recordBook(),
   },
   {
+    name: "daily-title",
+    description:
+      "The title of a regular with a saved run and two tries at the day's daily run: its entry has the date and the best.",
+    load: async () => (await import("./daily")).dailyTitle(),
+  },
+  {
+    name: "daily-question",
+    description:
+      "The question about yesterday's daily run, which isn't finished: go on with it, or start the new day's.",
+    load: async () => (await import("./daily")).dailyQuestion(),
+  },
+  {
+    name: "daily-summary",
+    description:
+      "The summary of a daily run thrown with the sway assist, with the day's best and the tries under its score.",
+    load: async () => (await import("./daily")).dailySummary(),
+  },
+  {
     name: "leg-earned",
     description:
       "The notes of what the player just earned, in the right column at the oche, clear of the board: three at once.",

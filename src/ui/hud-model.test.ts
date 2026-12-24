@@ -465,6 +465,7 @@ describe("the HUD in a run", () => {
       resume: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       uncounted: null,
       note: null,
+      daily: null,
     });
   });
 
@@ -548,6 +549,7 @@ describe("the HUD in a run", () => {
         { label: "Run score", value: "3120" },
       ],
       seed: "pub-42",
+      again: { label: "New run", day: null },
       earned: [],
     });
   });

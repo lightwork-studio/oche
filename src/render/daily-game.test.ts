@@ -180,6 +180,10 @@ describe("the daily run in the game", () => {
     const game = open(storage);
     game.startDaily();
     expect(game.run()).toMatchObject({ screen: "confirm", number: 1 });
+    expect(game.hudRun()?.daily).toMatchObject({
+      ...{ on: true, asked: DAY, inPlay: { day: DAY, leg: 2, legs: 13 } },
+      run: { day: DAY, score: { won: false, legs: 2 } },
+    });
     // Too soon: the second click of a double click.
     game.confirmNewRun?.();
     expect(game.run()?.screen).toBe("confirm");
@@ -192,6 +196,48 @@ describe("the daily run in the game", () => {
     expect(game.run()).toMatchObject({ screen: null, number: 2 });
     expect(game.daily()?.today).toMatchObject({ tries: 2, best: { won: false, legs: 2 } });
     expect(savedDaily(storage).number).toBe(2);
+  });
+
+  it("goes on with the unfinished one from that question, once a double click is over", () => {
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(2, 1)) });
+    const game = open(storage);
+    game.startDaily();
+    game.continueDaily();
+    expect(game.run()?.screen).toBe("confirm");
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.continueDaily();
+    expect(game.run()).toMatchObject({ screen: "boss", number: 1, leg: 2 });
+    expect(savedDaily(storage).number).toBe(1);
+  });
+
+  it("gives the HUD the run at the oche with what is kept of its day, and none at the title", () => {
+    const storage = memorySaveStorage({
+      [DAILY.save]: dailyFile(dailyWith(3, 1)),
+      [PROFILE.save]: encodeProfile(count(dailyWith(3, 1))),
+    });
+    const game = open(storage);
+    expect(game.hudRun()?.daily).toMatchObject({
+      ...{ day: DAY, on: false, run: null },
+      today: { tries: 1, best: { legs: 3 } },
+    });
+    game.continueDaily();
+    expect(game.hudRun()?.daily).toMatchObject({
+      on: true,
+      run: { day: DAY, score: { legs: 3 }, kept: { tries: 1, best: { legs: 3 } } },
+    });
+    toTitle(game);
+    startOther(game);
+    expect(game.hudRun()?.daily).toMatchObject({ on: false, run: null });
+  });
+
+  it("tells at the title of the other run's file first, and then of its own", () => {
+    const storage = memorySaveStorage({ [RUN.save]: "{", [DAILY.save]: "{" });
+    const game = open(storage);
+    expect(game.hudRun()?.notice).toBe("unreadable");
+    game.dismissNotice?.();
+    expect(game.hudRun()).toMatchObject({ notice: null, daily: { notice: "unreadable" } });
+    game.dismissNotice?.();
+    expect(game.hudRun()).toMatchObject({ notice: null, daily: { notice: null } });
   });
 
   it("only starts at the title, and there is none without a profile", () => {
@@ -246,7 +292,20 @@ describe("the clock", () => {
     ]);
   });
 
-  it("passes midnight while the game asks: the run begins on the new day", () => {
+  it("passes midnight as the button is pressed: the run is of the day that was on it", () => {
+    const clock = clockAt(23);
+    const game = open(memorySaveStorage(), clock);
+    const shown = game.daily()?.day;
+    clock.set(25, 0);
+    game.startDaily(shown);
+    expect(game.run()).toMatchObject({ seed: dailySeed(DAY), daily: { day: DAY } });
+    // What isn't a day is today.
+    const other = open(memorySaveStorage(), clock);
+    other.startDaily("tomorrow");
+    expect(other.run()?.daily?.day).toBe(NEXT_DAY);
+  });
+
+  it("passes midnight while the game asks: it plays the day the question names", () => {
     const clock = clockAt(23);
     const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(1, 1)) });
     const game = open(storage, clock);
@@ -254,10 +313,9 @@ describe("the clock", () => {
     clock.set(25, 0);
     idle(game, SCREEN_GUARD_MS + STEP);
     game.confirmNewRun?.();
-    expect(game.run()).toMatchObject({ seed: dailySeed(NEXT_DAY), daily: { day: NEXT_DAY } });
+    expect(game.run()).toMatchObject({ seed: dailySeed(DAY), daily: { day: DAY } });
     expect(savedProfile(storage).daily.days).toMatchObject([
-      { day: DAY, tries: 1, best: { legs: 1 } },
-      { day: NEXT_DAY, tries: 1, best: null },
+      { day: DAY, tries: 2, best: { legs: 1 } },
     ]);
   });
 

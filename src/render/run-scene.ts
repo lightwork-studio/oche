@@ -85,7 +85,8 @@ export interface RunSceneOptions {
   readonly now?: () => Date;
 }
 
-export type RunStart = "title" | "play" | "paused" | "book" | "style";
+/** `daily` is past the title in the daily run of its slot (`daily-game.ts`). */
+export type RunStart = "title" | "play" | "paused" | "book" | "style" | "daily";
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
@@ -781,7 +782,10 @@ export function createRunGame(
       return session.shut;
     },
     continueRun() {
-      if (screen !== "title" || !canContinue()) return;
+      // The question about an unfinished daily run offers it too.
+      if (screen === "confirm" ? !ready("confirm") : screen !== "title") return;
+      if (!canContinue()) return;
+      pending = null;
       screen = betweenScreen();
       shown = null;
       session.guard(guardMs);
