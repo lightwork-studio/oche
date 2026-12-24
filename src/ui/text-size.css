@@ -23,15 +23,47 @@
 }
 
 /*
- * What the screens give up. A leg's notes on the right are wider, and shorter for it. A hazard with a note
- * leaves the list until the note goes: it has the name too, and the hazard doesn't build up before.
+ * What the screens give up. A leg's notes on the right are wider, and shorter for it, as far as the board
+ * lets them: in a window about as wide as it is high they keep their width. A hazard with a note leaves the
+ * list until the note goes: it has the name too, and the hazard doesn't build up before.
  */
-[data-text-size="large"] :is(.hud-hazards, .hud-twist, .hud-hazard-about, .hud-quirk) {
-  width: calc(246 * var(--u));
+[data-text-size="large"] .hud {
+  --notes: max(calc(214 * var(--u)), min(calc(246 * var(--u)), calc(50vw - 180 * var(--u))));
 }
 
-[data-text-size="largest"] :is(.hud-hazards, .hud-twist, .hud-hazard-about, .hud-quirk) {
+[data-text-size="largest"] .hud {
+  --notes: max(calc(214 * var(--u)), min(calc(268 * var(--u)), calc(50vw - 180 * var(--u))));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  :is(.hud-hazards, .hud-twist, .hud-hazard-about, .hud-quirk) {
+  width: var(--notes);
+}
+
+/* A visit's slots keep their width, so "MISS" and "BULL" get what was beside them. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-slot {
+  font-size: var(--kit-text-xs);
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* What was just earned is its name and its mark, in one line: the record book has the rest. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-earned:not([data-over="true"]) {
+  gap: var(--kit-space-1);
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-earned:not([data-over="true"])
+  :is(.hud-goal-how, .hud-earned-tag) {
+  display: none;
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-earned:not([data-over="true"])
+  .hud-earned-note {
   width: calc(268 * var(--u));
+  padding-top: var(--kit-space-1);
+  padding-bottom: var(--kit-space-1);
 }
 
 :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard[data-noted],
@@ -41,10 +73,10 @@
 }
 
 /* The banner over that column is higher in a squarer window, where the notes stand at the column's foot. While
-   there are any, the largest writing leaves out the word over the twist and the habit: their names stay. */
+   there are any, or notes of what was earned, the largest writing leaves out the word over the twist and the habit: their names stay. */
 @media (max-aspect-ratio: 4 / 3) {
   [data-text-size="largest"]
-    .hud-right:has(.hud-hazard-about)
+    .hud-right:has(.hud-hazard-about, .hud-earned-note)
     :is(.hud-twist, .hud-quirk)
     .hud-hazards-head {
     display: none;
@@ -53,6 +85,58 @@
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
     top: calc(136 * var(--u));
   }
+}
+
+/* The line with the controls takes two lines at the foot of a squarer window, so what is in the corners there
+   stands higher. */
+@media (max-aspect-ratio: 3 / 2) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-rival {
+    bottom: calc(64 * var(--u));
+  }
+}
+
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-earned:not([data-over="true"]) {
+    bottom: calc(64 * var(--u));
+  }
+}
+
+@media (max-aspect-ratio: 2 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-earned:not([data-over="true"]) {
+    bottom: calc(262 * var(--u));
+  }
+}
+
+/* A notice about the save is higher too. In a wide window it stands clear of both lines of the controls, and in
+   a squarer one it takes their place until the player dismisses it. */
+@media (min-aspect-ratio: 3 / 2) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
+    bottom: calc(74 * var(--u));
+  }
+}
+
+@media (max-aspect-ratio: 3 / 2) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
+    bottom: calc(14 * var(--u));
+    max-width: min(calc(640 * var(--u)), calc(100% - 144 * var(--u)));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-help {
+    visibility: hidden;
+  }
+}
+
+/* The gamepad's buttons are higher as well, so a screen that waits for the player ends above them. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-prompts:not([hidden]))
+  :is(.hud-shop, .hud-screen:has(> .hud-styles)) {
+  padding-bottom: calc(32 * var(--u));
 }
 
 /* Side by side on an opponent's card, or one under the other where a wider font leaves no room. */

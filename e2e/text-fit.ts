@@ -133,6 +133,9 @@ async function faultsOnPage({
 
     const BOXES =
       ".hud-panel, .hud-chalkboard, .hud-cardstock, button, .hud-owned, .hud-badge, .hud-slot, .hud-banter";
+    /** Whether `a` keeps to `b`, up and down only where `b` doesn't scroll. Nothing scrolls sideways. */
+    const keepsTo = (a: Rect, b: Rect, scrolled: boolean): boolean =>
+      inside(scrolled ? { ...a, top: b.top, bottom: b.bottom } : a, b);
     for (const { e, rects, says } of texts) {
       let scrolled = false;
       let boxed = false;
@@ -141,7 +144,7 @@ async function faultsOnPage({
         const r = at.getBoundingClientRect();
         if (scrolls(at)) scrolled = true;
         const clips = style.overflowX !== "visible" || style.overflowY !== "visible";
-        if (clips && !scrolled && rects.some((t) => !inside(t, r))) {
+        if (clips && rects.some((t) => !keepsTo(t, r, scrolled))) {
           faults.push(`cut off by ${nameOf(at)}: ${says}`);
           break;
         }
@@ -151,18 +154,14 @@ async function faultsOnPage({
         }
       }
       const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-      if (!scrolled && rects.some((t) => !inside(t, view)))
-        faults.push(`out of the window: ${says}`);
+      if (rects.some((t) => !keepsTo(t, view, scrolled))) faults.push(`out of the window: ${says}`);
     }
     texts.forEach((a, i) => {
       for (const b of texts.slice(i + 1)) {
         if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
-        if (
-          a.e.closest(".hud-callout, .hud-gold-pop") ||
-          b.e.closest(".hud-callout, .hud-gold-pop")
-        ) {
-          continue;
-        }
+        // These come up over the rest for a moment, and the gamepad's buttons are looked at below.
+        const APART = ".hud-callout, .hud-gold-pop, .hud-prompts";
+        if ((a.e.closest(APART) ?? null) !== (b.e.closest(APART) ?? null)) continue;
         if (a.rects.some((r) => b.rects.some((q) => meet(r, q)))) {
           faults.push(`${a.says} over ${b.says}`);
         }
@@ -191,16 +190,24 @@ async function faultsOnPage({
         faults.push(`${nameOf(a)} leaves the window`);
       }
       for (const b of pieces.slice(i + 1)) {
-        // The settings' button stands in a corner of a wide card, where the card has nothing.
-        if (a.matches(".hud-card") && b.matches(".hud-gear")) continue;
+        // The settings' button and the gamepad's stand in a corner of a wide card, where it has nothing.
+        if (a.matches(".hud-card") && b.matches(".hud-gear, .hud-prompts")) continue;
         if (!a.contains(b) && !b.contains(a) && meet(r, boxOf(b))) {
           faults.push(`${nameOf(a)} over ${nameOf(b)}`);
         }
       }
     });
-    const gear = hud.querySelector(".hud-gear")?.getBoundingClientRect();
-    if (gear !== undefined && top?.matches(".hud-settings-panel") !== true) {
+    const corners = [
+      ["the settings' button", ".hud-gear"],
+      ["the gamepad's buttons", ".hud-prompts"],
+    ] as const;
+    for (const [name, selector] of corners) {
+      const corner = hud.querySelector<HTMLElement>(selector);
+      if (corner === null || !seen(corner)) continue;
+      if (selector === ".hud-gear" && top?.matches(".hud-settings-panel") === true) continue;
+      const r = corner.getBoundingClientRect();
       for (const { e, rects, says } of texts) {
+        if (corner.contains(e)) continue;
         // What scrolls comes out from under it.
         let held = e.parentElement;
         while (held !== null && !(scrolls(held) && held.scrollHeight > held.clientHeight + 1)) {
@@ -208,8 +215,8 @@ async function faultsOnPage({
         }
         if (held !== null) continue;
         const button = e.closest("button")?.getBoundingClientRect();
-        if ((button === undefined ? rects : [button]).some((r) => meet(r, gear))) {
-          faults.push(`${says} under the settings' button`);
+        if ((button === undefined ? rects : [button]).some((b) => meet(b, r))) {
+          faults.push(`${says} under ${name}`);
         }
       }
     }

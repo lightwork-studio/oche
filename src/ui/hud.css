@@ -526,15 +526,26 @@
 
 .hud-help {
   position: absolute;
-  left: 0;
-  right: 0;
+  right: calc(276 * var(--u));
   bottom: calc(18 * var(--u));
+  left: calc(276 * var(--u));
   text-align: center;
+  text-wrap: balance;
   color: var(--kit-ink);
   font-size: var(--kit-text-m);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-shadow: var(--kit-shadow-text);
+}
+
+/* It keeps between the opponent's plate and the settings' button, on a second line where it has to. In a
+   squarer window the plate is over it (`cast.css`), so there it has the whole foot but the button's corner. */
+@media (max-aspect-ratio: 3 / 2) {
+  .hud-help {
+    right: calc(54 * var(--u));
+    bottom: calc(10 * var(--u));
+    left: calc(54 * var(--u));
+  }
 }
 
 /* The result card, over a darkened board. */
@@ -1742,6 +1753,13 @@
   margin-top: 0;
   padding: calc(7 * var(--u)) var(--kit-space-5);
   font-size: var(--kit-text-s);
+}
+
+/* In a wider window it stands clear of a second line of the controls (`.hud-help`), which stand higher there. */
+@media (min-aspect-ratio: 3 / 2) {
+  .hud-notice {
+    bottom: calc(60 * var(--u));
+  }
 }
 
 /*
