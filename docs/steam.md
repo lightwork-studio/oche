@@ -122,6 +122,9 @@ What this can't do:
 
 - There is one run. The other one of a conflict can only be brought back by hand, from its copy. The
   visits of the leg it was in aren't counted.
+- The daily run in play isn't synced. It waits on the PC it was started on. Its tries and scores are in the
+  profile, and of two profiles that are joined the better score of each day stays, and the higher number
+  of tries.
 - A reset wins over everything played elsewhere before that PC has heard of it. That play is only in
   the copy.
 - A PC that was reset before it ever synced takes the cloud's progress, since it had no part in it.

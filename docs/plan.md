@@ -98,8 +98,30 @@ Final lists will be kept as data in `src/core/content/`.
 **Points** add up at the oche: those of each dart, times a streak, times the crowd, plus effect bonuses.
 At the end of the run they are multiplied once, for the night it was played on and for playing without the
 hints, and that is the **run score**. The game calls the two numbers by these names everywhere.
-How somebody throws makes no difference, since no way of throwing is known to be stronger. A daily
-seeded run keeps a local best score. A global leaderboard may come later (see the roadmap).
+How somebody throws makes no difference, since no way of throwing is known to be stronger. The
+[daily run](#the-daily-run) keeps a local best score. A global leaderboard may come later (see the
+roadmap).
+
+### The daily run
+
+One run a day that is the same for everybody (`src/core/run/daily.ts`).
+
+- **The day** is the date on the player's own clock as the run begins, and the run keeps it. A run played
+  past midnight, or through a change of the clock or the time zone, stays that day's.
+- **The same for everybody.** The day gives the seed and one of the starting styles. The night is always
+  Thursday, which plays the ladder as it is written, with the hints on, and every upgrade can turn up.
+  Nothing from the player's profile makes it easier or harder. It doesn't change the style, the night
+  and the hints that the player's next run is offered with.
+- **The score** is the legs won, then the run score. A run that was won beats every one that wasn't. Of
+  two that are even, one without the sway assist is better. All accessibility options work, and only
+  that one is marked on the score, since only it makes the throw easier.
+- **Any number of tries.** The day's best counts, and the tries are counted as they begin. Legs count as
+  they end, so a run the player leaves keeps the score it got to.
+- **An update in between.** The run keeps the content version it was started with (`contentVersion`, made
+  from the rules and numbers and no texts). A score of another version is shown and never compared.
+- **Everything else counts** as in any run: stats, unlocks and achievements. Their conditions are about what
+  the player does at the board, so the fixed set-up earns nothing by itself.
+- **Only on this PC.** Nothing is sent anywhere, and the clock is taken at its word.
 
 ## Tech
 
@@ -116,8 +138,9 @@ seeded run keeps a local best score. A global leaderboard may come later (see th
   infrastructure code. The server validates daily runs by replaying the seed and inputs.
 - **Ranked runs need a content version (M6.T1, M6.T2):** a run that crosses an update keeps the
   hazards, cards and leg numbers it was dealt before it, and takes the new ones after. The seed and
-  the inputs alone can't replay such a run. So a ranked run needs a content version, and M6.T1 has
-  to say what happens to a run that crosses from one to the next.
+  the inputs alone can't replay such a run. So a ranked run needs a content version. The
+  [daily run](#the-daily-run) keeps the one it was started with, and its score is never compared with
+  those of another. A server couldn't replay one that crossed an update, and would have to refuse it.
 
 ### Architecture
 
@@ -389,6 +412,14 @@ board for each player, six by both, three by Top Shelf Only, whose trebles went 
 one by that and the boards. The starting styles (#27) moved eight, two of which had moved before: seven by
 ring pulls that reach from the edge of the ring, and one by a pull that follows a swinging board.
 
+**The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
+can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
+own too (`src/core/run/daily-save.ts`): the day, the content version and whether the sway was eased, around a
+whole run save. The run save knows nothing of it and refuses a daily run, and a new version of the run save
+reads the run inside with its own migrations. `daily.test.ts` reads a file of version 1 that is kept in
+`src/core/run/fixtures/daily/`. In the game each of the two runs is played by a game of its own
+(`src/render/daily-game.ts`), and they share the profile.
+
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,
 version and migrations, in a save slot of its own (`src/platform/profile-save.ts`), so it has a
@@ -421,6 +452,13 @@ from playing, and the game tells them.
   save, which had none. If only the backup is left of such a run, it is the last one counted with its
   seed, not a new one. When the file isn't the one the game last read or wrote, because another tab
   wrote it, the game loads it and counts what it hasn't saved yet on top.
+- **Daily runs** (`daily.ts`) have a list of the last eight runs and a floor of their own, so any number of
+  tries leaves the other run counting. The numbers are shared, and a reset raises both floors. For
+  each day and content version the profile keeps the tries and the best score, 30 of them at most, and
+  the one played longest ago makes way. The profile waits until both runs are stored. All tries of a day have
+  one seed, which is what tells other runs with the same number apart. So after damaged or held files, or with
+  the same day played in two windows, two tries can count as one. The tries and totals are then
+  too low, never too high, and the best score stays.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
@@ -469,10 +507,9 @@ from playing, and the game tells them.
 - **Seeds and unlocks.** A seed decides the ladder's hazards, opponent cards and legs whatever is
   unlocked. What the shops offer follows from the seed and the run's set of unlocked upgrades. So two
   players with the same seed and the same set get the same run, and with different sets the same
-  opponents and other shops. A run on a typed seed draws from what its player has unlocked. A run that
-  is compared, such as the daily run (M6.T1), has to give everyone the same set instead:
-  `startRunSession(seed, options, { unlocked })` takes any, everything or only what a new player has.
-  It counts towards the player's profile like any other run.
+  opponents and other shops. A run on a typed seed draws from what its player has unlocked. The
+  [daily run](#the-daily-run) is compared, so it gives everyone all of them. A typed seed that reads like a
+  daily run's (`daily-2026-12-24`) starts an ordinary run, which has no daily score.
 - **The simulator** plays with everything unlocked, or with a new player's set (`--profile new`).
 
 **A dealt leg keeps what it was dealt** (`src/core/run/deal.ts`). A leg's hazards, its opponent
@@ -657,8 +694,8 @@ an aim, a throw, a push and whether the breath is held.
 - **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
   `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
   save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game
-  as everybody, and nothing compares two players yet. A shared board of scores would have to say who
-  used it.
+  as everybody. Only the [daily run](#the-daily-run)'s score says that a dart was thrown with it, and loses
+  nothing for it but a tie. A shared board of scores would have to say it too.
 - **Flick** (`flick.ts`). As the button goes down the aim stays where it is and only sways, and the
   reticle closes. The push is read from the samples of the mouse: how far it leans from straight up, and how long its
   middle takes. Up to 10° and between 25 and 150 ms is clean and goes exactly where the reticle is as
