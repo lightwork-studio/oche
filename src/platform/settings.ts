@@ -40,6 +40,8 @@ export interface Settings {
   readonly textSize: TextSize;
   /** How much steadier the player's hand is than the game's own (`SWAY_LEFT`). */
   readonly swayAssist: SwayAssist;
+  /** What the game has explained to the player already, so that it doesn't again (`render/guide.ts`). */
+  readonly seen: readonly Seen[];
 }
 
 export const COLOURS = ["usual", "safe"] as const;
@@ -48,6 +50,9 @@ export const TEXT_SIZES = ["normal", "large", "largest"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export const SWAY_ASSISTS = ["off", "some", "strong"] as const;
 export type SwayAssist = (typeof SWAY_ASSISTS)[number];
+/** The lesson, done or skipped, and the hints for the first shop, hazard and bust of a run. */
+export const SEEN = ["lesson", "shop", "hazard", "bust"] as const;
+export type Seen = (typeof SEEN)[number];
 
 /** The share of the sway that is left with each sway assist. */
 export const SWAY_LEFT: Readonly<Record<SwayAssist, number>> = Object.freeze({
@@ -68,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   colours: "usual",
   textSize: "normal",
   swayAssist: "off",
+  seen: Object.freeze([]),
 });
 
 /** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
@@ -106,11 +112,17 @@ export function parseSettings(raw: string | null): Settings {
     colours: oneOf(COLOURS, stored.colours, DEFAULT_SETTINGS.colours),
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, stored.swayAssist, DEFAULT_SETTINGS.swayAssist),
+    seen: seenOf(stored.seen),
   };
 }
 
 function oneOf<T>(all: readonly T[], value: unknown, fallback: T): T {
   return all.find((one) => one === value) ?? fallback;
+}
+
+/** What of `value` the game knows, once each and in one order. */
+function seenOf(value: unknown): readonly Seen[] {
+  return Array.isArray(value) ? SEEN.filter((one) => value.includes(one)) : [];
 }
 
 function storedVolume(value: unknown, fallback: number): number {
@@ -131,6 +143,7 @@ export function serializeSettings(settings: Settings): string {
     colours: settings.colours,
     textSize: settings.textSize,
     swayAssist: settings.swayAssist,
+    seen: settings.seen,
   });
 }
 
@@ -157,6 +170,7 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
     colours: oneOf(COLOURS, next.colours, DEFAULT_SETTINGS.colours),
     textSize: oneOf(TEXT_SIZES, next.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, next.swayAssist, DEFAULT_SETTINGS.swayAssist),
+    seen: seenOf(next.seen),
   };
 }
 

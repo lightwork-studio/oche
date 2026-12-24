@@ -456,6 +456,7 @@ describe("the HUD in a run", () => {
   it("offers on the title to continue a saved run, naming its leg, venue and opponent", () => {
     expect(hudModel(play(), run({ screen: "title" })).screen).toEqual({
       kind: "title",
+      lesson: null,
       title: "Oche",
       line: "A darts run up the pub ladder, one leg of 501 at a time.",
       resume: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
@@ -511,6 +512,7 @@ describe("the HUD in a run", () => {
     expect(hudModel(play()).pausable).toBe(false);
     const paused = hudModel(play(), run({ paused: true, pausable: false }));
     expect(paused.pause).toEqual({
+      quit: "Quit to menu",
       title: "Paused",
       line: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       seed: "pub-42",
@@ -807,6 +809,8 @@ describe("the HUD in a run", () => {
     const screen = hudModel(over, run({ screen: "shop", shop })).screen;
     expect(screen).toEqual({
       kind: "shop",
+      tip: null,
+      lesson: false,
       title: "Shop",
       line: "Before leg 5 of 13 at The Harbour Bar, against Ferry Captain.",
       gold: 35,

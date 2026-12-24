@@ -104,7 +104,7 @@ export function textFaults(): string[] {
 
   const pieces = [
     ...hud.querySelectorAll<HTMLElement>(
-      ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help",
+      ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help, .hud-lesson",
     ),
   ].filter((e) => seen(e) && (e.matches(".hud-gear") || onTop(e)));
   const boxOf = (e: HTMLElement): Rect => {

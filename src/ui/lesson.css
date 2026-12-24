@@ -1,0 +1,118 @@
+/*
+ * The lesson's strip under the board, its button in the shop and on the title, and the hints of a
+ * player's first runs. Colours, type and shared components come from the UI kit (`kit.css`), as in
+ * hud.css.
+ */
+
+/* The strip: where the line about the controls is in a run, and quiet, so the board stays the picture. */
+.hud-lesson {
+  position: absolute;
+  bottom: calc(14 * var(--u));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-5);
+  box-sizing: border-box;
+  width: calc(520 * var(--u));
+  max-width: calc(100% - 24 * var(--u));
+  padding: var(--kit-space-3) var(--kit-space-4) var(--kit-space-3) var(--kit-space-5);
+  border-left: calc(4 * var(--u)) solid var(--kit-brass);
+  transform: translateX(-50%);
+}
+
+.hud-lesson[hidden] {
+  display: none;
+}
+
+.hud-lesson[data-tone="good"] {
+  border-left-color: var(--kit-good);
+}
+
+.hud-lesson-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.hud-lesson-label {
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hud-lesson-text {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.hud .hud-lesson-skip {
+  flex: none;
+  margin-top: 0;
+  padding: calc(7 * var(--u)) var(--kit-space-4);
+  font-size: var(--kit-text-xs);
+}
+
+/* Of what the darts earn, the lesson is only about the gold. */
+.hud-economy[data-only="gold"] .hud-econ-row:not(:first-child) {
+  display: none;
+}
+
+/* The strip has the corner where a squarer window puts what the hazards do. The lesson has nothing else in
+   the right column, so there they stay under the list. */
+.hud:has(> .hud-lesson:not([hidden])) .hud-hazard-notes {
+  position: static;
+  flex-direction: column;
+}
+
+/* In the shop: the lesson's way out, and what a shop is for the first time. */
+.hud-shop-heading .hud-lesson-skip {
+  margin-top: var(--kit-space-2);
+}
+
+.hud-shop-tip {
+  margin-top: var(--kit-space-1);
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-s);
+  font-weight: 500;
+}
+
+/* What a hint says. It shows in every window, also where a note of something earned has only its name
+   (`progress.css`). */
+.hud-tip-text {
+  margin-top: calc(2 * var(--u));
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+  line-height: 1.3;
+}
+
+.hud .hud-tip {
+  width: calc(214 * var(--u));
+  padding-left: var(--kit-space-4);
+}
+
+/* Larger writing needs the width of the panels over it (`text-size.css`). */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud .hud-tip {
+  width: calc(268 * var(--u));
+}
+
+/* In a squarer window that is still too tall for the corner under a twist, a habit and two hazards, so
+   the habit is its name alone until the hint goes. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(.hud-tip)
+    .hud-quirk
+    .hud-quirk-detail {
+    display: none;
+  }
+}
+
+/* In a tall one it stands in a row below the board, with room to be wide and low. */
+@media (max-aspect-ratio: 2 / 3) {
+  .hud[class] .hud-tip {
+    width: calc(400 * var(--u));
+  }
+}

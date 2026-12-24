@@ -102,12 +102,12 @@ test.describe("the menus", () => {
     await page.goto("/?seed=menu-e2e");
     await waitForReady(page);
 
-    // The title, over the board. Nothing is saved, so there is nothing to continue, and New run
-    // has the focus.
+    // The title, over the board. Nothing is saved, so there is nothing to continue, and the lesson,
+    // which somebody new is offered first, has the focus.
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("title-name")).toHaveText("Oche");
     await expect(page.getByTestId("continue-run")).toBeHidden();
-    await expect(page.getByTestId("new-run")).toBeFocused();
+    await expect(page.getByTestId("start-lesson")).toBeFocused();
     await expect(page.getByTestId("scoreboard")).toBeHidden();
     expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: false });
     expect(await page.evaluate(() => localStorage.getItem("oche.save.run"))).toBeNull();
@@ -288,7 +288,9 @@ test.describe("the menus", () => {
   }) => {
     await page.goto("/?seed=quit-e2e");
     await waitForReady(page);
-    // From the keyboard: Enter on the focused New run.
+    // From the keyboard: New run is right under the lesson, which somebody new is offered first.
+    await expect(page.getByTestId("start-lesson")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(page.getByTestId("new-run")).toBeFocused();
     await page.keyboard.press("Enter");
     // And Enter once more, on the style that is offered.
@@ -297,6 +299,8 @@ test.describe("the menus", () => {
     await page.keyboard.press("Enter");
     await advance(page, 600);
     expect((await readState(page)).run).toMatchObject({ seed: "quit-e2e", screen: null });
+    // Escape goes by what is on show, so the leg has to be drawn first.
+    await expect(page.getByTestId("scoreboard")).toBeVisible();
     await throwDart(page, TREBLE_20);
     await advance(page, 400);
 
@@ -321,8 +325,8 @@ test.describe("the menus", () => {
     // question comes up under the pointer, replaces nothing.
     const newRun = await page.getByTestId("new-run").boundingBox();
     if (!newRun) throw new Error("no New run on screen");
-    // Left of the middle, where the two buttons overlap.
-    const at = { x: newRun.x + newRun.width / 4, y: newRun.y + newRun.height / 2 };
+    // At the lower edge, left of the middle, where the two buttons overlap.
+    const at = { x: newRun.x + newRun.width / 4, y: newRun.y + newRun.height - 3 };
     await page.mouse.click(at.x, at.y);
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeVisible();

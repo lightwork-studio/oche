@@ -2,6 +2,7 @@ import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
 import type { FocusLayer } from "./focus";
 import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
+import { createSkip } from "./lesson-panel";
 import { traitIcon } from "./trait-icons";
 
 /**
@@ -42,6 +43,8 @@ export interface ShopPanel {
 export interface ShopPanelOptions {
   readonly onShop: (action: ShopAction) => void;
   readonly onLeave: () => void;
+  /** Skips the rest of the lesson, from its shop. */
+  readonly onSkipLesson?: () => void;
   /** True while something over the shop, such as the settings, takes the keys. */
   readonly blocked?: () => boolean;
 }
@@ -64,7 +67,9 @@ export function createShopPanel(
   const heading = el("div", "hud-shop-heading");
   const title = el("div", "hud-result-title hud-shop-title", "shop-title");
   const line = el("div", "hud-result-line hud-shop-line", "shop-line");
-  heading.append(title, line);
+  const tip = el("div", "hud-shop-tip", "shop-tip");
+  const skip = createSkip("shop-skip-lesson", () => options.onSkipLesson?.());
+  heading.append(title, line, tip, skip);
   const gold = el("div", "hud-shop-gold");
   const goldValue = el("span", "hud-shop-gold-value", "shop-gold");
   gold.setAttribute("role", "img");
@@ -164,6 +169,9 @@ export function createShopPanel(
       last = key;
       title.textContent = model.title;
       line.textContent = model.line;
+      tip.hidden = model.tip === null;
+      tip.textContent = model.tip ?? "";
+      skip.hidden = !model.lesson;
       goldValue.textContent = String(model.gold);
       gold.setAttribute("aria-label", `You have ${model.gold} gold`);
       offers.replaceChildren(...model.offers.map((c) => itemCard(c, "hud-offer")));

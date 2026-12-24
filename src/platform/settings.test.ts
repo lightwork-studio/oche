@@ -65,6 +65,7 @@ describe("settings store", () => {
       colours: "usual",
       textSize: "normal",
       swayAssist: "off",
+      seen: [],
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -96,6 +97,7 @@ describe("settings store", () => {
       colours: "usual",
       textSize: "normal",
       swayAssist: "off",
+      seen: [],
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -205,6 +207,7 @@ describe("settings store", () => {
       colours: "usual",
       textSize: "normal",
       swayAssist: "off",
+      seen: [],
     });
   });
 
@@ -248,6 +251,15 @@ describe("settings store", () => {
     });
   });
 
+  it("keeps what the player has seen, once each, and drops what it doesn't know", () => {
+    const parse = (seen: unknown) =>
+      parseSettings(JSON.stringify({ version: SETTINGS_VERSION, volume: 12, seen })).seen;
+    expect(parse(["bust", "lesson", "bust", "fire", 7])).toEqual(["lesson", "bust"]);
+    for (const other of [undefined, null, "lesson", { lesson: true }]) {
+      expect(parse(other)).toEqual([]);
+    }
+  });
+
   it("round-trips what it writes", () => {
     const settings = {
       volume: 0,
@@ -261,6 +273,7 @@ describe("settings store", () => {
       colours: "safe",
       textSize: "largest",
       swayAssist: "some",
+      seen: ["lesson", "bust"],
     } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
@@ -342,6 +355,7 @@ describe("settings store", () => {
       colours: "safe",
       textSize: "large",
       swayAssist: "strong",
+      seen: ["shop"],
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);

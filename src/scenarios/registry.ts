@@ -384,6 +384,32 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./runs")).title(),
   },
   {
+    name: "menu-title-new",
+    description:
+      "The title as somebody new sees it: the lesson first, New run right under it, and nothing to continue.",
+    load: async () => (await import("./lesson")).newPlayer(),
+  },
+  {
+    name: "lesson-hazard",
+    description:
+      "The lesson at its hazard: what to do in the strip under the board, the most of the HUD it shows, and what the hazard does on the right.",
+    shotAtMs: 600,
+    load: async () => (await import("./lesson")).lessonFrom("hazard"),
+  },
+  {
+    name: "lesson-shop",
+    description:
+      "The lesson's shop: gold from the first leg won, and the answer to the coming hazard first on the counter.",
+    load: async () => (await import("./lesson")).lessonFrom("shop"),
+  },
+  {
+    name: "leg-first-hazard",
+    description:
+      "The hint of a run's first hazards, as they begin to act, under a twist and a habit: the fullest its column gets.",
+    shotAtMs: 600,
+    load: async () => (await import("./lesson")).firstHazard(),
+  },
+  {
     name: "run-paused",
     description:
       "The pause menu over a new run's first leg: where the run stands, its seed to copy, Resume, Settings and Quit to menu.",

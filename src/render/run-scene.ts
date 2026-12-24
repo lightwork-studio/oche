@@ -39,6 +39,7 @@ import type {
   HudUnsaved,
 } from "../ui/hud-model";
 import { createEarnedQueue } from "./earned";
+import { withGuide } from "./guide";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
@@ -73,6 +74,11 @@ export interface RunSceneOptions {
    * Without one everything is unlocked, and nothing is counted or earned, for scenarios.
    */
   readonly profile?: boolean;
+  /**
+   * Whether the title offers the lesson and a player's first run has its hints (`guide.ts`). By default the
+   * game does, and a scenario that opens somewhere of its own (`start`) doesn't.
+   */
+  readonly guide?: boolean;
 }
 
 export type RunStart = "title" | "play" | "paused" | "book" | "style";
@@ -212,7 +218,9 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
       events: window,
       hidden: () => document.visibilityState === "hidden",
     };
-    return ocheScene(ctx, createRunGame(ctx.seed, { page, ...options }));
+    const game = createRunGame(ctx.seed, { page, ...options });
+    const guided = options.guide ?? options.start === undefined;
+    return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game);
   };
 }
 

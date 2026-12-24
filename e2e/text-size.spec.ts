@@ -20,6 +20,7 @@ const WINDOWS = [
  */
 const SCREENS: Readonly<Record<string, readonly string[]>> = {
   "leg-earned-twist": [],
+  "leg-first-hazard": [],
   "leg-four-darts": [],
   "leg-lost": [],
   "run-paused": [],

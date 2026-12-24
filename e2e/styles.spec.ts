@@ -152,13 +152,14 @@ test.describe("the choice of a starting style", () => {
     });
   }
 
-  test("a new player presses Enter once more than before, and sees what opens the others", async ({
-    page,
-  }) => {
+  test("a new player finds one style open, and sees what opens the others", async ({ page }) => {
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
       await page.goto("/?seed=styles-new");
       await waitForReady(page);
+      // New run is right under the lesson.
+      await expect(page.getByTestId("start-lesson")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
       await expect(page.getByTestId("new-run")).toBeFocused();
       await page.keyboard.press("Enter");
       await advance(page, GUARD_MS + 20);

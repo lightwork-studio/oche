@@ -1,5 +1,6 @@
 import { bindingOf, type Control, keyLabel, type PadKind, padLabel } from "../platform/bindings";
 import type { ControlsView } from "../platform/controls";
+import type { Doing } from "./lesson-model";
 
 /**
  * What the player reads of their controls, as plain data, for the device they used last: the line under the
@@ -45,6 +46,28 @@ export function hintOf({ device, pad, scheme, said }: ControlsView): HudHint {
           `Hold ${heldName("breathe")} to steady your breath`,
         ];
   return { text: parts.join("  ·  "), about: null };
+}
+
+/** What the player does to aim, to throw and to steady their breath, each as the start of a sentence. */
+export function doingOf({ device, pad, scheme }: ControlsView): Doing {
+  if (device === "gamepad") {
+    return {
+      aim: "Push the left stick",
+      throw: scheme === "flick" ? "Flick the right stick up" : `Press ${padLabel("throw", pad)}`,
+      breathe: `Hold ${padLabel("breathe", pad)}`,
+    };
+  }
+  const click = pressName("throw");
+  return {
+    aim: "Move the mouse",
+    throw:
+      scheme === "flick"
+        ? `Hold ${heldName("throw")}, push up and let go`
+        : click === "Click"
+          ? click
+          : `Press ${click}`,
+    breathe: `Hold ${heldName("breathe")}`,
+  };
 }
 
 const LEFT_BUTTON = "Mouse0";

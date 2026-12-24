@@ -23,6 +23,7 @@ import { hintOf, promptsOf } from "./controls-model";
 import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
 import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } from "./hud-model";
+import { createLessonPanel } from "./lesson-panel";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
 import { createEarnedNotes, createRecordBook } from "./progress-panel";
@@ -67,6 +68,8 @@ import { twistIcon } from "./twist-icons";
  *   is from a newer version, until the player dismisses it.
  * - Below the board, the callout for a big moment ("TREBLE 20", "BUST"), which pops in and fades.
  * - Over a dart that paid gold, a small "+N gold" that floats up and fades.
+ * - In the lesson, its strip at the bottom centre in place of the controls, and in a first run's leg the
+ *   hints under the right column (`lesson-panel.ts`).
  * - Bottom right, the settings gear and its panel (`settings-panel.ts`).
  *
  * Nothing but the buttons, the menus and the settings take the mouse, so clicks reach the game's
@@ -130,6 +133,8 @@ export interface HudOptions {
   readonly onBack?: () => void;
   /** Called when the player opens the record book, on the title. */
   readonly onOpenBook?: () => void;
+  /** Called when the player starts the lesson, on the title. */
+  readonly onStartLesson?: () => void;
   /**
    * Called when the player clears their stats, unlocks and achievements in the settings, and says
    * whether it was done. The settings only offer it when it is given.
@@ -318,7 +323,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onLeave: () => options.onLeaveShop?.(),
     // The settings or the pause menu, open over the shop, take the keys.
     blocked: () => panel.isOpen() || current?.pause != null,
+    onSkipLesson: () => options.onQuitToMenu?.(),
   });
+  const lesson = createLessonPanel(hud, {
+    onSkip: () => options.onQuitToMenu?.(),
+    onNewRun: () => options.onNewRun?.(""),
+    onBack: () => options.onBack?.(),
+  });
+  right.append(lesson.tip);
   const menus = createMenuPanel(hud, {
     onContinue: () => options.onContinueRun?.(),
     onNewRun: (seed) => options.onNewRun?.(seed),
@@ -328,6 +340,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onQuitToMenu: () => options.onQuitToMenu?.(),
     onSettings: () => panel.open(),
     onOpenBook: () => options.onOpenBook?.(),
+    onStartLesson: () => options.onStartLesson?.(),
   });
   const book = createRecordBook(hud, {
     onBack: () => options.onBack?.(),
@@ -365,6 +378,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       },
     },
     shop.layer,
+    lesson.layer,
     ...menus.layers.under,
     book.layer,
     styles.layer,
@@ -437,6 +451,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     controls(view) {
       const gamepad = view.device === "gamepad";
       focus.keep(gamepad);
+      lesson.controls(view);
       const hint = hintOf(view);
       const waits = current !== null && (current.screen !== null || current.pause !== null);
       const back = panel.isOpen() || (waits && !NO_WAY_BACK.has(current?.screen?.kind));
@@ -615,7 +630,10 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       const summaryShown = model.screen !== null && !choiceShown;
       choosing = choiceShown && !bossShown && model.pause === null;
       announcing = bossShown && model.pause === null;
-      side.hidden = summaryShown || choiceShown;
+      // In the lesson the scoreboard comes up once there is something to count.
+      side.hidden = summaryShown || choiceShown || model.lesson?.shows.score === false;
+      economy.dataset.only = model.lesson === null ? "" : "gold";
+      lesson.update(model.lesson, model.tip, model.screen);
       runBar.hidden = model.run === null || summaryShown;
       if (model.run !== null) {
         runLeg.textContent = model.run.leg;
@@ -725,7 +743,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       rival.update(model.opponent);
 
-      help.hidden = model.result !== null || model.screen !== null;
+      help.hidden = model.result !== null || model.screen !== null || model.lesson !== null;
       result.hidden = model.result === null || model.screen !== null;
       if (model.result !== null) {
         const r = model.result;
@@ -783,7 +801,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 const NO_WAY_BACK: ReadonlySet<string | undefined> = new Set(["title", "shop", "choice", "boss"]);
 
 /** The screens Escape goes back from. */
-const BACKED: ReadonlySet<string | undefined> = new Set(["confirm", "style", "book"]);
+const BACKED: ReadonlySet<string | undefined> = new Set(["confirm", "style", "book", "lesson-end"]);
 
 /** The controls whose key caps say the gamepad's button instead, while it is in use. */
 const CAPPED = ["onward", "reroll"] as const satisfies readonly Control[];

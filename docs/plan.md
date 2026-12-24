@@ -129,6 +129,7 @@ src/
     ai/        opponent aim and scatter, checkout-route solver
     run/       legs, venues, gold, shop, opponent choice, hazards
     meta/      the player's profile: lifetime stats, unlocks, achievements
+    lesson/    the first lesson, played by the rules of all the others
     effects/   one hook pipeline for upgrades, hazards and rule twists
     content/   data: upgrades, hazards, twists, opponents, venues
     rng.ts
@@ -615,6 +616,27 @@ an aim, a throw, a push and whether the breath is held.
 - **Focus** (`src/ui/focus.ts`, `focus-grid.ts`). One system moves the focus on every screen, for the arrow
   keys and the pad. It works out what is next from where the controls are, so a new page adds itself
   as a layer and says at most where the focus starts.
+
+**The lesson.** Eleven short steps teach somebody who never threw a dart (`src/core/lesson/lesson.ts`): the
+ring, the throw, the sway, the breath, a visit from 501 against the clock, the treble, a bust on purpose,
+a double from 40 left, the shop, and a hazard with its answer.
+
+- **The real game.** Its legs are legs of `core/play` with nobody in the other seat, and its shop is the
+  run's. Only the setting is fixed: what is left, what is on the counter, the gold and the hazard. The
+  lesson watches for what a step asks and knows no rule itself.
+- **Nobody gets stuck.** Each step waits for the player, a miss costs nothing, and the hand sways less after
+  each. After the first look at the whole sway it is calmer than a run's, and the clock is 25 seconds.
+- **No run.** `src/render/guide.ts` lays the lesson over the run's game, which stands at the title
+  meanwhile and is told nothing. So the lesson counts for no stats, gold, unlocks or achievements.
+- **Offered once.** It is the title's first button for somebody without a run or a profile. Once they left
+  or finished it, or began a run, it is the quiet "How to play".
+- **First-time hints** (`src/render/first-times.ts`). The first shop, the first hazard that acts and the first
+  bust each get a sentence or two, once ever, in the shop's heading or beside the board. A run without hints
+  shows none, and they keep for one that has them.
+- **What was seen is in the settings** (`Settings.seen`), not in the profile. A new field there needs no
+  migration, and losing it costs no more than reading a line again.
+- **The words** are all in `src/ui/lesson-model.ts`, with placeholders for the controls, so a step names the
+  player's own keys, buttons or flick, also when they change device in the middle of it.
 
 **Opponent AI.** For each dart, the AI picks a target from a precomputed checkout table (a search
 over all finishes of 3 or fewer darts that prefers stable routes). It then throws with Gaussian
