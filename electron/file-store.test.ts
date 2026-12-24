@@ -24,7 +24,7 @@ import { type Haste, SAVE_WAIT_MS } from "../src/platform/storage";
 import { createFileStore, HELD_WAITS_MS, MAX_TEXT_BYTES, type WriteCalls } from "./file-store";
 import { type HeldFiles, holdFiles } from "./testing/held-files";
 
-/** Starting and ending the program that holds a file, or saving dozens of times, takes its time on a busy machine. */
+/** Holding a file with another program, or saving dozens of times, takes a while on a busy machine. */
 const SLOW = { timeout: 90_000 };
 const OPTIONS = { ladder: PLACEHOLDER_LADDER };
 let dir = "";
