@@ -347,11 +347,11 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     effect: { type: "breath-bonus", numbers: { ms: 600 } },
     levels: [
       {
-        description: "Years of shouting last orders: hold a breath 1000 ms longer each visit.",
+        description: "Years of shouting last orders: hold a breath 1,000 ms longer each visit.",
         numbers: { ms: 1000 },
       },
       {
-        description: "Years of shouting last orders: hold a breath 1400 ms longer each visit.",
+        description: "Years of shouting last orders: hold a breath 1,400 ms longer each visit.",
         numbers: { ms: 1400 },
       },
     ],

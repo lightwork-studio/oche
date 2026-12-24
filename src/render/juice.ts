@@ -3,6 +3,7 @@ import type { MatchEvent, Visit } from "../core/match/match";
 import type { PlayEvent, Seat } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { Vec2 } from "../core/vec2";
+import { count } from "../ui/count";
 
 /**
  * Juice: how the game reacts to what happens at the board, on top of the rules. Every dart that
@@ -79,7 +80,7 @@ const TENS = "TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY".split(" ");
 
 /** `total` as a caller says it, `TWO HUNDRED AND FORTY`: a whole number from 1. From 1,000, digits. */
 export function calledTotal(total: number): string {
-  if (total >= 1000) return String(total);
+  if (total >= 1000) return count(total);
   const hundreds = Math.floor(total / 100);
   const rest = total % 100;
   const below =
@@ -483,7 +484,7 @@ export function goldView(state: JuiceState): GoldView | null {
   const t = clamp01(g.ageMs / GOLD_FLOAT_MS);
   return {
     id: g.id,
-    text: `+${g.amount} gold`,
+    text: `+${count(g.amount)} gold`,
     at: g.at,
     rise: easeOut(t),
     opacity: 1 - clamp01((t - 2 / 3) * 3),

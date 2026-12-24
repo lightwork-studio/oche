@@ -127,6 +127,7 @@ export const LOCKED_RETRY_MS = 1000;
  * run on the summary, the way out of a summary the player didn't ask for, and the daily run on the title
  * (`daily-game.ts`), and it starts again when the
  * game resumes from a pause over one of them.
+ * The scene does the same for the button on a leg's result (`throw-scene.ts`).
  */
 export const SCREEN_GUARD_MS = 300;
 
