@@ -149,10 +149,15 @@ async function startGame(
     for (const { id } of processInfo) program.pids.add(id);
     return processInfo;
   };
+  /** The process that draws. The debugging port can be open a moment before it is there. */
   const gpu = async (): Promise<number> => {
-    const found = (await processes()).find(({ type }) => type === "GPU");
-    if (found === undefined) throw new Error("the game has no GPU process");
-    return found.id;
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const found = (await processes()).find(({ type }) => type === "GPU");
+      if (found !== undefined) return found.id;
+      if (Date.now() > deadline) throw new Error("the game has no GPU process");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   };
   // Chromium lets the process that draws go before all others. Drawing in software takes every
   // core there is, and on CI's two that left the page and the test waiting for up to minutes.
@@ -240,10 +245,19 @@ const WINDOW_API = `
       [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool draw);
 '@`;
 
+/** Waits for the window of process `pid`, which the game shows once its page is there. */
+const windowOf = (pid: number): string => `
+    $ErrorActionPreference = 'Stop'
+    $process = Get-Process -Id ${pid}
+    for ($i = 0; $process.MainWindowHandle -eq 0; $i++) {
+      if ($i -ge 300) { throw 'the game has no window' }
+      Start-Sleep -Milliseconds 100
+      $process.Refresh()
+    }`;
+
 function callWindow(pid: number, call: string): void {
-  powershell(`${WINDOW_API}
-    $window = (Get-Process -Id ${pid}).MainWindowHandle
-    if ($window -eq 0) { throw "the game has no window" }
+  powershell(`${WINDOW_API}${windowOf(pid)}
+    $window = $process.MainWindowHandle
     [void][Win32.User]::${call}`);
 }
 
@@ -259,7 +273,8 @@ export function snapWindow(pid: number, width: number, height: number): void {
 
 /** The title of the window of process `pid`. */
 export function titleOf(pid: number): string {
-  return powershell(`(Get-Process -Id ${pid}).MainWindowTitle`);
+  return powershell(`${windowOf(pid)}
+    $process.MainWindowTitle`);
 }
 
 /**

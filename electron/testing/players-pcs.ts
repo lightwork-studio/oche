@@ -1,5 +1,6 @@
 import { GAME_CONTENT } from "../../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
+import { STYLES } from "../../src/core/content/styles";
 import { legLost, legWon, runWith } from "../../src/core/meta/fixtures";
 import { NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
 import { decodeProfile } from "../../src/core/meta/profile-save";
@@ -182,9 +183,14 @@ export function createPc(server: CloudServer, name: string) {
     },
     /**
      * Finishes a leg of the run, or of a new one on `seed` when there is none to go on with, without
-     * throwing its darts one by one.
+     * throwing its darts one by one. A new one has `style`, or any of them, going by `darts`.
      */
-    playLeg(seed: string, darts: number, won = true): void {
+    playLeg(
+      seed: string,
+      darts: number,
+      won = true,
+      style = STYLES[darts % STYLES.length]?.id,
+    ): void {
       const { saves } = playing();
       const slot = createSaveSlot(saves, RUN_SLOT, {
         decode: (text) => decodeRunSave(text, PLACEHOLDER_LADDER),
@@ -193,7 +199,9 @@ export function createPc(server: CloudServer, name: string) {
       const keeper = createProfileKeeper(saves, GAME_CONTENT, createPatience());
       const saved = pc.run();
       const goesOn = saved?.status === "playing";
-      const start = goesOn ? saved : keeper.newRun(saved?.number ?? 0);
+      const start = goesOn
+        ? saved
+        : { ...keeper.newRun(saved?.number ?? 0), ...(style && { style }) };
       const leg = won ? legWon({ darts }) : { ...legLost(), darts };
       const dealt = runWith(
         [...(goesOn ? saved.results : []), leg],
@@ -211,7 +219,7 @@ export function createPc(server: CloudServer, name: string) {
     },
     /**
      * Throws `darts` darts in the page's own game, in the run or in a new one, and leaves the game in
-     * the middle of the leg. Says how many landed.
+     * the middle of the leg. Says how many landed. A new run has any of the styles that are open.
      */
     throwDarts(darts: number, isNew = false): number {
       let landed = 0;
@@ -229,6 +237,13 @@ export function createPc(server: CloudServer, name: string) {
         run.newRun?.();
         wait();
         run.confirmNewRun?.();
+        wait();
+        const open = run.hudRun()?.styles?.open ?? [];
+        if (open.length > 0) run.chooseStyle?.(open[(darts + pages) % open.length] ?? "");
+        const screen = run.run()?.screen ?? null;
+        if (screen === "title" || screen === "confirm" || screen === "style") {
+          throw new Error(`no run was started or gone on with: the game is at its ${screen}`);
+        }
         for (let i = 0; i < MAX_STEPS && landed < darts; i++) {
           if (run.waiting || run.state.phase === "leg-over") break;
           const throws = run.state.phase === "aiming" && run.state.phaseMs > 300;

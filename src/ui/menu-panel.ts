@@ -191,6 +191,8 @@ export function createMenuPanel(
   let shown: "title" | "confirm" | "pause" | null = null;
   /** Whether the record book was on show, which the title opened. */
   let inBook = false;
+  /** Whether the starting styles are on show for the seed that is typed in. */
+  let inStyles = false;
   let last = "";
 
   return {
@@ -220,20 +222,25 @@ export function createMenuPanel(
           pauseNote.textContent = paused.note ?? "";
         }
       }
-      if (next === shown) return;
+      const fromStyles = inStyles;
+      inStyles = screen?.kind === "style";
+      if (next === shown && !fromStyles) return;
       const from = shown;
       const fromBook = inBook;
       shown = next;
       inBook = screen?.kind === "book";
       // A run started from the title clears the seed typed for it.
-      if ((from === "title" || from === "confirm") && next === null && !inBook) {
+      const left = from === "title" || from === "confirm" || fromStyles;
+      if (left && next === null && !inBook && !inStyles) {
         seedField.value = "";
         checkSeed();
       }
       blurInside();
-      // Back from the book, the focus is where it was.
-      if (next === "title")
-        (fromBook ? openBook : continueRun.hidden ? newRun : continueRun).focus();
+      // Back from the book or the styles, the focus is where it was.
+      if (next === "title") {
+        const usual = continueRun.hidden ? newRun : continueRun;
+        (fromBook ? openBook : fromStyles ? newRun : usual).focus();
+      }
       if (next === "confirm") keep.focus();
       if (next === "pause") resumeButton.focus();
     },

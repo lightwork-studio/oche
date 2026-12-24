@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect, readState, test, waitForReady } from "./support";
+import { advance, expect, pickStyle, readState, test, waitForReady } from "./support";
 
 type Game = NonNullable<Awaited<ReturnType<typeof readState>>["game"]>;
 
@@ -52,11 +52,12 @@ test.describe("a run", () => {
     test.setTimeout(60_000);
     await page.goto("/?seed=run-e2e");
     await waitForReady(page);
-    // The title, with nothing saved to continue. New run plays the page's seed, and clicks are held
-    // off for a moment after the button.
+    // The title, with nothing saved to continue. New run and a style play the page's seed, and clicks
+    // are held off for a moment after them.
     expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: false });
     await expect(page.getByTestId("continue-run")).toBeHidden();
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     await advance(page, 600);
     expect((await readState(page)).run).toMatchObject({
       seed: "run-e2e",

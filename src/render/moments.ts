@@ -1,5 +1,6 @@
 import { type CrowdReaction, REACTION_SOUND_MS } from "../audio/cues";
 import {
+  dartPoint,
   type PlayConfig,
   type PlayEvent,
   type PlayState,
@@ -154,7 +155,7 @@ export function createMoments(): Moments {
           .filter((f) => f.ageMs < FANFARES[f.kind].ms);
       }
     },
-    watch({ state, config, events, cues, yours, runWon, bossBeaten, aspect }) {
+    watch({ state, config, cues, yours, runWon, bossBeaten, aspect }) {
       const finish = finishOf(state, config);
       const tension = finish === null ? 0 : finish.darts === 1 ? TENSION.dart : TENSION.route;
       drift = { tension, energy: crowdLevel(state, config) };
@@ -167,10 +168,11 @@ export function createMoments(): Moments {
       else if (bossBeaten === true) moments.celebrate("boss");
 
       const { callout } = cues;
-      const landed = events.find((e) => e.type === "landed");
       if (callout?.tone === "maximum" || callout?.tone === "checkout") {
         const punch = PUNCHES[callout.tone][callout.you ? "you" : "them"];
-        camera = punchIn(camera, landed?.dart.landing ?? { x: 0, y: 0 }, punch);
+        const dart = cues.madeBy === null ? undefined : state.darts[cues.madeBy];
+        const at = dart === undefined ? { x: 0, y: 0 } : dartPoint(state, config, dart);
+        camera = punchIn(camera, at, punch);
         // It is the player's crowd: nobody throws anything for the opponent.
         if (callout.you) moments.celebrate(callout.tone);
       } else if (yours && finish !== null && finish.darts === 1 && finish.left <= PUSH_DARTS) {

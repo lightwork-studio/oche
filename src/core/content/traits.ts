@@ -113,6 +113,9 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
   },
 ]);
 
+/** The upgrades of a trait that make a full set, with all its bonuses. */
+export const FULL_SET = Math.max(...TRAIT_DEFS.flatMap((t) => t.bonuses.map((b) => b.count)));
+
 /** The content ID of the bonus `trait` gives at `count` upgrades. */
 export function bonusId(trait: Trait, count: number): string {
   return `${trait}-set-${count}`;

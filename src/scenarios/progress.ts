@@ -12,6 +12,7 @@ import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
 import type { SceneFactory } from "../render/view";
 import { choiceRun, summaryRun } from "./runs";
+import { scripted } from "./scripted-input";
 import { twistSession } from "./twists";
 
 /** The player's profile on screen: the record book, what was just earned, and a run's harvest. */
@@ -26,6 +27,35 @@ export function regular(): Profile {
     (profile, run, i) => track(profile, { ...run, number: i + 1 }, null, GAME_CONTENT).profile,
     NEW_PROFILE,
   );
+}
+
+/**
+ * The starting styles as a regular picks one for a new run: the Handful was their last, and the Old
+ * Pair is one double short. Their run before is over, so nothing asks first.
+ */
+export function styleChoice(): SceneFactory {
+  const profile: Profile = {
+    ...regular(),
+    styles: { "house-darts": { won: 0, lost: 4 }, handful: { won: 1, lost: 1 } },
+    style: "handful",
+  };
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: runFile({ ...summaryRun(), number: 6 }),
+    [PROFILE_SLOT]: encodeProfile(profile),
+  });
+  return createRunScene({ storage, start: "style" });
+}
+
+/** The first leg of a run with the Handful: the player's opening visit, with one of its four darts left. */
+export function fourDarts(): SceneFactory {
+  const run = startRun("four-darts", PLACEHOLDER_LADDER, undefined, GAME_CONTENT, {
+    style: "handful",
+  });
+  const storage = memorySaveStorage({ [RUN_SLOT]: runFile(run) });
+  return scripted(createRunScene({ storage, start: "play", profile: false }), {
+    aims: [{ fromMs: 0, at: { x: 0, y: 103 } }],
+    throwsAtMs: [700, 1400, 2100],
+  });
 }
 
 /** The record book of a regular, with their seventh run saved to go back to. */

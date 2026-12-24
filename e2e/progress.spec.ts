@@ -10,6 +10,7 @@ import { RESET_GUARD_MS } from "../src/ui/progress-model";
 import {
   advance,
   expect as expectSoon,
+  pickStyle,
   readState,
   scenarioUrl,
   test,
@@ -144,7 +145,7 @@ test.describe("the record book", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("book-tab-unlocks")).toBeFocused();
     await expect(book).toHaveAttribute("data-page", "unlocks");
-    await expect(book.locator("li")).toHaveCount(16);
+    await expect(book.locator("li")).toHaveCount(19);
     await page.keyboard.press("End");
     await expect(book.locator("li").last()).toBeInViewport({ ratio: 0.99 });
     await page.keyboard.press("Home");
@@ -376,6 +377,7 @@ test.describe("what the player earns", () => {
     await page.getByTestId("book-back").click();
     await advance(page, 20);
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     await advance(page, 400);
     const next = (await readState(page)).run;
     expect(next?.number).toBe(3);
@@ -427,7 +429,7 @@ test.describe("resetting the progress", () => {
     await page.keyboard.press("Escape");
     await page.getByTestId("open-book").click();
     await advance(page, 20);
-    await expect(page.getByTestId("book-tab-unlocks")).toContainText("0 of 16");
+    await expect(page.getByTestId("book-tab-unlocks")).toContainText("0 of 19");
   });
 
   /** Opens the settings with a record book to lose behind them, in the title or while paused. */
@@ -444,6 +446,8 @@ test.describe("resetting the progress", () => {
         await confirm.click();
         await advance(page, 400);
       }
+      await pickStyle(page);
+      await advance(page, 400);
       await page.keyboard.press("Escape");
       await advance(page, 20);
       expect((await readState(page)).run?.paused).toBe(true);
@@ -589,6 +593,7 @@ test("a damaged record book never stops the game, and the player is told", async
   await advance(page, 20);
   await expect(page.getByTestId("save-notice")).toBeHidden();
   await page.getByTestId("new-run").click();
+  await pickStyle(page);
   await advance(page, 400);
   expect((await readState(page)).run).toMatchObject({ screen: null, number: 1 });
   expect((await stored(page))?.totals.runs).toBe(1);

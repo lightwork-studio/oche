@@ -2,12 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { legWon, runWith } from "../core/meta/fixtures";
-import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
-import { decodeProfile, encodeProfile } from "../core/meta/profile-save";
+import {
+  COUNTED_RUNS,
+  countRun,
+  NEW_PROFILE,
+  type Profile,
+  stillCounts,
+} from "../core/meta/profile";
+import { decodeProfile, encodeProfile, PROFILE_VERSION } from "../core/meta/profile-save";
 import { openUpgrades } from "../core/meta/unlocks";
 import { autoplayInput } from "../core/run/autoplay";
 import type { RunState } from "../core/run/run";
-import { decodeRunSave, encodeRunSave } from "../core/run/save";
+import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../core/run/save";
 import { type RunSession, resumeRunSession } from "../core/run/session";
 import { LEAVE_WAIT_MS } from "../platform/leaving";
 import { PATIENCE_MS } from "../platform/patience";
@@ -15,6 +21,7 @@ import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import { type Haste, SAVE_WAIT_MS } from "../platform/storage";
+import { pickStyle } from "../testing/pick-style";
 import { EARNED_MS } from "./earned";
 import { createRunGame, LOCKED_RETRY_MS, type RunGame, SCREEN_GUARD_MS } from "./run-scene";
 
@@ -35,6 +42,19 @@ const OLD_SAVES = import.meta.glob<string>("../core/run/fixtures/run-v[89].save"
 });
 const V8_SAVE = OLD_SAVES["../core/run/fixtures/run-v8.save"] ?? "";
 const V9_SAVE = OLD_SAVES["../core/run/fixtures/run-v9.save"] ?? "";
+/** Every file an older game left behind: the runs of all versions, and the profiles. */
+const RUN_FILES = Object.entries(
+  import.meta.glob<string>("../core/run/fixtures/*.save", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+).map(([path, text]) => [path.replace(/^.*\/|\.save$/g, ""), text] as const);
+const PROFILE_FILES = import.meta.glob<string>("../core/meta/fixtures/*.save", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 type Storage = ReturnType<typeof memorySaveStorage>;
 
@@ -80,6 +100,7 @@ describe("a run and the player's profile", () => {
     const game = createRunGame("one", { storage });
     expect(storage.files.size).toBe(0);
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()).toMatchObject({ number: 1, unlocked: OPEN });
     expect(savedRun(storage)).toMatchObject({ number: 1, unlocked: OPEN });
     expect(savedProfile(storage)).toMatchObject({
@@ -96,6 +117,7 @@ describe("a run and the player's profile", () => {
     game.resultAction?.();
     expect(savedProfile(storage).totals).toMatchObject({ runs: 1, runsLost: 1, legsLost: 1 });
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()).toMatchObject({ number: 2, unlocked: OPEN });
     lose(game);
     expect(ids(savedProfile(storage).unlocks)).toContain("second-wind");
@@ -103,9 +125,121 @@ describe("a run and the player's profile", () => {
     expect(savedRun(storage).unlocked).toEqual(OPEN);
     game.resultAction?.();
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()?.number).toBe(3);
     expect(game.run()?.unlocked).toContain("second-wind");
     expect(game.run()?.unlocked).toEqual(openUpgrades(savedProfile(storage), GAME_CONTENT));
+  });
+
+  it("starts only with a style that is open, and offers the last one first the next time", () => {
+    const before = { ...NEW_PROFILE, totals: { ...NEW_PROFILE.totals, darts: 300 } };
+    const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+    const game = createRunGame("one", { storage });
+    game.newRun?.();
+    expect(game.hudRun()?.styles).toMatchObject({
+      last: "house-darts",
+      open: ["house-darts", "handful"],
+    });
+    pickStyle(game, "old-pair");
+    expect(game.run()).toMatchObject({ screen: "style", saves: 0 });
+    pickStyle(game, "handful");
+    expect(game.run()).toMatchObject({ screen: null, style: "handful" });
+    expect(savedProfile(storage)).toMatchObject({ style: "handful", styles: {} });
+    lose(game);
+    expect(savedProfile(storage).styles).toEqual({ handful: { won: 0, lost: 1 } });
+    // One press more than New run, after a reload too.
+    const again = createRunGame("two", { storage });
+    again.newRun?.();
+    expect(again.hudRun()?.styles?.last).toBe("handful");
+    pickStyle(again);
+    expect(again.run()).toMatchObject({ number: 2, style: "handful", screen: null });
+  });
+
+  it.each(RUN_FILES)(
+    "goes on with %s beside no profile and one of every version, and saves it as today's",
+    { timeout: 30_000 },
+    (_, text) => {
+      const old = decodeRunSave(text, PLACEHOLDER_LADDER).run;
+      expect(old.status).toBe("playing");
+      expect(Object.keys(PROFILE_FILES)).toHaveLength(2);
+      for (const profile of [null, ...Object.values(PROFILE_FILES)]) {
+        const storage = memorySaveStorage({
+          [RUN.save]: text,
+          ...(profile === null ? {} : { [PROFILE.save]: profile }),
+        });
+        const before = profile === null ? NEW_PROFILE : decodeProfile(profile);
+        const game = createRunGame("page", { storage });
+        expect(game.run()).toMatchObject({ canContinue: true, notice: null });
+        game.continueRun?.();
+        idle(game, SCREEN_GUARD_MS + STEP);
+        game.leaveShop?.();
+        idle(game, SCREEN_GUARD_MS + STEP);
+        game.chooseOpponent?.("safer");
+        for (let i = 0; i < 60 * 90 && game.state.phase !== "leg-over"; i++) {
+          game.step(autoplayInput(game), STEP);
+        }
+        game.pause?.();
+        expect(JSON.parse(storage.files.get(RUN.save) ?? "").version).toBe(SAVE_VERSION);
+        const run = savedRun(storage);
+        expect(run).toMatchObject({ seed: old.seed, style: old.style, gear: old.gear });
+        expect(run.results.length).toBeGreaterThan(old.results.length);
+        const after = savedProfile(storage);
+        if (old.provisional || stillCounts(before, old)) {
+          expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
+          expect(after.totals.runs).toBe(before.totals.runs + 1);
+          expect(after.totals.darts).toBeGreaterThan(before.totals.darts);
+          expect(after.style).toBe(old.style);
+        } else {
+          // Its number is from before the reset in that profile's past: nothing to write.
+          expect(storage.files.get(PROFILE.save)).toBe(profile);
+        }
+        // And today's files load again.
+        const again = createRunGame("again", { storage }).run();
+        expect(again).toMatchObject({ seed: old.seed, notice: null, loaded: { status: "loaded" } });
+      }
+    },
+  );
+
+  it("counts a styled run once and under its own style, wherever saving fails as it starts", () => {
+    const every = { darts: 300, runsLost: 3 };
+    const before = { ...NEW_PROFILE, totals: { ...NEW_PROFILE.totals, ...every } };
+    const found = new Set<string>();
+    for (let failFrom = 0; failFrom < 12; failFrom++) {
+      const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+      const first = createRunGame("first", { storage });
+      first.newRun?.();
+      pickStyle(first, "handful");
+      stand(first, 500);
+      first.pause?.();
+      first.quitToMenu?.();
+      const { write } = storage;
+      let writes = 0;
+      storage.write = (name, text) => {
+        if (writes++ >= failFrom) throw new Error("EPERM");
+        write(name, text);
+      };
+      first.newRun?.();
+      idle(first, SCREEN_GUARD_MS + STEP);
+      first.confirmNewRun?.();
+      pickStyle(first, "all-weathers");
+      expect(first.run()).toMatchObject({ number: 2, style: "all-weathers", screen: null });
+      // The game stops there, and starts again with files it can write.
+      storage.write = write;
+      const at = `${failFrom} writes`;
+      createRunGame("second", { storage });
+      const run = savedRun(storage);
+      const profile = savedProfile(storage);
+      found.add(run.style);
+      expect(run.number, at).toBe(run.style === "handful" ? 1 : 2);
+      expect(profile.totals.runs, at).toBe(run.number);
+      expect(
+        profile.counted.runs.map((r) => r.run),
+        at,
+      ).toEqual(run.number === 1 ? [1] : [1, 2]);
+      expect(profile.style, at).toBe(run.style);
+    }
+    // It failed before the second run was saved, and after.
+    expect(found).toEqual(new Set(["handful", "all-weathers"]));
   });
 
   it("shows what was earned at the oche for a moment, then in the summary of that run", () => {
@@ -160,6 +294,7 @@ describe("a run and the player's profile", () => {
     lose(game);
     game.resultAction?.();
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()?.number).toBe(2);
     expect(game.run()?.unlocked).not.toEqual(ALL);
   });
@@ -169,6 +304,7 @@ describe("a run and the player's profile", () => {
     const game = createRunGame("one", { storage });
     expect(game.run()?.notice).toBe("progress-unreadable");
     game.newRun?.();
+    pickStyle(game);
     stand(game, 500);
     expect(game.run()).toMatchObject({ number: 1, screen: null, saved: { ok: true } });
     expect(storage.files.get(PROFILE.corrupt[0] ?? "")).toBe("{");
@@ -199,6 +335,7 @@ describe("a run and the player's profile", () => {
     const game = createRunGame("one", { storage });
     expect(game.run()?.notice).toBe("progress-locked");
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()).toMatchObject({ number: 1, unlocked: OPEN, saved: { ok: true } });
     stand(game, 2 * PROFILE_RETRY_MS);
     expect(game.run()?.number).toBe(1);
@@ -221,12 +358,14 @@ describe("a run and the player's profile", () => {
     const storage = memorySaveStorage();
     const old = createRunGame("old", { storage });
     old.newRun?.();
+    pickStyle(old);
     old.pause?.();
     // A second tab starts another run, and loses it.
     const other = createRunGame("other", { storage });
     other.newRun?.();
     idle(other, SCREEN_GUARD_MS + STEP);
     other.confirmNewRun?.();
+    pickStyle(other);
     expect(other.run()?.number).toBe(2);
     lose(other);
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1, legsLost: 1 });
@@ -237,6 +376,7 @@ describe("a run and the player's profile", () => {
     expect(ids(savedProfile(storage).unlocks)).toContain("second-wind");
     old.resultAction?.();
     old.newRun?.();
+    pickStyle(old);
     expect(old.run()?.number).toBe(3);
   });
 
@@ -255,6 +395,7 @@ describe("a run and the player's profile", () => {
     game.newRun?.();
     idle(game, SCREEN_GUARD_MS + STEP);
     game.confirmNewRun?.();
+    pickStyle(game);
     expect(game.run()?.number).toBe(2);
     const counted = { runs: 2, runsLost: 0, legsWon: 0, legsLost: 0, darts: inPlay?.darts };
     expect(savedProfile(storage).totals).toMatchObject(counted);
@@ -281,6 +422,7 @@ describe("a run and the player's profile", () => {
     held = false;
     order.length = 0;
     game.newRun?.();
+    pickStyle(game);
     expect(order.indexOf(PROFILE.save)).toBeGreaterThanOrEqual(0);
     expect(order.indexOf(PROFILE.save)).toBeLessThan(order.indexOf(RUN.save));
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1 });
@@ -303,6 +445,7 @@ describe("a run and the player's profile", () => {
     game.newRun?.();
     idle(game, SCREEN_GUARD_MS + STEP);
     game.confirmNewRun?.();
+    pickStyle(game);
     lose(game);
     expect(game.run()?.number).toBe(6);
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, legsWon: 1, runsLost: 1 });
@@ -344,6 +487,7 @@ describe("a run and the player's profile", () => {
     game.newRun?.();
     idle(game, SCREEN_GUARD_MS + STEP);
     game.confirmNewRun?.();
+    pickStyle(game);
     lose(game);
     game.resultAction?.();
     game.quitToMenu?.();
@@ -425,6 +569,7 @@ describe("a run and the player's profile", () => {
     // The next one counts again.
     game.resultAction?.();
     game.newRun?.();
+    pickStyle(game);
     expect(game.hudRun()?.progress?.counts).toBe(true);
     expect(savedProfile(storage).totals.runs).toBe(totals.runs + 1);
   });
@@ -482,6 +627,7 @@ describe("the time the game stands still while the profile is held", () => {
     lose(game);
     game.resultAction?.();
     game.newRun?.();
+    pickStyle(game);
     // The second run's loss is what the profile can't save.
     held = true;
     lose(game);
@@ -513,6 +659,7 @@ describe("the time the game stands still while the profile is held", () => {
       stand(game, STEP);
       game.resultAction?.();
       game.newRun?.();
+      pickStyle(game);
       expect(game.run()).toMatchObject({ number: 3, screen: null });
       expect(waited()).toBeGreaterThan(0);
       expect(waited()).toBeLessThanOrEqual(SAVE_WAIT_MS);
@@ -585,6 +732,7 @@ describe("the record book and the reset", () => {
     game.resultAction?.();
     idle(game, SCREEN_GUARD_MS);
     game.newRun?.();
+    pickStyle(game);
     expect(game.run()?.unlocked).toEqual(OPEN);
     expect(savedProfile(storage).totals.runs).toBe(1);
   });

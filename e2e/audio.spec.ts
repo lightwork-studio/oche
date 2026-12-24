@@ -6,7 +6,16 @@ import type { VenueId } from "../src/render/venue";
 import type { AudioMeasure, AudioRequest } from "../src/testing/audio-lab";
 import { PRODUCTION_DIR } from "./paths";
 import { PRODUCTION_PORT } from "./ports";
-import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
+import {
+  advance,
+  expect,
+  pickStyle,
+  readState,
+  scenarioUrl,
+  sendInput,
+  test,
+  waitForReady,
+} from "./support";
 
 /**
  * The sound, measured: the first half renders the game's own mixer offline (`renderAudio`) and
@@ -304,6 +313,7 @@ test.describe("the sound in the game", () => {
       crowd: null,
     });
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     await playing(page, "back-room");
     await advance(page, 100);
     const mood = async () => (await readState(page)).audio.scene?.mood;
@@ -410,6 +420,8 @@ test.describe("the sound in the game", () => {
       await page.getByTestId(button).click({ timeout: FRAME_WAIT_MS });
       await advance(page, 310);
     }
+    await pickStyle(page);
+    await advance(page, 310);
     expect((await readState(page)).run).toMatchObject({ screen: null, leg: 0 });
     await advance(page, 600);
     expect(await heard()).toEqual(before);

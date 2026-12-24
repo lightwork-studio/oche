@@ -145,6 +145,7 @@ test.describe("the UI kit", () => {
     { scenario: "run-shop", buttons: ["shop-buy-3", "shop-buy-4", "shop-continue"] },
     { scenario: "run-choice", buttons: ["card-riskier", "card-safer"] },
     { scenario: "menu-title", buttons: ["continue-run", "new-run"] },
+    { scenario: "style-choice", buttons: ["style-old-pair", "style-all-weathers", "style-back"] },
   ]) {
     test(`the focus ring stands out at 3:1 in ${scenario}`, async ({ page }) => {
       // Each button takes two screenshots, which are slow on a software GPU like CI's.

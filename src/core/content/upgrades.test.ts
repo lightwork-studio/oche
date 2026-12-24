@@ -247,7 +247,7 @@ describe("the ring and board upgrades", () => {
   it("Lodestone Tips draws the player's darts near the treble halfway onto it, and no one else's", () => {
     const pipeline = owning("lodestone-tips");
     const land = (point: Vec2, dart = own()) =>
-      pipeline.landing(point, {}, dart, createRng("lodestone"));
+      pipeline.landing(point, {}, dart, createRng("lodestone"), createBoardGeometry());
     // 109 mm is 6 mm out from the treble's middle at 103: drawn to 106, inside the treble.
     expect(land(up(109)).y).toBeCloseTo(106, 9);
     expect(scoreAt(up(109))).toEqual(S20);
@@ -289,7 +289,7 @@ describe("the ring and board upgrades of M4.T1", () => {
   it("Chalk Line draws the player's darts near the double 40% of the way onto it, and no one else's", () => {
     const pipeline = owning("chalk-line");
     const land = (point: Vec2, dart = own()) =>
-      pipeline.landing(point, {}, dart, createRng("chalk"));
+      pipeline.landing(point, {}, dart, createRng("chalk"), createBoardGeometry());
     // 171.5 mm is off the board, 5.5 mm out from the double's middle: drawn to 169.3, inside it.
     expect(scoreAt(up(171.5))).toEqual(MISS);
     expect(land(up(171.5)).y).toBeCloseTo(169.3, 9);
@@ -302,18 +302,51 @@ describe("the ring and board upgrades of M4.T1", () => {
   it("Plumb Bob draws the player's darts near the bull 40% of the way in, and no one else's", () => {
     const pipeline = owning("plumb-bob");
     const land = (point: Vec2, dart = own()) =>
-      pipeline.landing(point, {}, dart, createRng("plumb"));
+      pipeline.landing(point, {}, dart, createRng("plumb"), createBoardGeometry());
     // To the bull from 9 mm: 1 + 8 × 0.6 is 5.8 mm, inside the bull's 6.35.
     expect(scoreAt(up(9))).toEqual(OUTER_BULL);
     expect(land(up(9)).y).toBeCloseTo(5.8, 9);
     expect(scoreAt(land(up(9)))).toEqual(BULL);
-    // From 20 mm, its reach, to 12.4: a single becomes an outer bull.
-    expect(scoreAt(up(20)).ring).toBe("single");
-    expect(scoreAt(land(up(20)))).toEqual(OUTER_BULL);
-    expect(land(up(20.5))).toEqual(up(20.5));
+    // From 19.9 mm, its reach outside the outer bull's 15.9, to 12.34: a single becomes an outer bull.
+    expect(scoreAt(up(19.9)).ring).toBe("single");
+    expect(scoreAt(land(up(19.9)))).toEqual(OUTER_BULL);
+    expect(land(up(20))).toEqual(up(20));
     // A dart in the bull stays in it, the very middle included.
     for (const r of [0, 0.4, 3, 6.3]) expect(scoreAt(land(up(r)))).toEqual(BULL);
     expect(land(up(9), THEIRS)).toEqual(up(9));
+  });
+
+  it("pull from as far outside a ring that is wider or narrower than usual", () => {
+    // How far a dart may miss each ring by, outside and inside it, and still be pulled into it.
+    const pulls = [
+      ["lodestone-tips", "treble", 2, ["treble"]],
+      ["chalk-line", "double", 2, ["double"]],
+      ["plumb-bob", "outer-bull", 4, ["bull", "outerBull"]],
+    ] as const;
+    for (const [id, ring, reach, scaled] of pulls) {
+      for (const width of [0.75, 1, 1.25, 1.9, 3]) {
+        const board = createBoardGeometry({
+          ...NO_MODIFIERS,
+          ringScale: {
+            ...NO_MODIFIERS.ringScale,
+            ...Object.fromEntries(scaled.map((r) => [r, width])),
+          },
+        });
+        const ringAt = (r: number): string => {
+          const landed = owning(id).landing(up(r), {}, own(), createRng("pull"), board);
+          return hitTest(landed, board).ring;
+        };
+        const { inner, outer } = board.rings[ring === "outer-bull" ? "outerBull" : ring];
+        const what = `${id}, ${width} times as wide`;
+        expect(hitTest(up(outer + 0.1), board).ring, what).not.toBe(ring);
+        expect(ringAt(outer + 0.1), what).toBe(ring);
+        expect(ringAt(outer + reach - 0.01), what).toBe(ring);
+        expect(ringAt(outer + reach + 0.01), what).not.toBe(ring);
+        if (ring === "outer-bull") continue;
+        expect(ringAt(inner - reach + 0.01), what).toBe(ring);
+        expect(ringAt(inner - reach - 0.01), what).not.toBe(ring);
+      }
+    }
   });
 
   it("Friendly Neighbour makes the 5 worth 15 on the player's board, its double and treble too", () => {
@@ -973,11 +1006,9 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   "ring-pull": (n) => [
     `${percent(n.pull ?? 0)} of the way`,
     // The circle it pulls to is a ring's middle line, or 1 mm from the bull's centre.
-    ...(n.radiusMm === 1
-      ? [`within ${1 + (n.reachMm ?? 0)} mm of the middle of the bull`]
-      : [
-          `within ${n.reachMm} mm of the ${n.radiusMm === 103 ? "treble" : "double"} ring's middle`,
-        ]),
+    `within ${n.reachMm} mm of your ${
+      n.radiusMm === 1 ? "outer bull" : n.radiusMm === 103 ? "treble ring" : "double ring"
+    }`,
   ],
   "segment-value": (n) => [`your ${n.segment} is worth ${n.value}`],
   "treble-trade": (n) => [

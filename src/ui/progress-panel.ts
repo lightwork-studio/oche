@@ -242,7 +242,7 @@ export function createEarnedNotes(): EarnedNotes {
 }
 
 /** A rosette for what is done, a padlock for what isn't. */
-function goalIcon(done: boolean): SVGElement {
+export function goalIcon(done: boolean): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");

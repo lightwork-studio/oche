@@ -90,6 +90,27 @@ describe("two profiles that were both played on", () => {
     expect(joined.opponents).toEqual(table("a"));
   });
 
+  it("keeps the runs of each style, the higher of the two, and the last style of the one that stays", () => {
+    const a: Profile = {
+      ...ours,
+      styles: { "house-darts": { won: 1, lost: 4 }, handful: { won: 0, lost: 1 } },
+      style: "handful",
+    };
+    const b: Profile = {
+      ...theirs,
+      styles: { "house-darts": { won: 2, lost: 3 }, "old-pair": { won: 1, lost: 0 } },
+      style: "old-pair",
+    };
+    const joined = join(a, b);
+    expect(joined.styles).toEqual({
+      "house-darts": { won: 2, lost: 4 },
+      handful: { won: 0, lost: 1 },
+      "old-pair": { won: 1, lost: 0 },
+    });
+    expect(joined.style).toBe("handful");
+    expect(join(b, a).style).toBe("old-pair");
+  });
+
   it("takes an opponent for one, whatever its name means in the language", () => {
     const odd: Profile = { ...theirs, opponents: { constructor: { won: 3, lost: 1 } } };
     expect(join({ ...ours, opponents: {} }, odd).opponents).toEqual(odd.opponents);
@@ -111,6 +132,7 @@ describe("what one profile has and the other lacks", () => {
       { totals: { ...shared.totals, bulls: shared.totals.bulls + 1 } },
       { finishes: { ...shared.finishes, D1: 1 } },
       { opponents: { ...shared.opponents, new: { won: 0, lost: 1 } } },
+      { styles: { ...shared.styles, handful: { won: 1, lost: 0 } } },
     ];
     for (const part of more) {
       expect(isWithin({ ...shared, ...part }, shared), JSON.stringify(part)).toBe(false);

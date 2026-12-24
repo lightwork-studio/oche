@@ -1,7 +1,9 @@
 import { GAME_CONTENT } from "../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER, venueOf } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
+import { STYLES } from "../core/content/styles";
 import { currentLeg, currentPlayer } from "../core/match/match";
+import { lastStyle, openStyles } from "../core/meta/unlocks";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
 import {
@@ -62,6 +64,7 @@ export interface RunSceneOptions {
    *   go on with. Scenarios and tests use it to skip the title.
    * - `paused`: as `play`, with the game paused, for the pause menu's scenario.
    * - `book`: the record book, opened from the title, for its scenario.
+   * - `style`: the starting styles, opened from the title, for their scenario.
    */
   readonly start?: RunStart;
   /**
@@ -71,7 +74,7 @@ export interface RunSceneOptions {
   readonly profile?: boolean;
 }
 
-export type RunStart = "title" | "play" | "paused" | "book";
+export type RunStart = "title" | "play" | "paused" | "book" | "style";
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
@@ -102,7 +105,7 @@ export const LOCKED_RETRY_MS = 1000;
  * How long a screen ignores its buttons and keys once it is on show, in milliseconds of the
  * screen's time: the second click of a double click, or a key pressed twice, meant for the button
  * that brought the screen up doesn't act on it. It covers the question before a new run (its
- * "Start new run" sits where New run was), the shop and the opponent cards, and it starts again
+ * "Start new run" sits where New run was), the starting styles, the shop and the opponent cards, and it starts again
  * when the game resumes from a pause over one of them.
  */
 export const SCREEN_GUARD_MS = 300;
@@ -137,6 +140,11 @@ export interface RunGame extends OcheGame {
  *   nothing. When the slot holds a run that could be continued, New run asks first, and only
  *   replaces it once the player says so; going back keeps it. For `SCREEN_GUARD_MS` after the
  *   question comes up, its answer is ignored, so a double click on New run doesn't also answer it.
+ * - **The starting style.** Every new run begins with the player's pick of a style
+ *   (`core/content/styles.ts`), after that question if there is one. The style of their last run is
+ *   the first offered, so one more press starts the run. One they haven't unlocked can't be picked.
+ *   Nothing is replaced before the pick, and going back returns to where New run was pressed. For
+ *   `SCREEN_GUARD_MS` after the styles come up a pick is ignored.
  * - **Saves it can't use.** A save that can't be read is set aside by the slot. A save from a
  *   newer version is left alone: the slot turns read-only, the title says so, and runs started
  *   from it aren't saved, so nothing writes over the newer save. When the latest save couldn't be
@@ -211,7 +219,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   const table = SHOP;
   const storage = options.storage === undefined ? pageStorage(window).saves : options.storage;
   const start = options.start ?? "title";
-  const inMenu = start === "title" || start === "book";
+  const inMenu = start === "title" || start === "book" || start === "style";
   const sessionOptions = { ladder, content, shop: table };
   const slot = runSaveSlot(storage, sessionOptions);
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
@@ -266,8 +274,12 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     : session.run.status !== "playing"
       ? "summary"
       : betweenScreen();
-  /** The new run waiting for the player to say it may replace the saved one: its seed or null. */
-  let pending: { readonly seed: string | null } | null = null;
+  /**
+   * The new run waiting for the player to say it may replace the saved one, and for their style: its
+   * seed or null, and the screen New run was pressed on.
+   */
+  let pending: { readonly seed: string | null; readonly from: "title" | "summary" } | null =
+    start === "style" ? { seed: null, from: "title" } : null;
   let paused = false;
   let notice: HudNoticeKind | null = noticeFor(loaded);
   /** Play since the last save, in milliseconds, and whether anything stepped. */
@@ -443,8 +455,14 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     started &&
     !paused &&
     (screen === null || screen === "shop" || screen === "choice" || screen === "boss");
-  /** Starts a new run on `seed`, or on a seed of the game's, and puts the player at the oche. */
-  const begin = (seed: string | null): void => {
+  /** The styles the player can start a run with. Without a profile that is every one. */
+  const stylesOpen = (): readonly string[] =>
+    keeper === null ? STYLES.map((s) => s.id) : openStyles(keeper.profile);
+  /**
+   * Starts a new run with `style` on `seed`, or on a seed of the game's, and puts the player at the
+   * oche.
+   */
+  const begin = (seed: string | null, style: string): void => {
     const avoid = started ? session.run.seed : null;
     // However many files that takes, the game stands still for them once.
     const left = sharedHaste(patience.haste());
@@ -462,7 +480,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     }
     keeper?.save(left());
     const from = keeper?.newRun(started ? session.run.number : 0, left());
-    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, from);
+    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, { ...from, style });
     earned.clear();
     started = true;
     inSlot = false;
@@ -523,6 +541,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
           if (canContinue()) return null;
           return venueIdOf(venueOf(ladder, 0).id);
         case "confirm":
+        case "style":
         case "summary":
           // A new run starts on the ladder's first leg.
           return venueIdOf(venueOf(ladder, 0).id);
@@ -616,26 +635,29 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       const input = parseSeedInput(text);
       if (input.kind === "invalid") return;
       const seed = input.kind === "seed" ? input.seed : null;
+      pending = { seed, from: screen };
       // The last chance to find the saved run before the question. After a run that wasn't saved,
       // the summary asks too.
       if (slot.locked) readLocked(patience.haste());
-      if (canContinue() || slot.locked) {
-        pending = { seed };
-        screen = "confirm";
-        shown = null;
-        return;
-      }
-      begin(seed);
+      screen = canContinue() || slot.locked ? "confirm" : "style";
+      shown = null;
     },
     confirmNewRun() {
       // Too soon after the question came up: the press was meant for New run.
       if (!ready("confirm") || pending === null) return;
-      begin(pending.seed);
+      screen = "style";
+    },
+    chooseStyle(style) {
+      // Too soon after the styles came up: the press was meant for the screen before.
+      if (!ready("style") || pending === null || !stylesOpen().includes(style)) return;
+      begin(pending.seed, style);
     },
     back() {
-      if (screen !== "confirm" && screen !== "book") return;
+      if (screen !== "confirm" && screen !== "style" && screen !== "book") return;
+      // The summary of a run that is over stays there to go back to, unless a saved run was found since.
+      const over = started && session.run.status !== "playing";
+      screen = screen === "style" && pending?.from === "summary" && over ? "summary" : "title";
       pending = null;
-      screen = "title";
     },
     openBook() {
       if (screen !== "title" || keeper === null) return;
@@ -706,6 +728,15 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
         venue: venueOf(ladder, session.leg).name,
         opponent: session.config.seats[1]?.name ?? "",
         foe: foeInput(session, session.foe),
+        style: session.run.style,
+        styles:
+          screen !== "style"
+            ? null
+            : {
+                last: keeper === null ? session.run.style : lastStyle(keeper.profile),
+                open: stylesOpen(),
+                profile: keeper?.profile ?? null,
+              },
         starts: starterOf(session.leg) === PLAYER,
         opening: currentLeg(session.state.match).visits.length === 0,
         quirkNow: session.quirkNow,
@@ -743,6 +774,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       seed: session.run.seed,
       leg: session.leg,
       status: session.run.status,
+      style: session.run.style,
       screen,
       paused,
       canContinue: canContinue(),

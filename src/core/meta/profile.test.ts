@@ -185,6 +185,33 @@ describe("counting a run", () => {
     expect(count(lost, runWith([legWon(), legLost()]))).toEqual(lost);
   });
 
+  it("counts the runs won and lost with each style, and remembers the last one started", () => {
+    const all = PLACEHOLDER_LADDER.legs.map(() => legWon());
+    const started = count(NEW_PROFILE, runWith([], { number: 1, style: "handful" }));
+    expect(started).toMatchObject({ styles: {}, style: "handful" });
+    const lost = count(started, runWith([legLost()], { number: 1, style: "handful" }));
+    expect(lost.styles).toEqual({ handful: { won: 0, lost: 1 } });
+    // Won from an older save, it isn't a loss any more.
+    const won = count(lost, runWith(all, { number: 1, style: "handful" }));
+    expect(won.styles).toEqual({ handful: { won: 1, lost: 0 } });
+    const next = count(won, runWith([legLost()], { number: 2 }));
+    expect(next).toMatchObject({
+      styles: { handful: { won: 1, lost: 0 }, "house-darts": { won: 0, lost: 1 } },
+      style: "house-darts",
+    });
+    // The run before, counted once more, isn't the last one started.
+    expect(count(next, runWith(all, { number: 1, style: "handful" }))).toEqual(next);
+    expect(resetProfile(next, 2)).toMatchObject({ styles: {}, style: "house-darts" });
+    // An older run that is counted late was not the last one.
+    const later = countRun(
+      NEW_PROFILE,
+      runWith([], { number: 2, style: "handful" }, "b"),
+      GAME_CONTENT,
+    );
+    const both = countRun(later, runWith([], { number: 1, style: "old-pair" }, "a"), GAME_CONTENT);
+    expect(both.style).toBe("handful");
+  });
+
   it("takes a loss back from whoever the leg was lost to, not from who it is won against", () => {
     const first = count(
       NEW_PROFILE,
@@ -435,6 +462,8 @@ describe("reading a profile", () => {
     odd.unlocks.push({ id: "from-another-game", run: 9 });
     odd.achievements.push({ id: "something-new", run: 9 });
     odd.opponents["old-friend"] = { won: 2, lost: 1 };
+    odd.styles["borrowed-set"] = { won: 1, lost: 1 };
+    odd.style = "borrowed-set";
     expect(readProfile(odd, "profile")).toEqual(odd);
   });
 
@@ -452,6 +481,10 @@ describe("reading a profile", () => {
       ["a finish below 0", (p) => (p.finishes.D16 = -1), /finishes\.D16 must be at least 0/],
       ["finishes in a list", (p) => (p.finishes = []), /finishes must be an object/],
       ["half an opponent", (p) => (p.opponents.regular = { won: 1 }), /lost is missing/],
+      ["half a style", (p) => (p.styles = { handful: { lost: 1 } }), /handful\.won is missing/],
+      ["a style by name", (p) => (p.styles = { "The Handful": {} }), /wrong form/],
+      ["no last style", (p) => delete p.style, /style is missing/],
+      ["an odd last style", (p) => (p.style = "The Handful"), /style/],
       ["an opponent by name", (p) => (p.opponents["The Regular"] = {}), /wrong form/],
       ["an unlock twice", (p) => p.unlocks.push(p.unlocks[0]), /unlocks has encore twice/],
       ["an unlock with no run", (p) => delete p.unlocks[0].run, /run is missing/],

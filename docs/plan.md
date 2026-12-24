@@ -75,8 +75,10 @@ Final lists will be kept as data in `src/core/content/`.
   Start_ (the rival starts 60 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
   more throws again, the rival's too), _Quiet Night_ (no hazards, narrower rings), _Any Way Home_ (any
   bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay and the hand sways).
-- **Starting styles (character classes, about 4):** each changes the dart count, sway, ring sizes
-  or hazard resistance.
+- **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
+  start), _The Old Pair_ (two darts a visit, a steady hand and far wider rings), _The Handful_ (four
+  darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hit a quarter as
+  hard, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
 - **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
@@ -219,10 +221,45 @@ slot, each level costs half the first price more than the one before, and pawnin
 everything paid. The run keeps only the levels above the first (`RunState.levels`). The traits and
 their bonuses are in `src/core/content/traits.ts`, and `src/core/run/sets.ts` works out which are in
 force from the upgrades owned. A bonus is an effect in the same pipeline, in its place by priority,
-but without a state slot, so no save holds it and changing one never breaks a leg in play. What
+but without a state slot, so no save holds it and changing one never breaks a leg in play. A bonus that
+takes more upgrades than the run has slots shows as out of reach in the shop. An upgrade that pulls darts
+onto a ring reaches a few millimetres from the ring's edge on the player's own board, so it still catches
+some around a ring that a style or another upgrade has widened. Whatever is added, every upgrade has to
+change something with every style and beside the others (`styles-upgrades.test.ts`). What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
-unlocks and starting styles narrow it. A run stores the set of upgrades that were unlocked when it
+unlocks narrow it. A run stores the set of upgrades that were unlocked when it
 started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
+
+**Starting styles.** A style (`src/core/content/styles.ts`) is a name and a `Gear`: the darts of a
+visit, the upgrade slots, and factors for the sway, each ring and the hazards. The player picks one as
+a run starts, and the run keeps both the style's ID (`RunState.style`) and a copy of its gear
+(`RunState.gear`). Everything goes by the copy, so a balance pass changes no run in play, and later
+progression can raise the numbers of a run without a style of its own.
+
+- **What it becomes.** The darts, the sway and the rings are effects without a state slot
+  (`gearEffects` in `src/core/run/style.ts`), made from the run after its save is read, as the
+  upgrades are. The slots are what the shop goes by, and the hazards' factor is the strength the
+  leg's hazards are built with. Plain gear makes no effect at all, so a run with the _House Darts_
+  plays, dart for dart, as it did before there were styles.
+- **The opponent** always has three darts and never feels the player's style. The 15 seconds and the
+  breath are for the visit, however many darts it has. Only the least time that effects leave for one
+  goes by the darts: 5 seconds for three, and as much a dart for two or four (`leastVisitMs`).
+- **Not every visit has three darts.** What goes by the player's own number: the visit on screen, the
+  darts left, the hand, the checkout solver and the simulator's bots, an upgrade that adds a dart
+  (_Spare Flight_), the effects that name the first or the last dart, and the base pay, since a style
+  is no upgrade. What goes by what a visit scored stays as it is, so four darts get there more often
+  and two less: _Winner Stays On_, the upgrades that ask for a high or a low visit, and the bonus gold
+  for 180 or more. The checkout hint writes out three darts at most: with four in hand a
+  score that takes all of them, such as 200, shows no route.
+- **A 180 is three treble 20s.** The profile's tons, 180s and best visit count the first three darts
+  of a visit (`src/core/run/tally.ts`), or four darts would make them ordinary. Two darts can't
+  score one, which is part of the _Old Pair_'s price. The callout comes when a visit
+  whose first three darts, or all of them, make exactly 180 is over. It says the visit's total, so four
+  treble 20s are called as 240, and the camera goes for the dart that made the 180. A dart from
+  _Spare Flight_ is called in the same way.
+- **Choosing.** New run always asks, with the last style used already in focus, so somebody who
+  just wants to play presses once more. A locked style shows what opens it and how far the player is.
+  The question about a saved run comes first, and nothing is replaced before a style is picked.
 
 **What a save is checked against.** A save names content by ID and is checked against today's content
 when it loads (`assertShopContent` in `src/core/run/shop.ts`, `resumeRunSession`, and each effect's
@@ -232,10 +269,13 @@ version with a migration (`src/core/run/save.ts`):
 - removing or renaming an upgrade, or removing one of its levels. Every run lists the upgrades it can
   draw from, so this touches every save, not only those of players who own it;
 - fewer charges a leg (`perLeg`) than a saved leg has spent;
-- fewer slots, or fewer offers on the counter;
+- fewer offers on the counter;
 - making an upgrade a staple, or a staple an ordinary upgrade;
 - building an upgrade with another factory that keeps a different state;
-- removing or renaming a hazard, a twist, a habit or a house rule, or removing an opponent;
+- removing or renaming a hazard, a twist, a habit, a house rule or a starting style, or removing an
+  opponent;
+- adding, removing or renaming a number of the gear (`Gear`), since a run has to hold exactly those, or
+  narrowing what one may be (`GEAR_LIMITS`) past what a saved run holds;
 - building one of the first four with another factory, adding, removing or renaming one of its factory's
   numbers, or narrowing a number's range past one a saved leg can hold;
 - whether a twist clears the hazards (`Effect.clearsHazards`), or any other change to which numbers a
@@ -247,8 +287,9 @@ version with a migration (`src/core/run/save.ts`):
 
 These can change freely: ring widths, sway, breath, what darts and upgrades pay, prices, weights,
 rarities, traits, set bonuses, names and texts, more charges, and new upgrades or levels. A leg in
-play goes on with the new numbers. The one exception is what a single 1 scores: a leg saved with a
-player on 1 is refused when nothing finishes 1 any more.
+play goes on with the new numbers. What a style gives can change too, fewer slots included, but a run in
+play keeps its own numbers. The one exception is what a single 1 scores: a leg saved with a player on 1
+is refused when nothing finishes 1 any more.
 
 New content needs no new version, so an older copy of the game that lacks it takes the save for a
 damaged one, not for a newer one. It keeps a copy (`run.corrupt.1`), but its next run is saved over it.
@@ -290,9 +331,15 @@ from playing, and the game tells them.
   wrote it, the game loads it and counts what it hasn't saved yet on top.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
-  earned, by lost runs too. Everything that isn't in the list is open. A new kind of thing to unlock,
-  such as a starting style, adds its kind and its entries. The IDs are stable, for the profile and for
-  the names Steam has for them ([steam.md](steam.md)).
+  earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
+  is open. A player who did enough before the game had an unlock has it as soon as the profile is read
+  (`withMetUnlocks`), so nothing says it is new in a later run. It is kept as run 0's, which no run is,
+  so no run's summary lists it. It is written with the profile's next change. A new kind of thing to unlock adds its kind and its entries. The IDs are stable, for the
+  profile and for the names Steam has for them ([steam.md](steam.md)).
+- **Styles.** The profile keeps the runs won and lost with each starting style, and the style of the
+  last run, which is the next one offered. Runs finished before there were styles count as the _House
+  Darts_', which they were played with. Of two joined profiles the one that stays says which style is
+  offered.
 - **Two PCs.** Steam Cloud can bring together two profiles that were both played on.
   `src/core/meta/merge.ts` joins them. One stays as it is, and takes from the other what it earned, its
   better bests and each total where that is higher. Nothing is added up ([steam.md](steam.md)). Every
@@ -350,8 +397,8 @@ can change freely too, and saves outlive it:
   and an opponent that are missing included, so nothing in it can have been changed;
 - a save dealt from other tables can't be compared with a draw that is gone. It must hold only what
   the content allows: hazards, twists, opponents and habits that exist, each once, and numbers in their
-  factories' ranges, which are what keeps a leg playable, together with a floor of five seconds under
-  a visit's time (`MIN_VISIT_TIME_MS`). It goes on as it was, and the next leg is dealt from today's
+  factories' ranges, which are what keeps a leg playable, together with a floor under a
+  visit's time, five seconds for three darts (`leastVisitMs`). It goes on as it was, and the next leg is dealt from today's
   tables.
 
 Naming other tables gives a tampered save the second, looser check. That is accepted: a save is a file
@@ -398,13 +445,15 @@ always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
 - **Strength.** Every hazard has one factor for its effect on the player (`EffectDef.strength`, 1 when
   left out, from 0 to 1): a player at half strength feels level 2 as level 1. The level, the pips and
   the save don't change, and the rival always feels all of it, so each board shows its own ice. How the board moves and the numbers
-  printed on it follow the player's strength for both, since there is only one board. Nothing sets it
-  yet: it is there for a stat or a style that resists hazards.
+  printed on it follow the player's strength for both, since there is only one board. The run's gear
+  sets it (`Gear.hazards`): the _All-Weathers_ feel a quarter.
 
 **The ladder.** 13 legs over 4 venues (`src/core/content/ladder.ts`): three each, and four at the
 League Final. The last leg of a venue is its boss's. Everybody else is drawn from the venue's regulars
 by the run's seed (`drawPeople`), and nobody turns up twice in a run. A run saved on an older ladder can
 have played anybody, so somebody it has met gives way to another of the venue's regulars (`peopleAt`).
+The exception is a run begun on version 9 or older: it has no tally of its first legs, so the game
+doesn't know who they were against, and one of them can turn up again.
 **Strength belongs to the leg, not to the person:** the average and the
 checkout rate rise from leg to leg whoever is drawn, so a venue can get more regulars without a balance
 pass. A regular can be in the pools of two venues. A boss has no second card and no twist, since the
@@ -428,10 +477,10 @@ The cards, the announcement and the leg's first visit say so.
 A quirk takes hold when the darts are pulled out, and the HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
-`MIN_VISIT_TIME_MS`, and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
+five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
 A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
 takes its full second off the clock while the leg's hazards leave room for all of them above
-`MIN_VISIT_TIME_MS`, and an equal share of the room when they don't, so every treble still counts both
+that, and an equal share of the room when they don't, so every treble still counts both
 ways. The HUD says the time really lost.
 
 A quirk passes, so a check on a saved leg can't go by what it is doing at the time: a player on 1 loads

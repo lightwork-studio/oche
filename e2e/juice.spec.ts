@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { TestState } from "../src/testing/hook";
-import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
 
 async function game(page: Page): Promise<NonNullable<TestState["game"]>> {
   const { game } = await readState(page);
@@ -69,6 +69,32 @@ test.describe("juice", () => {
     await expect(page.getByTestId("callout")).toBeHidden();
   });
 
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [800, 600],
+    [600, 900],
+  ] as const) {
+    test(`the longest total a caller can have to say fits ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("leg-maximum", "1"));
+      await waitForReady(page);
+      await toTheMaximum(page);
+      await advance(page, 400);
+      await expect(page.getByTestId("callout")).toBeVisible({ timeout: 30_000 });
+      const box = await page.getByTestId("callout-text").evaluate((text) => {
+        const { height: line } = text.getBoundingClientRect();
+        text.textContent = "SEVEN HUNDRED AND SEVENTY-SEVEN";
+        const { left, right } = text.getBoundingClientRect();
+        return { left, right, line, font: Number.parseFloat(getComputedStyle(text).fontSize) };
+      });
+      // A 180 itself stays on one line.
+      expect(box.line).toBeLessThan(2 * box.font);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width);
+    });
+  }
+
   test("with the system asking for reduced motion, a 180 has its sounds and callout but no hit-stop or shake", async ({
     page,
   }) => {
@@ -107,6 +133,7 @@ test.describe("juice", () => {
     await page.goto("/?seed=settings-e2e");
     await waitForReady(page);
     await page.getByTestId("new-run").click();
+    await pickStyle(page);
     expect((await readState(page)).settings).toEqual({
       volume: 70,
       effects: 100,

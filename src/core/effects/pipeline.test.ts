@@ -44,6 +44,7 @@ const single = (n: number): Hit => ({ ring: "single", segment: n, score: n });
 const OWN: DartInfo = { player: 0, own: true, leg: 0, index: 0, dartsAllowed: 3, remaining: 501 };
 /** The opponent's first dart of a visit on 501. */
 const THEIRS: DartInfo = { ...OWN, player: 1, own: false };
+const BOARD = createBoardGeometry();
 const ENV: EventEnv = { rng: createRng("effects"), owner: 0 };
 
 /** Every order of a list. */
@@ -303,17 +304,18 @@ describe("landing effects", () => {
   it("move the player's dart, but not the opponent's unless they apply to everyone", () => {
     const pipeline = createPipeline([make(pullToCentre, "pull", { share: 0.5 })]);
     const rng = createRng("landing");
-    expect(pipeline.landing({ x: 0, y: 206 }, {}, OWN, rng)).toEqual({ x: 0, y: 103 });
-    expect(pipeline.landing({ x: 0, y: 206 }, {}, THEIRS, rng)).toEqual({ x: 0, y: 206 });
+    expect(pipeline.landing({ x: 0, y: 206 }, {}, OWN, rng, BOARD)).toEqual({ x: 0, y: 103 });
+    expect(pipeline.landing({ x: 0, y: 206 }, {}, THEIRS, rng, BOARD)).toEqual({ x: 0, y: 206 });
     const everyone = createPipeline([
       { ...make(pullToCentre, "pull", { share: 0.5 }), scope: "everyone" },
     ]);
-    expect(everyone.landing({ x: 0, y: 206 }, {}, THEIRS, rng)).toEqual({ x: 0, y: 103 });
+    expect(everyone.landing({ x: 0, y: 206 }, {}, THEIRS, rng, BOARD)).toEqual({ x: 0, y: 103 });
   });
 
   it("draw randomness only from the rng they are given, so a seed replays them", () => {
     const pipeline = createPipeline([make(jitter, "fog", { mm: 4 })]);
-    const land = (seed: string) => pipeline.landing({ x: 0, y: 103 }, {}, OWN, createRng(seed));
+    const land = (seed: string) =>
+      pipeline.landing({ x: 0, y: 103 }, {}, OWN, createRng(seed), BOARD);
     expect(land("a")).toEqual(land("a"));
     expect(land("a")).not.toEqual(land("b"));
     const moved = land("a");

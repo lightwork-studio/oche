@@ -24,11 +24,12 @@ import {
 import { createRng } from "../rng";
 import type { Reward, RewardKind } from "../run/economy";
 import { ownedEffects } from "../run/shop";
+import { gearEffects } from "../run/style";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { maxLevel } from "./schema";
-import { SHOP } from "./shop";
+import { PLAIN_GEAR, STYLES } from "./styles";
 import { UPGRADE_CONTENT } from "./upgrades";
 
 /**
@@ -58,7 +59,7 @@ function randomSets(count: number, seed: string): string[][] {
   const rng = createRng(seed);
   return Array.from({ length: count }, () => {
     const pool = [...IDS];
-    return Array.from({ length: SHOP.slots }, () => {
+    return Array.from({ length: PLAIN_GEAR.slots }, () => {
       const [id] = pool.splice(Math.floor(rng.next() * pool.length), 1);
       return id ?? "";
     });
@@ -69,7 +70,7 @@ function randomSets(count: number, seed: string): string[][] {
 function subsetsOf(ids: readonly string[]): string[][] {
   const sets: string[][] = [[]];
   for (const id of ids) {
-    for (const set of sets.filter((s) => s.length < SHOP.slots)) sets.push([...set, id]);
+    for (const set of sets.filter((s) => s.length < PLAIN_GEAR.slots)) sets.push([...set, id]);
   }
   return sets;
 }
@@ -119,7 +120,13 @@ function outcomes(pipeline: EffectPipeline): string {
     ),
     conditions: pipeline.conditions(ROUGH, states),
     landings: [7, 20, 98, 108, 161, 171].map((y) =>
-      pipeline.landing({ x: 0, y }, states, own(), createRng("landing")),
+      pipeline.landing(
+        { x: 0, y },
+        states,
+        own(),
+        createRng("landing"),
+        createBoardGeometry(board),
+      ),
     ),
     scores: [501, 250, 60].flatMap((left) =>
       hits.map((hit) => {
@@ -219,13 +226,23 @@ describe("upgrades that touch the same number", () => {
   });
 
   it("pull a dart to one ring only: their reaches don't meet", () => {
-    const pulls = ["lodestone-tips", "chalk-line", "plumb-bob"].map((id) => {
-      const { radiusMm = 0, reachMm = 0 } = GAME_CONTENT.get(id).effect.numbers;
-      return [radiusMm - reachMm, radiusMm + reachMm] as const;
-    });
-    const sorted = [...pulls].sort((a, b) => a[0] - b[0]);
-    for (const [i, [from]] of sorted.entries()) {
-      if (i > 0) expect(from).toBeGreaterThan(sorted[i - 1]?.[1] ?? 0);
+    const reachOf = (id: string) => GAME_CONTENT.get(id).effect.numbers.reachMm ?? 0;
+    // On the widest rings a case can make too, with every style.
+    for (const { id: style, gear } of STYLES) {
+      for (const set of subsetsOf(["fat-wire", "wide-lane", "dinner-plate", "bullseye-lens"])) {
+        for (const ids of [set, [...set.slice(0, 3), "old-faithful"]]) {
+          const pipeline = createPipeline([
+            ...gearEffects(gear),
+            ...effectsOf(ids, topLevels(ids)),
+          ]);
+          const { outerBull, treble, double } = boardOf(pipeline).rings;
+          const what = `${style}: ${ids.join(" + ")}`;
+          const fromBull = outerBull.outer + reachOf("plumb-bob");
+          expect(fromBull, what).toBeLessThan(treble.inner - reachOf("lodestone-tips"));
+          const fromTreble = treble.outer + reachOf("lodestone-tips");
+          expect(fromTreble, what).toBeLessThan(double.inner - reachOf("chalk-line"));
+        }
+      }
     }
   });
 
@@ -539,7 +556,7 @@ describe("a leg with any upgrades", () => {
     const base: Reward = { kind: "dart", gold: best, score: 50 };
     const meters = { streak: ECONOMY.streak.cap, crowd: 100, gold: 1_000_000 };
     const economy = IDS.filter((id) => GAME_CONTENT.get(id).tags.includes("economy"));
-    const sets = subsetsOf(economy).filter((s) => s.length === SHOP.slots);
+    const sets = subsetsOf(economy).filter((s) => s.length === PLAIN_GEAR.slots);
     let most = 0;
     for (const set of sets) {
       const pipeline = owning(set, topLevels(set));

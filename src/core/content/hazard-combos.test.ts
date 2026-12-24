@@ -5,7 +5,7 @@ import { hitTest } from "../board/hit-test";
 import type { EffectState } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { inFront, onBoard } from "../play/board-motion";
-import { MIN_VISIT_TIME_MS } from "../play/conditions";
+import { leastVisitMs } from "../play/conditions";
 import {
   boardPose,
   conditionsOf,
@@ -125,7 +125,7 @@ function playOut(config: PlayConfig, hazards: readonly string[], what: string) {
   let wanted: { aim: Vec2; hit: unknown } | null = null;
   for (let i = 0; i < 30_000 && state.phase !== "leg-over"; i++) {
     const { checkout, timer } = summarizePlay(state, config);
-    if (timer !== null) expect(timer.totalMs, what).toBeGreaterThanOrEqual(MIN_VISIT_TIME_MS);
+    if (timer !== null) expect(timer.totalMs, what).toBeGreaterThanOrEqual(leastVisitMs(3));
     let aim: Vec2 | null = null;
     let release = false;
     if (state.phase === "aiming") {

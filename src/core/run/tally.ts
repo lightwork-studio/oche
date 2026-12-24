@@ -1,6 +1,6 @@
 import { type Ladder, venueOf } from "../content/ladder";
 import { ID_PATTERN } from "../content/schema";
-import { currentLeg, type Dart, type MatchState } from "../match/match";
+import { currentLeg, type Dart, type MatchState, visitDartsOf } from "../match/match";
 import { plainVisit } from "../match/plain-score";
 import { legStats } from "../match/stats";
 import {
@@ -41,6 +41,8 @@ export interface LegRecord {
  *
  * `bestVisit`, `tons` and `maximums` count a visit as a board without upgrades would (`plainVisit`),
  * unlike `LegRecord.bestVisit`: a 180 is three treble 20s, however much a build makes a dart worth.
+ * They go by its first three darts (`TALLY_DARTS`), so a style that throws four doesn't come by them
+ * more easily than the rest, and one that throws two has no 180.
  */
 export interface LegTally {
   readonly venue: string;
@@ -48,7 +50,7 @@ export interface LegTally {
   readonly opponent: string;
   /** Which card the player picked, or null on a leg without a choice. */
   readonly risk: Risk | null;
-  /** The best visit, 0 when none scored. At most 180. */
+  /** The best visit, 0 when none scored. At most 180, whatever darts a style gives. */
   readonly bestVisit: number;
   /** Visits of 100 or more, those of 180 included. */
   readonly tons: number;
@@ -76,6 +78,9 @@ export interface LegTally {
 export interface LegWallet extends Wallet {
   readonly basePay: number;
 }
+
+/** The darts of a visit that count towards a ton, a maximum and the best visit: what a 180 takes. */
+export const TALLY_DARTS = 3;
 
 /** The visits that count as a ton and as a maximum, in points. */
 export const TON = 100;
@@ -119,7 +124,8 @@ export function recordLeg(
   if (stats === undefined) throw new Error("the leg has no player");
   const visits = currentLeg(match).visits.filter((v) => v.player === player);
   const darts = visits.flatMap((v) => v.darts);
-  const plain = visits.map((v) => plainVisit(v, match.config.dartsPerVisit));
+  const own = Math.min(TALLY_DARTS, visitDartsOf(match.config, player));
+  const plain = visits.map((v) => plainVisit(v, own));
   const hits = (...rings: Dart["hit"]["ring"][]): number =>
     darts.filter((d) => rings.includes(d.hit.ring)).length;
   const foe = facing(run);

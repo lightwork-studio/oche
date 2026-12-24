@@ -3,6 +3,7 @@ import { GAME_CONTENT } from "../content/game";
 import { everyoneOn, PLACEHOLDER_LADDER } from "../content/ladder";
 import { RARITIES, TRAITS } from "../content/schema";
 import { SHOP } from "../content/shop";
+import { FIRST_STYLE, PLAIN_GEAR, STYLES } from "../content/styles";
 import { type RunState, startRun } from "../run/run";
 import { isStaple } from "../run/shop";
 import { ACHIEVEMENTS } from "./achievements";
@@ -10,7 +11,7 @@ import { legLost, legWon, runWith } from "./fixtures";
 import { NEW_PROFILE, type Profile, resetProfile, withLegInPlay } from "./profile";
 import { favouriteDouble, lifetimeAverage, progressOf, statOf } from "./stats";
 import { track } from "./track";
-import { isOpen, openUpgrades, UNLOCKS } from "./unlocks";
+import { isOpen, lastStyle, openStyles, openUpgrades, UNLOCKS, withMetUnlocks } from "./unlocks";
 
 /** Everyone a run on the ladder can meet. */
 const OPPONENTS = everyoneOn(PLACEHOLDER_LADDER);
@@ -69,12 +70,11 @@ describe("the unlocks", () => {
 
   it("lock 16 of the 40 upgrades, each of them real and in the list once", () => {
     expect(new Set(ids(UNLOCKS)).size).toBe(UNLOCKS.length);
-    expect(UNLOCKS).toHaveLength(16);
+    const locked = UNLOCKS.filter((u) => u.kind === "upgrade");
+    expect(locked).toHaveLength(16);
     expect(upgrades).toHaveLength(40);
-    for (const { id, how } of UNLOCKS) {
-      expect(ids(upgrades), id).toContain(id);
-      expect(how, id).toMatch(/^[A-Z].*[^.]$/);
-    }
+    for (const { id } of locked) expect(ids(upgrades), id).toContain(id);
+    for (const { id, how } of UNLOCKS) expect(how, id).toMatch(/^[A-Z].*[^.]$/);
   });
 
   it("leave a new player a full shop: both staples, every rarity, and four or more of every trait", () => {
@@ -90,7 +90,54 @@ describe("the unlocks", () => {
       expect(defs.filter((d) => d.traits?.includes(trait)).length, trait).toBeGreaterThanOrEqual(4);
     }
     // Enough to choose from: more than the slots and a few counters hold.
-    expect(open.length).toBeGreaterThan(SHOP.slots + SHOP.offers * 4);
+    expect(open.length).toBeGreaterThan(PLAIN_GEAR.slots + SHOP.offers * 4);
+  });
+
+  it("lock every starting style but the first", () => {
+    const styles = UNLOCKS.filter((u) => u.kind === "style").map((u) => u.id);
+    expect(styles).toEqual(STYLES.map((s) => s.id).filter((id) => id !== FIRST_STYLE));
+    expect(openStyles(NEW_PROFILE)).toEqual([FIRST_STYLE]);
+    const some = { ...NEW_PROFILE, unlocks: [{ id: "handful", run: 1 }] };
+    expect(openStyles(some)).toEqual([FIRST_STYLE, "handful"]);
+  });
+
+  it("are had from the start by a player who did enough before there were such unlocks", () => {
+    const totals = { ...NEW_PROFILE.totals, darts: 300 };
+    const counted = { floor: 4, runs: [] };
+    const profile = withMetUnlocks({ ...NEW_PROFILE, totals, counted });
+    // As no run's, whatever kind it opens, and once.
+    expect(profile.unlocks).toEqual([
+      { id: "handful", run: 0 },
+      { id: "gold-watch", run: 0 },
+    ]);
+    expect(openStyles(profile)).toEqual([FIRST_STYLE, "handful"]);
+    expect(withMetUnlocks(profile)).toBe(profile);
+    expect(track(profile, runWith([], { number: 5 }), null, GAME_CONTENT).earned).toEqual([]);
+    const less = { ...NEW_PROFILE, totals: { ...totals, darts: 299 }, unlocks: profile.unlocks };
+    expect(withMetUnlocks(less)).toBe(less);
+    expect(withMetUnlocks(NEW_PROFILE)).toBe(NEW_PROFILE);
+  });
+
+  it("offer the last style again, unless the player can't have it", () => {
+    expect(lastStyle(NEW_PROFILE)).toBe(FIRST_STYLE);
+    const played = { ...NEW_PROFILE, style: "handful" };
+    expect(lastStyle(played)).toBe(FIRST_STYLE);
+    expect(lastStyle({ ...played, unlocks: [{ id: "handful", run: 1 }] })).toBe("handful");
+    expect(lastStyle({ ...played, style: "from-another-game" })).toBe(FIRST_STYLE);
+  });
+
+  it("open a style by playing: other doubles, many darts, and lost runs", () => {
+    const three = ["D16", "D8", "BULL"].map((finish) => legWon({}, { finish }));
+    expect(ids(see(NEW_PROFILE, runWith(three.slice(0, 2))).profile.unlocks)).not.toContain(
+      "old-pair",
+    );
+    expect(ids(see(NEW_PROFILE, runWith(three)).profile.unlocks)).toContain("old-pair");
+    let profile = NEW_PROFILE;
+    for (let n = 1; n <= 3; n++) {
+      expect(ids(profile.unlocks)).not.toContain("all-weathers");
+      profile = see(profile, runWith([legLost()], { number: n })).profile;
+    }
+    expect(ids(profile.unlocks)).toContain("all-weathers");
   });
 
   it("open what they name, and everything once all are earned", () => {
@@ -142,7 +189,7 @@ describe("the achievements", () => {
     expect(goal("everyone")).toBe(new Set(OPPONENTS).size);
     // The 20 doubles and the bull.
     expect(goal("every-double")).toBe(21);
-    expect(goal("full-set")).toBeLessThanOrEqual(SHOP.slots);
+    expect(goal("full-set")).toBeLessThanOrEqual(PLAIN_GEAR.slots);
   });
 });
 

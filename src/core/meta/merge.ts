@@ -1,4 +1,13 @@
-import { type Bests, type Earned, MAX_ENTRIES, nextRunNumber, type Profile } from "./profile";
+import {
+  type Bests,
+  type Earned,
+  MAX_ENTRIES,
+  nextRunNumber,
+  type Profile,
+  type Tally,
+} from "./profile";
+
+type Tallies = Readonly<Record<string, Tally>>;
 
 /**
  * Joining the profiles of two PCs that were both played on.
@@ -6,18 +15,23 @@ import { type Bests, type Earned, MAX_ENTRIES, nextRunNumber, type Profile } fro
  * One of them stays as it is, with the runs it has counted. The other one gives it only what can never
  * count twice: what it has earned, its better bests, and each total where its own is higher. Nothing
  * is ever added up, since nobody can say for sure what the two have in common. So the totals can be
- * lower than what was played on both, but never higher, and never lower than either showed.
+ * lower than what was played on both, but never higher, and never lower than either showed. The next
+ * run is offered with the style of the one that stays.
  */
 export function joinProfiles(stays: Profile, other: Profile): Profile {
+  const joinTallies = (a: Tallies, b: Tallies): Tallies =>
+    joinTables(a, b, (x, y) => ({
+      won: Math.max(x.won, y.won),
+      lost: Math.max(x.lost, y.lost),
+    }));
   return {
     counted: stays.counted,
     totals: mapFields(stays.totals, (f) => Math.max(stays.totals[f], other.totals[f])),
     bests: joinBests(stays.bests, other.bests),
     finishes: joinTables(stays.finishes, other.finishes, Math.max),
-    opponents: joinTables(stays.opponents, other.opponents, (a, b) => ({
-      won: Math.max(a.won, b.won),
-      lost: Math.max(a.lost, b.lost),
-    })),
+    opponents: joinTallies(stays.opponents, other.opponents),
+    styles: joinTallies(stays.styles, other.styles),
+    style: stays.style,
     unlocks: joinEarned(stays.unlocks, other.unlocks),
     achievements: joinEarned(stays.achievements, other.achievements),
   };
@@ -30,7 +44,10 @@ export function isWithin(profile: Profile, other: Profile): boolean {
     hasAll(other.unlocks, profile.unlocks) &&
     hasAll(other.achievements, profile.achievements) &&
     same([joined.totals, joined.bests], [other.totals, other.bests]) &&
-    same([joined.finishes, joined.opponents], [other.finishes, other.opponents])
+    same(
+      [joined.finishes, joined.opponents, joined.styles],
+      [other.finishes, other.opponents, other.styles],
+    )
   );
 }
 

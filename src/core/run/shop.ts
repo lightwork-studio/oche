@@ -41,6 +41,7 @@ import { type SetProgress, setEffects, setProgress } from "./sets";
  *   always rolls the same counter for the same purchases, and rolling takes nothing from the legs'
  *   streams: a run plays its legs the same however often the player rerolled.
  * - **Staples** are always in stock at their own prices, and can be bought again and again.
+ * - **Slots** are the run's own (`RunState.gear`), as many as its starting style gave it.
  * - **Buying** an offer or a staple takes its price from the gold and puts the upgrade in a slot.
  *   It is refused when the player can't pay the whole price (exactly the price is enough) or every
  *   slot is taken. A bought offer leaves its place on the counter empty.
@@ -239,7 +240,7 @@ export function shopAct(
       // A staple is always a new copy. Anything else owned goes up a level, in the slot it has.
       const level = isStaple(table, id) ? 1 : ownedLevel(run, id) + 1;
       if (level > maxLevel(content.get(id))) return refuse("owned");
-      if (level === 1 && run.upgrades.length >= table.slots) return refuse("slots");
+      if (level === 1 && run.upgrades.length >= run.gear.slots) return refuse("slots");
       const price = priceOf(id, content, table, level);
       if (run.gold < price) return refuse("gold");
       const offers =
@@ -370,7 +371,7 @@ export function withoutUpgrade(
 }
 
 /**
- * Throws a `RangeError` when the run holds more upgrades than `table` has slots or its counter more
+ * Throws a `RangeError` when the run holds more upgrades than it has slots or its counter more
  * places than `table` rolls offers, when the run's upgrades or its shop's counter name content that
  * isn't an upgrade, when an upgrade that isn't a staple is owned twice, when an upgrade is at a
  * level it doesn't have, or when the counter offers a staple, an upgrade owned at its highest level,
@@ -378,10 +379,11 @@ export function withoutUpgrade(
  * offered, staples aside, that it hasn't unlocked. Saves are checked with it when they resume.
  */
 export function assertShopContent(run: RunState, content: ContentRegistry, table: ShopTable): void {
-  // The reader holds these to the most any table may have; the game's table holds them to its own.
-  if (run.upgrades.length > table.slots) {
+  // The reader holds these to the most there may be; here they are held to the run's own slots and the
+  // game's table.
+  if (run.upgrades.length > run.gear.slots) {
     throw new RangeError(
-      `the run has ${run.upgrades.length} upgrades, but only ${table.slots} slots`,
+      `the run has ${run.upgrades.length} upgrades, but only ${run.gear.slots} slots`,
     );
   }
   if ((run.shop?.offers.length ?? 0) > table.offers) {
@@ -462,7 +464,7 @@ export function shopView(
 ): ShopView | null {
   const { shop } = run;
   if (shop === null) return null;
-  const full = run.upgrades.length >= table.slots;
+  const full = run.upgrades.length >= run.gear.slots;
   const upgrade = (id: string, level: number): ShopUpgradeView => {
     const def = content.get(id);
     return {
@@ -490,14 +492,14 @@ export function shopView(
   const cost = rerollCost(table, shop.rerolls);
   return {
     gold: run.gold,
-    slots: { used: run.upgrades.length, total: table.slots },
+    slots: { used: run.upgrades.length, total: run.gear.slots },
     offers: shop.offers.map((id) => (id === null ? null : offer(id))),
     staples: table.staples.map((s) => offer(s.id)),
     owned: run.upgrades.map((id) => {
       const level = ownedLevel(run, id);
       return { ...upgrade(id, level), refund: refundOf(id, content, table, level) };
     }),
-    sets: setProgress(run.upgrades, content),
+    sets: setProgress(run.upgrades, content, run.gear.slots),
     reroll: {
       cost,
       blocked: shop.rerolls >= MAX_REROLLS ? "rerolls" : run.gold < cost ? "gold" : null,

@@ -14,6 +14,7 @@ import { createEarnedNotes, createRecordBook } from "./progress-panel";
 import { createBossCard, createHabitLine, createQuirkPanel } from "./quirk-panel";
 import { createSettingsPanel } from "./settings-panel";
 import { createShopPanel } from "./shop-panel";
+import { createStylePanel } from "./style-panel";
 import { twistIcon } from "./twist-icons";
 
 /**
@@ -56,7 +57,8 @@ import { twistIcon } from "./twist-icons";
  *
  * **Escape** pauses the game in a leg or a shop, and backs out of what is open: it closes the
  * settings (and does nothing else), resumes from the pause menu, keeps the saved run at the
- * question before a new run, and goes from the record book and the summary to the title.
+ * question before a new run, goes back from the starting styles to where they were opened, and goes
+ * from the record book and the summary to the title.
  */
 export interface Hud {
   update(model: HudModel): void;
@@ -89,7 +91,12 @@ export interface HudOptions {
   readonly onNewRun?: (seed: string) => void;
   /** Called when the player says yes, the new run may replace the saved one. */
   readonly onConfirmNewRun?: () => void;
-  /** Called when the player keeps the saved run rather than start a new one, or closes the book. */
+  /** Called when the player picks the starting style for a new run, by ID. */
+  readonly onChooseStyle?: (style: string) => void;
+  /**
+   * Called when the player keeps the saved run rather than start a new one, goes back from the starting
+   * styles, or closes the book.
+   */
   readonly onBack?: () => void;
   /** Called when the player opens the record book, on the title. */
   readonly onOpenBook?: () => void;
@@ -290,6 +297,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onBack: () => options.onBack?.(),
     blocked: () => panel.isOpen(),
   });
+  const styles = createStylePanel(hud, {
+    onChoose: (style) => options.onChooseStyle?.(style),
+    onBack: () => options.onBack?.(),
+    blocked: () => panel.isOpen(),
+  });
   // The notice about the save shows over the screens and the menus.
   hud.append(notice);
   // The settings come after the shop and the menus, so their gear stays on top of them.
@@ -300,7 +312,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     const model = current;
     if (model === null) return;
     if (model.pause !== null) options.onResume?.();
-    else if (model.screen?.kind === "confirm" || model.screen?.kind === "book") options.onBack?.();
+    else if (BACKED.has(model.screen?.kind)) options.onBack?.();
     else if (model.screen?.kind === "summary") options.onQuitToMenu?.();
     else if (model.pausable) options.onPause?.();
     else return;
@@ -539,6 +551,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       shop.update(model.screen?.kind === "shop" ? model.screen : null);
       menus.update(model.screen, model.pause);
       book.update(model.screen?.kind === "book" ? model.screen : null);
+      styles.update(model.screen?.kind === "style" ? model.screen : null);
       earned.update(model.earned);
       // Not over the pause menu, which can come up over the result.
       earned.element.dataset.over = String(model.result !== null && model.pause === null);
@@ -625,6 +638,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       window.removeEventListener("keydown", onEscape);
       menus.dispose();
       book.dispose();
+      styles.dispose();
       shop.dispose();
       panel.dispose();
       hud.remove();
@@ -639,6 +653,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     timerSecs.textContent = `${model.seconds}s`;
   }
 }
+
+/** The screens Escape goes back from. */
+const BACKED: ReadonlySet<string | undefined> = new Set(["confirm", "style", "book"]);
 
 /** The keys that pick a card: 1 the riskier, 2 the safer, on the top row or the keypad. */
 const KEY_PICKS: Readonly<Record<string, Risk>> = Object.fromEntries(

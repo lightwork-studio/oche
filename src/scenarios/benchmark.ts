@@ -1,4 +1,6 @@
 import { type Ladder, type LadderLeg, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { STYLES } from "../core/content/styles";
+import { ACHIEVEMENTS } from "../core/meta/achievements";
 import { NEW_PROFILE } from "../core/meta/profile";
 import { encodeProfile } from "../core/meta/profile-save";
 import { UNLOCKS } from "../core/meta/unlocks";
@@ -13,8 +15,8 @@ import type { RunScreen, SceneFactory, SceneView } from "../render/view";
 
 /**
  * The benchmark: the game played by itself, one run after another, through everything a run draws.
- * The leg, its hazards, the crowd, the shop, the opponent cards, a boss, the summary, the title and
- * the record book, in all four venues. `e2e/performance.spec.ts` counts what its frames cost and
+ * The leg, its hazards, the crowd, the shop, the opponent cards, a boss, the summary, the title, the
+ * starting styles and the record book, in all four venues. `e2e/performance.spec.ts` counts what its frames cost and
  * watches the memory over ten runs. In a dev build it plays in real time.
  */
 
@@ -53,7 +55,10 @@ const REPEATED_RUNS = 10;
 
 /**
  * Plays `game` like somebody at the mouse: through its screens, buying what they can afford. Its runs
- * are on seeds made from `seed`.
+ * are on seeds made from `seed`, and a seed always comes with the same style: the first two seeds with
+ * the first two styles, and the runs on seeds of their own with all of them in turns. Those start with
+ * the first style again, as run 3 does, so what the page holds as run 3 and run 11 start can be
+ * compared: another style has other slots in the HUD.
  */
 function player(game: OcheGame, seed: string) {
   let screen: RunScreen | "result" | null = null;
@@ -62,9 +67,13 @@ function player(game: OcheGame, seed: string) {
   let bookRead = false;
   let picks = 0;
   let runs = 0;
+  /** Which of `STYLES` the run being started is played with. */
+  let style = 0;
   const nextSeed = (): string => {
     const run = runs++;
-    return `${seed}-${run < REPEATED_RUNS ? run % RUN_SEEDS : run}`;
+    const repeated = run < REPEATED_RUNS;
+    style = (repeated ? run % RUN_SEEDS : run - REPEATED_RUNS) % STYLES.length;
+    return `${seed}-${repeated ? run % RUN_SEEDS : run}`;
   };
 
   const goOn = (at: RunScreen | "result"): void => {
@@ -79,6 +88,9 @@ function player(game: OcheGame, seed: string) {
         return;
       case "confirm":
         game.confirmNewRun?.();
+        return;
+      case "style":
+        game.chooseStyle?.(STYLES[style]?.id ?? "");
         return;
       case "shop":
         game.leaveShop?.();
@@ -122,10 +134,14 @@ function player(game: OcheGame, seed: string) {
   };
 }
 
-/** A player who has unlocked everything, so the same seed always deals the same run. */
+/**
+ * A player who has unlocked and achieved everything, so the same seed always deals the same run and
+ * its summary has the same lines.
+ */
 const REGULAR = encodeProfile({
   ...NEW_PROFILE,
   unlocks: UNLOCKS.map(({ id }) => ({ id, run: 1 })),
+  achievements: ACHIEVEMENTS.map(({ id }) => ({ id, run: 1 })),
 });
 
 export function benchmark(): SceneFactory {
