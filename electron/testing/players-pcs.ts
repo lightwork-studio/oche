@@ -49,6 +49,10 @@ const CONTENT = contentVersion(PLACEHOLDER_LADDER, GAME_CONTENT, SHOP);
 
 /** One frame. */
 const STEP_MS = 1000 / 60;
+/** Leaves a screen that waits for the player up for 90 frames, longer than it holds presses off. */
+function wait(run: DailyGame): void {
+  for (let i = 0; i < 90; i++) run.idle?.(STEP_MS);
+}
 /** The run's saves are made as it goes on, so they never take the time of a whole run. */
 const MAX_STEPS = 60 * 600;
 
@@ -191,7 +195,11 @@ export function createPc(server: CloudServer, name: string) {
           log.push(`failed: ${(error as Error).message}`);
         }
       });
-      page(() => {});
+      // Every other time it stays up long enough to show the summary of a run that is over, so the next page
+      // opens on the title instead.
+      page((run) => {
+        if (starts % 2 === 0) wait(run);
+      });
       await pc.send();
     },
     /** Steam gets what is saved. */
@@ -274,25 +282,22 @@ export function createPc(server: CloudServer, name: string) {
     throwDarts(darts: number, isNew = false): number {
       let landed = 0;
       page((run) => {
-        const wait = (): void => {
-          for (let i = 0; i < 90; i++) run.idle?.(STEP_MS);
-        };
-        wait();
+        wait(run);
         // The summaries of runs that ended without the player seeing them come before the title.
         while (run.run()?.screen === "summary") {
           run.quitToMenu?.();
-          wait();
+          wait(run);
         }
         if (!isNew) run.continueRun?.();
         for (const press of ["leaveShop", "chooseOpponent"] as const) {
-          wait();
+          wait(run);
           if (run.waiting) run[press]?.("safer");
         }
         // With no run to go on with, that is still the title.
         run.newRun?.();
-        wait();
+        wait(run);
         run.confirmNewRun?.();
-        wait();
+        wait(run);
         const open = run.hudRun()?.styles?.open ?? [];
         if (open.length > 0) run.chooseStyle?.(open[(darts + pages) % open.length] ?? "");
         const screen = run.run()?.screen ?? null;
