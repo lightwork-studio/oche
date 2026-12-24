@@ -57,6 +57,7 @@ describe("the starting styles", () => {
       { text: "Hazards hit you 75% softer", tone: "good" },
       { text: "3 darts a visit", tone: "plain" },
       { text: "Room for 3 upgrades", tone: "bad" },
+      { text: "No full sets of 4", tone: "bad" },
     ]);
     expect(
       gearLines({ ...PLAIN_GEAR, treble: 0.9, double: 0.9, outerBull: 0.9, bull: 0.9 }),

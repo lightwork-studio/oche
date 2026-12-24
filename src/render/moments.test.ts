@@ -53,7 +53,12 @@ class Game {
   readonly rng = createRng("moments");
   events: PlayEvent[] = [];
 
-  constructor(darts: readonly Hit[] = [], you = 0, upgrades: readonly string[] = []) {
+  constructor(
+    darts: readonly Hit[] = [],
+    you = 0,
+    upgrades: readonly string[] = [],
+    match: PlayConfig["match"] = {},
+  ) {
     this.config = {
       effects: createPipeline(upgrades.map((id) => GAME_CONTENT.createEffect(id))),
       board: NO_MODIFIERS,
@@ -63,7 +68,7 @@ class Game {
         scatterMm: 0,
       },
       seats: [HUMAN_SEAT, HUMAN_SEAT],
-      match: {},
+      match,
       ...DEFAULT_PLAY_TIMING,
       visitTimeMs: 1e9,
     };
@@ -118,10 +123,10 @@ class Game {
     for (let t = 0; t < ms - 1e-9; t += STEP) this.step();
   }
 
-  /** Throws at `label`, and stops on the step the dart lands. */
-  throwAt(label: string): void {
+  /** Throws at `label`, or at `aim` instead, and stops on the step the dart lands. */
+  throwAt(label: string, aim: Vec2 = bed(label).aim): void {
     while (this.state.phase !== "aiming") this.step();
-    this.step(bed(label).aim);
+    this.step(aim);
     const landed = (): number => this.events.filter((e) => e.type === "landed").length;
     const before = landed();
     this.step(null, true);
@@ -175,6 +180,22 @@ describe("the big moments", () => {
     expect(game.camera).toBeNull();
     game.wait(Math.max(REACTION_MS.cheer, FANFARES.maximum.ms));
     expect(game.moments.summary(false)).toMatchObject({ crowd: { reaction: null }, fanfares: [] });
+  });
+
+  it("punches in on the dart that made the 180, wherever the darts after it went", () => {
+    for (const fourth of ["MISS", "S3", "T20"]) {
+      const game = new Game([], 0, [], { visitDarts: [4, 3] });
+      for (let i = 0; i < 3; i++) game.throwAt("T20");
+      // Nothing yet, or the player would aim the fourth through a punch-in.
+      expect(game.camera, fourth).toBeNull();
+      if (fourth === "MISS") game.throwAt("D20", { x: 0, y: 230 });
+      else game.throwAt(fourth);
+      game.wait(200);
+      expect(game.camera?.kind, fourth).toBe("punch");
+      const { landing } = game.state.darts[2] ?? {};
+      expect(game.camera?.about.x, fourth).toBeCloseTo(landing?.x ?? Number.NaN, 6);
+      expect(game.camera?.about.y, fourth).toBeCloseTo(landing?.y ?? Number.NaN, 6);
+    }
   });
 
   it("makes less of the opponent's 180: a smaller punch-in, applause, and nothing in the air", () => {

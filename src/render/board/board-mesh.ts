@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { type BoardGeometry, boardGeometryKey } from "../../core/board/geometry";
 import { NO_SHIFT } from "../../core/play/board-motion";
 import type { Vec2 } from "../../core/vec2";
+import type { Reflections } from "../reflections";
 import {
   boardBody,
   boardFaces,
@@ -59,7 +60,7 @@ export interface BoardMeshOptions {
   /** Makes the canvases the numbers are drawn on. Defaults to a DOM canvas. */
   readonly createCanvas?: (width: number, height: number) => LabelCanvas;
   /** A reflection map for the metal wire, usually a prefiltered room. Without one it looks matte. */
-  readonly reflections?: THREE.Texture;
+  readonly reflections?: Reflections;
   /** As `BoardMesh.update` takes it, for the first board. */
   readonly roomFor?: number;
 }
@@ -151,9 +152,9 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
   const wireMaterial = new THREE.MeshStandardMaterial({
     roughness: 0.38,
     metalness: 0.85,
-    envMap: options.reflections ?? null,
     envMapIntensity: 0.9,
   });
+  options.reflections?.show(wireMaterial);
   const bodyMaterial = new THREE.MeshStandardMaterial({ roughness: 0.75 });
   const labelPlane = new THREE.PlaneGeometry(1, 1);
   /** One material and texture per distinct number text. */

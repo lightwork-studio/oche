@@ -18,7 +18,7 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  *
  * **No twist makes a leg impossible,** alone or with any upgrades and hazards: every start score is
  * at least 2, no ring disappears, and the timer never goes below what the hazards leave of it by
- * itself, nor below the floor every leg has (`MIN_VISIT_TIME_MS`). A twist that makes the finish
+ * itself, nor below the floor every leg has (`leastVisitMs`). A twist that makes the finish
  * harder to hit says so (`twists.test.ts` holds them to it).
  *
  * Each factory's numbers are the twist's data. A leg in play keeps the numbers it started with, in

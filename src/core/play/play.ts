@@ -26,6 +26,7 @@ import {
   currentLeg,
   currentPlayer,
   type Dart,
+  DEFAULT_MATCH_CONFIG,
   dartsLeft,
   type MatchAction,
   type MatchConfig,
@@ -582,8 +583,11 @@ export function iceOn(conditions: OcheConditions, config: PlayConfig, player: nu
 }
 
 /** The conditions at the oche before any effect. */
-export function baseConditions(config: Pick<PlayConfig, "visitTimeMs">): OcheConditions {
-  return calmConditions(config.visitTimeMs);
+export function baseConditions(
+  config: Pick<PlayConfig, "visitTimeMs" | "match" | "seats">,
+): OcheConditions {
+  const match = { ...DEFAULT_MATCH_CONFIG, ...config.match };
+  return calmConditions(config.visitTimeMs, visitDartsOf(match, ownerOf(config) ?? 0));
 }
 
 /** `deg` turned on by `degPerS` for `dtMs`, wrapped into [0, 360). */
@@ -737,7 +741,7 @@ function ownDartInfo(match: MatchState, config: PlayConfig): DartInfo | null {
 }
 
 /** The player whose run the effects belong to: the first human seat, or null. */
-function ownerOf(config: PlayConfig): number | null {
+function ownerOf(config: Pick<PlayConfig, "seats">): number | null {
   const index = config.seats.findIndex((s) => s.kind === "human");
   return index < 0 ? null : index;
 }
@@ -868,8 +872,14 @@ function release(
   rng: Rng,
 ): PlayStep {
   const info = dartInfo(state, config, player);
-  const landing = pipelineOf(config).landing(towards, state.effects, info, rng);
   const pose = poseIn(state, conditions, config.flightMs);
+  // The landing effects work on the board where it hangs, so a swinging one takes them along.
+  const { x, y } = pose.shift;
+  const from = pose.shift === NO_SHIFT ? towards : { x: towards.x - x, y: towards.y - y };
+  const lands = pipelineOf(config).landing(from, state.effects, info, rng, state.geometry);
+  // A dart nothing moved stays where it was headed, bit for bit.
+  const landing =
+    lands === from ? towards : pose.shift === NO_SHIFT ? lands : { x: lands.x + x, y: lands.y + y };
   const dart: ThrownDart = {
     reticle,
     landing,
@@ -887,9 +897,37 @@ function release(
 }
 
 /**
- * Counts one dart of the player in turn: the scoring effects score `hit`, the match counts it,
- * the economy pays for it, and the effects see what happened. With `noExtraDarts`, the dart adds
- * no darts to the visit.
+ * How the next dart of the visit in play counts if it hits `hit`: the scoring effects score it and the
+ * match counts it. It changes nothing: `countDart` plays the dart with it, and `aimedPoints` asks it
+ * about a dart that hasn't been thrown. `points` is as in `ThrownDart`.
+ */
+export function countHit(state: PlayState, config: PlayConfig, hit: Hit, noExtraDarts = false) {
+  const player = currentPlayer(state.match);
+  if (player === null) throw new Error("no visit is in play");
+  const next = dartInfo(state, config, player);
+  const canLeaveOne = mayLeaveOne(config, state.effects, state.geometry, next);
+  const info: DartInfo = { ...next, canLeaveOne };
+  const scored = pipelineOf(config).score(hit, state.effects, info);
+  const step = reduce(state.match, {
+    type: "throw",
+    hit: scored.hit,
+    rules: {
+      canFinish: scored.canFinish,
+      canLeaveOne: scored.canLeaveOne,
+      forgiveBust: scored.forgiveBust,
+      extraDarts: noExtraDarts ? 0 : scored.extraDarts,
+    },
+  });
+  const thrown = step.events.find((e) => e.type === "dartThrown");
+  if (thrown?.type !== "dartThrown") throw new Error("the match counted no dart");
+  const { outcome, hit: counted, scoreBefore, scoreAfter } = thrown.dart;
+  const points = outcome === "bust" ? counted.score : scoreBefore - scoreAfter;
+  return { info, sources: scored.sources, step, points, outcome };
+}
+
+/**
+ * Counts one dart of the player in turn: the match counts it as `countHit` says, the economy pays for
+ * it, and the effects see what happened. With `noExtraDarts`, the dart adds no darts to the visit.
  */
 function countDart(
   state: PlayState,
@@ -904,26 +942,8 @@ function countDart(
   points: number;
   outcome: Dart["outcome"];
 } {
-  const player = currentPlayer(state.match);
-  if (player === null) throw new Error("no visit is in play");
   const pipeline = pipelineOf(config);
-  const next = dartInfo(state, config, player);
-  const canLeaveOne = mayLeaveOne(config, state.effects, state.geometry, next);
-  const info: DartInfo = { ...next, canLeaveOne };
-  const scored = pipeline.score(hit, state.effects, info);
-  const step = reduce(state.match, {
-    type: "throw",
-    hit: scored.hit,
-    rules: {
-      canFinish: scored.canFinish,
-      canLeaveOne: scored.canLeaveOne,
-      forgiveBust: scored.forgiveBust,
-      extraDarts: noExtraDarts ? 0 : scored.extraDarts,
-    },
-  });
-  const thrown = step.events.find((e) => e.type === "dartThrown");
-  if (thrown?.type !== "dartThrown") throw new Error("the match counted no dart");
-  const counted = thrown.dart;
+  const { info, sources, step, points, outcome } = countHit(state, config, hit, noExtraDarts);
   // The rewards see the effects' states as the dart's scoring did, before its events.
   const earned = earn(state.economy, economyOf(config), step.events, {
     owner: ownerOf(config),
@@ -934,14 +954,14 @@ function countDart(
     owner: ownerOf(config),
     pipeline,
     states: state.effects,
-    dartsPerVisit: visitDartsOf(state.match.config, player),
+    dartsPerVisit: visitDartsOf(state.match.config, info.player),
   });
   const effects = pipeline.afterDart(
     step.events,
     state.effects,
     info,
     { rng, owner: ownerOf(config) },
-    scored.sources,
+    sources,
   );
   return {
     state: {
@@ -954,9 +974,8 @@ function countDart(
     },
     events: step.events,
     rewards: earned.rewards,
-    points:
-      counted.outcome === "bust" ? counted.hit.score : counted.scoreBefore - counted.scoreAfter,
-    outcome: counted.outcome,
+    points,
+    outcome,
   };
 }
 

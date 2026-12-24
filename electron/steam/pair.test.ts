@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { GAME_CONTENT } from "../../src/core/content/game";
+import { FIRST_STYLE, STYLES } from "../../src/core/content/styles";
 import { legLost, legWon, runWith } from "../../src/core/meta/fixtures";
 import { countRun, NEW_PROFILE, type Profile } from "../../src/core/meta/profile";
-import { encodeProfile } from "../../src/core/meta/profile-save";
+import { decodeProfile, encodeProfile } from "../../src/core/meta/profile-save";
 import type { RunState } from "../../src/core/run/run";
 import { encodeRunSave } from "../../src/core/run/save";
 import {
@@ -51,6 +53,25 @@ it("reads a profile with everything counted that its run holds", () => {
   };
   expect(readPair(texts).profile.totals.legsWon).toBe(2);
   expect(readPair({ ...texts, profile: null }).profile.totals.legsWon).toBe(2);
+});
+
+it("doesn't take unlocks met before the game had them for the saved run's, joined or not", () => {
+  // Version 1's last run is still in play. That player did enough for all three styles before.
+  const old = readPair({
+    run: encodeRunSave({ run: run(8, "fixture-profile-8", 4), leg: null }),
+    profile: readFileSync("src/core/meta/fixtures/profile-v1.save", "utf8"),
+  });
+  const bulls = runWith([legWon({}, { bulls: 30 })], { number: 1 }, "b");
+  const other = readPair({ run: encodeRunSave({ run: bulls, leg: null }), profile: null });
+  const { pair, stays } = join(old, other);
+  expect(stays).toMatchObject({ number: 8, status: "playing" });
+  const written = decodeProfile(pair.texts.profile ?? "").unlocks;
+  // The other PC's own unlock is in what the join wrote.
+  expect(written).toContainEqual({ id: "cannonballs", run: 1 });
+  for (const { id } of STYLES.filter((s) => s.id !== FIRST_STYLE)) {
+    expect(written).toContainEqual({ id, run: 0 });
+    expect(old.profile.unlocks).toContainEqual({ id, run: 0 });
+  }
 });
 
 it("goes on with the run that came further, and never with one that is over elsewhere", () => {

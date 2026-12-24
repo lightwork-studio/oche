@@ -5,6 +5,7 @@ import { ECONOMY } from "../core/content/economy";
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
+import { FIRST_STYLE } from "../core/content/styles";
 import { NO_EFFECTS } from "../core/effects/pipeline";
 import { replay } from "../core/match/match";
 import { type EconomyState, earn, startEconomy } from "../core/run/economy";
@@ -125,11 +126,11 @@ export function summary(): SceneFactory {
 /**
  * A run in the shop after its first leg (the summary run's 180, 137, 140 and 44 out), with the gold
  * that leg earned: the player has bought the Wide Lane off the counter and a Fresh Flights staple,
- * which leaves the Deep Lungs to buy and the Wild Double too dear.
+ * which leaves the Deep Lungs to buy and the Wild Double too dear. `style` is what they started with.
  */
-export function shopRun(): RunState {
+export function shopRun(style = FIRST_STYLE): RunState {
   const ladder = PLACEHOLDER_LADDER;
-  const start = startRun("shop-25", ladder);
+  const start = startRun("shop-25", ladder, NO_EFFECTS, GAME_CONTENT, { style });
   const codes = LEGS[0] ?? "";
   const { state: match, events } = replay({ firstStarter: 0 }, darts(codes));
   const { economy } = earn(startEconomy(ECONOMY, start), ECONOMY, events, { owner: PLAYER });
@@ -189,6 +190,14 @@ export function shopFull(): SceneFactory {
 export function shop(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: encodeRunSave({ run: shopRun(), leg: null }),
+  });
+  return createRunScene({ storage, start: "play", profile: false });
+}
+
+/** The same shop with the All-Weathers, whose three slots hold no full set. */
+export function shopThreeSlots(): SceneFactory {
+  const storage = memorySaveStorage({
+    [RUN_SLOT]: encodeRunSave({ run: shopRun("all-weathers"), leg: null }),
   });
   return createRunScene({ storage, start: "play", profile: false });
 }

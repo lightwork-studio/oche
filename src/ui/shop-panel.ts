@@ -95,7 +95,8 @@ export function createShopPanel(
     owned,
   );
   const side = el("div", "hud-shop-side");
-  side.append(text(el("div", "hud-shop-label"), "Sets · own 2 or 4 of a kind"), sets, foot);
+  const setsLabel = el("div", "hud-shop-label", "shop-sets-label");
+  side.append(setsLabel, sets, foot);
   const body = el("div", "hud-shop-body");
   body.append(goods, side);
   card.append(head, body);
@@ -167,6 +168,7 @@ export function createShopPanel(
           text(el("li", "hud-owned hud-owned-free"), "Free slot"),
         ),
       );
+      setsLabel.textContent = `Sets · ${model.setsHint}`;
       sets.replaceChildren(...model.sets.map(setRow));
       fill(reroll, model.reroll);
       reroll.append(keyHint("R", "reroll"));
@@ -274,7 +276,7 @@ function traitTags(traits: readonly HudTrait[]): HTMLElement {
   return tags;
 }
 
-/** A set: its icon and name, a pip per upgrade it takes, and its bonuses. */
+/** A set: its icon and name, a pip per upgrade to its last bonus in reach, and its bonuses. */
 function setRow(set: HudSet): HTMLElement {
   const row = el("li", "hud-set", `shop-set-${set.id}`);
   row.dataset.owned = String(set.owned);
@@ -296,6 +298,7 @@ function setRow(set: HudSet): HTMLElement {
   for (const b of set.bonuses) {
     const bonus = el("div", "hud-set-bonus");
     bonus.dataset.active = String(b.active);
+    bonus.dataset.fits = String(b.fits);
     bonus.append(text(el("span", "hud-set-need"), String(b.count)), text(el("span"), b.text));
     row.append(bonus);
   }

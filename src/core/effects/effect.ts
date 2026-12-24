@@ -1,4 +1,4 @@
-import type { BoardModifiers } from "../board/geometry";
+import type { BoardGeometry, BoardModifiers } from "../board/geometry";
 import type { Dart, LegResult, LegRules, Visit } from "../match/match";
 import type { ScoredHit } from "../match/rules";
 import type { OcheConditions } from "../play/conditions";
@@ -36,8 +36,10 @@ import type { Vec2 } from "../vec2";
  *   crowd is, so a hook can steady the hand on a finish, say. It also has the state in force, which
  *   a hazard goes by, so that the hand changes with the board, between visits.
  * - `modifyLanding`: where a released dart lands, before it is hit-tested (a pull, a bounce). The
- *   point is where the player sees it, in front of the board, not a point of the board: on a
- *   turning board they differ by the board's turn, and the dart is hit-tested after it.
+ *   point is where the player sees it, from the middle of the board as it hangs when the dart
+ *   sticks. It isn't a point of the board: on a turning board they differ by the board's turn, and
+ *   the dart is hit-tested after it. The context has the board the dart is thrown at, so a hook
+ *   that works on a ring goes by the ring's edges as they are, however wide it is by now.
  * - `scoreHit`: what the rules count for a landed dart: its score (multipliers, a set value) and
  *   its `DartRules` (whether it may finish, whether its bust is forgiven, darts it adds to the
  *   visit). The pipeline rounds the final score to a whole number. Bends stack: a hook adds to
@@ -97,6 +99,12 @@ export interface Effect<S extends EffectState = EffectState> {
    * without them (`legEffects` in `run/run.ts`).
    */
   readonly clearsHazards?: boolean;
+  /**
+   * True for an effect that can change how many points the player's darts take off, by `scoreHit` or by
+   * what the board's numbers are worth. While one is active the scene shows what the aimed field scores
+   * (`play/aimed-points.ts`). An effect that only bends the rules of a dart leaves it out.
+   */
+  readonly changesPoints?: boolean;
   /** The state slot when the effect becomes active. `null` for an effect without memory. */
   readonly initialState: S;
   /**
@@ -224,6 +232,8 @@ export interface SwayContext<S> extends StateContext<S> {
 }
 
 export interface LandingContext<S> extends DartContext<S> {
+  /** The board the dart is thrown at, with every ring as wide as the effects make it. */
+  readonly board: BoardGeometry;
   /** The run's seeded `Rng`. */
   readonly rng: Rng;
 }

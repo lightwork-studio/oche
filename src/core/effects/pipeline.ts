@@ -1,4 +1,4 @@
-import { type BoardModifiers, createBoardGeometry } from "../board/geometry";
+import { type BoardGeometry, type BoardModifiers, createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import {
   assertLegRules,
@@ -14,7 +14,7 @@ import {
   type ScoredHit,
   scoredHit,
 } from "../match/rules";
-import { assertConditions, MIN_VISIT_TIME_MS, type OcheConditions } from "../play/conditions";
+import { assertConditions, type OcheConditions } from "../play/conditions";
 import type { Rng } from "../rng";
 import type { Reward } from "../run/economy";
 import { assertThrowParams, type ThrowParams } from "../throw/thrower";
@@ -121,7 +121,7 @@ export interface EffectPipeline {
    */
   match(base: LegRules, states: EffectStates): LegRules;
   /**
-   * `base` changed by every `modifyConditions`, with the visit time held at `MIN_VISIT_TIME_MS` or
+   * `base` changed by every `modifyConditions`, with the visit time held at `base.leastVisitMs` or
    * more, or at `base`'s own when that is shorter.
    */
   conditions(base: OcheConditions, states: EffectStates): OcheConditions;
@@ -139,8 +139,11 @@ export interface EffectPipeline {
     crowd?: number,
     inForce?: EffectStates,
   ): ThrowParams;
-  /** Where a dart released towards `point` lands, after every `modifyLanding` that applies. */
-  landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng): Vec2;
+  /**
+   * Where a dart released towards `point` lands, after every `modifyLanding` that applies. Both are
+   * from the middle of `board`, the one it is thrown at.
+   */
+  landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng, board: BoardGeometry): Vec2;
   /** What the rules count for `hit`: every `scoreHit` that applies, then the whole-number round. */
   score(hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart;
   /**
@@ -381,7 +384,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
           return out;
         });
       }
-      const least = Math.min(base.visitTimeMs, MIN_VISIT_TIME_MS);
+      const least = Math.min(base.visitTimeMs, base.leastVisitMs);
       return c.visitTimeMs < least ? { ...c, visitTimeMs: least } : c;
     },
     throwParams(base, states, dart, canWin = () => false, crowd = 0, inForce = states) {
@@ -404,14 +407,14 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       }
       return params;
     },
-    landing(point, states, dart, rng) {
+    landing(point, states, dart, rng, board) {
       let p = point;
       for (const effect of effects) {
         if (effect.modifyLanding === undefined || !applies(effect, dart)) continue;
         const hook = effect.modifyLanding.bind(effect);
         const input = p;
         p = guard(effect, "modifyLanding", () => {
-          const out = hook(input, { state: stateOf(states, effect), dart, rng });
+          const out = hook(input, { state: stateOf(states, effect), dart, rng, board });
           if (!Number.isFinite(out?.x) || !Number.isFinite(out?.y)) {
             throw new RangeError(`the landing point must be finite: (${out?.x}, ${out?.y})`);
           }

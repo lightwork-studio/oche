@@ -5,7 +5,7 @@ import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, type MatchState, reduce, startMatch } from "../match/match";
-import { BULL_AIM, calmConditions, MIN_VISIT_TIME_MS, NO_AIM } from "../play/conditions";
+import { BULL_AIM, calmConditions, leastVisitMs, NO_AIM } from "../play/conditions";
 import {
   conditionsOf as conditionsAt,
   DEFAULT_OPPONENT,
@@ -369,11 +369,28 @@ describe("the bosses' house rules", () => {
         expect(step, `${base}`).toBeGreaterThan(100);
         expect(step, `${base}`).toBeCloseTo(Math.min(1000, (base - 5000) / 7));
       }
-      expect(time[7]).toBeGreaterThanOrEqual(MIN_VISIT_TIME_MS - 1e-6);
+      expect(time[7]).toBeGreaterThanOrEqual(leastVisitMs(3) - 1e-6);
     }
     // A clock below the floor already loses nothing more.
     const spent = { [id]: { rounds: 9, taken: 7, fed: false } };
     expect(pipeline.conditions(calmConditions(4000), spent).visitTimeMs).toBe(4000);
+  });
+
+  it("the clock shares out what is above the least time for the player's own darts a visit", () => {
+    const id = "last-orders";
+    const { pipeline } = legAfter(id);
+    for (const darts of [2, 3, 4]) {
+      const base = calmConditions(7680, darts);
+      const time = Array.from({ length: 8 }, (_, taken) => {
+        const states = { [id]: { rounds: 9, taken, fed: false } };
+        return pipeline.conditions(base, states).visitTimeMs;
+      });
+      for (const [i, t] of time.slice(1).entries()) {
+        const step = (time[i] ?? 0) - t;
+        expect(step, `${darts} darts`).toBeCloseTo((7680 - leastVisitMs(darts)) / 7);
+      }
+      expect(time[7], `${darts} darts`).toBeCloseTo(leastVisitMs(darts));
+    }
   });
 
   it("the clock says the time really lost", { timeout: 60_000 }, () => {
@@ -634,7 +651,7 @@ describe("no quirk makes a leg impossible", () => {
             [id]: { rounds: 30, taken: 7, fed: true },
           };
           const { visitTimeMs, rivalScatter } = conditionsOf({ pipeline, states } as Leg);
-          expect(visitTimeMs, `${id}, ${effect.id}`).toBeGreaterThanOrEqual(MIN_VISIT_TIME_MS);
+          expect(visitTimeMs, `${id}, ${effect.id}`).toBeGreaterThanOrEqual(leastVisitMs(3));
           expect(rivalScatter).toBeGreaterThan(0.5);
         }
       }

@@ -133,9 +133,12 @@ export interface Tally {
 /** Something the player earned, and in which run. */
 export interface Earned {
   readonly id: string;
-  /** The number of the run it was earned in. */
+  /** The number of the run it was earned in, or `EARNED_BEFORE`. */
   readonly run: number;
 }
+
+/** `Earned.run` of what was earned before the game had it to earn. Runs are numbered from 1. */
+export const EARNED_BEFORE = 0;
 
 /** What adds up over every leg and run. */
 export interface Totals {
@@ -323,7 +326,10 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
   if (counted === null) {
     const { number, seed, style, terms } = run;
     counted = { run: number, seed, legs: 0, over: null, lostOn: null, left: null, losses: [] };
-    next = { ...addTo(next, { runs: 1 }), style, tier: terms.tier, hints: terms.hints };
+    // A run from before the last one may be counted late, and wasn't the last one played.
+    const isLast = number > lastRunNumber(profile);
+    const played = isLast ? { style, tier: terms.tier, hints: terms.hints } : {};
+    next = { ...addTo(next, { runs: 1 }), ...played };
   }
   const { lostOn } = counted;
   if (lostOn !== null && run.results.some((r) => r.leg === lostOn && r.won)) {
