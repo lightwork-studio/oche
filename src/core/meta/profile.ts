@@ -16,7 +16,7 @@ import { MAX_RUN_NUMBER, MAX_SEED_LENGTH, type RunState } from "../run/run";
 import { setProgress } from "../run/sets";
 import { ownedLevel } from "../run/shop";
 import { BED_PATTERN, type LegRecord } from "../run/tally";
-import { finalScore, MAX_ATTEMPTS } from "../run/terms";
+import { finalScore, MAX_ATTEMPTS, sparesLeft } from "../run/terms";
 
 /**
  * The profile: what outlives the player's runs. It holds their lifetime stats, what they have
@@ -46,7 +46,8 @@ import { finalScore, MAX_ATTEMPTS } from "../run/terms";
  * number, nothing of the other is mistaken for it, and it gets a number of its own (`ownNumber`).
  *
  * **A leg that is never finished** counts for its darts once another run replaces the run
- * (`countLeft`). Should the run come back all the same, only what the leg adds to that counts.
+ * (`countLeft`). Should the run come back all the same, only what the leg adds to that counts. Its gold
+ * counts too, but not while a spare leg is left: lost then, the leg would pay nothing.
  *
  * **Totals and bests.** `totals` add up, leg by leg. `bests` only ever get better, so they may be
  * taken from a run at any time.
@@ -368,12 +369,14 @@ export function countRun(profile: Profile, run: RunState, content: ContentRegist
 
 /**
  * `profile`, which has counted `run`, with the visits of the leg the run was left in counted as well.
- * Counting them again, or the whole leg should the run come back, adds only what is new.
+ * Counting them again, or the whole leg should the run come back, adds only what is new. Gold counts only
+ * if the leg would pay it lost as well (`finishLeg`): totals never go down, so it couldn't be taken back.
  */
 export function countLeft(profile: Profile, run: RunState, record: LegRecord): Profile {
   const counted = countedOf(profile, run);
   if (!playsOn(counted, run)) return profile;
-  const thrown = thrownSoFar(run, record);
+  const paid = sparesLeft(run) > 0 ? { gold: 0, basePay: 0 } : {};
+  const thrown = { ...thrownSoFar(run, record), ...paid };
   const next = countDarts(profile, thrown, [record], counted.left);
   const left = most(thrown, counted.left);
   return { ...next, counted: withCounted(next.counted, { ...counted, left }) };

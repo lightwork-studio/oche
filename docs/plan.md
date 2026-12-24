@@ -345,14 +345,15 @@ a _Heavy Swell_ has built up, and refused at any other time.
 - **Twins** (`twins.test.ts`): a leg that is saved and loaded after every step that saves goes dart for
   dart like the same leg played straight through. The legs are put together from the registries, so new
   upgrades, hazards, twists, habits and house rules are in it on their own. Anything else a leg or a run
-  can be played with gets a line in `DIMENSIONS` (`legs.ts`).
+  can be played with, such as the night, a spare leg or Flick, gets a line in `DIMENSIONS` (`legs.ts`).
 - **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
   game's code of that version. They load, keep what they had, get for every newer field what their
   version played with, and play their leg to its end in `sets/ends.json`. What a loaded save has to hold
   is written by hand in `expected.ts`, apart from the migrations it checks. Some of them go on into
   the next legs (`further.test.ts`).
 - **Damage** (`damage.test.ts`) and **the profile** (`profile.test.ts`), which counts the same runs to the
-  same totals in any order.
+  same totals in any order, those with a leg lost and played again among them. A new profile version gets
+  its tests there: what the version before it had, and that it counts on from there.
 
 What to run, and when:
 
@@ -400,7 +401,8 @@ from playing, and the game tells them.
   couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
   counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
   its run, because the game stopped between the two saves, catches up when the run loads, from the run
-  and from its backup. A leg the player leaves for a new run counts its finished visits. A lost leg
+  and from its backup. A leg the player leaves for a new run counts its finished visits,
+  but not their gold while a spare leg is left, since the leg would pay nothing if it was lost. A lost leg
   that is won after going back to an older save counts as won, and a won one stays won. A leg that is
   lost and played again with a spare leg counts each time it is played, so the profile remembers of a run
   how many legs it won and whom it lost to, and not only how many legs it played. When a lost leg
