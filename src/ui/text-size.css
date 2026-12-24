@@ -40,6 +40,11 @@
   width: var(--notes);
 }
 
+/* Who starts stands beside the longest score. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-legs {
+  letter-spacing: 0;
+}
+
 /* A visit's slots keep their width, so "MISS" and "BULL" get what was beside them. */
 :is([data-text-size="large"], [data-text-size="largest"]) .hud-slot {
   font-size: var(--kit-text-xs);
