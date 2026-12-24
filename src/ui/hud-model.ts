@@ -10,6 +10,21 @@ import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import {
+  DAILY_NOT_SAVING,
+  DAILY_NOTICES,
+  dailyAsk,
+  dailyEntry,
+  dailyLockedAsk,
+  dailyNotice,
+  dailyRows,
+  dailyUncounted,
+  dayName,
+  type HudDailyAsk,
+  type HudDailyEntry,
+  type HudDailyInput,
+  pointsRows,
+} from "./daily-model";
 import { GAME_NAME } from "./game-name";
 import type { HudLesson, HudLessonOffer, HudTip } from "./lesson-model";
 import { nightLine, nightRules, scoreRows, spareNote } from "./night-model";
@@ -218,6 +233,8 @@ export type HudScreen =
       readonly title: string;
       readonly line: string;
     }
+  /** Before another daily run takes the place of an unfinished one. */
+  | HudDailyAsk
   /** The starting styles, to pick one for a new run. */
   | HudStyles
   /** The record book: the player's stats, unlocks and achievements. */
@@ -243,10 +260,14 @@ export type HudScreen =
       readonly title: string;
       readonly line: string;
       readonly rows: readonly { readonly label: string; readonly value: string }[];
+      /** What a daily run no longer counts for, or null (`dailyUncounted`). */
+      readonly uncounted: string | null;
       /** What the run unlocked and achieved, a row for each. Empty when it was neither. */
       readonly earned: readonly { readonly label: string; readonly value: string }[];
-      /** The run's seed, to copy and play again. */
-      readonly seed: string;
+      /** The run's seed, to copy and play again, or null for a daily run, which has its day. */
+      readonly seed: string | null;
+      /** The button for another run: with the day it plays after a daily run, and null after any other. */
+      readonly again: { readonly label: string; readonly day: string | null };
     }
   /** The lesson is through. */
   | { readonly kind: "lesson-end"; readonly title: string; readonly line: string };
@@ -278,6 +299,8 @@ export interface HudTitle {
   readonly note: string | null;
   /** The lesson's button, or null where there is no lesson. */
   readonly lesson: HudLessonOffer | null;
+  /** The daily run's button, or null where there is none. */
+  readonly daily: HudDailyEntry | null;
 }
 
 /**
@@ -293,6 +316,8 @@ export interface HudPause {
   readonly line: string;
   /** The run's seed, to copy and play again, or null for the lesson, which has none. */
   readonly seed: string | null;
+  /** What a daily run no longer counts for, or null (`dailyUncounted`). */
+  readonly uncounted: string | null;
   /** Why this run isn't saved, or null when it is. */
   readonly note: string | null;
   /** The button that leaves for the title. */
@@ -438,7 +463,7 @@ export interface HudRunInput {
   /** The starting styles while the player picks one for a new run, or null. */
   readonly styles: HudStylesInput | null;
   /** The screen on show, if any. */
-  readonly screen: Exclude<HudScreen["kind"], "lesson-end"> | null;
+  readonly screen: Exclude<HudScreen["kind"], "lesson-end" | "daily"> | null;
   /** Whether the game is paused. */
   readonly paused: boolean;
   /** Whether the game can be paused now. */
@@ -459,6 +484,8 @@ export interface HudRunInput {
   readonly purse: number | null;
   /** The player's profile, or null or left out when the run doesn't count towards one. */
   readonly progress?: HudProgressInput | null;
+  /** The daily run, at the oche or not, or null or left out where there is none. */
+  readonly daily?: HudDailyInput | null;
 }
 
 /** The next leg's opponent cards, waiting for the player's pick. */
@@ -686,11 +713,28 @@ export const NOTICES: Readonly<Record<HudNoticeKind, string>> = {
 const LOCKED_IN_RUN = `This run isn't being saved. Your saved run couldn't be read, so ${GAME_NAME} leaves it as it is, and tries again when you go back to the title.`;
 
 function noticeOf(run: HudRunInput): HudNotice | null {
-  const { notice, screen } = run;
-  if (notice === null) return null;
+  const { screen } = run;
+  // The title is where the player hears of the daily run's file too, after the other run's.
+  const daily = screen === "title" ? (run.daily?.notice ?? null) : null;
+  const own = run.notice !== null && !Object.hasOwn(PROGRESS_NOTICES, run.notice);
   const beforeRun = screen === "title" || screen === "confirm" || screen === "style";
-  const text = notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice];
-  return { kind: notice, text };
+  const { notice } = run;
+  const about = daily !== null && !own ? daily : own && run.daily?.on === true ? notice : null;
+  if (about !== null && Object.hasOwn(DAILY_NOTICES, about)) {
+    const kind = about as keyof typeof DAILY_NOTICES;
+    return { kind, text: dailyNotice(kind, !beforeRun, keepsScores(run)) };
+  }
+  if (notice === null) return null;
+  return {
+    kind: notice,
+    text: notice === "locked" && !beforeRun ? LOCKED_IN_RUN : NOTICES[notice],
+  };
+}
+
+/** Whether the record book, which the daily run's scores are in, is saved, and wasn't just lost. */
+function keepsScores({ progress, notice }: HudRunInput): boolean {
+  const lost = notice === "progress-unreadable" || notice === "progress-unreadable-lost";
+  return (progress?.unsaved ?? null) === null && !lost;
 }
 
 function economyOf(e: NonNullable<PlaySummary["economy"]>): HudEconomy {
@@ -717,7 +761,8 @@ function runBarOf(run: HudRunInput): HudRunBar {
   return {
     leg: `Leg ${leg + 1} of ${run.stats.legs}`,
     venue: next?.venue ?? run.venue,
-    night: tierOf(run.stats.terms.tier).name,
+    // Every daily run is on the same night, so that it is one says more.
+    night: run.daily?.run == null ? tierOf(run.stats.terms.tier).name : "Daily run",
     rules: nightRules(run.stats),
   };
 }
@@ -791,17 +836,25 @@ const NOT_SAVING: Readonly<Record<HudUnsaved, string>> = {
 };
 
 /** Why the run isn't saved or, when it is, why what it earns isn't. Null when both are. */
-function notSaving({ unsaved, progress }: HudRunInput): string | null {
-  if (unsaved !== null) return NOT_SAVING[unsaved];
+function notSaving({ unsaved, progress, daily, screen }: HudRunInput): string | null {
+  if (unsaved !== null) return (daily?.on === true ? DAILY_NOT_SAVING : NOT_SAVING)[unsaved];
+  const other = screen === "title" ? (daily?.unsaved ?? null) : null;
+  if (other !== null) return DAILY_NOT_SAVING[other];
   const why = progress?.unsaved ?? null;
   return why === null ? null : PROGRESS_NOT_SAVING[why];
 }
 
 function pauseOf(run: HudRunInput): HudPause {
+  const daily = run.daily ?? null;
   return {
     title: "Paused",
-    line: whereOf(run),
-    seed: run.seed,
+    line:
+      daily?.run == null
+        ? whereOf(run)
+        : `The daily run of ${dayName(daily.run.day, daily.day)}. ${whereOf(run)}`,
+    // Typed in, a daily run's seed starts an ordinary run, which isn't the same for everybody.
+    seed: daily?.run == null ? run.seed : null,
+    uncounted: dailyUncounted(daily?.run ?? null, keepsScores(run)),
     note: notSaving(run),
     quit: "Quit to menu",
   };
@@ -824,19 +877,24 @@ function screenOf(run: HudRunInput): HudScreen | null {
             : null,
         note: notSaving(run),
         lesson: null,
+        daily: run.daily == null ? null : dailyEntry(run.daily, run.canContinue),
       };
     case "style":
       return run.styles === null ? null : stylesOf(run.styles);
     case "book":
-      return run.progress == null ? null : bookOf(run.progress);
+      return run.progress == null ? null : bookOf(run.progress, run.daily ?? null);
     case "confirm":
       if (run.unsaved === "locked") {
         return {
           kind: "confirm",
           title: "Play without saving?",
-          line: "Your saved run can't be read right now. It is kept as it is, and a new run won't be saved.",
+          line:
+            run.daily?.on === true
+              ? dailyLockedAsk(keepsScores(run))
+              : "Your saved run can't be read right now. It is kept as it is, and a new run won't be saved.",
         };
       }
+      if (run.daily?.on === true) return dailyAsk(run.daily, whereOf(run), keepsScores(run));
       return {
         kind: "confirm",
         title: "Start a new run?",
@@ -870,16 +928,23 @@ function screenOf(run: HudRunInput): HudScreen | null {
     }
     case "summary": {
       const won = stats.status === "won";
+      const daily = run.daily ?? null;
+      const played = daily?.run ?? null;
       return {
         kind: "summary",
         won,
         title: won ? "Run won" : "Run over",
-        line: won
-          ? `You beat all ${stats.legs} opponents.`
-          : `Knocked out on leg ${stats.legsPlayed} of ${stats.legs}, at ${stats.venue.name}.`,
+        line:
+          (daily === null || played === null
+            ? ""
+            : `The daily run of ${dayName(played.day, daily.day)}. `) +
+          (won
+            ? `You beat all ${stats.legs} opponents.`
+            : `Knocked out on leg ${stats.legsPlayed} of ${stats.legs}, at ${stats.venue.name}.`),
         rows: [
           { label: "Style", value: styleOf(run.style).name },
-          { label: "Night", value: nightLine(stats) },
+          // Every daily run is on the same night, and its own rows need the room.
+          ...(played === null ? [{ label: "Night", value: nightLine(stats) }] : []),
           { label: "Legs won", value: `${stats.legsWon} of ${stats.legs}` },
           {
             label: "Venue reached",
@@ -896,10 +961,24 @@ function screenOf(run: HudRunInput): HudScreen | null {
                 : `${stats.checkouts} (best ${stats.bestCheckout})`,
           },
           { label: "Gold", value: String(stats.gold) },
-          ...scoreRows(stats),
+          ...(played?.score == null
+            ? scoreRows(stats)
+            : pointsRows(scoreRows(stats), played.score)),
+          ...(daily === null ? [] : dailyRows(daily)),
         ],
+        uncounted: dailyUncounted(played, keepsScores(run)),
         earned: run.progress == null ? [] : earnedInRun(run.progress),
-        seed: run.seed,
+        seed: played === null ? run.seed : null,
+        again:
+          daily === null || played === null
+            ? { label: "New run", day: null }
+            : {
+                label:
+                  played.day === daily.day
+                    ? "Try again"
+                    : `Play ${dayName(daily.day, daily.day)}'s`,
+                day: daily.day,
+              },
       };
     }
   }

@@ -45,6 +45,8 @@ import type { Replacement } from "./replacement";
  * - When neither goes on from the other, both PCs were played on, or nobody knows. Then one pair of
  *   run and profile stays, and takes from the other only what can never count twice (`joinPairs`).
  * - After a reset on one of them, that one stays, and takes nothing.
+ * The daily run isn't synced: each PC keeps its own, and what the profile says of it is made to hold for all
+ * of them (`joinProfiles`, `replacement.ts`).
  * A pair that makes way and holds anything more is kept beside the saves (`run.conflict.1` and so on).
  *
  * **Files that can't be used.** One that is damaged never replaces a good one, on either side. When
@@ -192,6 +194,8 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
       const makingWay: Pair[] = [];
       let now = here;
       let { resets } = state;
+      /** Whether the pair comes from after a reset on another PC, which this one hadn't heard of. */
+      let afterReset = false;
       let finished = finishedIn(
         [state.finished, theirs?.copy.finished ?? []],
         theirs === null ? [here] : [here, theirs.pair],
@@ -236,6 +240,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           log("both this PC and another one were played on");
           join(pair);
         }
+        afterReset = known !== null && copy.resets > resets;
         resets = Math.max(resets, copy.resets);
       }
 
@@ -249,7 +254,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         // The upload is named before it is made. Should the game stop in between, a copy nobody knew
         // would pass for one from another PC.
         const history = isNews && sameTexts(texts, sent) ? both : union(both, [], nextUpload());
-        const replacing = now === here ? files.left() : files.plan(texts);
+        const replacing = now === here ? files.left() : files.plan(texts, afterReset);
         const next = { account, history, resets, finished, saves: texts, copies };
         // This is the step that counts: from here on the new pair is the one there is.
         remember({ ...next, replacing });

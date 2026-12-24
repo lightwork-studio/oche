@@ -50,6 +50,7 @@ import { createShutShade } from "./board/shut-shade";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
 import { compileAhead } from "./compile-ahead";
+import type { DailyView } from "./daily-game";
 import {
   createDartKit,
   dartPoses,
@@ -125,6 +126,11 @@ export interface OcheGame {
    */
   readonly nextVenue?: VenueId | null;
   /**
+   * How far the widest board of that leg reaches (`widestRadius`), where the game knows it: a room is built
+   * to fit its board. Null or left out, the room fits the board on show.
+   */
+  readonly nextWidest?: number | null;
+  /**
    * Whether the game waits on a screen (the title, the shop, the opponent cards, a run's
    * summary, a boss's announcement) or is paused: nothing steps, and clicks throw nothing.
    */
@@ -147,6 +153,15 @@ export interface OcheGame {
   run(): RunView | null;
   /** The title's Continue button. */
   continueRun?(): void;
+  /**
+   * Starts the daily run of `day`, from the title or the summary of one, or asks first when an unfinished
+   * one would be lost.
+   */
+  startDaily?(day?: string): void;
+  /** Goes on with the saved daily run, from the title or that question. */
+  continueDaily?(): void;
+  /** What the title says of the daily run (`daily-game.ts`), or null where there is none. */
+  daily?(): DailyView | null;
   /** The button on a boss's announcement: the leg starts. */
   stepUp?(): void;
   /** Picks one of the next leg's opponent cards on the choice screen, and starts the leg. */
@@ -343,6 +358,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
       onStartLesson: () => game.startLesson?.(),
+      onStartDaily: (day) => game.startDaily?.(day),
+      onContinueDaily: () => game.continueDaily?.(),
       ...(game.resetProgress === undefined
         ? {}
         : { onResetProgress: () => game.resetProgress?.() ?? false }),
@@ -566,7 +583,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         stage.setSafeColours(settings.get().colours === "safe");
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
-        if (game.nextVenue) stage.prepareVenue(game.nextVenue);
+        if (game.nextVenue) stage.prepareVenue(game.nextVenue, game.nextWidest ?? undefined);
         // No step is taken in a pause, so the crowd can't finish a cheer that would sound on.
         if (game.paused === true) hushCrowd();
         const { state, config } = game;

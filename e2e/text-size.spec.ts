@@ -5,6 +5,7 @@ import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
 import { everyLessonLine } from "../src/testing/lesson-lines";
 import { doingOf, hintOf, promptsOf } from "../src/ui/controls-model";
+import { dailyLine, dailyUncounted, keepNumbers } from "../src/ui/daily-model";
 import { NOTICES } from "../src/ui/hud-model";
 import { withControls } from "../src/ui/lesson-model";
 import { drawNothing } from "./gpu-work";
@@ -87,6 +88,16 @@ const SCREENS: readonly Screen[] = [
     prompts: { back: false, pages: false },
   },
   {
+    scenario: "daily-summary",
+    shows: [".hud-summary-earned", 1],
+    prompts: { back: false, pages: false },
+  },
+  {
+    scenario: "daily-question",
+    shows: ['[data-testid="daily-question"]', 1],
+    prompts: { back: true, pages: false },
+  },
+  {
     scenario: "style-choice",
     shows: [".hud-style", 4],
     prompts: { back: true, pages: false },
@@ -94,7 +105,7 @@ const SCREENS: readonly Screen[] = [
   {
     scenario: "record-book",
     shows: ['[data-testid="record-book"]', 1],
-    tabs: ["book-tab-stats", "book-tab-unlocks", "book-tab-achievements"],
+    tabs: ["book-tab-stats", "book-tab-unlocks", "book-tab-achievements", "book-tab-daily"],
     prompts: { back: true, pages: true },
   },
   {
@@ -136,6 +147,30 @@ const [HINTS, LESSON_LINE] = ((): readonly [readonly string[], string] => {
 /** What the title offers somebody new, which is longer than what it says to everybody else. */
 const LEARN = "Learn to play · 3 minutes";
 
+/** The most the title says of the daily run: a try that isn't finished, after one with the longest score. */
+const DAILY_LINE = ((): string => {
+  const best = { won: false, legs: 12, points: 123456, eased: true };
+  const day = "2026-09-30";
+
+  return keepNumbers(dailyLine(day, { day, leg: 11, legs: 13 }, best));
+})();
+
+/** The longest of what is said of a daily run that no longer counts, and where it stands. */
+const DAILY_UNCOUNTED = longest(
+  (["day", "nothing"] as const).map(
+    (counts) => dailyUncounted({ day: "2026-09-30", score: null, kept: null, counts }, true) ?? "",
+  ),
+);
+const UNCOUNTED = {
+  "daily-question": "daily-question-uncounted",
+  "daily-summary": "summary-uncounted",
+  "run-paused": "pause-uncounted",
+};
+
+/** What a new player's first run earns, which their daily run can be. */
+const EARNED =
+  "Unlocked: Prize Cheque, Sea Legs, Brass Barrels, Encore. Achieved: First Round's on Them, Heads Turn at the Bar, On the Fixture List, Mind the Lampshade, and 4 more";
+
 /** An opponent's longest line, over their plate, and the longest notice about the save. */
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
 const NOTICE = longest(Object.values(NOTICES));
@@ -166,9 +201,10 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
   );
 }
 
-/** Puts `text` where the HUD has something shorter. */
+/** Puts `text` where the HUD has something shorter, or nothing. */
 async function write(page: Page, testId: string, text: string): Promise<void> {
   await page.getByTestId(testId).evaluate((e, text) => {
+    (e as HTMLElement).hidden = false;
     e.textContent = text;
   }, text);
 }
@@ -260,7 +296,16 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
       for (const tab of tabs) {
         if (tab === "settings-tab-sound") await page.getByTestId("title-settings").click();
         if (tab !== "") await page.getByTestId(tab).click();
-        else if (scenario === "menu-title") await write(page, "start-lesson", LEARN);
+        else if (scenario === "menu-title") {
+          await write(page, "start-lesson", LEARN);
+          await write(page, "daily-line", DAILY_LINE);
+        }
+        if (scenario === "daily-summary") await write(page, "summary-earned", EARNED);
+        for (const [of, id] of Object.entries(UNCOUNTED)) {
+          if (scenario !== of) continue;
+          await write(page, id, DAILY_UNCOUNTED);
+          await expect(page.getByTestId(id)).toBeVisible();
+        }
         await showPrompts(page, prompts);
         expect.soft(await textFaults(page), `${tab} at ${where}`).toEqual([]);
       }

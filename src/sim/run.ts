@@ -10,6 +10,7 @@ import { legStats } from "../core/match/stats";
 import { boardFor, type PlayConfig, type PlayState } from "../core/play/play";
 import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
+import { contentVersion, dailyRun } from "../core/run/daily";
 import { awaitsChoice, PLAYER, type RunStatus } from "../core/run/run";
 import { type RunSession, type RunSessionOptions, startRunSession } from "../core/run/session";
 import { finalScore } from "../core/run/terms";
@@ -35,7 +36,7 @@ import { skillPolicy } from "./policy";
  * A bot can also ask for one long step while it only looks at the board (`BotInput.forMs`). The sway,
  * the clock and a turning board run evenly then, so that step ends where the short ones would.
  *
- * **Seeded.** The run is the game's run for `seed`, and the bot draws from streams of its own,
+ * **Seeded.** The run is the game's run for `seed`, or a day's daily run, and the bot draws from streams of its own,
  * named after the seed, so the same seed and skill always give the same record.
  */
 
@@ -121,6 +122,11 @@ export interface SimOptions extends Partial<RunSessionOptions> {
    * the first leg lost ends the run (`PLAIN_TERMS`), as it was before there were tiers.
    */
   readonly tier?: string;
+  /**
+   * The day whose daily run is played (`core/run/daily.ts`), whatever the options say of a style, a tier and
+   * the unlocks. The seed is then the bot's alone, so that each seed is another try at the same run.
+   */
+  readonly daily?: string;
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
   /** How much the human bot minds the clock, 1 as it is set (`hurriedBy`). */
@@ -139,14 +145,21 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
   const ladder = options.ladder ?? PLACEHOLDER_LADDER;
   const content = options.content ?? GAME_CONTENT;
   const table = options.shop ?? SHOP;
+  const played =
+    options.daily === undefined
+      ? {
+          seed,
+          start: {
+            ...(options.unlocked === undefined ? {} : { unlocked: options.unlocked }),
+            ...(options.style === undefined ? {} : { style: options.style }),
+            ...(options.tier === undefined ? {} : { tier: options.tier }),
+          },
+        }
+      : dailyRun(options.daily, contentVersion(ladder, content, table));
   const session = startRunSession(
-    seed,
+    played.seed,
     { ...options, ladder, content, shop: table },
-    {
-      ...(options.unlocked === undefined ? {} : { unlocked: options.unlocked }),
-      ...(options.style === undefined ? {} : { style: options.style }),
-      ...(options.tier === undefined ? {} : { tier: options.tier }),
-    },
+    played.start,
   );
   const throwBot = createBot(
     options.bot ?? DEFAULT_BOT,

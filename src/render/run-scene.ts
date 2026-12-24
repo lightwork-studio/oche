@@ -7,6 +7,7 @@ import { currentLeg, currentPlayer } from "../core/match/match";
 import { lastStyle, lastTier, openStyles } from "../core/meta/unlocks";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
+import type { dailyRun } from "../core/run/daily";
 import {
   awaitsChoice,
   opponentOf,
@@ -20,9 +21,9 @@ import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
 import { onLeave } from "../platform/leaving";
-import { createPatience } from "../platform/patience";
-import { createProfileKeeper } from "../platform/profile-save";
-import { RUN_SLOT, runSaveSlot, saveRun } from "../platform/run-save";
+import { createPatience, type Patience } from "../platform/patience";
+import { createProfileKeeper, type ProfileKeeper } from "../platform/profile-save";
+import { dailySaveSlot, runSaveSlot, saveRun } from "../platform/run-save";
 import type { LoadResult, SaveResult, SaveStorage } from "../platform/save-slot";
 import {
   type Haste,
@@ -38,6 +39,7 @@ import type {
   HudNoticeKind,
   HudUnsaved,
 } from "../ui/hud-model";
+import { createDailyGame } from "./daily-game";
 import { createEarnedQueue } from "./earned";
 import { withGuide } from "./guide";
 import { type OcheGame, ocheScene } from "./throw-scene";
@@ -79,9 +81,12 @@ export interface RunSceneOptions {
    * game does, and a scenario that opens somewhere of its own (`start`) doesn't.
    */
   readonly guide?: boolean;
+  /** The player's clock, which says what day it is for the daily run. The computer's by default. */
+  readonly now?: () => Date;
 }
 
-export type RunStart = "title" | "play" | "paused" | "book" | "style";
+/** `daily` is past the title in the daily run of its slot (`daily-game.ts`). */
+export type RunStart = "title" | "play" | "paused" | "book" | "style" | "daily";
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
@@ -112,8 +117,9 @@ export const LOCKED_RETRY_MS = 1000;
  * How long a screen ignores its buttons and keys once it is on show, in milliseconds of the
  * screen's time: the second click of a double click, or a key pressed twice, meant for the button
  * that brought the screen up doesn't act on it. It covers the question before a new run (its
- * "Start new run" sits where New run was), the starting styles, the shop and the opponent cards, and it starts again
- * when the game resumes from a pause over one of them.
+ * "Start new run" sits where New run was), the starting styles, the shop, the opponent cards, a new
+ * run on the summary and the daily run on the title (`daily-game.ts`), and it starts again when the
+ * game resumes from a pause over one of them.
  */
 export const SCREEN_GUARD_MS = 300;
 
@@ -129,8 +135,63 @@ export const CHOICE_GUARD_MS = SCREEN_GUARD_MS;
  */
 type SaveWait = "never" | "sometimes" | number;
 
+/**
+ * What the game's saved runs share. The daily run has a slot of its own beside the other run's
+ * (`run-save.ts`), and a game each plays them (`daily-game.ts`), for one player with one profile.
+ */
+export interface SharedProgress {
+  readonly storage: SaveStorage | null;
+  readonly patience: Patience;
+  readonly keeper: ProfileKeeper | null;
+  /** The saved runs, each as its game has it. A game adds its own. */
+  readonly runs: SavedRun[];
+  /** The run on show behind the title, for the game that has none of its own to show. */
+  preview: RunSession | null;
+}
+
+/** A saved run, as far as the other one's game needs it. */
+export interface SavedRun {
+  /** The player's run, or null for none: what is only on show isn't theirs. */
+  readonly run: RunState | null;
+  /** Whether the title can go on with it. */
+  readonly canContinue: boolean;
+  /**
+   * Whether its file may still hold a run with a stand-in number. The profile can't be saved then: it counts
+   * the run under its own number, and would count it again when the file is loaded.
+   */
+  readonly unnumbered: boolean;
+  /** Gives it its own number, if the profile can say it by now, and stores it with that. */
+  settle(haste: Haste | undefined): void;
+  /** Tries again what failed, while the other run is the one on show. */
+  standBy(dtMs: number): void;
+  /** Lets go of what it was about to show as earned, after a reset. */
+  forget(): void;
+  /** Why it isn't saved, and what to tell the player about its file. */
+  readonly unsaved: HudUnsaved | null;
+  readonly notice: HudNoticeKind | null;
+  /** How its file was found. */
+  readonly loaded: LoadResult<RunSession>["status"];
+}
+
+/** How a new daily run starts: on the day that was on the button, or in the question before it. */
+export type DailyStart = () => ReturnType<typeof dailyRun>;
+
+export function shareProgress(options: RunSceneOptions = {}): SharedProgress {
+  const storage = options.storage === undefined ? pageStorage(window).saves : options.storage;
+  const patience = createPatience();
+  const runs: SavedRun[] = [];
+  const allNumbered = (): boolean => runs.every((r) => !r.unnumbered);
+  const keeper =
+    options.profile === false
+      ? null
+      : createProfileKeeper(storage, GAME_CONTENT, patience, allNumbered);
+  return { storage, patience, keeper, runs, preview: null };
+}
+
 /** The game a run scene plays, with what the page needs to save it at once. */
 export interface RunGame extends OcheGame {
+  /** The screen that waits for the player, or null while the leg is on. */
+  readonly screen: RunView["screen"];
   /** Saves the run, and the profile, now if they moved on since the last save. */
   flush(): void;
 }
@@ -208,6 +269,9 @@ export interface RunGame extends OcheGame {
  *   (`earned.ts`), and in the run's summary. The title opens the record book, where the player reads
  *   it all, and the settings can clear it.
  *
+ * - **The daily run** (`core/run/daily.ts`) is played by a game of its own, which is this one with another
+ *   slot and no choices before the run (`daily-game.ts`).
+ *
  * After every button that puts the player at the oche (continue, new run, resume, the next leg),
  * the player's clicks are held off for the rematch guard, so the second click of a double click
  * doesn't throw.
@@ -218,30 +282,38 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
       events: window,
       hidden: () => document.visibilityState === "hidden",
     };
-    const game = createRunGame(ctx.seed, { page, ...options });
+    const game = createDailyGame(ctx.seed, { page, ...options });
     const guided = options.guide ?? options.start === undefined;
     return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game);
   };
 }
 
-/** The run's game logic for `createRunScene`, without the scene. `seed` is the page's seed. */
-export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): RunGame {
+/**
+ * The run's game logic for `createRunScene`, without the scene. `seed` is the page's seed. With `daily`, it
+ * plays the daily run instead: from the daily run's slot, and every new run is the one `daily` says.
+ */
+export function createRunGame(
+  pageSeed: string,
+  options: RunSceneOptions = {},
+  shared: SharedProgress = shareProgress(options),
+  daily: DailyStart | null = null,
+): RunGame {
   const ladder = options.ladder ?? PLACEHOLDER_LADDER;
   const content = GAME_CONTENT;
   const table = SHOP;
-  const storage = options.storage === undefined ? pageStorage(window).saves : options.storage;
+  const { storage, patience, keeper } = shared;
   const start = options.start ?? "title";
   const inMenu = start === "title" || start === "book" || start === "style";
   const sessionOptions = { ladder, content, shop: table };
-  const slot = runSaveSlot(storage, sessionOptions);
+  const slot = (daily === null ? runSaveSlot : dailySaveSlot)(storage, sessionOptions);
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
-  const patience = createPatience();
-  const keeper = options.profile === false ? null : createProfileKeeper(storage, content, patience);
   const earned = createEarnedQueue();
 
   let loaded = slot.load();
   if (loaded.problems.length > 0) {
-    console.warn(`oche: the run save had problems: ${loaded.problems.join("; ")}`);
+    console.warn(
+      `oche: the ${daily === null ? "" : "daily "}run save had problems: ${loaded.problems.join("; ")}`,
+    );
   }
   let saved: SaveResult | null = null;
   let saves = 0;
@@ -264,12 +336,15 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     loaded.status === "loaded"
       ? loaded.value
       : inMenu
-        ? startRunSession(pageSeed, sessionOptions)
+        ? (shared.preview ?? startRunSession(pageSeed, sessionOptions))
         : startRunSession(nextSeed(null), sessionOptions, keeper?.newRun(0));
+  shared.preview ??= session;
   /** Whether `session` is the player's run (loaded, or started on this page), not the preview. */
   let started = !fresh || !inMenu;
   /** Whether the slot holds `session`'s run: it was loaded from there, or saved there since. */
   let inSlot = !fresh;
+  /** Whether the file holds a run with a stand-in number, as far as the game knows. */
+  let unnumbered = !fresh && session.run.provisional;
   /** Whether the leg at the oche is a boss's: somebody with a house rule. */
   const atBoss = (): boolean => session.quirk?.rule === true;
   /**
@@ -334,12 +409,18 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     if (number !== null) played.renumber(number);
     return number !== null;
   };
+  /** The same for the other saved runs, which are stored with it before the profile is. */
+  const settleOthers = (haste: Haste | undefined): void => {
+    for (const other of shared.runs) if (other !== self) other.settle(haste);
+  };
   /**
    * After the profile's file was read late: the run gets its number and is saved with it, and only
    * then the profile, so the two always agree on which run it is.
    */
   const profileRead = (wait: SaveWait): void => {
-    if (settle(session)) save(wait);
+    settleOthers(wait === "never" ? "quick" : patience.haste());
+    // The run behind the title is nobody's, whatever number it has.
+    if (started && settle(session)) save(wait);
     else keeper?.save(wait === "never" ? "quick" : patience.haste());
   };
   /**
@@ -368,34 +449,46 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   };
   const save = (wait: SaveWait = "sometimes"): void => {
     settle(session);
-    const wasReadOnly = slot.readOnly;
     const leftMs = typeof wait === "number" ? waitBudget(wait) : null;
     const hasteNow = (): Haste | undefined =>
       leftMs !== null ? leftMs() : wait === "never" ? "quick" : patience.haste();
-    const haste = hasteNow();
-    saved = saveRun(slot, session, haste);
+    const result = store(hasteNow());
+    // After the run, which holds what the profile counts: whichever save the game stops at, the
+    // profile catches up from the run. And not while the run can't be stored, or the profile would
+    // know of legs the player gets to play again.
+    track(hasteNow(), result.ok || result.reason !== "storage");
+    if (paused) retryWhilePaused();
+  };
+  /** Saves the run, and nothing of the profile. */
+  const store = (haste: Haste | undefined): SaveResult => {
+    const wasReadOnly = slot.readOnly;
+    const result = saveRun(slot, session, haste);
+    saved = result;
     // A slot that refuses the save doesn't touch the file.
-    if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok, RUN_SLOT);
+    if (result.ok || result.reason === "storage") patience.tried(haste, result.ok, slot.name);
     saves++;
     unsavedMs = 0;
     // A save that failed is still to be made, unless there is nowhere to make it: a newer
     // version's save refuses every one.
-    dirty = !saved.ok && saved.reason !== "read-only" && storage !== null;
+    dirty = !result.ok && result.reason !== "read-only" && storage !== null;
     failures = dirty ? failures + 1 : 0;
-    if (saved.ok) inSlot = true;
+    if (result.ok) {
+      inSlot = true;
+      unnumbered = session.run.provisional;
+    }
     // A newer version wrote the save while this run played: from now on nothing is saved, and the
     // slot holds that version's save rather than this run.
-    if (slot.readOnly) inSlot = false;
+    if (slot.readOnly) {
+      inSlot = false;
+      unnumbered = false;
+    }
     if (slot.readOnly && !wasReadOnly) notice = "newer";
     // A save that is refused has its notice. One that failed is warned about once, not at every try.
-    if (!saved.ok && saved.reason !== "read-only" && saved.reason !== "locked" && failures === 1) {
-      console.warn(`oche: the run wasn't saved: ${saved.message}`);
+    const refused = !result.ok && (result.reason === "read-only" || result.reason === "locked");
+    if (!result.ok && !refused && failures === 1) {
+      console.warn(`oche: the run wasn't saved: ${result.message}`);
     }
-    // After the run, which holds what the profile counts: whichever save the game stops at, the
-    // profile catches up from the run. And not while the run can't be stored, or the profile would
-    // know of legs the player gets to play again.
-    track(hasteNow(), saved.ok || saved.reason !== "storage");
-    if (paused) retryWhilePaused();
+    return result;
   };
   /** How long after the last try a failed save is due again. */
   const retryMs = (): number => (failures <= SAVE_RETRIES ? SAVE_RETRY_MS : AIMING_SAVE_MS);
@@ -407,6 +500,35 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       if (paused && dirty) save();
     }, retryMs());
   };
+  const self: SavedRun = {
+    get run() {
+      return started ? session.run : null;
+    },
+    get canContinue() {
+      return canContinue();
+    },
+    get unnumbered() {
+      return unnumbered;
+    },
+    settle(haste) {
+      if (started && settle(session)) store(haste);
+    },
+    standBy: (dtMs) => tryAgain(dtMs),
+    forget: () => earned.clear(),
+    get unsaved() {
+      return unsaved();
+    },
+    get notice() {
+      return notice;
+    },
+    get loaded() {
+      return loaded.status;
+    },
+  };
+  shared.runs.push(self);
+  /** The last number any of the player's runs has, those the profile hasn't counted among them. */
+  const lastNumber = (): number => Math.max(0, ...shared.runs.map((r) => r.run?.number ?? 0));
+
   if (fresh && started) save();
   // A run the profile is behind on, such as one from before there was a profile.
   else if (started) catchUp();
@@ -428,12 +550,22 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       patience.haste() === undefined
     );
   };
+  /** Tries again what failed: to read a save that was locked, or to save the run. */
+  const tryAgain = (dtMs: number): void => {
+    if (screen === "title" && slot.locked) {
+      lockedMs += dtMs;
+      if (lockedMs >= LOCKED_RETRY_MS) readLocked("quick");
+      return;
+    }
+    if (dirty) unsavedMs += dtMs;
+    if (retryDue()) save();
+  };
   /** Tries again to read a save that was locked, and offers its run on the title once it is. */
   const readLocked = (haste?: Haste): void => {
     lockedMs = 0;
     loaded = slot.load(haste);
     if (loaded.status === "locked") {
-      patience.tried(haste, false, RUN_SLOT);
+      patience.tried(haste, false, slot.name);
       return;
     }
     notice = noticeFor(loaded);
@@ -443,6 +575,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     session = loaded.value;
     started = true;
     inSlot = true;
+    unnumbered = session.run.provisional;
     dirty = false;
     failures = 0;
     catchUp(haste);
@@ -479,7 +612,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     keeper === null ? STYLES.map((s) => s.id) : openStyles(keeper.profile);
   /**
    * Starts a new run with `style` on `seed`, or on a seed of the game's, and puts the player at the
-   * oche.
+   * oche. The daily run has a seed and a style of its own.
    */
   const begin = (seed: string | null, style: string): void => {
     const avoid = started ? session.run.seed : null;
@@ -493,19 +626,30 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
     const played = nightNow();
     // The last chance to find what the player has unlocked, and to keep what the profile hasn't of
     // the run that makes way.
-    keeper?.read(left());
+    if (keeper?.read(left())) settleOthers(left());
     if (started) {
       if (settle(session)) dirty = true;
       if (dirty) saveNow();
       keeper?.leave(session.run, session.record());
     }
     keeper?.save(left());
-    const from = keeper?.newRun(started ? session.run.number : 0, left());
-    session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, {
-      ...from,
-      ...played,
-      style,
-    });
+    const from = keeper?.newRun(lastNumber(), left());
+    if (daily === null) {
+      session = startRunSession(seed ?? nextSeed(avoid), sessionOptions, {
+        ...from,
+        ...played,
+        style,
+      });
+    } else {
+      // Its number is all it takes from the player's profile.
+      const today = daily();
+      const { number = 1, provisional = false } = from ?? {};
+      session = startRunSession(today.seed, sessionOptions, {
+        ...today.start,
+        number,
+        provisional,
+      });
+    }
     night = null;
     earned.clear();
     started = true;
@@ -542,8 +686,11 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
   // It doesn't bubble, but the window sees it on its way down to the canvas.
   page?.events.addEventListener("webglcontextlost", pause, { capture: true });
   const stayed = page === null ? null : onLeave(page.events, "run", leave);
+  // Once for all runs, and after them.
   const profileStayed =
-    page === null ? null : onLeave(page.events, "profile", (leftMs) => keeper?.save(leftMs()));
+    page === null || shared.runs[0] !== self
+      ? null
+      : onLeave(page.events, "profile", (leftMs) => keeper?.save(leftMs()));
   if (start === "paused") pause();
 
   return {
@@ -575,6 +722,9 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
           return null;
       }
     },
+    get screen() {
+      return screen;
+    },
     get waiting() {
       return screen !== null || paused;
     },
@@ -590,13 +740,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       }
       screenMs += dtMs;
       if (keeper?.retry(dtMs, patience.haste())) profileRead("sometimes");
-      if (screen === "title" && slot.locked) {
-        lockedMs += dtMs;
-        if (lockedMs >= LOCKED_RETRY_MS) readLocked("quick");
-        return;
-      }
-      if (dirty) unsavedMs += dtMs;
-      if (retryDue()) save();
+      tryAgain(dtMs);
     },
     step(input, dtMs) {
       if (screen !== null || paused) return [];
@@ -651,13 +795,17 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       return session.shut;
     },
     continueRun() {
-      if (screen !== "title" || !canContinue()) return;
+      // The question about an unfinished daily run offers it too.
+      if (screen === "confirm" ? !ready("confirm") : screen !== "title") return;
+      if (!canContinue()) return;
+      pending = null;
       screen = betweenScreen();
       shown = null;
       session.guard(guardMs);
     },
     newRun(text = "") {
-      if (screen !== "title" && screen !== "summary") return;
+      // Too soon after the summary came up: the press was meant for the last leg's result.
+      if (screen !== "title" && (screen !== "summary" || !ready("summary"))) return;
       const input = parseSeedInput(text);
       if (input.kind === "invalid") return;
       const seed = input.kind === "seed" ? input.seed : null;
@@ -665,13 +813,16 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       // The last chance to find the saved run before the question. After a run that wasn't saved,
       // the summary asks too.
       if (slot.locked) readLocked(patience.haste());
-      screen = canContinue() || slot.locked ? "confirm" : "style";
+      if (canContinue() || slot.locked) screen = "confirm";
+      else if (daily === null) screen = "style";
+      else begin(null, "");
       shown = null;
     },
     confirmNewRun() {
       // Too soon after the question came up: the press was meant for New run.
       if (!ready("confirm") || pending === null) return;
-      screen = "style";
+      if (daily === null) screen = "style";
+      else begin(null, "");
     },
     chooseStyle(style) {
       // Too soon after the styles came up: the press was meant for the screen before.
@@ -699,8 +850,8 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       screen = "book";
     },
     resetProgress() {
-      const done = keeper?.reset(started ? session.run.number : 0) ?? false;
-      if (done) earned.clear();
+      const done = keeper?.reset(lastNumber()) ?? false;
+      if (done) for (const { forget } of shared.runs) forget();
       return done;
     },
     get earnedShown() {
@@ -834,6 +985,7 @@ export function createRunGame(pageSeed: string, options: RunSceneOptions = {}): 
       saves,
       notice: noticeOnShow(),
       number: session.run.number,
+      daily: session.run.daily ?? null,
       unlocked: [...session.run.unlocked],
       profile:
         keeper === null

@@ -40,6 +40,7 @@ import {
   readOpponentChoice,
   type TwistPick,
 } from "./choice";
+import { dailySeed, type RunDaily } from "./daily";
 import { assertDeal, dealLeg, hazardsInPlay, type LegNumbers, legNumbers } from "./deal";
 import { WALLET_MAX } from "./economy";
 import { readGear, readStyle } from "./style";
@@ -106,6 +107,8 @@ export type { LegRecord } from "./tally";
  * - **Style.** The run starts with one of the starting styles (`content/styles.ts`), and keeps its
  *   numbers (`gear`): the player's darts a visit, their sway and rings, the upgrade slots and how much
  *   of a hazard they feel (`style.ts`).
+ *
+ * - **Daily.** The run may be a day's daily run (`daily.ts`), which is the same for everybody.
  *
  * - **Unlocks.** The run keeps which upgrades were unlocked when it started (`unlocked`), and its
  *   shops offer only those (`offerPool`).
@@ -194,6 +197,11 @@ export interface RunState {
    * today's: a leg saved by a game with others, which keeps what it was dealt (`deal.ts`).
    */
   readonly deal: string | null;
+  /**
+   * What makes it a day's daily run (`daily.ts`). Only a daily run has it, and only its own file holds it
+   * (`daily-save.ts`): the file of any other run is refused with it.
+   */
+  readonly daily?: RunDaily;
 }
 
 /** A visit to the shop, before leg `RunState.leg`. */
@@ -229,6 +237,11 @@ export interface NewRun {
   readonly tier?: string;
   /** Whether the hints are on. They are when left out. */
   readonly hints?: boolean;
+  /**
+   * The day whose daily run it is, and the content version it starts with (`dailyRun`). It is no daily run
+   * when left out.
+   */
+  readonly daily?: Pick<RunDaily, "day" | "content">;
 }
 
 /** The most runs a profile numbers. */
@@ -238,7 +251,7 @@ export const MAX_RUN_NUMBER = 1_000_000_000;
  * Starts a run on the ladder's first leg. `pipeline` holds the effects active from the start, and
  * their `onRunStart` events run here. The ladder's hazards and twists, and the upgrades, come from
  * `content`. Throws a `RangeError` when `start` unlocks something that isn't an upgrade there, or
- * names a style or a tier there isn't.
+ * names a style or a tier there isn't, or a day whose daily run has another seed.
  */
 export function startRun(
   seed: string,
@@ -251,6 +264,10 @@ export function startRun(
   const { number = 1 } = start;
   if (!Number.isInteger(number) || number < 1 || number > MAX_RUN_NUMBER) {
     throw new RangeError(`a run's number must be a whole number from 1: ${number}`);
+  }
+  const { daily } = start;
+  if (daily !== undefined && seed !== dailySeed(daily.day)) {
+    throw new RangeError(`the daily run of ${daily.day} doesn't have the seed ${seed}`);
   }
   const upgrades = content.ofKind("upgrade").map((d) => d.id);
   const stranger = start.unlocked?.find((id) => !upgrades.includes(id));
@@ -286,6 +303,7 @@ export function startRun(
     foe,
     choice,
     deal,
+    ...(daily === undefined ? {} : { daily: { ...daily, eased: false } }),
   };
 }
 
