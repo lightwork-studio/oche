@@ -150,8 +150,10 @@ function storedVolume(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? clampVolume(value) : fallback;
 }
 
-export function serializeSettings(settings: Settings): string {
+/** The text to store. `stored` is what the file holds, whose fields the game doesn't know stay in it. */
+export function serializeSettings(settings: Settings, stored: string | null = null): string {
   return JSON.stringify({
+    ...(usableSettings(stored) === null ? {} : fieldsOf(stored)),
     version: SETTINGS_VERSION,
     volume: settings.volume,
     effects: settings.effects,
@@ -258,15 +260,19 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
   };
   system?.addEventListener("change", notify);
 
-  /** Goes on from what the file holds, with the changes that aren't stored yet on top. Throws if it is held. */
-  function read(haste?: Haste): void {
+  /**
+   * Goes on from what the file holds, with the changes that aren't stored yet on top, and gives the file's
+   * text. Throws if it is held.
+   */
+  function read(haste?: Haste): string | null {
     const text = storage?.read(SETTINGS_FILE, haste) ?? null;
     newer = isNewerSettings(text);
     const stored = usableSettings(text);
-    if (stored === null) return;
+    if (stored === null) return text;
     // What the player has seen only ever grows, so what both have counts.
     const seen = [...stored.seen, ...(changes.seen ?? [])];
     settings = withPatch(stored, { ...changes, seen });
+    return text;
   }
   try {
     read();
@@ -289,9 +295,9 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     const haste = (): Haste | undefined => (leftMs === undefined ? usual : leftMs());
     try {
       // Settings that can't be read aren't written over.
-      read(haste());
+      const text = read(haste());
       if (newer) return true;
-      storage.write(SETTINGS_FILE, serializeSettings(settings), haste());
+      storage.write(SETTINGS_FILE, serializeSettings(settings, text), haste());
       changes = {};
       kept = true;
     } catch {

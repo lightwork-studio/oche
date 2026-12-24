@@ -11,6 +11,7 @@ import {
   parseSettings,
   SETTINGS_FILE,
   SETTINGS_VERSION,
+  type Settings,
   serializeSettings,
 } from "./settings";
 import type { TextStorage } from "./storage";
@@ -203,6 +204,19 @@ describe("settings store", () => {
       other.update({ volume: 5 });
       expect(createSettingsStore({ storage: odd }).get().volume).toBe(5);
     }
+  });
+
+  it("writes nothing over a newer version's settings when only the game has something to note", () => {
+    const storage = memoryStorage(stored({ version: SETTINGS_VERSION + 1, volume: 11 }));
+    const write = vi.spyOn(storage, "write");
+    const page = new EventTarget();
+    const store = createSettingsStore({ storage, page });
+    store.see("lesson");
+    store.flush();
+    page.dispatchEvent(new Event("visibilitychange"));
+    page.dispatchEvent(new Event("pagehide"));
+    store.dispose();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("finds out that settings it couldn't read are a newer version's, and tells the subscribers", () => {
@@ -476,6 +490,42 @@ describe("settings store", () => {
     second.flush();
     expect(heard).toEqual([65, 30]);
     expect(createSettingsStore({ storage }).get()).toMatchObject({ volume: 30, muted: true });
+  });
+
+  it("stores what the game notes by itself without undoing what another tab changed", () => {
+    // Every other setting, changed in the tab that isn't looked at.
+    const changed: Omit<Settings, "seen"> = {
+      volume: 12,
+      effects: 34,
+      music: 56,
+      crowd: 78,
+      muted: true,
+      reducedMotion: true,
+      throwing: "flick",
+      bindings: { throw: { hand: "KeyF" }, breathe: { pad: 5 } },
+      colours: "safe",
+      textSize: "largest",
+      swayAssist: "strong",
+    };
+    const storage = memoryStorage();
+    const page = new EventTarget();
+    const idle = createSettingsStore({ storage, page });
+    createSettingsStore({ storage }).update(changed);
+    idle.see("lesson");
+    page.dispatchEvent(new Event("pagehide"));
+    const after = { ...changed, seen: ["lesson"] };
+    expect(createSettingsStore({ storage }).get()).toEqual(after);
+  });
+
+  it("keeps fields it doesn't know, which another build of the game stored", () => {
+    const other = { version: SETTINGS_VERSION, volume: 20, glow: "blue" };
+    const storage = memoryStorage(stored(other));
+    const store = createSettingsStore({ storage });
+    store.see("lesson");
+    store.flush();
+    store.update({ muted: true });
+    const text = storage.items.get(SETTINGS_FILE) ?? "";
+    expect(JSON.parse(text)).toMatchObject({ ...other, muted: true, seen: ["lesson"] });
   });
 
   it("goes on from its own settings when the file is gone or damaged since", () => {
