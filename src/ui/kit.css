@@ -357,9 +357,11 @@
 
 /*
  * Card stock: the beer mats on the shop's counter and the league's opponent cards. Dark ink on
- * cream, with a printed rule inside the edge.
+ * cream, with a printed rule inside the edge. Each is in a layer of its own, as a panel is: on the shop's
+ * panel a pixel at a mat's corner came out differently from one load to the next, by the texts beside it.
  */
 .hud-cardstock {
+  will-change: transform;
   --rule: var(--kit-card-ink-soft);
   --kit-glow-focus:
     0 0 0 calc(1.5 * var(--u)) var(--kit-focus-card-gap),
