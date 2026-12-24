@@ -3,6 +3,7 @@ import type { Profile } from "../core/meta/profile";
 import type { PlaySummary } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { OpponentChoice } from "../core/run/choice";
+import type { RunDaily } from "../core/run/daily";
 import type { RunStats, RunStatus } from "../core/run/run";
 import type { ShopView } from "../core/run/shop";
 import type { Vec2 } from "../core/vec2";
@@ -129,6 +130,8 @@ export interface RunView {
   readonly notice: HudNoticeKind | null;
   /** Which of the player's runs this is, from 1. */
   readonly number: number;
+  /** Which day's daily run it is, or null for any other run. */
+  readonly daily: RunDaily | null;
   /** The content IDs of the upgrades the run can draw from. */
   readonly unlocked: readonly string[];
   /** The player's profile, with how it was found and saved, or null without one. */

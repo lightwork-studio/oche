@@ -1,0 +1,684 @@
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { GAME_CONTENT } from "../core/content/game";
+import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { SHOP } from "../core/content/shop";
+import { legWon, runWith } from "../core/meta/fixtures";
+import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
+import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../core/meta/profile-save";
+import { contentVersion, dailyRun, dailySeed, dailyStyle } from "../core/run/daily";
+import { DAILY_FORMAT, decodeDailySave, encodeDailySave } from "../core/run/daily-save";
+import type { RunState } from "../core/run/run";
+import { checksumOf, decodeRunSave, encodeRunSave } from "../core/run/save";
+import { resumeRunSession } from "../core/run/session";
+import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
+import { DAILY_SLOT, RUN_SLOT } from "../platform/run-save";
+import { memorySaveStorage, slotFiles } from "../platform/save-slot";
+import { pickStyle } from "../testing/pick-style";
+import { createDailyGame, type DailyGame } from "./daily-game";
+import {
+  createRunGame,
+  LOCKED_RETRY_MS,
+  type RunPage,
+  SAVE_RETRY_MS,
+  SCREEN_GUARD_MS,
+} from "./run-scene";
+
+/** The daily run beside the other one, as the page has them: two runs, two slots and one profile. */
+
+const STEP = 1000 / 60;
+const DAILY = slotFiles(DAILY_SLOT);
+const RUN = slotFiles(RUN_SLOT);
+const PROFILE = slotFiles(PROFILE_SLOT);
+const LADDER = PLACEHOLDER_LADDER;
+const TODAY = contentVersion(LADDER, GAME_CONTENT, SHOP);
+const DAY = "2026-12-24";
+const NEXT_DAY = "2026-12-25";
+
+type Storage = ReturnType<typeof memorySaveStorage>;
+
+/** A clock that stands still until a test sets it. */
+function clockAt(hour = 20, day = 24): { now: () => Date; set(day: number, hour?: number): void } {
+  let time = new Date(2026, 11, day, hour);
+  return {
+    now: () => time,
+    set(day, hour = 20) {
+      time = new Date(2026, 11, day, hour);
+    },
+  };
+}
+
+function open(storage: Storage, clock = clockAt(), page: RunPage | null = null): DailyGame {
+  return createDailyGame("page", { storage, now: clock.now, page });
+}
+
+function stand(game: DailyGame, ms: number): void {
+  for (let t = 0; t < ms - 1e-9; t += STEP) {
+    game.step({ aim: null, breathe: false, throw: false }, STEP);
+  }
+}
+function idle(game: DailyGame, ms: number): void {
+  for (let t = 0; t < ms - 1e-9; t += STEP) game.idle?.(STEP);
+}
+function toTitle(game: DailyGame): void {
+  game.pause?.();
+  game.quitToMenu?.();
+  expect(game.run()?.screen).toBe("title");
+}
+/** Lets the opponent win until the run is over, and shows its summary. */
+function loseRun(game: DailyGame): void {
+  for (let legs = 0; legs < 4 && game.run()?.status === "playing"; legs++) {
+    if (game.state.phase === "leg-over") game.resultAction();
+    for (let i = 0; i < 3000 && game.state.phase !== "leg-over"; i++) stand(game, 1000);
+  }
+  expect(game.run()?.status).toBe("lost");
+  game.resultAction();
+  expect(game.run()?.screen).toBe("summary");
+}
+/** Starts another run than the daily one. */
+function startOther(game: DailyGame): void {
+  game.newRun?.();
+  if (game.run()?.screen === "confirm") {
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+  }
+  pickStyle(game);
+  expect(game.run()).toMatchObject({ screen: null, daily: null });
+}
+
+const text = (storage: Storage, name: string): string => storage.files.get(name) ?? "";
+const savedDaily = (storage: Storage): RunState =>
+  decodeDailySave(text(storage, DAILY.save), LADDER).run;
+const savedOther = (storage: Storage): RunState =>
+  decodeRunSave(text(storage, RUN.save), LADDER).run;
+const savedProfile = (storage: Storage): Profile => decodeProfile(text(storage, PROFILE.save));
+
+/** A daily run of `day` between two legs, with `legs` won. */
+function dailyWith(legs: number, number: number, day = DAY, content = TODAY): RunState {
+  const start = { ...dailyRun(day, content).start, number };
+  const won = Array.from({ length: legs }, () => legWon());
+  return { ...runWith(won, start, dailySeed(day)), score: legs * 100 };
+}
+const dailyFile = (run: RunState): string => encodeDailySave({ run, leg: null });
+const otherFile = (run: RunState): string => encodeRunSave({ run, leg: null });
+const count = (...runs: RunState[]): Profile =>
+  runs.reduce((p, r) => countRun(p, r, GAME_CONTENT), NEW_PROFILE);
+function sealed(format: string, version: number, data: unknown): string {
+  const sum = checksumOf(format, version, JSON.stringify(data));
+  return JSON.stringify({ format, version, checksum: sum, data });
+}
+
+let warn: MockInstance<typeof console.warn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => warn.mockRestore());
+
+describe("the daily run in the game", () => {
+  it("starts from the title with nothing to choose, and is saved in a slot of its own", () => {
+    const storage = memorySaveStorage();
+    const game = open(storage);
+    expect(game.daily()).toMatchObject({
+      ...{ day: DAY, content: TODAY, style: dailyStyle(DAY), tier: "thursday" },
+      ...{ today: null, days: [], inPlay: null, loaded: "empty", unsaved: null, notice: null },
+    });
+    expect(storage.files.size).toBe(0);
+    game.startDaily();
+    expect(game.run()).toMatchObject({
+      ...{ screen: null, seed: dailySeed(DAY), style: dailyStyle(DAY), number: 1 },
+      daily: { day: DAY, content: TODAY, eased: false },
+    });
+    expect(savedDaily(storage)).toMatchObject({ number: 1, daily: { day: DAY } });
+    expect(storage.files.has(RUN.save)).toBe(false);
+    expect(savedProfile(storage)).toMatchObject({
+      counted: { runs: [] },
+      daily: { counted: { runs: [{ run: 1 }] }, days: [{ day: DAY, tries: 1, best: null }] },
+      totals: { runs: 1 },
+    });
+  });
+
+  it("plays the same run for a new player and for one with everything", () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      runWith([legWon()], { number: i + 1 }, `${i}`),
+    );
+    const rich = { ...count(...many), unlocks: [{ id: "encore", run: 1 }], style: "handful" };
+    const [fresh, full] = [memorySaveStorage(), memorySaveStorage()];
+    full.files.set(PROFILE.save, encodeProfile({ ...rich, tier: "saturday", hints: false }));
+    for (const storage of [fresh, full]) open(storage).startDaily();
+    const { number, ...one } = savedDaily(fresh);
+    const { number: later, ...other } = savedDaily(full);
+    expect(other).toEqual(one);
+    expect([number, later]).toEqual([1, 41]);
+    // And it leaves the next run's choices as the player had them.
+    expect(savedProfile(full)).toMatchObject({ style: "handful", tier: "saturday", hints: false });
+  });
+
+  it("shows the best and the tries of the day, and lets the player try again", () => {
+    const storage = memorySaveStorage({
+      [DAILY.save]: dailyFile(dailyWith(3, 1)),
+      [PROFILE.save]: encodeProfile(count(dailyWith(3, 1))),
+    });
+    const game = open(storage);
+    game.continueDaily();
+    expect(game.run()).toMatchObject({ number: 1, screen: "choice", daily: { day: DAY } });
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.chooseOpponent?.("safer");
+    loseRun(game);
+    const best = { won: false, legs: 3 };
+    expect(game.daily()?.today).toMatchObject({ tries: 1, best });
+    // Once more from the summary, and nothing asks: that run is over.
+    game.newRun?.();
+    expect(game.run()).toMatchObject({ number: 2, screen: null, seed: dailySeed(DAY) });
+    loseRun(game);
+    expect(game.daily()?.today).toMatchObject({ tries: 2, best });
+    game.quitToMenu?.();
+    expect(game.daily()).toMatchObject({ inPlay: null, today: { tries: 2, best } });
+    expect(open(storage).daily()?.today).toMatchObject({ tries: 2, best });
+  });
+
+  it("asks before an unfinished daily run is lost, and keeps the score it got to", () => {
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(2, 1)) });
+    const game = open(storage);
+    game.startDaily();
+    expect(game.run()).toMatchObject({ screen: "confirm", number: 1 });
+    // Too soon: the second click of a double click.
+    game.confirmNewRun?.();
+    expect(game.run()?.screen).toBe("confirm");
+    game.back?.();
+    expect(game.run()?.screen).toBe("title");
+    expect(savedDaily(storage).number).toBe(1);
+    game.startDaily();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    expect(game.run()).toMatchObject({ screen: null, number: 2 });
+    expect(game.daily()?.today).toMatchObject({ tries: 2, best: { won: false, legs: 2 } });
+    expect(savedDaily(storage).number).toBe(2);
+  });
+
+  it("only starts at the title, and there is none without a profile", () => {
+    const storage = memorySaveStorage();
+    const game = open(storage);
+    startOther(game);
+    game.startDaily();
+    game.continueDaily();
+    expect(game.run()?.daily).toBeNull();
+    expect(storage.files.has(DAILY.save)).toBe(false);
+    const none = createDailyGame("page", { storage: memorySaveStorage(), profile: false });
+    none.startDaily();
+    none.continueDaily();
+    expect(none.daily()).toBeNull();
+    expect(none.run()).toMatchObject({ screen: "title", profile: null });
+  });
+});
+
+describe("the clock", () => {
+  it("passes midnight at the title: the next run is the new day's", () => {
+    const clock = clockAt(23);
+    const game = open(memorySaveStorage(), clock);
+    expect(game.daily()?.day).toBe(DAY);
+    clock.set(25, 0);
+    expect(game.daily()).toMatchObject({ day: NEXT_DAY, style: dailyStyle(NEXT_DAY) });
+    game.startDaily();
+    expect(game.run()).toMatchObject({ seed: dailySeed(NEXT_DAY), daily: { day: NEXT_DAY } });
+  });
+
+  it("passes midnight in a run: it stays the old day's, once, and the new day's is another", () => {
+    const clock = clockAt(23);
+    const storage = memorySaveStorage();
+    const game = open(storage, clock);
+    game.startDaily();
+    stand(game, 500);
+    clock.set(25, 0);
+    toTitle(game);
+    expect(game.daily()).toMatchObject({ day: NEXT_DAY, today: null, inPlay: { day: DAY } });
+    // After a reload too.
+    const again = open(storage, clock);
+    expect(again.daily()?.inPlay?.day).toBe(DAY);
+    again.continueDaily();
+    loseRun(again);
+    expect(savedProfile(storage).daily.days).toMatchObject([
+      { day: DAY, tries: 1, best: { won: false, legs: 0 } },
+    ]);
+    again.newRun?.();
+    expect(again.run()?.daily?.day).toBe(NEXT_DAY);
+    expect(savedProfile(storage).daily.days).toMatchObject([
+      { day: DAY, tries: 1 },
+      { day: NEXT_DAY, tries: 1 },
+    ]);
+  });
+
+  it("passes midnight while the game asks: the run begins on the new day", () => {
+    const clock = clockAt(23);
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(1, 1)) });
+    const game = open(storage, clock);
+    game.startDaily();
+    clock.set(25, 0);
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    expect(game.run()).toMatchObject({ seed: dailySeed(NEXT_DAY), daily: { day: NEXT_DAY } });
+    expect(savedProfile(storage).daily.days).toMatchObject([
+      { day: DAY, tries: 1, best: { legs: 1 } },
+      { day: NEXT_DAY, tries: 1, best: null },
+    ]);
+  });
+
+  it("is set back, or is in another time zone: no day's score is lost or counted twice", () => {
+    const clock = clockAt();
+    const storage = memorySaveStorage({
+      [DAILY.save]: dailyFile(dailyWith(4, 1)),
+      [PROFILE.save]: encodeProfile(count(dailyWith(4, 1))),
+    });
+    const game = open(storage, clock);
+    const four = { day: DAY, tries: 1, best: { legs: 4 } };
+    // The day before, as in a time zone to the west.
+    clock.set(23);
+    expect(game.daily()).toMatchObject({ day: "2026-12-23", today: null, inPlay: { day: DAY } });
+    game.startDaily();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    loseRun(game);
+    game.quitToMenu?.();
+    const three = { day: "2026-12-23", tries: 1, best: { legs: 0 } };
+    expect(savedProfile(storage).daily.days).toMatchObject([four, three]);
+    // And back: the day has its score, and another try is one more.
+    clock.set(24);
+    expect(game.daily()?.today).toMatchObject(four);
+    game.startDaily();
+    loseRun(game);
+    expect(savedProfile(storage).daily.days).toMatchObject([three, { ...four, tries: 2 }]);
+    expect(savedProfile(storage).totals.runs).toBe(3);
+  });
+});
+
+describe("the daily run and the other run", () => {
+  it("wait for each other, each where the player left it, over a reload too", () => {
+    const storage = memorySaveStorage();
+    let game = open(storage);
+    startOther(game);
+    stand(game, 3000);
+    toTitle(game);
+    let other = text(storage, RUN.save);
+    game.startDaily();
+    expect(game.run()).toMatchObject({ screen: null, number: 2 });
+    stand(game, 3000);
+    toTitle(game);
+    expect(text(storage, RUN.save)).toBe(other);
+    let daily = text(storage, DAILY.save);
+    for (const reload of [false, true]) {
+      if (reload) game = open(storage);
+      expect(game.run()).toMatchObject({ canContinue: true, daily: null, number: 1 });
+      expect(game.daily()?.inPlay).toMatchObject({ day: DAY });
+      game.continueRun?.();
+      expect(game.run()).toMatchObject({ screen: null, daily: null, number: 1 });
+      toTitle(game);
+      expect(text(storage, DAILY.save)).toBe(daily);
+      other = text(storage, RUN.save);
+      game.continueDaily();
+      expect(game.run()).toMatchObject({ screen: null, number: 2, daily: { day: DAY } });
+      toTitle(game);
+      expect(text(storage, RUN.save)).toBe(other);
+      daily = text(storage, DAILY.save);
+    }
+    expect(savedProfile(storage).totals.runs).toBe(2);
+  });
+
+  it("replace only their own kind, and ask only about that", () => {
+    const storage = memorySaveStorage({
+      [RUN.save]: otherFile(runWith([legWon()], { number: 1 }, "parked")),
+      [DAILY.save]: dailyFile(dailyWith(2, 2)),
+    });
+    const game = open(storage);
+    startOther(game);
+    toTitle(game);
+    expect(savedDaily(storage)).toMatchObject({ number: 2, leg: 2 });
+    game.startDaily();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    toTitle(game);
+    expect(savedOther(storage)).toMatchObject({ number: 3 });
+    expect(savedDaily(storage)).toMatchObject({ number: 4, leg: 0 });
+    // The backups are their own runs' too.
+    expect(decodeRunSave(text(storage, RUN.backup), LADDER).run.daily).toBeUndefined();
+    expect(decodeDailySave(text(storage, DAILY.backup), LADDER).run.daily).toBeDefined();
+    expect(savedProfile(storage).totals).toMatchObject({ runs: 4, legsWon: 3 });
+  });
+
+  it("still counts the parked run after more daily tries than a profile remembers", () => {
+    const parked = runWith([legWon()], { number: 1 }, "parked");
+    const storage = memorySaveStorage({ [RUN.save]: otherFile(parked) });
+    const game = open(storage);
+    const tries = COUNTED_RUNS + 2;
+    game.startDaily();
+    for (let i = 0; i < tries; i++) {
+      if (i > 0) game.newRun?.();
+      loseRun(game);
+    }
+    game.quitToMenu?.();
+    expect(game.daily()?.today?.tries).toBe(tries);
+    expect(game.hudRun()?.progress).toMatchObject({ run: 1, counts: true });
+    // The leg it plays on is counted.
+    const before = savedProfile(storage).totals;
+    game.continueRun?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    for (let i = 0; i < 3000 && game.state.phase !== "leg-over"; i++) stand(game, 1000);
+    expect(savedProfile(storage).totals.legsLost).toBe(before.legsLost + 1);
+  });
+
+  it("both stop counting with a reset, and go on", () => {
+    const storage = memorySaveStorage({
+      [RUN.save]: otherFile(runWith([legWon()], { number: 1 }, "parked")),
+      [DAILY.save]: dailyFile(dailyWith(2, 2)),
+    });
+    const game = open(storage);
+    expect(savedProfile(storage).totals.legsWon).toBe(3);
+    expect(game.resetProgress?.()).toBe(true);
+    game.continueDaily();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    stand(game, 2000);
+    toTitle(game);
+    const again = open(storage);
+    expect(again.daily()).toMatchObject({ today: null, days: [], inPlay: { day: DAY } });
+    expect(savedProfile(storage).totals).toMatchObject({ runs: 0, legsWon: 0, darts: 0 });
+    again.startDaily();
+    idle(again, SCREEN_GUARD_MS + STEP);
+    again.confirmNewRun?.();
+    expect(again.daily()?.today).toMatchObject({ tries: 1 });
+  });
+});
+
+describe("the daily run's files", () => {
+  it("catch the profile up when the game stopped between the two saves, once", () => {
+    const storage = memorySaveStorage({
+      [DAILY.save]: dailyFile(dailyWith(3, 2)),
+      [DAILY.backup]: dailyFile(dailyWith(5, 1)),
+      [PROFILE.save]: encodeProfile(count(dailyWith(1, 1))),
+    });
+    for (let i = 0; i < 3; i++) {
+      const best = { won: false, legs: 5, points: 750, eased: false };
+      expect(open(storage).daily()?.today).toMatchObject({ tries: 2, best });
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 2, legsWon: 8 });
+    }
+  });
+
+  it("start a daily run whole, wherever saving fails: no try and no score is lost or doubled", () => {
+    const seen = new Set<number>();
+    for (let failFrom = 0; failFrom < 10; failFrom++) {
+      const storage = memorySaveStorage({
+        [DAILY.save]: dailyFile(dailyWith(2, 1)),
+        [RUN.save]: otherFile(runWith([legWon()], { number: 2 }, "parked")),
+      });
+      const game = open(storage);
+      const { write } = storage;
+      let writes = 0;
+      storage.write = (name, content) => {
+        if (writes++ >= failFrom) throw new Error("EPERM");
+        write(name, content);
+      };
+      game.startDaily();
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+      // The game stops there, and starts again with files it can write.
+      storage.write = write;
+      const again = open(storage);
+      const { number } = savedDaily(storage);
+      seen.add(number);
+      const at = `${failFrom} writes`;
+      expect(again.daily()?.today, at).toMatchObject({
+        tries: number === 1 ? 1 : 2,
+        best: { legs: 2 },
+      });
+      expect(savedProfile(storage).totals.runs, at).toBe(number === 1 ? 2 : 3);
+      expect(savedOther(storage), at).toMatchObject({ number: 2, seed: "parked" });
+    }
+    expect(seen).toEqual(new Set([1, 3]));
+  });
+
+  it("fall back to the backup, keep a copy of the damaged one, and leave the other run alone", () => {
+    const other = otherFile(runWith([legWon()], { number: 1 }, "parked"));
+    const [older, damaged] = [dailyFile(dailyWith(2, 2)), `${dailyFile(dailyWith(3, 2))} `];
+    const broken = damaged.replace('"eased":false', '"eased":true');
+    const storage = memorySaveStorage({
+      [RUN.save]: other,
+      [DAILY.save]: broken,
+      [DAILY.backup]: older,
+      [PROFILE.save]: encodeProfile(
+        count(runWith([legWon()], { number: 1 }, "parked"), dailyWith(3, 2)),
+      ),
+    });
+    const game = open(storage);
+    expect(game.daily()).toMatchObject({
+      ...{ loaded: "loaded", notice: "backup", inPlay: { day: DAY } },
+      // What the lost save had reached is still the day's best.
+      today: { tries: 1, best: { legs: 3 } },
+    });
+    expect(game.run()).toMatchObject({ notice: null, canContinue: true });
+    expect(text(storage, DAILY.corrupt[0] ?? "")).toBe(broken);
+    expect(text(storage, DAILY.backup)).toBe(older);
+    expect(text(storage, RUN.save)).toBe(other);
+    game.continueDaily();
+    expect(game.run()).toMatchObject({ number: 2, daily: { day: DAY } });
+  });
+
+  it.each([
+    ["not JSON", "{"],
+    ["the other run's file", otherFile(runWith([], {}, dailySeed(DAY)))],
+    ["nothing", ""],
+  ])("start afresh from %s, with a copy kept", (_, content) => {
+    const storage = memorySaveStorage({ [DAILY.save]: content });
+    const game = open(storage);
+    expect(game.daily()).toMatchObject({
+      loaded: "unreadable",
+      notice: "unreadable",
+      inPlay: null,
+    });
+    expect(text(storage, DAILY.corrupt[0] ?? "none")).toBe(content);
+    game.startDaily();
+    expect(game.run()).toMatchObject({ screen: null, daily: { day: DAY } });
+    expect(savedDaily(storage).daily?.day).toBe(DAY);
+  });
+
+  it("don't let a daily run into the other run's slot", () => {
+    const daily = dailyFile(dailyWith(1, 1));
+    const storage = memorySaveStorage({ [RUN.save]: daily });
+    expect(createRunGame("page", { storage }).run()).toMatchObject({
+      ...{ notice: "unreadable", canContinue: false },
+    });
+    expect(text(storage, RUN.corrupt[0] ?? "")).toBe(daily);
+  });
+
+  it("are left alone when they are from a newer game, and the other run is still saved", () => {
+    const newer = sealed(DAILY_FORMAT, 2, { more: true });
+    const storage = memorySaveStorage({ [DAILY.save]: newer });
+    const game = open(storage);
+    expect(game.daily()).toMatchObject({ loaded: "newer", unsaved: "newer", inPlay: null });
+    game.startDaily();
+    stand(game, 2000);
+    toTitle(game);
+    expect(text(storage, DAILY.save)).toBe(newer);
+    startOther(game);
+    expect(savedOther(storage).status).toBe("playing");
+  });
+
+  it("are read once another program lets go of them, and nothing is written over them until then", () => {
+    const saved = dailyFile(dailyWith(2, 1));
+    const storage = memorySaveStorage({ [DAILY.save]: saved });
+    const { read } = storage;
+    storage.read = (name) => {
+      if (name === DAILY.save) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = open(storage);
+    expect(game.daily()).toMatchObject({ loaded: "locked", unsaved: "locked", notice: "locked" });
+    startOther(game);
+    expect(savedOther(storage).number).toBe(1);
+    toTitle(game);
+    storage.read = read;
+    idle(game, LOCKED_RETRY_MS + STEP);
+    // Another run got its number meanwhile, so it has the next.
+    expect(game.daily()).toMatchObject({ loaded: "loaded", inPlay: { day: DAY }, notice: null });
+    expect(savedDaily(storage)).toMatchObject({ number: 2, leg: 2 });
+    expect(savedProfile(storage)).toMatchObject({
+      totals: { runs: 2, legsWon: 2 },
+      daily: { days: [{ tries: 1, best: { legs: 2 } }] },
+    });
+  });
+
+  it("are saved again at the title when that failed, and the profile isn't ahead of them", () => {
+    const storage = memorySaveStorage();
+    const game = open(storage);
+    startOther(game);
+    toTitle(game);
+    const { write } = storage;
+    let held = true;
+    storage.write = (name, content) => {
+      if (held && name.startsWith(DAILY_SLOT)) throw new Error("EPERM");
+      write(name, content);
+    };
+    game.startDaily();
+    stand(game, 3000);
+    toTitle(game);
+    game.continueRun?.();
+    stand(game, 3000);
+    toTitle(game);
+    expect(storage.files.has(DAILY.save)).toBe(false);
+    expect(savedProfile(storage).daily.days).toEqual([]);
+    held = false;
+    idle(game, 10 * SAVE_RETRY_MS + 1000);
+    expect(savedDaily(storage).number).toBe(2);
+    expect(savedProfile(storage).daily.days).toMatchObject([{ day: DAY, tries: 1 }]);
+  });
+
+  it("are saved as the page is left, whichever run is on", () => {
+    const events = new EventTarget();
+    const storage = memorySaveStorage();
+    const game = open(storage, clockAt(), { events, hidden: () => false });
+    game.startDaily();
+    stand(game, 100);
+    const before = text(storage, DAILY.save);
+    events.dispatchEvent(new Event("pagehide"));
+    expect(text(storage, DAILY.save)).not.toBe(before);
+    events.dispatchEvent(new Event("blur"));
+    expect(game.paused).toBe(true);
+    game.dispose?.();
+  });
+});
+
+describe("runs started while the profile's file is held", () => {
+  it("both get numbers of their own once it is read, and are saved with them before it is", () => {
+    const before = count(...[1, 2, 3].map((n) => runWith([legWon()], { number: n }, `old-${n}`)));
+    const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+    const { read, write } = storage;
+    storage.read = (name) => {
+      if (name === PROFILE.save) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = open(storage);
+    startOther(game);
+    toTitle(game);
+    game.startDaily();
+    loseRun(game);
+    game.newRun?.();
+    stand(game, 200);
+    toTitle(game);
+    expect(savedOther(storage).provisional).toBe(true);
+    expect(savedDaily(storage).provisional).toBe(true);
+    const order: string[] = [];
+    storage.write = (name, content) => {
+      if (!name.includes(".")) order.push(name);
+      write(name, content);
+    };
+    storage.read = read;
+    idle(game, PROFILE_RETRY_MS + STEP);
+    expect(order.at(-1)).toBe(PROFILE.save);
+    expect(new Set(order)).toEqual(new Set([RUN.save, DAILY.save, PROFILE.save]));
+    const profile = savedProfile(storage);
+    expect(profile.totals).toMatchObject({ runs: 6, legsWon: 3 });
+    expect(profile.daily.days).toMatchObject([{ day: DAY, tries: 2, best: { legs: 0 } }]);
+    const [other, daily] = [savedOther(storage), savedDaily(storage)];
+    expect([other.provisional, daily.provisional]).toEqual([false, false]);
+    expect(new Set([other.number, daily.number]).size).toBe(2);
+    expect(profile.counted.runs.at(-1)?.run).toBe(other.number);
+    expect(profile.daily.counted.runs.at(-1)?.run).toBe(daily.number);
+    // Loaded again, none of them counts once more.
+    open(storage);
+    expect(savedProfile(storage)).toEqual(profile);
+  });
+
+  it("don't make a run of what is only on show behind the title", () => {
+    const before = count(runWith([legWon()], { number: 1 }, "old"));
+    const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
+    const { read } = storage;
+    storage.read = (name) => {
+      if (name === PROFILE.save) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = open(storage);
+    storage.read = read;
+    idle(game, PROFILE_RETRY_MS + STEP);
+    expect(game.run()?.profile?.totals.runs).toBe(1);
+    expect([...storage.files.keys()]).toEqual([PROFILE.save]);
+  });
+});
+
+describe("files from before there was a daily run", () => {
+  const V3 = Object.values(
+    import.meta.glob<string>("../core/meta/fixtures/profile-v3.save", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+  )[0] as string;
+
+  it("go on as they were, and the first daily run comes after them", () => {
+    const was = JSON.parse(V3).data;
+    const last = was.counted.runs.at(-1);
+    const parked = runWith([legWon(), legWon(), legWon()], { number: last.run }, last.seed);
+    const storage = memorySaveStorage({ [PROFILE.save]: V3, [RUN.save]: otherFile(parked) });
+    const game = open(storage);
+    expect(game.run()).toMatchObject({ canContinue: true, number: 5, notice: null });
+    expect(game.daily()).toMatchObject({ loaded: "empty", days: [], notice: null });
+    game.startDaily();
+    toTitle(game);
+    const profile = savedProfile(storage);
+    expect(profile).toMatchObject({
+      totals: { ...was.totals, runs: was.totals.runs + 1 },
+      ...{ style: was.style, tier: was.tier, hints: was.hints, counted: was.counted },
+      daily: { days: [{ day: DAY, tries: 1, best: null }] },
+    });
+    expect(savedDaily(storage).number).toBe(6);
+    // The profile's file from before the update is its backup.
+    expect(text(storage, PROFILE.backup)).toBe(V3);
+    // Going back to the older build finds a newer file, which that leaves alone.
+    expect(JSON.parse(text(storage, PROFILE.save))).toMatchObject({
+      format: PROFILE_FORMAT,
+      version: 4,
+    });
+    expect(() =>
+      resumeRunSession(decodeRunSave(text(storage, RUN.save), LADDER), { ladder: LADDER }),
+    ).not.toThrow();
+  });
+
+  it("show a score of another content version, and don't compare it with today's", () => {
+    const old = dailyWith(6, 1, DAY, "0badc0de");
+    const storage = memorySaveStorage({
+      [DAILY.save]: dailyFile(old),
+      [PROFILE.save]: encodeProfile(count(old)),
+    });
+    const game = open(storage);
+    expect(game.daily()).toMatchObject({
+      today: null,
+      days: [{ content: "0badc0de", best: { legs: 6 } }],
+      inPlay: { day: DAY, content: "0badc0de" },
+    });
+    // It goes on under the version it was started with.
+    game.continueDaily();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.chooseOpponent?.("safer");
+    loseRun(game);
+    game.newRun?.();
+    expect(game.run()?.daily?.content).toBe(TODAY);
+    expect(game.daily()).toMatchObject({
+      today: { content: TODAY, tries: 1, best: null },
+      days: [{ content: "0badc0de", tries: 1, best: { legs: 6 } }, { content: TODAY }],
+    });
+  });
+});
