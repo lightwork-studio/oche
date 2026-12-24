@@ -12,6 +12,7 @@ import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import { awaitsChoice, PLAYER, type RunStatus } from "../core/run/run";
 import { type RunSession, type RunSessionOptions, startRunSession } from "../core/run/session";
+import { finalScore } from "../core/run/terms";
 import type { ThrowBot } from "./bot";
 import { type BotKind, createBot, DEFAULT_BOT } from "./bots";
 import { goShopping, pickCard } from "./choices";
@@ -38,7 +39,7 @@ import { skillPolicy } from "./policy";
  * named after the seed, so the same seed and skill always give the same record.
  */
 
-/** One leg as the simulator saw it. */
+/** One leg as the simulator saw it. A leg played again with a spare is a leg of its own. */
 export interface LegLog {
   /** The ladder index, from 0. */
   readonly leg: number;
@@ -62,7 +63,10 @@ export interface LegLog {
   readonly earned: number;
   /** The card's reward, or the leg's purse, paid for a win. */
   readonly purse: number;
-  /** Gold held once the leg was over, the reward included, before the shop. */
+  /**
+   * Gold held once the leg was over, the reward included, before the shop. After a leg that is played again
+   * it is what the leg began with.
+   */
   readonly goldEnd: number;
   /** Darts thrown and points scored, per player: the bot first, then the opponent. */
   readonly darts: readonly [number, number];
@@ -101,6 +105,10 @@ export interface RunLog {
   /** Every upgrade the bot bought in the run, by content ID, once each, in the order bought. */
   readonly bought: readonly string[];
   readonly score: number;
+  /** The score with the tier's factor, which is what the run is worth to the player. */
+  readonly total: number;
+  /** Spare legs used: legs lost and played again. */
+  readonly spares: number;
 }
 
 export interface SimOptions extends Partial<RunSessionOptions> {
@@ -108,6 +116,11 @@ export interface SimOptions extends Partial<RunSessionOptions> {
   readonly unlocked?: readonly string[];
   /** The starting style (`content/styles.ts`), by ID: the first when left out. */
   readonly style?: string;
+  /**
+   * The difficulty tier (`content/tiers.ts`), by ID. When left out, the ladder is played as it is written and
+   * the first leg lost ends the run (`PLAIN_TERMS`), as it was before there were tiers.
+   */
+  readonly tier?: string;
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
   /** How much the human bot minds the clock, 1 as it is set (`hurriedBy`). */
@@ -132,6 +145,7 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
     {
       ...(options.unlocked === undefined ? {} : { unlocked: options.unlocked }),
       ...(options.style === undefined ? {} : { style: options.style }),
+      ...(options.tier === undefined ? {} : { tier: options.tier }),
     },
   );
   const throwBot = createBot(
@@ -175,6 +189,8 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
     shops,
     bought,
     score: session.run.score,
+    total: finalScore(session.run),
+    spares: legs.filter((l) => !l.won).length - (session.run.status === "lost" ? 1 : 0),
   };
 }
 

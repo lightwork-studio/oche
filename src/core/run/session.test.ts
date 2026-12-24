@@ -34,6 +34,7 @@ import {
 import { decodeRunSave, encodeRunSave } from "./save";
 import { type RunSession, resumeRunSession, startRunSession } from "./session";
 import { openShop, type ShopItem, shopView } from "./shop";
+import { PLAIN_TERMS } from "./terms";
 
 const STEP = 1000 / 60;
 const LADDER = PLACEHOLDER_LADDER;
@@ -80,6 +81,7 @@ describe("a run", () => {
         bull: 1,
         hazards: 1,
       },
+      terms: PLAIN_TERMS,
       ladder: LADDER.id,
       leg: 0,
       legs: 13,
@@ -153,6 +155,7 @@ describe("a run", () => {
     expect(run).toMatchObject({ leg: 1, status: "playing" });
     expect(run.results).toEqual([
       {
+        leg: 0,
         won: true,
         darts: 9,
         scored: 501,
@@ -179,6 +182,7 @@ describe("a run", () => {
     run = finishLeg(run, lostLeg(), {}, LADDER);
     expect(run).toMatchObject({ leg: 1, status: "lost" });
     expect(run.results[1]).toEqual({
+      leg: 1,
       won: false,
       darts: 6,
       scored: 0,
@@ -207,6 +211,8 @@ describe("a run", () => {
       legs: 13,
       legsPlayed: 2,
       legsWon: 1,
+      legsLost: 1,
+      spares: 0,
       venue: { id: "back-room", name: "The Back Room", index: 0 },
       venues: 4,
       darts: 15,
@@ -216,6 +222,8 @@ describe("a run", () => {
       bestCheckout: 141,
       gold: 0,
       score: 0,
+      total: 0,
+      terms: PLAIN_TERMS,
     });
   });
 
@@ -962,9 +970,14 @@ describe("the shop between legs", () => {
     expect(lost.run).toMatchObject({ status: "lost", leg: 0, shop: null });
     // A run resumed between legs before the last, which the player wins.
     const start = startRunSession("shop-last", OPTIONS).run;
-    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+    const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
     const last = LADDER.legs.length - 1;
-    const run = { ...start, leg: last, results: Array(last).fill(won), hazards: [] };
+    const run = {
+      ...start,
+      leg: last,
+      results: Array.from({ length: last }, (_, i) => ({ ...won, leg: i })),
+      hazards: [],
+    };
     const end = resumeRunSession({ run, leg: null }, OPTIONS);
     expect(playOut(end)).toBe(0);
     expect(end.run).toMatchObject({ status: "won", leg: last, shop: null });

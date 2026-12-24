@@ -3,6 +3,7 @@ import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
 import { SHOP } from "../../src/core/content/shop";
 import { continuesProfile, isWithin, joinProfiles } from "../../src/core/meta/merge";
 import {
+  type CountedRun,
   countedOf,
   NEW_PROFILE,
   nextRunNumber,
@@ -178,13 +179,15 @@ export function holdsMore(pair: Pair, stays: Pair, passed: Finished = []): boole
   if (!isWithin(pair.profile, stays.profile)) return true;
   const { save } = pair;
   if (save === null || save.run.status !== "playing") return false;
-  const legs = save.run.results.length;
   if (stays.save !== null && isSameRun(stays.save.run, save.run)) {
-    return legs > stays.save.run.results.length || isBehind(stays.save, save);
+    const { run } = stays.save;
+    if (run.status === "playing") return isBehind(stays.save, save);
+    const legs = legsWon(run);
+    return isAhead(save.run, { legs, lostOn: run.status === "lost" ? legs : null, losses: [] });
   }
   const counted = countedOf(stays.profile, save.run);
   if (counted === null) return !passed.includes(keyOf(save.run));
-  return legs > counted.legs || (stays.save === null && counted.over === null);
+  return isAhead(save.run, counted) || (stays.save === null && counted.over === null);
 }
 
 /** Whether `pair` is at least as far as `save` in its run, or has been and went on to another. */
@@ -192,15 +195,34 @@ function hasPassed(pair: Pair, save: RunSave): boolean {
   if (pair.save === null) return false;
   if (isSameRun(pair.save.run, save.run)) return !isBehind(pair.save, save);
   const counted = countedOf(pair.profile, save.run);
-  return counted !== null && (counted.over !== null || counted.legs >= save.run.results.length);
+  return counted !== null && (counted.over !== null || !isAhead(save.run, counted));
 }
+
+/**
+ * Whether `run` has finished a leg that the profile hasn't `counted` of it, whether it was won or lost with
+ * a spare leg left. Up to the leg that ended it, a run that was counted as lost has all of it. That can be
+ * an earlier leg than it had won before, when an older copy of the run was played on and lost.
+ */
+function isAhead(run: RunState, counted: Pick<CountedRun, "legs" | "lostOn" | "losses">): boolean {
+  const won = legsWon(run);
+  const lost = run.results.filter((r) => r.leg === won && !r.won).length;
+  const [legs, losses] =
+    counted.lostOn === counted.legs ? [counted.legs + 1, 0] : [counted.legs, counted.losses.length];
+  return won > legs || (won === legs && lost > losses);
+}
+
+const legsWon = (run: RunState): number => run.results.filter((r) => r.won).length;
 
 const isSameRun = (a: RunState, b: RunState): boolean => a.number === b.number && a.seed === b.seed;
 
-/** Of the same run: whether `a` came less far than `b`. One that is over is always further. */
+/**
+ * Of the same run: whether `a` came less far than `b`. One that is over is always further. Before that, the
+ * legs won decide: a leg lost with a spare left is a result too, but it brings nobody on.
+ */
 function isBehind(a: RunSave, b: RunSave): boolean {
   const steps = ({ run, leg }: RunSave): readonly number[] => [
     run.status === "playing" ? 0 : 1,
+    legsWon(run),
     run.results.length,
     leg?.play.actions.length ?? 0,
   ];

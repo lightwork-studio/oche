@@ -161,7 +161,7 @@ describe("a run and the player's profile", () => {
     (_, text) => {
       const old = decodeRunSave(text, PLACEHOLDER_LADDER).run;
       expect(old.status).toBe("playing");
-      expect(Object.keys(PROFILE_FILES)).toHaveLength(2);
+      expect(Object.keys(PROFILE_FILES)).toHaveLength(PROFILE_VERSION);
       for (const profile of [null, ...Object.values(PROFILE_FILES)]) {
         const storage = memorySaveStorage({
           [RUN.save]: text,
@@ -186,7 +186,10 @@ describe("a run and the player's profile", () => {
         const after = savedProfile(storage);
         if (old.provisional || stillCounts(before, old)) {
           expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
-          expect(after.totals.runs).toBe(before.totals.runs + 1);
+          // One of the profiles has counted the run of its own version already.
+          const { runs } = before.counted;
+          const counted = runs.some((r) => r.run === old.number && r.seed === old.seed);
+          expect(after.totals.runs).toBe(before.totals.runs + (counted ? 0 : 1));
           expect(after.totals.darts).toBeGreaterThan(before.totals.darts);
           expect(after.style).toBe(old.style);
         } else {

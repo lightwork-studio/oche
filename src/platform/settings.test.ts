@@ -60,6 +60,7 @@ describe("settings store", () => {
       crowd: 80,
       muted: false,
       reducedMotion: null,
+      throwing: "click",
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -86,6 +87,7 @@ describe("settings store", () => {
       crowd: 80,
       muted: true,
       reducedMotion: true,
+      throwing: "click",
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -152,6 +154,7 @@ describe("settings store", () => {
       crowd: 33,
       muted: true,
       reducedMotion: true,
+      throwing: "flick",
     };
     for (const version of [0, 2, SETTINGS_VERSION + 1, "1", null, undefined]) {
       expect(parseSettings(JSON.stringify({ ...good, version })), String(version)).toEqual(
@@ -186,6 +189,7 @@ describe("settings store", () => {
       crowd: DEFAULT_SETTINGS.crowd,
       muted: true,
       reducedMotion: false,
+      throwing: "click",
     });
   });
 
@@ -197,6 +201,15 @@ describe("settings store", () => {
     expect(createSettingsStore({ storage }).get()).toEqual(store.get());
   });
 
+  it("throws with a click unless the stored settings say flick", () => {
+    const stored = (throwing: unknown): string =>
+      JSON.stringify({ ...JSON.parse(serializeSettings(DEFAULT_SETTINGS)), throwing });
+    expect(parseSettings(stored("flick")).throwing).toBe("flick");
+    for (const other of ["click", "punt", 1, null, undefined]) {
+      expect(parseSettings(stored(other)).throwing).toBe("click");
+    }
+  });
+
   it("round-trips what it writes", () => {
     const settings = {
       volume: 0,
@@ -205,7 +218,8 @@ describe("settings store", () => {
       crowd: 0,
       muted: true,
       reducedMotion: false,
-    };
+      throwing: "flick",
+    } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
   });
@@ -281,6 +295,7 @@ describe("settings store", () => {
       crowd: 33,
       muted: true,
       reducedMotion: true,
+      throwing: "flick",
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);

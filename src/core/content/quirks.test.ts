@@ -669,7 +669,7 @@ describe("no quirk makes a leg impossible", () => {
         const run: RunState = {
           ...startRun(seed, PLACEHOLDER_LADDER),
           leg,
-          results: Array.from({ length: leg }, () => won),
+          results: Array.from({ length: leg }, (_, i) => ({ leg: i, ...won })),
           ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, seed, leg),
         };
         let session = resumeRunSession({ run, leg: null }, { ladder: PLACEHOLDER_LADDER });

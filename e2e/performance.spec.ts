@@ -1,5 +1,6 @@
 import type { CDPSession, Page } from "@playwright/test";
 import { STYLES } from "../src/core/content/styles";
+import { TIERS } from "../src/core/content/tiers";
 import { expectInBudget, FRAME_BUDGET, type FrameWork, frameWork } from "./frame-budget";
 import { countGpuWork, gpuWork, onlyCount } from "./gpu-work";
 import {
@@ -267,11 +268,10 @@ const NEW_RUNS = 4;
 
 /**
  * How much more may be there after `NEW_RUNS` runs that the game hasn't seen before. These four, one
- * with each style, add about 570 kB of data. Some 510 kB of that is what the game worked out about
- * boards new to it, mostly their checkout routes and the rest how the opponents rank their beds, and as
- * it keeps that for the last 24 boards only (`board-cache.ts`), the growth levels off: at 1,000 to
- * 1,500 kB over 92 new runs. So this finds what grows by 150 kB and more with every new run. Less than
- * that, it can't tell from the caches. The page is at another screen than before, so its nodes and
+ * with each style and all nights among them, add about 340 kB of data. Most of that is what the game
+ * worked out about boards new to it: how the opponents rank their beds, kept for the last 24 boards
+ * (`board-cache.ts`), and their checkout routes, kept for the last 12 (`CHECKOUT_BOARDS`). So this finds
+ * what grows by 65 kB and more with every new run. Less than that, it can't tell from the caches. The page is at another screen than before, so its nodes and
  * listeners differ by a few either way.
  */
 const MAY_GROW_WITH_NEW_RUNS: Kept = {
@@ -391,6 +391,10 @@ interface Played {
   readonly seen: string[];
   /** The styles its runs were played with. */
   readonly styles: string[];
+  /** The nights its runs were on. */
+  readonly nights: string[];
+  /** How many legs they lost and played again on a spare. */
+  readonly spared: number;
   /** Where the HUD still showed another turn or score than the game had, one frame later. */
   readonly behind: string[];
 }
@@ -403,6 +407,8 @@ function playToRun(page: Page, run: number): Promise<Played> {
     const total = (window as unknown as { gpuWork: FrameWork }).gpuWork;
     const seen = new Set<string>();
     const styles = new Set<string>();
+    const nights = new Set<string>();
+    const spared = new Set<string>();
     const most = { draws: 0, triangles: 0 };
     const behind: string[] = [];
     const shown = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent;
@@ -411,11 +417,22 @@ function playToRun(page: Page, run: number): Promise<Played> {
       const state = hook.state();
       if (state.run === null || state.game === null) throw new Error("no run to play");
       if (state.run.number >= run) {
-        return { frames, most, seen: [...seen].sort(), styles: [...styles].sort(), behind };
+        return {
+          frames,
+          most,
+          seen: [...seen].sort(),
+          styles: [...styles].sort(),
+          nights: [...nights].sort(),
+          spared: spared.size,
+          behind,
+        };
       }
       const at = state.run.screen ?? (state.game.phase === "leg-over" ? "result" : "leg");
       seen.add(at === "leg" ? `leg at ${state.venue}` : at);
       if (at === "leg") styles.add(state.run.style);
+      if (at === "leg") nights.add(state.run.stats.terms.tier);
+      const { legsLost } = state.run.stats;
+      if (at === "leg" && legsLost > 0) spared.add(`${state.run.number}: ${legsLost}`);
       const before = { ...total };
       // A leg is long and its frames are alike, but the test player looks at each screen for little
       // more than a second, and every one gets a frame or two. One step a display frame: a second
@@ -512,6 +529,7 @@ test.describe("the benchmark", () => {
     console.log(
       [
         `Benchmark: ${10 + NEW_RUNS} runs, ${frames} frames`,
+        `  legs played again on a spare: ${stretches.map((s) => s.spared).join(", ")}`,
         `  most draw calls in a frame: ${most.draws} of ${FRAME_BUDGET.draws}`,
         `  most triangles in a frame: ${Math.round(most.triangles)} of ${FRAME_BUDGET.triangles}`,
         `  the game's work on a frame: ${middle(times.work)}`,
@@ -540,6 +558,9 @@ test.describe("the benchmark", () => {
     for (const { seen } of stretches) expect(seen).toEqual(everywhere);
     // The new runs are played with every style there is, for what each adds to a frame and to memory.
     expect(news.styles).toEqual(STYLES.map(({ id }) => id).sort());
+    // And on every night. Where a night has spare legs, the player loses a leg and plays it again.
+    expect(news.nights).toEqual(TIERS.map(({ id }) => id).sort());
+    for (const { spared } of stretches) expect(spared).toBeGreaterThan(0);
     expectInBudget(most, "the benchmark's frames");
     // A frame that is left out must not leave the HUD behind.
     expect(

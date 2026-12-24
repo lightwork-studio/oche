@@ -1,5 +1,6 @@
 import { GAME_CONTENT } from "../../core/content/game";
 import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
+import { tierLadder } from "../../core/content/tiers";
 import { dealKey } from "../../core/run/deal";
 import { decodeRunSave, encodeRunSave } from "../../core/run/save";
 import { type RunSession, resumeRunSession } from "../../core/run/session";
@@ -85,6 +86,15 @@ const STYLE_UP_TO_11 = {
   },
 };
 
+/**
+ * What versions 6 to 12 played every run on: the ladder as it is written, with the checkout shown, no leg
+ * to lose, and a score that nothing multiplies.
+ */
+const TERMS_UP_TO_12 = {
+  ...{ tier: "thursday", hints: true, spares: 0 },
+  ...{ tierScore: 1, hintsScore: 1, wage: 1 },
+};
+
 /** What today's game holds once it has loaded `data`, a save of `version`. */
 export function inTodaysWords(version: number, data: SaveData): SaveData {
   let { run, leg } = data;
@@ -120,10 +130,18 @@ export function inTodaysWords(version: number, data: SaveData): SaveData {
     };
   }
   if (version < 12) run = { ...run, ...STYLE_UP_TO_11 };
+  if (version < 13) {
+    // No leg was played twice, so the results are those of the ladder's legs from the first on.
+    const results = run.results as readonly Data[];
+    const numbered = results.map((result, leg) => ({ ...result, leg }));
+    run = { ...run, terms: TERMS_UP_TO_12, results: numbered };
+  }
   // A run in play goes on up today's ladder.
   if (run.status === "playing") run = { ...run, legs: PLACEHOLDER_LADDER.legs.length };
   // The tables that dealt the leg are only named while they are today's (`core/run/deal.ts`).
-  const today = dealKey(PLACEHOLDER_LADDER, GAME_CONTENT);
+  // Every night has its own, as it bends the ladder.
+  const { tier } = run.terms as { tier: string };
+  const today = dealKey(tierLadder(PLACEHOLDER_LADDER, tier), GAME_CONTENT);
   return { run: { ...run, deal: run.deal === today ? today : null }, leg };
 }
 

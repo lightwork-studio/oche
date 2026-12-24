@@ -7,6 +7,7 @@ import { type ContentRegistry, loadContent } from "../content/registry";
 import type { ContentDef } from "../content/schema";
 import { TWIST_FACTORIES } from "../content/twists";
 import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
+import { legWon } from "../meta/fixtures";
 import { autoplayInput } from "./autoplay";
 import { drawChoice, type OpponentCard } from "./choice";
 import { dealKey, dealLeg, hazardsInPlay, legNumbers } from "./deal";
@@ -95,7 +96,7 @@ function atCards(seed: string): RunState {
   return {
     ...run,
     leg: 3,
-    results: [won, won, won],
+    results: [0, 1, 2].map((leg) => ({ leg, ...won })),
     ...dealLeg(LADDER, GAME_CONTENT, seed, 3),
   };
 }
@@ -329,6 +330,22 @@ describe("the deal", () => {
     expect(dealKey(LADDER, withNumbers({ "chalked-fingers": { factor: 0.5 } }))).toBe(today);
   });
 
+  it("leaves out everybody the run has met, also when a leg was lost and played again", () => {
+    // The leg before was dealt from other tables, by which it was against somebody of this leg's.
+    const at = 4;
+    const { choice } = dealLeg(LADDER, GAME_CONTENT, "met", at);
+    if (choice === null) throw new Error("the fifth leg has no cards");
+    const next = choice.riskier.opponent;
+    const leg = (index: number, won: boolean) =>
+      legWon({ leg: index, won }, { opponent: index === at - 1 ? next : `other-${index}` });
+    const legs = Array.from({ length: at }, (_, i) => leg(i, true));
+    const straight = dealLeg(LADDER, GAME_CONTENT, "met", at, legs);
+    const faces = [straight.choice?.riskier.opponent, straight.choice?.safer.opponent];
+    expect(faces).not.toContain(next);
+    // With an early loss among the results, the same people were met.
+    expect(dealLeg(LADDER, GAME_CONTENT, "met", at, [leg(0, false), ...legs])).toEqual(straight);
+  });
+
   it("gives a leg's hazards the venue's cap, and its twist the number its card rolled", () => {
     const { seed, risk } = seedWith("bounty-segment");
     const run = atCards(seed);
@@ -388,7 +405,7 @@ describe("a run won before the ladder grew", () => {
       ...run,
       leg,
       status: "won",
-      results: Array.from({ length: leg + 1 }, () => won),
+      results: Array.from({ length: leg + 1 }, (_, i) => ({ ...won, leg: i })),
       ...dealt,
       choice: dealt.choice && { ...dealt.choice, picked: "safer" },
     };
@@ -413,16 +430,18 @@ describe("a run won before the ladder grew", () => {
   it("still has to have won every leg, and to end on the last one of the tables that dealt it", () => {
     const read = (run: RunState, ladder = LONGER) =>
       decodeRunSave(encodeRunSave({ run, leg: null }), ladder);
-    const lost = { ...won, won: false, checkout: null };
+    const lost = { ...won, leg: LAST, won: false, checkout: null };
     const run = wonAt(LAST);
-    expect(() => read({ ...run, results: [...run.results.slice(0, -1), lost] })).toThrow(/won/);
+    expect(() => read({ ...run, results: [...run.results.slice(0, -1), lost] })).toThrow(
+      /no spare leg/,
+    );
     expect(() => read({ ...run, results: run.results.slice(1) })).toThrow(/results/);
     // Today's tables have thirteen legs, so a run they dealt isn't won after twelve.
     expect(() => read(wonAt(LAST - 1), LADDER)).toThrow(/a won run ends on the last leg/);
   });
 
   it("goes on up the longer ladder when it was still in play", () => {
-    const run: RunState = { ...wonAt(LAST), status: "playing", results: Array(LAST).fill(won) };
+    const run: RunState = { ...wonAt(LAST), status: "playing", results: wonAt(LAST - 1).results };
     const read = decodeRunSave(encodeRunSave({ run, leg: null }), LONGER);
     expect(runStats(read.run, LONGER)).toMatchObject({ status: "playing", legs: 15, venues: 5 });
   });

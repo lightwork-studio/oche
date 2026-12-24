@@ -517,6 +517,20 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./progress")).summaryEarned(),
   },
   {
+    name: "run-spare-leg",
+    description:
+      "The result card of a leg lost on Tuesday Night: a spare leg covers it, so it is played again.",
+    shotAtMs: 3600,
+    load: async () => (await import("./nights")).spareLeg(),
+  },
+  {
+    name: "run-no-hints",
+    description:
+      "A leg on Saturday Night without the hints: the player is on 100 and gets no route.",
+    shotAtMs: 600,
+    load: async () => (await import("./nights")).noHints(),
+  },
+  {
     name: "style-choice",
     description:
       "The starting styles for a new run: four cards with what each gives and costs, the last used one in focus, and a locked one with what opens it.",

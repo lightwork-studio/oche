@@ -11,6 +11,7 @@ test.describe("test hook in the test build", () => {
       seed: "abc-42",
       clock: { mode: "manual", frame: 0, timeMs: 0 },
       input: { pointer: null, buttons: [], keys: [] },
+      controls: null,
       venue: "back-room",
       game: null,
       hud: null,
@@ -28,6 +29,7 @@ test.describe("test hook in the test build", () => {
         crowd: 80,
         muted: false,
         reducedMotion: false,
+        throwing: "click",
       },
     });
 
@@ -112,8 +114,9 @@ test.describe("test hook in the test build", () => {
     ).toEqual([
       "pointerdown button=0 buttons=1",
       "pointermove button=-1 buttons=1",
-      "pointerdown button=2 buttons=3",
-      "pointerup button=0 buttons=2",
+      // Only the first button goes down and only the last one up. The others do so in moves.
+      "pointermove button=2 buttons=3",
+      "pointermove button=0 buttons=2",
       "pointermove button=-1 buttons=2",
       "pointerup button=2 buttons=0",
     ]);

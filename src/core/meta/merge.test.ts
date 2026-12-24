@@ -111,6 +111,31 @@ describe("two profiles that were both played on", () => {
     expect(join(b, a).style).toBe("old-pair");
   });
 
+  it("keeps the runs of each tier, the higher of the two, and the last tier of the one that stays", () => {
+    const a: Profile = ours;
+    const one: Profile = {
+      ...a,
+      tiers: { tuesday: { won: 2, lost: 1 } },
+      tier: "tuesday",
+      hints: false,
+    };
+    const two: Profile = {
+      ...theirs,
+      tiers: { tuesday: { won: 1, lost: 4 }, saturday: { won: 1, lost: 0 } },
+      tier: "saturday",
+      hints: true,
+    };
+    const joined = join(one, two);
+    expect(joined).toMatchObject({
+      tiers: { tuesday: { won: 2, lost: 4 }, saturday: { won: 1, lost: 0 } },
+      tier: "tuesday",
+      hints: false,
+    });
+    // Runs on another tier are something the one that stays may lack.
+    expect(isWithin({ ...a, tiers: { saturday: { won: 1, lost: 0 } } }, a)).toBe(false);
+    expect(isWithin({ ...a, tier: "saturday" }, a)).toBe(true);
+  });
+
   it("takes an opponent for one, whatever its name means in the language", () => {
     const odd: Profile = { ...theirs, opponents: { constructor: { won: 3, lost: 1 } } };
     expect(join({ ...ours, opponents: {} }, odd).opponents).toEqual(odd.opponents);

@@ -308,6 +308,27 @@ test.describe("the UI kit", () => {
     expect(plate.y + plate.height).toBeLessThanOrEqual(card.y);
   });
 
+  test("the league plate keeps its shape while the game is paused, and is narrower beside the cards", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const plate = page.getByTestId("run-bar");
+    await page.goto(scenarioUrl("run-start", "1"));
+    await waitForReady(page);
+    const playing = await plate.boundingBox();
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeVisible({ timeout: 30_000 });
+    expect(await plate.boundingBox()).toEqual(playing);
+
+    await page.goto(scenarioUrl("run-choice", "1"));
+    await waitForReady(page);
+    await expect(page.getByTestId("run-night")).toBeHidden();
+    const beside = await plate.boundingBox();
+    expect(beside?.height).toBe(playing?.height);
+    expect(beside?.width).toBeLessThan(playing?.width ?? 0);
+  });
+
   for (const reduced of [false, true]) {
     test(`a button ${reduced ? "keeps still with reduced motion" : "eases up on hover"}`, async ({
       page,

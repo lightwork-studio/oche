@@ -27,6 +27,8 @@ import { createRng } from "../core/rng";
 import type { Risk } from "../core/run/choice";
 import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
+import { BINDINGS } from "../platform/bindings";
+import { createControls } from "../platform/controls";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { createUiSounds } from "../ui/ui-sounds";
@@ -84,7 +86,7 @@ import { DEFAULT_VENUE } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
 
 /** The key held to steady the breath. */
-export const BREATHE_KEY = "Space";
+export const BREATHE_KEY = BINDINGS.breathe.keys[0] ?? "Space";
 
 export interface ThrowSceneOptions {
   /** The board before effects. */
@@ -159,6 +161,10 @@ export interface OcheGame {
   confirmNewRun?(): void;
   /** Picks the starting style with the ID `style` on its screen, and starts the new run with it. */
   chooseStyle?(style: string): void;
+  /** Picks the difficulty tier of the new run, on the same screen. */
+  chooseTier?(tier: string): void;
+  /** Whether the new run has the hints, on the same screen. */
+  chooseHints?(on: boolean): void;
   /**
    * Backs out of the question whether the new run may replace the saved one, of the starting styles, or
    * of the record book.
@@ -194,10 +200,10 @@ export interface OcheGame {
  * that fly, stick and are pulled out after each visit, and the HUD, all driven by the leg in
  * `core/play`. The result card's rematch starts a new leg.
  *
- * Input goes through the scene's input tracker. The mouse aims: the pointer's line of sight
- * meets the board face at the aim point. A press of the primary button throws, and holding
- * `BREATHE_KEY` steadies the hand. The scene only turns that into a `PlayInput` per step; the
- * core decides where each dart lands and what it scores, the AI's darts included. The reticle
+ * Input goes through the player's controls (`platform/controls.ts`): the mouse and the keyboard or the
+ * gamepad, with a click or a flick. The mouse aims where its line of sight meets the board face. The
+ * scene only turns that into a `PlayInput` per step; the core decides where each dart lands and what it
+ * scores, the AI's darts included. The reticle
  * shows only on the player's own visits. The HUD's rematch button asks for the next leg.
  *
  * The juice (`juice.ts`) reacts to each step's events: sounds, the crowd, callouts, a camera shake
@@ -271,7 +277,7 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
  * another venue moves the stage there. A power cut dims the lights.
  */
 export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
-  const { root, input, settings, audio } = ctx;
+  const { root, input, pads, settings, audio } = ctx;
   const stage = createStage(root, game.state.board, game.venue, widestRadius(game.state));
   const cleanups: (() => void)[] = [() => game.dispose?.(), () => stage.dispose()];
   try {
@@ -282,7 +288,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
   }
 
   function build(): SceneView {
-    let pressesSeen = input.presses(0);
+    const controls = createControls({ input, pads, scheme: () => settings.get().throwing });
+    cleanups.push(() => controls.dispose());
     /**
      * Puts the thrower's board on the stage: rebuilt when it changed, sliding there when the turn
      * changed, turned and swung as far as it has.
@@ -328,6 +335,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onNewRun: (seed) => game.newRun?.(seed),
       onConfirmNewRun: () => game.confirmNewRun?.(),
       onChooseStyle: (style) => game.chooseStyle?.(style),
+      onChooseTier: (tier) => game.chooseTier?.(tier),
+      onChooseHints: (on) => game.chooseHints?.(on),
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
       ...(game.resetProgress === undefined
@@ -343,6 +352,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         if (cue !== null) audio.play(cue, steps * FIXED_STEP_MS);
       },
       onLeaveShop: () => game.leaveShop?.(),
+      onFocusMove: () => audio.play({ name: "hover" }, steps * FIXED_STEP_MS),
       settings,
     });
     cleanups.push(() => hud.dispose());
@@ -453,10 +463,13 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         juice = stepJuice(juice, dtMs);
         banter = stepBanter(banter, dtMs);
         show.stepMarks(dtMs);
-        const presses = input.presses(0);
-        const asked = presses > pressesSeen;
-        pressesSeen = presses;
-        moments.step(dtMs, asked);
+        controls.poll();
+        const hands = controls.step(dtMs, {
+          open: !game.waiting,
+          aim: game.state.aim,
+          toBoard: (pointer) => stage.viewportToBoard(pointer),
+        });
+        moments.step(dtMs, hands.pressed);
         // In a hit-stop the game stands still. A click in it throws nothing, as in a flight. The
         // same holds while a screen waits for the player, though the screen's own time moves on.
         if (stopped) return;
@@ -478,10 +491,15 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           juice = JUICE_START;
           called = null;
         }
-        const snapshot = input.snapshot();
-        const aim = snapshot.pointer === null ? null : stage.viewportToBoard(snapshot.pointer);
-        const breathe = snapshot.keys.includes(BREATHE_KEY);
-        const events = game.step({ aim, breathe, throw: asked }, dtMs);
+        const { breathe } = hands;
+        const yours = yourVisit();
+        const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;
+        const events = game.step(
+          { aim: hands.aim, breathe, throw: hands.throw, push: hands.push },
+          dtMs,
+        );
+        const thrown = yours && events.some((e) => e.type === "released");
+        if (hands.throw ? thrown : aiming) controls.answered();
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
         const landed = cuesFor(events, config.seats, (landing) => {
@@ -525,6 +543,13 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         banter = say(banter, banterMoment(events, config.seats), ctx.seed);
       },
       render(again = false) {
+        // Every frame, not every step: a paused game takes no steps, and its menu has a gamepad too. It
+        // comes first, so what a press changes is in this frame, also when it would have been left out.
+        controls.poll();
+        for (const press of controls.menu()) hud.press(press);
+        // The player can't throw any more until they have picked something else up.
+        if (controls.lost()) game.pause?.();
+        if (game.paused === true) controls.rest();
         showBoard();
         // A dart sticks at another depth in another room.
         if (stage.setVenue(game.venue)) paths.clear();
@@ -540,13 +565,23 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const play = summarizePlay(state, config);
         const reducedMotion = settings.reducedMotion();
         const { waiting, paused = false } = game;
-        // Everything drawn from here on moves in steps, or follows from one of these. Only the HUD
-        // answers at once, as when the player dismisses a notice in the pause menu.
-        const changed = stage.picture.needs(steps, state, config, waiting, paused, reducedMotion);
-        if (!changed && !again) {
-          hud.update(hudModel(play, game.hudRun(), called));
-          return false;
-        }
+        const { gripped } = controls.view;
+        // The HUD answers at once, as when the player dismisses a notice in the pause menu, or picks up
+        // the gamepad there and the prompts go by its buttons.
+        const run = game.hudRun();
+        hud.update(hudModel(play, run, called));
+        hud.controls(controls.view);
+        // Everything drawn from here on moves in steps, or follows from one of these.
+        const changed = stage.picture.needs(
+          steps,
+          state,
+          config,
+          waiting,
+          paused,
+          reducedMotion,
+          gripped,
+        );
+        if (!changed && !again) return false;
         const level = lightLevel(state.timeMs, play.conditions.flicker, reducedMotion);
         // The room lives on the scene's clock, not the leg's, so it goes on behind the shop. The
         // power cut is part of the leg.
@@ -635,10 +670,12 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           ),
           active: play.phase === "aiming",
           shown,
+          gripped,
           visible: yours,
         });
         aimPoints.draw(
-          yours ? pointsNow(state, config, board) : null,
+          // It is a hint, like the checkout route: a run without hints goes without it.
+          yours && run?.stats.terms.hints !== false ? pointsNow(state, config, board) : null,
           aimAt,
           aimPointsShown(state, play.conditions, shown),
         );
@@ -646,7 +683,6 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           stage.camera.quaternion.copy(rest);
           stage.camera.updateMatrixWorld();
         }
-        hud.update(hudModel(play, game.hudRun(), called));
         hud.callout(calloutView(juice));
         hud.banter(banterView(banter));
         const gold = goldView(juice);
@@ -667,6 +703,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       venue: () => stage.venue,
       play: () => summarizePlay(game.state, game.config),
       hud: (): HudModel => hudModel(summarizePlay(game.state, game.config), game.hudRun(), called),
+      controls: () => controls.view,
       run: () => game.run(),
       juice: () => {
         const c = juice.callout;

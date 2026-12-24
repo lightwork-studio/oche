@@ -31,7 +31,7 @@ function legWith(hazard: string): RunSession {
   const run: RunState = {
     ...startRun(`saved-${hazard}`, LADDER),
     leg,
-    results: Array.from({ length: leg }, () => won),
+    results: Array.from({ length: leg }, (_, i) => ({ leg: i, ...won })),
     hazards: [hazard],
     deal: null,
     choice: null,

@@ -3,6 +3,7 @@ import { findCheckout } from "../core/ai/checkout";
 import { characterOf } from "../core/content/cast";
 import { drawHazards, drawPeople, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { STYLES, styleOf } from "../core/content/styles";
+import { LEVEL_TIER } from "../core/content/tiers";
 import { currentLeg, currentPlayer, dartsLeft } from "../core/match/match";
 import {
   checksumOf,
@@ -11,6 +12,7 @@ import {
   SAVE_FORMAT,
   SAVE_VERSION,
 } from "../core/run/save";
+import { termsOf } from "../core/run/terms";
 import { PATIENCE_MS } from "../platform/patience";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
@@ -200,6 +202,8 @@ describe("the run in the game", () => {
       last: "house-darts",
       open: STYLES.map((s) => s.id),
       profile: null,
+      tier: LEVEL_TIER,
+      hints: true,
     });
     // The second click of a double click on New run lands on a card, and is ignored.
     game.chooseStyle?.("handful");
@@ -938,6 +942,94 @@ describe("a boss in the game", () => {
     const game = inRun("ignored", { storage: savedAfter(1) });
     expect(game.run()).toMatchObject({ leg: 1, screen: null });
     expect(game.boss).toBe(false);
+  });
+});
+
+describe("the night of a new run", () => {
+  it("offers a new player the first night with the hints on, and starts on what they set", () => {
+    const storage = memorySaveStorage();
+    const game = createRunGame("nights", { storage });
+    // There is nothing to set before New run asks.
+    game.chooseTier?.("saturday");
+    game.newRun?.();
+    expect(game.hudRun()?.styles).toMatchObject({ tier: "tuesday", hints: true });
+    game.chooseTier?.("sunday");
+    expect(game.hudRun()?.styles).toMatchObject({ tier: "tuesday" });
+    game.chooseTier?.("saturday");
+    game.chooseHints?.(false);
+    expect(game.hudRun()?.styles).toMatchObject({ tier: "saturday", hints: false });
+    expect(game.run()?.saves).toBe(0);
+    pickStyle(game, "house-darts", null);
+    expect(
+      decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER).run.terms,
+    ).toEqual(termsOf("saturday", false));
+    // Nothing changes a run that plays.
+    game.chooseTier?.("tuesday");
+    game.chooseHints?.(true);
+    expect(game.hudRun()?.stats.terms).toEqual(termsOf("saturday", false));
+
+    // The next one starts from there, after a reload too, and going back forgets what was set.
+    const again = createRunGame("nights-2", { storage });
+    again.newRun?.("next");
+    idle(again, SCREEN_GUARD_MS);
+    again.confirmNewRun?.();
+    expect(again.hudRun()?.styles).toMatchObject({ tier: "saturday", hints: false });
+    again.chooseTier?.("thursday");
+    again.back?.();
+    again.newRun?.("next");
+    idle(again, SCREEN_GUARD_MS);
+    again.confirmNewRun?.();
+    expect(again.hudRun()?.styles).toMatchObject({ tier: "saturday", hints: false });
+  });
+});
+
+describe("a spare leg in the game", () => {
+  /** A new run on `tier` whose first leg was just lost without a dart. */
+  function lostFirst(tier: string, storage = memorySaveStorage()): RunGame {
+    const game = createRunGame("spare", { storage });
+    game.newRun?.();
+    pickStyle(game, "house-darts", tier);
+    finish(game, false);
+    return game;
+  }
+
+  it("goes from the result card straight back to the same leg, with new darts and no shop", () => {
+    const game = lostFirst("thursday");
+    expect(game.run()).toMatchObject({ screen: null, leg: 0 });
+    game.resultAction();
+    expect(game.run()).toMatchObject({ screen: null, leg: 0 });
+    expect(game.state.phase).toBe("aiming");
+    expect(game.state.match.legs[0]?.visits).toEqual([]);
+    expect(game.hudRun()?.stats).toMatchObject({ legsLost: 1, spares: 0 });
+
+    // That was the only spare: the next loss ends the run.
+    finish(game, false);
+    game.resultAction();
+    expect(game.run()?.screen).toBe("summary");
+  });
+
+  it("ends the run at once on the night without one", () => {
+    const game = lostFirst("saturday");
+    game.resultAction();
+    expect(game.run()?.screen).toBe("summary");
+  });
+
+  it("starts the leg again after a reload on the result card, and goes on in it after another", () => {
+    const storage = memorySaveStorage();
+    const game = lostFirst("thursday", storage);
+    game.flush();
+    const onCard = createRunGame("other", { storage });
+    onCard.continueRun?.();
+    expect(onCard.run()).toMatchObject({ screen: null, leg: 0 });
+    expect(onCard.state.phase).toBe("aiming");
+    play(onCard, 300);
+    onCard.flush();
+    const inLeg = createRunGame("another", { storage });
+    inLeg.continueRun?.();
+    expect(inLeg.state).toEqual({ ...onCard.state, guardMs: inLeg.state.guardMs });
+    finish(inLeg, false);
+    inLeg.resultAction();
+    expect(inLeg.run()?.screen).toBe("summary");
   });
 });
 

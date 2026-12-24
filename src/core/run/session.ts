@@ -31,6 +31,7 @@ import {
   awaitsChoice,
   chooseOpponent,
   finishLeg,
+  ladderOf,
   legConfig,
   legEffects,
   legOnlyIds,
@@ -56,6 +57,7 @@ import {
 } from "./shop";
 import { gearEffects } from "./style";
 import { type LegRecord, type LegWallet, recordLeg } from "./tally";
+import { attemptAt } from "./terms";
 
 /**
  * A run being played: the run's state, plus the leg at the oche with its config and its stream.
@@ -76,6 +78,9 @@ import { type LegRecord, type LegWallet, recordLeg } from "./tally";
  * cards (`choose`), once the shop has closed, before `nextLeg` can start it (`choice.ts`). The leg
  * is then played against the picked card's opponent, with its twist among the leg's effects and
  * its rules. So between two legs the order is: the shop, then the choice, then the next leg.
+ *
+ * **A spare leg.** A leg lost with a spare leg left leaves the run on that leg (`finishLeg`). There is no
+ * shop and no choice then: `nextLeg` starts the leg again, against the same opponent.
  *
  * **Saving.** `save()` gives the run as plain data, any time: the run's state, plus the leg in play
  * as a `PlaySnapshot` and its stream's position. `resumeRunSession` picks it up again, so the next
@@ -125,7 +130,8 @@ export interface RunSession {
    */
   readonly between: boolean;
   /**
-   * After a won leg, closes the shop and starts the next leg, with the player's upgrades and the
+   * After a won leg, closes the shop and starts the next leg, or after one lost with a spare leg left
+   * starts that leg again, with the player's upgrades and the
    * player's clicks held off for `guardMs` so the click that asked for it doesn't also throw.
    * Throws unless the run is still being played and is between legs (the leg at the oche is
    * finished, or the run was resumed between legs or in the shop), and the next leg's opponent,
@@ -321,9 +327,9 @@ function createSession(
   };
 
   const begin = (index: number, live: boolean): Oche => {
-    const numbers = legNumbers(run, ladder, content);
+    const numbers = legNumbers(run, ladderOf(run, ladder), content);
     const setup = setupOf(index, numbers);
-    const rng = createRngStream(legSeed(run, index));
+    const rng = createRngStream(legSeed(run, index, attemptAt(run, index)));
     const effects = withoutHazards(run.effects, legOnlyIds(run));
     const state = startPlay(setup.config, rng, [], effects, run);
     return { index, ...setup, numbers, rng, state, live };
@@ -403,7 +409,7 @@ function createSession(
       index: run.leg,
       ...setup,
       numbers,
-      rng: createRngStream(legSeed(run, run.leg), saved.draws),
+      rng: createRngStream(legSeed(run, run.leg, attemptAt(run, run.leg)), saved.draws),
       state: restorePlay(config, saved.play),
       live: true,
     };
@@ -483,12 +489,13 @@ function createSession(
         const { match, effects } = step.state;
         // The shop is shut during a leg, so the upgrades are the ones the leg was played with.
         run = finishLeg(run, match, effects, ladder, ownOf(), walletAt(step.state), content);
-        if (run.status === "playing") run = openShop(run, content, table);
+        const won = run.leg > oche.index;
+        if (run.status === "playing" && won) run = openShop(run, content, table);
       }
       return { ...step, checkpoint: step.events.some(isCheckpoint) };
     },
     nextLeg(guardMs = 0) {
-      const finished = oche.state.phase === "leg-over" && oche.index !== run.leg;
+      const finished = oche.state.phase === "leg-over";
       const waiting = !oche.live && oche.index === run.leg;
       if (run.status !== "playing" || !(finished || waiting)) {
         throw new Error("there is no next leg to start");
@@ -514,7 +521,7 @@ function createSession(
       run = chooseOpponent(run, risk);
     },
     record() {
-      if (!oche.live || oche.index !== run.leg || run.status !== "playing") return null;
+      if (!oche.live || oche.state.phase === "leg-over" || run.status !== "playing") return null;
       return recordLeg(run, oche.state.match, PLAYER, ladder, walletAt(oche.state));
     },
     renumber(number) {

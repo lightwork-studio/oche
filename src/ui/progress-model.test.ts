@@ -149,6 +149,16 @@ describe("the record book", () => {
     ]);
   });
 
+  it("keeps the runs won on each night", () => {
+    const tiers = { tuesday: { won: 3, lost: 4 }, saturday: { won: 0, lost: 2 } };
+    const book = bookOf(input({ profile: { ...NEW_PROFILE, tiers } }));
+    expect(book.stats.find((g) => g.title === "Runs won by night")?.rows).toEqual([
+      { label: "Tuesday Night", value: "3 of 7" },
+      { label: "Thursday Night", value: "–" },
+      { label: "Saturday Night", value: "0 of 2" },
+    ]);
+  });
+
   it("says why what is earned now isn't kept", () => {
     for (const unsaved of ["newer", "locked", "storage"] as const) {
       expect(bookOf(input({ unsaved })).note).toBe(PROGRESS_NOT_SAVING[unsaved]);

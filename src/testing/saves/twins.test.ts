@@ -4,10 +4,12 @@ import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { CONTENT_KINDS, type ContentKind, maxLevel } from "../../core/content/schema";
 import { SHOP } from "../../core/content/shop";
 import { FIRST_STYLE, STYLES } from "../../core/content/styles";
+import { TIERS } from "../../core/content/tiers";
 import { currentLeg, visitDartsOf } from "../../core/match/match";
 import { PLAYER } from "../../core/run/run";
 import { type RunSession, resumeRunSession, startRunSession } from "../../core/run/session";
 import { isStaple } from "../../core/run/shop";
+import { attemptAt } from "../../core/run/terms";
 import { createHand } from "./hand";
 import {
   DIMENSIONS,
@@ -44,7 +46,7 @@ const legOf = (seed: string, plan: LegPlan): RunSession =>
   resumeRunSession({ run: runWithLeg(seed, plan), leg: null }, { ladder: LADDER });
 
 function twinLeg(seed: string, plan: LegPlan, seen: Seen): void {
-  playLeg(playTwins(legOf(seed, plan), seed, seen), createHand(seed, plan.hand), seen);
+  playLeg(playTwins(legOf(seed, plan), seed, seen), createHand(seed, plan.hand, plan.flick), seen);
 }
 
 const levelled = (id: string, level: number): string => `${id}@${level}`;
@@ -153,6 +155,34 @@ describe("a leg that is saved and loaded all the way goes as one that isn't", ()
     );
   });
 
+  it("plays every night, with and without hints, and legs that were lost before", () => {
+    const runs = cases.map(({ seed, picks }) => legOf(seed, planOf(picks)).run);
+    const nights = new Set(runs.map(({ terms }) => `${terms.tier}, hints ${terms.hints}`));
+    expect([...nights].sort()).toEqual(
+      TIERS.flatMap(({ id }) => [`${id}, hints false`, `${id}, hints true`]).sort(),
+    );
+    const goes = new Set(runs.map((run) => attemptAt(run, run.leg)));
+    const most = Math.max(...TIERS.map((t) => t.spares));
+    expect([...goes].sort()).toEqual(Array.from({ length: most + 1 }, (_, times) => times));
+  });
+
+  it("plays a leg that was lost before with other darts, and so one thrown with a flick", () => {
+    const night: Picks[number] = ["night", "tuesday"];
+    const darts = (picks: Picks): string => {
+      const session = legOf("other-darts", planOf([night, ...picks]));
+      const plan = planOf(picks);
+      playLeg(
+        playTwins(session, "other-darts", nothingSeen()),
+        createHand("other-darts", plan.hand, plan.flick),
+        nothingSeen(),
+      );
+      return JSON.stringify(session.state.match.legs);
+    };
+    const legs = [[], [["lost before", "1"]], [["lost before", "2"]], [["controls", "flick"]]];
+    expect(new Set(legs.map((picks) => darts(picks as unknown as Picks))).size).toBe(legs.length);
+    expect(darts([["hints", "off"]])).toBe(darts([]));
+  });
+
   it(
     "with busts, one of them forgiven, a visit that runs out, an extra dart, and either winner",
     TIMEOUT,
@@ -207,7 +237,7 @@ describe("a leg with somebody on 1 saves and loads", () => {
     for (let i = 1; i <= tries; i++) {
       const seed = `${what}, ${plan.quirk ?? "no habit"}, ${plan.starter} first, ${i}`;
       const session = legOf(seed, plan);
-      const hand = createHand(seed, plan.hand);
+      const hand = createHand(seed, plan.hand, plan.flick);
       while (!session.between && !happens(session)) {
         if (session.step(hand.input(session), STEP_MS).checkpoint) hand.next();
       }
@@ -252,26 +282,35 @@ describe("a whole run that is saved and loaded all the way goes as one that isn'
   const profiles = Object.values(PROFILES);
   /**
    * Run `i`, by a player with one profile or another, the first with little open to them, and a starting
-   * style that changes from one round of the profiles to the next. The first round has the second style.
+   * style, a night, the hints and a way to throw that change from one round of the profiles to the next.
+   * The first round has the second style.
    */
   const play = (name: string, i: number, ladder: Ladder, alone = false): Played => {
     const seed = `${name}-${i}`;
     const round = Math.floor((i - 1) / profiles.length);
     const style = STYLES[(round + 1) % STYLES.length]?.id ?? FIRST_STYLE;
-    const start = { ...profiles[(i - 1) % profiles.length], style };
-    return playRun(startRunSession(seed, { ladder }, start), seed, ladder, { alone });
+    const tier = TIERS[round % TIERS.length]?.id ?? "";
+    const start = { ...profiles[(i - 1) % profiles.length], style, tier, hints: round % 2 === 0 };
+    const flick = round % 2 === 1;
+    return playRun(startRunSession(seed, { ladder }, start), seed, ladder, { alone, flick });
   };
 
-  it("a run that is won, over every leg of the ladder", TIMEOUT, () => {
+  // Whether it lost a leg on the way and played it again on a spare leg.
+  it.each([
+    ["without losing any", false],
+    ["with a leg lost and played again", true],
+  ])("a run that is won, over every leg of the ladder, %s", TIMEOUT, (_, spared) => {
     // The hand loses some of these, which is found out without saving. Another seed takes over when a
     // change of the game moves them.
-    const tries = 20;
+    const tries = 60;
     for (let i = 1; i <= tries; i++) {
       const which = 1 + (i - 1) * profiles.length;
-      if (play("easy-run", which, EASY_LADDER, true).run.status !== "won") continue;
+      const { run: found } = play("easy-run", which, EASY_LADDER, true);
+      if (found.status !== "won" || found.results.some((r) => !r.won) !== spared) continue;
       const { run, legs } = play("easy-run", which, EASY_LADDER);
       expect(run.status).toBe("won");
-      expect(legs).toBe(EASY_LADDER.legs.length);
+      expect(run.results.filter((r) => r.won)).toHaveLength(EASY_LADDER.legs.length);
+      expect(legs).toBe(run.results.length);
       expect(run.upgrades.length).toBeGreaterThan(1);
       expect(run.unlocked.length).toBeLessThan(GAME_CONTENT.ofKind("upgrade").length);
       expect(run.number).toBeGreaterThan(1);

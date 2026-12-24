@@ -264,6 +264,10 @@ Keyboard focus is a ring with a thin gap inside it, so the ring stands off the c
 round. On wood it is brass with a dark gap. On card stock brass doesn't show (1.3:1), so the ring
 is dark with a gap in the card's cream.
 
+With the mouse and the keyboard the browser decides when the ring shows. With a gamepad there is no
+pointer to see, so something always has the focus and the ring always shows. A slider's handle is too
+small to carry it, so there it goes round the whole row.
+
 | Token                  | Value     | Use                                      |
 | ---------------------- | --------- | ---------------------------------------- |
 | `--kit-focus`          | `#e8ae47` | The ring on wood, slate and the 3D scene |
@@ -318,6 +322,7 @@ The number beside the aim, which shows what the aimed field scores once effects 
 It is small and a little see-through, and fades with the smoke over the aim.
 It is brass light with a triangle up for more than the field's plain score, alarm with a triangle
 down for less, ink without a triangle for the same, and the word "Bust" for a bust.
+A run without hints doesn't show it.
 
 ### Colour-blind safety
 
@@ -445,6 +450,10 @@ upper left as if by the lamp over the board. It is built in code (`src/render/ha
 
 _The hand drawn back, ready to throw (`hand-rest`)._
 
+**The reticle with the Flick controls.** While the button is held the reticle's ring closes and an arrow
+over it points up: the hand has the dart, and this is the way to push. The mouse pointer is gone for that
+moment and the reticle stays where it was. It opens again as the dart leaves or the player draws back.
+
 ## The crowd and the big moments
 
 The crowd are silhouettes with their backs to the player, watching the board: carved shapes, near
@@ -499,7 +508,9 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Card stock       | `.hud-cardstock`                            | Cream card with a printed rule: the shop's beer mats (`.hud-offer`) and fixture cards (`.hud-opponent`). |
 | Badge            | `.hud-badge`, brass with `.hud-badge-brass` | An enamel plate in small capitals: "Out" before the checkout route.                                      |
 | List             | `.hud-select`                               | A sunken field with a list to pick from: the desktop build's resolution.                                 |
-| Key cap          | `.hud-key`                                  | A cream key with a dark side: the key that does the same as a click.                                     |
+| Key cap          | `.hud-key`                                  | A cream key with a dark side: the key, or the gamepad's button, that does the same as a click.           |
+| Gamepad prompts  | `.hud-prompts`                              | A dark strip at the bottom right with the buttons that work on every screen, while a gamepad is in use.  |
+| Night            | `.hud-night-tier`                           | One of the three nights over the styles. The picked one is navy enamel with a white line inside.         |
 | Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                             |
 | Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.             |
 | Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.        |

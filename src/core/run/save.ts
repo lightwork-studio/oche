@@ -8,7 +8,7 @@ import { MAX_STREAM_DRAWS } from "../rng";
 import { decodeSaveFile, encodeSaveFile, type Migration } from "../save-file";
 import { readLegNumbers } from "./deal";
 import { WALLET_MAX } from "./economy";
-import { readRunState } from "./run";
+import { ladderOf, readRunState } from "./run";
 import type { RunSave } from "./session";
 
 export {
@@ -30,8 +30,9 @@ export {
  * the upgrades' levels (`v7ToV8`), version 9 which tables dealt the leg and the numbers it is played
  * with (`v8ToV9`), so that a change to those tables needs no new version (`deal.ts`), version 10
  * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`), version 11 who
- * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`), and
- * version 12 the style the run was started with, and its numbers (`v11ToV12`).
+ * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`),
+ * version 12 the style the run was started with, and its numbers (`v11ToV12`), and version 13 the terms
+ * the run is played on, and which leg each result is of (`v12ToV13`).
  *
  * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
  * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
@@ -41,7 +42,7 @@ export {
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -668,6 +669,45 @@ export function v11ToV12(data: unknown): unknown {
   return { ...data, run: { ...data.run, style: V12_STYLE, gear: { ...V12_GEAR } } };
 }
 
+/**
+ * The terms every run was played on up to version 12, as version 13 has them. Kept here and not read from
+ * the tiers, so the migration stays as it was written when they change.
+ */
+const V13_TERMS = Object.freeze({
+  tier: "thursday",
+  hints: true,
+  spares: 0,
+  tierScore: 1,
+  hintsScore: 1,
+  wage: 1,
+});
+
+/**
+ * Version 12 to 13, the difficulty tiers and the hints (M4.T6): the run gains the terms it is played on
+ * (`RunState.terms`), and each finished leg says which leg of the ladder it was (`LegRecord.leg`). Up to
+ * version 12 the first lost leg was the last, the hints were always on and nothing multiplied the score,
+ * so the run goes on exactly so, on the tier that leaves the ladder as it is written. Its results had one
+ * leg each, in order. Either field, which version 12 never wrote, is rejected with a `DataError`, and data
+ * that isn't shaped like version 12 is passed on as it is, for the reader to reject.
+ */
+export function v12ToV13(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  if (Object.hasOwn(data.run, "terms")) {
+    throw new DataError("save.data.run.terms: version 12 has no such field");
+  }
+  const { results } = data.run;
+  const numbered = Array.isArray(results)
+    ? results.map((result: unknown, leg) => {
+        if (!isRecord(result)) return result;
+        if (Object.hasOwn(result, "leg")) {
+          throw new DataError(`save.data.run.results[${leg}].leg: version 12 has no such field`);
+        }
+        return { leg, ...result };
+      })
+    : results;
+  return { ...data, run: { ...data.run, terms: { ...V13_TERMS }, results: numbered } };
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -681,6 +721,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   9: v9ToV10,
   10: v10ToV11,
   11: v11ToV12,
+  12: v12ToV13,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -753,6 +794,7 @@ function readRunSave(data: unknown, ladder: Ladder, content: ContentRegistry): R
     throw new DataError("save.data.leg: the leg has a lower run score than the run brought");
   }
   // Last, because what the leg is played with follows from the run and the pick.
-  const numbers = readLegNumbers(saved.numbers, "save.data.leg.numbers", run, ladder, content);
+  const played = ladderOf(run, ladder);
+  const numbers = readLegNumbers(saved.numbers, "save.data.leg.numbers", run, played, content);
   return { run, leg: { ...saved, numbers } };
 }

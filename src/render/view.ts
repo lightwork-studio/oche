@@ -6,6 +6,8 @@ import type { OpponentChoice } from "../core/run/choice";
 import type { RunStats, RunStatus } from "../core/run/run";
 import type { ShopView } from "../core/run/shop";
 import type { Vec2 } from "../core/vec2";
+import type { ControlsView } from "../platform/controls";
+import type { PadTracker } from "../platform/gamepad";
 import type { InputTracker } from "../platform/input";
 import type { LoadResult, SaveResult } from "../platform/save-slot";
 import type { SettingsStore } from "../platform/settings";
@@ -58,6 +60,8 @@ export interface SceneView {
   venue?(): VenueId;
   /** The leg being played, for the test hook. Scenes without a game leave it out. */
   play?(): PlaySummary;
+  /** What the player plays with, and how their last flick went. Scenes without a game leave it out. */
+  controls?(): ControlsView;
   /** What the HUD shows, the model it draws from. Scenes without a HUD leave it out. */
   hud?(): HudModel;
   /** The run being played, for the test hook, or null outside a run. */
@@ -165,6 +169,8 @@ export interface SceneContext {
   /** All randomness a scene uses comes from here, so a seed replays exactly. */
   readonly rng: Rng;
   readonly input: InputTracker;
+  /** The gamepad, if there is one. */
+  readonly pads: PadTracker;
   /** The player's settings, kept between sessions. */
   readonly settings: SettingsStore;
   /** Where sounds go. */

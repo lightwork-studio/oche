@@ -40,6 +40,24 @@ describe("the simulator's command line", () => {
     });
   });
 
+  it("reads the tier for runs and a replay, and takes none for what has no run", () => {
+    expect(parseCommand(["--runs", "5", "--tier", "saturday"])).toMatchObject({
+      mode: "batch",
+      args: { tier: "saturday" },
+    });
+    expect(parseCommand(["--replay", "x", "--skill", "2", "--tier=tuesday"])).toMatchObject({
+      mode: "replay",
+      tier: "tuesday",
+    });
+    const plain = parseCommand(["--runs", "5"]);
+    expect(plain.mode === "batch" && plain.args.tier).toBeUndefined();
+    expect(() => parseCommand(["--tier", "sunday"])).toThrow(/--tier takes tuesday, thursday, sat/);
+    expect(() => parseCommand(["--tier", "tuesday", "--outliers", "50"])).toThrow(
+      /whole runs only/,
+    );
+    expect(() => parseCommand(["--tier", "tuesday", "--probes", "5"])).toThrow(/whole runs only/);
+  });
+
   it("reads the starting style for runs, dealt legs and a replay", () => {
     expect(parseCommand(["--runs", "5", "--style", "handful"])).toMatchObject({
       mode: "batch",

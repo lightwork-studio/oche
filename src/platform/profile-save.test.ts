@@ -276,8 +276,8 @@ describe("the player's profile", () => {
   });
 
   it("starts and saves a run whatever numbers the file holds", () => {
-    const last = { run: 1_000_000_000, seed: "last", legs: 1, over: "lost" as const };
-    const runs = [{ ...last, left: null, lostTo: "regular" }];
+    const last = { run: 1_000_000_000, seed: "last", legs: 0, over: "lost" as const };
+    const runs = [{ ...last, lostOn: 0, left: null, losses: ["regular"] }];
     const totals = Object.fromEntries(
       Object.keys(NEW_PROFILE.totals).map((k) => [k, Number.MAX_SAFE_INTEGER]),
     ) as unknown as typeof NEW_PROFILE.totals;

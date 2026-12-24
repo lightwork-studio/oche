@@ -12,13 +12,17 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --outliers 40000 --hurry 1.33`            | Any of these with a bot that hurries more or less                         |
 | `pnpm sim --form 1500 --skill 3 --throws log.jsonl` | Writes a bot's throws to a [throw log](#fitting-the-bot-to-a-real-person) |
 | `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles)                          |
+| `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-nights)                          |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
 `--profile new` plays the runs with a new player's upgrades. `--style` takes a starting style's ID,
 whether or not that player would have it open, and goes with `--outliers` and `--replay` too. Without
-it the bots play the first one, the plain _House Darts_. Every command gives the same numbers for the
-same `--seed`, however many worker threads it uses.
+it the bots play the first one, the plain _House Darts_. `--tier` takes a night's ID and goes with whole
+runs and `--replay`. Without it the bots play the ladder as it is written and the first lost leg ends the
+run, as every report before the nights did. The outlier report refuses it: it plays single legs
+against a rival as strong as the bot, whatever the night. Every command gives the same numbers for the same `--seed`, however many
+worker threads it uses.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
 
 ## The two bots
@@ -160,6 +164,55 @@ at skill 5.
   one to look at again once the bot is fitted to real throws.
 - A balance pass that moves the ladder or an upgrade can move the styles apart: play this table again
   after one.
+
+## The nights
+
+What the three league nights (`src/core/content/tiers.ts`) are to the human bot, with the _House Darts_,
+everything unlocked and the seed `oche`: 300 runs a skill on each (`pnpm sim --runs 300 --tier <id>`).
+
+Runs won:
+
+| Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
+| -------- | ------- | ------- | ------- | ------- | ------- |
+| Tuesday  | 0.0%    | 0.0%    | 9.0%    | 58.0%   | 86.3%   |
+| Thursday | 0.0%    | 0.0%    | 0.3%    | 16.3%   | 48.3%   |
+| Saturday | 0.0%    | 0.0%    | 0.0%    | 2.0%    | 12.7%   |
+
+Legs won a run:
+
+| Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
+| -------- | ------- | ------- | ------- | ------- | ------- |
+| Tuesday  | 1.5     | 4.1     | 8.3     | 11.7    | 12.7    |
+| Thursday | 0.7     | 2.1     | 5.0     | 8.8     | 10.9    |
+| Saturday | 0.3     | 0.9     | 2.6     | 5.3     | 7.1     |
+
+Run score with the night's factor, on average:
+
+| Night    | Skill 1 | Skill 2 | Skill 3 | Skill 4 | Skill 5 |
+| -------- | ------- | ------- | ------- | ------- | ------- |
+| Tuesday  | 2,074   | 5,202   | 10,468  | 14,891  | 16,278  |
+| Thursday | 2,086   | 4,680   | 10,077  | 17,378  | 21,620  |
+| Saturday | 2,466   | 4,625   | 9,907   | 18,666  | 24,700  |
+
+Won runs that used a spare leg:
+
+| Night    | Skill 1 | Skill 2 | Skill 3  | Skill 4    | Skill 5    |
+| -------- | ------- | ------- | -------- | ---------- | ---------- |
+| Tuesday  | 0 of 0  | 0 of 0  | 24 of 27 | 129 of 174 | 123 of 259 |
+| Thursday | 0 of 0  | 0 of 0  | 1 of 1   | 34 of 49   | 83 of 145  |
+| Saturday | 0 of 0  | 0 of 0  | 0 of 0   | 0 of 6     | 0 of 38    |
+
+- **The spare legs do most of it.** On the Thursday the ladder is the one of the plain report, where the
+  first loss is the last, and yet the win rate is about three times that of the _House Darts_
+  [above](#the-styles) at skill 4, and more than twice at skill 5.
+- **A harder night pays more from skill 4 on.** At skills 2 and 3 the gentler one does, since a run there
+  gets so much further. At skill 1 a run is over so soon that it hardly matters. That is how the factors
+  were picked: with ×2 the Saturday was worth less than the Thursday at every skill. They and the
+  strengths are first values, and M4.T7 balances them.
+- A bot at skill 1 wins fewer than half of its first legs even on the Tuesday.
+- The standard error of a win rate is up to 2.9 points.
+- **The hints change nothing here.** The bot always knows its checkouts, so what playing without them costs
+  a person isn't known, and their ×1.25 is a guess.
 
 ## The outlier report
 

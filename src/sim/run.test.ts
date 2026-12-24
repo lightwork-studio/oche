@@ -59,6 +59,34 @@ describe("a simulated run", { timeout: 60_000 }, () => {
     expect(small.legs.every((l) => l.upgrades.length <= 3)).toBe(true);
   });
 
+  it("plays a lost leg again on a tier with spare legs, and stops at the first loss without", () => {
+    const plain = simulateRun("sim-tier", 2);
+    expect([plain.status, plain.spares]).toEqual(["lost", 0]);
+    const log = simulateRun("sim-tier", 2, { tier: "tuesday" });
+    expect(log.status).toBe("lost");
+    // Two spares, then the loss that ends it.
+    expect(log.spares).toBe(2);
+    expect(log.legs.filter((l) => !l.won)).toHaveLength(3);
+    log.legs.slice(1).forEach((leg, i) => {
+      const before = log.legs[i];
+      // Lost: the same leg again, with the gold it began with. Won: the next one, after a shop.
+      expect(leg.leg).toBe((before?.leg ?? 0) + (before?.won ? 1 : 0));
+      if (before?.won === false) {
+        expect(leg.goldStart).toBe(before.goldStart);
+        expect([leg.opponent, leg.twist, leg.upgrades]).toEqual([
+          before.opponent,
+          before.twist,
+          before.upgrades,
+        ]);
+        expect(leg.scored).not.toEqual(before.scored);
+      }
+    });
+    expect(log.shops.map((s) => s.leg)).toEqual(
+      log.legs.filter((l) => l.won).map((l) => l.leg + 1),
+    );
+    expect(log.total).toBe(log.score);
+  });
+
   it("goes further up the ladder the higher the skill", () => {
     const legsWon = (skill: number): number =>
       Array.from({ length: 3 }, (_, i) => simulateRun(`ladder-${i}`, skill)).reduce(

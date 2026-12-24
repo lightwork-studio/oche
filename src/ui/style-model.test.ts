@@ -6,9 +6,13 @@ import { NEW_PROFILE, type Profile, resetProfile } from "../core/meta/profile";
 import { track } from "../core/meta/track";
 import { stylesOf } from "./style-model";
 
+/** The night and the hints picked so far. */
+const NIGHT = { tier: "tuesday", hints: true };
+
 describe("the starting styles on screen", () => {
   it("show a new player one to start with, and how to get each of the others", () => {
     const { cards } = stylesOf({
+      ...NIGHT,
       last: "house-darts",
       open: ["house-darts"],
       profile: NEW_PROFILE,
@@ -35,7 +39,7 @@ describe("the starting styles on screen", () => {
       style: "old-pair",
     };
     const open = ["house-darts", "old-pair", "all-weathers"];
-    const { cards } = stylesOf({ last: "old-pair", open, profile });
+    const { cards } = stylesOf({ ...NIGHT, last: "old-pair", open, profile });
     expect(cards.map((c) => c.tag)).toEqual(["Yours", "Last used", "Locked", "Yours"]);
     expect(cards.map((c) => c.record)).toEqual(["0 of 5 runs won", "1 of 4 runs won", null, null]);
     expect(cards.map((c) => c.first)).toEqual([false, true, false, false]);
@@ -53,7 +57,7 @@ describe("the starting styles on screen", () => {
     const start = (profile: Profile, number: number, style: string) =>
       track(profile, { ...runWith([], { number }), style }, null, GAME_CONTENT).profile;
     const tags = (profile: Profile, last = profile.style) =>
-      stylesOf({ last, open: STYLES.map((s) => s.id), profile }).cards.map((c) => c.tag);
+      stylesOf({ ...NIGHT, last, open: STYLES.map((s) => s.id), profile }).cards.map((c) => c.tag);
     expect(tags(NEW_PROFILE)).toEqual(["Yours", "Yours", "Yours", "Yours"]);
     const first = start(NEW_PROFILE, 1, "house-darts");
     expect(first.styles).toEqual({});
@@ -69,7 +73,7 @@ describe("the starting styles on screen", () => {
 
   it("have every one open without a profile", () => {
     const open = STYLES.map((s) => s.id);
-    const { cards } = stylesOf({ last: "house-darts", open, profile: null });
+    const { cards } = stylesOf({ ...NIGHT, last: "house-darts", open, profile: null });
     expect(cards.every((c) => c.lock === null && c.record === null)).toBe(true);
   });
 });

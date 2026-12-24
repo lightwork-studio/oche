@@ -22,7 +22,7 @@
 }
 
 /* In a squarer window two to a row. */
-@media (max-aspect-ratio: 3 / 2) {
+@media (max-aspect-ratio: 5 / 4) {
   .hud-styles {
     width: calc(860 * var(--u));
     padding-top: calc(16 * var(--u));
@@ -118,8 +118,8 @@
   font-weight: 700;
 }
 
-/* Two rows of cards under each other need them low, where the window is no higher than it is wide. */
-@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) {
+/* Two rows of cards under each other need them low, where the window is hardly higher than it is wide. */
+@media (min-aspect-ratio: 4 / 5) and (max-aspect-ratio: 5 / 4) {
   .hud-style-lines {
     display: grid;
     /* As wide as their texts, so a long one has room beside a short one. */

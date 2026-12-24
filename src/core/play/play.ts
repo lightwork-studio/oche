@@ -225,6 +225,11 @@ export interface PlayInput {
   readonly breathe: boolean;
   /** Whether the player asked to throw since the last step. */
   readonly throw: boolean;
+  /**
+   * How far off the reticle the throw itself sends the dart, in board millimetres: what the Flick controls
+   * make of a push that leans or is too slow. Nothing when left out. Only counts with `throw`.
+   */
+  readonly push?: Vec2;
   /** Whether the player asked for a rematch since the last step. Only counts once the leg is over. */
   readonly rematch?: boolean;
 }
@@ -475,7 +480,9 @@ export function stepPlay(
         return timeOut(clocked, config, player, rng);
       }
       if (!input.throw || clocked.guardMs > 0) return { state: clocked, events: [] };
-      const released = releaseDart(thrower, params, aim, rng, next.geometry);
+      const push = clampPush(input.push);
+      const thrownAt = { x: aim.x + push.x, y: aim.y + push.y };
+      const released = releaseDart(thrower, params, thrownAt, rng, next.geometry);
       return release(clocked, config, conditions, player, released.reticle, released.landing, rng);
     }
     case "flight": {
@@ -1050,6 +1057,13 @@ function countLegs(record: readonly number[], events: readonly MatchEvent[]): re
     if (e.type === "legWon") next = next.map((n, i) => (i === e.result.winner ? n + 1 : n));
   }
   return next;
+}
+
+/** The furthest a push sends a dart off the reticle, in millimetres. */
+export const PUSH_LIMIT_MM = 150;
+
+function clampPush(push: Vec2 | undefined): Vec2 {
+  return push === undefined ? { x: 0, y: 0 } : clampAim(push, PUSH_LIMIT_MM);
 }
 
 function clampAim(aim: Vec2, limit: number): Vec2 {

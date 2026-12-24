@@ -4,6 +4,7 @@ import { type Ladder, PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { maxLevel } from "../../core/content/schema";
 import { SHOP } from "../../core/content/shop";
 import { STYLES } from "../../core/content/styles";
+import { TIERS } from "../../core/content/tiers";
 import { NEW_PROFILE } from "../../core/meta/profile";
 import { openUpgrades } from "../../core/meta/unlocks";
 import { createRng, type Rng } from "../../core/rng";
@@ -11,6 +12,7 @@ import type { DealtOpponent, OpponentCard } from "../../core/run/choice";
 import { type NewRun, PLAYER, type RunState, starterOf, startRun } from "../../core/run/run";
 import { isStaple } from "../../core/run/shop";
 import type { LegRecord } from "../../core/run/tally";
+import { sparesLeft } from "../../core/run/terms";
 import { HANDS, type HandStyle } from "./hand";
 
 /**
@@ -25,6 +27,10 @@ export interface LegPlan {
   readonly start: NewRun;
   readonly starter: "player" | "rival";
   readonly hand: HandStyle;
+  /** Whether the hand throws with the Flick controls. */
+  readonly flick: boolean;
+  /** How often the leg was lost before, as far as the night has spare legs for it. */
+  readonly lost: number;
   readonly rival: Pick<DealtOpponent, "average" | "checkoutRate">;
   readonly upgrades: readonly string[];
   readonly levels: Readonly<Record<string, number>>;
@@ -45,6 +51,9 @@ export interface Dimension {
 
 /** The upgrades a leg has: as many as fit into the case of every starting style. */
 const UPGRADES_AT_ONCE = 3;
+
+/** The most spare legs a night has, and so the most times a leg can be lost and played again. */
+const MOST_SPARES = Math.max(...TIERS.map((t) => t.spares));
 
 /** The value for a leg without any. */
 const NONE = "none";
@@ -82,6 +91,21 @@ export const DIMENSIONS: readonly Dimension[] = Object.freeze([
     STYLES.map((s) => s.id),
     (leg, style) => ({ ...leg, start: { ...leg.start, style } }),
   ),
+  dimension(
+    "night",
+    TIERS.map((t) => t.id),
+    (leg, tier) => ({ ...leg, start: { ...leg.start, tier } }),
+  ),
+  dimension("hints", ["on", "off"], (leg, v) => ({
+    ...leg,
+    start: { ...leg.start, hints: v === "on" },
+  })),
+  dimension(
+    "lost before",
+    Array.from({ length: MOST_SPARES + 1 }, (_, times) => String(times)),
+    (leg, times) => ({ ...leg, lost: Number(times) }),
+  ),
+  dimension("controls", ["click", "flick"], (leg, v) => ({ ...leg, flick: v === "flick" })),
   dimension("starter", ["player", "rival"], (leg, starter) => ({ ...leg, starter })),
   dimension("hand", HANDS, (leg, hand) => ({ ...leg, hand })),
   dimension("rival", Object.keys(RIVALS), (leg, v) => ({ ...leg, rival: RIVALS[v] ?? leg.rival })),
@@ -190,6 +214,8 @@ export function planOf(picks: Picks): LegPlan {
     start: {},
     starter: "player",
     hand: "plain",
+    flick: false,
+    lost: 0,
     rival: { average: 60, checkoutRate: 0.2 },
     upgrades: [],
     levels: {},
@@ -204,12 +230,20 @@ export function planOf(picks: Picks): LegPlan {
   }, plain);
 }
 
-const WON: LegRecord = Object.freeze({
+const WON: Omit<LegRecord, "leg"> = Object.freeze({
   won: true,
   darts: 15,
   scored: 501,
   bestVisit: 140,
   checkout: 40,
+  tally: null,
+});
+const LOST: Omit<LegRecord, "leg"> = Object.freeze({
+  won: false,
+  darts: 18,
+  scored: 340,
+  bestVisit: 100,
+  checkout: null,
   tally: null,
 });
 
@@ -245,10 +279,15 @@ export function runWithLeg(seed: string, plan: LegPlan): RunState {
   const open = plan.start.unlocked;
   const start =
     open === undefined ? plan.start : { ...plan.start, unlocked: [...open, ...plan.upgrades] };
+  const run = startRun(seed, PLACEHOLDER_LADDER, undefined, GAME_CONTENT, start);
+  const lost = Math.min(plan.lost, sparesLeft(run));
   return {
-    ...startRun(seed, PLACEHOLDER_LADDER, undefined, GAME_CONTENT, start),
+    ...run,
     leg,
-    results: Array.from({ length: leg }, () => WON),
+    results: [
+      ...Array.from({ length: leg }, (_, i) => ({ leg: i, ...WON })),
+      ...Array.from({ length: lost }, () => ({ leg, ...LOST })),
+    ],
     upgrades: plan.upgrades,
     levels: plan.levels,
     gold: 10,

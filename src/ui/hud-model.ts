@@ -3,12 +3,14 @@ import { findCharacter } from "../core/content/cast";
 import { GAME_CONTENT } from "../core/content/game";
 import type { Rarity, Trait } from "../core/content/schema";
 import { styleOf } from "../core/content/styles";
+import { tierOf } from "../core/content/tiers";
 import type { PlaySummary } from "../core/play/play";
 import type { Risk } from "../core/run/choice";
 import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import { nightLine, nightRules, scoreRows, spareNote } from "./night-model";
 import {
   bookOf,
   earnedInRun,
@@ -38,11 +40,14 @@ export interface HudModel {
   /** Whose visit is on show, for the banner over the board. Null once the leg is over. */
   readonly turn: HudTurn | null;
   readonly visit: HudVisit;
-  /** The checkout route for the player's own visit, as dart labels, or null. */
+  /**
+   * The checkout route for the player's own visit, as dart labels, or null. A run without hints never
+   * has one.
+   */
   readonly checkout: readonly string[] | null;
   /** The player's visit timer, or null when it isn't their visit. */
   readonly timer: HudTimer | null;
-  /** The player's gold, run score, hot streak and crowd, or null when no seat is human. */
+  /** The player's gold, points, hot streak and crowd, or null when no seat is human. */
   readonly economy: HudEconomy | null;
   /** The result card, once the leg is over. */
   readonly result: HudResult | null;
@@ -192,6 +197,10 @@ export interface HudRunBar {
   /** The leg, for example `Leg 4 of 9`. */
   readonly leg: string;
   readonly venue: string;
+  /** The night it is played on. */
+  readonly night: string;
+  /** The spare legs left and whether the hints are off: `2 spare legs · no hints`. Empty for neither. */
+  readonly rules: string;
 }
 
 export type HudScreen =
@@ -521,9 +530,12 @@ export interface HudResult {
   readonly legs: string;
   /**
    * The label of the card's button: `Rematch` for a single leg. In a run, `Next leg` after a win,
-   * `Run over` after a loss, and `Finish run` after winning the last leg.
+   * `Play it again` after a loss that a spare leg covers, `Run over` after any other, and `Finish run`
+   * after winning the last leg.
    */
   readonly action: string;
+  /** What a lost leg cost the player, when a spare leg covers it, or null. */
+  readonly spare: string | null;
   /** The gold the picked opponent card paid for the win, as it reads, or null. */
   readonly purse: string | null;
   readonly rows: readonly {
@@ -591,7 +603,9 @@ export function hudModel(
           },
     visit: visitOf(play, turnSeat?.name ?? "", yourTurn),
     checkout:
-      yourTurn && throwing && play.checkout !== null ? play.checkout.map((d) => d.label) : null,
+      yourTurn && throwing && play.checkout !== null && run?.stats.terms.hints !== false
+        ? play.checkout.map((d) => d.label)
+        : null,
     timer:
       yourTurn && play.timer !== null && !over
         ? {
@@ -686,7 +700,12 @@ export function times(multiplier: number): string {
 function runBarOf(run: HudRunInput): HudRunBar {
   const next = run.screen === "choice" ? run.choice : null;
   const leg = next?.leg ?? run.leg;
-  return { leg: `Leg ${leg + 1} of ${run.stats.legs}`, venue: next?.venue ?? run.venue };
+  return {
+    leg: `Leg ${leg + 1} of ${run.stats.legs}`,
+    venue: next?.venue ?? run.venue,
+    night: tierOf(run.stats.terms.tier).name,
+    rules: nightRules(run.stats),
+  };
 }
 
 const RISK_TAGS: Readonly<Record<Risk, string>> = { riskier: "Riskier", safer: "Gentler" };
@@ -845,6 +864,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
           : `Knocked out on leg ${stats.legsPlayed} of ${stats.legs}, at ${stats.venue.name}.`,
         rows: [
           { label: "Style", value: styleOf(run.style).name },
+          { label: "Night", value: nightLine(stats) },
           { label: "Legs won", value: `${stats.legsWon} of ${stats.legs}` },
           {
             label: "Venue reached",
@@ -861,7 +881,7 @@ function screenOf(run: HudRunInput): HudScreen | null {
                 : `${stats.checkouts} (best ${stats.bestCheckout})`,
           },
           { label: "Gold", value: String(stats.gold) },
-          { label: "Run score", value: String(stats.score) },
+          ...scoreRows(stats),
         ],
         earned: run.progress == null ? [] : earnedInRun(run.progress),
         seed: run.seed,
@@ -1000,10 +1020,10 @@ function shopOf(shop: HudShopInput, legs: number): HudShop {
 }
 
 /** The result card's button in a run, after the leg the run has just recorded. */
-function runAction(run: HudRunInput): string {
+function runAction(run: HudRunInput, won: boolean): string {
   switch (run.stats.status) {
     case "playing":
-      return "Next leg";
+      return won ? "Next leg" : "Play it again";
     case "won":
       return "Finish run";
     case "lost":
@@ -1063,7 +1083,8 @@ function resultOf(
     title: !won ? "Leg lost" : run?.foe.quirk?.rule === true ? `${run.opponent} beaten` : "Leg won",
     line: `${won ? "You" : name} checked out${from} in ${stats?.darts ?? 0} darts.`,
     legs: play.legsWon.join(" – "),
-    action: run === null ? "Rematch" : runAction(run),
+    action: run === null ? "Rematch" : runAction(run, won),
+    spare: !won && run?.stats.status === "playing" ? spareNote(run.stats.spares) : null,
     purse: won && run !== null && run.purse !== null ? `+${run.purse} gold for the win` : null,
     rows: result.stats.map((s, i) => ({
       name: play.seats[i]?.name ?? `Player ${i + 1}`,

@@ -1,0 +1,66 @@
+import { keyLabel, type PadKind, padLabel } from "../platform/bindings";
+import type { ControlsView } from "../platform/controls";
+
+/**
+ * What the player reads of their controls, as plain data, for the device they used last: the line under the
+ * board, how their last flick went, and the gamepad's buttons on a screen. `hud.ts` only draws it.
+ */
+
+/** The line under the board. */
+export interface HudHint {
+  readonly text: string;
+  /** Whether it is about the last flick: `good` for a clean one, `off` for any other. Null otherwise. */
+  readonly about: "good" | "off" | null;
+}
+
+export function hintOf({ device, pad, scheme, said }: ControlsView): HudHint {
+  if (said === "short") {
+    return { text: "Too short: push up, then let go", about: "off" };
+  }
+  if (said === "edge") {
+    return { text: "No room to push: bring the mouse down first", about: "off" };
+  }
+  if (said !== null) {
+    const { speed, side } = said;
+    const parts = [
+      ...(speed === "soft" ? ["Soft: the dart drops"] : []),
+      ...(speed === "hard" ? ["Hard: the dart climbs"] : []),
+      ...(side === "clean" ? [] : [`Pushed to the ${side}`]),
+    ];
+    return parts.length === 0
+      ? { text: "Clean throw", about: "good" }
+      : { text: parts.join("  ·  "), about: "off" };
+  }
+  const parts =
+    device === "gamepad"
+      ? [
+          "Left stick to aim",
+          scheme === "flick"
+            ? "Flick the right stick up to throw"
+            : `${padLabel("throw", pad)} to throw`,
+          `Hold ${padLabel("breathe", pad)} to steady your breath`,
+        ]
+      : [
+          "Move to aim",
+          scheme === "flick" ? "Hold the button, push up and let go to throw" : "Click to throw",
+          `Hold ${keyLabel("breathe")} to steady your breath`,
+        ];
+  return { text: parts.join("  ·  "), about: null };
+}
+
+/**
+ * The buttons that work on a screen, for a player with a gamepad: `A Select`, `B Back`, and where there are
+ * pages to turn, `LB RB Page`.
+ */
+export function promptsOf(
+  pad: PadKind,
+  { back, pages }: { readonly back: boolean; readonly pages: boolean },
+): readonly { readonly button: string; readonly text: string }[] {
+  return [
+    ...(pages
+      ? [{ button: `${padLabel("pageLeft", pad)} ${padLabel("pageRight", pad)}`, text: "Page" }]
+      : []),
+    { button: padLabel("confirm", pad), text: "Select" },
+    ...(back ? [{ button: padLabel("back", pad), text: "Back" }] : []),
+  ];
+}

@@ -1,4 +1,6 @@
 import "./progress.css";
+import type { MenuPress } from "../platform/controls";
+import type { FocusLayer } from "./focus";
 import {
   BOOK_PAGES,
   type BookPage,
@@ -21,6 +23,8 @@ import {
  */
 export interface RecordBook {
   update(book: HudBook | null): void;
+  /** The book, for the focus: sideways turns its pages, and up and down scroll the one that is open. */
+  readonly layer: FocusLayer;
   dispose(): void;
 }
 
@@ -36,10 +40,17 @@ const LABELS: Readonly<Record<BookPage, string>> = {
   achievements: "Achievements",
 };
 
-/** How far a key scrolls the page: a share of what is in view. */
+/** How many pages on a press turns, and how far one scrolls, as a share of what is in view. */
+const TURNS: Partial<Record<MenuPress, 1 | -1>> = {
+  left: -1,
+  pageLeft: -1,
+  right: 1,
+  pageRight: 1,
+};
+const SCROLLS: Partial<Record<MenuPress, number>> = { up: -0.2, down: 0.2 };
+
+/** How far a key scrolls the page. */
 const SCROLL_KEYS: Readonly<Record<string, number>> = {
-  ArrowUp: -0.2,
-  ArrowDown: 0.2,
   PageUp: -0.9,
   PageDown: 0.9,
 };
@@ -103,16 +114,26 @@ export function createRecordBook(
     page.scrollTop = 0;
   }
 
-  const onKey = (e: KeyboardEvent): void => {
-    if (book === null || options.blocked() || e.ctrlKey || e.altKey || e.metaKey) return;
-    const at = BOOK_PAGES.indexOf(current);
-    const turn = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    const scroll = SCROLL_KEYS[e.key];
-    if (turn !== 0) {
-      const next = BOOK_PAGES[(at + turn + BOOK_PAGES.length) % BOOK_PAGES.length] ?? current;
+  const press = (press: MenuPress): boolean => {
+    const turn = TURNS[press];
+    const scroll = SCROLLS[press];
+    if (turn !== undefined) {
+      const at = BOOK_PAGES.indexOf(current) + turn + BOOK_PAGES.length;
+      const next = BOOK_PAGES[at % BOOK_PAGES.length] ?? current;
       turnTo(next);
       buttons.find((b) => b.id === next)?.tab.focus();
     } else if (scroll !== undefined) {
+      page.scrollTop += scroll * page.clientHeight;
+    } else {
+      return false;
+    }
+    return true;
+  };
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (book === null || options.blocked() || e.ctrlKey || e.altKey || e.metaKey) return;
+    const scroll = SCROLL_KEYS[e.key];
+    if (scroll !== undefined) {
       page.scrollTop += scroll * page.clientHeight;
     } else if (e.key === "Home" || e.key === "End") {
       page.scrollTop = e.key === "Home" ? 0 : page.scrollHeight;
@@ -149,6 +170,12 @@ export function createRecordBook(
         page.scrollTop = 0;
         buttons[0]?.tab.focus();
       }
+    },
+    layer: {
+      element: box,
+      shown: () => book !== null,
+      first: () => buttons.find((b) => b.id === current)?.tab,
+      press,
     },
     dispose() {
       win.removeEventListener("keydown", onKey);

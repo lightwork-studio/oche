@@ -1,13 +1,14 @@
 import { desktopBridge } from "../platform/desktop";
 import type { SettingsStore } from "../platform/settings";
 import { createDisplaySettings } from "./display-settings";
+import type { FocusLayer } from "./focus";
 import { createResetProgress } from "./reset-progress";
 import { settingRow, toggle } from "./setting-rows";
 
 /**
  * The settings panel: a gear button in the bottom right corner of the HUD that opens a small panel
  * with the mixer (the master volume, then the effects, the music and the crowd under it), a mute
- * switch and reduced motion, and in the desktop build the display options (`display-settings.ts`).
+ * switch, how the player throws and reduced motion, and in the desktop build the display options (`display-settings.ts`).
  * In the game it also clears the player's progress, after a question (`reset-progress.ts`).
  * Changes apply at once and are kept, a volume once its slider rests. When they can't be kept, a
  * note says so.
@@ -29,6 +30,10 @@ export interface SettingsPanel {
   /** Opens the panel, as the gear does: from the title or the pause menu. */
   open(): void;
   close(): void;
+  /** One step back, as Escape does: out of the question before a reset, or out of the panel. */
+  back(): void;
+  /** The panel, for the focus. */
+  readonly layer: FocusLayer;
   dispose(): void;
 }
 
@@ -60,6 +65,9 @@ export function createSettingsPanel(
 
   const sliders = MIXER.map(([key, label, testId]) => ({ key, ...slider(label, testId) }));
 
+  const flick = toggle("Flick to throw", "flick");
+  const flickNote = el("div", "hud-setting-note", "flick-note");
+  flickNote.textContent = "Hold, push up and let go. Straight and quick flies true.";
   const mute = toggle("Mute", "mute");
   const motion = toggle("Reduce motion", "reduced-motion");
   const note = el("div", "hud-setting-note");
@@ -77,6 +85,8 @@ export function createSettingsPanel(
     title,
     ...sliders.map((s) => s.row),
     mute.row,
+    flick.row,
+    flickNote,
     motion.row,
     note,
     ...(display?.rows ?? []),
@@ -94,6 +104,7 @@ export function createSettingsPanel(
       value.textContent = String(s[key]);
     }
     mute.input.checked = s.muted;
+    flick.input.checked = s.throwing === "flick";
     motion.input.checked = settings.reducedMotion();
     box.dataset.muted = String(s.muted || s.volume === 0);
     notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
@@ -106,6 +117,9 @@ export function createSettingsPanel(
     input.addEventListener("input", () => settings.drag({ [key]: Number(input.value) }));
   }
   mute.input.addEventListener("change", () => settings.update({ muted: mute.input.checked }));
+  flick.input.addEventListener("change", () =>
+    settings.update({ throwing: flick.input.checked ? "flick" : "click" }),
+  );
   motion.input.addEventListener("change", () =>
     settings.update({ reducedMotion: motion.input.checked }),
   );
@@ -125,11 +139,18 @@ export function createSettingsPanel(
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && box.contains(focused)) focused.blur();
   };
+  const goBack = (): void => {
+    // At the question it is a no to it.
+    if (reset?.back() === true) return;
+    setOpen(false);
+    blurInside();
+  };
   /** The stops Tab cycles through while the panel is open. */
   const stops = (): readonly HTMLElement[] => [
     gear,
     ...sliders.map((s) => s.input),
     mute.input,
+    flick.input,
     motion.input,
     ...(display?.stops ?? []),
     ...(reset?.stops() ?? []),
@@ -143,10 +164,7 @@ export function createSettingsPanel(
     e.stopPropagation();
     if (e.key === "Escape") {
       e.preventDefault();
-      // At the question, Escape is a no to it.
-      if (reset?.back() === true) return;
-      setOpen(false);
-      blurInside();
+      goBack();
     } else if (e.key === "Tab" && open) {
       const all = stops();
       const at = all.indexOf(document.activeElement as HTMLElement);
@@ -179,6 +197,8 @@ export function createSettingsPanel(
     isOpen: () => open,
     open: () => setOpen(true),
     close: () => setOpen(false),
+    back: goBack,
+    layer: { element: panel, shown: () => open, first: () => sliders[0]?.input },
     dispose() {
       unsubscribe();
       stopDisplay?.();

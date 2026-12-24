@@ -17,6 +17,7 @@ import {
   type DesktopGame,
   drawnPerSecond,
   emptyFramesPerSecond,
+  flickWithMouse,
   frameTimes,
   hasSteam,
   minimizeWindow,
@@ -476,6 +477,36 @@ test("has its effects, music and crowd ready after the first click", async () =>
     await expect.poll(presses).toBeGreaterThan(before);
     expect((await heard()).failed).toEqual([]);
     expect(game.errors).toEqual([]);
+  });
+});
+
+test("holds the mouse for a flick, and has it back where it was", async () => {
+  test.setTimeout(240_000);
+  await withDesktop(async (desktop) => {
+    desktop.put("settings/display.json", WINDOWED);
+    const { page, pid } = await desktop.start();
+    await newRun(page);
+    await page.getByTestId("settings-button").click(FRAME);
+    await page.getByTestId("flick").click(FRAME);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-panel")).toBeHidden(FRAME);
+    await page.evaluate(() => {
+      const held: boolean[] = [];
+      Object.assign(window, { held });
+      document.addEventListener("pointerlockchange", () =>
+        held.push(document.pointerLockElement !== null),
+      );
+    });
+    for (const left of ["2", "1"]) {
+      // Far enough to leave the window, and the screen too.
+      const { before, after } = flickWithMouse(pid, { x: 480, y: 200 }, 900);
+      expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(3);
+      await expect(page.getByTestId("darts-left")).toHaveAttribute("data-left", left, FRAME);
+    }
+    expect(await page.evaluate(() => (window as unknown as { held: boolean[] }).held)).toEqual([
+      ...[true, false],
+      ...[true, false],
+    ]);
   });
 });
 

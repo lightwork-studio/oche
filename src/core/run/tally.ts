@@ -23,6 +23,11 @@ import type { Wallet } from "./economy";
 
 /** How the player did in one finished leg. */
 export interface LegRecord {
+  /**
+   * The ladder index of the leg. A leg lost with a spare leg left is played again (`terms.ts`), so one
+   * leg can have more than one record, each lost but the last.
+   */
+  readonly leg: number;
   readonly won: boolean;
   /** Darts the player threw, including darts the visit timer counted as misses. */
   readonly darts: number;
@@ -133,6 +138,7 @@ export function recordLeg(
   const prize = won ? foe.gold : 0;
   const last = darts[darts.length - 1];
   return {
+    leg: run.leg,
     won,
     darts: stats.darts,
     scored: stats.scored,
@@ -159,8 +165,17 @@ export function recordLeg(
 
 /** Reads a `LegRecord` from data of unknown shape. Throws a `DataError` naming the problem. */
 export function readLegRecord(value: unknown, path: string): LegRecord {
-  const r = readObject(value, path, ["won", "darts", "scored", "bestVisit", "checkout", "tally"]);
+  const r = readObject(value, path, [
+    "leg",
+    "won",
+    "darts",
+    "scored",
+    "bestVisit",
+    "checkout",
+    "tally",
+  ]);
   const record: LegRecord = {
+    leg: readNumber(r.leg, `${path}.leg`, { min: 0, integer: true }),
     won: readBoolean(r.won, `${path}.won`),
     darts: readNumber(r.darts, `${path}.darts`, { min: 0, integer: true }),
     scored: readNumber(r.scored, `${path}.scored`),

@@ -136,6 +136,8 @@ export interface Playing {
   readonly legs?: number;
   /** Without the twin that is saved and loaded, to find out how a run goes before it is worth one. */
   readonly alone?: boolean;
+  /** The hand throws with the Flick controls. */
+  readonly flick?: boolean;
 }
 
 export interface Played {
@@ -151,7 +153,7 @@ export function playRun(
   start: RunSession,
   seed: string,
   ladder: Ladder,
-  { legs = Number.POSITIVE_INFINITY, alone = false }: Playing = {},
+  { legs = Number.POSITIVE_INFINITY, alone = false, flick = false }: Playing = {},
 ): Played {
   const seen = nothingSeen();
   const luck = createRng(`${seed}/shopping`);
@@ -160,7 +162,7 @@ export function playRun(
     const { straight } = twins;
     for (;;) {
       if (straight.between) toNextLeg(twins, luck);
-      playLeg(twins, createHand(`${seed}/${straight.leg}`, "plain"), seen);
+      playLeg(twins, createHand(`${seed}/${straight.leg}`, "plain", flick), seen);
       // A run that started while the profile couldn't be read gets its number once it can.
       if (straight.run.provisional) twins.both((s) => s.renumber(s.run.number + 1));
       if (straight.run.status !== "playing" || seen.legs === legs) {
@@ -172,7 +174,10 @@ export function playRun(
   }
 }
 
-/** Takes the twins from the end of a leg, or from the shop or the cards, to the start of the next. */
+/**
+ * Takes the twins from the end of a leg, or from the shop or the cards, to the start of the next. After a
+ * leg lost with a spare left that is the same leg again, without a shop or cards.
+ */
 function toNextLeg({ straight, both }: Twins, luck: Rng): void {
   if (straight.run.shop !== null) {
     for (let i = 0; i < 6; i++) {

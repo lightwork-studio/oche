@@ -474,7 +474,7 @@ describe("the run save slot", () => {
     for (let n = 0; n < 40 && session?.run.status !== "won"; n++) {
       const { run } = startRunSession(`won-${n}`, OPTIONS);
       const dealt = dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, run.seed, last);
-      const results = Array(last).fill(won);
+      const results = Array.from({ length: last }, (_, leg) => ({ leg, ...won }));
       const at = { ...run, leg: last, results, gold: 200, ...dealt };
       session = resumeRunSession({ run: at, leg: null }, OPTIONS);
       // Saved as the game does, after every dart.

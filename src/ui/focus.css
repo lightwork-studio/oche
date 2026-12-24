@@ -1,0 +1,71 @@
+/*
+ * What a gamepad changes in the HUD: the focus, which always shows, and the prompts. The colours come from
+ * the UI kit (`kit.css`), as in hud.css.
+ */
+
+/* The browser draws the focus only after a key. With the gamepad it always shows. */
+.hud[data-device="gamepad"] :focus:not(:focus-visible) {
+  outline: calc(3 * var(--u)) solid var(--kit-focus);
+  outline-offset: calc(2 * var(--u));
+}
+
+.hud[data-device="gamepad"] .hud-offer :focus:not(:focus-visible) {
+  outline-color: var(--kit-focus-card);
+}
+
+/* A slider's handle is small, so its whole row says that it is the one. */
+.hud[data-device="gamepad"] .hud-setting:has(input[type="range"]:focus) {
+  outline: calc(2 * var(--u)) solid var(--kit-focus);
+  outline-offset: calc(2 * var(--u));
+  border-radius: var(--kit-radius-s);
+}
+
+/* The keyboard's key caps make way for the gamepad's buttons, or go where it has none. */
+.hud[data-device="gamepad"] .hud-key:not([data-control], .hud-pad-key) {
+  display: none;
+}
+
+.hud[data-device="gamepad"] .hud-key[data-control] {
+  font-size: 0;
+}
+
+.hud[data-device="gamepad"] .hud-key[data-control]::after {
+  font-size: var(--kit-text-2xs);
+}
+
+.hud[data-device="gamepad"] .hud-key[data-control="onward"]::after {
+  content: var(--pad-onward);
+}
+
+.hud[data-device="gamepad"] .hud-key[data-control="reroll"]::after {
+  content: var(--pad-reroll);
+}
+
+/* The buttons that work on every screen, under the lowest thing any of them has. */
+.hud-prompts {
+  position: absolute;
+  right: calc(64 * var(--u));
+  bottom: calc(2 * var(--u));
+  display: flex;
+  gap: var(--kit-space-4);
+  padding: calc(2 * var(--u)) var(--kit-space-4);
+  border-radius: var(--kit-radius-m);
+  background: var(--kit-panel-strong);
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-xs);
+}
+
+.hud-prompt {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+}
+
+/* How the last flick went takes the place of the controls line for a moment. */
+.hud-help[data-about="good"] {
+  color: var(--kit-good);
+}
+
+.hud-help[data-about="off"] {
+  color: var(--kit-brass-light);
+}

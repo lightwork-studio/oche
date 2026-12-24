@@ -1,0 +1,266 @@
+import { isKey } from "../platform/bindings";
+import type { MenuPress } from "../platform/controls";
+import { type Direction, nextInGrid } from "./focus-grid";
+
+/**
+ * The focus of every screen, for the arrow keys and the gamepad: one system for the menus, the shop, the
+ * cards, the styles, the record book and the settings, and for the pages to come. Which control is next is
+ * worked out from where they are (`focus-grid.ts`).
+ *
+ * A screen is a **layer**, added once. The one on show that was added last has the focus. A layer only says
+ * where the focus starts, and what a press does there that isn't about the focus (the shop's Reroll,
+ * the book's pages). Its controls are the buttons, switches, sliders, lists and fields on show in it, and
+ * need nothing done to them. One that is off is left out, unless it is only marked so (`aria-disabled`), to
+ * be read.
+ *
+ * - **Keyboard:** the arrows move the focus. Left and right belong to a slider, a list or a text field
+ *   while it has the focus. Tab, Enter and Space work as in any page.
+ * - **Gamepad:** the stick and the arrows' pad move it, the bottom button presses. Left and right change a
+ *   slider or a list. While the gamepad is in use something on the screen always has the focus, and
+ *   `data-device` on the HUD has it drawn (`focus.css`).
+ *
+ * A control that is drawn again, such as an offer that was just bought, keeps the focus: by its test ID,
+ * or else the nearest one takes it. That is for a player with the keys. A click with the mouse focuses a
+ * control too, but Enter then goes on from the screen, and must not press what stands where the click was.
+ */
+export interface FocusLayer {
+  readonly element: HTMLElement;
+  shown(): boolean;
+  /** What has the focus first, or when nothing had it as the player moved it `to` somewhere. */
+  first?(to: Direction | null): HTMLElement | null | undefined;
+  /** Takes a press for itself, and says whether it did. */
+  press?(press: MenuPress): boolean;
+}
+
+export interface FocusSystem {
+  /** Adds a layer over the ones before it. */
+  add(layer: FocusLayer): void;
+  /** Handles what the gamepad pressed, and says whether anything on a screen took it. */
+  press(press: MenuPress): boolean;
+  /** Puts the focus back where it belongs. The HUD calls it on every frame. */
+  keep(gamepad: boolean): void;
+  dispose(): void;
+}
+
+export interface FocusOptions {
+  /** Called when the focus moves by an arrow or the gamepad. */
+  readonly onMove?: () => void;
+  /** What lies over every layer, such as a notice: its controls count as the layer's own while it shows. */
+  readonly floating?: HTMLElement;
+  readonly window?: Window;
+}
+
+const CONTROLS = 'button, input, select, [tabindex="0"]';
+/** How far one step of the gamepad moves a slider. */
+const SLIDER_STEP = 5;
+
+export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
+  const win = options.window ?? window;
+  const doc = win.document;
+  const layers: FocusLayer[] = [];
+  /** What had the focus last, so it can be found again once it is drawn anew. */
+  let last: {
+    readonly layer: FocusLayer;
+    readonly element: HTMLElement;
+    readonly box: DOMRect;
+    /** Whether a press of the mouse put the focus there, and no key has been used on it since. */
+    byMouse: boolean;
+  } | null = null;
+  /** Whether the mouse was pressed after the last key or button. */
+  let mouse = false;
+
+  const top = (): FocusLayer | null => layers.filter((l) => l.shown()).at(-1) ?? null;
+  const focusedIn = (layer: FocusLayer): HTMLElement | null => {
+    const { activeElement } = doc;
+    const inside = (root: HTMLElement | undefined): boolean =>
+      root?.contains(activeElement) === true;
+    return activeElement instanceof HTMLElement &&
+      (inside(layer.element) || inside(options.floating))
+      ? activeElement
+      : null;
+  };
+  /** The controls of `layer`, with the floating ones. */
+  const controlsIn = (layer: FocusLayer): HTMLElement[] => {
+    const { floating } = options;
+    const own = controlsOf(layer.element);
+    if (floating === undefined || floating === layer.element) return own;
+    return [...own, ...controlsOf(floating)];
+  };
+  const note = (layer: FocusLayer, element: HTMLElement): void => {
+    last = { layer, element, box: placeOf(element), byMouse: mouse };
+  };
+  const focus = (layer: FocusLayer, element: HTMLElement): void => {
+    element.focus();
+    element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    note(layer, element);
+  };
+  const start = (layer: FocusLayer, to: Direction | null): void => {
+    const all = controlsIn(layer);
+    const wanted = layer.first?.(to);
+    const element = wanted != null && all.includes(wanted) ? wanted : all[0];
+    if (element !== undefined) focus(layer, element);
+  };
+  /** The focus is lost with the element that had it: its likeness has it now, or the nearest. */
+  const again = (layer: FocusLayer): boolean => {
+    if (last === null || last.layer !== layer) return false;
+    const { element, box } = last;
+    const all = controlsIn(layer);
+    const id = element.dataset.testid;
+    const same = all.find((e) => e === element || (id !== undefined && e.dataset.testid === id));
+    const away = (e: HTMLElement): number => {
+      const b = placeOf(e);
+      return Math.hypot(
+        b.left + b.right - box.left - box.right,
+        b.top + b.bottom - box.top - box.bottom,
+      );
+    };
+    const next =
+      same ??
+      all.reduce<HTMLElement | null>(
+        (best, e) => (best === null || away(e) < away(best) ? e : best),
+        null,
+      );
+    if (next === null) return false;
+    focus(layer, next);
+    return true;
+  };
+
+  const move = (layer: FocusLayer, to: Direction): void => {
+    const from = focusedIn(layer);
+    if (from === null) {
+      start(layer, to);
+    } else {
+      const all = controlsIn(layer);
+      const at = all.indexOf(from);
+      if (at < 0) start(layer, to);
+      else {
+        const next = all[nextInGrid(all.map(placeOf), at, to)];
+        if (next === undefined || next === from) return;
+        focus(layer, next);
+      }
+    }
+    options.onMove?.();
+  };
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+    const to = DIRECTIONS.find((d) => isKey(e, d));
+    const layer = to === undefined ? null : top();
+    if (to === undefined || layer === null) return;
+    const focused = focusedIn(layer);
+    if ((to === "left" || to === "right") && focused !== null && takesSideways(focused)) return;
+    if (layer.press?.(to) !== true) move(layer, to);
+    e.preventDefault();
+  };
+  const onPress = (): void => {
+    mouse = true;
+  };
+  const onAnyKey = (): void => {
+    mouse = false;
+    if (last !== null && last.element === doc.activeElement) last.byMouse = false;
+  };
+  // On the way down, before a panel keeps its keys and presses to itself.
+  win.addEventListener("pointerdown", onPress, { capture: true });
+  win.addEventListener("keydown", onAnyKey, { capture: true });
+  win.addEventListener("keydown", onKey, { capture: true });
+
+  return {
+    add: (layer) => layers.push(layer),
+    press(press) {
+      onAnyKey();
+      const layer = top();
+      if (layer === null) return false;
+      if (layer.press?.(press) === true) return true;
+      const focused = focusedIn(layer);
+      switch (press) {
+        case "up":
+        case "down":
+        case "left":
+        case "right":
+          if (focused === null || !change(focused, press)) move(layer, press);
+          return true;
+        case "confirm":
+          if (focused === null) start(layer, null);
+          else if (focused.getAttribute("aria-disabled") !== "true") focused.click();
+          return true;
+        default:
+          return false;
+      }
+    },
+    keep(gamepad) {
+      const layer = top();
+      if (layer === null) return;
+      const focused = focusedIn(layer);
+      if (focused !== null) {
+        if (last?.element !== focused) note(layer, focused);
+        return;
+      }
+      // With the keyboard the focus only comes back to what lost it by being drawn again. What gave it
+      // up, after a click for instance, meant to.
+      const lost =
+        last !== null &&
+        last.layer === layer &&
+        !last.byMouse &&
+        (!last.element.isConnected || isOff(last.element));
+      if (!gamepad && !lost) {
+        last = null;
+        return;
+      }
+      if (!again(layer) && gamepad) start(layer, null);
+      else if (!gamepad && focusedIn(layer) === null) last = null;
+    },
+    dispose() {
+      win.removeEventListener("pointerdown", onPress, { capture: true });
+      win.removeEventListener("keydown", onAnyKey, { capture: true });
+      win.removeEventListener("keydown", onKey, { capture: true });
+      layers.length = 0;
+    },
+  };
+}
+
+const DIRECTIONS = ["up", "down", "left", "right"] as const;
+
+/** The controls on show in `root` that can take the focus. */
+function controlsOf(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+    (e) => !isOff(e) && e.getClientRects().length > 0,
+  );
+}
+
+function isOff(element: HTMLElement): boolean {
+  return "disabled" in element && element.disabled === true;
+}
+
+/** Where a control counts as being: a setting is its whole row, so rows of different controls line up. */
+function placeOf(element: HTMLElement): DOMRect {
+  return (element.closest<HTMLElement>("label") ?? element).getBoundingClientRect();
+}
+
+/** Whether left and right already mean something to a control. */
+function takesSideways(element: HTMLElement): boolean {
+  if (element instanceof HTMLSelectElement) return true;
+  return element instanceof HTMLInputElement && element.type !== "checkbox";
+}
+
+/** Moves a slider or a list one step to the side, as the arrow keys would, and says whether it is one. */
+function change(element: HTMLElement, to: Direction): boolean {
+  if (to !== "left" && to !== "right") return false;
+  const by = to === "right" ? 1 : -1;
+  if (element instanceof HTMLInputElement && element.type === "range") {
+    const before = element.value;
+    element.value = String(Number(before) + by * SLIDER_STEP);
+    if (element.value === before) return true;
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+  if (element instanceof HTMLSelectElement) {
+    const next = Math.min(element.options.length - 1, Math.max(0, element.selectedIndex + by));
+    if (next !== element.selectedIndex) {
+      element.selectedIndex = next;
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    return true;
+  }
+  return false;
+}

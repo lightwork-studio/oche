@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { BINDINGS, keyLabel, PAD, padKind, padLabel, pickOf } from "./bindings";
+import { createPadTracker, DEAD_ZONE, type PadState } from "./gamepad";
+
+/** A pad that isn't there: the test holds its buttons. */
+function fakePad(index = 0, id = "Test Pad") {
+  const values = Array.from({ length: 17 }, () => 0);
+  const axes = [0, 0, 0, 0];
+  const state: PadState = {
+    id,
+    index,
+    connected: true,
+    axes,
+    get buttons() {
+      return values.map((value) => ({ value, pressed: value > 0 }));
+    },
+  };
+  return { state, axes, values };
+}
+
+function setup(...pads: ReturnType<typeof fakePad>[]) {
+  const page = { active: true, pads: pads.map((p) => p.state) as (PadState | null)[] };
+  const tracker = createPadTracker({ pads: () => page.pads, active: () => page.active });
+  return { page, tracker };
+}
+
+describe("the gamepad", () => {
+  it("counts each press once, however often it is looked at", () => {
+    const pad = fakePad();
+    const { tracker } = setup(pad);
+    tracker.poll();
+    expect(tracker.presses("confirm")).toBe(0);
+    pad.values[PAD.south] = 1;
+    tracker.poll();
+    tracker.poll();
+    expect([tracker.presses("confirm"), tracker.held("confirm")]).toEqual([1, true]);
+    pad.values[PAD.south] = 0;
+    tracker.poll();
+    pad.values[PAD.south] = 1;
+    tracker.poll();
+    expect(tracker.presses("confirm")).toBe(2);
+  });
+
+  it("takes a trigger once it is half way down, and lets go only further up", () => {
+    const pad = fakePad();
+    const { tracker } = setup(pad);
+    const at = (value: number): number => {
+      pad.values[PAD.rightTrigger] = value;
+      tracker.poll();
+      return tracker.presses("throw");
+    };
+    // A finger that rests on it, and one that trembles half way, throw once.
+    expect([0.1, 0.45, 0.55, 0.45, 0.52, 0.3, 0.6].map(at)).toEqual([0, 0, 1, 1, 1, 1, 2]);
+  });
+
+  it("has a dead zone in the middle of a stick, and all the way to the rim after it", () => {
+    const pad = fakePad();
+    const { tracker } = setup(pad);
+    const at = (right: number, down: number) => {
+      pad.axes.splice(0, 2, right, down);
+      tracker.poll();
+      return tracker.stick("left");
+    };
+    expect(at(DEAD_ZONE * 0.9, 0)).toEqual({ x: 0, y: 0 });
+    expect(at(0, -1)).toEqual({ x: 0, y: 1 });
+    expect(at(0, 1)).toEqual({ x: 0, y: -1 });
+    expect(at(DEAD_ZONE + 0.01, 0).x).toBeLessThan(0.02);
+    // A worn stick that says more than it should goes no further than the rim.
+    const { x, y } = at(1, -1);
+    expect(Math.hypot(x, y)).toBeCloseTo(1);
+    expect(at(Number.NaN, 0)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("lets everything go while the page isn't in front, and as the pad goes", () => {
+    const pad = fakePad();
+    const { page, tracker } = setup(pad);
+    pad.values[PAD.leftTrigger] = 1;
+    pad.axes[0] = 1;
+    tracker.poll();
+    expect(tracker.held("breathe")).toBe(true);
+    page.active = false;
+    tracker.poll();
+    expect([tracker.held("breathe"), tracker.stick("left").x, tracker.kind]).toEqual([
+      false,
+      0,
+      "xbox",
+    ]);
+    page.active = true;
+    page.pads = [null];
+    tracker.poll();
+    expect(tracker.kind).toBeNull();
+  });
+
+  it("follows the pad that was pressed last", () => {
+    const one = fakePad(0, "One");
+    const two = fakePad(1, "DualSense Wireless Controller");
+    const { tracker } = setup(one, two);
+    tracker.poll();
+    expect(tracker.kind).toBe("xbox");
+    two.values[PAD.south] = 1;
+    tracker.poll();
+    expect([tracker.kind, tracker.presses("confirm")]).toEqual(["playstation", 1]);
+    two.values[PAD.south] = 0;
+    tracker.poll();
+    expect(tracker.kind).toBe("playstation");
+  });
+
+  it("tells a touch from a pad that only lies there", () => {
+    const pad = fakePad();
+    const { tracker } = setup(pad);
+    pad.axes[0] = 0.08;
+    for (let i = 0; i < 5; i++) tracker.poll();
+    expect(tracker.touches).toBe(0);
+    pad.axes[2] = 0.7;
+    tracker.poll();
+    tracker.poll();
+    expect(tracker.touches).toBe(1);
+  });
+});
+
+describe("the bindings", () => {
+  it("name each control on every kind of pad", () => {
+    expect(padKind("Xbox 360 Controller (XInput STANDARD GAMEPAD)")).toBe("xbox");
+    expect(padKind("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)")).toBe(
+      "playstation",
+    );
+    expect(padKind("Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)")).toBe(
+      "nintendo",
+    );
+    for (const kind of ["xbox", "playstation", "nintendo"] as const) {
+      for (const control of ["throw", "breathe", "confirm", "back", "pause", "reroll"] as const) {
+        expect(padLabel(control, kind), `${control} on ${kind}`).not.toMatch(/^(Button.*)?$/);
+      }
+    }
+    expect([padLabel("confirm", "xbox"), padLabel("confirm", "nintendo")]).toEqual(["A", "B"]);
+    expect([keyLabel("breathe"), keyLabel("reroll")]).toEqual(["Space", "R"]);
+  });
+
+  it("have no button do two things at the same place", () => {
+    // At the oche, then on a screen.
+    for (const place of [
+      ["throw", "breathe", "pause"],
+      ["confirm", "back", "pause", "reroll", "onward", "pageLeft", "pageRight", "up", "down"],
+    ] as const) {
+      const buttons = place.flatMap((control) => [...BINDINGS[control].pad]);
+      expect(new Set(buttons).size).toBe(buttons.length);
+    }
+  });
+
+  it("read the number keys, on the top row and the keypad", () => {
+    expect(["Digit1", "Numpad9", "Digit0", "KeyA"].map(pickOf)).toEqual(["1", "9", null, null]);
+  });
+});

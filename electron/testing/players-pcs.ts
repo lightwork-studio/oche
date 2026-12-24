@@ -183,13 +183,15 @@ export function createPc(server: CloudServer, name: string) {
     },
     /**
      * Finishes a leg of the run, or of a new one on `seed` when there is none to go on with, without
-     * throwing its darts one by one. A new one has `style`, or any of them, going by `darts`.
+     * throwing its darts one by one. A new one has `style`, or any of them, going by `darts`. It is on
+     * `tier`, or without one its first lost leg ends it.
      */
     playLeg(
       seed: string,
       darts: number,
       won = true,
       style = STYLES[darts % STYLES.length]?.id,
+      tier?: string,
     ): void {
       const { saves } = playing();
       const slot = createSaveSlot(saves, RUN_SLOT, {
@@ -202,17 +204,19 @@ export function createPc(server: CloudServer, name: string) {
       const start = goesOn
         ? saved
         : { ...keeper.newRun(saved?.number ?? 0), ...(style && { style }) };
+      const night = !goesOn ? tier : saved.terms.spares > 0 ? saved.terms.tier : undefined;
       const leg = won ? legWon({ darts }) : { ...legLost(), darts };
       const dealt = runWith(
         [...(goesOn ? saved.results : []), leg],
-        { ...start, unlocked: [] },
+        { ...start, unlocked: [], ...(night === undefined ? {} : { tier: night }) },
         goesOn ? saved.seed : seed,
       );
       // A leg that was played had its opponent picked.
-      const over = dealt.status !== "playing" && dealt.choice !== null;
-      const run = over
-        ? { ...dealt, choice: { ...dealt.choice, picked: "safer" as const } }
-        : dealt;
+      const played = dealt.results.some((r) => r.leg === dealt.leg);
+      const run =
+        played && dealt.choice !== null
+          ? { ...dealt, choice: { ...dealt.choice, picked: "safer" as const } }
+          : dealt;
       const result = slot.save(encodeRunSave({ run, leg: null }));
       if (!result.ok) throw new Error(result.message);
       keeper.track(run, null);

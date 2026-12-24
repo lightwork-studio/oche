@@ -6,11 +6,12 @@ import { type Profile, readProfile } from "./profile";
  * The profile's file: a save envelope (`save-file.ts`) whose `data` is the `Profile`. It has a format
  * and versions of its own, so the run's and the profile's can change apart.
  *
- * Version 1 is the first (M4.T8), and version 2 added the starting styles (`v1ToV2`). `fixtures/` holds a profile from each version, and every one of
- * them keeps loading.
+ * Version 1 is the first (M4.T8), version 2 added the starting styles (`v1ToV2`) and version 3 the
+ * difficulty tiers and legs that can be lost and played again (`v2ToV3`). `fixtures/` holds a profile from
+ * each version, and every one of them keeps loading.
  */
 export const PROFILE_FORMAT = "oche-profile";
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 
 /** The style every run was played with in version 1. Written out, so the migration stays as it is. */
 const V2_STYLE = "house-darts";
@@ -33,6 +34,54 @@ export function v1ToV2(data: unknown): unknown {
   return { ...data, styles, style: V2_STYLE };
 }
 
+/** The tier every run up to version 2 was played on. Written out, so the migration stays as it is. */
+const V3_TIER = "thursday";
+
+/**
+ * Version 2 to 3, the difficulty tiers (M4.T6): the profile gains the runs won and lost on each tier
+ * (`Profile.tiers`), all of them on the one that plays the ladder as it was, and that tier and the hints
+ * for the next run (`Profile.tier`, `Profile.hints`). What was counted of a run changes its form:
+ * - `legs` were the finished legs, a lost last one among them while its loss could be taken back, which
+ *   `left` said. They are the won ones now;
+ * - `lostTo`, whom that leg was lost to, becomes `losses`, a list of one;
+ * - `lostOn` says which leg the run was lost on. Where the last leg counted had been won before the run
+ *   was lost, version 2 took the loss back once that leg was won again, and so does version 3.
+ * A field version 2 never wrote is rejected with a `DataError`, and data that isn't shaped like version 2 is
+ * passed on as it is, for the reader to reject.
+ */
+export function v2ToV3(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.totals)) return data;
+  for (const field of ["tiers", "tier", "hints"]) {
+    if (Object.hasOwn(data, field)) {
+      throw new DataError(`save.data.${field}: version 2 has no such field`);
+    }
+  }
+  const { runsWon: won, runsLost: lost } = data.totals;
+  const tiers = won === 0 && lost === 0 ? {} : { [V3_TIER]: { won, lost } };
+  const next = { ...data, tiers, tier: V3_TIER, hints: true };
+  const { counted } = data;
+  if (!isRecord(counted) || !Array.isArray(counted.runs)) return next;
+  const runs = counted.runs.map((run: unknown, i) => {
+    if (!isRecord(run)) return run;
+    for (const field of ["lostOn", "losses"]) {
+      if (Object.hasOwn(run, field)) {
+        throw new DataError(`save.data.counted.runs[${i}].${field}: version 2 has no such field`);
+      }
+    }
+    const { lostTo, ...rest } = run;
+    if (lostTo === undefined || typeof run.legs !== "number") return run;
+    const over = run.over === "lost";
+    const again = over && run.left !== null;
+    return {
+      ...rest,
+      legs: again ? run.legs - 1 : run.legs,
+      lostOn: over ? Math.max(0, run.legs - 1) : null,
+      losses: again ? [lostTo] : [],
+    };
+  });
+  return { ...next, counted: { ...counted, runs } };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -40,6 +89,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** `PROFILE_MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const PROFILE_MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
+  2: v2ToV3,
 });
 
 const FORMAT: SaveFormat = Object.freeze({

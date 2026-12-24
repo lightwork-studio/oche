@@ -1,6 +1,7 @@
 import { type AudioOut, createAudio } from "./audio/audio";
 import { createRng } from "./core/rng";
 import { desktopBridge } from "./platform/desktop";
+import { browserPads, type PadTracker } from "./platform/gamepad";
 import { createInputTracker, type InputTracker } from "./platform/input";
 import { browserSettingsStore, type SettingsStore } from "./platform/settings";
 import { createFrameQueue, type FrameQueue } from "./render/frame-queue";
@@ -48,7 +49,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
     target: window,
     page: { events: document, hidden: () => document.visibilityState === "hidden" },
   });
-  const services = { input, settings, audio };
+  const services = { input, pads: browserPads(window), settings, audio };
   // With its clock frozen a page has no frame times.
   const meter = options.clock === "manual" ? null : createFrameMeter(root, vsyncOn());
   const { view, loop } = startScene(root, scene, options, services, meter);
@@ -93,6 +94,7 @@ export function startApp(root: HTMLElement, scene: SceneFactory, options: AppOpt
 
 interface Services {
   readonly input: InputTracker;
+  readonly pads: PadTracker;
   readonly settings: SettingsStore;
   readonly audio: AudioOut;
 }

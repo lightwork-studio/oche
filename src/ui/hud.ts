@@ -1,11 +1,16 @@
 import "./kit.css";
 import "./hud.css";
 import "./cast.css";
+import "./focus.css";
 import { RISKS, type Risk } from "../core/run/choice";
 import type { ShopAction } from "../core/run/shop";
+import { type Control, isKey, padLabel, pickOf } from "../platform/bindings";
+import type { ControlsView, MenuPress } from "../platform/controls";
 import type { SettingsStore } from "../platform/settings";
 import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
+import { hintOf, promptsOf } from "./controls-model";
+import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
 import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } from "./hud-model";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
@@ -23,16 +28,18 @@ import { twistIcon } from "./twist-icons";
  * - Top left, the scoreboard: each player's name, legs won and remaining score, with a marker by
  *   the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
  *   darts left in the hand, how the visit ended, and on the player's own visit the checkout route.
- *   Under that, the economy: the player's gold and run score, the hot streak with its multiplier,
+ *   Under that, the economy: the player's gold and points, the hot streak with its multiplier,
  *   and the crowd meter with its multiplier.
  * - Top centre, whose throw it is, and on the player's visit the visit timer.
- * - Bottom centre, the controls.
+ * - Bottom centre, the controls, for the device the player used last (`controls-model.ts`), or for a
+ *   moment how their last flick went. On a screen, with a gamepad, its buttons, bottom right.
  * - Bottom left, the opponent: their portrait, name and role, and over them what they just said
  *   (`opponent-plate.ts`).
  * - Once the leg is over, the result card with each player's darts and average and a button:
  *   a rematch for a single leg, or in a run the next leg, or the run's summary. A won leg played
- *   against a picked opponent card names the gold the card paid. The opponent has the last word.
- * - Top right in a run, the leg and the venue. Under it, the leg's rule twist, from the opponent
+ *   against a picked opponent card names the gold the card paid, and a lost leg that a spare leg covers
+ *   says so. The opponent has the last word.
+ * - Top right in a run, the leg, the venue and the night with the spare legs left. Under it, the leg's rule twist, from the opponent
  *   card the player picked, and its detail ("701 to start"). Under that, the leg's hazards, each
  *   with its icon, its name and how far it has built up (pips filling up to its cap), dim until
  *   it acts. Under those, for a moment, what the player just unlocked or achieved
@@ -45,7 +52,7 @@ import { twistIcon } from "./twist-icons";
  *   them, the pause menu while the game is paused (`menu-panel.ts`).
  * - The opponent cards side by side, the riskier first: the opponent, their portrait and stats, the twist
  *   and its detail, and the reward. A click on a card picks it, and so do its key (1 or 2) and,
- *   once a card has the focus (the arrow keys move it), Enter.
+ *   once a card has the focus, Enter.
  * - Bottom centre over the controls in a run, a notice about the save when it couldn't be read or
  *   is from a newer version, until the player dismisses it.
  * - Below the board, the callout for a big moment ("TREBLE 20", "BUST"), which pops in and fades.
@@ -54,6 +61,8 @@ import { twistIcon } from "./twist-icons";
  *
  * Nothing but the buttons, the menus and the settings take the mouse, so clicks reach the game's
  * canvas. A press on them stops there, so the game never counts it as a throw.
+ *
+ * **The focus** goes through one system on every screen (`focus.ts`), for the arrow keys and the gamepad.
  *
  * **Escape** pauses the game in a leg or a shop, and backs out of what is open: it closes the
  * settings (and does nothing else), resumes from the pause menu, keeps the saved run at the
@@ -74,6 +83,13 @@ export interface Hud {
    * where its dart landed), or hides it.
    */
   gold(view: (GoldView & { readonly x: number; readonly y: number }) | null): void;
+  /**
+   * Shows the controls of the device the player used last: the line under the board, the key caps and the
+   * focus. Call it after `update`, on every frame.
+   */
+  controls(view: ControlsView): void;
+  /** Takes a press of the gamepad, wherever the player is. */
+  press(press: MenuPress): void;
   dispose(): void;
 }
 
@@ -93,6 +109,10 @@ export interface HudOptions {
   readonly onConfirmNewRun?: () => void;
   /** Called when the player picks the starting style for a new run, by ID. */
   readonly onChooseStyle?: (style: string) => void;
+  /** Called when the player picks the night for a new run, by the tier's ID. */
+  readonly onChooseTier?: (tier: string) => void;
+  /** Called when the player turns the hints of a new run on or off. */
+  readonly onChooseHints?: (on: boolean) => void;
   /**
    * Called when the player keeps the saved run rather than start a new one, goes back from the starting
    * styles, or closes the book.
@@ -119,10 +139,10 @@ export interface HudOptions {
   readonly onShop?: (action: ShopAction) => void;
   /** Called when the player leaves the shop for the next leg. */
   readonly onLeaveShop?: () => void;
+  /** Called when an arrow key or the gamepad moves the focus. */
+  readonly onFocusMove?: () => void;
   readonly settings: SettingsStore;
 }
-
-export const CONTROLS_HINT = "Move to aim  ·  Click to throw  ·  Hold Space to steady your breath";
 
 export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const hud = el("div", "hud", "hud");
@@ -155,7 +175,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   crowdBar.append(crowdFill);
   const crowdMult = el("span", "hud-econ-mult", "crowd-multiplier");
   const crowd = row("crowd", "Crowd", crowdBar, crowdMult);
-  economy.append(row("gold-row", "Gold", goldValue), row("score-row", "Run score", scoreValue));
+  economy.append(row("gold-row", "Gold", goldValue), row("score-row", "Points", scoreValue));
   economy.append(streak, crowd);
   side.append(board, visit, economy);
 
@@ -174,13 +194,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   turn.append(turnName, turnFirst, turnFoot);
 
   const help = el("div", "hud-help", "controls-hint");
-  help.textContent = CONTROLS_HINT;
+  const prompts = el("div", "hud-prompts", "pad-prompts");
+  prompts.hidden = true;
 
   const result = el("div", "hud-result", "result");
   const card = el("div", "hud-panel hud-card");
   const title = el("div", "hud-result-title", "result-title");
   const line = el("div", "hud-result-line", "result-line");
   const purse = el("div", "hud-result-purse", "result-purse");
+  const spare = el("div", "hud-result-spare", "result-spare");
   const lastWord = el("div", "hud-last-word", "last-word");
   const lastFace = createPortraitFrame("last-word-portrait");
   const lastText = el("div", "hud-last-word-text", "last-word-text");
@@ -189,14 +211,16 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const stats = el("table", "hud-stats", "result-stats");
   const legs = el("div", "hud-result-legs", "result-legs");
   const action = button("hud-action", "result-action", "", options.onResultAction);
-  card.append(title, line, purse, lastWord, stats, legs, action);
+  card.append(title, line, purse, spare, lastWord, stats, legs, action);
   result.append(card);
 
   const right = el("div", "hud-right");
   const runBar = el("div", "hud-panel hud-run", "run-bar");
   const runLeg = el("div", "hud-run-leg", "run-leg");
   const runVenue = el("div", "hud-run-venue", "run-venue");
-  runBar.append(runLeg, runVenue);
+  const runNight = el("div", "hud-run-night", "run-night");
+  const runRules = el("div", "hud-run-night", "run-rules");
+  runBar.append(runNight, runLeg, runRules, runVenue);
   const twist = el("div", "hud-panel hud-twist", "twist");
   const twistHead = text(el("div", "hud-hazards-head"), "Twist");
   const twistTitle = twistTitleOf("hud-twist-name", "twist-name");
@@ -299,23 +323,58 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   });
   const styles = createStylePanel(hud, {
     onChoose: (style) => options.onChooseStyle?.(style),
+    onTier: (tier) => options.onChooseTier?.(tier),
+    onHints: (on) => options.onChooseHints?.(on),
     onBack: () => options.onBack?.(),
     blocked: () => panel.isOpen(),
   });
   // The notice about the save shows over the screens and the menus.
-  hud.append(notice);
+  hud.append(notice, prompts);
   // The settings come after the shop and the menus, so their gear stays on top of them.
   const panel = createSettingsPanel(hud, options.settings, window, options.onResetProgress);
+  const focus = createFocusSystem({
+    floating: notice,
+    ...(options.onFocusMove === undefined ? {} : { onMove: options.onFocusMove }),
+  });
+  for (const layer of [
+    // The notice itself, in a leg. Everywhere else its button is one of the screen's.
+    { element: notice, shown: () => !notice.hidden },
+    { element: result, shown: () => !result.hidden, first: () => action },
+    {
+      element: screen,
+      shown: () => !screen.hidden,
+      first: (to: MenuPress | null) => {
+        const kind = current?.screen?.kind;
+        if (kind === "boss") return stepUp;
+        return kind === "summary" ? newRun : cards[to === "right" ? 1 : 0]?.button;
+      },
+    },
+    shop.layer,
+    ...menus.layers.under,
+    book.layer,
+    styles.layer,
+    menus.layers.over,
+    panel.layer,
+  ]) {
+    focus.add(layer);
+  }
+  /** One step back from what is on show, short of pausing the leg, and whether there was one. */
+  const goBack = (): boolean => {
+    if (current === null) return false;
+    if (panel.isOpen()) panel.back();
+    else if (current.pause !== null) options.onResume?.();
+    else if (BACKED.has(current.screen?.kind)) options.onBack?.();
+    else if (current.screen?.kind === "summary") options.onQuitToMenu?.();
+    else return false;
+    return true;
+  };
   // Escape, after the settings had their say: an Escape that closed them is spent.
   const onEscape = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape" || e.repeat || e.defaultPrevented || panel.isOpen()) return;
-    const model = current;
-    if (model === null) return;
-    if (model.pause !== null) options.onResume?.();
-    else if (BACKED.has(model.screen?.kind)) options.onBack?.();
-    else if (model.screen?.kind === "summary") options.onQuitToMenu?.();
-    else if (model.pausable) options.onPause?.();
-    else return;
+    if (!isKey(e, "back") || e.repeat || e.defaultPrevented || panel.isOpen()) return;
+    if (!goBack()) {
+      if (current?.pausable !== true) return;
+      options.onPause?.();
+    }
     e.preventDefault();
   };
   window.addEventListener("keydown", onEscape);
@@ -325,14 +384,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   showMotion();
   const unsubscribe = options.settings.subscribe(showMotion);
   /**
-   * The keys of the opponent cards: 1 and 2 pick, the arrows move the focus between them. The
-   * settings, open over the cards, take the keys. On a boss's announcement Enter steps up.
+   * The keys of the opponent cards: 1 and 2 pick. The settings, open over the cards, take the keys. On
+   * a boss's announcement Enter steps up.
    */
   let choosing = false;
   let announcing = false;
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
-    if (announcing && (e.code === "Enter" || e.code === "NumpadEnter")) {
+    if (announcing && isKey(e, "onward")) {
       // A focused button takes Enter as its own click.
       if (document.activeElement instanceof HTMLButtonElement) return;
       e.preventDefault();
@@ -340,14 +399,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       return;
     }
     if (!choosing) return;
-    const at = KEY_PICKS[e.code];
-    if (at !== undefined) {
-      e.preventDefault();
-      pickCard(at);
-    } else if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
-      e.preventDefault();
-      cards[e.code === "ArrowLeft" ? 0 : 1]?.button.focus();
-    }
+    const key = pickOf(e.code);
+    const at = RISKS.find((risk) => RISK_KEYS[risk] === key);
+    if (at === undefined) return;
+    e.preventDefault();
+    pickCard(at);
   };
   window.addEventListener("keydown", onKey);
 
@@ -355,7 +411,42 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   let lastTimer = "";
   let lastCallout = "";
   let lastGold = "";
+  let lastControls = "";
   return {
+    controls(view) {
+      const gamepad = view.device === "gamepad";
+      focus.keep(gamepad);
+      const hint = hintOf(view);
+      const waits = current !== null && (current.screen !== null || current.pause !== null);
+      const back = panel.isOpen() || (waits && !NO_WAY_BACK.has(current?.screen?.kind));
+      const pages = current?.screen?.kind === "book" && current.pause === null && !panel.isOpen();
+      const shown = gamepad && (waits || panel.isOpen() || current?.result != null);
+      const buttons = shown ? promptsOf(view.pad, { back, pages }) : [];
+      const key = JSON.stringify([view.device, view.pad, hint, buttons]);
+      if (key === lastControls) return;
+      lastControls = key;
+      hud.dataset.device = view.device;
+      for (const control of CAPPED) {
+        hud.style.setProperty(`--pad-${control}`, JSON.stringify(padLabel(control, view.pad)));
+      }
+      help.textContent = hint.text;
+      help.dataset.about = hint.about ?? "";
+      prompts.hidden = !shown;
+      prompts.replaceChildren(
+        ...buttons.map((b) => {
+          const prompt = el("span", "hud-prompt");
+          prompt.append(text(el("kbd", "hud-key hud-pad-key"), b.button), text(el("span"), b.text));
+          return prompt;
+        }),
+      );
+    },
+    press(press) {
+      if (focus.press(press)) return;
+      if (press === "back") goBack();
+      if (press !== "pause" || panel.isOpen()) return;
+      if (current?.pause != null) options.onResume?.();
+      else if (current?.pausable === true) options.onPause?.();
+    },
     gold(view) {
       const key =
         view === null
@@ -503,6 +594,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       if (model.run !== null) {
         runLeg.textContent = model.run.leg;
         runVenue.textContent = model.run.venue;
+        runNight.textContent = model.run.night;
+        runRules.textContent = model.run.rules;
       }
       if (summaryShown || choiceShown) turn.hidden = true;
 
@@ -614,6 +707,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         line.textContent = r.line;
         purse.hidden = r.purse === null;
         purse.textContent = r.purse ?? "";
+        spare.hidden = r.spare === null;
+        spare.textContent = r.spare ?? "";
         const header = el("tr");
         header.append(...["", "Darts", "Average"].map((h) => text(el("th"), h)));
         stats.replaceChildren(
@@ -635,6 +730,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     dispose() {
       window.removeEventListener("keydown", onKey);
       unsubscribe();
+      focus.dispose();
       window.removeEventListener("keydown", onEscape);
       menus.dispose();
       book.dispose();
@@ -654,16 +750,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   }
 }
 
+/** The screens there is no way back from, short of pausing. */
+const NO_WAY_BACK: ReadonlySet<string | undefined> = new Set(["title", "shop", "choice", "boss"]);
+
 /** The screens Escape goes back from. */
 const BACKED: ReadonlySet<string | undefined> = new Set(["confirm", "style", "book"]);
 
-/** The keys that pick a card: 1 the riskier, 2 the safer, on the top row or the keypad. */
-const KEY_PICKS: Readonly<Record<string, Risk>> = Object.fromEntries(
-  RISKS.flatMap((risk) => [
-    [`Digit${RISK_KEYS[risk]}`, risk],
-    [`Numpad${RISK_KEYS[risk]}`, risk],
-  ]),
-);
+/** The controls whose key caps say the gamepad's button instead, while it is in use. */
+const CAPPED = ["onward", "reroll"] as const satisfies readonly Control[];
 
 /** One opponent card: a button that picks it, drawn from a `HudCard`. */
 function opponentCard(
