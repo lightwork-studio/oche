@@ -7,23 +7,12 @@ import { NEW_PROFILE } from "../src/core/meta/profile";
 import { decodeProfile, encodeProfile } from "../src/core/meta/profile-save";
 import { NOTICES } from "../src/ui/hud-model";
 import { RESET_GUARD_MS } from "../src/ui/progress-model";
-import {
-  advance,
-  expect as expectSoon,
-  pickStyle,
-  readState,
-  scenarioUrl,
-  test,
-  waitForReady,
-} from "./support";
+import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
 
 /**
  * What outlives a run: the record book, the notes of what was just earned, the summary's lines and
- * the reset. The HUD draws a new screen with the next frame, and CI's software GPU can hold one up
- * for longer than the default 5 s.
+ * the reset.
  */
-const FRAME_WAIT_MS = 30_000;
-const expect = expectSoon.configure({ timeout: FRAME_WAIT_MS });
 
 const PROFILE_KEY = "oche.save.profile";
 const SIZES = [
