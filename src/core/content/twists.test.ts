@@ -238,10 +238,10 @@ describe("the rule twists", () => {
     expect(twistDetail(GAME_CONTENT.get("long-night"), {}, 14_000)).toBe("701 to start");
     expect(detail("head-start")).toBe("Your rival starts 40 points ahead");
     expect(detail("stay-on")).toBe("Score 100 or more to throw again");
-    expect(detail("quiet-night")).toBe("Trebles and doubles 25% narrower");
+    expect(detail("quiet-night")).toBe("Trebles, doubles 25% narrower");
     expect(detail("any-way-home")).toBe("Any bed can finish the leg");
     expect(detail("rowdy-house")).toBe("Full crowd: ×2 gold, +40% sway");
-    // One line each: short enough for the HUD's panel.
+    // Short, as a rough guide. That each takes one row in the HUD is measured in `e2e/twists.spec.ts`.
     for (const def of GAME_CONTENT.ofKind("twist")) {
       expect(detail(def.id).length, def.id).toBeLessThanOrEqual(35);
       expect(detail(def.id), def.id).not.toBe(def.description);

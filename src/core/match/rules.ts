@@ -28,7 +28,8 @@ import type { Hit, Ring } from "../board/hit-test";
  * is worth more, still busts on 1, because they could never get off it. `finishesFromOne`
  * (`src/core/ai/checkout.ts`) is that check, for play and for the solver alike. The way out can shut
  * while a player is on 1. A dart that scores nothing then leaves them where they are and doesn't bust
- * (`staysOnOne`): whoever scores the dart, the pipeline or the solver, lets it leave 1.
+ * (`staysOnOne`): the pipeline, which scores the dart, lets it leave 1, and the AI aims by the same
+ * rule. The solver needs none of it, because there is no route from a 1 that nothing finishes.
  *
  * The rules compare remaining scores exactly. With regulation or other whole-number values every
  * score is a whole number. A board with fractional values can leave a fractional remaining score:

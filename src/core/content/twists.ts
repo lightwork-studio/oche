@@ -386,7 +386,7 @@ export function twistDetail(
     case "stay-on":
       return `Score ${n.points} or more to throw again`;
     case "quiet-leg":
-      return `Trebles and doubles ${percent(1 - (n.width ?? 1))} narrower`;
+      return `Trebles, doubles ${percent(1 - (n.width ?? 1))} narrower`;
     case "ring-finish":
       return "Any bed can finish the leg";
     case "rowdy-house":

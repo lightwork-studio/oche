@@ -75,8 +75,9 @@ Final lists will be kept as data in `src/core/content/`.
 - **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
   pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
   Start_ (the rival starts 40 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
-  more throws again, the rival's too), _Quiet Night_ (no hazards, narrower rings), _Any Way Home_ (any
-  bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay and the hand sways).
+  more throws again, the rival's too), _Quiet Night_ (no hazards, narrower trebles and
+  doubles), _Any Way Home_ (any bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay
+  and the hand sways).
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
   start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
   darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
@@ -685,7 +686,7 @@ that lives for its leg only. _Happy Hour_, _Side Bet_ and _Rowdy House_ change w
 `modifyReward`. _Short Leg_, _Long Night_, _Head Start_ and _Winner Stays On_ are rules of the match,
 set through `modifyMatch`, which the leg resolves once before its first dart. _Closing Time_ caps the
 visit timer, _Any Way Home_ lets every ring finish for both players, and _Quiet Night_ narrows the
-rings and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
+trebles and doubles and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
 from whatever score is left and whatever may finish, so a twist needs nothing of its own there. Under
 _Any Way Home_ a dart may also leave 1, for the player and the rival, as long as one of their beds
 scores exactly 1 and may finish (`finishesFromOne`): with singles that score nothing, 1 is still a
