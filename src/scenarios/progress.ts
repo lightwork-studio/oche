@@ -12,7 +12,8 @@ import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
 import type { SceneFactory } from "../render/view";
-import { choiceRun, summaryRun } from "./runs";
+import { withDays } from "./daily";
+import { choiceRun, SCENARIO_NOW, summaryRun } from "./runs";
 import { scripted } from "./scripted-input";
 import { twistSession } from "./twists";
 
@@ -59,13 +60,13 @@ export function fourDarts(): SceneFactory {
   });
 }
 
-/** The record book of a regular, with their seventh run saved to go back to. */
+/** The record book of a regular, with some daily runs, and their seventh run saved to go back to. */
 export function recordBook(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: runFile({ ...choiceRun(), number: 7 }),
-    [PROFILE_SLOT]: encodeProfile(regular()),
+    [PROFILE_SLOT]: encodeProfile(withDays(regular())),
   });
-  return createRunScene({ storage, start: "book" });
+  return createRunScene({ storage, start: "book", now: SCENARIO_NOW });
 }
 
 /** The summary of a new player's first run, on the hardest night without hints, which earned them a lot. */

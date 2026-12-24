@@ -162,6 +162,13 @@ async function faultsOnPage({
       const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       if (rects.some((t) => !keepsTo(t, view, scrolled))) faults.push(`out of the window: ${says}`);
     }
+    // The title scrolls only for the note that nothing is saved. With all else on it, it fits.
+    const title = hud.querySelector<HTMLElement>(".hud-title-card");
+    const note = hud.querySelector<HTMLElement>('[data-testid="title-note"]');
+    if (title !== null && note?.hidden === true && onTop(title) && seen(title)) {
+      const over = title.scrollHeight - title.clientHeight;
+      if (over > 1) faults.push(`the title is ${over} px too long`);
+    }
     // A button keeps to its card and a card to its panel, not just the writing to the button.
     for (const e of hud.querySelectorAll<HTMLElement>(BOXES)) {
       const holder = e.parentElement?.closest<HTMLElement>(BOXES);

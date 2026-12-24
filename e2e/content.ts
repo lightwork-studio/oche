@@ -4,7 +4,8 @@ import { SHOP } from "../src/core/content/shop";
 import { twistDetail } from "../src/core/content/twists";
 import type { Risk } from "../src/core/run/choice";
 import { priceOf, refundOf, rerollCost } from "../src/core/run/shop";
-import { scoreFactor, termsOf } from "../src/core/run/terms";
+import { finalScore, scoreFactor, termsOf } from "../src/core/run/terms";
+import { count } from "../src/ui/daily-model";
 
 /**
  * The game's own numbers as the screens show them. The specs take a price, a reward or a factor from
@@ -43,3 +44,7 @@ export const twistLine = (id: string, rolled: Readonly<Record<string, number>> =
 /** What a night does to the run score, as its line says it. */
 export const nightFactor = (night: string, hints = true): string =>
   `Run score ×${scoreFactor(termsOf(night, hints))}`;
+
+/** The run score of `points` on `night`, as the daily run writes it. */
+export const runScore = (night: string, points: number): string =>
+  count(finalScore({ score: points, terms: termsOf(night) }));

@@ -1,5 +1,6 @@
 import "./progress.css";
 import type { MenuPress } from "../platform/controls";
+import { dailyCards } from "./daily-panel";
 import type { FocusLayer } from "./focus";
 import {
   BOOK_PAGES,
@@ -12,8 +13,8 @@ import {
 /**
  * The record book and the notes of what was just earned, in the HUD's style (`progress.css`).
  *
- * **The book** is a wide card over the board with three pages: the lifetime stats, the unlocks and
- * the achievements. The title opens it. Its tabs take the focus as it opens; the left and right arrows
+ * **The book** is a wide card over the board with four pages: the lifetime stats, the unlocks, the
+ * achievements and the days of the daily run. The title opens it. Its tabs take the focus as it opens; the left and right arrows
  * turn the page from anywhere in it, up, down, Page Up, Page Down, Home and End scroll the page, and
  * Escape goes back (`hud.ts`). With the mouse, the tabs, the wheel and the Back button do the same. A
  * press on it never reaches the game.
@@ -38,6 +39,7 @@ const LABELS: Readonly<Record<BookPage, string>> = {
   stats: "Stats",
   unlocks: "Unlocks",
   achievements: "Achievements",
+  daily: "Daily",
 };
 
 /** How many pages on a press turns, and how far one scrolls, as a share of what is in view. */
@@ -101,11 +103,12 @@ export function createRecordBook(
       const on = id === current;
       tab.setAttribute("aria-selected", String(on));
       tab.tabIndex = on ? 0 : -1;
-      count.textContent = id === "stats" ? "" : book[id].count;
+      count.textContent = id === "unlocks" || id === "achievements" ? book[id].count : "";
+      if (id === "daily") tab.hidden = book.daily === null;
       if (on) page.setAttribute("aria-label", LABELS[id]);
     }
     page.dataset.page = current;
-    page.replaceChildren(...(current === "stats" ? statCards(book) : goalCards(book[current])));
+    page.replaceChildren(...cardsOf(book, current));
   };
   function turnTo(next: BookPage): void {
     if (next === current) return;
@@ -118,8 +121,9 @@ export function createRecordBook(
     const turn = TURNS[press];
     const scroll = SCROLLS[press];
     if (turn !== undefined) {
-      const at = BOOK_PAGES.indexOf(current) + turn + BOOK_PAGES.length;
-      const next = BOOK_PAGES[at % BOOK_PAGES.length] ?? current;
+      const pages = BOOK_PAGES.filter((id) => id !== "daily" || book?.daily != null);
+      const at = pages.indexOf(current) + turn + pages.length;
+      const next = pages[at % pages.length] ?? current;
       turnTo(next);
       buttons.find((b) => b.id === next)?.tab.focus();
     } else if (scroll !== undefined) {
@@ -182,6 +186,12 @@ export function createRecordBook(
       box.remove();
     },
   };
+}
+
+function cardsOf(book: HudBook, page: BookPage): HTMLElement[] {
+  if (page === "stats") return statCards(book);
+  if (page === "daily") return book.daily === null ? [] : dailyCards(book.daily);
+  return goalCards(book[page]);
 }
 
 function statCards({ statsLine, stats }: HudBook): HTMLElement[] {

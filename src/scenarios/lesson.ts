@@ -13,7 +13,7 @@ import { createRunGame, createRunScene } from "../render/run-scene";
 import { ocheScene } from "../render/throw-scene";
 import type { SceneFactory } from "../render/view";
 import { bed } from "./legs";
-import { fullShopRun } from "./runs";
+import { fullShopRun, SCENARIO_NOW } from "./runs";
 import { twistSession } from "./twists";
 
 /** The lesson, the title as somebody new sees it, and a hint of their first runs. */
@@ -69,7 +69,12 @@ export function lessonFrom(step: LessonStep): SceneFactory {
 
 /** The title as somebody new sees it, with the lesson first. */
 export function newPlayer(): SceneFactory {
-  return createRunScene({ storage: memorySaveStorage(), start: "title", guide: true });
+  return createRunScene({
+    storage: memorySaveStorage(),
+    start: "title",
+    guide: true,
+    now: SCENARIO_NOW,
+  });
 }
 
 /** The player's first visit against two hazards that act, with the hint that explains them. */

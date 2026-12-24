@@ -578,7 +578,8 @@ _A 180 at the League Final (`crowd-league-final`)._
 | Portrait         | `.hud-portrait`                             | A character's picture in a thin brass frame.                                                              |
 | Opponent's plate | `.hud-rival`                                | The opponent beside the leg, at the bottom left: a panel with their portrait, name and role.              |
 | Banter           | `.hud-banter`                               | A strip of card over the plate, its corner pointing at the speaker, with one line in the UI face.         |
-| Record book      | `.hud-book`                                 | A wide card of three pages with tabs (`.hud-book-tab`), the open one in brass. The page scrolls.          |
+| Daily run        | `.hud-daily`                                | The title's quiet button for the daily run, with the date and the day's best in small under its name.     |
+| Record book      | `.hud-book`                                 | A wide card of four pages with tabs (`.hud-book-tab`), the open one in brass. The page scrolls.           |
 | Goal             | `.hud-goal`                                 | Something to earn: a padlock and a bar, or a brass rosette once it is done.                               |
 | Style card       | `.hud-style`                                | A starting style on card stock: green ink for what it gives, claret for its price, a padlock if locked.   |
 | Earned note      | `.hud-earned-note`                          | A small panel with a brass edge for what was just earned, beside the board, never over it.                |

@@ -116,6 +116,7 @@ describe("a run and the player's profile", () => {
     lose(game);
     game.resultAction?.();
     expect(savedProfile(storage).totals).toMatchObject({ runs: 1, runsLost: 1, legsLost: 1 });
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.newRun?.();
     pickStyle(game);
     expect(game.run()).toMatchObject({ number: 2, unlocked: OPEN });
@@ -124,6 +125,7 @@ describe("a run and the player's profile", () => {
     expect(game.run()?.unlocked).toEqual(OPEN);
     expect(savedRun(storage).unlocked).toEqual(OPEN);
     game.resultAction?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.newRun?.();
     pickStyle(game);
     expect(game.run()?.number).toBe(3);
@@ -296,6 +298,7 @@ describe("a run and the player's profile", () => {
     // The next one is a new player's.
     lose(game);
     game.resultAction?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.newRun?.();
     pickStyle(game);
     expect(game.run()?.number).toBe(2);
@@ -378,6 +381,7 @@ describe("a run and the player's profile", () => {
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 2, legsLost: 2 });
     expect(ids(savedProfile(storage).unlocks)).toContain("second-wind");
     old.resultAction?.();
+    idle(old, SCREEN_GUARD_MS + STEP);
     old.newRun?.();
     pickStyle(old);
     expect(old.run()?.number).toBe(3);
@@ -424,6 +428,7 @@ describe("a run and the player's profile", () => {
     expect(savedProfile(storage).totals.runsLost).toBe(0);
     held = false;
     order.length = 0;
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.newRun?.();
     pickStyle(game);
     expect(order.indexOf(PROFILE.save)).toBeGreaterThanOrEqual(0);
@@ -571,6 +576,7 @@ describe("a run and the player's profile", () => {
     expect(savedProfile(storage).totals).toEqual(totals);
     // The next one counts again.
     game.resultAction?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.newRun?.();
     pickStyle(game);
     expect(game.hudRun()?.progress?.counts).toBe(true);
@@ -629,6 +635,7 @@ describe("the time the game stands still while the profile is held", () => {
     const game = createRunGame("one", { storage, page, start: "play" });
     lose(game);
     game.resultAction?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.newRun?.();
     pickStyle(game);
     // The second run's loss is what the profile can't save.
@@ -661,6 +668,7 @@ describe("the time the game stands still while the profile is held", () => {
       const { game, storage, waited, letGo } = heldGame(what);
       stand(game, STEP);
       game.resultAction?.();
+      idle(game, SCREEN_GUARD_MS + STEP);
       game.newRun?.();
       pickStyle(game);
       expect(game.run()).toMatchObject({ number: 3, screen: null });

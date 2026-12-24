@@ -10,7 +10,8 @@ import type { RunStats } from "../core/run/run";
 import { setProgress } from "../core/run/sets";
 import type { ShopOfferView } from "../core/run/shop";
 import { PLAIN_TERMS, type RunTerms, termsOf } from "../core/run/terms";
-import { dartLabel, type HudRunInput, type HudShopInput, hudModel } from "./hud-model";
+import { DAILY_NOT_SAVING, DAILY_NOTICES, type HudDailyInput } from "./daily-model";
+import { dartLabel, type HudRunInput, type HudShopInput, hudModel, NOTICES } from "./hud-model";
 import { stylesOf } from "./style-model";
 
 type Dart = PlaySummary["darts"][number];
@@ -465,6 +466,7 @@ describe("the HUD in a run", () => {
       resume: "Leg 4 of 13 at The Harbour Bar, against Deckhand.",
       uncounted: null,
       note: null,
+      daily: null,
     });
   });
 
@@ -509,6 +511,97 @@ describe("the HUD in a run", () => {
     });
   });
 
+  describe("with the daily run", () => {
+    const TODAY = "2026-12-24";
+    const score = { won: false, legs: 3, points: 4000, eased: false };
+    const kept = { day: TODAY, content: "now", tries: 2, best: score };
+    const daily = (changes: Partial<HudDailyInput> = {}): HudDailyInput => ({
+      ...{ day: TODAY, content: "now", today: null, days: [], inPlay: null, unsaved: null },
+      ...{ notice: null, on: true, asked: TODAY, run: { day: TODAY, score, kept } },
+      ...changes,
+    });
+    const progress = (unsaved: "storage" | null) => ({
+      ...{ profile: NEW_PROFILE, run: 1, counts: true, unsaved, toasts: [] },
+    });
+    const model = (changes: Partial<HudRunInput>) => hudModel(play(), run(changes));
+
+    it("offers another try at its end, or the new day's after midnight", () => {
+      const again = (now: string) => {
+        const { screen } = model({ screen: "summary", daily: daily({ day: now }) });
+        return screen?.kind === "summary" ? screen.again : null;
+      };
+      expect(again(TODAY)).toEqual({ label: "Try again", day: TODAY });
+      expect(again("2026-12-25")).toEqual({ label: "Play 25 December's", day: "2026-12-25" });
+      expect(again("2027-01-01")).toEqual({ label: "Play 1 January's", day: "2027-01-01" });
+    });
+
+    it("says on the title and in the pause why it isn't saved, in its own words", () => {
+      for (const unsaved of ["newer", "locked", "storage"] as const) {
+        const says = DAILY_NOT_SAVING[unsaved];
+        const off = daily({ on: false, run: null, unsaved });
+        expect(model({ screen: "title", daily: off }).screen).toMatchObject({ note: says });
+        expect(model({ paused: true, unsaved, daily: daily({ unsaved }) }).pause?.note).toBe(says);
+        // The other run's file comes first, and in that run nothing is said of the daily one.
+        expect(model({ screen: "title", unsaved: "newer", daily: off }).screen).toMatchObject({
+          note: expect.stringContaining("Your save is from a newer version"),
+        });
+        expect(model({ paused: true, daily: off }).pause?.note).toBeNull();
+      }
+    });
+
+    it("asks before one that can't be saved, and promises a score only while those are kept", () => {
+      const ask = (unsaved: "storage" | null) => {
+        const { screen } = model({
+          ...{ screen: "confirm", unsaved: "locked", daily: daily({ unsaved: "locked" }) },
+          progress: progress(unsaved),
+        });
+        return screen?.kind === "confirm" ? [screen.title, screen.line] : null;
+      };
+      const line =
+        "Your daily run can't be read right now. It is kept as it is, and a new one can't be gone on with later.";
+      expect(ask(null)).toEqual(["Play without saving?", `${line} Its score still counts.`]);
+      expect(ask("storage")).toEqual(["Play without saving?", line]);
+      const question = (unsaved: "storage" | null) =>
+        model({ screen: "confirm", daily: daily(), progress: progress(unsaved) }).screen;
+      expect(question(null)).toMatchObject({ line: expect.stringContaining("is kept either way") });
+      expect(question("storage")).toMatchObject({
+        line: expect.not.stringContaining("is kept either way"),
+      });
+    });
+
+    it("tells of its file on the title after the other run's, and then in that run", () => {
+      const off = daily({ on: false, run: null, notice: "unreadable" });
+      const says = (changes: Partial<HudRunInput>) => model(changes).notice;
+      const title = (changes: Partial<HudRunInput>) =>
+        says({ screen: "title", daily: off, ...changes });
+      expect(title({ notice: "backup" })?.text).toBe(NOTICES.backup);
+      expect(title({})).toEqual({
+        kind: "unreadable",
+        text: "Your daily run couldn't be read. The damaged save is kept. Your scores are kept too.",
+      });
+      // It comes before the record book's own, which says that the scores are gone.
+      expect(title({ notice: "progress-unreadable" })?.text).toBe(
+        "Your daily run couldn't be read. The damaged save is kept.",
+      );
+      expect(title({ progress: progress("storage") })?.text).not.toContain("scores");
+      // In the other run nothing is said of it.
+      expect(says({ daily: off })).toBeNull();
+      expect(says({ notice: "locked", daily: off })?.text).toContain(
+        "Your saved run couldn't be read",
+      );
+      // In the daily run, or in the question before it, the notice is its own.
+      expect(says({ notice: "locked", daily: daily() })?.text).toContain(
+        "Your score still counts.",
+      );
+      expect(says({ screen: "confirm", notice: "locked", daily: daily() })?.text).toBe(
+        DAILY_NOTICES.locked,
+      );
+      expect(says({ notice: "progress-locked", daily: daily() })?.text).toBe(
+        NOTICES["progress-locked"],
+      );
+    });
+  });
+
   it("shows the pause menu over the leg with the run's seed, and only while paused", () => {
     expect(hudModel(play(), run()).pause).toBeNull();
     expect(hudModel(play(), run()).pausable).toBe(true);
@@ -548,6 +641,7 @@ describe("the HUD in a run", () => {
         { label: "Run score", value: "3120" },
       ],
       seed: "pub-42",
+      again: { label: "New run", day: null },
       earned: [],
     });
   });

@@ -14,6 +14,7 @@ import {
   statOf,
 } from "../core/meta/stats";
 import { isOpen, UNLOCKS } from "../core/meta/unlocks";
+import { count, dailyPage, type HudDailyInput, type HudDailyPage } from "./daily-model";
 
 /**
  * What the player reads of their profile (`core/meta/`), as plain data: the record book with its
@@ -51,7 +52,7 @@ export interface HudEarned {
 }
 
 /** The pages of the record book, in order. */
-export const BOOK_PAGES = ["stats", "unlocks", "achievements"] as const;
+export const BOOK_PAGES = ["stats", "unlocks", "achievements", "daily"] as const;
 export type BookPage = (typeof BOOK_PAGES)[number];
 
 export interface HudBook {
@@ -64,6 +65,8 @@ export interface HudBook {
   readonly stats: readonly HudStatGroup[];
   readonly unlocks: HudGoals;
   readonly achievements: HudGoals;
+  /** The days of the daily run, or null where there is none. */
+  readonly daily: HudDailyPage | null;
 }
 
 export interface HudStatGroup {
@@ -128,7 +131,10 @@ export type ProgressNoticeKind = keyof typeof PROGRESS_NOTICES;
 export const RESET_GUARD_MS = 300;
 
 /** The record book. */
-export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
+export function bookOf(
+  { profile, unsaved }: HudProgressInput,
+  daily: HudDailyInput | null = null,
+): HudBook {
   return {
     kind: "book",
     title: "Record book",
@@ -163,6 +169,7 @@ export function bookOf({ profile, unsaved }: HudProgressInput): HudBook {
       ),
       "Feats for the league's wall. Win or lose, every leg counts.",
     ),
+    daily: daily === null ? null : dailyPage(daily),
   };
 }
 
@@ -278,11 +285,6 @@ function statGroups(profile: Profile): HudStatGroup[] {
       ],
     },
   ];
-}
-
-/** A number as it reads: `12,345`. The same everywhere, whatever the system's language. */
-function count(value: number): string {
-  return String(value).replace(/\B(?=(\d{3})+$)/g, ",");
 }
 
 /** The runs finished with a style: `2 of 9`, or null before the first. */

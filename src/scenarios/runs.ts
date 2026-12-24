@@ -115,6 +115,9 @@ export function choice(): SceneFactory {
   return createRunScene({ storage, start: "play", profile: false });
 }
 
+/** The clock of every scenario that says what day it is: the evening of the 24th of December 2026. */
+export const SCENARIO_NOW = (): Date => new Date(2026, 11, 24, 20);
+
 /** The run-end summary of a run lost on its fifth leg, at the Harbour Bar. */
 export function summary(): SceneFactory {
   const storage = memorySaveStorage({
@@ -215,7 +218,7 @@ export function title(): SceneFactory {
   const storage = memorySaveStorage({
     [RUN_SLOT]: encodeRunSave({ run: shopRun(), leg: null }),
   });
-  return createRunScene({ storage });
+  return createRunScene({ storage, now: SCENARIO_NOW });
 }
 
 /** The pause menu over a new run's first leg, which is saved nowhere. */

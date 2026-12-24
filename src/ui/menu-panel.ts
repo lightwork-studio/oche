@@ -1,8 +1,10 @@
 import { parseSeedInput } from "../core/run/seed";
 import { isKey } from "../platform/bindings";
 import { desktopBridge } from "../platform/desktop";
+import { createDailyEntry } from "./daily-panel";
 import type { FocusLayer } from "./focus";
 import type { HudPause, HudScreen, HudTitle } from "./hud-model";
+import { button, el, overlay, text } from "./menu-parts";
 
 /**
  * The menus over the board, in the HUD's style (`hud.css`):
@@ -10,6 +12,7 @@ import type { HudPause, HudScreen, HudTitle } from "./hud-model";
  * - **The title**: the game's name, Continue when there is a saved run to go on with (with where
  *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
  *   (`progress-panel.ts`) and Settings.
+ *   The daily run is one quiet button, with the date and the day's best on it (`daily-panel.ts`).
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
  *   build adds Quit game, since a fullscreen window has no close button. Somebody new is offered the
  *   lesson first, with New run right under it. Later the lesson is a quiet button further down.
@@ -44,6 +47,8 @@ export interface MenuPanelOptions {
   readonly onSettings: () => void;
   readonly onOpenBook: () => void;
   readonly onStartLesson: () => void;
+  /** The daily run, with the day its button said. */
+  readonly onStartDaily: (day: string) => void;
 }
 
 export function createMenuPanel(
@@ -53,6 +58,7 @@ export function createMenuPanel(
 ): MenuPanel {
   // The title.
   const title = overlay("title", "Oche");
+  title.card.classList.add("hud-title-card");
   const name = el("div", "hud-menu-name", "title-name");
   const tagline = el("div", "hud-result-line", "title-line");
   const resume = el("div", "hud-menu-resume", "title-resume");
@@ -93,6 +99,7 @@ export function createMenuPanel(
   const learn = button("hud-action hud-menu-button", "start-lesson", "How to play", () =>
     options.onStartLesson(),
   );
+  const daily = createDailyEntry((day) => options.onStartDaily(day));
   const titlePair = el("div", "hud-menu-pair");
   titlePair.append(openBook, titleSettings);
   const titleNote = el("div", "hud-menu-note", "title-note");
@@ -107,16 +114,22 @@ export function createMenuPanel(
     seedLabel,
     seedHint,
     seedError,
+    daily.button,
+    daily.safe,
     titlePair,
     titleNote,
   );
   const desktop = desktopBridge(win);
-  if (desktop !== null) {
-    titlePair.after(
-      button("hud-action hud-action-quiet hud-menu-button", "quit-game", "Quit game", () =>
-        desktop.quit(),
-      ),
-    );
+  const quitGame =
+    desktop === null
+      ? null
+      : button("hud-action hud-action-quiet hud-menu-button", "quit-game", "Quit game", () =>
+          desktop.quit(),
+        );
+  if (quitGame !== null) {
+    const pair = el("div", "hud-menu-pair");
+    pair.append(quitGame);
+    titlePair.after(pair);
   }
 
   // The question before a new run replaces the saved one.
@@ -208,6 +221,8 @@ export function createMenuPanel(
   let inBook = false;
   /** Whether the starting styles are on show for the seed that is typed in. */
   let inStyles = false;
+  /** Whether the question about an unfinished daily run was on show. */
+  let inDaily = false;
   let last = "";
 
   return {
@@ -241,22 +256,25 @@ export function createMenuPanel(
       }
       const fromStyles = inStyles;
       inStyles = screen?.kind === "style";
-      if (next === shown && !fromStyles) return;
+      const fromDaily = inDaily;
+      inDaily = screen?.kind === "daily";
+      if (next === shown && !fromStyles && !fromDaily) return;
       const from = shown;
       const fromBook = inBook;
       shown = next;
       inBook = screen?.kind === "book";
       // A run started from the title clears the seed typed for it.
-      const left = from === "title" || from === "confirm" || fromStyles;
-      if (left && next === null && !inBook && !inStyles) {
+      const left = from === "title" || from === "confirm" || fromStyles || fromDaily;
+      if (left && next === null && !inBook && !inStyles && !inDaily) {
         seedField.value = "";
         checkSeed();
       }
       blurInside();
-      // Back from the book or the styles, the focus is where it was.
+      // Back from the book, the styles or the daily run's question, the focus is where it was.
       if (next === "title") {
         const usual = titleFirst();
-        (fromBook ? openBook : fromStyles ? newRun : usual).focus();
+        const back = fromBook ? openBook : fromStyles ? newRun : fromDaily ? daily.button : usual;
+        back.focus();
       }
       if (next === "confirm") keep.focus();
       if (next === "pause") resumeButton.focus();
@@ -293,18 +311,22 @@ export function createMenuPanel(
       model.resume !== null || model.lesson?.first === true,
     );
     drawLesson(model);
+    daily.update(model.daily);
     titleNote.hidden = model.note === null;
     titleNote.textContent = model.note ?? "";
   }
 
-  /** The lesson's button: first of all for somebody new, and a quiet one below the others after that. */
+  /**
+   * The lesson's button: first of all for somebody new, and a quiet one below the others after that. There it
+   * shares a line with Quit game, where the title has that.
+   */
   function drawLesson({ lesson }: HudTitle): void {
     learn.hidden = lesson === null;
     learnFirst = lesson?.first === true;
     learn.classList.toggle("hud-action-quiet", !learnFirst);
     learn.textContent = lesson?.label ?? "";
     // Moved only when its place changes, since moving it takes the focus off it.
-    const next = learnFirst ? newRun : titlePair;
+    const next = learnFirst ? newRun : (quitGame ?? daily.button);
     if (learn.nextElementSibling !== next) next.before(learn);
   }
 
@@ -361,54 +383,4 @@ export function createSeedBox(testId: string, win: Window = window): SeedBox {
       copy.textContent = "Copy";
     },
   };
-}
-
-/** A full-screen layer over the board with a card in the middle. It takes the mouse. */
-function overlay(testId: string, label: string): { box: HTMLElement; card: HTMLElement } {
-  const box = el("div", "hud-screen hud-menu", testId);
-  box.hidden = true;
-  const card = el("div", "hud-panel hud-card hud-menu-card");
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-label", label);
-  box.append(card);
-  // A press on a menu is not a throw.
-  box.addEventListener("pointerdown", (e) => e.stopPropagation());
-  return { box, card };
-}
-
-/**
- * A button that takes the mouse, without the press reaching the game. A click with the mouse
- * (`detail` counts its clicks; a press from the keyboard has 0) gives the focus back.
- */
-function button(
-  className: string,
-  testId: string,
-  label: string,
-  onClick: () => void,
-): HTMLButtonElement {
-  const b = el("button", className, testId);
-  b.type = "button";
-  b.textContent = label;
-  b.addEventListener("click", (e) => {
-    if (e.detail > 0) b.blur();
-    onClick();
-  });
-  b.addEventListener("pointerdown", (e) => e.stopPropagation());
-  return b;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  testId?: string,
-): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className !== "") element.className = className;
-  if (testId !== undefined) element.dataset.testid = testId;
-  return element;
-}
-
-function text<T extends HTMLElement>(element: T, content: string): T {
-  element.textContent = content;
-  return element;
 }

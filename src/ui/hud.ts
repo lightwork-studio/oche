@@ -20,6 +20,7 @@ import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
 import type { ListenPad } from "./binding-rows";
 import { hintOf, promptsOf } from "./controls-model";
+import { createDailyQuestion } from "./daily-panel";
 import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
 import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } from "./hud-model";
@@ -137,6 +138,13 @@ export interface HudOptions {
   readonly onOpenBook?: () => void;
   /** Called when the player starts the lesson, on the title. */
   readonly onStartLesson?: () => void;
+  /**
+   * Called when the player starts the daily run, on the title or the summary of one, with the day the
+   * button said.
+   */
+  readonly onStartDaily?: (day: string) => void;
+  /** Called when the player goes on with the unfinished daily run, on the question about it. */
+  readonly onContinueDaily?: () => void;
   /**
    * Called when the player clears their stats, unlocks and achievements in the settings, and says
    * whether it was done. The settings only offer it when it is given.
@@ -278,9 +286,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     options.onStepUp?.();
   });
   const summaryEarned = el("div", "hud-summary-earned", "summary-earned");
+  /** The day the summary's button plays, after a daily run. */
+  let dailyAgain: string | null = null;
   const summarySeed = createSeedBox("summary-seed");
   const screenButtons = el("div", "hud-screen-buttons");
-  const newRun = button("hud-action", "summary-new-run", "New run", () => options.onNewRun?.(""));
+  const newRun = button("hud-action", "summary-new-run", "New run", () => {
+    if (dailyAgain === null) options.onNewRun?.("");
+    else options.onStartDaily?.(dailyAgain);
+  });
   const mainMenu = button("hud-action hud-action-quiet", "main-menu", "Main menu", () =>
     options.onQuitToMenu?.(),
   );
@@ -343,6 +356,12 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onSettings: () => panel.open(),
     onOpenBook: () => options.onOpenBook?.(),
     onStartLesson: () => options.onStartLesson?.(),
+    onStartDaily: (day) => options.onStartDaily?.(day),
+  });
+  const daily = createDailyQuestion(hud, {
+    onGoOn: () => options.onContinueDaily?.(),
+    onStart: () => options.onConfirmNewRun?.(),
+    onBack: () => options.onBack?.(),
   });
   const book = createRecordBook(hud, {
     onBack: () => options.onBack?.(),
@@ -382,6 +401,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     shop.layer,
     lesson.layer,
     ...menus.layers.under,
+    daily.layer,
     book.layer,
     styles.layer,
     menus.layers.over,
@@ -693,6 +713,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       menus.update(model.screen, model.pause);
       book.update(model.screen?.kind === "book" ? model.screen : null);
       styles.update(model.screen?.kind === "style" ? model.screen : null);
+      daily.update(model.screen?.kind === "daily" ? model.screen : null);
       earned.update(model.earned);
       // Not over the pause menu, which can come up over the result.
       earned.element.dataset.over = String(model.result !== null && model.pause === null);
@@ -733,9 +754,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
             return line;
           }),
         );
-        summarySeed.element.hidden = !summaryOn;
+        const seed = summaryOn ? s.seed : null;
+        summarySeed.element.hidden = seed === null;
+        if (seed !== null) summarySeed.set(seed);
         screenButtons.hidden = !summaryOn;
-        if (summaryOn) summarySeed.set(s.seed);
+        if (summaryOn) {
+          newRun.textContent = s.again.label;
+          dailyAgain = s.again.day;
+        }
       }
 
       notice.hidden = model.notice === null;
@@ -781,6 +807,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       focus.dispose();
       window.removeEventListener("keydown", onEscape);
       menus.dispose();
+      daily.dispose();
       book.dispose();
       styles.dispose();
       shop.dispose();
@@ -804,7 +831,13 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 const NO_WAY_BACK: ReadonlySet<string | undefined> = new Set(["title", "shop", "choice", "boss"]);
 
 /** The screens Escape goes back from. */
-const BACKED: ReadonlySet<string | undefined> = new Set(["confirm", "style", "book", "lesson-end"]);
+const BACKED: ReadonlySet<string | undefined> = new Set([
+  "confirm",
+  "daily",
+  "style",
+  "book",
+  "lesson-end",
+]);
 
 /** The controls whose key caps say the gamepad's button instead, while it is in use. */
 const CAPPED = ["onward", "reroll"] as const satisfies readonly Control[];
