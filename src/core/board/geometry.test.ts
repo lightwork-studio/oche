@@ -208,7 +208,7 @@ describe("ring width modifiers", () => {
     expect(hitTest(at(0, 169), board).ring).toBe("miss");
   });
 
-  it("gives the bulls half of what they ask for past 62 mm, and nothing past 84", () => {
+  it("gives the bulls 0.44 of what they ask for past 67 mm, and nothing past 84", () => {
     const bulls = (bull: number, outerBull: number) =>
       edges(scaleRing(scaleRing(NO_MODIFIERS, "bull", bull), "outerBull", outerBull)).slice(0, 2);
     const near = (rings: number[][], expected: number[][]) =>
@@ -218,20 +218,20 @@ describe("ring width modifiers", () => {
       [0, 12.7],
       [12.7, 60.45],
     ]);
-    // 12.7 + 57.3 = 70 mm, 8 too many: 66. The bull keeps its size.
+    // 12.7 + 57.3 = 70 mm, 3 too many: 68.32. The bull keeps its size.
     near(bulls(2, 6), [
       [0, 12.7],
-      [12.7, 66],
+      [12.7, 68.32],
     ]);
-    // 12.7 + 95.5 = 108.2 mm would come to 85.1.
+    // 12.7 + 95.5 = 108.2 mm would come to 85.128.
     near(bulls(2, 10), [
       [0, 12.7],
       [12.7, 84],
     ]);
     // A bull that big goes by the same rule, so the outer bull is still around it.
-    near(bulls(10, 1), [
-      [0, 62.75],
-      [62.75, 67.525],
+    near(bulls(11, 1), [
+      [0, 68.254],
+      [68.254, 72.456],
     ]);
     const board = createBoardGeometry(scaleRing(NO_MODIFIERS, "bull", 20));
     expect(board.rings.outerBull).toEqual({ inner: 84, outer: 84 });

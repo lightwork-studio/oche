@@ -25,9 +25,10 @@ import type { Vec2 } from "../vec2";
  *   treble stops there on its way in. In the outer single bed the treble and the double each stop
  *   at the bed's regulation middle. So rings never overlap, the treble and double never move because
  *   another ring grew, and the result doesn't depend on the order of the scales.
- * - Past 62 mm (`BULLS.easeFrom`) the bulls grow half as far as their scales ask (`BULLS.ease`).
- *   The widest a run can ask for is 100 mm, on a board whose treble starts at 87. This way it all
- *   fits, and each level still widens the outer bull, though by less than its card says.
+ * - Past 67 mm (`BULLS.easeFrom`) the bulls get less than half of what their scales ask for
+ *   (`BULLS.ease`). The widest a run can ask for is 100 mm, on a board whose treble starts at 87.
+ *   This way it ends at 82, so that Plumb Bob and Lodestone Tips never reach for the same dart, and
+ *   each payment still widens the outer bull, though by less than its card says.
  *   `styles-upgrades.test.ts` checks that for every set of upgrades a case can hold.
  * - The single beds are whatever is left between the scoring rings. They have no scale of their
  *   own.
@@ -59,9 +60,9 @@ export const STANDARD_ORDER: readonly number[] = Object.freeze([
 /** How far out the bull and the outer bull may reach, in millimetres (see the top of this file). */
 export const BULLS = Object.freeze({
   /** Up to here their edges are where the scales put them. */
-  easeFrom: 62,
+  easeFrom: 67,
   /** The share of every millimetre past `easeFrom` that they still get. */
-  ease: 0.5,
+  ease: 0.44,
   /** No bull reaches further out, and no treble further in. */
   limit: 84,
 });
@@ -192,7 +193,7 @@ export interface BoardGeometry {
  * - double: centre 166, [max(166 − 4s, b), 166 + 4s]
  *
  * where a = 84 is the bulls' limit, b = 134.5 is the middle line of the regulation outer single bed,
- * and reach(r) is r up to 62 and min(62 + (r − 62) / 2, a) from there.
+ * and reach(r) is r up to 67 and min(67 + (r − 67) · 0.44, a) from there.
  */
 export function createBoardGeometry(m: BoardModifiers = NO_MODIFIERS): BoardGeometry {
   for (const ring of SCALABLE_RINGS) assertScale(m.ringScale[ring], `scale of ${ring}`);

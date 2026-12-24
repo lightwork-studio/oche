@@ -73,9 +73,10 @@ for single levels has no other upgrades beside it, so neither sees this.
 **A first purchase can do it too.** With The Old Pair, Dinner Plate 1 and Bullseye Lens 2, buying Old Faithful 1 narrows the 25 from 37.4 mm
 to 35.0 mm, though its card says that every ring gets 12% wider. That is so, or the 25 stays as it is, in 178 of 13,041 first purchases.
 
-**Idea for the fix.** Give the bull and the 25 more room, or share the room between them so that a raise never narrows either one.
-Otherwise the shop should not sell a level that changes nothing. Test: for every style and every set of ring upgrades that
-fits, each level raise makes no ring it names narrower and at least one wider.
+**Idea for the fix.** Give the bull and the 25 more room, or share the room between them so that neither a purchase nor a raise
+ever narrows either one. Otherwise the shop should not sell an upgrade or a level that changes nothing. Test: for every style and
+every set of ring upgrades that fits, each first purchase and each level raise makes no ring it names narrower and at least one
+wider.
 
 <a id="r2"></a>
 
