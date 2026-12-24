@@ -11,6 +11,9 @@ import { type RunSession, resumeRunSession } from "./session";
  * past 57.45 mm (`BULLS` in `board/geometry.ts`): the Old Pair on leg 5, with Fat Wire, Dinner Plate,
  * Bullseye Lens and Old Faithful at their top levels, one dart into a visit. That dart is at 70 mm or so
  * below the bull, which was in the single 2 then and is in the outer bull now.
+ *
+ * It isn't a recorded save. The leg was really played on the old rings, but the run around it is put
+ * together by hand: the rival, the gold, the score and the finished legs aren't from a real run.
  */
 const BEFORE = readFileSync(new URL("./fixtures/run-v14-wide-bulls.save", import.meta.url), "utf8");
 const STEP = 1000 / 60;
@@ -45,6 +48,9 @@ describe("a leg in play from before the bulls had more room", () => {
     expect(before.at(-1)?.hit).toEqual({ ring: "single", segment: 2, score: 2 });
     // Saved again at once, it is the save it was.
     expect(session.save()).toEqual(decodeRunSave(BEFORE, PLACEHOLDER_LADDER));
+    // Against the file itself too, or a reader that changes darts would agree with itself.
+    const { actions, darts } = JSON.parse(BEFORE).data.leg.play;
+    expect(session.save().leg?.play).toMatchObject({ actions, darts });
 
     throwAt(session, BELOW_THE_BULL);
     const after = dartsOf(session);
