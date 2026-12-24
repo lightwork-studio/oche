@@ -2,8 +2,9 @@
 
 What the hunt for M6.T3 found, on 2026-12-24, in the game as it is with the daily run (`a6b4f37`). Three parts were played and probed separately: the **rules** (R),
 the **game as it is played** in the browser (G), and **everything around it** (S): saves, settings, the desktop app, sound and the production build. No run got stuck in any of them,
-none came out differently after a reload, and there is no P0 or P1. What the priorities mean is in [review-and-merge.md](review-and-merge.md). M6.T4 fixes them, the P3 too, and each fix
-marks its bug here with the number of its pull request.
+none came out differently after a reload, and there is no P0 or P1. What the priorities mean is in [review-and-merge.md](review-and-merge.md). M6.T4 has to fix
+the P0 to P2. The P3 are fixed on the same branch, and each fix marks its bug here with the number of its pull request.
+There is no S13: it was G6, found a second time.
 
 | Bug         | Priority | What is wrong                                                                                   | Fixed in |
 | ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
@@ -24,18 +25,17 @@ marks its bug here with the number of its pull request.
 | [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
 | [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
 | [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | open     |
-| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (#24)                                                  | open     |
-| [S3](#s3)   | P3       | One run can get two numbers, and counts twice (#43)                                             | open     |
+| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
+| [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | open     |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | open     |
 | [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
 | [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | open     |
-| [S7](#s7)   | P3       | A second tab starts a new run over the first tab's without asking                               | open     |
+| [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                               | open     |
 | [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | open     |
 | [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | open     |
 | [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | open     |
 | [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | open     |
 | [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | open     |
-| [S13](#s13) | P3       | The summary writes the same numbers in two ways                                                 | open     |
 | [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | open     |
 | [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | open     |
 
@@ -60,7 +60,7 @@ Found without a browser, by comparing the game with a second model of the rules 
 **What happens.** The bull and the 25 together stop at a radius of 57.45 mm. Once they are there, a higher Dinner Plate does
 nothing at all, and level 3 costs 40 gold. A higher Bullseye Lens or Old Faithful widens the bull and takes that from the 25,
 which gets narrower although both cards say it gets wider. Measured was every set of ring upgrades that fits the slots, at
-every level, for all four styles (24,166 builds). The 25 falls short of its text in 2,892 level raises. The Old Pair meets it
+every level, for all four styles (24,166 builds). The 25 falls short of its text in more than 2,700 level raises. Lodestone Tips is left out of the count. The Old Pair meets it
 most, already with two upgrades.
 
 **What should happen.** Dinner Plate 3: "your outer bull is 130% wider". Bullseye Lens 2: "your bull is 75% wider and your outer
@@ -69,6 +69,9 @@ bull 35%". `docs/plan.md:279`: "every upgrade has to change something with every
 **Cause.** `resolveRings` in `src/core/board/geometry.ts:211-222` caps both edges at `innerBedMiddle`. The test "on the widest
 rings the other upgrades make" in `src/core/content/styles-upgrades.test.ts` adds a whole upgrade at its top level. The test
 for single levels has no other upgrades beside it, so neither sees this.
+
+**A first purchase can do it too.** With The Old Pair, Dinner Plate 1 and Bullseye Lens 2, buying Old Faithful 1 narrows the 25 from 37.4 mm
+to 35.0 mm, though its card says that every ring gets 12% wider. That is so, or the 25 stays as it is, in 178 of 13,041 first purchases.
 
 **Idea for the fix.** Give the bull and the 25 more room, or share the room between them so that a raise never narrows either one.
 Otherwise the shop should not sell a level that changes nothing. Test: for every style and every set of ring upgrades that
@@ -104,7 +107,7 @@ number are both scored as 0, and the visit goes on.
 ### R3. The game says "Wise to you for a visit" though the Copycat copied nothing
 
 **How to reproduce.** Play a leg against a rival with the habit Copycat. Let them start a visit on a score they go out from, for
-example 149, after your last dart hit the 16. They go for the finish and never aim at the 16. When their visit ends, the
+example 150, after your last dart hit the 16. They go for the finish and never aim at the 16. When their visit ends, the
 HUD says "Wise to you for a visit", and they ignore your number in the next one.
 
 **What happens.** The rival uses up the copying visit without copying. In a test of 1,980 rival legs, that was 161 of 864 visits with a
@@ -117,7 +120,7 @@ they have, they are wise to it for the next one".
 **Cause.** `copycat.onVisitEnd` (`src/core/content/quirks.ts:106-109`) turns wise after every rival visit in which there was a number
 to copy. It doesn't check whether they followed it.
 
-**Idea for the fix.** Turn wise only if the rival threw at the number in that visit. Test: a rival who goes for a finish all visit is not
+**Idea for the fix.** Turn wise only if the rival threw at the number because of the habit in that visit. Test: a rival who goes for a finish all visit is not
 wise afterwards, and one who copied is.
 
 <a id="r4"></a>
@@ -179,7 +182,7 @@ unlock stays.
 **What should happen.** The unlock comes when 4,000 points are really scored. The comment at `src/core/meta/profile.ts:457-460` says of what
 is counted during a leg: "Nothing it counts for could be taken back". A bust does take it back.
 
-**Cause and fix.** As in 5. With points counted by finished visits, the unlock waits for the end of the visit. Test: the dart that reaches
+**Cause and fix.** As in [R5](#r5). With points counted by finished visits, the unlock waits for the end of the visit. Test: the dart that reaches
 4,000, followed by a bust, unlocks nothing.
 
 ## The game as it is played
@@ -225,8 +228,8 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 
 - **Reproduce:** Win or lose a leg with the mouse as the last device used. Wait a second, then press Enter or Space.
 - **Happens:** Nothing. The button hasn't got the focus, and the first Tab goes to the gear. The shop, the opponent choice, the boss and the starting styles can all be passed with keys alone. With a gamepad, A works here.
-- **Should:** Enter presses the card's only button, after the usual guard time. The plan says nothing on this.
-- **Cause:** The card's button (`src/ui/hud.ts:240`) isn't given the focus for a keyboard player.
+- **Should:** Enter presses the card's only button, after the usual guard time. By the plan's rules for the focus, a click with the mouse must not leave it on what now stands under the pointer, so the button can't simply take it.
+- **Cause:** The shop and the boss's card take the key to go on themselves (`onward`, `src/ui/shop-panel.ts:142` and `src/ui/hud.ts:453`). The result card (`src/ui/hud.ts:240`) doesn't.
 - **Test:** Enter at the result card leads to the shop, and a press inside the guard time doesn't.
 
 <a id="g5"></a>
@@ -245,7 +248,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 
 - **Reproduce:** Compare an ordinary run's summary with a daily run's, or with the record book.
 - **Happens:** The ordinary summary says "Points 5567" and "Run score 17397". The daily summary says "6,240" and "9,360", and the record book "17,760".
-- **Should:** Use the thousands comma everywhere. The comment on `count` in `src/ui/daily-model.ts` says "The same everywhere".
+- **Should:** Write them one way everywhere, with the comma.
 - **Cause:** `scoreRows` at `src/ui/night-model.ts:89` writes plain numbers, and only the daily run's rows are rewritten. Gold in the summary (`src/ui/hud-model.ts:963`) is plain in both. Points on the scoreboard are plain too.
 - **Test:** Both summaries with a score over 1,000.
 
@@ -288,7 +291,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Reproduce:** 800×600, Largest text, a leg with two new hazards (scenario `habit-shuts-up-shop`). Also seen in `twist-stay-on`, `leg-first-hazard` and `leg-four-darts`.
 - **Happens:** The lower note lies over about half of the hand and its dart until the hazard starts.
 - **Should:** The hand and the notes shouldn't overlap.
-- **Cause:** The notes stand at the foot of the right column there (`.hud-hazard-about`, `src/ui/hud.css:761` and the rules for squarer windows). The test "never covers the HUD, in any window" in `e2e/hand.spec.ts` doesn't have the notes in its list of parts, and runs with normal text only.
+- **Cause:** The notes stand at the foot of the right column there (`.hud-hazard-notes`, `src/ui/hud.css:779` and the rules for squarer windows). The test "never covers the HUD, in any window" in `e2e/hand.spec.ts` doesn't have the notes in its list of parts, and runs with normal text only.
 - **Test:** Add the notes and the text sizes to that test.
 
 ## Around the game
@@ -307,7 +310,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 
 <a id="s2"></a>
 
-### S2. The desktop tests sometimes hang or fail (#24)
+### S2. The desktop tests sometimes hang or fail ([issue 24](https://github.com/lightwork-studio/oche/issues/24))
 
 **a) "starts the page again after a crash" hangs in the test's own `nextPage()`.** The game comes back.
 
@@ -322,12 +325,12 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 **b) `held-profile.test.ts` and `file-store.test.ts` read before the file is free.**
 
 - **Reproduce:** run both files on one core with two busy processes. All 3 runs failed, with `EBUSY` in "is read once it is let go of", `locked` in "never makes the saved run look missing", and wrong numbers in "gives a run its number in the run's file first". Some others ran into their time limit, which is only the load.
-- **Cause:** `release()` in `electron/testing/held-files.ts` only sends the kill. `letGo` (`held-profile.test.ts:64`) then waits 300 ms, and `file-store.test.ts:327` and `:367` don't wait at all. Measured from the kill until the file could be read: 6 ms on an idle machine, and under that load 145 ms in the middle and 331 ms at most.
+- **Cause:** `release()` in `electron/testing/held-files.ts` only sends the kill. `letGo` (`held-profile.test.ts:64`) then waits 300 ms, and `file-store.test.ts:367` doesn't wait at all. Measured from the kill until the file could be read: 6 ms on an idle machine, and under that load 145 ms in the middle and 331 ms at most.
 - **Fix:** let `release()` give a promise that resolves on the child's `exit`. In 45 of 45 tries the file was free by then.
 
 <a id="s3"></a>
 
-### S3. One run can get two numbers, and counts twice (#43)
+### S3. One run can get two numbers, and counts twice ([issue 43](https://github.com/lightwork-studio/oche/issues/43))
 
 - **Reproduce:** play a run and quit. Hold the profile's file so it can't be read. Window A starts a run. Window B opens. Let go of the file, let B stand for 1.5 s, then quit A to its menu. The profile says 3 runs, and 2 were played. With only window A it says 2.
 - **Cause:** `numberFor` and `numberOf` (`src/platform/profile-save.ts:188-195` and `:309-313`) give a run with a stand-in the next free number. Only a run from the backup is first looked up by its seed. Window B has read the same run from its file and counted it under a number by then, so A gives it another.
@@ -351,7 +354,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Reproduce:** store settings with `"version": 2` and a volume of 11, open the game and switch on Mute. Starting a first run does it too.
 - **What happens:** the game shows its defaults, says nothing, and writes version 1 over the file. The newer game's volumes and key bindings are gone.
 - **What should:** a run or a record book from a newer version is left as it is, and the player is told.
-- **Cause:** `parseSettings` (`src/platform/settings.ts:97`) gives the defaults for any other version, and `store` writes over them. Damaged settings go the same way.
+- **Cause:** `parseSettings` (`src/platform/settings.ts:99`) gives the defaults for any other version, and `store` writes over them. Damaged settings go the same way.
 - **Fix and test:** treat a newer version like a file that can't be read, so nothing is written over it, or keep a copy first. Do it before version 2 exists.
 
 <a id="s6"></a>
@@ -417,12 +420,6 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Cause:** one fixed text, `src/ui/reset-progress.ts:50`.
 - **Fix:** name the daily scores, and leave out the second sentence without a run. With one waiting: "Your saved run can be played on, but won't count."
 
-<a id="s13"></a>
-
-### S13. The summary writes the same numbers in two ways
-
-The same bug as [G6](#g6), found a second time. It also shows in the Gold row of the same table.
-
 <a id="s14"></a>
 
 ### S14. A double click on something "on tap" buys it twice
@@ -451,7 +448,7 @@ The same bug as [G6](#g6), found a second time. It also shows in the Gold row of
 
 - **Rules:** 3,840 whole runs by the simulator's bot, 320 for each of the 12 pairs of night and starting style, with skills 1 to 5: 31,564 legs and 1.46 million darts. Every upgrade level, twist, hazard, habit and house
   rule alone with all four styles. Pairs of them, and 26,000 legs with random builds. 205,591 checkout hints against a search of its own. 117 runs saved and loaded after every event, 118,142 times. Three profiles of 150 runs each.
-- **In the browser:** at least 25 whole runs through the page. Each of the 12 pairs of night and style once (6 won, 6 lost), in all four venues with their bosses, the shop, the choice and spare legs. Six more in one page, without
+- **In the browser:** at least 25 whole runs through the page, with real clicks and the test hook for the throws. Each of the 12 pairs of night and style once (6 won, 6 lost), in all four venues with their bosses, the shop, the choice and spare legs. Six more in one page, without
   growth in memory or listeners. The daily run, the lesson, mouse, keyboard, a stand-in for a gamepad, Flick, and reloads at every kind of moment. Pictures in windows from 600×1000 to 2560×1080.
 - **Around it:** about 1,800 random histories of saves with one and two windows, held and damaged files and crashes. Every setting. The desktop app hidden, with about 200 crashes, odd folder names and read-only files. The sound of
   all venues, measured. The production build from a sub path, slow, offline, and without WebGL. Midnight, summer time and clocks set back.
