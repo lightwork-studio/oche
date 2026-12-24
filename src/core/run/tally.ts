@@ -29,7 +29,11 @@ export interface LegRecord {
    */
   readonly leg: number;
   readonly won: boolean;
-  /** Darts the player threw, including darts the visit timer counted as misses. */
+  /**
+   * Darts the player threw, including darts the visit timer counted as misses. In a leg in play, those
+   * of the finished visits, as with everything here but the gold: that is paid dart by dart, and a bust
+   * takes none of it back.
+   */
   readonly darts: number;
   /** Points the player took off the start score. */
   readonly scored: number;
@@ -140,7 +144,8 @@ export function recordLeg(
   return {
     leg: run.leg,
     won,
-    darts: stats.darts,
+    // Not `legStats`' number, which has the visit being thrown in it.
+    darts: darts.length,
     scored: stats.scored,
     bestVisit: visits.reduce((best, v) => Math.max(best, v.scored), 0),
     checkout: won ? stats.checkout : null,
