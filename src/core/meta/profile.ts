@@ -99,7 +99,8 @@ export interface Profile {
   readonly daily: {
     /**
      * The number of the last run before the last reset, or 0. Nothing a daily run up to it reaches is kept,
-     * its score included. One that is only under the floor can still improve its day's best.
+     * its score included. One that is only under the floor can still improve its day's best. It can be
+     * higher than that: a profile from version 3 starts with its floor, and joined ones keep the higher.
      */
     readonly since: number;
     readonly counted: Counted;
