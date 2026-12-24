@@ -1,144 +1,232 @@
+import type { Page } from "@playwright/test";
+import { TEXT_SIZES } from "../src/platform/settings";
+
 /**
- * What is wrong with the HUD's writing as it stands on the page: writing that leaves the window, is cut off
- * by what holds it, sticks out of its panel, card or button, or lies over other writing, and pieces of the
- * HUD that lie over each other. Runs in the page, so it stands on its own.
+ * How much larger the letters of the wide cut are, in percent. The same font comes out a little wider or
+ * narrower on another system, which rounds its letters in another way, and a line that is full on one takes
+ * a second line on the other. So every screen has to have room for this much more.
  */
-export function textFaults(): string[] {
-  const faults: string[] = [];
+const WIDE = 106;
+
+/**
+ * What is wrong with the HUD's writing as it stands on the page, in every text size, each in the game's fonts
+ * as they are (`own`) and a little larger in lines of the same height (`wide`).
+ *
+ * It is all done in one go in the page, since the test's trace makes every trip there expensive. It sets the
+ * size as the setting does (`options.spec.ts` changes it there), without a trip through the settings.
+ */
+export async function textFaults(page: Page): Promise<string[]> {
+  return page.evaluate(faultsOnPage, { sizes: TEXT_SIZES, wide: WIDE });
+}
+
+/** The page's part of `textFaults`. It runs there, so it stands on its own. */
+async function faultsOnPage({
+  sizes,
+  wide,
+}: {
+  sizes: readonly string[];
+  wide: number;
+}): Promise<string[]> {
+  const root = document.querySelector<HTMLElement>("[data-text-size]");
   const hud = document.querySelector<HTMLElement>('[data-testid="hud"]');
-  if (hud === null) throw new Error("no HUD on the page");
-  type Rect = { left: number; top: number; right: number; bottom: number };
-  /** The most two things may reach into each other, in pixels: less than the space over a letter. */
-  const SLACK = 1.5;
-  const inside = (a: Rect, b: Rect): boolean =>
-    a.left >= b.left - SLACK &&
-    a.right <= b.right + SLACK &&
-    a.top >= b.top - SLACK &&
-    a.bottom <= b.bottom + SLACK;
-  const meet = (a: Rect, b: Rect): boolean =>
-    Math.min(a.right, b.right) - Math.max(a.left, b.left) > SLACK &&
-    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > SLACK;
-  const nameOf = (e: Element): string =>
-    (e as HTMLElement).dataset.testid ?? `.${e.className.toString().split(" ").at(-1)}`;
-  const seen = (e: HTMLElement): boolean => {
-    if (e.getClientRects().length === 0) return false;
-    for (let at: HTMLElement | null = e; at !== null && at !== hud; at = at.parentElement) {
-      const style = getComputedStyle(at);
-      if (style.visibility === "hidden" || Number(style.opacity) < 0.05) return false;
-    }
-    return true;
-  };
+  if (root === null || hud === null) throw new Error("no HUD on the page");
+  const kinds = ["sign", "chalk", "ui"].map((kind) => `--kit-font-${kind}`);
 
-  // The screen on top hides what is under it, more or less, so only what is on it counts.
-  const screens = [
-    ...hud.querySelectorAll<HTMLElement>(".hud-screen, .hud-result, .hud-settings-panel"),
-  ].filter(seen);
-  const top = screens.at(-1);
-  /** Whether `e` is what the player looks at now. */
-  const onTop = (e: Element): boolean =>
-    top === undefined || top.contains(e) || e.closest(".hud-notice, .hud-prompts") !== null;
-
-  const scrolls = (e: Element): boolean => /auto|scroll/.test(getComputedStyle(e).overflowY);
-
-  /** Every element with writing of its own, and the box round that writing. */
-  const texts = [...hud.querySelectorAll<HTMLElement>("*")].flatMap((e) => {
-    const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent?.trim() !== "");
-    if (own.length === 0 || e.tagName === "OPTION" || !onTop(e) || !seen(e)) return [];
-    const lines = own.flatMap((n) => {
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      return [...range.getClientRects()].filter((r) => r.width > 0);
-    });
-    // A letter fills about two thirds of its line's box.
-    const size = Number.parseFloat(getComputedStyle(e).fontSize);
-    // What is scrolled out of sight isn't on show.
-    const pages = e.closest(".hud-book-page, .hud-settings-page, .hud-scrolls");
-    const page = pages !== null && scrolls(pages) ? pages.getBoundingClientRect() : undefined;
-    const rects = lines
-      .map((r) => {
-        const spare = Math.max(0, (r.height - size * 0.75) / 2);
-        return { left: r.left, right: r.right, top: r.top + spare, bottom: r.bottom - spare };
+  /** Declares the wide cut beside each of the game's fonts, and loads it. */
+  const makeWide = async (): Promise<void> => {
+    if (document.querySelector("#wide-fonts") !== null) return;
+    const faces = [...document.styleSheets].flatMap((sheet) =>
+      [...sheet.cssRules].filter((rule) => rule instanceof CSSFontFaceRule),
+    );
+    if (faces.length === 0) throw new Error("the page has no fonts of its own");
+    const style = document.createElement("style");
+    style.id = "wide-fonts";
+    style.textContent = faces
+      .map(({ style: face, parentStyleSheet }) => {
+        const url = /url\("?([^")]+)"?\)/.exec(face.getPropertyValue("src"))?.[1] ?? "";
+        const file = new URL(url, parentStyleSheet?.href ?? location.href).href;
+        const family = face.getPropertyValue("font-family").replace(/"/g, "");
+        const weight = face.getPropertyValue("font-weight");
+        return `@font-face { font-family: "${family} Wide"; src: url("${file}"); font-weight: ${weight}; size-adjust: ${wide}%; }`;
       })
-      .filter((r) => page === undefined || (r.bottom < page.bottom && r.top > page.top));
-    return rects.length === 0
-      ? []
-      : [{ e, rects, says: `${nameOf(e)} "${e.textContent?.trim().slice(0, 24)}"` }];
-  });
-
-  const BOXES =
-    ".hud-panel, .hud-chalkboard, .hud-cardstock, button, .hud-owned, .hud-badge, .hud-slot, .hud-banter";
-  for (const { e, rects, says } of texts) {
-    let scrolled = false;
-    let boxed = false;
-    for (let at: HTMLElement | null = e; at !== null && at !== hud; at = at.parentElement) {
-      const style = getComputedStyle(at);
-      const r = at.getBoundingClientRect();
-      if (scrolls(at)) scrolled = true;
-      const clips = style.overflowX !== "visible" || style.overflowY !== "visible";
-      if (clips && !scrolled && rects.some((t) => !inside(t, r))) {
-        faults.push(`cut off by ${nameOf(at)}: ${says}`);
-        break;
-      }
-      if (!boxed && !scrolled && at.matches(BOXES)) {
-        boxed = true;
-        if (rects.some((t) => !inside(t, r))) faults.push(`out of ${nameOf(at)}: ${says}`);
-      }
-    }
-    const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-    if (!scrolled && rects.some((t) => !inside(t, view))) faults.push(`out of the window: ${says}`);
-  }
-  texts.forEach((a, i) => {
-    for (const b of texts.slice(i + 1)) {
-      if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
-      if (
-        a.e.closest(".hud-callout, .hud-gold-pop") ||
-        b.e.closest(".hud-callout, .hud-gold-pop")
-      ) {
-        continue;
-      }
-      if (a.rects.some((r) => b.rects.some((q) => meet(r, q)))) {
-        faults.push(`${a.says} over ${b.says}`);
-      }
-    }
-  });
-
-  const pieces = [
-    ...hud.querySelectorAll<HTMLElement>(
-      ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help",
-    ),
-  ].filter((e) => seen(e) && (e.matches(".hud-gear") || onTop(e)));
-  const boxOf = (e: HTMLElement): Rect => {
-    if (!e.matches(".hud-help")) return e.getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(e);
-    return range.getBoundingClientRect();
+      .join("\n");
+    document.head.append(style);
+    const made = [...document.fonts].filter((f) => f.family.includes("Wide"));
+    if (made.length !== faces.length) throw new Error("the wide cut lacks a font");
+    await Promise.all(made.map((f) => f.load()));
   };
-  pieces.forEach((a, i) => {
-    const r = boxOf(a);
-    if (
-      r.left < -SLACK ||
-      r.top < -SLACK ||
-      r.right > innerWidth + SLACK ||
-      r.bottom > innerHeight + SLACK
-    ) {
-      faults.push(`${nameOf(a)} leaves the window`);
+  const setCut = (cut: "own" | "wide"): void => {
+    for (const kind of kinds) hud.style.removeProperty(kind);
+    if (cut === "own") return;
+    for (const kind of kinds) {
+      const own = getComputedStyle(hud).getPropertyValue(kind);
+      hud.style.setProperty(kind, own.replace(/"(Oche \w+)"/, '"$1 Wide"'));
     }
-    for (const b of pieces.slice(i + 1)) {
-      // The settings' button stands in a corner of a wide card, where the card has nothing.
-      if (a.matches(".hud-card") && b.matches(".hud-gear")) continue;
-      if (!a.contains(b) && !b.contains(a) && meet(r, boxOf(b))) {
-        faults.push(`${nameOf(a)} over ${nameOf(b)}`);
+  };
+
+  /**
+   * What is wrong with the writing now: writing that leaves the window, is cut off by what holds it, sticks
+   * out of its panel, card or button, or lies over other writing, and pieces of the HUD that lie over
+   * each other.
+   */
+  const look = (): string[] => {
+    const faults: string[] = [];
+    type Rect = { left: number; top: number; right: number; bottom: number };
+    /** The most two things may reach into each other, in pixels: less than the space over a letter. */
+    const SLACK = 1.5;
+    const inside = (a: Rect, b: Rect): boolean =>
+      a.left >= b.left - SLACK &&
+      a.right <= b.right + SLACK &&
+      a.top >= b.top - SLACK &&
+      a.bottom <= b.bottom + SLACK;
+    const meet = (a: Rect, b: Rect): boolean =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > SLACK &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > SLACK;
+    const nameOf = (e: Element): string =>
+      (e as HTMLElement).dataset.testid ?? `.${e.className.toString().split(" ").at(-1)}`;
+    const seen = (e: HTMLElement): boolean => {
+      if (e.getClientRects().length === 0) return false;
+      for (let at: HTMLElement | null = e; at !== null && at !== hud; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.visibility === "hidden" || Number(style.opacity) < 0.05) return false;
       }
-    }
-  });
-  const gear = hud.querySelector(".hud-gear")?.getBoundingClientRect();
-  if (gear !== undefined && top?.matches(".hud-settings-panel") !== true) {
+      return true;
+    };
+
+    // The screen on top hides what is under it, more or less, so only what is on it counts.
+    const screens = [
+      ...hud.querySelectorAll<HTMLElement>(".hud-screen, .hud-result, .hud-settings-panel"),
+    ].filter(seen);
+    const top = screens.at(-1);
+    /** Whether `e` is what the player looks at now. */
+    const onTop = (e: Element): boolean =>
+      top === undefined || top.contains(e) || e.closest(".hud-notice, .hud-prompts") !== null;
+
+    /** The parts that may scroll where they are too long. */
+    const PAGES = ".hud-book-page, .hud-settings-page, .hud-scrolls, .hud-style-cards";
+    const scrolls = (e: Element): boolean => /auto|scroll/.test(getComputedStyle(e).overflowY);
+
+    /** Every element with writing of its own, and the box round that writing. */
+    const texts = [...hud.querySelectorAll<HTMLElement>("*")].flatMap((e) => {
+      const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent?.trim() !== "");
+      if (own.length === 0 || e.tagName === "OPTION" || !onTop(e) || !seen(e)) return [];
+      const lines = own.flatMap((n) => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return [...range.getClientRects()].filter((r) => r.width > 0);
+      });
+      // A letter fills about two thirds of its line's box.
+      const size = Number.parseFloat(getComputedStyle(e).fontSize);
+      // What is scrolled out of sight isn't on show.
+      const pages = e.closest(PAGES);
+      const page = pages !== null && scrolls(pages) ? pages.getBoundingClientRect() : undefined;
+      const rects = lines
+        .map((r) => {
+          const spare = Math.max(0, (r.height - size * 0.75) / 2);
+          return { left: r.left, right: r.right, top: r.top + spare, bottom: r.bottom - spare };
+        })
+        .filter((r) => page === undefined || (r.bottom < page.bottom && r.top > page.top));
+      return rects.length === 0
+        ? []
+        : [{ e, rects, says: `${nameOf(e)} "${e.textContent?.trim().slice(0, 24)}"` }];
+    });
+
+    const BOXES =
+      ".hud-panel, .hud-chalkboard, .hud-cardstock, button, .hud-owned, .hud-badge, .hud-slot, .hud-banter";
     for (const { e, rects, says } of texts) {
-      const button = e.closest("button")?.getBoundingClientRect();
-      if ((button === undefined ? rects : [button]).some((r) => meet(r, gear))) {
-        faults.push(`${says} under the settings' button`);
+      let scrolled = false;
+      let boxed = false;
+      for (let at: HTMLElement | null = e; at !== null && at !== hud; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        const r = at.getBoundingClientRect();
+        if (scrolls(at)) scrolled = true;
+        const clips = style.overflowX !== "visible" || style.overflowY !== "visible";
+        if (clips && !scrolled && rects.some((t) => !inside(t, r))) {
+          faults.push(`cut off by ${nameOf(at)}: ${says}`);
+          break;
+        }
+        if (!boxed && !scrolled && at.matches(BOXES)) {
+          boxed = true;
+          if (rects.some((t) => !inside(t, r))) faults.push(`out of ${nameOf(at)}: ${says}`);
+        }
       }
+      const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      if (!scrolled && rects.some((t) => !inside(t, view)))
+        faults.push(`out of the window: ${says}`);
+    }
+    texts.forEach((a, i) => {
+      for (const b of texts.slice(i + 1)) {
+        if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+        if (
+          a.e.closest(".hud-callout, .hud-gold-pop") ||
+          b.e.closest(".hud-callout, .hud-gold-pop")
+        ) {
+          continue;
+        }
+        if (a.rects.some((r) => b.rects.some((q) => meet(r, q)))) {
+          faults.push(`${a.says} over ${b.says}`);
+        }
+      }
+    });
+
+    const pieces = [
+      ...hud.querySelectorAll<HTMLElement>(
+        ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help",
+      ),
+    ].filter((e) => seen(e) && (e.matches(".hud-gear") || onTop(e)));
+    const boxOf = (e: HTMLElement): Rect => {
+      if (!e.matches(".hud-help")) return e.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return range.getBoundingClientRect();
+    };
+    pieces.forEach((a, i) => {
+      const r = boxOf(a);
+      if (
+        r.left < -SLACK ||
+        r.top < -SLACK ||
+        r.right > innerWidth + SLACK ||
+        r.bottom > innerHeight + SLACK
+      ) {
+        faults.push(`${nameOf(a)} leaves the window`);
+      }
+      for (const b of pieces.slice(i + 1)) {
+        // The settings' button stands in a corner of a wide card, where the card has nothing.
+        if (a.matches(".hud-card") && b.matches(".hud-gear")) continue;
+        if (!a.contains(b) && !b.contains(a) && meet(r, boxOf(b))) {
+          faults.push(`${nameOf(a)} over ${nameOf(b)}`);
+        }
+      }
+    });
+    const gear = hud.querySelector(".hud-gear")?.getBoundingClientRect();
+    if (gear !== undefined && top?.matches(".hud-settings-panel") !== true) {
+      for (const { e, rects, says } of texts) {
+        // What scrolls comes out from under it.
+        let held = e.parentElement;
+        while (held !== null && !(scrolls(held) && held.scrollHeight > held.clientHeight + 1)) {
+          held = held.parentElement;
+        }
+        if (held !== null) continue;
+        const button = e.closest("button")?.getBoundingClientRect();
+        if ((button === undefined ? rects : [button]).some((r) => meet(r, gear))) {
+          faults.push(`${says} under the settings' button`);
+        }
+      }
+    }
+    return [...new Set(faults)];
+  };
+
+  await makeWide();
+  const set = root.dataset.textSize;
+  const found: string[] = [];
+  for (const size of sizes) {
+    root.dataset.textSize = size;
+    for (const cut of ["own", "wide"] as const) {
+      setCut(cut);
+      found.push(...look().map((fault) => `${size}, ${cut}: ${fault}`));
     }
   }
-  return [...new Set(faults)];
+  setCut("own");
+  root.dataset.textSize = set;
+  return found;
 }

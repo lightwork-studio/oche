@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test";
-import { TEXT_SIZES } from "../src/platform/settings";
+import { drawNothing } from "./gpu-work";
 import { expect as expectSoon, resizeTo, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 
@@ -12,6 +11,8 @@ const WINDOWS = [
   [1280, 720],
   [1920, 1080],
   [3440, 1440],
+  [1280, 1024],
+  [900, 900],
 ] as const;
 
 /**
@@ -38,26 +39,11 @@ const SCREENS: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
-/** What is wrong with the writing on show, in every size of it. */
-async function faults(page: Page): Promise<string[]> {
-  const found: string[] = [];
-  for (const size of TEXT_SIZES) {
-    // What the setting does (`options.spec.ts` changes it), without a trip through the settings.
-    await page.evaluate((size) => {
-      const root = document.querySelector<HTMLElement>("[data-text-size]");
-      if (root === null) throw new Error("no text size on the page");
-      root.dataset.textSize = size;
-    }, size);
-    const here = await page.evaluate(textFaults);
-    found.push(...here.map((fault) => `${size}: ${fault}`));
-  }
-  return found;
-}
-
 for (const [scenario, tabs] of Object.entries(SCREENS)) {
   test(`${scenario} fits its writing in every size and window`, async ({ page }) => {
-    // Every window is a new frame of the scene, and the widest one takes CI's software GPU a while.
-    test.setTimeout(300_000);
+    test.setTimeout(180_000);
+    // Only the writing over the picture counts here.
+    await drawNothing(page);
     await page.goto(scenarioUrl(scenario, "1"));
     await waitForReady(page);
     for (const [width, height] of WINDOWS) {
@@ -65,7 +51,7 @@ for (const [scenario, tabs] of Object.entries(SCREENS)) {
       for (const tab of tabs.length === 0 ? [""] : tabs) {
         if (tab === "settings-tab-sound") await page.getByTestId("title-settings").click();
         if (tab !== "") await page.getByTestId(tab).click();
-        expect.soft(await faults(page), `${tab} at ${width}x${height}`).toEqual([]);
+        expect.soft(await textFaults(page), `${tab} at ${width}x${height}`).toEqual([]);
       }
       // The title is the next window's first look again.
       if (scenario === "menu-title") await page.keyboard.press("Escape");
@@ -77,6 +63,7 @@ test("the arrow keys get to all of a shop that the largest writing makes too lon
   page,
 }) => {
   test.setTimeout(120_000);
+  await drawNothing(page);
   await page.addInitScript(() =>
     localStorage.setItem("oche.settings", JSON.stringify({ version: 1, textSize: "largest" })),
   );

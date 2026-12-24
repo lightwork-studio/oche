@@ -173,7 +173,9 @@ test("draws nothing while nothing changes, and draws again as soon as something 
   await page.getByTestId("volume").focus();
   await page.keyboard.press("ArrowLeft");
   expect((await gpuWork(page, 0)).draws, "after a setting changed").toBe(whole.draws);
-  // These change the picture itself, and nothing moves in the pause to show them later.
+  // These change the picture itself, and nothing moves in the pause to show them later. The draws are only
+  // counted from here on.
+  await onlyCount(page, true);
   for (const [what, tab, change] of [
     ["the safe colours", "picture", () => page.getByTestId("safe-colours").click()],
     ["the text size", "picture", () => page.getByTestId("text-size").selectOption("largest")],

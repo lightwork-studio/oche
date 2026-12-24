@@ -342,6 +342,11 @@
   text-align: left;
 }
 
+/* What was earned makes the card nearly as high as the window, so it is wider and keeps to fewer lines. */
+.hud-screen[data-kind="summary"]:where(:has(.hud-summary-earned:not([hidden]))) .hud-screen-card {
+  width: calc(430 * var(--u));
+}
+
 .hud-summary-earned b {
   color: var(--kit-brass-light);
   font-weight: 700;

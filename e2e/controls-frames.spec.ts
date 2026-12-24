@@ -7,7 +7,7 @@ import { RUN_SLOT } from "../src/platform/run-save";
 import { slotFiles } from "../src/platform/save-slot";
 import { SAVE_KEY_PREFIX } from "../src/platform/storage";
 import { focused, lean, look, PAD, plugIn, tap } from "./gamepad";
-import { countGpuWork, type GpuWork, gpuWork } from "./gpu-work";
+import { countGpuWork, drawNothing, type GpuWork, gpuWork } from "./gpu-work";
 import {
   advance,
   drawFrame,
@@ -169,6 +169,8 @@ test.describe("the points beside the aim", () => {
   test("grow with the text size and take the safe colours, at once and as quiet as before", async ({
     page,
   }) => {
+    // The number is part of the page, not of the picture.
+    await drawNothing(page);
     await page.goto(scenarioUrl("leg-changed-scores", "1"));
     await waitForReady(page);
     const number = page.getByTestId("aim-points");

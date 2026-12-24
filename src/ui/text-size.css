@@ -40,11 +40,25 @@
   display: none;
 }
 
-/* The banner over that column is higher in a squarer window. */
+/* The banner over that column is higher in a squarer window, where the notes stand at the column's foot. While
+   there are any, the largest writing leaves out the word over the twist and the habit: their names stay. */
 @media (max-aspect-ratio: 4 / 3) {
+  [data-text-size="largest"]
+    .hud-right:has(.hud-hazard-about)
+    :is(.hud-twist, .hud-quirk)
+    .hud-hazards-head {
+    display: none;
+  }
+
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
     top: calc(136 * var(--u));
   }
+}
+
+/* Side by side on an opponent's card, or one under the other where a wider font leaves no room. */
+:is([data-text-size="large"], [data-text-size="largest"]) .hud-opponent-stats {
+  flex-wrap: wrap;
+  gap: 0 calc(14 * var(--u));
 }
 
 /* The run's summary has its rows two to a line. */
@@ -69,8 +83,8 @@
   padding-left: var(--kit-space-4);
 }
 
-/* The styles' card is as wide as the window lets it. With the largest writing in a squarer window the
-   styles leave out where they come from, and keep what they do. */
+/* The styles' card is as wide as the window lets it. With the largest writing the picked night leaves out its
+   small talk, and in a squarer window the styles leave out where they come from. Both keep what they do. */
 :is([data-text-size="large"], [data-text-size="largest"]) .hud-styles {
   width: calc(1180 * var(--u));
   padding-top: calc(14 * var(--u));
@@ -78,11 +92,15 @@
 }
 
 :is([data-text-size="large"], [data-text-size="largest"]) .hud-style-cards {
-  margin-top: var(--kit-space-4);
+  margin-top: calc(var(--kit-space-4) - var(--ring));
 }
 
 :is([data-text-size="large"], [data-text-size="largest"]) .hud .hud-style-back {
   margin-top: var(--kit-space-3);
+}
+
+[data-text-size="largest"] .hud-night-about {
+  display: none;
 }
 
 @media (max-aspect-ratio: 8 / 5) {
@@ -93,9 +111,26 @@
 
 /*
  * The shop keeps its head and its two ways on where they are, and what is for sale and the sets scroll
- * between them where they need more than there is. A focus that moves brings what it is on into view.
+ * between them where they need more than there is. A focus that moves brings what it is on into view. In a
+ * window about as high as it is wide it is all one column, as in a higher one, and scrolls as a whole.
  */
-@media (min-aspect-ratio: 1 / 1) {
+@media (max-aspect-ratio: 5 / 4) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
+    position: static;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-sets {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-aspect-ratio: 1251 / 1000) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
     display: flex;
     flex-direction: column;
@@ -144,11 +179,13 @@
   }
 }
 
-@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 8 / 5) {
+@media (min-aspect-ratio: 1251 / 1000) and (max-aspect-ratio: 8 / 5) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
     grid-template-columns: minmax(0, 1fr) calc(300 * var(--u));
   }
+}
 
+@media (max-aspect-ratio: 8 / 5) {
   :is([data-text-size="large"], [data-text-size="largest"])
     .hud-offer:not(.hud-staple)
     .hud-offer-buy {

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { focused, hold, look, PAD, plugIn, tap } from "./gamepad";
+import { drawNothing } from "./gpu-work";
 import {
   advance,
   drawFrame,
@@ -54,6 +55,7 @@ test("keys, mouse buttons and the other options are the player's to pick, and ar
   page,
 }) => {
   test.setTimeout(150_000);
+  await drawNothing(page);
   await page.goto("/?seed=options");
   await waitForReady(page);
   await page.getByTestId("title-settings").click();
@@ -163,6 +165,7 @@ test("the safe colours change the board and the HUD at once, and back", async ({
 
 test("a gamepad's buttons are changed with the gamepad", async ({ page }) => {
   test.setTimeout(120_000);
+  await drawNothing(page);
   await plugIn(page);
   await page.goto(scenarioUrl("run-paused", "1"));
   await waitForReady(page);

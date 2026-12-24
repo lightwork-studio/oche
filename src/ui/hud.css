@@ -1548,6 +1548,13 @@
 }
 
 /* In a portrait window the sets go below, two to a row, and the buttons under them. */
+/* The case is at its narrowest just before it gets a row of its own: a wider font needs a third line there. */
+@media (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 5 / 4) {
+  .hud-owned-text {
+    -webkit-line-clamp: 3;
+  }
+}
+
 @media (max-aspect-ratio: 1 / 1) {
   .hud-shop-body {
     grid-template-columns: minmax(0, 1fr);
