@@ -87,7 +87,7 @@ export function summaryRun(): RunState {
  * The seed of the choice scenario's run: its fourth leg offers Nell the net mender on a short
  * leg against Bram the deckhand with a bounty (`runs.test.ts` checks it).
  */
-export const CHOICE_SEED = "choice-3832";
+export const CHOICE_SEED = "choice-3120";
 
 /**
  * A run of `CHOICE_SEED` that has won its first `legs` legs (three by default, so it waits at the
@@ -126,7 +126,7 @@ export function summary(): SceneFactory {
 /**
  * A run in the shop after its first leg (the summary run's 180, 137, 140 and 44 out), with the gold
  * that leg earned: the player has bought the Wide Lane off the counter and a Fresh Flights staple,
- * which leaves the Deep Lungs to buy and the Wild Double too dear. `style` is what they started with.
+ * which leaves the Slow Pulse to buy and the Wild Double too dear. `style` is what they started with.
  */
 export function shopRun(style = FIRST_STYLE): RunState {
   const ladder = PLACEHOLDER_LADDER;
@@ -153,14 +153,14 @@ export function shopRun(style = FIRST_STYLE): RunState {
 
 /**
  * A run in the shop before its fifth leg with a full dart case: the Second Wind, the Wide Lane at
- * level 2, the Pint Money and the Ice in the Veins, which make up three of the Double Act and two of
- * the Cool Heads. The counter has the next levels of the Pint Money and the Wide Lane, and a Tip
+ * level 2, the Pint Money and the Silver Service, which make up two of the Double Act and two of the
+ * Kitty. The counter has the next levels of the Pint Money and the Wide Lane, and a Tip
  * Jar with no slot for it.
  */
 export function fullShopRun(): RunState {
   const ladder = PLACEHOLDER_LADDER;
   /** What the player buys off the counter in each shop. */
-  const buys: readonly (readonly number[])[] = [[0, 1, 2], [0], [2], []];
+  const buys: readonly (readonly number[])[] = [[0, 1, 2], [1], [2], []];
   let run = startRun("full-2118", ladder);
   buys.forEach((offers, leg) => {
     if (run.shop !== null) run = closeShop(run);

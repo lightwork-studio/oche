@@ -70,7 +70,7 @@ function idle(game: RunGame, ms: number): void {
 }
 /** Lets the opponent win the leg at the oche. */
 function lose(game: RunGame): void {
-  for (let i = 0; i < 600 && game.state.phase !== "leg-over"; i++) stand(game, 1000);
+  for (let i = 0; i < 3000 && game.state.phase !== "leg-over"; i++) stand(game, 1000);
   expect(game.state.phase).toBe("leg-over");
 }
 

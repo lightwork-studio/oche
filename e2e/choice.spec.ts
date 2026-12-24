@@ -59,7 +59,7 @@ test.describe("the opponent choice", () => {
     await expect(page.getByTestId("card-riskier-reward")).toHaveText("+55 gold for the win");
     await expect(page.getByTestId("card-safer-opponent")).toHaveText("Bram");
     await expect(page.getByTestId("card-safer-twist-detail")).toHaveText(
-      "Money on the 11: +4 gold a dart",
+      "Money on the 15: +4 gold a dart",
     );
     // No twist is in force until a card is picked.
     await expect(page.getByTestId("twist")).toBeHidden();

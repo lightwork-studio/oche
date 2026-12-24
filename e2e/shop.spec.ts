@@ -192,7 +192,7 @@ test.describe("the shop", () => {
       "second-wind",
       "wide-lane",
       "pint-money",
-      "ice-in-the-veins",
+      "silver-service",
     ]);
     const gold = shopOf(before).gold;
 
@@ -217,18 +217,19 @@ test.describe("the shop", () => {
     await expect(row).toContainText("pays 5 more gold");
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2, "pint-money": 2 });
 
-    // Three of the Double Act and two of the Cool Heads: their first bonuses are in force.
+    // Two of the Double Act and two of the Kitty: their first bonuses are in force.
     const set = (id: string) => page.getByTestId(`shop-set-${id}`);
-    await expect(set("double")).toContainText("3 of 4");
+    await expect(set("double")).toContainText("2 of 4");
     await expect(set("double").locator('[data-active="true"]')).toHaveCount(1);
-    await expect(set("nerves")).toContainText("2 of 4");
+    await expect(set("gold")).toContainText("2 of 4");
     await expect(set("treble").locator('[data-active="true"]')).toHaveCount(0);
 
-    // Half of the 20 and the 30 it cost comes back, and the set is one short.
+    // Half of the 20 and the 30 it cost comes back, and both sets are one short.
     await page.getByRole("button", { name: "Pawn Pint Money for 25 gold" }).click();
     await advance(page, 20);
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold - 30 + 25));
-    await expect(set("double")).toContainText("2 of 4");
+    await expect(set("double")).toContainText("1 of 4");
+    await expect(set("gold")).toContainText("1 of 4");
     await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 3 of 4 slots");
     expect((await readState(page)).run?.levels).toEqual({ "wide-lane": 2 });
   });

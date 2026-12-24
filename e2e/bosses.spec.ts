@@ -5,7 +5,7 @@ import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { quirkDescription, quirkDetail, quirkStatus } from "../src/core/content/quirks";
 import { twistDetail } from "../src/core/content/twists";
-import { BULL_AIM } from "../src/core/play/conditions";
+import { WISE } from "../src/core/play/conditions";
 import type { Vec2 } from "../src/core/vec2";
 import { NOTICES } from "../src/ui/hud-model";
 import {
@@ -40,7 +40,7 @@ const SIZES = [
 
 /** What each habit and rule can be doing at its wordiest. */
 const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
-  copycat: { last: BULL_AIM },
+  copycat: { last: WISE },
   "unlucky-number": { on: true },
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },

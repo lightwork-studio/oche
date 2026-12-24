@@ -503,9 +503,9 @@ describe("the bosses' house rules", () => {
     };
     expect(doing(0)).toEqual({ shut: false, fed: false, clock: false });
     expect(doing(1)).toEqual({ shut: true, fed: false, clock: false });
-    expect(doing(2)).toEqual({ shut: true, fed: false, clock: false });
+    expect(doing(2)).toEqual({ shut: true, fed: true, clock: false });
     expect(doing(3)).toEqual({ shut: true, fed: true, clock: false });
-    expect(doing(4)).toEqual({ shut: true, fed: true, clock: false });
+    expect(doing(4)).toEqual({ shut: true, fed: true, clock: true });
     expect(doing(5)).toEqual({ shut: true, fed: true, clock: true });
     expect(quirkDetail(GAME_CONTENT.get("any-other-business"))).toBe(
       "First a quarter of the board shuts, then two darts in a number feed your rival, then trebles move your clock",
@@ -576,7 +576,7 @@ describe("every quirk", () => {
     }
     refuse("last-orders", { rounds: 1, taken: 2, fed: false }, round, /taken must be/);
     refuse("any-other-business", { rounds: 1, taken: 1, fed: false }, round, /taken must be/);
-    refuse("any-other-business", { rounds: 0, taken: 0, fed: true }, ["T20 T20 S1"], /round 4/);
+    refuse("any-other-business", { rounds: 0, taken: 0, fed: true }, ["T20 T20 S1"], /round 3/);
     refuse("second-helpings", { rounds: 0, taken: 0, fed: true }, ["T20 S1 S5"], /two|2 darts/);
     refuse("second-helpings", { rounds: 0, taken: 0 }, [], /has no fed/);
     refuse("last-orders", null, [], /must be an object/);

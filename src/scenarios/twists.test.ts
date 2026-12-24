@@ -33,7 +33,7 @@ describe("the twist scenarios", () => {
       return { state, config, run, play: summarizePlay(state, config) };
     };
     expect(at("closing-time").play.timer?.totalMs).toBe(9000);
-    expect(at("head-start").play.scores).toEqual([501, 441]);
+    expect(at("head-start").play.scores).toEqual([501, 461]);
     const stay = at("stay-on");
     expect(stay.state).toMatchObject({ phase: "visit-over", turn: PLAYER });
     expect(stay.play.player).toBe(PLAYER);

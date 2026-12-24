@@ -34,7 +34,7 @@ describe("the run-shop scenario", () => {
     expect(view?.offers.map((o) => o && [o.id, o.blocked])).toEqual([
       ["wild-double", "gold"],
       null,
-      ["deep-lungs", null],
+      ["slow-pulse", null],
     ]);
   });
 });
@@ -49,7 +49,7 @@ describe("the run-shop-full scenario", () => {
       ["second-wind", 1],
       ["wide-lane", 2],
       ["pint-money", 1],
-      ["ice-in-the-veins", 1],
+      ["silver-service", 1],
     ]);
     expect(view?.offers.map((o) => o && [o.id, o.level, o.blocked])).toEqual([
       ["tip-jar", 1, "slots"],
@@ -57,8 +57,8 @@ describe("the run-shop-full scenario", () => {
       ["wide-lane", 3, null],
     ]);
     expect(view?.sets.filter((s) => s.owned > 1).map((s) => [s.trait, s.owned])).toEqual([
-      ["double", 3],
-      ["nerves", 2],
+      ["double", 2],
+      ["gold", 2],
     ]);
   });
 });
@@ -72,7 +72,7 @@ describe("the run-choice scenario", () => {
       riskier: { opponent: "net-mender", twist: { id: "short-leg" }, gold: 55 },
       safer: {
         opponent: "deckhand",
-        twist: { id: "bounty-segment", numbers: { segment: 11 } },
+        twist: { id: "bounty-segment", numbers: { segment: 15 } },
         gold: 10,
       },
       picked: null,
