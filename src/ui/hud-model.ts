@@ -89,6 +89,8 @@ export interface HudModel {
   readonly screen: HudScreen | null;
   /** The pause menu, over everything else, while the game is paused. */
   readonly pause: HudPause | null;
+  /** Whether the game stands still for the settings, opened at the oche: they lie over the dimmed board. */
+  readonly held: boolean;
   /**
    * Whether the game can be paused now (Escape pauses it): in a run's leg, its shop, at its
    * opponent cards or a boss's announcement.
@@ -464,8 +466,10 @@ export interface HudRunInput {
   readonly styles: HudStylesInput | null;
   /** The screen on show, if any. */
   readonly screen: Exclude<HudScreen["kind"], "lesson-end" | "daily"> | null;
-  /** Whether the game is paused. */
+  /** Whether the game is paused, with the pause menu on show. */
   readonly paused: boolean;
+  /** Whether it stands still for the settings over it. */
+  readonly held?: boolean;
   /** Whether the game can be paused now. */
   readonly pausable: boolean;
   /** Whether the save slot holds a run to continue. */
@@ -682,6 +686,7 @@ export function hudModel(
         : { ...habitOf(run.foe.quirk), status: run.quirkNow },
     screen: run === null ? null : screenOf(run),
     pause: run?.paused === true ? pauseOf(run) : null,
+    held: run?.held === true,
     pausable: run?.pausable === true,
     notice: run === null ? null : noticeOf(run),
     earned,

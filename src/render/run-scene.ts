@@ -207,6 +207,8 @@ export function shareProgress(options: RunSceneOptions = {}): SharedProgress {
 export interface RunGame extends OcheGame {
   /** The screen that waits for the player, or null while the leg is on. */
   readonly screen: RunView["screen"];
+  /** Whether the game stands still only until the settings over it close, with no pause menu. */
+  readonly held: boolean;
   /** Saves the run, and the profile, now if they moved on since the last save. */
   flush(): void;
 }
@@ -258,6 +260,7 @@ export interface RunGame extends OcheGame {
  * - **Pause.** In a run, in its leg, its shop, at its opponent cards or a boss's screen, the player
  *   can pause, and the game pauses by itself when the page loses the focus or is hidden, or when
  *   the graphics card loses the picture, so the turn's timer doesn't run on behind a frozen one.
+ *   Opening the settings at the oche does the same without the menu (`settingsOver`), until they close.
  *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
  *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
  *   menu shows the run's seed, resumes, and quits to the title, saving the run first.
@@ -433,6 +436,12 @@ export function createRunGame(
     return { tier: lastTier(keeper.profile), hints: keeper.profile.hints };
   };
   let paused = false;
+  /**
+   * Whether the settings were opened at the oche and are still open: the game stands still for them. When
+   * it is `paused` as well by then, the pause menu comes up once they close.
+   */
+  let held = false;
+  const stopped = (): boolean => paused || held;
   let notice: HudNoticeKind | null = noticeFor(loaded);
   /** Play since the last save, in milliseconds, and whether anything stepped. */
   let unsavedMs = 0;
@@ -448,7 +457,7 @@ export function createRunGame(
   let screenMs = 0;
   /** Whether `kind` is on show, not paused over, and past its guard time. */
   const ready = (kind: NonNullable<RunView["screen"]>, guard = SCREEN_GUARD_MS): boolean =>
-    screen === kind && !paused && shown === kind && screenMs >= guard;
+    screen === kind && !stopped() && shown === kind && screenMs >= guard;
 
   /**
    * Counts what is new of the player's run in their profile, and shows what it earned them. `stored`
@@ -516,7 +525,7 @@ export function createRunGame(
     // profile catches up from the run. And not while the run can't be stored, or the profile would
     // know of legs the player gets to play again.
     track(hasteNow(), result.ok || result.reason !== "storage");
-    if (paused) retryWhilePaused();
+    if (stopped()) retryWhilePaused();
   };
   /** Saves the run, and nothing of the profile. */
   const store = (haste: Haste | undefined): SaveResult => {
@@ -560,7 +569,7 @@ export function createRunGame(
     // A locked slot refuses every save until the title has read it.
     if (!dirty || failures === 0 || slot.locked) return;
     pausedRetry = setTimeout(() => {
-      if (paused && dirty) save();
+      if (stopped() && dirty) save();
     }, retryMs());
   };
   const self: SavedRun = {
@@ -732,8 +741,19 @@ export function createRunGame(
   const pause = (): void => {
     if (!canPause()) return;
     paused = true;
+    saveStill();
+  };
+  /** Saves everything as the game comes to a stand. */
+  const saveStill = (): void => {
     flush();
     keeper?.save(patience.haste());
+  };
+  /** The player is back at the oche. */
+  const goOn = (): void => {
+    session.guard(guardMs);
+    // A screen under the pause menu starts its guard again, so the click that resumed doesn't
+    // act on it.
+    screenMs = 0;
   };
   /** The notice about the run's save, or the profile's once that is dismissed. */
   const noticeOnShow = (): HudNoticeKind | null => {
@@ -794,14 +814,17 @@ export function createRunGame(
       return screen;
     },
     get waiting() {
-      return screen !== null || paused;
+      return screen !== null || stopped();
     },
     get paused() {
-      return paused;
+      return stopped();
+    },
+    get held() {
+      return held;
     },
     idle(dtMs) {
       // Paused, the frame loop takes no steps; should anything call this, no time passes either.
-      if (paused) return;
+      if (stopped()) return;
       if (screen !== shown) {
         shown = screen;
         screenMs = 0;
@@ -811,7 +834,7 @@ export function createRunGame(
       tryAgain(dtMs);
     },
     step(input, dtMs) {
-      if (screen !== null || paused) return [];
+      if (screen !== null || stopped()) return [];
       shown = null;
       earned.step(dtMs);
       const step = session.step({ ...input, rematch: false }, dtMs);
@@ -829,7 +852,7 @@ export function createRunGame(
     },
     flush,
     resultAction() {
-      if (screen !== null || paused || session.state.phase !== "leg-over") return;
+      if (screen !== null || stopped() || session.state.phase !== "leg-over") return;
       if (session.run.status !== "playing") {
         screen = "summary";
         // It lists all of it.
@@ -945,14 +968,23 @@ export function createRunGame(
     },
     pause,
     resume() {
-      if (!paused) return;
+      if (!paused || held) return;
       paused = false;
-      session.guard(guardMs);
-      // A screen under the pause menu starts its guard again, so the click that resumed doesn't
-      // act on it.
-      screenMs = 0;
+      goOn();
+    },
+    settingsOver(open) {
+      if (open) {
+        // Only the oche has a clock. The pause menu's settings go back to the pause menu.
+        if (screen !== null || !canPause()) return;
+        held = true;
+        saveStill();
+      } else if (held) {
+        held = false;
+        if (!paused) goOn();
+      }
     },
     quitToMenu() {
+      if (held) return;
       if (!paused && screen !== "summary") return;
       if (started) save(SAVE_WAIT_MS);
       paused = false;
@@ -996,7 +1028,8 @@ export function createRunGame(
         opening: currentLeg(session.state.match).visits.length === 0,
         quirkNow: session.quirkNow,
         screen,
-        paused,
+        paused: paused && !held,
+        held,
         pausable: canPause(),
         canContinue: canContinue(),
         unsaved: unsaved(),
@@ -1031,7 +1064,7 @@ export function createRunGame(
       status: session.run.status,
       style: session.run.style,
       screen,
-      paused,
+      paused: stopped(),
       canContinue: canContinue(),
       venue: venueOf(ladder, session.leg).id,
       opponent: session.config.seats[1]?.name ?? "",
