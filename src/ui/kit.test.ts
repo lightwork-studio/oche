@@ -495,6 +495,11 @@ describe("the panels' layers", () => {
     const rule = css.match(new RegExp(`^\\.${name} \\{([^}]*)\\}`, "m"))?.[1];
     expect(rule).toMatch(/^\s*will-change: transform;$/m);
   });
+
+  it("keep the shop's many icons out of its panel's layer", () => {
+    const rule = HUD.match(/^\.hud-trait svg,\n\.hud-set-head svg \{([^}]*)\}/m)?.[1];
+    expect(rule).toMatch(/^\s*will-change: transform;$/m);
+  });
 });
 
 describe("docs/art-direction.md", () => {

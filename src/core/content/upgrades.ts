@@ -15,8 +15,8 @@ import { NO_RING_AMOUNT, NO_RING_FACTOR, NO_RING_SCALE } from "./upgrade-factori
  * - **Traits.** Every upgrade belongs to one or two set traits, and owning two or four upgrades of a
  *   trait gives its set bonuses (`traits.ts`). A staple belongs to none.
  * - **Levels.** Most commons and uncommons and some rares have three levels: buying one again raises it
- *   to the next, in the slot it has. The legendaries, House Rules and all that only pays gold but Pint
- *   Money have one. Each level's description says all it does at that level.
+ *   to the next, in the slot it has. The staples, the legendaries, House Rules, the Gold Watch and all
+ *   that only pays gold but Pint Money have one. Each level's description says all it does at that level.
  *
  * Every number an upgrade uses is in its content entry, and its description says the number, so
  * tuning changes data, not code. `upgrades.test.ts` checks that the two agree.

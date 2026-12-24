@@ -8,6 +8,7 @@ import { startRunSession } from "../src/core/run/session";
 import { RUN_SLOT } from "../src/platform/run-save";
 import { slotFiles } from "../src/platform/save-slot";
 import { SAVE_KEY_PREFIX } from "../src/platform/storage";
+import { cardReward, twistLine } from "./content";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
 /**
@@ -56,10 +57,12 @@ test.describe("the opponent choice", () => {
     await expect(page.getByTestId("card-riskier-opponent")).toHaveText("Nell");
     await expect(page.getByTestId("card-riskier-twist")).toHaveText("Short Leg");
     await expect(page.getByTestId("card-riskier-twist-detail")).toHaveText("301 to start");
-    await expect(page.getByTestId("card-riskier-reward")).toHaveText("+65 gold for the win");
+    await expect(page.getByTestId("card-riskier-reward")).toHaveText(
+      cardReward("riskier", "short-leg"),
+    );
     await expect(page.getByTestId("card-safer-opponent")).toHaveText("Bram");
     await expect(page.getByTestId("card-safer-twist-detail")).toHaveText(
-      "Money on the 15: +4 gold a dart",
+      twistLine("bounty-segment", { segment: 15 }),
     );
     // No twist is in force until a card is picked.
     await expect(page.getByTestId("twist")).toBeHidden();

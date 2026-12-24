@@ -515,7 +515,7 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "twist-head-start",
-    description: "Head Start: the first moment of a leg the rival starts 60 points ahead.",
+    description: "Head Start: the first moment of a leg the rival starts 40 points ahead.",
     load: async () => (await import("./twists")).twistLeg("head-start"),
   },
   {

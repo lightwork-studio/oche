@@ -7,6 +7,7 @@ import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/co
 import { twistDetail } from "../src/core/content/twists";
 import type { Vec2 } from "../src/core/vec2";
 import { NOTICES } from "../src/ui/hud-model";
+import { bossReward } from "./content";
 import {
   advance,
   drawFrame,
@@ -162,7 +163,7 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("boss-rule-about")).toHaveText(
         "Every treble the landlady hits takes time off your visits. Every treble of yours wins some back.",
       );
-      await expect(page.getByTestId("boss-reward")).toHaveText("+60 gold for the win");
+      await expect(page.getByTestId("boss-reward")).toHaveText(bossReward(2));
 
       // A press as it comes up was meant for the screen before, and the clock stands still.
       await page.keyboard.press("Enter");
@@ -185,7 +186,7 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("quirk-label")).toHaveText("House rule");
       await expect(page.getByTestId("quirk-name")).toHaveText("Last Orders");
       await expect(page.getByTestId("quirk-detail")).toHaveText(
-        "Up to 1 second a treble, 7 seconds in all",
+        quirkDetail(GAME_CONTENT.get("last-orders")),
       );
       await expect(page.getByTestId("player-0")).toContainText("starts");
       await expect(page.getByTestId("player-1")).not.toContainText("starts");
