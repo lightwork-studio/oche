@@ -124,7 +124,7 @@ export function dailyRun(
  * style is drawn. It goes up by one when a change to them makes a daily run harder or easier with the same
  * numbers.
  */
-const DAILY_EDITION = 1;
+const DAILY_EDITION = 2;
 
 /**
  * Names the rules and numbers a daily run is played by: the checksum of all of them. The names and

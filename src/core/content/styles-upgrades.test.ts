@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
+import { BULLS, createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import { hitTest } from "../board/hit-test";
 import type { DartInfo } from "../effects/effect";
 import { createPipeline, type EffectPipeline } from "../effects/pipeline";
@@ -13,8 +13,9 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
-import { maxLevel } from "./schema";
+import { levelOf, maxLevel } from "./schema";
 import { type Gear, STYLES } from "./styles";
+import { TRAIT_DEFS } from "./traits";
 
 /**
  * Every upgrade with every starting style: a style bends the board, the hand and the visit before the
@@ -169,4 +170,94 @@ describe("every upgrade changes something with every starting style", LIMIT, () 
       expect(nothing).toEqual([]);
     },
   );
+});
+
+/** Upgrades and their levels. */
+type Build = Readonly<Record<string, number>>;
+
+/** The upgrades that make rings wider or narrower. */
+const RING_UPGRADES = UPGRADES.filter((d) => /^(ring-scale|treble-trade)$/.test(d.effect.type));
+
+/** Two other upgrades of each trait with a bonus that widens rings, to have it with any of the above. */
+const FOR_BONUSES = TRAIT_DEFS.filter((t) =>
+  t.bonuses.some((b) => b.effect.type === "ring-scale"),
+).flatMap((t) =>
+  UPGRADES.filter((d) => d.traits?.includes(t.id) && !RING_UPGRADES.includes(d)).slice(0, 2),
+);
+
+/** Every set of those that fits in a case with `slots`, at every level of the ring upgrades. */
+function ringBuilds(slots: number): Build[] {
+  let builds: Build[] = [{}];
+  for (const def of new Set([...RING_UPGRADES, ...FOR_BONUSES])) {
+    const levels = RING_UPGRADES.includes(def) ? maxLevel(def) : 1;
+    const room = builds.filter((b) => Object.keys(b).length < slots);
+    const added = Array.from({ length: levels }, (_, i) =>
+      room.map((b): Build => ({ ...b, [def.id]: i + 1 })),
+    );
+    builds = [...builds, ...added.flat()];
+  }
+  return builds;
+}
+
+/** The rings with `gear` and `build`: the widths they ask for and those they get, as in `RINGS`. */
+function ringsOf(gear: Gear, build: Build) {
+  const levels = Object.fromEntries(Object.entries(build).filter(([, level]) => level > 1));
+  const board = pipelineOf(gear, Object.keys(build), levels).board(NO_MODIFIERS, {});
+  const { rings } = createBoardGeometry(board);
+  const plain = createBoardGeometry().rings;
+  return {
+    rings,
+    asked: RINGS.map((r) => (plain[r].outer - plain[r].inner) * board.ringScale[r]),
+    got: RINGS.map((r) => rings[r].outer - rings[r].inner),
+  };
+}
+
+describe("each level of a ring upgrade widens every ring it names", LIMIT, () => {
+  it.each(STYLES.map((s) => [s.id, s.gear] as const))("%s, beside any others", (_, gear) => {
+    const builds = ringBuilds(gear.slots);
+    const boards = new Map(builds.map((b) => [JSON.stringify(b), ringsOf(gear, b)] as const));
+    const wrong: string[] = [];
+    let raises = 0;
+    for (const [build, after] of boards) {
+      const owned: Build = JSON.parse(build);
+      for (const [id, level] of Object.entries(owned)) {
+        const def = GAME_CONTENT.get(id);
+        if (def.effect.type !== "ring-scale") continue;
+        const { [id]: _raised, ...others } = owned;
+        const less = level > 1 ? { ...owned, [id]: level - 1 } : others;
+        const before = boards.get(JSON.stringify(less));
+        if (before === undefined) throw new Error(`no board for ${JSON.stringify(less)}`);
+        const at = (l: number) =>
+          l > 0 ? { ...def.effect.numbers, ...levelOf(def, l).numbers } : {};
+        const [now, last]: Record<string, number>[] = [at(level), at(level - 1)];
+        RINGS.forEach((ring, i) => {
+          const named = (now?.[ring] ?? 1) > (last?.[ring] ?? 1);
+          const gain = (after.got[i] ?? 0) - (before.got[i] ?? 0);
+          // A tenth of a millimetre for a ring it names, and nothing taken from any other.
+          if (named) raises += 1;
+          if (gain < (named ? 0.1 : -1e-9)) wrong.push(`${id} in ${build}: ${ring} by ${gain} mm`);
+        });
+      }
+    }
+    expect(raises).toBeGreaterThan(gear.slots > 3 ? 4000 : 1000);
+    expect(wrong.slice(0, 5), `${wrong.length} wrong`).toEqual([]);
+  });
+
+  it.each(STYLES.map((s) => [s.id, s.gear] as const))("%s, by what it says", (_, gear) => {
+    const wrong: string[] = [];
+    for (const build of ringBuilds(gear.slots)) {
+      const { rings, asked, got } = ringsOf(gear, build);
+      const [, , outerBull = 0, bull = 0] = asked;
+      const crowded = bull + outerBull > BULLS.easeFrom;
+      RINGS.forEach((ring, i) => {
+        if (crowded && ring === "outerBull") return; // the one ring that can get less
+        const off = Math.abs((got[i] ?? 0) - (asked[i] ?? 0));
+        if (off > 1e-9) wrong.push(`${JSON.stringify(build)}: ${ring} off by ${off} mm`);
+      });
+      // There is always a single bed left inside the treble.
+      const left = rings.treble.inner - rings.outerBull.outer;
+      if (left < 5) wrong.push(`${JSON.stringify(build)}: ${left} mm of single bed`);
+    }
+    expect(wrong.slice(0, 5), `${wrong.length} wrong`).toEqual([]);
+  });
 });
