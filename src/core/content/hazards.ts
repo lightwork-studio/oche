@@ -192,7 +192,7 @@ export const HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Power Cut",
     description:
-      "The wiring is on its last legs. The lamp dips deeper as the leg goes on. Your rival could throw blindfold.",
+      "Dodgy wiring. The lamp dips deeper as the leg goes on. Your rival could throw blindfold.",
     rarity: "common",
     tags: ["lights"],
     effect: {

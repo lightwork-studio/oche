@@ -57,14 +57,14 @@ const CLOCK_HALF = 87;
 /**
  * Where the clock is in view in a window of `aspect`, with a view `half` millimetres wide to either side
  * of the board's centre. In a wide window that is right of the board. In any other the HUD's columns come up
- * to the board there, or the view ends, so a smaller clock hangs at its lower left: under the player's gold
- * and with its little door over what the opponent says, close enough in for the narrowest window. It hangs in
- * front of what is round the board, which it can reach over.
+ * to the board there, or the view ends, so a smaller clock hangs at its lower left, close enough in for the
+ * narrowest window: its little door is between the player's gold and what a new hazard does, also in the
+ * largest writing. It hangs in front of what is round the board, which it can reach over.
  */
 export function clockPlace(half: number): ClockPlace {
   if (half >= 850) return { x: 372, y: 96, size: 1, z: WALL_Z };
-  const size = 0.75;
-  return { x: -Math.min(372, half - 12 - size * CLOCK_HALF), y: -180, size, z: 0 };
+  const size = 0.68;
+  return { x: -Math.min(372, half - 12 - size * CLOCK_HALF), y: -129, size, z: 0 };
 }
 
 /** Half the width of the view on the board's plane, in millimetres, `distance` metres from the eye. */

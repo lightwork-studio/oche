@@ -110,12 +110,20 @@
   }
 }
 
-/* In a window about as high as it is wide, the largest writing makes a new hazard's notes nearly reach what
-   is over their corner. */
-@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
-  [data-text-size="largest"] .hud-hazard-about {
+/* In a squarer window, larger writing would make a new hazard's notes reach what is over their corner, so they
+   and their lines stand closer. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    gap: var(--kit-space-1);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-about {
     padding-top: var(--kit-space-1);
     padding-bottom: var(--kit-space-1);
+  }
+
+  [data-text-size="largest"] .hud-hazard-about {
+    line-height: 1.15;
   }
 }
 

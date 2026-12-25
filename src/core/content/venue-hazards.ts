@@ -202,7 +202,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Jukebox",
     description:
-      "Every hand in here keeps time with the record. Yours sways fast one visit, slow and wide the next.",
+      "Every hand here keeps time with the record: yours fast one visit, slow and wide the next.",
     rarity: "common",
     tags: ["aim", "music"],
     effect: {
@@ -222,7 +222,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Smoke Break",
     description:
-      "Someone lit up by the door. Smoke drifts over the board for you both, thicker as the leg goes on.",
+      "Someone lit up by the door. Smoke drifts over the board, thicker as the leg goes on.",
     rarity: "common",
     tags: ["sight"],
     effect: {
@@ -235,7 +235,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Heavy Swell",
     description:
-      "The sea is under the floorboards. The board swings with the waves, further as the leg goes on.",
+      "The sea is under the floorboards. The board swings with it, further as the leg goes on.",
     rarity: "uncommon",
     tags: ["board", "motion"],
     effect: {
@@ -271,7 +271,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Spotlight",
     description:
-      "House lights down. One spotlight wanders over the board, and the rest gets darker for you both.",
+      "House lights down. One spotlight wanders over the board, and the rest gets darker.",
     rarity: "uncommon",
     tags: ["lights", "sight"],
     effect: {
@@ -284,7 +284,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Swinging Sign",
     description:
-      "The pub sign has come loose. It swings across the board and knocks down any dart it meets. Let it pass.",
+      "The pub sign swings loose across the board and knocks down any dart it meets. Let it pass.",
     rarity: "uncommon",
     tags: ["obstacle", "motion"],
     effect: {
@@ -297,7 +297,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "High Tide",
     description:
-      "The sea comes in over the board. It drags darts down, so under water aim higher, or wait for the ebb.",
+      "The sea comes in over the board and drags darts down. Aim higher, or wait for the ebb.",
     rarity: "uncommon",
     tags: ["aim", "motion"],
     effect: {
@@ -310,7 +310,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Cuckoo Clock",
     description:
-      "Every few seconds the bird pops out and your hand jumps. It stays out longer as the leg goes on.",
+      "The bird pops out every few seconds and your hand jumps, for longer as the leg goes on.",
     rarity: "uncommon",
     tags: ["aim"],
     effect: {

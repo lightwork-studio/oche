@@ -75,8 +75,7 @@ export const ONE_NAIL: ContentDef = Object.freeze({
   id: "one-nail",
   kind: "hazard",
   name: "One Nail",
-  description:
-    "The board slips to one side and rocks, further as the leg goes on. Darts on the high side level it.",
+  description: "The board hangs crooked and rocks, more and more. Darts on the high side level it.",
   rarity: "uncommon",
   tags: ["board", "motion"],
   effect: {
