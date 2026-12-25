@@ -240,8 +240,10 @@ describe("entering", () => {
     const best = ranking(third, "world")[0]?.person as number;
     const holder = inPlaceOf(withPlayer(third, { card: personOf(third, best).card }), best);
     const id = holder.playerId as number;
-    const invited = ["1:thursday-01", "1:seaside"].reduce(enterEvent, holder);
-    expect(invited.entries).toHaveLength(18);
+    const invited = ["1:thursday-01", "1:seaside", "2:thursday-01"].reduce(enterEvent, holder);
+    const nextYear = invited.entries.filter((e) => e.startsWith("2:"));
+    expect(nextYear).toHaveLength(17);
+    expect(invited.entries).toHaveLength(35);
     // By the first night they have lost all of their money's worth.
     const poor = (world: World): World => ({
       ...world,
@@ -254,7 +256,8 @@ describe("entering", () => {
     expect(fifth.lapsed).toEqual([]);
     const without = playWeek(fifth);
     expect(without.thursday.some((s) => s.person === id)).toBe(false);
-    expect(without.entries.filter((e) => e.includes("thursday"))).toEqual([]);
+    // Next season's nights stay entered.
+    expect(without.entries.filter((e) => e.includes("thursday"))).toEqual(nextYear);
     expect(without.lapsed).toHaveLength(17);
     expect(without.lapsed.every((e) => e.includes("thursday"))).toBe(true);
     expect(checkLeave(without, "1:thursday-07")).toEqual({ ok: false, why: "not-entered" });
@@ -262,7 +265,7 @@ describe("entering", () => {
 
     // The same for a single event.
     const summer = playWeek(toWeek(without, 30));
-    expect(summer.entries).toEqual([]);
+    expect(summer.entries).toEqual(nextYear);
     expect(summer.lapsed.at(-1)).toBe("1:seaside");
   });
 
