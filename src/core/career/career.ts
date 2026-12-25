@@ -1,6 +1,7 @@
 import { type CareerApi, CareerError, type Waiting } from "./api";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
+import { readLook, readOptions } from "./save/read";
 import type { TourApi } from "./tour/api";
 import { planOf, WEEKS } from "./tour/calendar";
 import {
@@ -291,7 +292,9 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
 // --- The beginning ----------------------------------------------------------------------------------
 
 function create(tour: TourApi, player: NewCareer): Career {
-  const { seed, look, options, country, age } = player;
+  const { seed, country, age } = player;
+  const look = readLook(player.look, "look");
+  const options = readOptions(player.options, "options");
   const [first, last, nickname] = [player.first, player.last, player.nickname].map((t) => t.trim());
   if (!Number.isInteger(age) || age < 16 || age > 40) {
     throw new CareerError(`a career can't start at ${age}`);
