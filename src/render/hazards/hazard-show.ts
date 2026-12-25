@@ -298,7 +298,16 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
       const parts = [smoke.mesh, dark.mesh, glow, ice, ...pieces.parts];
       const before = parts.map((p) => p.visible);
       for (const part of parts) part.visible = true;
+      // Also what isn't in view where it is now: a piece gets its place when it is first shown.
+      const culled: THREE.Object3D[] = [];
+      for (const part of parts) {
+        part.traverse((o) => {
+          if (o.frustumCulled) culled.push(o);
+        });
+      }
+      for (const o of culled) o.frustumCulled = false;
       draw();
+      for (const o of culled) o.frustumCulled = true;
       parts.forEach((part, i) => {
         part.visible = before[i] ?? false;
       });

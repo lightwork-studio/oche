@@ -188,6 +188,31 @@ describe("the hazards' picture", () => {
     show.dispose();
     expect(face.children).toEqual([]);
   });
+
+  it("draws every piece of the room for the warm-up, also where the view doesn't reach", () => {
+    const { show } = build();
+    show.show(view());
+    const names = ["pub-sign", "boom-mic", "high-tide", "cuckoo-clock", "one-nail"];
+    const meshes: THREE.Mesh[] = [];
+    for (const name of names) {
+      show.object.getObjectByName(name)?.traverse((o) => {
+        if (o instanceof THREE.Mesh) meshes.push(o);
+      });
+    }
+    expect(meshes.length).toBeGreaterThan(30);
+    const culled = () => meshes.map((m) => m.frustumCulled);
+    const drawn = (o: THREE.Object3D | null): boolean =>
+      o === null || (o.visible && drawn(o.parent));
+    const before = culled();
+    let missed: THREE.Mesh[] = meshes;
+    show.warmUp(() => {
+      missed = meshes.filter((m) => m.frustumCulled || !drawn(m));
+    });
+    expect(missed).toEqual([]);
+    expect(culled()).toEqual(before);
+    expect(names.map((name) => show.object.getObjectByName(name)?.visible)).not.toContain(true);
+    show.dispose();
+  });
 });
 
 describe("the ice", () => {
