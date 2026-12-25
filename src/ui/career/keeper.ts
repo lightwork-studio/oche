@@ -10,6 +10,8 @@ export interface Kept {
   readonly note: string | null;
   /** The career to go on with instead: another window has played on with it. */
   readonly career?: Career;
+  /** Whether a new career was to be kept, and `career` is one the player hasn't been asked about. */
+  readonly asks?: boolean;
 }
 
 /** Why there is a career that can't be opened. Nobody new is made over it without asking. */
@@ -24,9 +26,12 @@ const NEWER =
   "A newer version of the game has a career here. It is left alone, and this one isn't saved.";
 const ELSEWHERE = "Your career went on in another window. This is where it stands now.";
 const UNSAVED = "Your career couldn't be saved. The next thing you do tries again.";
+export const UNPROVEN =
+  "Your last steps can't be saved yet. All before them is safe. Play on, and the next step tries again, or leave and go on from the last save.";
 
 /**
- * Saves the career after every change, and says what is wrong when that doesn't work. As the page is left,
+ * Saves the career after every change, and says what is wrong when that doesn't work. A `fresh` one takes the
+ * place of the career that was there when the player was asked, and of no other. As the page is left,
  * `leftMs` says how long that may still wait for held files.
  */
 export function keepIn(
@@ -38,28 +43,24 @@ export function keepIn(
   const save = (over: boolean): CareerSaveResult =>
     saves.save(career, { over, ...(leftMs === undefined ? {} : { haste: leftMs() }) });
   let kept = save(fresh);
-  if (!kept.ok && kept.reason === "locked") {
-    // Another program had the file. Until it has been read again, every save would be refused.
-    const found = saves.load(leftMs?.());
-    if (!fresh && found.status === "loaded" && isAhead(found.value, career)) {
-      return { saved: true, career: found.value, note: ELSEWHERE };
-    }
-    if (found.status !== "locked" && found.status !== "newer") {
-      kept = save(true);
-    }
-  }
   if (!kept.ok && kept.reason === "elsewhere") {
-    if (kept.career !== null) return { saved: true, career: kept.career, note: ELSEWHERE };
+    if (kept.career !== null) {
+      return {
+        saved: true,
+        career: kept.career,
+        note: ELSEWHERE,
+        ...(fresh ? { asks: true } : {}),
+      };
+    }
     // What the other window left can't be read, so this one is the career.
     kept = save(true);
   }
   if (kept.ok) return { saved: true, note: null };
-  return { saved: false, note: kept.reason === "read-only" ? NEWER : UNSAVED };
-}
-
-/** Whether what is in the file isn't from this window: another career, or this one further on. */
-function isAhead(found: Career, career: Career): boolean {
-  return found.world.seed !== career.world.seed || found.step > career.step;
+  const notes = { "read-only": NEWER, invalid: UNPROVEN } as const;
+  return {
+    saved: false,
+    note: Object.hasOwn(notes, kept.reason) ? notes[kept.reason as keyof typeof notes] : UNSAVED,
+  };
 }
 
 /** What is said as the career opens, or null when all is well. */

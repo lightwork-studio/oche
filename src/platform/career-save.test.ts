@@ -93,11 +93,16 @@ describe("the career's save slot", () => {
       const saves = careerSaves(storage);
       saves.save(a);
       expect(saves.prove()).toBe(true);
-      for (const career of [broken(b), broken(c)]) {
-        expect(saves.save(career)).toEqual({ ok: true });
-        if (proves) expect(saves.prove()).toBe(false);
+      expect(saves.save(broken(b))).toEqual({ ok: true });
+      if (proves) expect(saves.prove()).toBe(false);
+      // From then on they are read before they are written, so they take no copies' places.
+      for (let i = 0; i < 12; i++) {
+        const more = { ...broken(c), step: c.step + i };
+        expect(saves.save(more)).toMatchObject({ ok: false, reason: "invalid" });
         expect(storage.files.get(FILES.backup)).toBe(encodeCareer(a));
       }
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(broken(b)));
+      expect(FILES.corrupt.filter((name) => storage.files.has(name))).toEqual([COPY]);
       const loaded = careerSaves(storage).load();
       expect(loaded).toMatchObject({ status: "loaded", from: "backup" });
       if (loaded.status === "loaded") expect(loaded.value).toEqual(a);
@@ -218,7 +223,9 @@ describe("two windows", () => {
     };
     const one = careerSaves(storage);
     one.save(a);
-    careerSaves(files).save(c, { over: true });
+    const two = careerSaves(files);
+    two.load();
+    two.save(c);
     held = 1;
     expect(one.save(b)).toMatchObject({ ok: false, reason: "storage" });
     expect(files.files.get(FILES.save)).toBe(encodeCareer(c));
@@ -230,10 +237,59 @@ describe("two windows", () => {
     const storage = memorySaveStorage();
     const one = careerSaves(storage);
     one.save(a);
-    careerSaves(storage).save(c, { over: true });
+    const two = careerSaves(storage);
+    two.load();
+    two.save(c);
+    // The player has only been asked about the career this window knows.
+    expect(one.save(b, { over: true })).toMatchObject({ reason: "elsewhere", career: c });
+    expect(storage.files.get(FILES.save)).toBe(encodeCareer(c));
+    // Now they have been about this one.
     expect(one.save(b, { over: true })).toEqual({ ok: true });
     expect(storage.files.get(FILES.save)).toBe(encodeCareer(b));
     expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
+  });
+
+  it("don't start one over a career that has come since, where there was none or a damaged one", () => {
+    const [a, b] = moments;
+    for (const before of [{}, { [FILES.save]: halved(encodeCareer(a)) }]) {
+      const storage = memorySaveStorage(before);
+      const [one, two] = [careerSaves(storage), careerSaves(storage)];
+      one.load();
+      two.load();
+      expect(two.save(b, { over: true })).toEqual({ ok: true });
+      expect(one.save(a, { over: true })).toMatchObject({ reason: "elsewhere", career: b });
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(b));
+    }
+  });
+
+  it("know their own career from another one that got as far, after the file was held", () => {
+    const [a, b] = moments;
+    const files = memorySaveStorage();
+    let good = Number.POSITIVE_INFINITY;
+    const storage: SaveStorage = {
+      ...files,
+      read(name, haste) {
+        if (good-- <= 0) throw new Error("another program has the file");
+        return files.read(name, haste);
+      },
+    };
+    const theirs = { ...b, freshness: b.freshness === 50 ? 51 : 50 };
+    for (const there of [theirs, a]) {
+      files.files.clear();
+      good = Number.POSITIVE_INFINITY;
+      const one = careerSaves(storage);
+      one.save(a);
+      files.files.set(FILES.save, encodeCareer(theirs));
+      // It sees that somebody has written, and then can't read what.
+      good = 1;
+      expect(one.save(b)).toMatchObject({ ok: false, reason: "locked" });
+      good = Number.POSITIVE_INFINITY;
+      files.files.set(FILES.save, encodeCareer(there));
+      const again = one.save(b);
+      if (there === a) expect(again).toEqual({ ok: true });
+      else expect(again).toMatchObject({ reason: "elsewhere", career: theirs });
+      expect(files.files.get(FILES.save)).toBe(encodeCareer(there === a ? b : theirs));
+    }
   });
 
   it("don't write over a career that hasn't been loaded", () => {
