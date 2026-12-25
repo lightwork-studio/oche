@@ -26,7 +26,7 @@ import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
 import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } from "./hud-model";
 import { createLessonPanel } from "./lesson-panel";
-import { createMenuPanel, createSeedBox } from "./menu-panel";
+import { createMenuPanel, createSeedBox, type MenuPanelOptions } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
 import type { ResetRuns } from "./progress-model";
 import { createEarnedNotes, createRecordBook } from "./progress-panel";
@@ -141,6 +141,8 @@ export interface HudOptions {
   readonly onOpenBook?: () => void;
   /** Called when the player goes to the career, on the title. The title only offers it when it is given. */
   readonly onCareer?: () => void;
+  /** What the way there says of the career (`menu-panel.ts`). */
+  readonly careerLine?: MenuPanelOptions["careerLine"];
   /** Called when the player starts the lesson, on the title. */
   readonly onStartLesson?: () => void;
   /**
@@ -367,6 +369,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onSettings: () => panel.open(),
     onOpenBook: () => options.onOpenBook?.(),
     onCareer: options.onCareer,
+    careerLine: options.careerLine,
     onStartLesson: () => options.onStartLesson?.(),
     onStartDaily: (day) => options.onStartDaily?.(day),
   });

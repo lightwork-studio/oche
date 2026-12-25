@@ -182,17 +182,18 @@
   gap: 0 calc(14 * var(--u));
 }
 
-/* The largest writing leaves the title no room for its small talk, and makes its card a little wider. The
-   large one leaves none either where the title has a line more, as the desktop game has for the career. */
+/* The largest writing leaves the title no room for its small talk, and makes its card a little wider. */
 [data-text-size="largest"] .hud-title-card {
   width: min(calc(400 * var(--u)), calc(100% - 128 * var(--u)));
 }
 
-[data-text-size="largest"] .hud-title-card > .hud-result-line,
-[data-text-size="large"]
-  .hud-title-card:has(> .hud-menu-pair ~ .hud-menu-pair ~ .hud-menu-pair)
-  > .hud-result-line {
+[data-text-size="largest"] .hud-title-card > .hud-result-line {
   display: none;
+}
+
+/* The large one keeps it, with the rows a little closer together. */
+[data-text-size="large"] .hud-title-card .hud-menu-button {
+  margin-top: calc(6 * var(--u));
 }
 
 /* The run's summary has its rows two to a line. */

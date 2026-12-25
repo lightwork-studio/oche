@@ -7,6 +7,7 @@ import { createCareerScene } from "../../ui/career/career-scene";
 import { createCareerShell } from "../../ui/career/career-shell";
 import type { Page } from "../../ui/career/page";
 import { createSavedCareer } from "../../ui/career/saved-career";
+import { CAREER_PLAIN, careerLine } from "../../ui/career/title-line";
 import { type SampleName, sampleCareer, sampleSource } from "./sample";
 
 /** The career's screens with a made-up career behind them, each opened at one of its pages. */
@@ -52,7 +53,11 @@ export function careerInTrouble(): SceneFactory {
     },
   };
   return createCareerShell(
-    (onCareer) => createRunScene({ storage: memorySaveStorage(), onCareer }),
+    (onCareer) =>
+      createRunScene({
+        ...{ storage: memorySaveStorage(), onCareer },
+        careerLine: { plain: CAREER_PLAIN, read: () => careerLine(storage) },
+      }),
     (onQuit) => createSavedCareer(storage, { onQuit }),
   );
 }

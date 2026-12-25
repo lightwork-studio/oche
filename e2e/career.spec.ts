@@ -184,6 +184,7 @@ test("a career that can't be opened is tried again, and nobody new is made over 
       document.documentElement.dataset.files = now;
     }, now);
   await open(page, "career-trouble");
+  await expect(page.getByTestId("open-career-line")).toHaveText("It can't be read right now");
   await page.getByTestId("open-career").click();
   await advance(page, 20);
   await expect(page.getByTestId("career-trouble")).toBeVisible();
