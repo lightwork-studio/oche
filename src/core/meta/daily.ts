@@ -65,7 +65,9 @@ export function countDaily(
 /**
  * The days of two profiles in one: the better score of each, and the higher number of tries, since nobody
  * can say which of them the two have in common (`joinProfiles`). With days from both there is no order
- * they were played in, so they go by date then, and the latest stay.
+ * they were played in, so they go by date then, and the latest stay. A day with two content versions goes
+ * by those, whichever is the newer: so the same days stay in whatever order profiles are joined and
+ * however often, and two PCs come to agree.
  */
 export function joinDays(
   stays: readonly DailyDay[],
@@ -79,8 +81,12 @@ export function joinDays(
   const more = other.filter((d) => dailyDay(stays, d.day, d.content) === null);
   if (more.length === 0) return joined;
   return [...joined, ...more]
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+    .sort((a, b) => inOrder(a.day, b.day) || inOrder(a.content, b.content))
     .slice(-DAILY_DAYS);
+}
+
+function inOrder(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**

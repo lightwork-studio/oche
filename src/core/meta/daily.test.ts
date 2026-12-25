@@ -304,4 +304,24 @@ describe("the days of two profiles that were both played on", () => {
     expect(isWithin(early, joined)).toBe(true);
     expect(isWithin(late, joined)).toBe(true);
   });
+
+  it("agree on the version that stays when the oldest day has two", () => {
+    // Played on one PC before an update and on the other after it, with no room for both.
+    const from = (content: string) =>
+      Array.from({ length: DAILY_DAYS }, (_, i) =>
+        daily(i + 1, [W], { day: dayAt(i), content: i === 0 ? content : NOW }),
+      ).reduce((p, r) => countRun(p, r, GAME_CONTENT), NEW_PROFILE);
+    const [a, b] = [from(NOW), from(BEFORE)];
+    const joined = joinProfiles(a, b);
+    for (const again of [
+      joinProfiles(b, a),
+      joinProfiles(joined, a),
+      joinProfiles(joined, b),
+      joinProfiles(a, joined),
+      joinProfiles(b, joined),
+    ]) {
+      expect(again.daily.days).toEqual(joined.daily.days);
+      for (const one of [a, b, joined]) expect(isWithin(one, again)).toBe(true);
+    }
+  });
 });
