@@ -6,7 +6,6 @@ import {
   MAX_CHECKOUT_DARTS,
   type ScoringBounds,
   type ScoringPlan,
-  type ScoringStep,
 } from "../ai/checkout";
 import {
   followsFavour,
