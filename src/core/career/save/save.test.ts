@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../game";
+import { playOn } from "../match/fixtures";
+import { restoreMatch, snapshotMatch } from "../match/save";
 import { newPlayer } from "../testing/careers";
 import { careerManager, quietly } from "../testing/manager";
 import type { Career } from "../types";
 import { packWorld } from "../world/save";
-import { readCareer } from "./read";
+import { assertWhole, readCareer } from "./read";
 import { decodeCareer, encodeCareer } from "./save";
 
 const manager = careerManager(CAREER);
@@ -163,6 +165,61 @@ describe("a career's save", () => {
     const slots = dataOf(due);
     slots.week.done = [slots.week.done[0], slots.week.done[0]];
     expect(() => readCareer(slots)).toThrow("done twice");
+  });
+
+  it("refuses a career whose parts belong to another week, event, match or player", () => {
+    const board = dataOf(CAREER.takeOn(due, "play"));
+    const { snapshot } = board.match;
+    const { match, rng } = restoreMatch(snapshot);
+    // Won, with its last leg still on show.
+    const won = snapshotMatch(playOn(match, rng).match, rng);
+    const { playerId, people } = begun.world;
+    const stopped = people.map((p) => (p.id === playerId ? { ...p, retired: 1 } : p));
+    const booking = { event: "3:world", paid: 0, travel: 0, way: "cheap", shares: false };
+    const [report] = dataOf(later).events;
+    const messages = dataOf(later).messages;
+    const wrong: readonly [string, () => unknown][] = [
+      [
+        "booked too far ahead",
+        () => ({ ...dataOf(begun), week: { ...dataOf(begun).week, booked: [booking] } }),
+      ],
+      [
+        "isn't of this season",
+        () => ({
+          ...dataOf(later),
+          matches: dataOf(later).matches.map((m: object, i: number) =>
+            i === 0 ? { ...m, season: 1 } : m,
+          ),
+        }),
+      ],
+      [
+        "another event's report",
+        () => ({ ...dataOf(later), events: [{ ...report, event: "2:open-03" }] }),
+      ],
+      [
+        "another event's report",
+        () => ({ ...dataOf(later), events: [{ ...report, matches: [] }] }),
+      ],
+      ["out of order", () => ({ ...dataOf(later), messages: [...messages].reverse() })],
+      ["out of order", () => ({ ...dataOf(later), nextMessage: messages.at(-1).id })],
+      [
+        "another one's",
+        () => ({
+          ...board,
+          match: {
+            ...board.match,
+            snapshot: { ...snapshot, rng: { ...snapshot.rng, seed: "another" } },
+          },
+        }),
+      ],
+      ["at the board is over", () => ({ ...board, match: { ...board.match, snapshot: won } })],
+    ];
+    expect(messages.length).toBeGreaterThan(1);
+    for (const [why, data] of wrong) expect(() => readCareer(data()), why).toThrow(why);
+    const without = { ...begun, world: { ...begun.world, playerId: null } };
+    expect(() => assertWhole(without)).toThrow("no player");
+    const after = { ...begun, world: { ...begun.world, people: stopped } };
+    expect(() => assertWhole(after)).toThrow("has stopped");
   });
 
   it("refuses a drill whose slot is done, or that is played in a week that has begun", () => {

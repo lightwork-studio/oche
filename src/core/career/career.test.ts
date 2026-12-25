@@ -369,6 +369,42 @@ describe("nothing twice", () => {
     expect(() => api.keepMatch(begun, starting(0))).toThrow(CareerError);
   });
 
+  it("lets nobody change a leg that is over, turn chance back or settle the start twice", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    if (playing.match === null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(playing.match.snapshot);
+    const profile = { average: 60, checkoutRate: 0.3 };
+    const one = simulateLegs(match.setup, profile, rng, [], (_, legs) => legs.length === 1);
+    const at = snapshotMatch(startCareerMatch(match.setup, rng, one), rng);
+    const kept = api.keepMatch(playing, at);
+    expect(api.keepMatch(kept, at).match?.snapshot).toEqual(at);
+    const [leg] = at.legs;
+    if (leg === undefined) throw new Error("there is no leg");
+    const [own, theirs] = leg.tallies;
+    const changed = { ...leg, tallies: [{ ...own, s140: own.s140 + 1 }, theirs] as const };
+    expect(() => api.keepMatch(kept, { ...at, legs: [changed] })).toThrow(CareerError);
+    const { seed, draws } = at.rng;
+    const earlier = { ...at, rng: { seed, draws: draws - 1 } };
+    expect(() => api.keepMatch(kept, earlier)).toThrow(CareerError);
+  });
+
+  it("knows a start that a throw at the bull has settled, before the match's first step", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    if (playing.match === null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(playing.match.snapshot);
+    const starts = ([0, 1] as const).map((firstStarter) => {
+      const own = createRngStream(rng.seed, rng.draws);
+      return snapshotMatch(startCareerMatch({ ...match.setup, firstStarter }, own), own, true);
+    });
+    const [mine, theirs] = starts as [MatchSnapshot, MatchSnapshot];
+    const settled = reloaded(api.keepMatch(playing, theirs));
+    expect(settled.match?.snapshot).toMatchObject({ settled: true, play: { timeMs: 0 } });
+    expect(() => api.keepMatch(settled, mine)).toThrow(CareerError);
+    // Nor can a save forget that it was.
+    const { settled: _, ...forgetful } = theirs;
+    expect(() => api.keepMatch(settled, forgetful)).toThrow(CareerError);
+  });
+
   it("gives a match up once: every leg still needed goes to them", () => {
     const playing = reloaded(api.takeOn(toMatch(), "play"));
     const after = api.giveUp(playing);

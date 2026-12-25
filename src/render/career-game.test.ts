@@ -466,6 +466,41 @@ describe("stopping", () => {
     expect(game.paused).toBe(false);
   });
 
+  it("keeps the match when the settings open, on a pause and before it is given up", () => {
+    const table = sitDown(atBoard());
+    const { game, kept } = table;
+    const stops = [
+      () => game.settingsOver?.(true),
+      () => game.settingsOver?.(false),
+      () => game.pause?.(),
+      () => game.resume?.(),
+      () => game.giveUp(),
+    ];
+    const darts = [];
+    for (const stop of stops) {
+      if (!game.paused) {
+        const { length } = game.state.darts;
+        play(
+          game,
+          ({ state }) =>
+            state.turn === 0 &&
+            state.phase === "aiming" &&
+            state.darts.length !== length &&
+            state.darts.length > 0,
+        );
+        darts.push(game.state.darts.length);
+      }
+      const before = kept.length;
+      stop();
+      if (stop === stops[1] || stop === stops[3]) continue;
+      // Giving up keeps what was thrown, and then the result.
+      const now = stop === stops[4] ? kept.at(-2) : kept.at(-1);
+      expect(kept.length).toBe(before + (stop === stops[4] ? 2 : 1));
+      expect(now?.match?.snapshot.play.darts).toHaveLength(darts.at(-1) ?? 0);
+    }
+    expect(darts).toHaveLength(3);
+  });
+
   it("throws nothing right after the settings close", () => {
     const { game } = sitDown(atBoard());
     game.settingsOver?.(true);
@@ -614,6 +649,7 @@ describe("stopping", () => {
     const [won] = table.game.now().match.legs;
     table.game.giveUp();
     expect(table.done?.match).toBeNull();
+    expect(table.kept.at(-1)).toBe(table.done);
     // The leg that was played stays, and is the only one that counts as played.
     expect(table.done?.matches.at(-1)?.score[0]).toBe(won?.winner === 0 ? 1 : 0);
     expect(table.done?.playedLegs.at(-2)).toEqual(floor.playedLegs.at(-1));
@@ -635,6 +671,7 @@ describe("stopping", () => {
     });
     table.game.simulate();
     expect(table.kept.at(-2)?.match?.snapshot.play.darts).toHaveLength(2);
+    expect(table.kept.at(-1)).toBe(table.done);
     expect(table.done?.playedLegs.at(-1)?.tally).toEqual(thrown);
     expect(table.done?.match).toBeNull();
     expect(table.done?.matches).toHaveLength(floor.matches.length + 1);

@@ -400,6 +400,22 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await pickStyle(page);
   await advance(page, 600);
   expect(await seedOfRun()).toBe("typed-1");
+  // The title is made anew after the career, and still doesn't deal the first seed again.
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-leave").click();
+  await settle(page);
+  await advance(page, 400);
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  await page.getByTestId("confirm-new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed-2");
 
   // The desktop game's title has a way out of the game as well.
   await page.addInitScript(() => {

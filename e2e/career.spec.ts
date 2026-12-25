@@ -274,6 +274,34 @@ test("a new career doesn't take the place of another window's without asking", a
   await page.getByTestId("open-career").click();
   await advance(page, 20);
   await expect(page.getByTestId("career-you-name")).toContainText("Cleo");
+
+  // What this window can't save, the other goes on with. On the way out the player sees that first.
+  await page.evaluate(() => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = () => {
+      throw new Error("there is no room");
+    };
+    window.addEventListener("room", () => {
+      Storage.prototype.setItem = setItem;
+    });
+  });
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  await other.reload();
+  await waitForReady(other);
+  await other.getByTestId("open-career").click();
+  await advance(other, 20);
+  await other.getByTestId("career-slot-0").click();
+  await other.getByTestId("career-answer-rest").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("room")));
+  await page.getByTestId("career-leave").click();
+  await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("career-slot-0")).toContainText("Rest");
+  await page.getByTestId("career-leave").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("new-run")).toBeVisible();
 });
 
 test("what couldn't be saved in the office is tried again as the page is left", async ({
