@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { currentLeg } from "../../match/match";
 import { conditionsOf, summarizePlay } from "../../play/play";
 import { createRng } from "../../rng";
-import { evenAttributes } from "../player/attributes";
-import { DIFFICULTY_TABLE, handOf } from "../player/hand";
+import { reticleAt } from "../../throw/thrower";
+import { evenAttributes, STARTING_ATTRIBUTES } from "../player/attributes";
+import { DIFFICULTIES, DIFFICULTY_TABLE, handOf } from "../player/hand";
 import { playOn, SETUP, STEP_MS, simpleInput } from "./fixtures";
 import {
   canWinLeg,
@@ -24,7 +25,7 @@ import {
   waitsForDouble,
 } from "./match";
 import { legStarter, type Side } from "./score";
-import type { MatchSetup } from "./setup";
+import { type MatchSetup, MOST_AVERAGE } from "./setup";
 import { simulateLegs } from "./simulate";
 import { statsOf } from "./tally";
 
@@ -44,6 +45,8 @@ function legsOf(setup: MatchSetup, winners: readonly Side[]): readonly LegRecord
   }
   return legs;
 }
+
+const loud = { crowd: 1, television: true, stake: 1 };
 
 describe("a career match", () => {
   it("is played leg by leg to its end, with the start going back and forth", () => {
@@ -110,6 +113,17 @@ describe("a career match", () => {
     // The dart that ends it is only a dart to win a leg: there is nobody to win the match from.
     const alone = start({ opponent: null, length: { legs: 1 }, startScore: 40 });
     expect(momentOf(alone)).toMatchObject({ legDart: true, matchDart: false, mustHold: false });
+  });
+
+  it("can be played against the best opponent a match can start with, on every difficulty", () => {
+    const profile = { average: MOST_AVERAGE, checkoutRate: 0.99 };
+    const opponent = { name: "Nobody misses", profile, nerve: 100 };
+    for (const difficulty of DIFFICULTIES) {
+      const shape = { ...SETUP.shape, difficulty };
+      const match = start({ shape, opponent, firstStarter: 1, stage: loud, length: { legs: 1 } });
+      const { darts } = playOn(match, createRng("best"), (m) => dartInHand(m) === 0).match.play;
+      expect(darts.length, difficulty).toBeGreaterThan(0);
+    }
   });
 
   it("lets the opponent throw worse or better by the difficulty", () => {
@@ -216,8 +230,6 @@ describe("the legs a player threw", () => {
 });
 
 describe("the pressure of a match", () => {
-  const loud = { crowd: 1, television: true, stake: 1 };
-
   it("grows to the dart that wins the match, and shows in the hand", () => {
     const setup: MatchSetup = { ...SETUP, stage: loud, length: { legs: 2 } };
     const calm = start({ ...setup, stage: SETUP.stage });
@@ -260,18 +272,31 @@ describe("the pressure of a match", () => {
     expect(widest(0, 1, 40)).toBeLessThan(1.35);
   });
 
-  it("never lets a leg push the reticle of a shaky hand off the board", () => {
-    const attributes = evenAttributes(0);
-    let match = start({ ...SETUP, stage: loud, attributes, startScore: 40, length: { legs: 1 } });
-    const rng = createRng("wild");
-    const calm = playConfig(match).throw.sway.amplitudeMm;
-    let widest = 0;
-    for (let ms = 0; ms < 3000; ms += 20) {
-      match = stepCareerMatch(match, { aim: null, breathe: false, throw: false }, 20, rng).match;
-      widest = Math.max(widest, playConfig(match).throw.sway.amplitudeMm);
+  it("widens a shaky hand's sway by a finish and a loud stage up to a limit, not without end", () => {
+    // How far the sway goes at most on either axis: 110 mm, or 15 mm more than the hand has by itself.
+    for (const [attributes, most] of [
+      [STARTING_ATTRIBUTES, 110],
+      [evenAttributes(0), 96.5 + 15],
+    ] as const) {
+      const shape = { ...SETUP.shape, difficulty: "professional" as const };
+      const setup = { ...SETUP, shape, stage: loud, attributes, startScore: 40 };
+      let match = start({ ...setup, length: { legs: 1 } });
+      const rng = createRng("wild");
+      const calm = playConfig(match).throw.sway.amplitudeMm;
+      const aim = { x: 0, y: 103 };
+      let [widest, farthest] = [0, 0];
+      for (let ms = 0; ms < 12_000; ms += 20) {
+        match = stepCareerMatch(match, { aim, breathe: false, throw: false }, 20, rng).match;
+        const params = playConfig(match).throw;
+        widest = Math.max(widest, params.sway.amplitudeMm);
+        const { x, y } = reticleAt(match.play.thrower, params, aim);
+        farthest = Math.max(farthest, Math.abs(x - aim.x), Math.abs(y - aim.y));
+      }
+      expect(widest).toBeGreaterThan(1.05 * calm);
+      expect(widest).toBeLessThanOrEqual(most);
+      expect(farthest).toBeGreaterThan(0.4 * most);
+      expect(farthest).toBeLessThanOrEqual(most);
     }
-    expect(widest).toBeGreaterThan(1.05 * calm);
-    expect(widest).toBeLessThan(125);
   });
 
   it("moves the sway with every beat of the heart", () => {

@@ -3,6 +3,7 @@ import type { TourApi } from "../tour/api";
 import { groupOf, planOf, weekIndex } from "../tour/calendar";
 import type { EntryRoute, EventId, EventPlan, NoLeave } from "../tour/types";
 import type { Booking, Career } from "../types";
+import type { World } from "../world/types";
 import {
   comingEvents,
   costOf,
@@ -35,6 +36,8 @@ const SAVE_FROM = 26;
 const nowOf = ({ world }: Career): number => weekIndex(world.season, world.week);
 const firstDay = (plan: EventPlan): number => plan.rounds[0]?.day ?? 0;
 const startOf = (plan: EventPlan): number => weekIndex(plan.season, plan.week);
+const byStart = (a: EventPlan, b: EventPlan): number =>
+  startOf(a) - startOf(b) || firstDay(a) - firstDay(b);
 
 export function previewEvent(tour: TourApi, career: Career, event: EventId): EventPreview {
   const plan = eventOf(event);
@@ -77,7 +80,7 @@ export function enter(tour: TourApi, career: Career, event: EventId): Career {
   const [first = plan] = world.entries
     .filter((id) => !career.world.entries.includes(id))
     .map(planOf)
-    .sort((a, b) => startOf(a) - startOf(b) || firstDay(a) - firstDay(b));
+    .sort(byStart);
   const booking: Booking = {
     event: first.id,
     paid: total,
@@ -98,7 +101,13 @@ function stuckIn(tour: TourApi, career: Career, plan: EventPlan): NoLeave | null
   const check = tour.checkLeave(career.world, plan.id);
   if (!check.ok) return check.why;
   // In the week itself they are on the way to it, and its slots are gone.
-  return career.week.stage === "playing" && startOf(plan) === nowOf(career) ? "started" : null;
+  return setOut(career, plan) ? "started" : null;
+}
+
+/** Whether the player has set out for an event: its week has come and isn't only planned any more. */
+function setOut({ world, week }: Career, plan: EventPlan): boolean {
+  const ahead = startOf(plan) - weekIndex(world.season, world.week);
+  return ahead < 0 || (ahead === 0 && week.stage === "playing");
 }
 
 /** The bookings without `plan`'s, and what that gives back: what all of them together cost less. */
@@ -107,8 +116,6 @@ function unbooked(career: Career, plan: EventPlan): readonly [readonly Booking[]
   const booking = booked.find((b) => together(b.event, plan.id));
   if (booking === undefined) return [booked, 0];
   const rest = booked.filter((b) => b !== booking);
-  // The School's fee is for all of it, and it has begun.
-  if (startOf(planOf(booking.event)) < nowOf(career)) return [rest, 0];
   if (booking.shares) return [rest, booking.paid];
   // Somebody has to pay the way of those who go all the same.
   const heir = sameTrip(rest, planOf(booking.event))[0];
@@ -119,10 +126,17 @@ function unbooked(career: Career, plan: EventPlan): readonly [readonly Booking[]
   ];
 }
 
+/** `unbooked` for an event the player leaves. What was booked for a School that has begun is gone. */
+function given(career: Career, plan: EventPlan): readonly [readonly Booking[], number] {
+  const [rest, refund] = unbooked(career, plan);
+  const booking = career.week.booked.find((b) => together(b.event, plan.id));
+  return [rest, booking !== undefined && setOut(career, planOf(booking.event)) ? 0 : refund];
+}
+
 export function previewLeave(tour: TourApi, career: Career, event: EventId): LeavePreview {
   const plan = eventOf(event);
   const why = stuckIn(tour, career, plan);
-  return { ok: why === null, refund: why === null ? unbooked(career, plan)[1] : 0, why };
+  return { ok: why === null, refund: why === null ? given(career, plan)[1] : 0, why };
 }
 
 /** Leaves an event, with the money back that the others don't need. */
@@ -130,7 +144,7 @@ export function leave(tour: TourApi, career: Career, event: EventId): Career {
   const plan = eventOf(event);
   const why = stuckIn(tour, career, plan);
   if (why !== null) throw new CareerError(`${event} can't be left: ${why}`);
-  const [booked, refund] = unbooked(career, plan);
+  const [booked, refund] = given(career, plan);
   const left = {
     ...career,
     world: tour.leaveEvent(career.world, plan.id),
@@ -141,8 +155,27 @@ export function leave(tour: TourApi, career: Career, event: EventId): Career {
 }
 
 /**
- * Pays back what was booked for the entries that have lapsed (`World.lapsed`), and says so. Nothing comes
- * back for the School's last days when its first ones gave the card.
+ * The bookings once the tour has gone on to `world`. Who skips the School's first stage after all has it
+ * booked under the first day of the final stage from then on: it is what the fee is for, and it hasn't
+ * begun.
+ */
+export function rebooked(career: Career, { entries }: World): readonly Booking[] {
+  return career.week.booked.map((booking) => {
+    const { event } = booking;
+    // What isn't entered any more and has begun was played.
+    if (entries.includes(event) || startOf(planOf(event)) <= nowOf(career)) return booking;
+    const [next] = entries
+      .filter((id) => together(id, event))
+      .map(planOf)
+      .sort(byStart);
+    return next === undefined ? booking : { ...booking, event: next.id };
+  });
+}
+
+/**
+ * Pays back what was booked for the entries that have lapsed (`World.lapsed`), and says so. That can be
+ * in the very week of the event, when it begins without the player. Nothing comes back for the School's
+ * last days when its first ones gave the card.
  */
 export function lapsed(career: Career, entries: readonly EventId[]): Career {
   const gone = career.week.booked.map((b) => b.event).filter((id) => entries.includes(id));
@@ -163,6 +196,11 @@ export function together(a: EventId, b: EventId): boolean {
   if (a === b) return true;
   const [x, y] = [planOf(a), planOf(b)];
   return x.season === y.season && groupOf(x) !== null && groupOf(x) === groupOf(y);
+}
+
+/** Whether the player has left an event again, or what is entered with it. */
+export function wasLeft({ declined }: Career, event: EventId): boolean {
+  return declined.some((id) => together(id, event));
 }
 
 /** Enters an event the player is invited to, and leaves smaller ones that are in its way. */
@@ -193,12 +231,11 @@ export function enterPlanned(tour: TourApi, career: Career): Career {
   const { world, plan } = career;
   if (plan.enter.length === 0) return career;
   const school = schoolPlanned(career);
-  const stays = (event: EventId): boolean => career.declined.some((id) => together(id, event));
   const saving = school && world.week >= SAVE_FROM && playerOf(career).card === null;
   let next = career;
   for (const event of comingEvents(career, PLAN_AHEAD)) {
     if (!plan.enter.includes(event.kind) && !(school && groupOf(event) === "school")) continue;
-    if (next.world.entries.includes(event.id) || stays(event.id)) continue;
+    if (next.world.entries.includes(event.id) || wasLeft(career, event.id)) continue;
     const { ok, why, total } = previewEvent(tour, next, event.id);
     // Money that is put aside for the School isn't there for anything else.
     const kept = saving && groupOf(event) !== "school" && total > 0 ? schoolCost(next) : 0;

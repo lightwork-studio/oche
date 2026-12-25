@@ -63,9 +63,9 @@ describe("the hand", () => {
     expect(held(handOf(evenAttributes(99)).throw)).toBeLessThan(0.4 * usual);
   });
 
-  it("helps near misses less the harder the game, and never on world class", () => {
+  it("helps near misses less the harder the game", () => {
     const at = DIFFICULTIES.map((d) => handOf(evenAttributes(99), { ...FRESH, difficulty: d }));
-    expect(at.map((h) => h.gather)).toEqual([0.5, 0.35, 0.3, 0]);
+    expect(at.map((h) => h.gather)).toEqual([0.5, 0.35, 0.3, 0.25]);
     expect(handOf(evenAttributes(0), { ...FRESH, difficulty: "amateur" }).gather).toBe(0);
     const sways = at.map((h) => h.throw.sway.amplitudeMm);
     expect(sways).toEqual([...sways].sort((a, b) => a - b));

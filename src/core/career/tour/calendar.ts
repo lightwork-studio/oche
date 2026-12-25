@@ -223,7 +223,7 @@ function drafts(): Draft[] {
       ...MAJOR,
       key: "seaside",
       kind: "seaside",
-      name: "The Seaside Matchplay",
+      name: "The Seaside Classic",
       week: 30,
       size: 32,
       when: knockout(32, [THU, FRI, SAT, SUN, SUN]),

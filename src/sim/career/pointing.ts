@@ -18,8 +18,11 @@ import type { SkillPolicy } from "../policy";
  *   below that. It levels off, because nobody is further off than the reticle has gone.
  *
  * `movingMm` is fitted: with the league run's starting hand each skill averages about what the league's
- * bot does (`pointing.test.ts`), 4 a little less and 5 a little more. Fitted one by one, 5 would come
- * out clumsier than 4, because 4 often presses just as its breath runs out.
+ * bot does (`pointing.test.ts`).
+ *
+ * They also hold a breath until the dart is gone (`HumanThrow.holdsOn`). The league's bots let go when a
+ * dart's share of it is used up, and with a short breath that is just as they press, so a little more
+ * breath made them worse.
  *
  * **All of this is an assumption**, the fixed part and `HALF_MMS` most of all, until people have played
  * a career and their throws can be measured.
@@ -37,8 +40,8 @@ export const POINTING: readonly Pointing[] = [
   { fixedMm: 11, movingMm: 57 },
   { fixedMm: 8, movingMm: 43 },
   { fixedMm: 5.5, movingMm: 30 },
-  { fixedMm: 4, movingMm: 20 },
-  { fixedMm: 3, movingMm: 20 },
+  { fixedMm: 4, movingMm: 25 },
+  { fixedMm: 3, movingMm: 25 },
 ];
 
 export function pointingOf(skill: number): Pointing {
@@ -55,7 +58,7 @@ export function createPointingBot(
   rng: Rng,
   choose: AimChoice = answering,
 ): ThrowBot {
-  const bot = createHumanBot({ ...human, aimErrorMm: fixedMm }, policy, rng, choose);
+  const bot = createHumanBot({ ...human, aimErrorMm: fixedMm, holdsOn: true }, policy, rng, choose);
   return {
     input(state, config) {
       const input = bot.input(state, config);

@@ -201,6 +201,74 @@ describe("entering", () => {
     expect(without).toMatchObject({ entries: [], lapsed: ["2:floor-01", "2:winter-masters"] });
   });
 
+  /** The world with the player having won what somebody else has. */
+  function inPlaceOf(world: World, person: number): World {
+    const results = world.results.map((r) => ({
+      ...r,
+      payments: r.payments.map(
+        ([id, sum]) => [id === person ? (world.playerId as number) : id, sum] as const,
+      ),
+    }));
+    return { ...world, results };
+  }
+
+  it("covers next January's whole School also for those who skip its first stage for now", () => {
+    const december = toWeek(WORLD, 52);
+    // Among the best 16 of the Challenge Series, but not one of the two who get a card.
+    const series = ranking(december, "challenge").map((l) => l.person);
+    const exempt = inPlaceOf(december, series[9] as number);
+    expect(why(exempt, "2:school-first-1")).toBe("skips-this");
+    const entered = enterEvent(exempt, "2:school-final-1");
+    const days = calendar(2).flatMap((p) => (p.kind.startsWith("school-") ? [p.id] : []));
+    expect(days).toHaveLength(7);
+    expect([...entered.entries].sort()).toEqual([...days].sort());
+
+    // Who still skips it has nothing to be paid back: they play the final stage.
+    const still = playWeek(entered);
+    const final = days.filter((id) => id.includes("school-final"));
+    expect([...still.entries].sort()).toEqual(final);
+    expect(still.lapsed).toEqual([]);
+
+    // Who doesn't any more plays the first stage.
+    const not = playWeek({ ...entered, results: december.results });
+    expect([...not.entries].sort()).toEqual([...days].sort());
+    expect(not.lapsed).toEqual([]);
+    expect(playOn(not).due?.event).toBe("2:school-first-1");
+  });
+
+  it("lapse where the event begins without a place for the player", () => {
+    const best = ranking(third, "world")[0]?.person as number;
+    const holder = inPlaceOf(withPlayer(third, { card: personOf(third, best).card }), best);
+    const id = holder.playerId as number;
+    const invited = ["1:thursday-01", "1:seaside", "2:thursday-01"].reduce(enterEvent, holder);
+    const nextYear = invited.entries.filter((e) => e.startsWith("2:"));
+    expect(nextYear).toHaveLength(17);
+    expect(invited.entries).toHaveLength(35);
+    // By the first night they have lost all of their money's worth.
+    const poor = (world: World): World => ({
+      ...world,
+      results: world.results.map((r) => ({
+        ...r,
+        payments: r.payments.filter(([person]) => person !== id),
+      })),
+    });
+    const fifth = poor(toWeek(invited, 5));
+    expect(fifth.lapsed).toEqual([]);
+    const without = playWeek(fifth);
+    expect(without.thursday.some((s) => s.person === id)).toBe(false);
+    // Next season's nights stay entered.
+    expect(without.entries.filter((e) => e.includes("thursday"))).toEqual(nextYear);
+    expect(without.lapsed).toHaveLength(17);
+    expect(without.lapsed.every((e) => e.includes("thursday"))).toBe(true);
+    expect(checkLeave(without, "1:thursday-07")).toEqual({ ok: false, why: "not-entered" });
+    expect(comesBack(without)).toBe(true);
+
+    // The same for a single event.
+    const summer = playWeek(toWeek(without, 30));
+    expect(summer.entries).toEqual(nextYear);
+    expect(summer.lapsed.at(-1)).toBe("1:seaside");
+  });
+
   it("lists what is open in the next weeks", () => {
     const open = openEntries(third, 2).map((e) => e.id);
     expect(open).toContain("1:open-04");
@@ -260,6 +328,11 @@ describe("leaving", () => {
       expect(last?.field).toContain(id);
     }
     expect(now.thursday).toHaveLength(8);
+    // Who isn't among the best four has played their nights: the last one hasn't lapsed.
+    const thursday = now.thursday.map((s) => ({ ...s, points: s.person === id ? 0 : 20 }));
+    const after = playWeek({ ...now, thursday });
+    expect(drawOf(after, "1:thursday-final")?.field).not.toContain(id);
+    expect(after).toMatchObject({ entries: [], lapsed: [] });
   });
 });
 
@@ -379,7 +452,7 @@ describe("the player's match", () => {
 
 describe("tables that count legs", () => {
   it("treat a short match like the real one it stands for", () => {
-    // A holder who is in the Group of Four by right: they won the Seaside Matchplay.
+    // A holder who is in the Group of Four by right: they won the Seaside Classic.
     const holder = withPlayer(toWeek(WORLD, 3), { card: { since: 1, until: 2 } });
     const id = holder.playerId as number;
     const week46 = toWeek(holder, 46);

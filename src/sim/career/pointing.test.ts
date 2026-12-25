@@ -27,7 +27,7 @@ describe("how a career's bots point", () => {
       const career = averageOf(
         createPointingBot(human, pointingOf(skill), policy, createRng("bot")),
       );
-      expect(Math.abs(career - league), `skill ${skill}`).toBeLessThan(skill === 5 ? 13 : 6);
+      expect(Math.abs(career - league), `skill ${skill}`).toBeLessThan(6);
     }
   }, 90_000);
 

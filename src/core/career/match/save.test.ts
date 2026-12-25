@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createRng, createRngStream } from "../../rng";
 import { NewerSaveError } from "../../save-file";
 import { playOn, SETUP } from "./fixtures";
-import { type CareerMatch, type LegRecord, phaseOf, startCareerMatch } from "./match";
+import { assertLength, mostLegsOf } from "./format";
+import { type CareerMatch, type LegRecord, phaseOf, scoreAfter, startCareerMatch } from "./match";
 import { type MatchSnapshot, readMatchSnapshot, restoreMatch, snapshotMatch } from "./save";
-import type { Side } from "./score";
+import { legStarter, legsWon, type Side, winLeg } from "./score";
 import type { MatchSetup } from "./setup";
 import type { LegTally } from "./tally";
 
@@ -100,6 +101,53 @@ describe("a saved match", () => {
     expect(load(withTally({ darts: winner.darts + 1 }))).toThrow("other darts");
     expect(load(withTally({ points: winner.points - 1 }))).toThrow("wasn't won");
     expect(load({ ...snapshot, legs: [{ ...leg, thrown: leg.tallies[0] }] })).toThrow(RangeError);
+    // Another way of counting the same darts is no reason to lose a match.
+    expect(load(withTally({ doubles: winner.doubles + 1, s100: 0 }))).not.toThrow();
+  });
+
+  it("is refused when somebody who isn't there has won a leg", () => {
+    const rng = createRngStream("alone");
+    const alone = { ...SETUP, opponent: null, length: { legs: 3 } };
+    const { match } = playOn(startCareerMatch(alone, rng), rng, (m) => m.legs.length === 2);
+    const snapshot = snapshotMatch(match, rng);
+    expect(() => restoreMatch(snapshot)).not.toThrow();
+    const [first, second] = snapshot.legs;
+    if (first === undefined || second === undefined) throw new Error("no legs");
+    const forged = { ...first, winner: 1 as const, tallies: [...first.tallies].reverse() as never };
+    expect(() => restoreMatch({ ...snapshot, legs: [forged, second] })).toThrow("isn't there");
+  });
+
+  it("holds the longest match there can be", () => {
+    const { leg } = saved();
+    const [a, b] = leg.tallies;
+    const tallies = (winner: Side) =>
+      winner === leg.winner ? ([a, b] as const) : ([b, a] as const);
+    // First to 6 sets of 45 legs, and 5 more: every set goes to its last leg.
+    const length = { legs: 45, sets: 6, clear: 5 };
+    const setup = { ...SETUP, length };
+    const legs: LegRecord[] = [];
+    let score = scoreAfter(setup, legs);
+    while (score.winner === null) {
+      const [own, theirs] = legsWon(score);
+      const winner = (own > theirs ? 1 : own < theirs ? 0 : score.sets.length % 2) as Side;
+      const set = score.sets.length - 1;
+      const starter = legStarter(score);
+      legs.push({ ...leg, set, starter, winner, tallies: tallies(winner), played: false });
+      score = winLeg(length, score, winner);
+    }
+    expect(legs).toHaveLength(mostLegsOf(length));
+    expect(legs.length).toBeGreaterThan(980);
+    const rng = createRngStream("long");
+    const match = startCareerMatch(setup, rng, legs.slice(0, -1));
+    const file = JSON.parse(JSON.stringify(snapshotMatch(match, rng)));
+    expect(restoreMatch(readMatchSnapshot(file, "match")).match.legs).toHaveLength(legs.length - 1);
+    for (const long of [
+      { legs: 45, sets: 7 },
+      { legs: 99, sets: 99 },
+    ]) {
+      expect(() => startCareerMatch({ ...SETUP, length: long }, rng)).toThrow(RangeError);
+      expect(() => assertLength(long)).toThrow(RangeError);
+    }
   });
 
   it("is told from a damaged one when it comes from a newer game, whatever is in it", () => {

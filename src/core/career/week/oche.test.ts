@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createRngStream } from "../../rng";
 import { CAREER } from "../game";
-import { playConfig, startCareerMatch } from "../match/match";
-import { restoreMatch } from "../match/save";
+import { playOn } from "../match/fixtures";
+import { dartInHand, playConfig, startCareerMatch } from "../match/match";
+import { restoreMatch, snapshotMatch } from "../match/save";
 import { simulateLegs } from "../match/simulate";
 import { statsOf } from "../match/tally";
+import { COUNTED_LEGS, strengthOf } from "../player/form";
 import { DIFFICULTIES, DIFFICULTY_TABLE } from "../player/hand";
-import { newPlayer } from "../testing/careers";
+import { newPlayer, practised } from "../testing/careers";
 import { careerManager } from "../testing/manager";
 import type { Career } from "../types";
 
@@ -47,4 +49,35 @@ describe("the opponent", () => {
       expect(Math.abs((averages[i] ?? 0) / asTheyAre - opponents), difficulty).toBeLessThan(0.05);
     });
   });
+});
+
+describe("the player's record", () => {
+  it("isn't lost by leaving matches after one dart", () => {
+    let left = 0;
+    const leaving = careerManager(CAREER, {
+      matches: () => "play",
+      play(career) {
+        if (career.match === null) return career;
+        const { match, rng } = restoreMatch(career.match.snapshot);
+        const thrown = playOn(match, rng, (m) => m.play.phase === "flight" && dartInHand(m) === 0);
+        left++;
+        const kept = CAREER.keepMatch(career, snapshotMatch(thrown.match, rng));
+        return CAREER.takeOn(kept, "simulate");
+      },
+    });
+    let career = practised(CAREER.create(newPlayer("leaves early")));
+    const shown = career.playedLegs;
+    while (left < COUNTED_LEGS) career = leaving.step(career);
+
+    const legs = career.playedLegs;
+    expect(legs.slice(0, COUNTED_LEGS)).toEqual(shown);
+    const since = legs.slice(COUNTED_LEGS);
+    expect(since).toHaveLength(COUNTED_LEGS);
+    expect(since.every((l) => l.leftAt !== null && l.tally.darts === 1)).toBe(true);
+    // Whoever throws better than an average player with their hand still does.
+    const now = CAREER.playingAttributes(career);
+    const before = strengthOf(now, shown).average;
+    expect(Math.abs(strengthOf(now, legs).average / before - 1)).toBeLessThan(0.05);
+    expect(before).toBeGreaterThan(1.1 * strengthOf(now).average);
+  }, 60_000);
 });

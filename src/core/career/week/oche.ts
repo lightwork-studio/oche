@@ -13,7 +13,7 @@ import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
 import type { MatchSetup } from "../match/setup";
 import { fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
 import { statsOf } from "../match/tally";
-import { COUNTED_LEGS } from "../player/form";
+import { trimPlayedLegs } from "../player/form";
 import type { TourApi } from "../tour/api";
 import { planOf } from "../tour/calendar";
 import type { EventPlan, LengthSize } from "../tour/types";
@@ -174,7 +174,7 @@ function finish(
     attributes: addGains(career.attributes, gainsFrom(learnerOf(career), lesson, 1, false)),
     freshness: clampFreshness(career.freshness + FRESHNESS.match),
     form: formOf(career.form * 0.96 + 0.8 * surprise + (won ? 0.2 : -0.2)),
-    playedLegs: [...career.playedLegs, ...playedLegsOf({ setup, legs })].slice(-COUNTED_LEGS),
+    playedLegs: trimPlayedLegs([...career.playedLegs, ...playedLegsOf({ setup, legs })]),
     matches: [...career.matches, line],
     events: reported(career, { ...line, numbers: numbersOf(legs) }, placeOf(tour, world)),
     meetings: met(career.meetings, due.opponent, won),

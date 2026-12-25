@@ -16,6 +16,7 @@ import {
   startDraw,
   winnerOf,
 } from "./draws";
+import { withoutPlace } from "./entries";
 import { chanceOf, fieldOf } from "./fields";
 import { rollMatch, type Side } from "./legs";
 import { afterNight, newLeague } from "./pub";
@@ -161,7 +162,7 @@ function begin(draft: Draft, plan: EventPlan): void {
   draft.running = [...draft.running, draw];
   const { playerId } = draft;
   if (playerId !== null && draft.entries.includes(plan.id) && !players.includes(playerId)) {
-    draft.entries = draft.entries.filter((id) => id !== plan.id);
+    Object.assign(draft, withoutPlace(draft, plan));
   }
   const table = players.map((person): Standing => ({ person, points: 0, legs: 0 }));
   if (plan.id.endsWith("school-first-1")) draft.school = { first: table, final: [] };

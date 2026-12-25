@@ -38,11 +38,11 @@ export const GEAR: readonly Gear[] = Object.freeze([
   gear("weight-22", "weight", "22 grams", "What everybody starts with.", 0, {}),
   gear("weight-19", "weight", "19 grams", "Quick out of the hand, and easily put off.", 45, {
     rhythm: 3,
-    steadiness: -0.9,
+    steadiness: -0.6,
   }),
   gear("weight-26", "weight", "26 grams", "Sits calm in the hand. Forgives nothing.", 45, {
     steadiness: 1.2,
-    grouping: -2.1,
+    grouping: -3.2,
   }),
   gear(
     "grip-ringed",
@@ -53,30 +53,30 @@ export const GEAR: readonly Gear[] = Object.freeze([
     {},
   ),
   gear("grip-smooth", "grip", "Smooth grip", "Leaves the hand cleanly, when the hand is dry.", 35, {
-    grouping: 2,
-    nerve: -4,
+    grouping: 1,
+    nerve: -6,
   }),
   gear("grip-shark", "grip", "Coarse grip", "Never slips. Never quite lets go either.", 35, {
-    nerve: 4,
-    grouping: -2,
+    nerve: 6,
+    grouping: -1,
   }),
   gear("length-medium", "length", "Medium stems", "Neither here nor there.", 0, {}),
   gear("length-short", "length", "Short stems", "Tight at the double, fussy everywhere else.", 15, {
     finishing: 4,
-    steadiness: -1.1,
+    steadiness: -0.7,
   }),
   gear("length-long", "length", "Long stems", "Fly by themselves until it matters.", 15, {
-    steadiness: 1.1,
+    steadiness: 0.7,
     finishing: -4,
   }),
   gear("flight-standard", "flight", "Standard flights", "They come in packs of a hundred.", 0, {}),
   gear("flight-slim", "flight", "Slim flights", "Less in the way of the next dart.", 10, {
-    grouping: 1.5,
-    breath: -2,
+    grouping: 2,
+    breath: -1,
   }),
   gear("flight-wide", "flight", "Wide flights", "Slow and patient. Take up half the board.", 10, {
-    breath: 2,
-    grouping: -1.5,
+    breath: 1,
+    grouping: -2,
   }),
 ]);
 
