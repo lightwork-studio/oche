@@ -157,7 +157,10 @@ export interface SlotDone {
 export type Gains = Readonly<Partial<Record<Attribute, number>>>;
 
 export interface Booking {
-  /** The event itself, also for a player who has to get in through its qualifier. */
+  /**
+   * The event itself, also for a player who has to get in through its qualifier. Of several that are
+   * entered as one, such as the days of the School, the first.
+   */
   readonly event: EventId;
   /** What leaving it gives back, but for the way of others on the same trip (`shares`). */
   readonly paid: number;
@@ -481,9 +484,9 @@ export type MessageCause =
     }
   /** Asks: the player has a place in an event and hasn't entered it. */
   | { readonly type: "invitation"; readonly event: EventId }
-  /** The next Qualifying School comes closer, and what it costs. */
+  /** The next Card School comes closer, and what it costs. */
   | { readonly type: "school-ahead"; readonly cost: number }
-  /** Asks: whether to go to the Qualifying School, for whoever hasn't planned it. */
+  /** Asks: whether to go to the Card School, for whoever hasn't planned it. */
   | { readonly type: "school"; readonly event: EventId }
   /** Asks: an event the standing plan wants to enter costs more than there is. */
   | {

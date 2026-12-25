@@ -99,7 +99,7 @@ export function careerApi(tour: TourApi): CareerApi {
     previewSlot,
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
-    previewLeave,
+    previewLeave: (career, event) => previewLeave(tour, career, event),
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),
 

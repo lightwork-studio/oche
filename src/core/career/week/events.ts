@@ -219,7 +219,7 @@ export function totalOf({ entry, travel, hotel }: EventCost): number {
   return entry + travel + hotel;
 }
 
-/** What the next Qualifying School will cost. */
+/** What the next Card School will cost. */
 export function schoolCost(career: Career): number {
   const day = calendar(career.world.season).find((p) => p.kind === "school-first");
   return day === undefined ? 0 : totalOf(costOf(career, day, "field"));

@@ -4,7 +4,7 @@ import type { MatchSetup } from "./match/setup";
 import type { Attributes } from "./player/attributes";
 import type { PlayerStrength } from "./player/form";
 import type { Shape } from "./player/hand";
-import type { EntryCheck, EventId, EventPlan, LengthSize, RoundPlan } from "./tour/types";
+import type { EntryCheck, EventId, EventPlan, LengthSize, NoLeave, RoundPlan } from "./tour/types";
 import type {
   Activity,
   Career,
@@ -60,7 +60,7 @@ export interface CareerApi {
   previewEvent(career: Career, event: EventId): EventPreview;
   /** Enters an event and pays for it, also one the player had left. */
   enter(career: Career, event: EventId): Career;
-  /** Whether it can still be left, and what that gives back. */
+  /** Whether it can still be left, and what that gives back. Also takes a qualifier's ID. */
   previewLeave(career: Career, event: EventId): LeavePreview;
   /**
    * Leaves it again, before it or its qualifier has begun. The money comes back, but for the way there
@@ -132,7 +132,13 @@ export interface SlotPreview {
 
 export interface LeavePreview {
   readonly ok: boolean;
+  /** What comes back. Nothing for the School once its first day has begun: the fee is for all of it. */
   readonly refund: number;
+  /**
+   * Why it can't be left, or null. `started` is also for everything in a week that is being played: the
+   * player is on the way.
+   */
+  readonly why: NoLeave | null;
 }
 
 export interface EventPreview {
