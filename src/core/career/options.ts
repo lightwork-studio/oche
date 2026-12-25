@@ -26,6 +26,6 @@ export const DIFFICULTY_TEXTS: Readonly<
   },
   "world-class": {
     name: "World class",
-    text: "For people who find Professional easy. The others play better, and your hand is worse.",
+    text: "For people who win on Professional. The others play better, your hand is worse, and near misses get only a little help.",
   },
 });

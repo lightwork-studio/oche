@@ -115,7 +115,7 @@ export const DIFFICULTY_TABLE: Readonly<
   amateur: { opponents: 0.88, sway: 0.85, gather: 0.5 },
   "semi-pro": { opponents: 0.96, sway: 1, gather: 0.35 },
   professional: { opponents: 1, sway: 1, gather: 0.3 },
-  "world-class": { opponents: 1.03, sway: 1.1, gather: 0 },
+  "world-class": { opponents: 1.03, sway: 1.1, gather: 0.25 },
 });
 
 export const MAX_FORM = 5;
