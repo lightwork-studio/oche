@@ -1,9 +1,11 @@
 import type { PersonId, Style } from "../../core/career/world/types";
 import { countryName } from "./countries";
+import { LEVELS } from "./create-model";
 import { LISTS, listName } from "./cuts";
 import { average, fullName, money, ordinal, percent, plural } from "./format";
+import { seasonAverage } from "./office-model";
 import { formText } from "./rankings-model";
-import type { CareerSource, SeasonRecord } from "./source";
+import { type CareerSource, personIn, placeIn, planIn, rankingIn } from "./source";
 
 /** Anybody's page: who they are, where they stand and what they have done. */
 export interface PlayerView {
@@ -37,10 +39,10 @@ const STYLES: Readonly<Record<Style, string>> = {
 };
 
 export function playerOf(source: CareerSource, id: PersonId): PlayerView {
-  const person = source.person(id);
-  const you = source.you?.id === id;
+  const person = personIn(source, id);
+  const you = source.career.world.playerId === id;
   const places = LISTS.flatMap(({ id: list }) => {
-    const place = source.ranking(list).find((l) => l.person === id)?.place;
+    const place = rankingIn(source, list).find((l) => l.person === id)?.place;
     return place === undefined ? [] : [{ list: listName(list), place: ordinal(place) }];
   });
   return {
@@ -107,9 +109,11 @@ export interface SeasonRow {
   readonly earned: string;
   readonly best: string;
   readonly titles: readonly string[];
+  /** The difficulty it was played on. */
+  readonly level: string;
 }
 
-/** One line over the weeks. */
+/** One line over the seasons, the one being played last. */
 export interface Curve {
   readonly title: string;
   /** Whether a smaller number is a better one, which is then drawn higher. */
@@ -120,86 +124,81 @@ export interface Curve {
 }
 
 export interface CurvePoint {
-  /** Weeks since the first. */
-  readonly at: number;
+  readonly season: number;
   readonly value: number;
   readonly text: string;
-  /** "Season 3, week 11". */
   readonly when: string;
-  /** Whether a season begins with it. */
-  readonly season: number | null;
 }
 
-export function historyOf(source: CareerSource): HistoryView | null {
-  const { you } = source;
-  if (you === null) return null;
-  const person = source.person(you.id);
-  const place = source.ranking("world").find((l) => l.person === you.id)?.place ?? null;
-  const now: SeasonRecord = {
-    ...you.figures,
-    season: source.season,
-    place,
-    titles: [],
-    difficulty: you.difficulty,
+export function historyOf(source: CareerSource): HistoryView {
+  const { career } = source;
+  const { season, history, bests } = career;
+  const now = {
+    season: career.world.season,
+    won: season.won,
+    lost: season.lost,
+    average: seasonAverage(season),
+    place: placeIn(source, "world"),
+    prize: season.prize,
+    titles: season.titles,
+    best: season.results[0] ?? null,
+    s180: season.stats.s180,
+    difficulty: career.options.difficulty,
   };
-  const all = [...you.seasons, now];
-  const played = all.reduce((sum, s) => sum + s.won + s.lost, 0);
-  const won = all.reduce((sum, s) => sum + s.won, 0);
-  const titles = all.reduce((sum, s) => sum + s.titles.length, 0);
-  const finishes = all.map((s) => s.highestFinish ?? 0);
+  const all = [...history, now];
+  const sum = (of: (s: (typeof all)[number]) => number): number =>
+    all.reduce((total, s) => total + of(s), 0);
+  const [won, lost] = [sum((s) => s.won), sum((s) => s.lost)];
+  const nameOf = (event: string): string => planIn(source, event)?.name ?? "An event";
   return {
     seasons: [...all].reverse().map((s) => ({
       season: `Season ${s.season}`,
       now: s === now,
       place: s.place === null ? "–" : ordinal(s.place),
-      average: s.won + s.lost === 0 ? "–" : average(s.average),
+      average: s.average === null || s.won + s.lost === 0 ? "–" : average(s.average),
       matches: `${s.won}–${s.lost}`,
-      earned: money(s.earned),
-      best: s.best === null ? "–" : `${s.best.result}, ${s.best.event}`,
-      titles: s.titles,
+      earned: money(s.prize),
+      best: s.best === null ? "–" : `${s.best.round}, ${nameOf(s.best.event)}`,
+      titles: s.titles.map(nameOf),
+      level: LEVELS[s.difficulty].name,
     })),
-    place: curveOf(source, "World Ranking", true, (w) => w.place, ordinal),
-    average: curveOf(source, "Average", false, (w) => w.average, average),
+    place: curveOf(all, "World Ranking", true, (s) => s.place, ordinal),
+    average: curveOf(
+      all,
+      "Average",
+      false,
+      (s) => (s.won + s.lost === 0 ? null : s.average),
+      average,
+    ),
     totals: [
-      { label: "Matches", value: plural(played, "match", "matches") },
-      { label: "Won", value: played === 0 ? "–" : percent(won / played) },
-      { label: "Titles", value: String(titles) },
-      { label: "180s", value: String(all.reduce((sum, s) => sum + s.s180, 0)) },
-      { label: "Highest finish", value: String(Math.max(...finishes) || "–") },
-      { label: "Prize money", value: money(person.earned) },
+      { label: "Matches", value: `${won}–${lost}` },
+      { label: "Won", value: percent(won + lost === 0 ? null : won / (won + lost)) },
+      { label: "Titles", value: String(sum((s) => s.titles.length)) },
+      { label: "180s", value: String(sum((s) => s.s180)) },
+      { label: "Best place", value: bests.place === null ? "–" : ordinal(bests.place) },
+      { label: "Highest finish", value: String(bests.highestFinish ?? "–") },
+      { label: "Best leg", value: bests.bestLeg === null ? "–" : plural(bests.bestLeg, "dart") },
+      { label: "Prize money", value: money(sum((s) => s.prize)) },
     ],
   };
 }
 
-function curveOf(
-  source: CareerSource,
+function curveOf<S extends { readonly season: number }>(
+  seasons: readonly S[],
   title: string,
   lowIsGood: boolean,
-  value: (week: NonNullable<CareerSource["you"]>["weeks"][number]) => number | null,
+  value: (season: S) => number | null,
   text: (n: number) => string,
 ): Curve {
-  const weeks = source.you?.weeks ?? [];
-  const first = weeks[0];
-  let season = 0;
-  const points = weeks.flatMap((week): CurvePoint[] => {
-    const n = value(week);
-    if (n === null || first === undefined) return [];
-    const begins = week.season !== season;
-    season = week.season;
-    return [
-      {
-        at: (week.season - first.season) * 52 + week.week - first.week,
-        value: n,
-        text: text(n),
-        when: `Season ${week.season}, week ${week.week}`,
-        season: begins ? week.season : null,
-      },
-    ];
-  });
   return {
     title,
     lowIsGood,
-    points,
-    empty: lowIsGood ? "No place yet. That takes a card." : "Nothing thrown yet.",
+    points: seasons.flatMap((s) => {
+      const n = value(s);
+      return n === null
+        ? []
+        : [{ season: s.season, value: n, text: text(n), when: `Season ${s.season}` }];
+    }),
+    empty: lowIsGood ? "A place takes a card first." : "Two seasons make a line.",
   };
 }

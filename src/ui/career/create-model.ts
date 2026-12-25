@@ -1,8 +1,10 @@
 import { DIFFICULTIES, type Difficulty } from "../../core/career/player/hand";
+import type { LengthSize } from "../../core/career/tour/types";
+import type { NewCareer, TrainingSpeed } from "../../core/career/types";
+import { drawName, drawNickname } from "../../core/career/world/names";
+import type { CountryCode } from "../../core/career/world/types";
 import { createRng, type Rng } from "../../core/rng";
-import { COUNTRIES } from "./countries";
-import { anyFace } from "./face";
-import type { NewCareer } from "./source";
+import { anyFace, faceText, SHIRTS } from "./face";
 
 /** Making a player: what can be chosen, and what is wrong with it. */
 export const AGES = { from: 16, to: 40, usual: 18 } as const;
@@ -20,70 +22,49 @@ export const LEVELS: Readonly<
 
 export const LEVEL_IDS = DIFFICULTIES;
 
-export const COUNTRY_CHOICES: readonly { readonly id: string; readonly name: string }[] =
-  Object.entries(COUNTRIES)
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+const NOBODY: ReadonlySet<string> = new Set();
 
-/** Names for whoever doesn't want to type one. */
-const FIRST = [
-  "Tom",
-  "Ellie",
-  "Marek",
-  "Nora",
-  "Jonas",
-  "Priya",
-  "Callum",
-  "Ines",
-  "Owen",
-  "Lotte",
-  "Sam",
-  "Freya",
-] as const;
-const LAST = [
-  "Harrowgate",
-  "Pennyfold",
-  "Quillby",
-  "Tarrant",
-  "Winslade",
-  "Ormsby",
-  "Blackthwaite",
-  "Fennimore",
-  "Oakhanger",
-  "Thistlewood",
-  "Marlpit",
-  "Copperthwaite",
-] as const;
-const NICKNAMES = [
-  "The Chalk",
-  "Half Past Eight",
-  "The Kettle",
-  "Slow Hand",
-  "The Postman",
-  "Last Orders",
-  "The Lamp",
-  "Tuesday",
-  "The Umbrella",
-  "Loose Change",
-] as const;
-
-export function anyName(rng: Rng): Pick<NewCareer, "first" | "last" | "nickname"> {
-  const one = <T>(from: readonly T[]): T => from[rng.int(0, from.length - 1)] as T;
-  return { first: one(FIRST), last: one(LAST), nickname: one(NICKNAMES) };
+/** A name for whoever doesn't want to type one. */
+export function anyName(
+  country: CountryCode,
+  rng: Rng,
+): Pick<NewCareer, "first" | "last" | "nickname"> {
+  return { ...drawName(country, NOBODY, rng), nickname: drawNickname(NOBODY, rng) };
 }
 
 /** What the page starts with: somebody who could go straight to the board. */
 export function startingPlayer(seed: string): NewCareer {
   const rng = createRng(`career:new:${seed}`);
+  const face = anyFace(rng);
   return {
-    ...anyName(rng),
+    seed,
+    ...anyName("ENG", rng),
     country: "ENG",
     age: AGES.usual,
-    hand: "right",
-    face: anyFace(rng),
-    difficulty: "professional",
+    look: {
+      face: faceText(face),
+      shirt: SHIRTS.claret.colour,
+      walkOn: SHIRTS.brass.colour,
+      hand: "right",
+    },
+    options: { difficulty: "professional", size: "normal", training: "normal" },
   };
 }
+
+export const SIZES: Readonly<Record<LengthSize, { readonly name: string; readonly text: string }>> =
+  {
+    short: { name: "Short", text: "Best of 5 on most days. A season in an evening or two." },
+    normal: { name: "Normal", text: "Best of 7 on most days, longer in the finals." },
+    real: { name: "Full length", text: "As long as the tour plays them. Bring sandwiches." },
+  };
+
+export const SPEEDS: Readonly<
+  Record<TrainingSpeed, { readonly name: string; readonly text: string }>
+> = {
+  slow: { name: "Slow", text: "Every point is hard work." },
+  normal: { name: "Normal", text: "A few seasons to the top." },
+  fast: { name: "Fast", text: "For people with something else on." },
+};
 
 export type NameField = "first" | "last" | "nickname";
 

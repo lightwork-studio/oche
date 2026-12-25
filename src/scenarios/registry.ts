@@ -646,6 +646,83 @@ export const scenarios: readonly Scenario[] = [
     shotSeeds: ["main-capsule"],
     load: async () => (await import("./store/art")).storeArt(),
   },
+  {
+    name: "career-new",
+    description:
+      "Making a player for a new career: the form, with the licence as it will be printed beside it.",
+    load: async () => (await import("./career/scenes")).newCareer(),
+  },
+  {
+    name: "career-office",
+    description:
+      "The office of a career in its third season: the week on paper, the race on the slate, messages and the season.",
+    load: async () => (await import("./career/scenes")).careerAt("tour"),
+  },
+  {
+    name: "career-pub",
+    description:
+      "The office of a career in its first weeks, without a card: the pub league's table is the race.",
+    load: async () => (await import("./career/scenes")).careerAt("pub"),
+  },
+  {
+    name: "career-asks",
+    description: "The messages, with an offer that waits for an answer.",
+    load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),
+  },
+  {
+    name: "career-calendar",
+    description: "The season's calendar with what the player can enter, and an event beside it.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "calendar" }),
+  },
+  {
+    name: "career-rankings",
+    description:
+      "The World Ranking round the player, with the lines across it and what drops out for them.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "rankings" }),
+  },
+  {
+    name: "career-draw",
+    description:
+      "The draw of a Floor Event being played, as a tree of 128, at the player's section.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("match", { kind: "draw", event: "3:floor-07" }),
+  },
+  {
+    name: "career-match",
+    description: "Before a match: the opponent's card, and the ways to take it.",
+    load: async () => (await import("./career/scenes")).careerAt("match", { kind: "match" }),
+  },
+  {
+    name: "career-result",
+    description: "After a match: the score and what it means.",
+    load: async () => (await import("./career/scenes")).careerAt("after", { kind: "match-result" }),
+  },
+  {
+    name: "career-week-over",
+    description: "After a week with an event: how far it went, what it paid and the ranking.",
+    load: async () => (await import("./career/scenes")).careerAt("after", { kind: "event-result" }),
+  },
+  {
+    name: "career-player",
+    description: "The page of somebody on the tour.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("tour", { kind: "player", person: 7 }),
+  },
+  {
+    name: "career-history",
+    description: "The player's own history: two curves, the seasons and what they came to.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "history" }),
+  },
+  {
+    name: "career-training",
+    description: "Training: the six attributes, the plan of every week and the drills.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "training" }),
+  },
+  {
+    name: "career-money",
+    description: "The money: the account, who pays, and what it buys.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "money" }),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {

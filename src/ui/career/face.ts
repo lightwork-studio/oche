@@ -1,3 +1,5 @@
+import type { PlayerLook } from "../../core/career/types";
+import type { Person } from "../../core/career/world/types";
 import type {
   Backdrop,
   Beard,
@@ -15,9 +17,8 @@ import { createRng, type Rng } from "../../core/rng";
 
 /**
  * Faces for the career, put together from the parts the cast's portraits use (`portrait.ts`). A `Face`
- * is plain data: one choice for each part, by name, so it can be saved and parts can be added later.
- *
- * Whoever has no face of their own gets one from who they are (`faceOf`), the same one every time.
+ * is one choice for each part, by name. The career saves it as a text (`faceText`), and any other text
+ * gives a face as well (`faceFrom`), so parts can be added and taken away.
  */
 export interface Face {
   readonly head: Head;
@@ -31,7 +32,6 @@ export interface Face {
   readonly mouth: Mouth;
   readonly beard: Beard | "none";
   readonly glasses: Glasses | "none";
-  readonly shirt: Shirt;
 }
 
 /** Each part's choices, with what the page that makes a player calls them. */
@@ -166,11 +166,11 @@ const BACKDROPS: readonly { pattern: Backdrop; colour: string; mark: string }[] 
   { pattern: "dots", colour: "#b08a4a", mark: "#c39d5d" },
 ];
 
-/** What the portrait draws. The backdrop is their country's colour, as far as a card has one. */
-export function lookOf(face: Face, country = ""): Look {
+/** What the portrait draws, with a shirt of `colour`. The backdrop is their country's colour, as far as a card has one. */
+export function lookOf(face: Face, country: string, colour: string): Look {
   const skin = SKINS[face.skin];
   const hair = HAIR_COLOURS[face.hairColour].colour;
-  const shirt = SHIRTS[face.shirt];
+  const shirt = Object.values(SHIRTS).find((s) => s.colour === colour);
   const at = [...country].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
   const backdrop = BACKDROPS[at % BACKDROPS.length] ?? {
     pattern: "rays",
@@ -190,7 +190,7 @@ export function lookOf(face: Face, country = ""): Look {
     mouth: face.mouth,
     ...(face.beard === "none" ? {} : { beard: { style: face.beard, colour: hair } }),
     ...(face.glasses === "none" ? {} : { glasses: face.glasses }),
-    outfit: { style: "bowling", colour: shirt.colour, trim: shirt.trim },
+    outfit: { style: "bowling", colour, trim: shirt?.trim ?? "#f3e4c4" },
   };
 }
 
@@ -212,11 +212,57 @@ export function anyFace(rng: Rng): Face {
     mouth: one(keys(MOUTHS)),
     beard: bearded && rng.next() < 0.5 ? one(keys(BEARDS)) : "none",
     glasses: rng.next() < 0.2 ? one(keys(GLASSES)) : "none",
-    shirt: one(keys(SHIRTS)),
   };
 }
 
-/** The face of somebody who never picked one: always the same for the same person. */
-export function faceOf(person: { readonly id: number; readonly last: string }): Face {
-  return anyFace(createRng(`face:${person.id}:${person.last}`));
+/** The parts of a face, in the order `faceText` writes them. */
+const PARTS = {
+  head: HEADS,
+  build: BUILDS,
+  skin: SKINS,
+  hair: HAIRS,
+  hairColour: HAIR_COLOURS,
+  brows: BROWS,
+  eyes: EYES,
+  nose: NOSES,
+  mouth: MOUTHS,
+  beard: BEARDS,
+  glasses: GLASSES,
+} as const satisfies Record<keyof Face, object>;
+
+/** A face as the career saves it: `head=round build=slim ...`. */
+export function faceText(face: Face): string {
+  return keys(PARTS)
+    .map((part) => `${part}=${face[part]}`)
+    .join(" ");
+}
+
+/** The face of any text: the one it spells out, or for any other text always the same one. */
+export function faceFrom(text: string): Face {
+  const said = new Map(
+    text.split(" ").map((word) => {
+      const [part = "", value = ""] = word.split("=");
+      return [part, value] as const;
+    }),
+  );
+  const face = anyFace(createRng(`face:${text}`));
+  return Object.fromEntries(
+    keys(PARTS).map((part) => {
+      const value = said.get(part);
+      return [part, value !== undefined && Object.hasOwn(PARTS[part], value) ? value : face[part]];
+    }),
+  ) as unknown as Face;
+}
+
+/** How anybody on the tour looks: always the same for the same person. */
+export function lookOfPerson(person: Pick<Person, "id" | "last" | "country">): Look {
+  const text = `${person.id}:${person.last}`;
+  const shirts = Object.values(SHIRTS);
+  const shirt = shirts[createRng(`shirt:${text}`).int(0, shirts.length - 1)];
+  return lookOf(faceFrom(text), person.country, shirt?.colour ?? SHIRTS.navy.colour);
+}
+
+/** How the player looks. */
+export function lookOfPlayer(look: PlayerLook, country: string): Look {
+  return lookOf(faceFrom(look.face), country, look.shirt);
 }

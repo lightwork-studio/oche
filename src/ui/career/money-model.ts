@@ -1,22 +1,29 @@
-import { money, signedMoney, weekDates } from "./format";
-import type { CareerSource, Offer } from "./source";
+import type { Contract, MoneyKind, Purchase, PurchasePreview } from "../../core/career/types";
+import { money, ordinal, plural, signedMoney, weekDates } from "./format";
+import { gainsText } from "./office-model";
+import { type CareerSource, planIn } from "./source";
 
-/** The money page: what is there, where it came from, and what can be had for it. */
+/** The money page: what is there, where it came from, who pays, and what can be had for it. */
 export interface MoneyView {
   readonly balance: string;
-  /** What the last weeks came to. */
+  /** What the season came to so far. */
   readonly line: string;
-  readonly ledger: readonly {
-    readonly when: string;
-    readonly what: string;
-    readonly amount: string;
-    readonly tone: "in" | "out";
-  }[];
+  /** This season by what it was for, the largest first. */
+  readonly season: readonly MoneyRow[];
+  /** The last movements, the newest first. */
+  readonly ledger: readonly (MoneyRow & { readonly when: string })[];
   readonly offers: readonly OfferRow[];
+  readonly contracts: readonly ContractRow[];
+}
+
+export interface MoneyRow {
+  readonly what: string;
+  readonly amount: string;
+  readonly tone: "in" | "out";
 }
 
 export interface OfferRow {
-  readonly id: string;
+  readonly purchase: Purchase;
   readonly name: string;
   readonly text: string;
   readonly price: string;
@@ -27,40 +34,129 @@ export interface OfferRow {
   readonly why: string;
 }
 
-export function moneyOf(source: CareerSource): MoneyView | null {
-  const { you } = source;
-  if (you === null) return null;
-  const sum = you.ledger.reduce((all, l) => all + l.amount, 0);
+export interface ContractRow {
+  readonly sponsor: string;
+  readonly pays: string;
+  readonly goal: string;
+  readonly left: string;
+}
+
+const KINDS: Readonly<Record<MoneyKind, string>> = {
+  prize: "Prize money",
+  tax: "Tax",
+  work: "Work",
+  sponsor: "Sponsors",
+  bonus: "Bonus",
+  living: "Rent and food",
+  event: "Travel and entries",
+  refund: "Money back",
+  gear: "Darts",
+  coach: "Coach",
+  room: "Practice room",
+  physio: "Physio",
+};
+
+/** How many movements the page lists. */
+const LINES = 40;
+
+export function moneyOf(source: CareerSource): MoneyView {
+  const { career, api } = source;
+  const kinds = Object.entries(career.money.season) as [MoneyKind, number][];
+  const sum = kinds.reduce((all, [, amount]) => all + amount, 0);
   return {
-    balance: money(you.balance),
+    balance: money(career.money.account),
     line:
-      you.ledger.length === 0
+      kinds.length === 0
         ? "Nothing has come in, and nothing has gone out."
-        : `${signedMoney(sum)} over the weeks below.`,
-    ledger: [...you.ledger]
-      .sort((a, b) => b.season - a.season || b.week - a.week)
+        : `${signedMoney(sum)} this season.`,
+    season: kinds
+      .filter(([, amount]) => Math.round(amount) !== 0)
+      .sort(([, a], [, b]) => b - a)
+      .map(([kind, amount]) => row(KINDS[kind], amount)),
+    ledger: career.money.lines
+      .slice(-LINES)
+      .reverse()
       .map((l) => ({
+        ...row(
+          l.event === undefined
+            ? KINDS[l.kind]
+            : `${KINDS[l.kind]}, ${planIn(source, l.event)?.name ?? "an event"}`,
+          l.amount,
+        ),
         when: weekDates(l.week),
-        what: l.what,
-        amount: signedMoney(l.amount),
-        tone: l.amount < 0 ? "out" : "in",
       })),
-    offers: you.offers.map((offer) => offerRow(offer, you.balance)),
+    offers: api.shop(career).map((purchase) => ({
+      purchase,
+      ...offerOf(api.previewPurchase(career, purchase), purchase),
+    })),
+    contracts: career.contracts.map(contractOf),
   };
 }
 
-function offerRow(offer: Offer, balance: number): OfferRow {
-  const { id, name, text, price, terms, owned } = offer;
-  const short = price !== null && price > balance;
-  const why = owned ? "" : (offer.why ?? (short ? `${money((price ?? 0) - balance)} short.` : ""));
+const row = (what: string, amount: number): MoneyRow => ({
+  what,
+  amount: signedMoney(amount),
+  tone: amount < 0 ? "out" : "in",
+});
+
+function offerOf(p: PurchasePreview, purchase: Purchase): Omit<OfferRow, "purchase"> {
+  const price = [
+    p.price > 0 ? money(p.price) : "",
+    p.weekly > 0 ? `${money(p.weekly)} a week` : "",
+  ].filter((t) => t !== "");
+  const using = p.why === "same";
   return {
-    id,
-    name,
-    text,
-    price: [price === null ? null : money(price), terms].filter((t) => t !== null).join(", "),
-    button: owned ? "Yours" : price === null ? "Sign" : "Buy",
-    can: !owned && why === "",
-    owned,
-    why,
+    name: p.name,
+    text: [p.text, gainsText(p.brings)].filter((t) => t !== "").join(" "),
+    price: using ? "" : price.length === 0 ? "Free" : price.join(", then "),
+    button: using ? "In use" : buttonOf(p, purchase),
+    can: p.ok,
+    owned: using || p.owned,
+    why:
+      p.why === "money"
+        ? "More than you have."
+        : p.why === "name"
+          ? "Only for people with a name."
+          : "",
+  };
+}
+
+function buttonOf({ owned }: PurchasePreview, purchase: Purchase): string {
+  if (owned) return "Use";
+  switch (purchase.type) {
+    case "gear":
+      return "Buy";
+    case "room":
+    case "travel":
+      return "Take it";
+    case "coach":
+      return purchase.coach === null ? "Say goodbye" : "Hire";
+    case "physio":
+      return purchase.physio ? "Hire" : "Say goodbye";
+    case "job":
+      return purchase.job ? "Go back" : "Give it up";
+  }
+}
+
+function contractOf({
+  sponsor,
+  monthly,
+  goal,
+  bonus,
+  progress,
+  reached,
+  ...c
+}: Contract): ContractRow {
+  const target =
+    goal.kind === "matches-won"
+      ? `Win ${plural(goal.target, "match", "matches")}: ${progress} so far`
+      : goal.kind === "quarter-finals"
+        ? `Reach ${plural(goal.target, "quarter-final")}: ${progress} so far`
+        : `Get to ${ordinal(goal.target)} place${progress === 0 ? "" : `: ${ordinal(progress)} so far`}`;
+  return {
+    sponsor,
+    pays: `${money(monthly)} every four weeks`,
+    goal: reached ? "Goal reached, and the bonus paid" : `${target}. Bonus ${money(bonus)}`,
+    left: `${plural(Math.max(0, c.runs - c.weeks), "week")} left`,
   };
 }

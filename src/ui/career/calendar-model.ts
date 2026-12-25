@@ -1,3 +1,4 @@
+import type { EventPreview } from "../../core/career/api";
 import type {
   EntryCheck,
   EventId,
@@ -6,7 +7,7 @@ import type {
   NoEntry,
 } from "../../core/career/tour/types";
 import { dateOf, dates, dayName, lengthText, money, plural } from "./format";
-import type { CareerSource } from "./source";
+import { type CareerSource, calendarIn, drawIn, planIn } from "./source";
 
 /** The season's calendar: what there is, what the player is in, and why not where they aren't. */
 export type CalendarFilter = "mine" | "entered" | "majors" | "all";
@@ -60,6 +61,7 @@ const SHORT: Readonly<Record<NoEntry, string>> = {
   "too-old": "Up to 24",
   "not-invited": "By invitation",
   "not-qualified": "Not qualified",
+  "skips-this": "You skip it",
   "same-days": "Same days",
 };
 
@@ -72,16 +74,18 @@ const WHY: Readonly<Record<NoEntry, string>> = {
   "too-old": "Only players up to 24 play here.",
   "not-invited": "They ask you. You haven't been asked.",
   "not-qualified": "Your ranking doesn't get you in, and there is no other way.",
+  "skips-this": "You go straight to the final stage.",
   "same-days": "You are entered somewhere else on the same days.",
 };
 
 export function calendarOf(source: CareerSource, filter: CalendarFilter): CalendarView {
   const rows: EventRow[] = [];
   let month = "";
-  for (const plan of source.calendar()) {
+  for (const plan of calendarIn(source)) {
     // A qualifier is entered with the event it is for.
     if (plan.kind === "qualifier") continue;
-    const check = source.check(plan.id);
+    const preview = source.api.previewEvent(source.career, plan.id);
+    const check = preview.entry;
     const state = stateOf(source, plan, check);
     if (!shown(filter, plan, check, state)) continue;
     const starts = dateOf(plan.week, plan.rounds[0]?.day).month;
@@ -93,7 +97,7 @@ export function calendarOf(source: CareerSource, filter: CalendarFilter): Calend
       winner: plan.winner === 0 ? "" : money(plan.winner),
       major: MAJORS.has(plan.kind),
       state,
-      says: saysOf(state, check),
+      says: saysOf(state, preview),
     });
     month = starts;
   }
@@ -131,16 +135,20 @@ function shown(
 
 function stateOf(source: CareerSource, plan: EventPlan, check: EntryCheck): EventState {
   const last = plan.week + (plan.rounds.at(-1)?.week ?? 0);
-  if (last < source.week) return "over";
+  if (last < source.career.world.week) return "over";
   if (check.ok) return check.entered ? "entered" : "open";
-  return plan.week <= source.week && source.draw(plan.id) !== null ? "now" : "closed";
+  return plan.week <= source.career.world.week && drawIn(source, plan.id) !== null
+    ? "now"
+    : "closed";
 }
 
-function saysOf(state: EventState, check: EntryCheck): string {
+function saysOf(state: EventState, { entry: check, why }: EventPreview): string {
   if (state === "over") return "Played";
   if (state === "now") return "Being played";
   if (!check.ok) return SHORT[check.why];
   if (check.entered) return check.route === "qualifier" ? "In the qualifier" : "Entered";
+  if (why === "money") return "Too dear";
+  if (why === "slots") return "Week is full";
   return check.route === "qualifier" ? "By qualifier" : "Open to you";
 }
 
@@ -167,16 +175,25 @@ export interface EventView {
   readonly action: "enter" | "leave" | null;
   /** What the button says, or null without one. */
   readonly button: string | null;
+  /** Whether the button works now. */
+  readonly can: boolean;
+  /** What going there takes, or null when it is over. */
+  readonly cost: string | null;
   readonly hasDraw: boolean;
 }
 
 export function eventOf(source: CareerSource, event: EventId): EventView | null {
-  const plan = source.plan(event);
+  const plan = planIn(source, event);
   if (plan === null) return null;
-  const check = source.check(event);
-  const state = plan.season < source.season ? "over" : stateOf(source, plan, check);
-  const early = state === "open" || state === "entered";
-  const action = !early || !check.ok ? null : check.entered ? "leave" : "enter";
+  const preview = source.api.previewEvent(source.career, event);
+  const check = preview.entry;
+  const state = plan.season < source.career.world.season ? "over" : stateOf(source, plan, check);
+  const action =
+    !check.ok || plan.week <= source.career.world.week - (check.entered ? 0 : 1)
+      ? null
+      : check.entered
+        ? "leave"
+        : "enter";
   return {
     event,
     name: plan.name,
@@ -194,11 +211,27 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     })),
     winner: plan.winner === 0 ? "–" : money(plan.winner),
     state,
-    text: textOf(source, plan, state, check),
+    text: textOf(source, plan, state, preview),
     action,
     button: buttonOf(action, check),
-    hasDraw: source.draw(event) !== null,
+    can: action === "leave" || preview.ok,
+    cost: state === "over" || !check.ok ? null : costOf(preview),
+    hasDraw: drawIn(source, event) !== null,
   };
+}
+
+/** `£240 with travel and hotel, 1 day, about 12 freshness`. */
+function costOf({ cost, total, slots, freshness }: EventPreview): string {
+  const parts = [cost.travel > 0 ? "travel" : "", cost.hotel > 0 ? "hotel" : ""].filter(Boolean);
+  const pounds =
+    total === 0
+      ? "Costs nothing"
+      : `${money(total)}${parts.length > 0 ? ` with ${parts.join(" and ")}` : ""}`;
+  return [
+    pounds,
+    plural(slots, "day"),
+    ...(freshness > 0 ? [`about ${Math.round(freshness)} freshness`] : []),
+  ].join(", ");
 }
 
 function buttonOf(action: EventView["action"], check: EntryCheck): string | null {
@@ -211,18 +244,20 @@ function textOf(
   source: CareerSource,
   plan: EventPlan,
   state: EventState,
-  check: EntryCheck,
+  { entry: check, why, total, slots }: EventPreview,
 ): string {
   if (state === "over") return "Over and done with.";
   if (state === "now") return "It is being played right now.";
   if (!check.ok) return WHY[check.why];
-  const weeks = plan.week - source.week;
+  const weeks = plan.week - source.career.world.week;
   const when = weeks <= 0 ? "this week" : `in ${plural(weeks, "week")}`;
   if (check.entered) {
     return check.route === "qualifier"
       ? `You play the qualifier ${when}.`
       : `You're in. It starts ${when}.`;
   }
+  if (why === "money") return `Getting there costs ${money(total)}. You haven't got that.`;
+  if (why === "slots") return `It takes ${plural(slots, "day")}, and that week hasn't got them.`;
   return check.route === "qualifier"
     ? "There is a way in: win through the qualifier."
     : "You can enter. Nobody will stop you.";

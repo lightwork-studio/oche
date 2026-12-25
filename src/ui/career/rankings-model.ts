@@ -58,6 +58,7 @@ export function rankingOf(source: CareerSource, list: RankingName): RankingView 
 /** Whom the cursor is on, beside the table. */
 export interface PickView {
   readonly person: PersonId;
+  readonly you: boolean;
   readonly name: string;
   readonly short: string;
   readonly nickname: string;
@@ -84,6 +85,7 @@ export function pickOf(source: CareerSource, list: RankingName, id: PersonId): P
   const cuts = cutsOf(list, (name) => rankingIn(source, name));
   return {
     person: id,
+    you: id === source.career.world.playerId,
     name: fullName(person),
     short: shortName(person),
     nickname: person.nickname,
@@ -114,13 +116,15 @@ function lineOf(
   const up = cuts.filter((c) => c.after < mine.place).at(-1);
   if (up !== undefined) {
     const last = ranking.find((l) => l.place === up.after);
-    return last === undefined ? null : `${money(last.money - mine.money)} short of: ${up.name}`;
+    return last === undefined
+      ? null
+      : `${money(last.money - mine.money)} short of the line: ${up.name}`;
   }
   const over = cuts.find((c) => c.after >= mine.place);
   const next = over && ranking.find((l) => l.place === over.after + 1);
   return over === undefined || next === undefined
     ? null
-    : `${money(mine.money - next.money)} clear of losing: ${over.name}`;
+    : `${money(mine.money - next.money)} clear of the line: ${over.name}`;
 }
 
 /** What form is called, from −5 to 5. */
