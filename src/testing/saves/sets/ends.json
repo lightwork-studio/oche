@@ -168,7 +168,11 @@
         "now": "lost, 28 darts, 18 to 0 left, 552 gold, 8394 points, darts 614a6d65",
         "why": "Version 8 (#7) gave the upgrades set bonuses. The balance pass (M4.T7) changed Slow Pulse, Fat Wire and the Cool Heads."
       },
-      "v7-1 leg 3 after the shop": "won, 11 darts, 0 to 386 left, 128 gold, 3199 points, darts a67e2c2a",
+      "v7-1 leg 3 after the shop": {
+        "then": "won, 11 darts, 0 to 386 left, 128 gold, 3199 points, darts a67e2c2a",
+        "now": "won, 11 darts, 0 to 386 left, 132 gold, 3199 points, darts a67e2c2a",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v7-1 leg 4 after the shop": "lost, 18 darts, 93 to 0 left, 96 gold, 4054 points, darts c7d5f5e8",
       "v7-1 leg 4 try 25 step 767": {
         "then": "lost, 18 darts, 212 to 0 left, 83 gold, 3771 points, darts 5ed820f8",
@@ -244,7 +248,11 @@
       },
       "v8-3 leg 3 start": "won, 13 darts, 0 to 321 left, 157 gold, 3765 points, darts 2d9ec557",
       "v8-7 leg 5 try 1 step 589": "won, 10 darts, 0 to 219 left, 213 gold, 6165 points, darts e9ceb7fb",
-      "v8-2 leg 9 try 1 step 738": "won, 16 darts, 0 to 235 left, 1090 gold, 11447 points, darts 6cbc6c6e",
+      "v8-2 leg 9 try 1 step 738": {
+        "then": "won, 16 darts, 0 to 235 left, 1090 gold, 11447 points, darts 6cbc6c6e",
+        "now": "won, 16 darts, 0 to 235 left, 1100 gold, 11447 points, darts 6cbc6c6e",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v8-5 leg 4 try 1 step 1515": "lost, 21 darts, 18 to 0 left, 202 gold, 4686 points, darts 135f8dfe",
       "v8-7 leg 7 try 8 step 563": "lost, 23 darts, 22 to 0 left, 534 gold, 8049 points, darts 8da75fa4",
       "v8-10 leg 4 try 2 step 3978": "lost, 24 darts, 4 to 0 left, 229 gold, 4989 points, darts a508860e",
@@ -462,7 +470,11 @@
         "why": "The balance pass (M4.T7) changed Fresh Flights and Old Faithful. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v9-14 leg 3 start": "won, 18 darts, 0 to 174 left, 145 gold, 3458 points, darts 0ee08142",
-      "v9-15 leg 3 start": "won, 18 darts, 0 to 187 left, 135 gold, 3756 points, darts 6b3060ba",
+      "v9-15 leg 3 start": {
+        "then": "won, 18 darts, 0 to 187 left, 135 gold, 3756 points, darts 6b3060ba",
+        "now": "won, 18 darts, 0 to 187 left, 139 gold, 3756 points, darts 6b3060ba",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v9-20 leg 3 start": "won, 14 darts, 0 to 337 left, 97 gold, 3267 points, darts 465dc112",
       "v9-16 leg 8 start": {
         "then": "won, 14 darts, 0 to 215 left, 733 gold, 9518 points, darts dd949c31",
@@ -525,7 +537,11 @@
         "now": "won, 12 darts, 0 to 16 left, 178 gold, 3648 points, darts 2607a1fd",
         "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
-      "v10-3 leg 2 try 1 step 1388": "won, 18 darts, 0 to 176 left, 92 gold, 1950 points, darts 452ce1bc",
+      "v10-3 leg 2 try 1 step 1388": {
+        "then": "won, 18 darts, 0 to 176 left, 92 gold, 1950 points, darts 452ce1bc",
+        "now": "won, 18 darts, 0 to 176 left, 95 gold, 1950 points, darts 452ce1bc",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v10-7 leg 6 try 1 step 1722": "won, 14 darts, 0 to 205 left, 598 gold, 7317 points, darts d0fbd1de",
       "v10-11 leg 2 try 1 step 1484": "won, 21 darts, 0 to 107 left, 87 gold, 2370 points, darts 53b61804",
       "v10-13 leg 3 try 2 step 1937": "won, 24 darts, 0 to 120 left, 72 gold, 3172 points, darts 5b90ef9d",
@@ -679,7 +695,11 @@
       "v11-7 leg 12 try 1 step 1058": "lost, 19 darts, 12 to 0 left, 1120 gold, 13967 points, darts e7097713",
       "v11-9 leg 4 try 1 step 680": "won, 13 darts, 0 to 152 left, 214 gold, 4374 points, darts 88001c02",
       "v11-8 leg 3 try 1 step 51": "won, 15 darts, 0 to 277 left, 293 gold, 4062 points, darts 4b15af53",
-      "v11-1 leg 6 try 1 step 1506": "won, 18 darts, 0 to 40 left, 537 gold, 6668 points, darts b1913ba0",
+      "v11-1 leg 6 try 1 step 1506": {
+        "then": "won, 18 darts, 0 to 40 left, 537 gold, 6668 points, darts b1913ba0",
+        "now": "won, 18 darts, 0 to 40 left, 547 gold, 6668 points, darts b1913ba0",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v11-7 leg 5 try 2 step 381": "won, 16 darts, 0 to 219 left, 524 gold, 6356 points, darts 5dc39971",
       "v11-7 leg 9 try 1 step 62": {
         "then": "won, 18 darts, 0 to 44 left, 1016 gold, 11240 points, darts 6c87531b",
@@ -692,7 +712,11 @@
         "why": "The balance pass (M4.T7) changed Copycat."
       },
       "v11-7 leg 13 try 2 step 2329": "won, 16 darts, 0 to 107 left, 1426 gold, 15190 points, darts 0956ab13",
-      "v11-1 leg 5 try 1 step 1796": "won, 23 darts, 0 to 40 left, 362 gold, 5640 points, darts 5bd9d2eb",
+      "v11-1 leg 5 try 1 step 1796": {
+        "then": "won, 23 darts, 0 to 40 left, 362 gold, 5640 points, darts 5bd9d2eb",
+        "now": "won, 23 darts, 0 to 40 left, 373 gold, 5640 points, darts 5bd9d2eb",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v11-2 leg 4 try 1 step 2799": "won, 20 darts, 0 to 10 left, 159 gold, 3500 points, darts 636a34b2",
       "v11-1 leg 2 try 1 step 745": {
         "then": "won, 14 darts, 0 to 254 left, 87 gold, 2252 points, darts 52553ea2",
@@ -779,7 +803,11 @@
       },
       "v11-7 leg 13 try 1 step 1273": "won, 16 darts, 0 to 124 left, 1403 gold, 15129 points, darts a5266aec",
       "v11-10 leg 5 try 1 step 2408": "lost, 27 darts, 3 to 0 left, 277 gold, 5385 points, darts 00f2710f",
-      "v11-10 leg 9 try 1 step 357": "won, 19 darts, 0 to 10 left, 791 gold, 9784 points, darts 6cfc561f",
+      "v11-10 leg 9 try 1 step 357": {
+        "then": "won, 19 darts, 0 to 10 left, 791 gold, 9784 points, darts 6cfc561f",
+        "now": "won, 19 darts, 0 to 10 left, 801 gold, 9784 points, darts 6cfc561f",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v11-10 leg 11 try 1 step 1117": {
         "then": "won, 32 darts, 0 to 97 left, 1132 gold, 12632 points, darts b79de92a",
         "now": "lost, 24 darts, 138 to 0 left, 981 gold, 12131 points, darts b8e72954",
@@ -936,7 +964,11 @@
       },
       "v12-7 leg 6 shop, bought": "lost, 14 darts, 61 to 0 left, 263 gold, 5811 points, darts c0d75ebe",
       "v12-5 leg 4 lost": "lost",
-      "v12-14 leg 5 try 1 step 990": "won, 17 darts, 0 to 252 left, 157 gold, 5377 points, darts 1f9c89e8",
+      "v12-14 leg 5 try 1 step 990": {
+        "then": "won, 17 darts, 0 to 252 left, 157 gold, 5377 points, darts 1f9c89e8",
+        "now": "won, 17 darts, 0 to 252 left, 163 gold, 5377 points, darts 1f9c89e8",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v12-14 leg 9 try 3 step 2129": "lost, 15 darts, 37 to 0 left, 789 gold, 10683 points, darts 6b0a9d85",
       "v12-1 leg 10 try 1 step 3244": {
         "then": "lost, 21 darts, 32 to 0 left, 794 gold, 11221 points, darts 5633e4c4",
@@ -1048,8 +1080,16 @@
         "why": "The balance pass (M4.T7) changed Old Faithful."
       },
       "v12-2 leg 8 try 1 step 1800": "won, 14 darts, 0 to 232 left, 686 gold, 9633 points, darts 1abb6993",
-      "v12-2 leg 9 try 1 step 835": "won, 16 darts, 0 to 158 left, 848 gold, 10730 points, darts 64fe41b7",
-      "v12-2 leg 9 try 1 step 1233": "won, 15 darts, 0 to 200 left, 881 gold, 10952 points, darts 50aab5ec",
+      "v12-2 leg 9 try 1 step 835": {
+        "then": "won, 16 darts, 0 to 158 left, 848 gold, 10730 points, darts 64fe41b7",
+        "now": "won, 16 darts, 0 to 158 left, 858 gold, 10730 points, darts 64fe41b7",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
+      "v12-2 leg 9 try 1 step 1233": {
+        "then": "won, 15 darts, 0 to 200 left, 881 gold, 10952 points, darts 50aab5ec",
+        "now": "won, 15 darts, 0 to 200 left, 891 gold, 10952 points, darts 50aab5ec",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v12-2 leg 10 try 9 step 1482": "lost, 24 darts, 12 to 0 left, 983 gold, 11724 points, darts ae59af4e",
       "v12-5 leg 3 try 1 step 629": "won, 21 darts, 0 to 127 left, 193 gold, 3730 points, darts 3728e806",
       "v12-6 leg 4 try 1 step 2014": "lost, 12 darts, 105 to 0 left, 103 gold, 3579 points, darts c0f8eb6c",
@@ -1157,7 +1197,11 @@
         "now": "won, 13 darts, 0 to 20 left, 210 gold, 4504 points, darts 4178a837",
         "why": "The balance pass (M4.T7) changed Day Shift."
       },
-      "v13-14 leg 8 try 1 step 1416": "won, 20 darts, 0 to 72 left, 440 gold, 7955 points, darts 1696467d",
+      "v13-14 leg 8 try 1 step 1416": {
+        "then": "won, 20 darts, 0 to 72 left, 440 gold, 7955 points, darts 1696467d",
+        "now": "won, 20 darts, 0 to 72 left, 450 gold, 7955 points, darts 1696467d",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v13-10 leg 13 try 2 step 550": {
         "then": "lost, 18 darts, 6 to 0 left, 1145 gold, 12954 points, darts bcd9a0fc",
         "now": "won, 14 darts, 0 to 61 left, 1280 gold, 13067 points, darts d39caca5",
@@ -1222,7 +1266,11 @@
       "v13-14 leg 13 start": "won, 15 darts, 0 to 156 left, 1097 gold, 13292 points, darts 883070d0",
       "v13-2 leg 3 try 1 step 479": "won, 17 darts, 0 to 174 left, 161 gold, 2920 points, darts 32cdb28d",
       "v13-2 leg 3 again 1 try 1 step 985": "won, 17 darts, 0 to 252 left, 167 gold, 3013 points, darts 42183e6e",
-      "v13-8 leg 4 try 6 step 635": "won, 30 darts, 0 to 71 left, 175 gold, 3601 points, darts 6dd9d5c4",
+      "v13-8 leg 4 try 6 step 635": {
+        "then": "won, 30 darts, 0 to 71 left, 175 gold, 3601 points, darts 6dd9d5c4",
+        "now": "won, 30 darts, 0 to 71 left, 182 gold, 3601 points, darts 6dd9d5c4",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v13-10 leg 9 try 3 step 1077": "lost, 25 darts, 18 to 0 left, 708 gold, 8561 points, darts 337a571b",
       "v13-10 leg 12 start": {
         "then": "won, 14 darts, 0 to 271 left, 1081 gold, 11766 points, darts d9af12ed",
@@ -1235,8 +1283,16 @@
         "why": "The balance pass (M4.T7) changed Fat Wire and the Treble Club."
       },
       "v13-1 leg 1 try 1 step 6726": "won, 47 darts, 0 to 16 left, 78 gold, 1123 points, darts 677d8f3b",
-      "v13-1 leg 3 try 1 step 828": "won, 10 darts, 0 to 326 left, 183 gold, 3612 points, darts f0f71d30",
-      "v13-1 leg 4 try 1 step 1559": "won, 11 darts, 0 to 37 left, 273 gold, 4139 points, darts de6fa612",
+      "v13-1 leg 3 try 1 step 828": {
+        "then": "won, 10 darts, 0 to 326 left, 183 gold, 3612 points, darts f0f71d30",
+        "now": "won, 10 darts, 0 to 326 left, 187 gold, 3612 points, darts f0f71d30",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
+      "v13-1 leg 4 try 1 step 1559": {
+        "then": "won, 11 darts, 0 to 37 left, 273 gold, 4139 points, darts de6fa612",
+        "now": "won, 11 darts, 0 to 37 left, 282 gold, 4139 points, darts de6fa612",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v13-2 leg 2 start": "won, 23 darts, 0 to 119 left, 105 gold, 2395 points, darts 4e23882e",
       "v13-2 leg 2 try 1 step 1355": "won, 23 darts, 0 to 119 left, 73 gold, 1734 points, darts 8c38d63c",
       "v13-2 leg 5 try 2 step 2533": "won, 20 darts, 0 to 2 left, 392 gold, 4243 points, darts 9d9c83f2",
@@ -1277,7 +1333,11 @@
         "now": "won, 16 darts, 0 to 118 left, 525 gold, 8461 points, darts c931bdbe",
         "why": "The balance pass (M4.T7) changed Lodestone Tips."
       },
-      "v13-14 leg 8 try 1 step 1013": "won, 16 darts, 0 to 118 left, 445 gold, 7905 points, darts 0faba432",
+      "v13-14 leg 8 try 1 step 1013": {
+        "then": "won, 16 darts, 0 to 118 left, 445 gold, 7905 points, darts 0faba432",
+        "now": "won, 16 darts, 0 to 118 left, 455 gold, 7905 points, darts 0faba432",
+        "why": "Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
+      },
       "v13-19 leg 10 start": {
         "then": "lost, 13 darts, 6 to 0 left, 671 gold, 11249 points, darts 3960c376",
         "now": "won, 11 darts, 0 to 110 left, 764 gold, 11267 points, darts 7b968d07",
