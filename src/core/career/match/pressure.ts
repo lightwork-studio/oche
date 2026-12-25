@@ -80,8 +80,8 @@ const TIGHTEN_MS = 250;
 /** The share of the heart's level a fully settled breath takes away. */
 export const BREATH_CALMS = 0.55;
 /** What a racing heart adds to the sway's size: all the time, and at the top of a beat. */
-const STEADY_SWAY = 0.3;
-const BEAT_SWAY = 0.7;
+const STEADY_SWAY = 0.8;
+const BEAT_SWAY = 1.2;
 
 /**
  * Moves the heart on. `felt` is the pressure that gets through (`pressureOf` times `Hand.feels`),

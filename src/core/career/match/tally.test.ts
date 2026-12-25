@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { checkoutSolver } from "../../ai/checkout";
+import { createBoardGeometry } from "../../board/geometry";
+import type { Hit } from "../../board/hit-test";
+import { currentLeg, replay } from "../../match/match";
+import { type LegTally, readTally, statsOf, tallyOf } from "./tally";
+
+const solver = checkoutSolver(createBoardGeometry());
+
+/** Darts in the usual notation, separated by spaces. A `|` only shows where a visit ends. */
+function darts(codes: string): Hit[] {
+  return codes
+    .split(/\s+/)
+    .filter((c) => c !== "|")
+    .map((code) => {
+      const target = solver.targets.find((t) => t.label === code);
+      if (target === undefined) throw new Error(`no bed ${code}`);
+      return target.hit;
+    });
+}
+
+/** What the only player of a leg from `startScore` has thrown after these darts. */
+function thrown(codes: string, startScore = 501): LegTally {
+  const { state } = replay({ startScore, players: 1 }, darts(codes));
+  return tallyOf(currentLeg(state), 0, { startScore, doubleIn: false });
+}
+
+describe("a leg's tally", () => {
+  it("counts points a dart, times three, with the visit in play in it", () => {
+    const tally = thrown("T20 T20 T20 | S20 S20 S20 | T20 S20");
+    expect(tally).toMatchObject({ darts: 8, points: 320, s180: 1, s100: 0 });
+    // 320 points in 8 darts are 120 a visit. In visits it would be 106.7 or 160.
+    expect(statsOf([tally]).average).toBeCloseTo(120);
+  });
+
+  it("gives back everything a bust visit scored", () => {
+    // 180 and 180 leave 141. The third treble 20 leaves 1, and the whole visit is off.
+    const tally = thrown("T20 T20 T20 | T20 T20 T20 | T20 T20 S20", 501);
+    expect(tally).toMatchObject({ darts: 9, points: 360, firstDarts: 9, firstPoints: 360 });
+    expect(statsOf([tally]).firstNine).toBeCloseTo(120);
+  });
+
+  it("stops the first nine at nine darts", () => {
+    const tally = thrown("S20 S20 S20 | S20 S20 S20 | S20 S20 S20 | T20 T20 T20");
+    expect(tally).toMatchObject({ darts: 12, firstDarts: 9, firstPoints: 180, s180: 1 });
+    expect(statsOf([tally]).firstNine).toBeCloseTo(60);
+  });
+
+  it("counts a dart at a double when that was the way out with the darts left", () => {
+    // 60 with three darts is a single and a double, so the first dart isn't at one. 40 then is.
+    expect(thrown("S20 S1 S1", 60)).toMatchObject({ doubles: 1, doublesHit: 0 });
+    // 50 with three darts goes over a single, and with the last dart it is the bull.
+    expect(thrown("S1 S1 S1", 52)).toMatchObject({ doubles: 1 });
+    expect(thrown("S1 S1 S1", 53)).toMatchObject({ doubles: 0 });
+  });
+
+  it("counts the dart that won as one at a double, however else it could have gone", () => {
+    // With two darts left the usual way out of 50 is a single and a double.
+    const tally = thrown("T20 Bull", 110);
+    expect(tally).toMatchObject({ doubles: 1, doublesHit: 1, checkout: 110 });
+    expect(statsOf([tally]).finishing).toBe(1);
+  });
+});
+
+describe("a saved tally", () => {
+  const good = thrown("T20 T20 T20 | T20 T20 T20 | T20 T19 D12");
+
+  it("comes back as it was", () => {
+    expect(good.checkout).toBe(141);
+    expect(readTally({ ...good }, "t")).toEqual(good);
+  });
+
+  it.each<Partial<LegTally>>([
+    { darts: 1 },
+    { points: 1_000_000 },
+    { firstDarts: 8 },
+    { firstPoints: 541 },
+    { doubles: 0 },
+    { doubles: 40 },
+    { doublesHit: 0 },
+    { checkout: null },
+    { s180: 4 },
+    { s140: 3 },
+    { starts: 30 },
+  ])("is refused when nobody can have thrown it: %o", (change) => {
+    expect(() => readTally({ ...good, ...change }, "t")).toThrow(RangeError);
+  });
+});

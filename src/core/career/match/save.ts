@@ -1,34 +1,28 @@
-import type { OpponentProfile } from "../../ai/opponent";
-import {
-  DataError,
-  readBoolean,
-  readChoice,
-  readList,
-  readNullable,
-  readNumber,
-  readObject,
-  readString,
-} from "../../plain";
+import { currentLeg } from "../../match/match";
+import { DataError, readBoolean, readList, readNumber, readObject, readString } from "../../plain";
 import { type PlaySnapshot, restorePlay, snapshotPlay } from "../../play/play";
 import { readPlaySnapshot } from "../../play/snapshot";
 import { createRngStream, MAX_STREAM_DRAWS, type RngStream } from "../../rng";
-import { type Attributes, readAttributes } from "../player/attributes";
-import { DIFFICULTIES, MAX_FORM, type Shape } from "../player/hand";
-import { readLength } from "./format";
+import { NewerSaveError } from "../../save-file";
 import {
-  assertSetup,
   type CareerMatch,
-  type CareerOpponent,
   configFor,
   handFor,
   type LegRecord,
-  type MatchSetup,
   scoreAfter,
   starterOf,
 } from "./match";
-import { type Heart, readHeart, readStage } from "./pressure";
+import { type Heart, readHeart } from "./pressure";
 import type { Side } from "./score";
-import { readTally } from "./tally";
+import {
+  assertSetup,
+  type MatchSetup,
+  plainSetup,
+  readSetup,
+  readSide,
+  startScoreOf,
+} from "./setup";
+import { type LegTally, readTally, tallyOf } from "./tally";
 
 /**
  * A career match as plain data, taken at any step, also in the middle of a visit or with a dart in the
@@ -51,7 +45,8 @@ export interface MatchSnapshot {
 
 export function snapshotMatch(match: CareerMatch, rng: RngStream): MatchSnapshot {
   const { setup, legs, heart, play } = match;
-  const plain = JSON.parse(JSON.stringify({ setup, legs, heart })) as Pick<
+  const known = { setup: plainSetup(setup), legs, heart };
+  const plain = JSON.parse(JSON.stringify(known)) as Pick<
     MatchSnapshot,
     "setup" | "legs" | "heart"
   >;
@@ -75,10 +70,10 @@ export function restoreMatch(snapshot: MatchSnapshot): { match: CareerMatch; rng
     ...configFor(setup, starter, 1),
     throw: handFor(setup).throw,
   });
-  const play = restorePlay(config(at.firstStarter === 1 ? 1 : 0), at);
+  const play = replayed(() => restorePlay(config(at.firstStarter === 1 ? 1 : 0), at));
   const { winner } = play.match;
   const expected = winner === null ? score : scoreAfter(setup, before);
-  if (winner !== null && finished?.winner !== winner) {
+  if (winner !== null && (finished?.winner !== winner || !finished.played)) {
     throw new RangeError("the leg on show isn't the last finished one");
   }
   if (winner === null && score.winner !== null) throw new RangeError("the match is over already");
@@ -90,18 +85,57 @@ export function restoreMatch(snapshot: MatchSnapshot): { match: CareerMatch; rng
     if (leg.set !== then.sets.length - 1 || leg.starter !== starterOf(setup, then)) {
       throw new RangeError(`leg ${i} doesn't fit the match`);
     }
+    leg.tallies.forEach((tally, side) => {
+      const out = tally.points === startScoreOf(setup);
+      if (out !== (side === leg.winner) || out !== (tally.checkout !== null)) {
+        throw new RangeError(`leg ${i} wasn't won with these darts`);
+      }
+    });
+    if (leg.thrown !== undefined && (leg.played || leg.thrown.darts > leg.tallies[0].darts)) {
+      throw new RangeError(`leg ${i} has more of the player's darts than were thrown`);
+    }
   });
+  if (winner !== null && finished !== undefined) {
+    const rules = { startScore: startScoreOf(setup), doubleIn: setup.length.doubleIn === true };
+    finished.tallies.forEach((tally, side) => {
+      if (!sameTally(tally, tallyOf(currentLeg(play.match), side, rules))) {
+        throw new RangeError("the leg on show was thrown with other darts");
+      }
+    });
+  }
   return {
     match: { setup, score, legs, play, heart },
     rng: createRngStream(snapshot.rng.seed, snapshot.rng.draws),
   };
 }
 
+/** What `restore` gives. Play that can't have happened is an error in the data, whatever finds it. */
+function replayed<T>(restore: () => T): T {
+  try {
+    return restore();
+  } catch (cause) {
+    if (cause instanceof RangeError) throw cause;
+    const why = cause instanceof Error ? cause.message : String(cause);
+    throw new RangeError(`the leg can't have been played: ${why}`, { cause });
+  }
+}
+
+function sameTally(a: LegTally, b: LegTally): boolean {
+  return (Object.keys(b) as (keyof LegTally)[]).every((k) => a[k] === b[k]);
+}
+
 /** More legs than any match has. */
 const MOST_LEGS = 1000;
 
-/** Reads a snapshot from data of unknown shape. Whether its parts fit is `restoreMatch`'s check. */
+/**
+ * Reads a snapshot from data of unknown shape. Whether its parts fit is `restoreMatch`'s check. Throws a
+ * `NewerSaveError` for one from a newer game, whatever fields that has.
+ */
 export function readMatchSnapshot(value: unknown, path: string): MatchSnapshot {
+  const version = versionOf(value);
+  if (version !== null && version > MATCH_VERSION) {
+    throw new NewerSaveError(version, MATCH_VERSION);
+  }
   const o = readObject(value, path, ["version", "setup", "legs", "heart", "play", "rng"]);
   if (o.version !== MATCH_VERSION) {
     throw new DataError(`${path}.version must be ${MATCH_VERSION}: ${String(o.version)}`);
@@ -124,62 +158,13 @@ export function readMatchSnapshot(value: unknown, path: string): MatchSnapshot {
   };
 }
 
-export function readSetup(value: unknown, path: string): MatchSetup {
-  const o = readObject(
-    value,
-    path,
-    ["length", "firstStarter", "attributes", "shape", "opponent", "stage"],
-    ["startScore"],
-  );
-  const attributes: Attributes = readAttributes(o.attributes, `${path}.attributes`);
-  return {
-    length: readLength(o.length, `${path}.length`),
-    firstStarter: readSide(o.firstStarter, `${path}.firstStarter`),
-    attributes,
-    shape: readShape(o.shape, `${path}.shape`),
-    opponent: readNullable(o.opponent, `${path}.opponent`, readOpponent),
-    stage: readStage(o.stage, `${path}.stage`),
-    ...(o.startScore === undefined
-      ? {}
-      : {
-          startScore: readNumber(o.startScore, `${path}.startScore`, {
-            min: 2,
-            max: 1001,
-            integer: true,
-          }),
-        }),
-  };
-}
-
-export function readShape(value: unknown, path: string): Shape {
-  const o = readObject(value, path, ["form", "freshness", "age", "difficulty"]);
-  return {
-    form: readNumber(o.form, `${path}.form`, { min: -MAX_FORM, max: MAX_FORM }),
-    freshness: readNumber(o.freshness, `${path}.freshness`, { min: 0, max: 100 }),
-    age: readNumber(o.age, `${path}.age`, { min: 0, max: 150 }),
-    difficulty: readChoice(o.difficulty, `${path}.difficulty`, DIFFICULTIES),
-  };
-}
-
-function readOpponent(value: unknown, path: string): CareerOpponent {
-  const o = readObject(value, path, ["name", "profile", "nerve"]);
-  const p = readObject(o.profile, `${path}.profile`, ["average", "checkoutRate"]);
-  const profile: OpponentProfile = {
-    average: readNumber(p.average, `${path}.profile.average`, { min: 1, max: 175 }),
-    checkoutRate: readNumber(p.checkoutRate, `${path}.profile.checkoutRate`, {
-      min: 0.001,
-      max: 0.99,
-    }),
-  };
-  return {
-    name: readString(o.name, `${path}.name`, { maxLength: 200 }),
-    profile,
-    nerve: readNumber(o.nerve, `${path}.nerve`, { min: 0, max: 100 }),
-  };
+function versionOf(value: unknown): number | null {
+  if (typeof value !== "object" || value === null || !("version" in value)) return null;
+  return Number.isSafeInteger(value.version) ? (value.version as number) : null;
 }
 
 export function readLeg(value: unknown, path: string): LegRecord {
-  const o = readObject(value, path, ["set", "starter", "winner", "tallies", "played"]);
+  const o = readObject(value, path, ["set", "starter", "winner", "tallies", "played"], ["thrown"]);
   const tallies = readList(o.tallies, `${path}.tallies`, readTally, 2);
   const [own, theirs] = tallies;
   if (own === undefined || theirs === undefined) {
@@ -191,9 +176,6 @@ export function readLeg(value: unknown, path: string): LegRecord {
     winner: readSide(o.winner, `${path}.winner`),
     tallies: [own, theirs],
     played: readBoolean(o.played, `${path}.played`),
+    ...(o.thrown === undefined ? {} : { thrown: readTally(o.thrown, `${path}.thrown`) }),
   };
-}
-
-function readSide(value: unknown, path: string): Side {
-  return readNumber(value, path, { min: 0, max: 1, integer: true }) as Side;
 }
