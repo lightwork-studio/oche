@@ -157,6 +157,31 @@ function assertCaused(message: Message, now: Career, before: Career): void {
   }
 }
 
+describe("a new career", () => {
+  it("begins only with what a save can hold", () => {
+    const { look } = newPlayer("x");
+    const bad = [
+      { first: " " },
+      { first: "x".repeat(81) },
+      { nickname: "x".repeat(81) },
+      { age: 15 },
+      { age: 18.5 },
+      { look: { ...look, face: "x".repeat(501) } },
+    ];
+    for (const more of bad) {
+      expect(() => api.create(newPlayer("x", more)), JSON.stringify(more)).toThrow();
+    }
+    expect(() => api.create(newPlayer("x".repeat(201)))).toThrow();
+    const most = newPlayer("x".repeat(200), {
+      first: "x".repeat(80),
+      nickname: "",
+      look: { ...look, face: "x".repeat(500) },
+    });
+    const career = api.create(most);
+    expect(reloaded(career)).toEqual(career);
+  });
+});
+
 describe("stopping and going on", () => {
   it("gives the same career when it is saved and loaded after every single step", () => {
     const until = (c: Career): boolean => at(c) >= 52 + 30;

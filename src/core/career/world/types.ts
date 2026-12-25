@@ -13,6 +13,12 @@ import type { EventDraw, EventId, EventKind, PlayerMatch } from "../tour/types";
 /** Raised whenever saved worlds need a change to load. */
 export const WORLD_VERSION = 1;
 
+/** The longest name, and the longest seed, that a saved world may have. */
+export const NAME_LENGTH = 80;
+export const SEED_LENGTH = 200;
+/** The youngest and the oldest that anybody in a saved world may be. */
+export const AGES = [10, 120] as const;
+
 /** Unique in a world for good: the ID of someone who stops is never given again. */
 export type PersonId = number;
 

@@ -291,8 +291,11 @@ function seriesField(world: World, plan: EventPlan): Field {
   return { players: [...new Set([...seeds, ...field])], seeds: seeds.length };
 }
 
-/** Who skips the School's first stage: the next best of both series, and who just lost a card. */
-export function schoolExempt(world: World): ReadonlySet<PersonId> {
+/**
+ * Who skips the first stage of a season's School: the next best of both series, and who lost their
+ * card at the end of the season before.
+ */
+export function schoolExempt(world: World, season: number): ReadonlySet<PersonId> {
   const living = livingById(world.people);
   const without = (id: PersonId): boolean => living.get(id)?.card === null;
   const exempt = new Set<PersonId>();
@@ -301,7 +304,7 @@ export function schoolExempt(world: World): ReadonlySet<PersonId> {
   }
   for (const p of living.values()) {
     const last = p.seasons.at(-1);
-    const hadCard = last !== undefined && last.season === world.season - 1 && last.place !== null;
+    const hadCard = last !== undefined && last.season === season - 1 && last.place !== null;
     if (hadCard && p.card === null) exempt.add(p.id);
   }
   return exempt;
@@ -319,7 +322,7 @@ function schoolFirstField(world: World, plan: EventPlan): Field {
     const left = world.school.first.filter((s) => !through.has(s.person));
     return { players: left.map((s) => s.person).filter(free), seeds: 0 };
   }
-  const exempt = schoolExempt(world);
+  const exempt = schoolExempt(world, plan.season);
   const able = everybody(world)
     .filter(
       (p) =>
@@ -352,7 +355,7 @@ function schoolFinalField(world: World, plan: EventPlan): Field {
     .sort((a, b) => b.average - a.average)
     .map((p) => p.id);
   const field = new Filling(free)
-    .upTo(plan.size, schoolExempt(world))
+    .upTo(plan.size, schoolExempt(world, plan.season))
     .upTo(plan.size, through)
     .upTo(plan.size, points)
     .upTo(plan.size, others);
@@ -387,7 +390,9 @@ function invited(world: World, plan: EventPlan): PersonId[] {
 
 function thursdayField(world: World, plan: EventPlan): Field {
   const { thursday } = world;
-  if (thursday.length === 0) return { players: invited(world, plan), seeds: 0 };
+  // The table is this season's. Next season's eight are invited anew.
+  if (thursday.length === 0 || plan.season !== world.season)
+    return { players: invited(world, plan), seeds: 0 };
   const free = freeFor(world, plan);
   const table = [...thursday]
     .sort(byStanding)
