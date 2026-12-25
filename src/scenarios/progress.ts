@@ -13,7 +13,7 @@ import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
 import type { SceneFactory } from "../render/view";
 import { withDays } from "./daily";
-import { choiceRun, SCENARIO_NOW, summaryRun } from "./runs";
+import { choiceRun, numbered, SCENARIO_NOW, summaryRun } from "./runs";
 import { scripted } from "./scripted-input";
 import { twistSession } from "./twists";
 
@@ -26,7 +26,7 @@ export function regular(): Profile {
   const lost = summaryRun();
   const runs = [...Array(6).fill(lost), choiceRun()];
   return runs.reduce<Profile>(
-    (profile, run, i) => track(profile, { ...run, number: i + 1 }, null, GAME_CONTENT).profile,
+    (profile, run, i) => track(profile, numbered(run, i + 1), null, GAME_CONTENT).profile,
     NEW_PROFILE,
   );
 }
@@ -42,7 +42,7 @@ export function styleChoice(): SceneFactory {
     style: "handful",
   };
   const storage = memorySaveStorage({
-    [RUN_SLOT]: runFile({ ...summaryRun(), number: 6 }),
+    [RUN_SLOT]: runFile(numbered(summaryRun(), 6)),
     [PROFILE_SLOT]: encodeProfile(profile),
   });
   return createRunScene({ storage, start: "style" });
@@ -63,7 +63,7 @@ export function fourDarts(): SceneFactory {
 /** The record book of a regular, with some daily runs, and their seventh run saved to go back to. */
 export function recordBook(): SceneFactory {
   const storage = memorySaveStorage({
-    [RUN_SLOT]: runFile({ ...choiceRun(), number: 7 }),
+    [RUN_SLOT]: runFile(numbered(choiceRun(), 7)),
     [PROFILE_SLOT]: encodeProfile(withDays(regular())),
   });
   return createRunScene({ storage, start: "book", now: SCENARIO_NOW });
