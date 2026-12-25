@@ -89,6 +89,17 @@ describe("a saved tally", () => {
     expect(() => readTally({ ...eleven, s100: 3 }, "t")).toThrow(RangeError);
   });
 
+  it("is refused with three big visits in eight darts, unless the last won with 100 or more", () => {
+    const nine = thrown("T20 T20 T20 | T20 T20 T20 | S20 S20 T20");
+    expect(nine).toMatchObject({ darts: 9, points: 460, s180: 2, s100: 1, checkout: null });
+    expect(readTally({ ...nine }, "t")).toEqual(nine);
+    const eight = { ...nine, darts: 8, firstDarts: 8 };
+    expect(() => readTally(eight, "t")).toThrow(RangeError);
+    const won = { ...eight, doubles: 1, doublesHit: 1 };
+    expect(() => readTally({ ...won, checkout: 99 }, "t")).toThrow(RangeError);
+    expect(readTally({ ...won, checkout: 100 }, "t").checkout).toBe(100);
+  });
+
   it("comes back whatever was thrown, by the best too", () => {
     let big = 0;
     const comesBack = (legs: readonly LegRecord[]): void => {
