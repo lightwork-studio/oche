@@ -19,6 +19,7 @@ import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { Haste } from "../platform/storage";
 import { choiceRun, shopRun } from "../scenarios/runs";
 import { pickStyle } from "../testing/pick-style";
+import { RELOAD_ADVICE_MS } from "./lost-picture";
 import {
   AIMING_SAVE_MS,
   CHOICE_GUARD_MS,
@@ -721,6 +722,61 @@ describe("the run in the game", () => {
     game.dispose?.();
     page.fire("webglcontextlost");
     expect(game.run()).toMatchObject({ paused: false });
+  });
+
+  it("is paused as the settings close when the picture was lost behind them", () => {
+    const page = testPage();
+    const game = inRun("lost-behind", { storage: memorySaveStorage(), page });
+    play(game, 30, false);
+    game.settingsOver?.(true);
+    page.fire("webglcontextlost");
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false, lostPicture: "gone" });
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    page.fire("webglcontextrestored");
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+
+  it("tells nobody to reload the page in the desktop game, however long the picture is gone", () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    for (const [reloads, says] of [
+      [true, "still-gone"],
+      [false, "gone"],
+    ] as const) {
+      const page = { ...testPage(), reloads };
+      const game = inRun("desktop", { storage: memorySaveStorage(), page });
+      page.fire("webglcontextlost");
+      now += RELOAD_ADVICE_MS;
+      expect(game.hudRun()?.lostPicture).toBe(says);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("can't go on without a picture, whichever way the player tries", () => {
+    const storage = memorySaveStorage();
+    const page = testPage();
+    const game = inRun("no-picture", { storage, page });
+    play(game, 30, false);
+    const { phaseMs } = game.state;
+    page.fire("webglcontextlost");
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    expect(game.hudRun()).toMatchObject({ paused: true, lostPicture: "gone" });
+    // From the title it can be gone on with, and stands still at once.
+    game.quitToMenu?.();
+    game.continueRun?.();
+    play(game, 30, false);
+    expect(game.paused).toBe(true);
+    expect(game.state.phaseMs).toBe(phaseMs);
+    page.fire("webglcontextrestored");
+    expect(game.hudRun()).toMatchObject({ paused: true, lostPicture: null });
+    game.resume?.();
+    play(game, 1, false);
+    expect(game.paused).toBe(false);
+    expect(game.state.phaseMs).toBeGreaterThan(phaseMs);
   });
 
   it("plays without saving when there is no storage", () => {

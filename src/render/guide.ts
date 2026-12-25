@@ -9,6 +9,7 @@ import {
 import type { Seen, SettingsStore } from "../platform/settings";
 import type { HudGuideInput } from "../ui/lesson-model";
 import { createFirstTimes } from "./first-times";
+import { watchPicture } from "./lost-picture";
 import { type RunGame, type RunPage, SCREEN_GUARD_MS } from "./run-scene";
 
 /**
@@ -113,6 +114,8 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   page?.events.addEventListener("visibilitychange", onVisibility);
   page?.events.addEventListener("blur", onLost);
   page?.events.addEventListener("webglcontextlost", onLost, { capture: true });
+  const picture = page === null ? null : watchPicture(page.events, page.reloads);
+  const unseen = (): boolean => picture !== null && picture.lost() !== null;
 
   /** Back at the lesson's oche. */
   const goOn = (): void => {
@@ -210,6 +213,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         watch(events, dtMs);
         return events;
       }
+      if (unseen()) pause();
       if (stopped() || lesson.screen !== null) return [];
       heldMs = Math.max(0, heldMs - dtMs);
       const events = lesson.step({ ...input, throw: input.throw && heldMs === 0 }, dtMs);
@@ -221,6 +225,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     idle(dtMs) {
       store();
       if (lesson !== null) {
+        if (unseen()) pause();
         if (!stopped()) screenMs += dtMs;
         return;
       }
@@ -248,6 +253,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
             screen,
             paused: paused && !held,
             held,
+            lostPicture: picture?.lost() ?? null,
             shop,
           },
         };
@@ -301,7 +307,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
         game.resume?.();
         return;
       }
-      if (!paused || held) return;
+      if (!paused || held || unseen()) return;
       paused = false;
       goOn();
     },
@@ -338,6 +344,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
       page?.events.removeEventListener("visibilitychange", onVisibility);
       page?.events.removeEventListener("blur", onLost);
       page?.events.removeEventListener("webglcontextlost", onLost, { capture: true });
+      picture?.dispose();
       game.dispose?.();
     },
   };

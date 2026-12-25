@@ -31,12 +31,12 @@ There is no S13: it was G6, found a second time.
 | [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
 | [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | open     |
 | [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                               | open     |
-| [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | open     |
-| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | open     |
-| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | open     |
-| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | open     |
-| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | open     |
-| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | open     |
+| [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | #56      |
+| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | #56      |
+| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | #56      |
+| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | #56      |
+| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | #56      |
+| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | #56      |
 | [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | #53      |
 
 ## The rules

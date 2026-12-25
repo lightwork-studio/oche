@@ -28,6 +28,7 @@ import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } fro
 import { createLessonPanel } from "./lesson-panel";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
+import type { ResetRuns } from "./progress-model";
 import { createEarnedNotes, createRecordBook } from "./progress-panel";
 import { createBossCard, createHabitLine, createQuirkPanel } from "./quirk-panel";
 import { createSettingsPanel } from "./settings-panel";
@@ -152,6 +153,8 @@ export interface HudOptions {
    * whether it was done. The settings only offer it when it is given.
    */
   readonly onResetProgress?: () => boolean;
+  /** The player's unfinished runs, for the question before that. */
+  readonly resetRuns?: () => ResetRuns;
   /** Called when the player pauses the game. */
   readonly onPause?: () => void;
   /** Called when the player resumes from the pause menu. */
@@ -164,8 +167,8 @@ export interface HudOptions {
   readonly onStepUp?: () => void;
   /** Called when the player dismisses the notice about the save. */
   readonly onDismissNotice?: () => void;
-  /** Called when the player buys, sells or rerolls in the shop. */
-  readonly onShop?: (action: ShopAction) => void;
+  /** Called when the player buys, sells or rerolls in the shop. Says whether the shop heard it. */
+  readonly onShop?: (action: ShopAction) => boolean;
   /** Called when the player leaves the shop for the next leg. */
   readonly onLeaveShop?: () => void;
   /** Hands the gamepad's next button to the settings, when they ask for one. */
@@ -340,7 +343,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   /** The model on show, for Escape. */
   let current: HudModel | null = null;
   const shop = createShopPanel(hud, {
-    onShop: (action) => options.onShop?.(action),
+    onShop: (action) => options.onShop?.(action) ?? false,
     onLeave: () => options.onLeaveShop?.(),
     // The settings or the pause menu, open over the shop, take the keys.
     blocked: () => panel.isOpen() || current?.pause != null,
@@ -387,6 +390,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   // The settings come after the shop and the menus, so their gear stays on top of them.
   const panel = createSettingsPanel(hud, options.settings, window, {
     onResetProgress: options.onResetProgress,
+    resetRuns: options.resetRuns,
     onToggle: options.onSettings,
     listenPad: options.listenPad,
   });

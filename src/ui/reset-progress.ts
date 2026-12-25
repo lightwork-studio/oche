@@ -1,5 +1,5 @@
 import "./progress.css";
-import { RESET_GUARD_MS } from "./progress-model";
+import { RESET_GUARD_MS, type ResetRuns, resetQuestion } from "./progress-model";
 /**
  * The settings' way to start over: a button, then a question in its place, since there is no way back.
  * The focus starts on keeping the progress, and Escape keeps it too. Once it is done, or can't be, a
@@ -22,12 +22,15 @@ export interface ResetProgress {
 
 export function createResetProgress(
   onReset: () => boolean,
+  /** The player's unfinished runs, asked for as the question comes up. */
+  runs: () => ResetRuns,
   now: () => number = () => performance.now(),
 ): ResetProgress {
   const element = document.createElement("div");
   element.className = "hud-reset";
   element.dataset.testid = "reset-progress";
   const open = button("hud-action hud-action-quiet", "reset-open", "Reset progress", () => {
+    text.textContent = resetQuestion(runs());
     ask(true);
     askedAt = now();
     keep.focus();
@@ -46,8 +49,6 @@ export function createResetProgress(
   question.dataset.testid = "reset-question";
   const text = document.createElement("div");
   text.className = "hud-reset-ask";
-  text.textContent =
-    "Clear your stats, unlocks and achievements for good? The run you're in goes on, but won't count.";
   const answers = document.createElement("div");
   answers.className = "hud-reset-answers";
   const yes = button("hud-action hud-action-danger", "reset-confirm", "Reset", () => {
