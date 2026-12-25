@@ -58,8 +58,9 @@ const ROWS = [
 const CROWD: readonly CrowdArea[] = ROWS.flatMap(([from, to], i) =>
   FRONT_ROW.flatMap(({ name, min: [left, ...min], max: [right, ...max] }) => {
     // Those at the first table have their chairs drawn up, a little nearer the stage than any front row.
+    const middle = left >= -0.2 && right <= 0.2;
     const first = i === 0 && min[1] < ROWS[0][1];
-    const near = Math.max(first ? 0.555 : min[1], from + TABLE.depth / 2 + 0.002);
+    const near = Math.max(first ? (middle ? 0.56 : 0.555) : min[1], from + TABLE.depth / 2 + 0.002);
     const far = Math.min(max[1], to - TABLE.depth / 2 - 0.002);
     if (far - near < 0.02) return [];
     return [
@@ -67,11 +68,7 @@ const CROWD: readonly CrowdArea[] = ROWS.flatMap(([from, to], i) =>
         name: `${name}, table ${i + 1}`,
         // The outer ones go on past the edge of a usual window, for a wide one.
         min: [left < -0.5 ? -1.6 : left, min[0], near] as const,
-        max: [
-          right > 0.5 ? 1.6 : right,
-          first && right <= 0.2 && left >= -0.2 ? 1.426 : max[0],
-          far,
-        ] as const,
+        max: [right > 0.5 ? 1.6 : right, first && middle ? 1.427 : max[0], far] as const,
       },
     ];
   }),
