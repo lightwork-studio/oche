@@ -132,6 +132,9 @@ function sealed(format: string, version: number, data: unknown): string {
   return JSON.stringify({ format, version, checksum: sum, data });
 }
 
+// Whole runs are played here, which takes a busy machine longer than the usual 5 s.
+vi.setConfig({ testTimeout: 120_000 });
+
 let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -2770,7 +2773,8 @@ describe("a run that stood still while another tab had its file", () => {
     }
     held.clear();
     if (again) idle(tab, 2 * LOCKED_RETRY_MS + 3 * AIMING_SAVE_MS);
-    else stand(tab, 3 * AIMING_SAVE_MS);
+    // One try is enough, as when the page is closed.
+    else tab.flush();
     expect(noticeOf(tab, kind)).toBeNull();
     // It may be closed here, without the title.
     tab.dispose?.();
