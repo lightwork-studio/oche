@@ -38,8 +38,8 @@ export function careerCues(
 }
 
 /** From which level of the player's heart on it is seen and heard. Below it nothing would tell it from rest. */
-export const HEART_FROM = 0.22;
-const HEART_FULL = 0.7;
+export const HEART_FROM = 0.14;
+const HEART_FULL = 0.5;
 
 /** How strongly the heart shows on the screen and in the ear, from 0 to 1. */
 export function heartShown(level: number): number {

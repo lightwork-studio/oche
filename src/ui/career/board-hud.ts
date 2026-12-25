@@ -31,12 +31,20 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   const total = el("span", "career-board-total", "visit-total");
   const route = el("div", "career-board-route", "checkout");
   const seconds = el("span", "career-board-seconds", "timer");
-  visit.append(slots, total, route, seconds);
+  visit.append(slots, total, seconds);
   const score = el("div", "hud-chalkboard career-board-score", "scoreboard");
   const event = el("div", "career-board-event", "career-board-event");
   const table = el("div", "career-board-rows");
   const rows = [createRow("you"), createRow("them")] as const;
-  table.append(...rows.map((r) => r.element));
+  const head = box(
+    "career-board-row career-board-head",
+    el("span"),
+    text(el("span"), "Sets"),
+    text(el("span"), "Legs"),
+  );
+  // The way out stands right beside what is left.
+  rows[0].element.append(route);
+  table.append(head, ...rows.map((r) => r.element));
   const round = el("div", "career-board-round", "career-board-round");
   score.append(event, table, round);
   corner.append(visit, score);
@@ -232,6 +240,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       shown = next;
       hud.dataset.held = String(now.held);
       hud.dataset.sets = String(next.sets);
+      head.hidden = !next.sets;
       text(event, next.event);
       text(round, next.round);
       rows.forEach((r, i) => {
@@ -259,7 +268,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
         problem,
         now.lost
           ? "The picture is gone for a moment. You can go on once it is back."
-          : (now.problem ?? "Kept to the dart, whenever you leave."),
+          : (now.problem ?? "The match is kept. You can leave and come back to it."),
       );
       if (opened) (document.activeElement as HTMLElement | null)?.blur?.();
       veil.hidden = !now.held;
@@ -299,7 +308,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
           ? "Click"
           : keyLabel("throw");
       const skip = shown?.canSkip === true && hint.about === null;
-      const says = skip ? `${press} to go on` : waits ? "" : hint.text;
+      const says = skip ? `${press} to skip` : waits ? "" : hint.text;
       const key = JSON.stringify([
         view.device,
         view.pad,
@@ -362,10 +371,10 @@ function menuButton(
 function createRow(who: "you" | "them"): { element: HTMLElement; show(row: BoardRow): void } {
   const element = el("div", "career-board-row", `score-${who}`);
   const name = el("span", "career-board-name");
-  const [sets, legs, left, average] = ["sets", "legs", "left", "average"].map((what) =>
+  const [sets, legs, average, left] = ["sets", "legs", "average", "left"].map((what) =>
     el("span", `career-board-${what}`, `score-${who}-${what}`),
   ) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
-  element.append(name, sets, legs, left, average);
+  element.append(name, sets, legs, average, left);
   return {
     element,
     show(row) {

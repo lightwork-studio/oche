@@ -29,10 +29,10 @@ import {
 import { createRng, type Rng, type RngStream } from "../core/rng";
 import type { OpponentPace } from "../platform/settings";
 import { careerCues, heartShown } from "./career-cues";
+import { venueFor } from "./career-venues";
 import { watchPicture } from "./lost-picture";
 import type { RunPage } from "./run-scene";
 import type { OcheGame, OcheInput } from "./throw-scene";
-import type { VenueId } from "./venue";
 
 /**
  * A career's match at the oche (`core/career/match`), as the scene draws and plays it: the throw at the bull
@@ -117,12 +117,6 @@ const BULL_LOOK_MS = 1900;
 const QUICK_STEPS = 3;
 /** More steps than any visit takes. */
 const MOST_STEPS = 20_000;
-
-/** Where an event is played. Club nights share the harbour's bar, and what has a stage gets the big one. */
-export function venueFor({ kind, stage }: Pick<EventPlan, "kind" | "stage">): VenueId {
-  if (kind === "pub") return "back-room";
-  return stage ? "league-final" : "harbour-bar";
-}
 
 /** A league night goes by the draw sheet. Everywhere else both throw at the bull for the start. */
 export function throwsForBull(kind: EventKind): boolean {

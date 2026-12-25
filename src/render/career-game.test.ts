@@ -9,13 +9,8 @@ import type { PlayEvent } from "../core/play/play";
 import { createRngStream } from "../core/rng";
 import type { OpponentPace } from "../platform/settings";
 import { atFloorEvent } from "../scenarios/career/board";
-import {
-  type CareerGame,
-  createCareerGame,
-  LEG_BREAK_MS,
-  PRESS_GUARD_MS,
-  venueFor,
-} from "./career-game";
+import { type CareerGame, createCareerGame, LEG_BREAK_MS, PRESS_GUARD_MS } from "./career-game";
+import { venueFor } from "./career-venues";
 
 const DT = 1000 / 120;
 const NO_HANDS = { aim: null, breathe: false, throw: false } as const;
@@ -304,7 +299,9 @@ describe("stopping", () => {
   });
 });
 
-it("plays an event where it belongs", () => {
-  expect(venueFor({ kind: "floor", stage: false })).toBe("harbour-bar");
-  expect(venueFor({ kind: "world", stage: true })).toBe("league-final");
+it("plays an event where it belongs, and the opens in turn", () => {
+  expect(venueFor({ id: "1:floor-01", kind: "floor" })).toBe("back-room");
+  expect(venueFor({ id: "1:world", kind: "world" })).toBe("league-final");
+  const opens = [3, 4, 5].map((n) => venueFor({ id: `1:open-0${n}`, kind: "open" }));
+  expect(new Set(opens).size).toBe(3);
 });

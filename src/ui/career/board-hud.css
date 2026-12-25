@@ -34,7 +34,7 @@
 .career-board-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto calc(34 * var(--u)) calc(36 * var(--u));
+  grid-template-columns: minmax(0, 1fr) 1.5em calc(40 * var(--u)) calc(44 * var(--u));
   align-items: baseline;
   column-gap: calc(8 * var(--u));
   padding-left: calc(12 * var(--u));
@@ -42,14 +42,29 @@
 }
 
 .career-board[data-sets="true"] .career-board-row {
-  grid-template-columns: minmax(0, 1fr) auto auto calc(34 * var(--u)) calc(36 * var(--u));
+  grid-template-columns: minmax(0, 1fr) 2em 2em calc(40 * var(--u)) calc(44 * var(--u));
 }
 
 .career-board:not([data-sets="true"]) .career-board-sets {
   display: none;
 }
 
+.career-board-head[hidden] {
+  display: none;
+}
+
+/* Its two words are wider than the numbers under them, and stand right over them. */
+.career-board-head span {
+  justify-self: end;
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-2xs);
+  line-height: 1.1;
+}
+
+/* Whoever throws stands out: their row is lit, their name in their colour and their rest white. */
 .career-board-row[data-active="true"] {
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-haze);
   color: var(--kit-chalk);
 }
 
@@ -89,7 +104,7 @@
 }
 
 .career-board-left {
-  font-size: var(--kit-text-l);
+  font-size: var(--kit-text-xl);
   line-height: 1.15;
 }
 
@@ -123,10 +138,17 @@
   text-align: right;
 }
 
+/* Out of the board to its right, on the line of the player's rest. */
 .career-board-route {
-  width: 100%;
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 14 * var(--u));
+  padding: calc(2 * var(--u)) calc(8 * var(--u));
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-panel);
   color: var(--kit-good);
   white-space: pre;
+  transform: translateY(-50%);
 }
 
 .career-board-seconds {

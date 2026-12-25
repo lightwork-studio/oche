@@ -676,7 +676,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "career-decider",
     description:
-      "The deciding leg of a career's match on the big stage, short of a finish, with the heart at the edge of the picture.",
+      "The deciding leg of a career's match with everything hanging on it, one double from the end, with the heart at the edge of the picture.",
     load: async () =>
       (await import("./career/board")).boardAt({
         setup: { stage: { crowd: 1, television: true, stake: 1 }, startScore: 40 },

@@ -162,7 +162,7 @@ test("the opponent's visit goes at the player's pace, and a click skips it", asy
   await theirs();
   await advance(page, 200);
   await drawFrame(page);
-  await expect(page.getByTestId("help")).toHaveText("Click to go on");
+  await expect(page.getByTestId("help")).toHaveText("Click to skip");
   await page.mouse.click(640, 200);
   await advance(page, 50);
   expect((await readState(page)).game?.phase).toBe("visit-over");
