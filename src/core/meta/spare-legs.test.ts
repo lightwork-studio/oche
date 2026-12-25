@@ -51,7 +51,7 @@ describe("counting legs played again", () => {
     // Only what the player kept: two won legs.
     expect(profile.totals.gold).toBe(120);
     expect(profile.counted.runs).toEqual([
-      { run: 1, seed: "profile", legs: 2, over: null, lostOn: null, left: null, losses: [] },
+      { run: 1, id: "1 profile", legs: 2, over: null, lostOn: null, left: null, losses: [] },
     ]);
   });
 

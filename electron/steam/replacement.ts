@@ -1,6 +1,7 @@
 import { PLACEHOLDER_LADDER } from "../../src/core/content/ladder";
 import { decodeProfile } from "../../src/core/meta/profile-save";
 import { decodeDailySave, encodeDailySave } from "../../src/core/run/daily-save";
+import { plainId } from "../../src/core/run/run";
 import { PROFILE_SLOT } from "../../src/platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../../src/platform/run-save";
 import { slotFiles } from "../../src/platform/save-slot";
@@ -101,7 +102,10 @@ function beforeReset(text: string | null, profile: string | null): string | null
     const { run, leg } = decodeDailySave(text, PLACEHOLDER_LADDER);
     const { since } = decodeProfile(profile).daily;
     if (since === 0 || (run.number <= since && !run.provisional)) return text;
-    return encodeDailySave({ run: { ...run, number: since, provisional: false }, leg });
+    // With an ID to match: one from its old number (`plainId`) may be that of a run counted since.
+    const before = { number: since, provisional: false };
+    const id = plainId({ ...before, seed: run.seed });
+    return encodeDailySave({ run: { ...run, ...before, id }, leg });
   } catch {
     // Damaged, or a newer game's: the page can't play it either.
     return text;

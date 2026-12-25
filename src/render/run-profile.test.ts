@@ -12,7 +12,7 @@ import {
 import { decodeProfile, encodeProfile, PROFILE_VERSION } from "../core/meta/profile-save";
 import { openUpgrades } from "../core/meta/unlocks";
 import { autoplayInput } from "../core/run/autoplay";
-import type { RunState } from "../core/run/run";
+import type { NewRun, RunState } from "../core/run/run";
 import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../core/run/save";
 import { type RunSession, resumeRunSession } from "../core/run/session";
 import { LEAVE_WAIT_MS } from "../platform/leaving";
@@ -190,7 +190,7 @@ describe("a run and the player's profile", () => {
           expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
           // One of the profiles has counted the run of its own version already.
           const { runs } = before.counted;
-          const counted = runs.some((r) => r.run === old.number && r.seed === old.seed);
+          const counted = runs.some((r) => r.id === old.id);
           expect(after.totals.runs).toBe(before.totals.runs + (counted ? 0 : 1));
           expect(after.totals.darts).toBeGreaterThan(before.totals.darts);
           expect(after.style).toBe(old.style);
@@ -554,6 +554,40 @@ describe("a run and the player's profile", () => {
       expect(savedProfile(storage).totals, `${heldFirst}`).toEqual(totals);
       expect(savedRun(storage)).toMatchObject({ number: 1, provisional: false });
     }
+  });
+
+  it("counts the run before the saved one that never got its number, and no run from before the IDs twice", () => {
+    const starting = (last: RunState, before: RunState, ...counted: RunState[]) => {
+      const profile = counted.reduce((p, r) => countRun(p, r, GAME_CONTENT), NEW_PROFILE);
+      const storage = memorySaveStorage({
+        ...runFile(last),
+        [RUN.backup]: encodeRunSave({ run: before, leg: null }),
+        [PROFILE.save]: encodeProfile(profile),
+      });
+      createRunGame("one", { storage });
+      return savedProfile(storage);
+    };
+    // Another run was counted under its number, before the window it was played in crashed.
+    const [last, taker] = [
+      runWith([], { id: "last", number: 3 }),
+      runWith([], { id: "taker", number: 2 }),
+    ];
+    for (const provisional of [false, true]) {
+      const before = runWith([legWon()], { id: "before", number: 2, provisional });
+      const { totals, counted } = starting(last, before, taker);
+      expect(totals).toMatchObject({ runs: 3, legsWon: 1 });
+      expect(counted.runs).toMatchObject([
+        { id: "taker", run: 2 },
+        { id: "before", run: 3 },
+        { id: "last", run: 4 },
+      ]);
+    }
+    // The older version had counted this one as the player's second, and saved it so after the backup.
+    const old = (start: NewRun) => runWith([legWon()], start, "old");
+    const [now, waiting] = [old({ number: 2 }), old({ number: 1, provisional: true })];
+    expect([now.id, waiting.id]).toEqual(["2 old", "1? old"]);
+    const first = runWith([], { number: 1 }, "first");
+    expect(starting(now, waiting, first, now).totals).toMatchObject({ runs: 2, legsWon: 1 });
   });
 
   it("says at Continue when the saved run is too old to count, and lets the player go on", () => {

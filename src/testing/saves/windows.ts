@@ -1,4 +1,4 @@
-import type { Profile } from "../../core/meta/profile";
+import type { CountedRun, Profile } from "../../core/meta/profile";
 import { decodeProfile } from "../../core/meta/profile-save";
 import { createRng, type Rng } from "../../core/rng";
 import { PROFILE_SLOT } from "../../platform/profile-save";
@@ -10,13 +10,13 @@ import { type RunPage, SCREEN_GUARD_MS } from "../../render/run-scene";
 import { pickStyle } from "../pick-style";
 
 /**
- * Random histories of a player with two windows of the game on one storage, whose files other programs
- * hold and damage, and whose windows crash. They look for a run that counts twice: whatever happens, the
- * profile must not know of more runs than the player started, nor of more legs than they lost.
+ * Random histories of a player with up to three windows of the game on one storage, whose files other
+ * programs hold and damage, and whose windows crash. What the player did is written down beside what the
+ * profile says of it, run by run, so a run that counts twice shows also when another one is lost.
  */
 export interface HistoryKind {
-  /** How many windows there are: 1 or 2. */
-  readonly windows: 1 | 2;
+  /** How many windows there are. */
+  readonly windows: 1 | 2 | 3;
   /** Whether files get damaged. */
   readonly damage: boolean;
   /** Whether the player types in the same seed now and then. */
@@ -27,9 +27,31 @@ export interface HistoryKind {
 export interface History {
   /** What the player did, a line each, to follow a failure. */
   readonly log: readonly string[];
-  readonly started: number;
-  readonly lost: number;
+  /** The IDs of the runs that were started, and of those with a lost leg. */
+  readonly started: Kinds;
+  readonly lost: Kinds;
+  /** How many legs were lost, in all windows together. */
+  readonly legsLost: number;
+  /**
+   * Those of them that may be missing from the profile: every window that knew of one crashed, or was
+   * closed, before the profile's file had it.
+   */
+  readonly excused: { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> };
+  /** Whether the profile's file ever had one run under two numbers. */
+  readonly twice: boolean;
+  /**
+   * The numbers each run was counted under in the profile's file, at any time. There can be two only when
+   * the first one was lost with a damaged file.
+   */
+  readonly numbers: ReadonlyMap<string, ReadonlySet<number>>;
+  /** What the profile says in the end. */
   readonly profile: Profile;
+}
+
+/** Runs by their IDs: the ordinary ones and the daily ones. */
+interface Kinds {
+  readonly run: ReadonlySet<string>;
+  readonly daily: ReadonlySet<string>;
 }
 
 const NOW = new Date(2026, 11, 24, 20);
@@ -39,6 +61,8 @@ interface Window {
   readonly name: string;
   game: DailyGame | null;
   events: EventTarget;
+  /** The runs it started, and those it lost a leg of, that the profile's file hasn't yet. */
+  readonly owes: { readonly started: Set<string>; readonly lost: Set<string> };
 }
 
 /**
@@ -67,12 +91,39 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   const rng = createRng(`windows:${seed}`);
   const log: string[] = [];
   const { storage, held } = heldStorage();
-  let started = 0;
-  let lost = 0;
+  const started = { run: new Set<string>(), daily: new Set<string>() };
+  const lost = { run: new Set<string>(), daily: new Set<string>() };
+  const excused = { started: new Set<string>(), lost: new Set<string>() };
+  const numbers = new Map<string, Set<number>>();
+  let twice = false;
+  let legsLost = 0;
   let opened = 0;
-  const windows = ["A", "B"]
-    .slice(0, kind.windows)
-    .map((name): Window => ({ name, game: null, events: new EventTarget() }));
+  const newWindow = (name: string): Window => ({
+    ...{ name, game: null, events: new EventTarget() },
+    owes: { started: new Set(), lost: new Set() },
+  });
+  const windows = ["A", "B", "C"].slice(0, kind.windows).map(newWindow);
+  /** Notes what the profile's file has by now. */
+  const look = (): void => {
+    const inFile = countedIn(storage.files.get(PROFILE_SLOT));
+    twice ||= new Set(inFile.map((r) => r.id)).size < inFile.length;
+    for (const { id, run, over, losses } of inFile) {
+      numbers.set(id, (numbers.get(id) ?? new Set()).add(run));
+      for (const { owes } of windows) {
+        owes.started.delete(id);
+        if (over === "lost" || losses.length > 0) owes.lost.delete(id);
+      }
+    }
+  };
+  /** The window is gone, with all that only it knew. */
+  const gone = (w: Window): void => {
+    look();
+    w.game = null;
+    for (const what of ["started", "lost"] as const) {
+      for (const id of w.owes[what]) excused[what].add(id);
+      w.owes[what].clear();
+    }
+  };
 
   const open = (w: Window): DailyGame => {
     w.events = new EventTarget();
@@ -81,8 +132,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     w.game = createDailyGame(`page-${++opened}`, { storage, page, now: () => NOW });
     return w.game;
   };
-  const start = (game: DailyGame, begin: () => void, daily: boolean): boolean => {
-    const before = game.run();
+  const start = (w: Window, game: DailyGame, begin: () => void, daily: boolean): boolean => {
     begin();
     if (game.run()?.screen === "confirm") {
       idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
@@ -90,8 +140,9 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     }
     if (!daily && game.run()?.screen === "style") pickStyle(game);
     const now = game.run();
-    if (now?.screen !== null || now === before) return false;
-    started++;
+    if (now?.screen !== null) return false;
+    started[daily ? "daily" : "run"].add(now.id);
+    w.owes.started.add(now.id);
     return true;
   };
   const toTitle = (game: DailyGame): void => {
@@ -101,17 +152,17 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
   };
   const deeds: Record<string, (w: Window, game: DailyGame) => string | null> = {
-    run(_w, game) {
+    run(w, game) {
       toTitle(game);
       const typed = kind.sameSeed && rng.next() < 0.4 ? "same" : undefined;
-      return start(game, () => game.newRun?.(typed), false)
+      return start(w, game, () => game.newRun?.(typed), false)
         ? `run ${game.run()?.seed} (${game.run()?.number})`
         : null;
     },
-    daily(_w, game) {
+    daily(w, game) {
       if (!kind.daily) return null;
       toTitle(game);
-      return start(game, () => game.startDaily(), true) ? `daily (${game.run()?.number})` : null;
+      return start(w, game, () => game.startDaily(), true) ? `daily (${game.run()?.number})` : null;
     },
     goOn(_w, game) {
       toTitle(game);
@@ -122,15 +173,18 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
         ? `goes on with ${run.daily === null ? run.seed : "daily"} (${run.number})`
         : null;
     },
-    lose(_w, game) {
-      if (game.run()?.screen !== null) return null;
+    lose(w, game) {
+      const run = game.run();
+      if (run?.screen !== null) return null;
       for (let i = 0; i < 40_000 && game.state.phase !== "leg-over"; i++) {
         // Past the board, each time somewhere else.
         const aim = { x: 230 + Math.floor(rng.next() * 40), y: 0 };
         game.step({ aim, breathe: false, throw: true }, FIXED_STEP_MS);
       }
       if (game.state.phase !== "leg-over") throw new Error("the leg didn't end");
-      lost++;
+      legsLost++;
+      lost[run.daily === null ? "run" : "daily"].add(run.id);
+      w.owes.lost.add(run.id);
       game.resultAction();
       return "loses the leg";
     },
@@ -150,13 +204,13 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     },
     crash(w, game) {
       game.dispose?.();
-      w.game = null;
+      gone(w);
       return "crashes";
     },
     close(w, game) {
       w.events.dispatchEvent(new Event("pagehide"));
       game.dispose?.();
-      w.game = null;
+      gone(w);
       return "is closed";
     },
     hold() {
@@ -198,6 +252,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     ],
   ];
   const tell = (w: Window, did: string): void => {
+    look();
     const run = storage.files.get(PROFILE_SLOT);
     log.push(`${w.name} ${did} | profile ${run === undefined ? "-" : runsIn(run)}`);
   };
@@ -223,13 +278,13 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   }
   for (const { game } of windows) game?.dispose?.();
   // And once more, as the player finds it the next day.
-  const last = { name: "C", game: null, events: new EventTarget() };
+  const last = newWindow("The last one");
   const game = open(last);
   idle(game, 1500);
   tell(last, "opens the next day");
   const profile = game.run()?.profile;
   if (profile == null) throw new Error("the game has no profile");
-  return { log, started, lost, profile };
+  return { log, started, lost, legsLost, excused, twice, numbers, profile };
 }
 
 const slotOf = (name: string): string => name.split(".")[0] ?? "";
@@ -249,6 +304,16 @@ function pass(game: DailyGame, ms: number, rng: Rng): void {
       const aim = { x: rng.next() * 300 - 150, y: rng.next() * 300 - 150 };
       game.step({ aim, breathe: false, throw: true }, FIXED_STEP_MS);
     }
+  }
+}
+
+/** The runs of either kind that the profile's file `text` has counted. */
+function countedIn(text: string | undefined): readonly CountedRun[] {
+  try {
+    const { counted, daily } = decodeProfile(text ?? "");
+    return [...counted.runs, ...daily.counted.runs];
+  } catch {
+    return [];
   }
 }
 

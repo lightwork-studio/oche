@@ -5,7 +5,12 @@ import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
 import { legLost, legWon, runWith } from "../core/meta/fixtures";
 import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
-import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../core/meta/profile-save";
+import {
+  decodeProfile,
+  encodeProfile,
+  PROFILE_FORMAT,
+  PROFILE_VERSION,
+} from "../core/meta/profile-save";
 import { autoplayInput } from "../core/run/autoplay";
 import { contentVersion, dailyRun, dailySeed, dailyStyle } from "../core/run/daily";
 import { DAILY_FORMAT, decodeDailySave, encodeDailySave } from "../core/run/daily-save";
@@ -154,8 +159,8 @@ describe("the daily run in the game", () => {
     const [fresh, full] = [memorySaveStorage(), memorySaveStorage()];
     full.files.set(PROFILE.save, encodeProfile({ ...rich, tier: "saturday", hints: false }));
     for (const storage of [fresh, full]) open(storage).startDaily();
-    const { number, ...one } = savedDaily(fresh);
-    const { number: later, ...other } = savedDaily(full);
+    const { id: _, number, ...one } = savedDaily(fresh);
+    const { id: __, number: later, ...other } = savedDaily(full);
     expect(other).toEqual(one);
     expect([number, later]).toEqual([1, 41]);
     // And it leaves the next run's choices as the player had them.
@@ -964,6 +969,81 @@ describe("runs started while the profile's file is held", () => {
     expect(savedProfile(storage).totals).toEqual(totals);
   });
 
+  // The profile is read again at the summary, or because the run of the other kind starts.
+  it.each([
+    [true, false],
+    [true, true],
+    [false, false],
+    [false, true],
+  ])(
+    "leave another tab's run alone when they were over before (daily: %s, starts the other: %s)",
+    (daily, goesOn) => {
+      const start = (game: DailyGame, daily: boolean): void => {
+        if (daily) game.startDaily();
+        else startOther(game);
+        if (game.run()?.screen !== "confirm") return;
+        idle(game, SCREEN_GUARD_MS + STEP);
+        game.confirmNewRun?.();
+      };
+      const storage = memorySaveStorage();
+      let held = true;
+      const first = open({
+        ...storage,
+        read: (name) => {
+          if (held && name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+          return storage.read(name);
+        },
+      });
+      start(first, daily);
+      loseRun(first);
+      const over = first.run()?.id;
+      const second = open(storage);
+      start(second, daily);
+      const theirs = second.run()?.id;
+      expect(theirs).not.toBe(over);
+      const slot = (daily ? DAILY : RUN).save;
+      const file = text(storage, slot);
+      if (goesOn) toTitle(first);
+      held = false;
+      if (goesOn) start(first, !daily);
+      else idle(first, PROFILE_RETRY_MS + 2 * STEP);
+      first.flush();
+      expect(text(storage, slot)).toBe(file);
+      expect((daily ? savedDaily : savedOther)(storage).id).toBe(theirs);
+      expect(first.run()).toMatchObject({ saved: { ok: true } });
+      const { totals, counted, daily: days } = savedProfile(storage);
+      expect(totals).toMatchObject({ runs: goesOn ? 3 : 2, runsLost: 1 });
+      const all = [...counted.runs, ...days.counted.runs];
+      expect(all.filter((r) => r.id === over || r.id === theirs)).toHaveLength(2);
+      expect(new Set(all.map((r) => r.run)).size).toBe(all.length);
+    },
+  );
+
+  it("save how they ended over another tab's run when nothing else can keep it", () => {
+    const storage = memorySaveStorage();
+    const held = new Set([PROFILE_SLOT]);
+    const first = open({
+      read: (name) => {
+        if (held.has(PROFILE_SLOT) && name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        if (held.has(RUN_SLOT)) throw new Error("EPERM");
+        storage.write(name, content);
+      },
+      files: storage.files,
+    });
+    startOther(first);
+    held.add(RUN_SLOT);
+    loseRun(first);
+    const second = open(storage);
+    startOther(second);
+    expect(savedOther(storage).id).toBe(second.run()?.id);
+    held.delete(RUN_SLOT);
+    first.flush();
+    expect(savedOther(storage)).toMatchObject({ id: first.run()?.id, status: "lost" });
+  });
+
   it("have a number after the other run's, though the profile doesn't know that one", () => {
     const old = runWith([legWon()], { number: 4 }, "old");
     const parked = runWith([legWon()], { number: 5 }, "parked");
@@ -1016,7 +1096,8 @@ describe("files from before there was a daily run", () => {
     const profile = savedProfile(storage);
     expect(profile).toMatchObject({
       totals: { ...was.totals, runs: was.totals.runs + 1 },
-      ...{ style: was.style, tier: was.tier, hints: was.hints, counted: was.counted },
+      ...{ style: was.style, tier: was.tier, hints: was.hints },
+      counted: decodeProfile(V3).counted,
       daily: { days: [{ day: DAY, tries: 1, best: null }] },
     });
     expect(savedDaily(storage).number).toBe(6);
@@ -1025,7 +1106,7 @@ describe("files from before there was a daily run", () => {
     // Going back to the older build finds a newer file, which that leaves alone.
     expect(JSON.parse(text(storage, PROFILE.save))).toMatchObject({
       format: PROFILE_FORMAT,
-      version: 4,
+      version: PROFILE_VERSION,
     });
     expect(() =>
       resumeRunSession(decodeRunSave(text(storage, RUN.save), LADDER), { ladder: LADDER }),

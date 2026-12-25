@@ -12,6 +12,7 @@ import {
   awaitsChoice,
   opponentOf,
   PLAYER,
+  plainId,
   quirkInfo,
   type RunState,
   runStats,
@@ -439,18 +440,14 @@ export function createRunGame(
    */
   const catchUp = (haste?: Haste): void => {
     if (keeper === null) return;
-    if (loaded.status === "loaded" && loaded.from === "backup") keeper.fromBackup(session.run);
     const before =
       loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste) : null;
-    const same = (a: RunState, b: RunState): boolean => a.number === b.number && a.seed === b.seed;
     const unnumbered = (run: RunState): boolean => run.provisional || keeper.numberOf(run) !== null;
-    // A backup without a number of its own was counted when the run after it got its number. It may
-    // also be that run, as it was before.
-    if (
-      before !== null &&
-      !same(before.run, session.run) &&
-      (unnumbered(session.run) || !unnumbered(before.run))
-    ) {
+    // From before the runs had IDs, one without a number of its own was counted when the run after it got
+    // its number, and nothing says under which. It may also be that run, as it was before.
+    const wasCounted = (run: RunState): boolean =>
+      run.id === plainId(run) && unnumbered(run) && !unnumbered(session.run);
+    if (before !== null && before.run.id !== session.run.id && !wasCounted(before.run)) {
       settle(before);
       keeper.leave(before.run, before.record());
     }
@@ -469,10 +466,31 @@ export function createRunGame(
     track(hasteNow(), result.ok || result.reason !== "storage");
     if (stopped()) retryWhilePaused();
   };
+  /**
+   * Whether the run is over and another window's run has taken its place in the file. That one stays, since
+   * this run is only still to be counted. How it ended is written over it all the same when that was never
+   * stored and the profile can't take it now.
+   */
+  const replaced = (haste: Haste | undefined): boolean => {
+    if (session.run.status === "playing") return false;
+    if (dirty && (keeper?.unsaved === "locked" || keeper?.unsaved === "newer")) return false;
+    if (slot.locked || slot.readOnly || slot.look(haste) !== "changed") return false;
+    const there = slot.peek(haste)?.run.id;
+    return there !== undefined && there !== session.run.id;
+  };
   /** Saves the run, and nothing of the profile. */
   const store = (haste: Haste | undefined): SaveResult => {
+    const left = sharedHaste(haste);
+    if (replaced(left())) {
+      saved = { ok: true };
+      dirty = false;
+      failures = 0;
+      inSlot = false;
+      unnumbered = false;
+      return saved;
+    }
     const wasReadOnly = slot.readOnly;
-    const result = saveRun(slot, session, haste);
+    const result = saveRun(slot, session, left());
     saved = result;
     // A slot that refuses the save doesn't touch the file.
     if (result.ok || result.reason === "storage") patience.tried(haste, result.ok, slot.name);
@@ -651,14 +669,10 @@ export function createRunGame(
         style,
       });
     } else {
-      // Its number is all it takes from the player's profile.
+      // Its ID and its number are all it takes from the player's profile.
       const today = daily();
-      const { number = 1, provisional = false } = from ?? {};
-      session = startRunSession(today.seed, sessionOptions, {
-        ...today.start,
-        number,
-        provisional,
-      });
+      const { unlocked: _, ...own } = from ?? {};
+      session = startRunSession(today.seed, sessionOptions, { ...own, ...today.start });
     }
     night = null;
     earned.clear();
@@ -992,6 +1006,7 @@ export function createRunGame(
       };
     },
     run: () => ({
+      id: session.run.id,
       seed: session.run.seed,
       leg: session.leg,
       status: session.run.status,

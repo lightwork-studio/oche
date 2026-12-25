@@ -136,6 +136,7 @@ export function inTodaysWords(version: number, data: SaveData): SaveData {
     const numbered = results.map((result, leg) => ({ ...result, leg }));
     run = { ...run, terms: TERMS_UP_TO_12, results: numbered };
   }
+  if (version < 15) run = { ...run, id: `${run.number}${run.provisional ? "?" : ""} ${run.seed}` };
   // A run in play goes on up today's ladder.
   if (run.status === "playing") run = { ...run, legs: PLACEHOLDER_LADDER.legs.length };
   // The tables that dealt the leg are only named while they are today's (`core/run/deal.ts`).

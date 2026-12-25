@@ -12,7 +12,7 @@ import {
   readObject,
   readString,
 } from "../plain";
-import { MAX_RUN_NUMBER, MAX_SEED_LENGTH, type RunState } from "../run/run";
+import { MAX_RUN_ID_LENGTH, MAX_RUN_NUMBER, type RunState } from "../run/run";
 import { setProgress } from "../run/sets";
 import { ownedLevel } from "../run/shop";
 import { BED_PATTERN, type LegRecord } from "../run/tally";
@@ -27,7 +27,7 @@ import { countDaily, type DailyDay, dailyDay, readDays } from "./daily";
  * **Counting a run once.** The two files are written one after the other, so either can be behind:
  * the game may stop between them, or one of them may fall back to its backup. So the profile never
  * counts what it sees happen, but what the run holds: its finished legs (`RunState.results`), and
- * how it ended. `counted` says how far it has come with each of the last runs, by number, and
+ * how it ended. `counted` says how far it has come with each of the last runs, by ID, and
  * `countRun` counts the rest, so:
  * - counting the same run again changes nothing;
  * - a profile that is behind its run catches up when the run is loaded;
@@ -42,9 +42,10 @@ import { countDaily, type DailyDay, dailyDay, readDays } from "./daily";
  * - a run from before the last `COUNTED_RUNS`, or from before a reset, isn't counted at all
  *   (`stillCounts`), and the title says so where the player would continue it.
  *
- * **Two runs with one number.** A run started while the saved one couldn't be read may have got the
- * number that one had. Their seeds tell them apart (`numberTaken`): the first one counted keeps the
- * number, nothing of the other is mistaken for it, and it gets a number of its own (`ownNumber`).
+ * **Which run is which** only its ID says (`RunState.id`), and never its number or its seed. A run started
+ * while the saved one couldn't be read may have got the number that one had: the first one counted keeps
+ * the number, and the other one gets another (`ownNumber`). And one run may have got two numbers, in two
+ * windows: the one it was counted under first is its own.
  *
  * **Daily runs** (`run/daily.ts`) are runs like any other here: they count for the stats, the unlocks and
  * the achievements, and are numbered with the others. But the last `COUNTED_RUNS` are kept apart for them
@@ -119,10 +120,10 @@ export interface Counted {
 
 /** How much of a run was counted. */
 export interface CountedRun {
-  /** Its number (`RunState.number`). */
+  /** Its number: the one it was first counted under, whatever `RunState.number` says since. */
   readonly run: number;
-  /** Its seed, which tells it from another run that got the same number. */
-  readonly seed: string;
+  /** Its ID (`RunState.id`). */
+  readonly id: string;
   /** How many legs of the ladder were counted as won. */
   readonly legs: number;
   /** The end that was counted, or null while there was none. */
@@ -286,11 +287,11 @@ export const NEW_PROFILE: Profile = Object.freeze({
  */
 export const COUNTED_RUNS = 8;
 
-/** What of a run says which it is. */
-type RunId = Pick<RunState, "number" | "seed" | "daily">;
+/** What of a run says which it is, and of which kind. */
+type RunId = Pick<RunState, "id" | "number" | "daily">;
 
 /** The runs counted of `run`'s kind: the daily runs, or all others. */
-export function countedLike(profile: Profile, run: Pick<RunId, "daily">): Counted {
+function countedLike(profile: Profile, run: Pick<RunId, "daily">): Counted {
   return run.daily === undefined ? profile.counted : profile.daily.counted;
 }
 
@@ -310,44 +311,34 @@ export function nextRunNumber(profile: Profile, after = 0): number {
 }
 
 /** What the profile counted of `run`, or null for a run it hasn't seen or has let go of. */
-export function countedOf(profile: Profile, run: RunId): CountedRun | null {
-  return (
-    countedLike(profile, run).runs.find((r) => r.run === run.number && r.seed === run.seed) ?? null
-  );
+export function countedOf(profile: Profile, run: Pick<RunId, "id" | "daily">): CountedRun | null {
+  return countedLike(profile, run).runs.find((r) => r.id === run.id) ?? null;
+}
+
+/** Whether a run of either kind was counted under `number`. */
+function numberTaken({ counted, daily }: Profile, number: number): boolean {
+  return [...counted.runs, ...daily.counted.runs].some((r) => r.run === number);
 }
 
 /**
- * Whether another run was counted under `run`'s number. That is no matter to a run that doesn't count any
- * more (`stillCounts`): with a new number it would count again.
+ * The number `run` counts under: the one it was counted under, or else its own. A run that has only a
+ * stand-in, or that another run took the number of, gets the next one.
  */
-export function numberTaken(profile: Profile, run: RunId): boolean {
-  if (!stillCounts(profile, run)) return false;
-  const own = countedLike(profile, run);
-  // A player may type in a daily run's seed, so the seed alone doesn't tell the two kinds apart.
-  return [profile.counted, profile.daily.counted].some((counted) =>
-    counted.runs.some((r) => r.run === run.number && (counted !== own || r.seed !== run.seed)),
-  );
-}
-
-/**
- * The number `run` counts under: its own, or a new one when another run has that. If the game stopped
- * after counting it under a new number and before the run was saved with it, a later run with the same
- * seed is the one it was counted as.
- */
-export function ownNumber(profile: Profile, run: RunId): number {
-  if (!numberTaken(profile, run)) return run.number;
-  const later = countedLike(profile, run).runs.find(
-    (r) => r.seed === run.seed && r.run > run.number,
-  );
-  return later?.run ?? nextRunNumber(profile, run.number);
+export function ownNumber(profile: Profile, run: RunId & Pick<RunState, "provisional">): number {
+  const counted = countedOf(profile, run);
+  if (counted !== null) return counted.run;
+  if (run.provisional) return nextRunNumber(profile);
+  // With a new number, a run that doesn't count any more would count again.
+  const taken = stillCounts(profile, run) && numberTaken(profile, run.number);
+  return taken ? nextRunNumber(profile, run.number) : run.number;
 }
 
 /**
  * Whether anything `run` does from now on is counted: not when it is from before a reset, or from
  * before the last `COUNTED_RUNS`.
  */
-export function stillCounts(profile: Profile, run: Pick<RunId, "number" | "daily">): boolean {
-  return run.number > countedLike(profile, run).floor;
+export function stillCounts(profile: Profile, run: RunId): boolean {
+  return countedOf(profile, run) !== null || run.number > countedLike(profile, run).floor;
 }
 
 /**
@@ -370,13 +361,13 @@ export const FULL_LEG = 501;
  */
 export function countRun(profile: Profile, run: RunState, content: ContentRegistry): Profile {
   if (!stillCounts(profile, run)) return withLateScore(profile, run);
-  if (numberTaken(profile, run)) return profile;
   let next = profile;
   let counted = countedOf(profile, run);
   const first = counted === null;
+  if (first && numberTaken(profile, run.number)) return profile;
   if (counted === null) {
-    const { number, seed, style, terms } = run;
-    counted = { run: number, seed, legs: 0, over: null, lostOn: null, left: null, losses: [] };
+    const { number, id, style, terms } = run;
+    counted = { run: number, id, legs: 0, over: null, lostOn: null, left: null, losses: [] };
     // A run from before the last one may be counted late, and wasn't the last one played. And nobody
     // picked what a daily run is played with.
     const isLast = run.daily === undefined && number > lastOf(profile.counted);
@@ -726,10 +717,10 @@ function readCounted(value: unknown, path: string): Counted {
     c.runs,
     `${path}.runs`,
     (v, at): CountedRun => {
-      const r = readObject(v, at, ["run", "seed", "legs", "over", "lostOn", "left", "losses"]);
+      const r = readObject(v, at, ["run", "id", "legs", "over", "lostOn", "left", "losses"]);
       return {
         run: readNumber(r.run, `${at}.run`, { min: 1, max: MAX_RUN_NUMBER, integer: true }),
-        seed: readString(r.seed, `${at}.seed`, { maxLength: MAX_SEED_LENGTH }),
+        id: readString(r.id, `${at}.id`, { maxLength: MAX_RUN_ID_LENGTH }),
         legs: readCount(r.legs, `${at}.legs`),
         over: readNullable(r.over, `${at}.over`, (v2, p) =>
           readChoice(v2, p, ["won", "lost"] as const),

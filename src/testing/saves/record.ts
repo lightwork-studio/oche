@@ -51,14 +51,24 @@ const OPEN_AT_FIRST: readonly string[] = [
 ];
 
 /** A new player's first run. */
-const FIRST_RUN: NewRun = { number: 1, unlocked: OPEN_AT_FIRST };
+const FIRST_RUN: NewRun = {
+  id: "0d8f3c5be2a94716b7c01e9d5a42f683",
+  number: 1,
+  unlocked: OPEN_AT_FIRST,
+};
 /** A later one, with some more open. */
 const LATER_RUN: NewRun = {
+  id: "9a41e6f07bd2483c8e15c3a7f90b6d24",
   number: 23,
   unlocked: [...OPEN_AT_FIRST, "prize-cheque", "gold-watch", "second-wind"],
 };
 /** One that started while the profile couldn't be read, so with a stand-in for its number. */
-const STAND_IN: NewRun = { number: 7, provisional: true, unlocked: OPEN_AT_FIRST };
+const STAND_IN: NewRun = {
+  id: "57c2b8e94f1d4a06a3e87d10c6f5924b",
+  number: 7,
+  provisional: true,
+  unlocked: OPEN_AT_FIRST,
+};
 
 /** The nights, as version 13, the first with any, names them, with the hints on and off. */
 const TUESDAY: NewRun = { tier: "tuesday" };

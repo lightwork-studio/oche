@@ -134,8 +134,8 @@ function referee(pcs: readonly FakePc[]) {
     if (run?.status !== "playing") return;
     const kept = pcs.map((p) => p.kept("run"));
     const copies = kept.flat().map((text) => decodeRunSave(text, PLACEHOLDER_LADDER).run);
-    const had = [pc.run(), ...copies].some((r) => r?.seed === run.seed && cameAsFar(r, run));
-    const counted = pc.profile().counted.runs.find((r) => r.seed === run.seed);
+    const had = [pc.run(), ...copies].some((r) => r?.id === run.id && cameAsFar(r, run));
+    const counted = pc.profile().counted.runs.find((r) => r.id === run.id);
     // What was counted of the leg after those it has won here: that it was won too, or how often it was lost.
     const won = legsWon(run);
     const lost = run.results.filter((r) => r.leg === won).length;

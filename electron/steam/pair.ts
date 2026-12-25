@@ -6,7 +6,6 @@ import {
   type CountedRun,
   countedOf,
   NEW_PROFILE,
-  nextRunNumber,
   ownNumber,
   type Profile,
   stillCounts,
@@ -40,7 +39,7 @@ export function readPair(texts: SaveTexts): Pair {
     texts.profile === null ? NEW_PROFILE : withMetUnlocks(decodeProfile(texts.profile));
   if (texts.run === null) return { texts, save: null, profile };
   const save = readRun(texts.run);
-  const number = numberIn(profile, save.run);
+  const number = ownNumber(profile, save.run);
   const run: RunState =
     number === save.run.number && !save.run.provisional
       ? save.run
@@ -49,12 +48,6 @@ export function readPair(texts: SaveTexts): Pair {
     ? track(profile, run, null, GAME_CONTENT).profile
     : profile;
   return { texts, save: { ...save, run }, profile: counted };
-}
-
-function numberIn(profile: Profile, run: RunState): number {
-  if (!run.provisional) return ownNumber(profile, run);
-  const counted = profile.counted.runs.filter((r) => r.seed === run.seed).at(-1);
-  return counted?.run ?? nextRunNumber(profile);
 }
 
 /**
@@ -67,26 +60,25 @@ export function readRun(text: string): RunSave {
   return save;
 }
 
-/** The runs that are known to be over, by `keyOf`, and those of `leftBehind`. */
+/**
+ * The runs that are known to be over, by ID, and those of `leftBehind`. Older versions wrote a run's number
+ * and its seed here, which is the ID that a run from before the IDs has (`v14ToV15`).
+ */
 export type Finished = readonly string[];
 
 /** The most finished runs that are remembered. Older ones are long gone from every PC. */
 export const MAX_FINISHED = 200;
 
-const keyOf = ({ number, seed }: Pick<RunState, "number" | "seed">): string => `${number} ${seed}`;
-
 /** Every run that is over by any of `lists` or `pairs`. */
 export function finishedIn(lists: readonly Finished[], pairs: readonly Pair[]): Finished {
   const found = pairs.flatMap(({ save, profile }) => [
-    ...profile.counted.runs
-      .filter((r) => r.over !== null)
-      .map((r) => keyOf({ number: r.run, seed: r.seed })),
-    ...(save !== null && save.run.status !== "playing" ? [keyOf(save.run)] : []),
+    ...profile.counted.runs.filter((r) => r.over !== null).map((r) => r.id),
+    ...(save !== null && save.run.status !== "playing" ? [save.run.id] : []),
   ]);
   return [...new Set([...lists.flat(), ...found])].slice(-MAX_FINISHED);
 }
 
-const leftKeyOf = (run: RunState): string => `${keyOf(run)} left`;
+const leftKeyOf = ({ id }: RunState): string => `${id} left`;
 
 /**
  * The run of `older` when `newer` came out of it and has counted so many others since that it doesn't
@@ -145,7 +137,7 @@ function written({ save, texts }: Pair, profile: Profile): Pair {
 function staysOver(a: Pair, b: Pair, finished: Finished): boolean {
   const isDead = (save: RunSave | null): boolean =>
     save?.run.status === "playing" &&
-    (finished.includes(keyOf(save.run)) || finished.includes(leftKeyOf(save.run)));
+    (finished.includes(save.run.id) || finished.includes(leftKeyOf(save.run)));
   if (isDead(a.save) !== isDead(b.save)) return isDead(b.save);
   if (a.save === null || b.save === null) {
     if (a.save !== b.save) return a.save !== null;
@@ -186,7 +178,7 @@ export function holdsMore(pair: Pair, stays: Pair, passed: Finished = []): boole
     return isAhead(save.run, { legs, lostOn: run.status === "lost" ? legs : null, losses: [] });
   }
   const counted = countedOf(stays.profile, save.run);
-  if (counted === null) return !passed.includes(keyOf(save.run));
+  if (counted === null) return !passed.includes(save.run.id);
   return isAhead(save.run, counted) || (stays.save === null && counted.over === null);
 }
 
@@ -213,7 +205,7 @@ function isAhead(run: RunState, counted: Pick<CountedRun, "legs" | "lostOn" | "l
 
 const legsWon = (run: RunState): number => run.results.filter((r) => r.won).length;
 
-const isSameRun = (a: RunState, b: RunState): boolean => a.number === b.number && a.seed === b.seed;
+const isSameRun = (a: RunState, b: RunState): boolean => a.id === b.id;
 
 /**
  * Of the same run: whether `a` came less far than `b`. One that is over is always further. Before that, the
