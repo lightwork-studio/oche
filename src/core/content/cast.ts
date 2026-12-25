@@ -52,7 +52,7 @@ export interface Character {
   /** One dry sentence about them, for their opponent card. */
   readonly about: string;
   /**
-   * What is special about playing them: the ID of a habit, or for a boss a house rule
+   * What is special about playing them: the ID of a habit or a strength, or for a boss a house rule
    * (`quirks.ts`). Left out for somebody who just plays.
    */
   readonly quirk?: string;
@@ -318,6 +318,7 @@ export const CAST: Cast = loadCast([
     name: "Frankie",
     role: "The pool shark",
     about: "Came in for the pool table. Took the pool table.",
+    quirk: "slow-starter",
     look: {
       backdrop: { pattern: "dots", colour: "#2f6b56", mark: "#3f8069" },
       build: "slim",
@@ -424,6 +425,7 @@ export const CAST: Cast = loadCast([
     name: "Len",
     role: "The raffle seller",
     about: "Every ticket's a winner. Almost none of them win.",
+    quirk: "front-runner",
     look: {
       backdrop: { pattern: "dots", colour: "#d98f3f", mark: "#e6a75d" },
       build: "stout",
@@ -476,6 +478,7 @@ export const CAST: Cast = loadCast([
     name: "Moira",
     role: "The quiz setter",
     about: "The answer sheet is final. So is she.",
+    quirk: "seen-it-before",
     look: {
       backdrop: { pattern: "rays", colour: "#3d7a80", mark: "#4f8f94" },
       build: "slim",
@@ -527,6 +530,7 @@ export const CAST: Cast = loadCast([
     name: "Bram",
     role: "The deckhand",
     about: "Ties a perfect knot. Mostly by accident.",
+    quirk: "rattled",
     look: {
       backdrop: { pattern: "waves", colour: "#3f86a8", mark: "#579bbb" },
       build: "broad",
@@ -633,6 +637,7 @@ export const CAST: Cast = loadCast([
     name: "Solveig",
     role: "The ferry captain",
     about: "Has never once been late. Ask her about it.",
+    quirk: "closer",
     look: {
       backdrop: { pattern: "waves", colour: "#c8b27a", mark: "#d8c593" },
       build: "slim",
@@ -790,6 +795,7 @@ export const CAST: Cast = loadCast([
     name: "Wick",
     role: "The lamp keeper",
     about: "Up all night. Every night. It's the job.",
+    quirk: "closer",
     look: {
       backdrop: { pattern: "rays", colour: "#33304d", mark: "#4a4668" },
       build: "slim",
@@ -891,6 +897,7 @@ export const CAST: Cast = loadCast([
     name: "Berta",
     role: "The piste basher",
     about: "Drives nine tonnes of snowplough. Loudly.",
+    quirk: "warms-up",
     look: {
       backdrop: { pattern: "stripes", colour: "#d9a52e", mark: "#c08d1c" },
       build: "broad",
@@ -940,6 +947,7 @@ export const CAST: Cast = loadCast([
     name: "Florian",
     role: "The ski instructor",
     about: "Will correct your stance. You didn't ask.",
+    quirk: "rattled",
     look: {
       backdrop: { pattern: "peaks", colour: "#d98a7a", mark: "#f6e3d3" },
       build: "broad",
@@ -992,6 +1000,7 @@ export const CAST: Cast = loadCast([
     name: "Ilse",
     role: "The mountain guide",
     about: "Calls a blizzard 'a bit fresh'.",
+    quirk: "ill-wind",
     look: {
       backdrop: { pattern: "peaks", colour: "#4f6f9b", mark: "#c9d6e4" },
       build: "slim",
@@ -1201,6 +1210,7 @@ export const CAST: Cast = loadCast([
     name: "Maud",
     role: "The minute taker",
     about: "Everything you say is already written down.",
+    quirk: "quiet-please",
     look: {
       backdrop: { pattern: "dots", colour: "#b77a86", mark: "#c98f99" },
       build: "slim",
@@ -1308,6 +1318,7 @@ export const CAST: Cast = loadCast([
     name: "Percy",
     role: "The vice chair",
     about: "Has had the acceptance speech ready since spring.",
+    quirk: "shuts-double",
     look: {
       backdrop: { pattern: "peaks", colour: "#6d5a8c", mark: "#8a77a8" },
       build: "broad",

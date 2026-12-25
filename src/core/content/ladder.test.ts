@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAST } from "./cast";
+import { CAST, findCharacter } from "./cast";
 import { FIXTURE_CONTENT, FIXTURE_FACTORIES } from "./fixtures";
 import { GAME_CONTENT } from "./game";
 import {
@@ -333,6 +333,61 @@ describe("who plays where", () => {
         expect(peopleAt(PLACEHOLDER_LADDER, seed, i, [...waiting]).own).toBe(own);
       }
     }
+  });
+
+  const quirkOf = (id: string | null) => findCharacter(id ?? undefined)?.quirk;
+  const alike = (a: string, b: string | null) =>
+    quirkOf(a) !== undefined && quirkOf(a) === quirkOf(b);
+
+  it("never deals both cards of a leg the same habit or strength", () => {
+    for (let n = 0; n < 5000; n++) {
+      const seed = `alike-${n}`;
+      drawPeople(PLACEHOLDER_LADDER, seed).forEach(({ own, rival }, i) => {
+        expect(alike(own, rival), `${seed}, leg ${i}: ${own} and ${rival}`).toBe(false);
+      });
+    }
+  });
+
+  it("deals it to both where the venue has nobody else left", () => {
+    const same = [...CAST.values()].filter((c) => c.quirk === "unlucky-number").map((c) => c.id);
+    const other = [...CAST.values()].find((c) => c.quirk === "closer")?.id ?? "";
+    const { strength } = legOf(PLACEHOLDER_LADDER, 3);
+    const hall = (regulars: readonly string[]): Ladder => ({
+      ...PLACEHOLDER_LADDER,
+      venues: [{ id: "hall", name: "The Hall", regulars }],
+      legs: [{ venue: "hall", strength, rival: { ...strength, average: strength.average + 5 } }],
+    });
+    for (const seed of seeds) {
+      const [alone] = drawPeople(hall(same.slice(0, 2)), seed);
+      expect([alone?.own, alone?.rival].sort()).toEqual(same.slice(0, 2).sort());
+      const [mixed] = drawPeople(hall([...same.slice(0, 2), other]), seed);
+      expect([mixed?.own, mixed?.rival]).toContain(other);
+    }
+  });
+
+  it("keeps the two cards apart when somebody the run has met makes way", () => {
+    let fell = 0;
+    for (let n = 0; n < 1000; n++) {
+      const seed = `way-${n}`;
+      const drawn = drawPeople(PLACEHOLDER_LADDER, seed);
+      drawn.forEach(({ own, rival }, i) => {
+        if (rival === null) return;
+        const before = drawn.slice(0, i).map((l) => l.own);
+        for (const met of [[own], [rival], [own, rival]]) {
+          const all = [...before, ...met];
+          const now = peopleAt(PLACEHOLDER_LADDER, seed, i, all);
+          const beside = met.includes(own) ? now.rival : now.own;
+          const ahead = drawn.slice(i + 1).flatMap((l) => [l.own, l.rival]);
+          const fits = (venueOf(PLACEHOLDER_LADDER, i).regulars ?? []).some(
+            (id) => !all.includes(id) && !ahead.includes(id) && id !== beside && !alike(id, beside),
+          );
+          if (fits) expect(alike(now.own, now.rival), `${seed}, leg ${i}, ${met}`).toBe(false);
+          else fell++;
+        }
+      });
+    }
+    // Most venues have somebody left for it.
+    expect(fell).toBeLessThan(2000);
   });
 
   it("draws the same people for the same seed, and others for another", () => {

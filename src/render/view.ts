@@ -106,6 +106,8 @@ export interface RunView {
   readonly shut: readonly number[];
   /** What it marks on the board for the visit on show. */
   readonly marks: BoardMarks;
+  /** The numbers whose double doesn't finish the leg for the visit on show. */
+  readonly shutDoubles: readonly number[];
   readonly stats: RunStats;
   /** The content IDs of the player's upgrades, in their slots. */
   readonly upgrades: readonly string[];

@@ -39,6 +39,7 @@ import {
   reduce,
   replay,
   startMatch,
+  startScoreOf,
   type Visit,
   visitDartsOf,
   visitTotal,
@@ -616,7 +617,12 @@ export function baseConditions(
   config: Pick<PlayConfig, "visitTimeMs" | "match" | "seats">,
 ): OcheConditions {
   const match = { ...DEFAULT_MATCH_CONFIG, ...config.match };
-  return calmConditions(config.visitTimeMs, visitDartsOf(match, ownerOf(config) ?? 0));
+  const owner = ownerOf(config) ?? 0;
+  const rival = config.seats.findIndex((s, player) => s.kind === "ai" && player !== owner);
+  return {
+    ...calmConditions(config.visitTimeMs, visitDartsOf(match, owner)),
+    headStart: rival < 0 ? 0 : startScoreOf(match, owner) - startScoreOf(match, rival),
+  };
 }
 
 /** `deg` turned on by `degPerS` for `dtMs`, wrapped into [0, 360). */

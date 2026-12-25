@@ -536,6 +536,17 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./bosses")).habit(),
   },
   {
+    name: "habit-double-booked",
+    description:
+      "A leg against Percy, who has double 20 booked: its bed is striped on the board, and the route goes round it.",
+    load: async () => (await import("./bosses")).habitLeg("shuts-double"),
+  },
+  {
+    name: "habit-ill-wind",
+    description: "A leg against Ilse, whose window has let in a gale: the player's aim sways wide.",
+    load: async () => (await import("./bosses")).habitLeg("ill-wind"),
+  },
+  {
     name: "moment-boss-beaten",
     description:
       "The player checks out against a boss: the bell, the whole room up and more in the air than for any other leg.",

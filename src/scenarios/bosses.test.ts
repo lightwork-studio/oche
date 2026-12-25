@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { summarizePlay } from "../core/play/play";
+import { autoplay } from "../core/run/autoplay";
 import { PLAYER } from "../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../core/run/save";
 import type { RunSession } from "../core/run/session";
-import { type BossScenario, bossSession, habitSession, newBusinessSession } from "./bosses";
+import {
+  type BossScenario,
+  bossSession,
+  habitAtWork,
+  habitSession,
+  newBusinessSession,
+} from "./bosses";
 import { scenarios } from "./registry";
 
 describe("the boss scenarios", () => {
@@ -51,7 +58,7 @@ describe("the boss scenarios", () => {
     expect(dot.marks.asked).toBeGreaterThan(0);
     expect(dot.quirkNow).toEqual([`The question: ${dot.marks.asked}`]);
     const osric = at("tide-caller").session;
-    expect(osric.quirkNow).toEqual(["Low water: wide doubles"]);
+    expect(osric.quirkNow).toEqual(["Low water: wide doubles, thin trebles"]);
     const ring = (outer: number, inner: number) => outer - inner;
     const { treble, double } = osric.state.geometry.rings;
     expect(ring(double.outer, double.inner)).toBeGreaterThan(ring(treble.outer, treble.inner));
@@ -76,4 +83,25 @@ describe("the boss scenarios", () => {
     expect(session.state.turn).toBe(PLAYER);
     expect(session.quirkNow).toEqual([`The ${session.shut[0]} is shut`]);
   });
+
+  it("say nothing more of a gale once the leg is won", () => {
+    const session = habitAtWork("ill-wind");
+    for (let n = 0; n < 20_000 && session.state.match.winner === null; n++) {
+      autoplay(session, 1, 1000 / 60);
+    }
+    expect(session.state.phase).toBe("visit-over");
+    expect(session.quirkNow).toEqual([]);
+  }, 60_000);
+
+  it("show a double that is booked, and a gale, from saves the game loads", () => {
+    const booked = habitAtWork("shuts-double");
+    expect([booked.shut, booked.shutDoubles]).toEqual([[], [20]]);
+    const windy = habitAtWork("ill-wind");
+    expect(windy.quirkNow).toEqual(["Blowing a gale: your aim sways"]);
+    expect(windy.shutDoubles).toEqual([]);
+    for (const session of [booked, windy]) {
+      const save = session.save();
+      expect(decodeRunSave(encodeRunSave(save), PLACEHOLDER_LADDER)).toEqual(save);
+    }
+  }, 60_000);
 });

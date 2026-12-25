@@ -211,7 +211,8 @@ function browse(luck: Rng): Parameters<RunSession["shop"]>[0] {
 function shown(s: RunSession): string {
   return JSON.stringify({
     ...{ leg: s.leg, between: s.between, twist: s.twist, foe: s.foe, card: s.card },
-    ...{ quirk: s.quirk, quirkNow: s.quirkNow, shut: s.shut, marks: s.marks },
+    ...{ quirk: s.quirk, quirkNow: s.quirkNow, shut: s.shut },
+    ...{ marks: s.marks, shutDoubles: s.shutDoubles },
     ...{ record: s.record(), play: summarizePlay(s.state, s.config) },
   });
 }

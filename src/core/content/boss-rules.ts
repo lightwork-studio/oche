@@ -1,7 +1,8 @@
 import { type BoardModifiers, scaleRing } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import { defineEffect, type EffectState, type LegSoFar } from "../effects/effect";
-import { assertWhole, dartsOf, fieldsOf, QUIRK_PRIORITY, shutOut } from "./quirks";
+import { dartsOf, fieldsOf, QUIRK_PRIORITY } from "./quirk-parts";
+import { assertWhole, shutOut } from "./quirks";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
 
 /**

@@ -44,7 +44,7 @@ const SQUARES = [
 
 const longest = (texts: readonly string[]): string =>
   texts.reduce((a, b) => (b.length > a.length ? b : a));
-const HABITS = GAME_CONTENT.ofKind("habit");
+const HABITS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("strength")];
 /** The longest texts a note of something earned can hold, and an opponent's longest line. */
 const LONGEST = {
   name: longest(ACHIEVEMENTS.map((a) => a.name)),

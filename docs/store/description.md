@@ -33,7 +33,7 @@ Three nights of rising difficulty, three more sets of darts to unlock and start 
 ## Features
 
 - 13 legs through four venues: The Back Room, The Harbour Bar, The Ski Lodge and The League Final
-- 36 opponents with their own faces and opinions: ten have a habit that changes the leg, and eight are bosses with a house rule, two for every venue
+- 36 opponents with their own faces and opinions: 18 have a habit that changes the leg, ten throw better or worse as it goes, and eight are bosses with a house rule, two for every venue
 - 40 upgrades, five sets, 12 hazards and ten rule twists
 - Two ways to throw with the mouse, and playable with a gamepad
 - Controls you can remap, three text sizes, colours for colour-blind players, reduced motion and an aim assist

@@ -84,12 +84,20 @@ Final lists will be kept as data in `src/core/content/`.
   touch you, every ring is a little wider, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
-- **Opponents (about 30, plus 8 bosses):** each has banter lines and a portrait, and plays at the
-  scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
+- **Opponents (28, plus 8 bosses):** each has banter lines and a portrait, and plays at the
+  scoring and finishing of the leg they turn up on. Nearly everyone has a habit or a strength. The
+  eight habits each have an answer: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
   (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
-  that goes for a finish throughout copies nothing and doesn't count as one).
+  that goes for a finish throughout copies nothing and doesn't count as one), _Quiet, Please_ (goes wide
+  for a visit when your last dart hits a double or either bull), _Ill Wind_ (after a few
+  calm visits your aim sways more every visit, until either bull shuts the window for a while), _Seen
+  It Before_ (settles when you repeat a number in a visit, and goes wide when every dart hits a different
+  one) and _Double Booked_ (double 20 scores but doesn't finish your leg, and is striped on the board). The
+  five strengths ask for no answer: _Slow Starter_, _Easily Rattled_ (by 100 or more without a bust,
+  upgrades aside), _Closer_, _Front Runner_ and _Warms Up_. The two cards of a leg never have the same one,
+  as long as the venue has somebody else.
 - **Bosses' house rules (8, two to a venue):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
@@ -236,7 +244,10 @@ interface Effect<S extends EffectState> {
   modifyLanding?(p: Vec2, ctx): Vec2; // drift, pull, bounce, in front of the board (with the Rng)
   modifyConditions?(c: OcheConditions, ctx): OcheConditions; // visit time, spin, swell, smoke
   modifyMatch?(r: LegRules, ctx): LegRules; // the leg's start score and darts a visit, set once
+  scoresAs?(hit: Hit, ctx): Hit; // the bed a dart is scored as instead of its own, before scoreHit
   scoreHit?(s: ScoredHit, ctx): ScoredHit; // score, and may it finish, forgive a bust, add darts
+  stateAfter?(hit: Hit, ctx): S; // the state after a dart not yet thrown, for the checkout hint
+  atBest?: S; // with stateAfter: the state in which every bed scores the most it can
   onDartLanded?(d: Dart, ctx): S; // the events return the effect's next state
   onVisitEnd?(v: Visit, ctx): S;
   onLegEnd?(r: LegResult, ctx): S;
@@ -250,7 +261,11 @@ that needs memory ("once per leg") keeps it in its state slot. Scores are rounde
 after the scoring hooks, so a ×1.5 never leaves a leg nobody can finish, and the checkout solver
 plans with the same scores. Rule bends reach the match as data on the throw action (`DartRules`),
 so a match still replays from its actions. An effect that scores by what is left names the scores
-where it changes (`scoreSteps`), and the checkout hint plans its route across them, dart by dart.
+where it changes (`scoreSteps`), and the checkout hint plans its route across them, dart by dart. One
+that scores by the darts of the visit says what each dart would leave (`stateAfter`), so the hint shows
+only routes that work as they are thrown. `atBest` is its state at its most generous: a score out of
+reach even then is not planned for. An effect that makes one bed count as another names the bed
+(`scoresAs`), and every other effect then treats the dart as one in that.
 Content (`src/core/content/`) is data checked at load:
 each entry names an effect factory and gives it its numbers.
 
@@ -410,7 +425,7 @@ version 13 save on as it is and refuses the values that version 13 never wrote.
 
 - **Twins** (`twins.test.ts`): a leg that is saved and loaded after every step that saves goes dart for
   dart like the same leg played straight through. The legs are put together from the registries, so new
-  upgrades, hazards, twists, habits and house rules are in it on their own. Anything else a leg or a run
+  upgrades, hazards, twists, habits, strengths and house rules are in it on their own. Anything else a leg or a run
   can be played with, such as the night, a spare leg or Flick, gets a line in `DIMENSIONS` (`legs.ts`).
 - **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
   game's code of that version. They load, keep what they had, get for every newer field what their
@@ -655,17 +670,22 @@ The cards, the announcement and the leg's first visit say so.
 (`src/core/content/quirks.ts`), an effect that is active in the leg they play. The cast names it
 (`Character.quirk`).
 
-- A **habit** is how somebody plays, and has an answer that wins legs.
+- A **habit** is how somebody plays, and has an answer that wins legs (`quirks.ts`, `habits.ts`).
   `src/sim/quirk-answers.test.ts` plays each with the simulator's human bot, once with its answer and once without,
   and holds the answer to at least 5 legs more in 100. Both habits and
   rules reach the rival's aim, scatter and finish, and the numbers that are shut, through
   `modifyConditions`.
+- A **strength** is when somebody throws well and when they don't, and asks for no answer
+  (`strengths.ts`). The card and the HUD call it their form.
 - A **house rule** belongs to a boss. Those of the venues' first bosses come from one factory with three
   pieces: a shut quarter, a fed rival and a clock that trebles move. Each piece has the round it starts in.
   Those of their second bosses have a factory each (`src/core/content/boss-rules.ts`). They bend nothing but
   points, rings and the rival's scatter, and mark on the board what they do (`boardMarks`, drawn by
   `src/render/board/rule-marks.ts`): the number that is asked for, the numbers under the snow, and the
   trebles that are worth no more than a single.
+
+When a quirk begins to act, its owner has a word to say about it (`quirk-lines.ts`): each line once, and
+the same for whoever has the quirk, so a new person needs none of their own.
 
 A quirk takes hold when the darts are pulled out, but for burying and seconding, which count from the next
 dart. The HUD says all the time what it is and what it
@@ -840,7 +860,7 @@ scatter σ, calibrated so that the scoring and finishing stats match measured tr
 hit rates. The simulator fits σ.
 
 **The cast.** An opponent on the ladder is a character from the cast
-(`src/core/content/cast.ts`) at the average and checkout rate of the leg. The character is data: a name, a role, a habit or none, the parts and colours of a
+(`src/core/content/cast.ts`) at the average and checkout rate of the leg. The character is data: a name, a role, a habit, a strength or neither, the parts and colours of a
 portrait, and lines for a good visit, a bust and the end of a leg. The UI draws the portrait as SVG
 (`src/ui/portrait.ts`). The renderer picks the line (`src/render/banter.ts`) from the page's seed
 with a generator of its own, so banter never moves a dart. The voices are described in

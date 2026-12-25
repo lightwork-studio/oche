@@ -42,7 +42,7 @@ choice, shopping and card picks (`policy.ts`).
 **Habits and house rules.** The human bot has read the card and the HUD, and plays by them
 (`answers.ts`): it leaves a copycat a poor number, throws a dart at the unlucky one or at the double
 somebody holds out for once they are close to it, and spreads its darts when two in a number feed the
-rival. Under the rules of the venues' second bosses (`boss-answers.ts`) it goes for the number the board asks for, for
+rival or steady them. It ends its visits at the bull against one who needs quiet, and shuts the window there when the wind is up. Under the rules of the venues' second bosses (`boss-answers.ts`) it goes for the number the board asks for, for
 the bull while the trebles are narrow, round the board while numbers are buried, and for the single before the treble
 that needs one. It leaves alone a rival the HUD calls wise to it or braced. It knows nothing the screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
 else about them. `quirk-answers.test.ts` holds each answer to at least 5 more legs in 100 than the same
@@ -184,6 +184,7 @@ show both ways.
 right for wins and losses. An upgrade is measured at level 1 against an empty slot, a further level
 against the one below, and a set bonus against the same cards without it.
 
+A strength has no answer and is compared with the other strengths.
 A habit or a house rule is measured with the bot's answer to it, against the same rival without one. So a
 habit can win legs, and mostly does: it is there to be used against its owner. Habits are therefore not
 compared with each other but with 10 legs in 100 (`HABIT_WORTH`), what a good answer should win: 4 more

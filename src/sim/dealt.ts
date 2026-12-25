@@ -35,7 +35,7 @@ import { playLeg, type SimOptions } from "./run";
  *   level. Half the cases are drawn from one trait, or full sets would hardly ever come up.
  * - **The set bonuses.** Switched off in half the legs. A set's worth is what its bonus adds to
  *   the same cards.
- * - **The quirk.** A habit or a house rule, any of them, in half the legs, whoever waits there in the
+ * - **The quirk.** A habit, a strength or a house rule, any of them, in half the legs, whoever waits there in the
  *   game: a boss's rule is measured on every leg too.
  * - **The twist.** Any of them, in two legs of three, but none beside a house rule, as in the game.
  */
@@ -52,7 +52,7 @@ export interface DealtLeg {
   readonly sets: readonly string[];
   readonly bonuses: boolean;
   readonly twist: string | null;
-  /** The opponent's habit or house rule. */
+  /** The opponent's habit, strength or house rule. */
   readonly quirk: string | null;
   /** The hazards the leg was played with. */
   readonly hazards: readonly string[];
@@ -95,7 +95,7 @@ export function playDealt(seed: string, skill: number, options: SimOptions = {})
   const some = rng.next() < 2 / 3 ? (twists[rng.int(0, twists.length - 1)]?.id ?? null) : null;
   const drawn = drawHazards(base, seed, leg);
   const hazards = pickSome(drawn, rng.int(0, drawn.length), rng);
-  const quirks = [...content.ofKind("habit"), ...content.ofKind("rule")];
+  const quirks = (["habit", "strength", "rule"] as const).flatMap((kind) => content.ofKind(kind));
   const quirk = rng.next() < 0.5 ? quirks[rng.int(0, quirks.length - 1)] : undefined;
   const twist = quirk?.kind === "rule" ? null : some;
 

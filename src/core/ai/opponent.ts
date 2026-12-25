@@ -282,9 +282,9 @@ function scoringTarget(
   const safe = (r: RankedTarget) => outcomeOf(r.target).kind === "scored";
   const pays = (r: RankedTarget) => safe(r) && solver.scored(r.target).hit.score > 0;
   let pool = ranking.primary.filter(pays);
-  if (pool.length === 0) pool = ranking.others().filter(pays);
+  if (pool.length === 0) pool = ranking.others(geometry).filter(pays);
   // Nothing open is safe, so a shut bed, which can't bust, is the best that is left.
-  if (pool.length === 0) pool = [...ranking.primary, ...ranking.others()].filter(safe);
+  if (pool.length === 0) pool = [...ranking.primary, ...ranking.others(geometry)].filter(safe);
   const first = pool[0];
   // Every bed would bust: nothing beats the best scoring bed.
   if (first === undefined) return bestScoringTarget(geometry, sigma);
@@ -359,8 +359,11 @@ interface ScoringRanking {
    * board order breaking ties.
    */
   readonly primary: readonly RankedTarget[];
-  /** Every other bed in the same order, worked out the first time it is needed. */
-  others(): readonly RankedTarget[];
+  /**
+   * Every other bed in the same order, worked out the first time it is needed. It takes the board it is
+   * for, since a ranking that held it would keep the board's checkout routes when their cache lets them go.
+   */
+  others(geometry: BoardGeometry): readonly RankedTarget[];
 }
 
 /** Per board, by what it is (`boardGeometryKey`), then by σ. */
@@ -388,11 +391,11 @@ function scoringRanking(geometry: BoardGeometry, sigma: number): ScoringRanking 
   let others: readonly RankedTarget[] | null = null;
   const ranking: ScoringRanking = {
     primary,
-    others: () => {
+    others: (board) => {
       others ??= rank(
-        targets.filter((t) => t.bed !== bed),
+        checkoutSolver(board).targets.filter((t) => t.bed !== bed),
         sigma,
-        geometry,
+        board,
       );
       return others;
     },

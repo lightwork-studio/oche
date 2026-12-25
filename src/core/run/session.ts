@@ -8,7 +8,7 @@ import {
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
-import { quirkStatus, shutNumbers } from "../content/quirks";
+import { quirkStatus, shutDoubles, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import type { ContentDef } from "../content/schema";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
@@ -129,6 +129,8 @@ export interface RunSession {
   readonly shut: readonly number[];
   /** What it marks on the board for them besides (`boardMarks`). */
   readonly marks: BoardMarks;
+  /** The numbers whose double doesn't finish the leg for whoever's visit is on show (`shutDoubles`). */
+  readonly shutDoubles: readonly number[];
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
   twistOf(card: OpponentCard): TwistInfo;
   /**
@@ -471,8 +473,10 @@ function createSession(
     },
     get quirkNow() {
       const { config, state, quirkIds } = oche;
-      if (state.phase === "leg-over") return [];
+      // The dart that wins the leg ends what the effects were doing.
+      if (state.match.winner !== null) return [];
       const { inForce, effects } = state;
+      const { visitTimeMs, headStart } = conditionsOf(state, config);
       return quirkIds.flatMap((id) => {
         const def = asPlayed(id);
         const slots = [inForce[id] ?? null, effects[id] ?? null] as const;
@@ -480,7 +484,8 @@ function createSession(
           bossRuleStatus(def, ...slots, quirkIds.length > 1) ??
           quirkStatus(def, ...slots, {
             follows: followsAim(state, config),
-            lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
+            lostMs: visitTimeWithout(id, state, config) - visitTimeMs,
+            headStart,
           })
         );
       });
@@ -498,6 +503,11 @@ function createSession(
       return allMarks(
         oche.quirkIds.map((id) => boardMarks(asPlayed(id), effects[id] ?? null, turn === PLAYER)),
       );
+    },
+    get shutDoubles() {
+      const id = oche.quirk?.id;
+      if (id === undefined || oche.state.phase === "leg-over") return [];
+      return shutDoubles(content.get(id), oche.numbers[id], oche.state.turn === PLAYER);
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.

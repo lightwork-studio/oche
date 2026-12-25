@@ -32,6 +32,7 @@ import { ownedEffects } from "../run/shop";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
 import { PLACEHOLDER_LADDER } from "./ladder";
+import { QUIRK_REMARKS } from "./quirk-lines";
 import {
   type CopycatState,
   crowded,
@@ -39,6 +40,7 @@ import {
   quirkDescription,
   quirkDetail,
   quirkStatus,
+  shutDoubles,
   shutNumbers,
   WISE,
 } from "./quirks";
@@ -131,7 +133,8 @@ const shutOf = (id: string, { states }: Leg, yours = true) =>
 const statusOf = (id: string, leg: Leg, follows = true) => {
   const state = leg.states[id] ?? null;
   const lostMs = VISIT_TIME_MS - conditionsOf(leg).visitTimeMs;
-  return quirkStatus(GAME_CONTENT.get(id), state, state, { follows, lostMs });
+  const { headStart } = conditionsOf(leg);
+  return quirkStatus(GAME_CONTENT.get(id), state, state, { follows, lostMs, headStart });
 };
 
 /**
@@ -351,6 +354,240 @@ describe("the same old double", () => {
   });
 });
 
+const scatterOf = (id: string, ...visits: string[]) =>
+  conditionsOf(legAfter(id, ...visits)).rivalScatter;
+
+describe("the one who needs quiet", () => {
+  it("throws wide for a visit after a visit that ends on a double or either bull", () => {
+    const wide = (...visits: string[]) => scatterOf("quiet-please", ...visits) > 1;
+    for (const last of ["D5", "Bull", "25"]) expect(wide(`T20 T20 ${last}`), last).toBe(true);
+    for (const last of ["T20", "S20", "miss"]) expect(wide(`Bull D5 ${last}`), last).toBe(false);
+    // Not before the visit is over, through the whole of theirs, and not a dart longer.
+    expect(wide("T20 Bull")).toBe(false);
+    expect(wide("T20 T20 Bull", "T20 T20")).toBe(true);
+    expect(wide("T20 T20 Bull", "T20 T20 Bull")).toBe(false);
+    expect(statusOf("quiet-please", legAfter("quiet-please", "S1 S1 Bull"))).toEqual([
+      "Put off for a visit",
+    ]);
+  });
+});
+
+describe("the one with the window open", () => {
+  const { amplitudeMm } = DEFAULT_THROW_PARAMS.sway;
+  /** How much wider the player's hand sways for the wind. */
+  const windOf = (...visits: string[]) => {
+    const { pipeline, states } = legAfter("ill-wind", ...visits);
+    return pipeline.throwParams(DEFAULT_THROW_PARAMS, states, null).sway.amplitudeMm / amplitudeMm;
+  };
+  const { calm = 0, rest = 0, cap = 0 } = GAME_CONTENT.get("ill-wind").effect.numbers;
+  /** `n` rounds without a bull. */
+  const rounds = (n: number) => Array.from({ length: n }, () => ["S20 S20 S20", "S1 S1 S1"]).flat();
+  const statusAfter = (...visits: string[]) =>
+    statusOf("ill-wind", legAfter("ill-wind", ...visits));
+
+  it("stays calm for the visits on the card, then blows harder after every visit, up to a gale", () => {
+    const winds = Array.from({ length: calm + cap + 2 }, (_, n) => windOf(...rounds(n)));
+    for (const wind of winds.slice(0, calm)) expect(wind).toBe(1);
+    for (let n = calm; n < calm + cap; n++) expect(winds[n]).toBeGreaterThan(winds[n - 1] ?? 0);
+    expect(new Set(winds.slice(calm + cap - 1)).size).toBe(1);
+    // Nothing to say while it is calm, so a squarer window shows what to do about it (`quirk.css`).
+    expect(statusAfter(...rounds(calm - 1))).toEqual([]);
+    expect(statusAfter(...rounds(calm))).toEqual(["A draught: your aim sways"]);
+  });
+
+  it("is shut by a dart in either bull for as many visits as its card says, and starts over", () => {
+    for (const bull of ["Bull", "25"]) {
+      const shut = [...rounds(calm + 1), `${bull} S20 S20`, "S1 S1 S1"];
+      for (let n = 0; n < rest; n++) expect(windOf(...shut, ...rounds(n)), `${n}`).toBe(1);
+      expect(statusAfter(...shut)).toEqual([]);
+      expect(windOf(...shut, ...rounds(rest))).toBe(windOf(...rounds(calm)));
+    }
+    // The rival's bull shuts nothing.
+    expect(windOf(...rounds(calm - 1), "S20 S20 S20", "Bull Bull Bull")).toBe(
+      windOf(...rounds(calm)),
+    );
+  });
+
+  it("drops with the visit, not under the reticle, and says so", () => {
+    const { pipeline, states } = legAfter("ill-wind", ...rounds(calm), "Bull");
+    const before = legAfter("ill-wind", ...rounds(calm)).states;
+    const now = pipeline.throwParams(DEFAULT_THROW_PARAMS, states, null, undefined, 0, before);
+    expect(now.sway.amplitudeMm / amplitudeMm).toBe(windOf(...rounds(calm)));
+    // The darts left in the visit still sway, so the window can't be shut yet.
+    const says = (was: EffectStates, is: EffectStates) =>
+      quirkStatus(GAME_CONTENT.get("ill-wind"), was["ill-wind"] ?? null, is["ill-wind"] ?? null, {
+        follows: false,
+        lostMs: 0,
+        headStart: 0,
+      });
+    expect(says(before, states)).toEqual(["Shut from your next visit"]);
+    expect(says(states, states)).toEqual([]);
+    // A bull while it is calm has nothing to shut.
+    const early = legAfter("ill-wind", ...rounds(calm - 1));
+    expect(says(early.states, play(early, "Bull").states)).toEqual([]);
+  });
+});
+
+describe("the one who has seen it before", () => {
+  it("settles on a number hit twice, and is thrown by a visit all round the board", () => {
+    const scatter = (...visits: string[]) => scatterOf("seen-it-before", ...visits);
+    expect(scatter("T20 S20 T19")).toBeLessThan(1);
+    expect(scatter("Bull 25 T19")).toBeLessThan(1);
+    expect(scatter("T20 T19 T18")).toBeGreaterThan(1);
+    expect(scatter("T20 T19 Bull")).toBeGreaterThan(1);
+    // A miss is no number: neither the same nor another.
+    expect(scatter("T20 T19 miss")).toBe(1);
+    expect(scatter("miss miss T19")).toBe(1);
+    // For their next visit only.
+    expect(scatter("T20 T19 T18", "S1 S1")).toBeGreaterThan(1);
+    expect(scatter("T20 T19 T18", "S1 S1 S1")).toBe(1);
+  });
+});
+
+describe("the one with a double booked", () => {
+  it("lets double 20 score for the player and not finish, and the rival finish as ever", () => {
+    const { pipeline, states } = legAfter("shuts-double");
+    const shut = pipeline.score(bed("D20"), states, dart(0, 40));
+    expect([shut.hit.score, shut.canFinish]).toEqual([40, false]);
+    expect(pipeline.score(bed("D20"), states, dart(1, 40)).canFinish).toBe(true);
+    for (const other of ["D16", "D10", "Bull"]) {
+      expect(pipeline.score(bed(other), states, dart(0, 40)).canFinish, other).toBe(true);
+    }
+    const def = GAME_CONTENT.get("shuts-double");
+    expect(shutDoubles(def)).toEqual([20]);
+    expect(shutDoubles(def, def.effect.numbers, false)).toEqual([]);
+    expect(shutDoubles(GAME_CONTENT.get("copycat"))).toEqual([]);
+  });
+
+  it("leaves the player a way out of every score there is one for without it", () => {
+    for (const upgrades of builds(8)) {
+      const plain = createPipeline(upgrades);
+      const pipeline = createPipeline([...upgrades, GAME_CONTENT.createEffect("shuts-double")]);
+      expect(deadEnds(pipeline, pipeline.initialStates(), 0)).toEqual(
+        deadEnds(plain, plain.initialStates(), 0),
+      );
+    }
+  });
+});
+
+describe("the strengths", () => {
+  const round = ["S20 S20 S20", "S20 S20 S20"];
+  const rounds = (n: number) => Array.from({ length: n }, () => round).flat();
+
+  it("Slow Starter: wide for three visits, and better than their average after", () => {
+    const by = [0, 1, 2, 3, 4].map((n) => scatterOf("slow-starter", ...rounds(n)));
+    for (const early of by.slice(0, 3)) expect(early).toBeGreaterThan(1);
+    for (const late of by.slice(3)) expect(late).toBeLessThan(1);
+  });
+
+  it("Warms Up: a little better after every visit, down to a floor", () => {
+    const by = Array.from({ length: 12 }, (_, n) => scatterOf("warms-up", ...rounds(n)));
+    expect(by[0]).toBeGreaterThan(1);
+    for (let n = 1; n < 6; n++) expect(by[n]).toBeLessThan(by[n - 1] ?? 0);
+    expect(by[11]).toBe(by[10]);
+    expect(by[11]).toBeLessThan(1);
+  });
+
+  it("Easily Rattled: wide for a visit after 100 on the bare board", () => {
+    const wide = (...visits: string[]) => scatterOf("rattled", ...visits) > 1;
+    expect(wide("T20 S20 S20")).toBe(true);
+    expect(wide("T20 S20 S19")).toBe(false);
+    expect(wide("T20 S20 S20", "S1 S1 S1")).toBe(false);
+    // As its card says, a bust of as much doesn't: here 160 from 150.
+    const bust = play(start([GAME_CONTENT.createEffect("rattled")], 150), "T20 T20 D20");
+    expect(currentLeg(bust.match).visits[0]?.bust).not.toBeNull();
+    expect(conditionsOf(bust).rivalScatter).toBe(1);
+    expect(quirkDescription(GAME_CONTENT.get("rattled"))).toMatch(/100 or more without a bust/);
+    // What the player's upgrades add doesn't count.
+    const double: Effect = {
+      id: "twice",
+      priority: 1,
+      initialState: null,
+      scoreHit: (s) => ({ ...s, hit: { ...s.hit, score: 2 * s.hit.score } }),
+    };
+    const leg = play(start([double, GAME_CONTENT.createEffect("rattled")]), "S20 S20 S20");
+    expect(currentLeg(leg.match).visits[0]?.scored).toBe(120);
+    expect(conditionsOf(leg).rivalScatter).toBe(1);
+  });
+
+  it("Closer: better from the visit they start on 170 or less", () => {
+    const at = (startScore: number) =>
+      conditionsOf(
+        play(start([GAME_CONTENT.createEffect("closer")], startScore), "S1 S1 S1", "T20 T20 T20"),
+      ).rivalScatter;
+    expect(at(351)).toBe(1);
+    expect(at(350)).toBeLessThan(1);
+  });
+
+  it("Front Runner: better ahead and worse behind, from the first dart of the leg", () => {
+    const scatter = (...visits: string[]) => scatterOf("front-runner", ...visits);
+    expect(scatter()).toBe(1);
+    expect(scatter("S1 S1 S1")).toBeGreaterThan(1);
+    expect(scatter("miss miss miss", "S1 S1 S1")).toBeLessThan(1);
+    expect(scatter("S1 S1 S1", "S5 S5 S5")).toBeLessThan(1);
+    expect(scatter("S5 S5 S5", "S1 S1 S1")).toBeGreaterThan(1);
+    expect(scatter("S5 S5 S5", "S5 S5 S5")).toBe(1);
+  });
+
+  it("Front Runner: ahead from the start with Head Start", () => {
+    const under = (twist: string) => {
+      const card = { opponent: "beachcomber", average: 60, checkoutRate: 0.26, gold: 0 };
+      const run = startRun("ahead", PLACEHOLDER_LADDER, undefined, GAME_CONTENT);
+      const riskier = { ...card, quirk: "front-runner", twist: { id: twist, numbers: {} } };
+      const safer = { ...riskier, opponent: "regular", twist: { id: "quiet-night", numbers: {} } };
+      const choice = { riskier, safer, picked: "riskier" as const };
+      const session = resumeRunSession(
+        { run: { ...run, foe: null, choice, deal: null }, leg: null },
+        { ladder: PLACEHOLDER_LADDER },
+      );
+      const { rivalScatter } = conditionsAt(session.state, session.config);
+      return { session, rivalScatter };
+    };
+    const ahead = under("head-start");
+    expect(ahead.rivalScatter).toBeLessThan(1);
+    expect(ahead.session.quirkNow).toEqual(["Ahead, and enjoying it"]);
+    const level = under("long-night");
+    expect(level.rivalScatter).toBe(1);
+    expect(level.session.quirkNow).toEqual([]);
+  });
+
+  it("say what they are doing", () => {
+    const says = (id: string, ...visits: string[]) => statusOf(id, legAfter(id, ...visits));
+    expect(says("slow-starter")).toEqual(["Still finding the range"]);
+    expect(says("slow-starter", ...rounds(3))).toEqual(["Found the range"]);
+    expect(says("warms-up")).toEqual(["Still cold"]);
+    expect(says("warms-up", ...rounds(5))).toEqual(["Warming up"]);
+    expect(says("warms-up", ...rounds(12))).toEqual(["Warm as toast"]);
+    expect(says("rattled", "T20 T20 T20")).toEqual(["Rattled for a visit"]);
+    expect(says("front-runner", "S5 S5 S5", "S1 S1 S1")).toEqual(["Behind, and minding it"]);
+  });
+});
+
+describe("what people say about their quirks", () => {
+  it("goes with something the HUD says at the end of a visit", () => {
+    // Visits that set off every quirk at some point, and leave it alone for long enough at others.
+    const quiet = Array.from({ length: 9 }, () => ["S1 S5 S20", "S5 S5 S5"]).flat();
+    const visits = [...quiet, "S13 S16 S16", "S5 S5 S5", "Bull 25 T19", "S5 S5 S5"];
+    const big = ["T20 T20 T20", "S1 S1 S1", "T20 T19 T18", "S1 S1 S1", "T20 T20 Bull"];
+    const finish = ["S1 S1 S1", "T20 T20 T20", "S1 S1 S1", "T20 T20 T20"];
+    for (const { quirk, when } of QUIRK_REMARKS) {
+      const said = new Set<string>();
+      for (const startScore of [100_001, 501]) {
+        let leg = start([GAME_CONTENT.createEffect(quirk)], startScore);
+        for (const visit of startScore === 501 ? finish : [...visits, ...big]) {
+          const before = leg.states;
+          leg = play(leg, visit);
+          const [was, is] = [before[quirk] ?? null, leg.states[quirk] ?? null];
+          const at = { follows: true, lostMs: 0, headStart: 0 };
+          for (const line of quirkStatus(GAME_CONTENT.get(quirk), was, is, at)) said.add(line);
+        }
+      }
+      const found = [...said].some((line) => line.startsWith(when));
+      expect(found, `${quirk}: "${when}" of ${[...said].join(" | ")}`).toBe(true);
+    }
+  });
+});
+
 describe("a leg with 1 left, brought back from a save", () => {
   const withOne = (quirk: string, startScore: number, ...visits: string[]): Leg => {
     const effects = ["any-way-home", quirk].map((id) => GAME_CONTENT.createEffect(id));
@@ -558,7 +795,7 @@ describe("the bosses' house rules", () => {
     const lost = new Set<string>();
     while (session.leg === 0 && !session.between) {
       autoplay(session, 20, 1000 / 60);
-      if (session.state.phase !== "aiming") continue;
+      if (session.leg !== 0 || session.state.phase !== "aiming") continue;
       const level = hazardLevel(session.state.inForce["last-call"]);
       const without = VISIT_TIME_MS * 0.8 ** level;
       const s =
@@ -671,9 +908,12 @@ describe("every quirk", () => {
   });
 
   it("starts each leg from nothing", () => {
-    for (const { id } of QUIRK_CONTENT) {
+    // A double that is booked is booked all along: there is nothing to keep.
+    for (const { id } of QUIRK_CONTENT.filter((d) => d.id !== "shuts-double")) {
       const effect = GAME_CONTENT.createEffect(id);
-      const { states } = legAfter(id, "T20 T20 S16", "T20 T20 T20", "S13 S13 S16");
+      // A visit that every quirk minds, with the rival on 170.
+      const leg = play(start([effect], 350), "T20 T20 S16", "T20 T20 T20", "T13 T13 D16");
+      const { states } = leg;
       expect(states[id], id).not.toEqual(effect.initialState);
       const env = { state: states[id] ?? null, rng: createRng("end"), owner: 0 };
       expect(effect.onLegEnd?.({ winner: 0 } as never, env), id).toEqual(effect.initialState);
@@ -732,6 +972,18 @@ describe("every quirk", () => {
     refuse("unlucky-number", { on: 1 }, ["S13"], /true or false/);
     refuse("shuts-number", { shut: [5] }, ["T20 T20 S5"], /shut must be \[20\]: \[5\]/);
     refuse("shuts-number", { shut: [] }, ["T20 T20 S5"], /shut must be \[20\]: \[\]/);
+    refuse("quiet-please", { on: true }, ["T20 T20 T20"], /needs a visit/);
+    const { calm = 0, rest = 0 } = GAME_CONTENT.get("ill-wind").effect.numbers;
+    const level = (visits: number) => new RegExp(`level must be ${1 - visits}: 1`);
+    refuse("ill-wind", { level: 1 }, [], level(calm));
+    refuse("ill-wind", { level: 1 }, ["S1 S1 S1", "S1 S1 S1", "Bull"], level(rest));
+    refuse("seen-it-before", { mood: "thrown" }, ["T20 T20 T19"], /no visit left the mood/);
+    refuse("seen-it-before", { mood: "glum" }, ["T20 T20 T19"], /no visit left the mood glum/);
+    refuse("slow-starter", { visits: 1 }, ["S1 S1 S1"], /visits must be 0: 1/);
+    refuse("warms-up", { visits: 0 }, ["S1 S1 S1", "S1 S1 S1"], /visits must be 1: 0/);
+    refuse("rattled", { on: true }, ["S20 S20 S20"], /needs a visit/);
+    refuse("closer", { on: true }, ["S1 S1 S1", "S1 S1 S1"], /on doesn't fit/);
+    refuse("front-runner", { gained: 0 }, ["S1 S1 S1"], /gained must be -3: 0/);
     refuse("same-old-double", { on: true }, ["T20"], /needs a dart in the 16/);
     refuse("same-old-double", { on: "braced" }, ["S16"], /before their first visit/);
     refuse("same-old-double", { on: "maybe" }, ["S16"], /true, false or braced/);
@@ -815,7 +1067,7 @@ describe("no quirk makes a leg impossible", () => {
 
   it("leaves the rival a way to finish, under any twist", () => {
     const twists = GAME_CONTENT.ofKind("twist").map((d) => d.id);
-    for (const { id } of QUIRK_CONTENT.filter((d) => d.kind === "habit")) {
+    for (const { id } of QUIRK_CONTENT.filter((d) => d.kind !== "rule")) {
       for (const twist of twists) {
         const pipeline = createPipeline([twist, id].map((e) => GAME_CONTENT.createEffect(e)));
         expect(deadEnds(pipeline, pipeline.initialStates(), 1), `${id}, ${twist}`).toEqual([]);

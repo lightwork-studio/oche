@@ -53,15 +53,22 @@ describe("the cast", () => {
     for (const id of known) expect(CAST.has(id), id).toBe(true);
   });
 
-  it("gives some of them a habit the game has, each habit to more than one", () => {
+  it("gives nearly everyone a habit or a strength, and every one of them to at least two", () => {
     const people = [...CAST.values()];
     const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
-    expect(habits).toHaveLength(4);
-    for (const id of habits) {
+    const strengths = GAME_CONTENT.ofKind("strength").map((d) => d.id);
+    expect(habits).toHaveLength(8);
+    expect(strengths).toHaveLength(5);
+    for (const id of [...habits, ...strengths]) {
+      // So nobody's habit gives away who is behind it.
       expect(people.filter((c) => c.quirk === id).length, id).toBeGreaterThanOrEqual(2);
     }
-    // And most just play.
-    expect(people.filter((c) => c.quirk === undefined).length).toBeGreaterThanOrEqual(10);
+    // At most one just plays, so hardly any leg is against a mere average.
+    expect(people.filter((c) => c.quirk === undefined).length).toBeLessThanOrEqual(1);
+    // The Back Room is where people learn: nobody there has a habit whose answer takes a good aim.
+    const back = PLACEHOLDER_LADDER.venues[0]?.regulars ?? [];
+    const hard = ["copycat", "quiet-please", "unlucky-number"];
+    expect(back.filter((id) => hard.includes(characterOf(id).quirk ?? ""))).toEqual([]);
   });
 
   it("finds a character by ID, and nobody for an unknown one or none", () => {
