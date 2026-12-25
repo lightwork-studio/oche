@@ -34,9 +34,11 @@ import {
   WOOD,
 } from "./portrait-ink";
 import {
+  aglow,
   LINES,
   MARKS,
   TOUR_BEARDS,
+  TOUR_BROWS,
   TOUR_EYES,
   TOUR_GLASSES,
   TOUR_HAIR,
@@ -342,6 +344,7 @@ const HATS: Readonly<Record<Hat, (colour: string, trim: string, f: Face) => Part
 };
 
 const BROWS: Readonly<Record<Brows, (colour: string, f: Face) => Part[]>> = {
+  ...TOUR_BROWS,
   level: (c, f) => [
     line(
       both((x) => `M${x(f.eye - 5.5)} 49L${x(f.eye + 5.5)} 49`),
@@ -847,6 +850,8 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
   const hair = HAIR[look.hair.style](look.hair.colour, f);
   const beard = look.beard === undefined ? null : BEARDS[look.beard.style](look.beard.colour, f);
   const prop = look.prop === undefined ? null : PROPS[look.prop](f);
+  const { glow } = look;
+  const lit = (parts: readonly Part[]) => (glow === undefined ? parts : aglow(parts, glow));
   const on = (layer: Layer, parts: readonly Part[]): PortraitShape[] =>
     parts.map((part) => ({ ...part, layer }));
   return [
@@ -867,13 +872,13 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
       ...(beard?.under ?? []),
     ]),
     ...on("face", [
-      ...(look.lines === undefined ? [] : LINES[look.lines](f)),
-      ...(look.marks ?? []).flatMap((mark) => MARKS[mark](f, look.shade)),
-      ...EYES[look.eyes](f, look.shade),
-      ...BROWS[look.brows](look.beard?.colour ?? look.hair.colour, f),
+      ...lit(look.lines === undefined ? [] : LINES[look.lines](f)),
+      ...lit((look.marks ?? []).flatMap((mark) => MARKS[mark](f, look.shade))),
+      ...lit(EYES[look.eyes](f, look.shade)),
+      ...lit(BROWS[look.brows](look.beard?.colour ?? look.hair.colour, f)),
       // A full beard brings its own mouth.
-      ...(look.beard?.style === "full" ? [] : MOUTHS[look.mouth]),
-      ...NOSES[look.nose](look.shade),
+      ...lit(look.beard?.style === "full" ? [] : MOUTHS[look.mouth]),
+      ...lit(NOSES[look.nose](look.shade)),
     ]),
     ...on("body", [
       ...(beard?.over ?? []),

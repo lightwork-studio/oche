@@ -22,8 +22,8 @@ type Weights<T extends string> = Readonly<Partial<Record<T, number>>>;
 const FEATURES = {
   head: ["round", "long", "square", "wide", "pear", "pointed", "jaw"],
   nose: ["button", "long", "bulb", "hook", "broad", "snub", "straight"],
-  eyes: ["dots", "wide", "narrow", "sleepy", "hooded", "bright", "tired"],
-  mouth: ["flat", "smile", "smirk", "wry", "grin", "gap", "calm"],
+  eyes: ["dots", "open", "narrow", "sleepy", "hooded", "bright", "tired"],
+  mouth: ["flat", "smile", "smirk", "wry", "grin", "laugh", "calm"],
   brows: ["level", "raised", "stern", "worried", "cocked", "bushy", "soft"],
   outfit: ["polo", "sash", "yoke", "halves", "pinstripe", "chevrons", "panels"],
   shirt: ["claret", "brass", "bottle", "navy", "sky", "plum", "slate"],
@@ -56,6 +56,29 @@ export function featuresOf(id: number): Features {
       return [name, FEATURES[name][value]];
     }),
   ) as unknown as Features;
+}
+
+/**
+ * What some of the features are on some people. Each stands in for one that nobody else then has it for,
+ * so two people who differ in a feature still do.
+ */
+const RARE = { eyes: ["open", "wide"], mouth: ["laugh", "gap"] } as const;
+const WOMEN = {
+  head: ["jaw", "heart"],
+  nose: ["bulb", "dainty"],
+  mouth: ["flat", "lips"],
+  brows: ["bushy", "arched"],
+} as const;
+
+function womens(parts: Pick<Features, keyof typeof WOMEN>) {
+  const of = <T extends string>(now: T, [from, to]: readonly [T, string]) =>
+    now === from ? to : now;
+  return {
+    head: of(parts.head, WOMEN.head),
+    nose: of(parts.nose, WOMEN.nose),
+    mouth: of(parts.mouth, WOMEN.mouth),
+    brows: of(parts.brows, WOMEN.brows),
+  } as Pick<Face, keyof typeof WOMEN>;
 }
 
 /** How likely each skin and each colour of hair is, in groups of countries. Only ever a shift. */
@@ -158,7 +181,7 @@ const HAIR: Weights<Hair> = {
   swept: 3,
   quiff: 2.5,
   mop: 1.5,
-  curls: 1.5,
+  curls: 0.7,
   wavy: 1.5,
   mullet: 1,
   topknot: 0.8,
@@ -172,12 +195,36 @@ const CLOSE_HAIR: Weights<Hair> = {
   buzz: 6,
   fade: 6,
   afro: 6,
-  curls: 4,
+  curls: 2,
   fringe: 0.6,
   spikes: 0.6,
   parted: 1.5,
   lank: 0.2,
   mullet: 0.3,
+};
+const WOMENS_HAIR: Weights<Hair> = {
+  bob: 3,
+  ponytail: 4,
+  long: 4,
+  shoulder: 4,
+  pixie: 3,
+  bun: 2,
+  braid: 1.5,
+  fringe: 1,
+  curls: 1,
+  lank: 1,
+  topknot: 0.6,
+};
+const WOMENS_CLOSE_HAIR: Weights<Hair> = {
+  afro: 4,
+  braid: 3,
+  bun: 3,
+  curls: 3,
+  buzz: 1.5,
+  topknot: 2,
+  ponytail: 2,
+  shoulder: 1.5,
+  bob: 1.5,
 };
 /** What is left when it has gone. */
 const GONE: Weights<Hair> = { sides: 3, bald: 4, buzz: 1 };
@@ -198,6 +245,9 @@ const EARLY_BEARDS: readonly Beard[] = ["stubble", "trim", "goatee", "strap", "p
 
 const GLASSES: Weights<Glasses> = { square: 4, thin: 4, round: 2, "half-moon": 1 };
 
+/** Whether a first name is a woman's. The world's lists of names are to say so. */
+const isWoman = (first: string): boolean => first.length % 7 === 3;
+
 export interface PersonFace {
   readonly face: Face;
   readonly shirt: Shirt;
@@ -206,19 +256,31 @@ export interface PersonFace {
   readonly marks: readonly Mark[];
 }
 
-export type Somebody = Pick<Person, "id" | "last" | "country" | "age">;
+export type Somebody = Pick<Person, "id" | "first" | "last" | "country" | "age">;
 
-export function faceOfPerson({ id, last, country, age }: Somebody): PersonFace {
-  const { outfit, shirt, ...features } = featuresOf(id);
+export function faceOfPerson({ id, first, last, country, age }: Somebody): PersonFace {
   // Each thing has a stream of its own, so that one more of them changes none of the others.
   const draw = (what: string) => createRng(`face:${id}:${last}:${what}`);
+  const woman = isWoman(first);
+  const { outfit, shirt, ...parts } = featuresOf(id);
+  const odd = draw("odd");
+  const [stares, gapped] = [odd.next() < 0.35, odd.next() < 0.35];
+  const features = {
+    ...parts,
+    ...(stares && parts.eyes === RARE.eyes[0] ? { eyes: RARE.eyes[1] } : {}),
+    ...(gapped && parts.mouth === RARE.mouth[0] ? { mouth: RARE.mouth[1] } : {}),
+    ...(woman ? womens(parts) : {}),
+  };
   const mix = mixOf(country);
   const skin = weighed(mix.skin, draw("skin").next());
   const dark = DARK.includes(skin);
 
   const locks = draw("hair");
-  const young = weighed(dark ? CLOSE_HAIR : HAIR, locks.next());
-  const thins = locks.next() < 0.55;
+  const young = weighed(
+    woman ? (dark ? WOMENS_CLOSE_HAIR : WOMENS_HAIR) : dark ? CLOSE_HAIR : HAIR,
+    locks.next(),
+  );
+  const thins = locks.next() < 0.55 && !woman;
   const thinAt = locks.int(26, 58);
   const goneAt = thinAt + locks.int(6, 16);
   const gone = weighed(GONE, locks.next());
@@ -236,7 +298,7 @@ export function faceOfPerson({ id, last, country, age }: Somebody): PersonFace {
     age >= whiteAt ? "white" : age >= greyAt ? "grey" : age >= steelAt ? "steel" : own;
 
   const chin = draw("beard");
-  const grows = chin.next() < 0.56;
+  const grows = chin.next() < 0.56 && !woman;
   const later = weighed(BEARDS, chin.next());
   const firstAt = chin.int(18, 24);
   const beard =
@@ -261,13 +323,16 @@ export function faceOfPerson({ id, last, country, age }: Somebody): PersonFace {
 
   const small = draw("marks");
   const freckled = small.next() < (own === "ginger" ? 0.6 : PALE.includes(skin) ? 0.16 : 0.03);
-  const ring = small.next() < 0.08;
+  const ring = small.next() < (woman ? 0.45 : 0.08);
   const mole = small.next() < 0.07;
 
   return {
     face: {
       ...features,
-      build: weighed({ slim: 4, broad: 4, stout: 3 }, draw("build").next()),
+      build: weighed(
+        woman ? { slim: 6, broad: 1, stout: 2 } : { slim: 4, broad: 4, stout: 3 },
+        draw("build").next(),
+      ),
       skin,
       hair,
       hairColour,
@@ -278,6 +343,7 @@ export function faceOfPerson({ id, last, country, age }: Somebody): PersonFace {
     outfit,
     lines: age >= manyAt ? "many" : age >= fewAt ? "few" : null,
     marks: [
+      ...(woman ? (["lashes"] as const) : []),
       ...(freckled ? (["freckles"] as const) : []),
       ...(ring ? (["earring"] as const) : []),
       ...(mole ? (["mole"] as const) : []),

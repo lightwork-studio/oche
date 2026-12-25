@@ -42,6 +42,7 @@ export const HEADS = {
   pear: "Pear",
   pointed: "Pointed",
   jaw: "Strong jaw",
+  heart: "Heart",
 } as const satisfies Record<Head, string>;
 
 export const BUILDS = {
@@ -71,6 +72,10 @@ export const HAIRS = {
   wavy: "Wavy",
   topknot: "Topknot",
   receding: "Receding",
+  ponytail: "Ponytail",
+  pixie: "Pixie",
+  long: "Over the shoulders",
+  shoulder: "Waves",
   sides: "Sides only",
   bald: "None",
 } as const satisfies Record<Hair, string>;
@@ -83,6 +88,7 @@ export const BROWS = {
   cocked: "Cocked",
   bushy: "Bushy",
   soft: "Soft",
+  arched: "Arched",
 } as const satisfies Record<Brows, string>;
 
 /** Without the closed ones and the wink, which nobody has all day. */
@@ -94,6 +100,7 @@ export const EYES = {
   hooded: "Hooded",
   bright: "Bright",
   tired: "Tired",
+  open: "Open",
 } as const satisfies Partial<Record<Eyes, string>>;
 
 export const NOSES = {
@@ -104,6 +111,7 @@ export const NOSES = {
   broad: "Broad",
   snub: "Snub",
   straight: "Straight",
+  dainty: "Small",
 } as const satisfies Record<Nose, string>;
 
 export const MOUTHS = {
@@ -116,6 +124,8 @@ export const MOUTHS = {
   beam: "Beaming",
   hush: "Whistling",
   calm: "Calm",
+  laugh: "Laughing",
+  lips: "Full lips",
 } as const satisfies Record<Mouth, string>;
 
 export const BEARDS = {
@@ -139,7 +149,7 @@ export const GLASSES = {
   thin: "Thin",
 } as const satisfies Record<Glasses | "none", string>;
 
-/** Skin, and the same in shadow. */
+/** Skin, and the same in shadow. The darkest have a light for what is drawn on them (`Look.glow`). */
 export const SKINS = {
   porcelain: { name: "Porcelain", skin: "#f4d0b8", shade: "#d8a98d" },
   fair: { name: "Fair", skin: "#f0c4a0", shade: "#d09c76" },
@@ -147,8 +157,8 @@ export const SKINS = {
   olive: { name: "Olive", skin: "#d9a47c", shade: "#bb845d" },
   tan: { name: "Tan", skin: "#c98f63", shade: "#a97148" },
   bronze: { name: "Bronze", skin: "#a86a45", shade: "#8a5233" },
-  brown: { name: "Brown", skin: "#8a5a3c", shade: "#6f452c" },
-  deep: { name: "Deep", skin: "#5d3a28", shade: "#47291b" },
+  brown: { name: "Brown", skin: "#8a5a3c", shade: "#6f452c", glow: "#b67d57" },
+  deep: { name: "Deep", skin: "#653f2c", shade: "#4c2c1e", glow: "#a5704f" },
 } as const;
 export type Skin = keyof typeof SKINS;
 
@@ -207,6 +217,7 @@ export function lookOf(face: Face, country: string, colour: string): Look {
     head: face.head,
     skin: skin.skin,
     shade: skin.shade,
+    ...("glow" in skin ? { glow: skin.glow } : {}),
     hair: { style: face.hair, colour: hair },
     brows: face.brows,
     eyes: face.eyes,

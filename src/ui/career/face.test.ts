@@ -37,7 +37,7 @@ describe("the faces of a career", () => {
   });
 
   it("belong to a person, not to a place in a list", () => {
-    const person = { id: 12, last: "Oakes", country: "ENG", age: 31 } as const;
+    const person = { id: 12, first: "Tom", last: "Oakes", country: "ENG", age: 31 } as const;
     expect(lookOfPerson({ ...person })).toEqual(lookOfPerson(person));
     expect(lookOfPerson({ ...person, id: 13 })).not.toEqual(lookOfPerson(person));
   });

@@ -3,6 +3,7 @@ import type {
   Lines,
   Mark,
   TourBeard,
+  TourBrows,
   TourEyes,
   TourGlasses,
   TourHair,
@@ -87,6 +88,8 @@ export interface Look {
   /** What age has drawn into the face, and the small things. */
   readonly lines?: Lines;
   readonly marks?: readonly Mark[];
+  /** A light round what is drawn in the face, for skin so dark that the ink would be lost on it. */
+  readonly glow?: string;
   readonly outfit: { readonly style: Outfit; readonly colour: string; readonly trim: string };
   /** The one thing they are never seen without. */
   readonly prop?: Prop;
@@ -121,7 +124,8 @@ export type Hat =
   | "earflaps"
   | "bowler"
   | "mob-cap";
-export type Brows = "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
+export type Brows =
+  TourBrows | "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
 export type Eyes = TourEyes | "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
 export type Nose = TourNose | "button" | "long" | "bulb" | "hook" | "broad";
 export type Mouth =

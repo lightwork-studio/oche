@@ -2,6 +2,7 @@ import type {
   Lines,
   Mark,
   TourBeard,
+  TourBrows,
   TourEyes,
   TourGlasses,
   TourHair,
@@ -18,6 +19,7 @@ import {
   flat,
   INK,
   inked,
+  LIPS,
   line,
   n,
   oval,
@@ -32,9 +34,17 @@ import {
  */
 
 /** Ink that lets the skin through, for what is drawn on it only lightly. */
-const PALE_INK = "#2b1d1277";
+export const PALE_INK = "#2b1d1277";
 
 export const TOUR_HEADS: Readonly<Record<TourHead, Face>> = {
+  // Broad at the brow and small at the chin.
+  heart: {
+    outline: "M37 50Q36 31 60 31T83 50Q83 68 70 82Q60 92 50 82Q37 68 37 50Z",
+    shadow: "M60 31Q83 31 83 50Q83 68 70 82Q65 87 60 87Q76 70 75 50Q73 36 60 31Z",
+    half: 22.6,
+    eye: 9.6,
+    chin: 87,
+  },
   // Narrow at the temples, with a jaw to be reckoned with.
   jaw: {
     outline: "M40 46Q40 32 60 32T80 46L83 66Q84 79 75 86Q69 90 60 90T45 86Q36 79 37 66Z",
@@ -97,28 +107,34 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
       ],
     };
   },
-  // Up, with a good deal of gel.
+  // Up, with a good deal of gel, and leaning the way the wind was.
   spikes: (c, f) => {
     const [h, t] = [f.half, topOf(f)];
-    const tips = [-0.86, -0.5, -0.12, 0.28, 0.66, 1.02];
-    const up = tips
+    const tufts = [
+      [-0.94, 1],
+      [-0.6, -5],
+      [-0.2, -7],
+      [0.22, -7],
+      [0.62, -3],
+    ] as const;
+    const up = tufts
       .map(
-        (x, i) =>
-          `L${n(60 + h * x)} ${n(t - 6 - 5 * Math.cos(x * 1.4))}L${n(60 + h * (x + 0.17))} ${n(t + 1 + (i === 5 ? 6 : 0))}`,
+        ([x, y]) =>
+          `Q${n(60 + h * x)} ${n(t + y + 1)} ${n(60 + h * (x + 0.3))} ${n(t + y - 3)}Q${n(60 + h * (x + 0.24))} ${n(t + y + 3)} ${n(60 + h * (x + 0.38))} ${n(t + y / 3 + 1)}`,
       )
       .join("");
     return {
       back: [],
       front: [
         inked(
-          `M${n(60 - h - 0.6)} 52L${n(60 - h)} ${n(t + 6)}${up}L${n(60 + h + 0.6)} 52L${n(60 + h - 4)} 45Q${n(60 + h * 0.7)} ${n(t + 9)} 60 ${n(t + 9)}Q${n(60 - h * 0.7)} ${n(t + 9)} ${n(60 - h + 4)} 45Z`,
+          `M${n(60 - h - 0.6)} 54Q${n(60 - h - 2)} ${n(t + 10)} ${n(60 - h * 0.94)} ${n(t + 5)}${up}Q${n(60 + h + 2)} ${n(t + 8)} ${n(60 + h + 0.6)} 54L${n(60 + h - 4)} 45Q${n(60 + h * 0.6)} ${n(t + 10)} 60 ${n(t + 9)}Q${n(60 - h * 0.6)} ${n(t + 10)} ${n(60 - h + 4)} 45Z`,
           c,
           FINE,
         ),
       ],
     };
   },
-  // Short at the sides, and a good square lot on top.
+  // Short at the sides, and brushed over to one side on top.
   fade: (c, f) => {
     const [h, t] = [f.half, topOf(f)];
     return {
@@ -129,8 +145,13 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
           `${c}8c`,
         ),
         inked(
-          `M${n(60 - h + 2)} ${n(t + 13)}Q${n(60 - h - 2)} ${n(t - 5)} ${n(60 - h * 0.6)} ${n(t - 8)}Q60 ${n(t - 13)} ${n(60 + h * 0.66)} ${n(t - 9)}Q${n(60 + h + 3)} ${n(t - 5)} ${n(60 + h - 2)} ${n(t + 13)}Q60 ${n(t + 5)} ${n(60 - h + 2)} ${n(t + 13)}Z`,
+          `M${n(60 - h + 1.6)} ${n(t + 12)}Q${n(60 - h - 1)} ${n(t + 1)} ${n(60 - h * 0.55)} ${n(t - 3)}Q${n(60 - h * 0.1)} ${n(t - 9)} ${n(60 + h * 0.5)} ${n(t - 7)}Q${n(60 + h + 2)} ${n(t - 5)} ${n(60 + h - 1.6)} ${n(t + 10)}Q${n(60 + h * 0.6)} ${n(t + 5)} ${n(60 + h * 0.1)} ${n(t + 8)}Q${n(60 - h * 0.4)} ${n(t + 11)} ${n(60 - h + 1.6)} ${n(t + 12)}Z`,
           c,
+        ),
+        line(
+          `M${n(60 - h * 0.3)} ${n(t + 4)}Q${n(60 + h * 0.1)} ${n(t - 3)} ${n(60 + h * 0.6)} ${n(t - 2)}`,
+          PALE_INK,
+          1.8,
         ),
       ],
     };
@@ -206,6 +227,86 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
       ],
     };
   },
+  // Tied back, and swinging behind the shoulder.
+  ponytail: (c, f) => {
+    const [h, t] = [f.half, topOf(f)];
+    return {
+      back: [
+        inked(
+          `M${n(60 + h - 8)} ${n(t + 2)}Q${n(60 + h + 12)} ${n(t - 6)} ${n(60 + h + 15)} ${n(t + 16)}Q${n(60 + h + 18)} 66 ${n(60 + h + 9)} 90Q${n(60 + h + 3)} 82 ${n(60 + h + 5)} 68Q${n(60 + h + 6)} ${n(t + 18)} ${n(60 + h - 8)} ${n(t + 12)}Z`,
+          c,
+        ),
+      ],
+      front: [
+        inked(
+          `M${n(60 - h - 1)} 55Q${n(60 - h - 3)} ${n(t - 3)} 60 ${n(t - 4)}Q${n(60 + h + 3)} ${n(t - 3)} ${n(60 + h + 1)} 55Q${n(60 + h - 2)} ${n(t + 14)} ${n(60 + h * 0.2)} ${n(t + 8)}Q${n(60 - h * 0.5)} ${n(t + 12)} ${n(60 - h - 1)} 55Z`,
+          c,
+          FINE,
+        ),
+      ],
+    };
+  },
+  // Short, and across the forehead.
+  pixie: (c, f) => {
+    const [h, t] = [f.half, topOf(f)];
+    return {
+      back: [],
+      front: [
+        inked(
+          `M${n(60 - h + 1)} 66Q${n(60 - h - 6)} 56 ${n(60 - h - 3)} ${n(t + 12)}Q${n(60 - h)} ${n(t - 7)} 62 ${n(t - 7)}Q${n(60 + h + 3)} ${n(t - 6)} ${n(60 + h + 3)} ${n(t + 14)}Q${n(60 + h + 5)} 58 ${n(60 + h - 1)} 66L${n(60 + h - 3)} 50Q${n(60 + h * 0.6)} ${n(t + 14)} ${n(60 + h * 0.4)} ${n(t + 7)}Q${n(60 - h * 0.1)} ${n(t + 17)} ${n(60 - h + 4)} 49Z`,
+          c,
+        ),
+        line(
+          `M${n(60 + h * 0.4)} ${n(t + 6)}Q${n(60 + h * 0.1)} ${n(t)} ${n(60 - h * 0.3)} ${n(t)}`,
+          PALE_INK,
+          1.8,
+        ),
+      ],
+    };
+  },
+  // Down over the shoulders, parted at the side.
+  long: (c, f) => {
+    const [h, t] = [f.half, topOf(f)];
+    return {
+      back: [
+        inked(
+          `M${n(60 - h - 8)} 102Q${n(60 - h - 7)} 80 ${n(60 - h - 5)} 52Q${n(60 - h - 4)} ${n(t - 5)} 60 ${n(t - 7)}Q${n(60 + h + 4)} ${n(t - 5)} ${n(60 + h + 5)} 52Q${n(60 + h + 7)} 80 ${n(60 + h + 8)} 102Q60 108 ${n(60 - h - 8)} 102Z`,
+          c,
+        ),
+      ],
+      front: [
+        inked(
+          `M${n(60 - h * 0.35)} ${n(t - 5)}Q${n(60 - h - 6)} ${n(t - 2)} ${n(60 - h - 5)} 56Q${n(60 - h - 4)} 80 ${n(60 - h - 8)} 102Q${n(60 - h + 3)} 100 ${n(60 - h + 2)} 78Q${n(60 - h - 1)} 60 ${n(60 - h + 4)} 50Q${n(60 - h * 0.4)} ${n(t + 12)} ${n(60 - h * 0.35)} ${n(t - 5)}Z`,
+          c,
+          FINE,
+        ),
+        inked(
+          `M${n(60 - h * 0.35)} ${n(t - 5)}Q${n(60 + h + 5)} ${n(t - 8)} ${n(60 + h + 5)} 56Q${n(60 + h + 4)} 80 ${n(60 + h + 8)} 102Q${n(60 + h - 3)} 100 ${n(60 + h - 2)} 78Q${n(60 + h + 1)} 60 ${n(60 + h - 3)} 50Q${n(60 + h * 0.3)} ${n(t + 12)} ${n(60 - h * 0.35)} ${n(t - 5)}Z`,
+          c,
+          FINE,
+        ),
+      ],
+    };
+  },
+  // In waves down to the shoulders.
+  shoulder: (c, f) => {
+    const [h, t] = [f.half, topOf(f)];
+    return {
+      back: [
+        inked(
+          `M${n(60 - h - 4)} 92Q${n(60 - h - 13)} 84 ${n(60 - h - 7)} 74Q${n(60 - h - 13)} 62 ${n(60 - h - 5)} 52Q${n(60 - h - 7)} ${n(t - 6)} 60 ${n(t - 7)}Q${n(60 + h + 7)} ${n(t - 6)} ${n(60 + h + 5)} 52Q${n(60 + h + 13)} 62 ${n(60 + h + 7)} 74Q${n(60 + h + 13)} 84 ${n(60 + h + 4)} 92Q60 96 ${n(60 - h - 4)} 92Z`,
+          c,
+        ),
+      ],
+      front: [
+        inked(
+          `M${n(60 - h - 2)} 62Q${n(60 - h - 6)} ${n(t + 2)} ${n(60 - h * 0.3)} ${n(t - 5)}Q${n(60 + h + 4)} ${n(t - 8)} ${n(60 + h + 2)} 62Q${n(60 + h - 1)} ${n(t + 18)} ${n(60 + h * 0.5)} ${n(t + 13)}Q${n(60 + h * 0.1)} ${n(t + 9)} ${n(60 - h * 0.1)} ${n(t + 3)}Q${n(60 - h * 0.3)} ${n(t + 12)} ${n(60 - h * 0.7)} ${n(t + 14)}Q${n(60 - h + 1)} ${n(t + 20)} ${n(60 - h - 2)} 62Z`,
+          c,
+          FINE,
+        ),
+      ],
+    };
+  },
   // On its way back from the temples.
   receding: (c, f) => {
     const [h, t] = [f.half, topOf(f)];
@@ -228,6 +329,11 @@ export const TOUR_EYES: Readonly<Record<TourEyes, (f: Face, shade: string) => Pa
     flat(`${oval(60 - f.eye, 58, 3.6, 4.4)}${oval(60 + f.eye, 58, 3.6, 4.4)}`, INK),
     flat(`${oval(60 - f.eye + 1.2, 56.4, 1.3)}${oval(60 + f.eye + 1.2, 56.4, 1.3)}`, WHITE),
   ],
+  // Plainly awake.
+  open: (f) => [
+    inked(`${oval(60 - f.eye, 58, 4.8, 3.9)}${oval(60 + f.eye, 58, 4.8, 3.9)}`, WHITE, FINE),
+    flat(`${oval(60 - f.eye, 58, 2.5)}${oval(60 + f.eye, 58, 2.5)}`, INK),
+  ],
   // The motorway, mostly at night.
   tired: (f) => [
     flat(`${oval(60 - f.eye, 57.6, 2.6, 3)}${oval(60 + f.eye, 57.6, 2.6, 3)}`, INK),
@@ -249,10 +355,28 @@ export const TOUR_NOSES: Readonly<Record<TourNose, (shade: string) => Part[]>> =
     inked("M55.6 67.4Q55.4 62.4 60 61.6T64.4 67.4Q62 70 60 68.6Q58 70 55.6 67.4Z", s, 2),
   ],
   straight: () => [line("M61.5 55.5V68.4H56", INK, 2.2)],
+  dainty: () => [line("M61.4 63.4Q63.8 67.6 58.4 68", INK, 2.2)],
 };
 
 export const TOUR_MOUTHS: Readonly<Record<TourMouth, Part[]>> = {
   calm: [line("M54.5 77.4Q60 79.4 65.5 77.4", INK, 2.6), line("M57.4 82.4H62.6", PALE_INK, 1.8)],
+  // A smile with the teeth in it, all of them there.
+  laugh: [inked("M52.4 75.4Q60 77.4 67.6 75.4Q66 82 60 82T52.4 75.4Z", WHITE, 2.2)],
+  lips: [
+    flat("M53 77.4Q57 73.8 60 75.6Q63 73.8 67 77.4Q60 83.6 53 77.4Z", LIPS),
+    line("M52.6 77.2Q60 79.4 67.4 77.2", INK, 1.8),
+  ],
+};
+
+/** One brow each, up in a fine bow. */
+export const TOUR_BROWS: Readonly<Record<TourBrows, (colour: string, f: Face) => Part[]>> = {
+  arched: (c, f) => [
+    line(
+      both((x) => `M${x(f.eye - 5)} 48.6Q${x(f.eye + 2)} 42.4 ${x(f.eye + 7)} 48.4`),
+      c,
+      2.4,
+    ),
+  ],
 };
 
 export const TOUR_BEARDS: Readonly<
@@ -392,5 +516,30 @@ export const MARKS: Readonly<Record<Mark, (f: Face, shade: string) => Part[]>> =
     ),
   ],
   earring: (f) => [inked(oval(60 - f.half - 1.6, 69, 2.6), BRASS, 1.6)],
+  lashes: (f) => [
+    line(
+      both(
+        (x) =>
+          `M${x(f.eye + 4)} 55.4L${x(f.eye + 7.4)} 52.8M${x(f.eye + 5)} 57.6L${x(f.eye + 8.8)} 56`,
+      ),
+      INK,
+      1.9,
+    ),
+  ],
   mole: (f) => [flat(oval(60 + f.eye + 3, 69, 1.6), INK)],
 };
+
+/**
+ * One feature of a face with a light round what is in ink, and light lines for the faint ones: on the
+ * darkest skins the ink alone would be lost. What has white of its own needs none inside it, and the thin
+ * lines between teeth stay as they are.
+ */
+export function aglow(parts: readonly Part[], glow: string): Part[] {
+  const white = parts.some(({ fill }) => fill === WHITE);
+  return parts.flatMap((part): Part[] => {
+    if (part.stroke === PALE_INK) return [{ ...part, stroke: glow }];
+    const lost = part.stroke === null ? part.fill === INK && !white : part.width >= 1.6;
+    if (!lost || part.fill === WHITE || part.fill === BRASS) return [part];
+    return [{ d: part.d, fill: null, stroke: glow, width: part.width + 2.6 }, part];
+  });
+}
