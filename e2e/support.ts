@@ -1,4 +1,5 @@
 import { test as base, type Page, expect as playwrightExpect } from "@playwright/test";
+import { TEXT_SIZES } from "../src/platform/settings";
 import type { TestInput, TestState } from "../src/testing/hook";
 
 /**
@@ -86,6 +87,58 @@ export async function settingsPage(
 ): Promise<void> {
   await page.getByTestId(`settings-tab-${to}`).click();
   await expect(page.getByTestId(`settings-page-${to}`)).toBeVisible();
+}
+
+/**
+ * What the hand's footprint reaches into of the notes beside the board, in every size of the writing: a
+ * hazard's, a habit's, a twist's and what was just earned. With `hazards`, the hazards' notes say those of them
+ * that are the tallest in each size.
+ */
+export async function coveredNotes(
+  page: Page,
+  hazards: readonly { readonly name: string; readonly description: string }[] = [],
+): Promise<string[]> {
+  const about = hazards.map(({ name, description }) => ({ name, description }));
+  return page.evaluate(
+    ({ sizes, about }) => {
+      const root = document.querySelector<HTMLElement>("[data-text-size]");
+      if (root === null) throw new Error("no HUD on the page");
+      const points = window.__oche?.handFootprint() ?? [];
+      if (points.length < 100) throw new Error("the hand doesn't show");
+      const notes = [...root.querySelectorAll<HTMLElement>(".hud-hazard-about")];
+      const write = (note: HTMLElement | undefined, says: (typeof about)[number]): number => {
+        const [name, description] = note?.children ?? [];
+        if (note === undefined || !name || !description) throw new Error("no hazard's note");
+        name.textContent = says.name;
+        description.textContent = says.description;
+        return note.getBoundingClientRect().height;
+      };
+      const set = root.dataset.textSize;
+      const covered = sizes.flatMap((size) => {
+        root.dataset.textSize = size;
+        const tallest = about
+          .map((says) => ({ says, height: write(notes[0], says) }))
+          .sort((a, b) => b.height - a.height)
+          .slice(0, notes.length);
+        for (const [i, { says }] of tallest.entries()) write(notes[i], says);
+        return [...root.querySelectorAll<HTMLElement>(".hud-right .hud-panel, .hud-tip")]
+          .filter((e) => {
+            const box = e.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              points.some(({ x, y }) => {
+                const [left, top] = [x * window.innerWidth, y * window.innerHeight];
+                return left >= box.left && left <= box.right && top >= box.top && top <= box.bottom;
+              })
+            );
+          })
+          .map((e) => `${size}: ${e.dataset.testid}`);
+      });
+      root.dataset.textSize = set;
+      return covered;
+    },
+    { sizes: TEXT_SIZES, about },
+  );
 }
 
 /** Those of the HUD's `parts` that the hand's footprint reaches into, by test ID. */
