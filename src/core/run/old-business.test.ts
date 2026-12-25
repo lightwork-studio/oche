@@ -108,6 +108,20 @@ describe("the rules the last boss brings back", () => {
     expect(playing(["quiz-host", null, "avalanche-warden"]).quirk?.detail).not.toMatch(/question/);
   });
 
+  it("are not those of somebody an old run met as a regular, on a card, before they were a boss", () => {
+    const run = atLast(FIRST);
+    const results = run.results.map((r) =>
+      r.leg !== 3 || r.tally === null
+        ? r
+        : { ...r, tally: { ...r.tally, opponent: "tide-caller", risk: "safer" as const } },
+    );
+    const old = { ...run, results };
+    expect(quirkIdsOf(old)).toEqual([OLD_BUSINESS]);
+    const session = resumeRunSession({ run: old, leg: null }, { ladder: LADDER });
+    expect(Object.keys(session.save().leg?.numbers ?? {})).not.toContain("tide-table");
+    expect(session.quirk?.detail).toMatch(/^First a quarter of the board shuts/);
+  });
+
   it("are read out on the card in the order they come", () => {
     const rule = GAME_CONTENT.get(OLD_BUSINESS);
     expect(oldBusinessDetail(rule, FIRST)).toBe(

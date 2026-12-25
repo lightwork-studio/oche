@@ -385,7 +385,7 @@ export const BOSS_RULE_CONTENT: readonly ContentDef[] = Object.freeze([
       "High and low water take turns. High: wide trebles, narrow doubles. Low: wide doubles, narrow trebles. He knows it by heart.",
     rarity: "legendary",
     tags: ["board"],
-    effect: { type: "tide-table", numbers: { wide: 1.25, narrow: 0.5, rival: 0.85 } },
+    effect: { type: "tide-table", numbers: { wide: 1.25, narrow: 0.2, rival: 0.8 } },
   },
   {
     id: "snowed-under",

@@ -77,9 +77,16 @@ function metBefore(results: readonly LegRecord[], index: number): readonly strin
     .flatMap(({ tally }) => (tally === null ? [] : [tally.opponent]));
 }
 
-/** Whom `run` met before the leg it is at, as far as its results say. */
+/**
+ * Whom `run` met before the leg it is at with no other card to pick, as far as its results say: the bosses
+ * among them. Two people who are bosses now were on the cards as regulars once, and an old run that met them
+ * so has met no boss in them.
+ */
 export function metBy(run: Pick<Dealt, "leg" | "results">): readonly string[] {
-  return metBefore(run.results, run.leg);
+  return metBefore(
+    run.results.filter(({ tally }) => tally?.risk === null),
+    run.leg,
+  );
 }
 
 /** The content IDs of the effects that the leg's quirk is, or none (`quirkEffects`). */
