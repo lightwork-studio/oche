@@ -15,11 +15,12 @@ import {
   scoreAfter,
   spreadUnder,
   stepCareerMatch,
+  talliesOf,
 } from "./match";
 import { pressureOf } from "./pressure";
-import { isDecidingLeg, legStarter, type MatchScore, PLAYER, type Side } from "./score";
+import { isDecidingLeg, legStarter, type MatchScore, OPPONENT, PLAYER, type Side } from "./score";
 import { type MatchSetup, startScoreOf } from "./setup";
-import { tallyOf } from "./tally";
+import { NO_TALLY, tallyOf } from "./tally";
 
 /**
  * Legs of a career match that nobody plays: both sides are thrown for by the opponent AI, dart by dart
@@ -75,6 +76,32 @@ export function simulateRest(
   if (play.match.winner !== null) return simulateLegs(setup, profile, rng, legs);
   const leg = simulateLeg(setup, score, profile, rng, play.match);
   return simulateLegs(setup, profile, rng, [...legs, leg]);
+}
+
+/**
+ * The legs of a match the player gives up: the one at the oche, as far as it was thrown, and every other
+ * that is still needed go to the opponent. A dart in the air counts first, so it can still win the match.
+ */
+export function concede(match: CareerMatch, rng: Rng): readonly LegRecord[] {
+  const { setup, play, ...now } = landed(match, rng);
+  const legs = [...now.legs];
+  let { score } = now;
+  let tallies: LegRecord["tallies"] =
+    play.match.winner === null ? talliesOf({ setup, play }) : [NO_TALLY, NO_TALLY];
+  while (score.winner === null) {
+    const [thrown] = tallies;
+    legs.push({
+      set: score.sets.length - 1,
+      starter: legStarter(score),
+      winner: OPPONENT,
+      tallies,
+      played: false,
+      ...(thrown.darts === 0 ? {} : { thrown }),
+    });
+    tallies = [NO_TALLY, NO_TALLY];
+    score = scoreAfter(setup, legs);
+  }
+  return legs;
 }
 
 /** The match once the dart in the air has counted. */

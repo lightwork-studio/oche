@@ -59,9 +59,11 @@ export function ownTallies(legs: readonly LegRecord[]): readonly LegTally[] {
   return legs.map((l) => l.tallies[PLAYER]);
 }
 
-/** Whether the last leg decided the match for either player. */
+/** Whether the last leg decided the match for either player, and was thrown to its end. */
 export function wentToTheEnd(setup: MatchSetup, legs: readonly LegRecord[]): boolean {
-  return legs.length > 0 && isDecidingLeg(setup.length, scoreAfter(setup, legs.slice(0, -1)));
+  const last = legs.at(-1);
+  if (last === undefined || last.tallies[last.winner].checkout === null) return false;
+  return isDecidingLeg(setup.length, scoreAfter(setup, legs.slice(0, -1)));
 }
 
 export const NO_STATS: SeasonStats = Object.freeze({

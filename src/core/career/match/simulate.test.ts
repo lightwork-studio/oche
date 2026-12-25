@@ -15,7 +15,14 @@ import {
   viewOf,
 } from "./match";
 import type { MatchSetup } from "./setup";
-import { drawLots, fromTheDecider, nearerTheBull, simulateLegs, simulateRest } from "./simulate";
+import {
+  concede,
+  drawLots,
+  fromTheDecider,
+  nearerTheBull,
+  simulateLegs,
+  simulateRest,
+} from "./simulate";
 import { statsOf } from "./tally";
 
 const start = (setup: Partial<MatchSetup> = {}, legs: readonly LegRecord[] = [], seed = "m") =>
@@ -178,6 +185,36 @@ describe("legs nobody plays", () => {
       ...good.slice(0, 15).map(() => poor),
     ]);
     expect(mixed.average).toBeLessThan(0.9 * honest);
+  });
+
+  it("go to the opponent when the player gives up, with what was thrown of the one in play", () => {
+    const { match } = playOn(start(), createRng("up"), (m) => m.play.timeMs > 25_000);
+    const legs = concede(match, createRng("up rest"));
+    expect(legs.map((l) => [l.winner, l.played])).toEqual([
+      [1, false],
+      [1, false],
+    ]);
+    const [left, none] = legs;
+    expect(left?.thrown?.darts).toBeGreaterThan(3);
+    expect(left?.tallies[0]).toEqual(left?.thrown);
+    expect(left?.tallies[1].darts).toBeGreaterThan(0);
+    expect(none).toMatchObject({ starter: 1, tallies: [{ darts: 0 }, { darts: 0 }] });
+    expect(none).not.toHaveProperty("thrown");
+    expect(scoreAfter(SETUP, legs).winner).toBe(1);
+  });
+
+  it("aren't given up any more once the dart that wins the match is in the air", () => {
+    const setup = { startScore: 40, length: { legs: 1 } };
+    for (let i = 0; i < 200; i++) {
+      const rng = createRng(`last${i}`);
+      const { match } = playOn(start(setup, [], `last${i}`), rng, (m) => m.play.phase === "flight");
+      if (match.play.turn !== 0 || match.play.darts.at(-1)?.hit.score !== 40) continue;
+      const legs = concede(match, rng);
+      expect(legs).toHaveLength(1);
+      expect(legs[0]).toMatchObject({ winner: 0, played: true });
+      return;
+    }
+    throw new Error("nobody hits the double");
   });
 
   it("can be thrown by the worst player there is", () => {

@@ -13,7 +13,7 @@ import {
   stepCareerMatch,
 } from "../core/career/match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../core/career/match/save";
-import { OPPONENT, PLAYER, type Side } from "../core/career/match/score";
+import { legsWon, OPPONENT, PLAYER, type Side } from "../core/career/match/score";
 import type { MatchSetup } from "../core/career/match/setup";
 import { nearerTheBull, throwForBull } from "../core/career/match/simulate";
 import type { EventKind, EventPlan } from "../core/career/tour/types";
@@ -28,6 +28,7 @@ import {
   type ThrownDart,
 } from "../core/play/play";
 import { createRng, type Rng, type RngStream } from "../core/rng";
+import { onLeave } from "../platform/leaving";
 import type { OpponentPace } from "../platform/settings";
 import { careerCues, heartShown } from "./career-cues";
 import { isStage, venueFor } from "./career-venues";
@@ -42,7 +43,8 @@ import { entranceAt, WALK_ON_CHEER_MS, WALK_ON_MS } from "./walk-on";
  * that decides who starts, the legs with their breaks, and the end, where the result goes to the career.
  *
  * The match is kept (`keep`) after every leg, and whenever the player stops: on a pause, on the way out and
- * when the page is hidden or closed. It goes on from there to the dart.
+ * when the page is hidden or closed. It goes on from there to the dart. The throw at the bull is kept as the
+ * player's dart leaves the hand, so nobody can come back for a better one.
  *
  * An opponent's visit takes as long as the player likes. However fast it goes, it is made of the same steps,
  * so the darts are the same ones.
@@ -53,9 +55,15 @@ export interface CareerGameOptions {
   readonly api: Pick<CareerApi, "due" | "player" | "keepMatch" | "giveUp" | "takeOn">;
   /**
    * Keeps the career, and says what the player should know of it. With another `career` in the answer, the
-   * match has gone on elsewhere: it ends here, and that one is left with.
+   * match has gone on elsewhere: it ends here, and that one is left with. As the page is left, `leftMs` says
+   * how long it may still wait for held files.
    */
-  keep(career: Career): { readonly note: string | null; readonly career?: Career };
+  keep(
+    career: Career,
+    leftMs?: () => number,
+  ): { readonly note: string | null; readonly career?: Career };
+  /** Whether `career` still has to be saved, as it couldn't be before. */
+  readonly unsaved?: boolean;
   /**
    * Reads what was kept last back in full, which takes longer than a frame. Called where nobody throws, so
    * that keeping the match never has to do it.
@@ -157,7 +165,8 @@ interface Bull {
   readonly ms: number;
   readonly mine: ThrownDart | null;
   readonly theirs: ThrownDart | null;
-  readonly starter: Side | null;
+  /** Their dart and who starts, settled as the player's dart leaves the hand. */
+  readonly settled: { readonly theirs: ThrownDart; readonly starter: Side | null } | null;
 }
 
 export function createCareerGame(options: CareerGameOptions): CareerGame {
@@ -171,8 +180,8 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   let { match, rng }: { match: CareerMatch; rng: RngStream } = restoreMatch(at.snapshot);
   const seed = at.snapshot.rng.seed;
 
-  /** Whether something has happened since the match was last kept. */
-  let dirty = false;
+  /** Whether something has happened since the career was last kept. */
+  let dirty = options.unsaved === true;
   let done = false;
   let paused = false;
   let held = false;
@@ -186,7 +195,6 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   /** Whether a press has asked for one of the two since the last step, and whether it had before that one. */
   let spending = false;
   let spent = false;
-  let won: CareerNow["won"] = phaseOf(match) === "leg-over" ? "leg" : null;
   let lastEvents: readonly CareerEvent[] = [];
   let beatSounds = false;
 
@@ -206,7 +214,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   options.prove?.();
 
   const fresh = match.legs.length === 0 && match.play.timeMs === 0;
-  const bullRng = createRng(`${seed}/bull`);
+  /** The darts at the bull are other ones for every throw, and the same ones when the player comes back. */
+  const chanceOfBull = (): Rng => createRng(`${seed}/bull/${rng.draws}`);
+  let bullRng = chanceOfBull();
   let bull: Bull | null =
     fresh && match.setup.opponent !== null && throwsForBull(event.kind)
       ? openBull(match.setup, bullRng)
@@ -218,14 +228,15 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   let cheer = false;
   let bullState: { readonly from: Bull; readonly state: PlayState } | null = null;
 
-  const keepNow = (): void => {
-    if (done || !dirty || career.match === null) return;
+  const keepNow = (leftMs?: () => number): void => {
+    if (done || !dirty) return;
     dirty = false;
-    career = api.keepMatch(career, snapshotOf());
-    keep();
+    // Once the match is won, its result is in the career.
+    if (career.match !== null) career = api.keepMatch(career, snapshotOf());
+    keep(leftMs);
   };
-  const keep = (): void => {
-    const kept = options.keep(career);
+  const keep = (leftMs?: () => number): void => {
+    const kept = options.keep(career, leftMs);
     problem = kept.note;
     if (kept.career === undefined) {
       // What couldn't be saved is tried again at the next chance, even if nothing happens until then.
@@ -260,7 +271,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     pause();
   };
   page?.events.addEventListener("visibilitychange", onVisibility);
-  page?.events.addEventListener("pagehide", keepNow);
+  const stayed = page === null ? null : onLeave(page.events, "run", keepNow);
   page?.events.addEventListener("blur", pause);
   page?.events.addEventListener("webglcontextlost", pause, { capture: true });
 
@@ -292,44 +303,60 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const advance = (input: OcheInput, dtMs: number, next = false): readonly CareerEvent[] => {
     const step = stepCareerMatch(match, { ...input, next }, dtMs, rng);
     match = step.match;
-    dirty = true;
+    // Nothing happens to the career any more once the result is in it.
+    if (career.match !== null) dirty = true;
     const { events } = step;
     if (events.some((e) => e.type === "legStarted")) {
       config = legConfig();
-      won = null;
       overMs = 0;
     }
-    if (events.some((e) => e.type === "legWon")) {
-      won = events.some((e) => e.type === "matchWon")
-        ? "match"
-        : events.some((e) => e.type === "setWon")
-          ? "set"
-          : "leg";
-      keepNow();
-    }
+    if (events.some((e) => e.type === "legWon")) keepNow();
     return events;
+  };
+
+  /**
+   * Throws their dart at the bull and settles who starts, with the player's dart on its way to `landing`. It
+   * is kept at once: the match has begun then, or there is another throw with other darts.
+   */
+  const settleBull = (landing: ThrownDart["landing"], now: Bull, dtMs: number): Bull["settled"] => {
+    const { opponent } = match.setup;
+    if (opponent === null) return null;
+    const theirs = dartAt(throwForBull(opponent.profile, bullRng), now.play);
+    const starter = nearerTheBull(landing, theirs.landing);
+    if (starter === null) rng.next();
+    else {
+      match = startCareerMatch({ ...match.setup, firstStarter: starter }, rng);
+      config = legConfig();
+      // One step into the match, nobody asks any more who starts it.
+      match = stepCareerMatch(match, { aim: null, breathe: false, throw: false }, dtMs, rng).match;
+    }
+    dirty = true;
+    keepNow();
+    return { theirs, starter };
   };
 
   const stepBull = (input: OcheInput, dtMs: number): readonly PlayEvent[] => {
     if (bull === null) return [];
     const ms = bull.ms + dtMs;
-    const { opponent } = match.setup;
-    if (opponent === null) return [];
     if (bull.stage === "yours") {
       const step = stepPlay(bull.play, bull.config, input, dtMs, bullRng);
       const landed = step.state.darts.find((d) => d.stuck) ?? null;
       const late = step.events.some((e) => e.type === "timedOut");
-      bull =
-        landed === null && !late
-          ? { ...bull, play: step.state }
-          : { ...bull, play: step.state, stage: "theirs", ms: 0, mine: landed };
+      const released = step.events.find((e) => e.type === "released");
+      bull = { ...bull, play: step.state };
+      if (released !== undefined || late) {
+        // A dart that was never thrown is further off than any other.
+        const landing = released?.dart.landing ?? { x: 1000, y: 0 };
+        bull = { ...bull, settled: settleBull(landing, bull, dtMs) };
+      }
+      if (landed !== null || late) bull = { ...bull, stage: "theirs", ms: 0, mine: landed };
       return bare(step.events);
     }
     if (bull.stage === "theirs") {
       const { flightMs } = bull.config;
       const before = bull.ms;
-      if (before < BULL_BEAT_MS && ms >= BULL_BEAT_MS) {
-        const theirs = dartAt(throwForBull(opponent.profile, bullRng), bull.play);
+      if (before < BULL_BEAT_MS && ms >= BULL_BEAT_MS && bull.settled !== null) {
+        const { theirs } = bull.settled;
         bull = { ...bull, ms, theirs };
         return [{ type: "released", player: OPPONENT, dart: theirs }];
       }
@@ -338,25 +365,19 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         return [];
       }
       const theirs = { ...bull.theirs, stuck: true, outcome: "scored" as const, points: 0 };
-      // A dart that was never thrown is further off than any other.
-      const mine = bull.mine?.landing ?? { x: 1000, y: 0 };
-      const starter = nearerTheBull(mine, theirs.landing);
-      bull = { ...bull, ms: 0, stage: "over", theirs, starter };
+      bull = { ...bull, ms: 0, stage: "over", theirs };
       return [landedDart(theirs, OPPONENT)];
     }
     bull = { ...bull, ms };
     if (ms < BULL_LOOK_MS && !skipAsked) return [];
     skipAsked = false;
     holdMs = PRESS_GUARD_MS;
-    const { starter } = bull;
-    if (starter === null) {
+    if (bull.settled?.starter == null) {
+      bullRng = chanceOfBull();
       bull = openBull(match.setup, bullRng);
       return [{ type: "cleared" }];
     }
     bull = null;
-    match = startCareerMatch({ ...match.setup, firstStarter: starter }, rng);
-    config = legConfig();
-    dirty = true;
     keepNow();
     options.prove?.();
     return [{ type: "cleared" }];
@@ -403,7 +424,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
 
   const asked = (): void => {
     if (over() || paused || held || holdMs > 0) return;
-    if (won !== null && match.play.phase === "leg-over") nextAsked = overMs >= PRESS_GUARD_MS;
+    if (match.play.phase === "leg-over") nextAsked = overMs >= PRESS_GUARD_MS;
     else if (canSkip()) skipAsked = true;
     spending = skipAsked || nextAsked;
   };
@@ -450,7 +471,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       if (phase !== "leg") {
         const unproven = overMs < PROVE_MS;
         overMs += dtMs;
-        const byItself = won === "leg" && overMs >= LEG_BREAK_MS;
+        const byItself = wonIn(match) === "leg" && overMs >= LEG_BREAK_MS;
         const next = phase === "leg-over" && (nextAsked || byItself);
         nextAsked = false;
         if (next) holdMs = PRESS_GUARD_MS;
@@ -490,6 +511,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     resultAction() {
       if (phaseOf(match) === "leg-over") nextAsked = true;
       else if (match.score.winner !== null && !done) {
+        // The last chance to save a result that couldn't be.
+        keepNow();
+        if (done) return;
         end();
         options.onDone(career, problem);
       }
@@ -530,7 +554,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       match,
       bull: bull === null ? null : bullNow(bull),
       walkOn: walkOnNow(),
-      won: match.play.phase === "leg-over" ? won : null,
+      won: match.play.phase === "leg-over" ? wonIn(match) : null,
       overMs,
       heart: heartOf(),
       canSkip: canSkip(),
@@ -541,7 +565,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     }),
     dispose() {
       page?.events.removeEventListener("visibilitychange", onVisibility);
-      page?.events.removeEventListener("pagehide", keepNow);
+      stayed?.();
       page?.events.removeEventListener("blur", pause);
       page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
       picture?.dispose();
@@ -576,15 +600,24 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   }
 }
 
+/** What the leg that is over ended with it: a set, whose place the next one has taken, or the match. */
+function wonIn(match: CareerMatch): "leg" | "set" | "match" {
+  if (match.score.winner !== null) return "match";
+  const inSets = match.setup.length.sets !== undefined;
+  return inSets && legsWon(match.score).every((n) => n === 0) ? "set" : "leg";
+}
+
 function openBull(setup: MatchSetup, rng: Rng): Bull {
   const config: PlayConfig = { ...configFor(setup, PLAYER, 1), throw: handFor(setup).throw };
   const play = startPlay(config, rng);
-  return { config, play, stage: "yours", ms: 0, mine: null, theirs: null, starter: null };
+  return { config, play, stage: "yours", ms: 0, mine: null, theirs: null, settled: null };
 }
 
-function bullNow({ stage, starter, mine, theirs }: Bull): BullNow {
+function bullNow({ stage, settled, mine, theirs }: Bull): BullNow {
   const off = (dart: ThrownDart | null): number | null =>
     dart?.stuck === true ? Math.hypot(dart.landing.x, dart.landing.y) : null;
+  // Nobody is told before both darts are in the board.
+  const starter = stage === "over" ? (settled?.starter ?? null) : null;
   return { stage, starter, off: [off(mine), off(theirs)] };
 }
 

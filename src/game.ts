@@ -4,6 +4,7 @@ import { createRunScene } from "./render/run-scene";
 import type { SceneFactory } from "./render/view";
 import { createCareerShell } from "./ui/career/career-shell";
 import { createSavedCareer } from "./ui/career/saved-career";
+import { CAREER_PLAIN, careerLine as careerLineOf } from "./ui/career/title-line";
 
 /**
  * The whole game: the title with its runs, and the career behind it. Both keep their files in `storage`,
@@ -14,8 +15,9 @@ export function createGame(storage?: SaveStorage | null): SceneFactory {
     const saves = storage === undefined ? pageStorage(window).saves : storage;
     // The title is made anew each time the player comes back to it, and goes on with its seeds.
     const seeds = { used: 0 };
+    const careerLine = { plain: CAREER_PLAIN, read: () => careerLineOf(saves) };
     return createCareerShell(
-      (onCareer) => createRunScene({ storage: saves, seeds, onCareer }),
+      (onCareer) => createRunScene({ storage: saves, seeds, onCareer, careerLine }),
       (onQuit) => createSavedCareer(saves, { onQuit }),
     )(ctx);
   };

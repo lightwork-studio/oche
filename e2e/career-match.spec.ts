@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { DisplayState } from "../src/platform/desktop";
+import { dailyLine, keepNumbers } from "../src/ui/daily-model";
 import { focused, PAD, plugIn, tap } from "./gamepad";
 import {
   advance,
@@ -330,7 +331,19 @@ test("the career behind the game's title leaves the run, its save and its seeds 
     );
   const before = await filesOfRun();
   expect(before.map(([key]) => key)).toContain("oche.save.run");
-  await page.getByTestId("open-career").click();
+  // Two tiles side by side, equally large, that the arrow keys go between.
+  const [daily, career] = [page.getByTestId("daily-run"), page.getByTestId("open-career")];
+  await expect(page.getByTestId("open-career-line")).toHaveText("Start a new one");
+  const [one, other] = [await daily.boundingBox(), await career.boundingBox()];
+  expect(other?.y).toBe(one?.y);
+  expect(other?.height).toBe(one?.height);
+  expect(other?.width).toBeCloseTo(one?.width ?? 0, 0);
+  await daily.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(career).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("start-lesson")).toBeFocused();
+  await career.click();
   await settle(page);
   await page.getByTestId("career-start").click();
   await expect(page.getByTestId("career-office")).toBeVisible();
@@ -350,10 +363,17 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await page.getByTestId("career-leave").click();
   await settle(page);
   expect(await filesOfRun()).toEqual(before);
+  await expect(page.getByTestId("open-career-line")).toHaveText("Season 1, week 1");
 
   // The title is as full as it gets now.
+  const day = "2026-09-30";
+  const best = { won: false, legs: 12, points: 123456, eased: true };
+  const longest = keepNumbers(dailyLine(day, { day, leg: 11, legs: 13 }, best));
   const faultsOfTitle = async () => {
     const faults: string[] = [];
+    await page.getByTestId("daily-line").evaluate((line, text) => {
+      line.textContent = text;
+    }, longest);
     for (const [width, height] of WINDOWS) {
       await page.setViewportSize({ width, height });
       await drawFrame(page);

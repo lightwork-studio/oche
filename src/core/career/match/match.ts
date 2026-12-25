@@ -375,7 +375,10 @@ function legIsWon(match: CareerMatch, winner: Side, before: readonly PlayEvent[]
 }
 
 /** Both players' darts in the leg at the oche. */
-function talliesOf({ setup, play }: CareerMatch): readonly [LegTally, LegTally] {
+export function talliesOf({
+  setup,
+  play,
+}: Pick<CareerMatch, "setup" | "play">): readonly [LegTally, LegTally] {
   const rules = { startScore: startScoreOf(setup), doubleIn: setup.length.doubleIn === true };
   const leg = currentLeg(play.match);
   return [tallyOf(leg, PLAYER, rules), tallyOf(leg, OPPONENT, rules)];

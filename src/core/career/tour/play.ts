@@ -345,7 +345,8 @@ function payAndForm(draft: Draft, draw: EventDraw, paid: ReadonlyMap<PersonId, n
         [a, result.averages[0]],
         [b, result.averages[1]],
       ] as const) {
-        if (id === null) continue;
+        // Without darts, in a match given up early, there is no average to go by.
+        if (id === null || average === 0) continue;
         const [sum, n] = played.get(id) ?? [0, 0];
         played.set(id, [sum + average, n + 1]);
       }
