@@ -224,7 +224,7 @@ export const HABIT_CONTENT: readonly ContentDef[] = Object.freeze([
       "Leaves the window open. Your aim sways more every visit, until you hit the bull, inner or outer.",
     rarity: "common",
     tags: ["aim"],
-    effect: { type: "ill-wind", numbers: { cap: 4, perLevel: 0.2 } },
+    effect: { type: "ill-wind", numbers: { cap: 4, perLevel: 0.25 } },
   },
   {
     id: "seen-it-before",
