@@ -498,6 +498,7 @@ test("an offer is answered, and money buys something", async ({ page }) => {
   await off.click({ force: true });
   await expect(account).toHaveText(before ?? "");
   await buys.first().focus();
+  await advance(page, 20);
   const bought = (await focused(page)) ?? "";
   await page.keyboard.press("Enter");
   await expect(account).not.toHaveText(before ?? "");
