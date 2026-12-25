@@ -253,6 +253,7 @@ describe("the run in the game", () => {
     expect(game.run()?.screen).toBe("style");
     game.back?.();
     expect(game.run()).toMatchObject({ screen: "summary", seed: "lost" });
+    idle(game, SCREEN_GUARD_MS);
     game.quitToMenu?.();
     game.newRun?.();
     game.back?.();
@@ -448,6 +449,7 @@ describe("the run in the game", () => {
     expect(title.run()?.screen).toBe("title");
 
     // From the summary, back to the title, which has nothing to continue either.
+    idle(game, SCREEN_GUARD_MS);
     game.quitToMenu?.();
     expect(game.run()).toMatchObject({ screen: "title", canContinue: false });
   });
@@ -588,11 +590,9 @@ describe("the run in the game", () => {
       expect(first.run()?.screen).toBe("title");
     });
 
-    it("keeps its own run when the file was damaged since", () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      const storage = memorySaveStorage();
+    /** A tab at the title. The last save is that of a dart, so the backup is one behind. */
+    const aheadOfBackup = (storage: ReturnType<typeof memorySaveStorage>): RunGame => {
       const game = inRun("mine", { storage });
-      // The last save is that of a dart, so the backup is one behind.
       const thrown = (): number => currentLeg(game.state.match).visits.length;
       play(game, 900);
       const before = thrown();
@@ -600,6 +600,13 @@ describe("the run in the game", () => {
       expect(thrown()).toBe(before + 1);
       game.pause?.();
       game.quitToMenu?.();
+      return game;
+    };
+
+    it("keeps its own run when the file was damaged since", () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const storage = memorySaveStorage();
+      const game = aheadOfBackup(storage);
       const { darts } = game.run()?.stats ?? {};
       const older = createRunGame("older", {
         storage: memorySaveStorage({ [FILES.save]: storage.files.get(FILES.backup) ?? "" }),
@@ -620,6 +627,48 @@ describe("the run in the game", () => {
       game.continueRun?.();
       expect(game.state.match).toEqual(match);
       vi.restoreAllMocks();
+    });
+
+    it("keeps its own run when only the damaged file's backup is held for a moment", () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const storage = memorySaveStorage();
+      const game = aheadOfBackup(storage);
+      const { match } = game.state;
+      storage.files.set(FILES.save, "{ cut off");
+      const { read } = storage;
+      let held = true;
+      storage.read = (name) => {
+        if (held && name === FILES.backup) {
+          held = false;
+          throw new Error("EBUSY");
+        }
+        return read(name);
+      };
+      game.newRun?.();
+      expect(held).toBe(false);
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "mine", canContinue: true });
+      expect(game.state.match).toEqual(match);
+      vi.restoreAllMocks();
+    });
+
+    it("goes back to the title from the styles when a run in play took the summary's place", () => {
+      const storage = memorySaveStorage();
+      const game = inRun("mine", { storage });
+      finish(game, false);
+      game.resultAction();
+      idle(game, SCREEN_GUARD_MS);
+      expect(game.run()).toMatchObject({ screen: "summary", status: "lost" });
+      const other = createRunGame("theirs", { storage });
+      idle(other, SCREEN_GUARD_MS);
+      other.newRun?.();
+      pickStyle(other);
+      game.newRun?.();
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "theirs" });
+      idle(game, SCREEN_GUARD_MS);
+      game.confirmNewRun?.();
+      expect(game.run()?.screen).toBe("style");
+      game.back?.();
+      expect(game.run()).toMatchObject({ screen: "title", seed: "theirs", canContinue: true });
     });
 
     it("leaves a newer version's save alone that took the run's place", () => {

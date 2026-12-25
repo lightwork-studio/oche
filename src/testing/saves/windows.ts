@@ -84,7 +84,7 @@ interface Window {
 }
 
 /** What the player does in a window without playing. */
-const IDLE: readonly string[] = ["title", "wait", "crash", "close"];
+const IDLE: readonly string[] = ["pause", "title", "wait", "crash", "close"];
 /** What they do in none. */
 const OUTSIDE: readonly string[] = ["hold", "free", "damage"];
 
@@ -282,7 +282,14 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
         ? `goes on with ${run.daily === null ? run.seed : "daily"} (${run.number})`
         : null;
     },
+    pause(_w, game) {
+      if (game.run()?.screen !== null || game.paused === true) return null;
+      game.pause?.();
+      return "stands still";
+    },
     lose(w, game) {
+      // It may lead to the title, or to another run than the one that stood still.
+      game.resume?.();
       const run = game.run();
       if (run?.screen !== null) return null;
       for (let i = 0; i < 40_000 && game.state.phase !== "leg-over"; i++) {
@@ -298,6 +305,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
       return "loses the leg";
     },
     play(_w, game) {
+      game.resume?.();
       const ms = 100 + Math.round(rng.next() * 2400);
       pass(game, ms, rng);
       return `${ms} ms`;
@@ -345,7 +353,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   };
   // How often each comes up.
   const often = [
-    ...["run", "run", "daily", "daily", "goOn", "goOn", "play", "play", "play", "lose"],
+    ...["run", "run", "daily", "daily", "goOn", "goOn", "play", "play", "play", "pause", "lose"],
     ...[
       "title",
       "wait",

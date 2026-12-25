@@ -459,6 +459,9 @@ and gold, and one point more of run score.
 **Two tabs.** The browser can have the game open twice. So New run, the start of a daily run and Continue look
 at the run's file once more: if another tab has written it, its run is the one the question asks about and
 Continue goes on with. If that run is over and its summary wasn't seen in any tab, the summary comes up first.
+Resume looks too, and so does closing the settings at the oche: if another tab has written the file, the title
+comes up and offers what it holds. If the file can't be read then, or is damaged, the run at the oche goes on.
+If it was written but can't be loaded yet, the title waits for it.
 A tab in which nothing was played since it last tried to save never writes over what another tab has saved
 since: not to give its run a number, and not to try a failed save again. So when a save fails and the player
 goes on in another tab, the first one gives way, and what it couldn't save of a run in play is lost. If it
@@ -785,6 +788,9 @@ an aim, a throw, a push and whether the breath is held.
   they are, as a newer save is: the game plays with its defaults, keeps no change, and says so on the title
   and in the settings. A change goes on top of what the file holds by then, so two tabs don't undo each other's.
   What this version doesn't know in it stays, such as the hints and keys of a newer one.
+  Two limits: a change that couldn't be stored goes over a later one of the same setting in another tab, once it
+  can be. And with a newer version's settings nobody can note that a summary was seen, so the summary of the
+  last run, if that is over, comes up at every start.
 - **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
   `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
   save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game

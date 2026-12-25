@@ -891,6 +891,21 @@ describe("the run save slot", () => {
     expect(slot.peekOthers()).toBeNull();
   });
 
+  it("knows the backup it has loaded, however the save is damaged after that", () => {
+    const storage = memorySaveStorage({ x: "bad", "x.backup": "1" });
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text.startsWith("bad")) throw new Error(text);
+        return text;
+      },
+    });
+    expect(slot.load()).toMatchObject({ status: "loaded", from: "backup", value: "1" });
+    storage.files.set("x", "bad again");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.set("x.backup", "theirs");
+    expect(slot.peekOthers()).toBe("theirs");
+  });
+
   it("says whether someone else saved since a save that failed, too", () => {
     const storage = memorySaveStorage({ x: "1" });
     const { read, write } = storage;

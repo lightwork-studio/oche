@@ -251,7 +251,8 @@ export interface RunGame extends OcheGame {
  *   seed, or goes back to the title.
  * - **The summary comes up once,** however the player leaves the last result: quitting from there leads to it,
  *   and when the game was closed instead, the next title gives way to it (`summaries.ts`). It counts as seen
- *   after `SCREEN_GUARD_MS`, or once the player leaves it. Leaving it saves the run only if that failed before.
+ *   after `SCREEN_GUARD_MS`. Until then its buttons do nothing, so a press meant for the result doesn't take it
+ *   away. Leaving it saves the run only if that failed before.
  * - **The shop.** "Next leg" opens the shop (`core/run/shop.ts`) first. The player buys, sells
  *   and rerolls there, and its Continue button starts the next leg. For `SCREEN_GUARD_MS` after
  *   it comes up, it ignores its buttons, so a press meant for the button before doesn't buy.
@@ -270,7 +271,8 @@ export interface RunGame extends OcheGame {
  *   Opening the settings at the oche does the same without the menu (`settingsOver`), until they close.
  *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
  *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
- *   menu shows the run's seed, resumes, and quits to the title.
+ *   menu shows the run's seed, resumes, and quits to the title. If another tab has saved a newer run
+ *   by the time the player resumes, the title comes up instead and offers that one (`overtaken`).
  * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
  *   out or is cleared, when a leg ends, after everything done in the shop, when the shop closes,
  *   when the next leg starts (with the card picked for it), and when it is paused. Quitting to the
@@ -594,7 +596,7 @@ export function createRunGame(
     standBy: (dtMs) => tryAgain(dtMs),
     forget: () => earned.clear(),
     showMissed() {
-      if (screen === "title" && unseen) showSummary(true);
+      if (screen === "title" && unseen) showSummary();
     },
     get unsaved() {
       return unsaved();
@@ -618,11 +620,9 @@ export function createRunGame(
   const lookForUnseen = (): void => {
     unseen = started && session.run.status !== "playing" && !summaries.has(session.run);
   };
-  /** Whether the summary came up unasked: a press right after that was meant for what was there before. */
-  let unasked = false;
   /**
-   * Whether the summary on show still has to be noted as seen: once it has been up for its guard time, or as
-   * the player leaves it. A game that stops before it was drawn shows it again.
+   * Whether the summary on show still has to be noted as seen, once it has been up for its guard time. The
+   * player can't leave it before. A game that stops before it was drawn shows it again.
    */
   let unnoted = false;
   const noteSummary = (): void => {
@@ -638,11 +638,10 @@ export function createRunGame(
     // one since, so leaving the summary mustn't save this one again, unless that failed.
     if (failures === 0) dirty = false;
   };
-  const showSummary = (byItself = false): void => {
+  const showSummary = (): void => {
     screen = "summary";
     shown = null;
     pending = null;
-    unasked = byItself;
     summaryUp();
   };
   lookForUnseen();
@@ -727,7 +726,7 @@ export function createRunGame(
       if (theirs === null || theirs === "held" || !wasBefore(theirs.run)) readAgain(haste());
     }
     if (session === known || !unseen) return false;
-    showSummary(true);
+    showSummary();
     return true;
   };
   /** Asks before a new run replaces a run the player wasn't asked about: another tab may just have started it. */
@@ -812,7 +811,6 @@ export function createRunGame(
     inSlot = false;
     pending = null;
     screen = null;
-    news = true;
     saveNow();
     // The player may have dismissed it for the run before.
     if (slot.locked) notice = "locked";
@@ -828,8 +826,29 @@ export function createRunGame(
     flush();
     keeper?.save(patience.haste());
   };
-  /** The player is back at the oche. */
+  /**
+   * Whether the run at the oche isn't the one to go on with any more, since another tab went on with it or
+   * started its own while this one stood still. Then the title offers what the file holds, or the summary is up
+   * if it ended there. A run that is over stays for its result, and never goes over another one.
+   */
+  const overtaken = (): boolean => {
+    if (session.run.status !== "playing" || slot.locked) return false;
+    const known = session;
+    if (findSaved()) return true;
+    if (session === known && !slot.locked) return false;
+    backToTitle();
+    return true;
+  };
+  /** The title comes up in place of a run that the file no longer holds, or that nobody can say that of. */
+  const backToTitle = (): void => {
+    if (slot.locked) notice = "locked";
+    screen = "title";
+    shown = null;
+    pending = null;
+  };
+  /** The player goes back to the oche. */
   const goOn = (): void => {
+    if (overtaken()) return;
     session.guard(guardMs);
     // A screen under the pause menu starts its guard again, so the click that resumed doesn't
     // act on it.
@@ -981,10 +1000,9 @@ export function createRunGame(
       if (screen === "confirm" ? !ready("confirm") : screen !== "title") return;
       if (!canContinue()) return;
       if (findSaved()) return;
-      if (!canContinue()) {
-        // It ended in another tab.
-        screen = "title";
-        pending = null;
+      // It ended in another tab, or that has saved something that can't be loaded yet.
+      if (!canContinue() || slot.locked) {
+        backToTitle();
         return;
       }
       pending = null;
@@ -1090,15 +1108,15 @@ export function createRunGame(
     quitToMenu() {
       if (held) return;
       if (!paused && screen !== "summary") return;
-      if (screen === "summary" && unasked && !ready("summary")) return;
+      // Too soon after the summary came up: the press was meant for what was there before.
+      if (screen === "summary" && !ready("summary")) return;
       // Pausing has saved the run already. Another tab may have saved a newer one since.
       if (started && dirty) save(SAVE_WAIT_MS);
       else keeper?.save(SAVE_WAIT_MS);
-      if (screen === "summary") noteSummary();
       paused = false;
       if (screen === null && started && session.run.status !== "playing") {
         // The last leg's result is on show, and the summary is still to come.
-        showSummary(true);
+        showSummary();
         return;
       }
       screen = "title";

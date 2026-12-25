@@ -224,6 +224,7 @@ test.describe("with a gamepad only", () => {
     await page.goto(scenarioUrl("run-summary", "1"));
     await waitForReady(page);
     await moves(page, PAD.right, "summary-new-run");
+    await advance(page, GUARD_MS);
     await tap(page, PAD.b);
     await advance(page, 20);
     expect((await readState(page)).run?.screen).toBe("title");

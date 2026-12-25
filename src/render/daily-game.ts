@@ -231,6 +231,8 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     | "dispose"
     | "newRun"
     | "back"
+    | "resume"
+    | "settingsOver"
     | "quitToMenu"
     | "dismissNotice"
     | "hudRun"
@@ -269,6 +271,13 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     },
     back() {
       leaving(() => (dailyOn() ? daily : other).back?.());
+    },
+    // Another tab may have the run by now, and then these lead to the title too.
+    resume() {
+      leaving(() => (dailyOn() ? daily : other).resume?.());
+    },
+    settingsOver(open) {
+      leaving(() => (dailyOn() ? daily : other).settingsOver?.(open));
     },
     quitToMenu() {
       leaving(() => (dailyOn() ? daily : other).quitToMenu?.());
