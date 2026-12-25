@@ -1716,17 +1716,17 @@ button.career-slot:hover {
   min-height: 0;
 }
 
-.career-account > .career-label {
-  margin-top: var(--kit-space-4);
-}
-
-.career-account > :not(.career-ledger) {
+.career-account > * {
   flex: none;
 }
 
-.career-ledger {
-  flex: 1 1 calc(140 * var(--u));
-  min-height: calc(120 * var(--u));
+.career-account > .career-account-pages {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.career-account-pages > .career-label {
+  margin-top: var(--kit-space-4);
 }
 
 .career-sums {
@@ -2021,12 +2021,7 @@ button.career-slot:hover {
 
   /* The account is as high as it is, and the page scrolls. */
   .career-money {
-    grid-template-rows: auto;
-    align-content: start;
-  }
-
-  .career .career-money > .hud-scrolls {
-    overflow: visible;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   /* The sections stand over the tree, which needs all the width. */
