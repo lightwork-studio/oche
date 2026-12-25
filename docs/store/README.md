@@ -21,6 +21,8 @@ scripts that run again after a change. Nothing comes from elsewhere, so nothing 
 looking at every capsule: a longer word gets smaller, because it keeps its width. A test finds the name written
 out anywhere else in `src/ui` and `index.html`. These can't take it from there, or shouldn't:
 
+- **The page while it loads** (`index.html`), which shows the name before any script is there. A test fails
+  until it is the same.
 - **The desktop build** (`electron/`): the program and its ZIP (`package.ts`), the window's title (`version.ts`),
   the messages when it can't start or has stopped and the save folder (`main.ts`), and the icon's own title
   (`icon.svg`). They are plain Node.js, apart from the page. **Renaming the save folder leaves the players' saves

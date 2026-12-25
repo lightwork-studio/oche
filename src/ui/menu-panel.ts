@@ -160,6 +160,9 @@ export function createMenuPanel(
   const pauseUncounted = el("div", "hud-menu-hint hud-daily-uncounted", "pause-uncounted");
   const pauseSeed = createSeedBox("pause-seed", win);
   const pauseNote = el("div", "hud-menu-note", "pause-note");
+  const pauseHeld = el("div", "hud-menu-note", "pause-held");
+  pauseHeld.id = "hud-menu-held";
+  pauseHeld.setAttribute("role", "status");
   const resumeButton = button("hud-action hud-menu-button", "resume", "Resume", () =>
     options.onResume(),
   );
@@ -181,6 +184,7 @@ export function createMenuPanel(
     pauseUncounted,
     pauseSeed.element,
     pauseNote,
+    pauseHeld,
     resumeButton,
     pauseSettings,
     quit,
@@ -257,6 +261,16 @@ export function createMenuPanel(
           quit.textContent = paused.quit;
           pauseNote.hidden = paused.note === null;
           pauseNote.textContent = paused.note ?? "";
+          pauseHeld.hidden = paused.held === null;
+          pauseHeld.textContent = paused.held ?? "";
+          // Only marked as off, so it keeps the focus for when the player can go on.
+          if (paused.held === null) {
+            resumeButton.removeAttribute("aria-disabled");
+            resumeButton.removeAttribute("aria-describedby");
+          } else {
+            resumeButton.setAttribute("aria-disabled", "true");
+            resumeButton.setAttribute("aria-describedby", pauseHeld.id);
+          }
         }
       }
       const fromStyles = inStyles;

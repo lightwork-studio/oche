@@ -33,6 +33,7 @@ import { SWAY_LEFT } from "../platform/settings";
 import { createHud } from "../ui/hud";
 import { type HudModel, type HudRunInput, hudModel } from "../ui/hud-model";
 import { type HudGuideInput, withGuideOn } from "../ui/lesson-model";
+import type { ResetRuns } from "../ui/progress-model";
 import { createUiSounds } from "../ui/ui-sounds";
 import { aimPointsShown, createAimPointsOverlay } from "./aim-points";
 import {
@@ -193,6 +194,8 @@ export interface OcheGame {
   startLesson?(): void;
   /** Clears the player's stats, unlocks and achievements, and says whether it did. */
   resetProgress?(): boolean;
+  /** The player's unfinished runs, which don't count any more after that. */
+  resetRuns?(): ResetRuns;
   /**
    * How many unlocks and achievements have come on show so far. The scene plays their sound when it
    * goes up.
@@ -378,6 +381,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       ...(game.resetProgress === undefined
         ? {}
         : { onResetProgress: () => game.resetProgress?.() ?? false }),
+      ...(game.resetRuns === undefined
+        ? {}
+        : { resetRuns: () => game.resetRuns?.() ?? { inRun: false, saved: 0 } }),
       onPause: () => game.pause?.(),
       onResume: () => game.resume?.(),
       onSettings: (open) => game.settingsOver?.(open),
@@ -387,6 +393,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const result = game.shopAction?.(action);
         const cue = result === undefined ? null : shopCue(action, result);
         if (cue !== null) audio.play(cue, steps * FIXED_STEP_MS);
+        return result !== undefined && (result.ok || result.reason !== "closed");
       },
       onLeaveShop: () => game.leaveShop?.(),
       listenPad: (heard) => controls.listen(heard),

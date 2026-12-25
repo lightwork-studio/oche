@@ -20,6 +20,7 @@ import {
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
+import { desktopBridge } from "../platform/desktop";
 import { onLeave } from "../platform/leaving";
 import { createPatience, type Patience } from "../platform/patience";
 import { createProfileKeeper, type ProfileKeeper } from "../platform/profile-save";
@@ -42,6 +43,7 @@ import type {
 import { createDailyGame } from "./daily-game";
 import { createEarnedQueue } from "./earned";
 import { withGuide } from "./guide";
+import { watchPicture } from "./lost-picture";
 import { type SummarySettings, seenSummaries } from "./summaries";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
@@ -103,6 +105,8 @@ export interface RunPage {
   readonly events: EventTarget;
   /** Whether the page is hidden now. */
   hidden(): boolean;
+  /** Whether the player can load the page again: true by default. In the desktop game they can't. */
+  readonly reloads?: boolean;
 }
 
 /** How often the run is saved while the player aims, in milliseconds of play. */
@@ -257,7 +261,8 @@ export interface RunGame extends OcheGame {
  *   started.
  * - **Pause.** In a run, in its leg, its shop, at its opponent cards or a boss's screen, the player
  *   can pause, and the game pauses by itself when the page loses the focus or is hidden, or when
- *   the graphics card loses the picture, so the turn's timer doesn't run on behind a frozen one.
+ *   the graphics card loses the picture, so the turn's timer doesn't run on behind a frozen one. It stays
+ *   paused until the picture is back (`lost-picture.ts`), and a run started without one pauses at once.
  *   Opening the settings at the oche does the same without the menu (`settingsOver`), until they close.
  *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
  *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
@@ -298,6 +303,7 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
     const page: RunPage = {
       events: window,
       hidden: () => document.visibilityState === "hidden",
+      reloads: desktopBridge(window) === null,
     };
     const game = createDailyGame(ctx.seed, { page, settings: ctx.settings, ...options });
     const guided = options.guide ?? options.start === undefined;
@@ -749,6 +755,13 @@ export function createRunGame(
   };
 
   const page = options.page ?? null;
+  const picture = page === null ? null : watchPicture(page.events, page.reloads);
+  /** Pauses what the player got into without a picture, and says whether it did. */
+  const pauseUnseen = (): boolean => {
+    if (picture == null || picture.lost() === null || !canPause()) return false;
+    pause();
+    return true;
+  };
   const onVisibility = (): void => {
     if (page?.hidden()) {
       flush();
@@ -810,7 +823,7 @@ export function createRunGame(
     },
     idle(dtMs) {
       // Paused, the frame loop takes no steps; should anything call this, no time passes either.
-      if (stopped()) return;
+      if (stopped() || pauseUnseen()) return;
       if (screen !== shown) {
         shown = screen;
         screenMs = 0;
@@ -821,7 +834,7 @@ export function createRunGame(
       tryAgain(dtMs);
     },
     step(input, dtMs) {
-      if (screen !== null || stopped()) return [];
+      if (screen !== null || stopped() || pauseUnseen()) return [];
       shown = null;
       earned.step(dtMs);
       // A leg that is over was saved as it ended. Its result stands there with nothing new to save, and
@@ -936,6 +949,12 @@ export function createRunGame(
       if (done) for (const { forget } of shared.runs) forget();
       return done;
     },
+    resetRuns() {
+      const inRun =
+        screen === null || screen === "shop" || screen === "choice" || screen === "boss";
+      const saved = shared.runs.filter((run) => run.canContinue && !(inRun && run === self));
+      return { inRun: inRun && session.run.status === "playing", saved: saved.length };
+    },
     get earnedShown() {
       return earned.shown;
     },
@@ -959,7 +978,7 @@ export function createRunGame(
     },
     pause,
     resume() {
-      if (!paused || held) return;
+      if (!paused || held || (picture !== null && picture.lost() !== null)) return;
       paused = false;
       goOn();
     },
@@ -1001,6 +1020,7 @@ export function createRunGame(
       page?.events.removeEventListener("visibilitychange", onVisibility);
       page?.events.removeEventListener("blur", pause);
       page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
+      picture?.dispose();
       stayed?.();
       profileStayed?.();
     },
@@ -1030,6 +1050,7 @@ export function createRunGame(
         screen,
         paused: paused && !held,
         held,
+        lostPicture: picture?.lost() ?? null,
         pausable: canPause(),
         canContinue: canContinue(),
         unsaved: unsaved(),

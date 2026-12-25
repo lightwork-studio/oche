@@ -732,6 +732,63 @@ test.describe("the menus", () => {
     await expect(page.getByTestId("continue-run")).toBeHidden();
   });
 
+  test("without a picture the game stays paused, says why, and goes on once it is back", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("run-start", "1"));
+    await waitForReady(page);
+    /** Has the graphics card lose the picture, or give it back. */
+    const picture = (there: boolean): Promise<void> =>
+      page.evaluate(async (back) => {
+        const canvas = document.querySelector("canvas");
+        const holder = window as { lose?: WEBGL_lose_context | null };
+        holder.lose ??= canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context") ?? null;
+        if (canvas === null || holder.lose === null) throw new Error("no picture to lose");
+        const name = back ? "webglcontextrestored" : "webglcontextlost";
+        const heard = new Promise((r) => canvas.addEventListener(name, r, { once: true }));
+        if (back) holder.lose.restoreContext();
+        else holder.lose.loseContext();
+        await heard;
+      }, there);
+    await picture(false);
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    await expect(page.getByTestId("pause-held")).toHaveText(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    const resume = page.getByTestId("resume");
+    await expect(resume).toBeFocused();
+    await expect(resume).toHaveAttribute("aria-disabled", "true");
+    const { clock } = await readState(page);
+    // Neither the button nor a key goes on.
+    await resume.click({ force: true });
+    await resume.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await advance(page, 500);
+    expect((await readState(page)).run?.paused).toBe(true);
+    expect((await readState(page)).clock.frame).toBe(clock.frame);
+
+    // The title, on plain grey now, says it as well.
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("title-note")).toHaveText(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    await advance(page, 400);
+    await page.getByTestId("continue-run").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-held")).toBeVisible();
+
+    await picture(true);
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-held")).toBeHidden();
+    await resume.click();
+    await advance(page, 100);
+    await expect(page.getByTestId("pause")).toBeHidden();
+    expect((await readState(page)).clock.frame).toBeGreaterThan(clock.frame);
+  });
+
   test("a save from a newer version: the title says so, and the run played doesn't overwrite it", async ({
     page,
   }) => {

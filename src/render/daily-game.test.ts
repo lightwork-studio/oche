@@ -521,6 +521,28 @@ describe("the daily run and the other run", () => {
     expect(again.hudRun()?.daily?.run?.counts).toBe("all");
   });
 
+  it("are named in the question before a reset, the one that is played and the ones that wait", () => {
+    const storage = memorySaveStorage();
+    const game = open(storage);
+    expect(game.resetRuns?.()).toEqual({ inRun: false, saved: 0 });
+    startOther(game);
+    game.pause?.();
+    expect(game.resetRuns?.()).toEqual({ inRun: true, saved: 0 });
+    toTitle(game);
+    expect(game.resetRuns?.()).toEqual({ inRun: false, saved: 1 });
+    game.startDaily();
+    game.pause?.();
+    expect(game.resetRuns?.()).toEqual({ inRun: true, saved: 1 });
+    toTitle(game);
+    expect(game.resetRuns?.()).toEqual({ inRun: false, saved: 2 });
+    game.continueRun?.();
+    expect(game.resetRuns?.()).toEqual({ inRun: true, saved: 1 });
+    // One that is over isn't gone on with.
+    loseRun(game);
+    game.quitToMenu?.();
+    expect(game.resetRuns?.()).toEqual({ inRun: false, saved: 1 });
+  });
+
   it("tell the HUD what the daily run still counts for", () => {
     const run = dailyWith(2, 2);
     const counts = (floor: number, since: number, days = count(run).daily.days) => {
