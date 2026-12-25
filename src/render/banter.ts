@@ -1,4 +1,5 @@
 import { type BanterEvent, findCharacter } from "../core/content/cast";
+import { type QuirkRemark, remarkOn } from "../core/content/quirk-lines";
 import type { MatchEvent } from "../core/match/match";
 import type { PlayEvent, Seat } from "../core/play/play";
 import { createRng } from "../core/rng";
@@ -7,6 +8,8 @@ import { createRng } from "../core/rng";
  * Banter: what the opponent says about the leg. A good visit, a bust and the end of the leg each
  * get one short line of the opponent's own (`core/content/cast.ts`), on show for a few seconds by
  * their portrait. The last line of a leg stays for the result card.
+ *
+ * Somebody's quirk that begins to act gets a line too (`core/content/quirk-lines.ts`).
  *
  * Like the juice (`juice.ts`) this is plain data and pure functions, and it never changes the game:
  * - `banterMoment` reads the events of one step and says who speaks about what, if anyone.
@@ -20,7 +23,9 @@ import { createRng } from "../core/rng";
 export interface BanterMoment {
   /** The character who speaks. */
   readonly speaker: string;
-  readonly event: BanterEvent;
+  readonly event: BanterEvent | "quirk";
+  /** What their quirk does, for the event `"quirk"`. */
+  readonly remark?: QuirkRemark;
 }
 
 /** The player's visit of this many points, or more, is worth a word. */
@@ -51,7 +56,7 @@ const PRIORITY: Readonly<Record<BanterEvent, number>> = {
 export function banterMoment(
   events: readonly PlayEvent[],
   seats: readonly Seat[],
-): BanterMoment | null {
+): (BanterMoment & { readonly event: BanterEvent }) | null {
   const at = seats.findIndex((s) => s.kind === "ai" && findCharacter(s.id) !== null);
   const seat = seats[at];
   if (seat?.kind !== "ai" || seat.id === undefined) return null;
@@ -64,6 +69,32 @@ export function banterMoment(
     }
   }
   return best === null ? null : { speaker: seat.id, event: best };
+}
+
+/** Whether a visit ends in one step's events, which is when a quirk begins to act. */
+export function endsVisit(events: readonly PlayEvent[]): boolean {
+  return events.some(
+    (e) =>
+      (e.type === "landed" || e.type === "timedOut") &&
+      e.match.some((m) => m.type === "visitEnded"),
+  );
+}
+
+/**
+ * What `foe` has something to say about at the end of a visit: their quirk, when the HUD says it does
+ * something `now` that it didn't when the visit `before` ended, or else `moment`. A bust and the end of
+ * the leg are bigger than that, and a good visit isn't.
+ */
+export function withQuirk(
+  moment: BanterMoment | null,
+  foe: { readonly id: string; readonly quirk: { readonly id: string } | null } | null,
+  before: readonly string[],
+  now: readonly string[],
+): BanterMoment | null {
+  if (moment !== null && moment.event !== "quirk" && PRIORITY[moment.event] > 1) return moment;
+  if (foe === null || foe.quirk === null) return moment;
+  const remark = remarkOn(foe.quirk.id, before, now);
+  return remark === null ? moment : { speaker: foe.id, event: "quirk", remark };
 }
 
 /** What `event` is to the opponent, who is player `at`, or null if it is nothing to speak of. */
@@ -89,6 +120,8 @@ function eventOf(event: MatchEvent, at: number, goodVisit: number): BanterEvent 
  * shuffled order, all of them before any comes again, and never the same one twice running.
  */
 export function lineFor(seed: string, moment: BanterMoment, nth: number): string | null {
+  // Nobody says the same thing about their quirk twice.
+  if (moment.event === "quirk") return moment.remark?.lines[nth] ?? null;
   const lines = findCharacter(moment.speaker)?.banter[moment.event] ?? [];
   if (lines.length === 0) return null;
   const round = Math.floor(nth / lines.length);
@@ -134,13 +167,22 @@ export const BANTER_START: BanterState = Object.freeze({
   times: Object.freeze({}),
 });
 
-/** Has `moment`'s speaker say their next line about it, in place of a line still on show. */
-export function say(state: BanterState, moment: BanterMoment | null, seed: string): BanterState {
-  if (moment === null) return state;
-  const key = `${moment.speaker}/${moment.event}`;
+/**
+ * Has `moment`'s speaker say their next line about it, in place of a line still on show. When they have
+ * none left, as about a quirk, they speak of `otherwise`.
+ */
+export function say(
+  state: BanterState,
+  moment: BanterMoment | null,
+  seed: string,
+  otherwise: BanterMoment | null = null,
+): BanterState {
+  if (moment === null) return otherwise === null ? state : say(state, otherwise, seed);
+  const about = moment.remark === undefined ? "" : `/${moment.remark.when}`;
+  const key = `${moment.speaker}/${moment.event}${about}`;
   const nth = state.times[key] ?? 0;
   const text = lineFor(seed, moment, nth);
-  if (text === null) return state;
+  if (text === null) return say(state, otherwise, seed);
   return {
     line: { ...moment, text, ageMs: 0 },
     said: state.said + 1,
@@ -149,7 +191,7 @@ export function say(state: BanterState, moment: BanterMoment | null, seed: strin
 }
 
 /** Whether `event` ends the leg. Its line then stays, for the result card. */
-function isLast(event: BanterEvent): boolean {
+function isLast(event: BanterMoment["event"]): boolean {
   return event === "win" || event === "lose";
 }
 
@@ -174,7 +216,7 @@ export interface BanterView {
   /** Changes for every new line, even with the same words. */
   readonly id: number;
   readonly speaker: string;
-  readonly event: BanterEvent;
+  readonly event: BanterMoment["event"];
   readonly text: string;
   /** Whether it is the leg's last word, which the result card shows. */
   readonly last: boolean;

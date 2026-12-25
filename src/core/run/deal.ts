@@ -89,7 +89,7 @@ function metBefore(results: readonly LegRecord[], index: number): readonly strin
  *
  * `deal.test.ts` pins a draw and its numbers, and says so.
  */
-const DRAW_EDITION = 2;
+const DRAW_EDITION = 3;
 
 const keys = new WeakMap<Ladder, WeakMap<ContentRegistry, string>>();
 
@@ -261,7 +261,10 @@ function assertFoe(
   if (findCharacter(opponent) === null) {
     throw new DataError(`${path}.opponent: the cast has nobody ${opponent}`);
   }
-  if (quirk !== null && !isKind(content, quirk, "habit") && !isKind(content, quirk, "rule")) {
+  const isQuirk = (["habit", "strength", "rule"] as const).some(
+    (kind) => quirk !== null && isKind(content, quirk, kind),
+  );
+  if (quirk !== null && !isQuirk) {
     throw new DataError(`${path}.quirk: ${quirk} is no quirk`);
   }
 }

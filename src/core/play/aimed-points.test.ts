@@ -154,7 +154,7 @@ function expectAsThrown(state: PlayState, config: PlayConfig): void {
 }
 
 /** The kinds played against a rival: the quirks and the twists, which follow or change their visits. */
-const WITH_RIVAL: ReadonlySet<string> = new Set(["habit", "rule", "twist"]);
+const WITH_RIVAL: ReadonlySet<string> = new Set(["habit", "strength", "rule", "twist"]);
 const CONTENT = GAME_CONTENT.all.map((def) => {
   const effects =
     def.kind === "upgrade"

@@ -40,7 +40,9 @@ const LEGS = LONG ? 600 : legsToCoverAll();
 const LADDER = PLACEHOLDER_LADDER;
 const TIMEOUT = { timeout: 120_000 };
 const STARTERS = ["player", "rival"] as const;
-const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((d) => d.id);
+const QUIRKS = (["habit", "strength", "rule"] as const)
+  .flatMap((kind) => GAME_CONTENT.ofKind(kind))
+  .map((d) => d.id);
 
 const legOf = (seed: string, plan: LegPlan): RunSession =>
   resumeRunSession({ run: runWithLeg(seed, plan), leg: null }, { ladder: LADDER });

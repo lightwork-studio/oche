@@ -179,7 +179,8 @@ describe("a profile that sees the same runs", () => {
       savesOf("counted-1", 1),
       savesOf("counted-2", 2, { leg: 1, darts: 30 }),
       savesOf("counted-3", 3),
-      savesOf("counted-4", 4),
+      // On a seed that loses a leg, plays it again and wins it, as the first test wants to see.
+      savesOf("counted-7", 4),
     ];
     once = counted(runs.flat());
   }, TIMEOUT);

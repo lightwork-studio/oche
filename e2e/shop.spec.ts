@@ -5,7 +5,7 @@ import { encodeRunSave } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
 import { shopRun } from "../src/scenarios/runs";
 import type { HudShop } from "../src/ui/hud-model";
-import { foeOn, price, refund, reroll } from "./content";
+import { characterOn, foeOn, price, refund, reroll } from "./content";
 import { focused, look, PAD, plugIn, tap } from "./gamepad";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
@@ -232,7 +232,11 @@ test.describe("the shop", () => {
     // Beside the leg's hazards, which the HUD lists.
     const hazards = next.hud?.hazards.map((h) => h.id) ?? [];
     expect(hazards.length).toBeGreaterThan(0);
-    expect([...(next.run?.effects ?? [])].sort()).toEqual([id, copy, ...hazards].sort());
+    // And beside what their opponent brings.
+    const quirk = characterOn("shop-e2e", 1).quirk ?? [];
+    expect([...(next.run?.effects ?? [])].sort()).toEqual(
+      [id, copy, quirk, ...hazards].flat().sort(),
+    );
     expect(next.game).toMatchObject({ phase: "aiming", scores: [501, 501], darts: [] });
     expect(next.game?.economy?.gold).toBe(gold - spent - reroll(1));
 

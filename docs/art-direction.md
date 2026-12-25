@@ -192,9 +192,10 @@ no image files and they are sharp at any size.
 
 **A new character** is one entry in their venue's file in `src/core/content/regulars/` with an ID, a
 name of one word, a role, a line for the card, a look, the lines, a lean (better for score or at the
-doubles), and a habit if they have one. A part nobody has yet is a name in `regulars/parts.ts` and a
-drawing in [`src/ui/portrait-regulars.ts`](../src/ui/portrait-regulars.ts). The ladder then lists the ID
-among a venue's regulars. IDs are kept in saves, so they never change. A name, a look or a line can.
+doubles), and a habit or a strength (`habits.ts`, `strengths.ts`). A part nobody has yet is a name in
+`regulars/parts.ts` and a drawing in [`src/ui/portrait-regulars.ts`](../src/ui/portrait-regulars.ts).
+The ladder then lists the ID among a venue's regulars. IDs are kept in saves, so they never change. A
+name, a look or a line can.
 
 ## Palette
 

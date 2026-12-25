@@ -1655,6 +1655,13 @@
   width: calc(640 * var(--u));
 }
 
+/* In a squarer window the cards reach under the league plate, so they stand a little lower. */
+@media (aspect-ratio < 3 / 2) {
+  .hud-screen[data-kind="choice"] {
+    padding-top: calc(36 * var(--u));
+  }
+}
+
 .hud-choice {
   display: grid;
   grid-template-columns: 1fr 1fr;

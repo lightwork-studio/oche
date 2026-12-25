@@ -115,7 +115,10 @@ export const DIMENSIONS: readonly Dimension[] = Object.freeze([
     ...leg,
     twist: v === NONE ? null : v,
   })),
-  dimension("quirk", [...idsOf("habit"), ...idsOf("rule")], (leg, quirk) => ({ ...leg, quirk })),
+  dimension("quirk", [...idsOf("habit"), ...idsOf("strength"), ...idsOf("rule")], (leg, quirk) => ({
+    ...leg,
+    quirk,
+  })),
 ]);
 
 function dimension<const T extends string>(

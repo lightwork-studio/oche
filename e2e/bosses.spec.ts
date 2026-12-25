@@ -6,6 +6,7 @@ import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/content/quirks";
 import { twistDetail } from "../src/core/content/twists";
 import type { Vec2 } from "../src/core/vec2";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { NOTICES } from "../src/ui/hud-model";
 import { bossReward } from "./content";
 import {
@@ -44,20 +45,32 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   "unlucky-number": { on: true },
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
+  "quiet-please": { on: true },
+  "ill-wind": { level: 4 },
+  "seen-it-before": { mood: "steady" },
+  "slow-starter": { visits: 0 },
+  rattled: { on: true },
+  closer: { on: true },
+  "front-runner": { gained: 20 },
+  "warms-up": { visits: 30 },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
 
-/** Every habit and house rule, with all the words the HUD can have for it. */
-const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((def) => ({
-  rule: def.kind === "rule",
-  name: def.name,
-  about: quirkDescription(def),
-  detail: quirkDetail(def),
-  status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
-    follows: true,
-    lostMs: 6900,
-  }),
-}));
+/** Every habit, strength and house rule, with all the words the HUD can have for it. */
+const QUIRKS = (["habit", "strength", "rule"] as const)
+  .flatMap((kind) => GAME_CONTENT.ofKind(kind))
+  .map((def) => ({
+    rule: def.kind === "rule",
+    label: def.kind === "strength" ? "Form" : "Habit",
+    name: def.name,
+    about: quirkDescription(def),
+    detail: quirkDetail(def),
+    status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
+      follows: true,
+      lostMs: 6900,
+      headStart: 0,
+    }),
+  }));
 
 /** The bosses in the order they wait, with their rule. */
 const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ opponent, purse }) => {
@@ -299,8 +312,10 @@ test.describe("a habit", () => {
     await expect(page.getByTestId("card-riskier-habit")).toHaveText(
       "Habit: Shuts Up Shop. Hit a number twice in one visit, and it scores nothing in your next.",
     );
-    // Bram has none.
-    await expect(page.getByTestId("card-safer-habit")).toBeHidden();
+    // Bram has no habit, but a form of their own.
+    await expect(page.getByTestId("card-safer-habit")).toHaveText(
+      "Form: Easily Rattled. Goes wide for a visit after you hit 100 or more without a bust, upgrades aside.",
+    );
     await expect(page.getByTestId("screen-first")).toHaveText(
       "Your opponent has the first throw. It changes hands every leg.",
     );
@@ -325,6 +340,55 @@ test.describe("a habit", () => {
     const after = (await readState(page)).game;
     expect(after?.darts.at(-1)?.stuck).toBe(true);
     expect(after?.scores[0]).toBe(before?.scores[0]);
+  });
+
+  test("that was at work in a saved leg isn't spoken of as news", async ({ page }) => {
+    // Loaded in the middle of a visit in which the 20 is shut already.
+    await open(page, "habit-shuts-up-shop");
+    await expect(page.getByTestId("quirk-status")).toHaveText("The 20 is shut");
+    const mine = async () => {
+      const { game } = await readState(page);
+      return game?.phase === "aiming" && game.turn === 0;
+    };
+    for (let n = 0; n < 3 && (await mine()); n++) await throwAt(page, singleOf(1));
+    // Whoever has something to say waits for the callout first (`BANTER_MS`).
+    await advance(page, 600);
+    const { banter, game } = await readState(page);
+    expect(game?.phase).toBe("visit-over");
+    await expect(page.getByTestId("quirk-status")).toHaveText("The 20 is shut");
+    expect(banter).toBeNull();
+  });
+
+  test("that has nothing to report says what to do about it, in every window", async ({ page }) => {
+    // As an open window's does while it is calm (`quirks.test.ts`).
+    await open(page, "habit-double-booked");
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      const at = `at ${width}×${height}`;
+      await expect.soft(page.getByTestId("quirk-status"), at).toBeHidden();
+      await expect.soft(page.getByTestId("quirk-detail"), at).toBeVisible();
+    }
+  });
+
+  test("that books a double has it striped on the board, and the route goes round it", async ({
+    page,
+  }) => {
+    await open(page, "habit-double-booked");
+    await expect(page.getByTestId("quirk-name")).toHaveText("Double Booked");
+    // Along the middle of the bed: dark stripes on the booked one, one colour on its neighbour's.
+    const spin = (await readState(page)).game?.spinDeg ?? 0;
+    const along = (segment: number): Vec2[] =>
+      Array.from({ length: 13 }, (_, i) => {
+        const deg = STANDARD_ORDER.indexOf(segment) * 18 + spin - 6 + i;
+        const a = (deg * Math.PI) / 180;
+        return { x: 166 * Math.sin(a), y: 166 * Math.cos(a) };
+      });
+    const spread = (levels: number[]): number => Math.max(...levels) / Math.min(...levels);
+    const booked = spread(await brightness(page, along(20)));
+    const open18 = spread(await brightness(page, along(18)));
+    expect(booked).toBeGreaterThan(1.5);
+    expect(booked).toBeGreaterThan(open18);
   });
 
   test("and every house rule fit beside the board and the HUD in every window", async ({
@@ -454,7 +518,9 @@ test.describe("a habit", () => {
     [800, 600],
     [600, 900],
   ] as const) {
-    test(`fits the opponent cards with every twist at ${width}×${height}`, async ({ page }) => {
+    test(`fits the opponent cards with every twist in every text size at ${width}×${height}`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height });
       await open(page, "run-choice");
       const twists = GAME_CONTENT.ofKind("twist").map((def) => ({
@@ -463,8 +529,10 @@ test.describe("a habit", () => {
         text: def.description,
       }));
       const found = await page.evaluate(
-        ({ twists, habits, abouts }) => {
+        ({ sizes, twists, habits, abouts }) => {
           const found: string[] = [];
+          const root = document.querySelector<HTMLElement>("[data-text-size]");
+          if (root === null) throw new Error("the page has no text size");
           const screen = document.querySelector(".hud-screen-card");
           const cards = [...document.querySelectorAll(".hud-opponent")];
           if (screen === null || cards.length !== 2) throw new Error("the cards aren't on show");
@@ -474,7 +542,9 @@ test.describe("a habit", () => {
             e.hidden = false;
             e.textContent = words;
           };
-          for (const twist of twists) {
+          const all = sizes.flatMap((size) => twists.map((twist) => ({ size, twist })));
+          for (const { size, twist } of all) {
+            root.dataset.textSize = size;
             for (const habit of habits) {
               for (const card of cards) {
                 set(card, ".hud-opponent-about", abouts);
@@ -483,7 +553,7 @@ test.describe("a habit", () => {
                 set(card, ".hud-opponent-twist-detail", twist.detail);
                 set(card, ".hud-opponent-twist-text", twist.text);
               }
-              const what = `${twist.name}, ${habit.slice(0, 22)}`;
+              const what = `${size}, ${twist.name}, ${habit.slice(0, 22)}`;
               for (const card of cards) {
                 const over = Math.max(
                   card.scrollHeight - card.clientHeight,
@@ -505,8 +575,9 @@ test.describe("a habit", () => {
           return found;
         },
         {
+          sizes: TEXT_SIZES,
           twists,
-          habits: QUIRKS.filter((q) => !q.rule).map((q) => `Habit: ${q.name}. ${q.about}`),
+          habits: QUIRKS.filter((q) => !q.rule).map((q) => `${q.label}: ${q.name}. ${q.about}`),
           abouts: wordiest([...CAST.values()].map((c) => c.about)),
         },
       );

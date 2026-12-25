@@ -64,6 +64,7 @@ export const BACK_ROOM_REGULARS: readonly Character[] = [
     name: "Vince",
     role: "The jukebox man",
     about: "One pound in. Same song as in 1979.",
+    quirk: "seen-it-before",
     lean: "scorer",
     look: {
       backdrop: { pattern: "checks", colour: "#b8466a", mark: "#cc6283" },

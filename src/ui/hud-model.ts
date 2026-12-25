@@ -175,7 +175,9 @@ export interface HudHabit {
   readonly id: string;
   /** Whether it is a boss's house rule, for everyone, rather than somebody's habit. */
   readonly rule: boolean;
-  /** `Habit` or `House rule`. */
+  /** Whether it is a plain strength, which asks for no answer. */
+  readonly strength: boolean;
+  /** `Habit`, `Form` for a plain strength, or `House rule`. */
   readonly label: string;
   readonly name: string;
   readonly description: string;
@@ -812,7 +814,8 @@ function foeOf(foe: HudFoeInput): Pick<HudCard, "opponent" | "character" | "stat
 }
 
 function habitOf(quirk: NonNullable<HudFoeInput["quirk"]>): HudHabit {
-  return { ...quirk, label: quirk.rule ? "House rule" : "Habit" };
+  const label = quirk.rule ? "House rule" : quirk.strength ? "Form" : "Habit";
+  return { ...quirk, label };
 }
 
 /** Why whoever throws first does. */

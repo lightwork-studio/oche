@@ -15,11 +15,11 @@ function worth(quirk: string, skill: number): number {
   return ((won.answers - won.ignores) / LEGS) * 100;
 }
 
-describe("knowing a habit or a house rule", { timeout: 120_000 }, () => {
+describe("knowing a habit or a house rule", { timeout: 300_000 }, () => {
   const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
 
   it.each(habits)("wins at least 5 legs more in 100 against %s", (quirk) => {
-    for (const skill of [3, 4]) {
+    for (const skill of [3, 4, 5]) {
       expect(worth(quirk, skill), `skill ${skill}`).toBeGreaterThanOrEqual(WORTH);
     }
   });

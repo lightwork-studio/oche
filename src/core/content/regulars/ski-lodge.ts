@@ -8,6 +8,7 @@ export const SKI_LODGE_REGULARS: readonly Character[] = [
     name: "Bettina",
     role: "The clockmaker",
     about: "Nine clocks in her kitchen. Nine opinions.",
+    quirk: "slow-starter",
     lean: "finisher",
     look: {
       backdrop: { pattern: "checks", colour: "#7c8f5c", mark: "#90a372" },
@@ -63,6 +64,7 @@ export const SKI_LODGE_REGULARS: readonly Character[] = [
     name: "Aksel",
     role: "The snow maker",
     about: "Made the snow himself. Kindly wipe your feet.",
+    quirk: "ill-wind",
     lean: "scorer",
     look: {
       backdrop: { pattern: "dots", colour: "#3f6f8f", mark: "#dcebf0" },
@@ -119,6 +121,7 @@ export const SKI_LODGE_REGULARS: readonly Character[] = [
     name: "Lotte",
     role: "The gondola painter",
     about: "One side red, one side wet. Mind the door.",
+    quirk: "quiet-please",
     lean: "scorer",
     look: {
       backdrop: { pattern: "rays", colour: "#e0c65a", mark: "#ecd67c" },
