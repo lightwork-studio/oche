@@ -18,17 +18,17 @@ export const NEXT_SERIES_AGE = 24;
  * 400 is at the start of the list, the pub at its end.
  */
 const TALENT: readonly (readonly [number, number])[] = [
-  [0, 102.6],
-  [0.004, 101],
-  [0.012, 99.2],
-  [0.025, 97.8],
-  [0.05, 96.2],
-  [0.09, 94.6],
-  [0.17, 92.4],
-  [0.26, 90.4],
-  [0.36, 88],
-  [0.5, 84],
-  [0.66, 78],
+  [0, 102.8],
+  [0.003, 101.3],
+  [0.008, 98.8],
+  [0.02, 97.2],
+  [0.05, 95.4],
+  [0.09, 93.9],
+  [0.17, 91.9],
+  [0.26, 89.9],
+  [0.36, 87.4],
+  [0.5, 83.5],
+  [0.66, 77.5],
   [0.78, 69],
   [0.9, 54],
   [1, 38],
@@ -70,8 +70,10 @@ const STYLES: readonly Style[] = ["steady", "streaky", "scorer", "finisher", "st
 /** The doubles people like best, the most liked more than once. */
 const DOUBLES = [20, 20, 20, 20, 16, 16, 16, 16, 18, 18, 8, 8, 10, 12, 4, 14];
 
-export const round2 = (x: number): number => Math.round(x * 100) / 100;
-const round3 = (x: number): number => Math.round(x * 1000) / 1000;
+// Adding 0 turns a -0 into a 0, which is what it would be after a save.
+export const round1 = (x: number): number => Math.round(x * 10) / 10 + 0;
+export const round2 = (x: number): number => Math.round(x * 100) / 100 + 0;
+export const round3 = (x: number): number => Math.round(x * 1000) / 1000 + 0;
 
 function finishingFor(average: number, style: Style, luck: number): number {
   const lean = style === "finisher" ? 0.02 : style === "scorer" ? -0.02 : 0;
