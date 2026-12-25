@@ -1,3 +1,4 @@
+import type { TourApi } from "../tour/api";
 import { calendar, daysOf, groupOf, planOf, WEEKS, weekIndex } from "../tour/calendar";
 import type { EntryRoute, EventId, EventKind, EventPlan } from "../tour/types";
 import { type Career, SLOTS } from "../types";
@@ -81,12 +82,21 @@ export interface EventDay {
 
 /** The days the player's events take of a week, one slot each, in their order. */
 export function eventDays(
+  tour: TourApi,
   world: World,
   season: number,
   week: number,
   more: readonly EventPlan[] = [],
 ): readonly EventDay[] {
-  const entered = world.entries.filter((id) => stillIn(world, id)).map(planOf);
+  const entered = world.entries
+    .filter((id) => planOf(id).season === season && stillIn(world, id))
+    .flatMap((id) => {
+      const plan = planOf(id);
+      if (groupOf(plan) !== null) return [plan];
+      // An entry doesn't say how the player gets in. Until it begins, the tour does.
+      const entry = tour.checkEntry(world, id);
+      return playedWith(plan, entry.ok ? entry.route : "field");
+    });
   const plans = [...entered, ...more.filter((p) => entered.every((e) => e.id !== p.id))];
   const days = new Map<number, EventId>();
   for (const plan of plans) {
@@ -96,7 +106,11 @@ export function eventDays(
 }
 
 /** Whether `more` fit into the weeks they are played in, beside what is entered and done already. */
-export function hasSlotsFor({ world, week }: Career, more: readonly EventPlan[]): boolean {
+export function hasSlotsFor(
+  tour: TourApi,
+  { world, week }: Career,
+  more: readonly EventPlan[],
+): boolean {
   const used = Math.max(0, ...week.done.map((d) => d.slot + 1));
   const weeks = new Map(
     more.flatMap((p) =>
@@ -105,7 +119,7 @@ export function hasSlotsFor({ world, week }: Career, more: readonly EventPlan[])
   );
   return [...weeks.values()].every(([s, w]) => {
     const now = s === world.season && w === world.week;
-    return eventDays(world, s, w, more).length <= SLOTS - (now ? used : 0);
+    return eventDays(tour, world, s, w, more).length <= SLOTS - (now ? used : 0);
   });
 }
 
@@ -152,7 +166,7 @@ const QUALIFIER_COST: EventCost = { entry: 0, travel: 90, hotel: 70 };
  */
 export function costOf(career: Career, plan: EventPlan, route: EntryRoute): EventCost {
   const factor = travelCosts(career.belongings);
-  const base = route === "qualifier" ? QUALIFIER_COST : baseCost(plan);
+  const base = route === "qualifier" && groupOf(plan) === null ? QUALIFIER_COST : baseCost(plan);
   const sameTrip = career.world.entries
     .map(planOf)
     .some(

@@ -52,15 +52,17 @@ const MARKS = [1, 4, 8, 16, 32, 64] as const;
 const INVITED_AHEAD = 5;
 /** The week the School writes what it will cost. */
 const SCHOOL_WRITES = 40;
+/** The week it asks whether the player comes. It begins in week 1. */
+const SCHOOL_ASKS = 50;
 /** With this much in the account the boss asks whether the job is still needed. */
 const ENOUGH = 15_000;
 
 // --- Slots ------------------------------------------------------------------------------------------
 
 /** The week's five slots. What is done stays where it was done, and events come last. */
-export function weekSlots(career: Career): readonly WeekSlot[] {
+export function weekSlots(tour: TourApi, career: Career): readonly WeekSlot[] {
   const { world, plan, week, belongings } = career;
-  const days = eventDays(world, world.season, world.week).slice(0, SLOTS);
+  const days = eventDays(tour, world, world.season, world.week).slice(0, SLOTS);
   const free = SLOTS - days.length;
   const planned = plan.thisWeek ?? plan.standing;
   return Array.from({ length: SLOTS }, (_, slot): WeekSlot => {
@@ -95,12 +97,12 @@ export function doSlot(career: Career, slot: number, activity: Activity, factor 
 /** The week's own work, and the way to its events. */
 export function beginWeek(tour: TourApi, career: Career): Career {
   let next = career;
-  for (const s of weekSlots(career)) {
+  for (const s of weekSlots(tour, career)) {
     if (s.kind === "activity" && s.done === null) next = doSlot(next, s.slot, s.activity);
   }
   const { world, belongings } = next;
   const trips = new Set(
-    eventDays(world, world.season, world.week).map((d) => planOf(d.event).kind),
+    eventDays(tour, world, world.season, world.week).map((d) => planOf(d.event).kind),
   );
   trips.delete("pub");
   const tired = trips.size * FRESHNESS.travel[belongings.travel];
@@ -276,7 +278,7 @@ function endSeason(career: Career, season: number): Career {
 
 /** What a new week brings before anything is played: invitations, offers, the plan's entries. */
 function openWeek(tour: TourApi, career: Career): Career {
-  const { week, season } = career.world;
+  const { week } = career.world;
   const card = playerOf(career).card !== null;
   let next = career;
   for (const plan of comingEvents(next, INVITED_AHEAD)) {
@@ -285,8 +287,8 @@ function openWeek(tour: TourApi, career: Career): Career {
   if (!card && week === SCHOOL_WRITES) {
     next = tell(next, { type: "school-ahead", cost: schoolCost(next) });
   }
-  if (!card && week === 1 && season > 1 && !schoolPlanned(next)) {
-    const day = comingEvents(next, 2).find(
+  if (!card && week === SCHOOL_ASKS && !schoolPlanned(next)) {
+    const day = comingEvents(next, 5).find(
       (p) => groupOf(p) === "school" && previewEvent(tour, next, p.id).ok,
     );
     if (day !== undefined) next = tell(next, { type: "school", event: day.id });

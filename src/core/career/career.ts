@@ -80,7 +80,7 @@ export function careerApi(tour: TourApi): CareerApi {
       return next;
     },
 
-    weekSlots,
+    weekSlots: (career) => weekSlots(tour, career),
     setSlot: step((career, slot, activity, which) => {
       if (!Number.isInteger(slot) || slot < 0 || slot >= SLOTS) {
         throw new CareerError(`a week has no slot ${slot}`);
@@ -123,7 +123,7 @@ export function careerApi(tour: TourApi): CareerApi {
     takeOn: step((career, mode, size = career.options.size) => takeOn(tour, career, mode, size)),
     keepMatch: step((career, snapshot) => keepMatch(tour, career, snapshot)),
 
-    startDrill: step(startDrill),
+    startDrill: step((career, slot) => startDrill(tour, career, slot)),
     keepDrill: step((career, notes) => {
       if (career.drill === null) throw new CareerError("no drill is at the board");
       return { ...career, drill: { ...career.drill, notes } };
@@ -204,12 +204,12 @@ function changePlan(tour: TourApi, career: Career, change: PlanChange): Career {
 
 // --- Drills -----------------------------------------------------------------------------------------
 
-function startDrill(career: Career, slot: number): Career {
+function startDrill(tour: TourApi, career: Career, slot: number): Career {
   const { week, world, drill } = career;
   if (week.stage !== "plan" || drill !== null || world.due !== null) {
     throw new CareerError("no drill can start now");
   }
-  const planned = weekSlots(career)[slot];
+  const planned = weekSlots(tour, career)[slot];
   if (planned?.kind !== "activity" || planned.done !== null || planned.activity.do !== "train") {
     throw new CareerError(`slot ${slot} has no training left`);
   }

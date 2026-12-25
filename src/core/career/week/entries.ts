@@ -44,7 +44,7 @@ export function previewEvent(tour: TourApi, career: Career, event: EventId): Eve
   const why = ((): EventPreview["why"] => {
     if (!entry.ok || late < 0 || (late === 0 && week.stage === "playing")) return "entry";
     if (entered) return null;
-    if (!hasSlotsFor(career, together)) return "slots";
+    if (!hasSlotsFor(tour, career, together)) return "slots";
     return canPay(career, total) ? null : "money";
   })();
   return {
@@ -52,7 +52,7 @@ export function previewEvent(tour: TourApi, career: Career, event: EventId): Eve
     entry,
     cost,
     total,
-    slots: eventDays(alone, plan.season, plan.week, together).length,
+    slots: eventDays(tour, alone, plan.season, plan.week, together).length,
     freshness:
       FRESHNESS.travel[belongings.travel] + Math.ceil(plan.rounds.length / 2) * FRESHNESS.match,
     ok: why === null && !entered,

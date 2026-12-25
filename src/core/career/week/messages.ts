@@ -145,7 +145,7 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
     case "school":
       return {
         from: SCHOOL_DESK,
-        title: "The doors are open",
+        title: "The doors open in January",
         text: "Everybody in the hall thinks one of the cards is theirs. Most of them are wrong. Are you coming?",
       };
     case "short-of-money":
