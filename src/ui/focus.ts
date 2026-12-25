@@ -1,6 +1,6 @@
 import { BINDINGS, isKey } from "../platform/bindings";
 import type { MenuPress } from "../platform/controls";
-import { type Direction, nextInGrid } from "./focus-grid";
+import { type Box, type Direction, nextInGrid, type Place } from "./focus-grid";
 
 /**
  * The focus of every screen, for the arrow keys and the gamepad: one system for the menus, the shop, the
@@ -143,7 +143,7 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
       const at = all.indexOf(from);
       if (at < 0) start(layer, to);
       else {
-        const next = all[nextInGrid(all.map(placeOf), at, to)];
+        const next = all[nextInGrid(placesOf(all), at, to)];
         if (next === undefined || next === from) return;
         focus(layer, next);
       }
@@ -269,6 +269,43 @@ function isOff(element: HTMLElement): boolean {
 /** Where a control counts as being: a setting is its whole row, so rows of different controls line up. */
 function placeOf(element: HTMLElement): DOMRect {
   return (element.closest<HTMLElement>("label") ?? element).getBoundingClientRect();
+}
+
+/**
+ * Where `controls` are, each with the list it scrolls with, where that is longer than its place. What is placed
+ * out of the flow goes with what it is placed in, so the shop's buttons under its list don't scroll with it.
+ */
+function placesOf(controls: readonly HTMLElement[]): Place[] {
+  const lists = new Map<Element, Box>();
+  const listOf = (control: HTMLElement): Box | undefined => {
+    let at = holderOf(control);
+    while (at !== null) {
+      if (at.scrollHeight > at.clientHeight + 1 && isScrolled(at)) {
+        const list = lists.get(at) ?? at.getBoundingClientRect();
+        lists.set(at, list);
+        return list;
+      }
+      at = holderOf(at);
+    }
+    return undefined;
+  };
+  return controls.map((e) => {
+    const { left, top, right, bottom } = placeOf(e);
+    const list = listOf(e);
+    return { left, top, right, bottom, ...(list !== undefined && { list }) };
+  });
+}
+
+/** What `element` moves with: what it is in, or what it is placed in. */
+function holderOf(element: Element): Element | null {
+  const { position } = getComputedStyle(element);
+  if (position === "fixed") return null;
+  if (position === "absolute" && element instanceof HTMLElement) return element.offsetParent;
+  return element.parentElement;
+}
+
+function isScrolled(element: Element): boolean {
+  return /auto|scroll/.test(getComputedStyle(element).overflowY);
 }
 
 function isTextField(element: HTMLElement): boolean {
