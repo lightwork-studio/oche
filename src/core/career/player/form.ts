@@ -161,16 +161,16 @@ export function expectedOf(
 
 /** Average and finishing rate of skill 3 on professional with every attribute at 0, 10, 20 and so on. */
 const PLAINLY: readonly (readonly [average: number, finishing: number])[] = [
-  [19.3, 0.02],
-  [25.6, 0.04],
-  [31.5, 0.06],
-  [37.1, 0.08],
-  [46.6, 0.12],
-  [53.8, 0.17],
-  [61.2, 0.21],
-  [75.4, 0.29],
-  [83.3, 0.35],
-  [89.9, 0.4],
+  [25.5, 0.05],
+  [26.6, 0.05],
+  [30.7, 0.07],
+  [36.7, 0.08],
+  [44, 0.11],
+  [53.5, 0.17],
+  [61.8, 0.21],
+  [77.7, 0.33],
+  [84.7, 0.38],
+  [89.1, 0.4],
   [94.3, 0.43],
 ];
 

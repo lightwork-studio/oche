@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { currentLeg } from "../../match/match";
 import { conditionsOf, summarizePlay } from "../../play/play";
 import { createRng } from "../../rng";
+import { evenAttributes } from "../player/attributes";
 import { DIFFICULTY_TABLE, handOf } from "../player/hand";
 import { playOn, SETUP, STEP_MS, simpleInput } from "./fixtures";
 import {
@@ -257,6 +258,20 @@ describe("the pressure of a match", () => {
     expect(widest(0, 0, 40)).toBeGreaterThan(1.8 * widest(99, 0, 40));
     expect(widest(0, 0, 501)).toBeLessThan(1.35);
     expect(widest(0, 1, 40)).toBeLessThan(1.35);
+  });
+
+  it("never lets a leg push the reticle of a shaky hand off the board", () => {
+    const attributes = evenAttributes(0);
+    let match = start({ ...SETUP, stage: loud, attributes, startScore: 40, length: { legs: 1 } });
+    const rng = createRng("wild");
+    const calm = playConfig(match).throw.sway.amplitudeMm;
+    let widest = 0;
+    for (let ms = 0; ms < 3000; ms += 20) {
+      match = stepCareerMatch(match, { aim: null, breathe: false, throw: false }, 20, rng).match;
+      widest = Math.max(widest, playConfig(match).throw.sway.amplitudeMm);
+    }
+    expect(widest).toBeGreaterThan(1.05 * calm);
+    expect(widest).toBeLessThan(125);
   });
 
   it("moves the sway with every beat of the heart", () => {

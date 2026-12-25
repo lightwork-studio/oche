@@ -43,8 +43,12 @@ describe("the hand", () => {
   it("starts clearly shakier than the league run's, and ends steadier", () => {
     const league = DEFAULT_THROW_PARAMS.sway;
     const start = handOf(STARTING_ATTRIBUTES).throw.sway;
-    expect(start.amplitudeMm).toBeGreaterThan(league.amplitudeMm);
-    expect(start.frequencyHz).toBeGreaterThan(league.frequencyHz);
+    // A beginner is bad where they can see it.
+    expect(start.amplitudeMm / league.amplitudeMm).toBeGreaterThan(1.4);
+    expect(start.amplitudeMm / league.amplitudeMm).toBeLessThan(1.7);
+    expect(handOf(evenAttributes(0)).throw.sway.amplitudeMm).toBeGreaterThan(
+      1.5 * start.amplitudeMm,
+    );
     expect(handOf(STARTING_ATTRIBUTES).throw.scatterMm).toBeGreaterThan(
       2 * DEFAULT_THROW_PARAMS.scatterMm,
     );
@@ -55,7 +59,7 @@ describe("the hand", () => {
     const held = ({ sway, breathe }: ThrowParams): number =>
       sway.amplitudeMm * sway.frequencyHz * (1 - breathe.damping) * (1 - breathe.slowing);
     const usual = held(DEFAULT_THROW_PARAMS);
-    expect(held(handOf(STARTING_ATTRIBUTES).throw)).toBeGreaterThan(1.4 * usual);
+    expect(held(handOf(STARTING_ATTRIBUTES).throw)).toBeGreaterThan(1.8 * usual);
     expect(held(handOf(evenAttributes(99)).throw)).toBeLessThan(0.4 * usual);
   });
 
