@@ -96,6 +96,16 @@ describe("the rules the last boss brings back", () => {
     }
   });
 
+  it("come back with numbers of their own where three rules at once need others", () => {
+    const own = (id: string) => GAME_CONTENT.get(id).effect.numbers;
+    expect(quirkNumbers(OLD_BUSINESS, LATER, GAME_CONTENT)).toEqual({
+      [OLD_BUSINESS]: { ...own(OLD_BUSINESS), clockFrom: 0, shutFrom: 0, feedFrom: 0 },
+      "tide-table": { wide: 1.25, narrow: 0.2, rival: 0.9 },
+      "snowed-under": { buries: 3, digs: 3, rival: 1, from: 2 },
+      "quiz-night": { stumped: 1.2, sure: 0.8, from: 3 },
+    });
+  });
+
   it("are the three there were at first for those bosses, and for a run that doesn't say whom it met", () => {
     const hers = { [OLD_BUSINESS]: GAME_CONTENT.get(OLD_BUSINESS).effect.numbers };
     for (const met of [FIRST, [], ["quiz-host"], ["tide-caller", "avalanche-warden"]]) {
@@ -128,7 +138,7 @@ describe("the rules the last boss brings back", () => {
       "First a quarter of the board shuts, then two darts in a number feed your rival, then trebles move your clock",
     );
     expect(oldBusinessDetail(rule, LATER)).toBe(
-      "First the tide turns the rings, then three hits bury a number, then the board asks for a number",
+      "First the tide widens one ring and thins the other, then three hits bury a number, then the board asks for a number",
     );
     expect(oldBusinessDetail(rule, [])).toBeNull();
     expect(oldBusinessDetail(GAME_CONTENT.get("quiz-night"), LATER)).toBeNull();

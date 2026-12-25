@@ -451,8 +451,8 @@ export function bossRuleStatus(
     }
     case "tide-table":
       return highWater(inForce as TideState)
-        ? ["High water: wide trebles"]
-        : ["Low water: wide doubles"];
+        ? ["High water: wide trebles, thin doubles"]
+        : ["Low water: wide doubles, thin trebles"];
     case "snowed-under": {
       const { hits, buried } = now as SnowState;
       const { buries = 0, digs = 0 } = effect.numbers;

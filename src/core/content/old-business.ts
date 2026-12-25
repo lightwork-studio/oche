@@ -20,9 +20,11 @@ interface Return {
   /** The piece of `houseRule` that it is. */
   readonly piece?: string;
   /**
-   * For one that is no piece: the numbers it has here. Three rules at once are enough, so what the rule does
-   * for the boss whose it is stays with them (`rival`), and a question missed helps her less than it does
-   * Dot (`src/sim/boss-legs.test.ts` measures them all).
+   * For one that is no piece: the numbers it has here. Three rules at once are enough, so the snow does
+   * nothing for her as it does for Odile (`rival`), the tide steadies her less than Osric, and a question
+   * missed helps her less than it does Dot. A strong player gains more by the wide rings than they lose by the
+   * thin ones, so without any help from the tide her leg would be no harder than a plain one
+   * (`src/sim/boss-legs.test.ts` measures them all).
    */
   readonly numbers?: Numbers;
 }
@@ -30,7 +32,7 @@ interface Return {
 /** The rules that can come back, each with the round it does. */
 const COMES_BACK: Readonly<Record<string, Return>> = {
   "closed-for-inspection": { from: 1, piece: "shutFrom" },
-  "tide-table": { from: 1, numbers: { rival: 1 } },
+  "tide-table": { from: 1, numbers: { rival: 0.9 } },
   "second-helpings": { from: 2, piece: "feedFrom" },
   "snowed-under": { from: 2, numbers: { from: 2, rival: 1 } },
   "last-orders": { from: 3, piece: "clockFrom" },
@@ -89,7 +91,7 @@ export function quirkNumbers(
 /** What each of them does, for the card of the leg that brings it back. */
 const IN_SHORT: Readonly<Record<string, string>> = {
   "closed-for-inspection": "a quarter of the board shuts",
-  "tide-table": "the tide turns the rings",
+  "tide-table": "the tide widens one ring and thins the other",
   "second-helpings": "two darts in a number feed your rival",
   "snowed-under": "three hits bury a number",
   "last-orders": "trebles move your clock",

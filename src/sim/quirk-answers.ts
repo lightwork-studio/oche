@@ -1,4 +1,6 @@
+import { GAME_CONTENT } from "../core/content/game";
 import { drawHazards, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { createPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { scoredHit } from "../core/match/rules";
 import { createRng } from "../core/rng";
 import { type RunState, startRun } from "../core/run/run";
@@ -6,6 +8,7 @@ import { resumeRunSession } from "../core/run/session";
 import { type AimChoice, answering } from "./answers";
 import { bedOn, plainRings } from "./boss-answers";
 import { chooseTarget, dartInHand } from "./bot";
+import { EVEN_RIVALS } from "./dealt";
 import { createHumanBot, humanThrow } from "./human";
 import { skillPolicy } from "./policy";
 import { type LegLog, playLeg } from "./run";
@@ -30,6 +33,8 @@ export interface QuirkLeg {
   readonly checkoutRate: number;
   /** The bosses the run has met, whose rules the last boss brings back. */
   readonly met?: readonly string[];
+  /** Another quirk at work beside it. The game has one a leg, so this is only to see that any two go together. */
+  readonly beside?: string;
 }
 
 /** Aims as if the rings and the rules were plain. */
@@ -54,7 +59,7 @@ function afterMeeting(met: readonly string[]): Pick<RunState, "leg" | "results">
 }
 
 export function playQuirkLeg(
-  { quirk, seed, skill, average, checkoutRate, met = [] }: QuirkLeg,
+  { quirk, seed, skill, average, checkoutRate, met = [], beside }: QuirkLeg,
   attitude: Attitude,
 ): LegLog {
   const ladder = PLACEHOLDER_LADDER;
@@ -65,7 +70,9 @@ export function playQuirkLeg(
     foe: { opponent: "regular", average, checkoutRate, quirk, gold: 0 },
     choice: null,
   };
-  const session = resumeRunSession({ run, leg: null }, { ladder });
+  const pipeline =
+    beside === undefined ? NO_EFFECTS : createPipeline([GAME_CONTENT.createEffect(beside)]);
+  const session = resumeRunSession({ run, leg: null }, { ladder, pipeline });
   const bot = createHumanBot(
     humanThrow(skill),
     skillPolicy(skill),
@@ -89,4 +96,24 @@ export function quirkAnswerTest(
     }
   }
   return won;
+}
+
+/**
+ * Legs in 100 the bot of `skill` wins with the answer to `quirk`, out of `n` against somebody as strong as it is
+ * (`EVEN_RIVALS`). The seeds are the same for every quirk, so two of these can be compared.
+ */
+export function legsWon(
+  quirk: string | null,
+  skill: number,
+  n: number,
+  more: Pick<QuirkLeg, "met" | "beside"> = {},
+): number {
+  const rival = EVEN_RIVALS[skill];
+  if (rival === undefined) throw new Error(`no even rival for skill ${skill}`);
+  let won = 0;
+  for (let i = 0; i < n; i++) {
+    const leg = { quirk, skill, ...rival, ...more, seed: `boss-legs/${i}` };
+    if (playQuirkLeg(leg, "answers").won) won++;
+  }
+  return (100 * won) / n;
 }

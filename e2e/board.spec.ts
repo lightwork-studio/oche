@@ -2,7 +2,7 @@ import { median, type Ring, readBoard } from "./board-pixels";
 import { expect, scenarioUrl, test, waitForReady } from "./support";
 
 test.describe("rendered board", () => {
-  // The wire (WIRE_DIAMETER in src/render/board/board-mesh.ts) sits centred on each ring edge,
+  // The wire (WIRE_DIAMETER in src/render/board/layout.ts) sits centred on each ring edge,
   // so a ring shows its own colour over its width minus one wire. A pixel is about 1.4 mm here,
   // and the tolerance is well under the 2 mm each edge of a 1.5× treble moves.
   const WIRE_MM = 1.4;

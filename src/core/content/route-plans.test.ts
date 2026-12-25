@@ -252,7 +252,6 @@ describe("the search for a route", () => {
           expect(scored, `${at.rule}: ${left}`).toBeLessThanOrEqual(2 * BEDS.length);
         }
       }
-      console.log(at.rule, at.loadout.length, at.darts.length, most);
       expect(most, `${at.rule}, ${at.loadout.length} upgrades`).toBeLessThan(8000);
     }
   }, 120_000);

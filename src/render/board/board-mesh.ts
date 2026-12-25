@@ -12,6 +12,7 @@ import {
   type FacePatch,
   numberLabels,
   polarToBoard,
+  WIRE_DIAMETER,
 } from "./layout";
 import { type BoardSkin, CLASSIC_SKIN, faceTones } from "./skins";
 
@@ -19,9 +20,6 @@ const FACE_COLOURS: readonly FaceColour[] = ["singleDark", "singleLight", "ringR
 
 /** Board space is millimetres. The scene is in metres. */
 export const MM = 0.001;
-
-/** Wire thickness, in millimetres. */
-export const WIRE_DIAMETER = 1.4;
 
 /** How deep the board body is, in millimetres. */
 const BODY_DEPTH = 38;
@@ -217,9 +215,9 @@ export function createBoardMesh(initial: BoardGeometry, options: BoardMeshOption
     }
 
     const wires = boardWires(geometry);
-    const circles = wires.circles.map((r) => {
-      const torus = new THREE.TorusGeometry(r, WIRE_DIAMETER / 2, 6, 256);
-      torus.translate(0, 0, WIRE_DIAMETER / 2);
+    const circles = wires.circles.map(({ radius, thickness }) => {
+      const torus = new THREE.TorusGeometry(radius, thickness / 2, 6, 256);
+      torus.translate(0, 0, thickness / 2);
       return torus;
     });
     const spokes = wires.spokes

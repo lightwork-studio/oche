@@ -214,7 +214,7 @@ describe("Tide Table", () => {
       const theirs = play(leg, REST);
       expect(widths(theirs, 1)).toEqual(now);
       expect(statusOf(id, leg)).toEqual([
-        high ? "High water: wide trebles" : "Low water: wide doubles",
+        high ? "High water: wide trebles, thin doubles" : "Low water: wide doubles, thin trebles",
       ]);
     }
   });
