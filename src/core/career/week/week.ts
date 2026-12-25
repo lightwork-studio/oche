@@ -197,7 +197,7 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
       place: [lastWeek?.place[1] ?? null, place],
     },
   };
-  if (world.season !== season) next = endSeason(next, season);
+  if (world.season !== season) next = endSeason({ ...next, world }, season);
   next = {
     ...next,
     world,
@@ -247,7 +247,8 @@ function endSeason(career: Career, season: number): Career {
   const finishing = finishingOf(s.stats);
   const record: SeasonRecord = {
     season,
-    age,
+    // They have had their birthday by now.
+    age: age - 1,
     difficulty: options.difficulty,
     won: s.won,
     lost: s.lost,
@@ -264,7 +265,7 @@ function endSeason(career: Career, season: number): Career {
   };
   const next = tell(
     {
-      ...career,
+      ...withoutForgotten(career),
       history: [...history, record],
       season: EMPTY_SEASON,
       matches: [],
@@ -274,6 +275,18 @@ function endSeason(career: Career, season: number): Career {
   );
   const enough = belongings.job && record.card && money.account >= ENOUGH;
   return enough ? tell(next, { type: "job", why: "money" }) : next;
+}
+
+/** Without what names people the world has forgotten: it lets go of them some time after they stop. */
+function withoutForgotten(career: Career): Career {
+  const known = new Set(career.world.people.map((p) => p.id));
+  return {
+    ...career,
+    meetings: career.meetings.filter((m) => known.has(m.person)),
+    messages: career.messages.filter(
+      ({ cause }) => cause.type !== "draw" || known.has(cause.opponent),
+    ),
+  };
 }
 
 /** What a new week brings before anything is played: invitations, offers, the plan's entries. */
