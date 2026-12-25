@@ -51,4 +51,8 @@ export function careerInTrouble(): SceneFactory {
       files.write(file, text);
     },
   };
+  return createCareerShell(
+    (onCareer) => createRunScene({ storage: memorySaveStorage(), onCareer }),
+    (onQuit) => createSavedCareer(storage, { onQuit }),
+  );
 }
