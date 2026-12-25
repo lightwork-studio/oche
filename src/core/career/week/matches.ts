@@ -1,0 +1,143 @@
+import { type CareerMatch, type LegRecord, type MatchSetup, scoreAfter } from "../match/match";
+import type { Stage } from "../match/pressure";
+import { isDecidingLeg, PLAYER } from "../match/score";
+import { type LegTally, statsOf } from "../match/tally";
+import type { EventKind, EventPlan } from "../tour/types";
+import type { Bests, SeasonResult, SeasonStats } from "../types";
+
+/** What the player's matches are played for and before whom, and what is kept of them. */
+
+const STAGES: Readonly<Record<EventKind, Stage>> = Object.freeze({
+  pub: stage(0.05, false, 0),
+  open: stage(0.05, false, 0.05),
+  challenge: stage(0.05, false, 0.15),
+  next: stage(0.05, false, 0.1),
+  "school-first": stage(0.05, false, 0.35),
+  "school-final": stage(0.1, false, 0.5),
+  qualifier: stage(0.05, false, 0.3),
+  floor: stage(0.05, false, 0.25),
+  continental: stage(0.55, true, 0.35),
+  "winter-masters": stage(0.65, true, 0.45),
+  "open-draw": stage(0.5, true, 0.45),
+  seaside: stage(0.75, true, 0.6),
+  "double-in": stage(0.7, true, 0.55),
+  "continental-finals": stage(0.65, true, 0.5),
+  groups: stage(0.65, true, 0.55),
+  "floor-finals": stage(0.6, true, 0.5),
+  world: stage(0.85, true, 0.75),
+  thursday: stage(0.85, true, 0.3),
+  "thursday-final": stage(0.95, true, 0.5),
+});
+
+function stage(crowd: number, television: boolean, stake: number): Stage {
+  return { crowd, television, stake };
+}
+
+/** The stage of one round: the further, the more are watching and the more hangs on it. */
+export function stageOf(plan: EventPlan, round: number): Stage {
+  const { crowd, television, stake } = STAGES[plan.kind];
+  const far = plan.rounds.length < 2 ? 0 : round / (plan.rounds.length - 1);
+  return {
+    crowd: Math.min(1, crowd + 0.15 * far),
+    television,
+    stake: Math.min(1, stake + 0.25 * far),
+  };
+}
+
+/** The player's own numbers of each leg. */
+export function ownTallies(legs: readonly LegRecord[]): readonly LegTally[] {
+  return legs.map((l) => l.tallies[PLAYER]);
+}
+
+/** Whether the last leg decided the match for either player. */
+export function wentToTheEnd(setup: MatchSetup, legs: readonly LegRecord[]): boolean {
+  return legs.length > 0 && isDecidingLeg(setup.length, scoreAfter(setup, legs.slice(0, -1)));
+}
+
+export const NO_STATS: SeasonStats = Object.freeze({
+  legs: 0,
+  darts: 0,
+  points: 0,
+  doubles: 0,
+  doublesHit: 0,
+  s180: 0,
+  s140: 0,
+  s100: 0,
+});
+
+export function addStats(stats: SeasonStats, tallies: readonly LegTally[]): SeasonStats {
+  const { legs, darts, doubles, doublesHit, s180, s140, s100 } = statsOf(tallies);
+  return {
+    legs: stats.legs + legs,
+    darts: stats.darts + darts,
+    points: stats.points + tallies.reduce((n, t) => n + t.points, 0),
+    doubles: stats.doubles + doubles,
+    doublesHit: stats.doublesHit + doublesHit,
+    s180: stats.s180 + s180,
+    s140: stats.s140 + s140,
+    s100: stats.s100 + s100,
+  };
+}
+
+/** The season's average and finishing rate, null without a dart at a double. */
+export function averageOf(stats: SeasonStats): number {
+  return stats.darts === 0 ? 0 : (stats.points / stats.darts) * 3;
+}
+export function finishingOf(stats: SeasonStats): number | null {
+  return stats.doubles === 0 ? null : stats.doublesHit / stats.doubles;
+}
+
+/** Bests with a match that is over in them. Only legs the player threw count. */
+export function betterOf(bests: Bests, { legs }: Pick<CareerMatch, "legs">): Bests {
+  const played = ownTallies(legs.filter((l) => l.played));
+  if (played.length === 0) return bests;
+  const stats = statsOf(played);
+  const most = (a: number | null, b: number | null): number | null =>
+    a === null ? b : b === null ? a : Math.max(a, b);
+  const whole = played.length === legs.length;
+  return {
+    ...bests,
+    highestFinish: most(bests.highestFinish, stats.highestFinish),
+    bestLeg:
+      stats.bestLeg === null || bests.bestLeg === null
+        ? (bests.bestLeg ?? stats.bestLeg)
+        : Math.min(bests.bestLeg, stats.bestLeg),
+    bestAverage: whole ? most(bests.bestAverage, round2(stats.average)) : bests.bestAverage,
+    most180s: most(bests.most180s, stats.s180),
+  };
+}
+
+/** Events that say nothing about how a season went. */
+const NO_RESULT: ReadonlySet<EventKind> = new Set<EventKind>(["pub", "qualifier", "thursday"]);
+/** How many results of a season are kept. */
+const KEPT_RESULTS = 12;
+
+/** What going out in `round` was worth, or null where that doesn't end anything. */
+export function resultIn(plan: EventPlan, round: number, won: boolean): SeasonResult | null {
+  const { rounds, kind, id } = plan;
+  const last = rounds.length - 1;
+  if (NO_RESULT.has(kind) || (won && round < last)) return null;
+  if (kind === "groups" && round < 3) return null;
+  return won
+    ? { event: id, kind, round: "Winner", left: 0 }
+    : { event: id, kind, round: rounds[round]?.name ?? "", left: last - round + 1 };
+}
+
+/** A season's results with one more, best first: by what they paid, then by how far they went. */
+export function withResult(
+  results: readonly SeasonResult[],
+  result: SeasonResult,
+  planOf: (id: string) => EventPlan,
+): readonly SeasonResult[] {
+  const paid = ({ event, left }: SeasonResult): number => {
+    const plan = planOf(event);
+    return left === 0 ? plan.winner : (plan.rounds.at(-left)?.loser ?? 0);
+  };
+  return [...results, result]
+    .sort((a, b) => paid(b) - paid(a) || a.left - b.left)
+    .slice(0, KEPT_RESULTS);
+}
+
+export function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
