@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Hit } from "../board/hit-test";
-import { assertDartRules, isFinishingRing, scoreDart, scoredHit } from "./rules";
+import { assertDartRules, isFinishingRing, scoreDart, scoredHit, staysOnOne } from "./rules";
 
 const single = (n: number): Hit => ({ ring: "single", segment: n, score: n });
 const double = (n: number): Hit => ({ ring: "double", segment: n, score: 2 * n });
@@ -88,6 +88,13 @@ describe("scoreDart", () => {
     // The other busts don't depend on it.
     expect(scoreDart(59, treble(20), true)).toEqual({ kind: "bust", reason: "below-zero" });
     expect(scoreDart(61, treble(20), true)).toEqual({ kind: "bust", reason: "one-left" });
+  });
+
+  it("replays a dart that stayed on 1 by the rules it was saved with", () => {
+    expect([staysOnOne(1, 0), staysOnOne(1, 1), staysOnOne(2, 0)]).toEqual([true, false, false]);
+    expect(scoreDart(1, MISS, false, true)).toEqual({ kind: "scored", remaining: 1 });
+    // A leg saved before such a dart was let off has it without the rule, as the bust it was then.
+    expect(scoreDart(1, MISS)).toEqual({ kind: "bust", reason: "one-left" });
   });
 
   it("busts on leaving 1, unless the dart's rules say that 1 can be finished", () => {

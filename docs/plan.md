@@ -75,8 +75,9 @@ Final lists will be kept as data in `src/core/content/`.
 - **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
   pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
   Start_ (the rival starts 40 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
-  more throws again, the rival's too), _Quiet Night_ (no hazards, narrower rings), _Any Way Home_ (any
-  bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay and the hand sways).
+  more throws again, the rival's too), _Quiet Night_ (no hazards, narrower trebles and
+  doubles), _Any Way Home_ (any bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay
+  and the hand sways).
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
   start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
   darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
@@ -87,7 +88,8 @@ Final lists will be kept as data in `src/core/content/`.
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (every other visit, when playing for score, throws at whatever number your last dart hit).
+  (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
+  that goes for a finish throughout copies nothing and doesn't count as one).
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
@@ -444,13 +446,15 @@ What to run, and when:
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
-175 older saves end differently today, nearly all of them by the balance pass (M4.T7), which changed the
+197 older saves end differently today, most of them by the balance pass (M4.T7), which changed the
 numbers of most upgrades, three of the set bonuses and two habits. `ends.json` names for each save the
 smallest set of the pass's changes that gives today's end, found by trying every smaller one. Before it 27
 had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its board for each player, six by
 both, three by Top Shelf Only, whose trebles went from 1.5 to 1.8 times, and one by that and the boards.
 The starting styles (#27) moved eight, two of which had moved before: seven by ring pulls that reach from
 the edge of the ring, and one by a pull that follows a swinging board.
+Rounding halves up exactly (M6.T4, `wholeScore`) moved 37, 22 of them for the first time: the same darts
+and gold, and one point more of run score.
 
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
@@ -476,10 +480,11 @@ from playing, and the game tells them.
   couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
   counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
   its run, because the game stopped between the two saves, catches up when the run loads, from the run
-  and from its backup. A leg the player leaves for a new run counts its finished visits,
-  but not their gold while a spare leg is left, since the leg would pay nothing if it was lost. For the
-  same reason that gold earns no unlock before the leg is won. A lost leg
-  that is won after going back to an older save counts as won, and a won one stays won. A leg that is
+  and from its backup. A leg the player leaves for a new run counts its finished visits
+  and the gold of all its darts, those of the visit in play too, as each is paid when it lands. The
+  gold doesn't count while a spare leg is left, since the leg would pay nothing if it was lost. For
+  the same reason that gold earns no unlock before the leg is won. A lost leg that is won after going
+  back to an older save counts as won, and a won one stays won. A leg that is
   lost and played again with a spare leg counts each time it is played, so the profile remembers of a run
   how many legs it won and whom it lost to, and not only how many legs it played. When a lost leg
   is won after all, or one the player left is finished, the higher number of each kind of dart counts.
@@ -682,11 +687,12 @@ that lives for its leg only. _Happy Hour_, _Side Bet_ and _Rowdy House_ change w
 `modifyReward`. _Short Leg_, _Long Night_, _Head Start_ and _Winner Stays On_ are rules of the match,
 set through `modifyMatch`, which the leg resolves once before its first dart. _Closing Time_ caps the
 visit timer, _Any Way Home_ lets every ring finish for both players, and _Quiet Night_ narrows the
-rings and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
+trebles and doubles and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
 from whatever score is left and whatever may finish, so a twist needs nothing of its own there. Under
 _Any Way Home_ a dart may also leave 1, for the player and the rival, as long as one of their beds
 scores exactly 1 and may finish (`finishesFromOne`): with singles that score nothing, 1 is still a
-bust. _Closing Time_ shows the time the player really has, with their upgrades and the hazards. No
+bust. If the 1 shuts while someone is on it, a dart that scores nothing is a miss and not a bust
+(`staysOnOne`). _Closing Time_ shows the time the player really has, with their upgrades and the hazards. No
 twist can make a leg impossible, alone or with any upgrades and hazards, and its card says so when
 the finish is harder to hit (`src/core/content/twist-combos.test.ts`). The HUD shows the twist in
 force, with its icon.
