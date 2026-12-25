@@ -1,5 +1,5 @@
 import { createRng, type Rng } from "../../rng";
-import { drawCountry, drawName, drawNickname } from "./names";
+import { drawCountry, drawName, drawNickname, drawWomansName } from "./names";
 import { clamp, typicalFinishing } from "./strength";
 import type { Person, PersonId, Style } from "./types";
 
@@ -125,13 +125,26 @@ function older<T extends Nameless>(p: T, rng: Rng): T {
 /** The luck of the world itself: the same for all its newcomers. */
 const phaseOf = (seed: string): number => createRng(`${seed}|talent`).next();
 
-function named(people: readonly Nameless[], known: readonly Person[], rng: Rng): Person[] {
+/** About one person in eight has a woman's name. */
+const WOMEN = 1 / 8;
+
+function named(
+  people: readonly Nameless[],
+  known: readonly Person[],
+  seed: string,
+  rng: Rng,
+): Person[] {
   const names = new Set(known.map((p) => `${p.first} ${p.last}`));
   const nicknames = new Set(known.map((p) => p.nickname));
   return people.map((p) => {
     const country = drawCountry(rng);
-    const { first, last } = drawName(country, names, rng);
+    const { first: mans, last } = drawName(country, names, rng);
     const nickname = drawNickname(nicknames, rng);
+    names.add(`${mans} ${last}`);
+    // By ID and not from `rng`, so that who gets a woman's name changes nothing else.
+    const own = createRng(`${seed}|first name|${p.id}`);
+    const womans = own.next() < WOMEN ? drawWomansName(country, last, names, own) : null;
+    const first = womans ?? mans;
     names.add(`${first} ${last}`);
     nicknames.add(nickname);
     return { ...p, first, last, nickname, country };
@@ -157,7 +170,7 @@ export function createPeople(seed: string): { people: Person[]; nextId: PersonId
   }
   // From 1 again, in the order they came.
   people = people.sort((a, b) => a.id - b.id).map((p, i) => ({ ...p, id: i + 1 }));
-  return { people: named(people, [], rng), nextId };
+  return { people: named(people, [], seed, rng), nextId };
 }
 
 /**
@@ -184,5 +197,5 @@ export function nextGeneration(
     }
     return older(p, rng);
   });
-  return { people: [...next, ...named(arrived, next, rng)], nextId: id };
+  return { people: [...next, ...named(arrived, next, seed, rng)], nextId: id };
 }

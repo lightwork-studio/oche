@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { checksum } from "../../checksum";
 import { createRng } from "../../rng";
-import { CLASHES, COUNTRIES, countryOf, drawName, isClash } from "./names";
+import {
+  CLASHES,
+  COUNTRIES,
+  countryOf,
+  drawName,
+  drawNickname,
+  drawWomansName,
+  firstNameKind,
+  isClash,
+} from "./names";
 import { ageGap, createPeople, NEXT_SERIES_AGE, nextGeneration, POPULATION } from "./people";
 import { opponentProfile, typicalFinishing } from "./strength";
 
@@ -37,6 +46,52 @@ describe("names", () => {
     }
     expect(() => countryOf("XXX")).toThrow(RangeError);
   });
+
+  /** Every woman's first name of a country, by taking one after the other. */
+  function womenOf(code: string): string[] {
+    const taken = new Set<string>();
+    const all: string[] = [];
+    for (;;) {
+      const first = drawWomansName(code, "Last", taken, createRng(code), () => false);
+      if (first === null) return all;
+      taken.add(`${first} Last`);
+      all.push(first);
+    }
+  }
+
+  it("tell a woman's first name from a man's, in every country", () => {
+    for (const { code } of COUNTRIES) {
+      const women = womenOf(code);
+      expect(women.length, code).toBeGreaterThanOrEqual(20);
+      for (const first of women) expect(firstNameKind(first), first).toBe("woman");
+      const rng = createRng(code);
+      for (let i = 0; i < 300; i++) {
+        const { first } = drawName(code, new Set(), rng);
+        expect(firstNameKind(first), first).toBe("man");
+      }
+    }
+    expect(firstNameKind("Nobody")).toBeNull();
+  });
+
+  it("aren't given to a woman when they clash or are taken", () => {
+    const draw = (taken: string[], clash = (_: string) => false) =>
+      drawWomansName("ENG", "Last", new Set(taken), createRng("names"), clash);
+    const first = draw([]);
+    expect(draw([`${first} Last`])).not.toBe(first);
+    expect(draw([], (name) => name === first)).not.toBe(first);
+    expect(draw([], () => true)).toBeNull();
+  });
+
+  it("have nicknames that fit everybody", () => {
+    const taken = new Set<string>();
+    const rng = createRng("nicknames");
+    for (let i = 0; i < 3000; i++) taken.add(drawNickname(taken, rng));
+    expect(taken.size).toBeGreaterThan(1000);
+    for (const name of taken) {
+      // Mason and Signpost are fine, Postman and Landlord aren't.
+      expect(name).not.toMatch(/(man|men|boy|lady|lord|master|king|queen|father|mother)\b/i);
+    }
+  });
 });
 
 describe("the people", () => {
@@ -53,6 +108,27 @@ describe("the people", () => {
       expect(p.average).toBeGreaterThanOrEqual(26);
       expect(p.average).toBeLessThanOrEqual(103);
       expect(Math.abs(p.finishing - typicalFinishing(p.average))).toBeLessThan(0.08);
+    }
+  });
+
+  it("have women's names for about one in eight, at the start and among newcomers", () => {
+    let [start, women, arrived, newWomen] = [0, 0, 0, 0];
+    const isWoman = (p: { first: string }): boolean => firstNameKind(p.first) === "woman";
+    for (const seed of ["a", "b", "c", "d", "e"]) {
+      let now = createPeople(seed);
+      const oldest = now.nextId;
+      start += now.people.length;
+      women += now.people.filter(isWoman).length;
+      for (let season = 1; season <= 15; season++) {
+        now = nextGeneration(now.people, now.nextId, null, seed, season);
+      }
+      const later = now.people.filter((p) => p.id >= oldest);
+      arrived += later.length;
+      newWomen += later.filter(isWoman).length;
+    }
+    for (const share of [women / start, newWomen / arrived]) {
+      expect(share).toBeGreaterThan(0.1);
+      expect(share).toBeLessThan(0.15);
     }
   });
 
