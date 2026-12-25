@@ -1,5 +1,6 @@
-import type { CareerMatch, MatchSetup } from "./match/match";
+import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
+import type { MatchSetup } from "./match/setup";
 import type { Attributes } from "./player/attributes";
 import type { PlayerStrength } from "./player/form";
 import type { Shape } from "./player/hand";
@@ -102,7 +103,7 @@ export interface CareerApi {
   /** The attributes at the board: as trained, with the darts in hand. */
   playingAttributes(career: Career): Attributes;
   shape(career: Career): Shape;
-  /** How the player throws in simulated matches. */
+  /** How the player throws in the shape they are in, before any pressure. */
   strength(career: Career): PlayerStrength;
 }
 

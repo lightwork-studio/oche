@@ -1,8 +1,9 @@
 import type { LegTally } from "../match/tally";
-import { type Attributes, overallOf } from "../player/attributes";
+import { overallOf } from "../player/attributes";
 import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
+import { FRESH } from "../player/hand";
 import type { Career, NewCareer } from "../types";
-import { playingAttributes, shapeOf, thrownWith } from "../week/self";
+import { playingAttributes } from "../week/self";
 
 /** Careers and players for tests. */
 
@@ -20,34 +21,42 @@ export function newPlayer(seed: string, more: Partial<NewCareer> = {}): NewCaree
   };
 }
 
-/** A leg as somebody with this average and finishing rate throws it, over three legs' worth of darts. */
-function legOf(average: number, finishing: number): LegTally {
-  const doubles = Math.round(100 / finishing / 10) || 1;
-  return {
-    darts: Math.round((501 * 3 * 10) / average),
-    points: 5010,
-    firstDarts: 90,
-    firstPoints: Math.round(30 * average),
+/**
+ * What somebody good at it throws with every attribute at 0, 10, 20 and so on: the column of skill 4 in
+ * the table over `HAND_TABLE`, about.
+ */
+const GOOD = [27, 31, 36, 42, 46, 64, 81, 90, 94, 99, 101] as const;
+
+/**
+ * The career of somebody who has thrown their last 30 legs themselves, fresh and calm, and throws as well
+ * as skill 4 on professional.
+ */
+export function practised(career: Career): Career {
+  const attributes = playingAttributes(career);
+  const overall = overallOf(attributes);
+  const average = GOOD[Math.round(overall / 10)] ?? 27;
+  const darts = Math.max(9, Math.round(1503 / average));
+  // From one in ten with a starting hand to nearly one in two.
+  const doubles = Math.max(2, Math.round(1 / (0.03 + 0.0045 * overall)));
+  const tally: LegTally = {
+    darts,
+    points: 501,
+    firstDarts: 9,
+    firstPoints: Math.min(480, Math.round(3.2 * average)),
     doubles,
-    doublesHit: 10,
+    doublesHit: 1,
     starts: 0,
     s180: 0,
     s140: 0,
     s100: 0,
     checkout: 40,
   };
-}
-
-/**
- * The career of somebody who has played for a long time, as the test bots throw with such a hand: from
- * about 55 with a starting hand to a little over 100 with the best there is.
- */
-export function practised(career: Career): Career {
-  const attributes: Attributes = thrownWith(playingAttributes(career), shapeOf(career));
-  const overall = overallOf(attributes);
   const leg: PlayedLeg = {
-    tally: legOf(42 + 0.62 * overall, 0.09 + 0.004 * overall),
+    tally,
+    leftAt: null,
     attributes,
+    shape: { ...FRESH, difficulty: career.options.difficulty },
+    pressure: { scoring: 0, finishing: 0 },
   };
   return { ...career, playedLegs: Array.from({ length: COUNTED_LEGS }, () => leg) };
 }

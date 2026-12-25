@@ -92,6 +92,8 @@ function assertCaused(message: Message, now: Career, before: Career): void {
   for (const words of [title, text, from]) expect(words.trim()).not.toBe("");
   expect(text.length, text).toBeLessThan(200);
   expect(text).not.toMatch(/undefined|null|NaN/);
+  // It has to fit everybody.
+  expect(`${title} ${text}`).not.toMatch(/\b(he|she|him|his|hers?|himself|herself)\b/i);
   expect(choices).toEqual(choicesOf(now, cause));
   const player = api.player(now);
   switch (cause.type) {

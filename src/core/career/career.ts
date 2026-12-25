@@ -300,7 +300,7 @@ function create(tour: TourApi, player: NewCareer): Career {
     throw new CareerError(`a career can't start at ${age}`);
   }
   if (!first || !last || nickname === undefined) throw new CareerError("a player needs a name");
-  const { average, finishing, nerve } = strengthOf(STARTING_ATTRIBUTES);
+  const { average, finishing, nerve } = strengthOf(STARTING_ATTRIBUTES, [], options.difficulty);
   const world = tour.addPlayer(tour.createWorld(seed), {
     first,
     last,

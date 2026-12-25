@@ -10,6 +10,7 @@ import {
 } from "../../plain";
 import { LENGTH_SIZES } from "../match/format";
 import { readMatchSnapshot, restoreMatch } from "../match/save";
+import { readShape } from "../match/setup";
 import { readTally } from "../match/tally";
 import { ATTRIBUTES, type Attribute, readAttributes } from "../player/attributes";
 import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
@@ -294,7 +295,14 @@ const contract = fields<Contract>({
   runs: whole(1, 1000),
 });
 
-const playedLeg = fields<PlayedLeg>({ tally: readTally, attributes: readAttributes });
+const pressure = between(0, 1);
+const playedLeg = fields<PlayedLeg>({
+  tally: readTally,
+  leftAt: maybe(whole(2, 1001)),
+  attributes: readAttributes,
+  shape: readShape,
+  pressure: fields<PlayedLeg["pressure"]>({ scoring: pressure, finishing: pressure }),
+});
 
 const match = fields<MatchInPlay>({
   event,

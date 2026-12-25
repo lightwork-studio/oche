@@ -4,13 +4,13 @@ import { CareerError } from "../api";
 import { sized } from "../match/format";
 import {
   type LegRecord,
-  type MatchSetup,
+  playedLegsOf,
   resultOf,
   scoreAfter,
   startCareerMatch,
 } from "../match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
-import { PLAYER } from "../match/score";
+import type { MatchSetup } from "../match/setup";
 import { fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
 import { statsOf } from "../match/tally";
 import { COUNTED_LEGS } from "../player/form";
@@ -36,12 +36,12 @@ import {
 import { tell } from "./messages";
 import {
   formOf,
+  freshStrength,
   learnerOf,
   placeOf,
   playingAttributes,
   shapeOf,
   strengthNow,
-  thrownWith,
 } from "./self";
 import { progressed } from "./sponsors";
 import { addGains, clampFreshness, FRESHNESS, gainsFrom, lessonOf } from "./training";
@@ -74,9 +74,9 @@ export function setupFor(career: Career, size: LengthSize): MatchSetup | null {
   };
 }
 
-/** How the player's darts are thrown for them. */
+/** How the player's darts are thrown for them. Their shape and the pressure come with the setup. */
 function simulatedThrow(career: Career) {
-  const { average, finishing } = strengthNow(career);
+  const { average, finishing } = freshStrength(career);
   return inSteps(opponentProfile({ average, finishing }));
 }
 
@@ -164,8 +164,6 @@ function finish(
     highestFinish: stats.highestFinish,
     simulated: legs.every((l) => !l.played),
   };
-  const thrown = legs.filter((l) => l.played).map((l) => l.tallies[PLAYER]);
-  const attributes = thrownWith(setup.attributes, setup.shape);
   const quarterFinals = reachesQuarterFinal(plan, due.round) ? 1 : 0;
   const next: Career = {
     ...career,
@@ -173,9 +171,7 @@ function finish(
     attributes: addGains(career.attributes, gainsFrom(learnerOf(career), lesson, 1, false)),
     freshness: clampFreshness(career.freshness + FRESHNESS.match),
     form: formOf(career.form * 0.96 + 0.8 * surprise + (won ? 0.2 : -0.2)),
-    playedLegs: [...career.playedLegs, ...thrown.map((tally) => ({ tally, attributes }))].slice(
-      -COUNTED_LEGS,
-    ),
+    playedLegs: [...career.playedLegs, ...playedLegsOf({ setup, legs })].slice(-COUNTED_LEGS),
     matches: [...career.matches, line],
     events: reported(career, { ...line, numbers: numbersOf(legs) }, placeOf(tour, world)),
     meetings: met(career.meetings, due.opponent, won),
