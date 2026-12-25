@@ -447,7 +447,12 @@ describe("nothing twice", () => {
     const always = api.setPlan(other, { standing: Array(5).fill(REST) });
     expect(api.weekSlots(always)).toEqual(api.weekSlots(other));
     expect(() => api.setPlan(always, { thisWeek: null })).toThrow(CareerError);
-    // Also when both happen to be the same for a moment.
+    // Also where nothing had been changed for this week before the drill began.
+    const usual = weekOf(80, Array(5).fill(clock));
+    const plain = api.setPlan(usual, { thisWeek: null, standing: Array(5).fill(clock) });
+    const drills = api.setPlan(api.startDrill(plain, 1), { standing: Array(5).fill(REST) });
+    expect(api.weekSlots(drills)).toEqual(api.weekSlots(plain));
+    // And when both happen to be the same for a moment.
     const same = api.setPlan(waits, { standing: Array(5).fill(clock) });
     const own = api.setPlan(same, { thisWeek: null });
     expect(api.weekSlots(api.setPlan(own, { standing: Array(5).fill(REST) }))).toEqual(
