@@ -11,7 +11,7 @@ import {
 } from "../core/play/play";
 import { createRng } from "../core/rng";
 import { encodeRunSave } from "../core/run/save";
-import { startRunSession } from "../core/run/session";
+import { type RunSave, startRunSession } from "../core/run/session";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
@@ -127,15 +127,18 @@ export function bust(venue: VenueId): SceneFactory {
   );
 }
 
-/** A ladder of one leg, at the League Final. */
-const FINAL: Ladder = {
+/**
+ * A ladder of one leg, at the League Final. Whoever waits there is easily rattled: that leaves the player's darts
+ * alone, and goes by the last visit only, which was a small one here (`ON_40`).
+ */
+export const FINAL: Ladder = {
   id: "final-only",
   venues: [{ id: "league-final", name: "The League Final" }],
   legs: [
     {
       venue: "league-final",
       strength: { average: 86, checkoutRate: 0.41 },
-      waiting: ["mountain-guide"],
+      waiting: ["ski-instructor"],
     },
   ],
 };
@@ -143,15 +146,20 @@ const FINAL: Ladder = {
 /** The run's seed, with which the first dart at the double 20 goes in. */
 const FINAL_SEED = "final-1";
 
+/** The save of a run at its last leg, with 40 left and the player to throw. */
+export function onLastForty(): RunSave {
+  const session = startRunSession(FINAL_SEED, { ladder: FINAL });
+  const { run, leg } = session.save();
+  if (leg === null) throw new Error("the run has no leg in play");
+  const play = snapshotPlay(startPlay(session.config, createRng(FINAL_SEED), ON_40));
+  return { run, leg: { ...leg, draws: 8, play } };
+}
+
 /** The player checks out 40 in the last leg of a run at the League Final, which wins it. */
 export function runWon(): SceneFactory {
   return (ctx) => {
     // Starting a leg fits the opponent's scatter, which takes a moment, so not before it is shown.
-    const { run, config } = startRunSession(FINAL_SEED, { ladder: FINAL });
-    const play = snapshotPlay(startPlay(config, createRng(FINAL_SEED), ON_40));
-    const storage = memorySaveStorage({
-      [RUN_SLOT]: encodeRunSave({ run, leg: { draws: 8, numbers: {}, play } }),
-    });
+    const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(onLastForty()) });
     const scene = scripted(
       createRunScene({ ladder: FINAL, storage, start: "play", profile: false }),
       {
