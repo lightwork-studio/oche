@@ -3,7 +3,7 @@ import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import { decodeProfile } from "../../core/meta/profile-save";
 import { decodeRunSave, encodeRunSave } from "../../core/run/save";
 import { PROFILE_SLOT } from "../../platform/profile-save";
-import { RUN_SLOT } from "../../platform/run-save";
+import { DAILY_SLOT, RUN_SLOT } from "../../platform/run-save";
 import type { memorySaveStorage } from "../../platform/save-slot";
 import { createDailyGame, type DailyGame } from "../../render/daily-game";
 import { FIXED_STEP_MS } from "../../render/loop";
@@ -56,6 +56,12 @@ function startRun(game: DailyGame, seed?: string): void {
   }
   pickStyle(game);
 }
+function startDaily(game: DailyGame): void {
+  game.startDaily();
+  if (game.run()?.screen !== "confirm") return;
+  idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
+  game.confirmNewRun?.();
+}
 /** Loses the leg, and with it a run that has no spare one, throwing past the board. */
 function lose(game: DailyGame): void {
   for (let i = 0; i < 40_000 && game.state.phase !== "leg-over"; i++) {
@@ -85,6 +91,31 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("a window that played nothing since", () => {
+  const ways: [string, string, (game: DailyGame) => void][] = [
+    ["run", RUN_SLOT, startRun],
+    ["daily run", DAILY_SLOT, startDaily],
+  ];
+  it.each(ways)("never writes its %s over a newer one to give it its number", (_, slot, start) => {
+    const { storage, held } = heldAfterARun();
+    const a = open("a", storage);
+    start(a);
+    toTitle(a);
+    const b = open("b", storage);
+    start(b);
+    throwAt(b, 20);
+    toTitle(b);
+    const newer = storage.files.get(slot);
+    held.clear();
+    idle(a, 2500);
+    expect(a.run()?.profile?.loaded.status).toBe("loaded");
+    expect(storage.files.get(slot)).toBe(newer);
+    // The window whose run it is gives it its number, and both runs count.
+    idle(b, 2500);
+    expect(counted(storage)).toBe(3);
+  });
 });
 
 describe("a run in two windows counts once", () => {
@@ -238,7 +269,7 @@ describe("two runs count as two", () => {
           ["a", a],
           ["b", b],
         ] as const) {
-          if (daily) game.startDaily();
+          if (daily) startDaily(game);
           else startRun(game, "same");
           // The same darts in both.
           if (darts.includes(name)) throwAt(game, 20);
@@ -270,9 +301,10 @@ describe("a player with held and damaged files, and windows that crash", () => {
   });
 
   function check(history: History, damage: boolean): void {
-    const { log, started, lost, legsLost, excused, twice, numbers, profile } = history;
+    const { log, started, lost, legsLost, excused, twice, overwritten, numbers, profile } = history;
     const what = log.join("\n");
     expect(twice, `a run under two numbers\n${what}`).toBe(false);
+    expect(overwritten, `another window's run\n${what}`).toEqual([]);
     for (const [id, under] of numbers) {
       if (!damage) expect([...under], `the numbers of ${id}\n${what}`).toHaveLength(1);
       expect(started.run.has(id) || started.daily.has(id), what).toBe(true);

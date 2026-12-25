@@ -365,8 +365,7 @@ describe("a run and the player's profile", () => {
     const old = createRunGame("old", { storage });
     old.newRun?.();
     pickStyle(old);
-    old.pause?.();
-    // A second tab starts another run, and loses it.
+    // A second tab starts another run, and loses it. The first one never stands still for it.
     const other = createRunGame("other", { storage });
     other.newRun?.();
     idle(other, SCREEN_GUARD_MS + STEP);
@@ -376,7 +375,6 @@ describe("a run and the player's profile", () => {
     lose(other);
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1, legsLost: 1 });
     // The first tab's run ends too.
-    old.resume?.();
     lose(old);
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 2, legsLost: 2 });
     expect(ids(savedProfile(storage).unlocks)).toContain("second-wind");
@@ -486,6 +484,7 @@ describe("a run and the player's profile", () => {
     expect(game.run()?.number).toBe(6);
     expect(savedProfile(storage).totals).toMatchObject({ runs: 2, legsWon: 1, runsLost: 1 });
     game.resultAction?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.quitToMenu?.();
     held = false;
     const before = new Map(storage.files);
@@ -526,6 +525,7 @@ describe("a run and the player's profile", () => {
     pickStyle(game);
     lose(game);
     game.resultAction?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
     game.quitToMenu?.();
     held = false;
     idle(game, LOCKED_RETRY_MS + 2 * STEP);

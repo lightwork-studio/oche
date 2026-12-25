@@ -3,6 +3,7 @@ import { REGULATION } from "../core/board/geometry";
 import { GAME_CONTENT } from "../core/content/game";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { SHOP } from "../core/content/shop";
+import { currentLeg } from "../core/match/match";
 import { legLost, legWon, runWith } from "../core/meta/fixtures";
 import { COUNTED_RUNS, countRun, NEW_PROFILE, type Profile } from "../core/meta/profile";
 import {
@@ -26,11 +27,12 @@ import { resumeRunSession } from "../core/run/session";
 import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
-import { createSettingsStore } from "../platform/settings";
+import { createSettingsStore, SETTINGS_FILE, SETTINGS_VERSION } from "../platform/settings";
 import type { TextStorage } from "../platform/storage";
 import { pickStyle } from "../testing/pick-style";
 import { createDailyGame, type DailyGame } from "./daily-game";
 import {
+  AIMING_SAVE_MS,
   createRunGame,
   LOCKED_RETRY_MS,
   type RunPage,
@@ -130,6 +132,9 @@ function sealed(format: string, version: number, data: unknown): string {
   return JSON.stringify({ format, version, checksum: sum, data });
 }
 
+// Whole runs are played here, which takes a busy machine longer than the usual 5 s.
+vi.setConfig({ testTimeout: 120_000 });
+
 let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -220,6 +225,47 @@ describe("the daily run in the game", () => {
     expect(game.run()).toMatchObject({ screen: null, number: 2 });
     expect(game.daily()?.today).toMatchObject({ tries: 2, best: { won: false, legs: 2 } });
     expect(savedDaily(storage).number).toBe(2);
+  });
+
+  it("asks before one is lost that another tab started since", () => {
+    const storage = memorySaveStorage();
+    const second = open(storage);
+    expect(second.daily()?.inPlay).toBeNull();
+    const first = open(storage);
+    first.startDaily();
+    toTitle(first);
+    const before = text(storage, DAILY.save);
+    second.startDaily();
+    expect(second.run()).toMatchObject({ screen: "confirm", daily: { day: DAY }, number: 1 });
+    expect(text(storage, DAILY.save)).toBe(before);
+    second.back?.();
+    expect(second.daily()?.inPlay).toMatchObject({ day: DAY });
+    idle(second, SCREEN_GUARD_MS + STEP);
+    second.startDaily();
+    idle(second, SCREEN_GUARD_MS + STEP);
+    second.confirmNewRun?.();
+    expect(savedDaily(storage).number).toBe(2);
+    expect(savedProfile(storage).totals.runs).toBe(2);
+  });
+
+  it("asks again when another tab started one behind the question", () => {
+    const storage = memorySaveStorage({ [DAILY.save]: dailyFile(dailyWith(2, 1)) });
+    const second = open(storage);
+    second.startDaily();
+    expect(second.run()).toMatchObject({ screen: "confirm", number: 1 });
+    const first = open(storage);
+    const again = (game: DailyGame): void => {
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+    };
+    first.startDaily();
+    again(first);
+    const before = text(storage, DAILY.save);
+    again(second);
+    expect(second.run()).toMatchObject({ screen: "confirm", number: 2 });
+    expect(text(storage, DAILY.save)).toBe(before);
+    again(second);
+    expect(second.run()).toMatchObject({ screen: null, number: 3 });
   });
 
   it("doesn't start with the second press of a double click that led to the title", () => {
@@ -821,7 +867,7 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
   });
 
   it.each(cases.flatMap((one) => [true, false].map((leaves) => ({ ...one, leaves }))))(
-    "isn't shown again after the player went there from the result: $kind, $how, left at once: $leaves",
+    "isn't shown again after the player went there from the result: $kind, $how, and left: $leaves",
     ({ kind, won, leaves }) => {
       const { load } = pc();
       const game = load();
@@ -829,11 +875,27 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
       playOut(game, won);
       game.resultAction();
       expect(game.run()?.screen).toBe("summary");
+      idle(game, SCREEN_GUARD_MS + STEP);
       if (leaves) game.quitToMenu?.();
-      else idle(game, SCREEN_GUARD_MS + STEP);
       expect(load().run()?.screen).toBe("title");
     },
   );
+
+  it.each(cases)("stays when Main menu gets a double click's second: $kind, $how", (one) => {
+    const { load } = pc();
+    const game = load();
+    start(game, one.kind);
+    playOut(game, one.won);
+    game.resultAction();
+    idle(game, 50);
+    game.quitToMenu?.();
+    expect(game.run()?.screen).toBe("summary");
+    // Nor does it count as seen by that.
+    expect(load().run()?.screen).toBe("summary");
+    idle(game, SCREEN_GUARD_MS);
+    game.quitToMenu?.();
+    expect(game.run()?.screen).toBe("title");
+  });
 
   it.each(cases)("comes up until it was really on show: $kind, $how", ({ kind, won }) => {
     const { load } = pc();
@@ -852,14 +914,14 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
 
   const waysOut: Record<string, (tab: DailyGame) => void> = {
     "Main menu": (tab) => tab.quitToMenu?.(),
-    "New run, back and Main menu": (tab) => {
+    "New run and back": (tab) => {
+      // The newer run is found and asked about, and going back leaves it on the title.
       tab.newRun?.();
-      expect(tab.run()?.screen).toBe("style");
+      expect(tab.run()?.screen).toBe("confirm");
       idle(tab, SCREEN_GUARD_MS + STEP);
       tab.back?.();
-      expect(tab.run()?.screen).toBe("summary");
+      expect(tab.run()).toMatchObject({ screen: "title", canContinue: true });
       idle(tab, SCREEN_GUARD_MS + STEP);
-      tab.quitToMenu?.();
     },
     "closing the tab": (tab) => tab.flush?.(),
   };
@@ -889,6 +951,59 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
       waysOut[way]?.(stays);
       expect(text(saves, RUN.save)).toBe(newer);
       expect(load().run()).toMatchObject({ screen: "title", canContinue: true });
+    },
+  );
+
+  it("leaves the settings of a newer version as they are, though it was seen", () => {
+    const { texts, load } = pc();
+    const game = load();
+    start(game, "other");
+    playOut(game, false);
+    const newer = JSON.stringify({ version: SETTINGS_VERSION + 1, volume: 11 });
+    texts.write(SETTINGS_FILE, newer);
+    const again = load();
+    expect(again.run()?.screen).toBe("summary");
+    idle(again, SCREEN_GUARD_MS + STEP);
+    again.quitToMenu?.();
+    expect(again.run()?.screen).toBe("title");
+    expect(texts.read(SETTINGS_FILE)).toBe(newer);
+  });
+
+  it.each(["daily", "other"] as const)(
+    "comes up instead of a new run that would replace a run which ended in another tab: %s",
+    (kind) => {
+      const { saves, load } = pc();
+      const first = load();
+      start(first, kind);
+      const second = load();
+      if (kind === "daily") second.startDaily();
+      else second.newRun?.();
+      expect(second.run()?.screen).toBe("confirm");
+      playOut(first, false);
+      const ended = file(saves, kind);
+      idle(second, SCREEN_GUARD_MS + STEP);
+      second.confirmNewRun?.();
+      if (kind === "other") pickStyle(second);
+      expect(second.run()).toMatchObject({ screen: "summary", status: "lost", number: 1 });
+      expect(file(saves, kind)).toBe(ended);
+    },
+  );
+
+  it.each(["daily", "other"] as const)(
+    "doesn't come up in a tab when the player has seen it in another: %s",
+    (kind) => {
+      const { load } = pc();
+      const first = load();
+      start(first, kind);
+      const second = load();
+      playOut(first, false);
+      first.resultAction();
+      idle(first, SCREEN_GUARD_MS + STEP);
+      // The run it still offers to continue is over by now.
+      if (kind === "daily") second.continueDaily();
+      else second.continueRun?.();
+      expect(second.run()).toMatchObject({ screen: "title", canContinue: false });
+      expect(second.daily()?.inPlay).toBeNull();
     },
   );
 
@@ -1035,6 +1150,7 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
     tab.game.resultAction();
     expect(tab.game.run()?.screen).toBe("summary");
     expect((kind === "daily" ? savedDaily : savedOther)(saves).status).toBe("playing");
+    idle(tab.game, SCREEN_GUARD_MS + STEP);
     // The files can be written again, and the player leaves before the game has tried.
     saves.write = write;
     if (way === "Main menu") tab.game.quitToMenu?.();
@@ -1888,6 +2004,1030 @@ describe("runs started while the profile's file is held", () => {
     expect(game.run()?.profile?.totals.runs).toBe(1);
     expect([...storage.files.keys()]).toEqual([PROFILE.save]);
   });
+});
+
+describe("a save that failed and is tried again", () => {
+  type Kind = "daily" | "other";
+  const kinds = ["daily", "other"] as const;
+  const slotOf = (kind: Kind) => (kind === "daily" ? DAILY : RUN);
+  const savedOf = (kind: Kind, storage: Storage): RunState =>
+    (kind === "daily" ? savedDaily : savedOther)(storage);
+  function start(game: DailyGame, kind: Kind): void {
+    if (kind === "daily") game.startDaily();
+    else startOther(game);
+    if (game.run()?.screen !== "confirm") return;
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+  }
+  const goOn = (game: DailyGame, kind: Kind): void => {
+    if (kind === "daily") game.continueDaily();
+    else game.continueRun?.();
+    expect(game.run()).toMatchObject({ screen: null, status: "playing" });
+  };
+  const unsaved = (kind: Kind, game: DailyGame) =>
+    kind === "daily" ? game.daily()?.unsaved : game.hudRun()?.unsaved;
+  /**
+   * A tab whose last save failed, paused. Nothing in `failing` can be written by it, or, with `reads`, read
+   * by it either. What is in `held` can't be read by it in any case.
+   */
+  function failed(kind: Kind, reads = false) {
+    const storage = memorySaveStorage();
+    const failing = new Set<string>();
+    const held = new Set<string>();
+    const check = (name: string): void => {
+      if (failing.has(name.replace(".backup", ""))) throw new Error("EBUSY");
+    };
+    const files: Storage = {
+      ...storage,
+      read: (name) => {
+        if (held.has(name)) throw new Error("EBUSY");
+        if (reads) check(name);
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        check(name);
+        storage.write(name, content);
+      },
+    };
+    const events = new EventTarget();
+    const tab = open(files, clockAt(), { events, hidden: () => false });
+    start(tab, kind);
+    stand(tab, 2000);
+    failing.add(slotOf(kind).save);
+    stand(tab, 3000);
+    tab.pause?.();
+    expect(tab.run()).toMatchObject({ paused: true, saved: { ok: false, reason: "storage" } });
+    expect(unsaved(kind, tab)).toBe("storage");
+    const close = () => events.dispatchEvent(new Event("pagehide"));
+    /** Resumes while the file can't be read, so the tab can't know that another one has written it. */
+    const resumeBlind = (): void => {
+      held.add(slotOf(kind).save);
+      tab.resume?.();
+      held.clear();
+      expect(tab.run()).toMatchObject({ screen: null, paused: false });
+    };
+    return { storage, failing, tab, close, resumeBlind };
+  }
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** What the player does in the tab, which plays nothing. `free` lets go of the file. */
+  const ways: Record<string, (tab: DailyGame, free: () => void, close: () => void) => void> = {
+    "stays paused": (_, free) => {
+      free();
+      vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    },
+    quits: (tab, free) => {
+      free();
+      tab.quitToMenu?.();
+    },
+    "waits at the title": (tab, free) => {
+      tab.quitToMenu?.();
+      free();
+      idle(tab, 3 * AIMING_SAVE_MS);
+    },
+    "closes it": (_, free, close) => {
+      free();
+      close();
+    },
+  };
+  const all = kinds.flatMap((kind) =>
+    Object.keys(ways).flatMap((way) =>
+      [true, false].flatMap((same) => [true, false].map((reads) => ({ kind, way, same, reads }))),
+    ),
+  );
+  it.each(all)(
+    "never goes over what another tab saved since: $kind, the player $way (same run: $same, reads fail: $reads)",
+    ({ kind, way, same, reads }) => {
+      const { storage, failing, tab, close } = failed(kind, reads);
+      const mine = tab.run()?.id;
+      const other = open(storage);
+      if (same) goOn(other, kind);
+      else start(other, kind);
+      stand(other, 9000);
+      other.flush();
+      const slot = slotOf(kind);
+      const files = [slot.save, slot.backup].map((name) => text(storage, name));
+      expect(savedOf(kind, storage).id === mine).toBe(same);
+
+      ways[way]?.(tab, () => failing.clear(), close);
+      expect([slot.save, slot.backup].map((name) => text(storage, name))).toEqual(files);
+      expect(unsaved(kind, tab)).toBeNull();
+      expect(savedProfile(storage).totals.runs).toBe(same ? 1 : 2);
+      if (way === "closes it") return;
+      // The tab offers the other's run by then.
+      if (tab.run()?.screen !== "title") tab.quitToMenu?.();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.run()?.id).toBe(other.run()?.id);
+      expect(tab.state.match).toEqual(other.state.match);
+    },
+  );
+
+  it.each(kinds.flatMap((kind) => Object.keys(ways).map((way) => ({ kind, way }))))(
+    "is made after all when nobody else saved: $kind, the player $way",
+    ({ kind, way }) => {
+      const { storage, failing, tab, close } = failed(kind);
+      const mine = tab.run()?.id;
+      const before = text(storage, slotOf(kind).save);
+      ways[way]?.(tab, () => failing.clear(), close);
+      expect(unsaved(kind, tab)).toBeNull();
+      const after = text(storage, slotOf(kind).save);
+      expect(after).not.toBe(before);
+      expect(savedOf(kind, storage).id).toBe(mine);
+    },
+  );
+
+  /**
+   * A tab in play, and another one that has gone on with its run, or started one of its own, and closed. From
+   * then on the first can't write the run's file, and with `reads` it can't read it either.
+   */
+  function overtaken(kind: Kind, same: boolean, reads = false) {
+    const storage = memorySaveStorage();
+    let failing = false;
+    const files: Storage = {
+      ...storage,
+      read: (name) => {
+        if (failing && reads && name === slotOf(kind).save) throw new Error("EBUSY");
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        if (failing && name.startsWith(slotOf(kind).save)) throw new Error("EPERM");
+        storage.write(name, content);
+      },
+    };
+    const tab = open(files);
+    start(tab, kind);
+    stand(tab, 2000);
+    tab.flush();
+    const other = open(storage);
+    if (same) goOn(other, kind);
+    else start(other, kind);
+    stand(other, 5000);
+    toTitle(other);
+    other.dispose?.();
+    failing = true;
+    const free = (): void => {
+      failing = false;
+    };
+    return { storage, tab, free };
+  }
+
+  it.each(kinds)(
+    "doesn't bring back a run that is over as another tab had saved it: %s",
+    (kind) => {
+      const { storage, tab, free } = overtaken(kind, true);
+      for (let i = 0; i < 9000 && tab.run()?.status === "playing"; i++) {
+        if (tab.state.phase === "leg-over") tab.resultAction();
+        stand(tab, 1000);
+      }
+      const mine = tab.run()?.id;
+      expect(tab.run()).toMatchObject({ status: "lost", saved: { ok: false } });
+      expect(savedOf(kind, storage)).toMatchObject({ id: mine, status: "playing" });
+      // Nor does New run offer it, as long as it can't be saved.
+      tab.resultAction();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      if (kind === "other") {
+        tab.newRun?.();
+        expect(tab.run()).toMatchObject({ screen: "style", id: mine, canContinue: false });
+        idle(tab, SCREEN_GUARD_MS + STEP);
+        tab.back?.();
+      }
+      free();
+      idle(tab, 3 * AIMING_SAVE_MS);
+      expect(savedOf(kind, storage)).toMatchObject({ id: mine, status: "lost" });
+      expect(open(storage).run()).toMatchObject({ screen: "summary", canContinue: false });
+    },
+  );
+
+  it.each(
+    kinds.flatMap((kind) =>
+      [true, false].flatMap((same) => [true, false].map((reads) => ({ kind, same, reads }))),
+    ),
+  )(
+    "goes over what was there already when it was played: $kind (same run: $same), unless that couldn't be read ($reads)",
+    ({ kind, same, reads }) => {
+      const { storage, tab, free } = overtaken(kind, same, reads);
+      const theirs = text(storage, slotOf(kind).save);
+      const mine = tab.run()?.id;
+      stand(tab, 9000);
+      tab.pause?.();
+      expect(tab.run()?.saved?.ok).toBe(false);
+      const { match } = tab.state;
+      tab.quitToMenu?.();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.run()?.id).toBe(mine);
+      expect(tab.state.match).toEqual(match);
+      tab.pause?.();
+      free();
+      vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+      if (reads) expect(text(storage, slotOf(kind).save)).toBe(theirs);
+      else {
+        expect(text(storage, slotOf(kind).save)).not.toBe(theirs);
+        expect(savedOf(kind, storage).id).toBe(mine);
+      }
+      expect(savedProfile(storage).totals.runs).toBe(same ? 1 : 2);
+    },
+  );
+
+  /** A tab that has left the file to another one, which went on with the same run and is closed. */
+  function gaveWay(kind: Kind) {
+    const made = failed(kind);
+    const { storage, failing, tab } = made;
+    const other = open(storage);
+    goOn(other, kind);
+    stand(other, 5000);
+    toTitle(other);
+    other.dispose?.();
+    failing.clear();
+    vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    expect(unsaved(kind, tab)).toBeNull();
+    return { ...made, theirs: text(storage, slotOf(kind).save) };
+  }
+
+  it.each(kinds)("is tried again once more was played after the tab gave way: %s", (kind) => {
+    const { storage, failing, tab, theirs, resumeBlind } = gaveWay(kind);
+    expect(text(storage, slotOf(kind).save)).toBe(theirs);
+    failing.add(slotOf(kind).save);
+    resumeBlind();
+    stand(tab, 5000);
+    tab.pause?.();
+    expect(unsaved(kind, tab)).toBe("storage");
+    failing.clear();
+    vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    expect(unsaved(kind, tab)).toBeNull();
+    expect(text(storage, slotOf(kind).save)).not.toBe(theirs);
+  });
+
+  it.each(kinds)("isn't due when the tab gave way and the file is held later: %s", (kind) => {
+    const storage = memorySaveStorage();
+    const held = new Set<string>([PROFILE_SLOT]);
+    const check = (name: string): void => {
+      if (held.has(name.replace(".backup", ""))) throw new Error("EBUSY");
+    };
+    const files: Storage = {
+      ...storage,
+      read: (name) => {
+        check(name);
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        check(name);
+        storage.write(name, content);
+      },
+    };
+    const slot = slotOf(kind).save;
+    const tab = open(files);
+    start(tab, kind);
+    held.add(slot);
+    stand(tab, 3000);
+    tab.pause?.();
+    const other = open(storage);
+    goOn(other, kind);
+    stand(other, 5000);
+    toTitle(other);
+    other.dispose?.();
+    held.delete(slot);
+    tab.quitToMenu?.();
+    expect(unsaved(kind, tab)).toBeNull();
+    // The run gets its number as the profile is read, and the file isn't needed for that any more.
+    held.add(slot);
+    held.delete(PROFILE_SLOT);
+    idle(tab, 2 * PROFILE_RETRY_MS);
+    expect(unsaved(kind, tab)).toBeNull();
+    held.clear();
+    const theirs = text(storage, slot);
+    idle(tab, 2 * PROFILE_RETRY_MS);
+    expect(text(storage, slot)).toBe(theirs);
+    expect(savedProfile(storage).totals.runs).toBe(1);
+  });
+
+  it.each(kinds)(
+    "gives the run its number once the tab has read what it gave way to: %s",
+    (kind) => {
+      const storage = memorySaveStorage();
+      const held = new Set<string>([PROFILE_SLOT]);
+      const { read, write } = storage;
+      const check = (name: string): void => {
+        if (held.has(name.replace(".backup", ""))) throw new Error("EBUSY");
+      };
+      storage.read = (name) => {
+        check(name);
+        return read(name);
+      };
+      storage.write = (name, content) => {
+        check(name);
+        write(name, content);
+      };
+      const slot = slotOf(kind).save;
+      const tab = open(storage);
+      start(tab, kind);
+      held.add(slot);
+      stand(tab, 3000);
+      tab.pause?.();
+      held.delete(slot);
+      const other = open(storage);
+      goOn(other, kind);
+      stand(other, 5000);
+      toTitle(other);
+      other.dispose?.();
+      tab.quitToMenu?.();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.state.match).toEqual(other.state.match);
+      expect(savedOf(kind, storage).provisional).toBe(true);
+      tab.pause?.();
+      held.clear();
+      tab.quitToMenu?.();
+      idle(tab, 2 * PROFILE_RETRY_MS);
+      expect(savedOf(kind, storage).provisional).toBe(false);
+    },
+  );
+
+  it.each(kinds)("goes over a damaged file whose backup was there before this tab: %s", (kind) => {
+    const storage = memorySaveStorage();
+    const slot = slotOf(kind);
+    const before = open(storage);
+    start(before, kind);
+    stand(before, 9000);
+    toTitle(before);
+    before.dispose?.();
+    const older = text(storage, slot.backup);
+    expect(older).not.toBe("");
+    const { write } = storage;
+    const tab = open(storage);
+    goOn(tab, kind);
+    storage.write = () => {
+      throw new Error("EPERM");
+    };
+    stand(tab, 3000);
+    tab.pause?.();
+    expect(tab.run()?.saved?.ok).toBe(false);
+    storage.files.set(slot.save, "{");
+    storage.write = write;
+    vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    expect(savedOf(kind, storage).id).toBe(tab.run()?.id);
+    expect(text(storage, slot.backup)).toBe(older);
+  });
+
+  it.each(kinds)("isn't offered over another tab's run in a damaged file's backup: %s", (kind) => {
+    const { storage, failing, tab } = failed(kind);
+    const other = open(storage);
+    start(other, kind);
+    stand(other, 9000);
+    other.dispose?.();
+    const theirs = other.run()?.id;
+    storage.files.set(slotOf(kind).save, "{");
+    failing.clear();
+    tab.quitToMenu?.();
+    idle(tab, SCREEN_GUARD_MS + STEP);
+    if (kind === "daily") tab.startDaily();
+    else tab.newRun?.();
+    expect(tab.run()).toMatchObject({ screen: "confirm", id: theirs });
+    expect(text(storage, slotOf(kind).save)).toBe("{");
+  });
+
+  it.each(kinds)("goes over the other tab's once the player plays on in this one: %s", (kind) => {
+    const { storage, failing, tab, resumeBlind } = failed(kind);
+    const other = open(storage);
+    start(other, kind);
+    failing.clear();
+    vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    expect(savedOf(kind, storage).id).toBe(other.run()?.id);
+    resumeBlind();
+    stand(tab, 9000);
+    expect(savedOf(kind, storage).id).toBe(tab.run()?.id);
+    // Both runs count, whichever is in the file.
+    expect(savedProfile(storage).totals.runs).toBe(2);
+  });
+});
+
+describe("a run that stood still while another tab had its file", () => {
+  type Kind = "daily" | "other";
+  const kinds = ["daily", "other"] as const;
+  const slotOf = (kind: Kind) => (kind === "daily" ? DAILY : RUN);
+  const start = (game: DailyGame, kind: Kind): void => {
+    if (kind === "other") startOther(game);
+    else game.startDaily();
+    if (game.run()?.screen !== "confirm") return;
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+  };
+  const goOn = (game: DailyGame, kind: Kind): void => {
+    if (kind === "daily") game.continueDaily();
+    else game.continueRun?.();
+  };
+  const visits = (game: DailyGame): number =>
+    currentLeg(game.state.match).visits.filter((v) => v.player === 0).length;
+  /** Plays until the player has thrown another visit. */
+  const visit = (game: DailyGame): void => {
+    const before = visits(game);
+    for (let i = 0; i < 9000 && visits(game) === before; i++) {
+      game.step(autoplayInput(game), STEP);
+    }
+    expect(visits(game)).toBe(before + 1);
+  };
+  const offered = (game: DailyGame, kind: Kind): boolean | undefined =>
+    kind === "daily" ? game.daily()?.inPlay !== null : game.run()?.canContinue;
+  const noticeOf = (game: DailyGame, kind: Kind) =>
+    kind === "daily" ? game.daily()?.notice : game.run()?.notice;
+  const newerFile = (kind: Kind): string =>
+    kind === "daily"
+      ? sealed(DAILY_FORMAT, 2, { more: true })
+      : sealed(SAVE_FORMAT, SAVE_VERSION + 1, { more: true });
+  const stops = ["the pause menu", "the settings"] as const;
+  type Stop = (typeof stops)[number];
+  const stop = (game: DailyGame, by: Stop): void => {
+    if (by === "the pause menu") game.pause?.();
+    else game.settingsOver?.(true);
+    expect(game.run()).toMatchObject({ screen: null, paused: true });
+  };
+  const resume = (game: DailyGame, by: Stop): void => {
+    if (by === "the pause menu") game.resume?.();
+    else game.settingsOver?.(false);
+    expect(game.run()?.paused).toBe(false);
+  };
+  /**
+   * A tab whose run stands still behind `by`. It can't read what is in `held`, and after `holdAfter(n)` it
+   * reads the run's file only `n` more times.
+   */
+  function still(kind: Kind, by: Stop) {
+    const storage = memorySaveStorage();
+    const held = new Set<string>();
+    const reads: string[] = [];
+    let left = Number.POSITIVE_INFINITY;
+    const holdAfter = (n: number): void => {
+      left = n;
+    };
+    const files: Storage = {
+      ...storage,
+      read: (name) => {
+        reads.push(name);
+        if (name === slotOf(kind).save && --left < 0) held.add(name);
+        if (held.has(name)) throw new Error("EBUSY");
+        return storage.read(name);
+      },
+    };
+    const tab = open(files);
+    start(tab, kind);
+    stand(tab, 2000);
+    stop(tab, by);
+    return { storage, held, reads, tab, holdAfter };
+  }
+  const cases = kinds.flatMap((kind) => stops.map((by) => ({ kind, by })));
+
+  it.each(cases.flatMap((c) => [true, false].map((same) => ({ ...c, same }))))(
+    "goes to the title, which offers what the file holds: $kind, behind $by (same run: $same)",
+    ({ kind, by, same }) => {
+      const { storage, tab } = still(kind, by);
+      const mine = tab.run()?.id;
+      const other = open(storage);
+      if (same) goOn(other, kind);
+      else start(other, kind);
+      visit(other);
+      const { state } = other;
+      const theirs = other.run()?.id;
+      toTitle(other);
+      other.dispose?.();
+      const { save, backup } = slotOf(kind);
+      const files = [save, backup].map((name) => text(storage, name));
+      resume(tab, by);
+      expect(tab.run()?.screen).toBe("title");
+      expect(offered(tab, kind)).toBe(true);
+      stand(tab, 9000);
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      expect([save, backup].map((name) => text(storage, name))).toEqual(files);
+      goOn(tab, kind);
+      expect(tab.run()).toMatchObject({ screen: null, id: theirs });
+      expect(theirs === mine).toBe(same);
+      expect(tab.state.match).toEqual(state.match);
+      expect(savedProfile(storage).totals.runs).toBe(same ? 1 : 2);
+    },
+  );
+
+  it.each(cases)("goes on at once when nobody else saved: $kind, behind $by", ({ kind, by }) => {
+    const { reads, tab } = still(kind, by);
+    const { match } = tab.state;
+    reads.length = 0;
+    resume(tab, by);
+    expect(tab.run()?.screen).toBeNull();
+    expect(tab.state.match).toEqual(match);
+    // One look at one small file is all it costs.
+    expect(reads).toEqual([slotOf(kind).save]);
+  });
+
+  it.each(cases)(
+    "goes on when the file can't be read or is damaged: $kind, $by",
+    ({ kind, by }) => {
+      const { storage, held, tab } = still(kind, by);
+      const { save } = slotOf(kind);
+      const id = tab.run()?.id;
+      held.add(save);
+      resume(tab, by);
+      expect(tab.run()).toMatchObject({ screen: null, id });
+      held.clear();
+      stop(tab, by);
+      storage.files.set(save, "{ cut off");
+      const { match } = tab.state;
+      resume(tab, by);
+      expect(tab.run()).toMatchObject({ screen: null, id });
+      expect(tab.state.match).toEqual(match);
+    },
+  );
+
+  it.each(stops)(
+    "doesn't start a daily run with a double click that led to the title: %s",
+    (by) => {
+      const { storage, tab } = still("other", by);
+      const other = open(storage);
+      start(other, "other");
+      other.dispose?.();
+      resume(tab, by);
+      expect(tab.run()?.screen).toBe("title");
+      tab.startDaily();
+      expect(tab.run()?.screen).toBe("title");
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      tab.startDaily();
+      expect(tab.run()).toMatchObject({ screen: null, daily: { day: DAY } });
+    },
+  );
+
+  it.each(kinds)("goes on unsaved when a newer version wrote the file: %s", (kind) => {
+    const { storage, tab } = still(kind, "the pause menu");
+    const { save, backup } = slotOf(kind);
+    storage.files.set(save, newerFile(kind));
+    const names = [...storage.files.keys()].filter((name) => !name.startsWith(PROFILE_SLOT));
+    const files = names.map((name) => text(storage, name));
+    const id = tab.run()?.id;
+    resume(tab, "the pause menu");
+    expect(tab.run()).toMatchObject({ screen: null, id });
+    expect(noticeOf(tab, kind)).toBe("newer");
+    visit(tab);
+    toTitle(tab);
+    idle(tab, 3 * AIMING_SAVE_MS);
+    expect(offered(tab, kind)).toBe(false);
+    expect(names).toContain(save);
+    expect(text(storage, backup)).toBe(files[names.indexOf(backup)] ?? "");
+    expect(names.map((name) => text(storage, name))).toEqual(files);
+    expect([...storage.files.keys()].filter((name) => !name.startsWith(PROFILE_SLOT))).toEqual(
+      names,
+    );
+  });
+
+  /** A tab like `still`'s with more in its run than its backup has. Then the file is damaged and that held. */
+  function damaged(kind: Kind, by: Stop) {
+    const one = still(kind, by);
+    resume(one.tab, by);
+    visit(one.tab);
+    stop(one.tab, by);
+    const { save, backup } = slotOf(kind);
+    const last = text(one.storage, save);
+    one.storage.files.set(save, "{ cut off");
+    one.held.add(backup);
+    return { ...one, last };
+  }
+
+  it.each(cases)(
+    "keeps the run while a damaged file's backup stays held: $kind, behind $by",
+    ({ kind, by }) => {
+      const { storage, held, tab } = damaged(kind, by);
+      const { match } = tab.state;
+      const id = tab.run()?.id;
+      for (let i = 0; i < 3; i++) {
+        resume(tab, by);
+        expect(tab.run()).toMatchObject({ screen: null, id });
+        expect(tab.state.match).toEqual(match);
+        stop(tab, by);
+      }
+      resume(tab, by);
+      toTitle(tab);
+      goOn(tab, kind);
+      expect(tab.run()).toMatchObject({ screen: null, id });
+      expect(tab.state.match).toEqual(match);
+      visit(tab);
+      const later = tab.state.match;
+      toTitle(tab);
+      held.clear();
+      idle(tab, 3 * AIMING_SAVE_MS);
+      expect(noticeOf(tab, kind)).toBeNull();
+      const again = open(storage);
+      goOn(again, kind);
+      expect(again.run()?.id).toBe(id);
+      expect(again.state.match).toEqual(later);
+    },
+  );
+
+  it.each(kinds)("saves a new run once a damaged file's backup is let go of: %s", (kind) => {
+    const { storage, held, tab } = damaged(kind, "the pause menu");
+    const before = tab.run()?.id;
+    toTitle(tab);
+    start(tab, kind);
+    const id = tab.run()?.id;
+    expect(id).not.toBe(before);
+    visit(tab);
+    expect(tab.run()).toMatchObject({ saved: { ok: false, reason: "storage" } });
+    held.clear();
+    visit(tab);
+    expect(tab.run()).toMatchObject({ screen: null, id, saved: { ok: true } });
+    const { state } = tab;
+    toTitle(tab);
+    const again = open(storage);
+    goOn(again, kind);
+    expect(again.run()?.id).toBe(id);
+    expect(again.state.match).toEqual(state.match);
+  });
+
+  it.each(
+    kinds.flatMap((kind) =>
+      ["resumes", "starts a new run"].flatMap((way) =>
+        ["a newer version's", "another tab's"].map((whose) => ({ kind, way, whose })),
+      ),
+    ),
+  )("leaves the backup alone if it turns out to be $whose: $kind, $way", ({ kind, way, whose }) => {
+    const { storage, held, tab } = damaged(kind, "the pause menu");
+    const { save, backup } = slotOf(kind);
+    const theirs = memorySaveStorage();
+    const other = open(theirs);
+    start(other, kind);
+    visit(other);
+    other.dispose?.();
+    const newer = whose === "a newer version's";
+    storage.files.set(backup, newer ? newerFile(kind) : text(theirs, save));
+    const files = [save, backup].map((name) => text(storage, name));
+    if (way === "resumes") resume(tab, "the pause menu");
+    else {
+      toTitle(tab);
+      start(tab, kind);
+    }
+    expect(tab.run()?.screen).toBeNull();
+    visit(tab);
+    held.clear();
+    visit(tab);
+    visit(tab);
+    expect(noticeOf(tab, kind)).toBe(newer ? "newer" : "locked");
+    expect([save, backup].map((name) => text(storage, name))).toEqual(files);
+    toTitle(tab);
+    idle(tab, 2 * LOCKED_RETRY_MS);
+    expect(text(storage, backup)).toBe(files[1]);
+    expect(offered(tab, kind)).toBe(!newer);
+    if (newer) {
+      expect(text(storage, save)).toBe(files[0]);
+      return;
+    }
+    // The title has found it, and may have saved it with the number it gets here.
+    goOn(tab, kind);
+    expect(tab.run()?.id).toBe(other.run()?.id);
+    expect(tab.state.match).toEqual(other.state.match);
+  });
+
+  it.each(kinds.flatMap((kind) => [true, false].map((played) => ({ kind, played }))))(
+    "offers another tab's run at the next Resume after its backup was held: $kind (played: $played)",
+    ({ kind, played }) => {
+      const { storage, held, tab } = damaged(kind, "the pause menu");
+      const { save, backup } = slotOf(kind);
+      const theirs = memorySaveStorage();
+      const other = open(theirs);
+      start(other, kind);
+      visit(other);
+      other.dispose?.();
+      storage.files.set(backup, text(theirs, save));
+      resume(tab, "the pause menu");
+      if (played) visit(tab);
+      stop(tab, "the pause menu");
+      held.clear();
+      resume(tab, "the pause menu");
+      expect(tab.run()?.screen).toBe("title");
+      expect(offered(tab, kind)).toBe(true);
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.run()?.id).toBe(other.run()?.id);
+      expect(tab.state.match).toEqual(other.state.match);
+    },
+  );
+
+  it.each(kinds)("ends for good though the held backup had it in play elsewhere: %s", (kind) => {
+    const { storage, held, tab } = still(kind, "the pause menu");
+    const { save, backup } = slotOf(kind);
+    const other = open(storage);
+    goOn(other, kind);
+    visit(other);
+    other.dispose?.();
+    storage.files.set(backup, text(storage, save));
+    storage.files.set(save, "{ cut off");
+    held.add(backup);
+    resume(tab, "the pause menu");
+    const id = tab.run()?.id;
+    for (let i = 0; i < 9000 && tab.run()?.status === "playing"; i++) {
+      if (tab.state.phase === "leg-over") tab.resultAction();
+      stand(tab, 1000);
+    }
+    expect(tab.run()).toMatchObject({ screen: null, id, status: "lost" });
+    held.clear();
+    stand(tab, 3 * AIMING_SAVE_MS);
+    tab.resultAction();
+    idle(tab, SCREEN_GUARD_MS + STEP);
+    toTitle(tab);
+    idle(tab, 2 * LOCKED_RETRY_MS + 3 * AIMING_SAVE_MS);
+    expect(noticeOf(tab, kind)).toBeNull();
+    expect(offered(tab, kind)).toBe(false);
+    const run = (kind === "daily" ? savedDaily : savedOther)(storage);
+    expect(run).toMatchObject({ id, status: "lost" });
+  });
+
+  it.each(
+    kinds.flatMap((kind) =>
+      ["on the result", "before it ends", "before it ends, and is held again"].map((freed) => ({
+        ...{ kind, freed },
+      })),
+    ),
+  )("ends for good when the backup is let go of $freed: $kind", ({ kind, freed }) => {
+    const { storage, held, tab } = still(kind, "the pause menu");
+    const { save, backup } = slotOf(kind);
+    const other = open(storage);
+    goOn(other, kind);
+    visit(other);
+    other.dispose?.();
+    storage.files.set(backup, text(storage, save));
+    storage.files.set(save, "{ cut off");
+    held.add(backup);
+    resume(tab, "the pause menu");
+    const id = tab.run()?.id;
+    visit(tab);
+    if (freed !== "on the result") {
+      held.clear();
+      visit(tab);
+      expect(noticeOf(tab, kind)).toBe("locked");
+    }
+    const again = freed.endsWith("again");
+    if (again) held.add(backup);
+    for (let i = 0; i < 9000 && tab.run()?.status === "playing"; i++) {
+      if (tab.state.phase === "leg-over") tab.resultAction();
+      stand(tab, 1000);
+    }
+    if (again) {
+      tab.resultAction();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      toTitle(tab);
+    }
+    held.clear();
+    if (again) idle(tab, 2 * LOCKED_RETRY_MS + 3 * AIMING_SAVE_MS);
+    // One try is enough, as when the page is closed.
+    else tab.flush();
+    expect(noticeOf(tab, kind)).toBeNull();
+    // It may be closed here, without the title.
+    tab.dispose?.();
+    const run = (kind === "daily" ? savedDaily : savedOther)(storage);
+    expect(run).toMatchObject({ id, status: "lost" });
+  });
+
+  it.each(
+    kinds.flatMap((kind) => ["plays on", "resumes again", "quits"].map((then) => ({ kind, then }))),
+  )(
+    "knows its own last save in the backup once that is let go of, and $then: $kind",
+    ({ kind, then }) => {
+      const { storage, held, tab, last } = damaged(kind, "the pause menu");
+      // Another tab has saved once, which made this one's save the backup, and that tab's is damaged.
+      storage.files.set(slotOf(kind).backup, last);
+      const id = tab.run()?.id;
+      resume(tab, "the pause menu");
+      visit(tab);
+      if (then !== "plays on") stop(tab, "the pause menu");
+      held.clear();
+      if (then === "resumes again") resume(tab, "the pause menu");
+      if (then !== "quits") {
+        expect(tab.run()).toMatchObject({ screen: null, id });
+        visit(tab);
+      }
+      const { match } = tab.state;
+      toTitle(tab);
+      expect(noticeOf(tab, kind)).toBeNull();
+      const again = open(storage);
+      goOn(again, kind);
+      expect(again.run()?.id).toBe(id);
+      expect(again.state.match).toEqual(match);
+    },
+  );
+
+  it.each(kinds)(
+    "leaves another tab's run whose backup is let go of between two looks: %s",
+    (kind) => {
+      const { storage, held, tab } = damaged(kind, "the pause menu");
+      const { save, backup } = slotOf(kind);
+      const theirs = memorySaveStorage();
+      const other = open(theirs);
+      start(other, kind);
+      visit(other);
+      other.dispose?.();
+      storage.files.set(backup, text(theirs, save));
+      // Held for the first look at it only.
+      const { has } = held;
+      held.has = (name) => {
+        const is = has.call(held, name);
+        if (name === backup) held.clear();
+        return is;
+      };
+      resume(tab, "the pause menu");
+      expect(held.size).toBe(0);
+      if (tab.run()?.screen === null) {
+        visit(tab);
+        visit(tab);
+        visit(tab);
+      }
+      expect(text(storage, backup)).toBe(text(theirs, save));
+      tab.pause?.();
+      if (tab.run()?.screen === null) toTitle(tab);
+      idle(tab, 2 * LOCKED_RETRY_MS);
+      goOn(tab, kind);
+      expect(tab.run()?.id).toBe(other.run()?.id);
+      expect(tab.state.match).toEqual(other.state.match);
+    },
+  );
+
+  it.each(kinds)(
+    "leaves a newer version's backup alone when the file is damaged in play: %s",
+    (kind) => {
+      const { storage, tab } = still(kind, "the pause menu");
+      const { save, backup } = slotOf(kind);
+      resume(tab, "the pause menu");
+      visit(tab);
+      storage.files.set(save, "{ cut off");
+      storage.files.set(backup, newerFile(kind));
+      visit(tab);
+      visit(tab);
+      expect(noticeOf(tab, kind)).toBe("newer");
+      toTitle(tab);
+      expect([save, backup].map((name) => text(storage, name))).toEqual([
+        "{ cut off",
+        newerFile(kind),
+      ]);
+    },
+  );
+
+  it.each(kinds)("waits for the saved run though a new one was played meanwhile: %s", (kind) => {
+    const storage = memorySaveStorage();
+    const before = open(storage);
+    start(before, kind);
+    visit(before);
+    const { state } = before;
+    const id = before.run()?.id;
+    toTitle(before);
+    before.dispose?.();
+    const { save, backup } = slotOf(kind);
+    const saved = text(storage, save);
+    const held = new Set([save]);
+    const tab = open({
+      ...storage,
+      read: (name) => {
+        if (held.has(name)) throw new Error("EBUSY");
+        return storage.read(name);
+      },
+    });
+    start(tab, kind);
+    visit(tab);
+    toTitle(tab);
+    // Its file is damaged, and now the backup is held in its place.
+    storage.files.set(save, "{ cut off");
+    storage.files.set(backup, saved);
+    held.clear();
+    held.add(backup);
+    idle(tab, 2 * LOCKED_RETRY_MS);
+    expect(noticeOf(tab, kind)).toBe("locked");
+    held.clear();
+    idle(tab, 2 * LOCKED_RETRY_MS);
+    expect(noticeOf(tab, kind)).toBe("backup");
+    expect(offered(tab, kind)).toBe(true);
+    goOn(tab, kind);
+    expect(tab.run()?.id).toBe(id);
+    expect(tab.state.match).toEqual(state.match);
+  });
+
+  it.each(kinds)("goes on with a run started while the saved one was held: %s", (kind) => {
+    const storage = memorySaveStorage();
+    const before = open(storage);
+    start(before, kind);
+    visit(before);
+    toTitle(before);
+    before.dispose?.();
+    let held = true;
+    const tab = open({
+      ...storage,
+      read: (name) => {
+        if (held && name === slotOf(kind).save) throw new Error("EBUSY");
+        return storage.read(name);
+      },
+    });
+    start(tab, kind);
+    visit(tab);
+    const { match } = tab.state;
+    tab.pause?.();
+    held = false;
+    tab.resume?.();
+    // Only the title reads the saved one, as the notice said when this one started.
+    expect(tab.run()).toMatchObject({ screen: null, paused: false });
+    expect(tab.state.match).toEqual(match);
+  });
+
+  it.each(kinds)("shows the summary if the run ended there unseen: %s", (kind) => {
+    const { storage, tab } = still(kind, "the pause menu");
+    const other = open(storage);
+    goOn(other, kind);
+    for (let i = 0; i < 9000 && other.run()?.status === "playing"; i++) {
+      if (other.state.phase === "leg-over") other.resultAction();
+      stand(other, 1000);
+    }
+    other.dispose?.();
+    tab.resume?.();
+    expect(tab.run()).toMatchObject({ screen: "summary", status: "lost", canContinue: false });
+  });
+
+  it.each(kinds)("stays on the result of a run that is over: %s", (kind) => {
+    const storage = memorySaveStorage();
+    const tab = open(storage);
+    start(tab, kind);
+    for (let i = 0; i < 9000 && tab.run()?.status === "playing"; i++) {
+      if (tab.state.phase === "leg-over") tab.resultAction();
+      stand(tab, 1000);
+    }
+    const mine = tab.run()?.id;
+    tab.pause?.();
+    const other = open(storage);
+    idle(other, SCREEN_GUARD_MS + STEP);
+    start(other, kind);
+    tab.resume?.();
+    expect(tab.run()).toMatchObject({ screen: null, id: mine, status: "lost" });
+  });
+
+  it.each([
+    ...cases.map((c) => ({ ...c, from: "resumes behind" })),
+    ...kinds.map((kind) => ({ kind, by: "the pause menu" as const, from: "continues after" })),
+  ])(
+    "waits at the title while what another tab saved can't be loaded: $kind, $from $by",
+    ({ kind, by, from }) => {
+      const { storage, held, tab, holdAfter } = still(kind, by);
+      const continues = from === "continues after";
+      if (continues) {
+        tab.quitToMenu?.();
+        idle(tab, SCREEN_GUARD_MS + STEP);
+      }
+      const other = open(storage);
+      goOn(other, kind);
+      visit(other);
+      const { state } = other;
+      toTitle(other);
+      other.dispose?.();
+      // It can be looked at, and a moment later not any more.
+      const { save } = slotOf(kind);
+      const theirs = text(storage, save);
+      holdAfter(1);
+      if (continues) goOn(tab, kind);
+      else resume(tab, by);
+      holdAfter(Number.POSITIVE_INFINITY);
+      expect(held.size).toBe(1);
+      expect(tab.run()?.screen).toBe("title");
+      expect(kind === "daily" ? tab.daily()?.notice : tab.run()?.notice).toBe("locked");
+      idle(tab, 2 * LOCKED_RETRY_MS);
+      goOn(tab, kind);
+      expect(tab.run()?.screen).toBe("title");
+      held.clear();
+      idle(tab, 2 * LOCKED_RETRY_MS);
+      expect(kind === "daily" ? tab.daily()?.notice : tab.run()?.notice).toBeNull();
+      goOn(tab, kind);
+      expect(tab.run()?.screen).toBeNull();
+      expect(tab.state.match).toEqual(state.match);
+      expect(text(storage, save)).toBe(theirs);
+    },
+  );
+
+  it.each(kinds)(
+    "counts the darts of a run that makes way, though they weren't saved: %s",
+    (kind) => {
+      const storage = memorySaveStorage();
+      let fails = false;
+      const files: Storage = {
+        ...storage,
+        write: (name, content) => {
+          if (fails && name.startsWith(slotOf(kind).save)) throw new Error("EPERM");
+          storage.write(name, content);
+        },
+      };
+      const tab = open(files);
+      start(tab, kind);
+      fails = true;
+      visit(tab);
+      const other = open(storage);
+      start(other, kind);
+      other.dispose?.();
+      fails = false;
+      expect(savedProfile(storage).totals.darts).toBe(0);
+      toTitle(tab);
+      goOn(tab, kind);
+      expect(tab.run()?.id).toBe(other.run()?.id);
+      toTitle(tab);
+      expect(savedProfile(storage).totals.darts).toBe(3);
+    },
+  );
 });
 
 describe("files from before there was a daily run", () => {

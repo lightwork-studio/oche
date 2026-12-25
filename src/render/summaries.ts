@@ -16,7 +16,7 @@ export interface SeenSummaries {
 }
 
 /** The part of the settings store that keeps them. */
-export type SummarySettings = Pick<SettingsStore, "get" | "sawSummary" | "flush">;
+export type SummarySettings = Pick<SettingsStore, "get" | "sawSummary" | "refresh" | "flush">;
 
 /**
  * What tells a finished run from the player's others: its ID, which never changes, as the eight digits the
@@ -34,6 +34,8 @@ export function seenSummaries(settings: SummarySettings | null, slot: SummarySlo
   return {
     has(run) {
       const key = summaryKey(run);
+      // It may have been in another tab.
+      if (key !== last && key !== stored()) settings?.refresh();
       return key === last || key === stored();
     },
     add(run) {

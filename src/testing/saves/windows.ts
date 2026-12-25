@@ -45,6 +45,11 @@ export interface History {
   /** Whether the profile's file ever had one run under two numbers. */
   readonly twice: boolean;
   /**
+   * What went over another window's run in a run's file, though it mustn't: a run that was over, or a window in
+   * which nothing was played since another one saved. A run the player started over it may.
+   */
+  readonly overwritten: readonly string[];
+  /**
    * The numbers each run was counted under in the profile's file, at any time. There can be two only when
    * the first one was lost with a damaged file.
    */
@@ -68,9 +73,20 @@ interface Window {
   events: EventTarget;
   /** The runs it started, and those it lost a leg of, that the profile's file hasn't yet. */
   readonly owes: { readonly started: Set<string>; readonly lost: Set<string> };
+  /** Whether the last thing the player did in it was to play, so that it may have something to save. */
+  played: boolean;
+  /** The runs that were in the files as the player started another one here. */
+  readonly over: Set<string>;
+  /** What was in each run's file when it last couldn't write it. */
+  readonly tried: Map<string, string | undefined>;
   /** The slots of its runs that it hasn't read yet: somebody held them. */
   readonly unread: Set<string>;
 }
+
+/** What the player does in a window without playing. */
+const IDLE: readonly string[] = ["pause", "title", "wait", "crash", "close"];
+/** What they do in none. */
+const OUTSIDE: readonly string[] = ["hold", "free", "damage"];
 
 /**
  * Storage whose files other programs hold: with `read profile` in `held` nobody can read or write the
@@ -111,8 +127,52 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     ...{ name, game: null, events: new EventTarget() },
     owes: { started: new Set(), lost: new Set() },
     unread: new Set(),
+    played: false,
+    over: new Set(),
+    tried: new Map(),
   });
   const windows = ["A", "B", "C"].slice(0, kind.windows).map(newWindow);
+  const overwritten: string[] = [];
+  /** The window something happens in, and whether it may have something new to save. */
+  let acting: { readonly w: Window; readonly news: boolean } | null = null;
+  /** Which window wrote each run's file last. */
+  const writers = new Map<string, Window>();
+  const { write } = storage;
+  storage.write = (name, text) => {
+    const there = storage.files.get(name);
+    const before = runIn(name, there);
+    try {
+      write(name, text);
+    } catch (error) {
+      // The backup is written first.
+      const slot = slotOf(name);
+      acting?.w.tried.set(slot, storage.files.get(slot));
+      throw error;
+    }
+    if (acting === null || (name !== RUN_SLOT && name !== DAILY_SLOT)) return;
+    const { w, news } = acting;
+    const theirs = before !== null && writers.get(name) !== w && !w.over.has(before.id);
+    writers.set(name, w);
+    const run = runIn(name, text);
+    if (!theirs || run === null) return;
+    const other = run.id !== before.id;
+    if (other && run.status !== "playing")
+      overwritten.push(`${name}: ${w.name}, a run that is over`);
+    // What it plays goes over what was there by then, also when it is only saved later.
+    const isLate = w.tried.get(name) === there;
+    const isOlder = run.status === "playing" && run.results.length < before.results.length;
+    if (!news && !isLate && (other || isOlder)) {
+      overwritten.push(`${name}: ${w.name}, with nothing new`);
+    }
+  };
+  /** Does `what` in `w`, and says so to whoever watches the files. */
+  const act = <T>(w: Window, idle: boolean, what: () => T): T => {
+    acting = { w, news: !idle || w.played };
+    const result = what();
+    w.played = !idle;
+    acting = null;
+    return result;
+  };
   /** Notes what the profile's file has by now. */
   const look = (): void => {
     const inFile = countedIn(storage.files.get(PROFILE_SLOT));
@@ -173,10 +233,17 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     return result;
   };
   const start = (w: Window, game: DailyGame, begin: () => void, daily: boolean): boolean => {
+    const there = runIn(
+      daily ? DAILY_SLOT : RUN_SLOT,
+      storage.files.get(daily ? DAILY_SLOT : RUN_SLOT),
+    );
+    if (there !== null) w.over.add(there.id);
     begin();
-    if (game.run()?.screen === "confirm") {
+    // It asks once more when the other window's run turns up only then.
+    for (let i = 0; i < 3 && game.run()?.screen === "confirm"; i++) {
       idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
       game.confirmNewRun?.();
+      if (!daily && game.run()?.screen === "style") pickStyle(game);
     }
     if (!daily && game.run()?.screen === "style") pickStyle(game);
     const now = game.run();
@@ -215,7 +282,14 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
         ? `goes on with ${run.daily === null ? run.seed : "daily"} (${run.number})`
         : null;
     },
+    pause(_w, game) {
+      if (game.run()?.screen !== null || game.paused === true) return null;
+      game.pause?.();
+      return "stands still";
+    },
     lose(w, game) {
+      // It may lead to the title, or to another run than the one that stood still.
+      game.resume?.();
       const run = game.run();
       if (run?.screen !== null) return null;
       for (let i = 0; i < 40_000 && game.state.phase !== "leg-over"; i++) {
@@ -231,6 +305,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
       return "loses the leg";
     },
     play(_w, game) {
+      game.resume?.();
       const ms = 100 + Math.round(rng.next() * 2400);
       pass(game, ms, rng);
       return `${ms} ms`;
@@ -278,7 +353,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   };
   // How often each comes up.
   const often = [
-    ...["run", "run", "daily", "daily", "goOn", "goOn", "play", "play", "play", "lose"],
+    ...["run", "run", "daily", "daily", "goOn", "goOn", "play", "play", "play", "pause", "lose"],
     ...[
       "title",
       "wait",
@@ -301,23 +376,26 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   for (let i = 0; i < steps; i++) {
     const w = pick(rng, windows);
     if (w.game === null) {
-      open(w);
+      act(w, true, () => open(w));
       tell(w, "opens");
       continue;
     }
     const { game } = w;
-    const deed = deeds[pick(rng, often)];
-    const did = reads(w, () => deed?.(w, game) ?? null);
+    const what = pick(rng, often);
+    const deed = (): string | null => reads(w, () => deeds[what]?.(w, game) ?? null);
+    const did = OUTSIDE.includes(what) ? deed() : act(w, IDLE.includes(what), deed);
     if (did !== null) tell(w, did);
   }
   // Everything is let go of, and each window stands at the title for a while.
   held.clear();
   for (let round = 0; round < 2; round++) {
     for (const w of windows) {
-      const game = w.game ?? open(w);
-      reads(w, () => {
-        toTitle(game);
-        idle(game, 2500);
+      act(w, true, () => {
+        const game = w.game ?? open(w);
+        reads(w, () => {
+          toTitle(game);
+          idle(game, 2500);
+        });
       });
       tell(w, "stands at the title at last");
     }
@@ -330,7 +408,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   tell(last, "opens the next day");
   const profile = game.run()?.profile;
   if (profile == null) throw new Error("the game has no profile");
-  return { log, started, lost, legsLost, excused, twice, numbers, profile };
+  return { log, started, lost, legsLost, excused, twice, overwritten, numbers, profile };
 }
 
 const slotOf = (name: string): string => name.split(".")[0] ?? "";
@@ -353,24 +431,29 @@ function pass(game: DailyGame, ms: number, rng: Rng): void {
   }
 }
 
+/** The run in `text`, from the file `name` of either kind, or null for none that can be read. */
+function runIn(name: string, text: string | undefined): RunState | null {
+  try {
+    const decode = slotOf(name) === DAILY_SLOT ? decodeDailySave : decodeRunSave;
+    return decode(text ?? "", PLACEHOLDER_LADDER).run;
+  } catch {
+    // Missing or damaged: it holds no run.
+    return null;
+  }
+}
+
 /** The IDs of the runs in the runs' files and backups, or only in those of `slot`, and of those with a lost leg. */
 function savedIn(
   files: ReadonlyMap<string, string>,
   slot?: string,
 ): { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> } {
   const runs: RunState[] = [];
-  for (const [name, decode] of [
-    [RUN_SLOT, decodeRunSave],
-    [DAILY_SLOT, decodeDailySave],
-  ] as const) {
+  for (const name of [RUN_SLOT, DAILY_SLOT]) {
     if (slot !== undefined && slot !== name) continue;
     const { save, backup } = slotFiles(name);
     for (const file of [save, backup]) {
-      try {
-        runs.push(decode(files.get(file) ?? "", PLACEHOLDER_LADDER).run);
-      } catch {
-        // Missing or damaged: it holds no run.
-      }
+      const run = runIn(file, files.get(file));
+      if (run !== null) runs.push(run);
     }
   }
   const lost = runs.filter((run) => run.results.some((leg) => !leg.won));

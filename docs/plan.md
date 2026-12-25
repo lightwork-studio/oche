@@ -456,6 +456,19 @@ the edge of the ring, and one by a pull that follows a swinging board.
 Rounding halves up exactly (M6.T4, `wholeScore`) moved 37, 22 of them for the first time: the same darts
 and gold, and one point more of run score.
 
+**Two tabs.** The browser can have the game open twice. So New run, the start of a daily run and Continue look
+at the run's file once more: if another tab has written it, its run is the one the question asks about and
+Continue goes on with. If that run is over and its summary wasn't seen in any tab, the summary comes up first.
+Resume looks too, and so does closing the settings at the oche: if another tab has written the file, the title
+comes up and offers what it holds. If the file can't be read then, or is damaged, the run at the oche goes on.
+If it was written but can't be loaded yet, the title waits for it.
+A tab in which nothing was played since it last tried to save never writes over what another tab has saved
+since: not to give its run a number, and not to try a failed save again. So when a save fails and the player
+goes on in another tab, the first one gives way, and what it couldn't save of a run in play is lost. If it
+couldn't even read the file then, it can't tell when the other tab saved, and gives way too.
+Two tabs that both play still save over each other, and the last save stays, but a run that is over never goes
+over another tab's run, and always over the same run as it was before.
+
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
 own too (`src/core/run/daily-save.ts`): the day, the content version and whether the sway was eased, around a
@@ -505,16 +518,17 @@ from playing, and the game tells them.
   save, which had none. A run the profile has counted already keeps the number it was counted under, also
   when another window or only its backup still has the stand-in. When the file isn't the one the game last
   read or wrote, because another tab wrote it, the game loads it and counts what it hasn't saved yet on top.
-- **Two tabs, one run file.** A run in play is saved over what is there. A run that is over never goes over
-  another tab's run: the profile takes how it ended, as soon as it can while the tab is open, and the other run
-  stays. This is about runs the tab finds there when it saves. A saved run that the player agreed to replace is
-  replaced, also when the new one couldn't be saved before it was over, unless another tab has saved since.
+- **Two tabs, one run file.** A run in play is saved over what is there, once something was played in its tab.
+  Otherwise, and always when it is over, it leaves another tab's run alone: the profile takes how it went, as
+  soon as it can while the tab is open, and the other run stays. This is about runs the tab finds there when it
+  saves. A saved run that the player agreed to replace is replaced, also when the new one couldn't be saved
+  before it was over, unless another tab has saved since.
 - **What can be lost.** What the profile hasn't taken of a run when the last tab that knows of it closes comes
   from the run's file and its backup the next time. Once another run has the file, everything newer than the
   backup is lost, and once that has the backup too, all of the run since the profile was last saved. That is the
   whole run if the profile was held since before it started. One tab alone has the same limit, when its next run
-  takes the file while the profile is held. The end of a run is also lost when the tab closes while the run's file
-  is damaged and its backup can't be read.
+  takes the file while the profile is held. When the tab closes while the run's file is damaged and its backup
+  can't be read, everything newer than the backup is lost too: the last darts, or how the run ended.
 - **What can still count twice.**
   - A run with a stand-in, open in a window that sleeps or left in a backup, while eight or more later runs of
     its kind are counted elsewhere: it is off the profile's list by then, and gets a new number.
@@ -525,6 +539,7 @@ from playing, and the game tells them.
     damaged and the backup is older. The file and the profile then give the run two IDs.
 - **Random histories** (`src/testing/saves/windows.test.ts`) play one to three windows with held and damaged
   files and crashes. In each they compare, run by run, what was started and lost with what the profile says.
+  They also watch every write to a run's file, for a window that goes over another one's run when it mustn't.
 - **Daily runs** (`daily.ts`) have a list of the last eight runs and a floor of their own, so any number of
   tries leaves the other run counting. The numbers are shared, and a reset raises both floors. For
   each day and content version the profile keeps the tries and the best score, 30 of them at most, and
@@ -769,6 +784,13 @@ an aim, a throw, a push and whether the breath is held.
   nobody can lose the way to pause, to confirm or to the settings. A key that the other's place can't take is refused
   with the reason. Keys are places on the keyboard (`code`), named by the player's own layout where the browser tells
   (`navigator.keyboard`).
+- **The settings' file** (`settings.ts`) is a small one with a version. Settings of a newer version are left as
+  they are, as a newer save is: the game plays with its defaults, keeps no change, and says so on the title
+  and in the settings. A change goes on top of what the file holds by then, so two tabs don't undo each other's.
+  What this version doesn't know in it stays, such as the hints and keys of a newer one.
+  Two limits: a change that couldn't be stored goes over a later one of the same setting in another tab, once it
+  can be. And with a newer version's settings nobody can note that a summary was seen, so the summaries of the
+  last ordinary run and of the last daily run, if those are over, come up at every start, one after the other.
 - **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
   `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
   save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game

@@ -224,14 +224,13 @@ export function createProfileKeeper(
 
   const write = (haste?: Haste): void => {
     const wasReadOnly = slot.readOnly;
-    // One wait for all of it. A file that can't even be read isn't waited for again to replace it.
+    // One wait for all of it. A file that can't be read isn't written over, since it may be a newer one.
     const left = sharedHaste(haste);
     const found = wasReadOnly ? "same" : slot.look(left());
     if (found === "changed") reload(left());
     if (slot.locked) return;
-    saved = dirty
-      ? slot.save(encodeProfile(profile), found === "held" ? "quick" : left())
-      : { ok: true };
+    if (found === "held") saved = { ok: false, reason: "storage", message: "it can't be read" };
+    else saved = dirty ? slot.save(encodeProfile(profile), left()) : { ok: true };
     if (saved.ok || saved.reason === "storage") patience.tried(haste, saved.ok, PROFILE_SLOT);
     sinceMs = 0;
     dirty = !saved.ok;

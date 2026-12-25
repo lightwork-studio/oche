@@ -358,6 +358,34 @@ describe("a profile two windows write", () => {
     expect(saved(storage).totals.legsWon).toBe(v1.totals.legsWon + 4);
   });
 
+  it("never tries a failed save again over what the other one saved since", () => {
+    const { storage, held } = holdable();
+    const own = open(storage);
+    held.writes = true;
+    own.track(runWith([legWon()], { number: 1, id: "own" }), null);
+    expect(own.saved?.ok).toBe(false);
+    held.writes = false;
+    const other = open(storage);
+    other.track(runWith([legWon()], { number: 1, id: "other" }), null);
+    expect(saved(storage).totals.runs).toBe(1);
+    // The first read finds the file held, and it is let go of right after.
+    const { read } = storage;
+    storage.read = () => {
+      storage.read = read;
+      throw new Error("EBUSY");
+    };
+    own.retry(PROFILE_RETRY_MS, undefined);
+    expect(own.saved?.ok).toBe(false);
+    expect(saved(storage).counted.runs.map((r) => r.id)).toEqual(["other"]);
+    own.retry(PROFILE_RETRY_MS, undefined);
+    expect(own.saved?.ok).toBe(true);
+    expect(
+      saved(storage)
+        .counted.runs.map((r) => r.id)
+        .sort(),
+    ).toEqual(["other", "own"]);
+  });
+
   it("starts the next run after the other one's, with what that has unlocked", () => {
     const storage = memorySaveStorage({ [FILES.save]: V1_PROFILE });
     const old = open(storage);
