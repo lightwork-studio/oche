@@ -6,10 +6,10 @@ import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type Venue } from "../venue";
 import { createVenue, HALL_IDS, VENUE_IDS } from "../venues";
 import { fakeCanvas } from "../venues/fake-canvas";
 import { CROWD_START, type CrowdMood, REACTION_MS, react, settle, stepCrowd } from "./crowd-motion";
-import { CROWD_AT_REST, type CrowdMoment, createCrowdView } from "./crowd-view";
+import { CROWD_AT_REST, type CrowdMoment, type CrowdView, createCrowdView } from "./crowd-view";
 import { FIGURE } from "./figure";
 import { withCrowd } from "./index";
-import { CROWDS } from "./seats";
+import { CROWDS, standAt } from "./seats";
 
 /** The board's outer edge, in metres. */
 const BOARD = 0.226;
@@ -83,10 +83,18 @@ function armsOf(root: THREE.Object3D, id: Venue["id"]): DrawnArm[] {
 /** What becomes of a crowd at rest: what happens to it, and how many milliseconds in. */
 type Story = readonly (readonly [atMs: number, happens: (mood: CrowdMood) => CrowdMood])[];
 
-/** The most any drawn arm does from one step to the next, until `story` is over with everybody. */
-function quickestArm(id: Venue["id"], story: Story, reducedMotion: boolean) {
+/**
+ * The most any drawn arm does from one step to the next, until `story` is over with everybody. With `begun`
+ * it is drawn from just before the last thing that happens, because the way there is another story's.
+ */
+function quickestArm(
+  view: CrowdView,
+  id: Venue["id"],
+  story: Story,
+  { reducedMotion, begun }: { readonly reducedMotion: boolean; readonly begun: boolean },
+) {
   const STEP = 1000 / 60;
-  const view = createCrowdView(id, BOARD);
+  const from = begun ? (story[1]?.[0] ?? 0) - 2 * STEP : 0;
   const most = { elbow: 0, hand: 0, turn: 0 };
   let now: CrowdMood = { ...CROWD_START, energy: 1 };
   let last: readonly DrawnArm[] = [];
@@ -95,18 +103,19 @@ function quickestArm(id: Venue["id"], story: Story, reducedMotion: boolean) {
     for (; t >= (story[next]?.[0] ?? Number.POSITIVE_INFINITY); next++) {
       now = story[next]?.[1](now) ?? now;
     }
-    view.show({ mood: now, fanfares: [] }, at(t, reducedMotion));
-    const arms = armsOf(view.object, id);
-    last.forEach((was, i) => {
-      const is = arms[i] ?? was;
-      most.elbow = Math.max(most.elbow, is.elbow.distanceTo(was.elbow));
-      most.hand = Math.max(most.hand, is.hand.distanceTo(was.hand));
-      most.turn = Math.max(most.turn, is.points.angleTo(was.points));
-    });
-    last = arms;
+    if (t >= from) {
+      view.show({ mood: now, fanfares: [] }, at(t, reducedMotion));
+      const arms = armsOf(view.object, id);
+      last.forEach((was, i) => {
+        const is = arms[i] ?? was;
+        most.elbow = Math.max(most.elbow, is.elbow.distanceTo(was.elbow));
+        most.hand = Math.max(most.hand, is.hand.distanceTo(was.hand));
+        most.turn = Math.max(most.turn, is.points.angleTo(was.points));
+      });
+      last = arms;
+    }
     now = stepCrowd(now, { tension: 0, energy: 1 }, STEP);
   }
-  view.dispose();
   return most;
 }
 
@@ -227,8 +236,11 @@ describe.each([...VENUE_IDS, ...HALL_IDS])("the crowd at %s", (id) => {
   });
 
   it.each(stories)("draws no arm that jerks: %s", (_, told) => {
+    const view = createCrowdView(id, BOARD);
     for (const reducedMotion of [false, true]) {
-      const most = told.map((story) => quickestArm(id, story, reducedMotion));
+      const most = told.map((story) =>
+        quickestArm(view, id, story, { reducedMotion, begun: story.length > 1 }),
+      );
       const [elbow, hand, turn] = (["elbow", "hand", "turn"] as const).map((what) =>
         Math.max(...most.map((m) => m[what])),
       );
@@ -240,6 +252,7 @@ describe.each([...VENUE_IDS, ...HALL_IDS])("the crowd at %s", (id) => {
       // The arms were seen moving.
       expect(hand).toBeGreaterThan(0.02);
     }
+    view.dispose();
   });
 
   it("stands still at rest with reduced motion, and throws nothing", () => {
@@ -303,5 +316,28 @@ describe.each([...VENUE_IDS, ...HALL_IDS])("the crowd at %s", (id) => {
     venue.dispose();
     expect([...owned].filter((thing) => !freed.has(thing))).toEqual([]);
     expect(venue.object.children).toHaveLength(0);
+  });
+});
+
+/** The lowest that anybody's figure reaches, by how far left or right in the room they are. */
+const lowest = (view: CrowdView, near: number): number => {
+  let least = Number.POSITIVE_INFINITY;
+  for (const { x, y, z } of corners(view.object)) {
+    if (z < -2 && Math.abs(x - near) < 0.45) least = Math.min(least, y);
+  }
+  return least;
+};
+
+describe("whoever is seen down to the floor", () => {
+  it("stands on it: the players at the hall's other boards", () => {
+    const view = createCrowdView("sports-hall", BOARD);
+    const far = CROWDS["sports-hall"].places.filter(({ z }) => z < 0);
+    expect(far).toHaveLength(6);
+    for (const place of far) {
+      const [x] = standAt(place);
+      expect(lowest(view, x)).toBeGreaterThan(0);
+      expect(lowest(view, x)).toBeLessThan(0.03);
+    }
+    view.dispose();
   });
 });

@@ -18,6 +18,8 @@ import {
   type Headwear,
   headGeometry,
   headwearGeometry,
+  LEGS,
+  legsGeometry,
   pintGeometry,
   torsoGeometry,
   upperArmGeometry,
@@ -59,6 +61,8 @@ interface Person {
   readonly wears: Headwear | "nothing";
   /** Their number among those who wear the same. */
   readonly place: number;
+  /** Their number among those with legs, or null without. */
+  readonly legs: number | null;
 }
 
 /**
@@ -97,6 +101,7 @@ export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
   };
 
   const worn = new Map<Headwear, number>();
+  let standing = 0;
   const people = places.map((p, i): Person => {
     const drawn = wears[rng.int(0, wears.length - 1)] ?? "nothing";
     const on = p.wears ?? drawn;
@@ -111,6 +116,7 @@ export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
       reach: reachOf(p.x, p.size, stand, boardRadius + HANDS_CLEAR),
       wears: on,
       place,
+      legs: p.whole === true ? standing++ : null,
     };
   });
   const torsos = part(torsoGeometry(), people.length);
@@ -118,6 +124,7 @@ export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
   const uppers = part(upperArmGeometry(), people.length * 2);
   const forearms = part(forearmGeometry(), people.length * 2);
   const pints = part(pintGeometry(), people.length);
+  const legs = standing === 0 ? null : part(legsGeometry(), standing);
   const hats = new Map([...worn].map(([kind, n]) => [kind, part(headwearGeometry(kind), n)]));
 
   const cloth = new THREE.Color();
@@ -140,6 +147,10 @@ export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
       uppers.setColorAt(i * 2 + arm, cloth);
       forearms.setColorAt(i * 2 + arm, cloth);
       bare(forearms, i * 2 + arm, skin);
+    }
+    if (person.legs !== null) {
+      legs?.setColorAt(person.legs, TROUSERS);
+      legs?.setMatrixAt(person.legs, standingAt(person));
     }
     pints.setColorAt(i, beer);
     bare(pints, i, foam);
@@ -180,6 +191,20 @@ export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
   // They are in their places from the start, for whoever looks at the room before it is shown.
   view.show(CROWD_AT_REST, { timeMs: 0, level: 1, reducedMotion: false });
   return view;
+}
+
+const TROUSERS = new THREE.Color(0x2b3038);
+/** How far over the floor a sole is, so that it doesn't lie in it. */
+const SOLE = 0.012;
+
+/** Where the legs go: under the hips, as long as it takes to reach the floor. They stay there. */
+function standingAt({ stand: [x, y, z], size, facing }: Person): THREE.Matrix4 {
+  const long = (y - LEGS.hips * size - SOLE) / (LEGS.feet - LEGS.hips);
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(x, SOLE + LEGS.feet * long, z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -facing),
+    new THREE.Vector3(size, long, size),
+  );
 }
 
 const HAIR: readonly Headwear[] = ["long-hair", "bun", "curls"];

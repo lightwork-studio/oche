@@ -25,6 +25,8 @@ export interface Place {
   readonly facing?: number;
   /** Who it is, when it matters. Otherwise the venue's own mix decides. */
   readonly wears?: Headwear | "nothing";
+  /** Whether they are seen down to the floor, so they need legs to stand on. Nobody else has any. */
+  readonly whole?: boolean;
   /** The colour of their clothes, when it matters. Otherwise it is one of the venue's. */
   readonly clothes?: number;
 }
@@ -129,6 +131,7 @@ const HALL_CROWDS: Readonly<Record<HallId, Crowd>> = {
         y: -0.012 - 0.014 * (i % 3),
         z: -3.7,
         size: 1.05,
+        whole: true,
         facing: (x < 0 ? 0.25 : -0.25) * ((i % 2) * 2 - 1),
       })),
       { x: 0.005, y: -0.47, z: 0.95, size: 0.32, facing: 0.3, wears: "bun" },
