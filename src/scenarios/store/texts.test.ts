@@ -78,8 +78,8 @@ describe("the store's texts", () => {
       legs: 13,
       venues: 4,
       bosses: 8,
-      opponents: 26,
-      habits: 8,
+      opponents: 36,
+      habits: 10,
       rules: 8,
       upgrades: 40,
       setsOfAnUpgrade: [1, 2],
@@ -98,8 +98,8 @@ describe("the store's texts", () => {
     const features = under("Features");
     for (const said of [
       "13 legs through four venues",
-      "26 opponents with their own faces and opinions",
-      "eight have a habit that changes the leg, and eight are bosses with a house rule",
+      "36 opponents with their own faces and opinions",
+      "ten have a habit that changes the leg, and eight are bosses with a house rule",
       "40 upgrades, five sets, 12 hazards and ten rule twists",
     ]) {
       expect(features).toContain(said);

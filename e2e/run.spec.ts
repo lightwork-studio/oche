@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
+import { foeOn } from "./content";
 import { advance, expect, pickStyle, readState, test, waitForReady } from "./support";
 
 type Game = NonNullable<Awaited<ReturnType<typeof readState>>["game"]>;
@@ -64,7 +65,7 @@ test.describe("a run", () => {
       leg: 0,
       status: "playing",
       screen: null,
-      opponent: "Moira",
+      opponent: foeOn("run-e2e"),
       loaded: { status: "empty" },
       saved: { ok: true },
     });
@@ -112,7 +113,7 @@ test.describe("a run", () => {
     });
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 1 of 13 at The Back Room, against Moira.",
+      `Saved run: Leg 1 of 13 at The Back Room, against ${foeOn("run-e2e")}.`,
     );
     // Continue is the way on, so it has the focus.
     await expect(page.getByTestId("continue-run")).toBeFocused();

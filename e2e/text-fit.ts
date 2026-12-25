@@ -109,8 +109,25 @@ async function faultsOnPage({
       top === undefined || top.contains(e) || e.closest(".hud-notice, .hud-prompts") !== null;
 
     /** The parts that may scroll where they are too long. */
-    const PAGES = ".hud-book-page, .hud-settings-page, .hud-scrolls, .hud-style-cards";
+    const PAGES =
+      ".hud-book-page, .hud-settings-page, .hud-scrolls, .hud-style-cards, .hud-shop-body";
     const scrolls = (e: Element): boolean => /auto|scroll/.test(getComputedStyle(e).overflowY);
+
+    /**
+     * What `e` scrolls with, if anything. What is placed out of the flow goes with what it is placed in: a
+     * button in the corner of its row scrolls with the row, one placed over the page doesn't.
+     */
+    const pageOf = (e: Element): Element | null => {
+      let at: Element | null = e;
+      while (at !== null && at !== hud) {
+        if (at.matches(PAGES) && scrolls(at)) return at;
+        const { position } = getComputedStyle(at);
+        if (position === "fixed") return null;
+        at =
+          position === "absolute" && at instanceof HTMLElement ? at.offsetParent : at.parentElement;
+      }
+      return null;
+    };
 
     /** Every element with writing of its own, and the box round that writing. */
     const texts = [...hud.querySelectorAll<HTMLElement>("*")].flatMap((e) => {
@@ -124,8 +141,7 @@ async function faultsOnPage({
       // A letter fills about two thirds of its line's box.
       const size = Number.parseFloat(getComputedStyle(e).fontSize);
       // What is scrolled out of sight isn't on show.
-      const pages = e.closest(PAGES);
-      const page = pages !== null && scrolls(pages) ? pages.getBoundingClientRect() : undefined;
+      const page = pageOf(e)?.getBoundingClientRect();
       const rects = lines
         .map((r) => {
           const spare = Math.max(0, (r.height - size * 0.75) / 2);
@@ -182,6 +198,30 @@ async function faultsOnPage({
         faults.push(`out of ${nameOf(holder)}: ${nameOf(e)}`);
       }
     }
+    // A value that says one thing, such as "0 of 11", reads as one only on one line. What it is of may take
+    // two, and so may a value with more to it, such as "5 legs, run score 12,158".
+    for (const { e, rects, says } of texts) {
+      if (/, |[·(]/.test(e.textContent ?? "")) continue;
+      if (!e.matches(".hud-stats td:not(:first-child), .hud-goal-progress, .hud-book-count"))
+        continue;
+      if (Math.max(...rects.map((r) => r.top)) > Math.min(...rects.map((r) => r.bottom))) {
+        faults.push(`on more than one line: ${says}`);
+      }
+    }
+    // The way on from a screen is always on show, also where the rest of it scrolls.
+    const WAYS_ON =
+      ".hud-shop-foot button, .hud-screen-buttons button, .hud-result .hud-action, .hud-style-back, .hud-book-back";
+    for (const e of hud.querySelectorAll<HTMLElement>(WAYS_ON)) {
+      if (!onTop(e) || !seen(e)) continue;
+      const { left, top, width, height } = e.getBoundingClientRect();
+      // Neither cut off nor covered: the mouse finds it all over.
+      const shown = [0.1, 0.9].every((x) =>
+        [0.2, 0.8].every((y) =>
+          e.contains(document.elementFromPoint(left + x * width, top + y * height)),
+        ),
+      );
+      if (!shown) faults.push(`${nameOf(e)} is out of sight`);
+    }
     texts.forEach((a, i) => {
       for (const b of texts.slice(i + 1)) {
         if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
@@ -234,12 +274,17 @@ async function faultsOnPage({
       const r = corner.getBoundingClientRect();
       for (const { e, rects, says } of texts) {
         if (corner.contains(e)) continue;
-        // What scrolls comes out from under it.
+        // What scrolls comes out from under it, but it still has to end beside it or above it.
         let held = e.parentElement;
         while (held !== null && !(scrolls(held) && held.scrollHeight > held.clientHeight + 1)) {
           held = held.parentElement;
         }
-        if (held !== null) continue;
+        if (held !== null) {
+          const page = held.getBoundingClientRect();
+          const column = { left: page.left, top: page.top, right: page.right, bottom: page.bottom };
+          if (meet(column, r)) faults.push(`${nameOf(held)} scrolls under ${name}`);
+          continue;
+        }
         const button = e.closest("button")?.getBoundingClientRect();
         if ((button === undefined ? rects : [button]).some((b) => meet(b, r))) {
           faults.push(`${says} under ${name}`);

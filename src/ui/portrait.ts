@@ -34,8 +34,17 @@ import {
   WHITE,
   WOOD,
 } from "./portrait-ink";
-
-export type { Layer, PortraitShape };
+import {
+  REGULARS_BACKDROPS,
+  REGULARS_BEARDS,
+  REGULARS_EYES,
+  REGULARS_GLASSES,
+  REGULARS_HAIR,
+  REGULARS_HATS,
+  REGULARS_MOUTHS,
+  REGULARS_OUTFITS,
+  REGULARS_PROPS,
+} from "./portrait-regulars";
 
 /**
  * The cast's portraits: flat, inked drawings of our own, like the picture cards that used to come
@@ -48,6 +57,7 @@ export type { Layer, PortraitShape };
  * compile. The colours are the character's own, plus the ink of the outlines; no text is drawn in
  * them, so they aren't tokens of the UI kit.
  */
+export type { Layer, PortraitShape };
 
 function ovalHead(rx: number, ry: number, cy: number, eye: number): Face {
   const [top, bottom] = [cy - ry, cy + ry];
@@ -94,6 +104,7 @@ const BUILDS: Readonly<Record<Build, string>> = {
 };
 
 const BACKDROPS: Readonly<Record<Backdrop, (mark: string) => Part[]>> = {
+  ...REGULARS_BACKDROPS,
   rays: (mark) => [
     flat(
       "M60 58L-20 30L-20 4ZM60 58L8 -20L34 -20ZM60 58L86 -20L112 -20ZM60 58L140 4L140 30ZM60 58L140 62L140 90ZM60 58L-20 62L-20 90Z",
@@ -126,6 +137,7 @@ const BACKDROPS: Readonly<Record<Backdrop, (mark: string) => Part[]>> = {
 /** The hair behind the head, then the hair over it. A hat covers what is on top. */
 const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; front: Part[] }>> = {
   ...BOSS_HAIR,
+  ...REGULARS_HAIR,
   bald: () => ({ back: [], front: [] }),
   sides: (c, f) => ({
     back: [],
@@ -244,6 +256,7 @@ const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; f
 
 const HATS: Readonly<Record<Hat, (colour: string, trim: string, f: Face) => Part[]>> = {
   ...BOSS_HATS,
+  ...REGULARS_HATS,
   "flat-cap": (c, t) => [
     inked("M29 44Q24 26 48 22Q78 14 92 34Q96 42 90 46Q60 34 29 44Z", c),
     inked("M28 45Q44 34 72 38Q62 48 40 49Q28 51 28 45Z", t),
@@ -397,6 +410,7 @@ function liddedEye(cx: number, skin: string, lid: number): Part[] {
 }
 
 const EYES: Readonly<Record<Eyes, (f: Face, shade: string) => Part[]>> = {
+  ...REGULARS_EYES,
   dots: (f) => [flat(`${oval(60 - f.eye, 58, 2.7, 3.5)}${oval(60 + f.eye, 58, 2.7, 3.5)}`, INK)],
   wide: (f) => [
     inked(`${oval(60 - f.eye, 57, 6)}${oval(60 + f.eye, 57, 6)}`, WHITE, FINE),
@@ -441,6 +455,7 @@ const NOSES: Readonly<Record<Nose, (shade: string) => Part[]>> = {
 };
 
 const MOUTHS: Readonly<Record<Mouth, Part[]>> = {
+  ...REGULARS_MOUTHS,
   smile: [line("M51 77Q60 84 69 77", INK, 2.6)],
   smirk: [line("M53 78Q61 81 67 74.5M65.5 72.5L68.5 75.5", INK, 2.6)],
   // All teeth.
@@ -467,6 +482,7 @@ const MOUTHS: Readonly<Record<Mouth, Part[]>> = {
 const BEARDS: Readonly<
   Record<Beard, (colour: string, f: Face) => { under: Part[]; over: Part[] }>
 > = {
+  ...REGULARS_BEARDS,
   // A moustache that has been in the family for years.
   walrus: (c) => ({
     under: [],
@@ -521,6 +537,7 @@ const BEARDS: Readonly<
 
 const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
   ...BOSS_GLASSES,
+  ...REGULARS_GLASSES,
   round: (f) => [
     line(
       `${oval(60 - f.eye, 58, 8.6)}${oval(60 + f.eye, 58, 8.6)}M${n(60 - f.eye + 8.6)} 57Q60 54.5 ${n(60 + f.eye - 8.6)} 57`,
@@ -541,6 +558,7 @@ const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
 /** What is drawn on the torso, which is already filled in the outfit's colour. */
 const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>> = {
   ...BOSS_OUTFITS,
+  ...REGULARS_OUTFITS,
   waistcoat: (_c, t) => [
     inked("M46 93L60 124L74 93L66 90H54Z", t),
     inked("M60 99L52 94V104ZM60 99L68 94V104Z", "#3d5a4c", FINE),
@@ -645,6 +663,7 @@ const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>
 /** Behind the person, and in front of them. */
 const PROPS: Readonly<Record<Prop, (f: Face) => { behind: Part[]; front: Part[] }>> = {
   ...BOSS_PROPS,
+  ...REGULARS_PROPS,
   // Over the shoulder, tip up.
   cue: () => ({
     behind: [

@@ -162,7 +162,7 @@ describe("the run in the game", () => {
       status: "playing",
       screen: null,
       venue: "back-room",
-      opponent: "Walt",
+      opponent: characterOf(drawPeople(PLACEHOLDER_LADDER, "page-seed")[0]?.own ?? "").name,
       loaded: { status: "empty", from: null },
       saved: { ok: true },
       saves: 1,

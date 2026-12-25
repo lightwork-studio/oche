@@ -531,7 +531,8 @@ test.describe("the benchmark", () => {
     const afterTwo = await kept(page, cdp);
     const rest = await playToRun(page, 11);
     const afterTen = await kept(page, cdp);
-    const news = await playToRun(page, 11 + NEW_RUNS);
+    // Run 11 is still one of the repeated ones.
+    const news = await playToRun(page, 12 + NEW_RUNS);
     const afterNew = await kept(page, cdp);
 
     const stretches = [first, rest, news];
@@ -543,7 +544,7 @@ test.describe("the benchmark", () => {
     // Frame times are for reading only. They depend on the machine, and here there is no GPU.
     console.log(
       [
-        `Benchmark: ${10 + NEW_RUNS} runs, ${frames} frames`,
+        `Benchmark: ${11 + NEW_RUNS} runs, ${frames} frames`,
         `  legs played again on a spare: ${stretches.map((s) => s.spared).join(", ")}`,
         `  most draw calls in a frame: ${most.draws} of ${FRAME_BUDGET.draws}`,
         `  most triangles in a frame: ${Math.round(most.triangles)} of ${FRAME_BUDGET.triangles}`,

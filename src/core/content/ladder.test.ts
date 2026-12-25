@@ -59,10 +59,12 @@ describe("the placeholder ladder", () => {
     expect(ruled).toHaveLength(8);
   });
 
-  it("has about twenty regulars besides the bosses, and everybody in the cast plays", () => {
+  it("has twenty-eight regulars besides the bosses, and everybody in the cast plays", () => {
     const everyone = everyoneOn(PLACEHOLDER_LADDER);
     expect([...everyone].sort()).toEqual([...CAST.keys()].sort());
-    expect(everyone).toHaveLength(26);
+    const waiting = PLACEHOLDER_LADDER.legs.flatMap((l) => l.waiting ?? []);
+    expect(waiting).toHaveLength(8);
+    expect(everyone.length - waiting.length).toBe(28);
   });
 
   it("makes every leg harder than the last one like it, whoever plays it", () => {

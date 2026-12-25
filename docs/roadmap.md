@@ -288,8 +288,39 @@ The goal is that it runs as a proper Windows game.
 - [x] **M6.T5** Store kit. _after: every task of M3–M5 except the live test of M5.T5_ #42
   - Capsule images, screenshots and a trailer capture script.
   - A store description draft in `docs/store/`.
-- [ ] **M6.T6** Version 1.0.0-rc. _after: every other task_
+- [ ] **M6.T6** Version 1.0.0-rc. _after: every other task up to M6_
   - A changelog, a version shown in game, and a release build artifact.
+
+## M7: More to play
+
+More people, rules and things to buy, and then something to grow for. The maintainer asked on 2026-12-25 for its
+content to start before M6 is finished. M7.T1 to M7.T5 are built side by side on `feature/content`, which starts
+from `feature/bug-fixes` and goes to `main` after it. They add no new save version.
+
+- [ ] **M7.T1** Four more habits and five strengths.
+  - Every regular has a habit or a strength, and the card says which.
+  - The simulator shows at skills 3 to 5 that answering a new habit pays.
+- [ ] **M7.T2** Four more bosses.
+  - Each venue has two, and the run's seed decides who waits. Each has a house rule of their own.
+  - A saved leg against somebody who became a boss goes on as it was.
+- [ ] **M7.T3** Ten new regulars.
+  - Each has a portrait, banter and a habit or strength. Over many seeds everybody turns up.
+- [ ] **M7.T4** New upgrades and a sixth set.
+  - About sixteen that change how a visit or a leg is played, and the weakest old ones made worth their price.
+  - Seeded legs with random upgrades all play to the end.
+- [ ] **M7.T5** Five new hazards and seven new twists.
+  - Each venue has one more hazard of its own. No pairing of hazards, twists and rules is unplayable.
+- [ ] **M7.T6** The bigger case. _after: M7.T4, M6.T4_
+  - Two more slots to buy, upgrades raised in the case, and a shop before a lost leg is played again.
+- [ ] **M7.T7** Three stats and warm-ups. _after: M7.T6_
+  - Arm, Eye and Hand, without a last step. The last 170 points are always plain darts. A shop sells a step for
+    the rest of the run.
+- [ ] **M7.T8** The wage and the Practice Board. _after: M7.T7_
+  - A finished run pays gold that lasts, and the board sells permanent steps for it. No leg pays twice.
+- [ ] **M7.T9** The Lock-In. _after: M7.T1, M7.T2, M7.T3, M7.T5, M7.T8_
+  - After the league is won the run can go on, with harder rounds and a record. The win stays won.
+- [ ] **M7.T10** Balance over many runs. _after: M7.T9_
+- [ ] **M7.T11** New store pictures and trailer. _after: M7.T10_
 
 ## Postponed
 

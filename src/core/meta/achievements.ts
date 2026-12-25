@@ -1,9 +1,6 @@
 import { everyoneOn, PLACEHOLDER_LADDER } from "../content/ladder";
 import type { Condition } from "./stats";
 
-/** How many people the league has: the regulars and the bosses of every venue. */
-const EVERYONE = everyoneOn(PLACEHOLDER_LADDER).length;
-
 /**
  * The achievements: feats worth a line in the league's book. Some come on the first night, some take
  * a season. Every one of them can be earned by playing better or longer, alone and offline.
@@ -21,6 +18,9 @@ export interface AchievementDef {
 
 const feat = (id: string, name: string, how: string, condition: Condition): AchievementDef =>
   Object.freeze({ id, name, how, condition: Object.freeze(condition) });
+
+/** Everybody a run can meet, so that somebody new counts too. An achievement already earned stays earned. */
+const EVERYONE = everyoneOn(PLACEHOLDER_LADDER).length;
 
 export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
   feat("first-leg", "First Round's on Them", "Win a leg", { stat: "legsWon", atLeast: 1 }),

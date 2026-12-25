@@ -1,6 +1,7 @@
 import type { OpponentProfile } from "../ai/opponent";
 import { characterOf } from "../content/cast";
 import { isStrength, type Ladder, legOf, MAX_CARD_GOLD, peopleAt } from "../content/ladder";
+import { leaning } from "../content/lean";
 import { ID_PATTERN } from "../content/schema";
 import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
 import { createRng, type Rng } from "../rng";
@@ -11,6 +12,9 @@ import { createRng, type Rng } from "../rng";
  *
  * The opponent choice: on a leg with a rival (`LadderLeg.rival`), the player picks one of two
  * opponent cards before the leg starts.
+ *
+ * How somebody leans (`content/lean.ts`) shifts the leg's strength a little between their average and
+ * their checkout rate.
  *
  * - **The riskier card** is somebody at the rival's strength, above the leg's own, with a twist from
  *   the card table's riskier pool and its bigger reward, plus what the table adds for a harsh twist.
@@ -63,12 +67,11 @@ export interface OpponentChoice {
   readonly picked: Risk | null;
 }
 
-function dealt(
-  id: string,
-  { average, checkoutRate }: OpponentProfile,
-  gold: number,
-): DealtOpponent {
-  return { opponent: id, average, checkoutRate, quirk: characterOf(id).quirk ?? null, gold };
+/** `id` at a leg's strength, as they lean (`content/lean.ts`). */
+function dealt(id: string, strength: OpponentProfile, gold: number): DealtOpponent {
+  const { lean, quirk } = characterOf(id);
+  const { average, checkoutRate } = leaning(strength, lean);
+  return { opponent: id, average, checkoutRate, quirk: quirk ?? null, gold };
 }
 
 /**

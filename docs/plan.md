@@ -84,7 +84,7 @@ Final lists will be kept as data in `src/core/content/`.
   touch you, every ring is a little wider, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
-- **Opponents (about 20, plus 8 bosses):** each has banter lines and a portrait, and plays at the
+- **Opponents (about 30, plus 8 bosses):** each has banter lines and a portrait, and plays at the
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
@@ -645,7 +645,8 @@ The exception is a run begun on version 9 or older: it has no tally of its first
 doesn't know who they were against, and one of them can turn up again.
 **Strength belongs to the leg, not to the person:** the average and the
 checkout rate rise from leg to leg whoever is drawn, so a venue can get more regulars without a balance
-pass. A regular can be in the pools of two venues. A boss has no second card and no twist, since the
+pass. A person only leans (`src/core/content/lean.ts`): a scorer averages a little more than the leg
+says and finishes worse, a finisher the other way round, for about as many legs won. A regular can be in the pools of two venues. A boss has no second card and no twist, since the
 house rule is one, and pays a purse. Their leg waits at an announcement until the player steps up: who
 they are, the rule and the purse. The throw changes hands every leg, and the player has it in the first.
 The cards, the announcement and the leg's first visit say so.
@@ -848,7 +849,7 @@ with a generator of its own, so banter never moves a dart. The voices are descri
 The ladder refers to a character by ID, which never changes, so names, drawings and habits can. In a
 save, every leg stores who is on it, on its cards or as its one opponent. So people can move to other
 venues, get another habit or lose one, and new ones can join, and a saved leg goes on against the
-person it started with. **A new regular** is one entry in the cast and their ID in a venue's `regulars`.
+person it started with. **A new regular** is one entry in the cast (`src/core/content/regulars/`, a file per venue) and their ID in a venue's `regulars`.
 **A new boss** is an entry with a house rule, and their ID among those who wait at a leg (`waiting`). A regular who becomes a boss leaves
 the `regulars`: a saved leg against them goes on as it was. Removing somebody needs a new save
 version and a migration (`src/core/run/save.ts`).

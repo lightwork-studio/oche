@@ -6,6 +6,22 @@ import {
   type BossOutfit,
   type BossProp,
 } from "./cast-bosses";
+import type { Lean } from "./lean";
+import { BACK_ROOM_REGULARS } from "./regulars/back-room";
+import { HARBOUR_BAR_REGULARS } from "./regulars/harbour-bar";
+import { LEAGUE_FINAL_REGULARS } from "./regulars/league-final";
+import type {
+  RegularsBackdrop,
+  RegularsBeard,
+  RegularsEyes,
+  RegularsGlasses,
+  RegularsHair,
+  RegularsHat,
+  RegularsMouth,
+  RegularsOutfit,
+  RegularsProp,
+} from "./regulars/parts";
+import { SKI_LODGE_REGULARS } from "./regulars/ski-lodge";
 import { ID_PATTERN } from "./schema";
 
 /**
@@ -15,7 +31,8 @@ import { ID_PATTERN } from "./schema";
  * they say. How well they throw isn't here: the ladder (`ladder.ts`) puts a character on a leg and
  * gives them their average and checkout rate.
  *
- * **To add a character**, add an entry to `CAST` below. Its `look` picks the portrait's parts by
+ * **To add a character**, add an entry to their venue's file in `regulars/`, which `CAST` takes in
+ * below. Its `look` picks the portrait's parts by
  * name (`ui/portrait.ts` draws them), so it needs no drawing unless it wants a part nobody has yet:
  * then add the part's name to its type here, and the type checker asks for its drawing. `loadCast`
  * checks the data when the game loads, and the tests check that no two characters share a
@@ -39,6 +56,8 @@ export interface Character {
    * (`quirks.ts`). Left out for somebody who just plays.
    */
   readonly quirk?: string;
+  /** Whether they throw better for score or at the doubles (`lean.ts`). Left out, neither. */
+  readonly lean?: Lean;
   readonly look: Look;
   readonly banter: Banter;
 }
@@ -85,11 +104,12 @@ export interface Look {
   readonly prop?: Prop;
 }
 
-export type Backdrop = "rays" | "stripes" | "waves" | "peaks" | "moon" | "dots";
+export type Backdrop = RegularsBackdrop | "rays" | "stripes" | "waves" | "peaks" | "moon" | "dots";
 export type Build = "slim" | "broad" | "stout";
 export type Head = "round" | "long" | "square" | "wide" | "pear" | "pointed";
 export type Hair =
   | BossHair
+  | RegularsHair
   | "bald"
   | "sides"
   | "quiff"
@@ -104,6 +124,7 @@ export type Hair =
   | "bob";
 export type Hat =
   | BossHat
+  | RegularsHat
   | "flat-cap"
   | "beanie"
   | "headscarf"
@@ -116,13 +137,16 @@ export type Hat =
   | "bowler"
   | "mob-cap";
 export type Brows = "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
-export type Eyes = "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
+export type Eyes =
+  RegularsEyes | "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
 export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
-export type Mouth = "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
-export type Beard = "walrus" | "full" | "trim" | "great" | "wisp";
-export type Glasses = BossGlasses | "round" | "half-moon";
+export type Mouth =
+  RegularsMouth | "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
+export type Beard = RegularsBeard | "walrus" | "full" | "trim" | "great" | "wisp";
+export type Glasses = BossGlasses | RegularsGlasses | "round" | "half-moon";
 export type Outfit =
   | BossOutfit
+  | RegularsOutfit
   | "waistcoat"
   | "bowling"
   | "blouse"
@@ -141,6 +165,7 @@ export type Outfit =
   | "chain";
 export type Prop =
   | BossProp
+  | RegularsProp
   | "cue"
   | "pencil"
   | "needle"
@@ -495,6 +520,7 @@ export const CAST: Cast = loadCast([
       ],
     },
   },
+  ...BACK_ROOM_REGULARS,
   // The Harbour Bar.
   {
     id: "deckhand",
@@ -764,7 +790,6 @@ export const CAST: Cast = loadCast([
     name: "Wick",
     role: "The lamp keeper",
     about: "Up all night. Every night. It's the job.",
-    quirk: "unlucky-number",
     look: {
       backdrop: { pattern: "rays", colour: "#33304d", mark: "#4a4668" },
       build: "slim",
@@ -813,6 +838,7 @@ export const CAST: Cast = loadCast([
       ],
     },
   },
+  ...HARBOUR_BAR_REGULARS,
   // The Ski Lodge.
   {
     id: "lift-attendant",
@@ -1113,6 +1139,7 @@ export const CAST: Cast = loadCast([
       ],
     },
   },
+  ...SKI_LODGE_REGULARS,
   // The League Final: the committee.
   {
     id: "treasurer",
@@ -1485,6 +1512,7 @@ export const CAST: Cast = loadCast([
       ],
     },
   },
+  ...LEAGUE_FINAL_REGULARS,
   ...BOSS_CAST,
 ]);
 
