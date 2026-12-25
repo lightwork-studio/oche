@@ -64,6 +64,9 @@ export function createSavedCareer(
               reloads: desktopBridge(window) === null,
             },
             keep: (next) => keepIn(saves, next, false),
+            prove: () => {
+              saves.prove();
+            },
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
             onDone: (next, note) => go(office(next, { kind: "match-result" }, note)),
             onLeave: (next, note) => go(office(next, waitingPage(next), note)),

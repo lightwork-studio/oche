@@ -2,6 +2,7 @@ import type { CareerApi } from "../api";
 import { ATTRIBUTES, type Attribute, OVERALL_WEIGHTS } from "../player/attributes";
 import type { EventKind } from "../tour/types";
 import type { Activity, Career, DrillKind, MatchMode, Purchase } from "../types";
+import { atHome } from "./careers";
 
 /**
  * Runs a career by itself with a simple, sensible plan: train what lags behind, work while money is
@@ -48,7 +49,8 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
             "sponsor-offer": "sign",
             "card-won": "tour",
             job: career.money.account > 6000 ? "leave" : "keep",
-            "short-of-money": "skip",
+            "short-of-money": career.belongings.job ? "skip" : "job",
+            "in-debt": career.belongings.job ? "skip" : "job",
           } as const;
           const answer = answers[cause.type as keyof typeof answers];
           return api.answer(career, id, answer);
@@ -58,6 +60,43 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
       }
     },
   };
+}
+
+/**
+ * Somebody who makes ordinary choices and thinks about none of them twice: the plan stays what the career
+ * began with, every question gets the answer that comes first, and money goes wherever it is asked for.
+ * The one thing they do themselves is to put the School in the plan once it has written.
+ */
+export function plainManager(api: CareerApi, options: ManagerOptions = {}): Manager {
+  const { step } = careerManager(api, options);
+  return {
+    step(career) {
+      const waits = api.waiting(career);
+      if (waits.kind === "message") {
+        const [first] = api.viewMessage(career, waits.message).choices;
+        return api.answer(career, waits.message.id, first?.id ?? "");
+      }
+      if (waits.kind !== "week") return step(career);
+      const { enter } = career.plan;
+      const knows = career.messages.some((m) => m.cause.type === "school-ahead");
+      return knows && !enter.includes("school-first") && career.week.stage === "plan"
+        ? api.setPlan(career, { enter: [...enter, "school-first"] })
+        : api.goOn(career);
+    },
+  };
+}
+
+/**
+ * Goes on until `until` with nothing but the pub league to play and the plan the career has: a season is
+ * soon over that way.
+ */
+export function quietly(api: CareerApi, from: Career, until: (career: Career) => boolean): Career {
+  const manager = careerManager(api);
+  let career = api.setPlan(atHome(from), { enter: ["pub"] });
+  while (!until(career)) {
+    career = api.waiting(career).kind === "week" ? api.goOn(career) : manager.step(career);
+  }
+  return career;
 }
 
 function worthSchool(api: CareerApi, career: Career): boolean {
@@ -114,15 +153,17 @@ function weekFor(career: Career, card: boolean): readonly Activity[] {
 }
 
 function wishes({ attributes, belongings }: Career, average: number): readonly Purchase[] {
-  const { room, coach, physio, travel } = belongings;
+  const { room, coach, physio } = belongings.next ?? belongings;
   const wanted: Purchase[] = [];
   if (room === "pub") wanted.push({ type: "room", room: "home" });
   if (room === "home") wanted.push({ type: "room", room: "own" });
   const attribute = [...ATTRIBUTES].sort((a, b) => attributes[a] - attributes[b])[0] ?? "grouping";
-  for (const level of [3, 2, 1] as const) {
+  // The best that can be had comes last, and stays.
+  for (const level of [1, 2, 3] as const) {
     if ((coach?.level ?? 0) < level) wanted.push({ type: "coach", coach: { level, attribute } });
   }
   if (!physio && average > 70) wanted.push({ type: "physio", physio: true });
-  if (travel === "cheap" && average > 80) wanted.push({ type: "travel", travel: "comfortable" });
+  if (belongings.travel === "cheap" && average > 80)
+    wanted.push({ type: "travel", travel: "comfortable" });
   return wanted;
 }

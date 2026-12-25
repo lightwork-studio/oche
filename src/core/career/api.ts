@@ -1,5 +1,6 @@
-import type { CareerMatch, MatchSetup } from "./match/match";
+import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
+import type { MatchSetup } from "./match/setup";
 import type { Attributes } from "./player/attributes";
 import type { PlayerStrength } from "./player/form";
 import type { Shape } from "./player/hand";
@@ -57,9 +58,14 @@ export interface CareerApi {
 
   // Events
   previewEvent(career: Career, event: EventId): EventPreview;
-  /** Enters an event and pays for it. */
+  /** Enters an event and pays for it, also one the player had left. */
   enter(career: Career, event: EventId): Career;
-  /** Leaves it again, with the money back, before its week has begun. */
+  /** Whether it can still be left, and what that gives back. */
+  previewLeave(career: Career, event: EventId): LeavePreview;
+  /**
+   * Leaves it again, before it or its qualifier has begun. The money comes back, but for the way there
+   * when another event of the same trip still needs it. The standing plan stays away from it.
+   */
   leave(career: Career, event: EventId): Career;
 
   // The match that is due
@@ -106,7 +112,7 @@ export interface CareerApi {
   /** The attributes at the board: as trained, with the darts in hand. */
   playingAttributes(career: Career): Attributes;
   shape(career: Career): Shape;
-  /** How the player throws in simulated matches. */
+  /** How the player throws in the shape they are in, before any pressure. */
   strength(career: Career): PlayerStrength;
 }
 
@@ -119,10 +125,18 @@ export type Waiting =
 export interface SlotPreview {
   /** Points per attribute, as if it went by itself. */
   readonly gains: Gains;
+  /** What changes, within what there can be: a rested player gets nothing from more rest. */
   readonly freshness: number;
+  readonly form: number;
+  /** The wage. A debt is paid from it first. */
   readonly money: number;
-  /** False for a day at work without a job. */
+  /** False for a day at work without a job. It is a day off then, and that is what the rest says. */
   readonly ok: boolean;
+}
+
+export interface LeavePreview {
+  readonly ok: boolean;
+  readonly refund: number;
 }
 
 export interface EventPreview {

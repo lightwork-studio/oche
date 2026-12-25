@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../core/career/game";
-import type { MatchSetup } from "../core/career/match/match";
 import { startCareerMatch } from "../core/career/match/match";
 import { snapshotMatch } from "../core/career/match/save";
+import type { MatchSetup } from "../core/career/match/setup";
 import { newPlayer } from "../core/career/testing/careers";
 import type { Career } from "../core/career/types";
 import type { PlayEvent } from "../core/play/play";
@@ -36,6 +36,8 @@ interface Table {
   readonly game: CareerGame;
   readonly kept: Career[];
   readonly page: EventTarget & { hidden: boolean };
+  /** How often the career had been kept each time the last save was read back. */
+  readonly proven: number[];
   done: Career | null;
   left: Career | null;
 }
@@ -47,7 +49,8 @@ function sitDown(
 ): Table {
   const page = Object.assign(new EventTarget(), { hidden: false });
   const kept: Career[] = [];
-  const table = { kept, page, done: null, left: null } as unknown as {
+  const proven: number[] = [];
+  const table = { kept, page, proven, done: null, left: null } as unknown as {
     -readonly [K in keyof Table]: Table[K];
   };
   table.game = createCareerGame({
@@ -59,6 +62,7 @@ function sitDown(
       kept.push(next);
       return { note: null, ...elsewhere };
     },
+    prove: () => proven.push(kept.length),
     onDone: (next) => {
       table.done = next;
     },
@@ -197,6 +201,23 @@ describe("legs, sets and the end", () => {
     game.step(NO_HANDS, DT);
     expect(game.now().won).toBeNull();
     expect(game.state.phase).toBe("aiming");
+  });
+
+  it("reads what it kept back in the break, however short, so that the next save needn't", () => {
+    for (const press of [false, true]) {
+      const { game, kept, proven } = sitDown(atBoard(SHORT));
+      // The save the player came to the board with.
+      expect(proven).toEqual([0]);
+      let breaks = 0;
+      play(game, (g) => {
+        const { won, overMs } = g.now();
+        if (press && won === "leg" && overMs > PRESS_GUARD_MS) g.goOn();
+        if (won !== null && proven.at(-1) !== kept.length) breaks++;
+        return won === "match" && overMs > 2000;
+      });
+      expect(breaks).toBeGreaterThan(0);
+      expect(proven).toEqual([0, ...kept.map((_, i) => i + 1)]);
+    }
   });
 
   it("keeps every leg, gives the result to the tour and hands the career back", () => {

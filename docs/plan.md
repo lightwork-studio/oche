@@ -469,9 +469,11 @@ with its own format, version and migrations (`src/core/career/save/`), after eve
 It is plain data and the world's seed: chance comes from the seed and the thing decided, so a career that
 is loaded goes on exactly as it would have, and trying again from an old save changes nothing. A drill
 takes its slot with the first dart, and a match at the board can only be kept further on than it was.
-Reading checks every field and what ties the parts together. Two windows share the file, so a save looks
-first and gives back what the other window has written instead of writing over it. It takes about
-0.2 MB after ten seasons.
+Reading checks every field and what ties the parts together. Reading an old career in full takes longer
+than a frame, so a save only checks that the file is whole, and `prove` reads it back in a pause, at the
+latest before it becomes the backup. Two windows share the file, so a save looks first and gives back what
+the other window has written instead of writing over it, until it is told which of the two goes on. It
+takes about 0.2 MB after ten seasons.
 
 **Profile and unlocks.** What outlives a run is the player's profile (`src/core/meta/`): lifetime
 stats, unlocks and achievements. It is a file of its own beside the run's, with its own format,

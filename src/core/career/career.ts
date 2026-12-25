@@ -1,7 +1,7 @@
-import { type CareerApi, CareerError, type Waiting } from "./api";
+import { type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
-import { readLook, readOptions } from "./save/read";
+import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
 import type { TourApi } from "./tour/api";
 import { planOf, WEEKS } from "./tour/calendar";
 import {
@@ -15,15 +15,15 @@ import {
   type NewCareer,
   SLOTS,
 } from "./types";
-import { accept, enter, enterPlanned, leave, previewEvent } from "./week/entries";
+import { accept, enter, enterPlanned, leave, previewEvent, previewLeave } from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
 import { round2 } from "./week/matches";
 import { choicesOf, openQuestion, tell, viewMessage } from "./week/messages";
 import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
-import { learnerOf, placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
+import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
 import { FIRST_BELONGINGS, kindOf, previewOf, stock, withPurchase } from "./week/shop";
-import { DRILL_TRAINS, drillFactor, freshnessOf, gainsFrom } from "./week/training";
+import { drillFactor } from "./week/training";
 import { beginWeek, doSlot, EMPTY_SEASON, endWeek, settled, weekSlots } from "./week/week";
 import { personOf } from "./world/find";
 
@@ -96,17 +96,10 @@ export function careerApi(tour: TourApi): CareerApi {
       );
     }),
     setPlan: step((career, change) => changePlan(tour, career, change)),
-    previewSlot: (career, activity) => ({
-      gains:
-        activity.do === "train"
-          ? gainsFrom(learnerOf(career), DRILL_TRAINS[activity.drill], 1)
-          : {},
-      freshness: freshnessOf(activity),
-      money: activity.do === "work" ? DAY_WAGE : 0,
-      ok: activity.do !== "work" || career.belongings.job,
-    }),
+    previewSlot,
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
+    previewLeave,
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),
 
@@ -128,7 +121,8 @@ export function careerApi(tour: TourApi): CareerApi {
     startDrill: step((career, slot) => startDrill(tour, career, slot)),
     keepDrill: step((career, notes) => {
       if (career.drill === null) throw new CareerError("no drill is at the board");
-      return { ...career, drill: { ...career.drill, notes } };
+      const kept = allowed(() => readNotes(notes, "notes"));
+      return { ...career, drill: { ...career.drill, notes: kept } };
     }),
     finishDrill: step(finishDrill),
 
@@ -158,7 +152,8 @@ export function careerApi(tour: TourApi): CareerApi {
     shop: stock,
     setOptions: step((career, options) => {
       notInMatch(career);
-      return { ...career, options: { ...career.options, ...options } };
+      const changed = { ...career.options, ...options };
+      return { ...career, options: allowed(() => readOptions(changed, "options")) };
     }),
 
     player: playerOf,
@@ -190,18 +185,39 @@ function notInMatch({ match }: Career): void {
 type PlanChange = Parameters<CareerApi["setPlan"]>[1];
 
 function changePlan(tour: TourApi, career: Career, change: PlanChange): Career {
-  for (const list of [change.standing, change.thisWeek]) {
-    if (list !== undefined && list !== null && list.length !== SLOTS) {
-      throw new CareerError(`a plan has ${SLOTS} slots`);
-    }
-  }
   const { stage } = career.week;
   if (change.thisWeek !== undefined && stage !== "plan") {
     throw new CareerError("this week is being played already");
   }
   if (career.drill !== null) throw new CareerError("there is a drill at the board");
-  const next = { ...career, plan: { ...career.plan, ...change } };
+  const plan = allowed(() => readPlan({ ...career.plan, ...change }, "plan"));
+  const next = { ...career, plan };
   return change.enter !== undefined && stage === "plan" ? enterPlanned(tour, next) : next;
+}
+
+/** Exactly what one more slot with this activity would change now. */
+function previewSlot(career: Career, activity: Activity): SlotPreview {
+  const works = activity.do === "work";
+  const ok = !works || career.belongings.job;
+  // Without a job a day at work is a day off.
+  const after = doSlot(career, 0, ok ? activity : { do: "rest" });
+  return {
+    gains: after.week.done.at(-1)?.gains ?? {},
+    freshness: Math.round((after.freshness - career.freshness) * 10) / 10,
+    form: round2(after.form - career.form),
+    money: works && ok ? DAY_WAGE : 0,
+    ok,
+  };
+}
+
+/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
+function allowed<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RangeError) throw new CareerError(error.message);
+    throw error;
+  }
 }
 
 // --- Drills -----------------------------------------------------------------------------------------
@@ -219,9 +235,10 @@ function startDrill(tour: TourApi, career: Career, slot: number): Career {
   return { ...career, drill: { slot, drill: planned.activity.drill, seed, notes: [] } };
 }
 
-function finishDrill(career: Career, result: DrillResult | null): Career {
+function finishDrill(career: Career, handedIn: DrillResult | null): Career {
   const { drill: at, world } = career;
   if (at === null) throw new CareerError("no drill is at the board");
+  const result = handedIn && allowed(() => readDrillResult(handedIn, "result"));
   const { drill, slot } = at;
   const factor = drillFactor(result?.quality ?? 0);
   const done = doSlot({ ...career, drill: null }, slot, { do: "train", drill }, factor);
@@ -273,45 +290,66 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
         ? changePlan(tour, career, { enter: [...new Set([...plan.enter, ...TOUR_KINDS])] })
         : career;
     case "job":
-      return choice === "leave"
-        ? { ...career, belongings: { ...career.belongings, job: false } }
-        : career;
-    case "short-of-money": {
-      if (choice !== "work") return career;
-      // The last day of training goes, or a day of rest where there is none.
-      const last = (what: Activity["do"]): number =>
-        plan.standing.map((a) => a.do).lastIndexOf(what);
-      const slot = last("train") >= 0 ? last("train") : last("rest");
-      const standing = plan.standing.map((a, i): Activity => (i === slot ? { do: "work" } : a));
-      return { ...career, plan: { ...plan, standing } };
-    }
+      return choice === "leave" ? withoutJob(career) : career;
+    case "short-of-money":
+    case "in-debt":
+      if (choice === "work") return withWorkDay(career);
+      if (choice === "job") {
+        const back = { ...career, belongings: { ...career.belongings, job: true } };
+        return plan.standing.some((a) => a.do === "work") ? back : withWorkDay(back);
+      }
+      return career;
     default:
       return career;
   }
+}
+
+/** With one more day at work in every week: a day of training goes, or of rest where there is one left. */
+function withWorkDay(career: Career): Career {
+  const { standing } = career.plan;
+  const days = (what: Activity["do"]): readonly number[] =>
+    standing.flatMap((a, i) => (a.do === what ? [i] : []));
+  const [trains, rests] = [days("train"), days("rest")];
+  const slot = (trains.length > 1 ? trains : rests).at(-1) ?? trains.at(-1);
+  const changed = standing.map((a, i): Activity => (i === slot ? { do: "work" } : a));
+  return { ...career, plan: { ...career.plan, standing: changed } };
+}
+
+/** Without the job. The days it took go to training and rest by turns. */
+function withoutJob(career: Career): Career {
+  let freed = 0;
+  const standing = career.plan.standing.map((a): Activity => {
+    if (a.do !== "work") return a;
+    return freed++ % 2 === 0 ? { do: "train", drill: "practice-match" } : { do: "rest" };
+  });
+  const { belongings, plan } = career;
+  return { ...career, belongings: { ...belongings, job: false }, plan: { ...plan, standing } };
 }
 
 // --- The beginning ----------------------------------------------------------------------------------
 
 function create(tour: TourApi, player: NewCareer): Career {
   const { seed, country, age } = player;
-  const look = readLook(player.look, "look");
-  const options = readOptions(player.options, "options");
+  const look = allowed(() => readLook(player.look, "look"));
+  const options = allowed(() => readOptions(player.options, "options"));
   const [first, last, nickname] = [player.first, player.last, player.nickname].map((t) => t.trim());
   if (!Number.isInteger(age) || age < 16 || age > 40) {
     throw new CareerError(`a career can't start at ${age}`);
   }
   if (!first || !last || nickname === undefined) throw new CareerError("a player needs a name");
-  const { average, finishing, nerve } = strengthOf(STARTING_ATTRIBUTES);
-  const world = tour.addPlayer(tour.createWorld(seed), {
-    first,
-    last,
-    nickname,
-    country,
-    age,
-    average: round2(average),
-    finishing: Math.round(finishing * 1000) / 1000,
-    nerve,
-  });
+  const { average, finishing, nerve } = strengthOf(STARTING_ATTRIBUTES, [], options.difficulty);
+  const world = allowed(() =>
+    tour.addPlayer(tour.createWorld(seed), {
+      first,
+      last,
+      nickname,
+      country,
+      age,
+      average: round2(average),
+      finishing: Math.round(finishing * 1000) / 1000,
+      nerve,
+    }),
+  );
   const opened = { attributes: STARTING_ATTRIBUTES, freshness: 100, form: 0 };
   const start: Career = {
     version: CAREER_VERSION,
@@ -322,6 +360,7 @@ function create(tour: TourApi, player: NewCareer): Career {
     options,
     money: { ...NO_MONEY, account: FIRST_MONEY },
     plan: { standing: FIRST_PLAN, thisWeek: null, enter: ["pub", "open"] },
+    declined: [],
     week: { stage: "plan", done: [], booked: [], opened },
     lastWeek: null,
     belongings: FIRST_BELONGINGS,

@@ -1,12 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
-import {
-  type LegRecord,
-  type MatchSetup,
-  playConfig,
-  startCareerMatch,
-} from "../../core/career/match/match";
+import { type LegRecord, playConfig, startCareerMatch } from "../../core/career/match/match";
 import { restoreMatch } from "../../core/career/match/save";
+import type { MatchSetup } from "../../core/career/match/setup";
 import { NO_TALLY } from "../../core/career/match/tally";
 import { summarizePlay } from "../../core/play/play";
 import { createRngStream } from "../../core/rng";

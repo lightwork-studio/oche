@@ -2,13 +2,13 @@ import { CAREER } from "../../core/career/game";
 import {
   type CareerMatch,
   type LegRecord,
-  type MatchSetup,
   phaseOf,
   scoreAfter,
   startCareerMatch,
   stepCareerMatch,
 } from "../../core/career/match/match";
 import { snapshotMatch } from "../../core/career/match/save";
+import type { MatchSetup } from "../../core/career/match/setup";
 import { fromTheDecider, simulateLegs } from "../../core/career/match/simulate";
 import type { Career } from "../../core/career/types";
 import { createRngStream } from "../../core/rng";

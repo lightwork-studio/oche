@@ -1,3 +1,4 @@
+import { CareerError } from "../api";
 import {
   ATTRIBUTE_TEXTS,
   ATTRIBUTES,
@@ -16,6 +17,7 @@ import {
   type Purchase,
   type PurchasePreview,
   ROOMS,
+  type Staff,
   TRAVEL,
 } from "../types";
 import { canPay } from "./money";
@@ -102,6 +104,7 @@ export const FIRST_BELONGINGS: Belongings = Object.freeze({
   travel: "cheap",
   coach: null,
   physio: false,
+  next: null,
 });
 
 const ROOM_TABLE = Object.freeze({
@@ -126,11 +129,13 @@ const COACH_TABLE = Object.freeze({
   3: { name: "A coach people have heard of", weekly: 650, place: 64, card: true },
 });
 
+const COACH_LEVELS: readonly Coach["level"][] = [1, 2, 3];
+
 const PHYSIO_WEEKLY = 90;
 
-/** What the belongings cost every week, by what is paid first. */
+/** What this week costs, by what is paid first. */
 export function weeklyCosts(
-  b: Belongings,
+  b: Staff,
 ): readonly { readonly what: "room" | "coach" | "physio"; readonly amount: number }[] {
   return [
     { what: "room" as const, amount: ROOM_TABLE[b.room].weekly },
@@ -139,10 +144,40 @@ export function weeklyCosts(
   ].filter(({ amount }) => amount > 0);
 }
 
-/** `belongings` without what can't be paid any more. */
-export function giveUp(b: Belongings, what: "room" | "coach" | "physio"): Belongings {
-  if (what === "room") return { ...b, room: b.owned.includes("room-home") ? "home" : "pub" };
-  return what === "coach" ? { ...b, coach: null } : { ...b, physio: false };
+const staffOf = ({ room, coach, physio }: Staff): Staff => ({ room, coach, physio });
+
+/** What there is from next week on. */
+export function comingStaff(b: Belongings): Staff {
+  return b.next ?? staffOf(b);
+}
+
+/** Whether next week has the same room, coach or physio as this one. */
+export function stays(b: Belongings, what: keyof Staff): boolean {
+  const then = comingStaff(b);
+  if (what !== "coach") return then[what] === b[what];
+  return then.coach?.level === b.coach?.level && then.coach?.attribute === b.coach?.attribute;
+}
+
+/** The belongings with another room, coach or physio from next week on. */
+function changeStaff(b: Belongings, change: Partial<Staff>): Belongings {
+  const next = { ...comingStaff(b), ...change };
+  const changed = { ...b, next };
+  const same = (["room", "coach", "physio"] as const).every((what) => stays(changed, what));
+  return same ? { ...b, next: null } : changed;
+}
+
+/** `belongings` as the next week has them. */
+export function nextStaff(b: Belongings): Belongings {
+  return { ...b, ...comingStaff(b), next: null };
+}
+
+/** `belongings` that lose next week what can't be paid any more, unless something else comes then. */
+export function giveUp(b: Belongings, what: keyof Staff): Belongings {
+  if (!stays(b, what)) return b;
+  if (what === "room") {
+    return changeStaff(b, { room: b.owned.includes(roomKey("home")) ? "home" : "pub" });
+  }
+  return changeStaff(b, what === "coach" ? { coach: null } : { physio: false });
 }
 
 export function gearOf(id: GearId): Gear | undefined {
@@ -167,13 +202,18 @@ export function previewOf(
   purchase: Purchase,
   place: number | null,
 ): PurchasePreview {
+  if (!isKnown(purchase)) throw new CareerError("there is no such thing to buy");
   const { belongings: b } = career;
+  const coming = comingStaff(b);
   const card = place !== null;
-  const offer = ((): Omit<PurchasePreview, "ok" | "why"> & { same: boolean; known: boolean } => {
+  const offer = ((): Omit<PurchasePreview, "ok" | "why" | "from"> & {
+    same: boolean;
+    known: boolean;
+  } => {
     switch (purchase.type) {
       case "gear": {
         const found = gearOf(purchase.gear);
-        if (found === undefined) throw new RangeError(`there is no gear ${purchase.gear}`);
+        if (found === undefined) throw new CareerError(`there is no gear ${purchase.gear}`);
         const { name, text, brings, id, part } = found;
         const owned = found.price === 0 || b.owned.includes(id);
         const price = owned ? 0 : found.price;
@@ -191,7 +231,7 @@ export function previewOf(
       case "room": {
         const { name, text, price, weekly } = ROOM_TABLE[purchase.room];
         const owned = price === 0 || b.owned.includes(roomKey(purchase.room));
-        const same = b.room === purchase.room;
+        const same = coming.room === purchase.room;
         return {
           name,
           text,
@@ -210,7 +250,8 @@ export function previewOf(
       }
       case "coach": {
         const { coach } = purchase;
-        const same = coach?.level === b.coach?.level && coach?.attribute === b.coach?.attribute;
+        const same =
+          coach?.level === coming.coach?.level && coach?.attribute === coming.coach?.attribute;
         if (coach === null) {
           const text = "Nobody tells you what you already know.";
           return { ...FREE, name: "No coach", text, owned: same, same };
@@ -222,7 +263,7 @@ export function previewOf(
         return { ...FREE, name, text, weekly, owned: same, same, known };
       }
       case "physio": {
-        const same = b.physio === purchase.physio;
+        const same = coming.physio === purchase.physio;
         return purchase.physio
           ? {
               ...FREE,
@@ -249,10 +290,40 @@ export function previewOf(
     }
   })();
   const { same, known, ...shown } = offer;
-  // The first week has to be there too, or it would be gone again by Sunday.
+  // The first week has to be there too, or it would be gone again by its Sunday.
   const affordable = canPay(career, shown.price + shown.weekly);
   const why = same ? "same" : !known ? "name" : !affordable ? "money" : null;
-  return { ...shown, ok: why === null, why };
+  const from = isStaff(purchase) ? "next-week" : "now";
+  return { ...shown, from, ok: why === null, why };
+}
+
+function isStaff({ type }: Purchase): boolean {
+  return type === "room" || type === "coach" || type === "physio";
+}
+
+/** Whether there is such a thing, whatever the caller's types say. */
+function isKnown(purchase: Purchase): boolean {
+  switch (purchase.type) {
+    case "gear":
+      return gearOf(purchase.gear) !== undefined;
+    case "room":
+      return ROOMS.includes(purchase.room);
+    case "travel":
+      return TRAVEL.includes(purchase.travel);
+    case "coach": {
+      const { coach } = purchase;
+      return (
+        coach === null ||
+        (COACH_LEVELS.includes(coach.level) && ATTRIBUTES.includes(coach.attribute))
+      );
+    }
+    case "physio":
+      return typeof purchase.physio === "boolean";
+    case "job":
+      return typeof purchase.job === "boolean";
+    default:
+      return false;
+  }
 }
 
 const FREE = { brings: {}, price: 0, weekly: 0, known: true } as const;
@@ -264,7 +335,7 @@ export function withPurchase(b: Belongings, purchase: Purchase): Belongings {
   switch (purchase.type) {
     case "gear": {
       const found = gearOf(purchase.gear);
-      if (found === undefined) throw new RangeError(`there is no gear ${purchase.gear}`);
+      if (found === undefined) throw new CareerError(`there is no gear ${purchase.gear}`);
       return {
         ...b,
         gear: { ...b.gear, [found.part]: found.id },
@@ -273,16 +344,15 @@ export function withPurchase(b: Belongings, purchase: Purchase): Belongings {
     }
     case "room":
       return {
-        ...b,
-        room: purchase.room,
+        ...changeStaff(b, { room: purchase.room }),
         owned: purchase.room === "pub" ? b.owned : keep(roomKey(purchase.room)),
       };
     case "travel":
       return { ...b, travel: purchase.travel };
     case "coach":
-      return { ...b, coach: purchase.coach };
+      return changeStaff(b, { coach: purchase.coach });
     case "physio":
-      return { ...b, physio: purchase.physio };
+      return changeStaff(b, { physio: purchase.physio });
     case "job":
       return { ...b, job: purchase.job };
   }
@@ -292,8 +362,6 @@ export function withPurchase(b: Belongings, purchase: Purchase): Belongings {
 export function kindOf({ type }: Purchase): "gear" | "room" | "coach" | "physio" {
   return type === "room" || type === "coach" || type === "physio" ? type : "gear";
 }
-
-const COACH_LEVELS: readonly Coach["level"][] = [1, 2, 3];
 
 /** Everything there is, with a coach for `attribute` or for each of them. */
 export function stock({ belongings: b }: Career): readonly Purchase[] {
@@ -306,8 +374,8 @@ export function stock({ belongings: b }: Career): readonly Purchase[] {
         (attribute: Attribute): Purchase => ({ type: "coach", coach: { level, attribute } }),
       ),
     ),
-    ...(b.coach === null ? [] : [{ type: "coach", coach: null } as const]),
-    { type: "physio", physio: !b.physio },
+    ...(comingStaff(b).coach === null ? [] : [{ type: "coach", coach: null } as const]),
+    { type: "physio", physio: !comingStaff(b).physio },
     { type: "job", job: !b.job },
   ];
 }

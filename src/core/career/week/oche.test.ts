@@ -39,14 +39,12 @@ describe("the opponent", () => {
       // What is simulated throws like that, too.
       const long = { ...setup, length: { legs: 99, sets: 1 } };
       const legs = simulateLegs(long, plain, createRngStream("many legs"));
-      return (
-        statsOf(legs.map((l) => l.tallies[1])).average /
-        statsOf(legs.map((l) => l.tallies[0])).average
-      );
+      return statsOf(legs.map((l) => l.tallies[1])).average;
     });
+    const asTheyAre = averages[DIFFICULTIES.indexOf("professional")] ?? 0;
     DIFFICULTIES.forEach((difficulty, i) => {
       const { opponents } = DIFFICULTY_TABLE[difficulty];
-      expect(Math.abs((averages[i] ?? 0) - opponents), difficulty).toBeLessThan(0.05);
+      expect(Math.abs((averages[i] ?? 0) / asTheyAre - opponents), difficulty).toBeLessThan(0.05);
     });
   });
 });

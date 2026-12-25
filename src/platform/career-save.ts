@@ -29,6 +29,11 @@ export type CareerSaveResult =
  *
  * **Two windows** share the file. The one that saves second would throw away what the other has played,
  * so it looks first: if the file isn't the one it knows, it doesn't write and gives back what is there.
+ * It goes on refusing until it is told which career to go on with: by a `load`, by `over`, or by saving
+ * a career that was made from the one it gave back.
+ *
+ * **The backup** only ever is a career that has been read back in full. That takes longer than a frame
+ * for an old career, so `prove` does it when nobody is waiting, and `save` when nobody has.
  */
 export interface CareerSaves {
   /** Whether saves are refused: the file is a newer game's, or couldn't be read yet. */
@@ -40,14 +45,53 @@ export interface CareerSaves {
    * confirmed. The one before stays as the backup until the next save.
    */
   save(career: Career, how?: { readonly haste?: Haste; readonly over?: boolean }): CareerSaveResult;
+  /**
+   * Reads what was saved last back in full (some 10 to 80 ms), so that the next save doesn't have to.
+   * To be called in a pause: on a screen's way in, or between two legs. Says whether it can be loaded.
+   */
+  prove(): boolean;
 }
 
+/**
+ * Marks the career that was given back to a window. Every change to a career copies its fields, and the
+ * mark with them, and no file ever has it.
+ */
+const GIVEN_BACK = Symbol("given back");
+type Marked = Career & { readonly [GIVEN_BACK]?: number };
+const marked = (career: Career, by: number): Marked => ({ ...career, [GIVEN_BACK]: by });
+
 export function careerSaves(storage: SaveStorage | null): CareerSaves {
-  const slot: SaveSlot<Career> = createSaveSlot(storage, CAREER_SLOT, {
-    decode: decodeCareer,
-    check: checkCareerFile,
-    isNewer: (error) => error instanceof NewerSaveError,
-  });
+  const open = (): SaveSlot<Career> =>
+    createSaveSlot(storage, CAREER_SLOT, {
+      decode: decodeCareer,
+      check: checkCareerFile,
+      isNewer: (error) => error instanceof NewerSaveError,
+    });
+  let slot = open();
+  /** What was saved last, and what of it has been read back. */
+  let written: string | null = null;
+  let proven: string | null = null;
+  /** The last refusal nobody has answered yet, by its number, with what was given back. */
+  let refusals = 0;
+  let refused: Career | null | undefined;
+
+  const prove = (): boolean => {
+    if (written === proven) return true;
+    try {
+      if (written !== null) decodeCareer(written);
+    } catch {
+      return false;
+    }
+    proven = written;
+    return true;
+  };
+
+  const load = (haste?: Haste): LoadResult<Career> => {
+    written = null;
+    proven = null;
+    return slot.load(haste);
+  };
+
   return {
     get readOnly() {
       return slot.readOnly;
@@ -55,24 +99,51 @@ export function careerSaves(storage: SaveStorage | null): CareerSaves {
     get locked() {
       return slot.locked;
     },
-    load: (haste) => slot.load(haste),
+    load(haste) {
+      refused = undefined;
+      return load(haste);
+    },
+    prove,
     save(career, { haste, over = false } = {}) {
       const left = sharedHaste(haste);
-      if (!over && !slot.readOnly && !slot.locked && slot.look(left()) === "changed") {
-        const found = slot.load(left());
-        if (found.status === "newer") {
-          return { ok: false, reason: "read-only", message: "the slot holds a newer game's save" };
+      if (!over && !slot.readOnly && !slot.locked) {
+        const look = slot.look(left());
+        if (look === "held") {
+          const message = "the save can't be read now, so nobody knows whose it is";
+          return { ok: false, reason: "storage", message };
         }
-        if (found.status === "locked") {
-          return { ok: false, reason: "locked", message: "the slot's save hasn't been read yet" };
+        if (look === "changed") {
+          const found = load(left());
+          if (found.status === "newer") {
+            return {
+              ok: false,
+              reason: "read-only",
+              message: "the slot holds a newer game's save",
+            };
+          }
+          if (found.status === "locked") {
+            return { ok: false, reason: "locked", message: "the slot's save hasn't been read yet" };
+          }
+          refusals++;
+          refused = found.status === "loaded" ? marked(found.value, refusals) : null;
         }
-        return {
-          ok: false,
-          reason: "elsewhere",
-          career: found.status === "loaded" ? found.value : null,
-        };
+        const follows = look === "same" && (career as Marked)[GIVEN_BACK] === refusals;
+        if (refused !== undefined && !follows) {
+          return { ok: false, reason: "elsewhere", career: refused };
+        }
       }
-      return slot.save(encodeCareer(career), left());
+      if (!prove()) {
+        // The slot trusts what it wrote itself. A new one reads it, and puts it beside the backup.
+        slot = open();
+        load(left());
+      }
+      const text = encodeCareer(career);
+      const result = slot.save(text, left());
+      if (result.ok) {
+        written = text;
+        refused = undefined;
+      }
+      return result;
     },
   };
 }

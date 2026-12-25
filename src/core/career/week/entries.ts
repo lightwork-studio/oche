@@ -1,17 +1,21 @@
-import { CareerError, type EventPreview } from "../api";
+import { CareerError, type EventPreview, type LeavePreview } from "../api";
 import type { TourApi } from "../tour/api";
-import { groupOf, planOf, weekIndex } from "../tour/calendar";
+import { calendar, groupOf, planOf, weekIndex } from "../tour/calendar";
 import type { EntryRoute, EventId, EventPlan } from "../tour/types";
-import type { Career } from "../types";
+import type { Booking, Career } from "../types";
+import type { World } from "../world/types";
 import {
   comingEvents,
   costOf,
   eventDays,
+  eventOf,
   hasSlotsFor,
   INVITED,
   playedWith,
+  sameTrip,
   schoolCost,
   totalOf,
+  wayTo,
 } from "./events";
 import { tell } from "./messages";
 import { canPay, pay, receive } from "./money";
@@ -33,12 +37,12 @@ const nowOf = ({ world }: Career): number => weekIndex(world.season, world.week)
 const startOf = (plan: EventPlan): number => weekIndex(plan.season, plan.week);
 
 export function previewEvent(tour: TourApi, career: Career, event: EventId): EventPreview {
-  const plan = planOf(event);
-  const { world, week, belongings } = career;
-  const entry = tour.checkEntry(world, event);
+  const plan = eventOf(event);
+  const { world, week } = career;
+  const entry = tour.checkEntry(world, plan.id);
   const route: EntryRoute = entry.ok ? entry.route : "field";
   const entered = entry.ok && entry.entered;
-  const cost = costOf(career, plan, route);
+  const { alone: _, ...cost } = costOf(career, plan, route);
   const total = totalOf(cost);
   const together = playedWith(plan, route);
   const alone = { ...world, entries: [] };
@@ -56,43 +60,100 @@ export function previewEvent(tour: TourApi, career: Career, event: EventId): Eve
     total,
     slots: eventDays(tour, alone, plan.season, plan.week, together).length,
     freshness:
-      FRESHNESS.travel[belongings.travel] + Math.ceil(plan.rounds.length / 2) * FRESHNESS.match,
+      FRESHNESS.travel[wayTo(career, plan)] + Math.ceil(plan.rounds.length / 2) * FRESHNESS.match,
     ok: why === null && !entered,
     why,
   };
 }
 
-/** Enters an event that can be entered, and pays for it. */
+/** Enters an event that can be entered, and pays for it. It is booked under its own ID. */
 export function enter(tour: TourApi, career: Career, event: EventId): Career {
-  const { ok, why, total } = previewEvent(tour, career, event);
-  if (!ok) throw new CareerError(`${event} can't be entered: ${why ?? "it is already"}`);
-  const paid = total === 0 ? career : pay(career, "event", total, event);
+  const { ok, why, total, plan, entry } = previewEvent(tour, career, event);
+  if (!ok || !entry.ok) {
+    throw new CareerError(`${event} can't be entered: ${why ?? "it is already"}`);
+  }
+  const paid = total === 0 ? career : pay(career, "event", total, plan.id);
+  const booking: Booking = {
+    event: plan.id,
+    paid: total,
+    travel: costOf(career, plan, entry.route).alone,
+    way: wayTo(career, plan),
+    shares: sameTrip(career.week.booked, plan).length > 0,
+  };
   return {
     ...paid,
-    world: tour.enterEvent(career.world, event),
-    week: { ...paid.week, booked: [...paid.week.booked, { event, paid: total }] },
+    world: tour.enterEvent(career.world, plan.id),
+    declined: career.declined.filter((id) => !together(id, plan.id)),
+    week: { ...paid.week, booked: [...paid.week.booked, booking] },
   };
 }
 
-/** Whether an entered event can still be left: before anything of it was played or travelled to. */
-function canLeave(career: Career, event: EventId): boolean {
-  const { world, week } = career;
-  const plans = playedWith(planOf(event)).filter((p) => world.entries.includes(p.id));
-  const from = nowOf(career) + (week.stage === "plan" ? 0 : 1);
-  return plans.length > 0 && plans.every((p) => startOf(p) >= from);
+/** Whether an entered event can still be left: before it, its qualifier or its series has begun. */
+function canLeave({ world, week }: Career, plan: EventPlan): boolean {
+  if (!world.entries.some((id) => together(id, plan.id))) return false;
+  const from = weekIndex(world.season, world.week) + (week.stage === "plan" ? 0 : 1);
+  const series = groupOf(plan) === "thursday";
+  return calendar(plan.season)
+    .filter((p) => p.feeds === plan.id || together(p.id, plan.id))
+    .filter((p) => series || p.feeds !== undefined || world.entries.includes(p.id))
+    .every((p) => startOf(p) >= from);
 }
 
-/** Leaves an event, with the money back. */
+/** The bookings without `plan`'s, and what that gives back: what all of them together cost less. */
+function unbooked(career: Career, plan: EventPlan): readonly [readonly Booking[], number] {
+  const { booked } = career.week;
+  const booking = booked.find((b) => together(b.event, plan.id));
+  if (booking === undefined) return [booked, 0];
+  const rest = booked.filter((b) => b !== booking);
+  if (booking.shares) return [rest, booking.paid];
+  // Somebody has to pay the way of those who go all the same.
+  const heir = sameTrip(rest, planOf(booking.event))[0];
+  const way = heir === undefined ? 0 : Math.min(booking.paid, heir.travel);
+  return [
+    rest.map((b) => (b === heir ? { ...b, paid: b.paid + way, shares: false } : b)),
+    booking.paid - way,
+  ];
+}
+
+export function previewLeave(career: Career, event: EventId): LeavePreview {
+  const plan = eventOf(event);
+  const ok = canLeave(career, plan);
+  return { ok, refund: ok ? unbooked(career, plan)[1] : 0 };
+}
+
+/** Leaves an event, with the money back that the others don't need. */
 export function leave(tour: TourApi, career: Career, event: EventId): Career {
-  if (!canLeave(career, event)) throw new CareerError(`${event} can't be left any more`);
-  const { week } = career;
-  const booking = week.booked.find((b) => together(b.event, event));
+  const plan = eventOf(event);
+  if (!canLeave(career, plan)) throw new CareerError(`${event} can't be left any more`);
+  const [booked, refund] = unbooked(career, plan);
   const left = {
     ...career,
-    world: tour.leaveEvent(career.world, event),
-    week: { ...week, booked: week.booked.filter((b) => b !== booking) },
+    world: tour.leaveEvent(career.world, plan.id),
+    declined: [...career.declined, plan.id],
+    week: { ...career.week, booked },
   };
-  return booking === undefined ? left : receive(left, "refund", booking.paid, booking.event);
+  return refund === 0 ? left : receive(left, "refund", refund, plan.id);
+}
+
+/**
+ * Pays back what is booked for events that haven't begun and that `world` has no entry for any more,
+ * and says so. `career` is still in the week before.
+ */
+export function lapsed(career: Career, world: World): Career {
+  const now = weekIndex(world.season, world.week);
+  const gone = career.week.booked
+    .map((b) => planOf(b.event))
+    .filter((p) => startOf(p) >= now && !world.entries.some((id) => together(id, p.id)));
+  if (gone.length === 0) return career;
+  let next = career;
+  let refund = 0;
+  for (const plan of gone) {
+    const [booked, back] = unbooked(next, plan);
+    next = { ...next, week: { ...next.week, booked } };
+    next = receive(next, "refund", back, plan.id);
+    refund += back;
+  }
+  return tell(next, { type: "lapsed", events: gone.map((p) => p.id), refund });
 }
 
 /** Whether two events are entered and left as one. */
@@ -104,7 +165,7 @@ export function together(a: EventId, b: EventId): boolean {
 
 /** Enters an event the player is invited to, and leaves smaller ones that are in its way. */
 export function accept(tour: TourApi, career: Career, event: EventId): Career {
-  const plan = planOf(event);
+  const plan = eventOf(event);
   const weeks = new Set(playedWith(plan).map((p) => p.week));
   const inTheWay = career.world.entries
     .map(planOf)
@@ -114,7 +175,7 @@ export function accept(tour: TourApi, career: Career, event: EventId): Career {
   let next = career;
   for (const other of inTheWay) {
     if (previewEvent(tour, next, event).ok) break;
-    if (canLeave(next, other.id)) next = leave(tour, next, other.id);
+    if (canLeave(next, other)) next = leave(tour, next, other.id);
   }
   // The place may be gone. Then nothing was worth leaving for it.
   return previewEvent(tour, next, event).ok ? enter(tour, next, event) : career;
@@ -130,28 +191,31 @@ export function enterPlanned(tour: TourApi, career: Career): Career {
   const { world, plan } = career;
   if (plan.enter.length === 0) return career;
   const school = schoolPlanned(career);
+  const stays = (event: EventId): boolean => career.declined.some((id) => together(id, event));
   const saving = school && world.week >= SAVE_FROM && playerOf(career).card === null;
   let next = career;
   for (const event of comingEvents(career, PLAN_AHEAD)) {
     if (!plan.enter.includes(event.kind) && !(school && groupOf(event) === "school")) continue;
-    if (next.world.entries.includes(event.id)) continue;
+    if (next.world.entries.includes(event.id) || stays(event.id)) continue;
     const { ok, why, total } = previewEvent(tour, next, event.id);
     // Money that is put aside for the School isn't there for anything else.
     const kept = saving && groupOf(event) !== "school" && total > 0 ? schoolCost(next) : 0;
     if (kept > 0 && !canPay(next, total + kept)) continue;
     if (ok) next = enter(tour, next, event.id);
     else if (why === "money" && !saidShort(next)) {
-      next = tell(next, { type: "short-of-money", event: event.id, cost: total });
+      const { account } = next.money;
+      next = tell(next, { type: "short-of-money", event: event.id, cost: total, account });
     }
   }
   return next;
 }
 
 /** Whether the inbox has said lately that the money is short. */
-function saidShort(career: Career): boolean {
+export function saidShort(career: Career): boolean {
   if (career.world.season === 1 && career.world.week <= FIRST_WEEKS) return true;
   return career.messages.some(
     ({ cause, season, week }) =>
-      cause.type === "short-of-money" && nowOf(career) - weekIndex(season, week) < SHORT_EVERY,
+      (cause.type === "short-of-money" || cause.type === "in-debt") &&
+      nowOf(career) - weekIndex(season, week) < SHORT_EVERY,
   );
 }
