@@ -216,6 +216,13 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./legs")).ownBoard(),
   },
   {
+    name: "leg-shanghai",
+    description:
+      "The 19 and the 18 beside the 20 on the player's own board, and a leg won from 501 by a treble, a single and a double 20 in one visit, with the callout for it.",
+    shotAtMs: 2400,
+    load: async () => (await import("./legs")).shanghaiWon(),
+  },
+  {
     name: "leg-changed-scores",
     description:
       "Upgrades that change what fields score, and the number beside the aim that shows it: more for trebles, bulls and the 5, nothing for singles. It fades as smoke drifts over the aim. The mouse aims.",

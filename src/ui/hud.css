@@ -1435,17 +1435,18 @@
   letter-spacing: 0.06em;
 }
 
-/* The sets: for each trait how far the player is, and its bonuses, those in force in gold. */
+/* The sets: for each trait how far the player is, and its bonuses, those in force in gold. All six stand
+   over the buttons at 1280 by 720, with room for a line or two that breaks. */
 .hud-shop-sets {
   display: grid;
-  gap: var(--kit-space-2);
+  gap: calc(5 * var(--u));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .hud-set {
-  padding: var(--kit-space-2) calc(10 * var(--u)) calc(7 * var(--u));
+  padding: calc(5 * var(--u)) calc(10 * var(--u));
   border-radius: var(--kit-radius-s);
   background: var(--kit-tint);
 }
@@ -1490,7 +1491,7 @@
 .hud-set-bonus {
   display: flex;
   gap: var(--kit-space-3);
-  margin-top: calc(3 * var(--u));
+  margin-top: calc(1 * var(--u));
   color: var(--kit-ink-dim);
   font-size: var(--kit-text-s);
   font-weight: 500;
@@ -1524,9 +1525,9 @@
   position: sticky;
   bottom: 0;
   display: grid;
-  gap: calc(10 * var(--u));
+  gap: calc(8 * var(--u));
   margin-top: auto;
-  padding-top: var(--kit-space-4);
+  padding-top: calc(10 * var(--u));
 }
 
 /* Where the card reaches the window's edge, the buttons leave the corner to the settings' gear. */

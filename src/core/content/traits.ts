@@ -118,7 +118,7 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "The aim sways 20% less from the second dart of each visit on.",
+        description: "The aim sways 20% less from dart two on.",
         effect: { type: "later-darts-steady", numbers: { factor: 0.8 } },
       },
       {

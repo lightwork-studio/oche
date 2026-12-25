@@ -1056,9 +1056,7 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
     `trebles score ${percent((n.factor ?? 1) - 1)} more next visit`,
     `more than ${n.above} left`,
   ],
-  "later-darts-steady": (n) => [
-    `sways ${percent(1 - (n.factor ?? 1))} less from the second dart of each visit on`,
-  ],
+  "later-darts-steady": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less from dart two on`],
   "crowd-steady": (n) => [`up to ${percent(1 - (n.factor ?? 1))} less when it is full`],
   "due-treble": (n) => [
     `without a treble widens your treble ring by ${percent(n.step ?? 0)}`,
