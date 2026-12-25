@@ -563,6 +563,33 @@ describe("a profile another program holds", () => {
     expect(keeper.profile.totals.bulls).toBe(decodeProfile(V1_PROFILE).totals.bulls);
   });
 
+  it("counts a run once that started as the file was damaged and the backup held", () => {
+    const storage = memorySaveStorage();
+    const { read } = storage;
+    let held = false;
+    storage.read = (name) => {
+      if (held && name === FILES.backup) throw new Error("EBUSY");
+      return read(name);
+    };
+    const keeper = open(storage);
+    for (const seed of ["one", "two"]) {
+      keeper.track(runWith([legWon()], keeper.newRun(0), seed), null);
+    }
+    storage.files.set(FILES.save, "{");
+    storage.files.set(FILES.backup, "{");
+    held = true;
+    const start = keeper.newRun(2);
+    expect(start).toMatchObject({ number: 3, provisional: true });
+    const run = runWith([legWon(), legLost()], start, "three");
+    keeper.track(run, null);
+    expect(keeper.unsaved).toBe("locked");
+    held = false;
+    expect(keeper.read()).toBe(true);
+    expect(keeper.numberOf(run)).toBe(3);
+    keeper.track({ ...run, number: 3, provisional: false }, null);
+    expect(saved(storage).totals).toMatchObject({ runs: 3, legsWon: 3, legsLost: 1 });
+  });
+
   it("is the profile that counted meanwhile when the file turns out to be damaged", () => {
     const { storage, held } = holdable({ [FILES.save]: "{" });
     held.reads = true;

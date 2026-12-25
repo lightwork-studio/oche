@@ -482,29 +482,22 @@ export function createRunGame(
   };
   /**
    * Whether the run is over and another window's run has taken its place in the file. That one stays, since
-   * this run is only still to be counted. How it ended is written over it all the same when that was never
-   * stored and the profile can't take it now.
+   * this run is only still to be counted. How it ended is written over it all the same when saving that had
+   * failed and the profile can't be read now.
    */
   const replaced = (haste: Haste | undefined): boolean => {
-    if (session.run.status === "playing") return false;
-    if (dirty && (keeper?.unsaved === "locked" || keeper?.unsaved === "newer")) return false;
-    if (slot.locked || slot.readOnly || slot.look(haste) !== "changed") return false;
+    if (session.run.status === "playing" || (dirty && keeper?.unsaved === "locked")) return false;
+    if (slot.look(haste) !== "changed") return false;
     const there = slot.peek(haste)?.run.id;
     return there !== undefined && there !== session.run.id;
   };
   /** Saves the run, and nothing of the profile. */
   const store = (haste: Haste | undefined): SaveResult => {
+    // One wait for the look and the save.
     const left = sharedHaste(haste);
-    if (replaced(left())) {
-      saved = { ok: true };
-      dirty = false;
-      failures = 0;
-      inSlot = false;
-      unnumbered = false;
-      return saved;
-    }
     const wasReadOnly = slot.readOnly;
-    const result = saveRun(slot, session, left());
+    // Nobody can continue a run that is over, so it does as saved when another one keeps the file.
+    const result: SaveResult = replaced(left()) ? { ok: true } : saveRun(slot, session, left());
     saved = result;
     // A slot that refuses the save doesn't touch the file.
     if (result.ok || result.reason === "storage") patience.tried(haste, result.ok, slot.name);

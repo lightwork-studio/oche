@@ -337,8 +337,8 @@ export function ownNumber(profile: Profile, run: RunId & Pick<RunState, "provisi
  * Whether anything `run` does from now on is counted: not when it is from before a reset, or from
  * before the last `COUNTED_RUNS`.
  */
-export function stillCounts(profile: Profile, run: RunId): boolean {
-  return countedOf(profile, run) !== null || run.number > countedLike(profile, run).floor;
+export function stillCounts(profile: Profile, run: Pick<RunId, "number" | "daily">): boolean {
+  return run.number > countedLike(profile, run).floor;
 }
 
 /**

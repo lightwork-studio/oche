@@ -644,13 +644,13 @@ describe("the time the game stands still while the profile is held", () => {
   });
 
   /** A run at the oche with something to save, and the profile's file held. */
-  function heldGame(what: "reads" | "writes") {
+  function heldGame(what: "reads" | "writes", slot = PROFILE_SLOT) {
     const storage = memorySaveStorage();
     const { read, write } = storage;
     let held = false;
     let waited = 0;
     const hold = (name: string, haste: Haste | undefined): void => {
-      if (!held || !name.startsWith(PROFILE_SLOT)) return;
+      if (!held || !name.startsWith(slot)) return;
       const ms = haste === "quick" ? 0 : Math.min(haste ?? SAVE_WAIT_MS, SAVE_WAIT_MS);
       waited += ms;
       vi.advanceTimersByTime(ms);
@@ -688,6 +688,28 @@ describe("the time the game stands still while the profile is held", () => {
       },
     };
   }
+
+  it.each([
+    ["reads", "closing"],
+    ["reads", "quitting"],
+    ["writes", "closing"],
+    ["writes", "quitting"],
+  ] as const)(
+    "is one wait for a run that is over, its own file held against %s: %s",
+    (what, way) => {
+      const { game, close, waited } = heldGame(what, RUN_SLOT);
+      if (way === "closing") close();
+      else {
+        game.pause?.();
+        vi.advanceTimersByTime(PATIENCE_MS);
+        const paused = waited();
+        game.quitToMenu?.();
+        expect(waited() - paused).toBeLessThanOrEqual(SAVE_WAIT_MS);
+      }
+      expect(waited()).toBeGreaterThan(0);
+      if (way === "closing") expect(waited()).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+    },
+  );
 
   for (const what of ["reads", "writes"] as const) {
     it(`is one wait for everything as the page closes, held against ${what}`, () => {

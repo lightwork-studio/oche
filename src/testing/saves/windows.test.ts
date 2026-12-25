@@ -39,6 +39,15 @@ function toTitle(game: DailyGame): void {
   game.quitToMenu?.();
   idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
 }
+/** Opens a page, and closes the summary of a run that ended before the player saw it. */
+function openAtTitle(seed: string, storage: Storage): DailyGame {
+  const game = open(seed, storage);
+  if (game.run()?.screen === "summary") {
+    idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
+    toTitle(game);
+  }
+  return game;
+}
 function startRun(game: DailyGame, seed?: string): void {
   game.newRun?.(seed);
   if (game.run()?.screen === "confirm") {
@@ -186,7 +195,7 @@ describe("two runs count as two", () => {
     toTitle(first);
     first.dispose?.();
     held.add("read profile");
-    const second = open("b", storage);
+    const second = openAtTitle("b", storage);
     startRun(second, "GOLD");
     lose(second);
     toTitle(second);

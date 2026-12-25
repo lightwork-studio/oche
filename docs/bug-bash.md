@@ -337,6 +337,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Cause:** `numberFor` and `numberOf` (`src/platform/profile-save.ts:188-195` and `:309-313`) give a run with a stand-in the next free number. Only a run from the backup is first looked up by its seed. Window B has read the same run from its file and counted it under a number by then, so A gives it another.
 - **It also happens without a stand-in:** the profile can be read but not written. Window A has a daily run and window B an ordinary run, both with number 3. B crashes and opens again. After the file is free the profile says 5 runs, and 4 were started: the ordinary run was given a new number once more, while its file still said 3. In 600 random histories with two windows, held files and crashes, this was the only one that counted too much.
 - **Fix and test:** before any new number is given, look in the profile for a counted run of the same kind and seed that no other run of this page has, and read the run's own file again. Daily runs of one day share a seed, so for them the file has to say it. Test: both histories above.
+- **What fixed it instead:** a seed can't tell two runs apart, since it can be typed in again. #54 gives every run an ID of its own, and the profile finds the run by that.
 
 <a id="s4"></a>
 
@@ -347,6 +348,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Cause:** the profile in memory counts the second run under its stand-in number. When the files can be read again but hold nothing better, `reload` (`src/platform/profile-save.ts:243-245`) keeps that profile as it is (`else dirty = true`). `numberOf` then gives the run the next number, and it counts again. The other branch goes through `rebase`, which sorts this out.
 - **How rare:** it takes a damaged file and a held backup while the game runs.
 - **Fix and test:** in that branch, give the runs with a stand-in the number they were counted under. Test: the steps above in `profile-save.test.ts`.
+- **What fixed it instead:** the run's ID (#54). The profile finds the run it has counted by it, whatever number the run has. The test is there.
 
 <a id="s5"></a>
 

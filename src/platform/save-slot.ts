@@ -103,8 +103,7 @@ export interface SaveSlot<T> {
   /**
    * Whether the save is still the one this slot last read or wrote (`same`, also when it is gone), or
    * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too. The profile
-   * asks before each save, a run that is over asks before it writes its file again, and #55 asks before a
-   * run replaces the saved one.
+   * asks before each save, and a run that is over before it writes its file again.
    */
   look(haste?: Haste): "same" | "changed" | "held";
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */

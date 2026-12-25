@@ -1470,17 +1470,22 @@ describe("runs started while the profile's file is held", () => {
     const check = (name: string): void => {
       if (held.has(name.startsWith(PROFILE_SLOT) ? PROFILE_SLOT : name)) throw new Error("EBUSY");
     };
-    const first = open({
+    const events = new EventTarget();
+    let hidden = false;
+    let looks = 0;
+    const files = {
       ...storage,
-      read: (name) => {
+      read: (name: string) => {
+        if (name === (daily ? DAILY : RUN).save) looks++;
         check(name);
         return storage.read(name);
       },
-      write: (name, content) => {
+      write: (name: string, content: string) => {
         check(name);
         storage.write(name, content);
       },
-    });
+    };
+    const first = open(files, clockAt(), { events, hidden: () => hidden });
     start(first, daily);
     before(held);
     for (let i = 0; i < 9000 && first.run()?.status === "playing"; i++) {
@@ -1491,7 +1496,14 @@ describe("runs started while the profile's file is held", () => {
     const second = open(storage);
     start(second, daily);
     expect(second.run()).toMatchObject({ screen: null, status: "playing" });
-    return { storage, first, held, second };
+    const close = (): void => void events.dispatchEvent(new Event("pagehide"));
+    const hide = (): void => {
+      hidden = true;
+      events.dispatchEvent(new Event("visibilitychange"));
+    };
+    /** How often the first has read its run's file. */
+    const read = (): number => looks;
+    return { storage, first, held, second, close, hide, read };
   }
   /** Quits from the last result, which leads to the summary first. */
   function toSummaryAndTitle(game: DailyGame): void {
@@ -1501,6 +1513,31 @@ describe("runs started while the profile's file is held", () => {
     idle(game, SCREEN_GUARD_MS + STEP);
     toTitle(game);
   }
+
+  it.each(
+    [true, false].flatMap((daily) =>
+      ["closes it", "switches tabs", "goes to the menu"].map((way) => ({ daily, way })),
+    ),
+  )(
+    "leave another tab's run alone when the player resumes and $way, the profile still held (daily: $daily)",
+    ({ daily, way }) => {
+      const { storage, first, second, close, hide } = twoTabs(daily, () => {});
+      second.dispose?.();
+      const slot = (daily ? DAILY : RUN).save;
+      const file = text(storage, slot);
+      first.pause?.();
+      first.resume?.();
+      stand(first, 200);
+      if (way === "closes it") close();
+      else if (way === "switches tabs") hide();
+      else {
+        first.resultAction();
+        idle(first, SCREEN_GUARD_MS + STEP);
+        toTitle(first);
+      }
+      expect(text(storage, slot)).toBe(file);
+    },
+  );
 
   // The profile is read again at the summary, or because the run of the other kind starts.
   it.each([
@@ -1565,12 +1602,18 @@ describe("runs started while the profile's file is held", () => {
     "leave it alone too when saving how they ended had failed (daily: %s)",
     (daily) => {
       const slot = daily ? DAILY : RUN;
-      const { storage, first, held, second } = twoTabs(daily, (held) => held.add(slot.save));
+      const { storage, first, held, second, close, read } = twoTabs(daily, (held) =>
+        held.add(slot.save),
+      );
       const file = text(storage, slot.save);
       expect((daily ? savedDaily : savedOther)(storage).id).toBe(second.run()?.id);
       held.clear();
       stand(first, PROFILE_RETRY_MS + 2 * STEP);
       toSummaryAndTitle(first);
+      // It isn't tried again.
+      const looks = read();
+      close();
+      expect(read()).toBe(looks);
       expect(text(storage, slot.save)).toBe(file);
       expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1 });
     },

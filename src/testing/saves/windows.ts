@@ -146,10 +146,12 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     return true;
   };
   const toTitle = (game: DailyGame): void => {
-    if (game.run()?.screen === "title") return;
-    if (game.run()?.screen !== "summary") game.pause?.();
-    game.quitToMenu?.();
-    idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
+    // The summary of a run that is over comes before the title, one for each kind of run.
+    for (let i = 0; i < 5 && game.run()?.screen !== "title"; i++) {
+      if (game.run()?.screen !== "summary") game.pause?.();
+      game.quitToMenu?.();
+      idle(game, SCREEN_GUARD_MS + FIXED_STEP_MS);
+    }
   };
   const deeds: Record<string, (w: Window, game: DailyGame) => string | null> = {
     run(w, game) {

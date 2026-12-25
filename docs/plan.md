@@ -506,9 +506,12 @@ from playing, and the game tells them.
   when another window or only its backup still has the stand-in. When the file isn't the one the game last
   read or wrote, because another tab wrote it, the game loads it and counts what it hasn't saved yet on top.
 - **Two tabs, one run file.** A run in play is saved over what is there. A run that is over isn't, once
-  another tab's run has taken its place: the profile takes how it ended, and the other run stays. Only when
-  that end was never stored, and the profile can't be read or is a newer game's, is it saved over the other
-  run, so that it isn't lost.
+  another tab's run has taken its place: the profile takes how it ended, and the other run stays. It is saved
+  over the other run only when saving its end had failed before and the profile can't be read now, so that its
+  end isn't lost. When the profile can be read but not written, or is a newer game's, the other run stays, and
+  the end is lost if the player closes the tab before the profile was saved: the run in play is worth more. With
+  one tab it is the same for a run that another took the place of while the profile couldn't be saved. What only
+  an open tab knows is gone with it.
 - **What can still count twice.** A run with a stand-in, open in a window that sleeps or left in a backup,
   while eight or more later runs of its kind are counted elsewhere: it is off the profile's list by then, and
   gets a new number. And one from before the IDs, if the version before had already counted it under a number,
