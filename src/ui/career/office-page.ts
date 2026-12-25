@@ -12,7 +12,7 @@ const MESSAGES = 3;
  * the messages and the season so far.
  */
 export const officePage: PageMaker<"office"> = (hands) => {
-  const element = el("div", "career-office hud-scrolls", "career-office");
+  const element = el("div", "career-office hud-scrolls career-fades", "career-office");
   const goOn = button("hud-action career-go", "career-go-on", "", () => hands.goOn());
   const draw = (): void => {
     const view = officeOf(hands.source());

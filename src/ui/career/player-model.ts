@@ -1,3 +1,4 @@
+import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type { PersonId, Style } from "../../core/career/world/types";
 import { countryName } from "./countries";
 import { LEVELS } from "./create-model";
@@ -27,7 +28,29 @@ export interface PlayerView {
     readonly earned: string;
     readonly titles: string;
   }[];
+  /** The last events that paid them something, the newest first. */
+  readonly events: readonly {
+    readonly name: string;
+    readonly round: string;
+    readonly money: string;
+  }[];
+  /** What they have won, the newest first, and how many more there are than are shown. */
+  readonly titles: readonly string[];
+  readonly moreTitles: string | null;
+  /** The player's matches against them, or null for nobody they have met. */
+  readonly against: {
+    readonly tally: string;
+    readonly matches: readonly {
+      readonly event: string;
+      readonly round: string;
+      readonly score: string;
+      readonly won: boolean;
+    }[];
+  } | null;
 }
+
+/** How many of their last events and titles a page shows. */
+const SHOWN = 6;
 
 const STYLES: Readonly<Record<Style, string>> = {
   steady: "Plays the same game every day.",
@@ -45,6 +68,10 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
     const place = rankingIn(source, list).find((l) => l.person === id)?.place;
     return place === undefined ? [] : [{ list: listName(list), place: ordinal(place) }];
   });
+  const titles = [...source.career.world.titles]
+    .reverse()
+    .filter((t) => t.winner === id)
+    .map((t) => eventText(source, t.id));
   return {
     person: id,
     name: fullName(person),
@@ -53,7 +80,7 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
     you,
     about: `${countryName(person.country)}, ${person.age} years old${person.retired === null ? "" : ". Has stopped playing"}`,
     figures: [
-      { label: "Average", value: average(person.average) },
+      { label: "Average lately", value: average(person.average) },
       { label: "Doubles", value: percent(person.finishing) },
       { label: "Form", value: formText(person.form) },
       { label: "Favourite double", value: `D${person.double}` },
@@ -72,6 +99,58 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
       earned: money(s.earned),
       titles: s.titles === 0 ? "–" : String(s.titles),
     })),
+    events: eventsOf(source, id),
+    titles: titles.slice(0, SHOWN),
+    moreTitles: titles.length > SHOWN ? `and ${plural(titles.length - SHOWN, "more")}` : null,
+    against: againstOf(source, id),
+  };
+}
+
+/** `Floor Event 6`, or `Floor Event 6, season 2` for one of another season. */
+function eventText(source: CareerSource, id: EventId): string {
+  const plan = planIn(source, id);
+  if (plan === null) return "An event";
+  return plan.season === source.career.world.season
+    ? plan.name
+    : `${plan.name}, ${seasonName(plan.season)}`;
+}
+
+function eventsOf(source: CareerSource, id: PersonId): PlayerView["events"] {
+  const events: PlayerView["events"][number][] = [];
+  for (const result of [...source.career.world.results].reverse()) {
+    if (events.length === SHOWN) break;
+    const paid = result.payments.filter(([who]) => who === id).reduce((n, [, by]) => n + by, 0);
+    if (paid === 0) continue;
+    events.push({
+      name: eventText(source, result.id),
+      round: result.winner === id ? "Winner" : roundText(planIn(source, result.id), paid),
+      money: money(paid),
+    });
+  }
+  return events;
+}
+
+/** The round whose losers are paid this much. A sum of several payments is none. */
+function roundText(plan: EventPlan | null, paid: number): string {
+  return plan?.rounds.find((r) => r.loser === paid)?.name ?? "–";
+}
+
+function againstOf(source: CareerSource, id: PersonId): PlayerView["against"] {
+  const { meetings, matches } = source.career;
+  const met = meetings.find((m) => m.person === id);
+  if (met === undefined) return null;
+  return {
+    tally: `${met.won}–${met.lost}`,
+    matches: matches
+      .filter((m) => m.opponent === id)
+      .slice(-SHOWN)
+      .reverse()
+      .map((m) => ({
+        event: planIn(source, m.event)?.name ?? "An event",
+        round: m.round,
+        score: `${m.score[0]}–${m.score[1]}`,
+        won: m.won,
+      })),
   };
 }
 

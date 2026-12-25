@@ -33,7 +33,23 @@ export async function frameWork(page: Page): Promise<FrameWork> {
 }
 
 /** The scenarios without a 3D scene. Every other one has to draw something. */
-const NO_SCENE: readonly string[] = ["cast-gallery"];
+const NO_SCENE: readonly string[] = [
+  "cast-gallery",
+  "career-new",
+  "career-office",
+  "career-pub",
+  "career-asks",
+  "career-calendar",
+  "career-rankings",
+  "career-draw",
+  "career-match",
+  "career-result",
+  "career-week-over",
+  "career-player",
+  "career-history",
+  "career-training",
+  "career-money",
+];
 
 /** Fails when `frame`, one of `scenario`, is over the budget, or when nothing was drawn at all. */
 export function expectScenarioInBudget(frame: FrameWork, scenario: string): void {

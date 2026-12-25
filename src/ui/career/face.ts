@@ -195,7 +195,9 @@ export function lookOf(face: Face, country: string, colour: string): Look {
 }
 
 const GREY = ["grey", "white"] as const satisfies readonly HairColour[];
-const YOUNG_COLOURS = keys(HAIR_COLOURS).filter((c) => !(GREY as readonly HairColour[]).includes(c));
+const YOUNG_COLOURS = keys(HAIR_COLOURS).filter(
+  (c) => !(GREY as readonly HairColour[]).includes(c),
+);
 const FULL_HAIR = keys(HAIRS).filter((h) => h !== "sides" && h !== "bald" && h !== "beehive");
 const SHORT_HAIR: readonly Hair[] = ["crop", "swept", "quiff", "mop", "sides", "bald"];
 

@@ -8,7 +8,7 @@ import { trainingOf } from "./training-model";
 
 /** Training: the hand in six attributes, what every week begins with, and what each drill is good for. */
 export const trainingPage: PageMaker<"training"> = (hands) => {
-  const element = el("div", "career-training hud-scrolls", "career-training");
+  const element = el("div", "career-training hud-scrolls career-fades", "career-training");
   return {
     element,
     title: "Training",

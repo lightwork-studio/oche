@@ -1,65 +1,74 @@
 import { button, el, text } from "../menu-parts";
 import type { PageMaker } from "./page";
-import { box, createTabs, figures, heading, label, line, table } from "./parts";
-import { eventResultOf, lastEvents, matchResultOf } from "./results-model";
+import { box, createTabs, face, figures, label, line, table } from "./parts";
+import { eventResultOf, lastEvents, matchResultOf, type PathRow } from "./results-model";
 import { planIn } from "./source";
+import { lookIn } from "./source-look";
 
-/** After a match: the score on the slate, both players' figures, and what it means. */
+/** After a match: the score on the slate, both players' figures, the way there, and what it means. */
 export const matchResultPage: PageMaker<"match-result"> = (hands) => {
-  const element = el("div", "career-result-page hud-scrolls", "career-match-result");
+  const element = el("div", "career-result-page hud-scrolls career-fades", "career-match-result");
   const onward = button("hud-action", "career-result-on", "Go on", () => hands.back());
   return {
     element,
     title: "Result",
     draw() {
-      const view = matchResultOf(hands.source());
+      const source = hands.source();
+      const view = matchResultOf(source);
       if (view === null) {
         element.replaceChildren(line("Nothing thrown yet.", "career-empty"), onward);
         return;
       }
-      const season = view.rows.some((r) => r.season !== "");
-      const score = box(
-        "career-final",
-        text(el("span", "career-final-name"), view.names[0]),
-        text(
-          el("span", "career-final-score hud-chalk", "career-final-score"),
-          `${view.score[0]}–${view.score[1]}`,
-        ),
-        text(el("span", "career-final-name"), view.names[1]),
-      );
+      const you = source.career.world.playerId ?? 0;
+      const [mine, theirs] = view.names;
+      const side = (person: number, name: string): HTMLElement =>
+        box(
+          "career-final-side",
+          face(String(person), lookIn(source, person)),
+          text(el("span", "career-final-name"), name),
+        );
       const mark = (words: string, better: boolean): HTMLElement => {
-        const span = text(el("span", "career-compared"), words === "" ? "–" : words);
+        const span = text(el("span", "career-compared"), words);
         span.dataset.better = String(better);
         return span;
       };
-      element.replaceChildren(
+      const slate = box(
+        "hud-chalkboard career-slate career-result-slate",
+        line(view.where, "career-quiet career-result-where"),
+        text(el("h2", "career-result-title", "career-result-title"), view.title),
         box(
-          "hud-chalkboard career-slate career-result-slate",
-          text(el("h2", "career-result-title", "career-result-title"), view.title),
-          line(view.where),
-          score,
+          "career-final",
+          side(you, mine),
+          text(
+            el("span", "career-final-score hud-chalk", "career-final-score"),
+            `${view.score[0]}–${view.score[1]}`,
+          ),
+          side(view.opponent, theirs),
+        ),
+        box(
+          "career-result-halves",
           table(
-            ["", "You", "Them", ...(season ? ["Your season"] : [])],
+            ["", mine, theirs],
             view.rows.map((r) => ({
-              cells: [
-                r.label,
-                mark(r.you, r.better === "you"),
-                mark(r.them, r.better === "them"),
-                ...(season ? [r.season === "" ? "–" : r.season] : []),
-              ],
+              cells: [r.label, mark(r.you, r.better === "you"), mark(r.them, r.better === "them")],
             })),
             "career-compared",
             "career-compare",
           ),
+          way(view.path),
         ),
+      );
+      slate.dataset.won = String(view.won);
+      element.replaceChildren(
+        slate,
+        box("career-result-notes", ...view.notes.map((n) => line(n, "career-note"))),
         box(
-          "career-result-notes",
-          ...view.notes.map((n) => line(n, "career-note")),
+          "career-actions",
           onward,
           button("career-link", "career-result-draw", "See the draw", () =>
             hands.go({ kind: "draw", event: view.event }),
           ),
-          button("career-link", "career-result-opponent", `About ${view.names[1]}`, () =>
+          button("career-link", "career-result-opponent", `About ${theirs}`, () =>
             hands.go({ kind: "player", person: view.opponent }),
           ),
         ),
@@ -69,9 +78,23 @@ export const matchResultPage: PageMaker<"match-result"> = (hands) => {
   };
 };
 
+/** Every round the player played. The one they lost is marked in words, too. */
+function way(path: readonly PathRow[]): HTMLElement {
+  return table(
+    ["Round", "Against", "Score", "Average"],
+    path.map((m) => {
+      const score = text(el("span", "career-path-score"), `${m.won ? "Won" : "Lost"} ${m.score}`);
+      score.dataset.won = String(m.won);
+      return { cells: [m.round, m.name, score, m.average] };
+    }),
+    "career-path",
+    "career-path",
+  );
+}
+
 /** After a week with events: how far it went, what it paid, and what it did to the ranking. */
 export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
-  const element = el("div", "career-result-page hud-scrolls", "career-event-result");
+  const element = el("div", "career-result-page hud-scrolls career-fades", "career-event-result");
   const onward = button("hud-action", "career-result-on", "To the office", () =>
     hands.go({ kind: "office" }),
   );
@@ -99,35 +122,42 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
     tabs.element.hidden = events.length < 2;
     turn = events.length < 2 ? () => false : tabs.turn;
     const { ranking } = view;
-    const move = text(el("span", "career-move"), ranking.move?.text ?? "");
+    const move = text(el("span", "career-move", "career-result-move"), ranking.move?.text ?? "");
     move.dataset.tone = ranking.move?.tone ?? "same";
+    const slate = box(
+      "hud-chalkboard career-slate career-result-slate",
+      tabs.element,
+      line(view.name, "career-quiet career-result-where"),
+      text(el("h2", "career-result-title career-result-far", "career-result-title"), view.title),
+      box("career-result-halves", way(view.path), figures(view.figures, "career-event-figures")),
+    );
+    slate.dataset.won = String(view.champion);
     element.replaceChildren(
+      slate,
       box(
-        "hud-chalkboard career-slate career-result-slate",
-        tabs.element,
-        line(view.name),
-        text(el("h2", "career-result-title", "career-result-title"), view.title),
-        table(
-          ["Round", "Against", "Score", "Your average"],
-          view.path.map((m) => ({ cells: [m.round, m.name, m.score, m.average] })),
-          "career-path",
-          "career-path",
+        "career-result-sums",
+        box(
+          "career-result-sum",
+          label("Prize money"),
+          text(el("div", "career-big", "career-prize"), view.money),
+          line(view.kept),
+        ),
+        box(
+          "career-result-sum",
+          label(ranking.name),
+          box(
+            "career-big",
+            text(
+              el("span", "career-result-place", "career-result-place"),
+              `${ranking.before} → ${ranking.after}`,
+            ),
+            move,
+          ),
+          line(ranking.text),
         ),
       ),
-      box(
-        "career-result-notes",
-        label("Prize money"),
-        text(el("div", "career-big", "career-prize"), view.money),
-        line(view.kept),
-        label(ranking.name),
-        box("career-big", text(el("span"), `${ranking.before} → ${ranking.after}`), move),
-        line(ranking.text),
-        figures(view.figures, "career-event-figures"),
-        onward,
-        heading("", "career-spacer"),
-      ),
+      box("career-actions", onward),
     );
-    element.querySelector("[data-testid=career-spacer]")?.remove();
   };
   return {
     element,

@@ -5,7 +5,7 @@ import { box, heading, label, line } from "./parts";
 
 /** The money: the account on paper, and what can be had for it. */
 export const moneyPage: PageMaker<"money"> = (hands) => {
-  const element = el("div", "career-money hud-scrolls", "career-money");
+  const element = el("div", "career-money hud-scrolls career-fades", "career-money");
   return {
     element,
     title: "Money",
@@ -13,7 +13,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
       const view = moneyOf(hands.source());
       const season = el("div", "career-sums", "career-money-season");
       season.append(...view.season.map((r) => sum(r)));
-      const ledger = el("div", "career-ledger hud-scrolls", "career-ledger");
+      const ledger = el("div", "career-ledger hud-scrolls career-fades", "career-ledger");
       ledger.tabIndex = 0;
       ledger.append(...view.ledger.map((r) => sum(r, r.when)));
       const offers = el("div", "career-offers", "career-offers");

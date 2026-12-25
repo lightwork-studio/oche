@@ -53,6 +53,30 @@
   outline-offset: calc(-2 * var(--u));
 }
 
+/* What scrolls fades out at an edge with more behind it (`fades.ts`). */
+.career-fades {
+  --fade: calc(30 * var(--u));
+  scroll-padding: var(--fade) 0;
+}
+
+.career-fades[data-more="up"] {
+  mask-image: linear-gradient(180deg, transparent, #000 var(--fade));
+}
+
+.career-fades[data-more="down"] {
+  mask-image: linear-gradient(0deg, transparent, #000 var(--fade));
+}
+
+.career-fades[data-more="both"] {
+  mask-image: linear-gradient(
+    180deg,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+
 /* Words. */
 .career-heading {
   margin: 0;
@@ -162,10 +186,11 @@
 
 /* The bar at the top: who, or where, and how they stand. */
 .career-top {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kit-space-5);
-  min-height: calc(52 * var(--u));
+  min-height: calc(60 * var(--u));
   padding-bottom: var(--kit-space-3);
   border-bottom: 1px solid var(--kit-edge);
 }
@@ -186,8 +211,9 @@
   min-width: 0;
 }
 
-.career-back {
+.hud .career-back {
   flex: none;
+  margin: 0;
   padding: calc(9 * var(--u)) calc(18 * var(--u)) calc(8 * var(--u));
   font-size: var(--kit-text-s);
 }
@@ -247,6 +273,10 @@
   color: var(--kit-ink-soft);
   font: 600 var(--kit-text-m) / 1.1 var(--kit-font-ui);
   cursor: pointer;
+}
+
+.career-leave {
+  margin-left: auto;
 }
 
 .career-nav-button:hover,
@@ -691,7 +721,7 @@ button.career-slot:hover {
 }
 
 .career-ranking {
-  --cols: calc(44 * var(--u)) minmax(0, 1fr) calc(56 * var(--u)) calc(76 * var(--u))
+  --cols: calc(44 * var(--u)) minmax(0, 1fr) calc(56 * var(--u)) calc(136 * var(--u))
     calc(112 * var(--u));
 }
 
@@ -729,11 +759,17 @@ button.career-slot:hover {
 }
 
 .career-list-rows {
-  position: relative;
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--kit-radius-s);
+}
+
+.career .career-list-scroll {
+  position: relative;
   min-height: 0;
   overflow-y: scroll;
-  border-radius: var(--kit-radius-s);
   scrollbar-width: thin;
   scrollbar-color: var(--kit-ink-dim) transparent;
   overscroll-behavior: contain;
@@ -853,7 +889,8 @@ button.career-slot:hover {
   gap: var(--kit-space-3);
 }
 
-.career-actions .hud-action {
+.hud .career-actions .hud-action {
+  margin: 0;
   padding: calc(10 * var(--u)) calc(20 * var(--u)) calc(9 * var(--u));
   font-size: var(--kit-text-s);
 }
@@ -1174,44 +1211,121 @@ button.career-slot:hover {
   font-size: var(--kit-text-s);
 }
 
-/* Results. */
-.career-result-page {
+/*
+ * A page with little on it lies in the middle, like a sheet on a table. One that is too high for its
+ * window starts at the top and scrolls.
+ */
+.career-result-page,
+.career-match-page {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: start;
-  gap: calc(28 * var(--u));
+  grid-template-columns: minmax(0, calc(1040 * var(--u)));
+  align-content: safe center;
+  justify-content: center;
+  gap: calc(20 * var(--u));
+}
+
+/* Results. */
+.career-result-slate {
+  position: relative;
+  padding: calc(20 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
+}
+
+/* A win is lit: a lamp over the score, and brass round the slate. */
+.career-result-slate[data-won="true"] {
+  outline: calc(2 * var(--u)) solid var(--kit-brass);
+  outline-offset: calc(3 * var(--u));
+}
+
+.career-result-slate[data-won="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    60% 90% at 50% 0%,
+    var(--kit-tint-brass),
+    var(--kit-tint-brass) 20%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.career-result-where,
+.career-result-title {
+  text-align: center;
 }
 
 .career-result-title {
-  margin: 0 0 var(--kit-space-2);
+  margin: 0;
+  color: var(--kit-chalk-dim);
   font: 400 var(--kit-text-2xl) / 1.15 var(--kit-font-sign);
 }
 
-.career-result-slate {
-  padding: calc(20 * var(--u)) calc(24 * var(--u));
+[data-won="true"] > .career-result-title {
+  color: var(--kit-brass-light);
+}
+
+.career-result-far {
+  color: var(--kit-chalk);
+  font-size: var(--kit-text-4xl);
 }
 
 .career-final {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--kit-space-5);
-  margin: var(--kit-space-4) 0;
+  gap: var(--kit-space-6);
+  margin: var(--kit-space-4) 0 var(--kit-space-5);
+}
+
+.career-final-side {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--kit-space-4);
+  min-width: 0;
+}
+
+.career-final-side:last-child {
+  flex-direction: row;
+}
+
+.career-final-side .career-face {
+  flex: none;
+  width: calc(76 * var(--u));
+  height: calc(76 * var(--u));
 }
 
 .career-final-name {
-  font-size: var(--kit-text-l);
+  min-width: 0;
+  font-size: var(--kit-text-xl);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-.career-final-name:first-child {
+.career-final-side:first-child .career-final-name {
   color: var(--kit-brass-light);
   text-align: right;
 }
 
 .career-final-score {
-  font-size: var(--kit-text-4xl);
-  line-height: 1;
+  font-size: calc(1.5 * var(--kit-text-5xl));
+  line-height: 0.95;
+}
+
+[data-won="false"] .career-final-score {
+  color: var(--kit-chalk-dim);
+}
+
+.career-result-halves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--kit-space-5) calc(44 * var(--u));
+  margin-top: var(--kit-space-4);
+}
+
+.career-result-halves .career-figures {
+  margin: 0;
 }
 
 .career-compared[data-better="true"] {
@@ -1219,64 +1333,159 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
-.career-compare td {
-  font-size: var(--kit-text-m);
+.career-event-rounds :is(th, td):last-child,
+.career-compare :is(th, td):not(:first-child),
+.career-path :is(th, td):last-child {
+  text-align: right;
 }
 
-.career-result-notes {
+.career-path-score[data-won="false"] {
+  color: var(--kit-alarm);
+}
+
+.career-result-notes,
+.career-result-page > .career-actions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--kit-space-3);
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--kit-space-1) var(--kit-space-6);
+  text-align: center;
 }
 
-.career-result-notes .career-figures {
-  width: 100%;
+.career-result-page > .career-actions {
+  align-items: center;
 }
 
-/* Before a match. */
-.career-match-page {
+.career-result-sums {
   display: grid;
-  grid-template-columns: calc(360 * var(--u)) minmax(0, 1fr);
-  align-items: start;
-  gap: calc(36 * var(--u));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(44 * var(--u));
+  padding: 0 calc(34 * var(--u));
 }
 
-.career-opponent {
-  padding: calc(22 * var(--u)) calc(24 * var(--u));
+/* Before a match: the two of them, and between them what it is about. */
+.career-match-page {
+  grid-template-columns: minmax(0, calc(1180 * var(--u)));
 }
 
-.career-opponent .career-face,
-.career-licence .career-face {
-  width: calc(132 * var(--u));
-  height: calc(132 * var(--u));
-  margin-bottom: var(--kit-space-4);
+.career-versus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: calc(28 * var(--u));
 }
 
-.career-match-ways {
+.career-versus-middle {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--kit-space-4);
+  align-items: center;
+  justify-content: center;
+  gap: var(--kit-space-2);
+  text-align: center;
+}
+
+.career-match-event {
+  margin: 0;
+  font: 400 var(--kit-text-2xl) / 1.15 var(--kit-font-sign);
+}
+
+.career-match-round {
+  color: var(--kit-brass);
+  font: 400 var(--kit-text-xl) / 1.2 var(--kit-font-sign);
+}
+
+.career-versus-middle .career-figures {
+  width: 100%;
+  margin: var(--kit-space-4) 0;
+}
+
+.career-versus-middle .career-figure:last-child {
+  border-bottom: 1px solid var(--kit-edge);
+}
+
+.career-versus-middle .career-figure dd {
+  font-size: var(--kit-text-l);
+}
+
+.career-side-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: calc(20 * var(--u)) calc(24 * var(--u));
+  text-align: center;
+}
+
+.career-side-card .career-face,
+.career-licence .career-face {
+  flex: none;
+  width: calc(124 * var(--u));
+  height: calc(124 * var(--u));
+  margin-bottom: var(--kit-space-3);
+}
+
+.career-side-card .career-figures {
+  width: 100%;
+  margin: var(--kit-space-3) 0 0;
+}
+
+.career-ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: calc(28 * var(--u));
 }
 
 .career-way {
-  display: grid;
-  grid-template-columns: calc(230 * var(--u)) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--kit-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+  text-align: center;
 }
 
-.career-way .hud-action {
-  padding-inline: var(--kit-space-4);
+.career-match-page > .career-field {
+  justify-content: center;
 }
 
 /* Somebody's page, and one's own history. */
 .career-person {
   display: grid;
-  grid-template-columns: calc(300 * var(--u)) minmax(0, 1fr);
+  grid-template-columns: calc(280 * var(--u)) minmax(0, calc(1000 * var(--u)));
+  align-content: safe center;
   align-items: start;
   gap: calc(36 * var(--u));
+}
+
+/* With nothing on record it is as small as what there is to say. */
+.career-person[data-bare="true"] {
+  grid-template-columns: calc(280 * var(--u)) minmax(0, calc(460 * var(--u)));
+  align-items: center;
+  justify-content: center;
+}
+
+.career-person-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(320 * var(--u)), 1fr));
+  align-items: start;
+  gap: var(--kit-space-5) calc(32 * var(--u));
+}
+
+.career-person-part {
+  min-width: 0;
+}
+
+.career-person-part > .career-label {
+  margin-bottom: var(--kit-space-2);
+  color: var(--kit-brass);
+}
+
+.career-person-title {
+  padding: calc(4 * var(--u)) 0;
+  font-size: var(--kit-text-s);
+}
+
+.career-person-parts .career-table :is(th, td):last-child {
+  text-align: right;
 }
 
 .career-person-who {
@@ -1299,7 +1508,7 @@ button.career-slot:hover {
 .career-person-more {
   display: flex;
   flex-direction: column;
-  gap: var(--kit-space-3);
+  gap: var(--kit-space-5);
   min-width: 0;
 }
 
@@ -1417,6 +1626,14 @@ button.career-slot:hover {
   grid-column: 1 / -1;
 }
 
+.career-training-drills > .career-label {
+  margin-bottom: var(--kit-space-3);
+}
+
+.career-training-hand > .career-part-top {
+  margin-bottom: var(--kit-space-4);
+}
+
 .career-attributes {
   display: grid;
   gap: var(--kit-space-3);
@@ -1443,6 +1660,10 @@ button.career-slot:hover {
   grid-column: 1 / -1;
   color: var(--kit-ink-dim);
   font-size: var(--kit-text-xs);
+}
+
+.career-training-plan .career-heading {
+  margin-bottom: var(--kit-space-3);
 }
 
 .career-training-plan {
@@ -1537,9 +1758,11 @@ button.career-slot:hover {
   line-height: 1.3;
 }
 
-.career-buy {
+.hud .career-buy {
   grid-row: 1 / span 2;
   grid-column: 3;
+  align-self: center;
+  margin: 0;
   padding: calc(8 * var(--u)) var(--kit-space-2) calc(7 * var(--u));
   font-size: var(--kit-text-s);
   letter-spacing: 0.04em;
@@ -1548,7 +1771,7 @@ button.career-slot:hover {
 /* Messages. */
 .career-letter {
   padding: calc(24 * var(--u)) calc(26 * var(--u));
-  align-self: start;
+  min-height: calc(320 * var(--u));
   max-height: 100%;
   box-sizing: border-box;
 }
@@ -1559,6 +1782,8 @@ button.career-slot:hover {
 
 .career-messages {
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-rows: fit-content(100%);
+  align-content: center;
 }
 
 .career-letter-from {
@@ -1591,6 +1816,10 @@ button.career-slot:hover {
   gap: var(--kit-space-4);
 }
 
+.career-create-form > .career-part-top:not(:first-child) {
+  margin-top: var(--kit-space-4);
+}
+
 .career-create-names,
 .career-create-facts,
 .career-create-face {
@@ -1605,6 +1834,10 @@ button.career-slot:hover {
 
 .career-input {
   width: 0;
+}
+
+.career-create-form .career-select {
+  flex: 0 1 calc(160 * var(--u));
 }
 
 .career-problem {
@@ -1724,8 +1957,6 @@ button.career-slot:hover {
 /* Squarer windows: one column, and the page scrolls. */
 @media (max-aspect-ratio: 149 / 100) {
   .career-office,
-  .career-result-page,
-  .career-match-page,
   .career-money,
   .career-training,
   .career-create,
@@ -1736,6 +1967,21 @@ button.career-slot:hover {
   .career-split {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .career-versus {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--kit-space-5);
+  }
+
+  .career-versus-middle {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .career-ways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--kit-space-5);
   }
 
   .career-rail {
@@ -1755,7 +2001,8 @@ button.career-slot:hover {
     position: static;
   }
 
-  .career-person {
+  .career-person,
+  .career-person[data-bare="true"] {
     grid-template-columns: calc(230 * var(--u)) minmax(0, 1fr);
     gap: var(--kit-space-6);
   }

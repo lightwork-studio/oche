@@ -647,6 +647,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./store/art")).storeArt(),
   },
   {
+    name: "career-title",
+    description:
+      "The title with the way to the career on it, and the career behind it, from its office to back here.",
+    load: async () => (await import("./career/scenes")).careerFromTitle(),
+  },
+  {
     name: "career-new",
     description:
       "Making a player for a new career: the form, with the licence as it will be printed beside it.",
@@ -689,12 +695,14 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "career-match",
-    description: "Before a match: the opponent's card, and the ways to take it.",
+    description:
+      "Before a match: both players side by side, what is at stake, and the ways to take it.",
     load: async () => (await import("./career/scenes")).careerAt("match", { kind: "match" }),
   },
   {
     name: "career-result",
-    description: "After a match: the score and what it means.",
+    description:
+      "After a lost match: the score, both players' figures and the way through the draw.",
     load: async () => (await import("./career/scenes")).careerAt("after", { kind: "match-result" }),
   },
   {
@@ -704,9 +712,9 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "career-player",
-    description: "The page of somebody on the tour.",
-    load: async () =>
-      (await import("./career/scenes")).careerAt("tour", { kind: "player", person: 7 }),
+    description:
+      "The page of somebody the player has met: figures, places, last events, seasons, titles.",
+    load: async () => (await import("./career/scenes")).opponentsPage(),
   },
   {
     name: "career-history",

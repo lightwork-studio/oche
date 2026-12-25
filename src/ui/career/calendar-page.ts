@@ -21,7 +21,7 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     filter = id;
     draw();
   });
-  const side = el("aside", "career-side", "career-event");
+  const side = el("aside", "career-side hud-scrolls career-fades", "career-event");
   const rows = createLongList({
     testId: "career-events",
     label: "Calendar",

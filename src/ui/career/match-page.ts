@@ -13,13 +13,17 @@ const MODES: readonly {
   readonly text: string;
 }[] = [
   { mode: "play", name: "Play it", text: "Every leg, from the first dart." },
-  { mode: "join", name: "Join at the end", text: "Only the leg that decides it, if it comes to one." },
+  {
+    mode: "join",
+    name: "Join at the end",
+    text: "Only the leg that decides it, if it comes to one.",
+  },
   { mode: "simulate", name: "Let it happen", text: "As you play lately, or a little worse." },
 ];
 
 /** Before a match: the two of them side by side, what it is about, and how the player wants to take it. */
 export const matchPage: PageMaker<"match"> = (hands) => {
-  const element = el("div", "career-match-page hud-scrolls", "career-match");
+  const element = el("div", "career-match-page hud-scrolls career-fades", "career-match");
   return {
     element,
     title: "Your match",
@@ -72,8 +76,7 @@ export const matchPage: PageMaker<"match"> = (hands) => {
         ...(career.match === null ? [size] : []),
       );
     },
-    first: () =>
-      element.querySelector<HTMLElement>("[data-testid^=career-take]:not(:disabled)"),
+    first: () => element.querySelector<HTMLElement>("[data-testid^=career-take]:not(:disabled)"),
   };
 };
 

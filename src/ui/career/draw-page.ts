@@ -105,7 +105,7 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
   };
 
   const tree = (draw: DrawView): HTMLElement => {
-    const board = el("div", "career-tree hud-chalkboard", "career-tree");
+    const board = el("div", "career-tree hud-chalkboard hud-scrolls", "career-tree");
     const way = new Set(
       followed === null ? [] : pathOf(draw, followed).map((m) => `${m.round}:${m.match}`),
     );
@@ -187,7 +187,7 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
     );
     pages.show(String(draw.rounds.indexOf(shown)));
     turnRound = pages.turn;
-    const list = el("div", "career-round hud-scrolls", "career-round-matches");
+    const list = el("div", "career-round hud-scrolls career-fades", "career-round-matches");
     list.tabIndex = 0;
     if (shown.groups.length > 0) {
       list.append(
@@ -267,7 +267,9 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
       );
       bar.replaceChildren(row, tabs.element, me);
     },
-    first: () => body.querySelector<HTMLElement>("[data-at=true], .career-match, .hud-scrolls"),
+    first: () =>
+      body.querySelector<HTMLElement>("[data-at=true]") ??
+      body.querySelector<HTMLElement>(".career-match, .career-round"),
     press(press) {
       if (press === "reroll" && !me.hidden) {
         me.click();
@@ -289,7 +291,7 @@ function winnerOf(view: DrawView): PersonId | null {
 
 /** The sections, each with who is still in it. */
 function rail(view: DrawView, open: number, onOpen: (index: number) => void): HTMLElement {
-  const list = el("nav", "career-rail", "career-sections");
+  const list = el("nav", "career-rail hud-scrolls career-fades", "career-sections");
   list.setAttribute("aria-label", "Sections of the draw");
   if (view.sections.length < 2) list.hidden = true;
   view.sections.forEach((s, i) => {

@@ -10,6 +10,7 @@ import {
   type Activity,
   CAREER_VERSION,
   type Career,
+  type MatchLine,
   type Message,
   type MessageCause,
   type MessageView,
@@ -200,6 +201,7 @@ export function sampleCareer(name: SampleName): Career {
     messages,
     nextMessage: messages.length + 1,
     matches: now,
+    events: [],
     meetings: metIn(matches),
     bests: {
       highestFinish: pub ? 40 : 161,
@@ -277,11 +279,28 @@ const HISTORY: readonly SeasonRecord[] = [
 
 const FRESH_WEEK = { stage: "plan", done: [], booked: [] } as const;
 
+/** A match with both players' numbers, made up from its averages and its score. */
+function withNumbers(match: MatchLine): MatchLine {
+  const side = (average: number, legs: number, s180: number, finish: number | null) => ({
+    average,
+    firstNine: Math.round((average * 1.06 + legs) * 10) / 10,
+    doubles: legs * 2 + 3,
+    doublesHit: legs,
+    s180,
+    highestFinish: legs === 0 ? null : finish,
+  });
+  const { average, theirAverage, score, s180, highestFinish } = match;
+  return {
+    ...match,
+    numbers: [
+      side(average, score[0], s180, highestFinish),
+      side(theirAverage, score[1], Math.max(0, Math.round((theirAverage - 86) / 4)), 84),
+    ],
+  };
+}
+
 /** The score against everybody in `matches`, on top of `before`. */
-function metIn(
-  matches: Career["matches"],
-  before: Career["meetings"] = [],
-): Career["meetings"] {
+function metIn(matches: Career["matches"], before: Career["meetings"] = []): Career["meetings"] {
   const all = new Map(before.map((m) => [m.person, m]));
   for (const { opponent: person, won } of matches) {
     const met = all.get(person) ?? { person, won: 0, lost: 0 };
@@ -416,6 +435,14 @@ function goToMatch(career: Career): Career {
     step: career.step + 1,
     matches: [...career.matches, ...played],
     meetings: metIn(played, career.meetings),
+    events: [
+      {
+        event: plan.id,
+        matches: played.map(withNumbers),
+        place: [placeOf(world), null],
+        over: false,
+      },
+    ],
     world: {
       ...world,
       running: [draw],
@@ -476,6 +503,11 @@ function finishWeek(career: Career): Career {
     ...career,
     step: career.step + 1,
     world: after,
+    events: career.events.map((e) => ({
+      ...e,
+      place: [e.place[0], placeOf(after)] as const,
+      over: true,
+    })),
     week: { ...FRESH_WEEK, opened: { attributes, freshness, form } },
     plan: { ...career.plan, thisWeek: null },
     lastWeek: {
@@ -786,6 +818,10 @@ export const sampleApi: CareerApi = {
     return change(career, {
       world: { ...career.world, due: null, entries, running: [draw] },
       matches: [...career.matches, { ...match, simulated: true }],
+      events: career.events.map((e) => ({
+        ...e,
+        matches: [...e.matches, withNumbers({ ...match, simulated: true })],
+      })),
       meetings: metIn([match], career.meetings),
       money: {
         ...career.money,

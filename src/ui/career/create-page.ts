@@ -66,7 +66,7 @@ export function createPage(
   seed: string,
   { onStart }: { readonly onStart: (player: NewCareer) => void },
 ): PageView {
-  const element = el("div", "career-create hud-scrolls", "career-create");
+  const element = el("div", "career-create hud-scrolls career-fades", "career-create");
   const rng = createRng(`career:create:${seed}`);
   let player = startingPlayer(seed);
   let tried = false;

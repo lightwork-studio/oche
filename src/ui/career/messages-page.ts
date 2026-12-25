@@ -10,7 +10,7 @@ export const messagesPage: PageMaker<"messages"> = (hands, page) => {
   const element = el("div", "career-split career-messages", "career-messages");
   let picked = page.message ?? null;
   let shown: readonly MessageRow[] = [];
-  const side = el("aside", "career-side career-letter hud-cardstock", "career-letter");
+  const side = el("aside", "career-side career-letter hud-cardstock hud-scrolls", "career-letter");
   const rows = createLongList({
     testId: "career-inbox-list",
     label: "Messages",

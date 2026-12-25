@@ -10,6 +10,7 @@ import { createSettingsPanel } from "../settings-panel";
 import { calendarPage } from "./calendar-page";
 import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
+import { createFades } from "./fades";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
@@ -87,6 +88,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const prompts = el("div", "hud-prompts", "pad-prompts");
   prompts.hidden = true;
   hud.append(desk, ask, prompts);
+  const fades = createFades(desk);
   root.append(hud);
 
   /** The pages from the office to the one on show, as they were left. */
@@ -215,7 +217,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const drawTop = (title: string): void => {
     if (career === null) {
-      top.replaceChildren(backButton(), text(el("h1", "career-title"), title));
+      top.replaceChildren(
+        ...(options.onQuit === undefined ? [] : [backButton()]),
+        text(el("h1", "career-title"), title),
+      );
       return;
     }
     const strip = stripOf(source());
@@ -261,12 +266,18 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     nav.append(b);
     return b;
   });
+  if (options.onQuit !== undefined) {
+    const leave = button("career-nav-button career-leave", "career-leave", "To the title", () =>
+      options.onQuit?.(),
+    );
+    nav.append(leave);
+  }
 
   const openQuestion = (question: Question): void => {
     const card = el("div", "hud-panel career-ask-card");
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-label", question.title);
-    const list = el("div", "career-answers hud-scrolls");
+    const list = el("div", "career-answers hud-scrolls career-fades");
     for (const answer of question.answers) {
       const b = button("career-answer", `career-answer-${answer.id}`, "", () => {
         closeQuestion();
@@ -345,6 +356,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     const { colours, textSize } = settings.get();
     root.dataset.colours = colours;
     root.dataset.textSize = textSize;
+    fades.mark();
   };
   showLooks();
   const unsubscribe = settings.subscribe(showLooks);
@@ -411,6 +423,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     dispose() {
       window.removeEventListener("keydown", onKey);
       unsubscribe();
+      fades.dispose();
       focus.dispose();
       panel.dispose();
       hud.remove();

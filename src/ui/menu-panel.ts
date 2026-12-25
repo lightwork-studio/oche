@@ -14,6 +14,7 @@ import { button, el, overlay, text } from "./menu-parts";
  *   it stands), New run with a field for a seed (left empty, the game picks one), the Record book
  *   (`progress-panel.ts`) and Settings.
  *   The daily run is one quiet button, with the date and the day's best on it (`daily-panel.ts`).
+ *   The career has a quiet button as well, where there is one to go to.
  *   While runs aren't saved, because the save is from a newer version, it says so. The desktop
  *   build adds Quit game, since a fullscreen window has no close button. Somebody new is offered the
  *   lesson first, with New run right under it. Later the lesson is a quiet button further down.
@@ -47,6 +48,8 @@ export interface MenuPanelOptions {
   readonly onQuitToMenu: () => void;
   readonly onSettings: () => void;
   readonly onOpenBook: () => void;
+  /** The way to the career, or nothing for a title without one. */
+  readonly onCareer?: (() => void) | undefined;
   readonly onStartLesson: () => void;
   /** The daily run, with the day its button said. */
   readonly onStartDaily: (day: string) => void;
@@ -120,6 +123,14 @@ export function createMenuPanel(
     titlePair,
     titleNote,
   );
+  const { onCareer } = options;
+  if (onCareer !== undefined) {
+    const pair = el("div", "hud-menu-pair");
+    pair.append(
+      button("hud-action hud-action-quiet hud-menu-button", "open-career", "Career", onCareer),
+    );
+    titlePair.before(pair);
+  }
   const desktop = desktopBridge(win);
   const quitGame =
     desktop === null

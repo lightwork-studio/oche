@@ -1,6 +1,5 @@
-import type { MatchStats } from "../../core/career/match/tally";
 import type { EventId } from "../../core/career/tour/types";
-import type { MatchLine } from "../../core/career/types";
+import type { EventReport, MatchLine, MatchNumbers } from "../../core/career/types";
 import type { PersonId } from "../../core/career/world/types";
 import {
   average,
@@ -9,11 +8,10 @@ import {
   money,
   moveOf,
   ordinal,
-  percent,
   shortName,
   signedMoney,
 } from "./format";
-import { seasonAverage } from "./office-model";
+import type { Figure } from "./office-model";
 import { type CareerSource, personIn, planIn, playerIn } from "./source";
 
 /** The page after a match. */
@@ -26,105 +24,94 @@ export interface MatchResultView {
   readonly opponent: PersonId;
   readonly event: EventId;
   readonly rows: readonly Compared[];
+  /** Every round the player has played in this event, this match last. */
+  readonly path: readonly PathRow[];
   /** Short lines about what it means. */
   readonly notes: readonly string[];
 }
 
-/** One figure of the match: yours, theirs, and yours over the season. */
+/** One figure of the match, yours and theirs. */
 export interface Compared {
   readonly label: string;
   readonly you: string;
   readonly them: string;
-  readonly season: string;
   /** Who was better at it. */
   readonly better: "you" | "them" | null;
 }
 
-/**
- * The player's last match. Its line in the career has the averages and the best finish. Whoever just
- * played it at the board has all of both sides' figures (`statsOf`) and hands them in.
- */
-export function matchResultOf(
-  source: CareerSource,
-  stats: readonly [you: MatchStats, them: MatchStats] | null = null,
-): MatchResultView | null {
-  const match = source.career.matches.at(-1);
-  if (match === undefined) return null;
+/** One match on the way through a draw. */
+export interface PathRow {
+  readonly round: string;
+  readonly opponent: PersonId;
+  readonly name: string;
+  readonly score: string;
+  readonly average: string;
+  readonly won: boolean;
+}
+
+/** The player's last match, with the way there. */
+export function matchResultOf(source: CareerSource): MatchResultView | null {
+  const report = source.career.events.at(-1);
+  const match = report?.matches.at(-1);
+  if (report === undefined || match === undefined) return null;
   const them = personIn(source, match.opponent);
+  const plan = planIn(source, match.event);
+  const champion = match.won && match.round === plan?.rounds.at(-1)?.name;
   return {
     won: match.won,
-    title: match.won ? "Game shot, and the match" : "Beaten",
-    where: `${planIn(source, match.event)?.name ?? "Your match"}, ${match.round.toLowerCase()}`,
+    title: champion ? "Champion" : match.won ? "Game shot, and the match" : "Beaten",
+    where: `${plan?.name ?? "Your match"}, ${match.round.toLowerCase()}`,
     score: match.score,
     names: [shortName(playerIn(source)), shortName(them)],
     opponent: match.opponent,
     event: match.event,
-    rows: stats === null ? shortRows(source, match) : fullRows(source, stats),
+    rows: rowsOf(match),
+    path: pathOf(source, report),
     notes: notesOf(source, match),
   };
 }
 
-const points = (n: number | null): string => (n === null ? "–" : average(n));
-const whole = (n: number | null): string => (n === null ? "–" : String(n));
-
-function better(you: number | null, them: number | null): Compared["better"] {
-  const [mine, theirs] = [you ?? 0, them ?? 0];
-  return mine === theirs ? null : mine > theirs ? "you" : "them";
+function pathOf(source: CareerSource, { matches }: EventReport): readonly PathRow[] {
+  return matches.map((m) => ({
+    round: m.round,
+    opponent: m.opponent,
+    name: shortName(personIn(source, m.opponent)),
+    score: `${m.score[0]}–${m.score[1]}`,
+    average: average(m.average),
+    won: m.won,
+  }));
 }
 
-function shortRows({ career }: CareerSource, match: MatchLine): readonly Compared[] {
-  return [
-    {
-      label: "Average",
-      you: average(match.average),
-      them: average(match.theirAverage),
-      season: points(seasonAverage(career.season)),
-      better: better(match.average, match.theirAverage),
-    },
-    { label: "180s", you: String(match.s180), them: "", season: "", better: null },
-    {
-      label: "Highest finish",
-      you: whole(match.highestFinish),
-      them: "",
-      season: whole(career.bests.highestFinish),
-      better: null,
-    },
-  ];
-}
-
-function fullRows(
-  { career }: CareerSource,
-  [you, them]: readonly [MatchStats, MatchStats],
-): readonly Compared[] {
-  const { stats } = career.season;
+function rowsOf(match: MatchLine): readonly Compared[] {
   const row = (
     label: string,
-    value: (s: MatchStats) => number | null,
-    text: (n: number | null) => string,
-    season = "",
+    you: number | null,
+    them: number | null,
+    text: (n: number) => string = String,
   ): Compared => ({
     label,
-    you: text(value(you)),
-    them: text(value(them)),
-    season,
-    better: better(value(you), value(them)),
+    you: you === null ? "–" : text(you),
+    them: them === null ? "–" : text(them),
+    better: (you ?? 0) === (them ?? 0) ? null : (you ?? 0) > (them ?? 0) ? "you" : "them",
   });
+  const averages = row("Average", match.average, match.theirAverage, average);
+  if (match.numbers === undefined) return [averages];
+  const [you, them] = match.numbers;
   return [
-    row("Average", (s) => s.average, points, points(seasonAverage(career.season))),
-    row("First nine darts", (s) => s.firstNine, points),
-    row("180s", (s) => s.s180, whole),
-    {
-      ...row("Doubles", (s) => s.finishing, percent),
-      you: hits(you),
-      them: hits(them),
-      season: percent(stats.doubles === 0 ? null : stats.doublesHit / stats.doubles),
-    },
-    row("Highest finish", (s) => s.highestFinish, whole, whole(career.bests.highestFinish)),
+    averages,
+    row("First nine darts", you.firstNine, them.firstNine, average),
+    row("180s", you.s180, them.s180),
+    { ...row("Doubles", share(you), share(them)), you: hits(you), them: hits(them) },
+    row("Highest finish", you.highestFinish, them.highestFinish),
   ];
+}
+
+function share({ doubles, doublesHit }: MatchNumbers): number | null {
+  return doubles === 0 ? null : doublesHit / doubles;
 }
 
 /** `4 of 11`, which says more than a share of so few. */
-function hits({ doubles, doublesHit }: MatchStats): string {
+function hits({ doubles, doublesHit }: MatchNumbers): string {
   return doubles === 0 ? "–" : `${doublesHit} of ${doubles}`;
 }
 
@@ -161,15 +148,9 @@ export interface EventResultView {
   readonly money: string;
   /** What is left of it. */
   readonly kept: string;
-  readonly path: readonly {
-    readonly round: string;
-    readonly opponent: PersonId;
-    readonly name: string;
-    readonly score: string;
-    readonly average: string;
-    readonly won: boolean;
-  }[];
-  readonly figures: readonly { readonly label: string; readonly value: string }[];
+  readonly champion: boolean;
+  readonly path: readonly PathRow[];
+  readonly figures: readonly Figure[];
   readonly ranking: {
     readonly name: string;
     readonly before: string;
@@ -181,39 +162,36 @@ export interface EventResultView {
 
 /** The events the last week brought to an end for the player, the first first. */
 export function lastEvents({ career }: CareerSource): readonly EventId[] {
-  return [...new Set((career.lastWeek?.matches ?? []).map(({ event }) => event))];
+  const played = new Set((career.lastWeek?.matches ?? []).map(({ event }) => event));
+  return career.events.filter(({ event, over }) => over && played.has(event)).map((e) => e.event);
 }
 
 export function eventResultOf(source: CareerSource, event: EventId): EventResultView | null {
   const { career } = source;
   const plan = planIn(source, event);
-  const matches = career.matches.filter((m) => m.event === event);
-  const last = matches.at(-1);
-  if (plan === null || last === undefined) return null;
+  const report = career.events.find((e) => e.event === event);
+  const last = report?.matches.at(-1);
+  if (plan === null || report === undefined || last === undefined) return null;
+  const { matches } = report;
   const lines = career.money.lines.filter((l) => l.event === event);
   const sum = (sign: 1 | -1): number =>
     lines.filter((l) => l.amount * sign > 0).reduce((all, l) => all + l.amount * sign, 0);
   const [came, went] = [sum(1), sum(-1)];
-  const [before, after] = career.lastWeek?.place ?? [null, null];
+  const [before, after] = report.place;
+  const champion = last.won && last.round === plan.rounds.at(-1)?.name;
   const finishes = matches.map((m) => m.highestFinish ?? 0);
   const mean = matches.reduce((all, m) => all + m.average, 0) / matches.length;
   return {
     event,
     name: plan.name,
-    title: last.won && last.round === plan.rounds.at(-1)?.name ? "Winner" : last.round,
+    title: champion ? "Champion" : last.round,
+    champion,
     money: money(came),
     kept:
       went === 0
         ? "All of it yours."
         : `${money(went)} went on getting there and on tax: ${signedMoney(came - went)} in the end.`,
-    path: matches.map((m) => ({
-      round: m.round,
-      opponent: m.opponent,
-      name: shortName(personIn(source, m.opponent)),
-      score: `${m.score[0]}–${m.score[1]}`,
-      average: average(m.average),
-      won: m.won,
-    })),
+    path: pathOf(source, report),
     figures: [
       { label: "Average", value: average(mean) },
       { label: "Best match", value: average(Math.max(...matches.map((m) => m.average))) },

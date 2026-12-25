@@ -58,6 +58,9 @@ export function createLongList(options: LongListOptions): LongList {
   control.tabIndex = 0;
   control.setAttribute("role", "listbox");
   control.setAttribute("aria-label", options.label);
+  // The rows scroll inside, so what fades out at the edges isn't the light round the list.
+  const scroller = el("div", "career-list-scroll hud-scrolls career-fades");
+  control.append(scroller);
   element.append(head, control);
 
   let rows: readonly ListRow[] = [];
@@ -81,12 +84,12 @@ export function createLongList(options: LongListOptions): LongList {
   /** Scrolls the list only, never the page round it. */
   const scrollTo = (item: HTMLElement, block: ScrollLogicalPosition): void => {
     const [top, bottom] = [item.offsetTop, item.offsetTop + item.offsetHeight];
-    const { clientHeight, scrollTop } = control;
+    const { clientHeight, scrollTop } = scroller;
     const edge = item.offsetHeight;
-    if (block === "center") control.scrollTop = (top + bottom - clientHeight) / 2;
-    else if (top - edge < scrollTop) control.scrollTop = top - edge;
+    if (block === "center") scroller.scrollTop = (top + bottom - clientHeight) / 2;
+    else if (top - edge < scrollTop) scroller.scrollTop = top - edge;
     else if (bottom + edge > scrollTop + clientHeight) {
-      control.scrollTop = bottom + edge - clientHeight;
+      scroller.scrollTop = bottom + edge - clientHeight;
     }
   };
   const open = (): void => {
@@ -104,7 +107,7 @@ export function createLongList(options: LongListOptions): LongList {
   });
   control.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    const page = Math.max(1, Math.floor(control.clientHeight / (items[0]?.offsetHeight || 1)) - 2);
+    const page = Math.max(1, Math.floor(scroller.clientHeight / (items[0]?.offsetHeight || 1)) - 2);
     if (e.key === "Enter" || e.key === " ") {
       if (!e.repeat) open();
     } else if (e.key === "PageDown") setCursor(cursor + page, "nearest");
@@ -146,7 +149,7 @@ export function createLongList(options: LongListOptions): LongList {
         }
       });
       items = made;
-      control.replaceChildren(...all);
+      scroller.replaceChildren(...all);
       control.hidden = rows.length === 0;
       setCursor(at, "center");
     },

@@ -19,7 +19,7 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
     draw();
   });
   const about = line("", "career-quiet", "career-list-about");
-  const side = el("aside", "career-side", "career-pick");
+  const side = el("aside", "career-side hud-scrolls career-fades", "career-pick");
   const rows = createLongList({
     testId: "career-ranking",
     label: "Ranking",

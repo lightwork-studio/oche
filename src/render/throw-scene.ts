@@ -307,7 +307,11 @@ function singleLeg(ctx: SceneContext, options: ThrowSceneOptions): OcheGame {
  * two different boards the rings slide across (`changeover.ts`), on a body that fits both. A leg at
  * another venue moves the stage there. A power cut dims the lights.
  */
-export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
+export function ocheScene(
+  ctx: SceneContext,
+  game: OcheGame,
+  { onCareer }: { readonly onCareer?: (() => void) | undefined } = {},
+): SceneView {
   const { root, input, pads, settings, audio } = ctx;
   const stage = createStage(root, game.state.board, game.venue, widestRadius(game.state));
   const cleanups: (() => void)[] = [() => game.dispose?.(), () => stage.dispose()];
@@ -375,6 +379,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       onChooseHints: (on) => game.chooseHints?.(on),
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
+      ...(onCareer === undefined ? {} : { onCareer }),
       onStartLesson: () => game.startLesson?.(),
       onStartDaily: (day) => game.startDaily?.(day),
       onContinueDaily: () => game.continueDaily?.(),
