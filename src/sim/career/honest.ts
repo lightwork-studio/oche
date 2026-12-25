@@ -10,15 +10,16 @@ import { QUIET_STAGE, type Stage } from "../../core/career/match/pressure";
 import type { MatchSetup } from "../../core/career/match/setup";
 import { simulateLegs, simulateRest } from "../../core/career/match/simulate";
 import { statsOf } from "../../core/career/match/tally";
-import type { Attributes } from "../../core/career/player/attributes";
+import { type Attributes, evenAttributes } from "../../core/career/player/attributes";
 import {
   COUNTED_LEGS,
   expectedOf,
   type PlayedLeg,
+  type PlayerStrength,
   strengthOf,
   trimPlayedLegs,
 } from "../../core/career/player/form";
-import { FRESH, type Shape } from "../../core/career/player/hand";
+import { type Difficulty, FRESH, type Shape } from "../../core/career/player/hand";
 import { opponentProfile } from "../../core/career/world/strength";
 import { createRng } from "../../core/rng";
 import { botStep, careerBot, playMatch, type Thrower } from "./practise";
@@ -44,47 +45,73 @@ export interface HonestCase {
   readonly seed: string;
 }
 
-/** The bot shows itself fresh and calm, then the same player plays and is simulated in `shape`. */
-export function honesty({
-  skill,
-  attributes,
-  shape = {},
-  decidersOn,
-  darts,
-  seed,
-}: HonestCase): Honesty {
-  const against = (average: number, finishing: number): Omit<MatchSetup, "firstStarter"> => ({
+/** Matches against somebody with these numbers, first to 9 legs on a quiet stage. */
+function against(
+  attributes: Attributes,
+  shape: Shape,
+  { average, finishing }: Pick<PlayerStrength, "average" | "finishing">,
+): Omit<MatchSetup, "firstStarter"> {
+  return {
     length: { legs: 9 },
     attributes,
-    shape: FRESH,
+    shape,
     opponent: { name: "As good", profile: opponentProfile({ average, finishing }), nerve: 50 },
     stage: QUIET_STAGE,
-  });
-  const play = (setup: Omit<MatchSetup, "firstStarter">, name: string, most: number) => {
-    const bot = careerBot(skill, createRng(`${seed}/${name}/bot`));
-    const rng = createRng(`${seed}/${name}/play`);
-    const legs: LegRecord[] = [];
-    const own: PlayedLeg[] = [];
-    for (let left = most, i = 0; left > 0; i++) {
-      const match = playMatch({ ...setup, firstStarter: i % 2 === 0 ? 0 : 1 }, bot, rng, left);
-      legs.push(...match.legs);
-      own.push(...playedLegsOf(match));
-      left -= Math.max(1, statsOf(match.legs.map((l) => l.tallies[0])).darts);
-    }
-    return { legs, own };
   };
+}
 
-  // Against a guess first, then against somebody as good.
-  const guess = expectedOf(attributes);
-  const first = strengthIn(play(against(guess.average, guess.finishing), "guess", darts / 2).own);
-  const shown = strengthIn(play(against(first.average, first.finishing), "shown", darts).own);
-  const equal = against(shown.average, shown.finishing);
+/** One match after the other, until the bot has thrown `darts`. `own` is what it threw itself. */
+function playMany(
+  skill: Thrower,
+  setup: Omit<MatchSetup, "firstStarter">,
+  darts: number,
+  seed: string,
+): { readonly legs: readonly LegRecord[]; readonly own: readonly PlayedLeg[] } {
+  const bot = careerBot(skill, createRng(`${seed}/bot`));
+  const rng = createRng(`${seed}/play`);
+  const legs: LegRecord[] = [];
+  const own: PlayedLeg[] = [];
+  for (let left = darts, i = 0; left > 0; i++) {
+    const match = playMatch({ ...setup, firstStarter: i % 2 === 0 ? 0 : 1 }, bot, rng, left);
+    legs.push(...match.legs);
+    own.push(...playedLegsOf(match));
+    left -= Math.max(1, statsOf(match.legs.map((l) => l.tallies[0])).darts);
+  }
+  return { legs, own };
+}
+
+/** The strength with these attributes after every thirty of the legs, on average. */
+function ratedBy(own: readonly PlayedLeg[], attributes: Attributes, difficulty: Difficulty) {
+  let [average, finishing, times] = [0, 0, 0];
+  for (let to = Math.min(own.length, COUNTED_LEGS); to <= own.length; to += COUNTED_LEGS) {
+    const s = strengthOf(attributes, own.slice(Math.max(0, to - COUNTED_LEGS), to), difficulty);
+    average += s.average;
+    finishing += s.finishing;
+    times++;
+  }
+  return { average: average / times, finishing: finishing / times };
+}
+
+/** Matches of a fresh and calm bot against somebody as good: against a guess first, to find them. */
+function playEqual(
+  { skill, attributes, darts, seed }: Pick<HonestCase, "skill" | "attributes" | "darts" | "seed">,
+  shape: Shape = FRESH,
+) {
+  const guess = against(attributes, shape, expectedOf(attributes, shape));
+  const first = playMany(skill, guess, darts / 2, `${seed}/guess`).own;
+  const found = against(attributes, shape, ratedBy(first, attributes, shape.difficulty));
+  return playMany(skill, found, darts, `${seed}/shown`).own;
+}
+
+/** The bot shows itself fresh and calm, then the same player plays and is simulated in `shape`. */
+export function honesty({ shape = {}, decidersOn, ...given }: HonestCase): Honesty {
+  const { skill, attributes, darts, seed } = given;
+  const shown = ratedBy(playEqual(given), attributes, FRESH.difficulty);
   const setup = {
-    ...equal,
-    shape: { ...FRESH, ...shape },
+    ...against(attributes, { ...FRESH, ...shape }, shown),
     ...(decidersOn === undefined ? {} : { stage: decidersOn, length: { legs: 1 } }),
   };
-  const { legs } = play(setup, "played", darts);
+  const { legs } = playMany(skill, setup, darts, `${seed}/played`);
   const simulated: LegRecord[] = [];
   const rng = createRng(`${seed}/simulated`);
   for (let i = 0; simulated.length < 2000; i++) {
@@ -92,18 +119,32 @@ export function honesty({
     simulated.push(...simulateLegs(as, opponentProfile(shown), rng));
   }
   return { played: { ...numbers(legs), legs: legs.length }, simulated: numbers(simulated) };
+}
 
-  /** The strength after every thirty legs, on average. */
-  function strengthIn(own: readonly PlayedLeg[]) {
-    let [average, finishing, times] = [0, 0, 0];
-    for (let to = Math.min(own.length, COUNTED_LEGS); to <= own.length; to += COUNTED_LEGS) {
-      const s = strengthOf(attributes, own.slice(Math.max(0, to - COUNTED_LEGS), to));
-      average += s.average;
-      finishing += s.finishing;
-      times++;
-    }
-    return { average: average / times, finishing: finishing / times };
-  }
+/**
+ * How well old legs tell what a player throws after training: the average a bot really has in matches
+ * at each of the `levels`, and `rated[from][to]`, what `strengthOf` makes of the legs thrown at one level
+ * with the hand of another. Every attribute is at the level.
+ */
+export function trained(
+  skill: Thrower,
+  levels: readonly number[],
+  darts: number,
+  seed: string,
+  difficulty: Difficulty = FRESH.difficulty,
+): { readonly thrown: readonly number[]; readonly rated: readonly (readonly number[])[] } {
+  const own = levels.map((level) =>
+    playEqual(
+      { skill, attributes: evenAttributes(level), darts, seed: `${seed}/${level}` },
+      { ...FRESH, difficulty },
+    ),
+  );
+  return {
+    thrown: own.map((legs) => statsOf(legs.map((l) => l.tally)).average),
+    rated: own.map((legs) =>
+      levels.map((to) => ratedBy(legs, evenAttributes(to), difficulty).average),
+    ),
+  };
 }
 
 /** When a player leaves every match to the simulation: never, after their first dart, or at a double. */
