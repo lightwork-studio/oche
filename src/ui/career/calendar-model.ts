@@ -9,9 +9,10 @@ import type {
   RoundPlan,
 } from "../../core/career/tour/types";
 import type { Career } from "../../core/career/types";
-import { schoolPlanned, together } from "../../core/career/week/entries";
+import { PLAN_AHEAD, SAVE_FROM, schoolPlanned, together } from "../../core/career/week/entries";
 import { schoolCost } from "../../core/career/week/events";
 import { canPay } from "../../core/career/week/money";
+import { eventName } from "./cuts";
 import { dateOf, dates, dayName, lengthText, money, plural } from "./format";
 import {
   type CareerSource,
@@ -225,10 +226,6 @@ function isAutomatic({ career }: CareerSource, plan: EventPlan): boolean {
   );
 }
 
-/** How the standing plan goes about it (`enterPlanned`): how many weeks ahead, and from which week on it saves. */
-const PLAN_AHEAD = 4;
-const SAVE_FROM = 26;
-
 /** Whether the standing plan leaves the School's fee alone when it comes to an event. */
 function isSaving(source: CareerSource, plan: EventPlan): boolean {
   const { career } = source;
@@ -271,7 +268,7 @@ const SERIES: readonly { readonly kinds: readonly EventKind[]; readonly name: st
   { kinds: ["school-first"], name: "The Card School" },
   { kinds: ["floor"], name: "Floor Events" },
   { kinds: ["continental"], name: "Continental Tour" },
-  { kinds: ["thursday", "thursday-final"], name: "The Thursday Eight" },
+  { kinds: ["thursday", "thursday-final"], name: eventName("thursday") },
 ];
 
 /** What somebody like the player never plays. */

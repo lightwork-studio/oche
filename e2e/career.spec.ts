@@ -46,6 +46,11 @@ async function write(page: Page, size: (typeof TEXT_SIZES)[number]): Promise<voi
   await drawFrame(page);
 }
 
+/** A text as it stands, in a pattern. */
+function escaped(words: string): string {
+  return words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 async function open(page: Page, scenario: string): Promise<void> {
   await page.goto(scenarioUrl(scenario, "career"));
   await waitForReady(page);
@@ -573,13 +578,14 @@ test("up and down go through the form for a new player in its order", async ({ p
   }
 });
 
-test("the prize money in the calendar has a line to itself in every size of the writing", async ({
+test("the prize money in the calendar and its heading have a line each in every size of the writing", async ({
   page,
 }) => {
   await open(page, "career-calendar");
   await page.getByTestId("career-filter-all").click();
   const list = page.getByTestId("career-events");
   const cells = list.locator(".career-row > :nth-child(3)");
+  const heading = list.locator(".career-list-head > :nth-child(3)");
   for (const [width, height] of WINDOWS) {
     await page.setViewportSize({ width, height });
     for (const size of TEXT_SIZES) {
@@ -607,7 +613,41 @@ test("the prize money in the calendar has a line to itself in every size of the 
           }),
       );
       expect(wrong, `${width}x${height}, ${size}`).toEqual([]);
+      const lines = await heading.evaluate((e) => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      });
+      expect(lines, `the heading, ${width}x${height}, ${size}`).toBe(1);
     }
+  }
+});
+
+test("a screen reader hears what each button of the shop is for, and why it can't be had", async ({
+  page,
+}) => {
+  for (const scenario of ["career-pub", "career-money"]) {
+    await open(page, scenario);
+    await page.getByTestId("career-nav-money").click();
+    const buttons = page.getByTestId("career-offers").getByRole("button");
+    const names = new Set<string>();
+    let barred = 0;
+    for (const [i, b] of (await buttons.all()).entries()) {
+      const offer = page.getByTestId(`career-offer-${i}`);
+      const what = (await offer.locator(".career-offer-name").textContent()) ?? "";
+      const says = (await offer.locator(".career-offer-text").textContent()) ?? "";
+      const act = (await b.textContent()) ?? "";
+      expect(what).not.toBe("");
+      await expect(b).toHaveAccessibleName(`${act} ${what}`);
+      names.add(`${act} ${what}`);
+      await expect(b).toHaveAccessibleDescription(new RegExp(`${escaped(says)}$`));
+      if (/More than you have\.|Only for/.test(says)) {
+        await expect(b).toHaveAttribute("aria-disabled", "true");
+        barred++;
+      }
+    }
+    expect(names.size).toBe(await buttons.count());
+    expect(barred, scenario).toBeGreaterThan(0);
   }
 });
 

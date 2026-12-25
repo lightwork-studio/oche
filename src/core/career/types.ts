@@ -403,6 +403,17 @@ export interface EventReport {
   readonly place: readonly [before: number | null, after: number | null];
   /** Whether the event has been played to its end, which is when the ranking counts it. */
   readonly over: boolean;
+  /** Missing from an event that was played before reports had it. */
+  readonly money?: EventMoney;
+}
+
+/** What an event did to the account. The account itself forgets its lines after a while. */
+export interface EventMoney {
+  /** For the entry and the trip, less what was paid back. All days of the School were paid as one. */
+  readonly paid: number;
+  readonly prize: number;
+  /** What the tax took of the prize. */
+  readonly tax: number;
 }
 
 export interface Meeting {

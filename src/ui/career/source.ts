@@ -102,14 +102,11 @@ export function isDoneWith(source: CareerSource, event: EventPlan): boolean {
   let table = false;
   for (const round of draw.rounds) {
     // In a table or a team night nobody is out before it ends.
-    const own =
-      round.kind === "group" || round.kind === "team"
-        ? undefined
-        : round.matches.find(({ a, b }) => a === you || b === you);
     if (round.kind === "group" || round.kind === "team") {
       table = true;
       continue;
     }
+    const own = round.matches.find(({ a, b }) => a === you || b === you);
     // Whoever isn't in a round may only come in later, but not after a table.
     if (own === undefined) isIn = isIn && !table;
     else if (own.result !== null) {

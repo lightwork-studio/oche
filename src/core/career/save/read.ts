@@ -31,6 +31,7 @@ import {
   type DrillBest,
   type DrillInPlay,
   type DrillResult,
+  type EventMoney,
   type EventReport,
   type Gains,
   GEAR_PARTS,
@@ -393,12 +394,18 @@ const detailedLine: Read<MatchLine> = (value, path) => {
 
 const place = maybe(whole(1, 10_000));
 
-const eventReport = fields<EventReport>({
-  event,
-  matches: list(detailedLine, 100),
-  place: pair(place),
-  over: readBoolean,
-});
+const eventMoney = fields<EventMoney>({ paid: count, prize: count, tax: count });
+
+const eventReport: Read<EventReport> = (value, path) => {
+  const o = readObject(value, path, ["event", "matches", "place", "over"], ["money"]);
+  return {
+    event: event(o.event, `${path}.event`),
+    matches: list(detailedLine, 100)(o.matches, `${path}.matches`),
+    place: pair(place)(o.place, `${path}.place`),
+    over: readBoolean(o.over, `${path}.over`),
+    ...(o.money === undefined ? {} : { money: eventMoney(o.money, `${path}.money`) }),
+  };
+};
 
 const weekReport = fields<WeekReport>({
   season,

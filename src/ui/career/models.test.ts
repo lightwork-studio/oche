@@ -3,6 +3,7 @@ import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { calendarOf, eventOf } from "./calendar-model";
 import { startingPlayer } from "./create-model";
+import { cutsOf } from "./cuts";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { messagesOf, officeOf, stripOf } from "./office-model";
@@ -10,7 +11,7 @@ import { historyOf, playerOf } from "./player-model";
 import { raceList, raceOf } from "./race-model";
 import { pickOf, rankingOf } from "./rankings-model";
 import { eventResultOf, lastEvents, matchResultOf } from "./results-model";
-import { type CareerSource, drawsIn, planIn } from "./source";
+import { type CareerSource, calendarIn, drawsIn, planIn, rankingIn } from "./source";
 
 /** What the screens say about the careers the scenarios show, which are real ones. */
 const tour = sampleSource("tour");
@@ -209,6 +210,27 @@ describe("the rankings", () => {
     expect(stripOf(tour).place).toContain(String(rows[you]?.place));
   });
 
+  it("call the events what the calendar calls them", () => {
+    const lists: readonly RankingName[] = ["world", "tour", "floor", "continental"];
+    let named = 0;
+    for (const list of lists) {
+      for (const { name, events } of cutsOf(list, (id) => rankingIn(tour, id))) {
+        if (events.length === 0) continue;
+        const names = events.map(
+          (kind) => calendarIn(tour).find((p) => p.kind === kind)?.name ?? kind,
+        );
+        // "Seaside Classic, Double-In", or the series without its night.
+        for (const [i, part] of name.split(", ").entries()) {
+          expect(names[i]?.replace(/:.*/, "")).toBe(`The ${part}`);
+          named++;
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(8);
+    const text = cutsOf("world", (id) => rankingIn(tour, id)).find((c) => c.after === 16)?.text;
+    expect(text).toBe("The top 16 are in the Seaside Classic and the Double-In.");
+  });
+
   it("say what drops out, and how far it is to a line", () => {
     const { rows } = rankingOf(tour, "world");
     const first = pickOf(tour, "world", rows[0]?.person ?? 0);
@@ -252,9 +274,25 @@ describe("the pages of players", () => {
       )?.value;
     expect(said(beginner)).toMatch(/^about \d+$/);
     expect(said(pub)).toMatch(/^\d+\.\d$/);
+    // A new season begins without a match, but not with a new player.
+    const january = { ...tour, career: { ...tour.career, matches: [] } };
+    expect(tour.career.history.length).toBeGreaterThan(0);
+    expect(said(january)).toMatch(/^\d+\.\d$/);
     // The others have been at it for years.
     const { opponent } = match.api.due(match.career) ?? {};
     expect(playerOf(beginner, opponent?.id ?? 1).figures[0]?.value).toMatch(/^\d+\.\d$/);
+  });
+
+  it("guess the same before the very first match", () => {
+    let career = pub.api.create(startingPlayer("nobody"));
+    for (let i = 0; i < 20 && career.world.due === null; i++) career = pub.api.goOn(career);
+    expect(career.matches).toEqual([]);
+    const view = matchPreviewOf({ ...pub, career });
+    const [you, them] = [view?.you, view?.them].map(
+      (side) => side?.figures.find((f) => f.label === "Average lately")?.value,
+    );
+    expect(you).toMatch(/^about \d+$/);
+    expect(them).toMatch(/^\d+\.\d$/);
   });
 
   it("open for everybody who is in a draw or a ranking", () => {

@@ -16,6 +16,7 @@ import { personOf } from "../world/find";
 import { round2, round3 } from "../world/people";
 import type { Card, World } from "../world/types";
 import {
+  bookingOf,
   enterPlanned,
   lapsed,
   previewEvent,
@@ -25,16 +26,8 @@ import {
   together,
   wasLeft,
 } from "./entries";
-import {
-  comingEvents,
-  eventDays,
-  eventOf,
-  INVITED,
-  playedWith,
-  schoolCost,
-  TOUR_KINDS,
-} from "./events";
-import { averageOf, closed, finishingOf, NO_STATS } from "./matches";
+import { comingEvents, eventDays, INVITED, playedWith, schoolCost, TOUR_KINDS } from "./events";
+import { averageOf, closed, finishingOf, NO_STATS, rewarded } from "./matches";
 import { askForJob, tell } from "./messages";
 import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
@@ -122,9 +115,7 @@ export function beginWeek(tour: TourApi, career: Career): Career {
   // One trip for each kind of event, the way it was booked.
   const trips = new Map(
     eventDays(tour, world, world.season, world.week).map(({ event }) => {
-      const to = eventOf(event);
-      const booking = next.week.booked.find((b) => together(b.event, to.id));
-      return [planOf(event).kind, booking?.way ?? belongings.travel] as const;
+      return [planOf(event).kind, bookingOf(next, event)?.way ?? belongings.travel] as const;
     }),
   );
   trips.delete("pub");
@@ -166,8 +157,14 @@ export function settled(tour: TourApi, career: Career, world: World): Career {
     if (before.has(result.id)) continue;
     const prize = result.payments.reduce((sum, [who, n]) => (who === id ? sum + n : sum), 0);
     if (prize > 0) {
+      const { tax: before = 0 } = next.money.season;
       next = earn(next, "prize", prize, result.id);
-      next = { ...next, season: { ...next.season, prize: next.season.prize + prize } };
+      const tax = before - (next.money.season.tax ?? 0);
+      next = {
+        ...next,
+        season: { ...next.season, prize: next.season.prize + prize },
+        events: rewarded(next.events, result.id, { prize, tax }),
+      };
     }
     if (result.winner === id) {
       const small = SMALL.has(result.kind) && hasWon(next, result.kind);

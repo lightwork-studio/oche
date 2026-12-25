@@ -25,13 +25,13 @@ import { FRESHNESS } from "./training";
 /** Entering events and leaving them again, by hand, by invitation and by the standing plan. */
 
 /** How far ahead the standing plan enters events, in weeks. */
-const PLAN_AHEAD = 4;
+export const PLAN_AHEAD = 4;
 /** Weeks between two messages that say the money is short. */
 const SHORT_EVERY = 13;
 /** Nobody has saved anything yet in the first weeks, and nobody has to be told. */
 const FIRST_WEEKS = 6;
 /** From this week on the standing plan leaves the money for the School alone. */
-const SAVE_FROM = 26;
+export const SAVE_FROM = 26;
 
 const nowOf = ({ world }: Career): number => weekIndex(world.season, world.week);
 const firstDay = (plan: EventPlan): number => plan.rounds[0]?.day ?? 0;
@@ -108,6 +108,12 @@ function stuckIn(tour: TourApi, career: Career, plan: EventPlan): NoLeave | null
 function setOut({ world, week }: Career, plan: EventPlan): boolean {
   const ahead = startOf(plan) - weekIndex(world.season, world.week);
   return ahead < 0 || (ahead === 0 && week.stage === "playing");
+}
+
+/** What is booked for an event the player is in, or null: a qualifier goes with the event it leads to. */
+export function bookingOf({ week }: Career, event: EventId): Booking | null {
+  const { id } = eventOf(event);
+  return week.booked.find((b) => together(b.event, id)) ?? null;
 }
 
 /** The bookings without `plan`'s, and what that gives back: what all of them together cost less. */

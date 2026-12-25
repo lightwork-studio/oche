@@ -809,7 +809,7 @@ button.career-slot:hover {
   --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(100 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
 }
 
-/* A million on one line. */
+/* The heading on one line, and a million. */
 [data-text-size="large"] .career-events {
   --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(118 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
 }
