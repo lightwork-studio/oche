@@ -37,16 +37,18 @@ export const matchPage: PageMaker<"match"> = (hands) => {
       }
       const ways = MODES.map(({ mode, name, text: says }) => {
         const main = mode === "play";
+        const goesOn = main && career.match !== null;
         const b = button(
           main ? "hud-action" : "hud-action hud-action-quiet",
           `career-take-${mode}`,
-          career.match !== null && main ? "Back to the board" : name,
+          goesOn ? "Back to the board" : name,
           () => hands.takeOn(mode),
         );
         // At the board, there is only the way back to it.
         const shut = !hands.board && mode !== "simulate";
         b.disabled = career.match !== null ? !main : shut;
-        return box("career-way", b, line(shut ? "Not yet. The board isn't up." : says));
+        const about = goesOn ? "It goes on from where you left it." : says;
+        return box("career-way", b, line(shut ? "Not yet. The board isn't up." : about));
       });
       const { row: size } = picker(
         "Length of your matches",

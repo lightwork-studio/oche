@@ -119,6 +119,8 @@ test("a short match, from the throw at the bull to the result and on in the tour
 test("a match that is left goes on where it was, also after a reload", async ({ page }) => {
   test.setTimeout(180_000);
   await openMatch(page);
+  const ways = page.getByTestId("career-match");
+  await expect(ways).toContainText("Every leg, from the first dart.");
   await page.getByTestId("career-take-play").click();
   await settle(page);
   await play(page, "bull-over");
@@ -135,6 +137,8 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await settle(page);
   const back = page.getByTestId("career-take-play");
   await expect(back).toHaveText("Back to the board");
+  await expect(ways).toContainText("It goes on from where you left it.");
+  await expect(ways).not.toContainText("from the first dart");
 
   await page.reload();
   await waitForReady(page);

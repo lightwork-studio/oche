@@ -1,7 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../core/career/game";
+import { playOn } from "../core/career/match/fixtures";
+import { dartInHand } from "../core/career/match/match";
+import { restoreMatch, snapshotMatch } from "../core/career/match/save";
+import { COUNTED_LEGS } from "../core/career/player/form";
 import { CAREER_FORMAT, encodeCareer } from "../core/career/save/save";
-import { newPlayer } from "../core/career/testing/careers";
+import { newPlayer, practised } from "../core/career/testing/careers";
 import { careerManager } from "../core/career/testing/manager";
 import type { Career } from "../core/career/types";
 import { checksumOf } from "../core/save-file";
@@ -51,6 +55,30 @@ describe("the career's save slot", () => {
     expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
     if (loaded.status === "loaded") expect(loaded.value).toEqual(b);
   });
+
+  it("loads a career whose player has given up more matches than legs count", () => {
+    const leaving = careerManager(CAREER, {
+      matches: () => "play",
+      play(career) {
+        if (career.match === null) return career;
+        const { match, rng } = restoreMatch(career.match.snapshot);
+        const thrown = playOn(match, rng, (m) => m.play.phase === "flight" && dartInHand(m) === 0);
+        return CAREER.giveUp(CAREER.keepMatch(career, snapshotMatch(thrown.match, rng)));
+      },
+    });
+    let career = practised(moments[0]);
+    const whole = career.playedLegs;
+    const storage = memorySaveStorage();
+    const saves = careerSaves(storage);
+    while (career.playedLegs.length < COUNTED_LEGS + 5) career = leaving.step(career);
+    // None of the legs they have finished made room for one they left.
+    expect(career.playedLegs.slice(0, COUNTED_LEGS)).toEqual(whole);
+    expect(saves.save(career)).toEqual({ ok: true });
+    expect(saves.prove()).toBe(true);
+    const loaded = careerSaves(storage).load();
+    expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (loaded.status === "loaded") expect(loaded.value).toEqual(career);
+  }, 60_000);
 
   it("goes on from the backup when the save is damaged, and keeps both", () => {
     const [a, b, c] = moments;
