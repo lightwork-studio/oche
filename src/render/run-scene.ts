@@ -550,8 +550,7 @@ export function createRunGame(
     failures = dirty ? failures + 1 : 0;
     if (result.ok) {
       inSlot = true;
-      // Another window's run is for that one to give its number.
-      unnumbered = gaveWay !== session.run.id && session.run.provisional;
+      unnumbered = session.run.provisional;
     }
     // A newer version wrote the save while this run played: from now on nothing is saved, and the
     // slot holds that version's save rather than this run.
@@ -716,8 +715,8 @@ export function createRunGame(
   /**
    * The last chance to find the saved run before the player goes on with it or replaces it: the file may have
    * been held, or another tab may have written it since. A run in play that couldn't be saved is newer than
-   * what was there then, and one that is over is newer than itself in play. If the run it finds is over and the player hasn't
-   * seen its summary, that comes up, since a new run would replace it. Says whether it did.
+   * what was there then, and one that is over is newer than itself in play. If the run it finds is over and
+   * the player hasn't seen its summary, that comes up, since a new run would replace it. Says whether it did.
    */
   const findSaved = (): boolean => {
     const haste = sharedHaste(patience.haste());

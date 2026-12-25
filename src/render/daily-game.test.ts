@@ -2133,6 +2133,120 @@ describe("a save that failed and is tried again", () => {
     },
   );
 
+  /** A tab that has left the file to another one, which went on with the same run and is closed. */
+  function gaveWay(kind: Kind) {
+    const made = failed(kind);
+    const { storage, failing, tab } = made;
+    const other = open(storage);
+    goOn(other, kind);
+    stand(other, 5000);
+    toTitle(other);
+    other.dispose?.();
+    failing.clear();
+    vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    expect(unsaved(kind, tab)).toBeNull();
+    return { ...made, theirs: text(storage, slotOf(kind).save) };
+  }
+
+  it.each(kinds)("is tried again once more was played after the tab gave way: %s", (kind) => {
+    const { storage, failing, tab, theirs } = gaveWay(kind);
+    expect(text(storage, slotOf(kind).save)).toBe(theirs);
+    failing.add(slotOf(kind).save);
+    tab.resume?.();
+    stand(tab, 5000);
+    tab.pause?.();
+    expect(unsaved(kind, tab)).toBe("storage");
+    failing.clear();
+    vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+    expect(unsaved(kind, tab)).toBeNull();
+    expect(text(storage, slotOf(kind).save)).not.toBe(theirs);
+  });
+
+  it.each(kinds)("isn't due when the tab gave way and the file is held later: %s", (kind) => {
+    const storage = memorySaveStorage();
+    const held = new Set<string>([PROFILE_SLOT]);
+    const check = (name: string): void => {
+      if (held.has(name.replace(".backup", ""))) throw new Error("EBUSY");
+    };
+    const files: Storage = {
+      ...storage,
+      read: (name) => {
+        check(name);
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        check(name);
+        storage.write(name, content);
+      },
+    };
+    const slot = slotOf(kind).save;
+    const tab = open(files);
+    start(tab, kind);
+    held.add(slot);
+    stand(tab, 3000);
+    tab.pause?.();
+    const other = open(storage);
+    goOn(other, kind);
+    stand(other, 5000);
+    toTitle(other);
+    other.dispose?.();
+    held.delete(slot);
+    tab.quitToMenu?.();
+    expect(unsaved(kind, tab)).toBeNull();
+    // The run gets its number as the profile is read, and the file isn't needed for that any more.
+    held.add(slot);
+    held.delete(PROFILE_SLOT);
+    idle(tab, 2 * PROFILE_RETRY_MS);
+    expect(unsaved(kind, tab)).toBeNull();
+    held.clear();
+    const theirs = text(storage, slot);
+    idle(tab, 2 * PROFILE_RETRY_MS);
+    expect(text(storage, slot)).toBe(theirs);
+    expect(savedProfile(storage).totals.runs).toBe(1);
+  });
+
+  it.each(kinds)(
+    "gives the run its number once the tab has read what it gave way to: %s",
+    (kind) => {
+      const storage = memorySaveStorage();
+      const held = new Set<string>([PROFILE_SLOT]);
+      const { read, write } = storage;
+      const check = (name: string): void => {
+        if (held.has(name.replace(".backup", ""))) throw new Error("EBUSY");
+      };
+      storage.read = (name) => {
+        check(name);
+        return read(name);
+      };
+      storage.write = (name, content) => {
+        check(name);
+        write(name, content);
+      };
+      const slot = slotOf(kind).save;
+      const tab = open(storage);
+      start(tab, kind);
+      held.add(slot);
+      stand(tab, 3000);
+      tab.pause?.();
+      held.delete(slot);
+      const other = open(storage);
+      goOn(other, kind);
+      stand(other, 5000);
+      toTitle(other);
+      other.dispose?.();
+      tab.quitToMenu?.();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.state.match).toEqual(other.state.match);
+      expect(savedOf(kind, storage).provisional).toBe(true);
+      tab.pause?.();
+      held.clear();
+      tab.quitToMenu?.();
+      idle(tab, 2 * PROFILE_RETRY_MS);
+      expect(savedOf(kind, storage).provisional).toBe(false);
+    },
+  );
+
   it.each(kinds)("goes over a damaged file whose backup was there before this tab: %s", (kind) => {
     const storage = memorySaveStorage();
     const slot = slotOf(kind);
