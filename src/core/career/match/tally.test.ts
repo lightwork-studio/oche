@@ -40,6 +40,12 @@ describe("a leg's tally", () => {
     expect(statsOf([tally]).firstNine).toBeCloseTo(120);
   });
 
+  it("gives back a bust visit that goes past the ninth dart", () => {
+    // The first bust takes one dart, so the last visit starts with the eighth: 56, 36, 16, and over.
+    const tally = thrown("S1 S1 S1 | T20 | S1 S1 S1 | S20 S20 T20", 62);
+    expect(tally).toMatchObject({ darts: 10, points: 6, firstDarts: 9, firstPoints: 6 });
+  });
+
   it("stops the first nine at nine darts", () => {
     const tally = thrown("S20 S20 S20 | S20 S20 S20 | S20 S20 S20 | T20 T20 T20");
     expect(tally).toMatchObject({ darts: 12, firstDarts: 9, firstPoints: 180, s180: 1 });

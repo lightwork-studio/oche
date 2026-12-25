@@ -187,7 +187,7 @@ function plainly(overall: number): readonly [average: number, finishing: number]
  * the finishing rate fall with this power of it at 0, and less the better the hand. Measured with the
  * test bots at 30, 60 and 90, fresh against dead tired and calm against a decider on the biggest stage.
  */
-const HEART = 1.1;
+const HEART = 0.5;
 const COSTS = { average: 0.45, finishing: 0.75 } as const;
 /** The opponent AI's average falls with about this power of its scatter, at any level. */
 const SCATTER_COSTS = 0.85;
