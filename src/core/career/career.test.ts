@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createRng } from "../rng";
+import { createRng, createRngStream } from "../rng";
 import { type CareerApi, CareerError } from "./api";
 import { CAREER, TOUR } from "./game";
+import { startCareerMatch, stepCareerMatch } from "./match/match";
+import { type MatchSnapshot, restoreMatch, snapshotMatch } from "./match/save";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
 import { newPlayer, practised } from "./testing/careers";
@@ -257,6 +259,36 @@ describe("nothing twice", () => {
     expect(() => api.takeOn(after, "simulate")).toThrow(CareerError);
     // From the same save it comes out the same: trying again changes nothing.
     expect(api.takeOn(reloaded(due), "simulate")).toEqual(api.takeOn(due, "simulate"));
+  });
+
+  it("takes who throws first from the board before the first dart, and never after it", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    const from = playing.match?.snapshot;
+    if (from === undefined) throw new Error("no match is at the board");
+    const starting = (side: 0 | 1): MatchSnapshot => {
+      const rng = createRngStream(from.rng.seed, from.rng.draws);
+      return snapshotMatch(startCareerMatch({ ...from.setup, firstStarter: side }, rng), rng);
+    };
+    const settled = api.keepMatch(playing, starting(1));
+    expect(settled.match?.snapshot.setup.firstStarter).toBe(1);
+    const { match, rng } = restoreMatch(starting(1));
+    const hands = { aim: null, breathe: false, throw: false };
+    const begun = api.keepMatch(
+      settled,
+      snapshotMatch(stepCareerMatch(match, hands, 10, rng).match, rng),
+    );
+    expect(() => api.keepMatch(begun, starting(0))).toThrow(CareerError);
+  });
+
+  it("gives a match up once: every leg still needed goes to them", () => {
+    const playing = reloaded(api.takeOn(toMatch(), "play"));
+    const after = api.giveUp(playing);
+    expect(after.match).toBeNull();
+    expect(after.matches).toHaveLength(1);
+    expect(after.matches[0]).toMatchObject({ won: false, average: 0 });
+    expect(after.matches[0]?.score[0]).toBe(0);
+    expect(reloaded(after)).toEqual(after);
+    expect(() => api.giveUp(after)).toThrow(CareerError);
   });
 
   it("puts a match at the board once, and goes on from where it stopped", () => {

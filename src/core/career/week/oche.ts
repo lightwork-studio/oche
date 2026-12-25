@@ -10,9 +10,9 @@ import {
   startCareerMatch,
 } from "../match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
-import { PLAYER } from "../match/score";
+import { legStarter, OPPONENT, PLAYER } from "../match/score";
 import { fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
-import { statsOf } from "../match/tally";
+import { NO_TALLY, statsOf } from "../match/tally";
 import { COUNTED_LEGS } from "../player/form";
 import type { TourApi } from "../tour/api";
 import { planOf } from "../tour/calendar";
@@ -111,8 +111,11 @@ export function takeOn(tour: TourApi, career: Career, mode: MatchMode, size: Len
 export function keepMatch(tour: TourApi, career: Career, snapshot: MatchSnapshot): Career {
   const now = career.match?.snapshot;
   if (now === undefined) throw new CareerError("no match is at the board");
+  // Who throws first is settled at the board, by a throw at the bull, before the first dart of the match.
+  const begun = now.legs.length > 0 || now.play.timeMs > 0;
+  const setup = begun ? now.setup : { ...now.setup, firstStarter: snapshot.setup.firstStarter };
   const goesOn =
-    same(snapshot.setup, now.setup) &&
+    same(snapshot.setup, setup) &&
     snapshot.rng.seed === now.rng.seed &&
     snapshot.rng.draws >= now.rng.draws &&
     same(snapshot.legs.slice(0, now.legs.length), now.legs);
@@ -121,6 +124,28 @@ export function keepMatch(tour: TourApi, career: Career, snapshot: MatchSnapshot
   return match.score.winner === null
     ? atBoard(career, snapshot)
     : finish(tour, career, match.setup, match.legs);
+}
+
+/**
+ * Gives up the match at the board: every leg still needed goes to the opponent without a dart. It counts
+ * as any lost match does, with what the player threw up to there.
+ */
+export function giveUp(tour: TourApi, career: Career): Career {
+  if (career.match === null) throw new CareerError("no match is at the board");
+  const { setup, legs } = career.match.snapshot;
+  const all = [...legs];
+  let score = scoreAfter(setup, all);
+  while (score.winner === null) {
+    all.push({
+      set: score.sets.length - 1,
+      starter: legStarter(score),
+      winner: OPPONENT,
+      tallies: [NO_TALLY, NO_TALLY],
+      played: false,
+    });
+    score = scoreAfter(setup, all);
+  }
+  return finish(tour, career, setup, all);
 }
 
 function atBoard(career: Career, snapshot: MatchSnapshot): Career {

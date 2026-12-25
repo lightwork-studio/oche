@@ -223,7 +223,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     takeOn(mode: MatchMode) {
       if (career === null) return;
       const before = career;
-      change((c) => api.takeOn(c, mode));
+      // A match at the board already goes on there. It isn't taken on again.
+      if (mode === "simulate" || career.match === null) change((c) => api.takeOn(c, mode));
       if (career.match !== null) options.onMatch?.(career);
       else arrive(before, true);
     },
