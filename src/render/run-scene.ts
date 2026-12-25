@@ -12,6 +12,7 @@ import {
   awaitsChoice,
   opponentOf,
   PLAYER,
+  plainId,
   quirkInfo,
   type RunState,
   runStats,
@@ -459,18 +460,14 @@ export function createRunGame(
    */
   const catchUp = (haste?: Haste): void => {
     if (keeper === null) return;
-    if (loaded.status === "loaded" && loaded.from === "backup") keeper.fromBackup(session.run);
     const before =
       loaded.status === "loaded" && loaded.from === "save" ? slot.peekBackup(haste) : null;
-    const same = (a: RunState, b: RunState): boolean => a.number === b.number && a.seed === b.seed;
     const unnumbered = (run: RunState): boolean => run.provisional || keeper.numberOf(run) !== null;
-    // A backup without a number of its own was counted when the run after it got its number. It may
-    // also be that run, as it was before.
-    if (
-      before !== null &&
-      !same(before.run, session.run) &&
-      (unnumbered(session.run) || !unnumbered(before.run))
-    ) {
+    // From before the runs had IDs, one without a number of its own was counted when the run after it got
+    // its number, and nothing says under which. It may also be that run, as it was before.
+    const wasCounted = (run: RunState): boolean =>
+      run.id === plainId(run) && unnumbered(run) && !unnumbered(session.run);
+    if (before !== null && before.run.id !== session.run.id && !wasCounted(before.run)) {
       settle(before);
       keeper.leave(before.run, before.record());
     }
@@ -489,10 +486,29 @@ export function createRunGame(
     track(hasteNow(), result.ok || result.reason !== "storage");
     if (stopped()) retryWhilePaused();
   };
+  /** The ID of the run that is over and left the file to another window's. It never needs the file again. */
+  let gaveWay: string | null = null;
+  /**
+   * What comes of saving a run that is over, or null if it may be saved. Another window's run that has taken
+   * its place in the file stays: this one is only still to be counted, which the profile owes it for as long
+   * as the page is open. While nobody can say what is in the file, it is a save that failed.
+   */
+  const giveWay = (haste: Haste | undefined): SaveResult | null => {
+    const { id, status } = session.run;
+    if (status === "playing" || slot.locked || slot.readOnly) return null;
+    const theirs = gaveWay === id ? null : slot.peekOthers(haste);
+    if (theirs === "held") {
+      return { ok: false, reason: "storage", message: `${slot.name}: can't be read` };
+    }
+    if (theirs !== null && theirs.run.id !== id) gaveWay = id;
+    return gaveWay === id ? { ok: true } : null;
+  };
   /** Saves the run, and nothing of the profile. */
   const store = (haste: Haste | undefined): SaveResult => {
+    // One wait for the look and the save.
+    const left = sharedHaste(haste);
     const wasReadOnly = slot.readOnly;
-    const result = saveRun(slot, session, haste);
+    const result = giveWay(left()) ?? saveRun(slot, session, left());
     saved = result;
     // A slot that refuses the save doesn't touch the file.
     if (result.ok || result.reason === "storage") patience.tried(haste, result.ok, slot.name);
@@ -541,7 +557,9 @@ export function createRunGame(
       return unnumbered;
     },
     settle(haste) {
-      if (started && settle(session)) store(haste);
+      if (!started || !settle(session)) return;
+      const result = store(haste);
+      if (result.ok || result.reason !== "storage") keeper?.stored(session.run);
     },
     standBy: (dtMs) => tryAgain(dtMs),
     forget: () => earned.clear(),
@@ -709,14 +727,10 @@ export function createRunGame(
         style,
       });
     } else {
-      // Its number is all it takes from the player's profile.
+      // Its ID and its number are all it takes from the player's profile.
       const today = daily();
-      const { number = 1, provisional = false } = from ?? {};
-      session = startRunSession(today.seed, sessionOptions, {
-        ...today.start,
-        number,
-        provisional,
-      });
+      const { unlocked: _, ...own } = from ?? {};
+      session = startRunSession(today.seed, sessionOptions, { ...own, ...today.start });
     }
     night = null;
     earned.clear();
@@ -1080,6 +1094,7 @@ export function createRunGame(
       };
     },
     run: () => ({
+      id: session.run.id,
       seed: session.run.seed,
       leg: session.leg,
       status: session.run.status,

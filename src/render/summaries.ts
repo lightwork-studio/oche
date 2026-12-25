@@ -19,15 +19,11 @@ export interface SeenSummaries {
 export type SummarySettings = Pick<SettingsStore, "get" | "sawSummary" | "flush">;
 
 /**
- * What tells a finished run from the player's others: its number and how it went. Two tries at a day's run
- * may go the same way. A number that stands in for another (`RunState.provisional`) changes once the profile
- * can be read, and then the summary may come up once more. It names each value, since a loaded run may have
- * its fields in another order.
+ * What tells a finished run from the player's others: its ID, which never changes, as the eight digits the
+ * settings have room for. Before the runs had IDs it was another key, so a summary seen then comes up once more.
  */
-export function summaryKey(run: RunState): string {
-  const { number, seed, gold, score, results } = run;
-  const legs = results.map((r) => [r.leg, r.won, r.darts, r.scored, r.bestVisit, r.checkout]);
-  return checksum(JSON.stringify([number, run.daily?.day ?? null, seed, gold, score, legs]));
+export function summaryKey(run: Pick<RunState, "id">): string {
+  return checksum(run.id);
 }
 
 /** The summaries seen of the runs in `slot`. Without `settings` only the page remembers them. */

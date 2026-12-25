@@ -40,8 +40,8 @@ import { type Haste, sharedHaste, type TextStorage } from "./storage";
  * backup keeps the last good save.
  *
  * **Another window** may write the slot's files too: the browser's tabs share one storage. A save goes
- * over what is there. An owner that has something to add to instead of a whole new save, as the
- * profile has, looks first (`look`), and loads again when it has changed.
+ * over what is there. An owner that minds looks first (`look`): the profile loads again when it has
+ * changed, since it adds to what is there. A run that is over leaves another run alone (`peekOthers`).
  *
  * Neither loading nor saving throws. A storage that is missing gives an empty load, a blocked one a
  * locked load, and any that can't write a failed save, and the game plays on.
@@ -94,13 +94,19 @@ export interface SaveSlot<T> {
   /** Loads the save. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   load(haste?: Haste): LoadResult<T>;
   /**
-   * What the backup holds, or null when there is none that can be read. It only looks: it keeps no
-   * copies and changes nothing about how the slot saves.
+   * What the backup holds, or null when there is none that can be read. It keeps no copies and changes no
+   * file. What it finds was there before, and isn't what someone else has saved since (`peekOthers`).
    */
   peekBackup(haste?: Haste): T | null;
   /**
+   * What someone else has saved since this slot last read or wrote its files, `null` for nothing, or `held`
+   * when they can't be read now. When the save is damaged, it is what the backup holds, if that isn't what
+   * this slot wrote or found there. It only looks.
+   */
+  peekOthers(haste?: Haste): T | "held" | null;
+  /**
    * Whether the save is still the one this slot last read or wrote (`same`, also when it is gone), or
-   * someone else wrote it (`changed`), or it can't be read now (`held`).
+   * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too.
    */
   look(haste?: Haste): "same" | "changed" | "held";
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
@@ -150,7 +156,7 @@ export function createSaveSlot<T>(
   let known: string | null = null;
   /** The text the save had when this slot last read or wrote it, whether it could be used or not. */
   let seen: string | null = null;
-  /** What this slot last wrote to the backup. */
+  /** What this slot last wrote to the backup, or found there when it opened (`peekBackup`). */
   let backedUp: string | null = null;
   let readOnly = false;
   let locked = false;
@@ -257,8 +263,25 @@ export function createSaveSlot<T>(
       haste = sharedHaste(hurry);
       const text = read(files.backup, []);
       if (text === null) return null;
+      backedUp = text;
       const decoded = tryDecode(text);
       return decoded.ok ? decoded.value : null;
+    },
+    peekOthers(hurry) {
+      haste = sharedHaste(hurry);
+      const problems: string[] = [];
+      for (const [file, own] of [
+        [files.save, seen],
+        [files.backup, backedUp],
+      ] as const) {
+        const text = read(file, problems);
+        if (problems.length > 0) return "held";
+        if (text === null || text === own) return null;
+        const decoded = tryDecode(text);
+        if (decoded.ok) return decoded.value;
+        if (decoded.newer) return null;
+      }
+      return null;
     },
     look(hurry) {
       haste = sharedHaste(hurry);

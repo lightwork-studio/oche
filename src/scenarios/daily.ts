@@ -19,7 +19,7 @@ import { createRunScene } from "../render/run-scene";
 import { ocheScene } from "../render/throw-scene";
 import type { SceneFactory } from "../render/view";
 import { regular } from "./progress";
-import { choiceRun, SCENARIO_NOW } from "./runs";
+import { choiceRun, numbered, SCENARIO_NOW } from "./runs";
 
 /** The daily run in the menus: its entry on the title, the question about an unfinished one, and its summary. */
 
@@ -66,7 +66,7 @@ export function withDays(profile: Profile): Profile {
 /** A regular's title: a run to go on with, and today's daily run played twice. */
 export function dailyTitle(): SceneFactory {
   const storage = memorySaveStorage({
-    [RUN_SLOT]: encodeRunSave({ run: { ...choiceRun(), number: 7 }, leg: null }),
+    [RUN_SLOT]: encodeRunSave({ run: numbered(choiceRun(), 7), leg: null }),
     [PROFILE_SLOT]: encodeProfile(withDays(regular())),
   });
   return createRunScene({ storage, start: "title", now: SCENARIO_NOW });

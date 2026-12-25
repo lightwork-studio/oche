@@ -118,10 +118,16 @@ export type { LegRecord } from "./tally";
 export type RunStatus = "playing" | "won" | "lost";
 
 export interface RunState {
+  /**
+   * What tells this run from every other, whatever their seeds and numbers: random, given to it as it
+   * starts, and never changed. The profile (`meta/profile.ts`) knows a run by it, so a run that is loaded
+   * again, or played in two windows, counts once. Nothing in the run depends on it.
+   */
+  readonly id: string;
   readonly seed: string;
   /**
-   * Which of the player's runs this is, from 1. The profile (`meta/profile.ts`) knows a run by it, so
-   * that a run loaded again, or one from before the last, is never counted twice.
+   * Which of the player's runs this is, from 1, in the order they started. By it the profile says which
+   * runs are too old to count.
    */
   readonly number: number;
   /**
@@ -217,11 +223,15 @@ export const MAX_REROLLS = 100_000;
 
 /** The longest seed a run takes. */
 export const MAX_SEED_LENGTH = 200;
+/** The longest ID of a run: a seed, and a number before it (`plainId`). */
+export const MAX_RUN_ID_LENGTH = MAX_SEED_LENGTH + 20;
 /** The player's seat in every leg. */
 export const PLAYER = 0;
 
 /** What a new run takes from the player's profile. */
 export interface NewRun {
+  /** The run's ID (`RunState.id`). The player's runs all have a random one. `plainId` when left out. */
+  readonly id?: string;
   /** The run's number (`RunState.number`). 1 when left out. */
   readonly number?: number;
   /** Whether the number is a stand-in (`RunState.provisional`). False when left out. */
@@ -248,6 +258,18 @@ export interface NewRun {
 export const MAX_RUN_NUMBER = 1_000_000_000;
 
 /**
+ * The ID of a run that was given none: a test's or the simulator's. The runs from before there were IDs
+ * have the same (`v14ToV15`).
+ */
+export function plainId({
+  number,
+  provisional,
+  seed,
+}: Pick<RunState, "number" | "provisional" | "seed">): string {
+  return `${number}${provisional ? "?" : ""} ${seed}`;
+}
+
+/**
  * Starts a run on the ladder's first leg. `pipeline` holds the effects active from the start, and
  * their `onRunStart` events run here. The ladder's hazards and twists, and the upgrades, come from
  * `content`. Throws a `RangeError` when `start` unlocks something that isn't an upgrade there, or
@@ -261,9 +283,13 @@ export function startRun(
   start: NewRun = {},
 ): RunState {
   assertSeed(seed);
-  const { number = 1 } = start;
+  const { number = 1, provisional = false } = start;
   if (!Number.isInteger(number) || number < 1 || number > MAX_RUN_NUMBER) {
     throw new RangeError(`a run's number must be a whole number from 1: ${number}`);
+  }
+  const id = start.id ?? plainId({ number, provisional, seed });
+  if (id === "" || id.length > MAX_RUN_ID_LENGTH) {
+    throw new RangeError(`a run's ID has 1 to ${MAX_RUN_ID_LENGTH} characters: ${id}`);
   }
   const { daily } = start;
   if (daily !== undefined && seed !== dailySeed(daily.day)) {
@@ -281,9 +307,10 @@ export function startRun(
   });
   const { hazards, foe, choice, deal } = dealLeg(ladderOf({ terms }, ladder), content, seed, 0);
   return {
+    id,
     seed,
     number,
-    provisional: start.provisional ?? false,
+    provisional,
     unlocked,
     style,
     gear,
@@ -657,6 +684,7 @@ export function readRunState(
   content: ContentRegistry = GAME_CONTENT,
 ): RunState {
   const r = readObject(value, path, [
+    "id",
     "seed",
     "number",
     "provisional",
@@ -682,6 +710,8 @@ export function readRunState(
   ]);
   const seed = readString(r.seed, `${path}.seed`, { maxLength: MAX_SEED_LENGTH });
   if (seed === "") throw new DataError(`${path}.seed is empty`);
+  const id = readString(r.id, `${path}.id`, { maxLength: MAX_RUN_ID_LENGTH });
+  if (id === "") throw new DataError(`${path}.id is empty`);
   const ladderId = readString(r.ladder, `${path}.ladder`);
   if (ladderId !== ladder.id) {
     throw new DataError(`${path}.ladder is ${ladderId}, but the game has ${ladder.id}`);
@@ -691,6 +721,7 @@ export function readRunState(
   const climbed = readNumber(r.legs, `${path}.legs`, { min: 1, max: today, integer: true });
   const legs = status === "playing" ? today : climbed;
   const run: RunState = {
+    id,
     seed,
     number: readNumber(r.number, `${path}.number`, { min: 1, max: MAX_RUN_NUMBER, integer: true }),
     provisional: readBoolean(r.provisional, `${path}.provisional`),

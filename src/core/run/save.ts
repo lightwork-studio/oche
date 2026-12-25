@@ -32,8 +32,8 @@ export {
  * the upgrades the run can draw from and what the profile counts of it (`v9ToV10`), version 11 who
  * the leg is against, with their strength and their quirk, and the legs of the climb (`v10ToV11`),
  * version 12 the style the run was started with, and its numbers (`v11ToV12`), version 13 the terms
- * the run is played on, and which leg each result is of (`v12ToV13`), and version 14 the visits in which
- * two of the habits rest (`v13ToV14`).
+ * the run is played on, and which leg each result is of (`v12ToV13`), version 14 the visits in which two
+ * of the habits rest (`v13ToV14`), and version 15 the run's ID (`v14ToV15`).
  *
  * Reading it checks every field (`readRunState`, `readPlaySnapshot`). That a leg in play replays
  * under the rules is checked when the session resumes it (`resumeRunSession`), so a loader should
@@ -43,7 +43,7 @@ export {
  * tests load them all with the current code.
  */
 export const SAVE_FORMAT = "oche-run";
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 /** Where the crowd started each leg in version 2, which a migrated leg in play starts from. */
 const V2_CROWD_START = 30;
@@ -740,6 +740,23 @@ export function v13ToV14(data: unknown): unknown {
   return data;
 }
 
+/**
+ * Version 14 to 15, the run's ID (`RunState.id`), which tells it from every other run. A run from before
+ * that gets one from its number and its seed, with a `?` for a stand-in number. So every window and every
+ * backup that holds the run as it is in this file gives it the same one, and so does the profile's
+ * migration for a run it has counted (`v4ToV5` in `meta/profile-save.ts`). An `id`, which version 14 never
+ * wrote, is rejected with a `DataError`, and data that isn't shaped like version 14 is passed on as it is,
+ * for the reader to reject.
+ */
+export function v14ToV15(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.run)) return data;
+  if (Object.hasOwn(data.run, "id")) {
+    throw new DataError("save.data.run.id: version 14 has no such field");
+  }
+  const { number, provisional, seed } = data.run;
+  return { ...data, run: { id: `${number}${provisional ? "?" : ""} ${seed}`, ...data.run } };
+}
+
 /** `MIGRATIONS[v]` brings data of version `v` to version `v + 1`. */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   1: v1ToV2,
@@ -755,6 +772,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = Object.freeze({
   11: v11ToV12,
   12: v12ToV13,
   13: v13ToV14,
+  14: v14ToV15,
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

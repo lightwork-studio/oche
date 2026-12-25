@@ -472,13 +472,13 @@ desktop build. A profile that can't be read, or is held by another program, neve
 from playing, and the game tells them.
 
 - **Counting.** The profile never counts what it sees happen, only what the run holds: each finished
-  leg keeps a tally (`src/core/run/tally.ts`), each run has a number, and the profile remembers how
-  much it counted of each of the last eight runs, and a floor under them that a reset raises to the
+  leg keeps a tally (`src/core/run/tally.ts`), each run has an ID and a number, and the profile remembers
+  how much it counted of each of the last eight runs, and a floor under them that a reset raises to the
   run in play. A run at or under the floor doesn't count any more: the ninth-last run, should its save
-  come back, and the run a reset came in. It can be played on, and the title says so at Continue. The
-  profile keeps the runs' seeds too, so a second run that got the same number, because the saved one
-  couldn't be read as it started, isn't taken for the first and gets a number of its own. So nothing
-  counts twice, a run that comes back after a later one goes on counting, and a profile that is behind
+  come back, and the run a reset came in. It can be played on, and the title says so at Continue. A run
+  is found by its ID, so a second run that got the same number, because the saved one couldn't be read as
+  it started, isn't taken for the first and gets a number of its own. So nothing counts twice beyond the
+  limits below, a run that comes back after a later one goes on counting, and a profile that is behind
   its run, because the game stopped between the two saves, catches up when the run loads, from the run
   and from its backup. A leg the player leaves for a new run counts its finished visits
   and the gold of all its darts, those of the visit in play too, as each is paid when it lands. The
@@ -490,27 +490,52 @@ from playing, and the game tells them.
   is won after all, or one the player left is finished, the higher number of each kind of dart counts.
   A leg that was won first, or lost twice, keeps what was counted the first time. Tons, 180s and the
   best visit count at the board's plain values, before upgrades change what a dart is worth.
+- **Which run it is** says its ID (`RunState.id`): 128 random bits that a run gets as it starts and keeps in
+  its save, in the backup and in every window that opens it. Nothing else tells two runs apart for sure. Two
+  have the same seed when the player types it in again, and all daily runs of a day do. A number may be a
+  stand-in, and what was thrown is the same for two runs in which nothing was. A run from before the IDs
+  (save version 14 and older) gets one that is made of its number and its seed, the same wherever it is
+  read. The profile's runs from before its version 5 get theirs in the same way, so the two match.
 - **Two files.** The run is saved first and the profile after it, and while the run that is played can't
   be stored the profile isn't either, so it never knows of a leg the player gets to play again. The other
   saved run holds nothing back: if its file can't be written, it may load behind the profile the next
   time, and what is played of it again counts only once it goes beyond that. A run started
   while the profile can't be read has a stand-in for its number, says so in its save
   (`RunState.provisional`), and gets its own once the profile is read. So does a run from a version 9
-  save, which had none. If only the backup is left of such a run, it is the last one counted with its
-  seed, not a new one. When the file isn't the one the game last read or wrote, because another tab
-  wrote it, the game loads it and counts what it hasn't saved yet on top.
+  save, which had none. A run the profile has counted already keeps the number it was counted under, also
+  when another window or only its backup still has the stand-in. When the file isn't the one the game last
+  read or wrote, because another tab wrote it, the game loads it and counts what it hasn't saved yet on top.
+- **Two tabs, one run file.** A run in play is saved over what is there. A run that is over never goes over
+  another tab's run: the profile takes how it ended, as soon as it can while the tab is open, and the other run
+  stays. This is about runs the tab finds there when it saves. A saved run that the player agreed to replace is
+  replaced, also when the new one couldn't be saved before it was over, unless another tab has saved since.
+- **What can be lost.** What the profile hasn't taken of a run when the last tab that knows of it closes comes
+  from the run's file and its backup the next time. Once another run has the file, everything newer than the
+  backup is lost, and once that has the backup too, all of the run since the profile was last saved. That is the
+  whole run if the profile was held since before it started. One tab alone has the same limit, when its next run
+  takes the file while the profile is held. The end of a run is also lost when the tab closes while the run's file
+  is damaged and its backup can't be read.
+- **What can still count twice.**
+  - A run with a stand-in, open in a window that sleeps or left in a backup, while eight or more later runs of
+    its kind are counted elsewhere: it is off the profile's list by then, and gets a new number.
+  - A run with a stand-in in one window, when another window counts it and then resets the progress. It counts
+    on after the reset, as a new one. With its own number it doesn't.
+  - A run from before the IDs that the version before had counted under a new number, when the file it is read
+    from at the update doesn't have that number: the game stopped before saving it there, or the latest save is
+    damaged and the backup is older. The file and the profile then give the run two IDs.
+- **Random histories** (`src/testing/saves/windows.test.ts`) play one to three windows with held and damaged
+  files and crashes. In each they compare, run by run, what was started and lost with what the profile says.
 - **Daily runs** (`daily.ts`) have a list of the last eight runs and a floor of their own, so any number of
   tries leaves the other run counting. The numbers are shared, and a reset raises both floors. For
   each day and content version the profile keeps the tries and the best score, 30 of them at most, and
   the one played longest ago makes way. A daily run at or under the floor can still improve its day's best,
   but adds no try. One from before the last reset can't: the profile keeps that run's number too
   (`daily.since`). While the daily run's file may still hold a stand-in for its number, the profile isn't
-  saved. All tries of a day have one seed, which is what tells other runs with the same number apart. So
-  after damaged or held files, or with the same day played in two windows, two tries can count as one. When
-  the profiles of two PCs are joined, no daily run of either counts on, unless both had counted the same
-  ([steam.md](steam.md)). In all these cases the tries and totals are too low, never too high, and the best
-  score stays. One rare case can count a run of either kind twice: it was started while the profile was
-  held, and a second window opened it and gave it its number before the first one did.
+  saved. Two tries of a day are two by their IDs, though they have one seed, and one try that is open in
+  two windows is one. When the profiles of two PCs are joined, no daily run of either counts on, unless both
+  had counted the same ([steam.md](steam.md)), so the tries and totals can be too low then. The best score
+  stays. The IDs could make that exact: a joined profile that kept both PCs' lists of daily runs would
+  know what it has counted of each. That is an idea and not built.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
   goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
@@ -816,10 +841,11 @@ a double from 40 left, the shop, and a hazard with its answer.
   In the same way they keep which finished run's summary was seen last, one of each kind (`src/render/summaries.ts`).
   A run that ended without it, because the game was closed or the player quit at the last result, opens on it once.
   It counts as seen once it has been up for about 300 ms, or the player leaves it. That doesn't save the run again
-  unless saving it had failed, since another tab may have saved a newer one.
-  The settings aren't in the cloud, so a run finished on one PC shows its summary once on the next one too. So do
-  a run that was over before the update, and one whose stand-in number was replaced since. With storage that keeps
-  nothing new, it comes up at every start.
+  unless saving it had failed, and then never over another tab's run.
+  A run is known by its ID there, so one whose stand-in number is replaced later doesn't show its summary again.
+  The settings aren't in the cloud, so a run finished on one PC shows its summary once on the next one too. So does
+  a run that was over before the update: at most one of each kind, once. With storage that keeps nothing new, it
+  comes up at every start.
 - **The words** are all in `src/ui/lesson-model.ts`, with placeholders for the controls, so a step names the
   player's own keys, buttons or flick, also when they change device in the middle of it. They have to be true:
   `lesson-truth.test.ts` plays the real lesson, well and clumsily, and holds every line against the leg.
