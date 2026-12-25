@@ -352,6 +352,10 @@ describe("scoring effects", () => {
     const board = createBoardGeometry(setSegmentValue(NO_MODIFIERS, 20, 1.5));
     expect(NO_EFFECTS.score(hitTest({ x: 0, y: 103 }, board), {}, OWN).hit.score).toBe(5);
     expect(wholeScore(-2.5)).toBe(-2);
+    // Halves on paper, and just below in floating point. What is really below stays below.
+    expect(57 * 1.2 * 1.25).toBeLessThan(85.5);
+    expect(wholeScore(57 * 1.2 * 1.25)).toBe(86);
+    expect([wholeScore(85.4999), wholeScore(85.49999)]).toEqual([85, 85]);
     expect(Object.is(wholeScore(-0.4), 0)).toBe(true);
   });
 

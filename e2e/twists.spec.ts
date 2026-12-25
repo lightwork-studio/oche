@@ -161,6 +161,8 @@ test.describe("a leg's rule twist", () => {
               words.top >= box.top &&
               words.bottom <= box.bottom;
             if (!inside) found.push(`${name}: "${e.textContent}" leaves the panel`);
+            const rows = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+            if (rows !== 1) found.push(`${name}: "${e.textContent}" takes ${rows} rows`);
           }
           if (box.left < 0 || box.right > innerWidth) found.push(`${name}: leaves the window`);
           for (const id of others) {

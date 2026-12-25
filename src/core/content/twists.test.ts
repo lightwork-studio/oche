@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NO_MODIFIERS } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import {
@@ -210,8 +211,15 @@ describe("the rule twists", () => {
     }
   });
 
-  it("quiet night: says that the board is narrower for both", () => {
-    expect(GAME_CONTENT.get("quiet-night").description).toMatch(/narrower for you both/);
+  it("quiet night: says which rings are narrower, and for whom", () => {
+    const { description } = GAME_CONTENT.get("quiet-night");
+    expect(description).toMatch(/no hazards/);
+    expect(description).toMatch(/trebles and doubles are narrower for you both/);
+    const { ringScale } = createPipeline([GAME_CONTENT.createEffect("quiet-night")]).board(
+      NO_MODIFIERS,
+      {},
+    );
+    expect(ringScale).toEqual({ bull: 1, outerBull: 1, treble: 0.75, double: 0.75 });
   });
 
   it("read as one line with the numbers their card rolled", () => {
@@ -230,10 +238,10 @@ describe("the rule twists", () => {
     expect(twistDetail(GAME_CONTENT.get("long-night"), {}, 14_000)).toBe("701 to start");
     expect(detail("head-start")).toBe("Your rival starts 40 points ahead");
     expect(detail("stay-on")).toBe("Score 100 or more to throw again");
-    expect(detail("quiet-night")).toBe("No hazards, rings 25% narrower");
+    expect(detail("quiet-night")).toBe("Trebles, doubles 25% narrower");
     expect(detail("any-way-home")).toBe("Any bed can finish the leg");
     expect(detail("rowdy-house")).toBe("Full crowd: ×2 gold, +40% sway");
-    // One line each: short enough for the HUD's panel.
+    // Short, as a rough guide. That each takes one row in the HUD is measured in `e2e/twists.spec.ts`.
     for (const def of GAME_CONTENT.ofKind("twist")) {
       expect(detail(def.id).length, def.id).toBeLessThanOrEqual(35);
       expect(detail(def.id), def.id).not.toBe(def.description);

@@ -133,7 +133,7 @@ export interface Effect<S extends EffectState = EffectState> {
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;
   /** After a visit ends, for every player's visits. */
-  onVisitEnd?(visit: Visit, ctx: EventContext<S>): S;
+  onVisitEnd?(visit: Visit, ctx: VisitContext<S>): S;
   /** After a leg is won. */
   onLegEnd?(result: LegResult, ctx: EventContext<S>): S;
   onRunStart?(ctx: EventContext<S>): S;
@@ -243,6 +243,15 @@ export interface EventContext<S> extends StateContext<S> {
   readonly rng: Rng;
   /** The match player whose run this is, or null when no player is the run's. */
   readonly owner: number | null;
+}
+
+export interface VisitContext<S> extends EventContext<S> {
+  /**
+   * Whether the AI threw a dart of the visit at the number an effect gave it
+   * (`OcheConditions.rivalAim`), and not only at beds of its own choice. False for the player's visits.
+   * Left out where nobody asked an AI.
+   */
+  readonly followedAim?: () => boolean;
 }
 
 export interface LandedContext<S> extends EventContext<S> {

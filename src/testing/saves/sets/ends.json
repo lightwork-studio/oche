@@ -44,8 +44,8 @@
       "v6-1 leg 2 shop": "won, 16 darts, 0 to 266 left, 157 gold, 2373 points, darts 499496e1",
       "v6-1 leg 3 after the shop": {
         "then": "won, 20 darts, 0 to 196 left, 145 gold, 3728 points, darts 7e5104ca",
-        "now": "won, 17 darts, 0 to 270 left, 165 gold, 3755 points, darts 1d76293e",
-        "why": "Version 8 (#7) gave the upgrades set bonuses. The balance pass (M4.T7) changed Fat Wire and Sticky Floor. A leg that hasn't started takes today's numbers."
+        "now": "won, 17 darts, 0 to 270 left, 165 gold, 3756 points, darts 1d76293e",
+        "why": "Version 8 (#7) gave the upgrades set bonuses. The balance pass (M4.T7) changed Fat Wire and Sticky Floor. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v6-1 leg 4 after the shop": {
         "then": "lost, 22 darts, 4 to 0 left, 244 gold, 4903 points, darts c7f97fa5",
@@ -96,9 +96,17 @@
         "now": "won, 19 darts, 0 to 64 left, 660 gold, 9159 points, darts 68ddb415",
         "why": "The balance pass (M4.T7) changed Old Faithful."
       },
-      "v6-10 leg 9 start": "won, 9 darts, 0 to 181 left, 860 gold, 10042 points, darts 3eee08ed",
+      "v6-10 leg 9 start": {
+        "then": "won, 9 darts, 0 to 181 left, 860 gold, 10042 points, darts 3eee08ed",
+        "now": "won, 9 darts, 0 to 181 left, 860 gold, 10043 points, darts 3eee08ed",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v6-15 leg 1 try 1 step 933": "won, 14 darts, 0 to 345 left, 73 gold, 974 points, darts 4c20db20",
-      "v6-15 leg 2 start": "won, 14 darts, 0 to 283 left, 142 gold, 2252 points, darts 3616994a",
+      "v6-15 leg 2 start": {
+        "then": "won, 14 darts, 0 to 283 left, 142 gold, 2252 points, darts 3616994a",
+        "now": "won, 14 darts, 0 to 283 left, 142 gold, 2253 points, darts 3616994a",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v6-15 leg 3 start": {
         "then": "won, 18 darts, 0 to 176 left, 183 gold, 3642 points, darts df50b4ab",
         "now": "won, 18 darts, 0 to 252 left, 201 gold, 3642 points, darts 65a151a0",
@@ -115,13 +123,21 @@
         "now": "lost, 18 darts, 150 to 0 left, 76 gold, 3772 points, darts 6aec1178",
         "why": "The balance pass (M4.T7) changed Slow Pulse."
       },
-      "v7-1 leg 2 shop": "won, 14 darts, 0 to 290 left, 140 gold, 1979 points, darts 74de6de5",
+      "v7-1 leg 2 shop": {
+        "then": "won, 14 darts, 0 to 290 left, 140 gold, 1979 points, darts 74de6de5",
+        "now": "won, 14 darts, 0 to 290 left, 140 gold, 1980 points, darts 74de6de5",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v7-4 leg 5 start": {
         "then": "lost, 24 darts, 6 to 0 left, 282 gold, 6762 points, darts c09b1ffc",
         "now": "lost, 24 darts, 6 to 0 left, 282 gold, 6762 points, darts 1c9b6b08",
         "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own. #27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips."
       },
-      "v7-7 leg 3 try 1 step 378": "won, 12 darts, 0 to 401 left, 223 gold, 3812 points, darts 320dbfa0",
+      "v7-7 leg 3 try 1 step 378": {
+        "then": "won, 12 darts, 0 to 401 left, 223 gold, 3812 points, darts 320dbfa0",
+        "now": "won, 12 darts, 0 to 401 left, 223 gold, 3813 points, darts 320dbfa0",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v7-13 leg 9 try 2 step 319": "lost, 17 darts, 8 to 0 left, 953 gold, 13238 points, darts d05c354b",
       "v7-17 leg 5 try 1 step 545": "lost, 13 darts, 21 to 0 left, 91 gold, 4566 points, darts 2704eef8",
       "v7-3 leg 2 try 1 step 303": "won, 15 darts, 0 to 332 left, 145 gold, 2640 points, darts 7b2a539b",
@@ -221,7 +237,11 @@
         "now": "won, 14 darts, 0 to 114 left, 770 gold, 7541 points, darts 21270458",
         "why": "The balance pass (M4.T7) changed Lodestone Tips."
       },
-      "v8-8 leg 4 try 1 step 553": "lost, 27 darts, 38 to 0 left, 136 gold, 4322 points, darts e627dcf6",
+      "v8-8 leg 4 try 1 step 553": {
+        "then": "lost, 27 darts, 38 to 0 left, 136 gold, 4322 points, darts e627dcf6",
+        "now": "lost, 27 darts, 38 to 0 left, 136 gold, 4323 points, darts e627dcf6",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v8-3 leg 3 start": "won, 13 darts, 0 to 321 left, 157 gold, 3765 points, darts 2d9ec557",
       "v8-7 leg 5 try 1 step 589": "won, 10 darts, 0 to 219 left, 213 gold, 6165 points, darts e9ceb7fb",
       "v8-2 leg 9 try 1 step 738": "won, 16 darts, 0 to 235 left, 1090 gold, 11447 points, darts 6cbc6c6e",
@@ -249,8 +269,8 @@
       "v8-1 leg 4 shop, bought": "won, 24 darts, 0 to 59 left, 323 gold, 4652 points, darts 6282c9ea",
       "v8-1 leg 5 after the shop": {
         "then": "won, 16 darts, 0 to 199 left, 652 gold, 6762 points, darts d4da23b3",
-        "now": "won, 16 darts, 0 to 199 left, 647 gold, 6762 points, darts d4da23b3",
-        "why": "The balance pass (M4.T7) changed Happy Hour. A leg that hasn't started takes today's numbers."
+        "now": "won, 16 darts, 0 to 199 left, 647 gold, 6763 points, darts d4da23b3",
+        "why": "The balance pass (M4.T7) changed Happy Hour. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v8-1 leg 6 picked": {
         "then": "lost, 36 darts, 10 to 0 left, 669 gold, 6876 points, darts 961ddd68",
@@ -259,8 +279,8 @@
       },
       "v8-2 leg 7 shop, bought": {
         "then": "won, 15 darts, 0 to 126 left, 777 gold, 8795 points, darts 30e1fe30",
-        "now": "won, 12 darts, 0 to 221 left, 805 gold, 8936 points, darts ace54398",
-        "why": "#27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips and the Treble Club."
+        "now": "won, 12 darts, 0 to 221 left, 805 gold, 8937 points, darts ace54398",
+        "why": "#27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips and the Treble Club. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v8-2 leg 9 lost": "lost",
       "v8-3 leg 1 try 1 step 3186": "won, 17 darts, 0 to 307 left, 84 gold, 960 points, darts b55e8f0e",
@@ -284,13 +304,17 @@
       },
       "v8-2 leg 7 try 1 step 975": "won, 14 darts, 0 to 169 left, 786 gold, 8800 points, darts 219bdf62",
       "v8-2 leg 7 try 1 step 1248": "won, 15 darts, 0 to 97 left, 760 gold, 8676 points, darts bc6dac42",
-      "v8-2 leg 8 shop": "won, 14 darts, 0 to 187 left, 893 gold, 9784 points, darts bebe0de9",
+      "v8-2 leg 8 shop": {
+        "then": "won, 14 darts, 0 to 187 left, 893 gold, 9784 points, darts bebe0de9",
+        "now": "won, 14 darts, 0 to 187 left, 893 gold, 9785 points, darts bebe0de9",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v8-3 leg 3 try 1 step 1429": "won, 17 darts, 0 to 242 left, 136 gold, 3573 points, darts c3cf3b33",
       "v8-13 leg 4 try 1 step 3956": "lost, 33 darts, 6 to 0 left, 188 gold, 4047 points, darts d7ad6e03",
       "v8-29 leg 8 start": {
         "then": "won, 16 darts, 0 to 20 left, 520 gold, 9976 points, darts 14d5ac65",
-        "now": "won, 16 darts, 0 to 20 left, 540 gold, 9976 points, darts 14d5ac65",
-        "why": "The balance pass (M4.T7) changed Encore."
+        "now": "won, 16 darts, 0 to 20 left, 540 gold, 9977 points, darts 14d5ac65",
+        "why": "The balance pass (M4.T7) changed Encore. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v8-16 leg 4 start": {
         "then": "lost, 26 darts, 5 to 0 left, 144 gold, 4159 points, darts ca673a58",
@@ -307,7 +331,11 @@
         "now": "lost, 32 darts, 6 to 0 left, 163 gold, 5040 points, darts 075813b1",
         "why": "The balance pass (M4.T7) changed Day Shift."
       },
-      "v8-25 leg 6 start": "lost, 18 darts, 30 to 0 left, 351 gold, 6231 points, darts 66c30955",
+      "v8-25 leg 6 start": {
+        "then": "lost, 18 darts, 30 to 0 left, 351 gold, 6231 points, darts 66c30955",
+        "now": "lost, 18 darts, 30 to 0 left, 351 gold, 6232 points, darts 66c30955",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v8-32 leg 5 start": {
         "then": "lost, 15 darts, 17 to 0 left, 141 gold, 5173 points, darts 39607796",
         "now": "lost, 12 darts, 32 to 0 left, 141 gold, 5125 points, darts 8e962f05",
@@ -327,8 +355,8 @@
       },
       "v8-55 leg 3 start": {
         "then": "won, 17 darts, 0 to 204 left, 135 gold, 3349 points, darts c5fef1ab",
-        "now": "won, 17 darts, 0 to 204 left, 140 gold, 3376 points, darts e99b0bc8",
-        "why": "The balance pass (M4.T7) changed Fresh Flights and Day Shift."
+        "now": "won, 17 darts, 0 to 204 left, 140 gold, 3377 points, darts e99b0bc8",
+        "why": "The balance pass (M4.T7) changed Fresh Flights and Day Shift. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       }
     }
   },
@@ -399,8 +427,8 @@
       "v9-1 leg 8 try 1 step 2396": "won, 14 darts, 0 to 216 left, 761 gold, 9419 points, darts 47221bd3",
       "v9-1 leg 2 try 1 step 404": {
         "then": "won, 13 darts, 0 to 245 left, 122 gold, 2627 points, darts b5b52799",
-        "now": "won, 15 darts, 0 to 245 left, 133 gold, 2741 points, darts 83a8f578",
-        "why": "The balance pass (M4.T7) changed Old Faithful."
+        "now": "won, 15 darts, 0 to 245 left, 133 gold, 2742 points, darts 83a8f578",
+        "why": "The balance pass (M4.T7) changed Old Faithful. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v9-1 leg 3 try 1 step 2579": "won, 19 darts, 0 to 178 left, 102 gold, 3717 points, darts 9609bc57",
       "v9-1 leg 8 shop": {
@@ -430,8 +458,8 @@
       },
       "v9-8 leg 5 start": {
         "then": "lost, 21 darts, 45 to 0 left, 227 gold, 5597 points, darts aa97f884",
-        "now": "lost, 21 darts, 34 to 0 left, 227 gold, 5607 points, darts bf555594",
-        "why": "The balance pass (M4.T7) changed Fresh Flights and Old Faithful."
+        "now": "lost, 21 darts, 34 to 0 left, 227 gold, 5608 points, darts bf555594",
+        "why": "The balance pass (M4.T7) changed Fresh Flights and Old Faithful. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v9-14 leg 3 start": "won, 18 darts, 0 to 174 left, 145 gold, 3458 points, darts 0ee08142",
       "v9-15 leg 3 start": "won, 18 darts, 0 to 187 left, 135 gold, 3756 points, darts 6b3060ba",
@@ -479,8 +507,8 @@
       },
       "v10-7 leg 5 picked": {
         "then": "won, 18 darts, 0 to 257 left, 441 gold, 5915 points, darts 4f3e60e0",
-        "now": "won, 17 darts, 0 to 257 left, 432 gold, 5989 points, darts 253813b0",
-        "why": "#27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips, the Treble Club and Sticky Floor. A leg that hasn't started takes today's numbers."
+        "now": "won, 17 darts, 0 to 257 left, 432 gold, 5990 points, darts 253813b0",
+        "why": "#27 made ring pulls such as Lodestone Tips reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Lodestone Tips, the Treble Club and Sticky Floor. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v10-13 leg 9 try 1 step 383": "won, 13 darts, 0 to 40 left, 816 gold, 10815 points, darts 20b4a7dd",
       "v10-2 leg 8 try 1 step 56": "lost, 12 darts, 257 to 0 left, 388 gold, 6672 points, darts 2fb76559",
@@ -492,7 +520,11 @@
       },
       "v10-8 leg 6 try 1 step 1187": "lost, 24 darts, 7 to 0 left, 209 gold, 5413 points, darts 60378692",
       "v10-14 leg 7 try 4 step 1799": "lost, 22 darts, 23 to 0 left, 539 gold, 9486 points, darts 3161e9ee",
-      "v10-2 leg 4 try 1 step 753": "won, 12 darts, 0 to 16 left, 178 gold, 3647 points, darts 2607a1fd",
+      "v10-2 leg 4 try 1 step 753": {
+        "then": "won, 12 darts, 0 to 16 left, 178 gold, 3647 points, darts 2607a1fd",
+        "now": "won, 12 darts, 0 to 16 left, 178 gold, 3648 points, darts 2607a1fd",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v10-3 leg 2 try 1 step 1388": "won, 18 darts, 0 to 176 left, 92 gold, 1950 points, darts 452ce1bc",
       "v10-7 leg 6 try 1 step 1722": "won, 14 darts, 0 to 205 left, 598 gold, 7317 points, darts d0fbd1de",
       "v10-11 leg 2 try 1 step 1484": "won, 21 darts, 0 to 107 left, 87 gold, 2370 points, darts 53b61804",
@@ -509,7 +541,11 @@
       "v10-4 leg 9 won": "won",
       "v10-8 leg 1 lost": "lost",
       "v10-14 leg 3 try 1 step 164": "won, 13 darts, 0 to 322 left, 137 gold, 3715 points, darts fa1410f8",
-      "v10-14 leg 7 shop, bought": "lost, 23 darts, 33 to 0 left, 487 gold, 9123 points, darts 24b5d554",
+      "v10-14 leg 7 shop, bought": {
+        "then": "lost, 23 darts, 33 to 0 left, 487 gold, 9123 points, darts 24b5d554",
+        "now": "lost, 23 darts, 33 to 0 left, 487 gold, 9124 points, darts 24b5d554",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v10-1 leg 2 after the shop": {
         "then": "won, 16 darts, 0 to 239 left, 93 gold, 1947 points, darts 65c626a2",
         "now": "won, 16 darts, 0 to 239 left, 88 gold, 1958 points, darts 803d0c61",
@@ -555,8 +591,8 @@
       "v10-2 leg 7 try 1 step 1031": "won, 12 darts, 0 to 299 left, 432 gold, 6457 points, darts b18a3606",
       "v10-2 leg 8 shop": {
         "then": "lost, 12 darts, 87 to 0 left, 450 gold, 7047 points, darts 3143d123",
-        "now": "lost, 15 darts, 35 to 0 left, 491 gold, 7544 points, darts cd691a95",
-        "why": "The balance pass (M4.T7) changed the Cool Heads and Head Start. A leg that hasn't started takes today's numbers."
+        "now": "lost, 15 darts, 35 to 0 left, 491 gold, 7545 points, darts cd691a95",
+        "why": "The balance pass (M4.T7) changed the Cool Heads and Head Start. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v10-2 leg 8 try 1 step 367": "lost, 12 darts, 226 to 0 left, 383 gold, 6653 points, darts 2cd89190",
       "v10-4 leg 9 try 1 step 1092": "lost, 21 darts, 11 to 0 left, 622 gold, 10533 points, darts b23861a6",
@@ -564,8 +600,8 @@
       "v10-5 leg 4 try 1 step 2344": "won, 24 darts, 0 to 68 left, 272 gold, 4700 points, darts 28fc74a3",
       "v10-9 leg 2 try 1 step 346": {
         "then": "won, 17 darts, 0 to 315 left, 100 gold, 2600 points, darts ff6c799e",
-        "now": "won, 19 darts, 0 to 241 left, 103 gold, 2598 points, darts 59ccf42f",
-        "why": "The balance pass (M4.T7) changed Fresh Flights."
+        "now": "won, 19 darts, 0 to 241 left, 103 gold, 2599 points, darts 59ccf42f",
+        "why": "The balance pass (M4.T7) changed Fresh Flights. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v10-9 leg 2 try 1 step 2593": "won, 19 darts, 0 to 270 left, 106 gold, 2647 points, darts 4f0338ee",
       "v10-9 leg 2 try 1 step 3038": {
@@ -575,8 +611,8 @@
       },
       "v10-25 leg 7 start": {
         "then": "lost, 19 darts, 2 to 0 left, 522 gold, 7441 points, darts 98542463",
-        "now": "won, 20 darts, 0 to 20 left, 546 gold, 7358 points, darts dc4c41c3",
-        "why": "The balance pass (M4.T7) changed Day Shift."
+        "now": "won, 20 darts, 0 to 20 left, 546 gold, 7359 points, darts dc4c41c3",
+        "why": "The balance pass (M4.T7) changed Day Shift. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v10-26 leg 5 start": {
         "then": "lost, 27 darts, 53 to 0 left, 117 gold, 6637 points, darts f594b972",
@@ -614,8 +650,8 @@
     "ends": {
       "v11-3 leg 4 start": {
         "then": "won, 16 darts, 0 to 181 left, 174 gold, 4497 points, darts d8e2a131",
-        "now": "won, 13 darts, 0 to 212 left, 179 gold, 4542 points, darts 6c7526cb",
-        "why": "The balance pass (M4.T7) changed Slow Pulse."
+        "now": "won, 13 darts, 0 to 212 left, 179 gold, 4543 points, darts 6c7526cb",
+        "why": "The balance pass (M4.T7) changed Slow Pulse. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v11-4 leg 4 try 1 step 71": {
         "then": "won, 38 darts, 0 to 2 left, 167 gold, 4300 points, darts 2f5a9957",
@@ -713,7 +749,11 @@
         "now": "won, 15 darts, 0 to 182 left, 1031 gold, 11282 points, darts c8a0f6bb",
         "why": "The balance pass (M4.T7) changed Friendly Neighbour."
       },
-      "v11-10 leg 2 start": "won, 13 darts, 0 to 250 left, 119 gold, 2763 points, darts b600e95f",
+      "v11-10 leg 2 start": {
+        "then": "won, 13 darts, 0 to 250 left, 119 gold, 2763 points, darts b600e95f",
+        "now": "won, 13 darts, 0 to 250 left, 119 gold, 2764 points, darts b600e95f",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v11-10 leg 3 try 1 step 1151": {
         "then": "won, 17 darts, 0 to 297 left, 176 gold, 3562 points, darts a0882862",
         "now": "won, 17 darts, 0 to 297 left, 198 gold, 3750 points, darts a2c82289",
@@ -826,7 +866,11 @@
         "now": "lost, 38 darts, 21 to 0 left, 134 gold, 5383 points, darts 789dc269",
         "why": "The balance pass (M4.T7) changed Top Shelf Only and Old Faithful."
       },
-      "v11-18 leg 5 start": "lost, 13 darts, 4 to 0 left, 282 gold, 5594 points, darts 77b507bd",
+      "v11-18 leg 5 start": {
+        "then": "lost, 13 darts, 4 to 0 left, 282 gold, 5594 points, darts 77b507bd",
+        "now": "lost, 13 darts, 4 to 0 left, 282 gold, 5595 points, darts 77b507bd",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v11-20 leg 8 start": "won, 15 darts, 0 to 210 left, 429 gold, 9671 points, darts f2d74abe",
       "v11-30 leg 10 start": {
         "then": "lost, 20 darts, 18 to 0 left, 929 gold, 12633 points, darts b19671ec",
@@ -930,7 +974,11 @@
         "why": "The balance pass (M4.T7) changed Fresh Flights and the Treble Club."
       },
       "v12-10 leg 5 try 2 step 752": "won, 15 darts, 0 to 469 left, 336 gold, 5433 points, darts 1fb02bfa",
-      "v12-13 leg 3 try 2 step 2148": "lost, 20 darts, 50 to 0 left, 143 gold, 3532 points, darts 17c60191",
+      "v12-13 leg 3 try 2 step 2148": {
+        "then": "lost, 20 darts, 50 to 0 left, 143 gold, 3532 points, darts 17c60191",
+        "now": "lost, 20 darts, 50 to 0 left, 143 gold, 3533 points, darts 17c60191",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v12-1 leg 3 try 1 step 989": {
         "then": "won, 18 darts, 0 to 163 left, 187 gold, 4054 points, darts f3d1380b",
         "now": "won, 17 darts, 0 to 163 left, 192 gold, 4074 points, darts 023562a5",
@@ -985,8 +1033,8 @@
       "v12-1 leg 10 shop": "won, 10 darts, 0 to 272 left, 942 gold, 11881 points, darts 3b5721c6",
       "v12-1 leg 11 shop": {
         "then": "won, 14 darts, 0 to 179 left, 943 gold, 12831 points, darts 0089b3b9",
-        "now": "won, 13 darts, 0 to 179 left, 968 gold, 13146 points, darts 42763552",
-        "why": "The balance pass (M4.T7) changed Hot Hand, the Cool Heads and Jukebox. A leg that hasn't started takes today's numbers."
+        "now": "won, 13 darts, 0 to 179 left, 968 gold, 13147 points, darts 42763552",
+        "why": "The balance pass (M4.T7) changed Hot Hand, the Cool Heads and Jukebox. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v12-1 leg 11 try 1 step 1291": "won, 14 darts, 0 to 341 left, 943 gold, 13219 points, darts a09ba937",
       "v12-1 leg 12 shop": {
@@ -1027,7 +1075,11 @@
         "why": "The balance pass (M4.T7) changed the Treble Club."
       },
       "v12-16 leg 4 start": "lost, 26 darts, 32 to 0 left, 240 gold, 4456 points, darts 00f2127b",
-      "v12-16 leg 10 start": "lost, 30 darts, 32 to 0 left, 640 gold, 10876 points, darts 6ff5b263",
+      "v12-16 leg 10 start": {
+        "then": "lost, 30 darts, 32 to 0 left, 640 gold, 10876 points, darts 6ff5b263",
+        "now": "lost, 30 darts, 32 to 0 left, 640 gold, 10877 points, darts 6ff5b263",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v12-16 leg 12 start": {
         "then": "won, 15 darts, 0 to 111 left, 793 gold, 14736 points, darts 3ca8a92b",
         "now": "won, 15 darts, 0 to 111 left, 812 gold, 14848 points, darts ec3f43b4",
@@ -1044,8 +1096,16 @@
         "now": "won, 7 darts, 0 to 156 left, 620 gold, 6731 points, darts 66db3e22",
         "why": "The balance pass (M4.T7) changed Encore."
       },
-      "v12-40 leg 2 start": "won, 20 darts, 0 to 205 left, 70 gold, 1982 points, darts be8f545c",
-      "v12-40 leg 3 start": "won, 13 darts, 0 to 334 left, 193 gold, 3765 points, darts f9e5be2c",
+      "v12-40 leg 2 start": {
+        "then": "won, 20 darts, 0 to 205 left, 70 gold, 1982 points, darts be8f545c",
+        "now": "won, 20 darts, 0 to 205 left, 70 gold, 1983 points, darts be8f545c",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
+      "v12-40 leg 3 start": {
+        "then": "won, 13 darts, 0 to 334 left, 193 gold, 3765 points, darts f9e5be2c",
+        "now": "won, 13 darts, 0 to 334 left, 193 gold, 3766 points, darts f9e5be2c",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v12-40 leg 3 try 1 step 3130": "won, 19 darts, 0 to 200 left, 144 gold, 3364 points, darts 70063513",
       "v12-42 leg 7 try 1 step 1444": "won, 12 darts, 0 to 351 left, 603 gold, 7152 points, darts 3358e075",
       "v12-42 leg 10 try 1 step 2262": "won, 17 darts, 0 to 123 left, 889 gold, 10418 points, darts 8eb5b135"
@@ -1109,8 +1169,8 @@
       "v13-13 leg 4 try 3 step 1553": "won, 42 darts, 0 to 20 left, 319 gold, 4563 points, darts 52cdd3ed",
       "v13-2 leg 2 try 1 step 3028": {
         "then": "won, 27 darts, 0 to 99 left, 58 gold, 1677 points, darts 2967d550",
-        "now": "won, 23 darts, 0 to 119 left, 78 gold, 1778 points, darts e93e4de5",
-        "why": "The balance pass (M4.T7) changed Fresh Flights."
+        "now": "won, 23 darts, 0 to 119 left, 78 gold, 1779 points, darts e93e4de5",
+        "why": "The balance pass (M4.T7) changed Fresh Flights. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v13-7 leg 4 try 2 step 1618": "lost, 13 darts, 7 to 0 left, 149 gold, 4658 points, darts 5ec13215",
       "v13-13 leg 10 try 13 step 282": "lost, 18 darts, 149 to 0 left, 802 gold, 10268 points, darts 80e037c8",
@@ -1136,13 +1196,21 @@
         "why": "The balance pass (M4.T7) changed Jukebox. A leg that hasn't started takes today's numbers."
       },
       "v13-10 leg 1 lost": "lost",
-      "v13-11 leg 2 shop": "won, 17 darts, 0 to 239 left, 149 gold, 2327 points, darts 9f789cf1",
+      "v13-11 leg 2 shop": {
+        "then": "won, 17 darts, 0 to 239 left, 149 gold, 2327 points, darts 9f789cf1",
+        "now": "won, 17 darts, 0 to 239 left, 149 gold, 2328 points, darts 9f789cf1",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v13-2 leg 8 try 1 step 898": {
         "then": "won, 21 darts, 0 to 139 left, 791 gold, 7415 points, darts 8937a06d",
         "now": "won, 21 darts, 0 to 150 left, 791 gold, 7415 points, darts 298a745d",
         "why": "The balance pass (M4.T7) changed Copycat."
       },
-      "v13-2 leg 9 try 1 step 210": "won, 14 darts, 0 to 308 left, 980 gold, 8477 points, darts 93e93332",
+      "v13-2 leg 9 try 1 step 210": {
+        "then": "won, 14 darts, 0 to 308 left, 980 gold, 8477 points, darts 93e93332",
+        "now": "won, 14 darts, 0 to 308 left, 980 gold, 8478 points, darts 93e93332",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v13-8 leg 5 try 1 step 570": {
         "then": "won, 16 darts, 0 to 218 left, 366 gold, 4897 points, darts b8ee60a0",
         "now": "lost, 24 darts, 8 to 0 left, 325 gold, 4913 points, darts f8f94a34",
@@ -1192,8 +1260,8 @@
       "v13-2 leg 10 shop": "won, 21 darts, 0 to 4 left, 1083 gold, 9165 points, darts 9c65279c",
       "v13-2 leg 11 shop": {
         "then": "lost, 21 darts, 24 to 0 left, 1390 gold, 10272 points, darts c5b1a13a",
-        "now": "lost, 21 darts, 24 to 0 left, 1408 gold, 10621 points, darts 1bbd20bb",
-        "why": "The balance pass (M4.T7) changed Slow Pulse, the Cool Heads and Happy Hour. A leg that hasn't started takes today's numbers."
+        "now": "lost, 21 darts, 24 to 0 left, 1408 gold, 10622 points, darts 1bbd20bb",
+        "why": "The balance pass (M4.T7) changed Slow Pulse, the Cool Heads and Happy Hour. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v13-4 leg 5 try 1 step 2373": "lost, 24 darts, 12 to 0 left, 263 gold, 4402 points, darts 0b303e98",
       "v13-6 leg 4 start": {
@@ -1249,10 +1317,18 @@
     "commit": null,
     "core": "c0a6810e7d9869d59053cdd3259851a29d19fef4",
     "ends": {
-      "v14-1 leg 5 start": "won, 12 darts, 0 to 318 left, 339 gold, 5839 points, darts 570e7d8d",
+      "v14-1 leg 5 start": {
+        "then": "won, 12 darts, 0 to 318 left, 339 gold, 5839 points, darts 570e7d8d",
+        "now": "won, 12 darts, 0 to 318 left, 339 gold, 5840 points, darts 570e7d8d",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v14-5 leg 10 start": "won, 15 darts, 0 to 156 left, 898 gold, 12241 points, darts 5aa8296f",
       "v14-1 leg 2 shop": "won, 16 darts, 0 to 277 left, 162 gold, 2301 points, darts 2e688353",
-      "v14-2 leg 3 after the shop": "won, 18 darts, 0 to 427 left, 148 gold, 2426 points, darts 153c273a",
+      "v14-2 leg 3 after the shop": {
+        "then": "won, 18 darts, 0 to 427 left, 148 gold, 2426 points, darts 153c273a",
+        "now": "won, 18 darts, 0 to 427 left, 148 gold, 2427 points, darts 153c273a",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v14-5 leg 4 lost 1": "won, 22 darts, 0 to 213 left, 336 gold, 4918 points, darts ed78a8a3",
       "v14-7 leg 6 lost": "lost",
       "v14-7 leg 6 try 1 step 1293": "lost, 34 darts, 3 to 0 left, 297 gold, 6852 points, darts 38c62dc0",
@@ -1320,14 +1396,22 @@
       "v14-5 leg 12 shop": "lost, 40 darts, 146 to 0 left, 1010 gold, 13719 points, darts b46bc355",
       "v14-5 leg 13 start": "lost, 20 darts, 201 to 0 left, 1107 gold, 14894 points, darts bbd97466",
       "v14-5 leg 13 try 1 step 1000": "won, 20 darts, 0 to 47 left, 1256 gold, 15243 points, darts 7213e628",
-      "v14-8 leg 10 start": "won, 14 darts, 0 to 100 left, 728 gold, 11326 points, darts c76e8248",
+      "v14-8 leg 10 start": {
+        "then": "won, 14 darts, 0 to 100 left, 728 gold, 11326 points, darts c76e8248",
+        "now": "won, 14 darts, 0 to 100 left, 728 gold, 11327 points, darts c76e8248",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v14-9 leg 2 try 1 step 2353": "won, 22 darts, 0 to 278 left, 91 gold, 2174 points, darts 62411393",
       "v14-10 leg 11 start": "won, 21 darts, 0 to 252 left, 753 gold, 12320 points, darts a94d78f7",
       "v14-11 leg 7 try 1 step 267": "won, 14 darts, 0 to 185 left, 472 gold, 7445 points, darts 379b41b9",
       "v14-11 leg 7 try 1 step 1291": "won, 16 darts, 0 to 144 left, 488 gold, 7626 points, darts 4a6db1dd",
       "v14-11 leg 7 try 1 step 1986": "won, 21 darts, 0 to 84 left, 431 gold, 7026 points, darts db4bd869",
       "v14-14 leg 5 try 1 step 2770": "won, 31 darts, 0 to 193 left, 271 gold, 5468 points, darts 45c2e842",
-      "v14-15 leg 4 start": "won, 27 darts, 0 to 103 left, 176 gold, 4763 points, darts 6322ea5f",
+      "v14-15 leg 4 start": {
+        "then": "won, 27 darts, 0 to 103 left, 176 gold, 4763 points, darts 6322ea5f",
+        "now": "won, 27 darts, 0 to 103 left, 176 gold, 4764 points, darts 6322ea5f",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      },
       "v14-16 leg 6 start": "won, 23 darts, 0 to 4 left, 212 gold, 6772 points, darts df77ce6f",
       "v14-20 leg 9 start": "lost, 12 darts, 10 to 0 left, 709 gold, 10453 points, darts 0a30feac",
       "v14-17 leg 10 start": "lost, 9 darts, 6 to 0 left, 1397 gold, 12187 points, darts 92a73b63",
@@ -1339,7 +1423,11 @@
       "v14-45 leg 5 try 1 step 1948": "won, 16 darts, 0 to 320 left, 151 gold, 4814 points, darts 5d410a93",
       "v14-45 leg 5 try 1 step 2200": "won, 16 darts, 0 to 320 left, 151 gold, 4814 points, darts 5d410a93",
       "v14-54 leg 4 lost 2": "won, 13 darts, 0 to 422 left, 401 gold, 5009 points, darts a8887c23",
-      "v14-54 leg 4 again 2 start": "won, 16 darts, 0 to 338 left, 348 gold, 4370 points, darts 818eac5a"
+      "v14-54 leg 4 again 2 start": {
+        "then": "won, 16 darts, 0 to 338 left, 348 gold, 4370 points, darts 818eac5a",
+        "now": "won, 16 darts, 0 to 338 left, 348 gold, 4371 points, darts 818eac5a",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+      }
     }
   }
 }

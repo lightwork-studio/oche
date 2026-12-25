@@ -103,9 +103,11 @@ export const copycat = defineFactory({
       },
       onDartLanded: (dart, { state, dart: info }) =>
         info.own && state.last !== WISE ? { last: aimOf(dart.hit) } : state,
-      onVisitEnd: (visit, { state, owner }) => {
+      onVisitEnd: (visit, { state, owner, followedAim }) => {
         if (visit.player === owner || state.last === NO_AIM) return state;
-        return { last: state.last === WISE ? NO_AIM : WISE };
+        if (state.last === WISE) return { last: NO_AIM };
+        // A rival who went for a finish all visit copied nothing, so they aren't wise to anything.
+        return followedAim?.() === true ? { last: WISE } : state;
       },
       onLegEnd: () => ({ last: NO_AIM }),
     }),

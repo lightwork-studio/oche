@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import type { Hit } from "../board/hit-test";
 import { GAME_CONTENT } from "../content/game";
 import { everyoneOn, PLACEHOLDER_LADDER } from "../content/ladder";
 import { RARITIES, TRAITS } from "../content/schema";
 import { SHOP } from "../content/shop";
 import { FIRST_STYLE, PLAIN_GEAR, STYLES } from "../content/styles";
+import { replay } from "../match/match";
 import { type RunState, startRun } from "../run/run";
 import { isStaple } from "../run/shop";
+import { recordLeg } from "../run/tally";
 import { ACHIEVEMENTS } from "./achievements";
 import { legLost, legWon, runWith } from "./fixtures";
 import { NEW_PROFILE, type Profile, resetProfile, withLegInPlay } from "./profile";
@@ -190,6 +193,53 @@ describe("the achievements", () => {
     // The 20 doubles and the bull.
     expect(goal("every-double")).toBe(21);
     expect(goal("full-set")).toBeLessThanOrEqual(PLAIN_GEAR.slots);
+  });
+});
+
+describe("a visit being thrown", () => {
+  const treble = (segment: number): Hit => ({ ring: "treble", segment, score: 3 * segment });
+  const single = (segment: number): Hit => ({ ring: "single", segment, score: segment });
+  const MISS: Hit = { ring: "miss", segment: null, score: 0 };
+  const T20 = treble(20);
+  /** The leg so far: whole visits of the player's, the opponent missing after each, and then `open`. */
+  const legOf = (visits: readonly (readonly Hit[])[], open: readonly Hit[]) => {
+    const darts = [...visits.flatMap((v) => [...v, MISS, MISS, MISS]), ...open];
+    const run = runWith([]);
+    const wallet = { gold: run.gold, basePay: 0 };
+    return recordLeg(run, replay({}, darts).state, 0, PLACEHOLDER_LADDER, wallet);
+  };
+
+  it("adds no darts to a run that is left in the middle of it", () => {
+    const left = (visits: readonly Hit[][], open: readonly Hit[]) =>
+      track(NEW_PROFILE, runWith([]), legOf(visits, open), GAME_CONTENT, true).profile.totals;
+    const nothing = left([], []);
+    expect(nothing).toMatchObject({ darts: 0, trebles: 0 });
+    expect(left([], [T20]).darts).toBe(0);
+    expect(left([], [T20, single(20)]).darts).toBe(0);
+    // The visits before it count, and the visit itself once it is over.
+    expect(left([[T20, T20, MISS]], [T20, single(20)])).toMatchObject({ darts: 3, trebles: 2 });
+    expect(left([[T20, single(20), T20]], [])).toMatchObject({ darts: 3, trebles: 2 });
+  });
+
+  it("scores nothing until it is over, so a bust can't take back what earned an unlock", () => {
+    // 22 left and 3,980 points in all. A single 20 would make them the 4,000 for Same Again.
+    const before = [
+      [T20, T20, T20],
+      [T20, T20, T20],
+      [T20, treble(19), single(2)],
+    ];
+    const profile = with_({ totals: { scored: 3501 } });
+    const earned = (visits: readonly (readonly Hit[])[], open: readonly Hit[]) =>
+      ids(track(profile, runWith([]), legOf(visits, open), GAME_CONTENT).earned);
+    expect(legOf(before, [])).toMatchObject({ scored: 479 });
+    expect(earned(before, [])).not.toContain("same-again");
+    expect(earned(before, [single(20)])).not.toContain("same-again");
+    expect(earned([...before, [single(20), T20]], [])).not.toContain("same-again");
+    expect(earned([...before, [single(20), MISS, MISS]], [])).toContain("same-again");
+    // Nor does a run that is left then have them.
+    const leg = legOf([], [T20, single(20)]);
+    const left = track(NEW_PROFILE, runWith([]), leg, GAME_CONTENT, true).profile;
+    expect(left.totals).toMatchObject({ darts: 0, scored: 0 });
   });
 });
 
