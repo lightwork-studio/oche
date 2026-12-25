@@ -1,0 +1,129 @@
+import { type OpponentProfile, opponentScatter, opponentThrow } from "../../ai/opponent";
+import { type BoardGeometry, createBoardGeometry } from "../../board/geometry";
+import { NO_EFFECTS } from "../../effects/pipeline";
+import { currentLeg, type MatchState, reduce, startMatch } from "../../match/match";
+import { scoredHit } from "../../match/rules";
+import type { Rng } from "../../rng";
+import type { Vec2 } from "../../vec2";
+import {
+  type CareerMatch,
+  configFor,
+  type LegRecord,
+  type MatchSetup,
+  scoreAfter,
+  startScoreOf,
+} from "./match";
+import { isDecidingLeg, legStarter, type MatchScore, PLAYER, type Side } from "./score";
+import { tallyOf } from "./tally";
+
+/**
+ * Legs of a career match that nobody plays: both sides are thrown for by the opponent AI, dart by dart
+ * and by the match's own rules. `profile` is how the player throws then (`playerStrength`), and
+ * nobody's nerves count: what the player really threw has theirs in it already.
+ */
+
+const BOARD: BoardGeometry = createBoardGeometry();
+/** More darts than any leg takes. Two hopeless players still finish long before. */
+const MOST_DARTS = 5000;
+
+/**
+ * Simulates the legs after `legs` until `until` says stop or the match is won, and gives them all. Stop
+ * at the leg the player wants to throw themselves, and start the match with the legs
+ * (`startCareerMatch`).
+ */
+export function simulateLegs(
+  setup: MatchSetup,
+  profile: OpponentProfile,
+  rng: Rng,
+  legs: readonly LegRecord[] = [],
+  until: (score: MatchScore, legs: readonly LegRecord[]) => boolean = () => false,
+): readonly LegRecord[] {
+  const all = [...legs];
+  let score = scoreAfter(setup, all);
+  while (score.winner === null && !until(score, all)) {
+    all.push(simulateLeg(setup, score, profile, rng));
+    score = scoreAfter(setup, all);
+  }
+  return all;
+}
+
+/** Where a player who only wants the end of a match comes in: at the leg that decides it. */
+export function fromTheDecider(setup: MatchSetup): (score: MatchScore) => boolean {
+  return (score) => isDecidingLeg(setup.length, score);
+}
+
+/** Simulates the rest of a match in play, from the leg at the oche as it stands. All its legs. */
+export function simulateRest(
+  match: CareerMatch,
+  profile: OpponentProfile,
+  rng: Rng,
+): readonly LegRecord[] {
+  const { setup, legs, play, score } = match;
+  if (play.match.winner !== null) return simulateLegs(setup, profile, rng, legs);
+  const leg = simulateLeg(setup, score, profile, rng, play.match);
+  return simulateLegs(setup, profile, rng, [...legs, leg]);
+}
+
+function simulateLeg(
+  setup: MatchSetup,
+  score: MatchScore,
+  profile: OpponentProfile,
+  rng: Rng,
+  from?: MatchState,
+): LegRecord {
+  if (setup.opponent === null) throw new RangeError("a match against nobody can't be simulated");
+  const starter = legStarter(score);
+  const config = configFor(setup, starter, 1);
+  const pipeline = config.effects ?? NO_EFFECTS;
+  const rival = config.seats[1];
+  if (rival?.kind !== "ai") throw new RangeError("the match has no opponent");
+  let state = from ?? startMatch({ ...config.match, players: 2 }).state;
+  for (let darts = 0; state.winner === null; darts++) {
+    if (darts > MOST_DARTS) throw new Error("the leg never ends");
+    const leg = currentLeg(state);
+    const visit = leg.current;
+    if (visit === null) throw new Error("the leg has no visit in play");
+    const { player, dartsAllowed } = visit;
+    const remaining = leg.scores[player] ?? 0;
+    // Nothing of the player's own applies to a dart they don't throw: `own` is false for both.
+    const info = { player, own: false, leg: 0, index: visit.darts.length, dartsAllowed, remaining };
+    const throws = player === PLAYER ? profile : rival.profile;
+    const thrown = opponentThrow(state, BOARD, throws, rng, pipeline.scorer({}, info));
+    const { hit, canFinish } = pipeline.score(thrown.hit, {}, info);
+    state = reduce(state, { type: "throw", hit, rules: { ...scoredHit(hit), canFinish } }).state;
+  }
+  const leg = currentLeg(state);
+  const rules = { startScore: startScoreOf(setup), doubleIn: setup.length.doubleIn === true };
+  return {
+    set: score.sets.length - 1,
+    starter: leg.starter as Side,
+    winner: state.winner as Side,
+    tallies: [tallyOf(leg, 0, rules), tallyOf(leg, 1, rules)],
+    played: false,
+  };
+}
+
+/** Who throws first when lots are drawn. */
+export function drawLots(rng: Rng): Side {
+  return rng.next() < 0.5 ? 0 : 1;
+}
+
+/** An opponent's dart at the bull, for the throw that decides who starts. */
+export function throwForBull(profile: OpponentProfile, rng: Rng): Vec2 {
+  const sigma = opponentScatter(profile).scoring;
+  return { x: rng.gaussian(0, sigma), y: rng.gaussian(0, sigma) };
+}
+
+/**
+ * Who starts after both threw at the bull: the nearer dart, in millimetres from the middle. Null when
+ * both are in the bull, or both in the outer bull, or equally far: then both throw again.
+ */
+export function nearerTheBull(player: Vec2, opponent: Vec2): Side | null {
+  const { bull, outerBull } = BOARD.rings;
+  const place = ({ x, y }: Vec2): number => {
+    const r = Math.hypot(x, y);
+    return r <= bull.outer ? 0 : r <= outerBull.outer ? 1 : r;
+  };
+  const [a, b] = [place(player), place(opponent)];
+  return a === b ? null : a < b ? 0 : 1;
+}
