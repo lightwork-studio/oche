@@ -517,19 +517,24 @@ export function createRunGame(
    * what failed, or gives the run its number. And a run that is over never goes over another run, new or not,
    * but always over an older state of itself, in which it could be gone on with. A run that gives way is only
    * still to be counted, which the profile owes it for as long as the page is open. While nobody can say what
-   * is in the file, it is a save that failed.
+   * is in the file, it is a save that failed. A locked file stays, unless a run that is over finds itself in it.
    */
   const giveWay = (haste: () => Haste): SaveResult | null => {
     const { id, status } = session.run;
-    if (slot.locked || slot.readOnly || (news && status === "playing")) return null;
+    if (slot.readOnly || (status === "playing" && (slot.locked || news))) return null;
     if (gaveWay === id && !news) return { ok: true };
     // It was there already when what is tried again now was played.
     if (status === "playing" && slot.look(haste(), "tried") === "same") return null;
     const theirs = slot.peekOthers(haste());
+    if (theirs !== null && theirs !== "held" && wasBefore(theirs.run)) {
+      slot.passBackup();
+      return null;
+    }
+    if (slot.locked) return null;
     if (theirs === "held") {
       return { ok: false, reason: "storage", message: `${slot.name}: can't be read` };
     }
-    if (theirs === null || wasBefore(theirs.run) || (news && theirs.run.id === id)) return null;
+    if (theirs === null || (news && theirs.run.id === id)) return null;
     gaveWay = id;
     return { ok: true };
   };
@@ -561,9 +566,10 @@ export function createRunGame(
       inSlot = false;
       unnumbered = false;
     }
+    // The backup of a damaged file turned out to be another window's run, which the title will offer. Or
+    // this one ended, and goes over that.
+    if (slot.locked !== wasLocked) notice = slot.locked ? "locked" : null;
     if (slot.readOnly && !wasReadOnly) notice = "newer";
-    // The backup of a damaged file turned out to be another window's run, which the title will offer.
-    if (slot.locked && !wasLocked) notice = "locked";
     // A save that is refused has its notice. One that failed is warned about once, not at every try.
     const refused = !result.ok && (result.reason === "read-only" || result.reason === "locked");
     if (!result.ok && !refused && failures === 1) {
@@ -681,7 +687,6 @@ export function createRunGame(
   const readAgain = (haste?: Haste): void => {
     const wasLocked = slot.locked;
     lockedMs = 0;
-    const theirs = wasLocked ? null : slot.peekOthers(haste);
     // A run here isn't given up because the backup of a damaged file is held just now.
     loaded = slot.load(haste, started && !wasLocked);
     if (loaded.status === "locked") {
@@ -691,7 +696,7 @@ export function createRunGame(
     // The run here is no older than the backup of a file that was damaged since, unless another tab wrote that.
     if (!wasLocked && started && !slot.readOnly) {
       if (loaded.status !== "loaded") return;
-      if (loaded.from === "backup" && (theirs === null || theirs === "held")) return;
+      if (loaded.from === "backup" && loaded.foreign !== true) return;
     }
     // It ended here while the file was locked, and is still to be saved.
     if (dirty && loaded.status === "loaded" && wasBefore(loaded.value.run)) {
