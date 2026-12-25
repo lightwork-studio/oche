@@ -139,7 +139,7 @@ export const eyeOpener = defineFactory({
         if (open !== openedNow(leg)) throw new RangeError(`open must be ${!open}`);
       },
       stateAfter: opened,
-      raises: numbers.factor,
+      atBest: WIDE_EYE,
       onDartLanded: (landed, { state, dart }) => opened(landed.hit, { state, dart }),
       onVisitEnd: () => SHUT_EYE,
       onLegEnd: () => SHUT_EYE,

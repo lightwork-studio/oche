@@ -3,8 +3,6 @@ import {
   findCheckout,
   findCheckoutAcross,
   finishesFromOne,
-  MAX_CHECKOUT_DARTS,
-  type ScoringBounds,
   type ScoringPlan,
 } from "../ai/checkout";
 import {
@@ -16,7 +14,6 @@ import {
   prepareOpponent,
   prepareWeighing,
 } from "../ai/opponent";
-import { boardTargets } from "../ai/targets";
 import {
   type BoardGeometry,
   type BoardModifiers,
@@ -925,43 +922,7 @@ function plansAhead({ effects }: EffectPipeline): boolean {
   return effects.some((e) => e.stateAfter !== undefined);
 }
 
-/**
- * What holds for the dart `info` and those after it in a route, whatever the darts before them hit, or null
- * when an effect doesn't say how much a dart may raise the next ones (`Effect.raises`).
- */
-function boundsOf(
-  pipeline: EffectPipeline,
-  states: EffectStates,
-  info: DartInfo,
-  geometry: BoardGeometry,
-): ScoringBounds | null {
-  const raises = pipeline.effects.reduce(
-    (all, { stateAfter, raises = Number.POSITIVE_INFINITY }) =>
-      stateAfter === undefined ? all : all * raises,
-    1,
-  );
-  if (!Number.isFinite(raises)) return null;
-  const beds = boardTargets(geometry);
-  const steps = [info.remaining, ...pipeline.scoreSteps.filter((s) => s < info.remaining)];
-  const darts = Math.min(info.dartsAllowed - info.index, MAX_CHECKOUT_DARTS);
-  let doublesOnly = true;
-  const most = Array.from({ length: darts }, (_, i) => {
-    let best = 0;
-    for (const remaining of steps) {
-      const scorer = pipeline.scorer(states, { ...info, index: info.index + i, remaining });
-      for (const { bed, hit } of beds) {
-        const scored = scorer(hit);
-        best = Math.max(best, scored.hit.score);
-        if (scored.canFinish && bed !== "double" && bed !== "bull") doublesOnly = false;
-      }
-    }
-    // Scores are whole, so a raise can also round one up by less than itself.
-    return i === 0 ? best : (best + 1) * raises ** i;
-  });
-  return { most, doublesOnly };
-}
-
-/** What `findCheckoutAcross` needs beyond the scorer of the dart in hand. */
+/** What `findCheckoutAcross` needs beyond how the dart in hand scores. */
 export type RoutePlan = Omit<ScoringPlan, "scorer">;
 
 /**
@@ -973,33 +934,33 @@ export function routePlan(
   pipeline: EffectPipeline,
   states: EffectStates,
   info: DartInfo,
-  geometry: BoardGeometry,
-): RoutePlan {
+): ScoringPlan {
   const planned = pipeline.effects.filter((e) => e.stateAfter !== undefined);
+  const scoredWith = (now: EffectStates, dart: DartInfo) => ({
+    scorer: pipeline.scorer(now, dart),
+    steps: pipeline.scoreSteps
+      .filter((upTo) => upTo < info.remaining)
+      .map((upTo) => ({ upTo, scorer: pipeline.scorer(now, { ...dart, remaining: upTo }) })),
+  });
   // Many beds leave the same states, and darts that do share their plan.
   const plans = new Map<string, ScoringPlan>();
-  const bounds = planned.length > 0 ? boundsOf(pipeline, states, info, geometry) : null;
   const planFor = (now: EffectStates, index: number): ScoringPlan => {
     const key = `${index}|${JSON.stringify(planned.map((e) => now[e.id]))}`;
     const known = plans.get(key);
     if (known !== undefined) return known;
     const dart = { ...info, index };
     const plan: ScoringPlan = {
-      scorer: pipeline.scorer(now, dart),
-      steps: pipeline.scoreSteps
-        .filter((upTo) => upTo < info.remaining)
-        .map((upTo) => ({ upTo, scorer: pipeline.scorer(now, { ...dart, remaining: upTo }) })),
+      ...scoredWith(now, dart),
       ...(planned.length > 0 && {
         after: (hit: Hit) => planFor(pipeline.statesAfter(now, hit, dart), index + 1),
-        ...(bounds !== null && {
-          bounds: { ...bounds, most: bounds.most.slice(index - info.index) },
-        }),
       }),
     };
     plans.set(key, plan);
     return plan;
   };
-  return planFor(states, info.index);
+  const atBest = planned.length === 0 ? null : pipeline.statesAtBest(states);
+  const plan = planFor(states, info.index);
+  return atBest === null ? plan : { ...plan, most: scoredWith(atBest, info) };
 }
 
 /**
@@ -1029,8 +990,8 @@ function checkoutRoute(
   if (!bends) return findCheckout(remaining, left, geometry, scorer);
   const known = routes.get(scorer);
   if (known?.geometry === geometry) return known.route;
-  const plan = routePlan(pipeline, state.effects, dartInfo(state, config, player), geometry);
-  const route = findCheckoutAcross(remaining, left, geometry, scorer, plan.steps, plan);
+  const plan = routePlan(pipeline, state.effects, dartInfo(state, config, player));
+  const route = findCheckoutAcross(remaining, left, geometry, plan);
   routes.set(scorer, { geometry, route });
   return route;
 }

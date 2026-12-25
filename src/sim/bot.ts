@@ -137,7 +137,7 @@ export function dartInHand(state: PlayState, config: PlayConfig): InHand {
   const pipeline = pipelineOf(config);
   const scorer = pipeline.scorer(state.effects, info);
   const house = houseRules(pipeline).scorer(state.effects, info);
-  const plan = routePlan(pipeline, state.effects, info, state.geometry);
+  const plan = routePlan(pipeline, state.effects, info);
   return { remaining, dartsLeft: visit.dartsAllowed - visit.darts.length, scorer, house, plan };
 }
 
@@ -258,7 +258,7 @@ export function chooseTarget(
   const route =
     planning === "naive"
       ? findCheckout(remaining, dartsLeft, geometry, house)
-      : findCheckoutAcross(remaining, dartsLeft, geometry, scorer, plan.steps, plan);
+      : findCheckoutAcross(remaining, dartsLeft, geometry, { ...plan, scorer });
   return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer, house);
 }
 
@@ -277,7 +277,7 @@ const PAYING: readonly Target["bed"][] = ["treble", "outer-bull", "bull"];
  * makes the other beds worth more, it weighs those up too. The opponent AI has no upgrades to weigh up, so
  * `chooseAim` mostly ranks the trebles as they are.
  */
-function bestPaying(
+export function bestPaying(
   geometry: BoardGeometry,
   sigma: number,
   scorer: HitScorer,

@@ -22,7 +22,6 @@ import { createRng } from "../rng";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
 import { type TwistNow, twistShut, twistStatus } from "./rule-twists";
-import type { ContentKind } from "./schema";
 
 const GEOMETRY = createBoardGeometry();
 
@@ -297,13 +296,13 @@ const and = (state: Numbers, segment: number | null): Numbers =>
   segment === null || state.hit.includes(segment) ? state : { hit: [...state.hit, segment] };
 
 /** Shuts every number a dart of the visit has hit, for the rest of it. */
-const buriesNumbers = (raises: number | null = 1, asked = () => {}) =>
+const buries = (asked = () => {}) =>
   defineEffect<Numbers>({
-    ...(raises !== null && { raises }),
     id: "buries",
     priority: 0,
     scope: "everyone",
     initialState: NONE,
+    atBest: NONE,
     scoreHit: (scored, { state }) => {
       asked();
       return state.hit.includes(scored.hit.segment ?? 0)
@@ -320,10 +319,10 @@ describe("the checkout hint where every dart changes how the next ones score", (
   const seconds = () =>
     defineEffect<Numbers>({
       id: "seconds",
-      raises: 2,
       priority: 0,
       scope: "everyone",
       initialState: NONE,
+      atBest: { hit: Array.from({ length: 20 }, (_, i) => i + 1) },
       scoreHit: (scored, { state }) =>
         scored.hit.ring === "treble" && state.hit.includes(scored.hit.segment ?? 0)
           ? { ...scored, hit: { ...scored.hit, score: 2 * scored.hit.score } }
@@ -336,26 +335,19 @@ describe("the checkout hint where every dart changes how the next ones score", (
 
   it("goes by what the first and the second dart both leave", () => {
     expect(hint(createPipeline([]), 120)).toEqual(["T20", "S20", "D20"]);
-    const numbers = hint(createPipeline([buriesNumbers()]), 120)?.map((label) => label.slice(1));
+    const numbers = hint(createPipeline([buries()]), 120)?.map((label) => label.slice(1));
     expect(new Set(numbers).size).toBe(3);
     // 180 has no finish by the plain rules: 20, then 120 for the treble, then the double 20.
     expect(hint(createPipeline([]), 180)).toBeNull();
     expect(hint(createPipeline([seconds()]), 180)).toEqual(["S20", "T20", "D20"]);
   });
 
-  it("shows the same whether or not it can tell which scores are out of reach", () => {
-    for (let left = 2; left <= 200; left += 3) {
-      const all = hint(createPipeline([buriesNumbers(null)]), left);
-      expect(hint(createPipeline([buriesNumbers()]), left), `${left}`).toEqual(all);
-    }
-  });
-
   it.each([
-    ["shuts its number", () => createPipeline([buriesNumbers()])],
+    ["shuts its number", () => createPipeline([buries()])],
     ["seconds a treble", () => createPipeline([seconds()])],
     [
       "does both, over an open eye",
-      () => createPipeline([buriesNumbers(), seconds(), GAME_CONTENT.createEffect("eye-opener")]),
+      () => createPipeline([buries(), seconds(), GAME_CONTENT.createEffect("eye-opener")]),
     ],
   ])("shows only routes that win the leg as they are thrown: a dart %s", (_, effects) => {
     let shown = 0;
@@ -370,55 +362,28 @@ describe("the checkout hint where every dart changes how the next ones score", (
   });
 });
 
-describe("how much work the checkout hint is", () => {
+describe("how much work the checkout hint is where every number shuts once a dart is in it", () => {
   const beds = boardTargets(GEOMETRY).length;
-  /** How many beds the hint has scored on `left`, where every number shuts once a dart is in it. */
+  /** How many times the hint scores a bed for the first dart of a visit on `left`. */
   const scored = (left: number): number => {
     let asked = 0;
-    const effects = createPipeline([buriesNumbers(1, () => asked++)]);
-    const states = effects.initialStates();
+    const effects = createPipeline([
+      buries(() => {
+        asked++;
+      }),
+    ]);
     const info = { player: 0, own: true, leg: 0, index: 0, dartsAllowed: 3, remaining: left };
-    const plan = routePlan(effects, states, info, GEOMETRY);
-    findCheckoutAcross(left, 3, GEOMETRY, effects.scorer(states, info), plan.steps, plan);
+    findCheckoutAcross(left, 3, GEOMETRY, routePlan(effects, effects.initialStates(), info));
     return asked;
   };
 
   it("looks at no dart further on when no three darts can take what is left", () => {
-    for (const left of [184, 301, 501])
-      expect(scored(left), `${left}`).toBeLessThanOrEqual(4 * beds);
-  });
-
-  it("is told the truth by every effect whose scoring goes by the darts of the visit", () => {
-    const info = { player: 0, own: true, leg: 0, dartsAllowed: 3, remaining: 501 };
-    const targets = boardTargets(GEOMETRY);
-    const kinds: ContentKind[] = ["upgrade", "hazard", "twist", "habit", "rule"];
-    const told = kinds
-      .flatMap((kind) => GAME_CONTENT.ofKind(kind))
-      .filter(({ id }) => GAME_CONTENT.createEffect(id).stateAfter !== undefined);
-    expect(told.map((d) => d.id)).toContain("eye-opener");
-    const rng = createRng("told");
-    for (const { id } of told) {
-      const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
-      const { raises = Number.NaN } = pipeline.effects[0] ?? {};
-      for (let visit = 0; visit < 60; visit++) {
-        let states = pipeline.initialStates();
-        for (let index = 0; index < 2; index++) {
-          const now = targets.map((t) => pipeline.scorer(states, { ...info, index })(t.hit));
-          const best = Math.max(...now.map((s) => s.hit.score));
-          const { hit: thrown } = now[rng.int(0, now.length - 1)] as (typeof now)[number];
-          states = pipeline.statesAfter(states, thrown, { ...info, index });
-          targets.forEach(({ hit, bed }, i) => {
-            const next = pipeline.scorer(states, { ...info, index: index + 1 })(hit);
-            expect(next.hit.score, `${id}: raises`).toBeLessThanOrEqual((best + 1) * raises);
-            const odd = bed === "single" || bed === "treble" || bed === "outer-bull";
-            if (odd && next.canFinish) expect(now[i]?.canFinish, `${id}: ${bed}`).toBe(true);
-          });
-        }
-      }
+    for (const left of [184, 301, 501]) {
+      expect(scored(left), `${left}`).toBeLessThanOrEqual(2 * beds);
     }
   });
 
-  it("scores the beds for few of the hundreds of visits there could be", () => {
+  it("scores a small part of the beds of the hundreds of visits there could be", () => {
     const most = Math.max(...Array.from({ length: 200 }, (_, i) => scored(i + 2)));
     expect(most).toBeLessThanOrEqual(100 * beds);
   });

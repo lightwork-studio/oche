@@ -68,7 +68,7 @@ import type { Vec2 } from "../vec2";
  * `assertState`, with what the player has thrown in the leg (`LegSoFar`), so a damaged one is refused
  * when it is read, not when a hook trips over it. The value hooks read the state but can't change it.
  *
- * **Scope.** The dart hooks (`modifyLanding`, `scoreHit`) and `modifyBoard` apply to the run's
+ * **Scope.** The dart hooks (`modifyLanding`, `scoresAs`, `scoreHit`) and `modifyBoard` apply to the run's
  * player only, unless the effect's `scope` is `"everyone"`. So an upgrade that widens a ring widens
  * it on the board the player throws at, and the opponent throws at the board without it, while a
  * hazard changes the board for both. Only the player earns, so `modifyReward` only ever sees the
@@ -129,6 +129,12 @@ export interface Effect<S extends EffectState = EffectState> {
   modifyConditions?(c: OcheConditions, ctx: StateContext<S>): OcheConditions;
   modifySway?(params: ThrowParams, ctx: SwayContext<S>): ThrowParams;
   modifyLanding?(point: Vec2, ctx: LandingContext<S>): Vec2;
+  /**
+   * The bed a dart is scored as instead of the one it is in, before any `scoreHit`: every effect then
+   * makes of it what it makes of that bed, its points and whether it finishes. The dart still counts as
+   * one in the ring it hit.
+   */
+  scoresAs?(hit: Hit, ctx: DartContext<S>): Hit;
   scoreHit?(scored: ScoredHit, ctx: DartContext<S>): ScoredHit;
   /**
    * For a `scoreHit` that goes by the darts of the visit: the state after a dart that is counted as `hit`,
@@ -137,12 +143,11 @@ export interface Effect<S extends EffectState = EffectState> {
    */
   stateAfter?(hit: Hit, ctx: RouteContext<S>): S;
   /**
-   * With `stateAfter`: at most how many times as much the best bed scores after a dart as before it. 1 when
-   * a dart only shuts or lowers something. It also promises that a dart lets no single, treble or 25 finish
-   * that couldn't before. It spares the checkout hint most of its work: it needn't look for a route where
-   * none can be. Left out, it looks everywhere.
+   * For an effect with `stateAfter`: the state in which every bed scores as much as it can in any, and
+   * may finish if it may in any. The checkout hint looks for no route from a score that is out of reach
+   * even then.
    */
-  readonly raises?: number;
+  readonly atBest?: S;
   modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;
