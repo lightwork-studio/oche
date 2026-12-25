@@ -8,19 +8,19 @@ const WORTH = 5;
 const LEGS = 400;
 
 /** Legs in 100 the answer to `quirk` wins on top at `skill`, against somebody as strong. */
-function worth(quirk: string, skill: number): number {
+function worth(quirk: string, skill: number, legs = LEGS): number {
   const rival = EVEN_RIVALS[skill];
   if (rival === undefined) throw new Error(`no even rival for skill ${skill}`);
-  const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", LEGS);
-  return ((won.answers - won.ignores) / LEGS) * 100;
+  const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", legs);
+  return ((won.answers - won.ignores) / legs) * 100;
 }
 
 describe("knowing a habit or a house rule", { timeout: 120_000 }, () => {
   const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
 
   it.each(habits)("wins at least 5 legs more in 100 against %s", (quirk) => {
-    // Over both skills: at one alone, 400 legs are off by two or three in 100 either way.
-    const [middling, good] = [worth(quirk, 3), worth(quirk, 4)];
+    // Over both skills, and twice the legs: 400 at one skill are off by two or three in 100 either way.
+    const [middling, good] = [worth(quirk, 3, 2 * LEGS), worth(quirk, 4, 2 * LEGS)];
     expect((middling + good) / 2, `${middling} and ${good}`).toBeGreaterThanOrEqual(WORTH);
   });
 
