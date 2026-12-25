@@ -108,6 +108,24 @@ export function tell(career: Career, cause: MessageCause): Career {
   return { ...career, messages, nextMessage: nextMessage + 1 };
 }
 
+const asksForJob = (m: Message): boolean => m.cause.type === "job" && isOpen(m);
+
+/** Asks whether the job is still needed, while there is one and nobody waits for that answer already. */
+export function askForJob(career: Career, why: "card" | "money"): Career {
+  const { belongings, messages } = career;
+  if (!belongings.job || messages.some(asksForJob)) return career;
+  return tell(career, { type: "job", why });
+}
+
+/** The career without a job, and without the question about it. */
+export function withoutJob(career: Career): Career {
+  return {
+    ...career,
+    belongings: { ...career.belongings, job: false },
+    messages: career.messages.filter((m) => !asksForJob(m)),
+  };
+}
+
 export function pounds(amount: number): string {
   return `£${String(Math.round(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 }

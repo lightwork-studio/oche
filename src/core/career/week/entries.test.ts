@@ -285,6 +285,26 @@ describe("next season's School for somebody who would skip its first stage", () 
   });
 });
 
+describe("the School that has begun", () => {
+  it("gives nothing back, from the first dart of its first day", () => {
+    const [first, final] = ["1:school-first-1", "1:school-final-1"];
+    const school = api.enter(atHome(api.create(newPlayer("free school")), 1500), first);
+    expect(account(school)).toBe(1500 - 820);
+    // While the week is only planned, all of it comes back.
+    expect(api.previewLeave(school, final)).toEqual({ ok: true, refund: 820, why: null });
+    let playing = api.goOn(school);
+    expect(playing.world.due?.event).toBe(first);
+    // Out of the first day, with others to come in the same week and in the next.
+    while (playing.world.due?.event === first) playing = api.takeOn(playing, "simulate");
+    expect(playing.week.stage).toBe("playing");
+    expect(playing.world.week).toBe(1);
+    expect(api.previewLeave(playing, final)).toEqual({ ok: true, refund: 0, why: null });
+    const left = api.leave(playing, final);
+    expect(account(left)).toBe(account(playing));
+    expect(left.week.booked).toEqual([]);
+  });
+});
+
 describe("the way there", () => {
   const travelling = (career: Career, travel: "cheap" | "comfortable"): Career =>
     api.buy(career, { type: "travel", travel });
@@ -370,6 +390,36 @@ describe("an invitation", () => {
     expect(going.week.booked.map((b) => b.event)).toEqual([later, draw]);
     // The open's money is back, and the Circuit pays for the rest.
     expect(account(going) - account(invited)).toBe(planned.week.booked[0]?.paid);
+  });
+
+  it("doesn't come for an event the player has just left", () => {
+    const asked = (from: Career): number => {
+      let career = from;
+      while (career.world.week < 10) {
+        career =
+          api.waiting(career).kind === "match" ? api.takeOn(career, "simulate") : api.goOn(career);
+        const invited = career.messages.filter(
+          ({ cause }) => cause.type === "invitation" && cause.event === draw,
+        );
+        if (invited.length > 0) return invited.length;
+      }
+      return 0;
+    };
+    const start = inWeek(pro, 5);
+    expect(asked(start)).toBe(1);
+    expect(asked(api.leave(api.enter(start, draw), draw))).toBe(0);
+  });
+
+  it("to the School isn't repeated to somebody who has just left it", () => {
+    const asked = (from: Career): boolean => {
+      let career = from;
+      while (career.world.week < 50) career = api.goOn(career);
+      return career.messages.some((m) => m.cause.type === "school");
+    };
+    const start = inWeek(amateur, 49);
+    expect(asked(start)).toBe(true);
+    const day = "2:school-first-1";
+    expect(asked(api.leave(api.enter(start, day), day))).toBe(false);
   });
 
   it("to a place that has gone leaves everything as it was", () => {

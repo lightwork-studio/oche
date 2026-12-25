@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { CAREER } from "../game";
+import { CAREER, TOUR } from "../game";
 import { newPlayer } from "../testing/careers";
 import { careerManager, quietly } from "../testing/manager";
-import type { Career } from "../types";
+import { calendar, planOf } from "../tour/calendar";
+import type { Career, Message } from "../types";
+import { GEAR } from "../week/shop";
+import { settled } from "../week/week";
 import { packWorld } from "../world/save";
 import { readCareer } from "./read";
 import { decodeCareer, encodeCareer } from "./save";
@@ -12,6 +15,11 @@ const manager = careerManager(CAREER);
 /** The career's data as in the file, free to be damaged. */
 const dataOf = (career: Career) =>
   JSON.parse(JSON.stringify({ ...career, world: packWorld(career.world) }));
+
+const rich = (career: Career): Career => ({
+  ...career,
+  money: { ...career.money, account: 1_000_000 },
+});
 
 function until(career: Career, done: (c: Career) => boolean): Career {
   let next = career;
@@ -39,6 +47,82 @@ describe("a career's save", () => {
     for (const career of [begun, drill, due, CAREER.takeOn(due, "play"), later]) {
       expect(decodeCareer(encodeCareer(career))).toEqual(career);
     }
+  });
+
+  it("reads back with everything entered, left and paid back that there is", () => {
+    // From the first week of a season on, this one's events can be entered and the next one's.
+    const events = [...calendar(1), ...calendar(2)].map((p) => p.id);
+    let full = rich(begun);
+    for (const id of events) {
+      if (CAREER.previewEvent(full, id).ok) full = CAREER.enter(full, id);
+    }
+    expect(full.week.booked.length).toBeGreaterThan(150);
+    expect(
+      full.week.booked.some((b) => b.event.startsWith("2:") && planOf(b.event).week > 40),
+    ).toBe(true);
+    expect(decodeCareer(encodeCareer(full))).toEqual(full);
+
+    const { entries } = full.world;
+    const lapsed = settled(TOUR, full, { ...full.world, entries: [], lapsed: entries });
+    expect(lapsed.messages.at(-1)?.cause).toMatchObject({ type: "lapsed" });
+    expect(decodeCareer(encodeCareer(lapsed))).toEqual(lapsed);
+
+    let left = full;
+    for (const { event } of full.week.booked) left = CAREER.leave(left, event);
+    expect(left.declined).toHaveLength(full.week.booked.length);
+    expect(decodeCareer(encodeCareer(left))).toEqual(left);
+  });
+
+  it("has room for all a season can bring", () => {
+    const winter = quietly(CAREER, later, (c) => c.world.week === 52);
+    const events = calendar(2);
+    const [line] = winter.matches;
+    if (line === undefined) throw new Error("nothing was played");
+    // Every round of every event, and every one of them won.
+    const matches = events.flatMap(({ id, kind, week, rounds }) =>
+      rounds.map((r) => ({
+        ...line,
+        event: id,
+        kind,
+        round: r.name,
+        week: week + r.week,
+        won: true,
+      })),
+    );
+    const byWeek = new Map(matches.map((m) => [m.week, matches.filter((o) => o.week === m.week)]));
+    const busiest = [...byWeek.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+    const titles = events.map((e) => e.id);
+    const ids = [...calendar(2), ...calendar(3)].map((e) => e.id);
+    const booking = { paid: 65, travel: 50, way: "cheap", shares: false } as const;
+    const [first] = winter.history;
+    if (first === undefined || winter.lastWeek === null) {
+      throw new Error("something is missing");
+    }
+    const full: Career = {
+      ...winter,
+      matches,
+      season: { ...winter.season, won: matches.length, lost: 0, titles },
+      history: [{ ...first, titles }],
+      declined: ids,
+      week: { ...winter.week, booked: ids.map((event) => ({ ...booking, event })) },
+      lastWeek: { ...winter.lastWeek, matches: busiest },
+      messages: [
+        {
+          ...winter.messages[0],
+          id: 1,
+          cause: { type: "lapsed", events: ids, refund: 0 },
+        } as Message,
+      ],
+      belongings: {
+        ...winter.belongings,
+        owned: [...GEAR.map((g) => g.id), "room-home", "room-own"],
+      },
+    };
+    expect(readCareer(dataOf(full))).toEqual(full);
+    // And no more than that.
+    const more = dataOf(full);
+    more.declined.push("2:open-01");
+    expect(() => readCareer(more)).toThrow(RangeError);
   });
 
   it("refuses a file with one letter changed, or cut off", () => {

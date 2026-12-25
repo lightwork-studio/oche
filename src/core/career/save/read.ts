@@ -15,7 +15,7 @@ import { readTally } from "../match/tally";
 import { ATTRIBUTES, type Attribute, readAttributes } from "../player/attributes";
 import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
 import { DIFFICULTIES, MAX_FORM } from "../player/hand";
-import { planOf, weekIndex } from "../tour/calendar";
+import { calendar, planOf, weekIndex } from "../tour/calendar";
 import type { EventId, EventKind } from "../tour/types";
 import {
   type Activity,
@@ -74,6 +74,11 @@ import type { World } from "../world/types";
  */
 
 type Read<T> = (value: unknown, path: string) => T;
+
+/** Every season has the same events. */
+const EVENTS = calendar(1).length;
+/** What can be entered, and left again: this season's events and the next one's. */
+const ENTERED = 2 * EVENTS;
 
 const EVENT_KINDS: readonly EventKind[] = [
   "pub",
@@ -233,7 +238,7 @@ const weekInPlay = fields<WeekInPlay>({
       way: choice(TRAVEL),
       shares: readBoolean,
     }),
-    100,
+    ENTERED,
   ),
   opened: fields({ attributes: readAttributes, freshness, form }),
 });
@@ -440,7 +445,7 @@ const seasonSoFar = fields<SeasonSoFar>({
     s100: count,
   }),
   prize: count,
-  titles: list(event, 200),
+  titles: list(event, EVENTS),
   results: list(seasonResult, 100),
 });
 
@@ -458,7 +463,7 @@ const seasonRecord = fields<SeasonRecord>({
   card: readBoolean,
   prize: count,
   account: count,
-  titles: list(event, 200),
+  titles: list(event, EVENTS),
   best: maybe(seasonResult),
 });
 
@@ -487,7 +492,7 @@ const CAUSES: {
   "sponsor-over": { sponsor: text(), reached: readBoolean },
   job: { why: choice(["card", "money"]) },
   "gave-up": { what: choice(["coach", "room", "physio"]) },
-  lapsed: { events: list(event, 100), refund: count },
+  lapsed: { events: list(event, ENTERED), refund: count },
   "first-180": { event },
   "season-over": { season },
 };
@@ -532,7 +537,7 @@ const career = fields<Career>({
   options: readOptions,
   money,
   plan: readPlan,
-  declined: list(event, 100),
+  declined: list(event, ENTERED),
   week: weekInPlay,
   lastWeek: maybe(weekReport),
   belongings,
@@ -582,8 +587,7 @@ export function assertWhole(c: Career): void {
   must(new Set(c.week.done.map((d) => d.slot)).size === c.week.done.length, "a slot is done twice");
   must(w.due === null || c.week.stage === "playing", "a match is due before the week began");
   for (const { event: id } of c.week.booked) {
-    const { season: s, week: at } = planOf(id);
-    must(weekIndex(s, at) <= now + 60, "an event is booked too far ahead");
+    must(planOf(id).season <= w.season + 1, "an event is booked too far ahead");
   }
   if (c.lastWeek !== null) {
     const { season: s, week: at } = c.lastWeek;

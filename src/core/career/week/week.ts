@@ -23,6 +23,7 @@ import {
   saidShort,
   schoolPlanned,
   together,
+  wasLeft,
 } from "./entries";
 import {
   comingEvents,
@@ -34,7 +35,7 @@ import {
   TOUR_KINDS,
 } from "./events";
 import { averageOf, closed, finishingOf, NO_STATS } from "./matches";
-import { tell } from "./messages";
+import { askForJob, tell } from "./messages";
 import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
 import { giveUp, nextStaff, stays, weeklyCosts } from "./shop";
@@ -195,7 +196,7 @@ function cardNews(career: Career, had: Card | null, has: Card | null, place: num
   }
   if (had === null || had.since !== has.since) {
     const won = tell(career, { type: "card-won", until: has.until });
-    return won.belongings.job ? tell(won, { type: "job", why: "card" }) : won;
+    return askForJob(won, "card");
   }
   if (has.until === had.until) return career;
   const { seasons } = playerOf(career);
@@ -221,9 +222,10 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
     next = { ...next, belongings: giveUp(belongings, what) };
     if (stays(belongings, what)) next = tell(next, { type: "gave-up", what });
   }
+  // The one who was paid for this week.
+  const physio = career.belongings.physio ? FRESHNESS.physio : 0;
   next = { ...next, belongings: nextStaff(next.belongings) };
   next = rankingNews(next, rankOf(tour, world));
-  const physio = next.belongings.physio ? FRESHNESS.physio : 0;
   next = {
     ...next,
     freshness: clampFreshness(next.freshness + FRESHNESS.week + physio),
@@ -296,7 +298,7 @@ function rankingNews(career: Career, rank: ReturnType<typeof rankOf>): Career {
 }
 
 function endSeason(career: Career, season: number): Career {
-  const { season: s, attributes, options, money, history, belongings } = career;
+  const { season: s, attributes, options, money, history } = career;
   const { seasons, age, card } = playerOf(career);
   const finishing = finishingOf(s.stats);
   const record: SeasonRecord = {
@@ -327,8 +329,7 @@ function endSeason(career: Career, season: number): Career {
     },
     { type: "season-over", season },
   );
-  const enough = belongings.job && money.account >= ENOUGH;
-  return enough ? tell(next, { type: "job", why: "money" }) : next;
+  return money.account >= ENOUGH ? askForJob(next, "money") : next;
 }
 
 /** Without what names people the world has forgotten: it lets go of them some time after they stop. */
@@ -361,7 +362,7 @@ function openWeek(tour: TourApi, career: Career): Career {
   }
   if (!card && week === SCHOOL_ASKS && !schoolPlanned(next)) {
     const day = comingEvents(next, 5).find(
-      (p) => groupOf(p) === "school" && previewEvent(tour, next, p.id).ok,
+      (p) => groupOf(p) === "school" && !wasLeft(next, p.id) && previewEvent(tour, next, p.id).ok,
     );
     if (day !== undefined) next = tell(next, { type: "school", event: day.id });
   }
@@ -372,7 +373,7 @@ function openWeek(tour: TourApi, career: Career): Career {
   return debt > 0 && !saidShort(next) ? tell(next, { type: "in-debt", debt }) : next;
 }
 
-/** Whether to ask the player to an event: they have a place, haven't taken it and weren't asked. */
+/** Whether to ask the player to an event: they have a place, never took it and weren't asked. */
 function isInvited(tour: TourApi, career: Career, plan: EventPlan): boolean {
   const { messages, world } = career;
   if (!INVITED.has(plan.kind) || career.plan.enter.includes(plan.kind)) return false;
@@ -381,7 +382,7 @@ function isInvited(tour: TourApi, career: Career, plan: EventPlan): boolean {
   if (messages.some(({ cause }) => cause.type === "invitation" && ids.has(cause.event))) {
     return false;
   }
-  if (world.entries.includes(plan.id)) return false;
+  if (world.entries.includes(plan.id) || wasLeft(career, plan.id)) return false;
   // Smaller events on the same days can be left for it (`accept`).
   const entry = tour.checkEntry({ ...world, entries: [] }, plan.id);
   return entry.ok && entry.route === "field";
