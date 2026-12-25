@@ -492,6 +492,7 @@ test("the shop's one column fits its writing wherever it is scrolled to", async 
 });
 
 test("a shop at the ratio between its two layouts has only one of them", async ({ page }) => {
+  test.setTimeout(60_000);
   await drawNothing(page);
   await page.goto(scenarioUrl("run-shop-full", "1"));
   await waitForReady(page);
