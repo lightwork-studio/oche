@@ -68,6 +68,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -100,6 +102,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -210,6 +214,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
   });
 
@@ -305,6 +311,8 @@ describe("settings store", () => {
       textSize: "largest",
       swayAssist: "some",
       seen: ["lesson", "bust"],
+      runSummary: "0123abcd",
+      dailySummary: "89ef4567",
     } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
@@ -387,6 +395,8 @@ describe("settings store", () => {
       textSize: "large",
       swayAssist: "strong",
       seen: ["shop"],
+      runSummary: "0123abcd",
+      dailySummary: null,
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);
@@ -460,6 +470,37 @@ describe("settings store", () => {
     const after = { volume: 20, seen: ["lesson", "shop", "bust"] };
     expect(store.get()).toMatchObject(after);
     expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+  });
+
+  it("remembers the summary seen last of each kind of run, and complains to nobody if it can't", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 20, dailySummary: "89ef4567", runSummary: 7 }),
+    );
+    const { read, write } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    store.sawSummary("run", "0123abcd");
+    store.flush();
+    expect(store.kept()).toBe(true);
+    storage.read = read;
+    storage.write = () => {
+      throw new Error("ENOSPC");
+    };
+    store.flush();
+    expect(store.kept()).toBe(true);
+    storage.write = write;
+    store.flush();
+    // What was stored of the other kind stays, and so does everything else.
+    const after = { volume: 20, runSummary: "0123abcd", dailySummary: "89ef4567" };
+    expect(store.get()).toMatchObject(after);
+    expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+    // Anything that isn't a run's key counts as none.
+    for (const runSummary of [7, "", "0123ABCD", "0123abcde", null, ["0123abcd"]]) {
+      const text = JSON.stringify({ version: SETTINGS_VERSION, volume: 20, runSummary });
+      expect(parseSettings(text)).toMatchObject({ volume: 20, runSummary: null });
+    }
   });
 
   describe("a slider on the move", () => {
