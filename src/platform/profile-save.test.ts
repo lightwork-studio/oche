@@ -292,7 +292,7 @@ describe("the player's profile", () => {
     expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 2 });
   });
 
-  it("waits for the run that was played last to be stored, and for no other", () => {
+  it("waits for the run that was counted last to be stored, and for no other", () => {
     const storage = memorySaveStorage();
     const keeper = open(storage);
     const over = runWith([legWon()], { number: 1 }, "over");
@@ -305,11 +305,11 @@ describe("the player's profile", () => {
     keeper.track(played, null, undefined, false);
     keeper.stored(over);
     expect(runs()).toBe(1);
-    // The player goes back to the first one, which adds nothing, and can't be stored either.
+    // The first one can't be stored again, but adds nothing the profile would have to wait for.
     keeper.track(over, null, undefined, false);
-    keeper.stored(played);
-    expect(runs()).toBe(1);
     keeper.stored(over);
+    expect(runs()).toBe(1);
+    keeper.stored(played);
     expect(runs()).toBe(2);
   });
 

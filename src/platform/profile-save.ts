@@ -326,7 +326,7 @@ export function createProfileKeeper(
       const now = count(run, inPlay, false);
       // A run that isn't played adds nothing, and holds nothing up when its save fails again.
       if (runSaved) unstored = null;
-      else if (profile !== before || unstored !== null) unstored = run.id;
+      else if (profile !== before) unstored = run.id;
       save(haste);
       return now;
     },

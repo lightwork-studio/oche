@@ -519,7 +519,7 @@ export function createRunGame(
    */
   const giveWay = (haste: () => Haste): SaveResult | null => {
     const { id, status } = session.run;
-    if (slot.locked || (news && status === "playing")) return null;
+    if (slot.locked || slot.readOnly || (news && status === "playing")) return null;
     if (gaveWay === id && !news) return { ok: true };
     // It was there already when what is tried again now was played.
     if (status === "playing" && slot.look(haste(), "tried") === "same") return null;

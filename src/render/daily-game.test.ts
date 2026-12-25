@@ -15,7 +15,13 @@ import { autoplayInput } from "../core/run/autoplay";
 import { contentVersion, dailyRun, dailySeed, dailyStyle } from "../core/run/daily";
 import { DAILY_FORMAT, decodeDailySave, encodeDailySave } from "../core/run/daily-save";
 import type { RunState } from "../core/run/run";
-import { checksumOf, decodeRunSave, encodeRunSave } from "../core/run/save";
+import {
+  checksumOf,
+  decodeRunSave,
+  encodeRunSave,
+  SAVE_FORMAT,
+  SAVE_VERSION,
+} from "../core/run/save";
 import { resumeRunSession } from "../core/run/session";
 import { PROFILE_RETRY_MS, PROFILE_SLOT } from "../platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../platform/run-save";
@@ -1883,6 +1889,69 @@ describe("runs started while the profile's file is held", () => {
       const backup = text(storage, slot.backup);
       const { run } = (daily ? decodeDailySave : decodeRunSave)(backup, LADDER);
       expect(run.id).toBe(theirs);
+    },
+  );
+
+  it.each([true, false])(
+    "are counted when a newer game has written their file, which can't be read as they end (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const newer = daily
+        ? sealed(DAILY_FORMAT, 2, { more: true })
+        : sealed(SAVE_FORMAT, SAVE_VERSION + 1, { more: true });
+      const storage = memorySaveStorage();
+      const events = new EventTarget();
+      const game = open(storage, clockAt(), { events, hidden: () => false });
+      start(game, daily);
+      storage.files.set(slot.save, newer);
+      stand(game, 30_000);
+      expect(game.run()).toMatchObject({ status: "playing", notice: "newer" });
+      const { read } = storage;
+      storage.read = (name) => {
+        if (name === slot.save) throw new Error("EBUSY");
+        return read(name);
+      };
+      for (let i = 0; i < 9000 && game.run()?.status === "playing"; i++) {
+        if (game.state.phase === "leg-over") game.resultAction();
+        stand(game, 1000);
+      }
+      events.dispatchEvent(new Event("pagehide"));
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 1, runsLost: 1 });
+      expect(text(storage, slot.save)).toBe(newer);
+    },
+  );
+
+  it.each([true, false])(
+    "keep their file when the backup has a run from before the page opened (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const storage = memorySaveStorage();
+      const before = open(storage);
+      start(before, daily);
+      stand(before, 200);
+      toTitle(before);
+      const left = text(storage, slot.save);
+      start(before, daily);
+      toTitle(before);
+      before.dispose?.();
+      storage.files.set(slot.backup, left);
+      const { id } = (daily ? savedDaily : savedOther)(storage);
+
+      const { write } = storage;
+      storage.write = (name, content) => {
+        if (name === slot.save) throw new Error("EPERM");
+        write(name, content);
+      };
+      const game = open(storage);
+      if (daily) game.continueDaily();
+      else game.continueRun?.();
+      storage.files.set(slot.save, "{");
+      loseRun(game);
+      expect(game.run()?.id).toBe(id);
+      storage.write = write;
+      idle(game, 3 * SAVE_RETRY_MS);
+      game.flush();
+      expect((daily ? savedDaily : savedOther)(storage)).toMatchObject({ id, status: "lost" });
     },
   );
 

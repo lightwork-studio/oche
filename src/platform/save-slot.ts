@@ -95,14 +95,14 @@ export interface SaveSlot<T> {
   /** Loads the save. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   load(haste?: Haste): LoadResult<T>;
   /**
-   * What the backup holds, or null when there is none that can be read. It only looks: it keeps no
-   * copies and changes nothing about how the slot saves.
+   * What the backup holds, or null when there is none that can be read. It keeps no copies and changes no
+   * file. What it finds was there before, and isn't what someone else has saved since (`peekOthers`).
    */
   peekBackup(haste?: Haste): T | null;
   /**
    * What someone else has saved since this slot last read or wrote its files, `null` for nothing, or `held`
    * when they can't be read now. When the save is damaged, it is what the backup holds, if that isn't what
-   * this slot last read or wrote there. It only looks, too.
+   * this slot last read or wrote there. It only looks.
    */
   peekOthers(haste?: Haste): T | "held" | null;
   /**
@@ -270,8 +270,8 @@ export function createSaveSlot<T>(
     peekBackup(hurry) {
       haste = sharedHaste(hurry);
       const text = read(files.backup, []);
-      seenBackup = text;
       if (text === null) return null;
+      seenBackup = text;
       const decoded = tryDecode(text);
       return decoded.ok ? decoded.value : null;
     },
