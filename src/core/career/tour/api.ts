@@ -1,6 +1,7 @@
 import type { Defended, RankingLine, RankingName } from "../ranking/types";
+import type { JsonValue } from "../world/save";
 import type { Person, PersonId, World } from "../world/types";
-import type { EntryCheck, EventDraw, EventId, EventPlan, MatchResult } from "./types";
+import type { EntryCheck, EventDraw, EventId, EventPlan, LeaveCheck, MatchResult } from "./types";
 
 /**
  * What the rest of the career calls. Every function is pure: it returns a new world and leaves the
@@ -35,14 +36,21 @@ export interface TourApi {
   /** Whether the player can enter an event, and how. */
   checkEntry(world: World, event: EventId): EntryCheck;
   enterEvent(world: World, event: EventId): World;
+  /** Whether the player can still leave an event, and if not, why. */
+  checkLeave(world: World, event: EventId): LeaveCheck;
   leaveEvent(world: World, event: EventId): World;
+  /** Empties `world.lapsed`, once what the player had paid for it is paid back. */
+  clearLapsed(world: World): World;
 
   /**
    * Plays on until the player's next match is due (`world.due`), or the week is over and the
    * next one waits. Throws while a match is due.
    */
   playOn(world: World): World;
-  /** The result of the match that is due. Then `playOn` goes on. */
+  /**
+   * The result of the match that is due. Then `playOn` goes on. It may be of a shorter match than
+   * the real one: tables that count legs scale it.
+   */
   takeResult(world: World, result: PlayerResult): World;
   /** Rolls the match that is due from both players' numbers and takes its result. */
   simulateDue(world: World): World;
@@ -55,4 +63,9 @@ export interface TourApi {
   ranking(world: World, name: RankingName): readonly RankingLine[];
   /** What somebody loses from a ranking within the coming weeks if they win nothing. */
   defended(world: World, person: PersonId, name: RankingName, weeks: number): readonly Defended[];
+
+  /** The world as a small JSON value to be saved (`world/save.ts`). */
+  packWorld(world: World): JsonValue;
+  /** A packed world, checked in full. Null for anything damaged. Never throws. */
+  readWorld(value: unknown): World | null;
 }

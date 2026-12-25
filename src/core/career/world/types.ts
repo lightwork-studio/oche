@@ -13,6 +13,12 @@ import type { EventDraw, EventId, EventKind, PlayerMatch } from "../tour/types";
 /** Raised whenever saved worlds need a change to load. */
 export const WORLD_VERSION = 1;
 
+/** The longest name, and the longest seed, that a saved world may have. */
+export const NAME_LENGTH = 80;
+export const SEED_LENGTH = 200;
+/** The youngest and the oldest that anybody in a saved world may be. */
+export const AGES = [10, 120] as const;
+
 /** Unique in a world for good: the ID of someone who stops is never given again. */
 export type PersonId = number;
 
@@ -76,13 +82,8 @@ export interface SeasonLine {
   readonly titles: number;
 }
 
-/** What one person took from one event. */
-export interface Payment {
-  readonly person: PersonId;
-  readonly amount: number;
-  /** Left out when it counts. False for a seed of a Continental event who lost their first match. */
-  readonly counts?: false;
-}
+/** What one person took from one event: who, and how much. Short, since a world keeps thousands. */
+export type Payment = readonly [person: PersonId, amount: number];
 
 /** A finished event. The world keeps two years of them, which is all the rankings need. */
 export interface EventResult {
@@ -96,6 +97,11 @@ export interface EventResult {
   /** Who got through, for qualifiers. Empty for others. */
   readonly through: readonly PersonId[];
   readonly payments: readonly Payment[];
+  /**
+   * Whose money counts for no ranking: seeds of a Continental event who lost their first match.
+   * Left out where there are none.
+   */
+  readonly uncounted?: readonly PersonId[];
 }
 
 /** Who won what, kept for good. */
@@ -141,11 +147,20 @@ export interface World {
   readonly season: number;
   /** 1 to 52: the week that is played next or is being played. */
   readonly week: number;
+  /** How many of this week's sessions are over. A session is one round of one event. */
+  readonly session: number;
   readonly people: readonly Person[];
   readonly nextId: PersonId;
   readonly playerId: PersonId | null;
   /** Events the player has entered and that aren't over. */
   readonly entries: readonly EventId[];
+  /**
+   * Entries that were dropped because the player can't play there any more: they have won or lost a
+   * card, grown too old, or had no place left when it began. Kept until the career has seen to them
+   * (`clearLapsed`). What the player left themselves, went out of in a qualifier or has played isn't
+   * in here, nor are the School's first days for those who begin with its final stage.
+   */
+  readonly lapsed: readonly EventId[];
   /** Events being played: some of their rounds are done. */
   readonly running: readonly EventDraw[];
   /** The player's match that is due. The world waits for its result. */
@@ -155,7 +170,7 @@ export interface World {
   /** The last two years, oldest first. */
   readonly results: readonly EventResult[];
   readonly titles: readonly Title[];
-  /** Points of this January's Qualifying School: its first stage and its final stage. */
+  /** Points of this January's Card School: its first stage and its final stage. */
   readonly school: { readonly first: readonly Standing[]; readonly final: readonly Standing[] };
   /** The table of the invitational that runs from February to May. */
   readonly thursday: readonly Standing[];

@@ -12,7 +12,7 @@ export type EventKind =
   | "challenge"
   /** Next Series, up to age 24. */
   | "next"
-  /** One day of the Qualifying School: its first stage, and its final stage with 128 players. */
+  /** One day of the Card School: its first stage, and its final stage with 128 players. */
   | "school-first"
   | "school-final"
   | "floor"
@@ -70,7 +70,7 @@ export interface EventPlan {
   /** The week it starts in, 1 to 52. */
   readonly week: number;
   readonly rounds: readonly RoundPlan[];
-  /** How many play. Schools and qualifiers may have fewer, and then some have a bye. */
+  /** How many play. The School's first stage takes up to this many. */
   readonly size: number;
   /** What the winner gets. */
   readonly winner: number;
@@ -82,7 +82,7 @@ export interface EventPlan {
   readonly stage: boolean;
   /** For a qualifier, the event it gives places in. */
   readonly feeds?: EventId;
-  /** How many a qualifier lets through. */
+  /** How many a qualifier, or a day of the School's first stage, lets through. */
   readonly places?: number;
 }
 
@@ -150,9 +150,21 @@ export type NoEntry =
   | "too-old"
   | "not-invited"
   | "not-qualified"
+  /** They skip the School's first stage, and only have to enter its final stage. */
+  | "skips-this"
   | "same-days";
 
 /** Whether the player can enter an event, as things stand now. */
 export type EntryCheck =
   | { readonly ok: true; readonly route: EntryRoute; readonly entered: boolean }
   | { readonly ok: false; readonly why: NoEntry };
+
+export type NoLeave =
+  | "not-entered"
+  /** It, or its qualifier, has begun. */
+  | "started"
+  /** The invitational has begun: who is in it plays all of its nights. */
+  | "whole-season";
+
+/** Whether the player can still leave an event they have entered. */
+export type LeaveCheck = { readonly ok: true } | { readonly ok: false; readonly why: NoLeave };
