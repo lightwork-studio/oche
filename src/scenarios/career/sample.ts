@@ -835,6 +835,7 @@ export const sampleApi: CareerApi = {
     });
   },
   keepMatch: unwanted,
+  giveUp: unwanted,
   startDrill: unwanted,
   keepDrill: unwanted,
   finishDrill: unwanted,

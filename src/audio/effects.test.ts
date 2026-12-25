@@ -51,6 +51,7 @@ const CUES: readonly SoundCue[] = [
   ),
   { name: "power-dip", again: false },
   { name: "tick", seconds: 3 },
+  { name: "heartbeat", level: 1 },
   ...HAZARDS.map((hazard) => ({ name: "hazard", hazard, level: 1, order: 0 }) as const),
   { name: "hazard", hazard: "one to come", level: 1, order: 0 },
 ];

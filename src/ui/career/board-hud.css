@@ -1,0 +1,230 @@
+/*
+ * The writing round the board in a career's match (`board-hud.ts`): small and in the corner, as a broadcast
+ * has it, so the board and the player's hand stay free. All sizes in `--u` and all colours the kit's.
+ */
+.career-board-corner {
+  position: absolute;
+  left: calc(16 * var(--u));
+  bottom: calc(12 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(6 * var(--u));
+  max-width: calc(268 * var(--u));
+}
+
+.career-board-score,
+.career-board-visit {
+  padding: calc(5 * var(--u)) calc(9 * var(--u));
+  font-size: var(--kit-text-s);
+  font-weight: 600;
+}
+
+.career-board-event,
+.career-board-round {
+  overflow: hidden;
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-board-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto calc(34 * var(--u)) calc(36 * var(--u));
+  align-items: baseline;
+  column-gap: calc(8 * var(--u));
+  padding-left: calc(12 * var(--u));
+  color: var(--kit-chalk-dim);
+}
+
+.career-board[data-sets="true"] .career-board-row {
+  grid-template-columns: minmax(0, 1fr) auto auto calc(34 * var(--u)) calc(36 * var(--u));
+}
+
+.career-board:not([data-sets="true"]) .career-board-sets {
+  display: none;
+}
+
+.career-board-row[data-active="true"] {
+  color: var(--kit-chalk);
+}
+
+/* Who threw first in this leg has a dot, as on television. */
+.career-board-row[data-first="true"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(1 * var(--u));
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  margin-top: calc(-3 * var(--u));
+  border-radius: 50%;
+  background: var(--kit-chalk);
+}
+
+.career-board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-board-row[data-active="true"][data-you="true"] .career-board-name {
+  color: var(--kit-brass);
+}
+
+.career-board-row[data-active="true"][data-you="false"] .career-board-name {
+  color: var(--kit-rival);
+}
+
+.career-board-sets,
+.career-board-legs,
+.career-board-left,
+.career-board-average {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.career-board-left {
+  font-size: var(--kit-text-l);
+  line-height: 1.15;
+}
+
+.career-board-average {
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-2xs);
+}
+
+.career-board-visit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(2 * var(--u)) calc(8 * var(--u));
+  color: var(--kit-chalk);
+}
+
+.career-board-slots {
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+
+.career-board-slot {
+  min-width: calc(24 * var(--u));
+  text-align: center;
+}
+
+.career-board-total {
+  min-width: calc(28 * var(--u));
+  font-size: var(--kit-text-l);
+  line-height: 1.15;
+  text-align: right;
+}
+
+.career-board-route {
+  width: 100%;
+  color: var(--kit-good);
+  white-space: pre;
+}
+
+.career-board-seconds {
+  color: var(--kit-alarm);
+}
+
+/* One line between the board and the hints: what the caller says, or what is going on. */
+.career-board-call,
+.career-board-line {
+  position: absolute;
+  bottom: calc(46 * var(--u));
+  left: 50%;
+  max-width: calc(100% - 560 * var(--u));
+  padding: calc(3 * var(--u)) calc(16 * var(--u));
+  border-radius: var(--kit-radius-m);
+  background: var(--kit-panel);
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+  transform: translateX(-50%);
+}
+
+.career-board-call {
+  width: max-content;
+  color: var(--kit-rival);
+  font: 400 var(--kit-text-xl) / 1.2 var(--kit-font-sign);
+  letter-spacing: 0.04em;
+  opacity: var(--in, 1);
+}
+
+.career-board-call[data-you="true"] {
+  color: var(--kit-brass);
+}
+
+.career-board-call[data-tone="maximum"] {
+  color: var(--kit-gold);
+}
+
+.career-board-call[data-tone="checkout"] {
+  color: var(--kit-good);
+}
+
+.career-board-call[data-tone="bust"] {
+  color: var(--kit-alarm);
+}
+
+/* The heart: the edge of the picture darkens with each beat. */
+.career-board-pulse {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(74, 18, 12, 0.85) 115%);
+  opacity: var(--pulse, 0);
+  pointer-events: none;
+}
+
+.career-board-card {
+  width: calc(400 * var(--u));
+}
+
+.career-board-final {
+  margin-top: var(--kit-space-2);
+  color: var(--kit-chalk);
+  font-size: var(--kit-text-4xl);
+  line-height: 1.1;
+}
+
+.career-board-stats {
+  table-layout: fixed;
+}
+
+.career-board-stats :is(td, th) {
+  text-align: center;
+}
+
+.career-board-card .hud-action {
+  margin-top: var(--kit-space-5);
+}
+
+/* The last frame of the match stays in sight round its card. */
+.career-board-break {
+  background: radial-gradient(ellipse at center, rgba(9, 6, 4, 0.7), rgba(9, 6, 4, 0.35));
+}
+
+.career-board .hud-menu .hud-setting {
+  margin-top: calc(10 * var(--u));
+}
+
+/* A squarer window has no room beside the board's foot: the line goes over the corner. */
+@media (max-aspect-ratio: 3 / 2) {
+  .career-board-corner {
+    bottom: calc(40 * var(--u));
+  }
+
+  .career-board-call,
+  .career-board-line {
+    bottom: calc(150 * var(--u));
+    max-width: calc(100% - 40 * var(--u));
+  }
+}

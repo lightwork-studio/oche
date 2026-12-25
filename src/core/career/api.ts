@@ -73,9 +73,13 @@ export interface CareerApi {
   takeOn(career: Career, mode: MatchMode, size?: LengthSize): Career;
   /**
    * Keeps the match at the board as it is now (`snapshotMatch`): after every leg, and whenever the
-   * player leaves. A won match gives its result to the tour, and `career.match` is null again.
+   * player leaves. Before the first dart, `setup.firstStarter` may have changed: a throw at the bull
+   * settles it. A won match gives its result to the tour, and `career.match` is null again.
    */
   keepMatch(career: Career, snapshot: MatchSnapshot): Career;
+
+  /** Gives up the match at the board: every leg still needed goes to the opponent, and the match is lost. */
+  giveUp(career: Career): Career;
 
   // Drills
   /** Begins to play the drill of a training slot of this week. The slot is taken from now on. */

@@ -62,7 +62,7 @@ function count(
   player: number,
   { startScore, doubleIn }: { readonly startScore: number; readonly doubleIn: boolean },
 ): LegTally {
-  const t = { ...NO_TALLY };
+  const t: Mutable<LegTally> = { ...NO_TALLY };
   const own = leg.visits.filter((v) => v.player === player);
   const open = leg.current?.player === player ? [leg.current] : [];
   for (const { darts, dartsAllowed } of [...own, ...open]) {
@@ -100,7 +100,8 @@ function pointsOf({ outcome, scoreBefore, scoreAfter }: Dart): number {
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
-const NO_TALLY: Mutable<LegTally> = {
+/** A leg in which a player threw nothing. */
+export const NO_TALLY: Readonly<Mutable<LegTally>> = Object.freeze({
   darts: 0,
   points: 0,
   firstDarts: 0,
@@ -112,7 +113,7 @@ const NO_TALLY: Mutable<LegTally> = {
   s140: 0,
   s100: 0,
   checkout: null,
-};
+});
 
 /** A player's numbers over any number of legs. */
 export interface MatchStats {
@@ -181,7 +182,7 @@ const COUNTS = [
 /** Reads a tally from a save. */
 export function readTally(value: unknown, path: string): LegTally {
   const o = readObject(value, path, [...COUNTS, "checkout"]);
-  const t = { ...NO_TALLY };
+  const t: Mutable<LegTally> = { ...NO_TALLY };
   for (const k of COUNTS) {
     t[k] = readNumber(o[k], `${path}.${k}`, { min: 0, max: 1_000_000, integer: true });
   }

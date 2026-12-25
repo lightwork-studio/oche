@@ -85,6 +85,8 @@ export interface WatchedPlay {
   readonly bossBeaten?: boolean;
   /** The window's shape, width / height. */
   readonly aspect: number;
+  /** How lively the crowd is by itself, from 0 to 1. Their meter in the league when left out. */
+  readonly energy?: number;
 }
 
 /** The moments, for the test hook. */
@@ -155,10 +157,10 @@ export function createMoments(): Moments {
           .filter((f) => f.ageMs < FANFARES[f.kind].ms);
       }
     },
-    watch({ state, config, cues, yours, runWon, bossBeaten, aspect }) {
+    watch({ state, config, cues, yours, runWon, bossBeaten, aspect, energy }) {
       const finish = finishOf(state, config);
       const tension = finish === null ? 0 : finish.darts === 1 ? TENSION.dart : TENSION.route;
-      drift = { tension, energy: crowdLevel(state, config) };
+      drift = { tension, energy: energy ?? crowdLevel(state, config) };
       if (cues.crowd !== null) {
         mood = react(mood, cues.crowd);
         heardMs = Math.max(heardMs, REACTION_SOUND_MS[cues.crowd.kind]);

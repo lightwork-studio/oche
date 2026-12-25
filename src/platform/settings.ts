@@ -40,6 +40,8 @@ export interface Settings {
   readonly textSize: TextSize;
   /** How much steadier the player's hand is than the game's own (`SWAY_LEFT`). */
   readonly swayAssist: SwayAssist;
+  /** How fast a career's opponents throw. Left out while the player hasn't changed it: `normal`. */
+  readonly opponentPace?: OpponentPace;
   /** What the game has explained to the player already, so that it doesn't again (`render/guide.ts`). */
   readonly seen: readonly Seen[];
   /**
@@ -65,6 +67,9 @@ export const TEXT_SIZES = ["normal", "large", "largest"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export const SWAY_ASSISTS = ["off", "some", "strong"] as const;
 export type SwayAssist = (typeof SWAY_ASSISTS)[number];
+/** At their own pace, three times as fast, or with the whole visit in the board at once. */
+export const OPPONENT_PACES = ["normal", "quick", "instant"] as const;
+export type OpponentPace = (typeof OPPONENT_PACES)[number];
 /** The lesson, done or skipped, and the hints for the first shop, hazard and bust of a run. */
 export const SEEN = ["lesson", "shop", "hazard", "bust"] as const;
 export type Seen = (typeof SEEN)[number];
@@ -129,10 +134,16 @@ export function parseSettings(raw: string | null): Settings {
     colours: oneOf(COLOURS, stored.colours, DEFAULT_SETTINGS.colours),
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, stored.swayAssist, DEFAULT_SETTINGS.swayAssist),
+    ...paceOf(stored.opponentPace),
     seen: seenOf(stored.seen),
     runSummary: summaryOf(stored.runSummary),
     dailySummary: summaryOf(stored.dailySummary),
   };
+}
+
+function paceOf(value: unknown): Pick<Settings, "opponentPace"> {
+  const pace = OPPONENT_PACES.find((one) => one === value);
+  return pace === undefined ? {} : { opponentPace: pace };
 }
 
 function oneOf<T>(all: readonly T[], value: unknown, fallback: T): T {
@@ -167,6 +178,7 @@ export function serializeSettings(settings: Settings): string {
     colours: settings.colours,
     textSize: settings.textSize,
     swayAssist: settings.swayAssist,
+    ...paceOf(settings.opponentPace),
     seen: settings.seen,
     runSummary: settings.runSummary,
     dailySummary: settings.dailySummary,
@@ -196,6 +208,7 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
     colours: oneOf(COLOURS, next.colours, DEFAULT_SETTINGS.colours),
     textSize: oneOf(TEXT_SIZES, next.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, next.swayAssist, DEFAULT_SETTINGS.swayAssist),
+    ...paceOf(next.opponentPace),
     seen: seenOf(next.seen),
     runSummary: summaryOf(next.runSummary),
     dailySummary: summaryOf(next.dailySummary),
