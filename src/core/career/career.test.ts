@@ -12,6 +12,7 @@ import type { Activity, Career, Message, WeekSlot } from "./types";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
 import { personOf } from "./world/find";
+import type { Person } from "./world/types";
 
 const api: CareerApi = CAREER;
 const manager = careerManager(api);
@@ -89,6 +90,8 @@ describe("a whole career", () => {
   }, 240_000);
 });
 
+const nameOf = ({ first, last }: Person): string => `${first} ${last}`;
+
 /** What a message says has to be so, right as it arrives. */
 function assertCaused(message: Message, now: Career, before: Career): void {
   const { cause } = message;
@@ -97,7 +100,10 @@ function assertCaused(message: Message, now: Career, before: Career): void {
   expect(text.length, text).toBeLessThan(200);
   expect(text).not.toMatch(/undefined|null|NaN/);
   // It has to fit everybody.
-  expect(`${title} ${text}`).not.toMatch(/\b(he|she|him|his|hers?|himself|herself)\b/i);
+  const name = cause.type === "draw" ? nameOf(personOf(now.world, cause.opponent)) : "";
+  expect(`${title} ${text.replace(name, "")}`).not.toMatch(
+    /\b(he|she|him|his|hers?|himself|herself)\b/i,
+  );
   expect(choices).toEqual(choicesOf(now, cause));
   const player = api.player(now);
   switch (cause.type) {

@@ -1,6 +1,6 @@
 import { CareerError, type EventPreview, type LeavePreview } from "../api";
 import type { TourApi } from "../tour/api";
-import { calendar, groupOf, planOf, weekIndex } from "../tour/calendar";
+import { groupOf, planOf, weekIndex } from "../tour/calendar";
 import type { EntryRoute, EventId, EventPlan, NoLeave } from "../tour/types";
 import type { Booking, Career } from "../types";
 import {

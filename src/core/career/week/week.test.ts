@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CareerError } from "../api";
 import { CAREER as api, TOUR } from "../game";
-import { STARTING_ATTRIBUTES } from "../player/attributes";
+import { evenAttributes } from "../player/attributes";
 import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
 import { weekIndex } from "../tour/calendar";
 import type { Activity, Career, Contract, MessageCause } from "../types";
@@ -229,10 +229,7 @@ describe("a sponsor", () => {
 describe("news", () => {
   it("of a draw comes once for an event, and never for a league night", () => {
     // A player of this strength goes through a round or two of an open.
-    const strong = {
-      ...home,
-      attributes: { ...STARTING_ATTRIBUTES, grouping: 99, steadiness: 99 },
-    };
+    const strong = { ...home, attributes: evenAttributes(99) };
     let career = api.goOn(api.enter(strong, "1:open-30"));
     let matches = 0;
     while (career.world.due !== null) {
