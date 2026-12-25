@@ -51,6 +51,12 @@ export function startingPlayer(seed: string): NewCareer {
   };
 }
 
+/** The seed of the career after `old`, so nobody starts over with the same people in the same world. */
+export function nextSeed(seed: string, old: string | null): string {
+  const n = Number(/~(\d+)$/.exec(old ?? "")?.[1] ?? 0) + 1;
+  return `${seed.replace(/~\d+$/, "").slice(0, 40)}~${n}`;
+}
+
 export const SIZES: Readonly<Record<LengthSize, { readonly name: string; readonly text: string }>> =
   {
     short: { name: "Short", text: "Best of 5 on most days. A season in an evening or two." },

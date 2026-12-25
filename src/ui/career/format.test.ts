@@ -43,10 +43,12 @@ describe("how the career writes", () => {
   it("days of a year whose first is a Monday, over the ends of months and of the year", () => {
     expect(dateOf(1)).toEqual({ month: "January", day: 1 });
     expect(dateOf(52, 6)).toEqual({ month: "December", day: 30 });
-    expect(dateOf(53, 1)).toEqual({ month: "January", day: 1 });
+    expect(dateOf(53, 0)).toEqual({ month: "January", day: 1 });
     expect(weekDates(11)).toBe("12–18 March");
     expect(weekDates(9)).toBe("26 February – 4 March");
     expect(dates(11, 3, 11, 3)).toBe("15 March");
+    // The week after the last is the first of the next season, and named like it.
+    expect(weekDates(53)).toBe(weekDates(1));
   });
 
   it("the length of a match, and a share of nothing as a dash", () => {

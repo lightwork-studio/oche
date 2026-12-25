@@ -318,9 +318,12 @@ function matchButton(
   followed: boolean,
   onPick: (match: MatchView) => void,
 ): HTMLElement {
-  const b = button("career-match", `career-match-${match.round}-${match.match}`, "", () =>
-    onPick(match),
-  );
+  const testId = `career-match-${match.round}-${match.match}`;
+  // While nobody is known in it there is nothing to press.
+  const known = match.sides.some(({ name }) => name !== "");
+  const b = known
+    ? button("career-match", testId, "", () => onPick(match))
+    : el("div", "career-match", testId);
   b.dataset.way = String(followed);
   b.dataset.you = String(match.yours);
   b.append(...match.sides.map(sideRow));

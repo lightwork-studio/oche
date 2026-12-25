@@ -1,5 +1,12 @@
-import type { EventId } from "../../core/career/tour/types";
-import type { EventReport, MatchLine, MatchNumbers } from "../../core/career/types";
+import { weekIndex } from "../../core/career/tour/calendar";
+import type { EventId, EventPlan } from "../../core/career/tour/types";
+import type {
+  Career,
+  EventReport,
+  MatchLine,
+  MatchNumbers,
+  MoneyKind,
+} from "../../core/career/types";
 import type { PersonId } from "../../core/career/world/types";
 import {
   average,
@@ -12,7 +19,7 @@ import {
   signedMoney,
 } from "./format";
 import type { Figure } from "./office-model";
-import { type CareerSource, personIn, planIn, playerIn } from "./source";
+import { type CareerSource, drawIn, personIn, planIn, playerIn } from "./source";
 
 /** The page after a match. */
 export interface MatchResultView {
@@ -56,10 +63,10 @@ export function matchResultOf(source: CareerSource): MatchResultView | null {
   if (report === undefined || match === undefined) return null;
   const them = personIn(source, match.opponent);
   const plan = planIn(source, match.event);
-  const champion = match.won && match.round === plan?.rounds.at(-1)?.name;
+  const last = plan === null ? null : lastWon(source, plan, match);
   return {
     won: match.won,
-    title: champion ? "Champion" : match.won ? "Game shot, and the match" : "Beaten",
+    title: last?.title ?? (match.won ? "Game shot, and the match" : "Beaten"),
     where: `${plan?.name ?? "Your match"}, ${match.round.toLowerCase()}`,
     score: match.score,
     names: [shortName(playerIn(source)), shortName(them)],
@@ -71,7 +78,43 @@ export function matchResultOf(source: CareerSource): MatchResultView | null {
   };
 }
 
-function pathOf(source: CareerSource, { matches }: EventReport): readonly PathRow[] {
+/**
+ * What it means to win the last match there is in an event. Only one with a single winner has a champion:
+ * a league night, a qualifier or a day of the School ends for many in a last round.
+ */
+function lastWon(
+  source: CareerSource,
+  plan: EventPlan,
+  { won, round }: MatchLine,
+): { readonly title: string; readonly text: string } | null {
+  if (!won || round !== plan.rounds.at(-1)?.name) return null;
+  switch (plan.kind) {
+    case "pub":
+      return { title: "Your match is won", text: "The rest of the night is up to the team." };
+    case "qualifier": {
+      const name = plan.feeds === undefined ? null : planIn(source, plan.feeds)?.name;
+      return { title: "You're through", text: `On to ${within(name ?? "the event itself")}.` };
+    }
+    case "school-first":
+      return { title: "You're through", text: "On to the School's final stage." };
+    case "school-final":
+      return { title: "The day is yours", text: "That is worth a Circuit Card." };
+    case "thursday":
+      return { title: "The night is yours", text: `${money(plan.winner)} for it.` };
+    default:
+      return { title: "Champion", text: `${money(plan.winner)} for the winner. That's you.` };
+  }
+}
+
+/** "The Open Draw" in the middle of a sentence. */
+function within(name: string): string {
+  return name.replace(/^The /, "the ");
+}
+
+function pathOf(
+  source: CareerSource,
+  { matches }: Pick<EventReport, "matches">,
+): readonly PathRow[] {
   return matches.map((m) => ({
     round: m.round,
     opponent: m.opponent,
@@ -117,26 +160,29 @@ function hits({ doubles, doublesHit }: MatchNumbers): string {
 
 function notesOf(source: CareerSource, match: MatchLine): readonly string[] {
   const them = fullName(personIn(source, match.opponent));
-  const rounds = planIn(source, match.event)?.rounds ?? [];
-  const at = rounds.findIndex(({ name }) => name === match.round);
-  // Who wins has at least what the losers of the next round get, and who loses what this one pays.
-  const safe =
-    match.won && at === rounds.length - 1
-      ? (planIn(source, match.event)?.winner ?? 0)
-      : (rounds[match.won ? at + 1 : at]?.loser ?? 0);
+  const plan = planIn(source, match.event);
   const met = source.career.meetings.find((m) => m.person === match.opponent);
   return [
-    match.won
-      ? safe === 0
-        ? "Through to the next one."
-        : `${money(safe)} is safe, whatever comes next.`
-      : safe === 0
-        ? "Nothing for the trouble but a drink."
-        : `${money(safe)} for the trouble.`,
+    plan === null ? "" : moneyNote(source, plan, match),
     met === undefined || met.won + met.lost <= 1
       ? `The first time you met ${them}.`
       : `Against ${them} it is ${met.won}–${met.lost} now.`,
-  ];
+  ].filter((words) => words !== "");
+}
+
+/** What the match has brought so far. */
+function moneyNote(source: CareerSource, plan: EventPlan, match: MatchLine): string {
+  const last = lastWon(source, plan, match);
+  if (last !== null) return last.text;
+  const at = plan.rounds.findIndex(({ name }) => name === match.round);
+  const round = drawIn(source, plan.id)?.rounds[at];
+  if (round?.kind === "group") return "The table says what it was worth.";
+  // Who wins has at least what the losers of the next round get, and who loses what this one pays.
+  const safe = plan.rounds[match.won ? at + 1 : at]?.loser ?? 0;
+  if (match.won) {
+    return safe === 0 ? "Through to the next one." : `${money(safe)} is safe, whatever comes next.`;
+  }
+  return safe === 0 ? "Nothing for the trouble but a drink." : `${money(safe)} for the trouble.`;
 }
 
 /** The page after an event. */
@@ -148,49 +194,89 @@ export interface EventResultView {
   readonly money: string;
   /** What is left of it. */
   readonly kept: string;
-  readonly champion: boolean;
+  /** Whether the player won the last match there was. */
+  readonly won: boolean;
   readonly path: readonly PathRow[];
   readonly figures: readonly Figure[];
+  /** What it did to the player's place, or null when nobody has written that down. */
   readonly ranking: {
     readonly name: string;
     readonly before: string;
     readonly after: string;
     readonly move: Move | null;
     readonly text: string;
-  };
+  } | null;
+}
+
+/** The player's matches that are still written down, the oldest first. */
+function matchesIn({ matches, lastWeek }: Career): readonly MatchLine[] {
+  // The new season's list begins empty, while the last week of the old one is still news.
+  return [...(lastWeek?.matches ?? []).filter((m) => m.season !== matches[0]?.season), ...matches];
 }
 
 /** The events the last week brought to an end for the player, the first first. */
-export function lastEvents({ career }: CareerSource): readonly EventId[] {
-  const played = new Set((career.lastWeek?.matches ?? []).map(({ event }) => event));
-  return career.events.filter(({ event, over }) => over && played.has(event)).map((e) => e.event);
+export function lastEvents(source: CareerSource): readonly EventId[] {
+  const { lastWeek } = source.career;
+  return lastWeek === null ? [] : endedSince(source, lastWeek);
+}
+
+/**
+ * The player's events that have ended from a week on, the first first. An event ends with its final, which
+ * may be weeks after the player went out.
+ */
+export function endedSince(
+  { career }: CareerSource,
+  { season, week }: { readonly season: number; readonly week: number },
+): readonly EventId[] {
+  const from = weekIndex(season, week);
+  const now = weekIndex(career.world.season, career.world.week);
+  const played = new Set(
+    [
+      ...(career.lastWeek?.matches ?? []),
+      ...career.matches,
+      ...career.events.flatMap((e) => e.matches),
+    ].map(({ event }) => event),
+  );
+  return career.world.results
+    .filter(({ id, at }) => at >= from && at < now && played.has(id))
+    .map(({ id }) => id);
+}
+
+/** The report on an event. The career keeps the last two: an older one is put together from its matches. */
+function reportOf({ career }: CareerSource, event: EventId): EventReport | null {
+  const kept = career.events.find((e) => e.event === event);
+  if (kept !== undefined) return kept;
+  const matches = matchesIn(career).filter((m) => m.event === event);
+  if (matches.length === 0) return null;
+  const { lastWeek } = career;
+  const known = lastWeek?.matches.some((m) => m.event === event) === true;
+  return { event, matches, place: known ? lastWeek.place : [null, null], over: true };
 }
 
 export function eventResultOf(source: CareerSource, event: EventId): EventResultView | null {
   const { career } = source;
   const plan = planIn(source, event);
-  const report = career.events.find((e) => e.event === event);
+  const report = reportOf(source, event);
   const last = report?.matches.at(-1);
-  if (plan === null || report === undefined || last === undefined) return null;
+  if (plan === null || report === null || last === undefined) return null;
   const { matches } = report;
   const lines = career.money.lines.filter((l) => l.event === event);
-  const sum = (sign: 1 | -1): number =>
-    lines.filter((l) => l.amount * sign > 0).reduce((all, l) => all + l.amount * sign, 0);
-  const [came, went] = [sum(1), sum(-1)];
+  const sum = (of: (kind: MoneyKind) => boolean): number =>
+    lines.filter((l) => of(l.kind)).reduce((all, l) => all + l.amount, 0);
+  const prize = sum((kind) => kind === "prize");
+  // What was paid back never went out.
+  const went = Math.max(0, sum((kind) => kind !== "prize") * -1);
   const [before, after] = report.place;
-  const champion = last.won && last.round === plan.rounds.at(-1)?.name;
+  const end = lastWon(source, plan, last);
   const finishes = matches.map((m) => m.highestFinish ?? 0);
   const mean = matches.reduce((all, m) => all + m.average, 0) / matches.length;
   return {
     event,
     name: plan.name,
-    title: champion ? "Champion" : last.round,
-    champion,
-    money: money(came),
-    kept:
-      went === 0
-        ? "All of it yours."
-        : `${money(went)} went on getting there and on tax: ${signedMoney(came - went)} in the end.`,
+    title: end?.title ?? last.round,
+    won: end !== null,
+    money: money(prize),
+    kept: keptText(prize, went),
     path: pathOf(source, report),
     figures: [
       { label: "Average", value: average(mean) },
@@ -198,14 +284,24 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
       { label: "180s", value: String(matches.reduce((all, m) => all + m.s180, 0)) },
       { label: "Highest finish", value: String(Math.max(...finishes) || "–") },
     ],
-    ranking: {
-      name: "World Ranking",
-      before: before === null ? "–" : ordinal(before),
-      after: after === null ? "–" : ordinal(after),
-      move: moveOf(before, after),
-      text: rankingText(plan.ranking, before, after),
-    },
+    ranking:
+      before === null && after === null && playerIn(source).card !== null
+        ? null
+        : {
+            name: "World Ranking",
+            before: before === null ? "–" : ordinal(before),
+            after: after === null ? "–" : ordinal(after),
+            move: moveOf(before, after),
+            text: rankingText(plan.ranking, before, after),
+          },
   };
+}
+
+function keptText(prize: number, went: number): string {
+  if (prize === 0)
+    return went === 0 ? "It paid nothing and cost nothing." : `${money(went)} went on it.`;
+  if (went === 0) return "All of it yours.";
+  return `${money(went)} went on getting there and on tax: ${signedMoney(prize - went)} in the end.`;
 }
 
 function rankingText(counts: boolean, before: number | null, after: number | null): string {

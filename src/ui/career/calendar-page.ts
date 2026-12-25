@@ -1,6 +1,7 @@
 import type { EventId } from "../../core/career/tour/types";
 import { button, el, text } from "../menu-parts";
 import {
+  automaticOf,
   type CalendarFilter,
   calendarOf,
   type EventRow,
@@ -36,6 +37,12 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     onOpen: () => side.querySelector<HTMLElement>("button")?.focus(),
   });
   const empty = line("", "career-empty", "career-calendar-empty");
+  const automatic = button(
+    "career-link career-automatic",
+    "career-automatic",
+    "Entered by itself",
+    () => askAutomatic(hands),
+  );
   const draw = (): void => {
     const view = calendarOf(hands.source(), filter);
     tabs.show(filter);
@@ -47,7 +54,12 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     rows.show(view.rows.map(listRow), at >= 0 ? at : view.now);
   };
   element.append(
-    box("career-main career-plain", box("career-bar", tabs.element), rows.element, empty),
+    box(
+      "career-main career-plain",
+      box("career-bar", tabs.element, automatic),
+      rows.element,
+      empty,
+    ),
     side,
   );
   return {
@@ -62,6 +74,26 @@ export const calendarPage: PageMaker<"calendar"> = (hands, page) => {
     },
   };
 };
+
+/** The kinds of events the player is entered for without doing anything, each to be switched. */
+function askAutomatic(hands: Hands, at?: string): void {
+  hands.ask({
+    title: "Entered by itself",
+    text: "Some weeks ahead, when there is money for it. What you're in already stays until you withdraw.",
+    close: "Done",
+    answers: automaticOf(hands.source()).map((row) => ({
+      id: row.id,
+      name: row.name,
+      also: row.on ? "Yes" : "No",
+      on: row.on,
+      picked: row.id === at,
+      pick() {
+        hands.change((c) => hands.source().api.setPlan(c, { enter: row.next }));
+        askAutomatic(hands, row.id);
+      },
+    })),
+  });
+}
 
 function listRow(row: EventRow): Parameters<ReturnType<typeof createLongList>["show"]>[0][number] {
   const name = text(el("span", "career-event-name"), row.name);

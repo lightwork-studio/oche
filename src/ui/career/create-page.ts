@@ -231,5 +231,20 @@ export function createPage(
     title: "A new career",
     draw,
     first: () => inputs.get("first")?.input,
+    /**
+     * Up and down go through everything in its order. Left and right belong to the lists and fields, so
+     * a grid would leave whatever isn't over or under something out of a gamepad's reach.
+     */
+    press(press) {
+      if (press !== "up" && press !== "down") return false;
+      const all = [...element.querySelectorAll<HTMLElement>("input, select, button")].filter(
+        (e) => !e.hasAttribute("disabled"),
+      );
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = at < 0 ? undefined : all[at + (press === "down" ? 1 : -1)];
+      next?.focus();
+      next?.scrollIntoView({ block: "nearest" });
+      return next !== undefined;
+    },
   };
 }

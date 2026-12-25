@@ -1,5 +1,12 @@
 import { button, el, text } from "../menu-parts";
-import { type MessageRow, type OfficeView, officeOf, usesOf, type WeekRow } from "./office-model";
+import {
+  type MessageRow,
+  type OfficeView,
+  officeOf,
+  usesOf,
+  type WayView,
+  type WeekRow,
+} from "./office-model";
 import type { Hands, PageMaker } from "./page";
 import { box, figures, heading, label, line, meter } from "./parts";
 import { type RaceRow, type RaceView, raceList } from "./race-model";
@@ -17,7 +24,12 @@ export const officePage: PageMaker<"office"> = (hands) => {
   const draw = (): void => {
     const view = officeOf(hands.source());
     element.replaceChildren(
-      box("career-office-week", weekSheet(hands, view), onward(hands, view, goOn)),
+      box(
+        "career-office-week",
+        weekSheet(hands, view),
+        onward(hands, view, goOn),
+        view.way === null ? "" : wayTo(view.way),
+      ),
       box(
         "career-office-side",
         view.race === null ? "" : slate(hands, view.race),
@@ -47,8 +59,26 @@ function weekSheet(hands: Hands, view: OfficeView): HTMLElement {
     text(el("span", "career-fresh-value"), String(freshness.value)),
     text(el("span", "career-fresh-text"), freshness.text),
   );
-  sheet.append(top, list, fresh);
+  sheet.append(
+    top,
+    list,
+    ...(view.hint === null ? [] : [line(view.hint, "career-quiet career-hint", "career-hint")]),
+    fresh,
+  );
   return sheet;
+}
+
+/** From the pub to the tour, with the step the player is on. */
+function wayTo({ steps, text: words }: WayView): HTMLElement {
+  const list = el("ol", "career-steps");
+  for (const { name, now } of steps) {
+    const step = text(el("li"), name);
+    if (now) step.setAttribute("aria-current", "step");
+    list.append(step);
+  }
+  const way = el("section", "career-way-on", "career-way-on");
+  way.append(list, line(words));
+  return way;
 }
 
 const MARKS: Readonly<Record<WeekRow["kind"], string>> = {
@@ -136,6 +166,7 @@ function slate(hands: Hands, race: RaceView): HTMLElement {
     gap.dataset.tone = race.gap.tone;
     top.append(gap);
   }
+  if (race.about !== null) top.append(line(race.about, "career-race-about", "career-race-about"));
   const list = el("ol", "career-race-rows");
   for (const row of race.rows) list.append(...raceRow(row));
   const foot = el("div", "career-slate-foot");

@@ -152,3 +152,8 @@ export function listName(list: RankingName): string {
   const name = LISTS.find(({ id }) => id === list)?.name ?? "";
   return list === "challenge" || list === "next" ? `${name} Series` : `${name} Ranking`;
 }
+
+/** What a list counts, in a sentence. */
+export function listAbout(list: RankingName): string {
+  return LISTS.find(({ id }) => id === list)?.about ?? "";
+}

@@ -46,10 +46,81 @@ async function lastPlace(page: Page, testId: string): Promise<string> {
   return words.match(/\d+(?:st|nd|rd|th)(?!.*\d(?:st|nd|rd|th))/)?.[0] ?? "no place";
 }
 
-for (const scenario of SCREENS) {
-  test(`${scenario} has room for its writing in every size and window`, async ({ page }) => {
+/** What the player gets to on a screen, where it is laid out in another way. */
+const DEEPER: readonly {
+  readonly name: string;
+  readonly scenario: string;
+  readonly go: (page: Page) => Promise<void>;
+}[] = [
+  {
+    name: "a round as a list",
+    scenario: "career-draw",
+    async go(page) {
+      await page.getByTestId("career-draw-mode-rounds").click();
+      await page.getByTestId("career-round-0").click();
+    },
+  },
+  {
+    name: "a group stage",
+    scenario: "career-draw",
+    async go(page) {
+      await pickDraw(page, "World Eight Groups");
+      await expect(page.getByTestId("career-group").first()).toBeVisible();
+    },
+  },
+  {
+    name: "a league night",
+    scenario: "career-pub",
+    async go(page) {
+      await page.getByTestId("career-nav-draw").click();
+      await pickDraw(page, "Pub");
+      await expect(page.locator(".career-team").first()).toBeVisible();
+    },
+  },
+  {
+    name: "the World Championship in the calendar",
+    scenario: "career-calendar",
+    async go(page) {
+      await page.getByTestId("career-filter-majors").click();
+      const row = page.getByRole("option").filter({ hasText: "The World Championship" });
+      await row.click();
+      await expect(page.getByTestId("career-event-title")).toHaveText("The World Championship");
+    },
+  },
+  {
+    name: "what is entered by itself",
+    scenario: "career-calendar",
+    async go(page) {
+      await page.getByTestId("career-automatic").click();
+      await expect(page.getByTestId("career-question")).toBeVisible();
+    },
+  },
+  {
+    name: "a career that can't be opened",
+    scenario: "career-trouble",
+    async go(page) {
+      await page.getByTestId("open-career").click();
+      await advance(page, 20);
+      await expect(page.getByTestId("career-trouble")).toBeVisible();
+    },
+  },
+];
+
+/** Picks an event by a part of its name, the newest there is. */
+async function pickDraw(page: Page, name: string): Promise<void> {
+  const list = page.getByTestId("career-draw-event");
+  const event = list.locator("option").filter({ hasText: name }).first();
+  await list.selectOption((await event.getAttribute("value")) ?? "");
+}
+
+for (const { name, scenario, go } of [
+  ...SCREENS.map((scenario) => ({ name: scenario, scenario, go: async () => {} })),
+  ...DEEPER,
+]) {
+  test(`${name} has room for its writing in every size and window`, async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, scenario);
+    await go(page);
     const faults: string[] = [];
     for (const [width, height] of WINDOWS) {
       await page.setViewportSize({ width, height });
@@ -75,6 +146,7 @@ test("the title only has the way to the career where there is one, and it leads 
   // Nobody has a career yet, so it begins with making one.
   await expect(page.getByTestId("career-create")).toBeVisible();
   await expect(page.getByTestId("new-run")).toHaveCount(0);
+  const first = await page.getByTestId("career-licence").textContent();
   await page.getByTestId("career-first").fill("Robin");
   await page.getByTestId("career-start").click();
   await expect(page.getByTestId("career-you-name")).toContainText("Robin");
@@ -97,6 +169,57 @@ test("the title only has the way to the career where there is one, and it leads 
   await page.getByTestId("career-anew").click();
   await page.getByTestId("career-answer-anew").click();
   await expect(page.getByTestId("career-create")).toBeVisible();
+  // It is somebody else, not the one from before again.
+  expect(await page.getByTestId("career-licence").textContent()).not.toBe(first);
+});
+
+test("a career that can't be opened is tried again, and nobody new is made over it", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const files = (now: "locked" | "damaged" | "full" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-trouble")).toBeVisible();
+  await expect(page.getByTestId("career-create")).toHaveCount(0);
+  await expect(page.getByTestId("career-trouble-anew")).toHaveCount(0);
+  await page.getByTestId("career-again").click();
+  await expect(page.getByTestId("career-note")).toBeVisible();
+  // Only a damaged one can be replaced, and not without a question.
+  await files("damaged");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-trouble-anew").click();
+  await expect(page.getByTestId("career-question")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await files("");
+  await page.getByTestId("career-again").click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await expect(page.getByTestId("career-you-name")).toContainText("Ada");
+  await expect(page.getByTestId("career-note")).toBeHidden();
+
+  // What can't be saved isn't dropped without a word, and leaving tries again.
+  await files("full");
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-note")).toBeVisible();
+  await page.getByTestId("career-leave").click();
+  const question = page.getByTestId("career-question");
+  await expect(question).toContainText("season 1, week 6");
+  await page.getByTestId("career-answer-again").click();
+  await expect(question).toBeVisible();
+  await page.getByTestId("career-ask-close").click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  await files("");
+  await page.getByTestId("career-leave").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("new-run")).toBeVisible();
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
 });
 
 test("a player is made with a name, a face and a level, and their career begins", async ({
@@ -140,6 +263,7 @@ test("the keys lead from the office through a match and the week to its result",
   await expect(page.getByTestId("career-match-length")).toContainText("Best of");
   // Nobody plays at the board from here yet, so only one of the three ways is open.
   await expect(page.getByTestId("career-take-play")).toBeDisabled();
+  await expect(page.locator(".career-way").filter({ hasText: "Not yet." })).toHaveCount(2);
   expect(await focused(page)).toBe("career-take-simulate");
   await page.keyboard.press("Enter");
 
@@ -155,6 +279,29 @@ test("the keys lead from the office through a match and the week to its result",
   await expect(page.getByTestId("career-place")).toContainText(now);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("career-office")).toBeVisible();
+});
+
+test("a question gives the focus back to what opened it", async ({ page }) => {
+  await open(page, "career-office");
+  const question = page.getByTestId("career-question");
+  const slot = page.getByTestId("career-slot-1");
+  const ask = async (): Promise<void> => {
+    await slot.focus();
+    await page.keyboard.press("Enter");
+    await expect(question).toBeVisible();
+  };
+  await ask();
+  await page.keyboard.press("Escape");
+  await expect(question).toBeHidden();
+  await expect(slot).toBeFocused();
+  await ask();
+  await page.getByTestId("career-answer-rest").click();
+  await expect(slot).toContainText("Feet up");
+  await expect(slot).toBeFocused();
+  await ask();
+  await page.mouse.click(8, 300);
+  await expect(question).toBeHidden();
+  await expect(slot).toBeFocused();
 });
 
 test("a slot of the week is changed, with what each use would bring", async ({ page }) => {
@@ -226,6 +373,29 @@ test("a draw of 128 is followed by section, by round and by player", async ({ pa
   await expect(page.getByTestId("career-round-matches").locator(".career-result")).toHaveCount(64);
 });
 
+test("matches nobody is known in are nothing to press, and the rounds can be read to their end", async ({
+  page,
+}) => {
+  await open(page, "career-draw");
+  // The last section is the end of the event, which hasn't been played.
+  await page.locator(".career-section").last().click();
+  const unknown = page.locator(".career-match").filter({ hasNotText: /[a-z]/i });
+  expect(await unknown.count()).toBeGreaterThan(0);
+  expect(await unknown.evaluateAll((all) => all.some((e) => e.tagName === "BUTTON"))).toBe(false);
+
+  await page.getByTestId("career-draw-mode-rounds").click();
+  await page.getByTestId("career-round-0").click();
+  const list = page.getByTestId("career-round-matches");
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height });
+    await drawFrame(page);
+    await list.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await expect(list.locator(".career-result").last(), `${width}x${height}`).toBeInViewport({
+      ratio: 1,
+    });
+  }
+});
+
 test("the lines of a draw meet at the largest writing too, where it is higher than its board", async ({
   page,
 }) => {
@@ -262,6 +432,27 @@ test("the calendar says what can be entered and why not, and enters it", async (
     .last()
     .click();
   await expect(page.getByTestId("career-event-text")).toContainText("without a Circuit Card");
+});
+
+test("the kinds entered by themselves are switched one by one", async ({ page }) => {
+  await open(page, "career-pub");
+  await page.getByTestId("career-nav-calendar").click();
+  await page.getByTestId("career-filter-all").click();
+  const list = page.getByTestId("career-events");
+  await expect(list).toContainText("By itself");
+  await page.getByTestId("career-automatic").click();
+  const nights = page.getByTestId("career-answer-pub");
+  const opens = page.getByTestId("career-answer-open");
+  for (const kind of [nights, opens]) {
+    await expect(kind).toHaveAttribute("aria-checked", "true");
+    await kind.click();
+    // It stays open for the next one, at the one that was switched.
+    await expect(kind).toHaveAttribute("aria-checked", "false");
+    await expect(kind).toBeFocused();
+  }
+  await page.getByTestId("career-ask-close").click();
+  await expect(page.getByTestId("career-automatic")).toBeFocused();
+  await expect(list).not.toContainText("By itself");
 });
 
 test("an offer is answered, and money buys something", async ({ page }) => {
@@ -311,4 +502,41 @@ test("a gamepad goes through all of it, with the focus always on show", async ({
   await expect(page.getByTestId("career-list-tour")).toHaveAttribute("aria-selected", "true");
   await tap(page, PAD.x);
   await expect(page.getByTestId("career-pick-name")).toHaveText("Ada Fernley");
+});
+
+test("a gamepad reaches every control of every page, and the settings", async ({ page }) => {
+  test.setTimeout(240_000);
+  await plugIn(page);
+  const PRESSES = [PAD.down, PAD.up, PAD.right, PAD.left] as const;
+  for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
+    await open(page, scenario);
+    await tap(page, PAD.down);
+    const wanted = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("button, input, select")]
+        .filter((e) => e.getClientRects().length > 0 && !e.hasAttribute("disabled"))
+        .map((e) => e.dataset.testid ?? ""),
+    );
+    // From everything that was reached, every way is tried. Lists and fields keep left and right.
+    const reached = new Set<string>();
+    const open_ = [await focused(page)];
+    while (open_.length > 0) {
+      const id = open_.pop();
+      if (id == null || reached.has(id)) continue;
+      reached.add(id);
+      for (const press of PRESSES) {
+        const from = page.getByTestId(id).first();
+        const tag = await from.evaluate((e) => {
+          (e as HTMLElement).focus();
+          return e.tagName;
+        });
+        if (tag !== "BUTTON" && (press === PAD.left || press === PAD.right)) continue;
+        await tap(page, press);
+        open_.push(await focused(page));
+      }
+    }
+    expect(
+      wanted.filter((id) => !reached.has(id)),
+      scenario,
+    ).toEqual([]);
+  }
 });

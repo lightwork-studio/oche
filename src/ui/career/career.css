@@ -326,6 +326,10 @@
   gap: var(--kit-space-2) var(--kit-space-5);
 }
 
+.career-automatic {
+  margin-left: auto;
+}
+
 .career-find {
   display: inline-flex;
   align-items: center;
@@ -519,6 +523,38 @@ button.career-slot:hover {
   gap: 0 var(--kit-space-3);
 }
 
+/* The way to the tour, for whoever has never had a card. */
+.career-way-on {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-1);
+}
+
+.career-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--kit-space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+  list-style: none;
+}
+
+.career-steps li:not(:last-child)::after {
+  content: "→";
+  margin-left: var(--kit-space-2);
+}
+
+.career-steps li[aria-current] {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+.career-hint {
+  padding: var(--kit-space-2) 0 var(--kit-space-3);
+}
+
 /* The race on the slate. */
 .career-slate-top,
 .career-slate-foot,
@@ -536,6 +572,12 @@ button.career-slot:hover {
 
 .career-slate-foot {
   margin-top: var(--kit-space-2);
+}
+
+.career-race-about {
+  flex: 1 0 100%;
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-s);
 }
 
 .career-gap {
@@ -1050,10 +1092,11 @@ button.career-slot:hover {
   padding: 0 0 var(--kit-space-1) calc(14 * var(--u));
 }
 
+/* Every match of a round is as high as its highest, so the lines between the rounds meet. */
 .career-column-cells {
-  display: flex;
+  display: grid;
   flex: 1 1 auto;
-  flex-direction: column;
+  grid-auto-rows: 1fr;
 }
 
 .career-cell {
@@ -1172,9 +1215,8 @@ button.career-slot:hover {
 }
 
 .career-match-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .career-draw-foot {
@@ -1202,6 +1244,7 @@ button.career-slot:hover {
   flex-direction: column;
   gap: var(--kit-space-2);
   min-width: 0;
+  min-height: 0;
 }
 
 .career-round {
@@ -1865,16 +1908,25 @@ button.career-slot:hover {
   margin-top: var(--kit-space-4);
 }
 
-.career-create-names,
-.career-create-facts,
-.career-create-face {
+.career-create-names {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(calc(250 * var(--u)), 1fr));
+  align-items: start;
   gap: var(--kit-space-3) var(--kit-space-6);
 }
 
-.career-create-names {
-  align-items: start;
+/* Read from the top of a column to its end, as up and down go through them. */
+.career-create-facts,
+.career-create-face {
+  columns: 3 calc(250 * var(--u));
+  column-gap: var(--kit-space-6);
+  margin-bottom: calc(-1 * var(--kit-space-3));
+}
+
+.career-create-facts > .career-field,
+.career-create-face > .career-field {
+  margin-bottom: var(--kit-space-3);
+  break-inside: avoid;
 }
 
 .career-input {
@@ -1928,6 +1980,17 @@ button.career-slot:hover {
   border-top: 1px solid var(--kit-card-edge);
   color: var(--kit-card-ink-soft);
   font-size: var(--kit-text-s);
+}
+
+/* A career that can't be opened. */
+.career-trouble {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  justify-self: center;
+  gap: var(--kit-space-4);
+  max-width: calc(560 * var(--u));
+  margin: auto;
 }
 
 /* A question over the page. */
@@ -2063,11 +2126,6 @@ button.career-slot:hover {
 
   .career-tree {
     grid-auto-columns: minmax(0, 1fr);
-  }
-
-  .career-match-name {
-    overflow-wrap: anywhere;
-    white-space: normal;
   }
 
   .career-nav-button {
