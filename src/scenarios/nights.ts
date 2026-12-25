@@ -1,5 +1,6 @@
 import { GAME_CONTENT } from "../core/content/game";
-import { PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { legOf, PLACEHOLDER_LADDER } from "../core/content/ladder";
+import { tierLadder } from "../core/content/tiers";
 import { snapshotPlay, startPlay } from "../core/play/play";
 import { createRng } from "../core/rng";
 import { encodeRunSave } from "../core/run/save";
@@ -14,9 +15,15 @@ import { visits } from "./legs";
 
 const OPTIONS = { ladder: PLACEHOLDER_LADDER, content: GAME_CONTENT };
 
-/** The first leg of a run on `seed` and the night `tier`, with the darts `thrown` so far. */
+/**
+ * The first leg of a run on `seed` and the night `tier`, with the darts `thrown` so far. It is against
+ * Frankie without a habit, whoever the seed draws: a habit would have to know of those darts.
+ */
 function legOn(seed: string, tier: string, hints: boolean, thrown: string): RunSession {
-  const session = startRunSession(seed, OPTIONS, { tier, hints });
+  const { average, checkoutRate } = legOf(tierLadder(PLACEHOLDER_LADDER, tier), 0).strength;
+  const foe = { opponent: "pool-shark", average, checkoutRate, quirk: null, gold: 0 };
+  const dealt = startRunSession(seed, OPTIONS, { tier, hints }).run;
+  const session = resumeRunSession({ run: { ...dealt, foe, deal: null }, leg: null }, OPTIONS);
   session.step({ aim: null, breathe: false, throw: false }, 1000 / 60);
   const { run, leg } = session.save();
   if (leg === null) throw new Error("the leg hasn't begun");

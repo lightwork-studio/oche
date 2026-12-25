@@ -1,5 +1,6 @@
+import { characterOf } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
-import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { drawPeople, PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { SHOP } from "../src/core/content/shop";
 import { twistDetail } from "../src/core/content/twists";
 import type { Risk } from "../src/core/run/choice";
@@ -21,6 +22,10 @@ export const refund = (id: string, level = 1): number => refundOf(id, GAME_CONTE
 
 /** What the next reroll costs after `rerolls` of them in a visit. */
 export const reroll = (rerolls: number): number => rerollCost(SHOP, rerolls);
+
+/** Whom a run on `seed` meets at leg `leg`, from 0, or on its safer card: their name. */
+export const foeOn = (seed: string, leg = 0): string =>
+  characterOf(drawPeople(PLACEHOLDER_LADDER, seed)[leg]?.own ?? "").name;
 
 /** What a win pays on the `risk` card with `twist`. */
 export function cardReward(risk: Risk, twist: string): string {

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { checksumOf, SAVE_FORMAT, SAVE_VERSION } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
+import { foeOn } from "./content";
 import { hold, PAD, plugIn, tap } from "./gamepad";
 import {
   advance,
@@ -172,7 +173,7 @@ test.describe("the menus", () => {
     }
     await advance(page, 200);
     const second = await readState(page);
-    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: "Len" });
+    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: foeOn("menu-e2e", 1) });
     expect(second.game).toMatchObject({ darts: [], scores: [501, 501] });
 
     // Leg 2, lost: every dart wide of the board.
@@ -290,7 +291,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("pause")).toBeVisible();
     await expect(page.getByTestId("pause-line")).toHaveText(
-      "Leg 1 of 13 at The Back Room, against Moira.",
+      `Leg 1 of 13 at The Back Room, against ${foeOn("pause-e2e")}.`,
     );
     await expect(page.getByTestId("pause-seed-value")).toHaveValue("pause-e2e");
     await expect(page.getByTestId("resume")).toBeFocused();
@@ -576,7 +577,7 @@ test.describe("the menus", () => {
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("continue-run")).toBeFocused();
     await expect(page.getByTestId("title-resume")).toHaveText(
-      "Saved run: Leg 1 of 13 at The Back Room, against Moira.",
+      `Saved run: Leg 1 of 13 at The Back Room, against ${foeOn("quit-e2e")}.`,
     );
     const saved = await page.evaluate(() => localStorage.getItem("oche.save.run"));
     expect(saved).toContain('"seed":"quit-e2e"');
@@ -604,7 +605,7 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("confirm")).toBeVisible();
     await expect(page.getByTestId("confirm-line")).toHaveText(
-      "It replaces your saved run: leg 1 of 13 at The Back Room, against Moira.",
+      `It replaces your saved run: leg 1 of 13 at The Back Room, against ${foeOn("quit-e2e")}.`,
     );
     await expect(page.getByTestId("confirm-back")).toBeFocused();
     await page.keyboard.press("Escape");
