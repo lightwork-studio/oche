@@ -1432,8 +1432,8 @@ button.career-slot:hover {
   padding-right: var(--kit-space-2);
 }
 
-.career-event-rounds td:nth-child(2),
-.career-event-rounds td:last-child {
+/* The day and the money. */
+.career-event-rounds td:nth-child(even) {
   white-space: nowrap;
 }
 
