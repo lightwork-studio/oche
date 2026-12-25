@@ -1,6 +1,6 @@
-import type { CareerGame } from "../../render/career-game";
 import { bindingsRevision, isKey, keyLabel, padLabel } from "../../platform/bindings";
 import { OPPONENT_PACES, type OpponentPace } from "../../platform/settings";
+import type { CareerGame } from "../../render/career-game";
 import type { CalloutView } from "../../render/juice";
 import { hintOf, promptsOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
@@ -18,11 +18,7 @@ import "./board-hud.css";
  * in the bottom left corner, the visit over it, and one line under the board for whatever is going on. The
  * middle stays free. A break between sets and the end have a card, and Escape the menu.
  */
-export function createBoardHud(
-  root: HTMLElement,
-  options: HudOptions,
-  game: CareerGame,
-): Hud {
+export function createBoardHud(root: HTMLElement, options: HudOptions, game: CareerGame): Hud {
   const { settings } = options;
   const hud = el("div", "hud career-board", "hud");
   const pulse = el("div", "career-board-pulse", "heartbeat");
@@ -71,7 +67,12 @@ export function createBoardHud(
   });
   const resume = menuButton("resume", "Back to the oche", () => options.onResume?.());
   const openSettings = menuButton("pause-settings", "Settings", () => panel.open(), true);
-  const away = menuButton("career-board-leave", "Leave the match for now", () => game.leave(), true);
+  const away = menuButton(
+    "career-board-leave",
+    "Leave the match for now",
+    () => game.leave(),
+    true,
+  );
   const simulate = menuButton(
     "career-board-simulate",
     "Simulate the rest",
@@ -299,7 +300,14 @@ export function createBoardHud(
           : keyLabel("throw");
       const skip = shown?.canSkip === true && hint.about === null;
       const says = skip ? `${press} to go on` : waits ? "" : hint.text;
-      const key = JSON.stringify([view.device, view.pad, says, hint.about, buttons, bindingsRevision()]);
+      const key = JSON.stringify([
+        view.device,
+        view.pad,
+        says,
+        hint.about,
+        buttons,
+        bindingsRevision(),
+      ]);
       if (key === lastControls) return;
       lastControls = key;
       hud.dataset.device = view.device;

@@ -664,6 +664,16 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/board")).boardAt({ legs: 2, on: 21_000 }),
   },
   {
+    name: "career-short",
+    description:
+      "A career's match of a few darts, against somebody who rarely finishes: from the throw at the bull to the result.",
+    load: async () =>
+      (await import("./career/board")).boardAt({
+        setup: { length: { legs: 2 }, startScore: 40 },
+        rival: 25,
+      }),
+  },
+  {
     name: "career-decider",
     description:
       "The deciding leg of a career's match on the big stage, short of a finish, with the heart at the edge of the picture.",

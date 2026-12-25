@@ -1,3 +1,4 @@
+import { hitTest } from "../core/board/hit-test";
 import type { CareerApi } from "../core/career/api";
 import {
   type CareerEvent,
@@ -16,7 +17,6 @@ import { OPPONENT, PLAYER, type Side } from "../core/career/match/score";
 import { nearerTheBull, throwForBull } from "../core/career/match/simulate";
 import type { EventKind, EventPlan } from "../core/career/tour/types";
 import type { Career } from "../core/career/types";
-import { hitTest } from "../core/board/hit-test";
 import {
   DEFAULT_PLAY_TIMING,
   type PlayConfig,
