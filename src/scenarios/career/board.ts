@@ -4,6 +4,7 @@ import {
   type LegRecord,
   type MatchSetup,
   phaseOf,
+  scoreAfter,
   startCareerMatch,
   stepCareerMatch,
 } from "../../core/career/match/match";
@@ -21,22 +22,12 @@ const EVENT = "3:floor-07";
 
 /**
  * A real career on the real tour for the test scenarios, with a match due in the first round of a Floor
- * Event: the sample's player with somebody else's card, as only a player with one gets in. The seed deals
- * the opponent's darts and everything after them.
+ * Event. The seed deals the opponent's darts and everything after them.
  */
 export function atFloorEvent(seed: string): Career {
   const sample = sampleCareer("tour");
-  const { world } = sample;
-  const from = world.people.filter((p) => p.card !== null).at(-1);
-  const people = world.people.map((p) =>
-    p === from
-      ? { ...p, card: null }
-      : p.id === world.playerId
-        ? { ...p, card: from?.card ?? null }
-        : p,
-  );
   const free = CAREER.setPlan(
-    { ...sample, world: { ...world, seed, people, entries: [] } },
+    { ...sample, world: { ...sample.world, seed, entries: [] } },
     { enter: [] },
   );
   const entered = CAREER.enter(CAREER.setOptions(free, { size: "short" }), EVENT);
@@ -85,13 +76,13 @@ export function boardAt({
         const rng = createRngStream(snapshot.rng.seed);
         if (opponent === null) throw new Error("the match has no opponent");
         const until = fromTheDecider(setup);
-        const legs: readonly LegRecord[] = simulateLegs(
-          setup,
-          opponent.profile,
-          rng,
-          [],
-          (score, all) => (before === "decider" ? until(score) : all.length >= before),
-        );
+        let legs: readonly LegRecord[];
+        // Not every match gets as far as its deciding leg.
+        do {
+          legs = simulateLegs(setup, opponent.profile, rng, [], (score, all) =>
+            before === "decider" ? until(score) : all.length >= before,
+          );
+        } while (scoreAfter(setup, legs).winner !== null);
         const match = goneOn(startCareerMatch(setup, rng, legs), on, rng);
         return { ...career, match: { ...career.match, snapshot: snapshotMatch(match, rng) } };
       },
