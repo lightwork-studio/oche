@@ -538,6 +538,7 @@ export function createRunGame(
     // One wait for the look and the save.
     const left = sharedHaste(haste);
     const wasReadOnly = slot.readOnly;
+    const wasLocked = slot.locked;
     if (news) gaveWay = null;
     const result = giveWay(left) ?? saveRun(slot, session, left());
     news = false;
@@ -561,6 +562,8 @@ export function createRunGame(
       unnumbered = false;
     }
     if (slot.readOnly && !wasReadOnly) notice = "newer";
+    // The backup of a damaged file turned out to be another window's run, which the title will offer.
+    if (slot.locked && !wasLocked) notice = "locked";
     // A save that is refused has its notice. One that failed is warned about once, not at every try.
     const refused = !result.ok && (result.reason === "read-only" || result.reason === "locked");
     if (!result.ok && !refused && failures === 1) {
@@ -679,7 +682,8 @@ export function createRunGame(
     const wasLocked = slot.locked;
     lockedMs = 0;
     const theirs = wasLocked ? null : slot.peekOthers(haste);
-    loaded = slot.load(haste);
+    // A run here isn't given up because the backup of a damaged file is held just now.
+    loaded = slot.load(haste, started && !wasLocked);
     if (loaded.status === "locked") {
       patience.tried(haste, false, slot.name);
       return;
@@ -688,6 +692,11 @@ export function createRunGame(
     if (!wasLocked && started && !slot.readOnly) {
       if (loaded.status !== "loaded") return;
       if (loaded.from === "backup" && (theirs === null || theirs === "held")) return;
+    }
+    // It ended here while the file was locked, and is still to be saved.
+    if (dirty && loaded.status === "loaded" && wasBefore(loaded.value.run)) {
+      notice = null;
+      return;
     }
     notice = noticeFor(loaded);
     if (slot.readOnly) {

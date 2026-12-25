@@ -27,7 +27,9 @@ import { type Haste, sharedHaste, type TextStorage } from "./storage";
  * **A save that is there but can't be read now**, because another program holds the file, says
  * nothing about what is in it, so it never counts as no save. The load says `locked`, and every
  * save is refused until a later load has read the files: nothing is written over a run the player
- * hasn't been told about. The backup isn't used in its place, since it may hold another run.
+ * hasn't been told about. The backup isn't used in its place, since it may hold another run. An owner
+ * that goes on with what it has (`keeps`) when only a damaged save's backup can't be read isn't locked out.
+ * Its next save reads the backup first, and goes ahead unless a newer game or someone else wrote that.
  *
  * **A save from a newer game** (one the codec's `isNewer` picks out) isn't damaged, and the newer
  * game must still find it. Loading one makes the slot read-only: the load says `newer`, nothing is
@@ -92,8 +94,12 @@ export interface SaveSlot<T> {
   readonly readOnly: boolean;
   /** Whether saves are refused, because the last load found a save it couldn't read yet. */
   readonly locked: boolean;
-  /** Loads the save. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
-  load(haste?: Haste): LoadResult<T>;
+  /**
+   * Loads the save. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). With
+   * `keeps`, a damaged save whose backup can't be read now doesn't lock the slot, and still counts as
+   * `changed`: the owner goes on with what it has.
+   */
+  load(haste?: Haste, keeps?: boolean): LoadResult<T>;
   /**
    * What the backup holds, or null when there is none that can be read. It keeps no copies and changes no
    * file. What it finds was there before, and isn't what someone else has saved since (`peekOthers`).
@@ -164,6 +170,8 @@ export function createSaveSlot<T>(
   let backedUp: string | null = null;
   /** What the backup had when this slot last read or wrote it. */
   let seenBackup: string | null = null;
+  /** Whether the save was damaged when the backup couldn't be read, so nobody knows whose that is. */
+  let backupUnread = false;
   let readOnly = false;
   let locked = false;
   /** How long the load or save under way may still wait for a file another program holds. */
@@ -219,6 +227,24 @@ export function createSaveSlot<T>(
     locked = problems.length > failures;
     return locked ? null : { text };
   };
+  /** Why no save may go over a damaged one whose backup couldn't be read, now that it is read again. */
+  const refusedByBackup = (): SaveResult | null => {
+    const problems: string[] = [];
+    const text = read(files.backup, problems);
+    if (problems.length > 0) {
+      return { ok: false, reason: "storage", message: problems.join("; ") };
+    }
+    backupUnread = false;
+    const decoded = text === null || text === seenBackup ? null : tryDecode(text);
+    if (decoded?.ok) {
+      // Someone else's. The next load finds it.
+      locked = true;
+      return { ok: false, reason: "locked", message: "the slot's backup hasn't been read yet" };
+    }
+    if (!decoded?.newer) return null;
+    readOnly = true;
+    return { ok: false, reason: "read-only", message: decoded.message };
+  };
   const newer = (file: string, message: string, problems: string[]): LoadResult<T> => {
     readOnly = true;
     problems.push(`${file}: ${message}`);
@@ -233,15 +259,17 @@ export function createSaveSlot<T>(
     get locked() {
       return locked;
     },
-    load(hurry) {
+    load(hurry, keeps = false) {
       haste = sharedHaste(hurry);
       const problems: string[] = [];
       let kept = true;
       const save = open(files.save, problems);
       if (save === null) return { status: "locked", problems };
       const latest = save.text;
+      const before = seen;
       seen = latest;
       tried = null;
+      backupUnread = false;
       if (latest !== null) {
         const decoded = tryDecode(latest);
         if (decoded.ok) {
@@ -253,7 +281,14 @@ export function createSaveSlot<T>(
         kept = keepCorrupt(latest, problems);
       }
       const older = open(files.backup, problems);
-      if (older === null) return { status: "locked", problems };
+      if (older === null) {
+        if (keeps && latest !== null) {
+          locked = false;
+          backupUnread = true;
+          seen = before;
+        }
+        return { status: "locked", problems };
+      }
       const backup = older.text;
       seenBackup = backup;
       if (backup !== null) {
@@ -333,6 +368,11 @@ export function createSaveSlot<T>(
           if (decoded.newer) {
             readOnly = true;
             return { ok: false, reason: "read-only", message: decoded.message };
+          }
+          const refused = backupUnread ? refusedByBackup() : null;
+          if (refused !== null) {
+            tried = null;
+            return refused;
           }
           // Kept if there is room. Either way the backup still holds the last good save.
           keepCorrupt(previous, []);

@@ -789,8 +789,8 @@ an aim, a throw, a push and whether the breath is held.
   and in the settings. A change goes on top of what the file holds by then, so two tabs don't undo each other's.
   What this version doesn't know in it stays, such as the hints and keys of a newer one.
   Two limits: a change that couldn't be stored goes over a later one of the same setting in another tab, once it
-  can be. And with a newer version's settings nobody can note that a summary was seen, so the summary of the
-  last run, if that is over, comes up at every start.
+  can be. And with a newer version's settings nobody can note that a summary was seen, so the summaries of the
+  last ordinary run and of the last daily run, if those are over, come up at every start, one after the other.
 - **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
   `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
   save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game
