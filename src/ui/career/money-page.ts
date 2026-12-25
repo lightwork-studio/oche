@@ -5,7 +5,7 @@ import { box, heading, label, line } from "./parts";
 
 /** The money: the account on paper, and what can be had for it. */
 export const moneyPage: PageMaker<"money"> = (hands) => {
-  const element = el("div", "career-money hud-scrolls career-fades", "career-money");
+  const element = el("div", "career-money hud-scrolls", "career-money");
   return {
     element,
     title: "Money",
@@ -39,7 +39,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
       });
       element.replaceChildren(
         box(
-          "hud-cardstock career-sheet career-account",
+          "hud-cardstock career-sheet career-account hud-scrolls",
           box(
             "career-sheet-top",
             heading("The account"),
@@ -51,7 +51,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
           ledger,
         ),
         box(
-          "career-money-side",
+          "career-money-side hud-scrolls career-fades",
           label("Who pays"),
           ...(view.contracts.length === 0
             ? [line("Nobody has asked to be on your shirt. Yet.")]

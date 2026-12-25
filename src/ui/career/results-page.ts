@@ -16,7 +16,10 @@ export const matchResultPage: PageMaker<"match-result"> = (hands) => {
       const source = hands.source();
       const view = matchResultOf(source);
       if (view === null) {
-        element.replaceChildren(line("Nothing thrown yet.", "career-empty"), onward);
+        element.replaceChildren(
+          line("Nothing thrown yet.", "career-empty"),
+          box("career-actions", onward),
+        );
         return;
       }
       const you = source.career.world.playerId ?? 0;
@@ -103,10 +106,14 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
   const draw = (): void => {
     const source = hands.source();
     const events = lastEvents(source);
-    event ??= events[0] ?? null;
+    // The last one is what the bar at the top says, too.
+    event ??= events.at(-1) ?? null;
     const view = event === null ? null : eventResultOf(source, event);
     if (view === null) {
-      element.replaceChildren(line("No event has ended for you yet.", "career-empty"), onward);
+      element.replaceChildren(
+        line("No event has ended for you yet.", "career-empty"),
+        box("career-actions", onward),
+      );
       return;
     }
     const tabs = createTabs(
