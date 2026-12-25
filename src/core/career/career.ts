@@ -328,6 +328,7 @@ function create(tour: TourApi, player: NewCareer): Career {
     messages: [],
     nextMessage: 1,
     matches: [],
+    events: [],
     meetings: [],
     bests: {
       highestFinish: null,

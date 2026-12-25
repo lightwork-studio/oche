@@ -1,5 +1,5 @@
 import type { LegTally } from "../match/tally";
-import { type Attributes, overallOf } from "./attributes";
+import { type Attributes, MAX_ATTRIBUTE, overallOf } from "./attributes";
 
 /**
  * What the player can be expected to throw when they don't throw: the average and the finishing rate
@@ -67,8 +67,12 @@ export function nerveOf({ nerve }: Attributes): number {
   return 30 + 0.5 * nerve;
 }
 
-/** What an average player at the mouse throws with these attributes, without pressure. */
+/**
+ * What an average player at the mouse throws with these attributes, without pressure: a curve through
+ * the column of skill 3 on professional in the table over `HAND_TABLE`, within about 2 points.
+ */
 export function expectedOf(attributes: Attributes): Pick<PlayerStrength, "average" | "finishing"> {
   const overall = overallOf(attributes);
-  return { average: 28 + 0.68 * overall, finishing: 0.08 + 0.0035 * overall };
+  const left = 1 - overall / MAX_ATTRIBUTE;
+  return { average: 62 - 34.5 * left ** 1.25, finishing: 0.05 + 0.0021 * overall };
 }

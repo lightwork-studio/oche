@@ -1,7 +1,7 @@
 import { overallOf } from "../player/attributes";
 import type { TourApi } from "../tour/api";
 import { groupOf, planOf } from "../tour/calendar";
-import type { EventId, EventPlan } from "../tour/types";
+import type { EventId, EventKind, EventPlan } from "../tour/types";
 import {
   type Activity,
   type Career,
@@ -16,7 +16,7 @@ import { personOf } from "../world/find";
 import type { Card, World } from "../world/types";
 import { enterPlanned, previewEvent, schoolPlanned, together } from "./entries";
 import { comingEvents, eventDays, INVITED, playedWith, schoolCost, TOUR_KINDS } from "./events";
-import { averageOf, finishingOf, NO_STATS, round2 } from "./matches";
+import { averageOf, closed, finishingOf, NO_STATS, round2 } from "./matches";
 import { tell } from "./messages";
 import { canPay, DAY_WAGE, earn, LIVING, pay, payUpTo, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
@@ -115,6 +115,20 @@ export function beginWeek(tour: TourApi, career: Career): Career {
 
 // --- What the world did -----------------------------------------------------------------------------
 
+/** Events that are only news the first time somebody wins one. */
+const SMALL: ReadonlySet<EventKind> = new Set<EventKind>([
+  "open",
+  "challenge",
+  "next",
+  "school-first",
+  "thursday",
+]);
+
+function hasWon({ season, history }: Career, kind: EventKind): boolean {
+  const titles = [...season.titles, ...history.flatMap((h) => h.titles)];
+  return titles.some((id) => planOf(id).kind === kind);
+}
+
 /** The career with `world` in place of its own: the player's prize money, titles and card with it. */
 export function settled(tour: TourApi, career: Career, world: World): Career {
   const id = idOf(world);
@@ -130,10 +144,13 @@ export function settled(tour: TourApi, career: Career, world: World): Career {
       next = { ...next, season: { ...next.season, prize: next.season.prize + prize } };
     }
     if (result.winner === id) {
+      const small = SMALL.has(result.kind) && hasWon(next, result.kind);
       next = { ...next, season: { ...next.season, titles: [...next.season.titles, result.id] } };
-      next = tell(next, { type: "title", event: result.id });
+      if (!small) next = tell(next, { type: "title", event: result.id });
     }
   }
+  const ended = new Set(world.results.map((r) => r.id));
+  next = { ...next, events: closed(next.events, ended, placeOf(tour, world)) };
   const [had, has] = [personOf(career.world, id).card, personOf(world, id).card];
   const last = placeOf(tour, career.world) ?? career.lastWeek?.place[1] ?? null;
   return { ...cardNews(next, had, has, last), world };
@@ -197,7 +214,7 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
       place: [lastWeek?.place[1] ?? null, place],
     },
   };
-  if (world.season !== season) next = endSeason(next, season);
+  if (world.season !== season) next = endSeason({ ...next, world }, season);
   next = {
     ...next,
     world,
@@ -247,7 +264,8 @@ function endSeason(career: Career, season: number): Career {
   const finishing = finishingOf(s.stats);
   const record: SeasonRecord = {
     season,
-    age,
+    // They have had their birthday by now.
+    age: age - 1,
     difficulty: options.difficulty,
     won: s.won,
     lost: s.lost,
@@ -264,7 +282,7 @@ function endSeason(career: Career, season: number): Career {
   };
   const next = tell(
     {
-      ...career,
+      ...withoutForgotten(career),
       history: [...history, record],
       season: EMPTY_SEASON,
       matches: [],
@@ -274,6 +292,19 @@ function endSeason(career: Career, season: number): Career {
   );
   const enough = belongings.job && record.card && money.account >= ENOUGH;
   return enough ? tell(next, { type: "job", why: "money" }) : next;
+}
+
+/** Without what names people the world has forgotten: it lets go of them some time after they stop. */
+function withoutForgotten(career: Career): Career {
+  const known = new Set(career.world.people.map((p) => p.id));
+  return {
+    ...career,
+    meetings: career.meetings.filter((m) => known.has(m.person)),
+    events: career.events.filter((e) => e.matches.every((m) => known.has(m.opponent))),
+    messages: career.messages.filter(
+      ({ cause }) => cause.type !== "draw" || known.has(cause.opponent),
+    ),
+  };
 }
 
 /** What a new week brings before anything is played: invitations, offers, the plan's entries. */
@@ -307,6 +338,8 @@ function isInvited(tour: TourApi, career: Career, plan: EventPlan): boolean {
   if (messages.some(({ cause }) => cause.type === "invitation" && ids.has(cause.event))) {
     return false;
   }
-  const entry = tour.checkEntry(world, plan.id);
-  return entry.ok ? entry.route === "field" && !entry.entered : entry.why === "same-days";
+  if (world.entries.includes(plan.id)) return false;
+  // Smaller events on the same days can be left for it (`accept`).
+  const entry = tour.checkEntry({ ...world, entries: [] }, plan.id);
+  return entry.ok && entry.route === "field";
 }

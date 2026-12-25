@@ -2,7 +2,14 @@ import { createBoardCache } from "../board/board-cache";
 import { type BoardGeometry, createBoardGeometry } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
 import { currentLeg, type MatchState } from "../match/match";
-import { type DartOutcome, type HitScorer, scoreDart, scoredHit, staysOnOne } from "../match/rules";
+import {
+  type DartOutcome,
+  type HitScorer,
+  isFinishingRing,
+  scoreDart,
+  scoredHit,
+  staysOnOne,
+} from "../match/rules";
 import { BULL_AIM, NO_AIM } from "../play/conditions";
 import type { Rng } from "../rng";
 import type { Vec2 } from "../vec2";
@@ -62,6 +69,8 @@ import type { Target } from "./targets";
  *   player aiming at T19 with one dart left on 216 aims at T20 instead, leaving 156 rather than
  *   159. A strong player on T20 never has a nearly as good treble that leaves a finish, so it
  *   keeps T20 on 219 to 229.
+ *   In a leg that starts on a double, where nothing but the doubles scores yet, it aims at the best
+ *   double, with its finishing σ.
  *
  * Fitting a profile takes up to a tenth of a second the first time, and is cached. Call
  * `prepareOpponent` when a match is set up, so the first dart doesn't stall a frame.
@@ -229,6 +238,11 @@ export function chooseAim(
     }
   }
 
+  const opening = openingDouble(solver, outcomeOf);
+  if (opening !== null) {
+    return { mode: "score", target: opening, route: null, sigma: scatter.finishing };
+  }
+
   const target =
     favouredTarget(favour, solver, outcomeOf) ??
     scoringTarget(remaining, dartsLeft, solver, scatter.scoring, outcomeOf);
@@ -269,6 +283,21 @@ function favouredTarget(
   return outcomeOf(target).kind === "scored" ? target : null;
 }
 
+/**
+ * The double worth most, when only the doubles and the bull score anything: the leg starts on one. Null
+ * in any other leg.
+ */
+function openingDouble(
+  solver: CheckoutSolver,
+  outcomeOf: (target: Target) => DartOutcome,
+): Target | null {
+  const worth = (t: Target): number => solver.scored(t).hit.score;
+  if (solver.targets.some((t) => !isFinishingRing(t.hit.ring) && worth(t) > 0)) return null;
+  return solver.targets
+    .filter((t) => t.bed === "double" && worth(t) > 0 && outcomeOf(t).kind === "scored")
+    .reduce<Target | null>((best, t) => (best === null || worth(t) > worth(best) ? t : best), null);
+}
+
 /** The bed to play for score with, as described for the "score" mode above. */
 function scoringTarget(
   remaining: number,
@@ -302,15 +331,31 @@ function scoringTarget(
 }
 
 const scatterCache = new Map<string, OpponentScatter>();
+/** The two fits by themselves, since many profiles share an average or a checkout rate. */
+const scoringFits = new Map<number, number>();
+const finishingFits = new Map<number, number>();
+
+function fitOnce(fits: Map<number, number>, stat: number, work: () => number): number {
+  const known = fits.get(stat);
+  if (known !== undefined) return known;
+  const sigma = work();
+  fits.set(stat, sigma);
+  return sigma;
+}
 
 /** The scatter for a profile, fitted on the regulation board. Results are cached per profile. */
 export function opponentScatter(profile: OpponentProfile): OpponentScatter {
   const key = `${profile.average}|${profile.checkoutRate}`;
   let scatter = scatterCache.get(key);
   if (scatter === undefined) {
+    const { average, checkoutRate } = profile;
     scatter = Object.freeze({
-      scoring: fitSigma(scoringAverage, profile.average, "average", averagesMoreThan()),
-      finishing: fitSigma(doubleRate, profile.checkoutRate, "checkout rate"),
+      scoring: fitOnce(scoringFits, average, () =>
+        fitSigma(scoringAverage, average, "average", averagesMoreThan()),
+      ),
+      finishing: fitOnce(finishingFits, checkoutRate, () =>
+        fitSigma(doubleRate, checkoutRate, "checkout rate"),
+      ),
     });
     scatterCache.set(key, scatter);
   }

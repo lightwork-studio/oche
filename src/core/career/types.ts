@@ -46,6 +46,8 @@ export interface Career {
   readonly nextMessage: number;
   /** The player's matches of this season, oldest first. */
   readonly matches: readonly MatchLine[];
+  /** The last two events the player had a match in, the one being played included, oldest first. */
+  readonly events: readonly EventReport[];
   /** Score against everybody the player has met. */
   readonly meetings: readonly Meeting[];
   readonly bests: Bests;
@@ -347,6 +349,28 @@ export interface MatchLine {
   readonly s180: number;
   readonly highestFinish: number | null;
   readonly simulated: boolean;
+  /**
+   * Both players' numbers, the player's first. Simulated matches are thrown dart by dart, too, so they
+   * have them. They are kept only in `Career.events`, to keep the save small.
+   */
+  readonly numbers?: readonly [MatchNumbers, MatchNumbers];
+}
+
+/** What one player threw in a match, as the page after it shows it. */
+export type MatchNumbers = Pick<
+  MatchStats,
+  "average" | "firstNine" | "doubles" | "doublesHit" | "s180" | "highestFinish"
+>;
+
+/** How an event went for the player. */
+export interface EventReport {
+  readonly event: EventId;
+  /** Every round the player played, oldest first, with both players' numbers. */
+  readonly matches: readonly MatchLine[];
+  /** The place in the World Ranking, or null without one. The one after is null until it is over. */
+  readonly place: readonly [before: number | null, after: number | null];
+  /** Whether the event has been played to its end, which is when the ranking counts it. */
+  readonly over: boolean;
 }
 
 export interface Meeting {
