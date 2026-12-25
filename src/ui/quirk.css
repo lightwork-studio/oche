@@ -47,8 +47,8 @@
 }
 
 /*
- * In a squarer window the board reaches under the column, and the notes stand at its foot. In any
- * window a notice about the save or notes of something earned need the room. So the panel is short
+ * In a squarer window the board reaches under the column. In any window a notice about the save or notes of
+ * something earned need the room, and in all but the widest a new hazard's notes, over the hand. So the panel is short
  * then: its name, and what it is doing now or else what to do about it. The rest is on the opponent's
  * card and on the boss's announcement.
  */
@@ -71,6 +71,48 @@
   display: none;
 }
 
+/* The hand reaches up to the column in all but the widest windows, so the words over the twist, the habit
+   and the hazards make way for a new hazard's notes, a hint and what was just earned. Their names
+   stay. */
+@media (max-aspect-ratio: 2 / 1) {
+  .hud:has(.hud-hazard-notes:not([hidden])) .hud-quirk-about,
+  .hud:has(.hud-hazard-notes:not([hidden]))
+    .hud-quirk:has(.hud-quirk-status:not([hidden]))
+    .hud-quirk-detail {
+    display: none;
+  }
+
+  .hud-right:has(.hud-hazard-about, .hud-earned-note) {
+    gap: var(--kit-space-3);
+  }
+
+  .hud-right:has(.hud-hazard-about, .hud-earned-note) .hud-hazards-head {
+    display: none;
+  }
+}
+
+/* Two new hazards' notes beside the board, each as long as they get, take the last of that room. What to do about
+   the habit comes back when they go. */
+@media (4 / 3 < aspect-ratio <= 2 / 1) {
+  .hud:has(.hud-hazard-notes:not([hidden]) .hud-hazard-about + .hud-hazard-about)
+    .hud-quirk-detail {
+    display: none;
+  }
+
+  .hud-right:has(.hud-hazard-about + .hud-hazard-about) {
+    gap: var(--kit-space-2);
+  }
+
+  .hud-hazard-notes:has(.hud-hazard-about + .hud-hazard-about) {
+    gap: var(--kit-space-1);
+  }
+
+  .hud-hazard-notes:has(.hud-hazard-about + .hud-hazard-about) .hud-hazard-about {
+    padding-top: var(--kit-space-1);
+    padding-bottom: var(--kit-space-1);
+  }
+}
+
 /* Under a twist and a habit, the notes of something earned have room for their names alone. */
 @media (min-aspect-ratio: 4 / 3) {
   .hud-twist:not([hidden]) ~ .hud-quirk:not([hidden]) ~ .hud-earned .hud-goal-how {
@@ -78,12 +120,12 @@
   }
 }
 
-/* In a tall one there is room for it in the corner below the board, above the settings' button, unless
-   a notice is up, which is as wide as the window there. */
+/* In a tall one there is room for it below the board, between the opponent's plate and the hand, unless a
+   notice is up, which is as wide as the window there. */
 @media (max-aspect-ratio: 2 / 3) {
   .hud:not(:has(> .hud-notice:not([hidden]))) .hud-quirk {
     position: fixed;
-    right: calc(24 * var(--u));
+    right: calc(154 * var(--u));
     bottom: calc(68 * var(--u));
   }
 }

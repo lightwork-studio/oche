@@ -27,7 +27,8 @@ import { traitIcon } from "./trait-icons";
  *
  * **Mouse and keyboard.** Every control is a button, so Tab and Enter or Space work as anywhere, and the
  * arrow keys and the gamepad move the focus (`focus.ts`). On top of that, while the shop is on show, the number keys buy the item with that number (the
- * counter's from 1, then the staples), R rerolls, and Enter continues when no button has the focus.
+ * counter's from 1, then the staples), R rerolls, and Enter continues when nothing in the shop has the focus.
+ * On the sets and the free slot, which only take the focus to be scrolled to, it does nothing.
  * Only the first nine items have a number key, and only they show one: the game's shop has five,
  * and a shop with more is bought from with the mouse or Tab past the ninth. A button clicked with
  * the mouse gives the focus back, so Enter after a click on Reroll continues rather than rerolling
@@ -136,11 +137,20 @@ export function createShopPanel(
   let last = "";
 
   // Longer than their place, which the largest writing makes them, the sets take the focus to be scrolled.
-  const readable = new ResizeObserver(() => {
-    if (sets.scrollHeight > sets.clientHeight + 1) sets.tabIndex = 0;
-    else sets.removeAttribute("tabindex");
-  });
-  readable.observe(sets);
+  // Where they scroll with the counter, the focus brings them into view. The last free slot takes it too, or
+  // nothing would bring the counter's end into view.
+  const tooLong = (e: HTMLElement): boolean => e.scrollHeight > e.clientHeight + 1;
+  const reach = (e: HTMLElement, on: boolean): void => {
+    if (on) e.tabIndex = 0;
+    else e.removeAttribute("tabindex");
+  };
+  const makeReadable = (): void => {
+    const end = owned.querySelector<HTMLElement>(".hud-owned-free:last-child");
+    reach(sets, tooLong(sets) || tooLong(body));
+    if (end !== null) reach(end, tooLong(goods) || tooLong(body));
+  };
+  const readable = new ResizeObserver(makeReadable);
+  for (const e of [sets, body, goods]) readable.observe(e);
 
   const leaveShop = (): void => {
     blurInside();
@@ -164,9 +174,9 @@ export function createShopPanel(
       return;
     }
     if (isKey(e, "onward")) {
-      // A focused button takes Enter as its own click.
-      const focused = win.document.activeElement;
-      if (focused instanceof HTMLButtonElement && box.contains(focused)) return;
+      // A focused button takes Enter as its own click. The sets and the free slot have nothing to press, and it
+      // isn't the way on from there either: the player is reading.
+      if (box.contains(win.document.activeElement)) return;
       e.preventDefault();
       leaveShop();
       return;
@@ -212,6 +222,8 @@ export function createShopPanel(
       fill(reroll, model.reroll);
       reroll.append(keyHint("reroll"));
       reroll.disabled = !model.reroll.enabled;
+      // The counter keeps its size as what is in it changes.
+      makeReadable();
     },
     layer: {
       element: box,
