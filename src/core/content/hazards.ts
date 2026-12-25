@@ -9,6 +9,7 @@ import {
   START,
   steppedHazard,
 } from "./hazard-build-up";
+import { ONE_NAIL, oneNail } from "./one-nail";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
 import { VENUE_HAZARD_CONTENT, VENUE_HAZARD_FACTORIES } from "./venue-hazards";
 
@@ -16,8 +17,8 @@ export { type HazardState, MAX_VISITS } from "./hazard-build-up";
 
 /**
  * The hazards: effects that work against the player and build up over a leg, as
- * `hazard-build-up.ts` describes. These are the first six, which any venue may have. The six that
- * belong to one venue are in `venue-hazards.ts`.
+ * `hazard-build-up.ts` describes. These are the ones any venue may have, the board on one nail (`one-nail.ts`)
+ * among them. The ten that belong to one venue are in `venue-hazards.ts`.
  */
 
 /** Spinning board: the board turns, clockwise, `degPerSecond` faster at each level. */
@@ -155,11 +156,12 @@ export const HAZARD_FACTORIES: readonly EffectFactory[] = Object.freeze([
   stickyFloor,
   shuffledNumbers,
   lastCall,
+  oneNail,
   ...VENUE_HAZARD_FACTORIES,
 ]);
 
 /**
- * The hazards, the first six and then those at home in one venue. Names and copy are our own. The
+ * The hazards, those for any venue and then those at home in one. Names and copy are our own. The
  * description is what players read when they first meet a hazard, so it says what the hazard does
  * and, where it isn't both, whom it does it to.
  */
@@ -231,5 +233,6 @@ export const HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["timer"],
     effect: { type: "last-call", numbers: { cap: 3, visitsPerLevel: 2, factor: 0.8 } },
   },
+  ONE_NAIL,
   ...VENUE_HAZARD_CONTENT,
 ]);

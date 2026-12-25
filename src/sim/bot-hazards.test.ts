@@ -5,6 +5,7 @@ import { createPipeline } from "../core/effects/pipeline";
 import { onBoard } from "../core/play/board-motion";
 import {
   DEFAULT_PLAY_TIMING,
+  dropped,
   HUMAN_SEAT,
   type PlayConfig,
   poseOf,
@@ -43,6 +44,7 @@ function thrownUnder(hazard: string | null, bot: ThrowBot, darts = 240) {
   const off: number[] = [];
   let timedOut = 0;
   let trebles = 0;
+  let fell = 0;
   let aimed = 0;
   while (off.length < darts) {
     const input = bot.input(state, config);
@@ -56,12 +58,14 @@ function thrownUnder(hazard: string | null, bot: ThrowBot, darts = 240) {
       if (event.type !== "landed") continue;
       const on = onBoard(event.dart.landing, poseOf(event.dart));
       off.push(Math.hypot(on.x - T20.x, on.y - T20.y));
+      if (dropped(event.dart, state.geometry)) fell++;
       if (event.dart.hit.ring === "treble" && event.dart.hit.segment === 20) trebles++;
     }
   }
   return {
     miss: off.reduce((a, b) => a + b, 0) / off.length,
     trebles: trebles / off.length,
+    dropped: fell / off.length,
     aimingMs: aimed / off.length,
     timedOut,
   };
@@ -88,6 +92,16 @@ describe.each(BOT_KINDS)(
         const { miss, timedOut } = under(hazard, 800);
         expect(miss, hazard).toBeGreaterThan(calm.miss * 1.05);
         expect(miss, hazard).toBeLessThan(calm.miss * 2);
+        expect(timedOut, hazard).toBe(0);
+      }
+    });
+
+    it("waits for the sign, the microphone and the cuckoo to be out of the way, and runs out of no clock", () => {
+      for (const hazard of ["pub-sign", "boom-mic", "cuckoo-clock"]) {
+        const { aimingMs, dropped, timedOut } = under(hazard, 800);
+        expect(aimingMs, hazard).toBeGreaterThan(calm.aimingMs);
+        // One that threw regardless would lose a dart in six or more.
+        expect(dropped, hazard).toBeLessThan(0.05);
         expect(timedOut, hazard).toBe(0);
       }
     });

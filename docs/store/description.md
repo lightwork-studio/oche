@@ -20,11 +20,11 @@ Singles pay a little gold, trebles and the bull the most, and a 180 or a checkou
 
 **Every pub fights back**
 
-Twelve hazards build up while a leg goes on. The board turns, smoke drifts across it, the swell rocks it, ice creeps over the trebles and doubles, and the lights fail. The longer a leg takes, the worse it gets.
+Seventeen hazards build up while a leg goes on. The board turns, smoke drifts across it, the swell rocks it, ice creeps over the trebles and doubles, and the lights fail. The longer a leg takes, the worse it gets.
 
 **Pick your opponent**
 
-From the second venue on you choose between two of the regulars. The riskier one throws better and pays more. Ten rule twists change single legs: a shorter clock, a lower start, money on one number. At the end of each venue a boss waits with a house rule. One of them shuts a quarter of the board.
+From the second venue on you choose between two of the regulars. The riskier one throws better and pays more. Seventeen rule twists change single legs: a shorter clock, a lower start, money on one number. At the end of each venue a boss waits with a house rule. One of them shuts a quarter of the board.
 
 **Another night**
 
@@ -34,7 +34,7 @@ Three nights of rising difficulty, three more sets of darts to unlock and start 
 
 - 13 legs through four venues: The Back Room, The Harbour Bar, The Ski Lodge and The League Final
 - 24 opponents with their own faces and opinions: eight have a habit that changes the leg, and four are bosses with a house rule
-- 40 upgrades, five sets, 12 hazards and ten rule twists
+- 40 upgrades, five sets, 17 hazards and 17 rule twists
 - Two ways to throw with the mouse, and playable with a gamepad
 - Controls you can remap, three text sizes, colours for colour-blind players, reduced motion and an aim assist
 - A short lesson for anyone who has never counted down from 501

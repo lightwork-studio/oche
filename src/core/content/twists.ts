@@ -1,5 +1,6 @@
 import { scaleRing } from "../board/geometry";
 import { defineEffect, type EffectState, PRIORITY } from "../effects/effect";
+import { RULE_TWIST_CONTENT, RULE_TWIST_FACTORIES, ruleTwistDetail } from "./rule-twists";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
 
 /**
@@ -253,10 +254,11 @@ export const TWIST_FACTORIES: readonly EffectFactory[] = Object.freeze([
   stayOn,
   quietLeg,
   rowdyHouse,
+  ...RULE_TWIST_FACTORIES,
 ]);
 
 /**
- * The ten rule twists. Names and copy are our own. A description never names a number: the
+ * The seventeen rule twists, the last seven from `rule-twists.ts`. Names and copy are our own. A description never names a number: the
  * numbers live in `effect.numbers`, and the detail line (`twistDetail`) shows them.
  */
 export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
@@ -358,6 +360,7 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["crowd", "gold"],
     effect: { type: "rowdy-house", numbers: { full: 100, gold: 2, sway: 1.4 } },
   },
+  ...RULE_TWIST_CONTENT,
 ]);
 
 /**
@@ -392,7 +395,7 @@ export function twistDetail(
     case "rowdy-house":
       return `Full crowd: ×${n.gold} gold, +${percent((n.sway ?? 1) - 1)} sway`;
     default:
-      return def.description;
+      return ruleTwistDetail(def.effect.type, n) ?? def.description;
   }
 }
 

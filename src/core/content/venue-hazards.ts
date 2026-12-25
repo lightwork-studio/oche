@@ -5,9 +5,9 @@ import { type HazardState, steppedHazard } from "./hazard-build-up";
 import type { ContentDef, EffectFactory, NumberSpec } from "./schema";
 
 /**
- * The venues' own hazards, each at home in one room (`ladder.ts`): the jukebox and the smoke of the
- * Back Room, the swell of the Harbour Bar, the ice and the thin air of the Ski Lodge, and the
- * spotlight of the League Final.
+ * The venues' own hazards, each at home in one room (`ladder.ts`): the jukebox, the smoke and the sign
+ * of the Back Room, the swell and the tide of the Harbour Bar, the ice, the thin air and the cuckoo
+ * clock of the Ski Lodge, and the spotlight and the microphone of the League Final.
  *
  * All of them trouble the rival too. The ice is on the board both throw at, and the rival has to
  * hit the same swinging board as the player. What the AI has no part for (it has no lungs, and no
@@ -135,6 +135,53 @@ export const spotlight = steppedHazard({
   }),
 });
 
+/** Most of these are a share of a full build-up, which they never go past. */
+const PER_LEVEL = { min: 0, max: 1 } as const satisfies NumberSpec;
+const grown = (from: number, level: number, perLevel: number): number =>
+  Math.min(1, from + level * perLevel);
+
+/**
+ * Pub sign: a sign swings across the board, `perLevel` of its full size larger at each level. Where it is
+ * and what it stops is `play/obstacles.ts`. The rival waits for it to pass, as the player can.
+ */
+export const pubSign = steppedHazard({
+  type: "pub-sign",
+  priority: PRIORITY.add,
+  numbers: { perLevel: PER_LEVEL, ...RIVAL },
+  onRival: widerRival,
+  modifyConditions: (c, level, n) => ({ ...c, sign: grown(c.sign, level, n.perLevel) }),
+});
+
+/** Boom mic: a microphone dips over the top of the board, `perLevel` of its full reach lower at each level. */
+export const boomMic = steppedHazard({
+  type: "boom-mic",
+  priority: PRIORITY.add,
+  numbers: { perLevel: PER_LEVEL, ...RIVAL },
+  onRival: widerRival,
+  modifyConditions: (c, level, n) => ({ ...c, mic: grown(c.mic, level, n.perLevel) }),
+});
+
+/** High tide: water rises over the board, `perLevel` of a full tide higher at each level (`play/tide.ts`). */
+export const highTide = steppedHazard({
+  type: "high-tide",
+  priority: PRIORITY.add,
+  numbers: { perLevel: PER_LEVEL, ...RIVAL },
+  onRival: widerRival,
+  modifyConditions: (c, level, n) => ({ ...c, tide: grown(c.tide, level, n.perLevel) }),
+});
+
+/**
+ * Cuckoo clock: the bird startles the player's hand, for `perLevel` of its longest call longer at each
+ * level (`play/startle.ts`).
+ */
+export const cuckooClock = steppedHazard({
+  type: "cuckoo-clock",
+  priority: PRIORITY.add,
+  numbers: { perLevel: PER_LEVEL, ...RIVAL },
+  onRival: widerRival,
+  modifyConditions: (c, level, n) => ({ ...c, cuckoo: grown(c.cuckoo, level, n.perLevel) }),
+});
+
 export const VENUE_HAZARD_FACTORIES: readonly EffectFactory[] = Object.freeze([
   jukebox,
   smokeBank,
@@ -142,6 +189,10 @@ export const VENUE_HAZARD_FACTORIES: readonly EffectFactory[] = Object.freeze([
   icedRings,
   thinAir,
   spotlight,
+  pubSign,
+  highTide,
+  cuckooClock,
+  boomMic,
 ]);
 
 /** The venues' own hazards. Names and copy are our own. */
@@ -226,6 +277,58 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     effect: {
       type: "spotlight",
       numbers: { cap: 3, visitsPerLevel: 2, darkPerLevel: 0.3, rivalPerLevel: 0.04 },
+    },
+  },
+  {
+    id: "pub-sign",
+    kind: "hazard",
+    name: "Swinging Sign",
+    description:
+      "The pub sign has come loose. It swings across the board and knocks down any dart it meets. Let it pass.",
+    rarity: "uncommon",
+    tags: ["obstacle", "motion"],
+    effect: {
+      type: "pub-sign",
+      numbers: { cap: 3, visitsPerLevel: 2, perLevel: 0.34, rivalPerLevel: 0.01 },
+    },
+  },
+  {
+    id: "high-tide",
+    kind: "hazard",
+    name: "High Tide",
+    description:
+      "The sea comes in over the board. It drags darts down, so under water aim higher, or wait for the ebb.",
+    rarity: "uncommon",
+    tags: ["aim", "motion"],
+    effect: {
+      type: "high-tide",
+      numbers: { cap: 3, visitsPerLevel: 2, perLevel: 0.28, rivalPerLevel: 0.025 },
+    },
+  },
+  {
+    id: "cuckoo-clock",
+    kind: "hazard",
+    name: "Cuckoo Clock",
+    description:
+      "Every few seconds the bird pops out and your hand jumps. It stays out longer as the leg goes on.",
+    rarity: "uncommon",
+    tags: ["aim"],
+    effect: {
+      type: "cuckoo-clock",
+      numbers: { cap: 3, visitsPerLevel: 2, perLevel: 0.25, rivalPerLevel: 0.025 },
+    },
+  },
+  {
+    id: "boom-mic",
+    kind: "hazard",
+    name: "On the Air",
+    description:
+      "Sound check. A microphone dips over the top of the board and stops darts. Wait, or aim low.",
+    rarity: "uncommon",
+    tags: ["obstacle", "motion"],
+    effect: {
+      type: "boom-mic",
+      numbers: { cap: 3, visitsPerLevel: 2, perLevel: 0.25, rivalPerLevel: 0.01 },
     },
   },
 ]);

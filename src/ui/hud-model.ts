@@ -464,6 +464,8 @@ export interface HudRunInput {
   readonly opening: boolean;
   /** What the opponent's quirk is doing now. */
   readonly quirkNow: readonly string[];
+  /** Where the twist stands in this visit, shown in place of its detail line while there is something to say. */
+  readonly twistNow?: string | null;
   /** The ID of the style the run was started with. */
   readonly style: string;
   /** The starting styles while the player picks one for a new run, or null. */
@@ -685,7 +687,11 @@ export function hudModel(
     twist:
       run?.twist == null || run.screen !== null
         ? null
-        : { id: run.twist.id, name: run.twist.name, detail: run.twist.detail },
+        : {
+            id: run.twist.id,
+            name: run.twist.name,
+            detail: run.twistNow ?? run.twist.detail,
+          },
     quirk:
       run === null || run.screen !== null || run.foe.quirk === null
         ? null

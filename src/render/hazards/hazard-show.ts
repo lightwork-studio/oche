@@ -15,11 +15,13 @@ import { createRng } from "../../core/rng";
 import { MM } from "../board/board-mesh";
 import { WALL_Z } from "../venue";
 import { bandsOnShow, createIceMesh, type IcedBoard, type IceOnShow, iceBands } from "./ice";
+import { createRoomPieces, type PiecesView } from "./room-pieces";
 
 /**
  * What the leg's hazards look like where the board and the room don't show them already: the ice on
  * the rings, the bank of smoke, the dark round the spotlight and the jukebox's glow on the wall.
- * The board's own turn and swing are the board mesh's, the power cut is the room's lights.
+ * The board's own turn and swing are the board mesh's, the power cut is the room's lights. What stands or
+ * hangs in the room, the sign, the microphone, the sea, the clock and the nail, is in `room-pieces.ts`.
  *
  * It follows the leg's clock and conditions alone, so the same moment always draws the same picture,
  * and it draws the smoke and the dark where `cover.ts` says they are. Both hang a little in front
@@ -44,15 +46,10 @@ export interface HazardShow {
   dispose(): void;
 }
 
-export interface HazardView {
-  readonly conditions: Pick<OcheConditions, "smoke" | "dark">;
+export interface HazardView extends PiecesView {
+  readonly conditions: Pick<OcheConditions, "smoke" | "dark"> & PiecesView["conditions"];
   /** The ice on the board on show. It slides with the rings as the turn changes. */
   readonly ice: IceOnShow;
-  /** The leg's clock. */
-  readonly timeMs: number;
-  /** The room's light, from 0 to 1 (`flicker.ts`). */
-  readonly light: number;
-  readonly reducedMotion: boolean;
   /** The record that is playing, or null while no jukebox does. */
   readonly tune: JukeboxTune | null;
 }
@@ -257,8 +254,12 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
   face.add(ice);
   let laid: IceOnShow | null = null;
 
+  const pieces = createRoomPieces(centre, eye);
+  object.add(pieces.object);
+
   const show = (view: HazardView): void => {
     const { conditions, timeMs, light, reducedMotion, tune } = view;
+    pieces.show(view);
 
     smoke.mesh.visible = conditions.smoke > 0;
     if (smoke.mesh.visible) {
@@ -294,7 +295,7 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
     object,
     show,
     warmUp(draw) {
-      const parts = [smoke.mesh, dark.mesh, glow, ice];
+      const parts = [smoke.mesh, dark.mesh, glow, ice, ...pieces.parts];
       const before = parts.map((p) => p.visible);
       for (const part of parts) part.visible = true;
       draw();
@@ -308,6 +309,7 @@ export function createHazardShow({ centre, eye, face }: HazardShowOptions): Haza
         mesh.material.dispose();
       }
       noise.dispose();
+      pieces.dispose();
       face.remove(ice);
       object.clear();
     },

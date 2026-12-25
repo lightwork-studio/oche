@@ -13,7 +13,7 @@ import type { ContentDef } from "./schema";
 import { jukeboxTune, VENUE_HAZARD_CONTENT } from "./venue-hazards";
 
 const BASE = calmConditions(15_000);
-const VISIT = { player: 0 } as unknown as Visit;
+const VISIT = { player: 0, darts: [] } as unknown as Visit;
 const DART: DartInfo = {
   player: 0,
   own: true,

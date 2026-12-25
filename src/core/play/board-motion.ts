@@ -57,3 +57,11 @@ export function swellShift(swellMm: number, timeMs: number): Vec2 {
     y: swellMm * HEAVE_SHARE * wave(HEAVE_MS),
   };
 }
+
+/** How long a board that hangs on one nail takes to rock there and back, in milliseconds. */
+export const ROCK_MS = 3900;
+
+/** How far a board that rocks by up to `rockDeg` to either side has at `timeMs` of the leg, in degrees. */
+export function rockAt(rockDeg: number, timeMs: number): number {
+  return rockDeg === 0 ? 0 : rockDeg * Math.sin((2 * Math.PI * timeMs) / ROCK_MS);
+}

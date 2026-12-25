@@ -13,6 +13,7 @@ import {
   MAX_CHECKOUT_DARTS,
 } from "./checkout";
 import { expectedOver, expectedScore, sampleLanding } from "./scatter";
+import { expectedWith, spreadOf } from "./spreads";
 import type { Target } from "./targets";
 
 /**
@@ -71,7 +72,9 @@ import type { Target } from "./targets";
  * With effects that change how its darts score, the AI takes the effect pipeline's `HitScorer`.
  * Routes, setups and the bust checks then use the scores and finishers the match will count (see
  * `checkout.ts`). The scoring beds are still ranked by their plain expected score, without those
- * that score nothing because an effect has shut them.
+ * that score nothing because an effect has shut them. Only where a rule makes some bed worth
+ * something else, or no treble worth anything, does it weigh every bed up by what it is worth now
+ * (`weighedRanking`).
  */
 
 export interface OpponentProfile {
@@ -144,6 +147,26 @@ export function prepareOpponent(
 }
 
 /**
+ * How the player in turn aims their next dart, as `opponentThrow` throws it. Draws nothing. Throws when no
+ * visit is in play.
+ */
+export function opponentAim(
+  state: MatchState,
+  geometry: BoardGeometry,
+  profile: OpponentProfile,
+  scorer: HitScorer = scoredHit,
+  favour = NO_AIM,
+): OpponentAim {
+  const leg = currentLeg(state);
+  const visit = leg.current;
+  if (visit === null) throw new Error(`leg ${leg.index} has no visit in play`);
+  const remaining = leg.scores[visit.player];
+  if (remaining === undefined) throw new RangeError(`no player ${visit.player}`);
+  const left = visit.dartsAllowed - visit.darts.length;
+  return chooseAim(remaining, left, geometry, opponentScatter(profile), scorer, favour);
+}
+
+/**
  * Chooses the next dart for the player in turn and throws it: the aim point, the landing point
  * and what it scores. Pure apart from the two RNG draws for the scatter. Throws when no visit is
  * in play.
@@ -162,20 +185,7 @@ export function opponentThrow(
   spread = 1,
   favour = NO_AIM,
 ): OpponentDart {
-  const leg = currentLeg(state);
-  const visit = leg.current;
-  if (visit === null) throw new Error(`leg ${leg.index} has no visit in play`);
-  const remaining = leg.scores[visit.player];
-  if (remaining === undefined) throw new RangeError(`no player ${visit.player}`);
-
-  const choice = chooseAim(
-    remaining,
-    visit.dartsAllowed - visit.darts.length,
-    geometry,
-    opponentScatter(profile),
-    scorer,
-    favour,
-  );
+  const choice = opponentAim(state, geometry, profile, scorer, favour);
   const sigma = choice.sigma * spread;
   const landing = sampleLanding(choice.target.aim, sigma, rng);
   return { ...choice, sigma, aim: choice.target.aim, landing, hit: hitTest(landing, geometry) };
@@ -229,10 +239,10 @@ export function chooseAim(
     }
   }
 
-  const target =
-    favouredTarget(favour, solver, outcomeOf) ??
-    scoringTarget(remaining, dartsLeft, solver, scatter.scoring, outcomeOf);
-  return { mode: "score", target, route: null, sigma: scatter.scoring };
+  const favoured = favouredTarget(favour, solver, outcomeOf);
+  const { ranking, sigma } = rankingFor(solver, scorer, scatter);
+  const target = favoured ?? scoringTarget(remaining, dartsLeft, solver, ranking, outcomeOf);
+  return { mode: "score", target, route: null, sigma };
 }
 
 /**
@@ -274,11 +284,9 @@ function scoringTarget(
   remaining: number,
   dartsLeft: number,
   solver: CheckoutSolver,
-  sigma: number,
+  ranking: ScoringRanking,
   outcomeOf: (target: Target) => DartOutcome,
 ): Target {
-  const { geometry } = solver;
-  const ranking = scoringRanking(geometry, sigma);
   const safe = (r: RankedTarget) => outcomeOf(r.target).kind === "scored";
   const pays = (r: RankedTarget) => safe(r) && solver.scored(r.target).hit.score > 0;
   let pool = ranking.primary.filter(pays);
@@ -287,7 +295,7 @@ function scoringTarget(
   if (pool.length === 0) pool = [...ranking.primary, ...ranking.others()].filter(safe);
   const first = pool[0];
   // Every bed would bust: nothing beats the best scoring bed.
-  if (first === undefined) return bestScoringTarget(geometry, sigma);
+  if (first === undefined) return best(ranking);
   if (dartsLeft !== 1) return first.target;
 
   const scoreOf = (r: RankedTarget) => solver.scored(r.target).hit.score;
@@ -410,9 +418,73 @@ function scoringRanking(geometry: BoardGeometry, sigma: number): ScoringRanking 
  * changes of σ. Cached per board and σ.
  */
 export function bestScoringTarget(geometry: BoardGeometry, sigma: number): Target {
-  const best = scoringRanking(geometry, sigma).primary[0];
-  if (best === undefined) throw new Error("the board has nothing to aim at");
-  return best.target;
+  return best(scoringRanking(geometry, sigma));
+}
+
+function best({ primary: [first] }: ScoringRanking): Target {
+  if (first === undefined) throw new Error("the board has nothing to aim at");
+  return first.target;
+}
+
+interface AimedRanking {
+  readonly ranking: ScoringRanking;
+  /** The scatter the dart is thrown with. */
+  readonly sigma: number;
+}
+
+/** By the solver, which two scorers that score every bed the same share, then by scatter. */
+const weighedCache = new WeakMap<CheckoutSolver, Map<string, AimedRanking>>();
+
+/**
+ * The beds as they rank for a dart played for score, scored by `scorer`: by their plain expected score,
+ * unless a rule makes a bed worth something else or no treble worth anything. Then every bed is weighed
+ * up by what a dart aimed at it scores on average under `scorer`. When only doubles and the bull score,
+ * as before a player is in, the dart is thrown with the finishing scatter: it is the same throw.
+ */
+function rankingFor(
+  solver: CheckoutSolver,
+  scorer: HitScorer,
+  scatter: OpponentScatter,
+): AimedRanking {
+  const { geometry, targets } = solver;
+  let known = weighedCache.get(solver);
+  if (known === undefined) {
+    known = new Map();
+    weighedCache.set(solver, known);
+  }
+  const key = `${scatter.scoring}|${scatter.finishing}`;
+  let aimed = known.get(key);
+  if (aimed === undefined) {
+    const worth = (t: Target): number => solver.scored(t).hit.score;
+    const small = targets.filter((t) => t.bed !== "double" && t.bed !== "bull");
+    const doublesOnly = small.length > 0 && small.every((t) => worth(t) === 0);
+    const bent = targets.some((t) => worth(t) > 0 && worth(t) !== t.hit.score);
+    const sigma = doublesOnly ? scatter.finishing : scatter.scoring;
+    aimed = {
+      ranking:
+        doublesOnly || bent
+          ? weighedRanking(targets, sigma, geometry, scorer)
+          : scoringRanking(geometry, sigma),
+      sigma,
+    };
+    known.set(key, aimed);
+  }
+  return aimed;
+}
+
+function weighedRanking(
+  targets: readonly Target[],
+  sigma: number,
+  geometry: BoardGeometry,
+  scorer: HitScorer,
+): ScoringRanking {
+  const primary = targets
+    .map((target) => ({
+      target,
+      expected: expectedWith(spreadOf(target, sigma, geometry), scorer),
+    }))
+    .sort((a, b) => b.expected - a.expected || a.target.index - b.target.index);
+  return { primary, others: () => [] };
 }
 
 const highestFinishCache = new WeakMap<CheckoutSolver, number>();

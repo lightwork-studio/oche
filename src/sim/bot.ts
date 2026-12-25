@@ -1,15 +1,15 @@
 import { findCheckout, findCheckoutAcross, type ScoringStep } from "../core/ai/checkout";
 import { chooseAim } from "../core/ai/opponent";
-import { expectedOver } from "../core/ai/scatter";
+import { expectedWith, spreadOf } from "../core/ai/spreads";
 import { boardTargets, type Target } from "../core/ai/targets";
-import { createBoardCache } from "../core/board/board-cache";
 import type { BoardGeometry } from "../core/board/geometry";
-import type { Hit } from "../core/board/hit-test";
 import type { DartInfo } from "../core/effects/effect";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
 import { currentLeg, currentPlayer } from "../core/match/match";
 import { type HitScorer, scoredHit } from "../core/match/rules";
+import { BULL_AIM, NO_AIM } from "../core/play/conditions";
 import { coverOver } from "../core/play/cover";
+import { blockerAt } from "../core/play/obstacles";
 import {
   conditionsOf,
   leadAim,
@@ -18,6 +18,7 @@ import {
   type PlayState,
   throwParamsOf,
 } from "../core/play/play";
+import { CUCKOO, cuckooOut } from "../core/play/startle";
 import type { Rng } from "../core/rng";
 import { PLAYER } from "../core/run/run";
 import { reticleAt, stepThrower } from "../core/throw/thrower";
@@ -150,6 +151,15 @@ export function targetNow(
   config: PlayConfig,
 ): Target {
   const { remaining, dartsLeft, scorer, house, steps } = dartInHand(state, config);
+  const { openingAim } = conditionsOf(state, config);
+  // It reads the twist: where it pays to open a visit, it opens there while no finish is near.
+  if (openingAim !== NO_AIM && remaining > SCORING_ABOVE) {
+    if (currentLeg(state.match).current?.darts.length === 0) {
+      const label = openingAim === BULL_AIM ? "Bull" : `T${openingAim}`;
+      const opener = boardTargets(state.geometry).find((t) => t.label === label);
+      if (opener !== undefined) return opener;
+    }
+  }
   return chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house, steps);
 }
 
@@ -214,6 +224,9 @@ function aimAndRelease(
   const late = timeLeft - lining.reactionMs <= TIMER_MARGIN_MS * dartsLeft;
   const waited = now / policy.patienceMs;
   const tolerance = policy.toleranceMm * (1 + policy.relax * waited);
+  if (!late && waitsFor(there, state, config, lining.reactionMs)) {
+    return { aim, breathe: false, throw: false };
+  }
   if (late || distance <= tolerance) {
     lining.clickAtMs = now + lining.reactionMs;
     return { aim, breathe, throw: lining.reactionMs <= 0 };
@@ -241,7 +254,7 @@ export function chooseTarget(
   const planning: Planning = policy.planning;
   if (planning === "smart") {
     const sigma = policy.aimSigmaMm;
-    if (remaining > SCORING_ABOVE) return bestPaying(geometry, sigma, scorer);
+    if (remaining > SCORING_ABOVE) return bestPaying(geometry, sigma, scorer, house);
     return chooseAim(remaining, dartsLeft, geometry, { scoring: sigma, finishing: sigma }, scorer)
       .target;
   }
@@ -249,7 +262,7 @@ export function chooseTarget(
     planning === "naive"
       ? findCheckout(remaining, dartsLeft, geometry, house)
       : findCheckoutAcross(remaining, dartsLeft, geometry, scorer, steps);
-  return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer);
+  return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer, house);
 }
 
 /**
@@ -258,60 +271,66 @@ export function chooseTarget(
  */
 const SCORING_ABOVE = 230;
 
-/** What a dart aimed at a bed hits, by how often. */
-interface Spread {
-  readonly target: Target;
-  readonly hits: readonly { readonly hit: Hit; readonly share: number }[];
-}
-
-/** Per board and σ: working a spread out takes thousands of points, scoring it a few dozen. */
-const spreads = createBoardCache<Map<number, readonly Spread[]>>();
-
-/** The spreads of the beds worth aiming at for points: every treble, the outer bull and the bull. */
-function spreadsOf(geometry: BoardGeometry, sigma: number): readonly Spread[] {
-  const bySigma = spreads.get(geometry, () => new Map());
-  let known = bySigma.get(sigma);
-  if (known === undefined) {
-    known = boardTargets(geometry)
-      .filter(({ bed }) => bed === "treble" || bed === "outer-bull" || bed === "bull")
-      .map((target) => {
-        const hits = new Map<string, { hit: Hit; share: number }>();
-        expectedOver(target.aim, sigma, geometry, (hit) => {
-          const key = `${hit.ring}:${hit.segment}`;
-          const entry = hits.get(key) ?? { hit, share: 0 };
-          entry.share++;
-          hits.set(key, entry);
-          return 0;
-        });
-        return { target, hits: [...hits.values()] };
-      });
-    bySigma.set(sigma, known);
-  }
-  return known;
-}
+/** The beds worth aiming at for points: every treble, the outer bull and the bull. */
+const PAYING: readonly Target["bed"][] = ["treble", "outer-bull", "bull"];
 
 /**
  * The treble or bull that pays most on average with everything the player owns counted in: with the
- * right upgrades the bull is worth more than the treble 20, and a person would see that. The
- * opponent AI has no upgrades to weigh up, so `chooseAim` only ranks the trebles as they are.
+ * right upgrades the bull is worth more than the treble 20, and a person would see that. Where a rule
+ * makes the other beds worth more, it weighs those up too. The opponent AI has no upgrades to weigh up, so
+ * `chooseAim` mostly ranks the trebles as they are.
  */
-function bestPaying(geometry: BoardGeometry, sigma: number, scorer: HitScorer): Target {
+function bestPaying(
+  geometry: BoardGeometry,
+  sigma: number,
+  scorer: HitScorer,
+  house: HitScorer,
+): Target {
+  const targets = boardTargets(geometry);
+  const usual = targets.filter(({ bed }) => PAYING.includes(bed));
   let best: { target: Target; total: number } | null = null;
-  for (const { target, hits } of spreadsOf(geometry, sigma)) {
-    const total = hits.reduce((sum, { hit, share }) => sum + scorer(hit).hit.score * share, 0);
+  for (const target of turnsHeads(targets, house) ? targets : usual) {
+    const total = expectedWith(spreadOf(target, sigma, geometry), scorer);
     if (best === null || total > best.total) best = { target, total };
   }
   return best?.target ?? treble20(geometry);
 }
 
-/** The treble 20, or the best treble that scores anything when its number is shut. */
-function openTreble(geometry: BoardGeometry, scorer: HitScorer): Target {
+/** Whether by the rules on the wall some single or double scores as much as any treble. */
+function turnsHeads(targets: readonly Target[], house: HitScorer): boolean {
+  const most = (beds: readonly Target["bed"][]): number =>
+    Math.max(0, ...targets.filter((t) => beds.includes(t.bed)).map((t) => worthOf(t, house)));
+  return most(["single", "double"]) >= most(["treble"]);
+}
+
+const worthOf = (target: Target, scorer: HitScorer): number => scorer(target.hit).hit.score;
+
+/** The treble 20, or the bed that scores most when a rule shuts its number or makes it worth less. */
+function openTreble(geometry: BoardGeometry, scorer: HitScorer, house: HitScorer): Target {
+  const targets = boardTargets(geometry);
   const first = treble20(geometry);
-  const worth = (target: Target): number => scorer(target.hit).hit.score;
-  if (worth(first) > 0) return first;
-  return boardTargets(geometry)
-    .filter((t) => t.bed === first.bed)
-    .reduce((best, t) => (worth(t) > worth(best) ? t : best), first);
+  const bent = turnsHeads(targets, house);
+  if (!bent && worthOf(first, scorer) > 0) return first;
+  return targets
+    .filter((t) => bent || t.bed === first.bed)
+    .reduce((best, t) => (worthOf(t, scorer) > worthOf(best, scorer) ? t : best), first);
+}
+
+/**
+ * Whether somebody who looks waits before they throw at `point`, in front of the board, with a dart that
+ * leaves the hand in `aheadMs`: something is in the way, or the clock is about to call.
+ */
+export function waitsFor(
+  point: Vec2,
+  state: PlayState,
+  config: PlayConfig,
+  aheadMs: number,
+): boolean {
+  const conditions = conditionsOf(state, config);
+  const { cuckoo } = conditions;
+  const at = state.timeMs + aheadMs;
+  if (cuckooOut(cuckoo, at) > 0.1 || cuckooOut(cuckoo, at + CUCKOO.jumpMs) > 0.1) return true;
+  return blockerAt(point, conditions, at + config.flightMs) !== null;
 }
 
 /** The treble 20 wherever the board has it, or its first treble, or its first bed. */

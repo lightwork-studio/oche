@@ -382,7 +382,7 @@ function trebleMs(
  * it earns nothing an earlier effect gave it for landing there: no more darts. It can't bust either,
  * so it has no bust to forgive.
  */
-function shutOut(scored: ScoredHit): ScoredHit {
+export function shutOut(scored: ScoredHit): ScoredHit {
   return {
     ...scored,
     hit: { ring: "miss", segment: null, score: 0 },

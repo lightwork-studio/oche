@@ -570,7 +570,10 @@ describe("the opponent choice", () => {
           if (card === undefined) throw new Error(`leg ${leg} has no cards`);
           seen.add(card.twist.id);
           const { segment } = card.twist.numbers;
-          if (card.twist.id === "bounty-segment") {
+          if (card.twist.id === "hot-potato") {
+            expect(segment).toBeGreaterThanOrEqual(16);
+            expect(segment).toBeLessThanOrEqual(20);
+          } else if (card.twist.id === "bounty-segment") {
             expect(segment).toBeGreaterThanOrEqual(1);
             expect(segment).toBeLessThanOrEqual(20);
             segments.add(segment ?? 0);
@@ -581,7 +584,7 @@ describe("the opponent choice", () => {
       }
     }
     const twists = GAME_CONTENT.ofKind("twist").map((d) => d.id);
-    expect(twists).toHaveLength(10);
+    expect(twists).toHaveLength(17);
     expect([...seen].sort()).toEqual(twists.sort());
     // The bounty falls on a new number from leg to leg.
     expect(segments.size).toBeGreaterThan(10);
@@ -650,7 +653,7 @@ describe("the opponent choice", () => {
 
   it("opens the shop first after a won leg, then the next leg's cards, then the leg", () => {
     // A seed whose fourth leg has a short leg on the riskier card, which the test player wins.
-    const seed = "order-5";
+    const seed = "order-13";
     expect(drawChoice(LADDER, seed, 3)?.riskier.twist.id).toBe("short-leg");
     const session = resumeRunSession({ run: runAt(seed, 2), leg: null }, OPTIONS);
     finishSessionLeg(session);

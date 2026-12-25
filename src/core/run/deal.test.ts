@@ -492,7 +492,9 @@ describe("a leg saved before the tables changed", () => {
     }
     if (session.run.status === "playing") {
       expect(session.run.gold).toBe(session.state.economy.gold + (run.choice?.[risk].gold ?? 0));
-      expect(session.run).toMatchObject(dealLeg(LATER.ladder, LATER.content, seed, 4));
+      expect(session.run).toMatchObject(
+        dealLeg(LATER.ladder, LATER.content, seed, 4, session.run.results),
+      );
     } else {
       expect(session.run.status).toBe("lost");
     }

@@ -1,11 +1,14 @@
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
+import { oneNail } from "../content/one-nail";
 import { quirkStatus, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
+import { twistShut, twistStatus } from "../content/rule-twists";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
+import { currentLeg } from "../match/match";
 import { calmConditions } from "../play/conditions";
 import {
   baseConditions,
@@ -111,13 +114,15 @@ export interface RunSession {
    * player has for a visit now, with their upgrades and the hazards counted in.
    */
   readonly twist: TwistInfo | null;
+  /** Where that twist stands in the visit on show, in a short line, or null (`twistStatus`). */
+  readonly twistNow: string | null;
   /** Who the leg at the oche is against, as they were dealt. It stays with the finished leg. */
   readonly foe: DealtOpponent;
   /** The habit or house rule of the opponent at the oche, or null for one who has none. */
   readonly quirk: QuirkInfo | null;
   /** What that habit or rule is doing now, in short lines (`quirkStatus`). */
   readonly quirkNow: readonly string[];
-  /** The numbers it has shut for whoever's visit is on show: they score nothing (`shutNumbers`). */
+  /** The numbers it or the twist has shut for whoever's visit is on show: they score nothing. */
   readonly shut: readonly number[];
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
   twistOf(card: OpponentCard): TwistInfo;
@@ -348,13 +353,15 @@ function createSession(
         `leg ${run.leg + 1} is started by player ${config.match.firstStarter ?? 0}, not the saved ${saved.play.firstStarter}`,
       );
     }
-    // Only a spinning board turns the board, and the darts with it.
+    // Only a spinning board turns the board, and the darts with it. One that hangs on a nail only turns
+    // the darts.
     const turns = config.hazards?.some(
       ({ id }) => content.get(id).effect.type === spinningBoard.type,
     );
+    const tips = config.hazards?.some(({ id }) => content.get(id).effect.type === oneNail.type);
     if (
       turns !== true &&
-      (saved.play.spinDeg !== 0 || saved.play.darts.some((d) => d.turnDeg !== 0))
+      (saved.play.spinDeg !== 0 || (tips !== true && saved.play.darts.some((d) => d.turnDeg !== 0)))
     ) {
       throw new RangeError(`leg ${run.leg + 1} has no spinning board, but its board has turned`);
     }
@@ -459,11 +466,33 @@ function createSession(
         lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
       });
     },
+    get twistNow() {
+      const { twist, state, numbers } = oche;
+      if (twist === null || state.phase === "leg-over") return null;
+      const { id } = twist;
+      return twistStatus(content.get(id).effect.type, {
+        inForce: state.inForce[id] ?? null,
+        state: state.effects[id] ?? null,
+        numbers: numbers[id] ?? {},
+        yours: state.turn === PLAYER,
+        remaining: currentLeg(state.match).scores[state.turn] ?? 0,
+      });
+    },
     get shut() {
-      const id = oche.quirk?.id;
-      if (id === undefined || oche.state.phase === "leg-over") return [];
-      const { inForce, turn } = oche.state;
-      return shutNumbers(content.get(id), inForce[id] ?? null, turn === PLAYER);
+      const { quirk, twist, state, numbers } = oche;
+      if (state.phase === "leg-over") return [];
+      const { inForce, turn } = state;
+      const yours = turn === PLAYER;
+      const byQuirk =
+        quirk === null ? [] : shutNumbers(content.get(quirk.id), inForce[quirk.id] ?? null, yours);
+      if (twist === null) return byQuirk;
+      const { id } = twist;
+      const byTwist = twistShut(content.get(id).effect.type, {
+        inForce: inForce[id] ?? null,
+        numbers: numbers[id] ?? {},
+        yours,
+      });
+      return byTwist.length === 0 ? byQuirk : [...new Set([...byQuirk, ...byTwist])];
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.

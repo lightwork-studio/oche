@@ -88,8 +88,8 @@ describe("the store's texts", () => {
         ["bar-towel", 0],
       ],
       sets: 5,
-      hazards: 12,
-      twists: 10,
+      hazards: 17,
+      twists: 17,
       startingStyles: 1,
       stylesToUnlock: 3,
       nights: 3,
@@ -100,7 +100,7 @@ describe("the store's texts", () => {
       "13 legs through four venues",
       "24 opponents with their own faces and opinions",
       "eight have a habit that changes the leg, and four are bosses with a house rule",
-      "40 upgrades, five sets, 12 hazards and ten rule twists",
+      "40 upgrades, five sets, 17 hazards and 17 rule twists",
     ]) {
       expect(features).toContain(said);
     }

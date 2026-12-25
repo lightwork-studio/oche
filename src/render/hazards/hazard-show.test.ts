@@ -4,6 +4,7 @@ import { createBoardGeometry, NO_MODIFIERS, scaleRing } from "../../core/board/g
 import { hitTest } from "../../core/board/hit-test";
 import { GAME_CONTENT } from "../../core/content/game";
 import { createPipeline } from "../../core/effects/pipeline";
+import { calmConditions } from "../../core/play/conditions";
 import {
   LIGHT_POOL,
   lightCentre,
@@ -33,6 +34,7 @@ import {
   iceOnShow,
 } from "./ice";
 
+const CALM = calmConditions(15_000);
 const CENTRE = new THREE.Vector3(0, 1.73, 0);
 const EYE = new THREE.Vector3(0, 1.7, 2.37);
 
@@ -43,12 +45,13 @@ const lying = (ice: number, geometry = createBoardGeometry()): IceOnShow => {
 };
 
 const view = (changes: Partial<HazardView> = {}): HazardView => ({
-  conditions: { smoke: 0, dark: 0 },
+  conditions: CALM,
   ice: lying(0),
   timeMs: 0,
   light: 1,
   reducedMotion: false,
   tune: null,
+  nail: null,
   ...changes,
 });
 
@@ -85,7 +88,7 @@ describe("the hazards' picture", () => {
     const { show, find, uniforms } = build();
     for (const reducedMotion of [false, true]) {
       for (const timeMs of [1000, 3300, 4500, 21_700]) {
-        show.show(view({ conditions: { smoke: 0.8, dark: 0 }, timeMs, reducedMotion }));
+        show.show(view({ conditions: { ...CALM, smoke: 0.8 }, timeMs, reducedMotion }));
         const smoke = find("smoke-bank");
         expect(smoke.visible).toBe(true);
         const want = smokeCentre(timeMs);
@@ -107,7 +110,7 @@ describe("the hazards' picture", () => {
     const { show, find, uniforms } = build();
     for (const reducedMotion of [false, true]) {
       for (const timeMs of [0, 1900, 8000]) {
-        show.show(view({ conditions: { smoke: 0, dark: 0.9 }, timeMs, reducedMotion }));
+        show.show(view({ conditions: { ...CALM, dark: 0.9 }, timeMs, reducedMotion }));
         const middle = behind(find("spotlight-dark"), new THREE.Vector3());
         expect(middle.x).toBeCloseTo(0, 6);
         expect(middle.y).toBeCloseTo(0, 6);
@@ -166,7 +169,7 @@ describe("the hazards' picture", () => {
 
   it("warms every part up and puts it back, and takes its ice off the board when freed", () => {
     const { show, face, find } = build();
-    show.show(view({ conditions: { smoke: 1, dark: 0 } }));
+    show.show(view({ conditions: { ...CALM, smoke: 1 } }));
     const names = ["smoke-bank", "spotlight-dark", "jukebox-glow", "ring-ice"];
     const seen = () => names.map((n) => find(n).visible);
     let during: boolean[] = [];

@@ -73,7 +73,7 @@ function leg(pipeline: EffectPipeline) {
 const gold = (rewards: readonly Reward[]): number[] => rewards.map((r) => r.gold);
 
 describe("the rule twists", () => {
-  it("are the ten twists of the game's content", () => {
+  it("are the seventeen twists of the game's content", () => {
     expect(GAME_CONTENT.ofKind("twist").map((d) => d.id)).toEqual([
       "happy-hour",
       "short-leg",
@@ -85,6 +85,13 @@ describe("the rule twists", () => {
       "quiet-night",
       "any-way-home",
       "rowdy-house",
+      "knock-first",
+      "hot-potato",
+      "eye-opener",
+      "after-you",
+      "elbow-room",
+      "topsy-turvy",
+      "dead-centre",
     ]);
   });
 
@@ -202,9 +209,9 @@ describe("the rule twists", () => {
     });
   });
 
-  it("keep no state but happy hour's, and refuse any in a save", () => {
+  it("keep no state but three of them, and refuse any in a save", () => {
     for (const def of GAME_CONTENT.ofKind("twist")) {
-      if (def.id === "happy-hour") continue;
+      if (["happy-hour", "hot-potato", "eye-opener"].includes(def.id)) continue;
       const pipeline = twist(def.id);
       expect(pipeline.initialStates(), def.id).toEqual({ [def.id]: null });
       expect(() => pipeline.initialStates({ [def.id]: { visits: 1 } }), def.id).toThrow(def.id);

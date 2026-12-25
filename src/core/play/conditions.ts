@@ -57,6 +57,27 @@ export interface OcheConditions {
   /** The same on the board everyone else throws at, where a hazard has its full strength. */
   readonly rivalIce: number;
   /**
+   * How crooked the board hangs, in degrees, clockwise as the player sees it, on top of any turn of
+   * its own. Play hit-tests a dart on the board as it hangs.
+   */
+  readonly tiltDeg: number;
+  /** How far the board rocks to either side of that, in degrees (`rockAt`). */
+  readonly rockDeg: number;
+  /**
+   * How far built up the pub sign is that swings across the board, from 0 (none) to 1. A dart that
+   * meets it scores nothing. `obstacles.ts` says where it is.
+   */
+  readonly sign: number;
+  /** The same for the microphone that dips over the top of the board. */
+  readonly mic: number;
+  /**
+   * How high the tide comes up over the board, from 0 (none) to 1. The water drags down the darts that
+   * go into it (`tide.ts`).
+   */
+  readonly tide: number;
+  /** How far built up the cuckoo clock is that startles the player's hand, from 0 to 1 (`startle.ts`). */
+  readonly cuckoo: number;
+  /**
    * How much wider an AI opponent's darts scatter: 1 for as wide as their profile says. The AI has
    * no eyes for the smoke, no breath to lose and no hand that follows the jukebox, so this is how
    * those hazards reach it. It aims at the same beds. Below 1 they throw better than their profile
@@ -68,6 +89,12 @@ export interface OcheConditions {
    * `BULL_AIM`, or `NO_AIM` to choose for itself.
    */
   readonly rivalAim: number;
+  /**
+   * The number worth opening a visit at when playing for score, for either player: 1 to 20, `BULL_AIM`,
+   * or `NO_AIM` for none. An AI opponent throws its first dart there, unless `rivalAim` says otherwise,
+   * and so does the simulator's bot.
+   */
+  readonly openingAim: number;
 }
 
 /** `OcheConditions.rivalAim` for an opponent who chooses for themselves. */
@@ -90,8 +117,15 @@ export function calmConditions(visitTimeMs: number, darts = 3): OcheConditions {
     dark: 0,
     ice: 0,
     rivalIce: 0,
+    tiltDeg: 0,
+    rockDeg: 0,
+    sign: 0,
+    mic: 0,
+    tide: 0,
+    cuckoo: 0,
     rivalScatter: 1,
     rivalAim: NO_AIM,
+    openingAim: NO_AIM,
   };
 }
 
@@ -118,6 +152,9 @@ export function assertConditions(c: OcheConditions): void {
   if (!Number.isFinite(c.spinDegPerS)) {
     throw new RangeError(`spin must be a finite number: ${c.spinDegPerS}`);
   }
+  if (!Number.isFinite(c.tiltDeg) || !Number.isFinite(c.rockDeg)) {
+    throw new RangeError(`tilt and rock must be finite: ${c.tiltDeg}, ${c.rockDeg}`);
+  }
   if (!Number.isFinite(c.aimLagMs) || c.aimLagMs < 0) {
     throw new RangeError(`aim lag must be finite and at least 0: ${c.aimLagMs}`);
   }
@@ -125,6 +162,10 @@ export function assertConditions(c: OcheConditions): void {
     ["flicker", c.flicker],
     ["smoke", c.smoke],
     ["dark", c.dark],
+    ["sign", c.sign],
+    ["mic", c.mic],
+    ["tide", c.tide],
+    ["cuckoo", c.cuckoo],
   ] as const) {
     if (!Number.isFinite(value) || value < 0 || value > 1) {
       throw new RangeError(`${what} must be from 0 to 1: ${value}`);
@@ -143,8 +184,12 @@ export function assertConditions(c: OcheConditions): void {
       `the rival's scatter must be finite and at least ${MIN_RIVAL_SCATTER}: ${c.rivalScatter}`,
     );
   }
-  const aims = c.rivalAim === BULL_AIM || (c.rivalAim >= NO_AIM && c.rivalAim <= 20);
-  if (!Number.isInteger(c.rivalAim) || !aims) {
-    throw new RangeError(`the rival's aim must be a number of the board: ${c.rivalAim}`);
+  for (const [whose, aim] of [
+    ["rival's", c.rivalAim],
+    ["opening", c.openingAim],
+  ] as const) {
+    if (!Number.isInteger(aim) || !(aim === BULL_AIM || (aim >= NO_AIM && aim <= 20))) {
+      throw new RangeError(`the ${whose} aim must be a number of the board: ${aim}`);
+    }
   }
 }

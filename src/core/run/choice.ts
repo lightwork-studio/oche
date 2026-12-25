@@ -1,6 +1,14 @@
 import type { OpponentProfile } from "../ai/opponent";
 import { characterOf } from "../content/cast";
-import { isStrength, type Ladder, legOf, MAX_CARD_GOLD, peopleAt } from "../content/ladder";
+import {
+  areApart,
+  drawHazards,
+  isStrength,
+  type Ladder,
+  legOf,
+  MAX_CARD_GOLD,
+  peopleAt,
+} from "../content/ladder";
 import { ID_PATTERN } from "../content/schema";
 import { DataError, readChoice, readNullable, readNumber, readObject, readString } from "../plain";
 import { createRng, type Rng } from "../rng";
@@ -88,8 +96,9 @@ export function drawFoe(
 
 /**
  * The cards of leg `index` (from 0) of a run with `seed`, which has `met` those people before
- * (`peopleAt`), unpicked, or null for a leg without a rival. The riskier card draws its twist first, then rolls that twist's numbers, then the safer
- * card does the same, all from the leg's own card stream.
+ * (`peopleAt`), unpicked, or null for a leg without a rival. The riskier card draws its twist first, then
+ * rolls that twist's numbers, then the safer card does the same, all from the leg's own card stream. A
+ * card's twist goes with the leg's hazards and its opponent's habit (`Ladder.apart`).
  */
 export function drawChoice(
   ladder: Ladder,
@@ -101,6 +110,7 @@ export function drawChoice(
   const cards = ladder.cards;
   if (leg.rival === undefined || cards === undefined) return null;
   const rng = createRng(`${seed}/leg-${index}/opponents`);
+  const hazards = drawHazards(ladder, seed, index);
   const card = (
     who: string,
     profile: OpponentProfile,
@@ -108,7 +118,11 @@ export function drawChoice(
     taken?: string,
   ): OpponentCard => {
     const tier = cards[risk];
-    const pool = tier.twists.filter((id) => id !== taken);
+    const { quirk } = characterOf(who);
+    const there = quirk === undefined ? hazards : [...hazards, quirk];
+    const pool = tier.twists.filter(
+      (id) => id !== taken && !there.some((other) => areApart(ladder, id, other)),
+    );
     const id = pool[rng.int(0, pool.length - 1)] ?? "";
     const gold = tier.gold + (tier.extra?.[id] ?? 0);
     return { ...dealt(who, profile, gold), twist: { id, numbers: rolled(ladder, id, rng) } };

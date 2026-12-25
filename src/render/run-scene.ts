@@ -1047,6 +1047,7 @@ export function createRunGame(
         starts: starterOf(session.leg) === PLAYER,
         opening: currentLeg(session.state.match).visits.length === 0,
         quirkNow: session.quirkNow,
+        twistNow: session.twistNow,
         screen,
         paused: paused && !held,
         held,

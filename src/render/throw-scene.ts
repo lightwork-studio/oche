@@ -1,16 +1,21 @@
 import * as THREE from "three";
 import { type BoardModifiers, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
+import { oneNail } from "../core/content/one-nail";
 import { jukebox, jukeboxTune } from "../core/content/venue-hazards";
 import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
 import { dartsLeft, visitDartsOf } from "../core/match/match";
 import { createAimedPoints } from "../core/play/aimed-points";
+import { blockerAt } from "../core/play/obstacles";
 import {
   boardPose,
+  conditionsOf,
   DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
+  dropped,
   type HazardInfo,
   HUMAN_SEAT,
+  hazardLevel,
   type PlayConfig,
   type PlayEvent,
   type PlayInput,
@@ -65,6 +70,7 @@ import { lightLevel } from "./flicker";
 import { flightScale } from "./hand/hand-view";
 import { createHazardShow } from "./hazards/hazard-show";
 import { iceOnShow } from "./hazards/ice";
+import { dropDart, inSight, OBSTACLE_Z } from "./hazards/room-pieces";
 import {
   applyCues,
   type CalloutTone,
@@ -464,8 +470,16 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
       stage.camera.localToWorld(from);
       const x = landing.x * MM;
       const y = landing.y * MM;
+      const dart = game.state.darts[index];
+      if (dart !== undefined && dropped(dart, game.state.geometry)) {
+        // It gets as far as what it meets.
+        inSight(boardOrigin, stage.camera.position, landing, OBSTACLE_Z, surface);
+        const path = flightPath(from, surface);
+        paths.set(index, { landing, path });
+        return path;
+      }
       // As the board will hang when the dart sticks, not as it does now.
-      const depth = stage.surfaceZAt(x, y, game.state.darts[index]?.shift);
+      const depth = stage.surfaceZAt(x, y, dart?.shift);
       surface.set(boardOrigin.x + x, boardOrigin.y + y, boardOrigin.z + depth);
       const path = flightPath(from, surface);
       paths.set(index, { landing, path });
@@ -554,6 +568,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();
         const landed = cuesFor(events, config.seats, (landing) => {
+          const met = blockerAt(landing, conditionsOf(state, config), state.timeMs);
+          if (met !== null) return met === "sign" ? "wood" : "cloth";
           const { shift } = boardPose(state, config);
           return missSurface(landing, state.geometry, game.venue, widestRadius(state), shift);
         });
@@ -647,6 +663,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           crowd: moments.crowd,
         });
         show.setLight(level);
+        const board = boardPose(state, config);
         hazards.show({
           conditions: play.conditions,
           timeMs: state.timeMs,
@@ -654,6 +671,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           reducedMotion,
           ice: iceOnShow(state, config, reducedMotion),
           tune: jukeboxTune(state.inForce[jukebox.type]),
+          nail: hazardLevel(state.inForce[oneNail.type]) > 0 ? board : null,
         });
         shade.show(state.geometry, game.shut ?? []);
         const playing = play.phase !== "leg-over" && !game.waiting;
@@ -678,10 +696,15 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           model.scale.setScalar(sizeAt(poses[i]?.progress ?? 1));
         });
         const radius = bodyRadius();
-        const board = boardPose(state, config);
         state.darts.forEach((dart, i) => {
           const model = darts[i];
           if (model === undefined || !dart.stuck) return;
+          if (dropped(dart, state.geometry)) {
+            // Only the dart thrown last can still be falling.
+            const falls = i === state.darts.length - 1 && state.phase !== "leg-over";
+            dropDart(model, falls ? state.phaseMs : Number.POSITIVE_INFINITY);
+            return;
+          }
           const then = poseOf(dart);
           const { x, y } = dart.landing;
           const away = Math.hypot(x - then.shift.x, y - then.shift.y) * MM;

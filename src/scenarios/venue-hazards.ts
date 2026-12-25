@@ -12,7 +12,7 @@ import { moving } from "./moments";
 import { scripted } from "./scripted-input";
 import { opponentAt } from "./venues";
 
-/** A venue's own hazard, and the venue it is at home in. */
+/** A venue's own hazard, and the venue it is at home in. The board on one nail hangs in two. */
 export const VENUE_HAZARDS = {
   jukebox: "back-room",
   "smoke-bank": "back-room",
@@ -20,6 +20,11 @@ export const VENUE_HAZARDS = {
   "iced-rings": "ski-lodge",
   "thin-air": "ski-lodge",
   spotlight: "league-final",
+  "one-nail": "harbour-bar",
+  "pub-sign": "back-room",
+  "high-tide": "harbour-bar",
+  "cuckoo-clock": "ski-lodge",
+  "boom-mic": "league-final",
 } as const satisfies Record<string, VenueId>;
 export type VenueHazardId = keyof typeof VENUE_HAZARDS;
 
@@ -37,8 +42,12 @@ export function atCap(id: VenueHazardId, level?: number): SceneFactory {
   const venue = VENUE_HAZARDS[id];
   const cap = capAt(venue);
   const built = level ?? cap;
-  const { visitsPerLevel = 1 } = GAME_CONTENT.get(id).effect.numbers;
-  const state: HazardState = { visits: built * visitsPerLevel, level: built };
+  const { visitsPerLevel = 1, slipDeg = 0 } = GAME_CONTENT.get(id).effect.numbers;
+  const state: HazardState = {
+    visits: built * visitsPerLevel,
+    level: built,
+    ...(id === "one-nail" ? { hang: built * slipDeg } : {}),
+  };
   return scripted(
     createThrowScene({
       venue,
@@ -53,15 +62,17 @@ export function atCap(id: VenueHazardId, level?: number): SceneFactory {
         { fromMs: 0, at: { x: 0, y: 103 } },
         { fromMs: 1100, at: { x: 60, y: -84 } },
         { fromMs: 1700, at: { x: 20, y: 90 } },
+        // The sign is on its way over the middle by now.
+        ...(id === "pub-sign" ? [{ fromMs: 1450, at: { x: -30, y: 62 } }] : []),
       ],
-      throwsAtMs: [700, 1400],
+      throwsAtMs: id === "pub-sign" ? [700, 1600] : [700, 1400],
       breathe: { fromMs: 300, toMs: 1500 },
     },
   );
 }
 
 /**
- * A leg with all twelve hazards, each one of the player's visits short of level 1: the player throws
+ * A leg with every hazard, each one of the player's visits short of level 1: the player throws
  * the visit that builds them up, and one more after the rival's. In the Ski Lodge, or with `moved` in
  * the League Final, which the leg moves to from the Back Room right after it starts.
  */

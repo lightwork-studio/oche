@@ -838,7 +838,7 @@ describe("no quirk makes a leg impossible", () => {
           let deep = effect.initialState;
           for (let i = 0; i < cap * 20; i++) {
             const env = { state: deep as never, rng: createRng("deep"), owner: 0 };
-            deep = effect.onVisitEnd?.({ player: 0 } as never, env) ?? deep;
+            deep = effect.onVisitEnd?.({ player: 0, darts: [] } as never, env) ?? deep;
           }
           const states = {
             ...pipeline.initialStates(),

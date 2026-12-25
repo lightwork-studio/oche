@@ -536,7 +536,7 @@ function savedRun(seed = "save", steps = 1000): RunSave {
  * tallies. Its seed draws a hazard version 7 had.
  */
 function savedRunV7() {
-  const save = JSON.parse(JSON.stringify(savedRun("save-v7")));
+  const save = JSON.parse(JSON.stringify(savedRun("save-v7-1")));
   delete save.run.number;
   delete save.run.provisional;
   delete save.run.unlocked;

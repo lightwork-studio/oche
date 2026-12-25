@@ -2,12 +2,13 @@ import type { Page } from "@playwright/test";
 import { REGULATION } from "../src/core/board/geometry";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { NOTICES } from "../src/ui/hud-model";
 import { readBoard } from "./board-pixels";
 import { countGpuWork, gpuWork } from "./gpu-work";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
-/** The venues' own hazards, each with its room and how far it builds up there. */
+/** The venues' own hazards and the board on one nail, each with its room and how far it builds up there. */
 const VENUE_HAZARDS = [
   { id: "jukebox", venue: "back-room", cap: 2, atMs: 1900 },
   { id: "smoke-bank", venue: "back-room", cap: 2, atMs: 4300 },
@@ -15,6 +16,11 @@ const VENUE_HAZARDS = [
   { id: "iced-rings", venue: "ski-lodge", cap: 4, atMs: 1900 },
   { id: "thin-air", venue: "ski-lodge", cap: 4, atMs: 1900 },
   { id: "spotlight", venue: "league-final", cap: 4, atMs: 2400 },
+  { id: "one-nail", venue: "harbour-bar", cap: 3, atMs: 1900 },
+  { id: "pub-sign", venue: "back-room", cap: 2, atMs: 1980 },
+  { id: "high-tide", venue: "harbour-bar", cap: 3, atMs: 5300 },
+  { id: "cuckoo-clock", venue: "ski-lodge", cap: 4, atMs: 5400 },
+  { id: "boom-mic", venue: "league-final", cap: 4, atMs: 5200 },
 ] as const;
 
 /** The two hazards with the most to say. */
@@ -94,9 +100,7 @@ test.describe("hazards", () => {
     expect(game.hazards).toHaveLength(1);
     const [hazard] = game.hazards;
     if (hazard === undefined) throw new Error("no hazard");
-    expect(["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank"]).toContain(
-      hazard.id,
-    );
+    expect(PLACEHOLDER_LADDER.venues[0]?.hazards?.pool).toContain(hazard.id);
     expect(hazard).toMatchObject({ level: 0, cap: 2 });
     const item = page.getByTestId(`hazard-${hazard.id}`);
     await expect(item).toBeVisible();
@@ -349,7 +353,7 @@ test.describe("hazards", () => {
       const levels = async (): Promise<readonly number[]> =>
         ((await readState(page)).game?.hazards ?? []).map((h) => h.level);
       const count = GAME_CONTENT.ofKind("hazard").length;
-      expect(count).toBe(12);
+      expect(count).toBe(17);
       // Two darts in, with nothing built up yet.
       const before = await gpuWork(page, 1000);
       expect(await levels()).toEqual(Array(count).fill(0));
@@ -367,7 +371,7 @@ test.describe("hazards", () => {
       }
       // Both players have thrown with every hazard at its first level.
       expect([...seen]).toEqual(
-        expect.arrayContaining([`0 ${"1".repeat(12)}`, `1 ${"1".repeat(12)}`]),
+        expect.arrayContaining([`0 ${"1".repeat(count)}`, `1 ${"1".repeat(count)}`]),
       );
     });
   }
