@@ -177,6 +177,44 @@
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
     bottom: calc(178 * var(--u));
   }
+
+  /* Under them, what a boss's rule is doing takes a line a thing: the plate has left room beside it. */
+  [data-text-size="largest"]
+    .hud:not(:has(> .hud-notice:not([hidden]))):has(.hud-hazard-notes:not([hidden]))
+    .hud-quirk {
+    width: calc(268 * var(--u));
+  }
+}
+
+/* Over a notice about the save, a hazard's name is on the first line of what it does, as a habit's is on a card:
+   on a line of its own it would push the note up over the board's numbers. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-notes {
+    bottom: calc(118 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-about {
+    padding-top: var(--kit-space-1);
+    padding-bottom: var(--kit-space-1);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-about
+    strong {
+    display: inline;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-about
+    strong::after {
+    content: ". ";
+  }
 }
 
 /* A notice about the save is higher too. In a widescreen window it stands clear of both lines of the controls,
