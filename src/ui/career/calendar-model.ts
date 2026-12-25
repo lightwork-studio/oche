@@ -332,10 +332,11 @@ function costOf(preview: EventPreview): string {
 /** What was paid for an event as it was entered, and what a withdrawal gives back of it. */
 function paidOf({ week }: Career, preview: EventPreview, { ok, refund }: LeavePreview): string {
   const paid = week.booked.find((b) => together(b.event, preview.plan.id))?.paid ?? 0;
-  const back =
-    !ok || paid === 0
-      ? ""
-      : `, and ${paid === refund ? "" : `${money(refund)} `}back if you withdraw`;
+  const back = !ok
+    ? ""
+    : refund >= paid
+      ? ", and back if you withdraw"
+      : `. If you withdraw, ${money(refund)} comes back: the trip is for something else, too`;
   const pounds = paid === 0 ? "Nothing to pay" : `${money(paid)} paid${back}`;
   return `${pounds}. It takes ${effortOf(preview)}.`;
 }
