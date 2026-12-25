@@ -470,7 +470,9 @@ function profileOn({ shape }: MatchSetup, { profile }: CareerOpponent): Opponent
 }
 
 function legEffects(setup: MatchSetup, spread: number): EffectPipeline {
-  const effects: Effect[] = [gatherEffect(handFor(setup).gather)];
+  const effects: Effect[] = [
+    gatherEffect(handFor(setup).gather, startScoreOf(setup), setup.length.doubleIn === true),
+  ];
   if (setup.length.doubleIn === true) effects.push(doubleInEffect(startScoreOf(setup)));
   if (spread !== 1) effects.push(rivalNerves(spread));
   return createPipeline(effects);

@@ -1,39 +1,52 @@
-import type { Attributes } from "../../core/career/player/attributes";
 import {
   ATTRIBUTES,
+  type Attributes,
   evenAttributes,
   STARTING_ATTRIBUTES,
 } from "../../core/career/player/attributes";
-import { practiseCareer } from "./practise";
+import { DIFFICULTIES, type Difficulty, FRESH } from "../../core/career/player/hand";
+import { PRACTISED, practiseCareer, type Thrower } from "./practise";
 
 /**
- * `pnpm sim:career [darts] [skills]`: what the human bot throws at each level of the six attributes,
- * and what ten points of each attribute alone are worth in the middle. The table in
- * `core/career/player/hand.ts` comes from here.
+ * `pnpm sim:career [darts] [difficulty] [each]`: what the test bots throw at each level of the six
+ * attributes. With `each`, also what every attribute alone is worth. The table over `HAND_TABLE`
+ * (`core/career/player/hand.ts`) comes from here.
  */
-const darts = Number(process.argv[2] ?? 6000);
-const skills = (process.argv[3] ?? "1,2,3,4,5").split(",").map(Number);
+const [, , dartsArg = "6000", only = "professional", each] = process.argv;
+const darts = Number(dartsArg);
+const difficulties = only === "all" ? DIFFICULTIES : DIFFICULTIES.filter((d) => d === only);
+if (!(darts > 0) || difficulties.length === 0) {
+  throw new RangeError(`use: sim:career [darts] [${DIFFICULTIES.join("|")}|all] [each]`);
+}
+
+const THROWERS: readonly Thrower[] = [1, 2, 3, 4, 5, PRACTISED];
 const LEVELS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 99];
 
-const cell = (skill: number, attributes: Attributes): string => {
-  const { stats } = practiseCareer({ skill, attributes, darts, seed: "career" });
-  const rate = ((stats.finishing ?? 0) * 100).toFixed(0);
-  return `${stats.average.toFixed(1)} ${rate}%`.padStart(11);
-};
-const row = (name: string, attributes: Attributes): void => {
-  console.log(name.padEnd(16) + skills.map((s) => cell(s, attributes)).join(""));
-};
+const print = (name: string, cells: readonly string[]): void =>
+  console.log(name.padEnd(18) + cells.map((c) => c.padStart(11)).join(""));
 
-console.log(`${darts} darts a cell: three-dart average and finishing rate, by skill`);
-console.log("".padEnd(16) + skills.map((s) => String(s).padStart(11)).join(""));
-row("starting hand", STARTING_ATTRIBUTES);
-for (const level of LEVELS) row(`all at ${level}`, evenAttributes(level));
-if (process.argv[4] !== undefined) {
+for (const difficulty of difficulties) {
+  const row = (name: string, attributes: Attributes): void =>
+    print(
+      name,
+      THROWERS.map((t) => cell(t, attributes, difficulty)),
+    );
+  console.log(`\n${difficulty}: three-dart average and finishing rate, ${darts} darts a cell`);
+  print("skill", THROWERS.map(String));
+  row("starting hand", STARTING_ATTRIBUTES);
+  for (const level of LEVELS) row(`all at ${level}`, evenAttributes(level));
+  if (each === undefined) continue;
   for (const base of [30, 60, 90]) {
     for (const a of ATTRIBUTES) {
-      for (const by of [-10, 9]) {
-        row(`${base} ${a} ${by}`, { ...evenAttributes(base), [a]: base + by });
+      for (const to of [base - 10, Math.min(99, base + 10)]) {
+        row(`${base}, ${a} ${to}`, { ...evenAttributes(base), [a]: to });
       }
     }
   }
+}
+
+function cell(skill: Thrower, attributes: Attributes, difficulty: Difficulty): string {
+  const shape = { ...FRESH, difficulty };
+  const { stats } = practiseCareer({ skill, attributes, darts, seed: "t", shape });
+  return `${stats.average.toFixed(1)} ${((stats.finishing ?? 0) * 100).toFixed(0)}%`;
 }
