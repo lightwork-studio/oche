@@ -100,9 +100,11 @@
 }
 
 /* Under a twist, a habit and two hazards that is still too tall, or the hazards reach the hand, so the habit
-   is its name alone until the hint goes. */
-.hud:has(.hud-tip) .hud-quirk .hud-quirk-detail {
-  display: none;
+   is its name alone until the hint goes. The widest windows have room for all of it. */
+@media (max-aspect-ratio: 2 / 1) {
+  .hud:has(.hud-tip) .hud-quirk .hud-quirk-detail {
+    display: none;
+  }
 }
 
 /* In a tall window it stands in a row below the board, with room to be wide and low. */

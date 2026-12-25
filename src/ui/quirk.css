@@ -47,8 +47,8 @@
 }
 
 /*
- * In a squarer window the board reaches under the column. In any window a notice about the save, or notes
- * of a new hazard or of something earned need the room, over the hand. So the panel is short
+ * In a squarer window the board reaches under the column. In any window a notice about the save or notes of
+ * something earned need the room, and in all but the widest a new hazard's notes, over the hand. So the panel is short
  * then: its name, and what it is doing now or else what to do about it. The rest is on the opponent's
  * card and on the boss's announcement.
  */
@@ -60,13 +60,12 @@
 }
 
 .hud:has(.hud-earned-note) .hud-quirk-about,
-.hud:has(> .hud-notice:not([hidden])) .hud-quirk-about,
-.hud:has(.hud-hazard-notes:not([hidden])) .hud-quirk-about {
+.hud:has(> .hud-notice:not([hidden])) .hud-quirk-about {
   display: none;
 }
 
 .hud:has(.hud-earned-note) .hud-quirk:has(.hud-quirk-status:not([hidden])) .hud-quirk-detail,
-.hud:has(> .hud-notice:not([hidden]), .hud-hazard-notes:not([hidden]))
+.hud:has(> .hud-notice:not([hidden]))
   .hud-quirk:has(.hud-quirk-status:not([hidden]))
   .hud-quirk-detail {
   display: none;
@@ -75,7 +74,14 @@
 /* The hand reaches up to the column in all but the widest windows, so the words over the twist, the habit
    and the hazards make way for a new hazard's notes, a hint and what was just earned. Their names
    stay. */
-@media (max-aspect-ratio: 9 / 5) {
+@media (max-aspect-ratio: 2 / 1) {
+  .hud:has(.hud-hazard-notes:not([hidden])) .hud-quirk-about,
+  .hud:has(.hud-hazard-notes:not([hidden]))
+    .hud-quirk:has(.hud-quirk-status:not([hidden]))
+    .hud-quirk-detail {
+    display: none;
+  }
+
   .hud-right:has(.hud-hazard-about, .hud-earned-note) {
     gap: var(--kit-space-3);
   }
