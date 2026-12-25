@@ -8,6 +8,7 @@ import { lastStyle, lastTier, openStyles } from "../core/meta/unlocks";
 import { DEFAULT_PLAY_TIMING } from "../core/play/play";
 import type { DealtOpponent, OpponentCard, Risk } from "../core/run/choice";
 import type { dailyRun } from "../core/run/daily";
+import { metBy } from "../core/run/deal";
 import {
   awaitsChoice,
   opponentOf,
@@ -1137,7 +1138,7 @@ function foeInput(session: RunSession, foe: DealtOpponent): HudFoeInput {
     opponent: name,
     average: foe.average,
     checkoutRate: foe.checkoutRate,
-    quirk: foe.quirk === null ? null : quirkInfo(foe.quirk, session.content),
+    quirk: foe.quirk === null ? null : quirkInfo(foe.quirk, session.content, metBy(session.run)),
     gold: foe.gold,
   };
 }

@@ -2,6 +2,7 @@ import { checksum } from "../checksum";
 import { findCharacter } from "../content/cast";
 import { drawHazards, everyoneOn, type Ladder, venueOf } from "../content/ladder";
 import { LEANS } from "../content/lean";
+import { quirkEffects, quirkNumbers } from "../content/old-business";
 import type { ContentRegistry } from "../content/registry";
 import type { ContentKind } from "../content/schema";
 import { DataError, readNumber, readObject } from "../plain";
@@ -76,6 +77,18 @@ function metBefore(results: readonly LegRecord[], index: number): readonly strin
     .flatMap(({ tally }) => (tally === null ? [] : [tally.opponent]));
 }
 
+/** Whom `run` met before the leg it is at, as far as its results say. */
+export function metBy(run: Pick<Dealt, "leg" | "results">): readonly string[] {
+  return metBefore(run.results, run.leg);
+}
+
+/** The content IDs of the effects that the leg's quirk is, or none (`quirkEffects`). */
+export function quirkIdsOf(
+  run: Pick<Dealt, "leg" | "results" | "foe" | "choice">,
+): readonly string[] {
+  return quirkEffects(facing(run)?.quirk ?? null, metBy(run));
+}
+
 /**
  * The edition of the code that deals from the tables. It goes up by one when that code makes
  * something else of the same tables, because then a leg dealt by the old code no longer matches the
@@ -89,7 +102,7 @@ function metBefore(results: readonly LegRecord[], index: number): readonly strin
  *
  * `deal.test.ts` pins a draw and its numbers, and says so.
  */
-const DRAW_EDITION = 2;
+const DRAW_EDITION = 3;
 
 const keys = new WeakMap<Ladder, WeakMap<ContentRegistry, string>>();
 
@@ -170,16 +183,16 @@ export function hazardsInPlay(
 
 /**
  * The numbers the leg's hazards, twist and quirk start with today: the content's, with the venue's cap
- * for a hazard and the numbers the card rolled for its twist.
+ * for a hazard and the numbers the card rolled for its twist. The last boss's quirk has those of the rules
+ * it brings back (`old-business.ts`).
  */
 export function legNumbers(
-  run: Pick<Dealt, "leg" | "hazards" | "foe" | "choice">,
+  run: Pick<Dealt, "leg" | "hazards" | "foe" | "choice" | "results">,
   ladder: Ladder,
   content: ContentRegistry,
 ): LegNumbers {
   const cap = venueOf(ladder, run.leg).hazards?.maxLevel ?? 0;
   const twist = pickedCard(run.choice)?.twist;
-  const quirk = facing(run)?.quirk ?? null;
   return {
     ...Object.fromEntries(
       hazardsInPlay(run, content).map((id) => [id, { ...content.get(id).effect.numbers, cap }]),
@@ -187,7 +200,7 @@ export function legNumbers(
     ...(twist === undefined
       ? {}
       : { [twist.id]: { ...content.get(twist.id).effect.numbers, ...twist.numbers } }),
-    ...(quirk === null ? {} : { [quirk]: { ...content.get(quirk).effect.numbers } }),
+    ...quirkNumbers(facing(run)?.quirk ?? null, metBy(run), content),
   };
 }
 

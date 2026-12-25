@@ -1,4 +1,10 @@
-import { type BoardMarks, boardMarks, bossRuleStatus, NO_MARKS } from "../content/boss-rules";
+import {
+  allMarks,
+  type BoardMarks,
+  boardMarks,
+  bossRuleStatus,
+  NO_MARKS,
+} from "../content/boss-rules";
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
@@ -27,7 +33,7 @@ import {
 } from "../play/play";
 import { createRngStream, type RngStream } from "../rng";
 import { type DealtOpponent, facing, type OpponentCard, pickedCard, type Risk } from "./choice";
-import { type LegNumbers, legNumbers } from "./deal";
+import { type LegNumbers, legNumbers, quirkIdsOf } from "./deal";
 import {
   awaitsChoice,
   chooseOpponent,
@@ -287,6 +293,8 @@ interface Oche {
   readonly twist: TwistInfo | null;
   readonly foe: DealtOpponent;
   readonly quirk: QuirkInfo | null;
+  /** The effects that quirk is, by their IDs (`quirkEffects`). */
+  readonly quirkIds: readonly string[];
   readonly card: OpponentCard | null;
   readonly numbers: LegNumbers;
   readonly rng: RngStream;
@@ -322,13 +330,14 @@ function createSession(
   const setupOf = (
     index: number,
     numbers: LegNumbers,
-  ): Pick<Oche, "config" | "twist" | "foe" | "quirk" | "card"> => {
+  ): Pick<Oche, "config" | "twist" | "foe" | "quirk" | "quirkIds" | "card"> => {
     const { pipeline, hazards, twist, quirk } = legEffects(run, ladder, ownOf(), content, numbers);
     const foe = facing(run) ?? run.choice?.safer;
     if (foe === undefined) throw new Error(`leg ${index + 1} has no opponent`);
     const states = withoutHazards(run.effects, legOnlyIds(run));
     const config = legConfig(index, { opponent: opponentOf(foe), states }, pipeline, hazards);
-    return { config, twist, foe, quirk, card: pickedCard(run.choice) };
+    const card = pickedCard(run.choice);
+    return { config, twist, foe, quirk, quirkIds: quirkIdsOf(run), card };
   };
 
   const begin = (index: number, live: boolean): Oche => {
@@ -453,31 +462,36 @@ function createSession(
       return oche.quirk;
     },
     get quirkNow() {
-      const id = oche.quirk?.id;
-      if (id === undefined || oche.state.phase === "leg-over") return [];
-      const { inForce, effects } = oche.state;
-      const { config, state } = oche;
-      const def = content.get(id);
-      const slots = [inForce[id] ?? null, effects[id] ?? null] as const;
-      return (
-        bossRuleStatus(def, ...slots) ??
-        quirkStatus(def, ...slots, {
-          follows: followsAim(state, config),
-          lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
-        })
-      );
+      const { config, state, quirkIds } = oche;
+      if (state.phase === "leg-over") return [];
+      const { inForce, effects } = state;
+      return quirkIds.flatMap((id) => {
+        const def = content.get(id);
+        const slots = [inForce[id] ?? null, effects[id] ?? null] as const;
+        return (
+          bossRuleStatus(def, ...slots, quirkIds.length > 1) ??
+          quirkStatus(def, ...slots, {
+            follows: followsAim(state, config),
+            lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
+          })
+        );
+      });
     },
     get shut() {
-      const id = oche.quirk?.id;
-      if (id === undefined || oche.state.phase === "leg-over") return [];
-      const { inForce, turn } = oche.state;
-      return shutNumbers(content.get(id), inForce[id] ?? null, turn === PLAYER);
+      const { inForce, turn, phase } = oche.state;
+      if (phase === "leg-over") return [];
+      return oche.quirkIds.flatMap((id) =>
+        shutNumbers(content.get(id), inForce[id] ?? null, turn === PLAYER),
+      );
     },
     get marks() {
-      const id = oche.quirk?.id;
-      if (id === undefined || oche.state.phase === "leg-over") return NO_MARKS;
-      const { effects, turn } = oche.state;
-      return boardMarks(content.get(id), effects[id] ?? null, turn === PLAYER);
+      const { effects, turn, phase } = oche.state;
+      if (phase === "leg-over") return NO_MARKS;
+      return allMarks(
+        oche.quirkIds.map((id) =>
+          boardMarks(content.get(id), effects[id] ?? null, turn === PLAYER),
+        ),
+      );
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.
