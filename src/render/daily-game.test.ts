@@ -1707,6 +1707,90 @@ describe("runs started while the profile's file is held", () => {
     },
   );
 
+  it("are counted as soon as their file can be written, with the player at the title", () => {
+    const storage = memorySaveStorage();
+    const { read, write } = storage;
+    storage.read = (name) => {
+      if (name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+      return read(name);
+    };
+    storage.write = (name, content) => {
+      if (name.startsWith(DAILY_SLOT)) throw new Error("EPERM");
+      write(name, content);
+    };
+    const game = open(storage);
+    for (let i = 0; i < 2; i++) {
+      start(game, true);
+      stand(game, 200);
+      toTitle(game);
+    }
+    Object.assign(storage, { read, write });
+    idle(game, 3 * PROFILE_RETRY_MS);
+    const { totals, daily } = savedProfile(storage);
+    expect(totals.runs).toBe(2);
+    expect(daily.days).toMatchObject([{ day: DAY, tries: 2 }]);
+  });
+
+  it.each([true, false])(
+    "are counted though their file can't be read once another tab's run has it (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const { storage, first, held, second, close } = twoTabs(daily, (held) => held.add(slot.save));
+      second.dispose?.();
+      // The save of the end is tried again, and leaves the other run alone. The profile is still held.
+      held.delete(slot.save);
+      first.flush();
+      expect(first.run()?.saved).toEqual({ ok: true });
+      held.add(slot.save);
+      held.delete(PROFILE_SLOT);
+      stand(first, 5 * PROFILE_RETRY_MS);
+      close();
+      expect(savedProfile(storage).totals).toMatchObject({ runsLost: 1 });
+    },
+  );
+
+  it.each([true, false])(
+    "leave another tab's run alone when the first look at their file fails (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const { storage, first, held } = twoTabs(daily, (held) => held.add(slot.save));
+      const file = text(storage, slot.save);
+      held.delete(slot.save);
+      const { get } = storage.files;
+      let fails = 1;
+      storage.files.get = (name) => {
+        if (name === slot.save && fails-- > 0) throw new Error("EBUSY");
+        return get.call(storage.files, name);
+      };
+      toSummaryAndTitle(first);
+      idle(first, 3 * SAVE_RETRY_MS);
+      expect(fails).toBeLessThan(0);
+      expect(text(storage, slot.save)).toBe(file);
+    },
+  );
+
+  it.each([true, false])(
+    "leave another tab's run alone in the backup when its save is damaged (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const { storage, first, held, second } = twoTabs(daily, (held) => held.add(slot.save));
+      const theirs = second.run()?.id;
+      stand(second, 30_000);
+      second.dispose?.();
+      storage.files.set(slot.save, "{");
+      held.clear();
+      stand(first, PROFILE_RETRY_MS + 2 * STEP);
+      toSummaryAndTitle(first);
+      expect(text(storage, slot.save)).toBe("{");
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1 });
+      const saved = open(storage);
+      expect((daily ? saved.daily()?.inPlay : saved.run()?.id) ?? null).not.toBeNull();
+      const backup = text(storage, slot.backup);
+      const { run } = (daily ? decodeDailySave : decodeRunSave)(backup, LADDER);
+      expect(run.id).toBe(theirs);
+    },
+  );
+
   it("have a number after the other run's, though the profile doesn't know that one", () => {
     const old = runWith([legWon()], { number: 4 }, "old");
     const parked = runWith([legWon()], { number: 5 }, "parked");

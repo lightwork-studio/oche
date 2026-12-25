@@ -507,11 +507,13 @@ from playing, and the game tells them.
   read or wrote, because another tab wrote it, the game loads it and counts what it hasn't saved yet on top.
 - **Two tabs, one run file.** A run in play is saved over what is there. A run that is over never goes over
   another tab's run: the profile takes how it ended, as soon as it can while the tab is open, and the other run
-  stays.
-- **What can be lost.** What the profile hasn't taken when the last tab that knows of it closes is lost, once
-  another run has taken the file and its backup: all of that run since the profile was last saved, and the whole
-  run if the profile was held since before it started. One tab alone has the same limit, when its next run takes
-  the file while the profile is held.
+  stays. This is about runs the tab finds there when it saves. A saved run that the player agreed to replace is
+  replaced, also when the new one couldn't be saved before it was over, unless another tab has saved since.
+- **What can be lost.** What the profile hasn't taken of a run when the last tab that knows of it closes comes
+  from the run's file and its backup the next time. Once another run has the file, everything newer than the
+  backup is lost, and once that has the backup too, all of the run since the profile was last saved. That is the
+  whole run if the profile was held since before it started. One tab alone has the same limit, when its next run
+  takes the file while the profile is held.
 - **What can still count twice.**
   - A run with a stand-in, open in a window that sleeps or left in a backup, while eight or more later runs of
     its kind are counted elsewhere: it is off the profile's list by then, and gets a new number.

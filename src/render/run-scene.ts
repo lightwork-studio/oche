@@ -486,23 +486,29 @@ export function createRunGame(
     track(hasteNow(), result.ok || result.reason !== "storage");
     if (stopped()) retryWhilePaused();
   };
+  /** The ID of the run that is over and left the file to another window's. It never needs the file again. */
+  let gaveWay: string | null = null;
   /**
-   * Whether the run is over and another window's run has taken its place in the file. That one stays: this
-   * run is only still to be counted, which the profile owes it for as long as the page is open.
+   * What comes of saving a run that is over, or null if it may be saved. Another window's run that has taken
+   * its place in the file stays: this one is only still to be counted, which the profile owes it for as long
+   * as the page is open. While nobody can say what is in the file, it is a save that failed.
    */
-  const replaced = (haste: Haste | undefined): boolean => {
-    if (session.run.status === "playing") return false;
-    if (slot.look(haste) !== "changed") return false;
-    const there = slot.peek(haste)?.run.id;
-    return there !== undefined && there !== session.run.id;
+  const giveWay = (haste: Haste | undefined): SaveResult | null => {
+    const { id, status } = session.run;
+    if (status === "playing" || slot.locked || slot.readOnly) return null;
+    const theirs = gaveWay === id ? null : slot.peekOthers(haste);
+    if (theirs === "held") {
+      return { ok: false, reason: "storage", message: `${slot.name}: can't be read` };
+    }
+    if (theirs !== null && theirs.run.id !== id) gaveWay = id;
+    return gaveWay === id ? { ok: true } : null;
   };
   /** Saves the run, and nothing of the profile. */
   const store = (haste: Haste | undefined): SaveResult => {
     // One wait for the look and the save.
     const left = sharedHaste(haste);
     const wasReadOnly = slot.readOnly;
-    // Nobody can continue a run that is over, so it does as saved when another one keeps the file.
-    const result: SaveResult = replaced(left()) ? { ok: true } : saveRun(slot, session, left());
+    const result = giveWay(left()) ?? saveRun(slot, session, left());
     saved = result;
     // A slot that refuses the save doesn't touch the file.
     if (result.ok || result.reason === "storage") patience.tried(haste, result.ok, slot.name);
@@ -551,7 +557,9 @@ export function createRunGame(
       return unnumbered;
     },
     settle(haste) {
-      if (started && settle(session)) store(haste);
+      if (!started || !settle(session)) return;
+      const result = store(haste);
+      if (result.ok || result.reason !== "storage") keeper?.stored(session.run);
     },
     standBy: (dtMs) => tryAgain(dtMs),
     forget: () => earned.clear(),

@@ -41,7 +41,7 @@ import { type Haste, sharedHaste, type TextStorage } from "./storage";
  *
  * **Another window** may write the slot's files too: the browser's tabs share one storage. A save goes
  * over what is there. An owner that minds looks first (`look`): the profile loads again when it has
- * changed, since it adds to what is there, and a run that is over leaves another run alone.
+ * changed, since it adds to what is there. A run that is over leaves another run alone (`peekOthers`).
  *
  * Neither loading nor saving throws. A storage that is missing gives an empty load, a blocked one a
  * locked load, and any that can't write a failed save, and the game plays on.
@@ -98,12 +98,15 @@ export interface SaveSlot<T> {
    * copies and changes nothing about how the slot saves.
    */
   peekBackup(haste?: Haste): T | null;
-  /** The same for the save itself: what is in it now, whoever wrote it. */
-  peek(haste?: Haste): T | null;
+  /**
+   * What someone else has saved since this slot last read or wrote its files, `null` for nothing, or `held`
+   * when they can't be read now. When the save is damaged, it is what the backup holds, if that isn't what
+   * this slot wrote there. It only looks, too.
+   */
+  peekOthers(haste?: Haste): T | "held" | null;
   /**
    * Whether the save is still the one this slot last read or wrote (`same`, also when it is gone), or
-   * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too. The profile
-   * asks before each save, and a run that is over before it writes its file again.
+   * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too.
    */
   look(haste?: Haste): "same" | "changed" | "held";
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
@@ -210,13 +213,6 @@ export function createSaveSlot<T>(
     locked = problems.length > failures;
     return locked ? null : { text };
   };
-  const peek = (file: string, hurry: Haste | undefined): T | null => {
-    haste = sharedHaste(hurry);
-    const text = read(file, []);
-    if (text === null) return null;
-    const decoded = tryDecode(text);
-    return decoded.ok ? decoded.value : null;
-  };
   const newer = (file: string, message: string, problems: string[]): LoadResult<T> => {
     readOnly = true;
     problems.push(`${file}: ${message}`);
@@ -263,8 +259,29 @@ export function createSaveSlot<T>(
         ? { status: "empty", problems }
         : { status: "unreadable", kept, problems };
     },
-    peekBackup: (hurry) => peek(files.backup, hurry),
-    peek: (hurry) => peek(files.save, hurry),
+    peekBackup(hurry) {
+      haste = sharedHaste(hurry);
+      const text = read(files.backup, []);
+      if (text === null) return null;
+      const decoded = tryDecode(text);
+      return decoded.ok ? decoded.value : null;
+    },
+    peekOthers(hurry) {
+      haste = sharedHaste(hurry);
+      const problems: string[] = [];
+      for (const [file, own] of [
+        [files.save, seen],
+        [files.backup, backedUp],
+      ] as const) {
+        const text = read(file, problems);
+        if (problems.length > 0) return "held";
+        if (text === null || text === own) return null;
+        const decoded = tryDecode(text);
+        if (decoded.ok) return decoded.value;
+        if (decoded.newer) return null;
+      }
+      return null;
+    },
     look(hurry) {
       haste = sharedHaste(hurry);
       const problems: string[] = [];

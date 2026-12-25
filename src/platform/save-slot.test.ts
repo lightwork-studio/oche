@@ -855,6 +855,42 @@ describe("the run save slot", () => {
     expect(storage.files).toEqual(before);
   });
 
+  it("says what someone else saved, also when only the backup still has it", () => {
+    const storage = memorySaveStorage({ x: "1", "x.backup": "0" });
+    const { read } = storage;
+    let held = "";
+    storage.read = (name) => {
+      if (name === held) throw new Error("EBUSY");
+      return read(name);
+    };
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text.startsWith("bad")) throw new Error(text);
+        return text;
+      },
+      isNewer: (error) => (error as Error).message === "bad: newer",
+    });
+    slot.load();
+    slot.save("2");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.set("x", "3");
+    expect(slot.peekOthers()).toBe("3");
+    // Damaged: the backup says it, unless this slot wrote that.
+    storage.files.set("x", "bad");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.set("x.backup", "theirs");
+    expect(slot.peekOthers()).toBe("theirs");
+    held = "x.backup";
+    expect(slot.peekOthers()).toBe("held");
+    held = "x";
+    expect(slot.peekOthers()).toBe("held");
+    held = "";
+    storage.files.set("x", "bad: newer");
+    expect(slot.peekOthers()).toBeNull();
+    storage.files.delete("x");
+    expect(slot.peekOthers()).toBeNull();
+  });
+
   it("runs the full decode on load but only the quick check on save", () => {
     const decoded: string[] = [];
     const checked: string[] = [];
