@@ -883,7 +883,7 @@ function pauseOf(run: HudRunInput, play: PlaySummary): HudPause {
   };
 }
 
-/** What the pause menu says while there is no picture. `saved` says whether the run is. */
+/** What the pause menu and the title say while there is no picture. `saved` says whether there is a saved run. */
 export function heldBy(lost: LostPicture | null, saved: boolean): string | null {
   if (lost === null) return null;
   if (lost === "gone") return "The picture is gone for a moment. You can go on once it is back.";
@@ -905,7 +905,10 @@ function screenOf(run: HudRunInput): HudScreen | null {
           run.canContinue && run.progress?.counts === false
             ? "This run no longer counts in your record book."
             : null,
-        note: notSaving(run),
+        // Without a picture the title stands on nothing, which matters more just then.
+        note:
+          heldBy(run.lostPicture ?? null, run.canContinue && notSaving(run) === null) ??
+          notSaving(run),
         lesson: null,
         daily: run.daily == null ? null : dailyEntry(run.daily, run.canContinue),
       };

@@ -25,6 +25,14 @@ describe("the game's name", () => {
     expect(left).toEqual([]);
   });
 
+  it("is watched on that page by a script that old browsers can read", () => {
+    const script = readFileSync(new URL("../../public/loading.js", import.meta.url), "utf8");
+    const code = script.replace(/^\/\/.*$/gm, "");
+    expect(code).toContain("addEventListener");
+    // Whatever came with the modules or since: arrows, blocks' own names, templates, a comma before a bracket.
+    expect(code).not.toMatch(/=>|`|\b(?:let|const|class|async)\b|,\s*\)|\?\.|\?\?|\.\.\./);
+  });
+
   it("is on the page while the game loads", () => {
     const page = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
     expect(ON_THE_PAGE.exec(page)?.[1]).toBe(GAME_NAME);

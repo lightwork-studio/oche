@@ -114,7 +114,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
   page?.events.addEventListener("visibilitychange", onVisibility);
   page?.events.addEventListener("blur", onLost);
   page?.events.addEventListener("webglcontextlost", onLost, { capture: true });
-  const picture = page === null ? null : watchPicture(page.events);
+  const picture = page === null ? null : watchPicture(page.events, page.reloads);
   const unseen = (): boolean => picture !== null && picture.lost() !== null;
 
   /** Back at the lesson's oche. */

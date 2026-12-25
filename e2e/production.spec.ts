@@ -78,6 +78,53 @@ test.describe("production build", () => {
     pageErrors.length = 0;
   });
 
+  for (const [how, body] of [
+    ["can't be read", "this isn't a script"],
+    ["stops as it starts", 'throw new Error("too old")'],
+  ] as const) {
+    test(`says so when its script ${how}, and doesn't blame the connection`, async ({
+      page,
+      pageErrors,
+    }) => {
+      await page.route(/\/assets\/index-.*\.js$/, (route) =>
+        route.fulfill({ contentType: "text/javascript", body }),
+      );
+      await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+      await expect(page.getByRole("alert")).toHaveText(
+        "The game couldn't start. Load this page again. If that doesn't help, update your browser or try another one.",
+      );
+      await expect(page.locator("#loading-wait")).toBeHidden();
+      await expect.poll(() => pageErrors).toHaveLength(1);
+      pageErrors.length = 0;
+    });
+  }
+
+  test("shows its name before the script that watches the loading is there, and says the same later", async ({
+    page,
+    pageErrors,
+  }) => {
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route("**/loading.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.route(/\/assets\/index-.*\.js$/, (route) => route.abort());
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`, { waitUntil: "commit" });
+    await expect
+      .poll(() =>
+        page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length),
+      )
+      .toBe(1);
+    await expect(page.locator("#loading-wait")).toBeVisible();
+    letGo();
+    await expect(page.getByRole("alert")).toContainText("The game couldn't be loaded.");
+    await expect.poll(() => pageErrors).toHaveLength(1);
+    pageErrors.length = 0;
+  });
+
   test("runs the game without the hook, even when the URL asks for a scenario", async ({
     page,
   }) => {

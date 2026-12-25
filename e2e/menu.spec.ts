@@ -703,6 +703,17 @@ test.describe("the menus", () => {
     expect((await readState(page)).run?.paused).toBe(true);
     expect((await readState(page)).clock.frame).toBe(clock.frame);
 
+    // The title, on plain grey now, says it as well.
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("title-note")).toHaveText(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    await advance(page, 400);
+    await page.getByTestId("continue-run").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-held")).toBeVisible();
+
     await picture(true);
     await advance(page, 20);
     await expect(page.getByTestId("pause-held")).toBeHidden();

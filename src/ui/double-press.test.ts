@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createDoublePress, DOUBLE_PRESS_MS } from "./double-press";
+import { createDoublePress, DOUBLE_PRESS_MS, type DoublePress } from "./double-press";
 
 describe("a double press", () => {
-  const presses = (...at: readonly (readonly [string, number])[]): boolean[] => {
+  /** Whether each press is a second one: on what, when, and how. */
+  const presses = (
+    ...all: readonly (readonly [string, number, ("focus" | number)?])[]
+  ): boolean[] => {
     let now = 0;
-    const isSecond = createDoublePress(() => now);
-    return at.map(([what, ms]) => {
+    const press: DoublePress = createDoublePress(() => now);
+    return all.map(([what, ms, how = 0]) => {
       now = ms;
-      return isSecond(what);
+      return how === "focus" ? press.againOnFocus(what) : press.again(what, how);
     });
   };
 
@@ -20,5 +23,26 @@ describe("a double press", () => {
   it("ends with that one, so the press after it counts at once", () => {
     const quick = [0, 100, 200, 300].map((ms) => ["towel", ms] as const);
     expect(presses(...quick)).toEqual([false, true, false, true]);
+  });
+
+  it("may be a slower double click, but no third click, and on nothing else", () => {
+    expect(presses(["towel", 0, 1], ["towel", 450, 2], ["towel", 900, 3])).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(presses(["towel", 0, 1], ["water", 200, 2])).toEqual([false, false]);
+  });
+
+  it("is one on anything by the focus, which the first may have moved on", () => {
+    expect(presses(["towel", 0, "focus"], ["water", 20, "focus"], ["water", 90, "focus"])).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    const slow = DOUBLE_PRESS_MS;
+    expect(presses(["towel", 0, "focus"], ["water", slow, "focus"])).toEqual([false, false]);
+    // A key of the thing's own says what it means.
+    expect(presses(["towel", 0, "focus"], ["water", 20])).toEqual([false, false]);
   });
 });

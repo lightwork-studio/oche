@@ -673,6 +673,18 @@ describe("the HUD in a run", () => {
     expect(held({ lostPicture: "still-gone", unsaved: "storage" })).toBe(
       "The picture is still gone. Reload the page to get it back.",
     );
+    // The title says it too, and speaks of a saved run only where there is one.
+    const title = (changes: Partial<HudRunInput>) => {
+      const { screen } = hudModel(play(), run({ screen: "title", ...changes }));
+      return screen?.kind === "title" ? screen.note : undefined;
+    };
+    const gone = "The picture is still gone. Reload the page to get it back.";
+    expect(title({ lostPicture: "still-gone", canContinue: true })).toBe(
+      `${gone} Your run is saved.`,
+    );
+    expect(title({ lostPicture: "still-gone", canContinue: false })).toBe(gone);
+    expect(title({ lostPicture: "still-gone", canContinue: true, unsaved: "storage" })).toBe(gone);
+    expect(title({})).toBeNull();
     expect(hudModel(play(), run({ paused: true, unsaved: "newer" })).pause?.note).toBe(
       "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
     );

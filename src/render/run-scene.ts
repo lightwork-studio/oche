@@ -20,6 +20,7 @@ import {
 import { parseSeedInput } from "../core/run/seed";
 import { type RunSession, startRunSession } from "../core/run/session";
 import { shopView } from "../core/run/shop";
+import { desktopBridge } from "../platform/desktop";
 import { onLeave } from "../platform/leaving";
 import { createPatience, type Patience } from "../platform/patience";
 import { createProfileKeeper, type ProfileKeeper } from "../platform/profile-save";
@@ -98,6 +99,8 @@ export interface RunPage {
   readonly events: EventTarget;
   /** Whether the page is hidden now. */
   hidden(): boolean;
+  /** Whether the player can load the page again: true by default. In the desktop game they can't. */
+  readonly reloads?: boolean;
 }
 
 /** How often the run is saved while the player aims, in milliseconds of play. */
@@ -287,6 +290,7 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
     const page: RunPage = {
       events: window,
       hidden: () => document.visibilityState === "hidden",
+      reloads: desktopBridge(window) === null,
     };
     const game = createDailyGame(ctx.seed, { page, ...options });
     const guided = options.guide ?? options.start === undefined;
@@ -698,7 +702,7 @@ export function createRunGame(
   };
 
   const page = options.page ?? null;
-  const picture = page === null ? null : watchPicture(page.events);
+  const picture = page === null ? null : watchPicture(page.events, page.reloads);
   /** Pauses what the player got into without a picture, and says whether it did. */
   const pauseUnseen = (): boolean => {
     if (picture == null || picture.lost() === null || !canPause()) return false;

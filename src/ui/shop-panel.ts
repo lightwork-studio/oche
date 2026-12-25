@@ -32,7 +32,9 @@ import { traitIcon } from "./trait-icons";
  * the mouse gives the focus back, so Enter after a click on Reroll continues rather than rerolling
  * again; a button reached with Tab keeps it, and Enter presses it. While `blocked` says so (the
  * settings are open over the shop), the shop's keys do nothing. The second press of a double click doesn't
- * buy, sell or reroll once more, nor does that of a key or a gamepad's button (`double-press.ts`). A press on the shop never reaches
+ * buy, sell or reroll once more, nor does that of a key or a gamepad's button (`double-press.ts`). On a
+ * focused button it does nothing at all, since the focus may be on another one by then: what was bought can be
+ * sold out. A press on the shop never reaches
  * the game, so a click never throws a dart. Leaving the shop takes the focus off its buttons, so
  * Space steadies the breath again rather than pressing one.
  */
@@ -87,10 +89,12 @@ export function createShopPanel(
   sets.setAttribute("aria-label", "Sets");
 
   const foot = el("div", "hud-shop-foot");
-  const reroll = button("hud-action hud-action-quiet", "shop-reroll", () =>
-    act({ type: "reroll" }),
+  const reroll = button("hud-action hud-action-quiet", "shop-reroll", (clicks) =>
+    act({ type: "reroll" }, clicks),
   );
-  const leave = button("hud-action", "shop-continue", () => leaveShop());
+  const leave = button("hud-action", "shop-continue", (clicks) => {
+    if (clicks > 0 || !pressed.againOnFocus("onward")) leaveShop();
+  });
   leave.append(text(el("span"), "Continue"), keyHint("onward"));
   foot.append(reroll, leave);
 
@@ -112,9 +116,12 @@ export function createShopPanel(
   box.append(card);
   parent.append(box);
 
-  const isSecond = createDoublePress(() => performance.now());
-  const act = (action: ShopAction): void => {
-    if (!isSecond(JSON.stringify(action))) options.onShop(action);
+  const pressed = createDoublePress(() => performance.now());
+  /** Does what a key, a button of the gamepad or a click asks for. `clicks` is 0 for a focused button's press. */
+  const act = (action: ShopAction, clicks?: number): void => {
+    const what = JSON.stringify(action);
+    const second = clicks === 0 ? pressed.againOnFocus(what) : pressed.again(what, clicks);
+    if (!second) options.onShop(action);
   };
 
   let current: HudShop | null = null;
@@ -229,8 +236,8 @@ export function createShopPanel(
     const top = el("div", "hud-offer-top");
     top.append(text(el("span", "hud-offer-rarity"), c.rarityLabel));
     if (NUMBER_KEY.test(c.key)) top.append(keyCap(c.key));
-    const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, () =>
-      act({ type: "buy", item: c.item }),
+    const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, (clicks) =>
+      act({ type: "buy", item: c.item }, clicks),
     );
     fill(buy, c.action);
     buy.disabled = c.state !== "buy";
@@ -258,8 +265,10 @@ export function createShopPanel(
       if (o.level !== null) tags.prepend(text(el("span", "hud-owned-level"), o.level));
       about.append(tags);
     }
-    const sell = button("hud-action hud-action-quiet hud-owned-sell", `shop-sell-${o.slot}`, () =>
-      act({ type: "sell", slot: o.slot }),
+    const sell = button(
+      "hud-action hud-action-quiet hud-owned-sell",
+      `shop-sell-${o.slot}`,
+      (clicks) => act({ type: "sell", slot: o.slot }, clicks),
     );
     fill(sell, o.sell);
     row.append(about, sell);
@@ -348,14 +357,18 @@ function keyCap(key: string): HTMLElement {
 /**
  * A button that takes the mouse, without the press reaching the game. A click with the mouse
  * (`detail` counts its clicks; a press from the keyboard has 0) gives the focus back, so the shop's
- * Enter continues after it.
+ * Enter continues after it. `onClick` is told that count.
  */
-function button(className: string, testId: string, onClick: () => void): HTMLButtonElement {
+function button(
+  className: string,
+  testId: string,
+  onClick: (clicks: number) => void,
+): HTMLButtonElement {
   const b = el("button", className, testId);
   b.type = "button";
   b.addEventListener("click", (e) => {
     if (e.detail > 0) b.blur();
-    onClick();
+    onClick(e.detail);
   });
   b.addEventListener("pointerdown", (e) => e.stopPropagation());
   return b;

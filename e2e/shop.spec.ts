@@ -6,6 +6,7 @@ import type { Vec2 } from "../src/core/vec2";
 import { shopRun } from "../src/scenarios/runs";
 import type { HudShop } from "../src/ui/hud-model";
 import { price, refund, reroll } from "./content";
+import { focused, look, PAD, plugIn, tap } from "./gamepad";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 
@@ -34,6 +35,32 @@ function shopOf(state: State): HudShop {
   const screen = state.hud?.screen;
   if (screen?.kind !== "shop") throw new Error("the shop isn't on show");
   return screen;
+}
+
+/**
+ * Opens a shop for presses of whatever has the focus, with a gamepad or Enter. `wait` is the time between two of
+ * them: the page's clock stands still but for that, since a busy PC would stretch it.
+ */
+async function openForPresses(page: Page, way: "gamepad" | "Enter") {
+  await plugIn(page);
+  await page.goto(scenarioUrl("run-shop", "1"));
+  await waitForReady(page);
+  // The shop ignores its buttons for a moment once it is on show.
+  await advance(page, 400);
+  let now = await page.evaluate(() => performance.now());
+  const wait = async (ms: number): Promise<void> => {
+    now += ms;
+    await page.evaluate((at) => {
+      performance.now = () => at;
+    }, now);
+  };
+  await wait(0);
+  const press = async (): Promise<void> => {
+    if (way === "gamepad") return tap(page, PAD.a);
+    await page.keyboard.press("Enter");
+    await look(page);
+  };
+  return { press, wait };
 }
 
 test.describe("the shop", () => {
@@ -235,6 +262,67 @@ test.describe("the shop", () => {
     await page.waitForTimeout(400);
     await page.getByTestId("shop-sell-0").dblclick();
     expect(await shop()).toHaveLength(before.length + 1);
+  });
+
+  for (const way of ["gamepad", "Enter"] as const) {
+    test(`the second press with ${way} does nothing, wherever the first has moved the focus`, async ({
+      page,
+    }) => {
+      const { press, wait } = await openForPresses(page, way);
+      const state = async () => {
+        const now = await readState(page);
+        return { upgrades: now.run?.upgrades ?? [], gold: shopOf(now).gold };
+      };
+      const before = await state();
+      const offer = shopOf(await readState(page)).offers.find((o) => o.state === "buy");
+      if (offer === undefined) throw new Error("there is nothing on the counter to buy");
+      const button = `shop-buy-${offer.key}`;
+      await page.getByTestId(button).focus();
+      await look(page);
+      await press();
+      const bought = await state();
+      expect(bought.upgrades).toHaveLength(before.upgrades.length + 1);
+      // It is sold out, so another button has the focus now.
+      const next = await focused(page);
+      expect(next).toMatch(/^shop-/);
+      expect(next).not.toBe(button);
+      await wait(50);
+      await press();
+      expect(await state()).toEqual(bought);
+      expect((await readState(page)).run?.screen).toBe("shop");
+      // Later it is a press of its own.
+      await wait(400);
+      await press();
+      const after = await readState(page);
+      expect([after.run?.screen, after.run?.upgrades]).not.toEqual(["shop", bought.upgrades]);
+    });
+  }
+
+  test("Continue isn't pressed by the second press that the first has moved there", async ({
+    page,
+  }) => {
+    const { press, wait } = await openForPresses(page, "gamepad");
+    await page.getByTestId("shop-reroll").focus();
+    await press();
+    await page.getByTestId("shop-continue").focus();
+    await wait(50);
+    await press();
+    expect((await readState(page)).run?.screen).toBe("shop");
+    await press();
+    expect((await readState(page)).run?.screen).not.toBe("shop");
+  });
+
+  test("Enter held on Reroll rerolls once", async ({ page }) => {
+    const { wait } = await openForPresses(page, "Enter");
+    const { gold } = shopOf(await readState(page));
+    await page.getByTestId("shop-reroll").focus();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.down("Enter");
+      await look(page);
+      await wait(400);
+    }
+    await page.keyboard.up("Enter");
+    expect(shopOf(await readState(page)).gold).toBe(gold - reroll(0));
   });
 
   test("raises an upgrade the player has with every slot taken, and pawns it for half of it all", async ({
