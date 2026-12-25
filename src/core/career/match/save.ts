@@ -4,6 +4,7 @@ import { type PlaySnapshot, restorePlay, snapshotPlay } from "../../play/play";
 import { readPlaySnapshot } from "../../play/snapshot";
 import { createRngStream, MAX_STREAM_DRAWS, type RngStream } from "../../rng";
 import { NewerSaveError } from "../../save-file";
+import { MOST_LEGS } from "./format";
 import {
   type CareerMatch,
   configFor,
@@ -13,7 +14,7 @@ import {
   starterOf,
 } from "./match";
 import { type Heart, readHeart } from "./pressure";
-import type { Side } from "./score";
+import { PLAYER, type Side } from "./score";
 import {
   assertSetup,
   type MatchSetup,
@@ -85,6 +86,9 @@ export function restoreMatch(snapshot: MatchSnapshot): { match: CareerMatch; rng
     if (leg.set !== then.sets.length - 1 || leg.starter !== starterOf(setup, then)) {
       throw new RangeError(`leg ${i} doesn't fit the match`);
     }
+    if (setup.opponent === null && leg.winner !== PLAYER) {
+      throw new RangeError(`leg ${i} was won by an opponent who isn't there`);
+    }
     leg.tallies.forEach((tally, side) => {
       const out = tally.points === startScoreOf(setup);
       if (out !== (side === leg.winner) || out !== (tally.checkout !== null)) {
@@ -98,7 +102,7 @@ export function restoreMatch(snapshot: MatchSnapshot): { match: CareerMatch; rng
   if (winner !== null && finished !== undefined) {
     const rules = { startScore: startScoreOf(setup), doubleIn: setup.length.doubleIn === true };
     finished.tallies.forEach((tally, side) => {
-      if (!sameTally(tally, tallyOf(currentLeg(play.match), side, rules))) {
+      if (!sameDarts(tally, tallyOf(currentLeg(play.match), side, rules))) {
         throw new RangeError("the leg on show was thrown with other darts");
       }
     });
@@ -120,12 +124,13 @@ function replayed<T>(restore: () => T): T {
   }
 }
 
-function sameTally(a: LegTally, b: LegTally): boolean {
-  return (Object.keys(b) as (keyof LegTally)[]).every((k) => a[k] === b[k]);
+/**
+ * Whether both are the same darts. Only what no rule of counting can change is compared, so a save
+ * still loads when a later game counts attempts at a double, say, in another way.
+ */
+function sameDarts(a: LegTally, b: LegTally): boolean {
+  return a.darts === b.darts && a.points === b.points && a.checkout === b.checkout;
 }
-
-/** More legs than any match has. */
-const MOST_LEGS = 1000;
 
 /**
  * Reads a snapshot from data of unknown shape. Whether its parts fit is `restoreMatch`'s check. Throws a

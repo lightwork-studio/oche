@@ -1,6 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { checkoutSolver } from "../../ai/checkout";
+import { createBoardGeometry } from "../../board/geometry";
+import { currentLeg, replay } from "../../match/match";
 import { CAREER, TOUR } from "../game";
-import { newPlayer } from "../testing/careers";
+import { type LegTally, tallyOf } from "../match/tally";
+import { COUNTED_LEGS, MOST_PLAYED_LEGS, type PlayedLeg, trimPlayedLegs } from "../player/form";
+import { newPlayer, practised } from "../testing/careers";
 import { careerManager, quietly } from "../testing/manager";
 import { calendar, planOf } from "../tour/calendar";
 import type { Career, Message } from "../types";
@@ -15,6 +20,18 @@ const manager = careerManager(CAREER);
 /** The career's data as in the file, free to be damaged. */
 const dataOf = (career: Career) =>
   JSON.parse(JSON.stringify({ ...career, world: packWorld(career.world) }));
+
+const solver = checkoutSolver(createBoardGeometry());
+/** What a player has thrown of a leg from 501 after these darts. */
+function thrown(codes: string): LegTally {
+  const darts = codes.split(" ").map((code) => {
+    const target = solver.targets.find((t) => t.label === code);
+    if (target === undefined) throw new Error(`no bed ${code}`);
+    return target.hit;
+  });
+  const { state } = replay({ startScore: 501, players: 1 }, darts);
+  return tallyOf(currentLeg(state), 0, { startScore: 501, doubleIn: false });
+}
 
 const rich = (career: Career): Career => ({
   ...career,
@@ -71,6 +88,32 @@ describe("a career's save", () => {
     for (const { event } of full.week.booked) left = CAREER.leave(left, event);
     expect(left.declined).toHaveLength(full.week.booked.length);
     expect(decodeCareer(encodeCareer(left))).toEqual(left);
+  });
+
+  it("reads back with legs of 11 darts, and with as many played legs as are ever kept", () => {
+    const [whole] = practised(begun).playedLegs;
+    if (whole === undefined) throw new Error("nothing was played");
+    const eleven = [
+      "T20 T20 S20 T20 T20 S20 T20 T20 S1 T20 D20",
+      "T20 T20 S20 T20 T20 S20 T19 T12 S18 T20 Bull",
+    ].map((codes): PlayedLeg => ({ ...whole, tally: thrown(codes) }));
+    expect(eleven.map((l) => [l.tally.darts, l.tally.checkout])).toEqual([
+      [11, 100],
+      [11, 110],
+    ]);
+    const left: PlayedLeg = { ...whole, tally: thrown("T20"), leftAt: 441 };
+    const played = [
+      ...eleven,
+      ...Array.from({ length: COUNTED_LEGS - eleven.length }, () => whole),
+      ...Array.from({ length: 2 * MOST_PLAYED_LEGS }, () => ({ ...left })),
+    ];
+    const full = { ...begun, playedLegs: trimPlayedLegs(played) };
+    expect(full.playedLegs).toHaveLength(MOST_PLAYED_LEGS);
+    expect(full.playedLegs.slice(0, 2)).toEqual(eleven);
+    expect(decodeCareer(encodeCareer(full))).toEqual(full);
+    const more = dataOf(full);
+    more.playedLegs.push(left);
+    expect(() => readCareer(more)).toThrow(RangeError);
   });
 
   it("has room for all a season can bring", () => {

@@ -35,6 +35,9 @@ export interface CareerOpponent {
   readonly nerve: number;
 }
 
+/** The best average an opponent can have, on any difficulty. The opponent AI can't throw much better. */
+export const MOST_AVERAGE = 175;
+
 export const CAREER_START_SCORE = 501;
 
 export function startScoreOf({ startScore = CAREER_START_SCORE }: MatchSetup): number {
@@ -137,7 +140,7 @@ function readOpponent(value: unknown, path: string): CareerOpponent {
   const o = readObject(value, path, ["name", "profile", "nerve"]);
   const p = readObject(o.profile, `${path}.profile`, ["average", "checkoutRate"]);
   const profile: OpponentProfile = {
-    average: readNumber(p.average, `${path}.profile.average`, { min: 1, max: 175 }),
+    average: readNumber(p.average, `${path}.profile.average`, { min: 1, max: MOST_AVERAGE }),
     checkoutRate: readNumber(p.checkoutRate, `${path}.profile.checkoutRate`, {
       min: 0.001,
       max: 0.99,

@@ -1,5 +1,5 @@
 import type { LegTally } from "../match/tally";
-import { type Attributes, MAX_ATTRIBUTE, overallOf } from "./attributes";
+import { ATTRIBUTES, type Attributes, MAX_ATTRIBUTE } from "./attributes";
 import {
   DIFFICULTY_TABLE,
   type Difficulty,
@@ -46,64 +46,103 @@ export interface PlayerStrength {
   readonly nerve: number;
 }
 
-/** Only this many of the last played legs count. */
+/** Only this many of the last whole legs count, and what was thrown in legs left since then. */
 export const COUNTED_LEGS = 30;
+/** No list `trimPlayedLegs` gives is longer, however many legs were left. */
+export const MOST_PLAYED_LEGS = 120;
 /** How far below what was thrown a simulated match is played: simulating never beats playing. */
 const HONEST = 0.97;
 /**
  * What the hand is expected to throw counts as this many legs, and as this many darts at a double, at
- * first. It counts less with every leg played, but a tenth of it stays, so that no run of bad luck makes
- * a player who can't throw at all.
+ * first. The legs count less with every one played, but a tenth stays, so that no run of bad luck makes a
+ * player who can't throw at all.
  */
 const GUESS_LEGS = 2;
 const GUESS_DOUBLES = 12;
 const LEAST_GUESS = 0.1;
+/** Whoever scores better hits doubles better by this power of it, as the test bots of any skill do. */
+const DOUBLES_FOLLOW = 1.5;
+/**
+ * The share of the darts at a double a leg of a match has, against a leg thrown to its end: whoever
+ * loses it hardly gets to them. Measured with the test bots against somebody as good.
+ */
+const DOUBLES_IN_A_MATCH = 0.6;
 /** Nobody is simulated worse than this. The opponent AI can't throw much worse either. */
 const LEAST = { average: 8, finishing: 0.01 } as const;
 
 const START_SCORE = 501;
 
 /**
- * How the player throws fresh and without pressure: what they really threw in their last played legs, a
- * little lower. `legs` are their played legs (`playedLegsOf`), oldest first, and the last 30 count.
+ * The legs `strengthOf` needs, for the career to keep: the last `COUNTED_LEGS` that were played to
+ * their end, and all that were left since. A leg that was left never pushes out a whole one, so nobody
+ * loses what they have shown by leaving matches. Of more than `MOST_PLAYED_LEGS` the left ones with the
+ * fewest darts go first, the oldest of them before the others.
+ */
+export function trimPlayedLegs(legs: readonly PlayedLeg[]): readonly PlayedLeg[] {
+  const whole = legs.flatMap(({ leftAt }, i) => (leftAt === null ? [i] : []));
+  const recent = legs.slice(
+    whole.at(-COUNTED_LEGS - 1) === undefined ? 0 : whole.at(-COUNTED_LEGS),
+  );
+  const over = recent.length - MOST_PLAYED_LEGS;
+  if (over <= 0) return recent;
+  const gone = new Set(
+    recent
+      .filter((leg) => leg.leftAt !== null)
+      .sort((a, b) => a.tally.darts - b.tally.darts)
+      .slice(0, over),
+  );
+  return recent.filter((leg) => !gone.has(leg));
+}
+
+/**
+ * How the player throws fresh and without pressure, over whole matches against somebody as good: what
+ * they really threw in their last legs, a little lower. `legs` are their played legs (`playedLegsOf`),
+ * oldest first (`trimPlayedLegs`).
  *
- * Training moves it on until the next played leg: every leg counts as it would have gone with today's
- * attributes, by how much more a hand like today's is expected to throw (`expectedOf`). So does a
- * hand that gets worse. With few legs played or none, the expectation itself fills in.
- *
- * A leg the player left counts by its darts, as the part of a whole leg they are: the first darts score
- * more than the last, so their points alone would say too much.
+ * Every dart is held against what an average player's hand like theirs was expected to do with it: the
+ * darts on the way down by the points they took off, those at a double by how many hit. So the two say
+ * how much better or worse this player is than an average one, whether a leg was played to its end or
+ * left after a dart. That goes on top of what today's hand is expected to throw, so training counts
+ * at once, and so does a hand that gets worse. With few legs or none, the expectation fills in.
  */
 export function strengthOf(
   attributes: Attributes,
   legs: readonly PlayedLeg[] = [],
   difficulty: Difficulty = FRESH.difficulty,
 ): PlayerStrength {
-  const now = expectedOf(attributes, { ...FRESH, difficulty });
-  let room = COUNTED_LEGS;
-  let [points, darts, doubles, hit] = [0, 0, 0, 0];
-  for (let i = legs.length - 1; i >= 0 && room > 0; i--) {
-    const { tally, leftAt, attributes: with_, shape, pressure } = legs[i] as PlayedLeg;
+  const now = paceOf(expectedOf(attributes, { ...FRESH, difficulty }));
+  let [expected, darts, hits, expectedHits, worth] = [0, 0, 0, 0, 0];
+  for (const { tally, leftAt, attributes: with_, shape, pressure } of trimPlayedLegs(legs)) {
     if (tally.darts === 0) continue;
-    const then = expectedOf(with_, shape, pressure, tally.doubles / tally.darts);
-    const share = leftAt === null ? 1 : tally.darts / (tally.darts + dartsFrom(leftAt, then));
-    room -= share;
-    points += leftAt === null ? tally.points : share * START_SCORE;
-    darts += (tally.darts * then.average) / now.average;
-    doubles += (tally.doubles * then.finishing) / now.finishing;
-    hit += tally.doublesHit;
+    const then = paceOf(expectedOf(with_, shape, pressure, tally.doubles / tally.darts));
+    const share = tally.points / START_SCORE;
+    worth += leftAt === null ? 1 : share;
+    expected += share * then.down;
+    darts += Math.max(0, tally.darts - tally.doubles - tally.starts);
+    expectedHits += tally.doubles * then.finishing;
+    hits += tally.doublesHit;
   }
-  const guess = Math.max(LEAST_GUESS, room / COUNTED_LEGS);
-  const guessed = GUESS_LEGS * guess * START_SCORE;
-  points += guessed;
-  darts += (guessed * 3) / now.average;
-  doubles += GUESS_DOUBLES * guess;
-  hit += GUESS_DOUBLES * guess * now.finishing;
+  const guess = GUESS_LEGS * Math.max(LEAST_GUESS, 1 - worth / COUNTED_LEGS) * now.down;
+  const scores = Math.max(0.05, (expected + guess) / (darts + guess));
+  const guessed = GUESS_DOUBLES * now.finishing;
+  const finishes = (hits + guessed * scores ** DOUBLES_FOLLOW) / (expectedHits + guessed);
+  const finishing = Math.min(0.95, Math.max(LEAST.finishing, now.finishing * finishes));
+  const down = now.down / scores;
+  const atDoubles = DOUBLES_IN_A_MATCH * Math.min(1 / finishing, down);
   return {
-    average: Math.max(LEAST.average, (HONEST * points * 3) / darts),
-    finishing: Math.min(0.95, Math.max(LEAST.finishing, (HONEST * hit) / doubles)),
+    average: Math.max(LEAST.average, (HONEST * 3 * START_SCORE) / (down + atDoubles)),
+    finishing: Math.max(LEAST.finishing, HONEST * finishing),
     nerve: nerveOf(attributes),
   };
+}
+
+/** A whole leg in darts: those on the way down from 501 to a double, and the rate at the double. */
+function paceOf({ average, finishing }: Expected): {
+  readonly down: number;
+  readonly finishing: number;
+} {
+  const whole = (3 * START_SCORE) / average;
+  return { down: whole - Math.min(1 / finishing, whole / 2), finishing };
 }
 
 /** A nerve as the tour counts it, where 50 changes nothing. */
@@ -132,6 +171,8 @@ export function strengthIn(
   };
 }
 
+type Expected = Pick<PlayerStrength, "average" | "finishing">;
+
 const CALM: Pressures = Object.freeze({ scoring: 0, finishing: 0 });
 
 /**
@@ -144,34 +185,64 @@ export function expectedOf(
   shape: Shape = FRESH,
   { scoring, finishing }: Pressures = CALM,
   atDoubles = 0,
-): Pick<PlayerStrength, "average" | "finishing"> {
-  const overall = overallOf(inShape(attributes, shape));
+): Expected {
+  const now = inShape(attributes, shape);
+  const level = levelOf(now, WORTH.average);
   const { feels } = handOf(attributes, shape);
   const still = DIFFICULTY_TABLE[shape.difficulty].sway * tiredness(shape.freshness);
   const wider = (pressure: number): number => still * (1 + HEART * pressure * feels);
-  const [average, atRate] = plainly(overall);
+  const [average] = plainly(level);
+  const [, atRate] = plainly(levelOf(now, WORTH.finishing));
   const pressure = scoring + (finishing - scoring) * atDoubles;
   // The steadier the hand, the less it minds.
-  const minds = 1 - (overall / MAX_ATTRIBUTE) ** 2;
+  const minds = 1 - (level / MAX_ATTRIBUTE) ** 2;
   return {
     average: average / wider(pressure) ** (COSTS.average * minds),
     finishing: atRate / wider(finishing) ** (COSTS.finishing * minds),
   };
 }
 
+/**
+ * How much each attribute counts towards the average and the finishing rate: what it changes by itself for
+ * the test bots, as a share of what all six do. The overall (`OVERALL_WEIGHTS`) is for the player to
+ * see, and Nerve counts there although it does nothing without pressure.
+ */
+const WORTH: Readonly<Record<"average" | "finishing", Attributes>> = {
+  average: {
+    steadiness: 0.4,
+    rhythm: 0.08,
+    grouping: 0.15,
+    breath: 0.3,
+    finishing: 0.07,
+    nerve: 0,
+  },
+  finishing: {
+    steadiness: 0.38,
+    rhythm: 0.06,
+    grouping: 0.145,
+    breath: 0.25,
+    finishing: 0.165,
+    nerve: 0,
+  },
+};
+
+function levelOf(attributes: Attributes, weights: Attributes): number {
+  return ATTRIBUTES.reduce((sum, a) => sum + attributes[a] * weights[a], 0);
+}
+
 /** Average and finishing rate of skill 3 on professional with every attribute at 0, 10, 20 and so on. */
 const PLAINLY: readonly (readonly [average: number, finishing: number])[] = [
-  [25.5, 0.05],
-  [26.6, 0.05],
-  [30.7, 0.07],
-  [36.7, 0.08],
-  [44, 0.11],
-  [53.5, 0.17],
-  [61.8, 0.21],
-  [77.7, 0.33],
-  [84.7, 0.38],
-  [89.1, 0.4],
-  [94.3, 0.43],
+  [25.6, 0.05],
+  [26.3, 0.05],
+  [30.6, 0.07],
+  [37.1, 0.09],
+  [45.7, 0.13],
+  [53.2, 0.16],
+  [62.8, 0.22],
+  [77.3, 0.31],
+  [85.2, 0.39],
+  [88.9, 0.4],
+  [93.9, 0.43],
 ];
 
 function plainly(overall: number): readonly [average: number, finishing: number] {
@@ -200,14 +271,4 @@ export function spreadOf(attributes: Attributes, shape: Shape, pressure: number)
   const fresh = expectedOf(attributes, { ...FRESH, difficulty: shape.difficulty });
   const now = expectedOf(attributes, shape, { scoring: pressure, finishing: pressure });
   return (fresh.average / now.average) ** (1 / SCATTER_COSTS);
-}
-
-/** The darts it takes on from `score`: first down to a double, then at it. */
-function dartsFrom(
-  score: number,
-  { average, finishing }: Pick<PlayerStrength, "average" | "finishing">,
-): number {
-  const whole = (START_SCORE * 3) / average;
-  const atDouble = Math.min(1 / finishing, whole / 2);
-  return atDouble + ((whole - atDouble) * score) / START_SCORE;
 }

@@ -13,7 +13,7 @@ import { readMatchSnapshot, restoreMatch } from "../match/save";
 import { readShape } from "../match/setup";
 import { readTally } from "../match/tally";
 import { ATTRIBUTES, type Attribute, readAttributes } from "../player/attributes";
-import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
+import { MOST_PLAYED_LEGS, type PlayedLeg } from "../player/form";
 import { DIFFICULTIES, MAX_FORM } from "../player/hand";
 import { calendar, planOf, weekIndex } from "../tour/calendar";
 import type { EventId, EventKind } from "../tour/types";
@@ -542,7 +542,7 @@ const career = fields<Career>({
   lastWeek: maybe(weekReport),
   belongings,
   contracts: list(contract, 20),
-  playedLegs: list(playedLeg, COUNTED_LEGS),
+  playedLegs: list(playedLeg, MOST_PLAYED_LEGS),
   match: maybe(match),
   drill: maybe(drill),
   messages: list(message, 1000),

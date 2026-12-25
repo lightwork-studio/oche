@@ -195,12 +195,14 @@ it("never gets stuck for somebody who makes ordinary choices and has nothing lef
   let clear = 0;
   while (career.world.season <= 3) {
     career = plain.step(career);
-    if (clear === 0 && career.money.debt === 0) clear = at(career);
+    if (clear === 0 && career.money.debt === 0) {
+      clear = at(career);
+      expect(career.belongings.job).toBe(true);
+    }
   }
   expect(clear).toBeGreaterThan(0);
   expect(clear).toBeLessThan(2 * 52);
   const [first, second, third] = career.history;
-  expect(career.belongings.job).toBe(true);
   // Better every year, and more to play: there is money for the opens and for the School.
   expect(second?.overall).toBeGreaterThan((first?.overall ?? 99) + 5);
   expect(third?.overall).toBeGreaterThan((second?.overall ?? 99) + 5);
