@@ -101,11 +101,11 @@ describe("the calendar", () => {
     }
   });
 
-  it("takes one to five days for an event, but for the World Championship", () => {
+  it("takes one to four days for an event, but for the World Championship", () => {
     for (const plan of season) {
       const days = daysOf(plan).length;
       expect(days).toBeGreaterThan(0);
-      expect(days).toBeLessThanOrEqual(plan.kind === "world" ? 7 : plan.kind === "groups" ? 6 : 5);
+      expect(days).toBeLessThanOrEqual(plan.kind === "world" ? 7 : 4);
     }
   });
 
