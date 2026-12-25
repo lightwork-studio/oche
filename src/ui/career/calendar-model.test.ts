@@ -53,18 +53,26 @@ describe("withdrawing", () => {
       for (const event of source.career.world.entries) {
         const view = eventOf(source, event);
         if (view === null) continue;
-        let allowed = true;
-        try {
-          source.api.leave(source.career, event);
-        } catch {
-          allowed = false;
-        }
+        const allowed = source.api.previewLeave(source.career, event).ok;
         expect(view.action === "leave", view.name).toBe(allowed);
         const plan = calendarIn(source).find((p) => p.id === event);
         if (allowed && plan?.week === source.career.world.week) offered++;
       }
     }
     expect(offered).toBeGreaterThan(0);
+  });
+});
+
+describe("an event the player has left", () => {
+  it("stays left, and says so, whatever is entered by itself", () => {
+    const night = pub.career.world.entries.find((id) => eventOf(pub, id)?.action === "leave") ?? "";
+    expect(eventOf(pub, night)?.action).toBe("leave");
+    const left = pub.api.leave(pub.career, night);
+    const view = eventOf(at(pub, left), night);
+    expect(view).toMatchObject({ state: "open", action: "enter" });
+    expect(view?.text).not.toContain("by itself");
+    const next = pub.api.goOn(left);
+    expect(next.world.entries).not.toContain(night);
   });
 });
 

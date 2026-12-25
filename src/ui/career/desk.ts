@@ -324,7 +324,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     }
     const money = el("div", "career-stand", "career-balance");
     money.append(
-      line("In the bank", "career-label"),
+      line(strip.balanceLabel, "career-label"),
       box("career-stand-value", text(el("span"), strip.balance)),
     );
     top.replaceChildren(

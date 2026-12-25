@@ -605,6 +605,11 @@ hours in, so it is calmer than the screens over the board:
 - **Green and claret** only say that something went up or down, and a sign or an arrow says it too.
 - **What scrolls fades** at the edge there is more behind (`.career-fades`), and lists stop at whole rows.
 - **Faces** are drawn from the person and their age. The same person always has the same face.
+- **No tutorial.** What a newcomer can't know stands as one quiet line where the question comes up, and goes
+  once it is answered: the four steps to the tour until there has been a card, that a line of the week can be
+  pressed in the first season, and what a list counts under its title.
+- **Nothing happens behind the player's back.** What is entered by itself, what a trip or a pair of darts takes,
+  and what couldn't be saved are all said on the page they belong to.
 
 ## Reference screenshots
 
