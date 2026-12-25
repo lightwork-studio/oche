@@ -180,7 +180,7 @@ describe("the fifty-eight upgrades", () => {
       [
         ...["fresh-flights", "bar-towel", "lodestone-tips", "house-rules"],
         ...["top-shelf-only", "wild-double", "last-gasp", "all-on-red", "shanghai"],
-        ...["same-as-before", "seating-plan", "one-for-the-road"],
+        ...["top-me-up", "seating-plan", "one-for-the-road"],
         ...["bull-market", "prize-cheque", "gold-watch"],
         ...["bed-and-breakfast", "round-figures", "danger-money"],
         ...["tab-runner", "silver-service", "same-again", "tip-jar", "crowd-pleaser"],

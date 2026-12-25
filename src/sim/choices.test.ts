@@ -58,6 +58,24 @@ describe("the bot in the shop", () => {
     expect(run.gold).toBe(1);
   });
 
+  it("goes for what it wants before anything else, and keeps it", () => {
+    const start = inShop(130, [], ["fat-wire", "top-shelf-only", "bull-market"]);
+    const shopping = (run: RunState, wants: string[]) => {
+      let current = run;
+      const act = (action: ShopAction) => {
+        const result = shopAct(current, action, GAME_CONTENT, SHOP);
+        if (result.ok) current = result.run;
+        return result;
+      };
+      return goShopping(run, act, exact(5), GAME_CONTENT, SHOP, createRng("wants"), wants);
+    };
+    expect(shopping(start, ["bull-market"]).bought[0]).toBe("bull-market");
+    const full = ["bull-market", "chalked-fingers", "slow-pulse", "fat-wire"];
+    const swap = inShop(115, full, ["lodestone-tips", null, null]);
+    expect(shopping(swap, []).sold[0]).toBe("bull-market");
+    expect(shopping(swap, ["bull-market"]).sold).not.toContain("bull-market");
+  });
+
   it("rerolls a counter with nothing worth having, at most its policy's times a visit", () => {
     const full = ["ice-in-the-veins", "lodestone-tips", "old-faithful", "top-shelf-only"];
     const poor = { ...exact(5), rerollShare: 0 };

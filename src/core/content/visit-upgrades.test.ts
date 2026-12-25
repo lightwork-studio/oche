@@ -11,8 +11,10 @@ import {
   startMatch,
   type Visit,
 } from "../match/match";
+import { checkoutScore } from "../match/plain-score";
 import {
   DEFAULT_PLAY_TIMING,
+  endsOnDoubles,
   HUMAN_SEAT,
   type PlayConfig,
   startPlay,
@@ -26,6 +28,7 @@ import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { shutNumbers } from "./quirks";
+import { lastDartScore } from "./visit-factories";
 
 /** The upgrades about a whole visit or leg, each dart of it thrown through the match as play counts it. */
 
@@ -56,13 +59,19 @@ interface Played {
 function throwAll(
   pipeline: EffectPipeline,
   mine: string,
-  { theirs = "", startScore = 501, crowd = ECONOMY.crowd.start } = {},
+  {
+    theirs = "",
+    startScore = 501,
+    crowd = ECONOMY.crowd.start,
+    stayFrom,
+  }: { theirs?: string; startScore?: number; crowd?: number; stayFrom?: number } = {},
 ): Played {
   const own = pipeline.match(DEFAULT_MATCH_CONFIG, {}).ownDarts;
   let match = startMatch({
     startScore,
     firstStarter: 0,
     ...(own === undefined ? {} : { visitDarts: [own] }),
+    ...(stayFrom === undefined ? {} : { stayFrom }),
   }).state;
   let states = pipeline.initialStates();
   let economy: EconomyState = { ...startEconomy(ECONOMY), crowd };
@@ -127,16 +136,19 @@ function sway(pipeline: EffectPipeline, index: number, crowd = 0): number {
   return params.sway.amplitudeMm / DEFAULT_THROW_PARAMS.sway.amplitudeMm;
 }
 
+/** A leg from `startScore` with only the player, on `pipeline`. */
+const alone = (pipeline: EffectPipeline, startScore: number): PlayConfig => ({
+  board: NO_MODIFIERS,
+  throw: DEFAULT_THROW_PARAMS,
+  effects: pipeline,
+  seats: [HUMAN_SEAT],
+  match: { startScore },
+  ...DEFAULT_PLAY_TIMING,
+});
+
 /** The checkout hint for the player on `startScore` with `pipeline`, as bed names. */
 function hint(pipeline: EffectPipeline, startScore: number): string | null {
-  const config: PlayConfig = {
-    board: NO_MODIFIERS,
-    throw: DEFAULT_THROW_PARAMS,
-    effects: pipeline,
-    seats: [HUMAN_SEAT],
-    match: { startScore },
-    ...DEFAULT_PLAY_TIMING,
-  };
+  const config = alone(pipeline, startScore);
   const { checkout } = summarizePlay(startPlay(config, createRng("hint")), config);
   return checkout?.map((t) => t.label).join(" ") ?? null;
 }
@@ -174,13 +186,13 @@ describe("the upgrades that score by what came before", () => {
     expect(points).toEqual([25, 96, 60, 50, 80, 2]);
   });
 
-  it("Same as Before gives the last dart the best score of the visit, if it scores", () => {
-    const own = owning("same-as-before");
+  it("Top Me Up gives the last dart the best score of the visit, if it scores", () => {
+    const own = owning("top-me-up");
     expect(throwAll(own, "T20 S1 S5").points).toEqual([60, 1, 60]);
     expect(throwAll(own, "S5 S1 T20").points).toEqual([5, 1, 60]);
     expect(throwAll(own, "T20 S1 -").points).toEqual([60, 1, 0]);
     // What the best dart was counted for, other upgrades included.
-    const both = throwAll(together(["same-as-before", "brass-barrels"]), "T20 S1 S5");
+    const both = throwAll(together(["top-me-up", "brass-barrels"]), "T20 S1 S5");
     expect(both.points).toEqual([72, 1, 72]);
   });
 
@@ -191,21 +203,61 @@ describe("the upgrades that score by what came before", () => {
     expect(points).toEqual([60, 20, 20, 90, 20, 86, 60, 20, 20]);
   });
 
-  it("All on Red makes the bull worth 150 and the outer bull nothing, down to 170", () => {
+  it("Answer Back waits for the player's own visit when the rival stays at the oche", () => {
+    // Winner Stays On: from 100 the rival throws again, and scores little the second time.
+    const { points } = throwAll(owning("answer-back"), "S20 S20 S20 T20 S1 S1 T20 S1 S1", {
+      theirs: "T20 S20 S20 S1 S1 S1 S1 S1 S1",
+      stayFrom: 100,
+    });
+    expect(points).toEqual([20, 20, 20, 90, 1, 1, 60, 1, 1]);
+  });
+
+  it("gives a bonus that leaves 2, and none that leaves 1, by the whole points that count", () => {
+    const score = (factor: number, remaining: number): number => {
+      const effect = lastDartScore.create({
+        ...{ id: "last", priority: lastDartScore.priority, scope: "player" },
+        numbers: { above: 170, factor },
+      });
+      const dart = { player: 0, own: true, leg: 0, index: 2, dartsAllowed: 3, remaining };
+      return createPipeline([effect]).score(bed("T20"), {}, dart).hit.score;
+    };
+    expect([203, 202, 201, 200].map((left) => score(10 / 3, left))).toEqual([200, 200, 60, 60]);
+    // 200.4 is counted as 200, so it leaves 2 of 202 as well.
+    expect(score(3.34, 202)).toBe(200);
+    expect(score(3.34, 201)).toBe(60);
+  });
+
+  it("counts nothing for a dart whose bust was forgiven", () => {
+    // From 50 the treble busts and is forgiven. The single and the double alone make no Shanghai.
+    const forgiving = (id: string, darts: string) =>
+      throwAll(together([id, "lucky-bounce"]), darts, { startScore: 50 });
+    const shanghai = forgiving("shanghai", "T20 S20 D20");
+    expect(shanghai.match.winner).toBeNull();
+    expect(forgiving("shanghai", "T20 S20").states.shanghai).toEqual(["S20"]);
+    expect(forgiving("top-me-up", "T20 S20").states["top-me-up"]).toBe(20);
+    expect(forgiving("top-me-up", "T20").states["top-me-up"]).toBe(0);
+  });
+
+  it("All on Red makes the bull worth 100 and the outer bull nothing, down to 170", () => {
     const own = owning("all-on-red");
-    expect(throwAll(own, "BULL 25 T20").points).toEqual([150, 0, 60]);
+    expect(throwAll(own, "BULL 25 T20").points).toEqual([100, 0, 60]);
     expect(throwAll(own, "BULL 25 25", { startScore: 170 }).points).toEqual([50, 25, 25]);
   });
 
   it("never busts the player by a bonus: the dart scores what it would without", () => {
-    // 150 from the bull and half as much again with Cannonballs at the top is 225, and 200 is left.
+    // 100 from the bull, half as much again with Cannonballs at the top, and Last Word on top of that.
     const pipeline = createPipeline(
-      upgradeEffects(["all-on-red", "cannonballs"], GAME_CONTENT, { cannonballs: 3 }),
+      upgradeEffects(["all-on-red", "cannonballs", "last-word"], GAME_CONTENT, {
+        cannonballs: 3,
+        "last-word": 3,
+      }),
     );
-    expect(throwAll(pipeline, "BULL", { startScore: 301 }).points).toEqual([225]);
-    const near = throwAll(pipeline, "BULL", { startScore: 200 });
-    expect(near.points).toEqual([75]);
-    expect(near.match.legs[0]?.current?.darts[0]?.outcome).toBe("scored");
+    const far = throwAll(pipeline, "S1 S1 BULL", { startScore: 501 });
+    const near = throwAll(pipeline, "S1 S1 BULL", { startScore: 202 });
+    expect(far.points).toEqual([1, 1, 225]);
+    // With 200 left, Last Word adds nothing to the 150.
+    expect(near.points).toEqual([1, 1, 150]);
+    expect(near.mine[0]).toMatchObject({ bust: null, scored: 152 });
   });
 });
 
@@ -307,6 +359,26 @@ describe("the upgrades that finish or lengthen a visit", () => {
     expect(far.basePay).toBe(far.economy.gold);
   });
 
+  it.each([
+    ["S20 D20 T20", 180],
+    ["S20 D20 T20", 171],
+    ["S19 D19 T19", 171],
+    ["T20 S20 D20", 175],
+    ["S20 D20 T20", 150],
+  ])("Shanghai with %s from %i is one, and no 180", (darts, startScore) => {
+    const { match, mine, rewards } = throwAll(owning("shanghai"), darts, { startScore });
+    expect(match.winner).toBe(0);
+    expect(mine[0]?.darts.at(-1)?.outright).toBe(true);
+    expect(rewards.map((r) => r.kind)).toEqual(["dart", "dart", "dart", "checkout"]);
+    expect(checkoutScore(mine[0] as Visit)).toBe(Math.min(170, startScore));
+  });
+
+  it("a finish on the double needed is a checkout, whatever the Shanghai says of it", () => {
+    const { mine } = throwAll(owning("shanghai"), "T20 S20 D20", { startScore: 120 });
+    expect(mine[0]).toMatchObject({ checkout: true });
+    expect(mine[0]?.darts.at(-1)).not.toHaveProperty("outright");
+  });
+
   it("Shanghai gives nothing for a number that is shut", () => {
     const quirk = "shuts-number";
     const pipeline = createPipeline([
@@ -340,6 +412,16 @@ describe("the upgrades that finish or lengthen a visit", () => {
     expect(hint(own, 100)).toBe("T20 D20");
   });
 
+  it("a leg with Last Gasp doesn't only end on doubles, though its first dart does", () => {
+    const only = (pipeline: EffectPipeline): boolean => {
+      const config = alone(pipeline, 501);
+      return endsOnDoubles(startPlay(config, createRng("ends")), config);
+    };
+    expect(only(nothing)).toBe(true);
+    expect(only(owning("last-word"))).toBe(true);
+    expect(only(owning("last-gasp"))).toBe(false);
+  });
+
   it("Go On, Then brings a dart to the visit after a poor one, once", () => {
     const own = owning("go-on-then");
     const darts = (mine: string, startScore = 501): number[] =>
@@ -351,7 +433,10 @@ describe("the upgrades that finish or lengthen a visit", () => {
     expect(darts("- - - S20 S1 S1 S1 S1 S1 S1 S1")).toEqual([3, 4, 4]);
   });
 
-  it("One for the Road adds a dart to every visit, and trebles score double", () => {
+  it("One for the Road adds a dart to every visit, and trebles score double down to 170", () => {
+    const low = throwAll(owning("one-for-the-road"), "T20 T20 T20", { startScore: 210 });
+    expect(low.points).toEqual([40, 60, 60]);
+    expect(hint(owning("one-for-the-road"), 170)).toBe("T20 T20 Bull");
     const own = throwAll(owning("one-for-the-road"), "T20 T20 T20 T20 S20 D20 BULL S20");
     expect(own.points).toEqual([40, 40, 40, 40, 20, 40, 50, 20]);
     expect(own.mine.map((v) => v.dartsAllowed)).toEqual([4, 4]);
@@ -417,7 +502,7 @@ describe("the House Band", () => {
 describe("a saved leg with these upgrades", () => {
   const KEEPS = [
     ...["due-one", "two-of-a-kind", "answer-back", "down-the-stairs", "through-the-middle"],
-    ...["follow-your-nose", "go-on-then", "shanghai", "same-as-before", "bed-and-breakfast"],
+    ...["follow-your-nose", "go-on-then", "shanghai", "top-me-up", "bed-and-breakfast"],
   ];
   const legs = ["T20 S5 S1 S20", "S1 S1 S1 T19", "25", "S20 S5 S1 25 BULL", "T20 D20"];
 

@@ -31,6 +31,7 @@ import {
   findCheckoutAcross,
   finishesFromOne,
 } from "./checkout";
+import type { Target } from "./targets";
 
 const REGULATION = createBoardGeometry();
 const BOGEYS = [159, 162, 163, 165, 166, 168, 169];
@@ -513,6 +514,31 @@ describe("findCheckout with scoring effects", () => {
         }
       }
     }
+  });
+
+  it("plans the same score apart by which dart of the visit it is for", () => {
+    // The second dart finishes nothing, so 61 takes three though its lefts were tried with two.
+    const plain = scorerOf();
+    const never: HitScorer = (hit) => ({ ...plain(hit), canFinish: false });
+    const later = [never, plain].map((scorer) => ({ scorer, steps: [] }));
+    const route = findCheckoutAcross(61, 3, REGULATION, never, [], later);
+    // The best of them all, as if no route of two darts had been looked for.
+    const darts = checkoutSolver(REGULATION).targets;
+    const best = darts
+      .flatMap((a) => darts.map((b) => [a, b] as const))
+      .flatMap(([a, b]) => {
+        const last = 61 - a.hit.score - b.hit.score;
+        return last < 2
+          ? []
+          : (findCheckout(last, 1, REGULATION)?.darts ?? []).map((c) => [a, b, c]);
+      })
+      .map((all) => {
+        const solver = checkoutSolver(REGULATION);
+        const [a, b, c] = all as [Target, Target, Target];
+        return solver.setupPenalty(a) + solver.setupPenalty(b) + solver.finishPenalty(c);
+      });
+    expect(route?.darts).toHaveLength(3);
+    expect(route?.penalty).toBe(Math.min(...best));
   });
 
   it("scores each bed once per step, and works a route out from those scores", () => {

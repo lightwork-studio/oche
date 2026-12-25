@@ -831,7 +831,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "upgrade",
     name: "Last Gasp",
     description:
-      "Any port in a storm: with 40 or less left, the last dart of a visit can finish the leg on any bed.",
+      "With 40 or less left, the last dart of a visit can finish the leg on any bed. From 1, any dart can.",
     rarity: "rare",
     tags: ["darts", "finish"],
     traits: ["band", "double"],
@@ -842,11 +842,11 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "upgrade",
     name: "All on Red",
     description:
-      "With more than 170 left, your bull is worth 150 and your outer bull nothing at all.",
+      "With more than 170 left, your bull is worth 100 and your outer bull nothing at all.",
     rarity: "rare",
     tags: ["darts"],
     traits: ["bull"],
-    effect: { type: "bull-bet", numbers: { above: 170, bull: 3 } },
+    effect: { type: "bull-bet", numbers: { above: 170, bull: 2 } },
   },
   {
     id: "shanghai",
@@ -860,9 +860,9 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     effect: { type: "shanghai", numbers: {} },
   },
   {
-    id: "same-as-before",
+    id: "top-me-up",
     kind: "upgrade",
-    name: "Same as Before",
+    name: "Top Me Up",
     description:
       "With more than 170 left, the last dart of each visit scores as much as your best one before it, if it scores at all.",
     rarity: "legendary",
@@ -885,11 +885,12 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "one-for-the-road",
     kind: "upgrade",
     name: "One for the Road",
-    description: "You throw one more dart every visit, but your trebles only score double.",
+    description:
+      "You throw one more dart every visit, but with more than 170 left your trebles only score double.",
     rarity: "legendary",
     tags: ["darts", "count"],
     traits: ["band", "double"],
-    effect: { type: "one-more-dart", numbers: { darts: 1, treble: 2 } },
+    effect: { type: "one-more-dart", numbers: { above: 170, darts: 1, treble: 2 } },
   },
   // The gold.
   {

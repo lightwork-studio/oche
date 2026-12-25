@@ -316,6 +316,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       forgiveBust: scored.forgiveBust,
       extraDarts: scored.extraDarts,
       canLeaveOne,
+      ...(scored.outright ? { outright: true } : {}),
       sources,
     });
   };
@@ -583,6 +584,7 @@ function freezeScored(s: ScoredHit): ScoredHit {
     forgiveBust: s.forgiveBust,
     extraDarts: s.extraDarts,
     canLeaveOne: s.canLeaveOne,
+    ...(s.outright ? { outright: true } : {}),
   });
 }
 

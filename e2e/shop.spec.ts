@@ -418,10 +418,10 @@ test.describe("the shop", () => {
     await advance(page, 400);
     const before = await readState(page);
     expect(before.run?.upgrades).toEqual([
+      "danger-money",
       "wide-lane",
-      "silver-service",
       "pint-money",
-      "second-wind",
+      "follow-your-nose",
     ]);
     const gold = shopOf(before).gold;
 

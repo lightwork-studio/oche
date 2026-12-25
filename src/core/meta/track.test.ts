@@ -342,6 +342,25 @@ describe("keeping track", () => {
     expect(run.unlocked).not.toContain("prize-cheque");
   });
 
+  it("earns They Heard It Next Door with a Shanghai from 501", () => {
+    const run = startRun("shanghai", PLACEHOLDER_LADDER, undefined, GAME_CONTENT);
+    const beds: readonly Hit[] = [
+      { ring: "treble", segment: 20, score: 60 },
+      { ring: "single", segment: 20, score: 20 },
+      { ring: "double", segment: 20, score: 421 },
+    ];
+    const bent = (outright: boolean) =>
+      beds.map((hit, i) => ({
+        type: "throw" as const,
+        hit,
+        ...(outright && i === 2 ? { rules: { canFinish: true, outright: true as const } } : {}),
+      }));
+    const { state } = replay({}, bent(true));
+    const leg = recordLeg(run, state, 0, PLACEHOLDER_LADDER, { gold: 0, basePay: 0 });
+    const { earned } = see(NEW_PROFILE, { ...run, leg: 1, results: [leg] });
+    expect(ids(earned)).toContain("checkout-170");
+  });
+
   it("can earn every unlock and every achievement", () => {
     const every = { ...NEW_PROFILE.totals };
     for (const key of Object.keys(every) as (keyof typeof every)[]) every[key] = 1_000_000;

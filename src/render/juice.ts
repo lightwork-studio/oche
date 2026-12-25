@@ -1,6 +1,6 @@
 import type { CrowdReaction, MissSurface, SoundCue } from "../audio/cues";
 import type { MatchEvent, Visit } from "../core/match/match";
-import { isShanghai } from "../core/match/plain-score";
+import { wonOutright } from "../core/match/plain-score";
 import type { PlayEvent, Seat } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { Vec2 } from "../core/vec2";
@@ -296,7 +296,7 @@ function matchCue(event: MatchEvent): MatchCue | null {
           text:
             last === undefined
               ? "CHECKOUT"
-              : isShanghai(last)
+              : wonOutright(last)
                 ? "SHANGHAI"
                 : `CHECKOUT ${last.scoreBefore}`,
           tone: "checkout",

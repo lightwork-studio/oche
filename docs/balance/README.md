@@ -113,7 +113,9 @@ every time it costs too much: 22.3%. The bot the targets are measured with picks
 
 **Gold has something to buy to the end.** Skill 5 holds about 267 gold before the last leg and spends about
 120 a visit all the way. Income wasn't cut to get there: a legendary costs 120, and an upgrade that is
-held comes round five times as often for its next level.
+held comes round five times as often for its next level. With M7's upgrades in the pool it is ten times, and
+what goes with a set the player has begun comes round four times as often, so that neither levels nor sets got
+rarer.
 
 ## What rests on a guess
 
@@ -467,12 +469,17 @@ pnpm sim --runs 1000 --skill 1,2 --tier thursday
 pnpm sim --runs 1000 --tier tuesday
 pnpm sim --runs 1000 --tier saturday
 pnpm sim --runs 1000 --skill 3..5 --tier thursday --style old-pair   # and handful, all-weathers
+pnpm sim --runs 1000 --skill 4,5 --tier thursday --wants all-on-red,bullseye-lens
 pnpm sim --outliers 20000
 ```
 
+The line with `--wants` is newer than this report. It shows what a pair is worth to a bot that goes for it
+([Going for a build](../simulator.md#going-for-a-build)), which the pick lift can't: All on Red with a Bullseye
+Lens won twice as many runs before its bull went from 150 to 100.
+
 The bots that always take one card are the same bot with `riskierChance` in `src/sim/policy.ts` at 1 and
 at 0, and the one that takes the riskier card at the second venue only has `pickCard` go by the leg. They
-played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` plays 200 runs of the first two targets with
+played 1,000 runs at skills 4 and 5 each. `src/sim/balance.test.ts` plays 300 runs of the first two targets with
 every `pnpm test`, with room for its error.
 
 The numbers from before the pass are those of commit `1f44224`: 1,500 runs a skill with the bot of that

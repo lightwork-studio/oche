@@ -14,6 +14,7 @@ worth. The code is in `src/sim/`. It reports numbers and changes none.
 | `pnpm sim --runs 1000 --skill 4 --style handful`    | Plays with another [starting style](#the-styles-and-the-nights)           |
 | `pnpm sim --runs 1000 --skill 4 --tier tuesday`     | Plays on one of the [league nights](#the-styles-and-the-nights)           |
 | `pnpm sim --runs 1000 --daily 2026-12-24`           | Plays the [daily run](plan.md#the-daily-run) of a day, over and over      |
+| `pnpm sim --runs 300 --wants <ids>`                 | Shows what [going for a build](#going-for-a-build) is worth               |
 | `pnpm sim --fit log.jsonl`                          | Finds the bot that throws like whoever made a throw log                   |
 | `pnpm sim --replay <seed> --skill 3`                | Plays one run again, for example one that threw an error                  |
 
@@ -27,6 +28,17 @@ worker threads it uses.
 With `--daily` every run is a try at that day's run, and the seed is only the bot's. It takes no style,
 night or profile, since the daily run has its own, and goes with `--replay` too.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
+
+### Going for a build
+
+The bots buy what they rate highest, so a pair of upgrades that is far too strong together goes unnoticed
+when each is rated for itself. `--wants all-on-red,bullseye-lens` plays every run twice: as the bot shops by
+itself, and as it shops when it wants these above everything else on the counter. The report has the share of
+runs won either way, and the runs that held all of it. A good build is a good find, so it may win more. One
+that wins far more, whoever goes for it, is one that everybody has to go for, and no other is worth playing
+then. League night at skill 4 and 5 shows it best.
+
+The report also says in how many runs the bot had a full set by the last leg.
 
 ## The two bots
 

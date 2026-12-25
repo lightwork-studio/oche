@@ -26,7 +26,7 @@ import { type SetProgress, setEffects, setProgress } from "./sets";
  *   between legs, so a leg never ends with less gold than it started with.
  * - **Offers** are rolled by rarity: each pick draws a rarity by its weight among the rarities that
  *   still have an upgrade to offer, then one of its upgrades, each as likely as the others but for
- *   the owned ones below, without putting back, until the counter holds `offers` or nothing is left
+ *   the owned ones and those that go with a set, below, without putting back, until the counter holds `offers` or nothing is left
  *   to roll. So a rarity's odds are its weight's share whatever the content holds
  *   (`rarityChances`). What can be offered (`offerPool`): every upgrade that was unlocked when the
  *   run started (`RunState.unlocked`), isn't a staple and isn't owned at its highest level, and no
@@ -34,6 +34,8 @@ import { type SetProgress, setEffects, setProgress } from "./sets";
  * - **Levels.** An upgrade the player owns that has a level left is an offer to raise it, and is
  *   `ownedWeight` times as likely as another of its rarity. Buying it raises it to the next level
  *   in the slot it has, so it is for sale with every slot taken too.
+ * - **Sets.** An upgrade that goes with a set the player has begun, and can still add to, is `setWeight`
+ *   times as likely (`goesWithSets`).
  * - **Prices.** An offer costs its rarity's price, and each level above the first `levelStep` of
  *   that price more than the one before (`priceOf`).
  * - **Seeded.** Each roll draws from a stream of its own, named after the leg the shop comes before
@@ -174,10 +176,27 @@ export function offerPool(
 }
 
 /**
+ * Whether an upgrade goes with a set that `run` has begun: one of its traits has a bonus in force and
+ * another to come that the dart case has the slots for.
+ */
+export function goesWithSets(
+  run: Pick<Offerable, "upgrades" | "gear">,
+  content: ContentRegistry,
+): (def: Pick<ContentDef, "traits">) => boolean {
+  const begun = new Set(
+    setProgress(run.upgrades, content, run.gear.slots)
+      .filter((s) => s.bonuses.some((b) => b.active) && s.bonuses.some((b) => !b.active && b.fits))
+      .map((s) => s.trait),
+  );
+  return (def) => (def.traits ?? []).some((trait) => begun.has(trait));
+}
+
+/**
  * Rolls a counter for `run`'s shop: up to `table.offers` upgrades from those that can be offered
  * (`offerPool`), from the stream of roll number `roll`. Each pick draws a rarity by
  * `rarityChances`, then one of that rarity's upgrades left, in the content's order, each as likely
- * as the others and an owned one `ownedWeight` times as likely.
+ * as the others, an owned one `ownedWeight` times as likely, and one that goes with a set the player has
+ * begun (`goesWithSets`) `setWeight` times.
  */
 export function rollOffers(
   run: Pick<RunState, "seed" | "leg"> & Offerable,
@@ -188,6 +207,9 @@ export function rollOffers(
   const pool = offerPool(run, content, table);
   const rng = createRng(shopSeed(run, roll));
   const offers: string[] = [];
+  const goes = goesWithSets(run, content);
+  const weightOf = (d: ContentDef): number =>
+    run.upgrades.includes(d.id) ? table.ownedWeight : goes(d) ? table.setWeight : 1;
   while (offers.length < table.offers && pool.length > 0) {
     const chances = Object.entries(rarityChances(pool, table)) as [Rarity, number][];
     let at = rng.next();
@@ -201,9 +223,7 @@ export function rollOffers(
     }
     const within = pool
       .filter((d) => d.rarity === rarity)
-      .flatMap((d) =>
-        Array.from({ length: run.upgrades.includes(d.id) ? table.ownedWeight : 1 }, () => d),
-      );
+      .flatMap((d) => Array.from({ length: weightOf(d) }, () => d));
     const def = within[Math.floor(rng.next() * within.length)];
     if (def === undefined) break;
     pool.splice(pool.indexOf(def), 1);

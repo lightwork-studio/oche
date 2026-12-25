@@ -1,7 +1,7 @@
 import type { EconomyTable } from "../content/economy";
 import { type EffectPipeline, type EffectStates, NO_EFFECTS } from "../effects/pipeline";
 import type { Dart, MatchEvent, Visit } from "../match/match";
-import { checkoutScore, isShanghai } from "../match/plain-score";
+import { checkoutScore, wonOutright } from "../match/plain-score";
 
 /**
  * The economy: what the player's darts earn in a leg. The numbers are data (`content/economy.ts`);
@@ -12,7 +12,7 @@ import { checkoutScore, isShanghai } from "../match/plain-score";
  *   effect scored at 0.
  * - **Bonuses.** A visit of 180 or more (`maximum.atLeast`) pays the maximum bonus, and a checkout
  *   pays the checkout bonus, which grows with the score checked out from. Both are times the crowd. A
- *   leg won by a Shanghai (`isShanghai`) pays as a 170 checkout, and no maximum.
+ *   leg won by a Shanghai (`wonOutright`) pays as a 170 checkout, and no maximum.
  * - **A visit** pays nothing of its own. It is offered to the effects as a reward of 0 when it ends
  *   without a bust, so an upgrade can pay for a good one, and is a reward only once one does.
  * - **The crowd** is a meter from 0 to `crowd.max` that starts each leg at `crowd.start`. Each of
@@ -166,7 +166,7 @@ export function earn(
       if (visit.player !== env.owner || last === undefined) continue;
       if (visit.bust === null) {
         pay({ kind: "visit", gold: 0, score: 0 }, last, visit);
-        if (visit.scored >= table.maximum.atLeast && !isShanghai(visit)) {
+        if (visit.scored >= table.maximum.atLeast && !wonOutright(visit)) {
           pay(bonus("maximum", table.maximum, visit.scored, table, next), last, visit);
           next = { ...next, crowd: crowdBy(table.crowd.maximum) };
         }

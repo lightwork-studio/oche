@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Hit } from "../core/board/hit-test";
 import { type MatchConfig, type MatchState, reduce, replay } from "../core/match/match";
+import type { DartRules } from "../core/match/rules";
 import { DEFAULT_OPPONENT, HUMAN_SEAT, type PlayEvent } from "../core/play/play";
 import { createRng } from "../core/rng";
 import {
@@ -49,8 +50,8 @@ function hit(code: string): Hit {
 function match(history: string[], options: Partial<MatchConfig> = {}) {
   let state: MatchState = replay(options, history.map(hit)).state;
   // `worth` is what an upgrade makes the dart score, if not what its bed does.
-  return (code: string, worth = hit(code).score): PlayEvent[] => {
-    const step = reduce(state, { type: "throw", hit: { ...hit(code), score: worth } });
+  return (code: string, worth = hit(code).score, rules: Partial<DartRules> = {}): PlayEvent[] => {
+    const step = reduce(state, { type: "throw", hit: { ...hit(code), score: worth }, rules });
     state = step.state;
     const dart = { reticle: { x: 0, y: 0 }, landing: { x: 0, y: 0 }, turnDeg: 0, hit: hit(code) };
     return [
@@ -229,8 +230,12 @@ describe("cues from match events", () => {
   });
 
   it("calls a Shanghai by its name, and a checkout on the same three beds by its score", () => {
-    const shanghai = cuesFor(match(["T20", "S20"])("D20", 421), SEATS);
+    const won = { canFinish: true, outright: true } as const;
+    const shanghai = cuesFor(match(["T20", "S20"])("D20", 421, won), SEATS);
     expect(shanghai.callout).toMatchObject({ text: "SHANGHAI", tone: "checkout" });
+    // From 180 its last treble takes off exactly what a 180 would.
+    const near = cuesFor(match(["S20", "D20"], { startScore: 180 })("T20", 120, won), SEATS);
+    expect(near.callout?.text).toBe("SHANGHAI");
     const plain = cuesFor(match(["T20", "S20"], { startScore: 120 })("D20"), SEATS);
     expect(plain.callout?.text).toBe("CHECKOUT 120");
   });

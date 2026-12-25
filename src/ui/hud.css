@@ -1430,7 +1430,7 @@
   font-weight: 500;
   line-height: 1.25;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
 }
 
 .hud-owned .hud-traits {
@@ -1598,7 +1598,8 @@
   }
 
   .hud-shop-body {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 0;
     min-height: 0;
     overflow-y: auto;
@@ -1616,9 +1617,34 @@
     padding-top: 0;
   }
 
+  .hud-shop-goods,
+  .hud-shop-sets {
+    flex: none;
+  }
+
   .hud-shop-sets {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  /* The sets' heading stays at the foot of what scrolls until the player gets to them, so they know of them. */
+  .hud-shop-side {
+    display: contents;
+  }
+
+  .hud-shop-sets-label {
+    position: sticky;
+    bottom: 0;
+    background: var(--kit-panel-strong);
+  }
+}
+
+.hud-shop-body[data-more="true"] .hud-shop-sets-label::after {
+  content: " ▾";
+}
+
+/* What goes on under the edge of its place fades out there. */
+:is(.hud-shop-goods, .hud-shop-sets)[data-more="true"] {
+  mask-image: linear-gradient(#000 calc(100% - 26 * var(--u)), transparent);
 }
 
 /* Beside each other, what is for sale and the sets scroll on their own where they need more than there is, so

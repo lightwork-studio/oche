@@ -91,6 +91,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
     stat: "doubles-used",
     atLeast: 21,
   }),
+  // A Shanghai from 170 or more counts as a checkout of 170 (`checkoutScore`), so it earns this one too. That is
+  // on purpose: nothing in the game is heard next door like it.
   feat("checkout-170", "They Heard It Next Door", "Check out from 170 or more", {
     stat: "best-checkout",
     atLeast: 170,

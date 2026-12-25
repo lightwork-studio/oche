@@ -1,7 +1,7 @@
 import { type Ladder, venueOf } from "../content/ladder";
 import { ID_PATTERN } from "../content/schema";
 import { currentLeg, type Dart, type MatchState, visitDartsOf } from "../match/match";
-import { isShanghai, plainVisit } from "../match/plain-score";
+import { plainVisit, wonOutright } from "../match/plain-score";
 import { legStats } from "../match/stats";
 import {
   DataError,
@@ -149,7 +149,7 @@ export function recordLeg(
     scored: visits.reduce((points, v) => points + v.scored, 0),
     // A Shanghai takes off all there was, so it counts for what its darts are worth on the board.
     bestVisit: visits.reduce(
-      (best, v) => Math.max(best, isShanghai(v) ? plainVisit(v, v.darts.length) : v.scored),
+      (best, v) => Math.max(best, wonOutright(v) ? plainVisit(v, v.darts.length) : v.scored),
       0,
     ),
     checkout: won ? stats.checkout : null,

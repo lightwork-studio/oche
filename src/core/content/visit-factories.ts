@@ -205,8 +205,8 @@ export const bullBet = defineFactory({
 
 /**
  * Value: after a visit of a rival's that scored `atLeast` or more, the player's trebles score `factor`
- * times as much in their next visit, with more than `above` left. The state says whether the rival's
- * last visit was one.
+ * times as much in their next visit, with more than `above` left. The state says whether there is one to
+ * answer. It waits for the player's own next visit, also when the rival throws several in a row.
  */
 export const answerBack = defineFactory({
   type: "answer-back",
@@ -231,7 +231,8 @@ export const answerBack = defineFactory({
         state && s.hit.ring === "treble" && dart.remaining > numbers.above
           ? raised(s, s.hit.score * numbers.factor, dart)
           : s,
-      onVisitEnd: (visit, { owner }) => visit.player !== owner && visit.scored >= numbers.atLeast,
+      onVisitEnd: (visit, { state, owner }) =>
+        visit.player !== owner && (state || visit.scored >= numbers.atLeast),
       onLegEnd: () => false,
     }),
 });
@@ -437,7 +438,14 @@ export const shanghai = defineFactory({
         if (s.hit.score <= 0 || dart.remaining < 2 || bedName(s.hit) === null) return s;
         const beds = [...state, bedName(s.hit)];
         const all = ["S", "D", "T"].every((ring) => beds.includes(`${ring}${s.hit.segment}`));
-        return all ? { ...s, hit: { ...s.hit, score: dart.remaining }, canFinish: true } : s;
+        // One that ends on the double the player needed is a checkout like any other.
+        if (!all || (s.canFinish && wholeScore(s.hit.score) === dart.remaining)) return s;
+        return {
+          ...s,
+          hit: { ...s.hit, score: dart.remaining },
+          canFinish: true,
+          outright: true,
+        };
       },
       onDartLanded: (landed, { state, dart }) =>
         dart.own ? [...state, ...bedsOf([landed])] : state,
@@ -477,14 +485,19 @@ export const makeUpDart = defineFactory({
 });
 
 /**
- * Count and value: the player throws one more dart in every visit, however many they have, and their
- * trebles score as much as doubles.
+ * Count and value: the player throws `darts` more in every visit, however many they have, and with more
+ * than `above` left their trebles score only `treble` times the number. Below that they score in full, so
+ * the finishes stay where they are.
  */
 export const oneMoreDart = defineFactory({
   type: "one-more-dart",
   priority: PRIORITY.scale,
   scope: "player",
-  numbers: { darts: { min: 1, max: 3, integer: true }, treble: { min: 1, max: 3 } },
+  numbers: {
+    above: ABOVE,
+    darts: { min: 1, max: 3, integer: true },
+    treble: { min: 1, max: 3 },
+  },
   create: ({ id, priority, scope, numbers }) => ({
     id,
     priority,
@@ -495,8 +508,9 @@ export const oneMoreDart = defineFactory({
       ...rules,
       ownDarts: (rules.ownDarts ?? rules.dartsPerVisit) + numbers.darts,
     }),
-    scoreHit: (s) =>
-      s.hit.ring === "treble"
+    scoreSteps: [numbers.above],
+    scoreHit: (s, { dart }) =>
+      s.hit.ring === "treble" && dart.remaining > numbers.above
         ? { ...s, hit: { ...s.hit, score: (s.hit.score * numbers.treble) / 3 } }
         : s,
   }),

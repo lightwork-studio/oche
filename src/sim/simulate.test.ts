@@ -95,6 +95,7 @@ describe("the simulator's report", { timeout: 60_000 }, () => {
   it("reads as a summary with the same numbers", () => {
     const text = formatReport(report);
     expect(text).toContain("== Skill 2: 4 runs");
+    expect(text).toContain("A full set in the last leg: ");
     expect(text).toContain("Win rate per leg");
     expect(text).toContain("Pick lift");
     expect(text).toContain("skewed by survivorship");
@@ -173,6 +174,28 @@ describe("a batch's tasks", { timeout: 60_000 }, () => {
     for (const wrong of [{ profile: "new" }, { style: "other" }, { tier: "monday" }] as const) {
       expect(() => planTasks({ ...args, ...wrong })).toThrow(RangeError);
     }
+  });
+
+  it("are played again by a bot that wants a build, which holds it more often", () => {
+    const args: SimArgs = { runs: 6, skills: [5], seed: "w", probes: 0, profile: "full" };
+    const wants = ["fat-wire", "wide-lane"];
+    const plain = simulate(args).skills[0];
+    const report = simulate({ ...args, wants });
+    const skill = report.skills[0];
+    // The runs by themselves are the ones a report without a build has.
+    expect(plain?.build).toBeNull();
+    expect({ ...skill, build: null }).toEqual(plain);
+    expect(skill?.build?.won.n).toBe(args.runs);
+    const alone = Array.from({ length: args.runs }, (_, i) => simulateRun(runSeed("w", 5, i), 5));
+    const held = alone.filter((r) =>
+      r.legs.some((l) => wants.every((id) => l.upgrades.includes(id))),
+    ).length;
+    expect(skill?.build?.held.n).toBeGreaterThan(held);
+    expect(formatReport(report)).toContain("a bot that wants fat-wire + wide-lane");
+    const failed = simulate({ ...args, runs: 1, wants }, { pipeline: createPipeline([broken]) });
+    expect(formatReport(failed)).toMatch(
+      /pnpm sim --replay "w\/s5\/0" --skill 5 --wants fat-wire,wide-lane$/m,
+    );
   });
 
   it("refuse arguments a batch can't take", () => {

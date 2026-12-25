@@ -141,13 +141,24 @@ async function faultsOnPage({
       // A letter fills about two thirds of its line's box.
       const size = Number.parseFloat(getComputedStyle(e).fontSize);
       // What is scrolled out of sight isn't on show.
-      const page = pageOf(e)?.getBoundingClientRect();
+      const holder = pageOf(e);
+      const page = holder?.getBoundingClientRect();
+      // Nor is what is under a heading that stays at its page's foot until the player gets to it.
+      const foot = [...(holder?.querySelectorAll(".hud-shop-sets-label") ?? [])].find(
+        (h) => h !== e && getComputedStyle(h).position === "sticky",
+      );
+      const end = Math.min(
+        page?.bottom ?? Number.POSITIVE_INFINITY,
+        foot === undefined || e.closest(".hud-shop-sets") !== null
+          ? Number.POSITIVE_INFINITY
+          : foot.getBoundingClientRect().top,
+      );
       const rects = lines
         .map((r) => {
           const spare = Math.max(0, (r.height - size * 0.75) / 2);
           return { left: r.left, right: r.right, top: r.top + spare, bottom: r.bottom - spare };
         })
-        .filter((r) => page === undefined || (r.bottom < page.bottom && r.top > page.top));
+        .filter((r) => page === undefined || (r.bottom < end && r.top > page.top));
       return rects.length === 0
         ? []
         : [{ e, rects, says: `${nameOf(e)} "${e.textContent?.trim().slice(0, 24)}"` }];

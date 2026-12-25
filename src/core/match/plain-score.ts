@@ -37,29 +37,21 @@ export function plainVisit(visit: Visit, darts: number): number {
 }
 
 /**
- * Whether `visit` won the leg as a Shanghai rather than by what was left: a single, a double and a treble
- * of one number, from a score those darts don't add up to (the upgrade in `content/visit-factories.ts`).
- * Without that upgrade no checkout is one: 120 on the 20s takes off 120.
+ * Whether an upgrade won the leg with `visit`, whatever was left, as a Shanghai does
+ * (`content/visit-factories.ts`). What the visit took off then says nothing about its darts.
  */
-export function isShanghai({ checkout, darts, scoreBefore }: Visit): boolean {
-  const last = darts.at(-1)?.hit;
-  if (!checkout || last === undefined || last.segment === null) return false;
-  const rings = darts.filter((d) => d.hit.segment === last.segment).map((d) => d.hit.ring);
-  return (
-    (["single", "double", "treble"] as const).every((ring) => rings.includes(ring)) &&
-    // What the winning dart took off is far more than its bed is worth, however a build scores it.
-    last.score > 2 * plainValue(last) &&
-    scoreBefore > MOST_PLAIN
-  );
+export function wonOutright(visit: Visit): boolean {
+  return visit.darts.at(-1)?.outright === true;
 }
 
 /** The highest score three darts finish on a board without upgrades. */
 const MOST_PLAIN = 170;
 
 /**
- * The score `visit` checked out from, for what a checkout pays and the best one on record. A Shanghai can
- * win from 501, which nobody checks out from, so it counts as the highest checkout there is.
+ * The score `visit` checked out from, for what a checkout pays and the best one on record. A leg won
+ * outright can be won from 501, which nobody checks out from, so it counts as the highest checkout there is
+ * at most.
  */
 export function checkoutScore(visit: Visit): number {
-  return isShanghai(visit) ? MOST_PLAIN : visit.scoreBefore;
+  return wonOutright(visit) ? Math.min(MOST_PLAIN, visit.scoreBefore) : visit.scoreBefore;
 }

@@ -116,7 +116,7 @@ const ARMED: Readonly<Record<string, EffectState>> = {
   "two-of-a-kind": 20,
   "down-the-stairs": 25,
   "through-the-middle": 25,
-  "same-as-before": 90,
+  "top-me-up": 90,
   "answer-back": true,
   "due-one": 3,
   "follow-your-nose": true,

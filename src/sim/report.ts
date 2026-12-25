@@ -3,7 +3,9 @@ import type { Ladder, LadderLeg } from "../core/content/ladder";
 import type { ContentRegistry } from "../core/content/registry";
 import { FIRST_STYLE, styleOf } from "../core/content/styles";
 import { tierLadder, tierOf } from "../core/content/tiers";
+import { FULL_SET } from "../core/content/traits";
 import type { Risk } from "../core/run/choice";
+import { setProgress } from "../core/run/sets";
 import type { SimArgs, SimTask, TaskResult } from "./batch";
 import { type BotKind, DEFAULT_BOT } from "./bots";
 import { DEALT, type DealtLeg } from "./dealt";
@@ -61,6 +63,10 @@ export interface SkillReport {
   /** Runs played to their end. Failed runs are left out. */
   readonly runs: number;
   readonly won: Rate;
+  /** The same runs played by a bot that wants a build (`SimArgs.wants`), or null without one. */
+  readonly build: BuildReport | null;
+  /** The runs that played the last leg, and how many of them held a full set there. */
+  readonly fullSets: Reached;
   /** Legs won per run. */
   readonly legsWon: Spread;
   /** The runs that played a lost leg again with a spare, and how many of those were won. */
@@ -80,6 +86,13 @@ export interface SkillReport {
   readonly pickLifts: PickLifts;
   /** The bot's darts the visit timer counted as misses, over every leg. */
   readonly timedOut: number;
+}
+
+/** What wanting a build does to the runs: `won` against `SkillReport.won`. */
+export interface BuildReport {
+  readonly won: Rate;
+  /** The runs that played a leg holding all of it, and how many of those were won. */
+  readonly held: Rate;
 }
 
 /** How many of `runs` got somewhere. */
@@ -248,6 +261,7 @@ export function buildReport(
 ): SimReport {
   const failures: Failure[] = [];
   const runs: RunLog[] = [];
+  const wanting: RunLog[] = [];
   const probeLegs = new Map<string, LegLog[]>();
   const dealt = new Map<number, DealtLeg[]>(args.skills.map((skill) => [skill, []]));
   for (const result of results) {
@@ -255,9 +269,11 @@ export function buildReport(
       failures.push({ task: result.task, seed: result.seed, error: result.error });
     } else if (result.kind === "run") {
       runs.push(result.log);
+    } else if (result.kind === "wanting") {
+      wanting.push(result.log);
     } else if (result.kind === "dealt") {
       dealt.get(result.task.skill)?.push(...result.log);
-    } else if (result.task.kind === "probe") {
+    } else if (result.kind === "probe" && result.task.kind === "probe") {
       const key = probeKey(result.task.probe, result.task.variant, result.task.skill);
       const list = probeLegs.get(key) ?? [];
       list.push(result.log);
@@ -275,6 +291,12 @@ export function buildReport(
         runs.filter((r) => r.skill === skill),
         args.tier === undefined ? ladder : tierLadder(ladder, args.tier),
         content,
+        args.wants === undefined
+          ? null
+          : buildOf(
+              wanting.filter((r) => r.skill === skill),
+              args.wants,
+            ),
       ),
     ),
     probes:
@@ -292,6 +314,21 @@ export function buildReport(
   };
 }
 
+function buildOf(runs: readonly RunLog[], wants: readonly string[]): BuildReport {
+  const won = (r: RunLog) => ({ won: r.status === "won" });
+  const held = runs.filter((r) => r.legs.some((l) => wants.every((id) => l.upgrades.includes(id))));
+  return { won: rate(runs.map(won)), held: rate(held.map(won)) };
+}
+
+/** The runs whose last leg of the ladder was played, and of those the ones that held a full set in it. */
+function fullSets(runs: readonly RunLog[], ladder: Ladder, content: ContentRegistry): Reached {
+  const last = runs.flatMap((r) => r.legs.find((l) => l.leg === ladder.legs.length - 1) ?? []);
+  const got = last.filter((l) =>
+    setProgress(l.upgrades, content).some((s) => s.owned >= FULL_SET),
+  ).length;
+  return { runs: last.length, got, rate: share(got, last.length) };
+}
+
 function probeKey(probe: string, variant: string, skill: number): string {
   return `${probe}|${variant}|${skill}`;
 }
@@ -301,6 +338,7 @@ function skillReport(
   runs: readonly RunLog[],
   ladder: Ladder,
   content: ContentRegistry,
+  build: BuildReport | null,
 ): SkillReport {
   const legs = runs.flatMap((r) => r.legs);
   const twists = twistRates(legs);
@@ -340,6 +378,8 @@ function skillReport(
       won: runs.filter((r) => r.status === "won").length,
       rate: share(runs.filter((r) => r.status === "won").length, runs.length),
     },
+    build,
+    fullSets: fullSets(runs, ladder, content),
     legsWon: spread(runs.map((r) => r.legs.filter((l) => l.won).length)),
     spared: {
       n: spared.length,
@@ -613,6 +653,15 @@ export function formatReport(report: SimReport): string {
     out.push(
       `== Skill ${s.skill}: ${s.runs} runs, ${s.won.won} won (${pct(s.won.rate)}), legs won ${num(s.legsWon.mean)} on average (median ${num(s.legsWon.p50)}), ${s.timedOut} darts lost to the visit timer${args.tier === undefined ? "" : `, ${s.spared.n} runs used a spare leg and won ${s.spared.won} of them, worth ${num(s.total.mean)} points on average`}`,
     );
+    if (s.build !== null) {
+      const { won, held } = s.build;
+      out.push(
+        `The same runs by a bot that wants ${(args.wants ?? []).join(" + ")}: ${won.won} won (${pct(won.rate)}). It held ${(args.wants ?? []).length === 1 ? "it" : "all of it"} in ${held.n} runs and won ${held.won} of those (${pct(held.rate)}).`,
+      );
+    }
+    out.push(
+      `A full set in the last leg: ${s.fullSets.got} of the ${s.fullSets.runs} runs that got there (${pct(s.fullSets.rate)}).`,
+    );
     out.push("");
     out.push(
       "Win rate per leg, and the gold curve (means; gold held at the start, earned, held at the end):",
@@ -819,6 +868,8 @@ export function replayCommand(
   switch (f.task.kind) {
     case "run":
       return run;
+    case "wanting":
+      return `${run} --wants ${f.task.wants.join(",")}`;
     case "probe":
       return `${run} --probe ${f.task.probe} --variant ${f.task.variant}`;
     case "dealt":

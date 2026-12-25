@@ -11,7 +11,7 @@ import {
   type ShopAction,
   type ShopResult,
 } from "../core/run/shop";
-import { LEVEL_SHARE, SET_VALUES, type SkillPolicy, upgradeValue } from "./policy";
+import { LEVEL_SHARE, SET_VALUES, type SkillPolicy, upgradeValue, WANTED_VALUE } from "./policy";
 
 /**
  * The bot between legs: its shopping and its pick of opponent card, by its skill's policy
@@ -35,7 +35,7 @@ const MAX_ACTIONS = 64;
 
 /**
  * Shops in the open shop of `run`, acting through `act` (the session's `shop`), and returns what it
- * did. Leaves the shop open.
+ * did. Leaves the shop open. It rates what it `wants` above everything else (`WANTED_VALUE`).
  */
 export function goShopping(
   start: RunState,
@@ -44,6 +44,7 @@ export function goShopping(
   content: ContentRegistry,
   table: ShopTable,
   rng: Rng,
+  wants: readonly string[] = [],
 ): ShopTrip {
   let run = start;
   const bought: string[] = [];
@@ -59,7 +60,8 @@ export function goShopping(
       n = rng.gaussian(0, policy.shopNoise);
       noise.set(id, n);
     }
-    return upgradeValue(id) + n + policy.setSense * setValue(id, run.upgrades, content);
+    const value = wants.includes(id) ? WANTED_VALUE : upgradeValue(id);
+    return value + n + policy.setSense * setValue(id, run.upgrades, content);
   };
   const isStaple = (id: string): boolean => table.staples.some((s) => s.id === id);
   /** The level that buying `id` gives: 1 for a new upgrade, and for any copy of a staple. */

@@ -63,6 +63,9 @@ const MOVES: ReadonlySet<MenuPress> = new Set(["up", "down", "left", "right"]);
 /** The items with a number key: `1` to `9`. */
 const NUMBER_KEY = /^[1-9]$/;
 
+/** Less than this under the edge of a part that scrolls is nothing to scroll for. */
+const LEFT_OVER_PX = 4;
+
 export function createShopPanel(
   parent: HTMLElement,
   options: ShopPanelOptions,
@@ -117,7 +120,7 @@ export function createShopPanel(
     owned,
   );
   const side = el("div", "hud-shop-side");
-  const setsLabel = el("div", "hud-shop-label", "shop-sets-label");
+  const setsLabel = el("div", "hud-shop-label hud-shop-sets-label", "shop-sets-label");
   side.append(setsLabel, sets, foot);
   const body = el("div", "hud-shop-body");
   body.append(goods, side);
@@ -149,8 +152,21 @@ export function createShopPanel(
     reach(sets, tooLong(sets) || tooLong(body));
     if (end !== null) reach(end, tooLong(goods) || tooLong(body));
   };
-  const readable = new ResizeObserver(makeReadable);
-  for (const e of [sets, body, goods]) readable.observe(e);
+  const readable = new ResizeObserver(() => {
+    makeReadable();
+    showMore();
+  });
+  // Each says so while there is more of it under its edge (`hud.css`).
+  const parts = [sets, body, goods];
+  const showMore = (): void => {
+    for (const e of parts) {
+      e.dataset.more = String(e.scrollHeight - e.clientHeight - e.scrollTop > LEFT_OVER_PX);
+    }
+  };
+  for (const e of parts) {
+    readable.observe(e);
+    e.addEventListener("scroll", showMore, { passive: true });
+  }
 
   const leaveShop = (): void => {
     blurInside();
@@ -224,6 +240,7 @@ export function createShopPanel(
       reroll.disabled = !model.reroll.enabled;
       // The counter keeps its size as what is in it changes.
       makeReadable();
+      showMore();
     },
     layer: {
       element: box,

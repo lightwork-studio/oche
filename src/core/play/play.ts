@@ -970,6 +970,7 @@ export function countHit(state: PlayState, config: PlayConfig, hit: Hit, noExtra
       canLeaveOne: scored.canLeaveOne,
       forgiveBust: scored.forgiveBust,
       extraDarts: noExtraDarts ? 0 : scored.extraDarts,
+      ...(scored.outright ? { outright: true } : {}),
     },
   });
   const thrown = step.events.find((e) => e.type === "dartThrown");
