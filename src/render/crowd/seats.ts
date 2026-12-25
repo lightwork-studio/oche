@@ -116,8 +116,9 @@ const HALL_CROWDS: Readonly<Record<HallId, Crowd>> = {
   // A working day: a few who wait for their own match, and the ones at the other boards.
   "sports-hall": {
     places: [
-      { x: -0.1, y: -0.45, z: 0.85, size: 0.33, facing: 0.15, wears: "flat-cap" },
-      { x: 0.11, y: -0.46, z: 0.95, size: 0.32, facing: -0.2, wears: "nothing" },
+      { x: -0.125, y: -0.45, z: 0.85, size: 0.33, facing: 0.15, wears: "flat-cap" },
+      { x: 0.005, y: -0.47, z: 0.95, size: 0.32, facing: 0.3, wears: "bun" },
+      { x: 0.13, y: -0.455, z: 0.86, size: 0.32, facing: -0.2, wears: "nothing" },
       ...[-4.1, -2.35, -1.75, 1.9, 2.5, 4.3].map((x, i) => ({
         x: (x * OCHE_DISTANCE) / (OCHE_DISTANCE + 3.7),
         y: -0.012 - 0.014 * (i % 3),

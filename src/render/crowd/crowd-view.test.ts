@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CrowdReaction } from "../../audio/cues";
 import { EYE_HEIGHT, verticalFovDeg } from "../camera";
 import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type Venue } from "../venue";
-import { createVenue, VENUE_IDS } from "../venues";
+import { createVenue, HALL_IDS, VENUE_IDS } from "../venues";
 import { fakeCanvas } from "../venues/fake-canvas";
 import { CROWD_START, type CrowdMood, REACTION_MS, react, settle, stepCrowd } from "./crowd-motion";
 import { CROWD_AT_REST, type CrowdMoment, createCrowdView } from "./crowd-view";
@@ -120,7 +120,7 @@ const highest = (root: THREE.Object3D): number => {
   return most;
 };
 
-describe.each(VENUE_IDS)("the crowd at %s", (id) => {
+describe.each([...VENUE_IDS, ...HALL_IDS])("the crowd at %s", (id) => {
   it("stands where the venue has room for it", () => {
     const { crowd: areas } = room(id);
     const crowd = createCrowdView(id, BOARD);

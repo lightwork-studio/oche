@@ -7,6 +7,7 @@ import {
   HARBOUR_SKIN,
   LODGE_SKIN,
   safeSkin,
+  TOUR_SKIN,
 } from "./skins";
 
 const SKINS: readonly (readonly [string, BoardSkin])[] = [
@@ -15,6 +16,9 @@ const SKINS: readonly (readonly [string, BoardSkin])[] = [
   ["the Ski Lodge's", LODGE_SKIN],
   ["the League Final's", FINAL_SKIN],
 ];
+
+/** The tour's halls all have the one board, in the colours every board has. */
+const TOUR = [["the tour's", TOUR_SKIN]] as const;
 
 /** The WCAG relative luminance of a colour in linear light. */
 function luminance([r, g, b]: readonly [number, number, number]): number {
@@ -29,9 +33,11 @@ function contrast(a: number, b: number, vision: (typeof VISIONS)[number] = "norm
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const SAFE = SKINS.map(([name, skin]) => [`${name}, colour-blind safe,`, safeSkin(skin)] as const);
+const SAFE = [...SKINS, ...TOUR].map(
+  ([name, skin]) => [`${name}, colour-blind safe,`, safeSkin(skin)] as const,
+);
 
-describe.each([...SKINS, ...SAFE])("%s skin", (_, skin) => {
+describe.each([...SKINS, ...TOUR, ...SAFE])("%s skin", (_, skin) => {
   it("sets each ring off the single beds beside it", () => {
     // `a` lies between dark singles, `b` between light ones.
     expect(contrast(skin.rings.a, skin.singles.dark)).toBeGreaterThanOrEqual(3);
@@ -50,7 +56,7 @@ describe.each([...SKINS, ...SAFE])("%s skin", (_, skin) => {
 });
 
 it("paints every board differently", () => {
-  for (const skins of [SKINS, SAFE]) {
+  for (const skins of [SKINS, SAFE.slice(0, SKINS.length)]) {
     const rings = skins.map(([, s]) => `${s.rings.a}/${s.rings.b}`);
     expect(new Set(rings).size).toBe(skins.length);
   }
@@ -72,5 +78,6 @@ it("repaints only the boards whose own rings are too close for somebody", () => 
   const close = (skin: BoardSkin): boolean =>
     VISIONS.some((v) => apart(v, skin.rings.a, skin.rings.b) < 30);
   expect(SKINS.map(([, skin]) => close(skin))).toEqual([true, false, false, false]);
-  for (const [, skin] of SKINS) expect(safeSkin(skin) === skin).toBe(!close(skin));
+  expect(close(TOUR_SKIN)).toBe(true);
+  for (const [, skin] of [...SKINS, ...TOUR]) expect(safeSkin(skin) === skin).toBe(!close(skin));
 });

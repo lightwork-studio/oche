@@ -26,6 +26,17 @@ const VENUES = [
   { id: "league-final", moments: [0, 2900, 6000, 10_000] },
 ] as const;
 
+/** The tour's halls, which have no hazard: at their first frame, and after a while. */
+const HALLS = [
+  "sports-hall",
+  "stage-tour",
+  "stage-thursday",
+  "stage-seaside",
+  "stage-world",
+] as const;
+/** The board with everything round it: the surround, the mats and the ornament's inner half. */
+const ROUND_THE_BOARD = { centre: { x: 640, y: 360 }, radius: 255 };
+
 /**
  * The three moments of the smoke's loop (`SMOKE_LOOP_MS`) when a number is hardest to read. The
  * last is the worst. Found by reading the board every half second of the whole loop.
@@ -121,7 +132,7 @@ async function meanColour(page: Page, png: Buffer): Promise<{ red: number; blue:
 /** Opens `venue` and takes a shot at each moment, after `look` had its look at the page. */
 async function watch(
   page: Page,
-  venue: (typeof VENUES)[number],
+  venue: { readonly id: string; readonly moments: readonly number[] },
   look: (atMs: number) => Promise<void> = async () => {},
 ): Promise<Buffer[]> {
   await page.goto(scenarioUrl(`venue-${venue.id}`, "1"));
@@ -229,6 +240,17 @@ test.describe("venues", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       const calm = await motion(page, await watch(page, venue));
       expect(calm, "it calms down with reduced motion").toBeLessThan(full * 0.65);
+    });
+  }
+
+  for (const id of HALLS) {
+    test(`${id}: the board reads, and nothing moves on it or round it`, async ({ page }) => {
+      test.setTimeout(90_000);
+      const [first, later] = await watch(page, { id, moments: [0, 3000] }, (atMs) =>
+        expectReadable(page, `after ${atMs} ms`),
+      );
+      if (first === undefined || later === undefined) throw new Error("no shots");
+      expect(await difference(page, first, later, ROUND_THE_BOARD)).toBeLessThan(0.05);
     });
   }
 

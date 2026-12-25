@@ -9,6 +9,7 @@ import {
   type VenueOptions,
   WALL_Z,
 } from "../venue";
+import { FRONT_ROW } from "./front-row";
 import { boardLamp, createVenueKit, type VenueKit } from "./kit";
 import { drawHalo } from "./surfaces";
 
@@ -35,11 +36,10 @@ const HALL = { half: 7.5, back: -13.5, height: 6.2, lights: 3.55 };
 const LANES = { z: -5.4, xs: [-6.3, -4.3, -2.3, 2.3, 4.3, 6.3] as const, half: 0.82, top: 2.3 };
 
 const CROWD: readonly CrowdArea[] = [
-  { name: "the front row's left", min: [-0.36, 0, 0.62], max: [-0.2, 1.5, 1.2] },
-  { name: "the front row's middle", min: [-0.2, 0, 0.62], max: [0.2, 1.46, 1.2] },
-  { name: "the front row's right", min: [0.2, 0, 0.62], max: [0.36, 1.5, 1.2] },
-  { name: "the players on the left", min: [-7.2, 0, -4.4], max: [-1.4, 2.2, -2.6] },
-  { name: "the players on the right", min: [1.4, 0, -4.4], max: [7.2, 2.2, -2.6] },
+  // Between the chairs.
+  ...FRONT_ROW.filter(({ min }) => min[0] === -0.2),
+  { name: "the players on the left", min: [-7.2, 0.01, -4.4], max: [-1.4, 2.2, -2.6] },
+  { name: "the players on the right", min: [1.4, 0.01, -4.4], max: [7.2, 2.2, -2.6] },
 ];
 
 export function createSportsHall({ createCanvas }: VenueOptions): Venue {
@@ -229,7 +229,7 @@ function buildHall(kit: VenueKit, rng: Rng): { gain: number } {
   );
   stripe.position.set(0, 2.09, back + 0.03);
   const floor = kit.mesh(
-    new THREE.PlaneGeometry(half * 2.6, 16),
+    new THREE.PlaneGeometry(half * 2.6, 14),
     own(
       new THREE.MeshLambertMaterial({
         map: kit.texture(1024, 1024, (ctx, w, h) => drawFloor(ctx, w, h, rng)),
@@ -237,7 +237,7 @@ function buildHall(kit: VenueKit, rng: Rng): { gain: number } {
     ),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0, back + 8);
+  floor.position.set(0, 0, back + 7);
 
   // High windows, with the last of a grey afternoon in them.
   const day = kit.glow({ map: kit.texture(512, 128, drawPanes), color: 0x9fc4cc });

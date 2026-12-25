@@ -44,31 +44,34 @@ const STAGE = { top: -0.375, front: 0.3 };
 const TOWER = { x: 0.78, z: 0.02, width: 0.13 };
 
 /** The long tables across the hall: how far out from the board they stand, and what is between them. */
-const TABLES = [0.765, 1.005];
+const TABLES = [0.765, 1.005] as const;
 const TABLE = { half: 1.5, depth: 0.036 };
 /** Where each table's top shows against the board's plane, from the board's centre. */
 const TABLE_TOPS = [-0.452, -0.5];
-const ROWS: readonly (readonly [from: number, to: number])[] = [
-  [0.52, TABLES[0] as number],
-  [TABLES[0] as number, TABLES[1] as number],
-  [TABLES[1] as number, 1.24],
-];
+const ROWS = [
+  [0.52, TABLES[0]],
+  [TABLES[0], TABLES[1]],
+  [TABLES[1], 1.24],
+] as const;
 
-/** The places along the tables: those at the sides, and the front row's, cut into a strip for each row. */
+/** The places along the tables: the front row's, cut into a strip for each row. */
 const CROWD: readonly CrowdArea[] = ROWS.flatMap(([from, to], i) =>
-  [
-    { name: "the hall's left", min: [-1.6, 0, 0.45], max: [-0.8, 1.7, 1.24] } as const,
-    { name: "the hall's right", min: [0.8, 0, 0.45], max: [1.6, 1.7, 1.24] } as const,
-    ...FRONT_ROW,
-  ].flatMap(({ name, min, max }) => {
-    const near = Math.max(min[2], from + TABLE.depth / 2 + 0.002);
-    const far = Math.min(max[2], to - TABLE.depth / 2 - 0.002);
+  FRONT_ROW.flatMap(({ name, min: [left, ...min], max: [right, ...max] }) => {
+    // Those at the first table have their chairs drawn up, a little nearer the stage than any front row.
+    const first = i === 0 && min[1] < ROWS[0][1];
+    const near = Math.max(first ? 0.555 : min[1], from + TABLE.depth / 2 + 0.002);
+    const far = Math.min(max[1], to - TABLE.depth / 2 - 0.002);
     if (far - near < 0.02) return [];
     return [
       {
         name: `${name}, table ${i + 1}`,
-        min: [min[0], min[1], near] as const,
-        max: [max[0], max[1], far] as const,
+        // The outer ones go on past the edge of a usual window, for a wide one.
+        min: [left < -0.5 ? -1.6 : left, min[0], near] as const,
+        max: [
+          right > 0.5 ? 1.6 : right,
+          first && right <= 0.2 && left >= -0.2 ? 1.426 : max[0],
+          far,
+        ] as const,
       },
     ];
   }),
@@ -465,22 +468,8 @@ function buildTables(kit: VenueKit, look: StageLook): void {
   });
   warm.gain = 0.5;
   const each = 11;
-  const lamps = own(
-    new THREE.InstancedMesh(
-      own(new THREE.CylinderGeometry(0.0055, 0.0115, 0.017, 10)),
-      shade.material,
-      each * TABLES.length,
-    ),
-  );
-  lamps.name = "table-lamps";
-  const shine = own(
-    new THREE.InstancedMesh(
-      own(new THREE.PlaneGeometry(0.12, 0.1)),
-      warm.material,
-      each * TABLES.length,
-    ),
-  );
-  shine.name = "table-light";
+  const stand = own(new THREE.CylinderGeometry(0.0055, 0.0115, 0.017, 10));
+  const spread = own(new THREE.PlaneGeometry(0.12, 0.1));
   const place = new THREE.Matrix4();
   TABLES.forEach((z, k) => {
     // Where the cloth's far edge shows against the board's plane, and so how high the table is.
@@ -489,13 +478,17 @@ function buildTables(kit: VenueKit, look: StageLook): void {
     const cloth = kit.mesh(new THREE.BoxGeometry(TABLE.half * 2, 0.07, TABLE.depth), linen);
     cloth.name = "table";
     cloth.position.set(0, top - 0.035, z);
+    const lamps = own(new THREE.InstancedMesh(stand, shade.material, each));
+    lamps.name = "table-lamps";
+    const shine = own(new THREE.InstancedMesh(spread, warm.material, each));
+    shine.name = "table-light";
     for (let i = 0; i < each; i++) {
       const x = (i - (each - 1) / 2 + k / 2) * 0.19;
-      lamps.setMatrixAt(k * each + i, place.makeTranslation(x, top + 0.0145, z));
-      shine.setMatrixAt(k * each + i, place.makeTranslation(x, top + 0.014, z + 0.013));
+      lamps.setMatrixAt(i, place.makeTranslation(x, top + 0.0145, z));
+      shine.setMatrixAt(i, place.makeTranslation(x, top + 0.014, z + 0.013));
     }
+    room.add(lamps, shine);
   });
-  room.add(lamps, shine);
 }
 
 /** A lamp's glass: a hot middle, and its colour round it. */

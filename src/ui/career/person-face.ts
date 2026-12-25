@@ -246,7 +246,7 @@ const EARLY_BEARDS: readonly Beard[] = ["stubble", "trim", "goatee", "strap", "p
 const GLASSES: Weights<Glasses> = { square: 4, thin: 4, round: 2, "half-moon": 1 };
 
 /** Whether a first name is a woman's. The world's lists of names are to say so. */
-const isWoman = (first: string): boolean => first.length % 7 === 3;
+const isWoman = (_first: string): boolean => false;
 
 export interface PersonFace {
   readonly face: Face;

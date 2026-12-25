@@ -79,6 +79,46 @@ the shape round the board, the wall's colour and the second light.
   [The crowd and the big moments](#the-crowd-and-the-big-moments).
 - **Everything is made in code,** textures included, so there are no asset files.
 
+### The tour's halls
+
+A career's tour plays in two more rooms (`HallId`). They aren't on the ladder, and have no hazard: what
+makes them hard is who else is there. `src/render/career-venues.ts` says which event is played where, and
+the board and its colours are the same in all of them (`TOUR_SKIN`).
+
+- **The sports hall** (`venues/sports-hall.ts`) is where nobody watches: painted blocks, wall bars and a
+  hoop folded away, a grey partition with foam mats round the board, the boards of others to the left and
+  right, a referee's desk with a lamp and a screen, and folding chairs that stay empty. It is lit like a
+  gym, evenly and a little green, and still the board is the brightest thing in it. All that moves is one
+  bad strip light far at the back.
+- **The big stage** (`venues/big-stage.ts`) is everything that is on television: a round surround with a
+  ring of light, an ornament behind it, a wall of screens, two towers of lamps, and a dark hall at long
+  tables in front. It is one build, and each kind of event dresses it (`venues/big-stage-looks.ts`): a
+  colour, an ornament and a picture for the screens.
+
+| Look             | Colours               | Ornament | On the screens             |
+| ---------------- | --------------------- | -------- | -------------------------- |
+| `stage-tour`     | Royal blue and brass  | A star   | Rays                       |
+| `stage-thursday` | Violet, pink and cyan | Chevrons | Bands of light             |
+| `stage-seaside`  | Sea green and coral   | A shell  | A pier, a big wheel, waves |
+| `stage-world`    | Bottle green and gold | A laurel | Fans of gold line, sparks  |
+
+- **Nothing on the stage moves while a match is on.** Its lamps glow at half their light, so the board wins.
+- **The walk-on** (`src/render/walk-on.ts`) comes before a match there: the lights go over to the player's
+  colour, beams stand behind the board, the house cheers, and the player's name and nickname stand over the
+  stage for five seconds. One press ends it. With reduced motion there is none.
+
+![The sports hall, with a match of a Floor Event on](art-direction/sports-hall.png)
+
+_The sports hall (`career-board`): the score of a broadcast in the corner, and nobody watching._
+
+![The big stage in its four looks](art-direction/big-stage.png)
+
+_The big stage (`venue-stage-tour`, `venue-stage-thursday`, `venue-stage-seaside`, `venue-stage-world`)._
+
+![A walk-on](art-direction/walk-on.png)
+
+_The walk-on (`career-walk-on`)._
+
 ### Writing tone
 
 The cast talks like a pub league on a weeknight: dry, warm and a little too honest. Everybody has
@@ -472,6 +512,8 @@ every motion in the game and what becomes of it. A new one gets a row here, and 
 | Harbour Bar: the room's lean, the horizon | A fifth of the lean, at half the speed                         | `venues/ambience.ts`                    |
 | Ski Lodge: frost, fire, snow outside      | The frost stands still, the rest runs at a third of the speed  | `venues/ambience.ts`                    |
 | League Final: spots, bulbs, flashes       | The spots rest beside the board, the bulbs glow, no flash      | `venues/ambience.ts`, `league-final.ts` |
+| Sports hall: one bad strip light          | Steady                                                         | `venues/sports-hall.ts`                 |
+| Big stage: a player's walk-on             | None: the match begins at once                                 | `walk-on.ts`, `venues/big-stage.ts`     |
 | Power cut: the lights dip                 | A third as deep, and slower                                    | `flicker.ts`                            |
 | Smoke hazard, spotlight, jukebox          | No churn, no sweep over the room, no beat. They cover the same | `hazards/hazard-show.ts`                |
 
@@ -604,7 +646,19 @@ hours in, so it is calmer than the screens over the board:
 - **Tables before cards.** Numbers stand under each other, to the right. The player's own row is brass.
 - **Green and claret** only say that something went up or down, and a sign or an arrow says it too.
 - **What scrolls fades** at the edge there is more behind (`.career-fades`), and lists stop at whole rows.
-- **Faces** are drawn from the person and their age. The same person always has the same face.
+- **Faces** (`person-face.ts`) are put together from the cast's parts and the tour's (`portrait-tour.ts`).
+  They come from the person's ID, name, country and age, and the same person always has the same face:
+  - seven features (head, nose, eyes, mouth, brows, and the cut and colour of the shirt) come from the ID by
+    a code in which any two of 2401 IDs in a row differ in at least four, so no two in a draw are alike;
+  - age brings everybody along their own way: grey, thinner hair, a beard, glasses, lines;
+  - a country only shifts how likely each colour of skin and hair is. No feature belongs to one, and every
+    country has everybody;
+  - the odd ones, wide eyes and a gap in the teeth, are rarer than one in fifteen;
+  - on the darkest skins what is drawn in the face has a light round it (`Look.glow`), or the ink is lost.
+
+![A sheet of 128 faces](art-direction/faces.png)
+
+_The field of a floor event (`career-faces`)._
 
 ## Reference screenshots
 
