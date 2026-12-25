@@ -57,11 +57,11 @@ interface Curve {
  *
  * World class:
  *
- *     starting hand    17.7  3%   23.4  4%   32.4  7%   37.7 10%   39.5 10%   56.5 16%
- *     all at 30        17.1  2%   24.6  5%   32.9  7%   37.6  9%   42.2 12%   59.3 18%
- *     all at 60        29.3  6%   43.2 12%   55.2 18%   72.0 27%   76.1 29%   81.8 33%
- *     all at 90        45.8 15%   63.9 24%   75.4 30%   82.1 33%   85.5 35%   85.2 35%
- *     all at 99        48.3 16%   65.6 24%   77.4 32%   85.6 37%   86.8 35%   85.1 35%
+ *     starting hand    18.3  3%   24.7  5%   33.0  7%   37.9 10%   39.4 10%   59.3 18%
+ *     all at 30        19.7  3%   26.7  5%   35.0  8%   40.6 11%   43.1 12%   62.1 19%
+ *     all at 60        32.2  8%   45.8 13%   60.6 21%   80.2 30%   85.3 35%   90.7 38%
+ *     all at 90        51.1 17%   73.2 31%   87.1 40%   95.4 43%   99.2 47%   98.1 45%
+ *     all at 99        54.9 22%   76.4 33%   90.1 41%   97.7 45%  101.8 49%  100.6 48%
  *
  * It is set for an average player (skill 3) on professional: about 35 at the start, 60 at 60 and 90 at
  * 90, while the best (skill 5) stays at about 105 at the top. A beginner is bad where they can see it: the
