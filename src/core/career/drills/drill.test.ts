@@ -186,6 +186,10 @@ describe("a kept drill", () => {
       expect(goesOn(start, later, kind), kind).toBe(true);
       expect(goesOn(later, later, kind), kind).toBe(true);
       expect(goesOn(later, start, kind), kind).toBe(false);
+      if (kind === "practice-match") continue;
+      // What a finished board brought stays as it was.
+      const [first = 0, ...rest] = later.notes;
+      expect(goesOn(later, { ...later, notes: [first + 1, ...rest, 0] }, kind), kind).toBe(false);
     }
   });
 });

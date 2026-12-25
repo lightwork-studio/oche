@@ -180,6 +180,9 @@ describe("a career's save", () => {
     for (const change of [{ notes: [1] }, { notes: Array(45).fill(1) }, { seed: "another" }]) {
       expect(() => readCareer({ ...drilling, drill: { ...drill, ...change } })).toThrow();
     }
+    const other = CAREER.setSlot(training, 1, { do: "train", drill: "clock" }, "week");
+    const second = { ...dataOf(CAREER.startDrill(other, 1)).drill, slot: 0 };
+    expect(() => readCareer({ ...drilling, drill: second })).toThrow("another one's");
   });
 
   it("refuses to name somebody who isn't in its world", () => {

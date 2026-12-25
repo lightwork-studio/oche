@@ -339,6 +339,17 @@ describe("nothing twice", () => {
     expect(left.bests.drills).toEqual([]);
   });
 
+  it("takes only a better score as the best, which is fewer darts round the clock", () => {
+    const next = (career: Career, score: number, slot: number): Career => {
+      const planned = api.setSlot(career, slot, { do: "train", drill: "clock" }, "week");
+      return api.finishDrill(api.startDrill(planned, slot), { score, quality: 0.5 });
+    };
+    const first = next(training(), 40, 0);
+    const worse = next(first, 44, 1);
+    expect(worse.bests.drills).toMatchObject([{ drill: "clock", score: 40 }]);
+    expect(next(worse, 31, 2).bests.drills).toMatchObject([{ drill: "clock", score: 31 }]);
+  });
+
   it("goes on with a drill from where it is, and never from before", () => {
     const start = api.startDrill(training(), 0);
     const later = drillOn(api, start, 300);
