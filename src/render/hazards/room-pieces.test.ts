@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { BOOM_MIC, boomMic, pubSign } from "../../core/play/obstacles";
 import { waterLine } from "../../core/play/tide";
 import { MM } from "../board/board-mesh";
-import { createRoomPieces, DROP_MS, dropDart, inSight, type PiecesView } from "./room-pieces";
+import {
+  createRoomPieces,
+  DROP_MS,
+  dropDart,
+  inSight,
+  type PiecesView,
+  viewHalf,
+} from "./room-pieces";
 
 const CENTRE = new THREE.Vector3(0, 1.73, 0);
 const EYE = new THREE.Vector3(0, 1.7, 2.37);
@@ -17,6 +24,7 @@ const show = (change: Partial<PiecesView>) => {
     light: 1,
     reducedMotion: false,
     nail: null,
+    aspect: 16 / 9,
     ...change,
   });
   pieces.object.updateMatrixWorld(true);
@@ -104,6 +112,37 @@ describe("the hazards that are things in the room", () => {
     const depth = (timeMs: number): number =>
       new THREE.Box3().setFromObject(at(timeMs).named("cuckoo-clock")).max.z;
     expect(depth(6000)).toBeGreaterThan(depth(1000) + 0.05);
+  });
+
+  it("the clock is in view and clear of the board's numbers in a window of any shape", () => {
+    for (const aspect of [
+      0.4,
+      0.5,
+      9 / 16,
+      0.67,
+      0.75,
+      0.92,
+      1,
+      1.25,
+      4 / 3,
+      1.5,
+      1.68,
+      16 / 9,
+      2.4,
+    ]) {
+      // At the cap, with the bird out as far as it comes.
+      const { named } = show({ conditions: { ...NONE, cuckoo: 1 }, timeMs: 6000, aspect });
+      const half = viewHalf(aspect, EYE.distanceTo(CENTRE));
+      named("cuckoo-clock").traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const { x, y } = outline(o);
+        expect(Math.max(...x.map(Math.abs)), `${aspect}`).toBeLessThan(half);
+        expect(Math.max(...y.map(Math.abs)), `${aspect}`).toBeLessThan(half / aspect);
+        const near = (from: number, to: number) => Math.max(0, from, -to);
+        // The number ring and what holds it end at 226.
+        expect(Math.hypot(near(...x), near(...y)), `${aspect}`).toBeGreaterThan(226);
+      });
+    }
   });
 
   it("the cords run from the nail to the board where it hangs", () => {

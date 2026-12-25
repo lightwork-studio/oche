@@ -1,4 +1,4 @@
-import { turnPoint } from "../board/geometry";
+import { normalizeDeg, turnPoint } from "../board/geometry";
 import type { Vec2 } from "../vec2";
 
 /**
@@ -31,6 +31,12 @@ export function onBoard(point: Vec2, pose: BoardPose): Vec2 {
   const { x, y } = pose.shift;
   const from = x === 0 && y === 0 ? point : { x: point.x - x, y: point.y - y };
   return turnPoint(from, -pose.turnDeg);
+}
+
+/** The angle `share` of the way from `from` to `to`, in degrees, the shorter way round. */
+export function turnedShare(from: number, to: number, share: number): number {
+  const way = normalizeDeg(to - from);
+  return normalizeDeg(from + (way > 180 ? way - 360 : way) * share);
 }
 
 /**

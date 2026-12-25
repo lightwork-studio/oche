@@ -5,6 +5,7 @@ import { BOOM_MIC, boomMic, PUB_SIGN, pubSign } from "../../core/play/obstacles"
 import { cuckooDoor, cuckooOut } from "../../core/play/startle";
 import { waterLine } from "../../core/play/tide";
 import { MM } from "../board/board-mesh";
+import { verticalFovDeg } from "../camera";
 import { WALL_Z } from "../venue";
 
 /**
@@ -30,6 +31,8 @@ export interface PiecesView {
   readonly reducedMotion: boolean;
   /** Where the board hangs, while it hangs on one nail, or null. */
   readonly nail: BoardPose | null;
+  /** The shape of the window, width / height. */
+  readonly aspect: number;
 }
 
 /** How far in front of the board's face the sign and the microphone hang, in metres. Darts drop from there. */
@@ -39,8 +42,36 @@ const WATER_Z = 0.27;
 const WATER_HALF = { x: 2400, y: 700 };
 /** How high the waves on it are, in millimetres. */
 const WAVE_MM = 5;
-/** Where the clock hangs, from the board's centre, in millimetres: right of the board, clear of the HUD. */
-const CLOCK_AT = { x: 372, y: 96 };
+
+/** Where the cuckoo clock hangs: from the board's centre in millimetres, its size, and its back in the room. */
+export interface ClockPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly z: number;
+}
+
+/** Half the clock's width over its roof, in millimetres at its full size. */
+const CLOCK_HALF = 87;
+
+/**
+ * Where the clock is in view in a window of `aspect`, with a view `half` millimetres wide to either side
+ * of the board's centre. In a wide window that is right of the board. In any other the HUD's columns come up
+ * to the board there, or the view ends, so a smaller clock hangs at its lower left: under the player's gold
+ * and with its little door over what the opponent says, close enough in for the narrowest window. It hangs in
+ * front of what is round the board, which it can reach over.
+ */
+export function clockPlace(half: number): ClockPlace {
+  if (half >= 850) return { x: 372, y: 96, size: 1, z: WALL_Z };
+  const size = 0.75;
+  return { x: -Math.min(372, half - 12 - size * CLOCK_HALF), y: -180, size, z: 0 };
+}
+
+/** Half the width of the view on the board's plane, in millimetres, `distance` metres from the eye. */
+export function viewHalf(aspect: number, distance: number): number {
+  return (Math.tan((verticalFovDeg(aspect, distance) * Math.PI) / 360) * distance * aspect) / MM;
+}
+
 /** The microphone's arm: its length in millimetres, and how far it leans to the right. */
 const ARM_MM = 1400;
 const ARM_LEAN = Math.PI / 6.2;
@@ -202,8 +233,6 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
   inSight(centre, eye, sheetAt, WATER_Z, water.position);
 
   const clock = group("cuckoo-clock");
-  clock.position.set(centre.x + CLOCK_AT.x * MM, centre.y + CLOCK_AT.y * MM, WALL_Z);
-  clock.scale.setScalar(MM);
   const oak = paint(0x6b4022);
   const dark = paint(0x33200f);
   const cream = paint(0xf0e3c4);
@@ -277,7 +306,7 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
   return {
     object,
     parts,
-    show({ conditions, timeMs, light, reducedMotion, nail: hung }) {
+    show({ conditions, timeMs, light, reducedMotion, nail: hung, aspect }) {
       const sweep = pubSign(conditions.sign, timeMs);
       sign.visible = sweep !== null;
       if (sweep !== null) {
@@ -311,6 +340,9 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
 
       clock.visible = conditions.cuckoo > 0;
       if (clock.visible) {
+        const { x, y, size, z } = clockPlace(viewHalf(aspect, eye.distanceTo(centre)));
+        clock.position.set(centre.x + x * MM, centre.y + y * MM, z);
+        clock.scale.setScalar(size * MM);
         const out = cuckooOut(conditions.cuckoo, timeMs);
         hinge.rotation.y = -2 * cuckooDoor(conditions.cuckoo, timeMs);
         bird.visible = cuckooDoor(conditions.cuckoo, timeMs) > 0.2;

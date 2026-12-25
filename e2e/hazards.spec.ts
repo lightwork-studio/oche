@@ -3,6 +3,7 @@ import { REGULATION } from "../src/core/board/geometry";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { clockPlace, viewHalf } from "../src/render/hazards/room-pieces";
 import { NOTICES } from "../src/ui/hud-model";
 import { readBoard } from "./board-pixels";
 import { countGpuWork, gpuWork } from "./gpu-work";
@@ -198,6 +199,64 @@ test.describe("hazards", () => {
         expect
           .soft(clash, `at ${width}×${height}${notice === null ? "" : " with a notice"}`)
           .toEqual([]);
+      }
+    }
+  });
+
+  test("the cuckoo is in view beside the fullest HUD in every window", async ({ page }) => {
+    test.setTimeout(150_000);
+    // The HUD of a leg with a twist, a habit and two hazards. Where the clock hangs goes by the window alone.
+    await page.goto(scenarioUrl("twist-head-start", "1"));
+    await waitForReady(page);
+    for (const [width, height] of [...SIZES, [1280, 800], [1920, 1080], [3440, 1440]] as const) {
+      await page.setViewportSize({ width, height });
+      const place = clockPlace(viewHalf(width / height, 2.37));
+      for (const textSize of ["normal", "largest"]) {
+        const covered = await page.evaluate(
+          async ({ place, line, textSize }) => {
+            const hook = window.__oche;
+            const root = document.querySelector<HTMLElement>("[data-text-size]");
+            const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
+            if (!hook || !root || !banter) throw new Error("the page has no HUD");
+            root.dataset.textSize = textSize;
+            banter.hidden = false;
+            banter.textContent = line;
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            // The little door with the bird in it, as it is built (`room-pieces.ts`).
+            const at = (x: number, y: number) =>
+              hook.boardToViewport({ x: place.x + x * place.size, y: place.y + y * place.size });
+            const [a, b] = [at(-24, 84), at(24, 28)];
+            const [left, right] = [a.x * innerWidth, b.x * innerWidth];
+            const [top, bottom] = [a.y * innerHeight, b.y * innerHeight];
+            const found: string[] = [];
+            if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) {
+              found.push("out of the window");
+            }
+            for (const e of document.querySelectorAll<HTMLElement>(
+              [
+                "run-bar",
+                "twist",
+                "quirk",
+                "hazards",
+                "hazard-notes",
+                "turn",
+                "scoreboard",
+                "visit",
+              ]
+                .concat(["economy", "rival", "banter", "settings-button"])
+                .map((id) => `[data-testid="${id}"]`)
+                .join(),
+            )) {
+              const o = e.getBoundingClientRect();
+              if (left < o.right && right > o.left && top < o.bottom && bottom > o.top) {
+                found.push(`under ${e.dataset.testid}`);
+              }
+            }
+            return found;
+          },
+          { place, line: LONGEST_LINE, textSize },
+        );
+        expect.soft(covered, `at ${width}×${height}, ${textSize} text`).toEqual([]);
       }
     }
   });

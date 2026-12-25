@@ -51,7 +51,7 @@ import {
   stepBanter,
 } from "./banter";
 import { MM } from "./board/board-mesh";
-import { boardOnShow, widestRadius } from "./board/changeover";
+import { boardOnShow, poseOnShow, widestRadius } from "./board/changeover";
 import { createShutShade } from "./board/shut-shade";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
@@ -334,7 +334,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     const showBoard = (): void => {
       const { from, to, share } = boardOnShow(game.state, settings.reducedMotion());
       stage.board.slide(from, to, share, widestRadius(game.state));
-      const pose = boardPose(game.state, game.config);
+      const pose = poseOnShow(game.state, game.config, settings.reducedMotion());
       stage.board.turn(pose.turnDeg);
       stage.board.swing(pose.shift);
     };
@@ -663,7 +663,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           crowd: moments.crowd,
         });
         show.setLight(level);
-        const board = boardPose(state, config);
+        const board = poseOnShow(state, config, reducedMotion);
+        // The nail and its cords are there from when the board first slips.
+        const slips = board.turnDeg !== boardPose(state, config).turnDeg;
         hazards.show({
           conditions: play.conditions,
           timeMs: state.timeMs,
@@ -671,7 +673,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           reducedMotion,
           ice: iceOnShow(state, config, reducedMotion),
           tune: jukeboxTune(state.inForce[jukebox.type]),
-          nail: hazardLevel(state.inForce[oneNail.type]) > 0 ? board : null,
+          nail: slips || hazardLevel(state.inForce[oneNail.type]) > 0 ? board : null,
+          aspect: stage.camera.aspect,
         });
         shade.show(state.geometry, game.shut ?? []);
         const playing = play.phase !== "leg-over" && !game.waiting;

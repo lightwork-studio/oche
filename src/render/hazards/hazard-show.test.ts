@@ -52,6 +52,7 @@ const view = (changes: Partial<HazardView> = {}): HazardView => ({
   reducedMotion: false,
   tune: null,
   nail: null,
+  aspect: 16 / 9,
   ...changes,
 });
 
