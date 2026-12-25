@@ -197,6 +197,28 @@ describe("a leg with something in the way", () => {
     expect(wide && dropped(wide.dart, wide.state.geometry)).toBe(false);
   });
 
+  it.each([
+    ["pub-sign", { x: 0, y: 60 }],
+    ["boom-mic", { x: 0, y: 150 }],
+  ] as const)("%s: a dart does what it was seen flying to, however long a step is", (id, at) => {
+    const { config, state: from } = legWith(id);
+    // One dart every three milliseconds of a stretch in which the way shuts and opens again.
+    const drops = new Set<boolean>();
+    for (let timeMs = 0; timeMs < 12_000; timeMs += 3) {
+      const rng = createRng("seen");
+      let state: PlayState = { ...from, timeMs };
+      const input = { aim: at, breathe: false, throw: true };
+      state = stepPlay(state, config, input, STEP, rng).state;
+      const seen = state.darts[0];
+      expect(state.phase).toBe("flight");
+      while (state.phase === "flight") state = stepPlay(state, config, IDLE, STEP, rng).state;
+      const [stuck] = state.darts;
+      expect(stuck?.hit, `${timeMs}`).toEqual(seen?.hit);
+      drops.add(stuck !== undefined && dropped(stuck, state.geometry));
+    }
+    expect(drops).toEqual(new Set([false, true]));
+  });
+
   it.each(["pub-sign", "boom-mic"])("%s: the rival waits for its bed to come clear", (id) => {
     // Its aim is always clear when the dart arrives. Only its scatter may still take one into the way.
     const leg = legWith(id, 1);
@@ -214,7 +236,8 @@ describe("a leg with something in the way", () => {
         if (e.type !== "landed" || step.state.turn !== 1) continue;
         thrown++;
         const { sign, mic } = conditionsOf(state, config);
-        expect(blockerAt(e.dart.reticle, { sign, mic }, step.state.timeMs)).toBeNull();
+        const stuckAt = step.state.timeMs - (state.phaseMs + STEP - config.flightMs);
+        expect(blockerAt(e.dart.reticle, { sign, mic }, stuckAt)).toBeNull();
       }
       state = step.state;
     }

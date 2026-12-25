@@ -3,7 +3,7 @@ import { createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import { scoredHit } from "../match/rules";
 import { expectedScore } from "./scatter";
-import { expectedWith, spreadOf } from "./spreads";
+import { expectedWith, prepareSpreads, SPREAD_SIGMAS, spreadOf } from "./spreads";
 import { boardTargets } from "./targets";
 
 const BOARD = createBoardGeometry();
@@ -21,6 +21,27 @@ describe("a spread", () => {
         );
       }
     }
+  });
+
+  it("is worked out a few beds at a time, and only once", () => {
+    const [sigma, most] = [21, 5];
+    let calls = 0;
+    while (!prepareSpreads(TARGETS, sigma, BOARD, most)) calls++;
+    expect(calls).toBe(Math.ceil(TARGETS.length / most) - 1);
+    const known = TARGETS.map((t) => spreadOf(t, sigma, BOARD));
+    expect(prepareSpreads(TARGETS, sigma, BOARD, most)).toBe(true);
+    expect(TARGETS.every((t, i) => spreadOf(t, sigma, BOARD) === known[i])).toBe(true);
+  });
+
+  it("is let go once a few other scatters were asked for since, not while it is in use", () => {
+    const [target] = TARGETS;
+    if (target === undefined) throw new Error("no beds");
+    const [used, left] = [101, 102].map((sigma) => spreadOf(target, sigma, BOARD));
+    for (let i = 0; i < SPREAD_SIGMAS; i++) {
+      spreadOf(target, 110 + i, BOARD);
+      expect(spreadOf(target, 101, BOARD)).toBe(used);
+    }
+    expect(spreadOf(target, 102, BOARD)).not.toBe(left);
   });
 
   it("shares a board's hits with its other spreads, so they stay small in memory", () => {

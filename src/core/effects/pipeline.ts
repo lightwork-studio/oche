@@ -84,6 +84,7 @@ export interface EventEnv {
   readonly owner: number | null;
   /** As in `VisitContext`, for the visit the dart ends. */
   readonly followedAim?: () => boolean;
+  readonly stuck?: readonly Hit[];
 }
 
 /** Which effects' offers made a scored dart's bends. Plain data. */
@@ -164,6 +165,11 @@ export interface EffectPipeline {
    * states object and dart give the same scorer object, so the solver's cache finds it at once.
    */
   scorer(states: EffectStates, dart: DartInfo): HitScorer;
+  /**
+   * The states a dart that is counted as `hit` leaves for scoring the next one, by the effects that say so
+   * beforehand (`Effect.stateAfter`). The same `states` object when it changes nothing.
+   */
+  statesAfter(states: EffectStates, hit: Hit, dart: DartInfo): EffectStates;
   /** The scores left where the scoring changes (`Effect.scoreSteps`), highest first, each once. */
   readonly scoreSteps: readonly number[];
   /**
@@ -473,6 +479,17 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         byDart.set(key, scorer);
       }
       return scorer;
+    },
+    statesAfter(states, hit, dart) {
+      let next = states;
+      for (const effect of effects) {
+        if (effect.stateAfter === undefined || !applies(effect, dart)) continue;
+        const hook = effect.stateAfter.bind(effect);
+        const before = stateOf(states, effect);
+        const after = guard(effect, "stateAfter", () => hook(hit, { state: before, dart }));
+        if (after !== before) next = Object.freeze({ ...next, [effect.id]: after });
+      }
+      return next;
     },
     afterDart(events, states, dart, env, sources = NO_SOURCES) {
       let next = states;

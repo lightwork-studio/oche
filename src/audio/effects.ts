@@ -693,6 +693,22 @@ export const EFFECTS = {
       );
     },
   },
+  "cuckoo-door": {
+    seconds: 0.22,
+    peak: 0.1,
+    room: 0.1,
+    build(out, rate) {
+      // The clock's little door springs open: a catch, and thin wood knocking against the case.
+      addModes(out, rate, 0, [
+        [1250, 0.02, 0.45],
+        [2100, 0.012, 0.25],
+      ]);
+      addModes(out, rate, 0.07, [
+        [480, 0.05, 0.6],
+        [910, 0.03, 0.35],
+      ]);
+    },
+  },
   cuckoo: {
     seconds: 0.62,
     peak: 0.11,

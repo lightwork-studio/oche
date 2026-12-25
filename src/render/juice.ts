@@ -21,7 +21,7 @@ import { count } from "../ui/count";
  * stands still for a moment, but it plays out the same way with or without it.
  */
 
-export type CalloutTone = "treble" | "bull" | "maximum" | "bust" | "checkout";
+export type CalloutTone = "treble" | "bull" | "shove" | "maximum" | "bust" | "checkout";
 
 export interface Callout {
   readonly text: string;
@@ -95,6 +95,7 @@ const PRIORITY: Readonly<Record<CalloutTone, number>> = {
   treble: 1,
   bull: 1,
   bust: 2,
+  shove: 2,
   maximum: 3,
   checkout: 4,
 };
@@ -172,8 +173,10 @@ export const NO_CUES: Cues = Object.freeze({
  *   after a fourth treble 20) and a longer hit-stop. `madeBy` is the dart that took it to 180.
  * - `legWon`: the checkout sound, "CHECKOUT 96" with the score the visit finished from, and the
  *   longest hit-stop.
+ * - `shoved`: "THEY GO BACK UP 20", in the colour of whose score goes up. A 180 that shoves is still the
+ *   180's callout: "180: THEY GO BACK UP 20".
  *
- * When one step has several moments, the callout is the biggest: checkout, then 180, then bust,
+ * When one step has several moments, the callout is the biggest: checkout, then 180, then a bust or a shove,
  * then a treble or the bull, and the crowd reacts to the same one (`CROWD_REACTIONS`). The gold a
  * landed dart paid, with its visit's bonuses, floats up from the dart. `surfaceAt` says what a dart
  * that missed hit, for its thunk. Wood when left out.
@@ -184,7 +187,7 @@ export function cuesFor(
   surfaceAt: (landing: Vec2) => MissSurface = () => "wood",
 ): Cues {
   const sounds: SoundCue[] = [];
-  let callout: Callout | null = null;
+  let callout = null as Callout | null;
   let madeBy: number | null = null;
   let hitStopMs = 0;
   let shake = 0;
@@ -202,6 +205,15 @@ export function cuesFor(
     const paid = event.rewards.reduce((sum, r) => sum + r.gold, 0);
     if (paid > 0 && dart !== null) gold = { amount: paid, at: dart.landing };
     for (const m of event.match) {
+      if (m.type === "shoved") {
+        const mine = you(m.player);
+        const text = `${mine ? "YOU" : "THEY"} GO BACK UP ${m.points}`;
+        // Only what was called out for this very visit can be a maximum.
+        if (callout?.tone === "maximum")
+          callout = { ...callout, text: `${count(m.scored)}: ${text}` };
+        else show({ text, tone: "shove", you: mine }, null);
+        continue;
+      }
       if (dart === null && m.type !== "visitEnded") continue;
       const cue = matchCue(m);
       if (cue === null) continue;
@@ -223,8 +235,10 @@ export function cuesFor(
 
 /** The crowd's reaction to the moment that was called out, or null for the smaller ones. */
 function crowdFor(callout: Callout | null): CrowdReaction | null {
-  if (callout === null || callout.tone === "treble" || callout.tone === "bull") return null;
-  return CROWD_REACTIONS[callout.tone][callout.you ? "you" : "them"];
+  if (callout === null) return null;
+  const { tone } = callout;
+  if (tone === "treble" || tone === "bull" || tone === "shove") return null;
+  return CROWD_REACTIONS[tone][callout.you ? "you" : "them"];
 }
 
 /**

@@ -208,7 +208,14 @@ test.describe("hazards", () => {
     // The HUD of a leg with a twist, a habit and two hazards. Where the clock hangs goes by the window alone.
     await page.goto(scenarioUrl("twist-head-start", "1"));
     await waitForReady(page);
-    for (const [width, height] of [...SIZES, [1280, 800], [1920, 1080], [3440, 1440]] as const) {
+    const more = [
+      [1280, 800],
+      [1920, 1080],
+      [3440, 1440],
+      [600, 1000],
+      [900, 560],
+    ] as const;
+    for (const [width, height] of [...SIZES, ...more]) {
       await page.setViewportSize({ width, height });
       const place = clockPlace(viewHalf(width / height, 2.37));
       for (const textSize of ["normal", "largest"]) {

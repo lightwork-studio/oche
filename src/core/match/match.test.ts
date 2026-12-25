@@ -646,6 +646,20 @@ describe("shoving the others back up", () => {
     expect(currentLeg(headStart).scores).toEqual([321, 461]);
   });
 
+  it("says who went back up and by how much, and nothing when nobody did", () => {
+    const { events } = replay(
+      config,
+      darts("T20 T20 T20 | T20 S1 S1 | T20 S20 S20 | T20 S20 S20 | S1 S1 S1"),
+    );
+    expect(ofType(events, "shoved")).toEqual([
+      // The first 180 finds the rival on 501: nothing to put back.
+      { type: "shoved", leg: 0, player: 1, points: 20, scored: 100 },
+      { type: "shoved", leg: 0, player: 0, points: 20, scored: 100 },
+    ]);
+    const near = replay(config, darts("S1 S1 S1 | T20 S20 S20")).events;
+    expect(ofType(near, "shoved")).toMatchObject([{ player: 0, points: 3 }]);
+  });
+
   it("is always less than the visit it takes, and never half set", () => {
     for (const bad of [
       { shoveFrom: 100 },

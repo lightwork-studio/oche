@@ -26,6 +26,7 @@ export type PlainSound =
   | "press"
   | "time-up"
   | "cuckoo"
+  | "cuckoo-door"
   | "breathe-in"
   | "breathe-out";
 

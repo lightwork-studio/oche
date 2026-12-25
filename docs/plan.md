@@ -84,8 +84,8 @@ Final lists will be kept as data in `src/core/content/`.
   Potato_ (one number counts double for a visit and nothing the next, for each player), _Eye Opener_ (a
   first dart in the bull or the 25 doubles the rest of the visit), _After You_ (whoever has more left
   throws next, twice running at most), _Elbow Room_ (a visit of 100 or more puts 20 back on the other
-  player), _Topsy-Turvy_ (singles count double, trebles once) and _Dead Centre_ (only the 25 or the bull
-  ends the leg, and anything that ends it with less than 25 left).
+  player), _Topsy-Turvy_ (singles count double with more than 20 left, trebles once) and _Dead Centre_
+  (only the 25 or the bull ends the leg, and anything that ends it with less than 25 left).
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
   start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
   darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
@@ -96,8 +96,8 @@ Final lists will be kept as data in `src/core/content/`.
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
-  that goes for a finish throughout copies nothing and doesn't count as one).
+  (most visits, when playing for score, throws at whatever number your last dart hit; after half of the
+  visits in which it copied it is wise to you for one).
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and

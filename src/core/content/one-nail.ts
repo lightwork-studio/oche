@@ -1,6 +1,6 @@
 import { STANDARD_ORDER } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
-import { defineEffect, type EffectState, type EventContext, PRIORITY } from "../effects/effect";
+import { defineEffect, type EffectState, PRIORITY, type VisitContext } from "../effects/effect";
 import { assertBuiltUp, BUILD_UP, builtUp, type HazardState, START } from "./hazard-build-up";
 import { type ContentDef, defineFactory } from "./schema";
 
@@ -19,7 +19,8 @@ export function sideOf({ segment }: Pick<Hit, "segment">): -1 | 0 | 1 {
 /**
  * One nail: the board hangs crooked and rocks. Each level it slips `slipDeg` further, the way it hangs
  * already, or either way from level. Every dart on one side of the board, either player's, pulls that
- * side down by `pullDeg`, so darts on the high side level it again. It never hangs further than `slipDeg`
+ * side down by `pullDeg`, so darts on the high side level it again. A dart pulls where it stuck, whether or
+ * not its bed counts for anything. It never hangs further than `slipDeg`
  * times its level, and it rocks by `rock` of how far it hangs: a level board hangs still.
  */
 export const oneNail = defineFactory({
@@ -54,9 +55,10 @@ export const oneNail = defineFactory({
           throw new RangeError(`hang must be a number from ${-most} to ${most}: ${String(hang)}`);
         }
       },
-      onVisitEnd: (visit, { state, owner, rng }: EventContext<OneNailState>) => {
+      onVisitEnd: (visit, { state, owner, rng, stuck }: VisitContext<OneNailState>) => {
         const next = builtUp(state, visit, owner, numbers);
-        const pull = visit.darts.reduce((sum, d) => sum + sideOf(d.hit), 0) * numbers.pullDeg;
+        const beds = stuck ?? visit.darts.map((d) => d.hit);
+        const pull = beds.reduce((sum, bed) => sum + sideOf(bed), 0) * numbers.pullDeg;
         const pulled = state.level === 0 ? 0 : state.hang + pull;
         const slips = (next.level - state.level) * numbers.slipDeg;
         const way = slips === 0 ? 0 : pulled !== 0 ? Math.sign(pulled) : rng.int(0, 1) * 2 - 1;

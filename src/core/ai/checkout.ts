@@ -1,5 +1,6 @@
 import { createBoardCache } from "../board/board-cache";
 import type { BoardGeometry } from "../board/geometry";
+import type { Hit } from "../board/hit-test";
 import { type HitScorer, type ScoredHit, scoreDart, scoredHit } from "../match/rules";
 import { boardTargets, type Target } from "./targets";
 
@@ -183,6 +184,12 @@ export function finishesFromOne(geometry: BoardGeometry, scorer: HitScorer): boo
   return checkoutSolver(geometry, scorer).finishesOne;
 }
 
+/** How darts score from here on, and at which scores further down that changes. */
+export interface ScoringPlan {
+  readonly scorer: HitScorer;
+  readonly steps: readonly ScoringStep[];
+}
+
 /** How darts score from `upTo` left down to the next step. */
 export interface ScoringStep {
   readonly upTo: number;
@@ -194,6 +201,10 @@ export interface ScoringStep {
  * scoring changes on the way down: `scorer` scores the beds down to the first of `steps`, and each
  * step's own scorer from there. Without a step that changes anything it is `findCheckout`'s answer.
  *
+ * `after` is for scoring that goes by the dart in hand: how the rest of the route scores once that dart is
+ * counted as `hit`, or null when it changes nothing (a visit opened on the bull, whose other darts count
+ * double).
+ *
  * It scores each bed once per step. Then it tries every bed for the first dart and, at each score
  * that leaves, every bed for the second, and looks the last one up, so its work is bounded by the
  * square of the number of beds. It keeps no answers: ask once per dart.
@@ -204,22 +215,59 @@ export function findCheckoutAcross(
   geometry: BoardGeometry,
   scorer: HitScorer,
   steps: readonly ScoringStep[],
+  after: (hit: Hit) => ScoringPlan | null = () => null,
 ): CheckoutRoute | null {
+  const top = checkoutSolver(geometry, scorer);
+  const planner = createPlanner(geometry, { scorer, steps });
+  const bends = new Map<Target, Planner>();
+  for (const target of top.targets) {
+    const plan = after(top.scored(target).hit);
+    if (plan !== null) bends.set(target, createPlanner(geometry, plan));
+  }
+  if (bends.size === 0 && !planner.changes) return top.find(remaining, dartsLeft);
+
+  const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
+  for (let count = 1; count <= cap; count++) {
+    const route = planner.best(remaining, count, false, bends);
+    if (route === null) continue;
+    const bull = route.darts.at(-1)?.bed === "bull";
+    const longer = bull && count < cap ? planner.best(remaining, count + 1, true, bends) : null;
+    const chosen = longer ?? route;
+    return { darts: chosen.darts, penalty: chosen.penalty };
+  }
+  return null;
+}
+
+/** Finds routes under one `ScoringPlan`. */
+interface Planner {
+  /** Whether any of its steps changes how a bed scores. */
+  readonly changes: boolean;
+  /**
+   * The preferred route of exactly `count` darts from `left`. With `noBull`, none ends on the bull. After a
+   * first dart in one of `bends`, the rest of the route goes by that bed's planner.
+   */
+  best(
+    left: number,
+    count: number,
+    noBull: boolean,
+    bends?: ReadonlyMap<Target, Planner>,
+  ): Route | null;
+}
+
+function createPlanner(geometry: BoardGeometry, { scorer, steps }: ScoringPlan): Planner {
   const top = checkoutSolver(geometry, scorer);
   const below = steps
     .map((s) => ({ upTo: s.upTo, solver: checkoutSolver(geometry, s.scorer) }))
     .sort((a, b) => a.upTo - b.upTo);
-  // Solvers are shared by scoring, so the same one means the same scores.
-  if (below.every((b) => b.solver === top)) return top.find(remaining, dartsLeft);
   const solverAt = (left: number): CheckoutSolver =>
     below.find((b) => left <= b.upTo)?.solver ?? top;
   const canLeaveOne = solverAt(1).finishesOne;
 
   const known = new Map<string, Route | null>();
-  /** The preferred route of exactly `count` darts from `left`. With `noBull`, none ends on the bull. */
-  const best = (left: number, count: number, noBull: boolean): Route | null => {
+  const best: Planner["best"] = (left, count, noBull, bends) => {
     const key = `${count}:${noBull}:${left}`;
-    const found = known.get(key);
+    // Only the dart in hand bends the rest, so a route with `bends` is asked for once.
+    const found = bends === undefined ? known.get(key) : undefined;
     if (found !== undefined) return found;
     const solver = solverAt(left);
     let route: Route | null = null;
@@ -234,7 +282,7 @@ export function findCheckoutAcross(
         const { hit, canFinish } = solver.scored(first);
         const outcome = scoreDart(left, hit, canFinish, canLeaveOne);
         if (outcome.kind !== "scored") continue;
-        const rest = best(outcome.remaining, count - 1, noBull);
+        const rest = (bends?.get(first)?.best ?? best)(outcome.remaining, count - 1, noBull);
         if (rest === null) continue;
         const own = solver.setupPenalty(first);
         const next: Route = {
@@ -245,19 +293,11 @@ export function findCheckoutAcross(
         if (route === null || better(next.darts, next.penalties, next.penalty, route)) route = next;
       }
     }
-    known.set(key, route);
+    if (bends === undefined) known.set(key, route);
     return route;
   };
-
-  const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
-  for (let count = 1; count <= cap; count++) {
-    const route = best(remaining, count, false);
-    if (route === null) continue;
-    const bull = route.darts.at(-1)?.bed === "bull";
-    const chosen = (bull && count < cap ? best(remaining, count + 1, true) : null) ?? route;
-    return { darts: chosen.darts, penalty: chosen.penalty };
-  }
-  return null;
+  // Solvers are shared by scoring, so the same one means the same scores.
+  return { changes: below.some((b) => b.solver !== top), best };
 }
 
 /** A route with each dart's penalty. */

@@ -247,13 +247,13 @@ describe("the rule twists", () => {
     expect(detail("stay-on")).toBe("Score 100 or more to throw again");
     expect(detail("quiet-night")).toBe("Trebles, doubles 25% narrower");
     expect(detail("any-way-home")).toBe("Any bed can finish the leg");
-    expect(detail("knock-first")).toBe("301 to start, a double to get in");
+    expect(detail("knock-first")).toBe("301. A double or the bull to get in");
     expect(detail("hot-potato", { segment: 18 })).toBe("The 18: double, then nothing");
     expect(detail("eye-opener")).toBe("Bull or 25 first: the rest ×2");
     expect(detail("after-you")).toBe("At most 2 visits running");
     expect(detail("elbow-room")).toBe("Score 100: they go back up 20");
-    expect(detail("topsy-turvy")).toBe("Singles ×2 (above 3), trebles ×1");
-    expect(detail("dead-centre")).toBe("Finish on 25 or bull, any under 25");
+    expect(detail("topsy-turvy")).toBe("Singles ×2 above 20, trebles ×1");
+    expect(detail("dead-centre")).toBe("25 or bull; any double under 25");
     expect(detail("rowdy-house")).toBe("Full crowd: ×2 gold, +40% sway");
     // Short, as a rough guide. That each takes one row in the HUD is measured in `e2e/twists.spec.ts`.
     for (const def of GAME_CONTENT.ofKind("twist")) {

@@ -325,6 +325,16 @@ export type MatchEvent =
       readonly dartsAllowed: number;
     }
   | { readonly type: "visitEnded"; readonly leg: number; readonly visit: Visit }
+  | {
+      /** A big visit put points back on another player (`shoveFrom`). It follows the `visitEnded`. */
+      readonly type: "shoved";
+      readonly leg: number;
+      /** Who is shoved, and by how much: less than `shoveBy` for somebody near their start score. */
+      readonly player: number;
+      readonly points: number;
+      /** What the visit that did it scored. */
+      readonly scored: number;
+    }
   | { readonly type: "legWon"; readonly result: LegResult }
   | { readonly type: "matchWon"; readonly winner: number; readonly legsWon: readonly number[] };
 
@@ -527,6 +537,11 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
 
   if (outcome.kind !== "checkout") {
     const left = shoved(state.config, scores, finished);
+    left.forEach((now, i) => {
+      const points = now - (scores[i] ?? now);
+      const { scored } = finished;
+      if (points > 0) events.push({ type: "shoved", leg: leg.index, player: i, points, scored });
+    });
     const nextPlayer = nextThrower(state.config, left, visits);
     const next: Leg = {
       ...leg,

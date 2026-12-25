@@ -120,7 +120,7 @@ export const answering: AimChoice = (policy, state, config) => {
         geometry,
         without(hand.scorer),
         without(hand.house),
-        hand.steps,
+        hand.plan,
       ),
   };
   return answer(at) ?? targetNow(policy, state, config);

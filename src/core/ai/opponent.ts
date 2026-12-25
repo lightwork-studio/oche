@@ -13,7 +13,7 @@ import {
   MAX_CHECKOUT_DARTS,
 } from "./checkout";
 import { expectedOver, expectedScore, sampleLanding } from "./scatter";
-import { expectedWith, spreadOf } from "./spreads";
+import { averageOf, prepareSpreads, spreadOf } from "./spreads";
 import type { Target } from "./targets";
 
 /**
@@ -74,7 +74,8 @@ import type { Target } from "./targets";
  * `checkout.ts`). The scoring beds are still ranked by their plain expected score, without those
  * that score nothing because an effect has shut them. Only where a rule makes some bed worth
  * something else, or no treble worth anything, does it weigh every bed up by what it is worth now
- * (`weighedRanking`).
+ * (`weighedRanking`). That takes some forty milliseconds the first time on a board, so call
+ * `prepareWeighing` in the steps before its dart is due.
  */
 
 export interface OpponentProfile {
@@ -144,6 +145,26 @@ export function prepareOpponent(
   checkoutSolver(geometry);
   scoringRanking(geometry, scatter.scoring);
   return scatter;
+}
+
+/** How many beds `prepareWeighing` works out at a time: a millisecond or two of work. */
+export const WEIGHED_PER_STEP = 2;
+
+/**
+ * Works out a little of what the opponent needs to weigh up the beds of `geometry` by `scorer`
+ * (`weighedRanking`), if its next dart may: `WEIGHED_PER_STEP` beds a call, so all of them within the half
+ * second before a dart. It changes nothing but how long that dart takes to aim. Returns whether nothing is
+ * left to do.
+ */
+export function prepareWeighing(
+  profile: OpponentProfile,
+  geometry: BoardGeometry,
+  scorer: HitScorer,
+): boolean {
+  const scatter = opponentScatter(profile);
+  const solver = checkoutSolver(geometry, scorer);
+  const sigma = scoresDoublesOnly(solver) ? scatter.finishing : scatter.scoring;
+  return prepareSpreads(solver.targets, sigma, geometry, WEIGHED_PER_STEP);
 }
 
 /**
@@ -290,9 +311,10 @@ function scoringTarget(
   const safe = (r: RankedTarget) => outcomeOf(r.target).kind === "scored";
   const pays = (r: RankedTarget) => safe(r) && solver.scored(r.target).hit.score > 0;
   let pool = ranking.primary.filter(pays);
-  if (pool.length === 0) pool = ranking.others().filter(pays);
+  if (pool.length === 0) pool = ranking.others(solver.geometry).filter(pays);
   // Nothing open is safe, so a shut bed, which can't bust, is the best that is left.
-  if (pool.length === 0) pool = [...ranking.primary, ...ranking.others()].filter(safe);
+  if (pool.length === 0)
+    pool = [...ranking.primary, ...ranking.others(solver.geometry)].filter(safe);
   const first = pool[0];
   // Every bed would bust: nothing beats the best scoring bed.
   if (first === undefined) return best(ranking);
@@ -367,8 +389,11 @@ interface ScoringRanking {
    * board order breaking ties.
    */
   readonly primary: readonly RankedTarget[];
-  /** Every other bed in the same order, worked out the first time it is needed. */
-  others(): readonly RankedTarget[];
+  /**
+   * Every other bed in the same order, worked out the first time it is needed. It takes the board it is
+   * for, since a ranking that held it would keep the board's checkout routes when their cache lets them go.
+   */
+  others(geometry: BoardGeometry): readonly RankedTarget[];
 }
 
 /** Per board, by what it is (`boardGeometryKey`), then by σ. */
@@ -396,11 +421,11 @@ function scoringRanking(geometry: BoardGeometry, sigma: number): ScoringRanking 
   let others: readonly RankedTarget[] | null = null;
   const ranking: ScoringRanking = {
     primary,
-    others: () => {
+    others: (board) => {
       others ??= rank(
-        targets.filter((t) => t.bed !== bed),
+        checkoutSolver(board).targets.filter((t) => t.bed !== bed),
         sigma,
-        geometry,
+        board,
       );
       return others;
     },
@@ -456,8 +481,7 @@ function rankingFor(
   let aimed = known.get(key);
   if (aimed === undefined) {
     const worth = (t: Target): number => solver.scored(t).hit.score;
-    const small = targets.filter((t) => t.bed !== "double" && t.bed !== "bull");
-    const doublesOnly = small.length > 0 && small.every((t) => worth(t) === 0);
+    const doublesOnly = scoresDoublesOnly(solver);
     const bent = targets.some((t) => worth(t) > 0 && worth(t) !== t.hit.score);
     const sigma = doublesOnly ? scatter.finishing : scatter.scoring;
     aimed = {
@@ -472,16 +496,29 @@ function rankingFor(
   return aimed;
 }
 
+/** Whether only doubles and the bull score, as before a player is in. */
+function scoresDoublesOnly({ targets, scored }: CheckoutSolver): boolean {
+  const small = targets.filter((t) => t.bed !== "double" && t.bed !== "bull");
+  return small.length > 0 && small.every((t) => scored(t).hit.score === 0);
+}
+
 function weighedRanking(
   targets: readonly Target[],
   sigma: number,
   geometry: BoardGeometry,
   scorer: HitScorer,
 ): ScoringRanking {
+  // The spreads of a board share their hits, so each is scored once.
+  const scores = new Map<Hit, number>();
+  const worth = (hit: Hit): number => {
+    const score = scores.get(hit) ?? scorer(hit).hit.score;
+    scores.set(hit, score);
+    return score;
+  };
   const primary = targets
     .map((target) => ({
       target,
-      expected: expectedWith(spreadOf(target, sigma, geometry), scorer),
+      expected: averageOf(spreadOf(target, sigma, geometry), worth),
     }))
     .sort((a, b) => b.expected - a.expected || a.target.index - b.target.index);
   return { primary, others: () => [] };

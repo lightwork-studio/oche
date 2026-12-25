@@ -15,7 +15,7 @@ import {
   startPlay,
   stepPlay,
 } from "../core/play/play";
-import { CUCKOO, cuckooOut } from "../core/play/startle";
+import { CUCKOO, cuckooDoor, cuckooOut } from "../core/play/startle";
 import { createRng } from "../core/rng";
 import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
@@ -191,11 +191,13 @@ describe("the sounds of a leg", () => {
     }
   });
 
-  it("hears the cuckoo each time it comes out, and only then", () => {
+  it("hears the clock's door open, and then the cuckoo as it comes out, each time and only then", () => {
     const leg = listen(config(["cuckoo-clock"], { visitTimeMs: 3_600_000 }));
     // Two visits build the clock up. Then nobody throws.
     leg.playUntil(() => leg.names().includes("hazard"));
-    const calls = () => leg.heard.filter((h) => h.cue.name === "cuckoo").map((h) => h.atMs);
+    const timesOf = (name: string) =>
+      leg.heard.filter((h) => h.cue.name === name).map((h) => h.atMs);
+    const calls = () => timesOf("cuckoo");
     expect(calls()).toEqual([]);
     const { cuckoo } = conditionsOf(leg.state, leg.config);
     const from = leg.state.timeMs;
@@ -207,6 +209,14 @@ describe("the sounds of a leg", () => {
     for (const atMs of calls()) {
       expect(cuckooOut(cuckoo, atMs)).toBeGreaterThan(0);
       expect(cuckooOut(cuckoo, atMs - STEP)).toBe(0);
+    }
+    const doors = timesOf("cuckoo-door");
+    expect(Math.abs(doors.length - calls().length)).toBeLessThanOrEqual(1);
+    for (const atMs of doors) {
+      expect(cuckooDoor(cuckoo, atMs)).toBeGreaterThan(0);
+      expect(cuckooDoor(cuckoo, atMs - STEP)).toBe(0);
+      // It is a warning: nothing has happened to the hand yet.
+      expect(cuckooOut(cuckoo, atMs + CUCKOO.doorMs - 2 * STEP)).toBe(0);
     }
   });
 
@@ -221,6 +231,7 @@ describe("the sounds of a leg", () => {
       ticked: null,
       dim: false,
       dipsFromMs: null,
+      door: false,
       calling: false,
     };
     const built = { ...state, inForce: { "last-call": { visits: 4, level: 2 } } } as PlayState;

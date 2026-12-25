@@ -1,4 +1,11 @@
-import { defineEffect, type EffectState, type LegSoFar, PRIORITY } from "../effects/effect";
+import type { Hit } from "../board/hit-test";
+import {
+  type DartContext,
+  defineEffect,
+  type EffectState,
+  type LegSoFar,
+  PRIORITY,
+} from "../effects/effect";
 import type { ScoredHit } from "../match/rules";
 import { BULL_AIM } from "../play/conditions";
 import { QUIRK_PRIORITY, shutOut } from "./quirks";
@@ -105,6 +112,7 @@ export const hotPotato = defineFactory({
 export type EyeOpenerState = { readonly open: boolean };
 
 const SHUT_EYE: EyeOpenerState = Object.freeze({ open: false });
+const WIDE_EYE: EyeOpenerState = Object.freeze({ open: true });
 
 const isBull = (ring: string): boolean => ring === "bull" || ring === "outer-bull";
 
@@ -130,12 +138,20 @@ export const eyeOpener = defineFactory({
         }
         if (open !== openedNow(leg)) throw new RangeError(`open must be ${!open}`);
       },
-      onDartLanded: (landed, { state, dart }) =>
-        dart.index === 0 && isBull(landed.hit.ring) ? { open: true } : state,
+      stateAfter: opened,
+      onDartLanded: (landed, { state, dart }) => opened(landed.hit, { state, dart }),
       onVisitEnd: () => SHUT_EYE,
       onLegEnd: () => SHUT_EYE,
     }),
 });
+
+/** The eye opener's state after a dart that is counted as `hit`. */
+function opened(
+  { ring }: Pick<Hit, "ring">,
+  { state, dart }: Pick<DartContext<EyeOpenerState>, "state" | "dart">,
+): EyeOpenerState {
+  return dart.index === 0 && isBull(ring) ? WIDE_EYE : state;
+}
 
 function openedNow({ darts, rival }: LegSoFar): boolean {
   const first = darts[0] ?? rival.darts[0];
@@ -176,25 +192,29 @@ export const elbowRoom = defineFactory({
 });
 
 /**
- * Topsy-turvy: a single counts `single` times its number, and a treble just the number. With `LAST_ODD`
- * or less left a single counts only its number, or a player whose trebles score more could never leave a
- * double.
+ * Topsy-turvy: a single counts `single` times its number, and a treble just the number. With `plainFrom`
+ * or less left a single counts only its number: nobody can get off an odd score without a single or a treble
+ * that counts odd, and the trebles are too small to wait for.
  */
 export const topsyTurvy = defineFactory({
   type: "topsy-turvy",
   priority: BOARD_VALUE,
   scope: "everyone",
-  numbers: { single: { min: 1, max: 3, integer: true } },
+  numbers: {
+    single: { min: 1, max: 3, integer: true },
+    // At 3, a player whose trebles score more needs the 1 to leave a double.
+    plainFrom: { min: 3, max: 100, integer: true },
+  },
   create: ({ id, priority, scope, numbers }) => ({
     id,
     priority,
     scope,
     ...STATELESS,
     changesPoints: true,
-    scoreSteps: [LAST_ODD],
+    scoreSteps: [numbers.plainFrom],
     scoreHit: (scored, { dart }) => {
       if (scored.hit.ring === "single") {
-        return dart.remaining <= LAST_ODD ? scored : times(scored, numbers.single);
+        return dart.remaining <= numbers.plainFrom ? scored : times(scored, numbers.single);
       }
       return scored.hit.ring === "treble" ? times(scored, 1 / 3) : scored;
     },
@@ -219,9 +239,6 @@ export const deadCentre = defineFactory({
 });
 
 const OUTER_BULL = 25;
-
-/** The last odd score with a double under it. */
-const LAST_ODD = 3;
 
 function asObject(state: EffectState, what: string): Readonly<Record<string, EffectState>> {
   if (typeof state !== "object" || state === null || Array.isArray(state)) {
@@ -299,7 +316,7 @@ export const RULE_TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
       "The scorer has it backwards. Singles count extra and trebles only their number, for you both.",
     rarity: "common",
     tags: ["rules", "board"],
-    effect: { type: "topsy-turvy", numbers: { single: 2 } },
+    effect: { type: "topsy-turvy", numbers: { single: 2, plainFrom: 20 } },
   },
   {
     id: "dead-centre",
@@ -317,7 +334,7 @@ export const RULE_TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
 export function ruleTwistDetail(type: string, n: Readonly<Record<string, number>>): string | null {
   switch (type) {
     case "knock-first":
-      return `${n.startScore} to start, a double to get in`;
+      return `${n.startScore}. A double or the bull to get in`;
     case "hot-potato":
       return `The ${n.segment}: double, then nothing`;
     case "eye-opener":
@@ -327,9 +344,9 @@ export function ruleTwistDetail(type: string, n: Readonly<Record<string, number>
     case "elbow-room":
       return `Score ${n.from}: they go back up ${n.points}`;
     case "topsy-turvy":
-      return `Singles ×${n.single} (above ${LAST_ODD}), trebles ×1`;
+      return `Singles ×${n.single} above ${n.plainFrom}, trebles ×1`;
     case "dead-centre":
-      return "Finish on 25 or bull, any under 25";
+      return "25 or bull; any double under 25";
     default:
       return null;
   }
@@ -358,6 +375,8 @@ export function twistStatus(type: string, now: TwistNow): string | null {
       return potatoIsHot(inForce as HotPotatoState, yours)
         ? `The ${n.segment} counts double this visit`
         : `The ${n.segment} counts nothing this visit`;
+    case "topsy-turvy":
+      return remaining <= (n.plainFrom ?? 0) ? "Singles count plain from here" : null;
     case "eye-opener":
       return (state as EyeOpenerState).open ? `This visit counts ×${n.factor}` : null;
     default:

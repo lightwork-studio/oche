@@ -1466,6 +1466,12 @@ describe("the HUD in a run", () => {
       name: "Long Night",
       detail: "701 to start",
     });
+    // Where the twist stands in this visit takes the line's place while there is something to say.
+    const twistNow = "The 20 counts nothing this visit";
+    expect(hudModel(leg, run({ twist: LONG_NIGHT, twistNow })).twist?.detail).toBe(twistNow);
+    expect(hudModel(leg, run({ twist: LONG_NIGHT, twistNow: null })).twist?.detail).toBe(
+      "701 to start",
+    );
     expect(hud.players.map((p) => [p.name, p.score])).toEqual([
       ["You", 701],
       ["Net Mender", 701],

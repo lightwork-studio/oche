@@ -3,6 +3,8 @@ import {
   findCheckout,
   findCheckoutAcross,
   finishesFromOne,
+  type ScoringPlan,
+  type ScoringStep,
 } from "../ai/checkout";
 import {
   followsFavour,
@@ -11,6 +13,7 @@ import {
   opponentScatter,
   opponentThrow,
   prepareOpponent,
+  prepareWeighing,
 } from "../ai/opponent";
 import {
   type BoardGeometry,
@@ -463,6 +466,8 @@ export function stepPlay(
     timeMs: state.timeMs + dtMs,
   };
 
+  prepareRivals(next, config);
+
   switch (next.phase) {
     case "aiming": {
       const player = currentPlayer(next.match);
@@ -767,6 +772,32 @@ function resolveBoards(
   return boards;
 }
 
+/**
+ * Has every AI seat work out a little of what its next dart takes to aim, where the leg's rules change what
+ * a bed is worth (`prepareWeighing`). So a step never does all of it: not the one an AI throws in, nor the
+ * first on a new board.
+ */
+function prepareRivals({ match, effects, boards }: PlayState, config: PlayConfig): void {
+  if (match.winner !== null) return;
+  const pipeline = pipelineOf(config);
+  if (!pipeline.effects.some((e) => e.scope === "everyone" && e.changesPoints === true)) return;
+  const { index: leg, scores, current } = currentLeg(match);
+  config.seats.forEach((seat, player) => {
+    if (seat.kind !== "ai") return;
+    const visit = current?.player === player ? current : null;
+    const info: DartInfo = {
+      player,
+      own: false,
+      leg,
+      index: visit?.darts.length ?? 0,
+      dartsAllowed: visit?.dartsAllowed ?? visitDartsOf(match.config, player),
+      remaining: scores[player] ?? 0,
+    };
+    const { geometry } = boardFor(boards, player);
+    prepareWeighing(seat.profile, geometry, pipeline.scorer(effects, info));
+  });
+}
+
 /** The board `player` throws at. */
 export function boardFor(boards: readonly SeatBoard[], player: number): SeatBoard {
   const board = boards[player];
@@ -886,6 +917,43 @@ export function endsOnDoubles(state: PlayState, config: PlayConfig): boolean {
   return beds.every((hit) => !score(hit).canFinish);
 }
 
+/** Whether what the dart in hand hits may change how the next ones score. */
+function plansAhead({ effects }: EffectPipeline): boolean {
+  return effects.some((e) => e.stateAfter !== undefined);
+}
+
+/** What `findCheckoutAcross` needs beyond the scorer of the dart in hand. */
+export interface RoutePlan {
+  readonly steps: readonly ScoringStep[];
+  readonly after?: (hit: Hit) => ScoringPlan | null;
+}
+
+/**
+ * How the darts of a route score that starts with the dart `info`, with the effects in `states`: an effect
+ * may score by what is left (`Effect.scoreSteps`), and by what the dart in hand hits (`Effect.stateAfter`).
+ */
+export function routePlan(
+  pipeline: EffectPipeline,
+  states: EffectStates,
+  info: DartInfo,
+): RoutePlan {
+  const stepsFor = (then: EffectStates): readonly ScoringStep[] =>
+    pipeline.scoreSteps
+      .filter((upTo) => upTo < info.remaining)
+      .map((upTo) => ({ upTo, scorer: pipeline.scorer(then, { ...info, remaining: upTo }) }));
+  const steps = stepsFor(states);
+  if (!plansAhead(pipeline)) return { steps };
+  return {
+    steps,
+    after: (hit) => {
+      const then = pipeline.statesAfter(states, hit, info);
+      return then === states
+        ? null
+        : { scorer: pipeline.scorer(then, info), steps: stepsFor(then) };
+    },
+  };
+}
+
 /**
  * The last answer of `checkoutRoute` for each dart in hand, by its scorer: play asks every frame,
  * and a route across a change of scoring is worked out only once per dart.
@@ -897,8 +965,7 @@ const routes = new WeakMap<
 
 /**
  * The preferred route for `player` to finish `remaining` with `left` darts, or null, with every
- * dart of it scored as it will be when it is thrown: an effect may score by what is left
- * (`Effect.scoreSteps`).
+ * dart of it scored as it will be when it is thrown (`routePlan`).
  */
 function checkoutRoute(
   state: PlayState,
@@ -910,21 +977,12 @@ function checkoutRoute(
   const { geometry } = state;
   const scorer = scorerFor(state, config, player);
   const pipeline = pipelineOf(config);
-  const steps = pipeline.scoreSteps.filter((s) => s < remaining);
-  if (steps.length === 0) return findCheckout(remaining, left, geometry, scorer);
+  const bends = plansAhead(pipeline) || pipeline.scoreSteps.some((s) => s < remaining);
+  if (!bends) return findCheckout(remaining, left, geometry, scorer);
   const known = routes.get(scorer);
   if (known?.geometry === geometry) return known.route;
-  const info = dartInfo(state, config, player);
-  const route = findCheckoutAcross(
-    remaining,
-    left,
-    geometry,
-    scorer,
-    steps.map((upTo) => ({
-      upTo,
-      scorer: pipeline.scorer(state.effects, { ...info, remaining: upTo }),
-    })),
-  );
+  const plan = routePlan(pipeline, state.effects, dartInfo(state, config, player));
+  const route = findCheckoutAcross(remaining, left, geometry, scorer, plan.steps, plan.after);
   routes.set(scorer, { geometry, route });
   return route;
 }
@@ -1089,6 +1147,7 @@ function countDart(
     dartsPerVisit: visitDartsOf(state.match.config, info.player),
   });
   const ended = step.events.find((e) => e.type === "visitEnded");
+  const stuck = [...state.darts.filter((d) => d.stuck).map((d) => d.hit), hit];
   const effects = pipeline.afterDart(
     step.events,
     state.effects,
@@ -1097,6 +1156,7 @@ function countDart(
       rng,
       owner: ownerOf(config),
       followedAim: () => ended !== undefined && followedAim(state, config, ended.visit),
+      stuck,
     },
     sources,
   );
@@ -1130,14 +1190,14 @@ function nextBoards(state: PlayState, config: PlayConfig): readonly SeatBoard[] 
 function land(state: PlayState, config: PlayConfig, rng: Rng): PlayStep {
   const flying = state.darts[state.darts.length - 1];
   if (flying === undefined || flying.stuck) throw new Error("no dart is in the air");
-  // It scores the bed it sticks in, on the board where it hangs by now.
+  // It stuck when its flight was over, which is mostly within this step: the board has moved on since, and
+  // the dart with it. So it scores what `release` saw it flying to, whatever the length of a step.
+  const landedMs = state.timeMs - state.phaseMs + config.flightMs;
   const conditions = conditionsOf(state, config);
-  const pose = poseIn(state, conditions, 0);
-  const hit = hitAt(flying.landing, pose, state.geometry, conditions, state.timeMs);
+  const hit = hitAt(flying.landing, poseOf(flying), state.geometry, conditions, landedMs);
   const counted = countDart(state, config, hit, rng);
   const dart: ThrownDart = {
     ...flying,
-    ...stuckIn(pose),
     hit,
     points: counted.points,
     stuck: true,

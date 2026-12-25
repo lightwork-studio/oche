@@ -1,4 +1,5 @@
 import type { BoardGeometry, BoardModifiers } from "../board/geometry";
+import type { Hit } from "../board/hit-test";
 import type { Dart, LegResult, LegRules, Visit } from "../match/match";
 import type { ScoredHit } from "../match/rules";
 import type { OcheConditions } from "../play/conditions";
@@ -129,6 +130,11 @@ export interface Effect<S extends EffectState = EffectState> {
   modifySway?(params: ThrowParams, ctx: SwayContext<S>): ThrowParams;
   modifyLanding?(point: Vec2, ctx: LandingContext<S>): Vec2;
   scoreHit?(scored: ScoredHit, ctx: DartContext<S>): ScoredHit;
+  /**
+   * For a `scoreHit` that goes by the darts of the visit: the state after a dart that is counted as `hit`,
+   * as `onDartLanded` will have it. The checkout hint plans the darts after the first with it.
+   */
+  stateAfter?(hit: Hit, ctx: DartContext<S>): S;
   modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;
@@ -252,6 +258,11 @@ export interface VisitContext<S> extends EventContext<S> {
    * Left out where nobody asked an AI.
    */
   readonly followedAim?: () => boolean;
+  /**
+   * The beds the visit's darts stuck in, as the board has them, in order: also those the rules counted as
+   * a miss, because an effect had shut them. Left out where there was no board, only the match.
+   */
+  readonly stuck?: readonly Hit[];
 }
 
 export interface LandedContext<S> extends EventContext<S> {

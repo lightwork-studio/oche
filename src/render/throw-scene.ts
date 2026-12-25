@@ -21,7 +21,6 @@ import {
   type PlayInput,
   type PlayState,
   type PlaySummary,
-  poseOf,
   type Seat,
   startPlay,
   stepPlay,
@@ -57,20 +56,13 @@ import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
 import { compileAhead } from "./compile-ahead";
 import type { DailyView } from "./daily-game";
-import {
-  createDartKit,
-  dartPoses,
-  type FlightPath,
-  flightPath,
-  moveWithBoard,
-  placeDarts,
-  swingWithBoard,
-} from "./dart";
+import { createDartKit, dartPoses, type FlightPath, flightPath, placeDarts } from "./dart";
 import { lightLevel } from "./flicker";
 import { flightScale } from "./hand/hand-view";
 import { createHazardShow } from "./hazards/hazard-show";
 import { iceOnShow } from "./hazards/ice";
-import { dropDart, inSight, OBSTACLE_Z } from "./hazards/room-pieces";
+import { inSight, OBSTACLE_Z } from "./hazards/room-pieces";
+import { settleDarts } from "./hazards/settle-darts";
 import {
   applyCues,
   type CalloutTone,
@@ -687,10 +679,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         poses.forEach((pose, i) => {
           if (pose === null) paths.delete(i);
         });
-        // Each dart is posed where it landed, on a path kept while it stays in, and a dart in a
-        // moving board then moves with it, as far as the board has turned and swung since it stuck
-        // (`dartPoint`). A dart in a surround that swings with the board swings too, and one that
-        // missed both, in the cabinet, stays where it is.
+        // Each dart is posed where it landed, on a path kept while it stays in, and then moved on with the
+        // board (`settleDarts`).
         placeDarts(darts, poses, pathFor);
         // The player's dart leaves at the size of the hand on screen (`hand-view.ts`).
         const { aspect } = stage.camera;
@@ -698,21 +688,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         darts.forEach((model, i) => {
           model.scale.setScalar(sizeAt(poses[i]?.progress ?? 1));
         });
-        const radius = bodyRadius();
-        state.darts.forEach((dart, i) => {
-          const model = darts[i];
-          if (model === undefined || !dart.stuck) return;
-          if (dropped(dart, state.geometry)) {
-            // Only the dart thrown last can still be falling.
-            const falls = i === state.darts.length - 1 && state.phase !== "leg-over";
-            dropDart(model, falls ? state.phaseMs : Number.POSITIVE_INFINITY);
-            return;
-          }
-          const then = poseOf(dart);
-          const { x, y } = dart.landing;
-          const away = Math.hypot(x - then.shift.x, y - then.shift.y) * MM;
-          if (away <= radius) moveWithBoard(model, boardOrigin, then, board);
-          else if (away <= stage.swingRadius) swingWithBoard(model, then.shift, board.shift);
+        settleDarts(darts, state, {
+          centre: boardOrigin,
+          pose: board,
+          radius: bodyRadius(),
+          swingRadius: stage.swingRadius,
         });
         const last = state.darts.length - 1;
         const lastPath = paths.get(last)?.path;

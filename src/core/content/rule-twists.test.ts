@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { chooseAim, type OpponentScatter } from "../ai/opponent";
-import { createBoardGeometry } from "../board/geometry";
+import { createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import type { DartInfo } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, currentPlayer, reduce, startMatch } from "../match/match";
 import { BULL_AIM, calmConditions, NO_AIM } from "../play/conditions";
+import {
+  DEFAULT_OPPONENT,
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  startPlay,
+  stepPlay,
+  summarizePlay,
+} from "../play/play";
 import { createRng } from "../rng";
+import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
 import { type TwistNow, twistShut, twistStatus } from "./rule-twists";
 
@@ -152,6 +162,38 @@ describe("eye opener", () => {
     expect(l.throw("25").rivalAim().target.label).toBe("T20");
   });
 
+  it("has the rival open every visit on the bull in play, and only open it there", () => {
+    const seat = {
+      kind: "ai",
+      name: "Rival",
+      profile: { average: 60, checkoutRate: 0.2 },
+    } as const;
+    const config: PlayConfig = {
+      board: NO_MODIFIERS,
+      throw: DEFAULT_THROW_PARAMS,
+      effects: twist("eye-opener"),
+      seats: [HUMAN_SEAT, seat],
+      match: { firstStarter: 1 },
+      ...DEFAULT_PLAY_TIMING,
+      visitTimeMs: 1000,
+    };
+    const rng = createRng("opens");
+    let state = startPlay(config, rng);
+    const away: number[] = [];
+    while (away.length < 6) {
+      const idle = { aim: null, breathe: false, throw: false };
+      const step = stepPlay(state, config, idle, 1000 / 60, rng);
+      for (const e of step.events) {
+        if (e.type !== "released" || e.player !== 1) continue;
+        away.push(Math.round(Math.hypot(e.dart.reticle.x, e.dart.reticle.y)));
+      }
+      state = step.state;
+    }
+    // The middle of the board, then the trebles.
+    expect(away.map((mm) => mm > 90)).toEqual([false, true, true, false, true, true]);
+    expect([away[0], away[3]]).toEqual([0, 0]);
+  });
+
   it("refuses a save that doesn't say what the visit's first dart was", () => {
     const read = (state: never) => () => twist("eye-opener").initialStates({ "eye-opener": state });
     expect(read({ open: false } as never)).not.toThrow();
@@ -201,9 +243,47 @@ describe("topsy-turvy", () => {
     expect(target.hit.score).toBeGreaterThan(10);
   });
 
-  it("leaves a way out of 3: with so little left a single counts its number", () => {
-    const l = leg(twist("topsy-turvy"), 7).throw("D2 S1 D1");
+  it("counts a single plain near the finish, so nobody is stuck on an odd score", () => {
+    const l = leg(twist("topsy-turvy"), 41).throw("S11 S1 D9");
     expect(l.match.winner).toBe(0);
+    // On every odd score with a double under it, one single does.
+    for (let left = 3; left <= 19; left += 2) {
+      const t = leg(twist("topsy-turvy"), left).throw("MISS MISS MISS");
+      expect(t.rivalAim().target.bed, `${left}`).toBe("single");
+    }
+  });
+});
+
+describe("the checkout hint", () => {
+  /** The hint for the player on `startScore`, with their first dart in hand. */
+  const hint = (pipeline: EffectPipeline, startScore: number) => {
+    const config: PlayConfig = {
+      board: NO_MODIFIERS,
+      throw: DEFAULT_THROW_PARAMS,
+      effects: pipeline,
+      seats: [HUMAN_SEAT, DEFAULT_OPPONENT],
+      match: { startScore },
+      ...DEFAULT_PLAY_TIMING,
+    };
+    const play = summarizePlay(startPlay(config, createRng("hint")), config);
+    return play.checkout?.map((c) => c.label) ?? null;
+  };
+
+  it("scores the darts after the one that opens the eye as they will count", () => {
+    // By the plain rules 65 is 25 and the double 20, which counts 80 once the 25 has opened the visit.
+    expect(hint(createPipeline([]), 65)).toEqual(["25", "D20"]);
+    expect(hint(twist("eye-opener"), 65)).toEqual(["25", "D10"]);
+  });
+
+  it("shows only routes that win the leg as they are thrown", () => {
+    const factor = 3;
+    for (let left = 2; left <= 230; left++) {
+      const route = hint(twist("eye-opener", { factor }), left);
+      if (route === null) continue;
+      const codes = route.map((label) => (label === "Bull" ? "BULL" : label));
+      const l = leg(twist("eye-opener", { factor }), left).throw(codes.join(" "));
+      expect(l.match.winner, `${left}: ${codes.join(" ")}`).toBe(0);
+    }
   });
 });
 
@@ -253,6 +333,12 @@ describe("what a twist says about the visit on show", () => {
     expect(potato(0, 0, true)).toEqual(["The 18 counts double this visit", []]);
     expect(potato(1, 0, true)).toEqual(["The 18 counts nothing this visit", [18]]);
     expect(potato(1, 0, false)).toEqual(["The 18 counts double this visit", []]);
+  });
+
+  it("topsy-turvy: once singles count plain", () => {
+    const at = (remaining: number) => now({ remaining, numbers: { single: 2, plainFrom: 20 } });
+    expect(twistStatus("topsy-turvy", at(21))).toBeNull();
+    expect(twistStatus("topsy-turvy", at(20))).toBe("Singles count plain from here");
   });
 
   it("eye opener: that the visit counts extra, once it does", () => {
