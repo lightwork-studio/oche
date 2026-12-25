@@ -68,7 +68,7 @@ describe("the World Ranking", () => {
   it("drops money at the end of the week it was won in two years before", () => {
     const before = weeks(START, 29);
     expect(before.week).toBe(30);
-    // The Seaside Matchplay of two seasons ago is in week 30.
+    // The Seaside Classic of two seasons ago is in week 30.
     const old = before.results.find((r) => r.id === "-1:seaside") as EventResult;
     const winner = old.winner as PersonId;
     const [won] = old.payments.filter(([id]) => id === winner).map(([, amount]) => amount);
