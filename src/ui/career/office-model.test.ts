@@ -66,20 +66,21 @@ describe("playing on", () => {
     }
   });
 
-  it("goes past an entry that doesn't lead to a match", () => {
-    // Without a single entry the next match is weeks away, or there is none.
+  it("passes the weeks without anything, and counts them", () => {
+    // Nothing is entered but one event, some weeks from now.
+    const { season, week } = pub.career.world;
+    const event = pub.tour.calendar(season).find((p) => p.kind === "open" && p.week > week + 1);
+    if (event === undefined) throw new Error("no open is left");
     const idle = {
-      ...tour.career,
-      plan: { ...tour.career.plan, enter: [] },
-      world: { ...tour.career.world, entries: [] },
-      week: { ...tour.career.week, booked: [] },
+      ...pub.career,
+      money: { ...pub.career.money, account: 1000 },
+      messages: [],
+      plan: { ...pub.career.plan, enter: [] },
+      world: { ...pub.career.world, entries: [] },
+      week: { ...pub.career.week, booked: [] },
     };
-    const { skip } = officeOf(at(tour, idle));
-    const there = tour.api.goToNextEvent(idle);
-    const due = tour.api.due(there);
-    expect(skip).not.toBeNull();
-    if (due !== null) expect(skip).toContain(due.event.name);
-    expect(skip).not.toMatch(/in 0 weeks/);
+    const { skip } = officeOf(at(pub, pub.api.enter(idle, event.id)));
+    expect(skip).toBe(`${event.name}, in ${event.week - week} weeks`);
   });
 });
 

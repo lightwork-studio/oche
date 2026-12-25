@@ -33,6 +33,11 @@
   padding-bottom: calc(34 * var(--u));
 }
 
+/* Without the bar there is nothing beside the settings' button, so the page ends over it. */
+.career .career-desk:has(> .career-nav[hidden]) {
+  padding-bottom: calc(56 * var(--u));
+}
+
 .career-stage {
   position: relative;
   min-height: 0;
@@ -2023,8 +2028,7 @@ button.career-slot:hover {
 .career-trouble {
   display: flex;
   flex-direction: column;
-  align-self: center;
-  justify-self: center;
+  justify-content: center;
   gap: var(--kit-space-4);
   max-width: calc(560 * var(--u));
   margin: auto;

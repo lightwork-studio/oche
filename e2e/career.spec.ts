@@ -64,7 +64,9 @@ const DEEPER: readonly {
     name: "a group stage",
     scenario: "career-draw",
     async go(page) {
-      await pickDraw(page, "World Eight Groups");
+      await pickDraw(page, "The Group of Four");
+      await page.getByTestId("career-draw-mode-rounds").click();
+      await page.getByTestId("career-round-0").click();
       await expect(page.getByTestId("career-group").first()).toBeVisible();
     },
   },
@@ -417,14 +419,17 @@ test("the lines of a draw meet at the largest writing too, where it is higher th
   }
 });
 
+/** What the calendar says of an event the player can enter: they do it, or it happens when its time comes. */
+const CAN_ENTER = /Open to you|By itself/;
+
 test("the calendar says what can be entered and why not, and enters it", async ({ page }) => {
   await open(page, "career-calendar");
   await page.getByTestId("career-filter-all").click();
   const list = page.getByTestId("career-events");
-  await list.getByRole("option").filter({ hasText: "Open to you" }).last().click();
+  await list.getByRole("option").filter({ hasText: CAN_ENTER }).first().click();
   await expect(page.getByTestId("career-event-cost")).toContainText("£");
   const row = list.locator('[aria-selected="true"]');
-  await expect(row).toContainText("Open to you");
+  await expect(row).toContainText(CAN_ENTER);
   await page.getByTestId("career-enter").click();
   await expect(row).toContainText("Entered");
   await list
@@ -511,31 +516,38 @@ test("a gamepad reaches every control of every page, and the settings", async ({
   for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
     await open(page, scenario);
     await tap(page, PAD.down);
+    // Each control has a number, since not all have a test ID.
     const wanted = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("button, input, select")]
+      [...document.querySelectorAll<HTMLElement>('button, input, select, [tabindex="0"]')]
         .filter((e) => e.getClientRects().length > 0 && !e.hasAttribute("disabled"))
-        .map((e) => e.dataset.testid ?? ""),
+        .map((e, i) => {
+          e.dataset.reach = String(i);
+          return `${i} ${e.dataset.testid ?? e.className}`;
+        }),
     );
+    const now = (): Promise<string | null> =>
+      page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.reach ?? null);
     // From everything that was reached, every way is tried. Lists and fields keep left and right.
     const reached = new Set<string>();
-    const open_ = [await focused(page)];
-    while (open_.length > 0) {
-      const id = open_.pop();
+    const ahead = [await now()];
+    while (ahead.length > 0) {
+      const id = ahead.pop();
       if (id == null || reached.has(id)) continue;
       reached.add(id);
       for (const press of PRESSES) {
-        const from = page.getByTestId(id).first();
-        const tag = await from.evaluate((e) => {
+        const tag = await page.locator(`[data-reach="${id}"]`).evaluate((e) => {
           (e as HTMLElement).focus();
+          // A list that scrolls is left at its end.
+          e.scrollTop = 0;
           return e.tagName;
         });
-        if (tag !== "BUTTON" && (press === PAD.left || press === PAD.right)) continue;
+        if (/INPUT|SELECT/.test(tag) && (press === PAD.left || press === PAD.right)) continue;
         await tap(page, press);
-        open_.push(await focused(page));
+        ahead.push(await now());
       }
     }
     expect(
-      wanted.filter((id) => !reached.has(id)),
+      wanted.filter((id) => !reached.has(id.split(" ")[0] ?? "")),
       scenario,
     ).toEqual([]);
   }
