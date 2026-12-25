@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorld } from "../../core/career/world/create";
-import { COUNTRIES } from "../../core/career/world/names";
+import { COUNTRIES, firstNameKind } from "../../core/career/world/names";
 import { CARDS } from "../../core/career/world/people";
 import { portraitShapes } from "../portrait";
 import {
@@ -140,6 +140,41 @@ describe("the faces of the tour", () => {
       for (const part of ["head", "nose", "eyes", "mouth", "brows", "build"] as const) {
         expect(a?.[part]).toBe(b?.[part]);
       }
+    }
+  });
+
+  it("are women's where the name is one: no beard, no hair going, and still no two alike", () => {
+    let women = 0;
+    for (const seed of ["one", "two", "three", "four"]) {
+      const theirs = emptyWorld(seed).people.filter((p) => firstNameKind(p.first) === "woman");
+      women += theirs.length;
+      expect(theirs.length).toBeGreaterThan(20);
+      expect(new Set(theirs.map((p) => JSON.stringify(faceOfPerson(p).face))).size).toBe(
+        theirs.length,
+      );
+      for (const p of theirs) {
+        for (const age of [p.age, 45, 70]) {
+          const { face, marks } = faceOfPerson({ ...p, age });
+          expect(face.beard).toBe("none");
+          expect(["receding", "sides", "bald"]).not.toContain(face.hair);
+          expect(marks).toContain("lashes");
+        }
+      }
+    }
+    expect(women).toBeGreaterThan(120);
+    // A man has none of the parts that are drawn for them.
+    for (const { face, marks } of people({}, 1000)) {
+      expect(["ponytail", "long", "pixie", "shoulder"]).not.toContain(face.hair);
+      expect(face.head).not.toBe("heart");
+      expect(marks).not.toContain("lashes");
+    }
+  });
+
+  it("can be any for a name that nobody else has", () => {
+    expect(firstNameKind("Zzyx")).toBeNull();
+    const all = people({ first: "Zzyx", age: 30 }, 1000);
+    for (const hair of ["ponytail", "long", "fade", "crop"]) {
+      expect(share(all, ({ face }) => face.hair === hair)).toBeGreaterThan(0.01);
     }
   });
 

@@ -1,3 +1,4 @@
+import { firstNameKind } from "../../core/career/world/names";
 import type { CountryCode, Person } from "../../core/career/world/types";
 import type { Beard, Glasses, Hair, Look } from "../../core/content/cast";
 import type { Lines, Mark, TourOutfit } from "../../core/content/tour-parts";
@@ -9,7 +10,8 @@ import { type Face, type HairColour, lookOf, SHIRTS, type Shirt, type Skin } fro
  * they are seen.
  *
  * - Their **ID** decides seven parts, so that no two people of a draw are alike (`featuresOf`).
- * - Their **ID and name** decide the rest: hair, beard, glasses, build and the small things.
+ * - Their **ID and name** decide the rest: hair, beard, glasses, build and the small things. The first
+ *   name says whether they are a man or a woman. Somebody with a name of their own can have any hair.
  * - Their **country** only shifts how likely each colour of skin and hair is, and nothing else. No
  *   feature belongs to a country, and every country has all kinds of people.
  * - Their **age** decides how far they are on their own way to grey hair, less hair, a beard and lines.
@@ -226,6 +228,14 @@ const WOMENS_CLOSE_HAIR: Weights<Hair> = {
   shoulder: 1.5,
   bob: 1.5,
 };
+const HAIR_OF = {
+  man: { light: HAIR, dark: CLOSE_HAIR },
+  woman: { light: WOMENS_HAIR, dark: WOMENS_CLOSE_HAIR },
+  either: {
+    light: { ...HAIR, ...WOMENS_HAIR },
+    dark: { ...CLOSE_HAIR, ...WOMENS_CLOSE_HAIR },
+  },
+} as const;
 /** What is left when it has gone. */
 const GONE: Weights<Hair> = { sides: 3, bald: 4, buzz: 1 };
 
@@ -245,9 +255,6 @@ const EARLY_BEARDS: readonly Beard[] = ["stubble", "trim", "goatee", "strap", "p
 
 const GLASSES: Weights<Glasses> = { square: 4, thin: 4, round: 2, "half-moon": 1 };
 
-/** Whether a first name is a woman's. The world's lists of names are to say so. */
-const isWoman = (_first: string): boolean => false;
-
 export interface PersonFace {
   readonly face: Face;
   readonly shirt: Shirt;
@@ -261,7 +268,8 @@ export type Somebody = Pick<Person, "id" | "first" | "last" | "country" | "age">
 export function faceOfPerson({ id, first, last, country, age }: Somebody): PersonFace {
   // Each thing has a stream of its own, so that one more of them changes none of the others.
   const draw = (what: string) => createRng(`face:${id}:${last}:${what}`);
-  const woman = isWoman(first);
+  const kind = firstNameKind(first) ?? "either";
+  const woman = kind === "woman";
   const { outfit, shirt, ...parts } = featuresOf(id);
   const odd = draw("odd");
   const [stares, gapped] = [odd.next() < 0.35, odd.next() < 0.35];
@@ -276,10 +284,7 @@ export function faceOfPerson({ id, first, last, country, age }: Somebody): Perso
   const dark = DARK.includes(skin);
 
   const locks = draw("hair");
-  const young = weighed(
-    woman ? (dark ? WOMENS_CLOSE_HAIR : WOMENS_HAIR) : dark ? CLOSE_HAIR : HAIR,
-    locks.next(),
-  );
+  const young = weighed<Hair>(HAIR_OF[kind][dark ? "dark" : "light"], locks.next());
   const thins = locks.next() < 0.55 && !woman;
   const thinAt = locks.int(26, 58);
   const goneAt = thinAt + locks.int(6, 16);
