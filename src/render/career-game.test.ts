@@ -45,7 +45,7 @@ interface Table {
 function sitDown(
   career: Career,
   pace: OpponentPace = "normal",
-  elsewhere: { readonly career?: Career } = {},
+  answer: { readonly note?: string | null; readonly career?: Career } = {},
 ): Table {
   const page = Object.assign(new EventTarget(), { hidden: false });
   const kept: Career[] = [];
@@ -60,7 +60,7 @@ function sitDown(
     pace: () => pace,
     keep(next) {
       kept.push(next);
-      return { note: null, ...elsewhere };
+      return { note: null, ...answer };
     },
     prove: () => proven.push(kept.length),
     onDone: (next) => {
@@ -278,6 +278,21 @@ describe("stopping", () => {
     expect(game.paused).toBe(true);
     game.settingsOver?.(false);
     expect(game.paused).toBe(false);
+  });
+
+  it("tries again what couldn't be saved, even if nothing has happened since", () => {
+    const answer: { note: string | null } = { note: "the disk is full" };
+    const { game, kept, page } = sitDown(atBoard(), "normal", answer);
+    play(game, past);
+    game.pause?.();
+    expect(game.now().problem).toBe("the disk is full");
+    const tried = kept.length;
+    answer.note = null;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
+    expect(game.now().problem).toBeNull();
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
   });
 
   it("leaves with the match kept", () => {
