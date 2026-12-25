@@ -517,10 +517,11 @@ from playing, and the game tells them.
     its kind are counted elsewhere: it is off the profile's list by then, and gets a new number.
   - A run with a stand-in in one window, when another window counts it and then resets the progress. It counts
     on after the reset, as a new one. With its own number it doesn't.
-  - A run from before the IDs that the version before had counted under a new number, when the game stopped
-    before the run's file had that number too. The file and the profile then give it two IDs at the update.
-  `src/testing/saves/windows.test.ts` plays random histories with one to three windows, held and damaged
-  files and crashes. In each it compares, run by run, what was started and lost with what the profile says.
+  - A run from before the IDs that the version before had counted under a new number, when the file it is read
+    from at the update doesn't have that number: the game stopped before saving it there, or the latest save is
+    damaged and the backup is older. The file and the profile then give the run two IDs.
+- **Random histories** (`src/testing/saves/windows.test.ts`) play one to three windows with held and damaged
+  files and crashes. In each they compare, run by run, what was started and lost with what the profile says.
 - **Daily runs** (`daily.ts`) have a list of the last eight runs and a floor of their own, so any number of
   tries leaves the other run counting. The numbers are shared, and a reset raises both floors. For
   each day and content version the profile keeps the tries and the best score, 30 of them at most, and

@@ -37,8 +37,9 @@ export interface History {
   /** How many legs were lost, in all windows together. */
   readonly legsLost: number;
   /**
-   * Those of them that may be missing from the profile: the window that knew of one crashed, or was closed,
-   * before the profile's file had it, and later no run's file or backup had it any more either.
+   * Those of them that may be missing from the profile: every window that knew of one crashed, or was
+   * closed, before the profile's file had it, and later no run's file or backup had it any more either. A
+   * window knows the runs it played, and those in the files as it opened.
    */
   readonly excused: { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> };
   /** Whether the profile's file ever had one run under two numbers. */
@@ -123,9 +124,8 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     if (left.started.size + left.lost.size === 0) return;
     const saved = savedIn(storage.files);
     for (const what of ["started", "lost"] as const) {
-      const there = saved.filter((r) => what === "started" || r.results.some((leg) => !leg.won));
       for (const id of left[what]) {
-        if (there.some((run) => run.id === id)) continue;
+        if (saved[what].has(id)) continue;
         left[what].delete(id);
         excused[what].add(id);
       }
@@ -145,7 +145,11 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     w.events = new EventTarget();
     const page: RunPage = { events: w.events, hidden: () => false };
     // Every page has a seed of its own (`main.ts`).
+    const saved = savedIn(storage.files, (name) => held.has(`read ${name}`));
     w.game = createDailyGame(`page-${++opened}`, { storage, page, now: () => NOW });
+    for (const what of ["started", "lost"] as const) {
+      for (const id of saved[what]) if (left[what].delete(id)) w.owes[what].add(id);
+    }
     return w.game;
   };
   const start = (w: Window, game: DailyGame, begin: () => void, daily: boolean): boolean => {
@@ -325,21 +329,28 @@ function pass(game: DailyGame, ms: number, rng: Rng): void {
   }
 }
 
-/** The runs that the runs' files and their backups hold, as far as they can be read. */
-function savedIn(files: ReadonlyMap<string, string>): readonly RunState[] {
-  const slots = [
-    { slot: slotFiles(RUN_SLOT), decode: decodeRunSave },
-    { slot: slotFiles(DAILY_SLOT), decode: decodeDailySave },
-  ];
-  return slots.flatMap(({ slot, decode }) =>
-    [slot.save, slot.backup].flatMap((name) => {
+/** The IDs of the runs in the runs' files and backups, and of those with a lost leg, without the slots `skipped`. */
+function savedIn(
+  files: ReadonlyMap<string, string>,
+  skipped: (slot: string) => boolean = () => false,
+): { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> } {
+  const runs: RunState[] = [];
+  for (const [slot, decode] of [
+    [RUN_SLOT, decodeRunSave],
+    [DAILY_SLOT, decodeDailySave],
+  ] as const) {
+    if (skipped(slot)) continue;
+    const { save, backup } = slotFiles(slot);
+    for (const name of [save, backup]) {
       try {
-        return [decode(files.get(name) ?? "", PLACEHOLDER_LADDER).run];
+        runs.push(decode(files.get(name) ?? "", PLACEHOLDER_LADDER).run);
       } catch {
-        return [];
+        // Missing or damaged: it holds no run.
       }
-    }),
-  );
+    }
+  }
+  const lost = runs.filter((run) => run.results.some((leg) => !leg.won));
+  return { started: new Set(runs.map((r) => r.id)), lost: new Set(lost.map((r) => r.id)) };
 }
 
 /** The runs of either kind that the profile's file `text` has counted. */
