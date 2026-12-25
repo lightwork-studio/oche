@@ -801,8 +801,7 @@ export const scenarios: readonly Scenario[] = [
   },
   {
     name: "career-result",
-    description:
-      "After a lost match: the score, both players' figures and the way through the draw.",
+    description: "After a match: the score, both players' figures and the way through the draw.",
     load: async () =>
       (await import("./career/scenes")).careerAt("result", { kind: "match-result" }),
   },
