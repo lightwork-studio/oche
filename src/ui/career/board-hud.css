@@ -281,7 +281,7 @@
   .career-board-call,
   .career-board-line {
     --lines: 2.4;
-    bottom: calc(58 * var(--u) + 2.3 * var(--kit-text-xl) + var(--lines) * var(--kit-text-2xs));
+    bottom: calc(69 * var(--u) + 2.3 * var(--kit-text-xl) + var(--lines) * var(--kit-text-2xs));
     max-width: calc(100% - 40 * var(--u));
   }
 
