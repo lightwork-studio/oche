@@ -170,7 +170,7 @@ function cardOf(kind: DrillKind, over: DrillOver, best: number | null): DrillCar
       best === null
         ? "Your first time at it"
         : `Best ${newBest ? "before" : "so far"}: ${scoreText(kind, best)}`,
-    trained: gainsText(gains, 2) || "Nothing you could tell",
+    trained: trainedText(gains) || "Nothing you could tell",
     text: more <= 0 ? "As much as it brings by itself" : `${more}% more than by itself`,
   };
 }
@@ -210,8 +210,8 @@ export function drillPreviewOf(
     begun: drill !== null,
     figures: [
       { label: "Your best", value: best === undefined ? "None yet" : scoreText(kind, best.score) },
-      { label: "By itself it brings", value: gainsText(gains, 2) || "–" },
-      { label: "Played well, up to", value: gainsText(scaled(gains, BEST_FACTOR), 2) || "–" },
+      { label: "By itself it brings", value: trainedText(gains) || "–" },
+      { label: "Played well, up to", value: trainedText(scaled(gains, BEST_FACTOR)) || "–" },
       { label: "For that you need", value: goalText(kind, api.playingAttributes(career)) },
     ],
     partners:
@@ -234,13 +234,25 @@ function partnerText({ kind, person }: Partner): string {
 /** What the most takes: `40 darts or fewer`. */
 function goalText(kind: DrillKind, attributes: Attributes): string {
   const { full } = goalFor(kind, attributes);
-  if (kind === "clock") return `${Math.floor(full)} darts or fewer`;
+  if (kind === "clock") {
+    const darts = Math.floor(full);
+    // There are 20 numbers, so nobody needs fewer.
+    return darts <= 20 ? "20 darts" : `${darts} darts or fewer`;
+  }
   if (kind === "practice-match") return `${average(full)} average`;
   if (kind === "one-two-one") {
     const finishes = Math.ceil(full) - FIRST_FINISH;
     return finishes === 1 ? "1 finish" : `${finishes} finishes`;
   }
   return plural(Math.ceil(full), "point");
+}
+
+/** What a drill trained: `Steadiness +0.13`, and a practice match only as the sum of its six. */
+function trainedText(gains: Gains): string {
+  const all = Object.values(gains);
+  if (all.length < 4) return gainsText(gains, 2);
+  const sum = all.reduce((a, b) => a + b, 0);
+  return sum < 0.005 ? "" : `A bit of everything, +${sum.toFixed(2)} in all`;
 }
 
 function scaled(gains: Gains, by: number): Gains {

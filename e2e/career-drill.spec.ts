@@ -125,9 +125,13 @@ test("the gamepad stops a drill for good, which doesn't count", async ({ page })
 
 test("the heart doesn't show with reduced motion", async ({ page }) => {
   await open(page, "career-drill", "pressure");
+  await advance(page, 2000);
+  await drawFrame(page);
   await expect(page.getByTestId("heartbeat")).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "career-drill", "pressure");
+  await advance(page, 2000);
+  await drawFrame(page);
   await expect(page.getByTestId("heartbeat")).toBeHidden();
 });
 
@@ -167,5 +171,11 @@ test("the drills have room for their writing in every size and window", async ({
   await page.getByTestId("career-slot-play-0").click();
   await settle(page);
   await look("the page before it");
+  await page.getByTestId("career-back").click();
+  await settle(page);
+  await page.getByTestId("career-slot-play-1").click();
+  await settle(page);
+  await expect(page.getByTestId("career-drill-name")).toHaveText("Practice Match");
+  await look("the page before a match");
   expect(faults).toEqual([]);
 });

@@ -97,10 +97,10 @@ describe("the page before a drill", () => {
       expect(view?.partners).toHaveLength(kind === "practice-match" ? 3 : 0);
       // However little the training of a week brings, it is said.
       const [, alone, well, needs] = view?.figures ?? [];
-      expect(alone?.value, kind).toMatch(/^\w+ \+\d+\.\d\d/);
-      expect(well?.value, kind).toMatch(/^\w+ \+\d+\.\d\d/);
+      expect(alone?.value, kind).toMatch(/^[\w ]+,? \+\d+\.\d\d/);
+      expect(well?.value, kind).toMatch(/^[\w ]+,? \+\d+\.\d\d/);
       expect(needs?.value, kind).toMatch(
-        /^\d+(\.\d average| darts or fewer| finish(es)?| points)$/,
+        /^\d+(\.\d average| darts( or fewer)?| finish(es)?| points)$/,
       );
     }
   });
