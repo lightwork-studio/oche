@@ -113,11 +113,18 @@ async function faultsOnPage({
       ".hud-book-page, .hud-settings-page, .hud-scrolls, .hud-style-cards, .hud-shop-body";
     const scrolls = (e: Element): boolean => /auto|scroll/.test(getComputedStyle(e).overflowY);
 
-    /** What `e` scrolls with, if anything. What is placed over a page, out of its flow, doesn't. */
+    /**
+     * What `e` scrolls with, if anything. What is placed out of the flow goes with what it is placed in: a
+     * button in the corner of its row scrolls with the row, one placed over the page doesn't.
+     */
     const pageOf = (e: Element): Element | null => {
-      for (let at: Element | null = e; at !== null && at !== hud; at = at.parentElement) {
+      let at: Element | null = e;
+      while (at !== null && at !== hud) {
         if (at.matches(PAGES) && scrolls(at)) return at;
-        if (getComputedStyle(at).position === "absolute") return null;
+        const { position } = getComputedStyle(at);
+        if (position === "fixed") return null;
+        at =
+          position === "absolute" && at instanceof HTMLElement ? at.offsetParent : at.parentElement;
       }
       return null;
     };

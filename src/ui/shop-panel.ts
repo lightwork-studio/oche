@@ -114,12 +114,19 @@ export function createShopPanel(
   let last = "";
 
   // Longer than their place, which the largest writing makes them, the sets take the focus to be scrolled.
-  // Where they scroll with the counter, the focus brings them into view.
+  // Where they scroll with the counter, the focus brings them into view. The last free slot takes it too, or
+  // nothing would bring the counter's end into view.
   const tooLong = (e: HTMLElement): boolean => e.scrollHeight > e.clientHeight + 1;
-  const readable = new ResizeObserver(() => {
-    if (tooLong(sets) || tooLong(body)) sets.tabIndex = 0;
-    else sets.removeAttribute("tabindex");
-  });
+  const reach = (e: HTMLElement, on: boolean): void => {
+    if (on) e.tabIndex = 0;
+    else e.removeAttribute("tabindex");
+  };
+  const makeReadable = (): void => {
+    const end = owned.querySelector<HTMLElement>(".hud-owned-free:last-child");
+    reach(sets, tooLong(sets) || tooLong(body));
+    if (end !== null) reach(end, tooLong(goods) || tooLong(body));
+  };
+  const readable = new ResizeObserver(makeReadable);
   for (const e of [sets, body, goods]) readable.observe(e);
 
   const leaveShop = (): void => {
@@ -192,6 +199,8 @@ export function createShopPanel(
       fill(reroll, model.reroll);
       reroll.append(keyHint("reroll"));
       reroll.disabled = !model.reroll.enabled;
+      // The counter keeps its size as what is in it changes.
+      makeReadable();
     },
     layer: {
       element: box,

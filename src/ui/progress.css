@@ -119,9 +119,10 @@
   list-style: none;
 }
 
+/* The last column has room for "19,999 of 20,000" on one line, also in larger writing. */
 .hud-goal {
   display: grid;
-  grid-template-columns: auto 1fr calc(112 * var(--u));
+  grid-template-columns: auto 1fr max(calc(112 * var(--u)), calc(9 * var(--kit-text-s)));
   align-items: center;
   gap: var(--kit-space-4);
   padding: var(--kit-space-3) 0;

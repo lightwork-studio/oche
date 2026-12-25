@@ -1387,6 +1387,12 @@
   font-weight: 500;
 }
 
+/* The last one takes the focus where the counter scrolls. Its ring is inside, or the counter's edge cuts it off. */
+.hud-shop .hud-owned-free:focus {
+  outline: calc(2 * var(--u)) solid var(--kit-focus);
+  outline-offset: calc(-2 * var(--u));
+}
+
 /* The name shares its line with the sell button, which is on the right of the row. */
 .hud-owned-line {
   display: flex;
@@ -1608,7 +1614,7 @@
 
 /* Beside each other, what is for sale and the sets scroll on their own where they need more than there is, so
    the buttons stay under the sets and nothing runs under the settings' gear. */
-@media (min-aspect-ratio: 1249 / 1000) {
+@media (aspect-ratio > 1249 / 1000) {
   .hud-shop-card {
     display: flex;
     flex-direction: column;
