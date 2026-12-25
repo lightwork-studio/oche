@@ -442,7 +442,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "habit",
     name: "Copycat",
     description:
-      "Every other visit, when playing for score, throws the first two darts at the number your last one hit, and straighter.",
+      "Every other visit, when scoring, throws the first two darts at the number your last one hit, and straighter.",
     rarity: "common",
     tags: ["aim"],
     effect: { type: "copycat", numbers: {} },
@@ -602,7 +602,7 @@ export function quirkStatus(
       if (last === WISE) return ["Wise to you for a visit"];
       // Once they can finish they go for that, whatever the player hit.
       if (last === NO_AIM || !follows) return [];
-      return [`First two darts at ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
+      return [`Their first two at ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
     }
     case "unlucky-number":
       return (now as FlagState).on ? ["Rattled for a visit"] : [];

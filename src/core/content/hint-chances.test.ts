@@ -22,11 +22,11 @@ const GOOD_HAND = 9;
 /** No three darts finish more than this in any leg here. */
 const HIGHEST = 340;
 
-const info = (remaining: number): DartInfo => ({
+const info = (remaining: number, index = 0): DartInfo => ({
   player: 0,
   own: true,
   leg: 0,
-  index: 0,
+  index,
   dartsAllowed: 3,
   remaining,
 });
@@ -156,4 +156,51 @@ describe("how many of the checkout hints a good hand makes less than half as oft
       }
     },
   );
+});
+
+/** `plan` with every bed at its usual price, on all of its routes. */
+function atUsualPrices({ dear: _, after, ...plan }: ScoringPlan): ScoringPlan {
+  return { ...plan, ...(after && { after: (hit: Hit) => atUsualPrices(after(hit)) }) };
+}
+
+describe("where the small beds are dearer on the way to a finish", () => {
+  const cases = [
+    ...[16, 17, 18, 19, 20].flatMap((segment) =>
+      [0, 1].map((own) => ({
+        twist: "hot-potato",
+        numbers: { segment },
+        state: { own, rival: 0 },
+        index: 0,
+      })),
+    ),
+    { twist: "eye-opener", numbers: {}, state: { open: false }, index: 0 },
+    { twist: "eye-opener", numbers: {}, state: { open: false }, index: 1 },
+    { twist: "eye-opener", numbers: {}, state: { open: true }, index: 1 },
+  ];
+
+  it("many hints are better than at the usual prices, and none is much worse", () => {
+    let better = 0;
+    for (const { twist, numbers, state, index } of cases) {
+      const pipeline = createPipeline([GAME_CONTENT.createEffect(twist, twist, numbers)]);
+      const states = { ...pipeline.initialStates(), [twist]: state };
+      const { chanceOf } = chancesUnder(routePlan(pipeline, states, info(501, index)));
+      for (let left = 2; left <= HIGHEST; left++) {
+        const plan = routePlan(pipeline, states, info(left, index));
+        for (let darts = 2; darts <= 3 - index; darts++) {
+          const route = findCheckoutAcross(left, darts, BOARD, plan);
+          const usual = findCheckoutAcross(left, darts, BOARD, atUsualPrices(plan));
+          if (route === null || usual === null) continue;
+          if (route.darts.length !== usual.darts.length) continue;
+          const [now, before] = [chanceOf(route.darts, left), chanceOf(usual.darts, left)];
+          const labels = [route, usual].map((r) => r.darts.map((d) => d.label).join(" "));
+          const what = `${twist} ${JSON.stringify({ ...numbers, ...state })}, ${left}: ${labels.join(", not ")}`;
+          // The bull that opens an eye keeps its price, so a few of those hints go for it a little too soon.
+          const opens = twist === "eye-opener" && index === 0;
+          expect(now, what).toBeGreaterThan(before * (opens ? 0.6 : 0.85));
+          if (now > before + 1e-9) better++;
+        }
+      }
+    }
+    expect(better).toBeGreaterThan(450);
+  });
 });

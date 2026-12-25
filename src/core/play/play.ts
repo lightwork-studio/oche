@@ -1,5 +1,6 @@
 import {
   type CheckoutRoute,
+  type DearBeds,
   findCheckout,
   findCheckoutAcross,
   finishesFromOne,
@@ -560,9 +561,22 @@ function economyOf(config: PlayConfig): EconomyTable {
   return config.economy ?? ECONOMY;
 }
 
-/** The conditions at the oche now: the config's after the condition effects. */
-export function conditionsOf(state: PlayState, config: PlayConfig): OcheConditions {
-  return pipelineOf(config).conditions(baseConditions(config), state.inForce);
+/** The last answer of `conditionsOf` for each leg's config, by the states in force it was worked out with. */
+const lastConditions = new WeakMap<
+  PlayConfig,
+  { readonly inForce: EffectStates; readonly conditions: OcheConditions }
+>();
+
+/**
+ * The conditions at the oche now: the config's after the condition effects. A step asks for them several
+ * times, and they stay the same until the darts are pulled out, so they are only worked out then.
+ */
+export function conditionsOf({ inForce }: PlayState, config: PlayConfig): OcheConditions {
+  const known = lastConditions.get(config);
+  if (known?.inForce === inForce) return known.conditions;
+  const conditions = pipelineOf(config).conditions(baseConditions(config), inForce);
+  lastConditions.set(config, { inForce, conditions });
+  return conditions;
 }
 
 /**
@@ -936,9 +950,11 @@ function plansAhead({ effects }: EffectPipeline): boolean {
   return effects.some((e) => e.stateAfter !== undefined);
 }
 
-/** What a setup dart in a treble costs the checkout hint on top (`Effect.dearTrebles`). */
-function dearTreblesIn({ effects }: EffectPipeline): number {
-  return Math.max(0, ...effects.map((e) => e.dearTrebles ?? 0));
+/** What the small beds cost the checkout hint on top for dart `index` of a visit (`Effect.dearSetups`). */
+function dearBedsIn({ effects }: EffectPipeline, index: number): DearBeds {
+  const ring = Math.max(0, ...effects.map((e) => e.dearSetups ?? 0));
+  const opens = index === 0 && effects.some((e) => e.opensOnBull === true);
+  return { ring, bull: opens ? 0 : ring };
 }
 
 /** What `findCheckoutAcross` needs beyond how the dart in hand scores. */
@@ -970,6 +986,7 @@ export function routePlan(
     const dart = { ...info, index };
     const plan: ScoringPlan = {
       ...scoredWith(now, dart),
+      dear: dearBedsIn(pipeline, index),
       ...(planned.length > 0 && {
         after: (hit: Hit) => planFor(pipeline.statesAfter(now, hit, dart), index + 1),
       }),
@@ -978,7 +995,7 @@ export function routePlan(
     return plan;
   };
   const atBest = planned.length === 0 ? null : pipeline.statesAtBest(states);
-  const plan = { ...planFor(states, info.index), dearTrebles: dearTreblesIn(pipeline) };
+  const plan = planFor(states, info.index);
   return atBest === null ? plan : { ...plan, most: scoredWith(atBest, info) };
 }
 
@@ -1007,7 +1024,8 @@ function checkoutRoute(
   const pipeline = pipelineOf(config);
   const bends = plansAhead(pipeline) || pipeline.scoreSteps.some((s) => s < remaining);
   if (!bends) {
-    return findCheckout(remaining, left, geometry, scorer, dearTreblesIn(pipeline));
+    const { index } = dartInfo(state, config, player);
+    return findCheckout(remaining, left, geometry, scorer, dearBedsIn(pipeline, index));
   }
   const known = routes.get(scorer);
   if (known?.geometry === geometry) return known.route;

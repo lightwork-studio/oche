@@ -272,6 +272,17 @@ function hint(pipeline: EffectPipeline, startScore: number): readonly string[] |
 }
 
 describe("the checkout hint", () => {
+  it("goes round the trebles and the bull where a hot potato lets the singles do it", () => {
+    const at = (left: number, segment: number) => hint(twist("hot-potato", { segment }), left);
+    expect(hint(createPipeline([]), 61)).toEqual(["T15", "D8"]);
+    expect(at(61, 20)).toEqual(["25", "D18"]);
+    // Not over the bull either, which is the smallest bed of all.
+    expect(at(90, 16)).toEqual(["T18", "D18"]);
+    expect(at(90, 18)).toEqual(["T20", "D15"]);
+    // A single that counts double takes the treble's place.
+    expect(at(76, 20)).toEqual(["S20", "D18"]);
+  });
+
   it("scores the darts after the one that opens the eye as they will count", () => {
     // By the plain rules 65 is 25 and the double 20, which counts 80 once the 25 has opened the visit.
     expect(hint(createPipeline([]), 65)).toEqual(["25", "D20"]);

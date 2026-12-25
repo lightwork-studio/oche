@@ -17,7 +17,7 @@ const remark = (quirk: string, when: string, ...lines: string[]): QuirkRemark =>
 export const QUIRK_REMARKS: readonly QuirkRemark[] = Object.freeze([
   remark(
     "copycat",
-    "First two darts",
+    "Their first two",
     "Oh, are we doing that one now?",
     "Good idea. I'll have it.",
   ),

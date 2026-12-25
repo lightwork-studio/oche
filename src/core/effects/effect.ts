@@ -149,10 +149,12 @@ export interface Effect<S extends EffectState = EffectState> {
    */
   readonly atBest?: S;
   /**
-   * For an effect that makes the beds worth something else: how much dearer than usual a treble is to the
-   * checkout hint on the way to a finish (`ScoringPlan.dearTrebles`). 0 when left out.
+   * For an effect that makes the beds worth something else: how much dearer than usual a treble, a double or the
+   * bull is to the checkout hint on the way to a finish (`DearBeds`). 0 when left out.
    */
-  readonly dearTrebles?: number;
+  readonly dearSetups?: number;
+  /** Whether the bull is what a visit opens on, so that it is no dearer to the hint as the first dart. */
+  readonly opensOnBull?: boolean;
   modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;

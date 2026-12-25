@@ -33,10 +33,10 @@ const STATELESS = {
 const BOARD_VALUE = PRIORITY.add - 50;
 
 /**
- * What a setup treble costs the checkout hint on top where singles can count double. Of 0 to 14 this shows the
+ * What a setup dart in a treble, a double or the bull costs the checkout hint on top where singles can count double. Of 0 to 14 this shows the
  * fewest routes that a good hand makes less than half as often as the best one (`hint-chances.test.ts`).
  */
-const DEAR_TREBLES = 12;
+const DEAR_SETUPS = 12;
 
 function times(scored: ScoredHit, factor: number): ScoredHit {
   return { ...scored, hit: { ...scored.hit, score: scored.hit.score * factor } };
@@ -93,7 +93,7 @@ export const hotPotato = defineFactory({
       scope,
       initialState: NOBODY_THREW,
       changesPoints: true,
-      dearTrebles: DEAR_TREBLES,
+      dearSetups: DEAR_SETUPS,
       scoreHit: (scored, { state, dart }) => {
         if (scored.hit.segment !== numbers.segment) return scored;
         return potatoIsHot(state, dart.own) ? times(scored, 2) : shutOut(scored);
@@ -145,7 +145,8 @@ export const eyeOpener = defineFactory({
         }
         if (open !== openedNow(leg)) throw new RangeError(`open must be ${!open}`);
       },
-      dearTrebles: DEAR_TREBLES,
+      dearSetups: DEAR_SETUPS,
+      opensOnBull: true,
       stateAfter: opened,
       atBest: WIDE_EYE,
       onDartLanded: (landed, { state, dart }) => opened(landed.hit, { state, dart }),

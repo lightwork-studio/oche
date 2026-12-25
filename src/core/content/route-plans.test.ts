@@ -92,7 +92,7 @@ function fullSearch(plan: ScoringPlan): (left: number, darts: number) => string 
       const scorer = steps.find((s) => left <= s.upTo)?.scorer ?? now.scorer;
       let beds = byScorer.get(scorer);
       if (beds === undefined) {
-        const solver = checkoutSolver(BOARD, scorer, false, plan.dearTrebles);
+        const solver = checkoutSolver(BOARD, scorer, false, now.dear);
         const finishes = new Map<number, { target: Target; penalty: number }[]>();
         for (const target of BEDS) {
           const { hit, canFinish } = solver.scored(target);

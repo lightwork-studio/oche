@@ -178,10 +178,10 @@ describe("the copycat", () => {
     // Their own darts change nothing.
     expect(aim("T20 T20 S5", "T19 T19")).toBe(5);
     expect(statusOf("copycat", legAfter("copycat", "T20 T20 S5"))).toEqual([
-      "First two darts at the 5",
+      "Their first two at the 5",
     ]);
     expect(statusOf("copycat", legAfter("copycat", "Bull"))).toEqual([
-      "First two darts at the bull",
+      "Their first two at the bull",
     ]);
     expect(statusOf("copycat", legAfter("copycat"))).toEqual([]);
   });
@@ -224,11 +224,11 @@ describe("the copycat", () => {
     expect(seen(...round)).toEqual([NO_AIM, "Wise to you for a visit"]);
     expect(seen(...round, "T20 T20 S5")).toEqual([NO_AIM, "Wise to you for a visit"]);
     expect(seen(...round, ...round)).toEqual([NO_AIM]);
-    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "First two darts at the 5"]);
+    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "Their first two at the 5"]);
     // A visit in which there was nothing to copy doesn't count.
     expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([
       5,
-      "First two darts at the 5",
+      "Their first two at the 5",
     ]);
   });
 
@@ -260,6 +260,24 @@ describe("the copycat", () => {
     expect(visit).toMatchObject({ winner: null, left, at16, wise: true });
   });
 
+  it("isn't wise to it after a visit with only their third dart for score", () => {
+    // They try to leave a finish from 170, miss, and with a 5 leave 165, which has none.
+    const leg = [GAME_CONTENT.createEffect("copycat")];
+    const { state: before, config } = atOche(play(start(leg, 170), "miss miss S16", "miss S5"));
+    const idle = { aim: null, breathe: false, throw: false };
+    const rng = createRng("third");
+    let state = before;
+    for (let i = 0; i < 2000 && currentLeg(state.match).visits.length === 1; i++) {
+      state = stepPlay(state, config, idle, 1000 / 60, rng).state;
+    }
+    const visit = currentLeg(state.match).visits.at(-1);
+    expect(visit?.player).toBe(1);
+    expect(visit?.darts.map((d) => d.scoreBefore)).toEqual([170, 170, 165]);
+    // Theirs is the number they would have thrown at with the first two.
+    expect(state.darts.at(-1)?.reticle).not.toEqual(BEDS.find((t) => t.label === "T16")?.aim);
+    expect((state.effects.copycat as CopycatState).last).toBe(16);
+  });
+
   it("says where they are going only while they play for score", () => {
     // Off a finish they go for the 5 the player left them, and once they can finish, for that.
     const follows = (startScore: number, ...visits: string[]) => {
@@ -276,9 +294,7 @@ describe("the copycat", () => {
     expect(follows(181, "S20 S20 miss", "T20 T20 S5", "S5")).toBe(false);
     const leg = legAfter("copycat", "T20 T20 S5");
     expect(statusOf("copycat", leg, false)).toEqual([]);
-    expect(quirkDescription(GAME_CONTENT.get("copycat"))).toMatch(
-      /when playing for score, .*straighter/,
-    );
+    expect(quirkDescription(GAME_CONTENT.get("copycat"))).toMatch(/when scoring, .*straighter/);
   });
 
   it("says it at the oche as it is, all through a leg", { timeout: 60_000 }, () => {

@@ -1,7 +1,7 @@
-import { findCheckout, findCheckoutAcross } from "../core/ai/checkout";
+import { checkoutSolver, findCheckout, findCheckoutAcross } from "../core/ai/checkout";
 import { chooseAim } from "../core/ai/opponent";
 import { expectedWith, spreadOf } from "../core/ai/spreads";
-import { boardTargets, type Target } from "../core/ai/targets";
+import type { Target } from "../core/ai/targets";
 import type { BoardGeometry } from "../core/board/geometry";
 import type { DartInfo } from "../core/effects/effect";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../core/effects/pipeline";
@@ -153,7 +153,7 @@ export function targetNow(
   if (openingAim !== NO_AIM && remaining > SCORING_ABOVE) {
     if (currentLeg(state.match).current?.darts.length === 0) {
       const label = openingAim === BULL_AIM ? "Bull" : `T${openingAim}`;
-      const opener = boardTargets(state.geometry).find((t) => t.label === label);
+      const opener = checkoutSolver(state.geometry).targets.find((t) => t.label === label);
       if (opener !== undefined) return opener;
     }
   }
@@ -257,7 +257,7 @@ export function chooseTarget(
   }
   const route =
     planning === "naive"
-      ? findCheckout(remaining, dartsLeft, geometry, house, plan.dearTrebles)
+      ? findCheckout(remaining, dartsLeft, geometry, house, plan.dear)
       : findCheckoutAcross(remaining, dartsLeft, geometry, { ...plan, scorer });
   return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer, house);
 }
@@ -283,7 +283,7 @@ export function bestPaying(
   scorer: HitScorer,
   house: HitScorer,
 ): Target {
-  const targets = boardTargets(geometry);
+  const targets = checkoutSolver(geometry).targets;
   const usual = targets.filter(({ bed }) => PAYING.includes(bed));
   let best: { target: Target; total: number } | null = null;
   for (const target of turnsHeads(targets, house) ? targets : usual) {
@@ -304,7 +304,7 @@ const worthOf = (target: Target, scorer: HitScorer): number => scorer(target.hit
 
 /** The treble 20, or the bed that scores most when a rule shuts its number or makes it worth less. */
 function openTreble(geometry: BoardGeometry, scorer: HitScorer, house: HitScorer): Target {
-  const targets = boardTargets(geometry);
+  const targets = checkoutSolver(geometry).targets;
   const first = treble20(geometry);
   const bent = turnsHeads(targets, house);
   if (!bent && worthOf(first, scorer) > 0) return first;
@@ -332,7 +332,7 @@ export function waitsFor(
 
 /** The treble 20 wherever the board has it, or its first treble, or its first bed. */
 function treble20(geometry: BoardGeometry): Target {
-  const targets = boardTargets(geometry);
+  const targets = checkoutSolver(geometry).targets;
   const found =
     targets.find((t) => t.label === "T20") ?? targets.find((t) => t.bed === "treble") ?? targets[0];
   if (found === undefined) throw new Error("the board has nothing to aim at");

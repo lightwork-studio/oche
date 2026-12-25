@@ -481,15 +481,19 @@ describe("findCheckout with scoring effects", () => {
   });
 
   it("goes round the trebles where they are dear, and only there", () => {
-    const labels = (left: number, dearTrebles: number) =>
-      findCheckout(left, 3, REGULATION, scoredHit, dearTrebles)?.darts.map((d) => d.label);
+    const labels = (left: number, ring: number, bull = ring) =>
+      findCheckout(left, 3, REGULATION, scoredHit, { ring, bull })?.darts.map((d) => d.label);
     expect(labels(61, 0)).toEqual(["T15", "D8"]);
     expect(labels(61, 12)).toEqual(["25", "D18"]);
     expect(labels(61, 0)).toEqual(["T15", "D8"]);
+    // The bull is a small bed too, and has a price of its own.
+    expect(labels(90, 12, 0)).toEqual(["Bull", "D20"]);
+    expect(labels(90, 12)).toEqual(["T18", "D18"]);
     // Nothing else gets there.
     expect(labels(160, 12)).toEqual(["T20", "T20", "D20"]);
+    const dear = { ring: 12, bull: 12 };
     // The same along a route that is planned dart by dart.
-    const plan = { scorer: scoredHit, steps: [], after: () => plan, dearTrebles: 12 };
+    const plan = { scorer: scoredHit, steps: [], after: () => plan, dear };
     const route = findCheckoutAcross(61, 3, REGULATION, plan);
     expect(route?.darts.map((d) => d.label)).toEqual(["25", "D18"]);
   });

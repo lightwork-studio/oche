@@ -1073,7 +1073,7 @@
       "v12-10 leg 7 try 1 step 109": {
         "then": "won, 13 darts, 0 to 262 left, 518 gold, 7751 points, darts f8151f3f",
         "now": "won, 13 darts, 0 to 250 left, 518 gold, 7751 points, darts 5806f595",
-        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
+        "why": "The balance pass (M4.T7) changed Copycat."
       },
       "v12-11 leg 4 try 1 step 1991": {
         "then": "lost, 24 darts, 91 to 0 left, 385 gold, 4378 points, darts 92afd21c",
