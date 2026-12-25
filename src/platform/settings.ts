@@ -1,3 +1,4 @@
+import { CONTROLS } from "./bindings";
 import type { Scheme } from "./controls";
 import { onLeave } from "./leaving";
 import { createPatience } from "./patience";
@@ -174,10 +175,9 @@ function storedVolume(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? clampVolume(value) : fallback;
 }
 
-/** The text to store. `stored` is what the file holds, whose fields the game doesn't know stay in it. */
-export function serializeSettings(settings: Settings, stored: string | null = null): string {
+/** All settings as the text to store, for a file that holds none that can be used. */
+export function serializeSettings(settings: Settings): string {
   return JSON.stringify({
-    ...(usableSettings(stored) === null ? {} : fieldsOf(stored)),
     version: SETTINGS_VERSION,
     volume: settings.volume,
     effects: settings.effects,
@@ -194,6 +194,31 @@ export function serializeSettings(settings: Settings, stored: string | null = nu
     runSummary: settings.runSummary,
     dailySummary: settings.dailySummary,
   });
+}
+
+/**
+ * The text to store when only `changed` of the settings did, on top of the file's text `stored`. The rest stays
+ * as it is in the file, also what this game doesn't know: a page may still be open from before an update.
+ */
+function patchStored(
+  stored: string | null,
+  settings: Settings,
+  changed: readonly (keyof Settings)[],
+): string {
+  const fields = usableSettings(stored) === null ? null : fieldsOf(stored);
+  if (fields === null) return serializeSettings(settings);
+  const next: Record<string, unknown> = { ...fields };
+  for (const key of changed) next[key] = settings[key];
+  if (changed.includes("seen") && Array.isArray(fields.seen)) {
+    next.seen = [...new Set([...fields.seen, ...settings.seen])];
+  }
+  const { bindings } = fields;
+  if (changed.includes("bindings") && typeof bindings === "object" && bindings !== null) {
+    const known: readonly string[] = CONTROLS;
+    const others = Object.entries(bindings).filter(([control]) => !known.includes(control));
+    next.bindings = { ...Object.fromEntries(others), ...settings.bindings };
+  }
+  return JSON.stringify(next);
 }
 
 /** A volume rounded to a whole number from 0 to 100. Anything that isn't a number gives 0. */
@@ -328,7 +353,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       // Settings that can't be read aren't written over.
       const text = read(haste());
       if (newer) return true;
-      storage.write(SETTINGS_FILE, serializeSettings(settings, text), haste());
+      const changed = Object.keys(changes) as (keyof Settings)[];
+      storage.write(SETTINGS_FILE, patchStored(text, settings, changed), haste());
       changes = {};
       kept = true;
     } catch {

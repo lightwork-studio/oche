@@ -461,9 +461,10 @@ at the run's file once more: if another tab has written it, its run is the one t
 Continue goes on with. If that run is over and its summary wasn't seen in any tab, the summary comes up first.
 A tab in which nothing was played since it last tried to save never writes over what another tab has saved
 since: not to give its run a number, and not to try a failed save again. So when a save fails and the player
-goes on in another tab, the first one gives way, and what it couldn't save of a run in play is lost.
+goes on in another tab, the first one gives way, and what it couldn't save of a run in play is lost. If it
+couldn't even read the file then, it can't tell when the other tab saved, and gives way too.
 Two tabs that both play still save over each other, and the last save stays, but a run that is over never goes
-over another tab's run.
+over another tab's run, and always over the same run as it was before.
 
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
@@ -782,6 +783,7 @@ an aim, a throw, a push and whether the breath is held.
 - **The settings' file** (`settings.ts`) is a small one with a version. Settings of a newer version are left as
   they are, as a newer save is: the game plays with its defaults, keeps no change, and says so on the title
   and in the settings. A change goes on top of what the file holds by then, so two tabs don't undo each other's.
+  What this version doesn't know in it stays, such as the hints and keys of a newer one.
 - **Sway assist.** A setting that draws the aim's sway at 60% or 25% of its size (`steadied` in
   `src/core/play/play.ts`). It comes in with each step, as the aim does, so a run can turn it on and off and no
   save knows of it. It costs no score, gold, unlock or achievement: a player who needs it plays the same game

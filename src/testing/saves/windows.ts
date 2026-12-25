@@ -46,7 +46,7 @@ export interface History {
   readonly twice: boolean;
   /**
    * What went over another window's run in a run's file, though it mustn't: a run that was over, or a window in
-   * which nothing was played since it last tried to save. A run the player started over it may.
+   * which nothing was played since another one saved. A run the player started over it may.
    */
   readonly overwritten: readonly string[];
   /**
@@ -77,6 +77,8 @@ interface Window {
   played: boolean;
   /** The runs that were in the files as the player started another one here. */
   readonly over: Set<string>;
+  /** What was in each run's file when it last couldn't write it. */
+  readonly tried: Map<string, string | undefined>;
   /** The slots of its runs that it hasn't read yet: somebody held them. */
   readonly unread: Set<string>;
 }
@@ -127,6 +129,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     unread: new Set(),
     played: false,
     over: new Set(),
+    tried: new Map(),
   });
   const windows = ["A", "B", "C"].slice(0, kind.windows).map(newWindow);
   const overwritten: string[] = [];
@@ -136,8 +139,16 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   const writers = new Map<string, Window>();
   const { write } = storage;
   storage.write = (name, text) => {
-    const before = runIn(name, storage.files.get(name));
-    write(name, text);
+    const there = storage.files.get(name);
+    const before = runIn(name, there);
+    try {
+      write(name, text);
+    } catch (error) {
+      // The backup is written first.
+      const slot = slotOf(name);
+      acting?.w.tried.set(slot, storage.files.get(slot));
+      throw error;
+    }
     if (acting === null || (name !== RUN_SLOT && name !== DAILY_SLOT)) return;
     const { w, news } = acting;
     const theirs = before !== null && writers.get(name) !== w && !w.over.has(before.id);
@@ -147,7 +158,10 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     const other = run.id !== before.id;
     if (other && run.status !== "playing")
       overwritten.push(`${name}: ${w.name}, a run that is over`);
-    if (!news && (other || run.results.length < before.results.length)) {
+    // What it plays goes over what was there by then, also when it is only saved later.
+    const isLate = w.tried.get(name) === there;
+    const isOlder = run.status === "playing" && run.results.length < before.results.length;
+    if (!news && !isLate && (other || isOlder)) {
       overwritten.push(`${name}: ${w.name}, with nothing new`);
     }
   };

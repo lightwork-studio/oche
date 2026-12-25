@@ -592,13 +592,33 @@ describe("the run in the game", () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const storage = memorySaveStorage();
       const game = inRun("mine", { storage });
+      // The last save is that of a dart, so the backup is one behind.
+      const thrown = (): number => currentLeg(game.state.match).visits.length;
       play(game, 900);
+      const before = thrown();
+      for (let i = 0; i < 9000 && thrown() === before; i++) play(game, 1);
+      expect(thrown()).toBe(before + 1);
       game.pause?.();
       game.quitToMenu?.();
       const { darts } = game.run()?.stats ?? {};
+      const older = createRunGame("older", {
+        storage: memorySaveStorage({ [FILES.save]: storage.files.get(FILES.backup) ?? "" }),
+      });
+      expect(older.run()).toMatchObject({ seed: "mine", canContinue: true });
+      expect(older.state.match).not.toEqual(game.state.match);
+      const { match } = game.state;
       storage.files.set(FILES.save, "{ cut off");
       game.newRun?.();
       expect(game.run()).toMatchObject({ screen: "confirm", seed: "mine", stats: { darts } });
+      expect(game.state.match).toEqual(match);
+      // Nor is there anything to tell when the backup is damaged too: the run is still here.
+      storage.files.set(FILES.backup, "{ cut off");
+      game.back?.();
+      game.newRun?.();
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "mine", notice: null });
+      game.back?.();
+      game.continueRun?.();
+      expect(game.state.match).toEqual(match);
       vi.restoreAllMocks();
     });
 

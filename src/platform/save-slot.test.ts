@@ -891,6 +891,34 @@ describe("the run save slot", () => {
     expect(slot.peekOthers()).toBeNull();
   });
 
+  it("says whether someone else saved since a save that failed, too", () => {
+    const storage = memorySaveStorage({ x: "1" });
+    const { read, write } = storage;
+    const slot = createSaveSlot(storage, "x", { decode: (text) => text });
+    slot.load();
+    storage.files.set("x", "theirs");
+    expect(slot.look(undefined, "tried")).toBe("changed");
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    slot.save("2");
+    storage.read = read;
+    // It couldn't tell what it was to go over.
+    expect(slot.look(undefined, "tried")).toBe("changed");
+    storage.write = () => {
+      throw new Error("EPERM");
+    };
+    slot.save("2");
+    storage.write = write;
+    expect(slot.look(undefined, "tried")).toBe("same");
+    expect(slot.look()).toBe("changed");
+    storage.files.set("x", "theirs, later");
+    expect(slot.look(undefined, "tried")).toBe("changed");
+    slot.load();
+    storage.files.set("x", "theirs");
+    expect(slot.look(undefined, "tried")).toBe("changed");
+  });
+
   it("runs the full decode on load but only the quick check on save", () => {
     const decoded: string[] = [];
     const checked: string[] = [];

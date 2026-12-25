@@ -107,9 +107,10 @@ export interface SaveSlot<T> {
   peekOthers(haste?: Haste): T | "held" | null;
   /**
    * Whether the save is still the one this slot last read or wrote (`same`, also when it is gone), or
-   * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too.
+   * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too. With `tried`,
+   * it is also the same when it is what the last save that failed was to go over.
    */
-  look(haste?: Haste): "same" | "changed" | "held";
+  look(haste?: Haste, since?: "tried"): "same" | "changed" | "held";
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
   save(text: string, haste?: Haste): SaveResult;
 }
@@ -157,6 +158,8 @@ export function createSaveSlot<T>(
   let known: string | null = null;
   /** The text the save had when this slot last read or wrote it, whether it could be used or not. */
   let seen: string | null = null;
+  /** The text the last save would have replaced, if it failed after reading that. */
+  let tried: string | null = null;
   /** What this slot last wrote to the backup. */
   let backedUp: string | null = null;
   /** What the backup had when this slot last read or wrote it. */
@@ -238,6 +241,7 @@ export function createSaveSlot<T>(
       if (save === null) return { status: "locked", problems };
       const latest = save.text;
       seen = latest;
+      tried = null;
       if (latest !== null) {
         const decoded = tryDecode(latest);
         if (decoded.ok) {
@@ -287,12 +291,13 @@ export function createSaveSlot<T>(
       }
       return null;
     },
-    look(hurry) {
+    look(hurry, since) {
       haste = sharedHaste(hurry);
       const problems: string[] = [];
       const text = read(files.save, problems);
       if (problems.length > 0) return "held";
-      return text === null || text === seen ? "same" : "changed";
+      if (text === null || text === seen) return "same";
+      return since === "tried" && text === tried ? "same" : "changed";
     },
     save(text, hurry) {
       haste = sharedHaste(hurry);
@@ -315,6 +320,7 @@ export function createSaveSlot<T>(
       if (problems.length > 0) {
         return { ok: false, reason: "storage", message: problems.join("; ") };
       }
+      tried = previous;
       // The same text again: the backup keeps the save before it.
       if (previous === text) {
         known = text;

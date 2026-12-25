@@ -506,22 +506,27 @@ export function createRunGame(
    * something is played in it.
    */
   let gaveWay: string | null = null;
+  /** Whether `run` is the run here as it was before it was over. */
+  const wasBefore = ({ id, status }: RunState): boolean =>
+    id === session.run.id && status === "playing" && session.run.status !== "playing";
   /**
    * What comes of a save that has to look at the file first, or null if it may go over what is there. What
    * another window has saved since stays (`ok`) when this one has nothing new to say: when it only tries again
-   * what failed, or gives the run its number. And a run that is over never goes over another run, new or not.
-   * Either way this window's run is only still to be counted, which the profile owes it for as long as the
+   * what failed, or gives the run its number. And a run that is over never goes over another run, new or not,
+   * but always over an older state of itself, in which it could be gone on with. Either way this window's run is only still to be counted, which the profile owes it for as long as the
    * page is open. While nobody can say what is in the file, it is a save that failed.
    */
-  const giveWay = (haste: Haste): SaveResult | null => {
+  const giveWay = (haste: () => Haste): SaveResult | null => {
     const { id, status } = session.run;
     if (slot.locked || slot.readOnly || (news && status === "playing")) return null;
     if (gaveWay === id && !news) return { ok: true };
-    const theirs = slot.peekOthers(haste);
+    // It was there already when what is tried again now was played.
+    if (status === "playing" && slot.look(haste(), "tried") === "same") return null;
+    const theirs = slot.peekOthers(haste());
     if (theirs === "held") {
       return { ok: false, reason: "storage", message: `${slot.name}: can't be read` };
     }
-    if (theirs === null || (news && theirs.run.id === id)) return null;
+    if (theirs === null || wasBefore(theirs.run) || (news && theirs.run.id === id)) return null;
     gaveWay = id;
     return { ok: true };
   };
@@ -531,7 +536,7 @@ export function createRunGame(
     const left = sharedHaste(haste);
     const wasReadOnly = slot.readOnly;
     if (news) gaveWay = null;
-    const result = giveWay(left()) ?? saveRun(slot, session, left());
+    const result = giveWay(left) ?? saveRun(slot, session, left());
     news = false;
     saved = result;
     // A slot that refuses the save doesn't touch the file.
@@ -709,13 +714,18 @@ export function createRunGame(
   };
   /**
    * The last chance to find the saved run before the player goes on with it or replaces it: the file may have
-   * been held, or another tab may have written it since. If the run it finds is over and the player hasn't
+   * been held, or another tab may have written it since. A run in play that couldn't be saved is newer than
+   * what was there then, and one that is over is newer than itself in play. If the run it finds is over and the player hasn't
    * seen its summary, that comes up, since a new run would replace it. Says whether it did.
    */
   const findSaved = (): boolean => {
-    const haste = patience.haste();
+    const haste = sharedHaste(patience.haste());
     const known = session;
-    if (slot.locked || (!slot.readOnly && slot.look(haste) === "changed")) readAgain(haste);
+    const since = dirty && session.run.status === "playing" ? "tried" : undefined;
+    if (slot.locked || (!slot.readOnly && slot.look(haste(), since) === "changed")) {
+      const theirs = dirty && !slot.locked ? slot.peekOthers(haste()) : null;
+      if (theirs === null || theirs === "held" || !wasBefore(theirs.run)) readAgain(haste());
+    }
     if (session === known || !unseen) return false;
     showSummary(true);
     return true;

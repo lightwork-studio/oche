@@ -353,8 +353,10 @@ describe("settings store", () => {
     const table = tableOf(store.get().bindings);
     expect(table.breathe.keys).toEqual(BINDINGS.breathe.keys);
     expect(table.reroll.keys).toEqual(BINDINGS.reroll.keys);
-    // The next change stores the file without Ctrl.
+    // The next change of the keys stores the file without Ctrl.
     store.update({ volume: 40 });
+    expect(createSettingsStore({ storage }).get()).toEqual({ ...read, volume: 40 });
+    store.update({ bindings: store.get().bindings });
     expect(storage.items.get(SETTINGS_FILE)).not.toContain("Control");
     expect(createSettingsStore({ storage }).get()).toEqual({ ...read, volume: 40 });
   });
@@ -529,6 +531,31 @@ describe("settings store", () => {
     page.dispatchEvent(new Event("pagehide"));
     const after = { ...changed, seen: ["lesson"], dailySummary: "89ef4567" };
     expect(createSettingsStore({ storage }).get()).toEqual(after);
+  });
+
+  it("keeps values it doesn't know in fields it does, which a newer build stored", () => {
+    const newer = {
+      ...{ version: SETTINGS_VERSION, volume: 20, colours: "deuter", textSize: "huge" },
+      ...{ throwing: "swipe", seen: ["lesson", "career"] },
+      bindings: { zoom: { hand: "KeyZ" }, throw: { hand: "KeyF" } },
+    };
+    const storage = memoryStorage(stored(newer));
+    const now = (): unknown => JSON.parse(storage.items.get(SETTINGS_FILE) ?? "");
+    const store = createSettingsStore({ storage });
+    store.update({ muted: true });
+    expect(now()).toEqual({ ...newer, muted: true });
+    store.see("bust");
+    store.update({ colours: "safe", bindings: { reroll: { hand: "KeyT" } } });
+    expect(now()).toEqual({
+      ...newer,
+      ...{ muted: true, colours: "safe" },
+      seen: ["lesson", "career", "bust"],
+      bindings: { zoom: { hand: "KeyZ" }, reroll: { hand: "KeyT" } },
+    });
+    // A file that is of no use gets all of them.
+    storage.items.set(SETTINGS_FILE, "{ damaged");
+    store.update({ muted: false });
+    expect(now()).toEqual({ version: SETTINGS_VERSION, ...store.get() });
   });
 
   it("keeps fields it doesn't know, which another build of the game stored", () => {

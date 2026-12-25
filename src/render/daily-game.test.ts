@@ -2039,6 +2039,100 @@ describe("a save that failed and is tried again", () => {
     },
   );
 
+  /**
+   * A paused tab, and another one that has gone on with its run, or started one of its own, and closed. From
+   * then on the first can't write the run's file, and with `reads` it can't read it either.
+   */
+  function overtaken(kind: Kind, same: boolean, reads = false) {
+    const storage = memorySaveStorage();
+    let failing = false;
+    const files: Storage = {
+      ...storage,
+      read: (name) => {
+        if (failing && reads && name === slotOf(kind).save) throw new Error("EBUSY");
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        if (failing && name.startsWith(slotOf(kind).save)) throw new Error("EPERM");
+        storage.write(name, content);
+      },
+    };
+    const tab = open(files);
+    start(tab, kind);
+    stand(tab, 2000);
+    tab.pause?.();
+    const other = open(storage);
+    if (same) goOn(other, kind);
+    else start(other, kind);
+    stand(other, 5000);
+    toTitle(other);
+    other.dispose?.();
+    failing = true;
+    tab.resume?.();
+    const free = (): void => {
+      failing = false;
+    };
+    return { storage, tab, free };
+  }
+
+  it.each(kinds)(
+    "doesn't bring back a run that is over as another tab had saved it: %s",
+    (kind) => {
+      const { storage, tab, free } = overtaken(kind, true);
+      for (let i = 0; i < 9000 && tab.run()?.status === "playing"; i++) {
+        if (tab.state.phase === "leg-over") tab.resultAction();
+        stand(tab, 1000);
+      }
+      const mine = tab.run()?.id;
+      expect(tab.run()).toMatchObject({ status: "lost", saved: { ok: false } });
+      expect(savedOf(kind, storage)).toMatchObject({ id: mine, status: "playing" });
+      // Nor does New run offer it, as long as it can't be saved.
+      tab.resultAction();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      if (kind === "other") {
+        tab.newRun?.();
+        expect(tab.run()).toMatchObject({ screen: "style", id: mine, canContinue: false });
+        idle(tab, SCREEN_GUARD_MS + STEP);
+        tab.back?.();
+      }
+      free();
+      idle(tab, 3 * AIMING_SAVE_MS);
+      expect(savedOf(kind, storage)).toMatchObject({ id: mine, status: "lost" });
+      expect(open(storage).run()).toMatchObject({ screen: "summary", canContinue: false });
+    },
+  );
+
+  it.each(
+    kinds.flatMap((kind) =>
+      [true, false].flatMap((same) => [true, false].map((reads) => ({ kind, same, reads }))),
+    ),
+  )(
+    "goes over what was there already when it was played: $kind (same run: $same), unless that couldn't be read ($reads)",
+    ({ kind, same, reads }) => {
+      const { storage, tab, free } = overtaken(kind, same, reads);
+      const theirs = text(storage, slotOf(kind).save);
+      const mine = tab.run()?.id;
+      stand(tab, 9000);
+      tab.pause?.();
+      expect(tab.run()?.saved?.ok).toBe(false);
+      const { match } = tab.state;
+      tab.quitToMenu?.();
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.run()?.id).toBe(mine);
+      expect(tab.state.match).toEqual(match);
+      tab.pause?.();
+      free();
+      vi.advanceTimersByTime(3 * AIMING_SAVE_MS);
+      if (reads) expect(text(storage, slotOf(kind).save)).toBe(theirs);
+      else {
+        expect(text(storage, slotOf(kind).save)).not.toBe(theirs);
+        expect(savedOf(kind, storage).id).toBe(mine);
+      }
+      expect(savedProfile(storage).totals.runs).toBe(same ? 1 : 2);
+    },
+  );
+
   it.each(kinds)("goes over a damaged file whose backup was there before this tab: %s", (kind) => {
     const storage = memorySaveStorage();
     const slot = slotOf(kind);
