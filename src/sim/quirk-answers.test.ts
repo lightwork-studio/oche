@@ -19,9 +19,9 @@ describe("knowing a habit or a house rule", { timeout: 120_000 }, () => {
   const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
 
   it.each(habits)("wins at least 5 legs more in 100 against %s", (quirk) => {
-    // Over both skills, and twice the legs: 400 at one skill are off by two or three in 100 either way.
-    const [middling, good] = [worth(quirk, 3, 2 * LEGS), worth(quirk, 4, 2 * LEGS)];
-    expect((middling + good) / 2, `${middling} and ${good}`).toBeGreaterThanOrEqual(WORTH);
+    // At skill 3, where the weakest answers are worth less than at 4, and over more legs: 400 are off by two or
+    // three in 100 either way.
+    expect(worth(quirk, 3, 4 * LEGS)).toBeGreaterThanOrEqual(WORTH);
   });
 
   // The clock of Last Orders asks for nothing but trebles, which the bot goes for anyway.
