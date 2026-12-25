@@ -104,7 +104,10 @@ export const STARTS: readonly NewRun[] = [
 
 const LADDER = PLACEHOLDER_LADDER;
 const STEP_MS = 1000 / 60;
-/** Runs to choose the saves from, at least. There are more until one is won, up to three times that. */
+/**
+ * Runs to choose the saves from, at least. There are more until one is won, and that after a leg played again
+ * from version 13 on, the first with spare legs. There are up to three times as many.
+ */
 const RUNS = 14;
 /** How often a lost leg is tried again from its start, to see the rest of the ladder. */
 const TRIES = 40;
@@ -138,7 +141,7 @@ export function recordSet(): SaveSet {
       givesUp: runs % 3 === 2,
       flick: runs % 2 === 1,
     });
-    won ||= end === "won";
+    won ||= end === (SAVE_VERSION >= 13 ? "won after a spare leg" : "won");
   }
   const perEffect = new Map<string, Set<string>>();
   const saves = chooseSaves(all, (text) => thingsIn(text, perEffect));
@@ -282,7 +285,7 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
     }
     if (session.run.status === "won") {
       keep("won");
-      return "won";
+      return session.run.results.some((leg) => !leg.won) ? "won after a spare leg" : "won";
     }
     tries = 0;
     spared = 0;
