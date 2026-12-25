@@ -117,6 +117,6 @@
   :is([data-text-size="large"], [data-text-size="largest"])
     .hud:not(:has(> .hud-notice:not([hidden])))
     .hud-earned.hud-tips:not([data-over="true"]) {
-    bottom: calc(248 * var(--u));
+    bottom: calc(254 * var(--u));
   }
 }

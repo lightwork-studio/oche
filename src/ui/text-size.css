@@ -143,6 +143,26 @@
   }
 }
 
+/* In a tall window a new hazard's notes stand over the opponent's longest line, too. Where the board leaves no
+   room for that, the plate makes way for them with its line, as in a squarer window (`cast.css`). */
+@media (max-aspect-ratio: 3 / 5) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    bottom: calc(258 * var(--u));
+  }
+}
+
+@media (3 / 5 < aspect-ratio < 2 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(.hud-hazard-notes:not([hidden]))
+    .hud-rival {
+    visibility: hidden;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    bottom: calc(200 * var(--u));
+  }
+}
+
 /* A notice about the save is higher too. In a widescreen window it stands clear of both lines of the controls,
    and in a squarer one it takes their place until the player dismisses it. */
 @media (min-aspect-ratio: 17 / 10) {

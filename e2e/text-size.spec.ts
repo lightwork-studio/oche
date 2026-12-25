@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
+import { HAZARD_CONTENT } from "../src/core/content/hazards";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
@@ -29,6 +30,7 @@ const WINDOWS = [
   [768, 1024],
   [600, 900],
   [600, 1000],
+  [768, 1366],
 ] as const;
 
 /** What to look at: a scenario, played on to the moment it is here for. */
@@ -197,6 +199,9 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
       const line = get("banter");
       line.hidden = false;
       line.textContent = banter;
+      // As it stands once it is in: until then nothing of it is to be seen.
+      line.style.setProperty("--enter", "1");
+      line.style.setProperty("--leave", "0");
       get("save-notice").hidden = notice === null;
       get("save-notice-text").textContent = notice;
       [...document.querySelectorAll(".hud-slot")].forEach((slot, i) => {
@@ -328,6 +333,55 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
     }
   });
 }
+
+test("the longest notes of two hazards stand between the board and the opponent's line in a tall window", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("habit-shuts-up-shop", "1"));
+  await waitForReady(page);
+  await advance(page, 600);
+  await paintNothing(page);
+  const notes = page.locator(".hud-hazard-about");
+  await expect(notes).toHaveCount(2);
+  await setSize(page, "largest");
+  await notes.evaluateAll(
+    (all, hazards) => {
+      const write = (note: Element, [name, description]: readonly [string, string]): number => {
+        note.querySelector("strong")?.replaceChildren(name);
+        note.querySelector("span")?.replaceChildren(description);
+        return note.getBoundingClientRect().height;
+      };
+      const tallest = hazards
+        .map((says) => ({ says, height: Math.max(...all.map((note) => write(note, says))) }))
+        .sort((a, b) => b.height - a.height);
+      all.forEach((note, i) => {
+        const next = tallest[i];
+        if (next !== undefined) write(note, next.says);
+      });
+    },
+    HAZARD_CONTENT.map((h) => [h.name, h.description] as const),
+  );
+  for (const [width, height] of [
+    [600, 910],
+    [600, 960],
+    [600, 999],
+    [600, 1000],
+    [768, 1366],
+    [1080, 1920],
+  ] as const) {
+    const where = `${width}x${height}`;
+    await resizeTo(page, { width, height });
+    await fillLeg(page, longest(HINTS), null);
+    await expect(notes.first(), where).toBeVisible();
+    await expect.soft(page.getByTestId("banter"), where).toBeVisible({
+      visible: width / height <= 3 / 5,
+    });
+    expect.soft(await textFaults(page), where).toEqual([]);
+    await expectClear(page, ".hud-hazard-notes", where);
+  }
+});
 
 // The card at its end has the parts of the pause's, with less in them.
 test("the lesson fits its writing in every size and window", async ({ page }) => {
