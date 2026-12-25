@@ -60,8 +60,8 @@ const hits = (darts: readonly { readonly hit: Hit }[], segment: number): boolean
  * Quiz Night: every round the board asks the player for a number, never the same twice running. Once a
  * dart of theirs is in it, in any ring, the rival scatters `stumped` times as wide in their next
  * visit, and `sure` times, which is narrower, when none of the visit was. The next question comes
- * from the leg's stream, when the rival's visit is over. One the player had no visit for stays: so the
- * first is theirs also when the rival throws first.
+ * from the leg's stream, when the rival's visit is over, for a number that another rule hasn't shut or
+ * buried. One the player had no visit for stays: so the first is theirs also when the rival throws first.
  */
 export const quizNight = defineFactory({
   type: "quiz-night",
@@ -89,7 +89,10 @@ export const quizNight = defineFactory({
         assertWaits(waits, numbers.from, leg);
         assertWhole(asks, SEGMENTS, "asks");
         if (asks === 0) throw new RangeError("asks must be a number of the board: 0");
-        const first = leg.visits.length === 0 || leg.rival.visits.length < numbers.from;
+        // A rule that starts later asks its first from the stream as well.
+        const first =
+          waits !== 0 ||
+          (numbers.from === 1 && (leg.visits.length === 0 || leg.rival.visits.length === 0));
         if (first && asks !== FIRST_QUESTION) {
           throw new RangeError(`the first question asks for the ${FIRST_QUESTION}, not ${asks}`);
         }
@@ -102,16 +105,18 @@ export const quizNight = defineFactory({
         info.own && state.waits === 0 && state.answer === "open" && dart.hit.segment === state.asks
           ? { ...state, answer: "right" }
           : state,
-      onVisitEnd: (visit, { state, owner, rng }) => {
+      onVisitEnd: (visit, { state, owner, rng, counts = () => true }) => {
         if (visit.player === owner) {
           const over = state.waits === 0 && state.answer === "open";
           return over ? { ...state, answer: "wrong" } : state;
         }
-        if (state.waits > 0) return { ...state, waits: state.waits - 1 };
-        if (state.answer === "open") return state;
-        // One of the other nineteen.
-        const next = rng.int(1, SEGMENTS - 1);
-        return { ...state, asks: next < state.asks ? next : next + 1, answer: "open" };
+        if (state.waits > 1) return { ...state, waits: state.waits - 1 };
+        if (state.waits === 0 && state.answer === "open") return state;
+        // One of the other nineteen, or of those of them that can be hit.
+        const others = ALL_NUMBERS.filter((n) => n !== state.asks);
+        const open = others.filter(counts);
+        const from = open.length > 0 ? open : others;
+        return { asks: from[rng.int(0, from.length - 1)] ?? state.asks, answer: "open", waits: 0 };
       },
       onLegEnd: () => start,
     });
@@ -404,6 +409,9 @@ export const BOSS_RULE_CONTENT: readonly ContentDef[] = Object.freeze([
   },
 ]);
 
+/** A rival who scatters at most this many times as wide throws far better, and not only better. */
+const FAR = 0.75;
+
 /** What to do about one of these rules, for the card and the HUD. Null for any other quirk. */
 export function bossRuleDetail({ effect }: ContentDef): string | null {
   switch (effect.type) {
@@ -435,7 +443,10 @@ export function bossRuleStatus(
       const { asks, answer, waits } = now as QuizState;
       if (waits > 0) return [];
       if (answer === "open") return [`The question: ${asks}`];
-      return [answer === "right" ? "Right: stumped for a visit" : "Wrong: throws far better"];
+      if (answer === "right") return ["Right: stumped for a visit"];
+      return [
+        (effect.numbers.sure ?? 1) > FAR ? "Wrong: throws better" : "Wrong: throws far better",
+      ];
     }
     case "tide-table":
       return highWater(inForce as TideState)

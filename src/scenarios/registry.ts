@@ -472,7 +472,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "boss-league-final",
     description:
-      "The last boss announced before the last leg: Hortense, whose rule brings back the other three.",
+      "The last boss announced before the last leg: Hortense, whose rule brings back those of the bosses before her.",
     load: async () => (await import("./bosses")).announced("chairwoman"),
   },
   {
@@ -500,6 +500,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./bosses")).houseRule("chairwoman"),
   },
   {
+    name: "rule-any-other-business-new",
+    description:
+      "The same leg of a run that met Dot, Osric and Odile: the tide, a number under the snow and a question, all at once.",
+    load: async () => (await import("./bosses")).newBusiness(),
+  },
+  {
     name: "rule-quiz-night",
     description:
       "A leg under Dot's house rule: the board asks for a number, which is lit from the bull to the wire, and a dart has missed it.",
@@ -508,7 +514,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "rule-tide-table",
     description:
-      "A leg under Osric's house rule at low water: narrow trebles, wide doubles and bull, and a dart in the board.",
+      "A leg under Osric's house rule at low water: narrow trebles, wide doubles, and a dart in the board.",
     load: async () => (await import("./bosses")).houseRule("tide-caller"),
   },
   {

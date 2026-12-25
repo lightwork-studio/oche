@@ -348,18 +348,22 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
   const plainScorer: HitScorer = (hit) => score(hit, {}, NO_DART);
   const scorers = new WeakMap<EffectStates, Map<string, HitScorer>>();
 
+  /** Whether a dart of the run's player in the number `segment` counts for it (`VisitContext.counts`). */
+  const counts = (segment: number, states: EffectStates): boolean =>
+    score({ ring: "single", segment, score: segment }, states, NO_DART).hit.segment === segment;
+
   /** Runs one event hook of every effect that has it, and keeps what each returns. */
   const dispatch = (
     states: EffectStates,
     hook: (typeof EVENT_HOOKS)[number],
-    call: (effect: Effect, state: EffectState) => EffectState | undefined,
+    call: (effect: Effect, state: EffectState, now: EffectStates) => EffectState | undefined,
   ): EffectStates => {
     let next: Record<string, EffectState> | null = null;
     for (const effect of effects) {
       if (effect[hook] === undefined) continue;
       const before = stateOf(next ?? states, effect);
       const after = guard(effect, hook, () =>
-        freezeState(call(effect, before), `the state ${hook} returned`),
+        freezeState(call(effect, before, next ?? states), `the state ${hook} returned`),
       );
       next ??= { ...states };
       next[effect.id] = after;
@@ -540,8 +544,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
             break;
           }
           case "visitEnded":
-            next = dispatch(next, "onVisitEnd", (e, state) =>
-              e.onVisitEnd?.(event.visit, { ...env, state }),
+            next = dispatch(next, "onVisitEnd", (e, state, now) =>
+              e.onVisitEnd?.(event.visit, { ...env, state, counts: (n) => counts(n, now) }),
             );
             break;
           case "legWon":
@@ -569,7 +573,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
 /** The pipeline with no effects: plain rules, apart from the whole-number scores. */
 export const NO_EFFECTS: EffectPipeline = createPipeline([]);
 
-/** A placeholder dart for scoring with no scoring hooks, which never read it. */
+/** A dart of the run's player that stands for any, where no hook reads more of it. */
 const NO_DART: DartInfo = Object.freeze({
   player: 0,
   own: true,

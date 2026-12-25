@@ -4,7 +4,7 @@ import { summarizePlay } from "../core/play/play";
 import { PLAYER } from "../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../core/run/save";
 import type { RunSession } from "../core/run/session";
-import { type BossScenario, bossSession, habitSession } from "./bosses";
+import { type BossScenario, bossSession, habitSession, newBusinessSession } from "./bosses";
 import { scenarios } from "./registry";
 
 describe("the boss scenarios", () => {
@@ -59,6 +59,15 @@ describe("the boss scenarios", () => {
     const enid = at("rule-keeper").session;
     expect(enid.marks.noTreble).toHaveLength(19);
     expect(enid.quirkNow.join()).toMatch(/^Seconded: \d+$/);
+  });
+
+  it("show the last boss's rule as those of the three newer bosses, all at once", () => {
+    const session = newBusinessSession();
+    expect(session.quirk).toMatchObject({ id: "any-other-business", rule: true });
+    expect(session.quirkNow).toHaveLength(3);
+    expect(session.marks.buried).not.toContain(session.marks.asked);
+    const save = session.save();
+    expect(decodeRunSave(encodeRunSave(save), PLACEHOLDER_LADDER)).toEqual(save);
   });
 
   it("show a number a habit has shut, for the player's visit alone", () => {

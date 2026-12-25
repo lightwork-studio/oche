@@ -177,7 +177,17 @@ describe("Quiz Night", () => {
     expect(statusOf(id, open)).toEqual(["The question: 20"]);
     expect(marksOf(id, legAfter(id, "S20"))).toEqual(NO_MARKS);
     expect(statusOf(id, legAfter(id, "S20"))?.join()).toMatch(/^Right/);
-    expect(statusOf(id, legAfter(id, "S1 S1 S1"))?.join()).toMatch(/^Wrong/);
+    const wrong = legAfter(id, "S1 S1 S1").states[id] ?? null;
+    const { effect, ...def } = GAME_CONTENT.get(id);
+    const said = (sure: number) =>
+      bossRuleStatus(
+        { ...def, effect: { ...effect, numbers: { ...effect.numbers, sure } } },
+        wrong,
+        wrong,
+      );
+    expect(said(effect.numbers.sure ?? 1)).toEqual(["Wrong: throws far better"]);
+    // As the last boss's rule it helps her less, and the HUD says so.
+    expect(said(0.8)).toEqual(["Wrong: throws better"]);
   });
 });
 

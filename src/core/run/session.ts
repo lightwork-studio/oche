@@ -10,6 +10,7 @@ import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
 import { quirkStatus, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
+import type { ContentDef } from "../content/schema";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
 import { heavySwell } from "../content/venue-hazards";
 import { createPipeline, type EffectPipeline, NO_EFFECTS } from "../effects/pipeline";
@@ -434,6 +435,13 @@ function createSession(
     oche = begin(run.leg, run.status === "playing" && run.shop === null && !awaitsChoice(run));
   }
 
+  /** The quirk's content with the numbers this leg is played with, which can be others than it says. */
+  const asPlayed = (id: string): ContentDef => {
+    const def = content.get(id);
+    const numbers = oche.numbers[id] ?? def.effect.numbers;
+    return { ...def, effect: { ...def.effect, numbers } };
+  };
+
   return {
     ladder,
     content,
@@ -466,7 +474,7 @@ function createSession(
       if (state.phase === "leg-over") return [];
       const { inForce, effects } = state;
       return quirkIds.flatMap((id) => {
-        const def = content.get(id);
+        const def = asPlayed(id);
         const slots = [inForce[id] ?? null, effects[id] ?? null] as const;
         return (
           bossRuleStatus(def, ...slots, quirkIds.length > 1) ??
@@ -481,16 +489,14 @@ function createSession(
       const { inForce, turn, phase } = oche.state;
       if (phase === "leg-over") return [];
       return oche.quirkIds.flatMap((id) =>
-        shutNumbers(content.get(id), inForce[id] ?? null, turn === PLAYER),
+        shutNumbers(asPlayed(id), inForce[id] ?? null, turn === PLAYER),
       );
     },
     get marks() {
       const { effects, turn, phase } = oche.state;
       if (phase === "leg-over") return NO_MARKS;
       return allMarks(
-        oche.quirkIds.map((id) =>
-          boardMarks(content.get(id), effects[id] ?? null, turn === PLAYER),
-        ),
+        oche.quirkIds.map((id) => boardMarks(asPlayed(id), effects[id] ?? null, turn === PLAYER)),
       );
     },
     twistOf({ twist }) {

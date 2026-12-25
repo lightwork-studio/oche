@@ -15,6 +15,7 @@ import { dealLeg } from "../core/run/deal";
 import { chooseOpponent, PLAYER, type RunState, startRun } from "../core/run/run";
 import { encodeRunSave } from "../core/run/save";
 import { type RunSession, resumeRunSession, startRunSession } from "../core/run/session";
+import type { LegTally } from "../core/run/tally";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage } from "../platform/save-slot";
 import { createRunScene } from "../render/run-scene";
@@ -28,13 +29,24 @@ import { scripted } from "./scripted-input";
  * does: a leg played on by the test player until then, which the game loads as it would any save.
  */
 
-/** A run on leg `leg` (from 0) of the ladder, with the legs before it won. */
-function runAt(seed: string, leg: number): RunState {
-  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
+/** What a run of the scenes keeps of a leg won against `opponent`. */
+const tallyOf = (opponent: string, leg: number): LegTally => ({
+  ...{ venue: PLACEHOLDER_LADDER.legs[leg]?.venue ?? "", opponent, risk: null },
+  ...{ bestVisit: 140, tons: 1, maximums: 0, trebles: 5, doubles: 1, bulls: 0, misses: 0 },
+  ...{ busts: 0, finish: "D20", gold: 0, basePay: 0 },
+});
+
+/** A run on leg `leg` (from 0) of the ladder, with the legs before it won, those of bosses against `met`. */
+function runAt(seed: string, leg: number, met: readonly string[] = []): RunState {
+  const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40 };
+  const bossOf = (i: number) => PLACEHOLDER_LADDER.legs[i]?.waiting?.find((id) => met.includes(id));
   return {
     ...startRun(seed, PLACEHOLDER_LADDER, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER }),
     leg,
-    results: Array.from({ length: leg }, (_, i) => ({ leg: i, ...won })),
+    results: Array.from({ length: leg }, (_, i) => {
+      const boss = bossOf(i);
+      return { leg: i, ...won, tally: boss === undefined ? null : tallyOf(boss, i) };
+    }),
     gold: 40 * leg,
     score: 1200 * leg,
     ...dealLeg(PLACEHOLDER_LADDER, GAME_CONTENT, seed, leg),
@@ -153,6 +165,21 @@ export function bossSession(id: BossScenario, seed = SEEDS[id]): RunSession {
 /** A leg under the house rule of the boss `id`. */
 export function houseRule(id: BossScenario): SceneFactory {
   const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(bossSession(id).save()) });
+  return createRunScene({ storage, start: "play", profile: false });
+}
+
+/** The bosses met before Hortense whose rules came later than hers. */
+const MET_NEW = ["quiz-host", "tide-caller", "avalanche-warden"];
+
+/** Hortense's leg of a run that met those, with the trebles wide, a number buried and a question asked. */
+export function newBusinessSession(seed = "rule-1"): RunSession {
+  const all = (s: RunSession) =>
+    midVisit(s) && s.marks.asked !== null && s.marks.buried.length > 0 && s.quirkNow.length > 2;
+  return playedTo("all three rules", runAt(seed, legOfBoss("chairwoman"), MET_NEW), all);
+}
+
+export function newBusiness(): SceneFactory {
+  const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(newBusinessSession().save()) });
   return createRunScene({ storage, start: "play", profile: false });
 }
 

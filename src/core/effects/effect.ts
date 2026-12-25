@@ -276,6 +276,11 @@ export interface VisitContext<S> extends EventContext<S> {
    * Left out where nobody asked an AI.
    */
   readonly followedAim?: () => boolean;
+  /**
+   * Whether a dart of the run's player in the number `segment` counts for it now that the visit is over, and
+   * isn't shut out by an effect. The effects that ran before this one have taken the visit in already. Left out, every number counts.
+   */
+  readonly counts?: (segment: number) => boolean;
 }
 
 export interface LandedContext<S> extends EventContext<S> {

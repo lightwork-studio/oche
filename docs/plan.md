@@ -93,10 +93,10 @@ Final lists will be kept as data in `src/core/content/`.
 - **Bosses' house rules (8, two to a venue):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
-  _Any Other Business_ (the chair brings back all three, one after another). The other four are _Quiz
+  _Any Other Business_ (the chair brings back the rules of the three bosses the run has met, one after another). The other four are _Quiz
   Night_ (the board asks for a number every visit: hit it and the quiz host is stumped, miss it and she
   throws far better), _Tide Table_ (wide trebles and narrow doubles one round, the other way round the
-  next, with a wider bull), _Snowed Under_ (a number hit three times is buried until three others are hit) and _Seconded_ (a
+  next), _Snowed Under_ (a number hit three times is buried until three others are hit) and _Seconded_ (a
   treble counts as a single until a single of its number is in the same visit).
 
 ### Scoring

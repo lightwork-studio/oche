@@ -23,8 +23,8 @@ const SAFE = 62;
 
 export const BOSS_ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
   "quiz-night": ({ state, remaining, bed }) => {
-    const { asks, answer } = state.effects["quiz-night"] as QuizState;
-    return answer === "open" && remaining > SAFE ? bed(`T${asks}`) : null;
+    const { asks, answer, waits } = state.effects["quiz-night"] as QuizState;
+    return answer === "open" && waits === 0 && remaining > SAFE ? bed(`T${asks}`) : null;
   },
   "tide-table": ({ remaining, richest }) => (remaining > FINISH ? richest() : null),
   seconded: ({ state, remaining, bed }) => {

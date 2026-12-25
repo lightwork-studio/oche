@@ -14,14 +14,27 @@ export const OLD_BUSINESS = "any-other-business";
 
 type Numbers = Readonly<Record<string, number>>;
 
-/** The round each rule comes back in, and the piece of `houseRule` that is it, if one is. */
-const COMES_BACK: Readonly<Record<string, { readonly from: number; readonly piece?: string }>> = {
+/** How a rule comes back. */
+interface Return {
+  readonly from: number;
+  /** The piece of `houseRule` that it is. */
+  readonly piece?: string;
+  /**
+   * For one that is no piece: the numbers it has here. Three rules at once are enough, so what the rule does
+   * for the boss whose it is stays with them (`rival`), and a question missed helps her less than it does
+   * Dot (`src/sim/boss-legs.test.ts` measures them all).
+   */
+  readonly numbers?: Numbers;
+}
+
+/** The rules that can come back, each with the round it does. */
+const COMES_BACK: Readonly<Record<string, Return>> = {
   "closed-for-inspection": { from: 1, piece: "shutFrom" },
-  "tide-table": { from: 1 },
+  "tide-table": { from: 1, numbers: { rival: 1 } },
   "second-helpings": { from: 2, piece: "feedFrom" },
-  "snowed-under": { from: 2 },
+  "snowed-under": { from: 2, numbers: { from: 2, rival: 1 } },
   "last-orders": { from: 3, piece: "clockFrom" },
-  "quiz-night": { from: 3 },
+  "quiz-night": { from: 3, numbers: { from: 3, sure: 0.8 } },
 };
 
 const ROUNDS = [1, 2, 3];
@@ -68,10 +81,7 @@ export function quirkNumbers(
         });
         return [id, { ...numbers, ...off, ...Object.fromEntries(on) }];
       }
-      // What a rule makes of the boss whose it is stays with them: she only has it read out.
-      const own = Object.hasOwn(numbers, "rival") ? { rival: 1 } : {};
-      const from = Object.hasOwn(numbers, "from") ? { from: COMES_BACK[id]?.from ?? 1 } : {};
-      return [id, { ...numbers, ...own, ...from }];
+      return [id, { ...numbers, ...COMES_BACK[id]?.numbers }];
     }),
   );
 }

@@ -1,13 +1,7 @@
 import { boardTargets, type Target } from "../core/ai/targets";
 import type { BoardGeometry } from "../core/board/geometry";
 import { GAME_CONTENT } from "../core/content/game";
-import {
-  BRACED,
-  type CopycatState,
-  type PutOffState,
-  shutNumbers,
-  WISE,
-} from "../core/content/quirks";
+import { BRACED, type CopycatState, type PutOffState, WISE } from "../core/content/quirks";
 import { currentLeg } from "../core/match/match";
 import type { HitScorer } from "../core/match/rules";
 import type { PlayConfig, PlayState } from "../core/play/play";
@@ -27,7 +21,7 @@ import type { SkillPolicy } from "./policy";
  * - **Same Old Double**: the same with their double, once they are close to a finish (`CLOSE`), but
  *   not while the HUD says they are braced.
  * - **Second Helpings**: no second dart at a number this visit has hit already. Under **Any Other
- *   Business** the same from the moment a part of the board shuts, since feeding comes after that.
+ *   Business** the same from the start, whichever rules come back, and the question first when that does.
  * - **Shuts Up Shop**, **Closed for Inspection**: nothing here. No bot aims for points at a number that
  *   is shut (`chooseTarget`), and the shut ones are dark on the board.
  * - **The other bosses' rules**: in `boss-answers.ts`.
@@ -87,11 +81,10 @@ export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
     return finishing || remaining < 3 * double + 12 ? null : bed(`T${double}`);
   },
   "second-helpings": ({ remaining, spread }) => (remaining > FINISH ? spread() : null),
-  "any-other-business": ({ state, remaining, spread }) => {
-    const id = "any-other-business";
-    const shut = shutNumbers(GAME_CONTENT.get(id), state.inForce[id] ?? null);
-    return remaining > FINISH && shut.length > 0 ? spread() : null;
-  },
+  // Whichever rules come back, darts in three numbers neither feed anyone, bury anything nor go to waste.
+  "any-other-business": (at) =>
+    (at.state.effects["quiz-night"] === undefined ? null : BOSS_ANSWERS["quiz-night"]?.(at)) ??
+    (at.remaining > FINISH ? at.spread() : null),
   ...BOSS_ANSWERS,
 });
 

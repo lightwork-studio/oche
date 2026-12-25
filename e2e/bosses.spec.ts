@@ -4,6 +4,12 @@ import { bossRuleDetail, bossRuleStatus } from "../src/core/content/boss-rules";
 import { CAST, characterOf } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import {
+  OLD_BUSINESS,
+  oldBusinessDetail,
+  quirkEffects,
+  quirkNumbers,
+} from "../src/core/content/old-business";
 import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/content/quirks";
 import type { ContentDef } from "../src/core/content/schema";
 import { twistDetail } from "../src/core/content/twists";
@@ -46,7 +52,7 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   "unlucky-number": { on: true },
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
-  "quiz-night": { asks: 20, answer: "right" },
+  "quiz-night": { asks: 20, answer: "right", waits: 0 },
   "snowed-under": {
     hits: [
       [17, 2],
@@ -58,6 +64,7 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
       { number: 19, dug: [] },
       { number: 18, dug: [] },
     ],
+    waits: 0,
   },
   seconded: { seconded: [20, 19, 18, 17] },
 };
@@ -65,8 +72,39 @@ const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
 
 const detailOf = (def: ContentDef) => bossRuleDetail(def) ?? quirkDetail(def);
 
+/** Every way to have met one boss a venue before the last. */
+const MET = PLACEHOLDER_LADDER.legs
+  .flatMap(({ waiting }) => (waiting ? [waiting] : []))
+  .slice(0, -1)
+  .reduce<readonly string[][]>(
+    (all, waiting) => all.flatMap((met) => waiting.map((id) => [...met, id])),
+    [[]],
+  );
+
+/** The last boss's rule for each of them, with all the words the HUD can have for the three it is. */
+const BROUGHT_BACK = MET.map((met) => {
+  const rule = GAME_CONTENT.get(OLD_BUSINESS);
+  const numbers = quirkNumbers(OLD_BUSINESS, met, GAME_CONTENT);
+  const { feedFrom = 0, clockFrom = 0 } = numbers[OLD_BUSINESS] ?? {};
+  return {
+    rule: true,
+    name: rule.name,
+    about: quirkDescription(rule),
+    detail: oldBusinessDetail(rule, met) ?? "",
+    status: quirkEffects(OLD_BUSINESS, met).flatMap((id) => {
+      const def = GAME_CONTENT.get(id);
+      const played = { ...def, effect: { ...def.effect, numbers: numbers[id] ?? {} } };
+      const doing = DOING[id] ?? { ...EVERY_PIECE, fed: feedFrom > 0 };
+      return (
+        bossRuleStatus(played, doing, doing, true) ??
+        quirkStatus(played, doing, doing, { follows: true, lostMs: clockFrom > 0 ? 6900 : 0 })
+      );
+    }),
+  };
+});
+
 /** Every habit and house rule, with all the words the HUD can have for it. */
-const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((def) => ({
+const EACH_QUIRK = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((def) => ({
   rule: def.kind === "rule",
   name: def.name,
   about: quirkDescription(def),
@@ -78,21 +116,23 @@ const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")]
       lostMs: 6900,
     }),
 }));
+const QUIRKS = [...EACH_QUIRK, ...BROUGHT_BACK];
 
 /** The bosses in the order they wait, both of every venue, with their rule. */
 const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ waiting, purse }) =>
-  (waiting ?? []).map((id) => {
+  (waiting ?? []).flatMap((id) => {
     const { name, role, about, quirk } = characterOf(id);
     const rule = GAME_CONTENT.get(quirk ?? "");
-    return {
+    const details = rule.id === OLD_BUSINESS ? BROUGHT_BACK.map((b) => b.detail) : [detailOf(rule)];
+    return details.map((detail) => ({
       name,
       role,
       about,
       ruleName: rule.name,
       ruleAbout: quirkDescription(rule),
-      detail: detailOf(rule),
+      detail,
       purse: `+${purse} gold for the win`,
-    };
+    }));
   }),
 );
 
@@ -119,10 +159,10 @@ async function throwAt(page: Page, at: Vec2): Promise<void> {
   await advance(page, 400);
 }
 
-/** The middle of `segment`'s outer single bed, on a board turned by `spinDeg`. */
-function singleOf(segment: number, spinDeg = 0): Vec2 {
+/** The middle of `segment` at `radius`, in its outer single bed by default, on a board turned by `spinDeg`. */
+function singleOf(segment: number, spinDeg = 0, radius = 134): Vec2 {
   const angle = ((STANDARD_ORDER.indexOf(segment) * 18 + spinDeg) * Math.PI) / 180;
-  return { x: 134 * Math.sin(angle), y: 134 * Math.cos(angle) };
+  return { x: radius * Math.sin(angle), y: radius * Math.cos(angle) };
 }
 
 /** How bright the board is on screen at each of `points`, from 0 to 255. */
@@ -255,11 +295,20 @@ test.describe("a boss", () => {
     expect(asked).toBeGreaterThan(0);
     await expect(page.getByTestId("quirk-status")).toHaveText(`The question: ${asked}`);
 
-    await throwAt(page, singleOf(asked));
+    // The band outside its double is lit, and the edge of the board is dark everywhere else.
+    const spin = (await readState(page)).game?.spinDeg ?? 0;
+    const across = STANDARD_ORDER[(STANDARD_ORDER.indexOf(asked) + 10) % 20] ?? 0;
+    const edge = [singleOf(asked, spin, 176), singleOf(across, spin, 176)];
+    const [lit = 0, dark = 0] = await brightness(page, edge);
+    expect(lit, `the ${asked} against the ${across}`).toBeGreaterThan(dark + 80);
+
+    await throwAt(page, singleOf(asked, spin));
     const { run, game } = await readState(page);
     expect(game?.darts.at(-1)?.stuck).toBe(true);
     await expect(page.getByTestId("quirk-status")).toHaveText(/^Right/);
     expect(run?.marks.asked).toBeNull();
+    const [after = 255] = await brightness(page, edge);
+    expect(after, "with its answer").toBeLessThan(lit - 80);
   });
 
   test("buries numbers: they lie under snow, and a dart in one scores nothing", async ({
