@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import {
+  advance,
+  drawFrame,
+  expect,
+  readState,
+  scenarioUrl,
+  sendInput,
+  test,
+  waitForReady,
+} from "./support";
 
 /** The player's walk-on before a match on the big stage (`src/render/walk-on.ts`). */
 
@@ -41,6 +50,39 @@ test("ends with one press, which throws nothing", async ({ page }) => {
   await expect(page.getByTestId("career-board-line")).toHaveText(BULL);
   await advance(page, 600);
   expect((await readState(page)).game?.darts).toHaveLength(0);
+});
+
+test("ends with a press that is no grip: pushing the mouse with it throws nothing", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (settings) => localStorage.setItem("oche.settings", settings),
+    JSON.stringify({ version: 1, throwing: "flick" }),
+  );
+  await open(page);
+  expect((await readState(page)).settings.throwing).toBe("flick");
+  const from = { x: 0.5, y: 0.4 };
+  /** Presses, waits, pushes up and lets go. */
+  const push = async (atMs: number, waitMs: number): Promise<void> => {
+    await sendInput(page, { type: "pointer-down", ...from, atMs });
+    await advance(page, waitMs);
+    for (let i = 1; i <= 12; i++) {
+      const y = from.y - 0.02 * i;
+      await sendInput(page, { type: "pointer-move", x: 0.5, y, atMs: atMs + waitMs + 10 * i });
+    }
+    await sendInput(page, { type: "pointer-up", x: 0.5, y: 0.16, atMs: atMs + waitMs + 120 });
+    await advance(page, 700);
+  };
+  const thrown = async () => (await readState(page)).game?.darts.length;
+
+  await advance(page, 1200);
+  await push(10_000, 800);
+  await drawFrame(page);
+  await expect(page.getByTestId("walk-on")).toBeHidden();
+  expect(await thrown()).toBe(0);
+  // The next press is one.
+  await push(20_000, 50);
+  expect(await thrown()).toBe(1);
 });
 
 test("is left out with reduced motion", async ({ page }) => {

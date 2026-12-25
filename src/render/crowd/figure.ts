@@ -129,8 +129,10 @@ export function legsGeometry(): THREE.BufferGeometry {
         [-feet + 0.12, 0.057, 0.064],
         [-feet + 0.4, 0.066, 0.072],
         [-feet + 0.6, 0.074, 0.086],
-        [-hips - 0.06, 0.076, 0.1],
-        [-hips, 0.07, 0.09],
+        [-hips - 0.16, 0.076, 0.092],
+        // Narrower where the shirt hangs over them, so that they stay under it all round.
+        [-hips - 0.06, 0.064, 0.07],
+        [-hips, 0.06, 0.062],
       ],
       14,
     );

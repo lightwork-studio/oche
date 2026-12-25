@@ -648,13 +648,18 @@ hours in, so it is calmer than the screens over the board:
 - **What scrolls fades** at the edge there is more behind (`.career-fades`), and lists stop at whole rows.
 - **Faces** (`person-face.ts`) are put together from the cast's parts and the tour's (`portrait-tour.ts`).
   They come from the person's ID, name, country and age, and the same person always has the same face:
-  - seven features (head, nose, eyes, mouth, brows, and the cut and colour of the shirt) come from the ID by
-    a code in which any two of 2401 IDs in a row differ in at least four, so no two in a draw are alike;
-  - age brings everybody along their own way: grey, thinner hair, a beard, glasses, lines;
+  - head, nose, eyes, mouth, brows, the group their hair is from, and the cut and colour of the shirt come
+    from the ID by a code. Any two of 2401 IDs in a row differ in at least five of these eight, and so in at
+    least three of the six that are not the shirt;
+  - age brings everybody along their own way: grey, a beard, glasses, lines, and thinner hair that never comes
+    back. Men whose hair goes have a beard or glasses by that same code instead;
   - a country only shifts how likely each colour of skin and hair is. No feature belongs to one, and every
     country has everybody;
   - the odd ones, wide eyes and a gap in the teeth, are rarer than one in fifteen;
-  - on the darkest skins what is drawn in the face has a light round it (`Look.glow`), or the ink is lost.
+  - on the two darkest skins what is drawn in the face has a thin edge a little lighter than the skin
+    (`Look.glow`), or the ink is lost;
+  - what is painted on the skin, such as stubble, ends at the head's outline (`portrait-outline.ts`), and a
+    full beard leaves room for the mouth they have.
 
 ![A sheet of 128 faces](art-direction/faces.png)
 
