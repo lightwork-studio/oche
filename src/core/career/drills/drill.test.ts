@@ -191,7 +191,7 @@ describe("a kept drill", () => {
 });
 
 describe("the goals", () => {
-  it("ask for more the better the hand is, and always for more than by itself", () => {
+  it("never ask a better hand for less, and stay within what can be scored", () => {
     const better = (kind: DrillKind, a: number, b: number): boolean =>
       kind === "clock" ? a < b : a > b;
     for (const kind of DRILLS) {
@@ -200,14 +200,21 @@ describe("the goals", () => {
         expect(better(kind, full, par), kind).toBe(true);
         expect(qualityOf(kind, par, evenAttributes(0))).toBeLessThanOrEqual(1);
       }
-      expect(better(kind, middle.full, start.full) && better(kind, best.full, middle.full)).toBe(
-        true,
-      );
+      for (const [hand, next] of [
+        [start, middle],
+        [middle, best],
+      ] as const) {
+        expect(better(kind, hand.par, next.par) || better(kind, hand.full, next.full), kind).toBe(
+          false,
+        );
+      }
       expect(goalFor(kind, STARTING_ATTRIBUTES)).toEqual(start);
       expect(goalFor(kind, evenAttributes(GOAL_HANDS[1]))).toEqual(middle);
       expect(goalFor(kind, evenAttributes(99))).toEqual(best);
       expect(qualityOf(kind, start.full, STARTING_ATTRIBUTES)).toBe(1);
       expect(qualityOf(kind, start.par, STARTING_ATTRIBUTES)).toBe(0);
     }
+    expect(DRILL_GOALS.clock[2].full).toBeGreaterThanOrEqual(20);
+    expect(DRILL_GOALS["one-two-one"][2].full).toBeLessThanOrEqual(121 + DRILL_LENGTH.goes);
   });
 });
