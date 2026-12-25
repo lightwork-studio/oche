@@ -204,14 +204,48 @@ describe("the crowd", () => {
     expect(l.economy.crowd).toBe(35);
   });
 
+  it("pays every score at every crowd and streak as the exact fractions say, halves up", () => {
+    /** `top / bottom` to the nearest whole number, halves up, in whole numbers all the way. */
+    const rounded = (top: number, bottom: number) => Math.floor((2 * top + bottom) / (2 * bottom));
+    const paidFor = (points: number, crowd: number, streak: number, startScore: number) => {
+      const { state } = startMatch({ players: 1, startScore });
+      const dart: Hit = { ring: "treble", segment: 20, score: points };
+      const { events } = reduce(state, { type: "throw", hit: dart, rules: { canFinish: true } });
+      return earn({ gold: 0, score: 0, crowd, streak }, ECONOMY, events, { owner: 0 }).rewards;
+    };
+    // The two from the game: the T20 is worth 103.5. The checkout is worth 45.5 at crowd 82, where the
+    // treble has taken it.
+    expect(paidFor(60, 38, 1, 1001)).toEqual([{ kind: "dart", gold: 5, score: 104 }]);
+    expect(paidFor(75, 76, 0, 75)[1]).toEqual({ kind: "checkout", gold: 46, score: 137 });
+
+    const wrong: string[] = [];
+    // Short of 180, whose bonus would move the crowd before the checkout's.
+    for (let points = 2; points < 180; points++) {
+      for (let crowd = 0; crowd <= 100; crowd++) {
+        for (let streak = 0; streak <= 4; streak++) {
+          const dart = paidFor(points, crowd, streak, 1001)[0];
+          // The streak adds a quarter a level, and the crowd a hundredth a point.
+          const score = rounded(points * (4 + streak) * (100 + crowd), 400);
+          if (dart?.score !== score) wrong.push(`${points} at ${crowd}, streak ${streak}`);
+        }
+        const checkout = paidFor(points, crowd, 0, points).find((r) => r.kind === "checkout");
+        // 10 gold and a fifth of the points, at the crowd after the treble.
+        const after = Math.min(100, crowd + 6);
+        const gold = rounded((50 + points) * (100 + after), 500);
+        if (checkout?.gold !== gold) wrong.push(`${points} checked out at ${crowd}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it("roars after a 180, once its bonus is paid", () => {
     const l = leg();
     l.throw("T20", "T20");
     const rewards = l.throw("T20");
     // Three trebles take the crowd from 30 to 48: the bonus is ×1.48.
     expect(rewards).toEqual([
-      { kind: "dart", gold: 4, score: Math.round(60 * 1.42) },
-      { kind: "maximum", gold: Math.round(20 * 1.48), score: Math.round(180 * 1.48) },
+      { kind: "dart", gold: 4, score: 85 },
+      { kind: "maximum", gold: 30, score: 266 },
     ]);
     expect(l.economy.crowd).toBe(48 + 30);
     for (let i = 0; i < 3; i++) l.throw("T20", "T20", "T20");

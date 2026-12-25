@@ -66,7 +66,7 @@ import {
 } from "../throw/thrower";
 import type { Vec2 } from "../vec2";
 import { type BoardPose, inFront, NO_SHIFT, onBoard, swellShift } from "./board-motion";
-import { assertConditions, calmConditions, type OcheConditions } from "./conditions";
+import { assertConditions, calmConditions, NO_AIM, type OcheConditions } from "./conditions";
 
 /**
  * A leg at the oche: the player's throws and the opponent's fed into the leg's match, one fixed
@@ -582,6 +582,29 @@ function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig):
   );
 }
 
+/**
+ * Whether the AI threw a dart of the visit it finished in `state` at the number an effect gave it, as
+ * `followsAim` says of the next dart. `visit` is that visit, and `state` is from before its last dart
+ * was counted: no dart of the AI's changes its own board or conditions within the visit.
+ */
+function followedAim(state: PlayState, config: PlayConfig, visit: Visit): boolean {
+  const { player } = visit;
+  const seat = seatOf(config, player);
+  const { rivalAim } = conditionsOf(state, config);
+  if (seat.kind !== "ai" || rivalAim === NO_AIM) return false;
+  const pipeline = pipelineOf(config);
+  const scatter = opponentScatter(seat.profile);
+  const { geometry } = boardFor(state.boards, player);
+  const leg = currentLeg(state.match).index;
+  // The visit was this long at each of its darts: only the player's upgrades add darts to one.
+  const { dartsAllowed } = visit;
+  return visit.darts.some(({ scoreBefore: remaining }, index) => {
+    const info = { player, own: false, leg, index, dartsAllowed, remaining };
+    const scorer = pipeline.scorer(state.effects, info);
+    return followsFavour(remaining, dartsAllowed - index, geometry, scatter, scorer, rivalAim);
+  });
+}
+
 /** How much of the treble's and the double's width ice has taken on the board `player` throws at. */
 export function iceOn(conditions: OcheConditions, config: PlayConfig, player: number): number {
   return player === ownerOf(config) ? conditions.ice : conditions.rivalIce;
@@ -991,11 +1014,16 @@ function countDart(
     states: state.effects,
     dartsPerVisit: visitDartsOf(state.match.config, info.player),
   });
+  const ended = step.events.find((e) => e.type === "visitEnded");
   const effects = pipeline.afterDart(
     step.events,
     state.effects,
     info,
-    { rng, owner: ownerOf(config) },
+    {
+      rng,
+      owner: ownerOf(config),
+      followedAim: () => ended !== undefined && followedAim(state, config, ended.visit),
+    },
     sources,
   );
   return {

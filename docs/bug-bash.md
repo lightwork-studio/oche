@@ -9,11 +9,11 @@ There is no S13: it was G6, found a second time.
 | Bug         | Priority | What is wrong                                                                                   | Fixed in |
 | ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
 | [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | #47      |
-| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | open     |
-| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | open     |
-| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | open     |
-| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | open     |
-| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | open     |
+| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | #52      |
+| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | #52      |
+| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | #52      |
+| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | #52      |
+| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | #52      |
 | [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | #46      |
 | [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
 | [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | #51      |
@@ -25,7 +25,7 @@ There is no S13: it was G6, found a second time.
 | [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | #57      |
 | [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | #57      |
 | [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | #49      |
-| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
+| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | #53      |
 | [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | open     |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | open     |
 | [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | open     |
@@ -37,7 +37,7 @@ There is no S13: it was G6, found a second time.
 | [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | open     |
 | [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | open     |
 | [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | open     |
-| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | open     |
+| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | #53      |
 
 ## The rules
 
