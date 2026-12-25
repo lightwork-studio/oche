@@ -25,6 +25,7 @@ export type PlainSound =
   | "hover"
   | "press"
   | "time-up"
+  | "cuckoo"
   | "breathe-in"
   | "breathe-out";
 

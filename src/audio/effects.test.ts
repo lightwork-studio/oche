@@ -30,6 +30,7 @@ const PLAIN: Record<PlainSound, true> = {
   hover: true,
   press: true,
   "time-up": true,
+  cuckoo: true,
   "breathe-in": true,
   "breathe-out": true,
 };

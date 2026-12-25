@@ -693,6 +693,38 @@ export const EFFECTS = {
       );
     },
   },
+  cuckoo: {
+    seconds: 0.62,
+    peak: 0.11,
+    room: 0.1,
+    build(out, rate) {
+      // The clock's bird on every round: the same falling third as when the hazard builds up, short and far off.
+      for (const [at, hz] of [
+        [0, 740],
+        [0.24, 587],
+      ] as const) {
+        addTone(out, rate, {
+          at,
+          hz,
+          harmonics: [1, 0.1, 0.03],
+          gain: 0.7,
+          attack: 0.02,
+          hold: 0.07,
+          decay: 0.15,
+        });
+        addNoise(out, rate, {
+          at,
+          filter: "band",
+          cutoff: hz * 2,
+          q: 2,
+          seed: 191,
+          gain: 0.1,
+          attack: 0.015,
+          decay: 0.1,
+        });
+      }
+    },
+  },
   "hazard/spinning-board": {
     seconds: 1.3,
     peak: 0.4,
