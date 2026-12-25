@@ -661,6 +661,31 @@ describe("the room to get ready", () => {
   });
 });
 
+it("saves the profile as the player quits, when that failed at the leg's end and at the pause", {
+  timeout: 30_000,
+}, () => {
+  const storage = memorySaveStorage();
+  const game = open(storage);
+  startOther(game);
+  const { write } = storage;
+  storage.write = (name, content, haste) => {
+    if (Object.values(PROFILE).includes(name)) throw new Error("EBUSY");
+    write(name, content, haste);
+  };
+  winLeg(game);
+  game.pause?.();
+  // The run is saved with its leg, so it has nothing new, but the profile's file doesn't have the leg yet.
+  const run = text(storage, RUN.save);
+  expect(savedOther(storage).results).toHaveLength(1);
+  expect(savedProfile(storage).totals.legsWon).toBe(0);
+  storage.write = write;
+  game.quitToMenu?.();
+  // At once, before the title has taken a step.
+  expect(game.run()?.screen).toBe("title");
+  expect(savedProfile(storage).totals.legsWon).toBe(1);
+  expect(text(storage, RUN.save)).toBe(run);
+});
+
 // Whole legs are played out, which takes a busy PC a while.
 describe("the summary of a run that is over", { timeout: 30_000 }, () => {
   /** A ladder of one leg, so that a run can be won in a test. */
