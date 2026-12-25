@@ -351,6 +351,8 @@ test.describe("a habit", () => {
       return game?.phase === "aiming" && game.turn === 0;
     };
     for (let n = 0; n < 3 && (await mine()); n++) await throwAt(page, singleOf(1));
+    // Whoever has something to say waits for the callout first (`BANTER_MS`).
+    await advance(page, 600);
     const { banter, game } = await readState(page);
     expect(game?.phase).toBe("visit-over");
     await expect(page.getByTestId("quirk-status")).toHaveText("The 20 is shut");

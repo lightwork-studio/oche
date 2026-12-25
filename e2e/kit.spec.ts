@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { GAME_CONTENT } from "../src/core/content/game";
+import { quirkDescription } from "../src/core/content/quirks";
 import { UI_FONTS } from "../src/ui/fonts";
 import { PRODUCTION_PORT } from "./ports";
 import { advance, expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
@@ -300,18 +302,53 @@ test.describe("the UI kit", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(600);
   });
 
-  test("the league plate stays clear of the opponent cards in a squarer window", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 800, height: 600 });
-    await page.goto(scenarioUrl("run-choice", "1"));
-    await waitForReady(page);
-    const plate = await page.getByTestId("run-bar").boundingBox();
-    const card = await page.locator(".hud-screen-card").boundingBox();
-    if (plate === null || card === null) throw new Error("the plate or the card isn't on screen");
-    expect(plate.y).toBeGreaterThanOrEqual(0);
-    expect(plate.y + plate.height).toBeLessThanOrEqual(card.y);
-  });
+  for (const [width, height] of [
+    [800, 600],
+    [1024, 768],
+    [1280, 1024],
+  ] as const) {
+    test(`the league plate stays clear of the opponent cards at ${width}×${height}, whoever is on them`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(scenarioUrl("run-choice", "1"));
+      await waitForReady(page);
+      const plate = await page.getByTestId("run-bar").boundingBox();
+      const card = await page.locator(".hud-screen-card").boundingBox();
+      if (plate === null || card === null) throw new Error("the plate or the card isn't on screen");
+      expect(plate.y).toBeGreaterThanOrEqual(0);
+      expect(plate.y + plate.height).toBeLessThanOrEqual(card.y);
+
+      // With every habit and strength beside every twist, on both cards.
+      const over = await page.evaluate(
+        ({ habits, twists }) => {
+          const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+          const [bar] = all('[data-testid="run-bar"]');
+          const [screen] = all(".hud-screen-card");
+          const lines = [all(".hud-opponent .hud-habit"), all(".hud-opponent-twist-text")];
+          if (!bar || !screen || lines.some((l) => l.length !== 2)) {
+            throw new Error("the cards aren't on show");
+          }
+          return habits.flatMap((habit) =>
+            twists.flatMap((twist) => {
+              for (const e of lines[0] ?? []) e.textContent = habit;
+              for (const e of lines[1] ?? []) e.textContent = twist;
+              const top = screen.getBoundingClientRect().top;
+              const px = bar.getBoundingClientRect().bottom - top;
+              return px > 0 ? [`${px} px: ${habit} ${twist}`] : [];
+            }),
+          );
+        },
+        {
+          habits: (["habit", "strength"] as const)
+            .flatMap((kind) => GAME_CONTENT.ofKind(kind))
+            .map((def) => `Habit: ${def.name}. ${quirkDescription(def)}`),
+          twists: GAME_CONTENT.ofKind("twist").map((def) => def.description),
+        },
+      );
+      expect(over).toEqual([]);
+    });
+  }
 
   test("the league plate keeps its shape while the game is paused, and is narrower beside the cards", async ({
     page,
