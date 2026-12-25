@@ -831,10 +831,12 @@ a double from 40 left, the shop, and a hazard with its answer.
   In the same way they keep which finished run's summary was seen last, one of each kind (`src/render/summaries.ts`).
   A run that ended without it, because the game was closed or the player quit at the last result, opens on it once.
   It counts as seen once it has been up for about 300 ms, or the player leaves it. That doesn't save the run again
-  unless saving it had failed, since another tab may have saved a newer one.
-  The settings aren't in the cloud, so a run finished on one PC shows its summary once on the next one too. So do
-  a run that was over before the update, and one whose stand-in number was replaced since. With storage that keeps
-  nothing new, it comes up at every start.
+  unless saving it had failed, since another tab may have saved a newer one. How a run that is over is still
+  saved then, or when it gets its number late, is under "Two tabs, one run file" above.
+  A run is known by its ID there, so one whose stand-in number is replaced later doesn't show its summary again.
+  The settings aren't in the cloud, so a run finished on one PC shows its summary once on the next one too. So does
+  a run that was over before the update: at most one of each kind, once. With storage that keeps nothing new, it
+  comes up at every start.
 - **The words** are all in `src/ui/lesson-model.ts`, with placeholders for the controls, so a step names the
   player's own keys, buttons or flick, also when they change device in the middle of it. They have to be true:
   `lesson-truth.test.ts` plays the real lesson, well and clumsily, and holds every line against the leg.

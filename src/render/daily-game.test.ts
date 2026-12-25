@@ -715,7 +715,7 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
         now: clockAt().now,
         ladder: SHORT,
       });
-    return { saves, load };
+    return { saves, texts, load };
   }
   const start = (game: DailyGame, kind: "daily" | "other"): void => {
     if (kind === "daily") game.startDaily();
@@ -1030,6 +1030,47 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
     playOut(game, false);
     expect(savedDaily(saves)).toMatchObject({ number: 2, results });
     expect(load().run()).toMatchObject({ screen: "summary", number: 2 });
+  });
+
+  it.each(["daily", "other"] as const)(
+    "doesn't come up again with the run's real number: %s",
+    (kind) => {
+      const { saves, load } = pc();
+      const old = runWith([legWon()], { number: 4 }, "old");
+      saves.files.set(PROFILE.save, encodeProfile(count(old)));
+      const { read } = saves;
+      saves.read = (name) => {
+        if (name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+        return read(name);
+      };
+      const game = load();
+      start(game, kind);
+      playOut(game, false);
+      game.resultAction();
+      idle(game, SCREEN_GUARD_MS + STEP);
+      expect(game.run()).toMatchObject({ screen: "summary", number: 1 });
+      saves.read = read;
+      const again = load();
+      idle(again, SCREEN_GUARD_MS + STEP);
+      expect(again.run()?.screen).toBe("title");
+      const saved = (kind === "daily" ? savedDaily : savedOther)(saves);
+      expect(saved).toMatchObject({ number: 5, provisional: false, status: "lost" });
+      expect(load().run()?.screen).toBe("title");
+    },
+  );
+
+  it("comes up once more after an update that notes it in another way", () => {
+    const { texts, load } = pc();
+    const before = load();
+    start(before, "other");
+    playOut(before, false);
+    const settings = createSettingsStore({ storage: texts });
+    settings.sawSummary("run", "0123abcd");
+    settings.flush();
+    const game = load();
+    expect(game.run()?.screen).toBe("summary");
+    idle(game, SCREEN_GUARD_MS + STEP);
+    expect(load().run()?.screen).toBe("title");
   });
 
   it("comes up for both kinds of run, one after the other", () => {
@@ -1407,6 +1448,60 @@ describe("runs started while the profile's file is held", () => {
     expect(savedProfile(storage).totals).toEqual(totals);
   });
 
+  /** Starts a run, over the one there is if need be, once the summary of one that is over was up. */
+  function start(game: DailyGame, daily: boolean): void {
+    if (game.run()?.screen === "summary") {
+      idle(game, SCREEN_GUARD_MS + STEP);
+      toTitle(game);
+    }
+    if (daily) game.startDaily();
+    else startOther(game);
+    if (game.run()?.screen !== "confirm") return;
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+  }
+  /**
+   * Two tabs. The first can't read the profile, nor use any file in `held`, and stands at the result its run
+   * is over with. What `before` holds can't be saved since the run started. The second has a newer run.
+   */
+  function twoTabs(daily: boolean, before: (held: Set<string>) => void) {
+    const storage = memorySaveStorage();
+    const held = new Set([PROFILE_SLOT]);
+    const check = (name: string): void => {
+      if (held.has(name.startsWith(PROFILE_SLOT) ? PROFILE_SLOT : name)) throw new Error("EBUSY");
+    };
+    const first = open({
+      ...storage,
+      read: (name) => {
+        check(name);
+        return storage.read(name);
+      },
+      write: (name, content) => {
+        check(name);
+        storage.write(name, content);
+      },
+    });
+    start(first, daily);
+    before(held);
+    for (let i = 0; i < 9000 && first.run()?.status === "playing"; i++) {
+      if (first.state.phase === "leg-over") first.resultAction();
+      stand(first, 1000);
+    }
+    expect(first.run()).toMatchObject({ screen: null, status: "lost" });
+    const second = open(storage);
+    start(second, daily);
+    expect(second.run()).toMatchObject({ screen: null, status: "playing" });
+    return { storage, first, held, second };
+  }
+  /** Quits from the last result, which leads to the summary first. */
+  function toSummaryAndTitle(game: DailyGame): void {
+    game.pause?.();
+    game.quitToMenu?.();
+    expect(game.run()?.screen).toBe("summary");
+    idle(game, SCREEN_GUARD_MS + STEP);
+    toTitle(game);
+  }
+
   // The profile is read again at the summary, or because the run of the other kind starts.
   it.each([
     [true, false],
@@ -1416,13 +1511,6 @@ describe("runs started while the profile's file is held", () => {
   ])(
     "leave another tab's run alone when they were over before (daily: %s, starts the other: %s)",
     (daily, goesOn) => {
-      const start = (game: DailyGame, daily: boolean): void => {
-        if (daily) game.startDaily();
-        else startOther(game);
-        if (game.run()?.screen !== "confirm") return;
-        idle(game, SCREEN_GUARD_MS + STEP);
-        game.confirmNewRun?.();
-      };
       const storage = memorySaveStorage();
       let held = true;
       const first = open({
@@ -1457,30 +1545,50 @@ describe("runs started while the profile's file is held", () => {
     },
   );
 
-  it("save how they ended over another tab's run when nothing else can keep it", () => {
-    const storage = memorySaveStorage();
-    const held = new Set([PROFILE_SLOT]);
-    const first = open({
-      read: (name) => {
-        if (held.has(PROFILE_SLOT) && name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
-        return storage.read(name);
-      },
-      write: (name, content) => {
-        if (held.has(RUN_SLOT)) throw new Error("EPERM");
-        storage.write(name, content);
-      },
-      files: storage.files,
-    });
-    startOther(first);
-    held.add(RUN_SLOT);
-    loseRun(first);
-    const second = open(storage);
-    startOther(second);
-    expect(savedOther(storage).id).toBe(second.run()?.id);
-    held.delete(RUN_SLOT);
-    first.flush();
-    expect(savedOther(storage)).toMatchObject({ id: first.run()?.id, status: "lost" });
-  });
+  it.each([true, false])(
+    "leave another tab's run alone at the last result, and as the player quits (daily: %s)",
+    (daily) => {
+      const { storage, first, held, second } = twoTabs(daily, () => {});
+      const theirs = second.run()?.id;
+      const file = text(storage, (daily ? DAILY : RUN).save);
+      held.clear();
+      stand(first, PROFILE_RETRY_MS + 2 * STEP);
+      expect(first.run()).toMatchObject({ screen: null, status: "lost" });
+      toSummaryAndTitle(first);
+      expect(text(storage, (daily ? DAILY : RUN).save)).toBe(file);
+      expect((daily ? savedDaily : savedOther)(storage).id).toBe(theirs);
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1 });
+    },
+  );
+
+  it.each([true, false])(
+    "leave it alone too when saving how they ended had failed (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const { storage, first, held, second } = twoTabs(daily, (held) => held.add(slot.save));
+      const file = text(storage, slot.save);
+      expect((daily ? savedDaily : savedOther)(storage).id).toBe(second.run()?.id);
+      held.clear();
+      stand(first, PROFILE_RETRY_MS + 2 * STEP);
+      toSummaryAndTitle(first);
+      expect(text(storage, slot.save)).toBe(file);
+      expect(savedProfile(storage).totals).toMatchObject({ runs: 2, runsLost: 1 });
+    },
+  );
+
+  it.each([true, false])(
+    "save how they ended over it when nothing else can keep that (daily: %s)",
+    (daily) => {
+      const slot = daily ? DAILY : RUN;
+      const { storage, first, held } = twoTabs(daily, (held) => held.add(slot.save));
+      const over = first.run()?.id;
+      // The profile's file is still held.
+      held.delete(slot.save);
+      toSummaryAndTitle(first);
+      const saved = (daily ? savedDaily : savedOther)(storage);
+      expect(saved).toMatchObject({ id: over, status: "lost" });
+    },
+  );
 
   it("have a number after the other run's, though the profile doesn't know that one", () => {
     const old = runWith([legWon()], { number: 4 }, "old");
