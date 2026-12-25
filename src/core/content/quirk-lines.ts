@@ -29,7 +29,7 @@ export const QUIRK_REMARKS: readonly QuirkRemark[] = Object.freeze([
   ),
   remark("ill-wind", "A breeze", "Bit of fresh air. Does you good."),
   remark("ill-wind", "Blowing a gale", "Is that window bothering you?", "Mind your hat."),
-  remark("ill-wind", "The window is shut", "It'll be stuffy in here by ten."),
+  remark("ill-wind", "Shut from", "It'll be stuffy in here by ten."),
   remark("seen-it-before", "Seen that", "Seen it.", "That again. Very restful."),
   remark(
     "seen-it-before",

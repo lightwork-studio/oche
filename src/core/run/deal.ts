@@ -89,7 +89,7 @@ function metBefore(results: readonly LegRecord[], index: number): readonly strin
  *
  * `deal.test.ts` pins a draw and its numbers, and says so.
  */
-const DRAW_EDITION = 2;
+const DRAW_EDITION = 3;
 
 const keys = new WeakMap<Ladder, WeakMap<ContentRegistry, string>>();
 

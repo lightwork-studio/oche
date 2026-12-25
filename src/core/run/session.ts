@@ -456,9 +456,11 @@ function createSession(
       if (id === undefined || oche.state.phase === "leg-over") return [];
       const { inForce, effects } = oche.state;
       const { config, state } = oche;
+      const { visitTimeMs, headStart } = conditionsOf(state, config);
       return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null, {
         follows: followsAim(state, config),
-        lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
+        lostMs: visitTimeWithout(id, state, config) - visitTimeMs,
+        headStart,
       });
     },
     get shut() {

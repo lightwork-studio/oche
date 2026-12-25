@@ -91,11 +91,13 @@ Final lists will be kept as data in `src/core/content/`.
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
   (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
   that goes for a finish throughout copies nothing and doesn't count as one), _Quiet, Please_ (goes wide
-  for a visit when your last dart hits a double or either bull), _Ill Wind_ (your aim sways more every
-  visit until you hit either bull, which also keeps the window shut for your next one), _Seen It Before_ (settles
-  when you repeat a number in a visit, and goes wide when every dart hits a different one) and _Double
-  Booked_ (double 20 scores but doesn't finish your leg, and is striped on the board). The five strengths
-  ask for no answer: _Slow Starter_, _Easily Rattled_ (by 100 or more, upgrades aside), _Closer_, _Front Runner_ and _Warms Up_.
+  for a visit when your last dart hits a double or either bull), _Ill Wind_ (after a few
+  calm visits your aim sways more every visit, until either bull shuts the window for a while), _Seen
+  It Before_ (settles when you repeat a number in a visit, and goes wide when every dart hits a different
+  one) and _Double Booked_ (double 20 scores but doesn't finish your leg, and is striped on the board). The
+  five strengths ask for no answer: _Slow Starter_, _Easily Rattled_ (by 100 or more without a bust,
+  upgrades aside), _Closer_, _Front Runner_ and _Warms Up_. The two cards of a leg never have the same one,
+  as long as the venue has somebody else.
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and

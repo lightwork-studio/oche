@@ -343,8 +343,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     // Its own stream, so the shake never takes numbers from the game's.
     const shakeRng = createRng(`${ctx.seed}/shake`);
     let banter: BanterState = BANTER_START;
-    /** What the opponent's quirk was doing when the last visit ended. */
-    let quirkBefore: readonly string[] = [];
+    /**
+     * What the opponent's quirk was doing when the last visit ended, or null before the first step of a leg
+     * or of one picked up from a save: they remark on what begins from then on.
+     */
+    let quirkBefore: readonly string[] | null = null;
     const moments = createMoments();
     /** The leg on show, whose words and marks these are: every leg has its own config, but for a rematch's. */
     let shownLeg = game.config;
@@ -548,7 +551,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           hushCrowd();
           juice = JUICE_START;
           called = null;
+          quirkBefore = null;
         }
+        quirkBefore ??= game.hudRun()?.quirkNow ?? [];
         const { breathe } = hands;
         const yours = yourVisit();
         const aiming = yours && game.state.phase === "aiming" && game.state.guardMs <= dtMs;

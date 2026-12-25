@@ -68,6 +68,11 @@ export interface OcheConditions {
    * `BULL_AIM`, or `NO_AIM` to choose for itself.
    */
   readonly rivalAim: number;
+  /**
+   * The points the AI opponent starts the leg ahead by. It follows from the leg's rules: effects read it
+   * and don't change it.
+   */
+  readonly headStart: number;
 }
 
 /** `OcheConditions.rivalAim` for an opponent who chooses for themselves. */
@@ -92,6 +97,7 @@ export function calmConditions(visitTimeMs: number, darts = 3): OcheConditions {
     rivalIce: 0,
     rivalScatter: 1,
     rivalAim: NO_AIM,
+    headStart: 0,
   };
 }
 
@@ -142,6 +148,9 @@ export function assertConditions(c: OcheConditions): void {
     throw new RangeError(
       `the rival's scatter must be finite and at least ${MIN_RIVAL_SCATTER}: ${c.rivalScatter}`,
     );
+  }
+  if (!Number.isInteger(c.headStart)) {
+    throw new RangeError(`the head start must be whole points: ${c.headStart}`);
   }
   const aims = c.rivalAim === BULL_AIM || (c.rivalAim >= NO_AIM && c.rivalAim <= 20);
   if (!Number.isInteger(c.rivalAim) || !aims) {

@@ -52,17 +52,15 @@ describe("the cast", () => {
     for (const id of known) expect(CAST.has(id), id).toBe(true);
   });
 
-  it("gives nearly everyone a habit or a strength, and every one of them to somebody", () => {
+  it("gives nearly everyone a habit or a strength, and every one of them to at least two", () => {
     const people = [...CAST.values()];
     const habits = GAME_CONTENT.ofKind("habit").map((d) => d.id);
     const strengths = GAME_CONTENT.ofKind("strength").map((d) => d.id);
     expect(habits).toHaveLength(8);
     expect(strengths).toHaveLength(5);
     for (const id of [...habits, ...strengths]) {
-      expect(
-        people.some((c) => c.quirk === id),
-        id,
-      ).toBe(true);
+      // So nobody's habit gives away who is behind it.
+      expect(people.filter((c) => c.quirk === id).length, id).toBeGreaterThanOrEqual(2);
     }
     // At most one just plays, so hardly any leg is against a mere average.
     expect(people.filter((c) => c.quirk === undefined).length).toBeLessThanOrEqual(1);

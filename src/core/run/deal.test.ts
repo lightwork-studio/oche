@@ -548,6 +548,27 @@ describe("a leg saved before the tables changed", () => {
     }
   });
 
+  it("keeps its cards when both have the same habit, as games before today's dealt them", () => {
+    const run = atCards("same-habit");
+    if (run.choice === null || run.deal === null) throw new Error("the leg has no cards");
+    const { riskier, safer } = run.choice;
+    const choice = {
+      ...run.choice,
+      riskier: { ...riskier, opponent: "regular", quirk: "seen-it-before" },
+      safer: { ...safer, opponent: "ski-instructor", quirk: "seen-it-before" },
+    };
+    const before = { ...run, choice, deal: "0123abcd" };
+    const { run: read } = decodeRunSave(encodeRunSave({ run: before, leg: null }), LADDER);
+    expect(read.choice).toEqual(choice);
+    const session = resumeRunSession({ run: read, leg: null }, { ladder: LADDER });
+    session.choose("safer");
+    session.nextLeg();
+    expect(session.foe).toMatchObject({ opponent: "ski-instructor", quirk: "seen-it-before" });
+    expect(session.quirk?.id).toBe("seen-it-before");
+    const saved = session.save();
+    expect(decodeRunSave(encodeRunSave(saved), LADDER)).toEqual(saved);
+  });
+
   it("is held to its own draw by today's tables, and to what the content allows by others", () => {
     const { seed, risk } = seedWith("stay-on");
     const session = resumeRunSession({ run: atCards(seed), leg: null }, { ladder: LADDER });

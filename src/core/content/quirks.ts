@@ -567,6 +567,8 @@ export interface QuirkAtPlay {
   readonly follows: boolean;
   /** How much of the player's visit the quirk takes now, in milliseconds. */
   readonly lostMs: number;
+  /** The points the rival started the leg ahead by (`OcheConditions.headStart`). */
+  readonly headStart: number;
 }
 
 /**
@@ -577,7 +579,7 @@ export function quirkStatus(
   def: ContentDef,
   inForce: EffectState,
   now: EffectState,
-  { follows, lostMs }: QuirkAtPlay,
+  { follows, lostMs, headStart }: QuirkAtPlay,
 ): string[] {
   const n = def.effect.numbers;
   switch (def.effect.type) {
@@ -610,7 +612,7 @@ export function quirkStatus(
       return lines;
     }
     default:
-      return WORDS[def.effect.type]?.status(inForce, now, n) ?? [];
+      return WORDS[def.effect.type]?.status(inForce, now, n, headStart) ?? [];
   }
 }
 

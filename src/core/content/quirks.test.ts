@@ -32,6 +32,7 @@ import { ownedEffects } from "../run/shop";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import { GAME_CONTENT } from "./game";
 import { PLACEHOLDER_LADDER } from "./ladder";
+import { QUIRK_REMARKS } from "./quirk-lines";
 import {
   type CopycatState,
   crowded,
@@ -132,7 +133,8 @@ const shutOf = (id: string, { states }: Leg, yours = true) =>
 const statusOf = (id: string, leg: Leg, follows = true) => {
   const state = leg.states[id] ?? null;
   const lostMs = VISIT_TIME_MS - conditionsOf(leg).visitTimeMs;
-  return quirkStatus(GAME_CONTENT.get(id), state, state, { follows, lostMs });
+  const { headStart } = conditionsOf(leg);
+  return quirkStatus(GAME_CONTENT.get(id), state, state, { follows, lostMs, headStart });
 };
 
 /**
@@ -377,37 +379,51 @@ describe("the one with the window open", () => {
     const { pipeline, states } = legAfter("ill-wind", ...visits);
     return pipeline.throwParams(DEFAULT_THROW_PARAMS, states, null).sway.amplitudeMm / amplitudeMm;
   };
-  const calm = ["S20 S20 S20", "S1 S1 S1"];
+  const { calm = 0, rest = 0, cap = 0 } = GAME_CONTENT.get("ill-wind").effect.numbers;
+  /** `n` rounds without a bull. */
+  const rounds = (n: number) => Array.from({ length: n }, () => ["S20 S20 S20", "S1 S1 S1"]).flat();
+  const statusAfter = (...visits: string[]) =>
+    statusOf("ill-wind", legAfter("ill-wind", ...visits));
 
-  it("lets it blow harder after every visit of the player's, up to a gale", () => {
-    const winds = Array.from({ length: 7 }, (_, n) =>
-      windOf(...Array.from({ length: n }, () => calm).flat()),
-    );
-    expect(winds[0]).toBe(1);
-    for (let n = 1; n <= 4; n++) expect(winds[n]).toBeGreaterThan(winds[n - 1] ?? 0);
-    expect(winds.slice(4)).toEqual([winds[4], winds[4], winds[4]]);
-    expect(statusOf("ill-wind", legAfter("ill-wind", ...calm))).toEqual([
-      "A draught: your aim sways",
-    ]);
+  it("stays calm for the visits on the card, then blows harder after every visit, up to a gale", () => {
+    const winds = Array.from({ length: calm + cap + 2 }, (_, n) => windOf(...rounds(n)));
+    for (const wind of winds.slice(0, calm)) expect(wind).toBe(1);
+    for (let n = calm; n < calm + cap; n++) expect(winds[n]).toBeGreaterThan(winds[n - 1] ?? 0);
+    expect(new Set(winds.slice(calm + cap - 1)).size).toBe(1);
+    expect(statusAfter(...rounds(calm - 1))).toEqual(["Calm for now"]);
+    expect(statusAfter(...rounds(calm))).toEqual(["A draught: your aim sways"]);
   });
 
-  it("is shut by a dart in either bull, through the player's next visit, and starts over", () => {
+  it("is shut by a dart in either bull for as many visits as its card says, and starts over", () => {
     for (const bull of ["Bull", "25"]) {
-      const shut = [...calm, ...calm, `${bull} S20 S20`, "S1 S1 S1"];
-      expect(windOf(...shut)).toBe(1);
-      expect(statusOf("ill-wind", legAfter("ill-wind", ...shut))).toEqual(["The window is shut"]);
-      expect(windOf(...shut, ...calm)).toBe(1);
-      expect(windOf(...shut, ...calm, ...calm)).toBe(windOf(...calm));
+      const shut = [...rounds(calm + 1), `${bull} S20 S20`, "S1 S1 S1"];
+      for (let n = 0; n < rest; n++) expect(windOf(...shut, ...rounds(n)), `${n}`).toBe(1);
+      expect(statusAfter(...shut)).toEqual(["Calm for now"]);
+      expect(windOf(...shut, ...rounds(rest))).toBe(windOf(...rounds(calm)));
     }
     // The rival's bull shuts nothing.
-    expect(windOf("S20 S20 S20", "Bull Bull Bull")).toBe(windOf(...calm));
+    expect(windOf(...rounds(calm - 1), "S20 S20 S20", "Bull Bull Bull")).toBe(
+      windOf(...rounds(calm)),
+    );
   });
 
-  it("drops with the visit, not under the reticle", () => {
-    const { pipeline, states } = legAfter("ill-wind", ...calm, "Bull");
-    const before = legAfter("ill-wind", ...calm).states;
+  it("drops with the visit, not under the reticle, and says so", () => {
+    const { pipeline, states } = legAfter("ill-wind", ...rounds(calm), "Bull");
+    const before = legAfter("ill-wind", ...rounds(calm)).states;
     const now = pipeline.throwParams(DEFAULT_THROW_PARAMS, states, null, undefined, 0, before);
-    expect(now.sway.amplitudeMm / amplitudeMm).toBe(windOf(...calm));
+    expect(now.sway.amplitudeMm / amplitudeMm).toBe(windOf(...rounds(calm)));
+    // The darts left in the visit still sway, so the window can't be shut yet.
+    const says = (was: EffectStates, is: EffectStates) =>
+      quirkStatus(GAME_CONTENT.get("ill-wind"), was["ill-wind"] ?? null, is["ill-wind"] ?? null, {
+        follows: false,
+        lostMs: 0,
+        headStart: 0,
+      });
+    expect(says(before, states)).toEqual(["Shut from your next visit"]);
+    expect(says(states, states)).toEqual(["Calm for now"]);
+    // A bull while it is calm has nothing to shut.
+    const early = legAfter("ill-wind", ...rounds(calm - 1));
+    expect(says(early.states, play(early, "Bull").states)).toEqual(["Calm for now"]);
   });
 });
 
@@ -476,6 +492,11 @@ describe("the strengths", () => {
     expect(wide("T20 S20 S20")).toBe(true);
     expect(wide("T20 S20 S19")).toBe(false);
     expect(wide("T20 S20 S20", "S1 S1 S1")).toBe(false);
+    // As its card says, a bust of as much doesn't: here 160 from 150.
+    const bust = play(start([GAME_CONTENT.createEffect("rattled")], 150), "T20 T20 D20");
+    expect(currentLeg(bust.match).visits[0]?.bust).not.toBeNull();
+    expect(conditionsOf(bust).rivalScatter).toBe(1);
+    expect(quirkDescription(GAME_CONTENT.get("rattled"))).toMatch(/100 or more without a bust/);
     // What the player's upgrades add doesn't count.
     const double: Effect = {
       id: "twice",
@@ -497,12 +518,36 @@ describe("the strengths", () => {
     expect(at(350)).toBeLessThan(1);
   });
 
-  it("Front Runner: better ahead and worse behind, once both have thrown", () => {
+  it("Front Runner: better ahead and worse behind, from the first dart of the leg", () => {
     const scatter = (...visits: string[]) => scatterOf("front-runner", ...visits);
-    expect(scatter("S1 S1 S1")).toBe(1);
+    expect(scatter()).toBe(1);
+    expect(scatter("S1 S1 S1")).toBeGreaterThan(1);
+    expect(scatter("miss miss miss", "S1 S1 S1")).toBeLessThan(1);
     expect(scatter("S1 S1 S1", "S5 S5 S5")).toBeLessThan(1);
     expect(scatter("S5 S5 S5", "S1 S1 S1")).toBeGreaterThan(1);
     expect(scatter("S5 S5 S5", "S5 S5 S5")).toBe(1);
+  });
+
+  it("Front Runner: ahead from the start with Head Start", () => {
+    const under = (twist: string) => {
+      const card = { opponent: "beachcomber", average: 60, checkoutRate: 0.26, gold: 0 };
+      const run = startRun("ahead", PLACEHOLDER_LADDER, undefined, GAME_CONTENT);
+      const riskier = { ...card, quirk: "front-runner", twist: { id: twist, numbers: {} } };
+      const safer = { ...riskier, opponent: "regular", twist: { id: "quiet-night", numbers: {} } };
+      const choice = { riskier, safer, picked: "riskier" as const };
+      const session = resumeRunSession(
+        { run: { ...run, foe: null, choice, deal: null }, leg: null },
+        { ladder: PLACEHOLDER_LADDER },
+      );
+      const { rivalScatter } = conditionsAt(session.state, session.config);
+      return { session, rivalScatter };
+    };
+    const ahead = under("head-start");
+    expect(ahead.rivalScatter).toBeLessThan(1);
+    expect(ahead.session.quirkNow).toEqual(["Ahead, and enjoying it"]);
+    const level = under("long-night");
+    expect(level.rivalScatter).toBe(1);
+    expect(level.session.quirkNow).toEqual([]);
   });
 
   it("say what they are doing", () => {
@@ -514,6 +559,31 @@ describe("the strengths", () => {
     expect(says("warms-up", ...rounds(12))).toEqual(["Warm as toast"]);
     expect(says("rattled", "T20 T20 T20")).toEqual(["Rattled for a visit"]);
     expect(says("front-runner", "S5 S5 S5", "S1 S1 S1")).toEqual(["Behind, and minding it"]);
+  });
+});
+
+describe("what people say about their quirks", () => {
+  it("goes with something the HUD says at the end of a visit", () => {
+    // Visits that set off every quirk at some point, and leave it alone for long enough at others.
+    const quiet = Array.from({ length: 9 }, () => ["S1 S5 S20", "S5 S5 S5"]).flat();
+    const visits = [...quiet, "S13 S16 S16", "S5 S5 S5", "Bull 25 T19", "S5 S5 S5"];
+    const big = ["T20 T20 T20", "S1 S1 S1", "T20 T19 T18", "S1 S1 S1", "T20 T20 Bull"];
+    const finish = ["S1 S1 S1", "T20 T20 T20", "S1 S1 S1", "T20 T20 T20"];
+    for (const { quirk, when } of QUIRK_REMARKS) {
+      const said = new Set<string>();
+      for (const startScore of [100_001, 501]) {
+        let leg = start([GAME_CONTENT.createEffect(quirk)], startScore);
+        for (const visit of startScore === 501 ? finish : [...visits, ...big]) {
+          const before = leg.states;
+          leg = play(leg, visit);
+          const [was, is] = [before[quirk] ?? null, leg.states[quirk] ?? null];
+          const at = { follows: true, lostMs: 0, headStart: 0 };
+          for (const line of quirkStatus(GAME_CONTENT.get(quirk), was, is, at)) said.add(line);
+        }
+      }
+      const found = [...said].some((line) => line.startsWith(when));
+      expect(found, `${quirk}: "${when}" of ${[...said].join(" | ")}`).toBe(true);
+    }
   });
 });
 
@@ -902,15 +972,17 @@ describe("every quirk", () => {
     refuse("shuts-number", { shut: [5] }, ["T20 T20 S5"], /shut must be \[20\]: \[5\]/);
     refuse("shuts-number", { shut: [] }, ["T20 T20 S5"], /shut must be \[20\]: \[\]/);
     refuse("quiet-please", { on: true }, ["T20 T20 T20"], /needs a visit/);
-    refuse("ill-wind", { level: 1 }, [], /level must be 0: 1/);
-    refuse("ill-wind", { level: 1 }, ["S1 S1 S1", "S1 S1 S1", "Bull"], /level must be -1: 1/);
+    const { calm = 0, rest = 0 } = GAME_CONTENT.get("ill-wind").effect.numbers;
+    const level = (visits: number) => new RegExp(`level must be ${1 - visits}: 1`);
+    refuse("ill-wind", { level: 1 }, [], level(calm));
+    refuse("ill-wind", { level: 1 }, ["S1 S1 S1", "S1 S1 S1", "Bull"], level(rest));
     refuse("seen-it-before", { mood: "thrown" }, ["T20 T20 T19"], /no visit left the mood/);
     refuse("seen-it-before", { mood: "glum" }, ["T20 T20 T19"], /no visit left the mood glum/);
     refuse("slow-starter", { visits: 1 }, ["S1 S1 S1"], /visits must be 0: 1/);
     refuse("warms-up", { visits: 0 }, ["S1 S1 S1", "S1 S1 S1"], /visits must be 1: 0/);
     refuse("rattled", { on: true }, ["S20 S20 S20"], /needs a visit/);
     refuse("closer", { on: true }, ["S1 S1 S1", "S1 S1 S1"], /on doesn't fit/);
-    refuse("front-runner", { yours: 5, theirs: null }, ["S1 S1 S1"], /the scores must be/);
+    refuse("front-runner", { gained: 0 }, ["S1 S1 S1"], /gained must be -3: 0/);
     refuse("same-old-double", { on: true }, ["T20"], /needs a dart in the 16/);
     refuse("same-old-double", { on: "braced" }, ["S16"], /before their first visit/);
     refuse("same-old-double", { on: "maybe" }, ["S16"], /true, false or braced/);

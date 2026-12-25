@@ -655,6 +655,31 @@ describe("the opponent choice", () => {
     );
   });
 
+  it("has a habit's double shut in the player's visits alone, and never once the leg is over", () => {
+    const { run } = startRunSession("stripes", OPTIONS);
+    const foe = {
+      opponent: "vice-chair",
+      average: 50,
+      checkoutRate: 0.2,
+      quirk: "shuts-double",
+      gold: 0,
+    };
+    const session = resumeRunSession(
+      { run: { ...run, foe, choice: null, deal: null }, leg: null },
+      OPTIONS,
+    );
+    const seen = new Map<number, Set<string>>();
+    for (let i = 0; i < 60_000 && session.state.phase !== "leg-over"; i++) {
+      const { turn } = session.state;
+      seen.set(turn, (seen.get(turn) ?? new Set()).add(session.shutDoubles.join()));
+      session.step(autoplayInput(session), STEP);
+    }
+    expect(session.state.phase).toBe("leg-over");
+    expect([...(seen.get(PLAYER) ?? [])]).toEqual(["20"]);
+    expect([...(seen.get(1) ?? [])]).toEqual([""]);
+    expect(session.shutDoubles).toEqual([]);
+  });
+
   it("opens the shop first after a won leg, then the next leg's cards, then the leg", () => {
     // A seed whose fourth leg has a short leg on the riskier card, which the test player wins.
     const seed = "order-5";

@@ -46,12 +46,12 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
   "quiet-please": { on: true },
-  "ill-wind": { level: 3 },
+  "ill-wind": { level: 4 },
   "seen-it-before": { mood: "steady" },
   "slow-starter": { visits: 0 },
   rattled: { on: true },
   closer: { on: true },
-  "front-runner": { yours: 40, theirs: 60 },
+  "front-runner": { gained: 20 },
   "warms-up": { visits: 30 },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
@@ -68,6 +68,7 @@ const QUIRKS = (["habit", "strength", "rule"] as const)
     status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
       follows: true,
       lostMs: 6900,
+      headStart: 0,
     }),
   }));
 
@@ -313,7 +314,7 @@ test.describe("a habit", () => {
     );
     // Bram has no habit, but a form of their own.
     await expect(page.getByTestId("card-safer-habit")).toHaveText(
-      "Form: Easily Rattled. Goes wide for a visit after you hit 100 or more, upgrades aside.",
+      "Form: Easily Rattled. Goes wide for a visit after you hit 100 or more without a bust, upgrades aside.",
     );
     await expect(page.getByTestId("screen-first")).toHaveText(
       "Your opponent has the first throw. It changes hands every leg.",
@@ -339,6 +340,21 @@ test.describe("a habit", () => {
     const after = (await readState(page)).game;
     expect(after?.darts.at(-1)?.stuck).toBe(true);
     expect(after?.scores[0]).toBe(before?.scores[0]);
+  });
+
+  test("that was at work in a saved leg isn't spoken of as news", async ({ page }) => {
+    // Loaded in the middle of a visit in which the 20 is shut already.
+    await open(page, "habit-shuts-up-shop");
+    await expect(page.getByTestId("quirk-status")).toHaveText("The 20 is shut");
+    const mine = async () => {
+      const { game } = await readState(page);
+      return game?.phase === "aiming" && game.turn === 0;
+    };
+    for (let n = 0; n < 3 && (await mine()); n++) await throwAt(page, singleOf(1));
+    const { banter, game } = await readState(page);
+    expect(game?.phase).toBe("visit-over");
+    await expect(page.getByTestId("quirk-status")).toHaveText("The 20 is shut");
+    expect(banter).toBeNull();
   });
 
   test("that books a double has it striped on the board, and the route goes round it", async ({

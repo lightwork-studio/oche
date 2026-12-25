@@ -134,14 +134,15 @@ export const closer = defineFactory({
     }),
 });
 
-/** What both have left after their last visits, or null before the first. */
-export type LeadState = { readonly yours: number | null; readonly theirs: number | null };
+/**
+ * How many points more the rival's visits have taken off than the player's, below 0 for fewer. With what
+ * they started ahead by (`OcheConditions.headStart`) that is how far they are ahead.
+ */
+export type LeadState = { readonly gained: number };
 
-const NOBODY_AHEAD: LeadState = Object.freeze({ yours: null, theirs: null });
+const NOTHING_GAINED: LeadState = Object.freeze({ gained: 0 });
 
-/** How far the rival is ahead, below 0 for behind. 0 until both have thrown. */
-const leadOf = ({ yours, theirs }: LeadState): number =>
-  yours === null || theirs === null ? 0 : yours - theirs;
+const pointsOf = (visits: LegSoFar["visits"]): number => visits.reduce((n, v) => n + v.scored, 0);
 
 /**
  * Front runner: scatters `ahead` times as wide, which is narrower, while they have less left than the
@@ -157,26 +158,20 @@ export const frontRunner = defineFactory({
       id,
       priority,
       scope,
-      initialState: NOBODY_AHEAD,
+      initialState: NOTHING_GAINED,
       modifyConditions: (c, { state }) => {
-        const lead = leadOf(state);
+        const lead = c.headStart + state.gained;
         return lead === 0 ? c : scattered(c, lead > 0 ? n.ahead : n.behind);
       },
       assertState: (state, leg) => {
-        const found = fieldsOf(state, ["yours", "theirs"], "a front runner");
-        const wanted = {
-          yours: leg.visits.at(-1)?.scoreAfter ?? null,
-          theirs: leg.rival.visits.at(-1)?.scoreAfter ?? null,
-        };
-        if (found.yours !== wanted.yours || found.theirs !== wanted.theirs) {
-          throw new RangeError(`the scores must be ${wanted.yours} and ${wanted.theirs}`);
-        }
+        const { gained } = fieldsOf(state, ["gained"], "a front runner");
+        const wanted = pointsOf(leg.rival.visits) - pointsOf(leg.visits);
+        if (gained !== wanted) throw new RangeError(`gained must be ${wanted}: ${String(gained)}`);
       },
-      onVisitEnd: (visit, { state, owner }) =>
-        visit.player === owner
-          ? { ...state, yours: visit.scoreAfter }
-          : { ...state, theirs: visit.scoreAfter },
-      onLegEnd: () => NOBODY_AHEAD,
+      onVisitEnd: (visit, { state, owner }) => ({
+        gained: state.gained + (visit.player === owner ? -visit.scored : visit.scored),
+      }),
+      onLegEnd: () => NOTHING_GAINED,
     }),
 });
 
@@ -202,7 +197,8 @@ export const STRENGTH_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "rattled",
     kind: "strength",
     name: "Easily Rattled",
-    description: "Goes wide for a visit after you hit {points} or more, upgrades aside.",
+    description:
+      "Goes wide for a visit after you hit {points} or more without a bust, upgrades aside.",
     rarity: "common",
     tags: ["nerves"],
     effect: { type: "rattled", numbers: { points: 100, scatter: 1.4 } },
@@ -256,8 +252,8 @@ export const STRENGTH_WORDS: Readonly<Record<string, QuirkWords>> = Object.freez
   },
   "front-runner": {
     detail: () => "Stay in front",
-    status: (_, now) => {
-      const lead = leadOf(now as LeadState);
+    status: (_, now, __, headStart) => {
+      const lead = headStart + (now as LeadState).gained;
       if (lead === 0) return [];
       return [lead > 0 ? "Ahead, and enjoying it" : "Behind, and minding it"];
     },
