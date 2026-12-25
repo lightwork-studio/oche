@@ -462,13 +462,17 @@ function freshText(freshness: number): string {
   return n === 0 ? "" : `Freshness ${signed(n)}`;
 }
 
-/** `Grouping +2.0, Nerve −4.0`, the most first. What is taken is said like what is given. */
-export function gainsText(gains: Gains): string {
+/**
+ * `Grouping +2.0, Nerve −4.0`, the most first. What is taken is said like what is given, with as many
+ * `places` after the point as asked for, and what is less than those can say is left out.
+ */
+export function gainsText(gains: Gains, places = 1): string {
   return ATTRIBUTES.map((id) => ({ id, by: gains[id] ?? 0 }))
-    .filter(({ by }) => Math.abs(by) >= 0.05)
+    .filter(({ by }) => Math.abs(by) >= 0.5 / 10 ** places)
     .sort((a, b) => b.by - a.by)
     .map(
-      ({ id, by }) => `${ATTRIBUTE_TEXTS[id].name} ${by < 0 ? "−" : "+"}${Math.abs(by).toFixed(1)}`,
+      ({ id, by }) =>
+        `${ATTRIBUTE_TEXTS[id].name} ${by < 0 ? "−" : "+"}${Math.abs(by).toFixed(places)}`,
     )
     .join(", ");
 }

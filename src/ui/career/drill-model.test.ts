@@ -73,7 +73,7 @@ describe("the writing beside the board", () => {
       title: "Your best yet",
       score: "31 darts",
       best: "Best before: 44 darts",
-      trained: "Steadiness +2.3",
+      trained: "Steadiness +2.31",
       text: "27% more than by itself",
     });
     const worse = { ...over, score: 60, newBest: false, factor: 1 };
@@ -95,6 +95,13 @@ describe("the page before a drill", () => {
       expect(view?.text.split(/[.!?](?:\s|$)/).filter(Boolean).length, kind).toBeLessThanOrEqual(2);
       expect(view?.figures[0]).toEqual({ label: "Your best", value: "None yet" });
       expect(view?.partners).toHaveLength(kind === "practice-match" ? 3 : 0);
+      // However little the training of a week brings, it is said.
+      const [, alone, well, needs] = view?.figures ?? [];
+      expect(alone?.value, kind).toMatch(/^\w+ \+\d+\.\d\d/);
+      expect(well?.value, kind).toMatch(/^\w+ \+\d+\.\d\d/);
+      expect(needs?.value, kind).toMatch(
+        /^\d+(\.\d average| darts or fewer| finish(es)?| points)$/,
+      );
     }
   });
 

@@ -41,7 +41,13 @@ export function drillAt(): SceneFactory {
     const kind = DRILLS.find((d) => ctx.seed.startsWith(d)) ?? "clock";
     return createSavedCareer(memorySaveStorage(), {
       atBoard: true,
-      begin: () => goneOn(CAREER.startDrill(withDrill(kind, ctx.seed), 0), INTO[kind]),
+      begin: () => {
+        const career = withDrill(kind, ctx.seed);
+        // Somebody whose heart can be seen.
+        const attributes = { ...career.attributes, nerve: 25 };
+        const player = kind === "pressure" ? { ...career, attributes } : career;
+        return goneOn(CAREER.startDrill(player, 0), INTO[kind]);
+      },
     })(ctx);
   };
 }

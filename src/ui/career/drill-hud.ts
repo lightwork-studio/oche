@@ -2,7 +2,7 @@ import { bindingsRevision, isKey, keyLabel, padLabel } from "../../platform/bind
 import { OPPONENT_PACES, type OpponentPace } from "../../platform/settings";
 import type { DrillGame } from "../../render/drill-game";
 import type { CalloutView } from "../../render/juice";
-import { hintOf, promptsOf } from "../controls-model";
+import { doingOf, hintOf, promptsOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
 import type { Hud, HudOptions } from "../hud";
 import type { HudModel } from "../hud-model";
@@ -293,7 +293,14 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
           ? "Click"
           : keyLabel("throw");
       const skip = shown?.canSkip === true && hint.about === null;
-      const says = skip ? `${press} to skip` : waits ? "" : hint.text;
+      const alone = shown?.goesAlone === true && hint.about === null;
+      const says = skip
+        ? `${press} to skip`
+        : waits
+          ? ""
+          : alone
+            ? `${doingOf(view).breathe} on the bull  ·  The dart goes by itself`
+            : hint.text;
       const key = JSON.stringify([
         view.device,
         view.pad,

@@ -1,4 +1,4 @@
-import { type Asked, DRILL_LENGTH } from "../../core/career/drills/count";
+import { type Asked, DRILL_LENGTH, FIRST_FINISH } from "../../core/career/drills/count";
 import { countOf, type Drill, wentIn } from "../../core/career/drills/drill";
 import { goalFor } from "../../core/career/drills/goals";
 import type { Partner } from "../../core/career/drills/partners";
@@ -55,6 +55,8 @@ export interface DrillModel {
   /** The heart at the edge of the picture: how dark it gets now, from 0 to 1. */
   readonly pulse: number;
   readonly canSkip: boolean;
+  /** Whether the dart goes by itself, so that the player only aims and holds their breath. */
+  readonly goesAlone: boolean;
 }
 
 export interface DrillRow {
@@ -68,7 +70,7 @@ export interface DrillCard {
   readonly title: string;
   readonly score: string;
   readonly best: string;
-  /** `Steadiness +1.3`, and how that compares. */
+  /** `Steadiness +0.13`, and how that compares. */
   readonly trained: string;
   readonly text: string;
 }
@@ -101,6 +103,7 @@ export function drillModel(now: DrillNow, model: HudModel): DrillModel {
     card: over === null ? null : cardOf(kind, over, best),
     pulse: now.heart.strength * (0.35 + 0.65 * now.heart.beat),
     canSkip: now.canSkip && over === null,
+    goesAlone: kind === "long-breath",
   };
 }
 
@@ -167,7 +170,7 @@ function cardOf(kind: DrillKind, over: DrillOver, best: number | null): DrillCar
       best === null
         ? "Your first time at it"
         : `Best ${newBest ? "before" : "so far"}: ${scoreText(kind, best)}`,
-    trained: gainsText(gains) || "Nothing you could tell",
+    trained: gainsText(gains, 2) || "Nothing you could tell",
     text: more <= 0 ? "As much as it brings by itself" : `${more}% more than by itself`,
   };
 }
@@ -207,8 +210,8 @@ export function drillPreviewOf(
     begun: drill !== null,
     figures: [
       { label: "Your best", value: best === undefined ? "None yet" : scoreText(kind, best.score) },
-      { label: "By itself it brings", value: gainsText(gains) || "–" },
-      { label: "Played well, up to", value: gainsText(scaled(gains, BEST_FACTOR)) || "–" },
+      { label: "By itself it brings", value: gainsText(gains, 2) || "–" },
+      { label: "Played well, up to", value: gainsText(scaled(gains, BEST_FACTOR), 2) || "–" },
       { label: "For that you need", value: goalText(kind, api.playingAttributes(career)) },
     ],
     partners:
@@ -233,7 +236,10 @@ function goalText(kind: DrillKind, attributes: Attributes): string {
   const { full } = goalFor(kind, attributes);
   if (kind === "clock") return `${Math.floor(full)} darts or fewer`;
   if (kind === "practice-match") return `${average(full)} average`;
-  if (kind === "one-two-one") return `Up to ${Math.ceil(full)}`;
+  if (kind === "one-two-one") {
+    const finishes = Math.ceil(full) - FIRST_FINISH;
+    return finishes === 1 ? "1 finish" : `${finishes} finishes`;
+  }
   return plural(Math.ceil(full), "point");
 }
 
