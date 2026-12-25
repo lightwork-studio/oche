@@ -230,6 +230,19 @@ describe("the player when they don't throw", () => {
     expect(some.average).toBeLessThan(0.97 * 1.1 * 62.6);
   });
 
+  it("copes with legs that never got past the double they start on", () => {
+    // Not one dart on the way down, so there is nothing to go by but the first guess.
+    const { tally } = leg(30, 0);
+    const lost = { ...tally, points: 0, firstPoints: 0, starts: 30, doublesHit: 0, checkout: null };
+    const { average, finishing } = strengthOf(
+      evenAttributes(50),
+      legs(COUNTED_LEGS, { ...leg(30, 0), tally: lost }),
+    );
+    expect(average).toBeGreaterThan(20);
+    expect(average).toBeLessThan(80);
+    expect(finishing).toBeGreaterThan(0);
+  });
+
   it("copes with legs without a dart at a double", () => {
     const lost = leg(24, 0);
     const played = legs(COUNTED_LEGS, { ...lost, tally: { ...lost.tally, doublesHit: 0 } });

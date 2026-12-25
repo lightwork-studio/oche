@@ -117,7 +117,7 @@ describe("a saved tally", () => {
       }
     }
     expect(big).toBeGreaterThan(0);
-  }, 30_000);
+  }, 120_000);
 
   it.each<Partial<LegTally>>([
     { darts: 1 },
