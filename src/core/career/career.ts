@@ -359,6 +359,7 @@ function create(tour: TourApi, player: NewCareer): Career {
     options,
     money: { ...NO_MONEY, account: FIRST_MONEY },
     plan: { standing: FIRST_PLAN, thisWeek: null, enter: ["pub", "open"] },
+    declined: [],
     week: { stage: "plan", done: [], booked: [], opened },
     lastWeek: null,
     belongings: FIRST_BELONGINGS,

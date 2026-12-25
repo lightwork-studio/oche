@@ -6,6 +6,7 @@ import { planOf } from "../tour/calendar";
 import type { Activity, Career } from "../types";
 import { accept } from "./entries";
 import { hasSlotsFor } from "./events";
+import { endWeek } from "./week";
 
 /** At home in week 6 with a card and £5,000: the first trip to the floor, Monday and Tuesday. */
 let pro: Career;
@@ -71,6 +72,89 @@ describe("leaving an event", () => {
       expect(api.previewLeave(playing, event)).toEqual({ ok: false, refund: 0 });
       expect(() => api.leave(playing, event)).toThrow(CareerError);
     }
+  });
+});
+
+describe("an event that was left", () => {
+  const [OPEN, NEXT_OPEN] = ["1:open-04", "1:open-05"];
+  /** Somebody whose plan goes to the opens, with the next ones entered. */
+  const going = (): Career => api.setPlan(amateur, { enter: ["pub", "open"] });
+
+  it("stays left, whatever the standing plan would like", () => {
+    const planned = going();
+    expect(planned.world.entries).toEqual(expect.arrayContaining([OPEN, NEXT_OPEN]));
+    const left = api.leave(planned, OPEN);
+    expect(left.declined).toEqual([OPEN]);
+    // Neither at once nor when the next week opens, and the money stays where it is.
+    expect(api.setPlan(left, { enter: ["pub", "open"] }).world.entries).not.toContain(OPEN);
+    let next = left;
+    while (next.world.week === left.world.week) {
+      next = next.world.due === null ? api.goOn(next) : api.takeOn(next, "simulate");
+    }
+    expect(next.world.entries).not.toContain(OPEN);
+    expect(next.world.entries).toContain(NEXT_OPEN);
+    expect(next.money.lines.filter((l) => l.event === OPEN).map((l) => l.kind)).toEqual([
+      "event",
+      "refund",
+    ]);
+    expect(next.declined).toEqual([OPEN]);
+  });
+
+  it("is entered again by hand, and forgotten once it is over", () => {
+    const left = api.leave(going(), OPEN);
+    const back = api.enter(left, OPEN);
+    expect(back.world.entries).toContain(OPEN);
+    expect(back.declined).toEqual([]);
+    const { season, week } = left.world;
+    const later = { ...left, world: { ...left.world, week: week + 2 } };
+    expect(endWeek(TOUR, later, { season, week: week + 1 }).declined).toEqual([]);
+  });
+
+  it("is the whole School when one of its days is", () => {
+    const december = inWeek(amateur, 51);
+    const planned = api.setPlan(december, { enter: ["school-first"] });
+    const days = planned.world.entries.length;
+    expect(days).toBeGreaterThan(1);
+    const left = api.leave(planned, "2:school-first-2");
+    expect(left.world.entries).toEqual([]);
+    expect(api.setPlan(left, { enter: ["school-first"] }).world.entries).toEqual([]);
+    expect(api.enter(left, "2:school-first-1")).toMatchObject({ declined: [] });
+  });
+});
+
+describe("an entry that lapses", () => {
+  it("is paid back like one that is left, and the player is told", () => {
+    // Two days of one trip and an open, in three weeks' time. The week before is over.
+    const [first, second, open] = ["1:challenge-04", "1:challenge-05", "1:open-10"];
+    let career = inWeek(amateur, 6);
+    for (const event of [first, second, open]) career = api.enter(career, event);
+    const { season, week } = career.world;
+    const paid = account(amateur) - account(career);
+    const ended = (entries: readonly string[]): Career =>
+      endWeek(
+        TOUR,
+        { ...career, world: { ...career.world, week: week + 1, entries } },
+        {
+          season,
+          week,
+        },
+      );
+    const told = (c: Career) => c.messages.map((m) => m.cause).filter((c) => c.type === "lapsed");
+    const refunds = (c: Career): number =>
+      c.lastWeek?.money.reduce((n, l) => (l.kind === "refund" ? n + l.amount : n), 0) ?? 0;
+
+    const none = ended([]);
+    expect(told(none)).toEqual([{ type: "lapsed", events: [first, second, open], refund: paid }]);
+    expect(refunds(none)).toBe(paid);
+    expect(none.week.booked).toEqual([]);
+    expect(account(none)).toBe(account(amateur) - 90);
+
+    // The way to the trip stays paid for as long as one of its days is played.
+    const some = ended([second, open]);
+    expect(refunds(some)).toBe(api.previewLeave(career, first).refund);
+    expect(some.week.booked.map((b) => b.event)).toEqual([second, open]);
+    const all = ended(career.world.entries);
+    expect([told(all), refunds(all)]).toEqual([[], 0]);
   });
 });
 

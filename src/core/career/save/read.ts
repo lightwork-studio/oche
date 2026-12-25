@@ -487,6 +487,7 @@ const CAUSES: {
   "sponsor-over": { sponsor: text(), reached: readBoolean },
   job: { why: choice(["card", "money"]) },
   "gave-up": { what: choice(["coach", "room", "physio"]) },
+  lapsed: { events: list(event, 100), refund: count },
   "first-180": { event },
   "season-over": { season },
 };
@@ -531,6 +532,7 @@ const career = fields<Career>({
   options: readOptions,
   money,
   plan: readPlan,
+  declined: list(event, 100),
   week: weekInPlay,
   lastWeek: maybe(weekReport),
   belongings,

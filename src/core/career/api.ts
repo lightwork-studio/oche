@@ -58,13 +58,13 @@ export interface CareerApi {
 
   // Events
   previewEvent(career: Career, event: EventId): EventPreview;
-  /** Enters an event and pays for it. */
+  /** Enters an event and pays for it, also one the player had left. */
   enter(career: Career, event: EventId): Career;
   /** Whether it can still be left, and what that gives back. */
   previewLeave(career: Career, event: EventId): LeavePreview;
   /**
    * Leaves it again, before it or its qualifier has begun. The money comes back, but for the way there
-   * when another event of the same trip still needs it.
+   * when another event of the same trip still needs it. The standing plan stays away from it.
    */
   leave(career: Career, event: EventId): Career;
 

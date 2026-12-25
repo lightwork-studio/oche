@@ -151,10 +151,16 @@ function assertCaused(message: Message, now: Career, before: Career): void {
     case "job":
       expect(now.belongings.job).toBe(true);
       if (cause.why === "card") expect(player.card).not.toBeNull();
-      else expect(now.money.account).toBeGreaterThanOrEqual(15_000);
+      else expect(now.money.account).toBeGreaterThanOrEqual(6_000);
       break;
     case "gave-up":
       expect(now.belongings).not.toEqual(before.belongings);
+      break;
+    case "lapsed":
+      for (const id of cause.events) {
+        expect(before.world.entries).toContain(id);
+        expect(now.world.entries).not.toContain(id);
+      }
       break;
     case "first-180":
       expect(before.bests.most180s ?? 0).toBe(0);

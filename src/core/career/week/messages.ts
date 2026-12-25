@@ -239,6 +239,21 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
       };
     case "gave-up":
       return { title: "About the money", ...GAVE_UP[cause.what] };
+    case "lapsed": {
+      const names = cause.events.map((id) => withinSentence(planOf(id).name));
+      const more =
+        names.length > 2
+          ? ` and ${names.length - 1} more`
+          : names.length === 2
+            ? ` and ${names[1]}`
+            : "";
+      const back = cause.refund === 0 ? "" : ` ${pounds(cause.refund)} of yours comes back.`;
+      return {
+        from: "The entries desk",
+        title: "We've crossed you off",
+        text: `You can't play ${names[0] ?? "that"}${more} any more: other rules, other lists.${back}`,
+      };
+    }
     case "first-180":
       return {
         from: "The landlord",

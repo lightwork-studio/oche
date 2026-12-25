@@ -30,6 +30,8 @@ export interface Career {
   readonly options: CareerOptions;
   readonly money: Money;
   readonly plan: Plan;
+  /** Coming events the player has left again. The standing plan stays away from them. */
+  readonly declined: readonly EventId[];
   readonly week: WeekInPlay;
   /** What the last week brought, or null before the first is over. */
   readonly lastWeek: WeekReport | null;
@@ -508,6 +510,11 @@ export type MessageCause =
   | { readonly type: "job"; readonly why: "card" | "money" }
   /** There was no money for it any more. */
   | { readonly type: "gave-up"; readonly what: "coach" | "room" | "physio" }
+  /**
+   * Events that were entered and that the player may no longer play, as with the smaller ones once a
+   * card is won. What they had cost and nothing else needs has been paid back.
+   */
+  | { readonly type: "lapsed"; readonly events: readonly EventId[]; readonly refund: number }
   | { readonly type: "first-180"; readonly event: EventId }
   | { readonly type: "season-over"; readonly season: number };
 

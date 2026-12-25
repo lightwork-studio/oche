@@ -1,6 +1,6 @@
 import { overallOf } from "../player/attributes";
 import type { TourApi } from "../tour/api";
-import { groupOf, planOf } from "../tour/calendar";
+import { groupOf, planOf, weekIndex } from "../tour/calendar";
 import type { EventId, EventKind, EventPlan } from "../tour/types";
 import {
   type Activity,
@@ -14,7 +14,7 @@ import {
 } from "../types";
 import { personOf } from "../world/find";
 import type { Card, World } from "../world/types";
-import { enterPlanned, previewEvent, saidShort, schoolPlanned, together } from "./entries";
+import { enterPlanned, lapsed, previewEvent, saidShort, schoolPlanned, together } from "./entries";
 import {
   comingEvents,
   eventDays,
@@ -63,7 +63,7 @@ const SCHOOL_WRITES = 40;
 /** The week it asks whether the player comes. It begins in week 1. */
 const SCHOOL_ASKS = 50;
 /** With this much in the account the boss asks whether the job is still needed. */
-const ENOUGH = 15_000;
+const ENOUGH = 6_000;
 
 // --- Slots ------------------------------------------------------------------------------------------
 
@@ -195,6 +195,7 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
   const { season, week } = finished;
   const place = placeOf(tour, world);
   let next: Career = { ...career, world: { ...world, season, week } };
+  next = lapsed(next, world);
   next = payContracts(next, place);
   next = charge(next, "living", LIVING);
   for (const { what, amount } of weeklyCosts(next.belongings)) {
@@ -233,6 +234,7 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
   next = {
     ...next,
     world,
+    declined: next.declined.filter((id) => begins(id) >= weekIndex(world.season, world.week)),
     week: {
       stage: "plan",
       done: [],
@@ -241,6 +243,11 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
     },
   };
   return openWeek(tour, known(tour, next));
+}
+
+function begins(event: EventId): number {
+  const { season, week } = planOf(event);
+  return weekIndex(season, week);
 }
 
 function payContracts(career: Career, place: number | null): Career {

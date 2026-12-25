@@ -4,7 +4,11 @@ import { phaseOf } from "../../core/career/match/match";
 import { restoreMatch, snapshotMatch } from "../../core/career/match/save";
 import { DIFFICULTIES, type Difficulty } from "../../core/career/player/hand";
 import { encodeCareer } from "../../core/career/save/save";
-import { careerManager } from "../../core/career/testing/manager";
+import {
+  careerManager,
+  type ManagerOptions,
+  plainManager,
+} from "../../core/career/testing/manager";
 import type { Career, SeasonRecord } from "../../core/career/types";
 import { createRng } from "../../core/rng";
 import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
@@ -15,8 +19,9 @@ import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
  * weeks, and what it threw decides how the others are simulated, as it is for a player who doesn't play
  * everything.
  *
- * `pnpm sim:careers table [seasons] [difficulty] [seed]`: when players of skill 2 to 5 get there, for
- * the table over the training speeds (`core/career/week/training.ts`).
+ * `pnpm sim:careers table [seasons] [difficulty] [seed]`: when players of skill 2 to 5 get there, and
+ * when one of skill 3 does who thinks about nothing (`plainManager`), for the table over the training
+ * speeds (`core/career/week/training.ts`).
  */
 const [, , who = "3", length = "10", level = "professional", seed = "career"] = process.argv;
 const skill: Thrower = who === PRACTISED ? PRACTISED : Number(who);
@@ -58,9 +63,9 @@ interface SeasonOver {
 }
 
 /** A career's seasons, one after the other. */
-function* seasonsOf(thrower: Thrower, on: Difficulty): Generator<SeasonOver> {
+function* seasonsOf(thrower: Thrower, on: Difficulty, plain = false): Generator<SeasonOver> {
   let lastPlayed = -1;
-  const manager = careerManager(api, {
+  const options: ManagerOptions = {
     matches: ({ world }) => {
       const now = world.season * 52 + world.week;
       if (now < lastPlayed + PLAYED_EVERY) return "simulate";
@@ -68,7 +73,8 @@ function* seasonsOf(thrower: Thrower, on: Difficulty): Generator<SeasonOver> {
       return "play";
     },
     play: (career) => playWith(thrower, career),
-  });
+  };
+  const manager = plain ? plainManager(api, options) : careerManager(api, options);
   let career = api.create({
     seed: `${seed}-${thrower}`,
     first: "Sam",
@@ -122,15 +128,21 @@ function printTable(on: Difficulty): void {
   console.log(`${on}, seed ${seed}`);
   const averages = [1, 2, 4, 6, 8, 10].filter((n) => n <= seasons);
   console.log(cells("skill", "card", "top 64", "top 8", ...averages.map((n) => `after ${n}`)));
-  for (const thrower of [2, 3, 4, 5, PRACTISED] as const) {
-    const all = [...seasonsOf(thrower, on)].map((s) => s.record);
+  for (const [name, thrower, plain] of [
+    ["2", 2, false],
+    ["3", 3, false],
+    ["3 plain", 3, true],
+    ["4", 4, false],
+    ["5", 5, false],
+  ] as const) {
+    const all = [...seasonsOf(thrower, on, plain)].map((s) => s.record);
     const first = (is: (h: SeasonRecord) => boolean): number | string =>
       all.find(is)?.season ?? "-";
     const within = (place: number) => first((h) => h.place !== null && h.place <= place);
     const thrown = averages.map((n) => all[n - 1]?.average.toFixed(1) ?? "");
     console.log(
       cells(
-        thrower,
+        name,
         first((h) => h.card),
         within(64),
         within(8),
