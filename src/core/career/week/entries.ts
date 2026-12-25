@@ -3,6 +3,7 @@ import type { TourApi } from "../tour/api";
 import { groupOf, planOf, weekIndex } from "../tour/calendar";
 import type { EntryRoute, EventId, EventPlan, NoLeave } from "../tour/types";
 import type { Booking, Career } from "../types";
+import type { World } from "../world/types";
 import {
   comingEvents,
   costOf,
@@ -35,6 +36,8 @@ const SAVE_FROM = 26;
 const nowOf = ({ world }: Career): number => weekIndex(world.season, world.week);
 const firstDay = (plan: EventPlan): number => plan.rounds[0]?.day ?? 0;
 const startOf = (plan: EventPlan): number => weekIndex(plan.season, plan.week);
+const byStart = (a: EventPlan, b: EventPlan): number =>
+  startOf(a) - startOf(b) || firstDay(a) - firstDay(b);
 
 export function previewEvent(tour: TourApi, career: Career, event: EventId): EventPreview {
   const plan = eventOf(event);
@@ -77,7 +80,7 @@ export function enter(tour: TourApi, career: Career, event: EventId): Career {
   const [first = plan] = world.entries
     .filter((id) => !career.world.entries.includes(id))
     .map(planOf)
-    .sort((a, b) => startOf(a) - startOf(b) || firstDay(a) - firstDay(b));
+    .sort(byStart);
   const booking: Booking = {
     event: first.id,
     paid: total,
@@ -141,8 +144,27 @@ export function leave(tour: TourApi, career: Career, event: EventId): Career {
 }
 
 /**
- * Pays back what was booked for the entries that have lapsed (`World.lapsed`), and says so. Nothing comes
- * back for the School's last days when its first ones gave the card.
+ * The bookings once the tour has gone on to `world`. Who skips the School's first stage after all has it
+ * booked under the first day of the final stage from then on: it is what the fee is for, and it hasn't
+ * begun.
+ */
+export function rebooked(career: Career, { entries }: World): readonly Booking[] {
+  return career.week.booked.map((booking) => {
+    const { event } = booking;
+    // What isn't entered any more and has begun was played.
+    if (entries.includes(event) || startOf(planOf(event)) <= nowOf(career)) return booking;
+    const [next] = entries
+      .filter((id) => together(id, event))
+      .map(planOf)
+      .sort(byStart);
+    return next === undefined ? booking : { ...booking, event: next.id };
+  });
+}
+
+/**
+ * Pays back what was booked for the entries that have lapsed (`World.lapsed`), and says so. That can be
+ * in the very week of the event, when it begins without the player. Nothing comes back for the School's
+ * last days when its first ones gave the card.
  */
 export function lapsed(career: Career, entries: readonly EventId[]): Career {
   const gone = career.week.booked.map((b) => b.event).filter((id) => entries.includes(id));

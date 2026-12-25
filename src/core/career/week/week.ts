@@ -15,7 +15,15 @@ import {
 import { personOf } from "../world/find";
 import { round2, round3 } from "../world/people";
 import type { Card, World } from "../world/types";
-import { enterPlanned, lapsed, previewEvent, saidShort, schoolPlanned, together } from "./entries";
+import {
+  enterPlanned,
+  lapsed,
+  previewEvent,
+  rebooked,
+  saidShort,
+  schoolPlanned,
+  together,
+} from "./entries";
 import {
   comingEvents,
   eventDays,
@@ -167,6 +175,7 @@ export function settled(tour: TourApi, career: Career, world: World): Career {
   next = { ...next, events: closed(next.events, ended, placeOf(tour, world)) };
   const [had, has] = [personOf(career.world, id).card, personOf(world, id).card];
   const last = placeOf(tour, career.world) ?? career.lastWeek?.place[1] ?? null;
+  next = { ...next, week: { ...next.week, booked: rebooked(career, world) } };
   return {
     ...lapsed(cardNews(next, had, has, last), world.lapsed),
     world: tour.clearLapsed(world),

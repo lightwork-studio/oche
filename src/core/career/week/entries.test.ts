@@ -2,8 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { CareerError } from "../api";
 import { CAREER as api, TOUR } from "../game";
 import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
-import { planOf } from "../tour/calendar";
+import { quietly } from "../testing/manager";
+import { calendar, groupOf, planOf } from "../tour/calendar";
 import type { Activity, Career } from "../types";
+import type { World } from "../world/types";
 import { accept } from "./entries";
 import { hasSlotsFor } from "./events";
 import { endWeek, settled } from "./week";
@@ -166,7 +168,9 @@ describe("an entry that lapses", () => {
     const card = without(played, still);
     expect(won).toContain("2:school-first-1");
     expect([told(card), refunds(card), card.world.lapsed]).toEqual([[], 0, []]);
-    // Nor for somebody who goes home after the first week.
+    // Nor for somebody who goes home after the first week. It stays booked under the day it began with.
+    const over = settled(TOUR, { ...played, world: { ...world, entries: days } }, world);
+    expect(over.week.booked).toEqual(school.week.booked);
     const later = { ...played, world: { ...world, week: 2 } };
     const last = days.at(-1) ?? "";
     expect(api.previewLeave(later, last)).toEqual({ ok: true, refund: 0, why: null });
@@ -179,6 +183,92 @@ describe("an entry that lapses", () => {
     expect(told(card)).toMatchObject([{ events: ["2:school-first-1"], refund: 820 }]);
     expect(account(card)).toBe(account(amateur));
     expect(card.week.booked).toEqual([]);
+  });
+});
+
+describe("an event that begins without a place for the player", () => {
+  it("is paid back in its own week, and its nights are all gone", () => {
+    // Nobody without prize money is in either field.
+    for (const [event, week, days] of [
+      ["1:seaside", 30, 1],
+      ["1:thursday-01", 5, 17],
+    ] as const) {
+      const at = inWeek({ ...pro, world: { ...pro.world, thursday: [] } }, week);
+      const entries = calendar(1).flatMap((p) =>
+        p.id === event || (groupOf(p) !== null && groupOf(p) === groupOf(planOf(event)))
+          ? [p.id]
+          : [],
+      );
+      expect(entries).toHaveLength(days);
+      const way = { travel: 100, way: "cheap", shares: false } as const;
+      let career: Career = {
+        ...at,
+        world: { ...at.world, entries },
+        week: { ...at.week, booked: [{ event, paid: 180, ...way }] },
+      };
+      while (career.world.week === week && career.week.booked.length > 0) career = api.goOn(career);
+      const back = career.money.lines.filter((l) => l.kind === "refund");
+      expect(back).toMatchObject([{ event, amount: 180, season: 1, week }]);
+      expect(career.messages.map((m) => m.cause)).toContainEqual({
+        type: "lapsed",
+        events: [event],
+        refund: 180,
+      });
+      expect(career.world).toMatchObject({ entries: [], lapsed: [] });
+    }
+  });
+});
+
+describe("next season's School for somebody who would skip its first stage", () => {
+  const [FIRST, FINAL] = ["2:school-first-1", "2:school-final-1"];
+  /** Among the best 16 of the Challenge Series, but not of the two who get a card, with the School entered. */
+  function exempt(): { readonly entered: Career; readonly results: World["results"] } {
+    const december = quietly(api, atHome(amateur, 5000), (c) => c.world.week === 52);
+    const { world } = december;
+    const tenth = TOUR.ranking(world, "challenge")[9]?.person;
+    const results = world.results.map((r) => ({
+      ...r,
+      payments: r.payments.map(
+        ([id, sum]) => [id === tenth ? (world.playerId ?? id) : id, sum] as const,
+      ),
+    }));
+    const rich = atHome({ ...december, world: { ...world, results } }, 5000);
+    return { entered: api.enter(rich, FINAL), results: world.results };
+  }
+  const toJanuary = (from: Career): Career => {
+    let career = from;
+    while (career.world.season === 1) career = api.goOn(career);
+    return career;
+  };
+  const fees = (career: Career): readonly number[] =>
+    career.money.lines.filter((l) => l.event?.startsWith("2:school")).map((l) => l.amount);
+
+  it("is paid for once, whether they still skip it or not", () => {
+    const { entered, results } = exempt();
+    expect(TOUR.checkEntry(entered.world, FIRST)).toMatchObject({ ok: false, why: "skips-this" });
+    expect(entered.world.entries).toHaveLength(7);
+    expect(entered.week.booked).toMatchObject([{ event: FIRST, paid: 820 }]);
+
+    const still = toJanuary(entered);
+    expect(still.world.entries).toHaveLength(4);
+    expect(still.week.booked).toMatchObject([{ event: FINAL, paid: 820 }]);
+    const not = toJanuary({ ...entered, world: { ...entered.world, results } });
+    expect(not.world.entries).toHaveLength(7);
+    expect(not.week.booked).toMatchObject([{ event: FIRST, paid: 820 }]);
+    for (const january of [still, not]) {
+      expect(fees(january)).toEqual([-820]);
+      expect(january.messages.some((m) => m.cause.type === "lapsed")).toBe(false);
+      // The plan doesn't enter it again.
+      expect(fees(api.setPlan(january, { enter: ["school-first"] }))).toEqual([-820]);
+    }
+
+    // In the week of the final stage: only for those who play it, the School has begun.
+    const later = (career: Career): Career => ({
+      ...career,
+      world: { ...career.world, week: planOf(FINAL).week },
+    });
+    expect(api.previewLeave(later(still), FINAL)).toEqual({ ok: true, refund: 820, why: null });
+    expect(api.previewLeave(later(not), FINAL)).toEqual({ ok: true, refund: 0, why: null });
   });
 });
 
