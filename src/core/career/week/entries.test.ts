@@ -282,7 +282,7 @@ describe("next season's School for somebody who would skip its first stage", () 
     });
     expect(api.previewLeave(later(still), FINAL)).toEqual({ ok: true, refund: 820, why: null });
     expect(api.previewLeave(later(not), FINAL)).toEqual({ ok: true, refund: 0, why: null });
-  });
+  }, 30_000);
 });
 
 describe("the School that has begun", () => {

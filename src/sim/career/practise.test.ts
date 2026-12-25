@@ -24,11 +24,15 @@ const average = (skill: Thrower, level: number | "start", difficulty: Difficulty
   }).stats.average;
 
 describe("the hand of a career, thrown by the test bots", () => {
-  it("lets an average player start at about 35 to 45, and stay close to it on every difficulty", () => {
+  // Alone at the board somebody who can't finish yet throws on until they do, so this is far below what
+  // the same hand averages in a match (about 45). It is the hand that loses two thirds of the first ten
+  // matches on semi-pro: a start of 35 to 45 here wins half of them. Over eight seeds it is 32 to 33.5,
+  // 31 on world class, and a single one is up to 2.5 away from that.
+  it("lets an average player start at about 32, and stay close to it on every difficulty", () => {
     for (const difficulty of DIFFICULTIES) {
       const now = average(3, "start", difficulty);
-      expect(now, difficulty).toBeGreaterThan(difficulty === "world-class" ? 29 : 32);
-      expect(now, difficulty).toBeLessThan(48);
+      expect(now, difficulty).toBeGreaterThan(difficulty === "world-class" ? 27 : 28);
+      expect(now, difficulty).toBeLessThan(38);
     }
   }, 90_000);
 
