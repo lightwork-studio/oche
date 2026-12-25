@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { characterOf } from "../src/core/content/cast";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { PRODUCTION_DIR, TEST_BUILD_DIR } from "./paths";
@@ -61,8 +62,13 @@ test.describe("production build", () => {
     const loading = page.locator("#loading");
     await expect(loading).toBeVisible();
     expect(await loading.innerText()).toMatch(/^Oche\s+Loading$/);
+    const top = async (name: Locator) => (await name.boundingBox())?.y ?? Number.NaN;
+    const before = await top(page.locator("#loading-name"));
     letGo();
     await expect(page.getByTestId("title")).toBeVisible();
+    // The title's own name comes up about where that one was. It is lower for a new player, and higher for one
+    // with a run to go on with.
+    expect(Math.abs((await top(page.locator(".hud-menu-name"))) - before)).toBeLessThan(40);
     await expect(loading).toHaveCount(0);
   });
 

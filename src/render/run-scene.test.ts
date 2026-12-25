@@ -19,6 +19,7 @@ import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { Haste } from "../platform/storage";
 import { choiceRun, shopRun } from "../scenarios/runs";
 import { pickStyle } from "../testing/pick-style";
+import { RELOAD_ADVICE_MS } from "./lost-picture";
 import {
   AIMING_SAVE_MS,
   CHOICE_GUARD_MS,
@@ -736,6 +737,22 @@ describe("the run in the game", () => {
     page.fire("webglcontextrestored");
     game.resume?.();
     expect(game.paused).toBe(false);
+  });
+
+  it("tells nobody to reload the page in the desktop game, however long the picture is gone", () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    for (const [reloads, says] of [
+      [true, "still-gone"],
+      [false, "gone"],
+    ] as const) {
+      const page = { ...testPage(), reloads };
+      const game = inRun("desktop", { storage: memorySaveStorage(), page });
+      page.fire("webglcontextlost");
+      now += RELOAD_ADVICE_MS;
+      expect(game.hudRun()?.lostPicture).toBe(says);
+    }
+    vi.restoreAllMocks();
   });
 
   it("can't go on without a picture, whichever way the player tries", () => {

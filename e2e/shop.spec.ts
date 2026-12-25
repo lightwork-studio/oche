@@ -264,6 +264,25 @@ test.describe("the shop", () => {
     expect(await shop()).toHaveLength(before.length + 1);
   });
 
+  test("a double click as slow as the system still takes one buys once", async ({ page }) => {
+    const { wait } = await openForPresses(page, "gamepad");
+    const upgrades = async () => (await readState(page)).run?.upgrades.length ?? 0;
+    const before = await upgrades();
+    const staple = shopOf(await readState(page)).staples.find((s) => s.state === "buy");
+    await page.getByTestId(`shop-buy-${staple?.key}`).hover();
+    const click = async (clickCount: number): Promise<void> => {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+      await advance(page, 20);
+      await wait(450);
+    };
+    await click(1);
+    await click(2);
+    expect(await upgrades()).toBe(before + 1);
+    await click(3);
+    expect(await upgrades()).toBe(before + 2);
+  });
+
   for (const way of ["gamepad", "Enter"] as const) {
     test(`the second press with ${way} does nothing, wherever the first has moved the focus`, async ({
       page,
