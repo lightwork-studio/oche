@@ -214,7 +214,15 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     Object.freeze({
       id: "back-room",
       name: "The Back Room",
-      regulars: people("regular", "pool-shark", "raffle-seller", "quiz-setter"),
+      regulars: people(
+        "regular",
+        "pool-shark",
+        "raffle-seller",
+        "quiz-setter",
+        "street-sweeper",
+        "jukebox-man",
+        "baker",
+      ),
       hazards: hazards(["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank"], 1, 2),
     }),
     Object.freeze({
@@ -228,6 +236,10 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "lamp-keeper",
         "pool-shark",
         "raffle-seller",
+        "beachcomber",
+        "fishmonger",
+        "gull-counter",
+        "night-bus-driver",
       ),
       hazards: hazards(
         ["spinning-board", "shrinking-bull", "sticky-floor", "power-cut", "heavy-swell"],
@@ -246,6 +258,10 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "avalanche-warden",
         "ferry-captain",
         "quiz-setter",
+        "clockmaker",
+        "snow-maker",
+        "gondola-painter",
+        "jukebox-man",
       ),
       hazards: hazards(
         [
@@ -275,6 +291,8 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "tide-caller",
         "mountain-guide",
         "avalanche-warden",
+        "baker",
+        "night-bus-driver",
       ),
       hazards: LEAGUE_FINAL_HAZARDS,
     }),
