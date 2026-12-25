@@ -1,3 +1,5 @@
+import { groupTables } from "../../core/career/tour/draws";
+import { SIDE } from "../../core/career/tour/pub";
 import type {
   DrawRound,
   EventDraw,
@@ -6,7 +8,7 @@ import type {
   TourMatch,
 } from "../../core/career/tour/types";
 import type { PersonId } from "../../core/career/world/types";
-import { average, lengthText, money, shortName } from "./format";
+import { average, lengthText, money, shortName, signed } from "./format";
 import { type CareerSource, drawIn, personIn, planIn } from "./source";
 
 /**
@@ -42,6 +44,14 @@ export interface RoundView {
   readonly matches: readonly MatchView[];
   /** The tables of a group stage. */
   readonly groups: readonly GroupView[];
+  /** The teams that met on a league night, with the matches between them, or none. */
+  readonly teams: readonly TeamView[];
+}
+
+export interface TeamView {
+  /** "The Copper Kettle 3–1 The Anchor". */
+  readonly title: string;
+  readonly matches: readonly MatchView[];
 }
 
 export interface GroupView {
@@ -49,7 +59,8 @@ export interface GroupView {
   readonly rows: readonly {
     readonly person: PersonId;
     readonly name: string;
-    readonly won: number;
+    readonly points: number;
+    /** Legs won less legs lost: "+3". */
     readonly legs: string;
     readonly you: boolean;
   }[];
@@ -105,7 +116,8 @@ export function drawOf(source: CareerSource, event: string): DrawView | null {
       loser: loser === 0 ? null : money(loser),
       kind: round.kind,
       matches,
-      groups: round.kind === "group" ? groupsOf(source, draw, rounds, r) : [],
+      groups: round.kind === "group" ? groupsOf(source, plan, draw, r) : [],
+      teams: round.kind === "team" ? teamsOf(source, matches) : [],
     };
   });
   const yours = views.flatMap((round) =>
@@ -166,49 +178,48 @@ function matchView(
   return { ...at, sides, played: result !== null, yours: sides.some((s) => s.you) };
 }
 
-/** The groups of four after round `r`: every group stage round up to it counts. */
+/** A league night by the teams that met, as they are now: a new autumn makes new teams. */
+function teamsOf(source: CareerSource, matches: readonly MatchView[]): readonly TeamView[] {
+  const { teams } = source.career.world.pub;
+  return Array.from({ length: matches.length / SIDE }, (_, f) => {
+    const singles = matches.slice(f * SIDE, (f + 1) * SIDE);
+    // Somebody from outside may stand in, so one of the team is enough.
+    const name = (i: 0 | 1): string | undefined =>
+      teams.find(({ members }) =>
+        singles.some(({ sides }) => {
+          const { person } = sides[i];
+          return person !== null && members.includes(person);
+        }),
+      )?.name;
+    const won = (i: 0 | 1): number => singles.filter((m) => m.sides[i].won).length;
+    const [home, away] = [name(0), name(1)];
+    const isKnown = home !== undefined && away !== undefined && home !== away;
+    return {
+      title: isKnown ? `${home} ${won(0)}–${won(1)} ${away}` : `${won(0)}–${won(1)}`,
+      matches: singles,
+    };
+  });
+}
+
+/** The groups after round `r`, as they stood then. */
 function groupsOf(
   source: CareerSource,
+  plan: EventPlan,
   draw: EventDraw,
-  rounds: readonly DrawRound[],
   r: number,
 ): readonly GroupView[] {
   const you = source.career.world.playerId;
-  const tally = new Map<PersonId, { won: number; for: number; against: number }>();
-  for (const round of rounds.slice(0, r + 1)) {
-    if (round.kind !== "group") continue;
-    for (const { a, b, result } of round.matches) {
-      if (a === null || b === null || result === null) continue;
-      const [x, y] = result.legs;
-      for (const [who, mine, theirs] of [
-        [a, x, y],
-        [b, y, x],
-      ] as const) {
-        const sum = tally.get(who) ?? { won: 0, for: 0, against: 0 };
-        tally.set(who, {
-          won: sum.won + (mine > theirs ? 1 : 0),
-          for: sum.for + mine,
-          against: sum.against + theirs,
-        });
-      }
-    }
-  }
-  const groups: GroupView[] = [];
-  for (let at = 0; at < draw.field.length; at += 4) {
-    const rows = draw.field
-      .slice(at, at + 4)
-      .map((person) => ({ person, ...(tally.get(person) ?? { won: 0, for: 0, against: 0 }) }))
-      .sort((a, b) => b.won - a.won || b.for - b.against - (a.for - a.against))
-      .map(({ person, won, for: legs, against }) => ({
-        person,
-        name: shortName(personIn(source, person)),
-        won,
-        legs: `${legs}–${against}`,
-        you: person === you,
-      }));
-    groups.push({ name: `Group ${String.fromCharCode(65 + at / 4)}`, rows });
-  }
-  return groups;
+  const until = { ...draw, rounds: draw.rounds.slice(0, r + 1) };
+  return groupTables(plan, until).map((table, g) => ({
+    name: `Group ${String.fromCharCode(65 + g)}`,
+    rows: table.map(({ person, points, legs }) => ({
+      person,
+      name: shortName(personIn(source, person)),
+      points,
+      legs: signed(legs),
+      you: person === you,
+    })),
+  }));
 }
 
 /**

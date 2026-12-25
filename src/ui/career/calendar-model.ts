@@ -5,6 +5,7 @@ import type {
   EventKind,
   EventPlan,
   NoEntry,
+  RoundPlan,
 } from "../../core/career/tour/types";
 import { dateOf, dates, dayName, lengthText, money, plural } from "./format";
 import { type CareerSource, calendarIn, drawIn, planIn } from "./source";
@@ -205,7 +206,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     ],
     rounds: plan.rounds.map((round) => ({
       name: round.name,
-      when: dayName(round.day).slice(0, 3),
+      when: whenOf(plan, round),
       length: lengthText(round.length),
       pays: round.loser === 0 ? "–" : money(round.loser),
     })),
@@ -218,6 +219,13 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     cost: state === "over" || !check.ok ? null : costOf(preview),
     hasDraw: drawIn(source, event) !== null,
   };
+}
+
+/** The weekday, or the date for an event that goes over several weeks. */
+function whenOf({ week, rounds }: EventPlan, round: RoundPlan): string {
+  if ((rounds.at(-1)?.week ?? 0) === 0) return dayName(round.day).slice(0, 3);
+  const { month, day } = dateOf(week + round.week, round.day);
+  return `${day} ${month.slice(0, 3)}`;
 }
 
 /** `£240 with travel and hotel, 1 day, about 12 freshness`. */

@@ -209,6 +209,7 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
 }
 
 function rankingText(counts: boolean, before: number | null, after: number | null): string {
+  if (before === null && after === null) return "A place takes a Circuit Card.";
   if (!counts) return "Money for the pocket. It doesn't count for the World Ranking.";
   if (after === null) return "The World Ranking is for holders of a Circuit Card.";
   if (before === null) return "Your first place in the list.";

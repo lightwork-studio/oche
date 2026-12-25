@@ -1,4 +1,5 @@
 import type { RankingLine, RankingName } from "../../core/career/ranking/types";
+import { leagueTable } from "../../core/career/tour/pub";
 import type { EventPlan } from "../../core/career/tour/types";
 import type { PubLeague } from "../../core/career/world/types";
 import { type Cut, cutsOf, listName } from "./cuts";
@@ -142,14 +143,11 @@ function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): Rac
 function pubTable(pub: PubLeague): RaceView {
   const [yours] = pub.teams;
   const points = (t: PubLeague["teams"][number]): number => t.won * 2 + t.drawn;
-  const table = [...pub.teams].sort(
-    (a, b) => points(b) - points(a) || b.for - b.against - (a.for - a.against),
-  );
   return {
     title: "The pub league",
     text: `${plural(yours?.played ?? 0, "night")} played. Two points for a win.`,
     gap: null,
-    rows: table.map((team, i) => ({
+    rows: leagueTable(pub).map((team, i) => ({
       place: i + 1,
       name: team.name,
       value: plural(points(team), "point"),

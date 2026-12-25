@@ -152,7 +152,7 @@
   color: var(--kit-brass);
   font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
   text-align: left;
-  text-decoration: underline;
+  text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: calc(3 * var(--u));
   cursor: pointer;
@@ -186,6 +186,22 @@
 }
 
 /* The bar at the top: who, or where, and how they stand. */
+/* Only there while something is wrong with the save. */
+.hud .career-note {
+  margin: var(--kit-space-2) 0 0;
+  color: var(--kit-brass-light);
+}
+
+.hud .career-note[hidden] {
+  display: none;
+}
+
+.career-history-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kit-space-2) var(--kit-space-6);
+}
+
 .career-top {
   box-sizing: border-box;
   display: flex;
@@ -1197,6 +1213,10 @@ button.career-slot:hover {
   padding: var(--kit-space-2);
 }
 
+.career-round .career-label {
+  margin: var(--kit-space-4) var(--kit-space-2) 0;
+}
+
 .career-groups {
   margin-bottom: var(--kit-space-5);
 }
@@ -1606,7 +1626,7 @@ button.career-slot:hover {
   margin: 0;
 }
 
-.career-history > .career-link {
+.career-history > .career-history-ways {
   align-self: flex-start;
 }
 

@@ -20,9 +20,11 @@ import {
   type Move,
   money,
   moveOf,
+  ordinal,
   percent,
   plural,
   shortName,
+  signed,
   signedMoney,
   weekDates,
 } from "./format";
@@ -289,7 +291,7 @@ function messageRow({ career, api }: CareerSource, message: Message): MessageRow
     from,
     title,
     text,
-    when: weekDates(message.week),
+    when: dates(message.week, 0, message.week, 0),
     read: message.read,
     asks: choices.length > 0 && message.answer === null,
     choices,
@@ -338,7 +340,7 @@ function moneyText({ money: pay }: SlotPreview): string {
 
 function freshText(freshness: number): string {
   const n = Math.round(freshness);
-  return n === 0 ? "" : `Freshness ${n > 0 ? "+" : "−"}${Math.abs(n)}`;
+  return n === 0 ? "" : `Freshness ${signed(n)}`;
 }
 
 /** `Steadiness +0.6, Nerve +0.1`, the most first. */
@@ -371,7 +373,7 @@ export function stripOf(source: CareerSource): StripView {
     name: fullName(person),
     nickname: person.nickname,
     about: `${countryName(person.country)}, ${person.age}`,
-    place: place === null ? "–" : String(place),
+    place: place === null ? "–" : ordinal(place),
     placeLabel: hasCard ? "World Ranking" : "Challenge Series",
     move: hasCard ? moveOf(before, after) : null,
     balance: money(career.money.account),

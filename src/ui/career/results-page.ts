@@ -149,7 +149,9 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
             "career-big",
             text(
               el("span", "career-result-place", "career-result-place"),
-              `${ranking.before} → ${ranking.after}`,
+              ranking.before === ranking.after
+                ? ranking.after
+                : `${ranking.before} → ${ranking.after}`,
             ),
             move,
           ),

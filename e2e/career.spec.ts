@@ -3,7 +3,7 @@ import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 
-/** The screens of the career with a made-up career behind them. */
+/** The screens of the career. What the careers behind them have come to may change, so no test names a number. */
 
 const WINDOWS = [
   [800, 600],
@@ -40,10 +40,10 @@ async function open(page: Page, scenario: string): Promise<void> {
   await drawFrame(page);
 }
 
-/** The place in a text such as "125" or "126th → 125th": the last number in it. */
-async function lastNumber(page: Page, testId: string): Promise<number> {
+/** The place in a text such as "125th" or "126th → 125th": the last one in it. */
+async function lastPlace(page: Page, testId: string): Promise<string> {
   const words = (await page.getByTestId(testId).textContent()) ?? "";
-  return Number(words.replace(/[▲▼].*$/, "").match(/\d+(?!.*\d)/)?.[0]);
+  return words.match(/\d+(?:st|nd|rd|th)(?!.*\d(?:st|nd|rd|th))/)?.[0] ?? "no place";
 }
 
 for (const scenario of SCREENS) {
@@ -72,12 +72,31 @@ test("the title only has the way to the career where there is one, and it leads 
   await open(page, "career-title");
   await page.getByTestId("open-career").click();
   await advance(page, 20);
-  await expect(page.getByTestId("career-office")).toBeVisible();
+  // Nobody has a career yet, so it begins with making one.
+  await expect(page.getByTestId("career-create")).toBeVisible();
   await expect(page.getByTestId("new-run")).toHaveCount(0);
+  await page.getByTestId("career-first").fill("Robin");
+  await page.getByTestId("career-start").click();
+  await expect(page.getByTestId("career-you-name")).toContainText("Robin");
+  await page.getByTestId("career-go-on").click();
+  await page.getByTestId("career-nav-office").click();
+  const week = await page.getByTestId("career-office").textContent();
   await page.getByTestId("career-leave").click();
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
   await expect(page.getByTestId("career-office")).toHaveCount(0);
+
+  // It was saved, and goes on where it was left.
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-office")).toHaveText(week ?? "");
+  await expect(page.getByTestId("career-note")).toBeHidden();
+
+  // There is one career at a time, and somebody new takes its place only once they begin.
+  await page.getByTestId("career-nav-history").click();
+  await page.getByTestId("career-anew").click();
+  await page.getByTestId("career-answer-anew").click();
+  await expect(page.getByTestId("career-create")).toBeVisible();
 });
 
 test("a player is made with a name, a face and a level, and their career begins", async ({
@@ -110,7 +129,6 @@ test("the keys lead from the office through a match and the week to its result",
   page,
 }) => {
   await open(page, "career-office");
-  await expect(page.getByTestId("career-place")).toContainText("126");
   await expect(page.getByTestId("career-race")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("career-go-on")).toContainText("To the oche");
@@ -119,41 +137,39 @@ test("the keys lead from the office through a match and the week to its result",
   await expect(page.getByTestId("career-side-you-figures").locator("dt")).toHaveText(
     await page.getByTestId("career-side-them-figures").locator("dt").allTextContents(),
   );
-  await expect(page.getByTestId("career-match-length")).toHaveText("Best of 7 legs");
+  await expect(page.getByTestId("career-match-length")).toContainText("Best of");
   // Nobody plays at the board from here yet, so only one of the three ways is open.
   await expect(page.getByTestId("career-take-play")).toBeDisabled();
   expect(await focused(page)).toBe("career-take-simulate");
   await page.keyboard.press("Enter");
 
-  await expect(page.getByTestId("career-result-title")).toHaveText("Beaten");
-  await expect(page.getByTestId("career-path").locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByTestId("career-match-result")).toBeVisible();
+  await expect(page.getByTestId("career-path").locator("tbody tr")).toHaveCount(1);
   await expect(page.getByTestId("career-compared").locator("tbody tr")).toHaveCount(5);
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("career-office")).toBeVisible();
-
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("career-event-result")).toBeVisible();
-  await expect(page.getByTestId("career-path").locator("tbody tr")).toHaveCount(3);
+  // The same key goes on through every match of the week, to how it went.
+  const over = page.getByTestId("career-event-result");
+  for (let i = 0; i < 40 && !(await over.isVisible()); i++) await page.keyboard.press("Enter");
+  await expect(over).toBeVisible();
   // The page and the bar over it say the same place.
-  const now = await lastNumber(page, "career-result-place");
-  await expect(page.getByTestId("career-place")).toContainText(String(now));
+  const now = await lastPlace(page, "career-result-place");
+  await expect(page.getByTestId("career-place")).toContainText(now);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("career-office")).toBeVisible();
 });
 
 test("a slot of the week is changed, with what each use would bring", async ({ page }) => {
   await open(page, "career-office");
-  const slot = page.getByTestId("career-slot-2");
-  await expect(slot).toContainText("Feet up");
+  const slot = page.getByTestId("career-slot-0");
+  await expect(slot).not.toContainText("Pressure Practice");
   await slot.click();
   const answer = page.getByTestId("career-answer-pressure");
-  await expect(answer).toContainText("Nerve +0.6");
-  await expect(answer).toContainText("Freshness −6");
+  await expect(answer).toContainText(/Nerve \+\d/);
+  await expect(answer).toContainText(/Freshness −\d/);
   await answer.click();
   await expect(slot).toContainText("Pressure Practice");
   // The standing plan stays as it was.
   await page.getByTestId("career-nav-training").click();
-  await expect(page.getByTestId("career-standing-2")).toContainText("Feet up");
+  await expect(page.getByTestId("career-standing-0")).not.toContainText("Pressure Practice");
 });
 
 test("a long ranking goes by with the keys, and leads to the player and to anybody's page", async ({
@@ -214,7 +230,7 @@ test("the calendar says what can be entered and why not, and enters it", async (
   await open(page, "career-calendar");
   await page.getByTestId("career-filter-all").click();
   const list = page.getByTestId("career-events");
-  await list.getByText("Floor Event 11", { exact: true }).click();
+  await list.getByRole("option").filter({ hasText: "Open to you" }).last().click();
   await expect(page.getByTestId("career-event-cost")).toContainText("£");
   const row = list.locator('[aria-selected="true"]');
   await expect(row).toContainText("Open to you");
@@ -232,8 +248,13 @@ test("an offer is answered, and money buys something", async ({ page }) => {
   await page.getByTestId("career-choice-yes").click();
   await expect(page.getByTestId("career-letter")).toContainText("You said: Sign");
   await page.getByTestId("career-nav-money").click();
-  await page.getByTestId("career-buy-1").click();
-  await expect(page.getByTestId("career-account")).toHaveText("£12,468");
+  const account = page.getByTestId("career-account");
+  const before = await account.textContent();
+  const buys = page.locator('[data-testid^="career-buy-"]:enabled');
+  const offered = await buys.count();
+  await buys.first().click();
+  await expect(account).not.toHaveText(before ?? "");
+  expect(offered).toBeGreaterThan(1);
 });
 
 test("a gamepad goes through all of it, with the focus always on show", async ({ page }) => {

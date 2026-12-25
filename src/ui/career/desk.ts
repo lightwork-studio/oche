@@ -11,6 +11,7 @@ import { calendarPage } from "./calendar-page";
 import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
 import { createFades } from "./fades";
+import type { Kept } from "./keeper";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
@@ -54,8 +55,10 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly seed: string;
   /** Where it opens. The office by default. */
   readonly page?: Page;
-  /** Keeps the career, after every change. */
-  readonly keep?: (career: Career) => void;
+  /** Keeps the career, after every change. `fresh` is a new one, in the place of whatever was there. */
+  readonly keep?: (career: Career, fresh: boolean) => Kept;
+  /** Said over the page from the start: what is wrong with the save. */
+  readonly note?: string | null;
   /** Goes to the board with the career's match. Left out, matches can only be simulated. */
   readonly onMatch?: (career: Career) => void;
   /** Leaves the career for the title. */
@@ -82,7 +85,9 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const stage = el("main", "career-stage");
   const nav = el("nav", "career-nav", "career-nav");
   nav.setAttribute("aria-label", "Career");
-  const desk = box("career-desk", top, stage, nav);
+  const note = el("p", "career-note", "career-note");
+  note.setAttribute("role", "status");
+  const desk = box("career-desk", box("career-head", top, note), stage, nav);
   const ask = el("div", "hud-screen career-ask", "career-question");
   ask.hidden = true;
   const prompts = el("div", "hud-prompts", "pad-prompts");
@@ -127,6 +132,17 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return moneyPage(hands, page);
     }
   };
+  const say = (words: string | null): void => {
+    note.hidden = words === null;
+    text(note, words ?? "");
+  };
+  say(options.note ?? null);
+  /** Takes over a career that has changed, and keeps it. */
+  const take = (next: Career, fresh: boolean): void => {
+    const kept = options.keep?.(next, fresh);
+    career = kept?.career ?? next;
+    if (kept !== undefined) say(kept.note);
+  };
   const showPage = (focus: boolean): void => {
     const now = trail.at(-1);
     if (now === undefined) return;
@@ -149,8 +165,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (career === null) return;
     const next = to(career);
     if (next === career) return;
-    career = next;
-    options.keep?.(next);
+    take(next, false);
     // Every page of the trail is drawn anew as it is shown again (`step`).
     showPage(false);
   };
@@ -211,6 +226,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       change((c) => api.takeOn(c, mode));
       if (career.match !== null) options.onMatch?.(career);
       else arrive(before, true);
+    },
+    startAnew() {
+      career = null;
+      enter();
     },
     ask: (question) => openQuestion(question),
   };
@@ -366,8 +385,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (career === null) {
       const view = createPage(options.seed, {
         onStart(player) {
-          career = api.create(player);
-          options.keep?.(career);
+          take(api.create(player), true);
           enter();
         },
       });
