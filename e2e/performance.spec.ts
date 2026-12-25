@@ -450,12 +450,9 @@ function playToRun(page: Page, run: number): Promise<Played> {
       if (at === "leg" && legsLost > 0) spared.add(`${state.run.number}: ${legsLost}`);
       const before = { ...total };
       // A leg is long and its frames are alike, but the test player looks at each screen for little
-      // more than a second, and every one gets a few frames. They leave the shop 600 ms after they
-      // bought something, and a step is shorter than that, so every run draws the shop as it was left.
-      // The page keeps the shop it drew last, and would otherwise keep another one after the same run.
-      // One step a display frame: a second step in the same one is drawn in the next, and the two
-      // would count as one frame.
-      hook.advance(at === "leg" ? 1000 : 400);
+      // more than a second, and every one gets a frame or two. One step a display frame: a second
+      // step in the same one is drawn in the next, and the two would count as one frame.
+      hook.advance(at === "leg" ? 1000 : 700);
       await new Promise((r) => requestAnimationFrame(r));
       const { hud, run: now } = hook.state();
       const turn = document.querySelector('[data-testid="turn"]')?.getAttribute("data-you");
