@@ -210,7 +210,11 @@ export interface OcheGame {
    * menu: it goes on as they close, unless something else has paused it meanwhile.
    */
   settingsOver?(open: boolean): void;
-  /** Back to the title, from the pause menu or the summary, saving the run first. */
+  /**
+   * Back to the title, from the pause menu or the summary. The run was saved as the game was paused or the run
+   * ended, and is saved again only if that failed. From the last leg's result it goes to the summary, and to
+   * the title from there.
+   */
   quitToMenu?(): void;
   /** The button that dismisses the notice about the save. */
   dismissNotice?(): void;

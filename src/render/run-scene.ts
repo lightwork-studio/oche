@@ -44,6 +44,7 @@ import { createDailyGame } from "./daily-game";
 import { createEarnedQueue } from "./earned";
 import { withGuide } from "./guide";
 import { watchPicture } from "./lost-picture";
+import { type SummarySettings, seenSummaries } from "./summaries";
 import { type OcheGame, ocheScene } from "./throw-scene";
 import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
@@ -83,6 +84,11 @@ export interface RunSceneOptions {
    * game does, and a scenario that opens somewhere of its own (`start`) doesn't.
    */
   readonly guide?: boolean;
+  /**
+   * The settings, which keep the finished runs the player has seen the summary of (`summaries.ts`).
+   * `createRunScene` gives it the page's. Without them only the page remembers.
+   */
+  readonly settings?: SummarySettings | null;
   /** The player's clock, which says what day it is for the daily run. The computer's by default. */
   readonly now?: () => Date;
 }
@@ -122,7 +128,8 @@ export const LOCKED_RETRY_MS = 1000;
  * screen's time: the second click of a double click, or a key pressed twice, meant for the button
  * that brought the screen up doesn't act on it. It covers the question before a new run (its
  * "Start new run" sits where New run was), the starting styles, the shop, the opponent cards, a new
- * run on the summary and the daily run on the title (`daily-game.ts`), and it starts again when the
+ * run on the summary, the way out of a summary the player didn't ask for, and the daily run on the title
+ * (`daily-game.ts`), and it starts again when the
  * game resumes from a pause over one of them.
  * The scene does the same for the button on a leg's result (`throw-scene.ts`).
  */
@@ -171,6 +178,8 @@ export interface SavedRun {
   standBy(dtMs: number): void;
   /** Lets go of what it was about to show as earned, after a reset. */
   forget(): void;
+  /** At the title: shows the summary of a run that is over, if the player hasn't seen it yet. */
+  showMissed(): void;
   /** Why it isn't saved, and what to tell the player about its file. */
   readonly unsaved: HudUnsaved | null;
   readonly notice: HudNoticeKind | null;
@@ -236,6 +245,9 @@ export interface RunGame extends OcheGame {
  *   leg over without a shop, and "Run over" after any other loss (or "Finish run" after the last leg),
  *   which shows the run's summary, with its seed. From the summary the player starts a new run on a new
  *   seed, or goes back to the title.
+ * - **The summary comes up once,** however the player leaves the last result: quitting from there leads to it,
+ *   and when the game was closed instead, the next title gives way to it (`summaries.ts`). It counts as seen
+ *   after `SCREEN_GUARD_MS`, or once the player leaves it. Leaving it saves the run only if that failed before.
  * - **The shop.** "Next leg" opens the shop (`core/run/shop.ts`) first. The player buys, sells
  *   and rerolls there, and its Continue button starts the next leg. For `SCREEN_GUARD_MS` after
  *   it comes up, it ignores its buttons, so a press meant for the button before doesn't buy.
@@ -254,11 +266,12 @@ export interface RunGame extends OcheGame {
  *   Opening the settings at the oche does the same without the menu (`settingsOver`), until they close.
  *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
  *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
- *   menu shows the run's seed, resumes, and quits to the title, saving the run first.
+ *   menu shows the run's seed, resumes, and quits to the title.
  * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
  *   out or is cleared, when a leg ends, after everything done in the shop, when the shop closes,
- *   when the next leg starts (with the card picked for it), and when it is paused or quit to the
- *   title. While the player aims it is also saved
+ *   when the next leg starts (with the card picked for it), and when it is paused. Quitting to the
+ *   title saves it only if that has failed. With nothing new since the last save it is never saved
+ *   again: another tab may have saved a newer run. While the player aims it is also saved
  *   every `AIMING_SAVE_MS`, and at once when the page is hidden or left, so a reload doesn't give
  *   back aiming time. The board behind the title, before any run starts, is never saved. A save
  *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
@@ -292,7 +305,7 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
       hidden: () => document.visibilityState === "hidden",
       reloads: desktopBridge(window) === null,
     };
-    const game = createDailyGame(ctx.seed, { page, ...options });
+    const game = createDailyGame(ctx.seed, { page, settings: ctx.settings, ...options });
     const guided = options.guide ?? options.start === undefined;
     return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game);
   };
@@ -318,6 +331,7 @@ export function createRunGame(
   const slot = (daily === null ? runSaveSlot : dailySaveSlot)(storage, sessionOptions);
   const guardMs = DEFAULT_PLAY_TIMING.rematchGuardMs;
   const earned = createEarnedQueue();
+  const summaries = seenSummaries(options.settings ?? null, daily === null ? "run" : "daily");
 
   let loaded = slot.load();
   if (loaded.problems.length > 0) {
@@ -531,6 +545,9 @@ export function createRunGame(
     },
     standBy: (dtMs) => tryAgain(dtMs),
     forget: () => earned.clear(),
+    showMissed() {
+      if (screen === "title" && unseen) showSummary(true);
+    },
     get unsaved() {
       return unsaved();
     },
@@ -548,6 +565,40 @@ export function createRunGame(
   if (fresh && started) save();
   // A run the profile is behind on, such as one from before there was a profile.
   else if (started) catchUp();
+  /** Whether the player's run is over and its summary hasn't been on show, on this page or another. */
+  let unseen = false;
+  const lookForUnseen = (): void => {
+    unseen = started && session.run.status !== "playing" && !summaries.has(session.run);
+  };
+  /** Whether the summary came up unasked: a press right after that was meant for what was there before. */
+  let unasked = false;
+  /**
+   * Whether the summary on show still has to be noted as seen: once it has been up for its guard time, or as
+   * the player leaves it. A game that stops before it was drawn shows it again.
+   */
+  let unnoted = false;
+  const noteSummary = (): void => {
+    if (unnoted) summaries.add(session.run);
+    unnoted = false;
+  };
+  const summaryUp = (): void => {
+    unnoted = !summaries.has(session.run);
+    unseen = false;
+    // It lists all of what the run earned.
+    earned.clear();
+    // The run was saved as it ended, and nothing of it changes any more. Another tab may have saved a newer
+    // one since, so leaving the summary mustn't save this one again, unless that failed.
+    if (failures === 0) dirty = false;
+  };
+  const showSummary = (byItself = false): void => {
+    screen = "summary";
+    shown = null;
+    pending = null;
+    unasked = byItself;
+    summaryUp();
+  };
+  lookForUnseen();
+  if (screen === "summary") summaryUp();
   /** Whether a save that failed is due again. */
   const retryDue = (): boolean => dirty && failures > 0 && unsavedMs >= retryMs();
   /**
@@ -595,6 +646,7 @@ export function createRunGame(
     dirty = false;
     failures = 0;
     catchUp(haste);
+    lookForUnseen();
   };
   const flush = (): void => {
     if (dirty) save();
@@ -668,6 +720,7 @@ export function createRunGame(
     }
     night = null;
     earned.clear();
+    unseen = false;
     started = true;
     inSlot = false;
     pending = null;
@@ -776,6 +829,7 @@ export function createRunGame(
         screenMs = 0;
       }
       screenMs += dtMs;
+      if (ready("summary")) noteSummary();
       if (keeper?.retry(dtMs, patience.haste())) profileRead("sometimes");
       tryAgain(dtMs);
     },
@@ -783,8 +837,10 @@ export function createRunGame(
       if (screen !== null || stopped() || pauseUnseen()) return [];
       shown = null;
       earned.step(dtMs);
+      // A leg that is over was saved as it ended. Its result stands there with nothing new to save, and
+      // another tab may have saved a newer run since.
+      if (!session.between) dirty = true;
       const step = session.step({ ...input, rematch: false }, dtMs);
-      dirty = true;
       unsavedMs += dtMs;
       const { state } = session;
       const still = state.phase === "visit-over" || state.phase === "leg-over";
@@ -800,9 +856,7 @@ export function createRunGame(
     resultAction() {
       if (screen !== null || stopped() || session.state.phase !== "leg-over") return;
       if (session.run.status !== "playing") {
-        screen = "summary";
-        // It lists all of it.
-        earned.clear();
+        showSummary();
       } else if (betweenScreen() !== null) {
         screen = betweenScreen();
       } else {
@@ -849,7 +903,11 @@ export function createRunGame(
       pending = { seed, from: screen };
       // The last chance to find the saved run before the question. After a run that wasn't saved,
       // the summary asks too.
-      if (slot.locked) readLocked(patience.haste());
+      if (slot.locked) {
+        readLocked(patience.haste());
+        // The new run would replace it.
+        if (unseen) return showSummary(true);
+      }
       if (canContinue() || slot.locked) screen = "confirm";
       else if (daily === null) screen = "style";
       else begin(null, "");
@@ -938,8 +996,17 @@ export function createRunGame(
     quitToMenu() {
       if (held) return;
       if (!paused && screen !== "summary") return;
-      if (started) save(SAVE_WAIT_MS);
+      if (screen === "summary" && unasked && !ready("summary")) return;
+      // Pausing has saved the run already. Another tab may have saved a newer one since.
+      if (started && dirty) save(SAVE_WAIT_MS);
+      else keeper?.save(SAVE_WAIT_MS);
+      if (screen === "summary") noteSummary();
       paused = false;
+      if (screen === null && started && session.run.status !== "playing") {
+        // The last leg's result is on show, and the summary is still to come.
+        showSummary(true);
+        return;
+      }
       screen = "title";
       shown = null;
     },

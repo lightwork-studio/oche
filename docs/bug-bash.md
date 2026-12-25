@@ -15,7 +15,7 @@ There is no S13: it was G6, found a second time.
 | [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | #52      |
 | [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | #52      |
 | [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | #46      |
-| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
+| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | #50      |
 | [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | #51      |
 | [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | #51      |
 | [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                            | #51      |
@@ -354,6 +354,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 
 - **Reproduce:** store settings with `"version": 2` and a volume of 11, open the game and switch on Mute. Starting a first run does it too.
 - **What happens:** the game shows its defaults, says nothing, and writes version 1 over the file. The newer game's volumes and key bindings are gone.
+- **Without a change by the player too:** the game notes the hints and the last run's summary they have seen in the settings (`see` and `sawSummary`).
 - **What should:** a run or a record book from a newer version is left as it is, and the player is told.
 - **Cause:** `parseSettings` (`src/platform/settings.ts:99`) gives the defaults for any other version, and `store` writes over them. Damaged settings go the same way.
 - **Fix and test:** treat a newer version like a file that can't be read, so nothing is written over it, or keep a copy first. Do it before version 2 exists.
@@ -363,7 +364,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 ### S6. Two tabs undo each other's settings
 
 - **Reproduce:** open the game in two tabs. Set Master to 65 in the first, then switch on Mute in the second.
-- **What happens:** the stored volume is 70 again. Each tab writes all its settings, not the change. Seen once, and the code allows nothing else.
+- **What happens:** the stored volume is 70 again. Each tab writes all its settings, not the change. Seen once, and the code allows nothing else. Noting a hint or a summary as seen (`see` and `sawSummary`) writes them all too.
 - **Cause:** `store` in `src/platform/settings.ts` writes `settings` as this tab knows them. The desktop app is safe, since it runs once.
 - **Fix:** read the file before writing and put only `changes` on top, as it already does for a file that was held.
 
