@@ -20,70 +20,69 @@ interface Curve {
 /**
  * What the test bots throw with it, from `pnpm sim:career 12000 all`: the three-dart average over whole
  * legs and the share of darts at a finishing double that hit, alone at the board and without pressure.
- * Chance moves a cell by about a point. The practised one points 4 mm off, reacts like skill 4 and
- * shares the breath out well: somebody who has played for a long time.
+ * Chance moves a cell by about a point. How far off the bots point is an assumption
+ * (`sim/career/pointing.ts`). The practised one always points 4 mm off, however much the hand sways.
  *
  * Professional:
  *
  *     skill                   1          2          3          4          5  practised
- *     starting hand    22.0  4%   28.6  6%   37.8  9%   46.6 13%   54.3 16%   56.3 15%
- *     all at 0         13.1  2%   19.4  3%   27.5  5%   35.8  8%   41.5  9%   42.4  9%
- *     all at 10        17.2  2%   25.3  5%   33.1  7%   38.7  9%   46.2 12%   45.7 10%
- *     all at 20        18.7  3%   27.9  6%   35.2  8%   43.7 11%   52.6 16%   52.3 13%
- *     all at 30        22.9  4%   30.5  7%   40.1 11%   49.1 14%   55.3 16%   60.5 17%
- *     all at 40        24.7  5%   34.5  9%   43.7 12%   53.3 17%   60.9 21%   68.2 23%
- *     all at 50        25.6  5%   36.7 10%   48.7 16%   57.5 20%   65.0 22%   74.6 28%
- *     all at 60        27.1  6%   39.1 12%   50.6 17%   61.9 24%   69.5 27%   82.4 33%
- *     all at 70        28.3  7%   41.8 14%   53.4 20%   63.9 26%   72.0 30%   83.2 34%
- *     all at 80        29.0  7%   42.7 15%   56.5 22%   69.1 28%   77.1 33%   93.2 41%
- *     all at 90        29.4  8%   45.2 16%   60.2 25%   71.8 31%   80.1 34%   99.7 46%
- *     all at 99        31.6  9%   45.9 17%   61.5 26%   74.7 33%   83.4 39%  104.8 50%
+ *     starting hand    20.4  3%   24.4  4%   35.2  7%   40.7 10%   42.7 11%   62.8 18%
+ *     all at 0         10.1  1%   13.6  1%   19.3  2%   27.0  4%   30.2  5%   40.2  6%
+ *     all at 10        10.8  1%   16.1  2%   25.6  4%   31.5  5%   35.2  7%   50.4 10%
+ *     all at 20        15.9  2%   22.4  3%   31.5  6%   35.7  8%   40.1 10%   56.2 14%
+ *     all at 30        21.3  3%   26.8  5%   37.1  8%   41.9 11%   45.5 13%   66.6 21%
+ *     all at 40        24.2  4%   34.5  7%   46.6 12%   46.4 13%   60.5 18%   78.9 30%
+ *     all at 50        26.6  5%   41.1 11%   53.8 17%   64.0 21%   76.2 26%   86.1 33%
+ *     all at 60        32.4  8%   48.6 15%   61.2 21%   80.9 32%   85.6 33%   92.5 41%
+ *     all at 70        40.1 11%   56.8 19%   75.4 29%   90.2 39%   91.4 38%   95.4 42%
+ *     all at 80        47.2 15%   69.7 28%   83.3 35%   94.1 42%   96.9 44%   97.6 45%
+ *     all at 90        54.3 21%   75.4 33%   89.9 40%   99.2 46%  100.6 45%  101.1 47%
+ *     all at 99        57.1 23%   79.4 36%   93.9 43%  101.2 46%  105.0 52%  102.9 50%
  *
  * Amateur:
  *
- *     starting hand    24.1  5%   34.0  8%   45.4 13%   53.7 17%   60.4 20%   67.8 22%
- *     all at 30        25.1  5%   36.1 10%   46.3 14%   56.5 20%   63.8 22%   71.1 23%
- *     all at 60        29.0  7%   43.0 15%   57.7 23%   69.8 29%   76.3 30%   94.4 42%
- *     all at 90        33.5 10%   49.2 20%   66.6 29%   80.2 37%   90.3 43%  114.7 56%
- *     all at 99        33.7 10%   52.5 22%   68.9 32%   84.0 42%   92.7 46%  118.3 61%
+ *     starting hand    21.3  3%   29.4  6%   39.2  8%   43.9 12%   47.6 14%   71.2 25%
+ *     all at 30        23.1  4%   33.2  7%   44.2 11%   46.8 14%   49.6 15%   74.2 27%
+ *     all at 60        38.3 10%   55.1 19%   70.5 27%   91.0 37%   96.9 44%  102.0 49%
+ *     all at 90        60.3 24%   86.7 42%   99.7 49%  109.8 54%  113.8 57%  111.8 57%
+ *     all at 99        65.5 30%   90.1 43%  104.9 54%  113.1 57%  116.4 60%  113.5 57%
  *
  * Semi-pro:
  *
- *     starting hand    21.5  4%   31.8  7%   40.9 11%   49.5 14%   58.4 20%   63.1 19%
- *     all at 30        23.3  4%   33.7  9%   42.9 12%   52.5 16%   59.3 19%   65.6 21%
- *     all at 60        28.9  7%   40.9 13%   54.1 21%   66.2 27%   74.1 30%   88.4 38%
- *     all at 90        31.8  9%   48.9 20%   63.5 28%   77.8 35%   86.0 40%  108.7 54%
- *     all at 99        32.2  9%   49.6 20%   65.8 31%   80.2 37%   88.9 43%  114.5 58%
+ *     starting hand    20.6  3%   26.8  5%   38.1  8%   41.7 10%   45.6 13%   66.1 19%
+ *     all at 30        22.6  4%   29.6  6%   40.9  9%   43.7 12%   46.2 13%   70.0 23%
+ *     all at 60        35.6  9%   52.8 18%   68.1 26%   87.3 36%   91.2 36%   98.2 44%
+ *     all at 90        56.7 22%   81.5 37%   95.5 45%  106.6 53%  108.3 51%  106.8 50%
+ *     all at 99        60.6 26%   85.3 38%   99.0 48%  108.9 53%  112.2 58%  109.9 55%
  *
  * World class:
  *
- *     starting hand    19.4  3%   27.7  6%   35.2  8%   40.9 10%   48.5 13%   50.8 13%
- *     all at 30        20.1  3%   28.0  6%   37.0  9%   43.9 12%   50.1 14%   52.4 14%
- *     all at 60        25.4  5%   35.2  9%   45.2 14%   53.3 18%   61.0 21%   71.2 27%
- *     all at 90        26.1  6%   39.3 12%   50.7 17%   61.1 22%   68.1 27%   82.9 33%
- *     all at 99        27.2  6%   41.1 13%   52.2 19%   62.4 23%   70.6 28%   88.9 38%
+ *     starting hand    18.0  3%   24.3  4%   32.8  6%   38.4  9%   39.0  9%   57.5 15%
+ *     all at 30        19.0  3%   25.7  5%   34.4  7%   37.7  9%   41.4 10%   59.9 17%
+ *     all at 60        28.5  6%   42.5 12%   54.2 17%   72.4 27%   74.2 27%   82.6 34%
+ *     all at 90        45.7 14%   63.3 23%   74.8 29%   85.1 38%   85.7 37%   86.2 37%
+ *     all at 99        48.3 16%   65.6 24%   77.4 32%   85.6 37%   86.8 35%   85.1 35%
  *
- * Two bounds shaped it. The starting hand gives an average player (skill 3) 35 to 45 on every
- * difficulty, and somebody practised must not average much above 105 at the top on professional. The
- * bots' own pointing decides the rest: they miss the reticle by 31 to 9 mm however still the hand is,
- * so the first skills level off early.
+ * It is set for an average player (skill 3) on professional: about 35 at the start, 60 at 60 and 90 at
+ * 90, while the best (skill 5) stays at about 105 at the top. That is why the scatter hardly shrinks: a
+ * smaller one lifts the best more than the others.
  */
 export const HAND_TABLE = Object.freeze({
   /** How far the sway goes, in millimetres (`SwayParams.amplitudeMm`). */
-  swayMm: { by: "steadiness", from: 73, to: 34, bend: 1.1 },
+  swayMm: { by: "steadiness", from: 54, to: 12, bend: 1.6 },
   /** Its tempo (`SwayParams.frequencyHz`). */
-  swayHz: { by: "rhythm", from: 0.43, to: 0.3, bend: 1 },
+  swayHz: { by: "rhythm", from: 0.4, to: 0.2, bend: 1 },
   /** The scatter after the release, as a standard deviation in millimetres. */
-  scatterMm: { by: "grouping", from: 8, to: 5.9, bend: 1.1 },
+  scatterMm: { by: "grouping", from: 8.2, to: 7.3, bend: 1 },
   /** The share of the difficulty's help a near miss gets (`match/gather.ts`). */
   gather: { by: "grouping", from: 0, to: 1, bend: 1 },
   /** How long the breath lasts in a visit, in milliseconds. */
-  breathMs: { by: "breath", from: 700, to: 2400, bend: 1 },
+  breathMs: { by: "breath", from: 900, to: 2700, bend: 1 },
   /** The share of the sway's size and of its tempo a settled breath takes away. */
-  damping: { by: "breath", from: 0.5, to: 0.6, bend: 1 },
-  slowing: { by: "breath", from: 0.25, to: 0.4, bend: 1 },
-  /** How much wider the hand sways with a dart that can win the leg: 0.5 is half as wide again. */
-  closing: { by: "finishing", from: 0.75, to: 0, bend: 1.2 },
+  damping: { by: "breath", from: 0.6, to: 0.75, bend: 1 },
+  slowing: { by: "breath", from: 0.35, to: 0.5, bend: 1 },
+  /** How much wider the hand sways with a dart that can win the leg: 1 is twice as wide. */
+  closing: { by: "finishing", from: 2, to: 0, bend: 1.2 },
   /** The share of the pressure that gets through to the hand. */
   feels: { by: "nerve", from: 1, to: 0.08, bend: 1 },
 } as const satisfies Record<string, Curve>);
@@ -112,8 +111,8 @@ export type Difficulty = (typeof DIFFICULTIES)[number];
 export const DIFFICULTY_TABLE: Readonly<
   Record<Difficulty, { readonly opponents: number; readonly sway: number; readonly gather: number }>
 > = Object.freeze({
-  amateur: { opponents: 0.88, sway: 0.8, gather: 0.55 },
-  "semi-pro": { opponents: 0.94, sway: 0.9, gather: 0.45 },
+  amateur: { opponents: 0.82, sway: 0.8, gather: 0.55 },
+  "semi-pro": { opponents: 0.91, sway: 0.9, gather: 0.45 },
   professional: { opponents: 1, sway: 1, gather: 0.3 },
   "world-class": { opponents: 1.03, sway: 1.1, gather: 0 },
 });

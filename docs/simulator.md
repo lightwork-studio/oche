@@ -32,11 +32,18 @@ night or profile, since the daily run has its own, and goes with `--replay` too.
 
 `pnpm sim:career [darts] [difficulty|all] [each]` shows what the bots throw with the six attributes of
 the career (`src/sim/career/`): the average and the share of doubles hit at every ten points, and with
-`each` what ten points in one attribute alone are worth. It plays the career's own match, so sway,
-breath, the help for near misses and the finishing count as they do in the game. Besides the five
-skills there is a practised player, who points 4 mm off. The results on 12,000 darts a cell are in the
-comment over `HAND_TABLE` (`src/core/career/player/hand.ts`). Renew them there when the table changes,
-and the curve in `expectedOf` (`form.ts`) with them.
+`each` what 30 and 90 in one attribute alone are worth. It plays the career's own match, so sway,
+breath, the help for near misses and the finishing count as they do in the game.
+
+These bots point by a model of their own (`pointing.ts`). The league's human bot misses by the same
+amount with every hand. In a career they miss by a small fixed part and by one that grows with the
+speed of the reticle, fitted so that with the league run's hand they are about as good as before. How
+large the fixed part is, and how fast the other grows, is a guess until people have played a career.
+Besides the five skills there is a practised player, who always points 4 mm off.
+
+The results on 12,000 darts a cell are in the comment over `HAND_TABLE`
+(`src/core/career/player/hand.ts`). Renew them there when the table changes, and with them `PLAINLY`
+and the costs below it in `form.ts`, which simulated matches go by.
 
 ## The two bots
 
