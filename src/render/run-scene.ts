@@ -52,6 +52,11 @@ import type { RunView, SceneFactory } from "./view";
 export interface RunSceneOptions {
   /** Goes to the career from the title. The title only has the way there when it is given. */
   readonly onCareer?: () => void;
+  /**
+   * How many of the game's seeds for new runs the page has used, for a title that is made more than once in
+   * a page: it goes on from there, and doesn't deal the same run again.
+   */
+  readonly seeds?: SeedsUsed;
   /** The ladder the run climbs. The placeholder ladder by default. */
   readonly ladder?: Ladder;
   /**
@@ -97,6 +102,11 @@ export interface RunSceneOptions {
 
 /** `daily` is past the title in the daily run of its slot (`daily-game.ts`). */
 export type RunStart = "title" | "play" | "paused" | "book" | "style" | "daily";
+
+/** Counts on as new runs take their seeds. */
+export interface SeedsUsed {
+  used: number;
+}
 
 /** The page the run is played in, as far as saving and pausing need it. */
 export interface RunPage {
@@ -345,11 +355,12 @@ export function createRunGame(
   }
   let saved: SaveResult | null = null;
   let saves = 0;
-  let seeds = 0;
+  // The daily run's seeds are its own.
+  const seeds: SeedsUsed = (daily === null ? options.seeds : undefined) ?? { used: 0 };
   /** A seed for a new run: the page's seed first, then numbered ones, never `avoid`. */
   const nextSeed = (avoid: string | null): string => {
     for (;;) {
-      const n = seeds++;
+      const n = seeds.used++;
       const seed = n === 0 ? pageSeed : `${pageSeed}-${n}`;
       if (seed !== avoid) return seed;
     }

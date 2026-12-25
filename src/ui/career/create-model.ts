@@ -32,6 +32,16 @@ export function anyName(
   return { ...drawName(country, NOBODY, rng), nickname: drawNickname(NOBODY, rng) };
 }
 
+/**
+ * The seed of a career that follows `before` on the same page: the page's own seed, or a numbered one after
+ * it. The same seed would bring the same people and the same luck.
+ */
+export function seedAfter(page: string, before: string): string {
+  if (before === page) return `${page}-1`;
+  const n = before.startsWith(`${page}-`) ? Number(before.slice(page.length + 1)) : Number.NaN;
+  return Number.isInteger(n) && n > 0 ? `${page}-${n + 1}` : page;
+}
+
 /** What the page starts with: somebody who could go straight to the board. */
 export function startingPlayer(seed: string): NewCareer {
   const rng = createRng(`career:new:${seed}`);

@@ -6,7 +6,7 @@ import { browserPads, type PadTracker } from "./platform/gamepad";
 import { createInputTracker, type InputTracker } from "./platform/input";
 import { tableOf } from "./platform/remap";
 import { browserSettingsStore, type SettingsStore } from "./platform/settings";
-import { createFrameQueue, type FrameQueue } from "./render/frame-queue";
+import { type FrameQueue, queueOnShow } from "./render/frame-queue";
 import {
   type ClockMode,
   type ManualLoop,
@@ -146,9 +146,7 @@ function vsyncOn(): boolean {
 
 /** Without VSync nothing else holds the frames back. */
 function queueFor(root: HTMLElement): FrameQueue | null {
-  if (vsyncOn()) return null;
-  const gl = root.querySelector("canvas")?.getContext("webgl2") ?? null;
-  return gl === null ? null : createFrameQueue(gl);
+  return vsyncOn() ? null : queueOnShow(root);
 }
 
 /**

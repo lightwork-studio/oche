@@ -1,6 +1,15 @@
 import type { Page } from "@playwright/test";
 import { focused, PAD, plugIn, tap } from "./gamepad";
-import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import {
+  advance,
+  drawFrame,
+  expect,
+  pickStyle,
+  readState,
+  scenarioUrl,
+  test,
+  waitForReady,
+} from "./support";
 import { textFaults } from "./text-fit";
 
 /** A career's matches at the board, on the real tour (`src/scenarios/career/board.ts`). */
@@ -248,6 +257,76 @@ test("the gamepad pauses, moves through the menu and goes back to the oche", asy
   await tap(page, PAD.a);
   await settle(page);
   await expect(page.getByTestId("pause-menu")).toBeHidden();
+});
+
+test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  /** The game itself, without a scenario, on the seed the address says. */
+  await page.goto("/?seed=typed");
+  await waitForReady(page);
+  const seedOfRun = async () => (await readState(page)).run?.seed;
+  await page.getByTestId("new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+
+  const filesOfRun = () =>
+    page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([key]) => /^oche\.save\.(?!career)/.test(key))
+        .sort(),
+    );
+  const before = await filesOfRun();
+  expect(before.map(([key]) => key)).toContain("oche.save.run");
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-start").click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  // Whatever the title kept writing with would write as the page goes or is hidden. It is gone.
+  const kept = await page.evaluate(() => {
+    const key = "oche.save.run";
+    const own = localStorage.getItem(key) ?? "";
+    localStorage.setItem(key, "somebody else's");
+    window.dispatchEvent(new Event("blur"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+    const now = localStorage.getItem(key);
+    localStorage.setItem(key, own);
+    return now;
+  });
+  expect(kept).toBe("somebody else's");
+  await page.getByTestId("career-leave").click();
+  await settle(page);
+  expect(await filesOfRun()).toEqual(before);
+
+  // The title is as full as it gets now.
+  const faults: string[] = [];
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height });
+    await drawFrame(page);
+    faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
+  }
+  expect(faults).toEqual([]);
+
+  await page.getByTestId("continue-run").click();
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  await page.getByTestId("confirm-new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed-1");
 });
 
 const WINDOWS = [

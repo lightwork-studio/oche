@@ -7,9 +7,19 @@ import {
   NAME_LENGTH,
   NICKNAME_LENGTH,
   problemsOf,
+  seedAfter,
   startingPlayer,
   tidy,
 } from "./create-model";
+
+describe("the seed of the next career", () => {
+  it("is the page's, unless the career before had it", () => {
+    expect(seedAfter("page", "another")).toBe("page");
+    expect(seedAfter("page", "page")).toBe("page-1");
+    expect(seedAfter("page", "page-1")).toBe("page-2");
+    expect(seedAfter("page", "page-one")).toBe("page");
+  });
+});
 
 describe("making a player", () => {
   it("starts with somebody a career can begin with, the same for the same seed", () => {

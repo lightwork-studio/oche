@@ -150,6 +150,24 @@ describe("the run in the game", () => {
     expect(storage.files.size).toBe(0);
   });
 
+  it("doesn't deal the page's run again once the title is made anew, as after the career", () => {
+    const storage = memorySaveStorage();
+    const seeds = { used: 0 };
+    const begun = (): string | undefined => {
+      const game = createRunGame("page-seed", { storage, seeds });
+      game.newRun?.("");
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.confirmNewRun?.();
+      pickStyle(game);
+      idle(game, SCREEN_GUARD_MS + STEP);
+      game.pause?.();
+      game.quitToMenu?.();
+      game.dispose?.();
+      return game.run()?.seed;
+    };
+    expect([begun(), begun(), begun()]).toEqual(["page-seed", "page-seed-1", "page-seed-2"]);
+  });
+
   it("starts a new run on the page's seed from the title, and saves it at once", () => {
     const storage = memorySaveStorage();
     const game = createRunGame("page-seed", { storage });

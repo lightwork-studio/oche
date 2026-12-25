@@ -8,6 +8,7 @@ import { createFocusSystem } from "../focus";
 import { button, el, text } from "../menu-parts";
 import { createSettingsPanel } from "../settings-panel";
 import { calendarPage } from "./calendar-page";
+import { seedAfter } from "./create-model";
 import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
 import { createFades } from "./fades";
@@ -80,6 +81,8 @@ const NAV: readonly { readonly page: Page; readonly name: string }[] = [
 export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const { api, tour, settings } = options;
   let career = options.career;
+  /** The seed of the next new career. */
+  let { seed } = options;
   const hud = el("div", "hud career", "hud");
   const top = el("header", "career-top", "career-top");
   const stage = el("main", "career-stage");
@@ -229,6 +232,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       else arrive(before, true);
     },
     startAnew() {
+      if (career !== null) seed = seedAfter(options.seed, career.world.seed);
       career = null;
       enter();
     },
@@ -384,7 +388,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const enter = (): void => {
     nav.hidden = career === null;
     if (career === null) {
-      const view = createPage(options.seed, {
+      const view = createPage(seed, {
         onStart(player) {
           take(api.create(player), true);
           enter();
