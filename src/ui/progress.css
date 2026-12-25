@@ -119,9 +119,10 @@
   list-style: none;
 }
 
+/* The last column has room for "19,999 of 20,000" on one line, also in larger writing. */
 .hud-goal {
   display: grid;
-  grid-template-columns: auto 1fr calc(112 * var(--u));
+  grid-template-columns: auto 1fr max(calc(112 * var(--u)), calc(9 * var(--kit-text-s)));
   align-items: center;
   gap: var(--kit-space-4);
   padding: var(--kit-space-3) 0;
@@ -221,14 +222,15 @@
 }
 
 /* In a squarer window the column starts lower (`.hud-right`), and under a twist and two hazards there is
-   no room left in it, or the board reaches under it: they stand in the corner below, with their names
-   alone. Beside the result's card there is no room for them, but in a row under it. Both keep clear of
-   the settings' button. */
+   no room left in it, or the board reaches under it: they stand in the corner on the left, with their names
+   alone, where the opponent's plate makes way (`cast.css`). The hand has the corner on the right. Beside the
+   result's card there is no room for them, but in a row under it, clear of the settings' button. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-earned {
     position: fixed;
-    right: calc(12 * var(--u));
     bottom: calc(60 * var(--u));
+    left: calc(12 * var(--u));
+    align-items: flex-start;
   }
 
   .hud-earned:not([data-over="true"]) .hud-goal-how {
@@ -246,15 +248,18 @@
 }
 
 /* In a tall window there is room for a row below the board, above the opponent's plate and its longest
-   line. Up to a square, the board still reaches down there. */
+   line, and beside the hand. Up to a square, the board still reaches down there. */
 @media (max-aspect-ratio: 2 / 3) {
-  .hud-earned {
-    right: 0;
+  .hud-earned:not([data-over="true"]) {
+    right: calc(190 * var(--u));
     bottom: calc(210 * var(--u));
-    left: 0;
     flex-direction: row;
     align-items: stretch;
-    justify-content: center;
+  }
+
+  .hud-earned:not([data-over="true"]) .hud-earned-note:not(.hud-tip) {
+    flex: 0 1 calc(196 * var(--u));
+    min-width: 0;
   }
 
   .hud-earned:not([data-over="true"]) .hud-goal-how {

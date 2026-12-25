@@ -5,7 +5,7 @@ import { encodeRunSave } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
 import { shopRun } from "../src/scenarios/runs";
 import type { HudShop } from "../src/ui/hud-model";
-import { price, refund, reroll } from "./content";
+import { foeOn, price, refund, reroll } from "./content";
 import { focused, look, PAD, plugIn, tap } from "./gamepad";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
@@ -99,7 +99,7 @@ test.describe("the shop", () => {
     test.setTimeout(120_000);
     await page.goto(scenarioUrl("run-start", "shop-e2e"));
     await waitForReady(page);
-    expect((await readState(page)).run).toMatchObject({ leg: 0, opponent: "Moira" });
+    expect((await readState(page)).run).toMatchObject({ leg: 0, opponent: foeOn("shop-e2e") });
 
     // Win the first leg against the ladder's weakest opponent: aim down the checkout route when
     // there is one, otherwise at the treble 20.
@@ -130,7 +130,7 @@ test.describe("the shop", () => {
     await expect(page.getByTestId("shop")).toBeVisible();
     await expect(page.getByTestId("shop-gold")).toHaveText(String(gold));
     await expect(page.getByTestId("shop-line")).toHaveText(
-      "Before leg 2 of 13 at The Back Room, against Frankie.",
+      `Before leg 2 of 13 at The Back Room, against ${foeOn("shop-e2e", 1)}.`,
     );
     await expect(page.getByTestId("shop")).toContainText("On tap all night");
     await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 0 of 4 slots");
@@ -226,7 +226,7 @@ test.describe("the shop", () => {
       screen: null,
       shop: null,
       upgrades: [id, "bar-towel"],
-      opponent: "Frankie",
+      opponent: foeOn("shop-e2e", 1),
     });
     const copy = id === "bar-towel" ? "bar-towel#2" : "bar-towel";
     // Beside the leg's hazards, which the HUD lists.
