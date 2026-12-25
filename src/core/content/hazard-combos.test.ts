@@ -283,10 +283,13 @@ describe("a board that turns and swings", () => {
     for (let i = 0; i < 20; i++) state = stepPlay(state, config, idle, STEP, rng).state;
     const at = inFront({ x: 0, y: 103 }, boardPose(state, config));
     state = stepPlay(state, config, { ...idle, aim: at, throw: true }, STEP, rng).state;
+    const thrownAt = boardPose(state, config);
+    // It sticks when its flight is over, which is within a step and not at the end of one.
+    const pose = poseAfter(state, conditionsOf(state, config), config.flightMs);
     while (state.darts[0]?.stuck !== true) state = stepPlay(state, config, idle, STEP, rng).state;
     const dart = state.darts[0];
-    const pose = boardPose(state, config);
     expect(poseOf(dart)).toEqual(pose);
+    expect(poseOf(dart)).not.toEqual(thrownAt);
     expect(dart.shift?.x).not.toBe(0);
     const on = onBoard(dart.landing, pose);
     expect(dart.hit).toEqual(hitTest(on, state.geometry));
