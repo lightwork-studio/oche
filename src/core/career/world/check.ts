@@ -146,7 +146,9 @@ function checkEntries({ entries, playerId, season }: World, progress: Progress):
   must(areUnique(entries), "an entry twice");
   for (const id of entries) {
     const plan = planOf(id);
-    must(plan.season === season && plan.feeds === undefined, "an entry that can't be");
+    // Next season's events can be entered already, but none after them.
+    must(plan.season === season || plan.season === season + 1, "an entry of another season");
+    must(plan.feeds === undefined, "an entry for a qualifier itself");
     must(!progress.finished.has(id), "an entry for a finished event");
   }
 }

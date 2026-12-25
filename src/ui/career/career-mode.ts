@@ -1,5 +1,4 @@
-import { careerApi } from "../../core/career/career";
-import { TOUR } from "../../core/career/tour/tour";
+import { CAREER, TOUR } from "../../core/career/game";
 import type { Career } from "../../core/career/types";
 import { careerSaves } from "../../platform/career-save";
 import { desktopBridge } from "../../platform/desktop";
@@ -32,7 +31,6 @@ export interface CareerModeOptions {
  */
 export function createCareerMode(options: CareerModeOptions): SceneFactory {
   const { storage, onQuit } = options;
-  const api = careerApi(TOUR);
   const saves = storage === null ? null : careerSaves(storage);
   const loaded = saves?.load();
   const kept = loaded?.status === "loaded" ? loaded.value : (options.fresh?.() ?? null);
@@ -49,7 +47,7 @@ export function createCareerMode(options: CareerModeOptions): SceneFactory {
   return switchScenes((go: GoTo) => {
     const office = (career: Career | null, page: Page = { kind: "office" }): SceneFactory =>
       createCareerScene({
-        api,
+        api: CAREER,
         tour: TOUR,
         career,
         page,
@@ -68,7 +66,7 @@ export function createCareerMode(options: CareerModeOptions): SceneFactory {
         };
         const game = createCareerGame({
           career,
-          api,
+          api: CAREER,
           page,
           keep,
           pace: () => ctx.settings.get().opponentPace ?? OPPONENT_PACES[0],
@@ -81,7 +79,7 @@ export function createCareerMode(options: CareerModeOptions): SceneFactory {
     if (kept?.match != null) {
       return options.atBoard === true ? board(kept) : office(kept, { kind: "match" });
     }
-    const waits = kept !== null && api.waiting(kept).kind === "match";
+    const waits = kept !== null && CAREER.waiting(kept).kind === "match";
     return office(kept, waits ? { kind: "match" } : { kind: "office" });
   });
 }

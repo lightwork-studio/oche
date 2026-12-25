@@ -1,4 +1,4 @@
-import { careerApi } from "../../core/career/career";
+import { CAREER } from "../../core/career/game";
 import {
   type CareerMatch,
   type LegRecord,
@@ -10,7 +10,6 @@ import {
 import { snapshotMatch } from "../../core/career/match/save";
 import { fromTheDecider, simulateLegs } from "../../core/career/match/simulate";
 import { ATTRIBUTES } from "../../core/career/player/attributes";
-import { TOUR } from "../../core/career/tour/tour";
 import type { LengthSize } from "../../core/career/tour/types";
 import type { Career, NewCareer } from "../../core/career/types";
 import { createRngStream } from "../../core/rng";
@@ -23,8 +22,6 @@ import { createCareerMode } from "../../ui/career/career-mode";
  * A real career on the real tour for the test scenarios, at a match: somebody with a card and a good arm, in
  * the first round of their first Floor Event. Everything after that is the game's own.
  */
-const api = careerApi(TOUR);
-
 function player(seed: string, size: LengthSize): NewCareer {
   return {
     seed,
@@ -42,7 +39,7 @@ const EVENT = "1:floor-01";
 
 /** The career, with a match of the Floor Event due. */
 export function atFloorEvent(seed: string, size: LengthSize = "short"): Career {
-  const made = api.create(player(seed, size));
+  const made = CAREER.create(player(seed, size));
   const { world } = made;
   const people = world.people.map((p) =>
     p.id === world.playerId ? { ...p, card: { since: world.season, until: world.season + 1 } } : p,
@@ -54,16 +51,16 @@ export function atFloorEvent(seed: string, size: LengthSize = "short"): Career {
     money: { ...made.money, account: 20_000 },
     world: { ...world, people },
   };
-  career = api.enter(career, EVENT);
+  career = CAREER.enter(career, EVENT);
   for (let steps = 0; career.world.due?.event !== EVENT; steps++) {
     if (steps > 60) throw new Error("the Floor Event never comes");
-    const waits = api.waiting(career);
-    if (waits.kind === "match") career = api.takeOn(career, "simulate");
+    const waits = CAREER.waiting(career);
+    if (waits.kind === "match") career = CAREER.takeOn(career, "simulate");
     else if (waits.kind === "message") {
-      const [choice] = api.viewMessage(career, waits.message).choices;
+      const [choice] = CAREER.viewMessage(career, waits.message).choices;
       if (choice === undefined) throw new Error("a message has no answer");
-      career = api.answer(career, waits.message.id, choice.id);
-    } else career = api.goOn(career);
+      career = CAREER.answer(career, waits.message.id, choice.id);
+    } else career = CAREER.goOn(career);
   }
   return career;
 }
@@ -93,7 +90,7 @@ export function boardAt({ setup: change = {}, legs: before = 0, on = 0 }: BoardA
       storage: memorySaveStorage(),
       atBoard: true,
       fresh() {
-        const career = api.takeOn(atFloorEvent(ctx.seed), "play");
+        const career = CAREER.takeOn(atFloorEvent(ctx.seed), "play");
         if (career.match === null) throw new Error("no match is at the board");
         const { snapshot } = career.match;
         const setup = { ...snapshot.setup, ...change };

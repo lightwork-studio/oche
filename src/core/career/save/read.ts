@@ -219,14 +219,15 @@ const weekInPlay = fields<WeekInPlay>({
   opened: fields({ attributes: readAttributes, freshness, form }),
 });
 
-const look = fields<PlayerLook>({
+/** Also for what somebody fills in, so no career begins that couldn't be loaded again. */
+export const readLook = fields<PlayerLook>({
   face: text(500),
   shirt: text(40),
   walkOn: text(40),
   hand: choice(["right", "left"]),
 });
 
-const options = fields<CareerOptions>({
+export const readOptions = fields<CareerOptions>({
   difficulty: choice(DIFFICULTIES),
   size: choice(LENGTH_SIZES),
   training: choice(TRAINING_SPEEDS),
@@ -482,11 +483,11 @@ const career = fields<Career>({
   },
   step: count,
   world,
-  look,
+  look: readLook,
   attributes: readAttributes,
   freshness,
   form,
-  options,
+  options: readOptions,
   money,
   plan,
   week: weekInPlay,

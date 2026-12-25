@@ -45,7 +45,7 @@ export const DRILL_TEXTS: Readonly<
 });
 
 /** Points for one slot at 0, before anything else counts. */
-const POINTS_PER_SLOT = 2.6;
+const POINTS_PER_SLOT = 1.9;
 /** How fast that shrinks on the way to 100. */
 const STEEPNESS = 1.2;
 

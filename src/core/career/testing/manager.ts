@@ -61,8 +61,13 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
 }
 
 function worthSchool(api: CareerApi, career: Career): boolean {
-  return api.strength(career).average >= 62;
+  return api.strength(career).average >= 72;
 }
+
+/** What stays in the account: without a card, the School's fee and a trip or two. */
+const RESERVE = { card: 500, none: 1300 } as const;
+/** From here on somebody without a card gets fresh for the School in week 1. */
+const RESTS_FROM = 50;
 
 function planned(api: CareerApi, career: Career): Career {
   let next = career;
@@ -74,16 +79,17 @@ function planned(api: CareerApi, career: Career): Career {
     if (worthSchool(api, career)) enter.push("school-first");
     if (enter.some((k) => !next.plan.enter.includes(k))) next = api.setPlan(next, { enter });
   }
+  const reserve = card ? RESERVE.card : RESERVE.none;
   for (const purchase of wishes(next, average)) {
     const { ok, price, weekly } = api.previewPurchase(next, purchase);
-    if (ok && next.money.account > 2 * price + 30 * weekly + 500) next = api.buy(next, purchase);
+    if (ok && next.money.account > price + 20 * weekly + reserve) next = api.buy(next, purchase);
   }
-  return api.setPlan(next, { thisWeek: weekFor(next) });
+  return api.setPlan(next, { thisWeek: weekFor(next, card) });
 }
 
 /** What lags behind most, by what it counts for, comes first. */
-function weekFor(career: Career): readonly Activity[] {
-  const { attributes, freshness, belongings, money } = career;
+function weekFor(career: Career, card: boolean): readonly Activity[] {
+  const { attributes, freshness, belongings, money, world } = career;
   const worth = (a: Attribute): number =>
     OVERALL_WEIGHTS[a] *
     (1 - attributes[a] / 100) ** 1.2 *
@@ -95,12 +101,15 @@ function weekFor(career: Career): readonly Activity[] {
   });
   const works = belongings.job && money.account < 3000;
   const tired = freshness < 60;
+  if (!card && (world.week >= RESTS_FROM || world.week <= 2)) {
+    return [train(0), { do: "rest" }, { do: "rest" }, { do: "rest" }, { do: "rest" }];
+  }
   return [
     tired ? { do: "rest" } : train(0),
     works ? { do: "work" } : train(1),
     train(0),
     freshness < 85 ? { do: "rest" } : train(2),
-    works && money.account < 900 ? { do: "work" } : train(1),
+    works && money.account < RESERVE.none ? { do: "work" } : train(1),
   ];
 }
 
