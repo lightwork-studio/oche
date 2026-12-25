@@ -2,7 +2,7 @@ import { createBoardCache } from "../board/board-cache";
 import { type BoardGeometry, createBoardGeometry } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
 import { currentLeg, type MatchState } from "../match/match";
-import { type DartOutcome, type HitScorer, scoreDart, scoredHit } from "../match/rules";
+import { type DartOutcome, type HitScorer, scoreDart, scoredHit, staysOnOne } from "../match/rules";
 import { BULL_AIM, NO_AIM } from "../play/conditions";
 import type { Rng } from "../rng";
 import type { Vec2 } from "../vec2";
@@ -200,7 +200,8 @@ export function chooseAim(
   const solver = checkoutSolver(geometry, scorer);
   const outcomeOf = (target: Target) => {
     const { hit, canFinish } = solver.scored(target);
-    return scoreDart(remaining, hit, canFinish, solver.finishesOne);
+    const canLeaveOne = solver.finishesOne || staysOnOne(remaining, hit.score);
+    return scoreDart(remaining, hit, canFinish, canLeaveOne);
   };
 
   const route = solver.find(remaining, dartsLeft);
