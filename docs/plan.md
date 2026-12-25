@@ -513,7 +513,8 @@ from playing, and the game tells them.
   from the run's file and its backup the next time. Once another run has the file, everything newer than the
   backup is lost, and once that has the backup too, all of the run since the profile was last saved. That is the
   whole run if the profile was held since before it started. One tab alone has the same limit, when its next run
-  takes the file while the profile is held.
+  takes the file while the profile is held. The end of a run is also lost when the tab closes while the run's file
+  is damaged and its backup can't be read.
 - **What can still count twice.**
   - A run with a stand-in, open in a window that sleeps or left in a backup, while eight or more later runs of
     its kind are counted elsewhere: it is off the profile's list by then, and gets a new number.
