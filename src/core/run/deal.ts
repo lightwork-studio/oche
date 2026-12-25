@@ -1,6 +1,7 @@
 import { checksum } from "../checksum";
 import { findCharacter } from "../content/cast";
 import { drawHazards, everyoneOn, type Ladder, venueOf } from "../content/ladder";
+import { LEANS } from "../content/lean";
 import type { ContentRegistry } from "../content/registry";
 import type { ContentKind } from "../content/schema";
 import { DataError, readNumber, readObject } from "../plain";
@@ -102,7 +103,10 @@ export function dealKey(ladder: Ladder, content: ContentRegistry): string {
   if (known !== undefined) return known;
   const pools = ladder.venues.flatMap((v) => v.hazards?.pool ?? []);
   const twists = [...(ladder.cards?.riskier.twists ?? []), ...(ladder.cards?.safer.twists ?? [])];
-  const people = everyoneOn(ladder).map((id) => [id, findCharacter(id)?.quirk ?? null] as const);
+  const people = everyoneOn(ladder).map((id) => {
+    const { quirk = null, lean } = findCharacter(id) ?? {};
+    return [id, quirk, lean === undefined ? null : LEANS[lean]] as const;
+  });
   const quirks = people.flatMap(([, quirk]) => quirk ?? []);
   const effects = [...new Set([...pools, ...twists, ...quirks])].sort().map((id) => {
     if (!content.has(id)) return [id];

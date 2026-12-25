@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { Vec2 } from "../src/core/vec2";
 import { count } from "../src/ui/count";
+import { characterOn } from "./content";
 import { advance, expect, readState, scenarioUrl, sendInput, test, waitForReady } from "./support";
 
 type State = Awaited<ReturnType<typeof readState>>;
@@ -75,6 +76,7 @@ test.describe("a leg against the AI", () => {
   }) => {
     // A whole leg through the hook, which can take a while on CI's software WebGL.
     test.setTimeout(120_000);
+    const foe = characterOn("leg-e2e-2");
     await page.goto(scenarioUrl("run-start", "leg-e2e-2"));
     await waitForReady(page);
     const start = await read(page);
@@ -82,7 +84,7 @@ test.describe("a leg against the AI", () => {
       phase: "aiming",
       seats: [
         { kind: "human", name: "You" },
-        { kind: "ai", id: "quiz-setter", name: "Moira" },
+        { kind: "ai", id: foe.id, name: foe.name },
       ],
       scores: [501, 501],
       turn: 0,
@@ -112,7 +114,7 @@ test.describe("a leg against the AI", () => {
           // The AI's dart flies like the player's, with the player's reticle hidden.
           sawOpponent = true;
           expect(game.darts.at(-1)?.stuck).toBe(false);
-          await expect(page.getByTestId("turn-name")).toHaveText("Moira's throw");
+          await expect(page.getByTestId("turn-name")).toHaveText(`${foe.name}'s throw`);
           await expect(page.getByTestId("reticle")).toBeHidden();
           await expectHudOnScreen(page);
         }
@@ -174,11 +176,12 @@ test.describe("a leg against the AI", () => {
     await page.getByTestId("shop-continue").click();
     await advance(page, 20);
     const next = await read(page);
+    const nextFoe = characterOn("leg-e2e-2", 1);
     expect(next.game).toMatchObject({
       phase: "aiming",
       seats: [
         { kind: "human", name: "You" },
-        { kind: "ai", id: "raffle-seller", name: "Len" },
+        { kind: "ai", id: nextFoe.id, name: nextFoe.name },
       ],
       scores: [501, 501],
       // The opponent starts the second leg.
@@ -197,7 +200,7 @@ test.describe("a leg against the AI", () => {
       streak: { level: 0 },
     });
     await expect(page.getByTestId("result")).toBeHidden();
-    await expect(page.getByTestId("turn-name")).toHaveText("Len's throw");
+    await expect(page.getByTestId("turn-name")).toHaveText(`${nextFoe.name}'s throw`);
     await expect(page.getByTestId("run-leg")).toHaveText("Leg 2 of 13");
     await expectHudOnScreen(page);
   });
