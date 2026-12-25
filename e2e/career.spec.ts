@@ -226,6 +226,27 @@ test("a draw of 128 is followed by section, by round and by player", async ({ pa
   await expect(page.getByTestId("career-round-matches").locator(".career-result")).toHaveCount(64);
 });
 
+test("the lines of a draw meet at the largest writing too, where it is higher than its board", async ({
+  page,
+}) => {
+  await open(page, "career-draw");
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.locator("[data-text-size]").evaluate((root) => {
+      (root as HTMLElement).dataset.textSize = "largest";
+    });
+    await drawFrame(page);
+    const heights = await page
+      .locator(".career-column-cells")
+      .evaluateAll((columns) => columns.map((c) => Math.round(c.getBoundingClientRect().height)));
+    expect(heights).toHaveLength(4);
+    expect(new Set(heights).size, `${width}x${height}: ${heights}`).toBe(1);
+  }
+});
+
 test("the calendar says what can be entered and why not, and enters it", async ({ page }) => {
   await open(page, "career-calendar");
   await page.getByTestId("career-filter-all").click();

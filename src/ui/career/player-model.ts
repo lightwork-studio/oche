@@ -91,7 +91,7 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
     card:
       person.card === null
         ? "No Circuit Card."
-        : `Circuit Card since ${seasonName(person.card.since)}, good until the end of ${seasonName(person.card.until)}.`,
+        : `Circuit Card since ${person.card.since < 1 ? "before your time" : seasonName(person.card.since)}, good until the end of ${seasonName(person.card.until)}.`,
     seasons: [...person.seasons].reverse().map((s) => ({
       season: sentence(seasonName(s.season)),
       place: s.place === null ? "–" : ordinal(s.place),
