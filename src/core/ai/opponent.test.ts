@@ -1,5 +1,7 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { createBoardGeometry, NO_MODIFIERS, setSegmentValue } from "../board/geometry";
+import { createBoardGeometry, NO_MODIFIERS, scaleRing, setSegmentValue } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
 import { trebleMultiplier, treblesFinish } from "../content/fixtures";
 import type { EffectFactory } from "../content/schema";
@@ -8,7 +10,7 @@ import { currentLeg, type MatchState, reduce, startMatch } from "../match/match"
 import { scoreDart, scoredHit } from "../match/rules";
 import { BULL_AIM, NO_AIM } from "../play/conditions";
 import { createRng, type Rng } from "../rng";
-import { findCheckout } from "./checkout";
+import { CHECKOUT_BOARDS, findCheckout } from "./checkout";
 import {
   bestScoringTarget,
   chooseAim,
@@ -422,5 +424,23 @@ describe("opponent aim", () => {
     state = reduce(state, { type: "throw", hit: hitTest({ x: 0, y: 166 }, board) }).state;
     expect(state.winner).toBe(0);
     expect(() => opponentThrow(state, board, STRONG, createRng("x"))).toThrow();
+  });
+});
+
+describe("the ranking of the beds", () => {
+  it("doesn't hold on to a board whose routes have made room for others", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const prepare = (bull: number): WeakRef<object> => {
+      const geometry = createBoardGeometry(scaleRing(NO_MODIFIERS, "bull", bull));
+      prepareOpponent(MEDIUM, geometry);
+      return new WeakRef(geometry);
+    };
+    const boards = Array.from({ length: CHECKOUT_BOARDS + 2 }, (_, i) => prepare(0.6 + i / 100));
+    // A WeakRef made in this turn holds what it refers to until the turn is over.
+    await new Promise((done) => setTimeout(done));
+    collect();
+    expect(boards[0]?.deref()).toBeUndefined();
+    expect(boards.at(-1)?.deref()).toBeDefined();
   });
 });
