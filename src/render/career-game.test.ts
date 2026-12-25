@@ -644,9 +644,11 @@ describe("stopping", () => {
   });
 
   it("gives up: every leg left goes to them, and the match is lost", () => {
-    const table = sitDown(atBoard(SHORT));
+    // Long enough for both to throw in it, whoever starts.
+    const table = sitDown(atBoard({ ...SHORT, startScore: 170 }));
     play(table.game, (g) => legs(g) === 1);
     const [won] = table.game.now().match.legs;
+    expect(won?.tallies[0].darts).toBeGreaterThan(0);
     table.game.giveUp();
     expect(table.done?.match).toBeNull();
     expect(table.kept.at(-1)).toBe(table.done);
