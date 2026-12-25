@@ -170,6 +170,18 @@
   gap: 0 calc(14 * var(--u));
 }
 
+/* The cards are wider, and with the largest writing they leave out the opponent's small talk. What they do
+   stays. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-screen[data-kind="choice"]
+  .hud-screen-card {
+  width: min(calc(760 * var(--u)), calc(100% - 32 * var(--u)));
+}
+
+[data-text-size="largest"] .hud-opponent .hud-opponent-about {
+  display: none;
+}
+
 /* The largest writing leaves the title no room for its small talk, and makes its card a little wider. */
 [data-text-size="largest"] .hud-title-card {
   width: min(calc(400 * var(--u)), calc(100% - 128 * var(--u)));

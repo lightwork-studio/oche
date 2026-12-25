@@ -6,6 +6,7 @@ import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/content/quirks";
 import { twistDetail } from "../src/core/content/twists";
 import type { Vec2 } from "../src/core/vec2";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { NOTICES } from "../src/ui/hud-model";
 import { bossReward } from "./content";
 import {
@@ -199,8 +200,8 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("quirk-detail")).toHaveText(
         quirkDetail(GAME_CONTENT.get("last-orders")),
       );
-      await expect(page.getByTestId("player-0")).toContainText("starts");
-      await expect(page.getByTestId("player-1")).not.toContainText("starts");
+      await expect(page.getByTestId("player-0")).toContainText("Starts");
+      await expect(page.getByTestId("player-1")).not.toContainText("Starts");
     });
   }
 
@@ -487,7 +488,9 @@ test.describe("a habit", () => {
     [800, 600],
     [600, 900],
   ] as const) {
-    test(`fits the opponent cards with every twist at ${width}×${height}`, async ({ page }) => {
+    test(`fits the opponent cards with every twist in every text size at ${width}×${height}`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height });
       await open(page, "run-choice");
       const twists = GAME_CONTENT.ofKind("twist").map((def) => ({
@@ -496,8 +499,10 @@ test.describe("a habit", () => {
         text: def.description,
       }));
       const found = await page.evaluate(
-        ({ twists, habits, abouts }) => {
+        ({ sizes, twists, habits, abouts }) => {
           const found: string[] = [];
+          const root = document.querySelector<HTMLElement>("[data-text-size]");
+          if (root === null) throw new Error("the page has no text size");
           const screen = document.querySelector(".hud-screen-card");
           const cards = [...document.querySelectorAll(".hud-opponent")];
           if (screen === null || cards.length !== 2) throw new Error("the cards aren't on show");
@@ -507,7 +512,9 @@ test.describe("a habit", () => {
             e.hidden = false;
             e.textContent = words;
           };
-          for (const twist of twists) {
+          const all = sizes.flatMap((size) => twists.map((twist) => ({ size, twist })));
+          for (const { size, twist } of all) {
+            root.dataset.textSize = size;
             for (const habit of habits) {
               for (const card of cards) {
                 set(card, ".hud-opponent-about", abouts);
@@ -516,7 +523,7 @@ test.describe("a habit", () => {
                 set(card, ".hud-opponent-twist-detail", twist.detail);
                 set(card, ".hud-opponent-twist-text", twist.text);
               }
-              const what = `${twist.name}, ${habit.slice(0, 22)}`;
+              const what = `${size}, ${twist.name}, ${habit.slice(0, 22)}`;
               for (const card of cards) {
                 const over = Math.max(
                   card.scrollHeight - card.clientHeight,
@@ -538,6 +545,7 @@ test.describe("a habit", () => {
           return found;
         },
         {
+          sizes: TEXT_SIZES,
           twists,
           habits: QUIRKS.filter((q) => !q.rule).map((q) => `${q.label}: ${q.name}. ${q.about}`),
           abouts: wordiest([...CAST.values()].map((c) => c.about)),
