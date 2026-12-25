@@ -36,25 +36,19 @@ export function careerFromTitle(): SceneFactory {
  * `data-files`: "locked", as it opens, "damaged", or "full" for a disk without room. "" for nothing.
  */
 export function careerInTrouble(): SceneFactory {
-  return (ctx) => {
-    const files = memorySaveStorage();
-    careerSaves(files).save(sampleCareer("pub"), { over: true });
-    const { dataset } = document.documentElement;
-    dataset.files ??= "locked";
-    const storage: SaveStorage = {
-      ...files,
-      read(file) {
-        if (dataset.files === "locked") throw new Error("the file is in use");
-        return dataset.files === "damaged" ? "{ not a save" : files.read(file);
-      },
-      write(file, text) {
-        if (dataset.files === "full") throw new Error("the disk is full");
-        files.write(file, text);
-      },
-    };
-    return createCareerShell(
-      (onCareer) => createRunScene({ storage: memorySaveStorage(), onCareer }),
-      (onQuit) => createSavedCareer(storage, { onQuit }),
-    )(ctx);
+  const files = memorySaveStorage();
+  careerSaves(files).save(sampleCareer("pub"), { over: true });
+  // Looked up only once there is a page.
+  const now = (): string | undefined => document.documentElement.dataset.files;
+  const storage: SaveStorage = {
+    ...files,
+    read(file) {
+      if ((now() ?? "locked") === "locked") throw new Error("the file is in use");
+      return now() === "damaged" ? "{ not a save" : files.read(file);
+    },
+    write(file, text) {
+      if (now() === "full") throw new Error("the disk is full");
+      files.write(file, text);
+    },
   };
 }
