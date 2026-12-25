@@ -528,3 +528,28 @@ test("the arrow keys get to the end of a counter that ends in free slots", async
   await page.keyboard.press("ArrowUp");
   await expect(page.locator(".hud-shop button:focus")).toHaveCount(1);
 });
+
+test("Enter doesn't leave the shop from what is only read there", async ({ page }) => {
+  test.setTimeout(60_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop", "1"));
+  await waitForReady(page);
+  await resizeTo(page, { width: 1280, height: 720 });
+  await setSize(page, "largest");
+  const shop = page.getByTestId("shop");
+  const free = page.getByTestId("shop-owned").locator("li").last();
+  const sets = page.locator(".hud-shop-sets");
+  for (const read of [free, sets]) {
+    await expect(read).toHaveAttribute("tabindex", "0");
+    await read.focus();
+    await page.keyboard.press("Enter");
+    await advance(page, 200);
+    await expect(shop).toBeVisible();
+    await expect(read).toBeFocused();
+  }
+  // With the focus on nothing in the shop, it is the way on.
+  await sets.evaluate((e) => e.blur());
+  await page.keyboard.press("Enter");
+  await advance(page, 200);
+  await expect(shop).toBeHidden();
+});

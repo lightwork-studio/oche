@@ -27,7 +27,8 @@ import { traitIcon } from "./trait-icons";
  *
  * **Mouse and keyboard.** Every control is a button, so Tab and Enter or Space work as anywhere, and the
  * arrow keys and the gamepad move the focus (`focus.ts`). On top of that, while the shop is on show, the number keys buy the item with that number (the
- * counter's from 1, then the staples), R rerolls, and Enter continues when no button has the focus.
+ * counter's from 1, then the staples), R rerolls, and Enter continues when nothing in the shop has the focus.
+ * On the sets and the free slot, which only take the focus to be scrolled to, it does nothing.
  * Only the first nine items have a number key, and only they show one: the game's shop has five,
  * and a shop with more is bought from with the mouse or Tab past the ninth. A button clicked with
  * the mouse gives the focus back, so Enter after a click on Reroll continues rather than rerolling
@@ -173,9 +174,9 @@ export function createShopPanel(
       return;
     }
     if (isKey(e, "onward")) {
-      // A focused button takes Enter as its own click.
-      const focused = win.document.activeElement;
-      if (focused instanceof HTMLButtonElement && box.contains(focused)) return;
+      // A focused button takes Enter as its own click. The sets and the free slot have nothing to press, and it
+      // isn't the way on from there either: the player is reading.
+      if (box.contains(win.document.activeElement)) return;
       e.preventDefault();
       leaveShop();
       return;
