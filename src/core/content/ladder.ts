@@ -198,11 +198,12 @@ function bossLeg(
  * up to level 4, where the numbers may swap, the rings ice over and the air is thin; a leg at the
  * League Final has two of six, and the last one always the spotlight.
  *
- * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 or 7 more
- * than the leg's own opponent and finishes 3 points more often. The riskier card carries a twist that
- * costs the player legs or can, and pays 50 gold for the win, and more for the harshest; the safer card
- * carries a milder one and pays 10. Two twists can be on either card, because they cut both ways. A boss
- * pays more than a riskier card does before its extra.
+ * From the second venue on, every leg but the boss's offers a choice. The rival's strength is an average
+ * 6 or 7 above the leg's own opponent's and 3 points more at the doubles. Then each of the two leans their
+ * own way (`lean.ts`): the rival still has the higher average, but may well finish less often. The riskier
+ * card carries a twist that costs the player legs or can, and pays 50 gold for the win, and more for the
+ * harshest; the safer card carries a milder one and pays 10. Two twists can be on either card, because
+ * they cut both ways. A boss pays more than a riskier card does before its extra.
  *
  * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
  * Time and a boss's clock cost depends on how the bot hurries, which is a guess (`docs/simulator.md`).

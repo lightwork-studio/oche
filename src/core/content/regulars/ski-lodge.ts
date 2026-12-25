@@ -15,7 +15,7 @@ export const SKI_LODGE_REGULARS: readonly Character[] = [
       head: "wide",
       skin: "#87573b",
       shade: "#6a4029",
-      hair: { style: "loops", colour: "#e9e4da" },
+      hair: { style: "plaited-bun", colour: "#e9e4da" },
       brows: "stern",
       eyes: "dots",
       nose: "button",

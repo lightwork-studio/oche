@@ -3,7 +3,7 @@
  * own (`Look`), so anybody can wear them, and `ui/portrait-regulars.ts` draws them.
  */
 export type RegularsBackdrop = "checks" | "scales";
-export type RegularsHair = "pompadour" | "windswept" | "flat-top" | "loops" | "pigtails";
+export type RegularsHair = "pompadour" | "windswept" | "flat-top" | "plaited-bun" | "pigtails";
 export type RegularsHat = "bucket" | "sunhat" | "boater" | "gull" | "hood" | "beret" | "toque";
 export type RegularsEyes = "side" | "happy";
 export type RegularsMouth = "tongue";

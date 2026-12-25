@@ -110,15 +110,26 @@ export const REGULARS_HAIR: Readonly<
       ),
     ],
   }),
-  // Two plaits rolled up over the ears.
-  loops: (c) => ({
+  // Combed up smooth, into a plait wound round on top.
+  "plaited-bun": (c, f) => ({
     back: [
-      inked(`${oval(23, 56, 15)}${oval(97, 56, 15)}`, c),
-      line(`${oval(23, 56, 8.5)}${oval(97, 56, 8.5)}M23 53V59M97 53V59`, INK, FINE),
+      inked(
+        "M60 4Q69 1 75 7Q85 9 85 18Q86 27 76 30Q69 36 60 33Q51 36 44 30Q34 27 35 18Q35 9 45 7Q51 1 60 4Z",
+        c,
+      ),
+      // Strands from above and from below in turns, each tucked under the next one.
+      line(
+        "M38 11Q46 14 46 25M49 5Q58 11 59 26M62 4.5Q71 11 72 26M76 8Q81 12 82 21M39 28.5Q50 26 55 12M52 32Q63 26 68 12M65 32Q76 27 79 13",
+        INK,
+        FINE,
+      ),
     ],
     front: [
-      inked("M31 56Q30 28 60 27T89 56Q82 40 60 36Q38 40 31 56Z", c),
-      line("M60 28V36M46 31Q42 35 39 41M74 31Q78 35 81 41", INK, FINE),
+      inked(
+        `M${n(60 - f.half - 1)} 60Q${n(60 - f.half - 3)} 28 60 27T${n(60 + f.half + 1)} 60Q${n(60 + f.half - 5)} 43 60 39Q${n(60 - f.half + 5)} 43 ${n(60 - f.half - 1)} 60Z`,
+        c,
+      ),
+      line("M60 29V37M49 30Q44 35 39 43M71 30Q76 35 81 43", INK, FINE),
     ],
   }),
   // Tied high, and not in the same direction.
