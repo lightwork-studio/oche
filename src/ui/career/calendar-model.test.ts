@@ -116,6 +116,22 @@ describe("the lists of the calendar", () => {
   });
 });
 
+describe("an event for others only, on the days of one the player is in", () => {
+  it("isn't listed as one for the player, and says whom it is for", () => {
+    const floors = calendarIn(pub).filter((p) => p.kind === "floor");
+    const clash = floors.filter(({ id }) => {
+      const { entry } = pub.api.previewEvent(pub.career, id);
+      return !entry.ok && entry.why === "same-days";
+    });
+    expect(clash.length).toBeGreaterThan(0);
+    const listed = calendarOf(pub, "mine").rows.map((r) => r.event);
+    for (const { id } of clash) {
+      expect(listed).not.toContain(id);
+      expect(eventOf(pub, id)?.text).toContain("Circuit Card");
+    }
+  });
+});
+
 describe("what an event takes", () => {
   it("is what was paid once it is entered, whatever a trip costs by now", () => {
     const { id } = nextOf(pub, "challenge");

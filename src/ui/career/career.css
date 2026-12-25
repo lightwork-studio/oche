@@ -2028,8 +2028,7 @@ button.career-slot:hover {
 .career-trouble {
   display: flex;
   flex-direction: column;
-  align-self: center;
-  justify-self: center;
+  justify-content: center;
   gap: var(--kit-space-4);
   max-width: calc(560 * var(--u));
   margin: auto;

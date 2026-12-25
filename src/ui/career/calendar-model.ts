@@ -88,7 +88,7 @@ export function calendarOf(source: CareerSource, filter: CalendarFilter): Calend
   for (const plan of calendarIn(source)) {
     // A qualifier is entered with the event it is for.
     if (plan.kind === "qualifier") continue;
-    const preview = source.api.previewEvent(source.career, plan.id);
+    const preview = previewOf(source, plan);
     const check = preview.entry;
     const state = stateOf(source, plan, check);
     const yours = state === "entered" || isIn(source, plan.id);
@@ -117,6 +117,22 @@ export function calendarOf(source: CareerSource, filter: CalendarFilter): Calend
           ? "You aren't entered for anything. The board won't come to you."
           : "Nothing here this season.",
   };
+}
+
+/**
+ * What entering takes. An event the player could never play is only said to be on the same days as another
+ * where it is, so what keeps them out of the others of its kind is said there, too.
+ */
+function previewOf(source: CareerSource, plan: EventPlan): EventPreview {
+  const { api, career } = source;
+  const preview = api.previewEvent(career, plan.id);
+  if (preview.entry.ok || preview.entry.why !== "same-days") return preview;
+  for (const { id, kind } of calendarIn(source)) {
+    if (kind !== plan.kind || id === plan.id) continue;
+    const { entry } = api.previewEvent(career, id);
+    if (!entry.ok && BARRED.includes(entry.why)) return { ...preview, entry };
+  }
+  return preview;
 }
 
 function shown(
@@ -268,7 +284,7 @@ export interface EventView {
 export function eventOf(source: CareerSource, event: EventId): EventView | null {
   const plan = planIn(source, event);
   if (plan === null) return null;
-  const preview = source.api.previewEvent(source.career, event);
+  const preview = previewOf(source, plan);
   const check = preview.entry;
   const state = stateOf(source, plan, check);
   const leave = source.api.previewLeave(source.career, event);
