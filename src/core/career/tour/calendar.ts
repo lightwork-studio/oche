@@ -226,7 +226,7 @@ function drafts(): Draft[] {
       name: "The Seaside Matchplay",
       week: 30,
       size: 32,
-      when: knockout(32, [WED, THU, FRI, SAT, SUN]),
+      when: knockout(32, [THU, FRI, SAT, SUN, SUN]),
       losers: [12_500, 22_500, 35_000, 65_000, 125_000],
       winner: 225_000,
       total: 1_000_000,
@@ -238,7 +238,7 @@ function drafts(): Draft[] {
       name: "The Double-In",
       week: 41,
       size: 32,
-      when: knockout(32, [WED, THU, FRI, SAT, SUN]),
+      when: knockout(32, [THU, FRI, SAT, SUN, SUN]),
       losers: [7500, 20_000, 35_000, 50_000, 80_000],
       winner: 150_000,
       total: 750_000,
@@ -264,10 +264,10 @@ function drafts(): Draft[] {
       week: 46,
       size: 32,
       when: [
-        ["Group stage 1", TUE],
-        ["Group stage 2", WED],
-        ["Group stage 3", THU],
-        ...knockout(16, [FRI, SAT, SUN, SUN]),
+        ["Group stage 1", THU],
+        ["Group stage 2", THU],
+        ["Group stage 3", FRI],
+        ...knockout(16, [SAT, SAT, SUN, SUN]),
       ],
       losers: [0, 0, 0, 20_000, 35_000, 60_000, 100_000],
       winner: 200_000,
@@ -436,20 +436,40 @@ function seasonOf(season: number): Season {
   return made;
 }
 
+/**
+ * What an event paid, as a share of what it pays in the career's own seasons. The two before it
+ * still have the smaller purses of real years past, so the rankings a career starts with are as
+ * high as the real ones, and rise in its first two seasons. Only ranking events had smaller ones.
+ */
+export function purseOf({ season, kind, ranking }: Pick<EventPlan, "season" | "kind" | "ranking">) {
+  if (season > 0 || !ranking) return 1;
+  if (kind === "world") return season === 0 ? 1 : 0.5;
+  return 0.8;
+}
+
 function makeSeason(season: number): Season {
   const events = drafts()
     .map(({ key, when, losers, feeds, ...plan }): EventPlan => {
+      const purse = purseOf({ ...plan, season });
       const rounds = when.map(
         ([name, day, week = 0], i): RoundPlan => ({
           name,
           week,
           day,
           length: matchLength(plan.kind, i, when.length),
-          loser: losers[i] ?? 0,
+          loser: purse * (losers[i] ?? 0),
         }),
       );
       const target = feeds === undefined ? {} : { feeds: `${season}:${feeds}` };
-      return { ...plan, ...target, id: `${season}:${key}`, season, rounds };
+      return {
+        ...plan,
+        ...target,
+        id: `${season}:${key}`,
+        season,
+        rounds,
+        winner: purse * plan.winner,
+        total: purse * plan.total,
+      };
     })
     .sort(
       (a, b) => firstDay(a) - firstDay(b) || (rankOf.get(a.kind) ?? 0) - (rankOf.get(b.kind) ?? 0),
