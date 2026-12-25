@@ -1349,6 +1349,10 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
+.career-event-rounds td:nth-child(2) {
+  white-space: nowrap;
+}
+
 .career-event-rounds :is(th, td):last-child,
 .career-compare :is(th, td):not(:first-child),
 .career-path :is(th, td):last-child {
@@ -1605,6 +1609,12 @@ button.career-slot:hover {
 
 .career-curve-number[data-side="right"] {
   left: 0;
+}
+
+.career-curve-number[data-side="beside"] {
+  bottom: 0;
+  left: calc(18 * var(--u));
+  line-height: 1;
 }
 
 .career-curve-number[data-side="middle"] {

@@ -211,8 +211,10 @@ export function curve(view: Curve, testId: string): HTMLElement {
     // The number stands on the few that matter. All of them are in the table.
     if (points.length <= 6 || p === best || i === placed.length - 1) {
       const number = text(el("span", "career-curve-number"), p.text);
-      number.dataset.side = i === 0 ? "right" : i === placed.length - 1 ? "left" : "middle";
-      number.dataset.under = String(p.y < 25);
+      // A line that climbs from the first point goes through the place over it.
+      const climbs = i === 0 && (placed[1]?.y ?? p.y) < p.y;
+      const side = i === 0 ? "right" : i === placed.length - 1 ? "left" : "middle";
+      number.dataset.side = climbs ? "beside" : side;
       dot.append(number);
     }
     plot.append(dot);

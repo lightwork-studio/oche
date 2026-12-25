@@ -284,7 +284,8 @@ export function messagesOf(source: CareerSource): readonly MessageRow[] {
   ];
 }
 
-function messageRow({ career, api }: CareerSource, message: Message): MessageRow {
+function messageRow(source: CareerSource, message: Message): MessageRow {
+  const { career, api } = source;
   const { from, title, text, choices } = api.viewMessage(career, message);
   return {
     id: message.id,
@@ -292,12 +293,22 @@ function messageRow({ career, api }: CareerSource, message: Message): MessageRow
     title,
     text,
     when: dates(message.week, 0, message.week, 0),
-    read: message.read,
+    read: message.read || isPast(source, message),
     asks: choices.length > 0 && message.answer === null,
     choices,
     answer: choices.find(({ id }) => id === message.answer)?.label ?? null,
     event: eventOf(message.cause),
   };
+}
+
+/** Whether it only told of a match that has long been played. */
+function isPast(source: CareerSource, { cause }: Message): boolean {
+  if (cause.type !== "draw") return false;
+  const { season, week } = source.career.world;
+  const plan = planIn(source, cause.event);
+  if (plan === null) return true;
+  const last = plan.week + (plan.rounds.at(-1)?.week ?? 0);
+  return plan.season < season || last < week;
 }
 
 function eventOf(cause: MessageCause): EventId | null {
