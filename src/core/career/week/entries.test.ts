@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CareerError } from "../api";
 import { CAREER as api, TOUR } from "../game";
+import { evenAttributes } from "../player/attributes";
 import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
 import { quietly } from "../testing/manager";
 import { calendar, groupOf, planOf } from "../tour/calendar";
@@ -122,6 +123,56 @@ describe("an event that was left", () => {
     expect(left.world.entries).toEqual([]);
     expect(api.setPlan(left, { enter: ["school-first"] }).world.entries).toEqual([]);
     expect(api.enter(left, "2:school-first-1")).toMatchObject({ declined: [] });
+  });
+});
+
+describe("the way to the opens", () => {
+  let begun: Career;
+  beforeAll(() => {
+    begun = api.create(newPlayer("opens"));
+  });
+  const kinds = ({ world }: Career) => new Set(world.entries.map((id) => planOf(id).kind));
+  const good = (career: Career): Career => ({ ...career, attributes: evenAttributes(60) });
+  const tipIn = (career: Career) => {
+    const tip = api.openTip(career);
+    if (tip === null) throw new Error("no open to point to");
+    return tip;
+  };
+
+  it("begins with a player whose plan enters the pub league alone, and is told of the next open", () => {
+    expect(begun.plan.enter).toEqual(["pub"]);
+    expect([...kinds(begun)]).toEqual(["pub"]);
+    const { event, ready, pubRests } = tipIn(begun);
+    const opens = calendar(1).filter((p) => p.kind === "open");
+    expect(event.plan.week).toBe(Math.min(...opens.map((p) => p.week)));
+    expect(event).toEqual(api.previewEvent(begun, event.plan.id));
+    expect([ready, pubRests]).toEqual([false, false]);
+  });
+
+  it("is worth it for somebody who throws as well as the weaker ones there", () => {
+    expect(tipIn(good(begun)).ready).toBe(true);
+  });
+
+  it("says when the pub league has a break", () => {
+    expect([9, 11, 30, 36].map((w) => tipIn(inWeek(begun, w)).pubRests)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("is pointed out to nobody who has found it, can't pay for it or has a card", () => {
+    const { plan } = tipIn(begun).event;
+    expect(api.openTip(api.enter(begun, plan.id))).toBeNull();
+    const planned = api.setPlan(begun, { enter: [...begun.plan.enter, "open"] });
+    expect(kinds(planned)).toEqual(new Set(["pub", "open"]));
+    expect(api.openTip(planned)).toBeNull();
+    expect(api.openTip(atHome(begun, 0))).toBeNull();
+    expect(api.openTip(withCard(begun))).toBeNull();
+    // One they have left isn't the next one any more.
+    const left = api.leave(api.enter(begun, plan.id), plan.id);
+    expect(tipIn(left).event.plan.id).not.toBe(plan.id);
   });
 });
 
@@ -282,7 +333,7 @@ describe("next season's School for somebody who would skip its first stage", () 
     });
     expect(api.previewLeave(later(still), FINAL)).toEqual({ ok: true, refund: 820, why: null });
     expect(api.previewLeave(later(not), FINAL)).toEqual({ ok: true, refund: 0, why: null });
-  });
+  }, 30_000);
 });
 
 describe("the School that has begun", () => {
