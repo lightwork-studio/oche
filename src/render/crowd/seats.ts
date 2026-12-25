@@ -124,7 +124,7 @@ const HALL_CROWDS: Readonly<Record<HallId, Crowd>> = {
       { x: 0.13, y: -0.455, z: 0.86, size: 0.32, facing: -0.2, wears: "nothing" },
       // The players on the next boards, each in the shirt of another club.
       ...[-4.1, -2.35, -1.75, 1.9, 2.5, 4.3].map((x, i) => ({
-        clothes: HALL_SHIRTS[i % HALL_SHIRTS.length],
+        clothes: HALL_SHIRTS[i % HALL_SHIRTS.length] ?? HALL_SHIRTS[0],
         x: (x * OCHE_DISTANCE) / (OCHE_DISTANCE + 3.7),
         y: -0.012 - 0.014 * (i % 3),
         z: -3.7,
