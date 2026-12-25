@@ -21,14 +21,20 @@ const EVENT = "3:floor-07";
 
 /**
  * A real career on the real tour for the test scenarios, with a match due in the first round of a Floor
- * Event: the sample's player, who has been given a card. The seed deals the opponent's darts and everything
- * after them.
+ * Event: the sample's player with somebody else's card, as only a player with one gets in. The seed deals
+ * the opponent's darts and everything after them.
  */
 export function atFloorEvent(seed: string): Career {
   const sample = sampleCareer("tour");
   const { world } = sample;
-  const card = { since: world.season, until: world.season + 1 };
-  const people = world.people.map((p) => (p.id === world.playerId ? { ...p, card } : p));
+  const from = world.people.filter((p) => p.card !== null).at(-1);
+  const people = world.people.map((p) =>
+    p === from
+      ? { ...p, card: null }
+      : p.id === world.playerId
+        ? { ...p, card: from?.card ?? null }
+        : p,
+  );
   const free = CAREER.setPlan(
     { ...sample, world: { ...world, seed, people, entries: [] } },
     { enter: [] },

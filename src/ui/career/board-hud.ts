@@ -42,12 +42,11 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     text(el("span"), "Sets"),
     text(el("span"), "Legs"),
   );
-  // The way out stands right beside what is left.
-  rows[0].element.append(route);
   table.append(head, ...rows.map((r) => r.element));
   const round = el("div", "career-board-round", "career-board-round");
   score.append(event, table, round);
-  corner.append(visit, score);
+  // The way out stands right beside what is left.
+  corner.append(visit, box("career-board-foot", score, route));
 
   // Under the board
   const call = el("div", "career-board-call", "callout");
@@ -224,7 +223,9 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       head,
       ...card.rows.map((r) => {
         const tr = el("tr");
-        tr.append(cell("td", r.values[0]), cell("th", r.label), cell("td", r.values[1]));
+        const label = cell("th", r.label);
+        label.setAttribute("scope", "row");
+        tr.append(cell("td", r.values[0]), label, cell("td", r.values[1]));
         return tr;
       }),
     );
