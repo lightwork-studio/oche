@@ -941,13 +941,13 @@ describe("a boss in the game", () => {
   it("is announced with their rule before the leg, which waits for the player to step up", () => {
     const storage = savedAfter(2);
     const game = inRun("ignored", { storage });
-    expect(game.run()).toMatchObject({ leg: 2, screen: "boss", opponent: "Peg" });
+    expect(game.run()).toMatchObject({ leg: 2, screen: "boss", opponent: "Dot" });
     expect(game.waiting).toBe(true);
     expect(game.boss).toBe(true);
     expect(game.hudRun()).toMatchObject({
       screen: "boss",
       starts: true,
-      foe: { id: "landlady", gold: 60, quirk: { id: "last-orders", rule: true } },
+      foe: { id: "quiz-host", gold: 60, quirk: { id: "quiz-night", rule: true } },
     });
     // Nothing plays under the announcement, neither the player nor the clock.
     const { state } = game;

@@ -12,7 +12,8 @@ import { currentLeg } from "../core/match/match";
 import type { HitScorer } from "../core/match/rules";
 import type { PlayConfig, PlayState } from "../core/play/play";
 import { PLAYER } from "../core/run/run";
-import { chooseTarget, dartInHand, type InHand, targetNow } from "./bot";
+import { BOSS_ANSWERS } from "./boss-answers";
+import { bestPaying, chooseTarget, dartInHand, type InHand, targetNow } from "./bot";
 import type { SkillPolicy } from "./policy";
 
 /**
@@ -29,6 +30,7 @@ import type { SkillPolicy } from "./policy";
  *   Business** the same from the moment a part of the board shuts, since feeding comes after that.
  * - **Shuts Up Shop**, **Closed for Inspection**: nothing here. No bot aims for points at a number that
  *   is shut (`chooseTarget`), and the shut ones are dark on the board.
+ * - **The other bosses' rules**: in `boss-answers.ts`.
  * - **Last Orders**: nothing here either. The bot feels the shorter clock (`human.ts`), and goes for
  *   trebles as it is.
  *
@@ -48,7 +50,7 @@ const CLOSE = 100;
 /** With this or less one dart can finish. */
 const ONE_DART = 40;
 
-interface Situation extends InHand {
+export interface Situation extends InHand {
   readonly state: PlayState;
   /** What the opponent has left. */
   readonly theirs: number;
@@ -57,10 +59,12 @@ interface Situation extends InHand {
   readonly bed: (label: string) => Target | null;
   /** The bot's best bed for points among the numbers this visit hasn't hit. */
   readonly spread: () => Target;
+  /** The treble or bull that pays most on average, for somebody who looks at the board as it is. */
+  readonly richest: () => Target;
 }
 
 /** Where to aim against a quirk, or null to play on as ever. */
-type Answer = (at: Situation) => Target | null;
+export type Answer = (at: Situation) => Target | null;
 
 /** The number a habit is about, as its card says it. */
 const segmentOf = (id: string): number => GAME_CONTENT.get(id).effect.numbers.segment ?? 0;
@@ -88,6 +92,7 @@ export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
     const shut = shutNumbers(GAME_CONTENT.get(id), state.inForce[id] ?? null);
     return remaining > FINISH && shut.length > 0 ? spread() : null;
   },
+  ...BOSS_ANSWERS,
 });
 
 /** Where a bot that has read the card aims the dart in its hand. The player's visit must be in play. */
@@ -112,6 +117,7 @@ export const answering: AimChoice = (policy, state, config) => {
     theirs: leg.scores[1 - PLAYER] ?? 0,
     hit,
     bed: (label) => openBed(geometry, label, hand.scorer),
+    richest: () => bestPaying(geometry, policy.aimSigmaMm, hand.scorer),
     spread: () =>
       chooseTarget(
         policy,

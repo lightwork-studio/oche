@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import { STANDARD_ORDER } from "../src/core/board/geometry";
+import { bossRuleDetail, bossRuleStatus } from "../src/core/content/boss-rules";
 import { CAST, characterOf } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { quirkDescription, quirkDetail, quirkStatus, WISE } from "../src/core/content/quirks";
+import type { ContentDef } from "../src/core/content/schema";
 import { twistDetail } from "../src/core/content/twists";
 import type { Vec2 } from "../src/core/vec2";
 import { NOTICES } from "../src/ui/hud-model";
@@ -44,38 +46,55 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   "unlucky-number": { on: true },
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
+  "quiz-night": { asks: 20, answer: "right" },
+  "snowed-under": {
+    hits: [
+      [17, 2],
+      [16, 2],
+      [15, 2],
+    ],
+    buried: [
+      { number: 20, dug: [] },
+      { number: 19, dug: [] },
+      { number: 18, dug: [] },
+    ],
+  },
+  seconded: { seconded: [20, 19, 18, 17] },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
+
+const detailOf = (def: ContentDef) => bossRuleDetail(def) ?? quirkDetail(def);
 
 /** Every habit and house rule, with all the words the HUD can have for it. */
 const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((def) => ({
   rule: def.kind === "rule",
   name: def.name,
   about: quirkDescription(def),
-  detail: quirkDetail(def),
-  status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
-    follows: true,
-    lostMs: 6900,
-  }),
+  detail: detailOf(def),
+  status:
+    bossRuleStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE) ??
+    quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
+      follows: true,
+      lostMs: 6900,
+    }),
 }));
 
-/** The bosses in the order they wait, with their rule. */
-const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ opponent, purse }) => {
-  if (opponent === undefined) return [];
-  const { name, role, about, quirk } = characterOf(opponent);
-  const rule = GAME_CONTENT.get(quirk ?? "");
-  return [
-    {
+/** The bosses in the order they wait, both of every venue, with their rule. */
+const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ waiting, purse }) =>
+  (waiting ?? []).map((id) => {
+    const { name, role, about, quirk } = characterOf(id);
+    const rule = GAME_CONTENT.get(quirk ?? "");
+    return {
       name,
       role,
       about,
       ruleName: rule.name,
       ruleAbout: quirkDescription(rule),
-      detail: quirkDetail(rule),
+      detail: detailOf(rule),
       purse: `+${purse} gold for the win`,
-    },
-  ];
-});
+    };
+  }),
+);
 
 const wordiest = (texts: readonly string[]): string =>
   texts.reduce((a, b) => (b.length > a.length ? b : a));

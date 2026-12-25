@@ -1,0 +1,433 @@
+import { type BoardModifiers, scaleRing } from "../board/geometry";
+import type { Hit } from "../board/hit-test";
+import { defineEffect, type EffectState, type LegSoFar } from "../effects/effect";
+import type { ScoredHit } from "../match/rules";
+import { assertWhole, dartsOf, fieldsOf, QUIRK_PRIORITY, shutOut } from "./quirks";
+import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
+
+/**
+ * The house rules that aren't made of `houseRule`'s pieces (`quirks.ts`): one factory each, for the
+ * second boss of every venue. The same holds for them as for every quirk: they run last, start each
+ * leg afresh, shut nothing for good and are said in words here, the numbers filled in from the data.
+ *
+ * - **Quiz Night** asks the player for a number every visit. A right answer throws the rival, and a
+ *   wrong one is as good as a tip to her.
+ * - **Tide Table** turns every round: the trebles are wide and the doubles narrow, and then the other
+ *   way round, with a wider bull.
+ * - **Snowed Under** buries a number the player has hit three times until they have hit two others.
+ * - **Seconded** counts the player's trebles as singles before a single of the same number in the visit.
+ *
+ * Unlike the older rules, burying and seconding take hold with the dart that does it and not when the
+ * darts are pulled out, so digging a number out pays with the next dart. The marks on the board
+ * (`boardMarks`) follow the same state, so they always show what the next dart scores.
+ */
+
+const SEGMENTS = 20;
+
+/** The number Dot asks for in the leg's first round: an easy one to start with. */
+export const FIRST_QUESTION = 20;
+
+/** Whether the player answered this round's question: not yet, right, or wrong once their visit is over. */
+export const ANSWERS_GIVEN = Object.freeze(["open", "right", "wrong"] as const);
+type Answer = (typeof ANSWERS_GIVEN)[number];
+
+export type QuizState = { readonly asks: number; readonly answer: Answer };
+
+const QUIZ_START: QuizState = Object.freeze({ asks: FIRST_QUESTION, answer: "open" });
+
+const hits = (darts: readonly { readonly hit: Hit }[], segment: number): boolean =>
+  darts.some((d) => d.hit.segment === segment);
+
+/**
+ * Quiz Night: every round the board asks the player for a number, never the same twice running. Once a
+ * dart of theirs is in it, in any ring, the rival scatters `stumped` times as wide in their next
+ * visit, and `sure` times, which is narrower, when none of the visit was. The next question comes
+ * from the leg's stream, when the rival's visit is over.
+ */
+export const quizNight = defineFactory({
+  type: "quiz-night",
+  priority: QUIRK_PRIORITY,
+  scope: "player",
+  numbers: { stumped: { min: 1, max: 4 }, sure: { min: 0.3, max: 1 } },
+  create: ({ id, priority, scope, numbers }) =>
+    defineEffect<QuizState>({
+      id,
+      priority,
+      scope,
+      initialState: QUIZ_START,
+      modifyConditions: (c, { state }) => {
+        if (state.answer === "open") return c;
+        const by = state.answer === "right" ? numbers.stumped : numbers.sure;
+        return { ...c, rivalScatter: c.rivalScatter * by };
+      },
+      assertState: (state, leg) => {
+        const { asks, answer } = fieldsOf(state, ["asks", "answer"], "a quiz");
+        assertWhole(asks, SEGMENTS, "asks");
+        if (asks === 0) throw new RangeError("asks must be a number of the board: 0");
+        if (leg.rival.visits.length === 0 && asks !== FIRST_QUESTION) {
+          throw new RangeError(`the first question asks for the ${FIRST_QUESTION}, not ${asks}`);
+        }
+        const wanted = answersAfter(leg, asks as number);
+        if (!wanted.includes(answer as Answer)) {
+          throw new RangeError(`answer must be ${wanted.join(" or ")}: ${String(answer)}`);
+        }
+      },
+      onDartLanded: (dart, { state, dart: info }) =>
+        info.own && state.answer === "open" && dart.hit.segment === state.asks
+          ? { ...state, answer: "right" }
+          : state,
+      onVisitEnd: (visit, { state, owner, rng }) => {
+        if (visit.player === owner) {
+          return state.answer === "right" ? state : { ...state, answer: "wrong" };
+        }
+        // One of the other nineteen.
+        const next = rng.int(1, SEGMENTS - 1);
+        return { asks: next < state.asks ? next : next + 1, answer: "open" };
+      },
+      onLegEnd: () => QUIZ_START,
+    }),
+});
+
+/**
+ * What the answer to `asks` can be after `leg`: given by the darts of the player's visit in play, or by
+ * their last one until the rival's next is over. With as many visits thrown by both and none in play
+ * it depends on who started, which the leg doesn't say.
+ */
+function answersAfter({ visits, darts, rival }: LegSoFar, asks: number): readonly Answer[] {
+  const last = visits.at(-1);
+  const inPlay: Answer = hits(darts, asks) ? "right" : "open";
+  if (last === undefined || darts.length > 0) return [inPlay];
+  const given: Answer = hits(last.darts, asks) ? "right" : "wrong";
+  if (rival.darts.length > 0 || visits.length > rival.visits.length) return [given];
+  return visits.length < rival.visits.length ? [inPlay] : [inPlay, given];
+}
+
+/** The rival's visits finished this leg. The round in play is one more. */
+export type TideState = { readonly rounds: number };
+
+const TIDE_START: TideState = Object.freeze({ rounds: 0 });
+
+/** Whether the trebles are wide in the round after `rounds` of them, and the doubles narrow. */
+const highWater = ({ rounds }: TideState): boolean => rounds % 2 === 0;
+
+/**
+ * Tide Table: at high water the trebles are `wide` times as wide and the doubles `narrow` times, and at
+ * low water the other way round, with bulls `bull` times as wide. The tide turns every round, which is
+ * over when the rival's visit is. It is high in the first. The rival lives by it, and scatters `rival`
+ * times as wide as their strength says, which is narrower.
+ */
+export const tideTable = defineFactory({
+  type: "tide-table",
+  priority: QUIRK_PRIORITY,
+  scope: "everyone",
+  numbers: {
+    wide: { min: 1, max: 3 },
+    narrow: { min: 0.2, max: 1 },
+    bull: { min: 1, max: 2 },
+    rival: { min: 0.3, max: 1 },
+  },
+  create: ({ id, priority, scope, numbers: { wide, narrow, bull, rival } }) =>
+    defineEffect<TideState>({
+      id,
+      priority,
+      scope,
+      initialState: TIDE_START,
+      modifyBoard: (m: BoardModifiers, { state }) => {
+        if (highWater(state)) return scaleRing(scaleRing(m, "treble", wide), "double", narrow);
+        const low = scaleRing(scaleRing(m, "treble", narrow), "double", wide);
+        return scaleRing(scaleRing(low, "outerBull", bull), "bull", bull);
+      },
+      modifyConditions: (c) => ({ ...c, rivalScatter: c.rivalScatter * rival }),
+      assertState: (state, leg) => {
+        const { rounds } = fieldsOf(state, ["rounds"], "a tide table");
+        const wanted = leg.rival.visits.length;
+        if (rounds !== wanted) throw new RangeError(`rounds must be ${wanted}: ${String(rounds)}`);
+      },
+      onVisitEnd: (visit, { state, owner }) =>
+        visit.player === owner ? state : { rounds: state.rounds + 1 },
+      onLegEnd: () => TIDE_START,
+    }),
+});
+
+/** A buried number, and the others that were hit since. */
+export type Buried = { readonly number: number; readonly dug: readonly number[] };
+
+/** How deep the snow lies: how often each number was hit since it was last buried, and what is buried. */
+export type SnowState = {
+  readonly hits: readonly (readonly [number: number, times: number])[];
+  readonly buried: readonly Buried[];
+};
+
+const NO_SNOW: SnowState = Object.freeze({ hits: Object.freeze([]), buried: Object.freeze([]) });
+
+interface SnowNumbers {
+  /** Hits that bury a number. */
+  readonly buries: number;
+  /** Other numbers that dig it out again. */
+  readonly digs: number;
+}
+
+/** `state` after a dart of the player's that counted for `segment`, or for no number. */
+function snowed(state: SnowState, segment: number | null, n: SnowNumbers): SnowState {
+  // A dart in a buried number counts for none: it digs nothing out.
+  if (segment === null) return state;
+  const buried = state.buried
+    .map(({ number, dug }) => ({
+      number,
+      dug: dug.includes(segment) ? dug : [...dug, segment],
+    }))
+    .filter(({ dug }) => dug.length < n.digs);
+  const times = (state.hits.find(([s]) => s === segment)?.[1] ?? 0) + 1;
+  const others = state.hits.filter(([s]) => s !== segment);
+  return times >= n.buries
+    ? { hits: others, buried: [...buried, { number: segment, dug: [] }] }
+    : { hits: [...others, [segment, times]], buried };
+}
+
+/**
+ * Snowed Under: once the player has hit a number `buries` times, in any of its rings and over any number
+ * of visits, it is buried and scores nothing for them until they have hit `digs` other numbers. Then
+ * its count starts again. The bull is never buried, and digs nothing out.
+ */
+export const snowedUnder = defineFactory({
+  type: "snowed-under",
+  priority: QUIRK_PRIORITY,
+  scope: "player",
+  numbers: {
+    buries: { min: 2, max: 9, integer: true },
+    digs: { min: 1, max: 3, integer: true },
+  },
+  create: ({ id, priority, scope, numbers }) =>
+    defineEffect<SnowState>({
+      id,
+      priority,
+      scope,
+      initialState: NO_SNOW,
+      changesPoints: true,
+      scoreHit: (scored, { state }) =>
+        state.buried.some((b) => b.number === scored.hit.segment) ? shutOut(scored) : scored,
+      assertState: (state, leg) => {
+        fieldsOf(state, ["hits", "buried"], "the snow");
+        const wanted = JSON.stringify(
+          dartsOf(leg).reduce((s, { hit }) => snowed(s, hit.segment, numbers), NO_SNOW),
+        );
+        // Field by field, so that the order the save has them in makes no difference.
+        const { hits, buried } = state as SnowState;
+        const plain = {
+          hits,
+          buried: Array.isArray(buried)
+            ? buried.map((b: Buried | null) => ({ number: b?.number, dug: b?.dug }))
+            : buried,
+        };
+        if (JSON.stringify(plain) !== wanted) {
+          throw new RangeError(`the snow must be ${wanted}: ${JSON.stringify(plain)}`);
+        }
+      },
+      onDartLanded: (dart, { state, dart: info }) =>
+        info.own ? snowed(state, dart.hit.segment, numbers) : state,
+      onLegEnd: () => NO_SNOW,
+    }),
+});
+
+/** The numbers whose single the player has hit in the visit in play. */
+export type SecondedState = { readonly seconded: readonly number[] };
+
+const NONE_SECONDED: SecondedState = Object.freeze({ seconded: Object.freeze([]) });
+
+function secondedBy(state: SecondedState, { ring, segment }: Hit): SecondedState {
+  if (ring !== "single" || segment === null || state.seconded.includes(segment)) return state;
+  return { seconded: [...state.seconded, segment] };
+}
+
+/** What a treble is worth when it scores no more than the single of its number. */
+function asSingle(scored: ScoredHit): ScoredHit {
+  const { hit } = scored;
+  // The ring stays: it is a treble, and doesn't second the next one.
+  return { ...scored, hit: { ...hit, score: Math.floor(hit.score / 3) } };
+}
+
+/**
+ * Seconded: a treble of the player's scores as a single until a dart of theirs in the same visit has hit
+ * the single of its number.
+ */
+export const seconded = defineFactory({
+  type: "seconded",
+  priority: QUIRK_PRIORITY,
+  scope: "player",
+  numbers: {},
+  create: ({ id, priority, scope }) =>
+    defineEffect<SecondedState>({
+      id,
+      priority,
+      scope,
+      initialState: NONE_SECONDED,
+      changesPoints: true,
+      scoreHit: (scored, { state }) => {
+        const { ring, segment } = scored.hit;
+        const waits = ring === "treble" && segment !== null && !state.seconded.includes(segment);
+        return waits ? asSingle(scored) : scored;
+      },
+      assertState: (state, leg) => {
+        const { seconded } = fieldsOf(state, ["seconded"], "a motion");
+        const wanted = JSON.stringify(
+          leg.darts.reduce((s, { hit }) => secondedBy(s, hit), NONE_SECONDED).seconded,
+        );
+        if (JSON.stringify(seconded) !== wanted) {
+          throw new RangeError(`seconded must be ${wanted}: ${JSON.stringify(seconded)}`);
+        }
+      },
+      onDartLanded: (dart, { state, dart: info }) =>
+        info.own ? secondedBy(state, dart.hit) : state,
+      onVisitEnd: () => NONE_SECONDED,
+      onLegEnd: () => NONE_SECONDED,
+    }),
+});
+
+export const BOSS_RULE_FACTORIES: readonly EffectFactory[] = Object.freeze([
+  quizNight,
+  tideTable,
+  snowedUnder,
+  seconded,
+]);
+
+/** The house rules of the venues' second bosses, in the venues' order. Names and copy are our own. */
+export const BOSS_RULE_CONTENT: readonly ContentDef[] = Object.freeze([
+  {
+    id: "quiz-night",
+    kind: "rule",
+    name: "Quiz Night",
+    description:
+      "Every visit the board asks you for a number. Hit it and she is stumped. Miss it and she throws far better.",
+    rarity: "legendary",
+    tags: ["aim", "nerves"],
+    effect: { type: "quiz-night", numbers: { stumped: 1.2, sure: 0.65 } },
+  },
+  {
+    id: "tide-table",
+    kind: "rule",
+    name: "Tide Table",
+    description:
+      "High and low water take turns. High: wide trebles, narrow doubles. Low: wide doubles and bull, narrow trebles. He knows it by heart.",
+    rarity: "legendary",
+    tags: ["board"],
+    effect: { type: "tide-table", numbers: { wide: 1.5, narrow: 0.2, bull: 1.25, rival: 0.75 } },
+  },
+  {
+    id: "snowed-under",
+    kind: "rule",
+    name: "Snowed Under",
+    description:
+      "Hit a number three times and snow buries it: nothing for you there until you hit three others.",
+    rarity: "legendary",
+    tags: ["board"],
+    effect: { type: "snowed-under", numbers: { buries: 3, digs: 3 } },
+  },
+  {
+    id: "seconded",
+    kind: "rule",
+    name: "Seconded",
+    description:
+      "Your trebles count as singles until a single of that number, in the same visit, has seconded them.",
+    rarity: "legendary",
+    tags: ["board"],
+    effect: { type: "seconded", numbers: {} },
+  },
+]);
+
+/** What to do about one of these rules, for the card and the HUD. Null for any other quirk. */
+export function bossRuleDetail({ effect }: ContentDef): string | null {
+  switch (effect.type) {
+    case "quiz-night":
+      return "Any ring of the number will do";
+    case "tide-table":
+      return "Low water is for the bull and the finish";
+    case "snowed-under":
+      return "Go round the board, or dig it out";
+    case "seconded":
+      return "First the big single, then the treble";
+    default:
+      return null;
+  }
+}
+
+/** What one of these rules is doing now, in short lines for the HUD. Null for any other quirk. */
+export function bossRuleStatus(
+  { effect }: ContentDef,
+  inForce: EffectState,
+  now: EffectState,
+): string[] | null {
+  switch (effect.type) {
+    case "quiz-night": {
+      const { asks, answer } = now as QuizState;
+      if (answer === "open") return [`The question: ${asks}`];
+      return [answer === "right" ? "Right: stumped for a visit" : "Wrong: throws far better"];
+    }
+    case "tide-table":
+      return highWater(inForce as TideState)
+        ? ["High water: wide trebles"]
+        : ["Low water: wide doubles and bull"];
+    case "snowed-under": {
+      const { hits, buried } = now as SnowState;
+      const { buries = 0, digs = 0 } = effect.numbers;
+      // The one that was buried first is the first to come free.
+      const first = buried[0];
+      const next = hits.filter(([, times]) => times === buries - 1).map(([number]) => number);
+      return [
+        ...(first === undefined ? [] : [`Buried: ${buried.map((b) => b.number).join(", ")}`]),
+        ...(first === undefined
+          ? []
+          : [`${first.number} is free after ${digs - first.dug.length} more`]),
+        // The latest are the ones the player is likely to hit again.
+        ...(next.length === 0 ? [] : [`One more buries: ${next.slice(-3).join(", ")}`]),
+      ];
+    }
+    case "seconded": {
+      const { seconded } = now as SecondedState;
+      return seconded.length === 0
+        ? ["No treble seconded yet"]
+        : [`Seconded: ${seconded.join(", ")}`];
+    }
+    default:
+      return null;
+  }
+}
+
+/** What a house rule marks on the board for whoever's visit is on show. */
+export interface BoardMarks {
+  /** The number it asks for, or null when it asks for none, or has its answer. */
+  readonly asked: number | null;
+  /** The numbers under the snow, which score nothing. */
+  readonly buried: readonly number[];
+  /** The numbers whose treble is worth no more than the single. */
+  readonly noTreble: readonly number[];
+}
+
+export const NO_MARKS: BoardMarks = Object.freeze({
+  asked: null,
+  buried: Object.freeze([]),
+  noTreble: Object.freeze([]),
+});
+
+const ALL_NUMBERS: readonly number[] = Object.freeze(
+  Array.from({ length: SEGMENTS }, (_, i) => i + 1),
+);
+
+/** The marks of a quirk with the state `now`, in the player's visit when `yours`. */
+export function boardMarks({ effect }: ContentDef, now: EffectState, yours: boolean): BoardMarks {
+  // They are all rules for the player's darts alone.
+  if (!yours) return NO_MARKS;
+  switch (effect.type) {
+    case "quiz-night": {
+      const { asks, answer } = now as QuizState;
+      return answer === "open" ? { ...NO_MARKS, asked: asks } : NO_MARKS;
+    }
+    case "snowed-under":
+      return { ...NO_MARKS, buried: (now as SnowState).buried.map((b) => b.number) };
+    case "seconded": {
+      const { seconded } = now as SecondedState;
+      return { ...NO_MARKS, noTreble: ALL_NUMBERS.filter((n) => !seconded.includes(n)) };
+    }
+    default:
+      return NO_MARKS;
+  }
+}

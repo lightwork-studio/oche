@@ -1,4 +1,5 @@
 import { NO_MODIFIERS } from "../board/geometry";
+import { bossRuleDetail } from "../content/boss-rules";
 import { GAME_CONTENT } from "../content/game";
 import { type Ladder, type OpponentDef, opponentAt, venueOf } from "../content/ladder";
 import { quirkDescription, quirkDetail } from "../content/quirks";
@@ -420,7 +421,8 @@ export function quirkInfo(id: string, content: ContentRegistry): QuirkInfo {
   if (def.kind !== "habit" && def.kind !== "rule") throw new RangeError(`${id} isn't a quirk`);
   const { name } = def;
   const description = quirkDescription(def);
-  return { id, rule: def.kind === "rule", name, description, detail: quirkDetail(def) };
+  const detail = bossRuleDetail(def) ?? quirkDetail(def);
+  return { id, rule: def.kind === "rule", name, description, detail };
 }
 
 /** The twist of the leg in play, as the card and the HUD name it. */

@@ -295,7 +295,7 @@ function spreadsOf(geometry: BoardGeometry, sigma: number): readonly Spread[] {
  * right upgrades the bull is worth more than the treble 20, and a person would see that. The
  * opponent AI has no upgrades to weigh up, so `chooseAim` only ranks the trebles as they are.
  */
-function bestPaying(geometry: BoardGeometry, sigma: number, scorer: HitScorer): Target {
+export function bestPaying(geometry: BoardGeometry, sigma: number, scorer: HitScorer): Target {
   let best: { target: Target; total: number } | null = null;
   for (const { target, hits } of spreadsOf(geometry, sigma)) {
     const total = hits.reduce((sum, { hit, share }) => sum + scorer(hit).hit.score * share, 0);

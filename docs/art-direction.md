@@ -149,6 +149,8 @@ about a character on their card, and for any other text with a voice.
 | Gideon    | The trophy polisher  | Tender, to a cup. Everything else leaves fingerprints.             |
 | Linus     | The first reserve    | Overjoyed to be asked. Expects to be sent back to the bench.       |
 | Hortense  | The chair            | Runs every leg as a meeting, and waits for no vote.                |
+| Dot       | The quiz host        | Hosts, on a microphone nobody asked for. The question is the trap. |
+| Enid      | The rule keeper      | By the book, with the page. Pleased when it is against you.        |
 
 Capitals are for Berta, and exclamation marks for those who mean them: Berta, Bram, and now and
 then somebody carried away. The words are data in

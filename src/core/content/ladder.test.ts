@@ -21,7 +21,7 @@ import { loadContent } from "./registry";
 import { VENUE_HAZARD_CONTENT } from "./venue-hazards";
 
 describe("the placeholder ladder", () => {
-  it("has 13 legs across 4 venues, in order, each venue with a boss at its end", () => {
+  it("has 13 legs across 4 venues, in order, each venue with two bosses at its end", () => {
     assertLadder(PLACEHOLDER_LADDER);
     expect(PLACEHOLDER_LADDER.legs).toHaveLength(13);
     expect(PLACEHOLDER_LADDER.venues.map((v) => v.id)).toEqual([
@@ -34,35 +34,40 @@ describe("the placeholder ladder", () => {
       0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3,
     ]);
     const bosses = PLACEHOLDER_LADDER.legs.flatMap((l, i) =>
-      l.opponent === undefined ? [] : [[i, l.opponent]],
+      l.waiting === undefined ? [] : [[i, ...l.waiting]],
     );
     expect(bosses).toEqual([
-      [2, "landlady"],
-      [5, "harbourmaster"],
-      [8, "lodge-keeper"],
-      [12, "chairwoman"],
+      [2, "landlady", "quiz-host"],
+      [5, "harbourmaster", "tide-caller"],
+      [8, "lodge-keeper", "avalanche-warden"],
+      [12, "chairwoman", "rule-keeper"],
     ]);
   });
 
   it("has a house rule for every boss, and nobody else has one", () => {
-    const waiting = PLACEHOLDER_LADDER.legs.flatMap((l) => l.opponent ?? []);
+    const waiting = PLACEHOLDER_LADDER.legs.flatMap((l) => l.waiting ?? []);
     const ruled = [...CAST.values()].filter(
       ({ quirk }) => quirk !== undefined && GAME_CONTENT.get(quirk).kind === "rule",
     );
     expect(ruled.map((c) => c.id).sort()).toEqual([...waiting].sort());
-    // Four rules of their own.
-    expect(new Set(ruled.map((c) => c.quirk)).size).toBe(4);
+    // Eight rules of their own, and none that nobody has.
+    expect(ruled.map((c) => c.quirk).sort()).toEqual(
+      GAME_CONTENT.ofKind("rule")
+        .map((d) => d.id)
+        .sort(),
+    );
+    expect(ruled).toHaveLength(8);
   });
 
   it("has about twenty regulars besides the bosses, and everybody in the cast plays", () => {
     const everyone = everyoneOn(PLACEHOLDER_LADDER);
     expect([...everyone].sort()).toEqual([...CAST.keys()].sort());
-    expect(everyone).toHaveLength(24);
+    expect(everyone).toHaveLength(26);
   });
 
   it("makes every leg harder than the last one like it, whoever plays it", () => {
-    const own = PLACEHOLDER_LADDER.legs.filter((l) => l.opponent === undefined);
-    const bosses = PLACEHOLDER_LADDER.legs.filter((l) => l.opponent !== undefined);
+    const own = PLACEHOLDER_LADDER.legs.filter((l) => l.waiting === undefined);
+    const bosses = PLACEHOLDER_LADDER.legs.filter((l) => l.waiting !== undefined);
     for (const legs of [own, bosses]) {
       for (let i = 1; i < legs.length; i++) {
         const [before, after] = [legs[i - 1]?.strength, legs[i]?.strength];
@@ -237,7 +242,7 @@ describe("the placeholder ladder", () => {
         ...v,
         regulars: (v.regulars ?? []).filter((r) => r !== id),
       })),
-      legs: legs.map((l, i) => (i === 2 ? { ...l, opponent: id } : l)),
+      legs: legs.map((l, i) => (i === 2 ? { ...l, waiting: [id] } : l)),
     });
     expect(() => assertLadderContent(waiting("regular"), GAME_CONTENT)).not.toThrow();
     const regulars = ["regular", "pool-shark", "quiz-setter", "landlady"];
@@ -267,8 +272,7 @@ describe("who plays where", () => {
       people.forEach(({ own, rival }, i) => {
         const leg = legOf(PLACEHOLDER_LADDER, i);
         const pool = venueOf(PLACEHOLDER_LADDER, i).regulars;
-        if (leg.opponent === undefined) expect(pool).toContain(own);
-        else expect(own).toBe(leg.opponent);
+        expect(leg.waiting ?? pool).toContain(own);
         expect(rival !== null).toBe(leg.rival !== undefined);
         if (rival !== null) expect(pool).toContain(rival);
       });
@@ -283,7 +287,7 @@ describe("who plays where", () => {
         const before = drawn.slice(0, i).map((l) => l.own);
         // Whoever the run's own draw has met changes nothing.
         expect(peopleAt(PLACEHOLDER_LADDER, seed, i, before)).toEqual({ own, rival });
-        if (legOf(PLACEHOLDER_LADDER, i).opponent !== undefined) return;
+        if (legOf(PLACEHOLDER_LADDER, i).waiting !== undefined) return;
         const met = [...before, own, ...(rival === null ? [] : [rival])];
         const now = peopleAt(PLACEHOLDER_LADDER, seed, i, met);
         expect(now).toEqual(peopleAt(PLACEHOLDER_LADDER, seed, i, met));
@@ -295,6 +299,37 @@ describe("who plays where", () => {
         if (rival !== null && free.length > 1) expect(free).toContain(now.rival);
         expect(now.own).not.toBe(now.rival);
       });
+    }
+  });
+
+  /** The legs bosses wait at, with the two of each. */
+  const bossLegs = PLACEHOLDER_LADDER.legs.flatMap((l, i) =>
+    l.waiting === undefined ? [] : [{ i, waiting: l.waiting }],
+  );
+
+  it("lets the seed say which of a venue's two bosses waits, each venue for itself", () => {
+    const many = Array.from({ length: 200 }, (_, i) => drawPeople(PLACEHOLDER_LADDER, `boss-${i}`));
+    for (const { i, waiting } of bossLegs) {
+      const first = many.filter((people) => people[i]?.own === waiting[0]).length;
+      // About every second run, and nobody else ever.
+      expect(first).toBeGreaterThan(70);
+      expect(first).toBeLessThan(130);
+      expect(new Set(many.map((people) => people[i]?.own))).toEqual(new Set(waiting));
+    }
+    // All sixteen ways through the four venues.
+    const ways = new Set(many.map((people) => bossLegs.map(({ i }) => people[i]?.own).join()));
+    expect(ways.size).toBe(16);
+  });
+
+  it("puts a venue's other boss at its end when an older run met the first as a regular", () => {
+    for (const seed of seeds) {
+      for (const { i, waiting } of bossLegs) {
+        const own = peopleAt(PLACEHOLDER_LADDER, seed, i).own;
+        const other = waiting.find((id) => id !== own);
+        expect(peopleAt(PLACEHOLDER_LADDER, seed, i, ["regular", own]).own).toBe(other);
+        // Whoever has met both meets the one the seed drew.
+        expect(peopleAt(PLACEHOLDER_LADDER, seed, i, [...waiting]).own).toBe(own);
+      }
     }
   });
 
@@ -364,15 +399,18 @@ describe("assertLadder", () => {
     ],
     ["a rival who finishes worse", change(3, { rival: { average: 90, checkoutRate: 0.1 } })],
     ["a rival at a boss's leg", change(2, { rival: { average: 90, checkoutRate: 0.5 } })],
-    ["somebody who isn't in the cast", change(2, { opponent: "nobody" })],
+    ["somebody who isn't in the cast", change(2, { waiting: ["nobody"] })],
     ["a regular who isn't in the cast", pool(0, ["regular", "nobody"])],
     ["a regular listed twice", pool(0, ["regular", "regular", "pool-shark"])],
-    ["somebody who waits at two legs", change(5, { opponent: "landlady" })],
+    ["a leg nobody waits at", change(2, { waiting: [] })],
+    ["somebody who waits at two legs", change(5, { waiting: ["harbourmaster", "landlady"] })],
+    ["somebody who waits at a leg twice", change(2, { waiting: ["landlady", "landlady"] })],
     ["a boss among the regulars", pool(0, ["regular", "pool-shark", "harbourmaster"])],
+    ["a venue's other boss among the regulars", pool(0, ["regular", "pool-shark", "quiz-host"])],
     ["a venue with fewer regulars than its legs need", pool(0, ["regular"])],
     [
       "a venue whose regulars may all have been met before",
-      pool(1, [...(base.venues[0]?.regulars ?? []), "deckhand", "tide-caller"]),
+      pool(1, [...(base.venues[0]?.regulars ?? []), "deckhand", "net-mender"]),
     ],
     ["part of a purse", change(2, { purse: 1.5 })],
     ["a purse past the top", change(2, { purse: 10_001 })],

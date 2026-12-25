@@ -10,11 +10,12 @@ import { ID_PATTERN } from "./schema";
  * **Who plays where.** The ladder says how strong a leg is, and the cast (`cast.ts`) who somebody
  * is. Every venue has regulars, and a run draws the people of its legs from them by its seed
  * (`peopleAt`), nobody twice, so two runs meet different people, and the same person can come
- * early in one and late in the next. A leg can also have somebody who always waits there
- * (`LadderLeg.opponent`): the venue's boss, on its last leg.
+ * early in one and late in the next. A leg can also have people of its own (`LadderLeg.waiting`): the
+ * venue's bosses, on its last leg. The run's seed says which one of them waits there.
  *
- * **Bosses.** A boss is a character whose quirk is a house rule (`content/quirks.ts`): a rule that
- * changes the whole leg. A boss leg offers no choice of opponent, and pays a purse of its own.
+ * **Bosses.** A boss is a character whose quirk is a house rule (`content/quirks.ts` and
+ * `content/boss-rules.ts`): a rule that changes the whole leg. Every venue has two, and a run meets
+ * one of them. A boss leg offers no choice of opponent, and pays a purse of its own.
  *
  * **Opponent choice.** A leg with a `rival` strength offers the player two opponent cards before it
  * starts (`run/choice.ts`): the riskier card, somebody at that strength, and the safer one, somebody
@@ -82,10 +83,10 @@ export interface LadderLeg {
    */
   readonly rival?: OpponentProfile;
   /**
-   * The ID of somebody who always waits at this leg, such as the venue's boss. They play no other
-   * leg. Left out, the leg draws from the venue's regulars. A leg with one has no rival.
+   * The IDs of the people one of whom waits at this leg, such as the venue's bosses, each once. They
+   * play no other leg. Left out, the leg draws from the venue's regulars. A leg with them has no rival.
    */
-  readonly opponent?: string;
+  readonly waiting?: readonly string[];
   /** Gold a win pays on a leg without cards, a whole number: a boss's purse. None when left out. */
   readonly purse?: number;
   /** Hazards of the venue's pool the leg always has. The rest of its hazards are drawn as ever. */
@@ -164,10 +165,10 @@ function leg(venue: string, own: OpponentProfile, rival?: OpponentProfile): Ladd
   return Object.freeze({ venue, strength: own, ...(rival === undefined ? {} : { rival }) });
 }
 
-/** The last leg of a venue, against its boss. */
+/** The last leg of a venue, against one of its bosses. */
 function bossLeg(
   venue: string,
-  id: string,
+  bosses: readonly string[],
   own: OpponentProfile,
   purse: number,
   hazards: readonly string[] = [],
@@ -175,7 +176,7 @@ function bossLeg(
   return Object.freeze({
     venue,
     strength: own,
-    opponent: id,
+    waiting: Object.freeze([...bosses]),
     purse,
     ...(hazards.length === 0 ? {} : { hazards: Object.freeze([...hazards]) }),
   });
@@ -183,7 +184,7 @@ function bossLeg(
 
 /**
  * Thirteen legs across four venues: three at each of the first three and four at the League Final,
- * each venue's last against its boss. The first opponent averages 36 a visit and finishes 14 % of
+ * each venue's last against one of its two bosses. The first opponent averages 36 a visit and finishes 14 % of
  * their darts at a double, a pub player a new player should beat. The climb is gentle as far as the
  * Ski Lodge, so that a middling player gets to leg 8, and steep from its boss on: the last opponents
  * play better than any league player, and only a good run with a good build beats them.
@@ -224,7 +225,6 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "deckhand",
         "net-mender",
         "ferry-captain",
-        "tide-caller",
         "lamp-keeper",
         "pool-shark",
         "raffle-seller",
@@ -243,7 +243,6 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "piste-basher",
         "ski-instructor",
         "mountain-guide",
-        "avalanche-warden",
         "ferry-captain",
         "quiz-setter",
       ),
@@ -272,9 +271,7 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "trophy-polisher",
         "first-reserve",
         "regular",
-        "tide-caller",
         "mountain-guide",
-        "avalanche-warden",
       ),
       hazards: LEAGUE_FINAL_HAZARDS,
     }),
@@ -282,17 +279,17 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
   legs: Object.freeze([
     leg("back-room", strength(36, 0.14)),
     leg("back-room", strength(40, 0.16)),
-    bossLeg("back-room", "landlady", strength(44, 0.18), 60),
+    bossLeg("back-room", ["landlady", "quiz-host"], strength(44, 0.18), 60),
     leg("harbour-bar", strength(48, 0.2), strength(54, 0.23)),
     leg("harbour-bar", strength(52, 0.22), strength(58, 0.25)),
-    bossLeg("harbour-bar", "harbourmaster", strength(56, 0.24), 70),
+    bossLeg("harbour-bar", ["harbourmaster", "tide-caller"], strength(56, 0.24), 70),
     leg("ski-lodge", strength(59, 0.26), strength(66, 0.29)),
     leg("ski-lodge", strength(70, 0.32), strength(77, 0.35)),
-    bossLeg("ski-lodge", "lodge-keeper", strength(92, 0.43), 80),
+    bossLeg("ski-lodge", ["lodge-keeper", "avalanche-warden"], strength(92, 0.43), 80),
     leg("league-final", strength(92, 0.43), strength(99, 0.46)),
     leg("league-final", strength(106, 0.5), strength(113, 0.53)),
     leg("league-final", strength(109, 0.52), strength(116, 0.55)),
-    bossLeg("league-final", "chairwoman", strength(122, 0.57), 100, ["spotlight"]),
+    bossLeg("league-final", ["chairwoman", "rule-keeper"], strength(122, 0.57), 100, ["spotlight"]),
   ]),
   cards: Object.freeze({
     riskier: Object.freeze({
@@ -327,8 +324,8 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
 /**
  * Throws a `RangeError` for a ladder a run can't climb: no legs, an ID in the wrong form, a venue
  * listed twice or never played, a leg at an unknown venue, legs of a venue that aren't together or
- * out of the venues' order, a blank name, somebody who isn't in the cast, is listed twice or always
- * waits at one leg and could be drawn for another, a venue that could run out of people to draw, a
+ * out of the venues' order, a blank name, somebody who isn't in the cast, is listed twice or
+ * waits at one leg and could be drawn for another, a leg with nobody to wait at it, a venue that could run out of people to draw, a
  * strength outside what the AI can fit, venue hazards that don't add up (a hazard listed twice, more
  * per leg than the pool has, a cap out of range, a leg that always has one the venue doesn't), a
  * purse out of range or on a leg with cards, a rival no stronger than the leg's own opponent, or a
@@ -366,7 +363,7 @@ export function assertLadder(ladder: Ladder): void {
 
 function assertLeg(ladder: Ladder, leg: LadderLeg, i: number): void {
   assertStrength(leg.strength, `leg ${i}'s opponent`);
-  const { rival, opponent, purse } = leg;
+  const { rival, waiting, purse } = leg;
   if (rival !== undefined) {
     assertStrength(rival, `leg ${i}'s rival`);
     const own = leg.strength;
@@ -376,8 +373,8 @@ function assertLeg(ladder: Ladder, leg: LadderLeg, i: number): void {
     if (ladder.cards === undefined) {
       throw new RangeError(`leg ${i} has a rival, but the ladder has no card table`);
     }
-    if (opponent !== undefined) {
-      throw new RangeError(`${opponent} always waits at leg ${i}, so it can't have a rival`);
+    if (waiting !== undefined) {
+      throw new RangeError(`${waiting.join(" or ")} waits at leg ${i}, so it can't have a rival`);
     }
   }
   if (purse !== undefined) {
@@ -412,11 +409,13 @@ function assertStrength(profile: OpponentProfile, what: string): void {
 /** Checks that everybody is in the cast, and that no draw can run out of people. */
 function assertPeople(ladder: Ladder): void {
   const waiting = new Set<string>();
-  for (const { opponent } of ladder.legs) {
-    if (opponent === undefined) continue;
-    if (waiting.has(opponent)) throw new RangeError(`${opponent} always waits at two legs`);
-    waiting.add(opponent);
-  }
+  ladder.legs.forEach((leg, i) => {
+    if (leg.waiting?.length === 0) throw new RangeError(`nobody waits at leg ${i}`);
+    for (const id of leg.waiting ?? []) {
+      if (waiting.has(id)) throw new RangeError(`${id} waits at two legs, or twice at one`);
+      waiting.add(id);
+    }
+  });
   const before = new Set<string>();
   for (const venue of ladder.venues) {
     const regulars = venue.regulars ?? [];
@@ -425,12 +424,12 @@ function assertPeople(ladder: Ladder): void {
     }
     const both = regulars.find((id) => waiting.has(id));
     if (both !== undefined) {
-      throw new RangeError(`${both} always waits at a leg, so ${venue.id} can't draw them`);
+      throw new RangeError(`${both} waits at a leg, so ${venue.id} can't draw them`);
     }
     // At worst every regular who also plays at an earlier venue has been met there.
     const left = regulars.filter((id) => !before.has(id)).length;
     const needed = ladder.legs
-      .filter((l) => l.venue === venue.id && l.opponent === undefined)
+      .filter((l) => l.venue === venue.id && l.waiting === undefined)
       .reduce((n, l) => n + (l.rival === undefined ? 1 : 2), 0);
     if (left < needed) {
       throw new RangeError(
@@ -521,7 +520,7 @@ export function assertLadderContent(ladder: Ladder, content: ContentRegistry): v
     const { quirk } = characterOf(id);
     if (quirk === undefined) continue;
     const kind = content.has(quirk) ? content.get(quirk).kind : null;
-    const waits = ladder.legs.some((l) => l.opponent === id);
+    const waits = ladder.legs.some((l) => l.waiting?.includes(id) === true);
     if (kind !== "habit" && !(kind === "rule" && waits)) {
       throw new RangeError(
         `${id} has the quirk ${quirk}, which is no ${waits ? "quirk" : "habit"}`,
@@ -567,23 +566,28 @@ export interface LegPeople {
 }
 
 /**
- * Who a run with `seed` meets at every leg, by ID, nobody twice. Somebody who always waits at a leg
- * is there. The others are drawn venue by venue from its regulars whom the run hasn't met, each venue
+ * Who a run with `seed` meets at every leg, by ID, nobody twice. Of the people who wait at a leg
+ * one is drawn, from a stream of the leg's own (`<seed>/leg-<index>/waiting`). The others are drawn venue by venue from its regulars whom the run hasn't met, each venue
  * from a stream of its own (`<seed>/venue-<n>/people`): a leg's own opponent first, then its rival.
  */
 export function drawPeople(ladder: Ladder, seed: string): readonly LegPeople[] {
   const met = new Set<string>();
   const drawn = new Map<string, string[]>();
   ladder.venues.forEach((venue, i) => {
-    const legs = ladder.legs.filter((l) => l.venue === venue.id && l.opponent === undefined);
+    const legs = ladder.legs.filter((l) => l.venue === venue.id && l.waiting === undefined);
     const needed = legs.reduce((n, l) => n + (l.rival === undefined ? 1 : 2), 0);
     const regulars = (venue.regulars ?? []).filter((id) => !met.has(id));
     const people = draw(regulars, needed, createRng(`${seed}/venue-${i}/people`));
     for (const id of people) met.add(id);
     drawn.set(venue.id, people);
   });
-  return ladder.legs.map((l) => {
-    if (l.opponent !== undefined) return { own: l.opponent, rival: null };
+  return ladder.legs.map((l, i) => {
+    if (l.waiting !== undefined) {
+      return {
+        own: draw(l.waiting, 1, createRng(`${seed}/leg-${i}/waiting`))[0] ?? "",
+        rival: null,
+      };
+    }
     const people = drawn.get(l.venue) ?? [];
     const own = people.shift() ?? "";
     return { own, rival: l.rival === undefined ? null : (people.shift() ?? "") };
@@ -594,7 +598,8 @@ export function drawPeople(ladder: Ladder, seed: string): readonly LegPeople[] {
  * Who leg `index` (from 0) of a run with `seed` is against, by ID. `met` are the people the run has
  * played before it. The run's own draw (`drawPeople`) names none of them, but a run from an older
  * ladder can have met anybody. Such a person makes way for one of the venue's regulars whom the run
- * neither met nor has ahead of it, if there is one.
+ * neither met nor has ahead of it, if there is one, and somebody who waits at the leg for somebody else
+ * who does.
  */
 export function peopleAt(
   ladder: Ladder,
@@ -603,7 +608,12 @@ export function peopleAt(
   met: readonly string[] = [],
 ): LegPeople {
   const { own, rival } = drawPeople(ladder, seed)[index] ?? { own: "", rival: null };
-  if (ladder.legs[index]?.opponent !== undefined) return { own, rival };
+  const waiting = ladder.legs[index]?.waiting;
+  if (waiting !== undefined) {
+    // Whoever is a boss now may have been a regular the run met before.
+    const other = waiting.find((id) => !met.includes(id));
+    return { own: met.includes(own) ? (other ?? own) : own, rival };
+  }
   const ahead = drawPeople(ladder, seed)
     .slice(index)
     .flatMap((l) => [l.own, ...(l.rival === null ? [] : [l.rival])]);
@@ -645,9 +655,7 @@ export function everyoneOn(ladder: Ladder): readonly string[] {
     ...new Set(
       ladder.venues.flatMap((v) => [
         ...(v.regulars ?? []),
-        ...ladder.legs.flatMap((l) =>
-          l.venue === v.id && l.opponent !== undefined ? [l.opponent] : [],
-        ),
+        ...ladder.legs.flatMap((l) => (l.venue === v.id ? (l.waiting ?? []) : [])),
       ]),
     ),
   ];

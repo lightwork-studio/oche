@@ -60,7 +60,7 @@ describe("the store's texts", () => {
     expect({
       legs: legs.length,
       venues: new Set(legs.map((l) => l.venue)).size,
-      bosses: legs.filter((l) => l.opponent !== undefined).length,
+      bosses: legs.flatMap((l) => l.waiting ?? []).length,
       opponents: CAST.size,
       habits: quirks.filter((kind) => kind === "habit").length,
       rules: quirks.filter((kind) => kind === "rule").length,
@@ -77,10 +77,10 @@ describe("the store's texts", () => {
     }).toEqual({
       legs: 13,
       venues: 4,
-      bosses: 4,
-      opponents: 24,
+      bosses: 8,
+      opponents: 26,
       habits: 8,
-      rules: 4,
+      rules: 8,
       upgrades: 40,
       setsOfAnUpgrade: [1, 2],
       extras: [
@@ -98,8 +98,8 @@ describe("the store's texts", () => {
     const features = under("Features");
     for (const said of [
       "13 legs through four venues",
-      "24 opponents with their own faces and opinions",
-      "eight have a habit that changes the leg, and four are bosses with a house rule",
+      "26 opponents with their own faces and opinions",
+      "eight have a habit that changes the leg, and eight are bosses with a house rule",
       "40 upgrades, five sets, 12 hazards and ten rule twists",
     ]) {
       expect(features).toContain(said);

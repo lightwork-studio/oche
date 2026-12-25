@@ -48,6 +48,7 @@ describe("the cast", () => {
       ...["regular", "pool-shark", "landlady", "deckhand", "net-mender", "ferry-captain"],
       ...["tide-caller", "harbourmaster", "lamp-keeper", "lift-attendant", "piste-basher"],
       ...["ski-instructor", "mountain-guide", "lodge-keeper", "avalanche-warden"],
+      ...["quiz-host", "rule-keeper"],
     ];
     for (const id of known) expect(CAST.has(id), id).toBe(true);
   });

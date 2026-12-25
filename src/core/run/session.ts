@@ -1,3 +1,4 @@
+import { type BoardMarks, boardMarks, bossRuleStatus, NO_MARKS } from "../content/boss-rules";
 import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
@@ -119,6 +120,8 @@ export interface RunSession {
   readonly quirkNow: readonly string[];
   /** The numbers it has shut for whoever's visit is on show: they score nothing (`shutNumbers`). */
   readonly shut: readonly number[];
+  /** What it marks on the board for them besides (`boardMarks`). */
+  readonly marks: BoardMarks;
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
   twistOf(card: OpponentCard): TwistInfo;
   /**
@@ -454,16 +457,27 @@ function createSession(
       if (id === undefined || oche.state.phase === "leg-over") return [];
       const { inForce, effects } = oche.state;
       const { config, state } = oche;
-      return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null, {
-        follows: followsAim(state, config),
-        lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
-      });
+      const def = content.get(id);
+      const slots = [inForce[id] ?? null, effects[id] ?? null] as const;
+      return (
+        bossRuleStatus(def, ...slots) ??
+        quirkStatus(def, ...slots, {
+          follows: followsAim(state, config),
+          lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
+        })
+      );
     },
     get shut() {
       const id = oche.quirk?.id;
       if (id === undefined || oche.state.phase === "leg-over") return [];
       const { inForce, turn } = oche.state;
       return shutNumbers(content.get(id), inForce[id] ?? null, turn === PLAYER);
+    },
+    get marks() {
+      const id = oche.quirk?.id;
+      if (id === undefined || oche.state.phase === "leg-over") return NO_MARKS;
+      const { effects, turn } = oche.state;
+      return boardMarks(content.get(id), effects[id] ?? null, turn === PLAYER);
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.

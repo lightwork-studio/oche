@@ -1,3 +1,11 @@
+import {
+  BOSS_CAST,
+  type BossGlasses,
+  type BossHair,
+  type BossHat,
+  type BossOutfit,
+  type BossProp,
+} from "./cast-bosses";
 import { ID_PATTERN } from "./schema";
 
 /**
@@ -81,6 +89,7 @@ export type Backdrop = "rays" | "stripes" | "waves" | "peaks" | "moon" | "dots";
 export type Build = "slim" | "broad" | "stout";
 export type Head = "round" | "long" | "square" | "wide" | "pear" | "pointed";
 export type Hair =
+  | BossHair
   | "bald"
   | "sides"
   | "quiff"
@@ -94,6 +103,7 @@ export type Hair =
   | "swept"
   | "bob";
 export type Hat =
+  | BossHat
   | "flat-cap"
   | "beanie"
   | "headscarf"
@@ -110,8 +120,9 @@ export type Eyes = "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "
 export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
 export type Mouth = "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
 export type Beard = "walrus" | "full" | "trim" | "great" | "wisp";
-export type Glasses = "round" | "half-moon";
+export type Glasses = BossGlasses | "round" | "half-moon";
 export type Outfit =
+  | BossOutfit
   | "waistcoat"
   | "bowling"
   | "blouse"
@@ -129,6 +140,7 @@ export type Outfit =
   | "vest"
   | "chain";
 export type Prop =
+  | BossProp
   | "cue"
   | "pencil"
   | "needle"
@@ -643,7 +655,7 @@ export const CAST: Cast = loadCast([
     name: "Osric",
     role: "The tide caller",
     about: "Shouts at the sea twice a day. It listens.",
-    quirk: "unlucky-number",
+    quirk: "tide-table",
     look: {
       backdrop: { pattern: "moon", colour: "#2b4d63", mark: "#e6dcb6" },
       build: "broad",
@@ -752,6 +764,7 @@ export const CAST: Cast = loadCast([
     name: "Wick",
     role: "The lamp keeper",
     about: "Up all night. Every night. It's the job.",
+    quirk: "unlucky-number",
     look: {
       backdrop: { pattern: "rays", colour: "#33304d", mark: "#4a4668" },
       build: "slim",
@@ -1055,6 +1068,7 @@ export const CAST: Cast = loadCast([
     name: "Odile",
     role: "The avalanche warden",
     about: "Please don't clap. Seriously. Please.",
+    quirk: "snowed-under",
     look: {
       backdrop: { pattern: "moon", colour: "#6f7fa8", mark: "#eef0ea" },
       build: "stout",
@@ -1471,6 +1485,7 @@ export const CAST: Cast = loadCast([
       ],
     },
   },
+  ...BOSS_CAST,
 ]);
 
 /** The character with `id`, or null when the cast has none. */

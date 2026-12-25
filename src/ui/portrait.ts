@@ -14,6 +14,28 @@ import type {
   Outfit,
   Prop,
 } from "../core/content/cast";
+import { BOSS_GLASSES, BOSS_HAIR, BOSS_HATS, BOSS_OUTFITS, BOSS_PROPS } from "./portrait-bosses";
+import {
+  BRASS,
+  both,
+  type Face,
+  FINE,
+  flat,
+  INK,
+  inked,
+  type Layer,
+  LIPS,
+  line,
+  n,
+  oval,
+  type Part,
+  type PortraitShape,
+  STEEL,
+  WHITE,
+  WOOD,
+} from "./portrait-ink";
+
+export type { Layer, PortraitShape };
 
 /**
  * The cast's portraits: flat, inked drawings of our own, like the picture cards that used to come
@@ -26,64 +48,6 @@ import type {
  * compile. The colours are the character's own, plus the ink of the outlines; no text is drawn in
  * them, so they aren't tokens of the UI kit.
  */
-export interface PortraitShape {
-  /** SVG path data. */
-  readonly d: string;
-  /** The fill, or null for a line. */
-  readonly fill: string | null;
-  /** The line round it, or null for none. */
-  readonly stroke: string | null;
-  readonly width: number;
-  /** Which layer it belongs to. The silhouette is everything but the `backdrop`. */
-  readonly layer: Layer;
-}
-
-export type Layer = "backdrop" | "body" | "face";
-
-/** The outlines' ink: the dark print of the kit's card stock. */
-const INK = "#2b1d12";
-const WHITE = "#fbf6ea";
-const LIPS = "#8e3b33";
-const STEEL = "#c3ccd0";
-const BRASS = "#e8ae47";
-const WOOD = "#d9ae6c";
-/** The outline's weight, and the thinner one of small parts. */
-const LINE = 2.6;
-const FINE = 2;
-
-type Part = Omit<PortraitShape, "layer">;
-
-/** A filled shape with an ink outline. */
-const inked = (d: string, fill: string, width = LINE): Part => ({ d, fill, stroke: INK, width });
-/** A filled shape without an outline. */
-const flat = (d: string, fill: string): Part => ({ d, fill, stroke: null, width: 0 });
-/** A line. */
-const line = (d: string, stroke = INK, width = LINE): Part => ({ d, fill: null, stroke, width });
-
-/** An ellipse as a path. */
-function oval(cx: number, cy: number, rx: number, ry = rx): string {
-  return `M${n(cx - rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 0 ${n(cx + rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 0 ${n(cx - rx)} ${n(cy)}Z`;
-}
-
-/** `d` and its mirror image across the portrait's middle, given as a function of x. */
-function both(d: (x: (v: number) => number) => string): string {
-  return `${d((v) => 60 - v)}${d((v) => 60 + v)}`;
-}
-
-function n(value: number): string {
-  return String(Math.round(value * 100) / 100);
-}
-
-/** A head: its outline, the shadow down its right side, and where the features sit on it. */
-interface Face {
-  readonly outline: string;
-  readonly shadow: string;
-  /** From the middle to the side of the head, where the ears are. */
-  readonly half: number;
-  /** From the middle to each eye. */
-  readonly eye: number;
-  readonly chin: number;
-}
 
 function ovalHead(rx: number, ry: number, cy: number, eye: number): Face {
   const [top, bottom] = [cy - ry, cy + ry];
@@ -161,6 +125,7 @@ const BACKDROPS: Readonly<Record<Backdrop, (mark: string) => Part[]>> = {
 
 /** The hair behind the head, then the hair over it. A hat covers what is on top. */
 const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; front: Part[] }>> = {
+  ...BOSS_HAIR,
   bald: () => ({ back: [], front: [] }),
   sides: (c, f) => ({
     back: [],
@@ -278,6 +243,7 @@ const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; f
 };
 
 const HATS: Readonly<Record<Hat, (colour: string, trim: string, f: Face) => Part[]>> = {
+  ...BOSS_HATS,
   "flat-cap": (c, t) => [
     inked("M29 44Q24 26 48 22Q78 14 92 34Q96 42 90 46Q60 34 29 44Z", c),
     inked("M28 45Q44 34 72 38Q62 48 40 49Q28 51 28 45Z", t),
@@ -554,6 +520,7 @@ const BEARDS: Readonly<
 };
 
 const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
+  ...BOSS_GLASSES,
   round: (f) => [
     line(
       `${oval(60 - f.eye, 58, 8.6)}${oval(60 + f.eye, 58, 8.6)}M${n(60 - f.eye + 8.6)} 57Q60 54.5 ${n(60 + f.eye - 8.6)} 57`,
@@ -573,6 +540,7 @@ const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
 
 /** What is drawn on the torso, which is already filled in the outfit's colour. */
 const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>> = {
+  ...BOSS_OUTFITS,
   waistcoat: (_c, t) => [
     inked("M46 93L60 124L74 93L66 90H54Z", t),
     inked("M60 99L52 94V104ZM60 99L68 94V104Z", "#3d5a4c", FINE),
@@ -676,6 +644,7 @@ const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>
 
 /** Behind the person, and in front of them. */
 const PROPS: Readonly<Record<Prop, (f: Face) => { behind: Part[]; front: Part[] }>> = {
+  ...BOSS_PROPS,
   // Over the shoulder, tip up.
   cue: () => ({
     behind: [

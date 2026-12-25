@@ -48,7 +48,7 @@ function aimOf(hit: Hit): number {
 }
 
 /** The player's darts of the leg, in order. */
-function dartsOf(leg: LegSoFar): readonly { readonly hit: Hit }[] {
+export function dartsOf(leg: LegSoFar): readonly { readonly hit: Hit }[] {
   return [...leg.visits.flatMap((v) => v.darts), ...leg.darts];
 }
 
@@ -382,7 +382,7 @@ function trebleMs(
  * it earns nothing an earlier effect gave it for landing there: no more darts. It can't bust either,
  * so it has no bust to forgive.
  */
-function shutOut(scored: ScoredHit): ScoredHit {
+export function shutOut(scored: ScoredHit): ScoredHit {
   return {
     ...scored,
     hit: { ring: "miss", segment: null, score: 0 },
@@ -392,14 +392,14 @@ function shutOut(scored: ScoredHit): ScoredHit {
   };
 }
 
-function assertWhole(value: unknown, most: number, name: string): void {
+export function assertWhole(value: unknown, most: number, name: string): void {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > most) {
     throw new RangeError(`${name} must be a whole number from 0 to ${most}: ${String(value)}`);
   }
 }
 
 /** `state` as an object with exactly `fields`. */
-function fieldsOf<const F extends string>(
+export function fieldsOf<const F extends string>(
   state: EffectState,
   fields: readonly F[],
   what: string,

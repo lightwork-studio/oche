@@ -1,3 +1,4 @@
+import { BOSS_RULE_CONTENT, BOSS_RULE_FACTORIES } from "./boss-rules";
 import { HAZARD_CONTENT, HAZARD_FACTORIES } from "./hazards";
 import { QUIRK_CONTENT, QUIRK_FACTORIES } from "./quirks";
 import { type ContentRegistry, loadContent } from "./registry";
@@ -18,6 +19,13 @@ export const GAME_CONTENT: ContentRegistry = loadContent(
     ...UPGRADE_CONTENT,
     ...BONUS_CONTENT,
     ...QUIRK_CONTENT,
+    ...BOSS_RULE_CONTENT,
   ],
-  [...HAZARD_FACTORIES, ...TWIST_FACTORIES, ...UPGRADE_FACTORIES, ...QUIRK_FACTORIES],
+  [
+    ...HAZARD_FACTORIES,
+    ...TWIST_FACTORIES,
+    ...UPGRADE_FACTORIES,
+    ...QUIRK_FACTORIES,
+    ...BOSS_RULE_FACTORIES,
+  ],
 );

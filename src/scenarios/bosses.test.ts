@@ -13,11 +13,15 @@ describe("the boss scenarios", () => {
     harbourmaster: "closed-for-inspection",
     "lodge-keeper": "second-helpings",
     chairwoman: "any-other-business",
+    "quiz-host": "quiz-night",
+    "tide-caller": "tide-table",
+    "avalanche-warden": "snowed-under",
+    "rule-keeper": "seconded",
   };
 
   it("have one for every boss of the ladder, in play under their rule, from a save the game loads", () => {
-    const bosses = PLACEHOLDER_LADDER.legs.flatMap((l) => l.opponent ?? []);
-    expect(bosses).toEqual(Object.keys(RULES));
+    const bosses = PLACEHOLDER_LADDER.legs.flatMap((l) => l.waiting ?? []);
+    expect([...bosses].sort()).toEqual(Object.keys(RULES).sort());
     for (const boss of bosses as BossScenario[]) {
       expect(scenarios.map((s) => s.name)).toContain(`rule-${RULES[boss]}`);
       const session = bossSession(boss);
@@ -27,7 +31,7 @@ describe("the boss scenarios", () => {
       // The same moment every time.
       expect(bossSession(boss).save()).toEqual(save);
     }
-    // Eight legs played, which a busy machine takes a while over.
+    // Sixteen legs played, which a busy machine takes a while over.
   }, 60_000);
 
   it("show what each rule does", () => {
@@ -43,6 +47,18 @@ describe("the boss scenarios", () => {
     expect(desmond.shut).toEqual([20, 1, 18, 4, 13]);
     expect(at("lodge-keeper").session.quirkNow).toEqual(["Well fed: throws far better"]);
     expect(at("chairwoman").session.quirkNow).toHaveLength(3);
+    const dot = at("quiz-host").session;
+    expect(dot.marks.asked).toBeGreaterThan(0);
+    expect(dot.quirkNow).toEqual([`The question: ${dot.marks.asked}`]);
+    const osric = at("tide-caller").session;
+    expect(osric.quirkNow).toEqual(["Low water: wide doubles and bull"]);
+    const ring = (outer: number, inner: number) => outer - inner;
+    const { treble, double } = osric.state.geometry.rings;
+    expect(ring(double.outer, double.inner)).toBeGreaterThan(ring(treble.outer, treble.inner));
+    expect(at("avalanche-warden").session.marks.buried).toHaveLength(2);
+    const enid = at("rule-keeper").session;
+    expect(enid.marks.noTreble).toHaveLength(19);
+    expect(enid.quirkNow.join()).toMatch(/^Seconded: \d+$/);
   });
 
   it("show a number a habit has shut, for the player's visit alone", () => {

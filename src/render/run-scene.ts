@@ -885,6 +885,9 @@ export function createRunGame(
     get shut() {
       return session.shut;
     },
+    get marks() {
+      return session.marks;
+    },
     continueRun() {
       // The question about an unfinished daily run offers it too.
       if (screen === "confirm" ? !ready("confirm") : screen !== "title") return;
@@ -1091,6 +1094,7 @@ export function createRunGame(
       opponent: session.config.seats[1]?.name ?? "",
       quirk: session.quirk?.id ?? null,
       shut: [...session.shut],
+      marks: session.marks,
       stats: runStats(session.run, ladder),
       upgrades: [...session.run.upgrades],
       levels: { ...session.run.levels },

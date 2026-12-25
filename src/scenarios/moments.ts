@@ -135,7 +135,7 @@ const FINAL: Ladder = {
     {
       venue: "league-final",
       strength: { average: 86, checkoutRate: 0.41 },
-      opponent: "avalanche-warden",
+      waiting: ["mountain-guide"],
     },
   ],
 };

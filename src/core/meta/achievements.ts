@@ -1,4 +1,8 @@
+import { everyoneOn, PLACEHOLDER_LADDER } from "../content/ladder";
 import type { Condition } from "./stats";
+
+/** How many people the league has: the regulars and the bosses of every venue. */
+const EVERYONE = everyoneOn(PLACEHOLDER_LADDER).length;
 
 /**
  * The achievements: feats worth a line in the league's book. Some come on the first night, some take
@@ -79,9 +83,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
     stat: "best-leg",
     atMost: 12,
   }),
-  feat("everyone", "Hands Shaken All Round", "Beat all 24 people of the league", {
+  feat("everyone", "Hands Shaken All Round", `Beat all ${EVERYONE} people of the league`, {
     stat: "opponents-beaten",
-    atLeast: 24,
+    atLeast: EVERYONE,
   }),
   feat("every-double", "Once Round the Outside", "Win a leg on every double and on the bull", {
     stat: "doubles-used",

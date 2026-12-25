@@ -500,6 +500,30 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./bosses")).houseRule("chairwoman"),
   },
   {
+    name: "rule-quiz-night",
+    description:
+      "A leg under Dot's house rule: the board asks for a number, which is lit from the bull to the wire, and a dart has missed it.",
+    load: async () => (await import("./bosses")).houseRule("quiz-host"),
+  },
+  {
+    name: "rule-tide-table",
+    description:
+      "A leg under Osric's house rule at low water: narrow trebles, wide doubles and bull, and a dart in the board.",
+    load: async () => (await import("./bosses")).houseRule("tide-caller"),
+  },
+  {
+    name: "rule-snowed-under",
+    description:
+      "A leg under Odile's house rule: two numbers under the snow, and in the HUD what digs them out.",
+    load: async () => (await import("./bosses")).houseRule("avalanche-warden"),
+  },
+  {
+    name: "rule-seconded",
+    description:
+      "A leg under Enid's house rule: every treble dark but the one a single has seconded.",
+    load: async () => (await import("./bosses")).houseRule("rule-keeper"),
+  },
+  {
     name: "habit-shuts-up-shop",
     description:
       "A leg against Nell, whose habit has shut the number the player hit twice: in shade on the board, and named in the HUD.",

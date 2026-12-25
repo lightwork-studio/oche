@@ -4,6 +4,7 @@ import { createRng } from "../core/rng";
 import { type RunState, startRun } from "../core/run/run";
 import { resumeRunSession } from "../core/run/session";
 import { type AimChoice, answering } from "./answers";
+import { bedOn, plainRings } from "./boss-answers";
 import { chooseTarget, dartInHand } from "./bot";
 import { createHumanBot, humanThrow } from "./human";
 import { skillPolicy } from "./policy";
@@ -29,10 +30,12 @@ export interface QuirkLeg {
   readonly checkoutRate: number;
 }
 
-/** Aims as if the board and the rules were plain. */
+/** Aims as if the rings and the rules were plain. */
 const ignoring: AimChoice = (policy, state, config) => {
   const { remaining, dartsLeft } = dartInHand(state, config);
-  return chooseTarget(policy, remaining, dartsLeft, state.geometry, scoredHit, scoredHit);
+  const plain = plainRings(state.geometry);
+  const target = chooseTarget(policy, remaining, dartsLeft, plain, scoredHit, scoredHit);
+  return bedOn(state.geometry, target.label) ?? target;
 };
 
 export function playQuirkLeg(

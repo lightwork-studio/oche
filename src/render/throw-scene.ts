@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type BoardModifiers, NO_MODIFIERS } from "../core/board/geometry";
 import type { Hit } from "../core/board/hit-test";
+import { type BoardMarks, NO_MARKS } from "../core/content/boss-rules";
 import { jukebox, jukeboxTune } from "../core/content/venue-hazards";
 import type { EffectPipeline, EffectStates } from "../core/effects/pipeline";
 import { dartsLeft, visitDartsOf } from "../core/match/match";
@@ -47,6 +48,7 @@ import {
 } from "./banter";
 import { MM } from "./board/board-mesh";
 import { boardOnShow, widestRadius } from "./board/changeover";
+import { createRuleMarks } from "./board/rule-marks";
 import { createShutShade } from "./board/shut-shade";
 import { createStage } from "./board-scene";
 import { opponentReleasePoint, releasePoint } from "./camera";
@@ -141,6 +143,8 @@ export interface OcheGame {
   readonly boss?: boolean;
   /** The numbers that score nothing in the visit on show. The board has them shaded. */
   readonly shut?: readonly number[];
+  /** What the opponent's house rule marks on the board in the visit on show. */
+  readonly marks?: BoardMarks;
   /** Whether the game is paused: the frame loop then takes no steps at all. */
   readonly paused?: boolean;
   /** Moves play on by one step, and returns what happened. */
@@ -438,6 +442,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     stage.scene.add(hazards.object);
     const shade = createShutShade(stage.board.face);
     cleanups.push(() => shade.dispose());
+    const marks = createRuleMarks(stage.board.face);
+    cleanups.push(() => marks.dispose());
     const from = new THREE.Vector3();
     /** The camera's resting turn, kept while a shake draws a frame. */
     const rest = new THREE.Quaternion();
@@ -499,7 +505,9 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         darts.map(() => ({ landing: { x: 0, y: 0 }, progress: 0.5, roll: 0 })),
         () => path,
       );
-      show.warmUp(renderer, path, () => hazards.warmUp(() => shade.warmUp(() => stage.render())));
+      show.warmUp(renderer, path, () =>
+        hazards.warmUp(() => shade.warmUp(() => marks.warmUp(() => stage.render()))),
+      );
       for (const dart of darts) dart.visible = false;
       paths.clear();
       renderer.setViewport(viewport);
@@ -656,6 +664,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           tune: jukeboxTune(state.inForce[jukebox.type]),
         });
         shade.show(state.geometry, game.shut ?? []);
+        marks.show(state.geometry, game.marks ?? NO_MARKS);
         const playing = play.phase !== "leg-over" && !game.waiting;
         const yours = yourVisit() && playing;
         // Over the board the cursor would hide what is under it, and the reticle shows the aim

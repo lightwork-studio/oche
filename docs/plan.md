@@ -26,7 +26,7 @@ are no parodies of real darts players.
    throw as the reticle drifts over the target. **Breathe** (hold a key) damps the sway for a
    short, limited window. A visit timer adds pressure.
 2. **Play 501.** Three darts make a visit. You must finish on a double or the bull, and a bust
-   resets the visit. A run is 12–15 single legs across 4 venues, each venue ending with a boss.
+   resets the visit. A run is 12–15 single legs across 4 venues, each venue ending with one of its two bosses.
    Losing a leg ends the run, unless the night it is played on has a spare leg left.
 3. **Earn.** Each hit pays gold by ring (singles pay little, trebles and the bull pay the most).
    Bonuses for 180s and checkouts are scaled by the crowd meter.
@@ -84,16 +84,20 @@ Final lists will be kept as data in `src/core/content/`.
   touch you, every ring is a little wider, and one upgrade fewer fits in the case).
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
-- **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
+- **Opponents (about 20, plus 8 bosses):** each has banter lines and a portrait, and plays at the
   scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
   (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
   that goes for a finish throughout copies nothing and doesn't count as one).
-- **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
+- **Bosses' house rules (8, two to a venue):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
-  _Any Other Business_ (the chair brings back all three, one after another).
+  _Any Other Business_ (the chair brings back all three, one after another). The other four are _Quiz
+  Night_ (the board asks for a number every visit: hit it and the quiz host is stumped, miss it and she
+  throws far better), _Tide Table_ (wide trebles and narrow doubles one round, the other way round the
+  next, with a wider bull), _Snowed Under_ (a number hit three times is buried until three others are hit) and _Seconded_ (a
+  treble counts as a single until a single of its number is in the same visit).
 
 ### Scoring
 
@@ -633,9 +637,10 @@ always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
   sets it (`Gear.hazards`): the _All-Weathers_ feel a tenth.
 
 **The ladder.** 13 legs over 4 venues (`src/core/content/ladder.ts`): three each, and four at the
-League Final. The last leg of a venue is its boss's. Everybody else is drawn from the venue's regulars
+League Final. The last leg of a venue is a boss's. Every venue has two of them (`LadderLeg.waiting`), and the run's seed
+draws the one who waits, so the daily run has the same four for everybody. Everybody else is drawn from the venue's regulars
 by the run's seed (`drawPeople`), and nobody turns up twice in a run. A run saved on an older ladder can
-have played anybody, so somebody it has met gives way to another of the venue's regulars (`peopleAt`).
+have played anybody, so somebody it has met gives way to another of the venue's regulars, or to the venue's other boss (`peopleAt`).
 The exception is a run begun on version 9 or older: it has no tally of its first legs, so the game
 doesn't know who they were against, and one of them can turn up again.
 **Strength belongs to the leg, not to the person:** the average and the
@@ -654,14 +659,18 @@ The cards, the announcement and the leg's first visit say so.
   and holds the answer to at least 5 legs more in 100. Both habits and
   rules reach the rival's aim, scatter and finish, and the numbers that are shut, through
   `modifyConditions`.
-- A **house rule** belongs to a boss. All of them come from one factory with three pieces: a shut
-  quarter, a fed rival and a clock that trebles move. Each piece has the round it starts in, so a new
-  rule is a new set of numbers.
+- A **house rule** belongs to a boss. Those of the venues' first bosses come from one factory with three
+  pieces: a shut quarter, a fed rival and a clock that trebles move. Each piece has the round it starts in.
+  Those of their second bosses have a factory each (`src/core/content/boss-rules.ts`). They bend nothing but
+  points, rings and the rival's scatter, and mark on the board what they do (`boardMarks`, drawn by
+  `src/render/board/rule-marks.ts`): the number that is asked for, the numbers under the snow, and the
+  trebles that are worth no more than a single.
 
-A quirk takes hold when the darts are pulled out, and the HUD says all the time what it is and what it
+A quirk takes hold when the darts are pulled out, but for burying and seconding, which count from the next
+dart. The HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
-five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` checks that.
+five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` and `boss-rules.test.ts` check that.
 A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
 takes its full second off the clock while the leg's hazards leave room for all of them above
 that, and an equal share of the room when they don't, so every treble still counts both
@@ -840,7 +849,8 @@ The ladder refers to a character by ID, which never changes, so names, drawings 
 save, every leg stores who is on it, on its cards or as its one opponent. So people can move to other
 venues, get another habit or lose one, and new ones can join, and a saved leg goes on against the
 person it started with. **A new regular** is one entry in the cast and their ID in a venue's `regulars`.
-**A new boss** is an entry with a house rule, and their ID on a leg. Removing one needs a new save
+**A new boss** is an entry with a house rule, and their ID among those who wait at a leg (`waiting`). A regular who becomes a boss leaves
+the `regulars`: a saved leg against them goes on as it was. Removing somebody needs a new save
 version and a migration (`src/core/run/save.ts`).
 
 Saves up to version 10 were made on a ladder of nine legs. Version 11 has the opponent of a leg without

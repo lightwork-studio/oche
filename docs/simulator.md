@@ -42,7 +42,9 @@ choice, shopping and card picks (`policy.ts`).
 **Habits and house rules.** The human bot has read the card and the HUD, and plays by them
 (`answers.ts`): it leaves a copycat a poor number, throws a dart at the unlucky one or at the double
 somebody holds out for once they are close to it, and spreads its darts when two in a number feed the
-rival. It leaves alone a rival the HUD calls wise to it or braced. It knows nothing the screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
+rival. Under the rules of the venues' second bosses (`boss-answers.ts`) it goes for the number the board asks for, for
+the bull while the trebles are narrow, round the board while numbers are buried, and for the single before the treble
+that needs one. It leaves alone a rival the HUD calls wise to it or braced. It knows nothing the screen doesn't say. Neither bot aims for points at a number that is shut. The quick bot does nothing
 else about them. `quirk-answers.test.ts` holds each answer to at least 5 more legs in 100 than the same
 bot wins without it. _Last Orders_ needs none: it asks for trebles, and the bot feels its clock.
 
