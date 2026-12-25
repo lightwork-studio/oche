@@ -502,23 +502,27 @@ export function createRunGame(
     save();
   };
   /**
+   * The ID of the run that left the file to what another window saved. It doesn't need the file again until
+   * something is played in it.
+   */
+  let gaveWay: string | null = null;
+  /**
    * What comes of a save that has to look at the file first, or null if it may go over what is there. What
    * another window has saved since stays (`ok`) when this one has nothing new to say: when it only tries again
    * what failed, or gives the run its number. And a run that is over never goes over another run, new or not.
    * Either way this window's run is only still to be counted, which the profile owes it for as long as the
-   * page is open.
+   * page is open. While nobody can say what is in the file, it is a save that failed.
    */
-  const giveWay = (haste: () => Haste): SaveResult | null => {
-    if (slot.readOnly || slot.locked) return null;
-    if (news && session.run.status === "playing") return null;
-    const found = slot.look(haste());
-    if (found === "same") return null;
-    // Whatever is in it may be newer.
-    if (found === "held") {
+  const giveWay = (haste: Haste): SaveResult | null => {
+    const { id, status } = session.run;
+    if (slot.locked || slot.readOnly || (news && status === "playing")) return null;
+    if (gaveWay === id && !news) return { ok: true };
+    const theirs = slot.peekOthers(haste);
+    if (theirs === "held") {
       return { ok: false, reason: "storage", message: `${slot.name}: can't be read` };
     }
-    const there = slot.peek(haste())?.run.id;
-    if (there === undefined || (news && there === session.run.id)) return null;
+    if (theirs === null || (news && theirs.run.id === id)) return null;
+    gaveWay = id;
     return { ok: true };
   };
   /** Saves the run, and nothing of the profile. */
@@ -526,7 +530,8 @@ export function createRunGame(
     // One wait for the look and the save.
     const left = sharedHaste(haste);
     const wasReadOnly = slot.readOnly;
-    const result: SaveResult = giveWay(left) ?? saveRun(slot, session, left());
+    if (news) gaveWay = null;
+    const result = giveWay(left()) ?? saveRun(slot, session, left());
     news = false;
     saved = result;
     // A slot that refuses the save doesn't touch the file.
@@ -539,7 +544,8 @@ export function createRunGame(
     failures = dirty ? failures + 1 : 0;
     if (result.ok) {
       inSlot = true;
-      unnumbered = session.run.provisional;
+      // Another window's run is for that one to give its number.
+      unnumbered = gaveWay !== session.run.id && session.run.provisional;
     }
     // A newer version wrote the save while this run played: from now on nothing is saved, and the
     // slot holds that version's save rather than this run.
@@ -576,7 +582,9 @@ export function createRunGame(
       return unnumbered;
     },
     settle(haste) {
-      if (started && settle(session)) store(haste);
+      if (!started || !settle(session)) return;
+      const result = store(haste);
+      if (result.ok || result.reason !== "storage") keeper?.stored(session.run);
     },
     standBy: (dtMs) => tryAgain(dtMs),
     forget: () => earned.clear(),
@@ -666,14 +674,16 @@ export function createRunGame(
   const readAgain = (haste?: Haste): void => {
     const wasLocked = slot.locked;
     lockedMs = 0;
+    const theirs = wasLocked ? null : slot.peekOthers(haste);
     loaded = slot.load(haste);
     if (loaded.status === "locked") {
       patience.tried(haste, false, slot.name);
       return;
     }
-    // The run here is no older than the backup of a file that was damaged since.
+    // The run here is no older than the backup of a file that was damaged since, unless another tab wrote that.
     if (!wasLocked && started && !slot.readOnly) {
-      if (loaded.status !== "loaded" || loaded.from === "backup") return;
+      if (loaded.status !== "loaded") return;
+      if (loaded.from === "backup" && (theirs === null || theirs === "held")) return;
     }
     notice = noticeFor(loaded);
     if (slot.readOnly) {
@@ -692,6 +702,7 @@ export function createRunGame(
     unnumbered = session.run.provisional;
     dirty = false;
     news = false;
+    gaveWay = null;
     failures = 0;
     catchUp(haste);
     lookForUnseen();

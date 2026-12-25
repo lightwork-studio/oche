@@ -39,7 +39,7 @@ export interface History {
   /**
    * Those of them that may be missing from the profile: every window that knew of one crashed, or was
    * closed, before the profile's file had it, and later no run's file or backup had it any more either. A
-   * window knows the runs it played, and those in the files as it opened.
+   * window knows the runs it played, and those in the files as it first read them.
    */
   readonly excused: { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> };
   /** Whether the profile's file ever had one run under two numbers. */
@@ -77,6 +77,8 @@ interface Window {
   played: boolean;
   /** The runs that were in the files as the player started another one here. */
   readonly over: Set<string>;
+  /** The slots of its runs that it hasn't read yet: somebody held them. */
+  readonly unread: Set<string>;
 }
 
 /** What the player does in a window without playing. */
@@ -122,6 +124,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   const newWindow = (name: string): Window => ({
     ...{ name, game: null, events: new EventTarget() },
     owes: { started: new Set(), lost: new Set() },
+    unread: new Set(),
     played: false,
     over: new Set(),
   });
@@ -191,12 +194,29 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     w.events = new EventTarget();
     const page: RunPage = { events: w.events, hidden: () => false };
     // Every page has a seed of its own (`main.ts`).
-    const saved = savedIn(storage.files, (name) => held.has(`read ${name}`));
-    w.game = createDailyGame(`page-${++opened}`, { storage, page, now: () => NOW });
-    for (const what of ["started", "lost"] as const) {
-      for (const id of saved[what]) if (left[what].delete(id)) w.owes[what].add(id);
+    w.unread.clear();
+    for (const slot of [RUN_SLOT, DAILY_SLOT]) w.unread.add(slot);
+    return reads(w, () => {
+      w.game = createDailyGame(`page-${++opened}`, { storage, page, now: () => NOW });
+      return w.game;
+    });
+  };
+  /** Does something in which `w` may read a slot for the first time. From then on it knows what was there. */
+  const reads = <T>(w: Window, act: () => T): T => {
+    const before = [...w.unread].map((slot) => ({ slot, saved: savedIn(storage.files, slot) }));
+    const result = act();
+    for (const { slot, saved } of before) {
+      const { game } = w;
+      const loaded = slot === RUN_SLOT ? game?.run()?.loaded.status : game?.daily()?.loaded;
+      // While the daily run is on, the game doesn't say how the other one's file was found.
+      const unsure = slot === RUN_SLOT && game?.run()?.daily !== null;
+      if (loaded === undefined || loaded === "locked" || unsure) continue;
+      w.unread.delete(slot);
+      for (const what of ["started", "lost"] as const) {
+        for (const id of saved[what]) if (left[what].delete(id)) w.owes[what].add(id);
+      }
     }
-    return w.game;
+    return result;
   };
   const start = (w: Window, game: DailyGame, begin: () => void, daily: boolean): boolean => {
     const there = runIn(
@@ -340,7 +360,7 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     }
     const { game } = w;
     const what = pick(rng, often);
-    const deed = (): string | null => deeds[what]?.(w, game) ?? null;
+    const deed = (): string | null => reads(w, () => deeds[what]?.(w, game) ?? null);
     const did = OUTSIDE.includes(what) ? deed() : act(w, IDLE.includes(what), deed);
     if (did !== null) tell(w, did);
   }
@@ -350,8 +370,10 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     for (const w of windows) {
       act(w, true, () => {
         const game = w.game ?? open(w);
-        toTitle(game);
-        idle(game, 2500);
+        reads(w, () => {
+          toTitle(game);
+          idle(game, 2500);
+        });
       });
       tell(w, "stands at the title at last");
     }
@@ -398,17 +420,17 @@ function runIn(name: string, text: string | undefined): RunState | null {
   }
 }
 
-/** The IDs of the runs in the runs' files and backups, and of those with a lost leg, without the slots `skipped`. */
+/** The IDs of the runs in the runs' files and backups, or only in those of `slot`, and of those with a lost leg. */
 function savedIn(
   files: ReadonlyMap<string, string>,
-  skipped: (slot: string) => boolean = () => false,
+  slot?: string,
 ): { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> } {
   const runs: RunState[] = [];
-  for (const slot of [RUN_SLOT, DAILY_SLOT]) {
-    if (skipped(slot)) continue;
-    const { save, backup } = slotFiles(slot);
-    for (const name of [save, backup]) {
-      const run = runIn(name, files.get(name));
+  for (const name of [RUN_SLOT, DAILY_SLOT]) {
+    if (slot !== undefined && slot !== name) continue;
+    const { save, backup } = slotFiles(name);
+    for (const file of [save, backup]) {
+      const run = runIn(file, files.get(file));
       if (run !== null) runs.push(run);
     }
   }

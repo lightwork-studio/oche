@@ -295,6 +295,11 @@ describe("a player with held and damaged files, and windows that crash", () => {
     for (let i = 0; i < COUNT; i++) check(playHistory(`${i}`, kind), kind.damage);
   });
 
+  it("counts the daily runs of a history in which their file is let go of only at the title", () => {
+    // Found among 9,000: hardly any other one has a tab stay open until everything can be written again.
+    check(playHistory("392", { windows: 2, damage: false, sameSeed: false, daily: true }), false);
+  });
+
   function check(history: History, damage: boolean): void {
     const { log, started, lost, legsLost, excused, twice, overwritten, numbers, profile } = history;
     const what = log.join("\n");

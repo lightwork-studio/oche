@@ -103,6 +103,8 @@ export interface ProfileKeeper {
     haste?: Haste,
     runSaved?: boolean,
   ): readonly EarnedNow[];
+  /** Says that `run` is stored after all, as it was last counted. It doesn't save. */
+  stored(run: RunState): void;
   /**
    * Counts the run and the visits of its leg in play for good, as another run takes its place. It
    * doesn't save.
@@ -161,8 +163,8 @@ export function createProfileKeeper(
   let sinceMs = 0;
   /** Whether `profile` goes on from the player's file, and not from a new one while that is held. */
   let based = !slot.locked;
-  /** Whether the run played last was stored as the profile counted it. */
-  let runStored = true;
+  /** The ID of the run played last while it isn't stored as the profile counted it, or null. */
+  let unstored: string | null = null;
 
   // What isn't in the file yet, by the runs' IDs, to count it again on top of a file that says something
   // else.
@@ -245,7 +247,7 @@ export function createProfileKeeper(
   };
   const save = (haste?: Haste): void => {
     // A held file is read before anything is saved over it (`read`).
-    if (dirty && !slot.locked && runStored && allNumbered()) write(haste);
+    if (dirty && !slot.locked && unstored === null && allNumbered()) write(haste);
   };
   const read = (haste?: Haste): boolean => slot.locked && reload(haste);
   /**
@@ -296,7 +298,8 @@ export function createProfileKeeper(
     get unsaved() {
       if (slot.readOnly) return "newer";
       if (slot.locked) return "locked";
-      const failed = (saved !== null && !saved.ok) || (dirty && !(runStored && allNumbered()));
+      const failed =
+        (saved !== null && !saved.ok) || (dirty && !(unstored === null && allNumbered()));
       return storage === null || failed ? "storage" : null;
     },
     get notice() {
@@ -322,9 +325,13 @@ export function createProfileKeeper(
       const before = profile;
       const now = count(run, inPlay, false);
       // A run that isn't played adds nothing, and holds nothing up when its save fails again.
-      if (runSaved || profile !== before) runStored = runSaved;
+      if (runSaved) unstored = null;
+      else if (profile !== before || unstored !== null) unstored = run.id;
       save(haste);
       return now;
+    },
+    stored(run) {
+      if (unstored === run.id) unstored = null;
     },
     leave(run, inPlay) {
       count(run, inPlay, true);
