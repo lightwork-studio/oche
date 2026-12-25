@@ -1641,17 +1641,69 @@ describe("runs started while the profile's file is held", () => {
     },
   );
 
-  it.each([true, false])(
-    "save how they ended over it when nothing else can keep that (daily: %s)",
-    (daily) => {
+  it.each(
+    [true, false].flatMap((daily) =>
+      ["before", "after"].flatMap((opens) =>
+        ["stays open", "closes"].map((then) => ({ daily, opens, then })),
+      ),
+    ),
+  )(
+    "never go over another tab's run (daily: $daily), opened $opens this one, which $then",
+    ({ daily, opens, then }) => {
+      const storage = memorySaveStorage();
+      const { read } = storage;
+      let held = true;
+      storage.read = (name) => {
+        if (held && name.startsWith(PROFILE_SLOT)) throw new Error("EBUSY");
+        return read(name);
+      };
+      const step = (game: DailyGame): void => {
+        if (game.state.phase === "leg-over") game.resultAction();
+        stand(game, STEP);
+      };
+      // How long the run takes to be lost.
+      let steps = 0;
+      const twin = open(memorySaveStorage());
+      start(twin, daily);
+      for (; twin.run()?.status === "playing"; steps++) step(twin);
+
+      const before = opens === "before" ? open(storage) : null;
+      const events = new EventTarget();
+      const first = open(storage, clockAt(), { events, hidden: () => false });
+      start(first, daily);
+      for (let i = 0; i < steps - 5; i++) step(first);
+      const played = (daily ? savedDaily : savedOther)(storage);
+      expect(played).toMatchObject({ id: first.run()?.id, status: "playing", provisional: true });
+      // The other tab's run is in the file and in its backup by the time this one is over.
+      const second = before ?? open(storage);
+      start(second, daily);
+      stand(second, 30_000);
+      const theirs = second.run()?.id;
+      second.dispose?.();
       const slot = daily ? DAILY : RUN;
-      const { storage, first, held } = twoTabs(daily, (held) => held.add(slot.save));
-      const over = first.run()?.id;
-      // The profile's file is still held.
-      held.delete(slot.save);
-      toSummaryAndTitle(first);
-      const saved = (daily ? savedDaily : savedOther)(storage);
-      expect(saved).toMatchObject({ id: over, status: "lost" });
+      const files = [slot.save, slot.backup].map((name) => text(storage, name));
+      for (let i = 0; i < 10; i++) stand(first, STEP);
+      expect(first.run()?.status).toBe("lost");
+
+      if (then === "closes") events.dispatchEvent(new Event("pagehide"));
+      else stand(first, 2 * PROFILE_RETRY_MS);
+      expect([slot.save, slot.backup].map((name) => text(storage, name))).toEqual(files);
+      held = false;
+      if (then === "stays open") {
+        stand(first, PROFILE_RETRY_MS + 2 * STEP);
+        expect(text(storage, slot.save)).toBe(files[0]);
+        const { totals } = twin.run()?.profile ?? {};
+        expect(savedProfile(storage).totals).toEqual(totals);
+      }
+      first.dispose?.();
+      const next = open(storage);
+      idle(next, 1000);
+      expect((daily ? savedDaily : savedOther)(storage).id).toBe(theirs);
+      // What only the closed tab knew is gone with it.
+      const { runs, runsLost } = savedProfile(storage).totals;
+      expect({ runs, runsLost }).toEqual(
+        then === "closes" ? { runs: 1, runsLost: 0 } : { runs: 2, runsLost: 1 },
+      );
     },
   );
 

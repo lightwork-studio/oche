@@ -487,12 +487,11 @@ export function createRunGame(
     if (stopped()) retryWhilePaused();
   };
   /**
-   * Whether the run is over and another window's run has taken its place in the file. That one stays, since
-   * this run is only still to be counted. How it ended is written over it all the same when saving that had
-   * failed and the profile can't be read now.
+   * Whether the run is over and another window's run has taken its place in the file. That one stays: this
+   * run is only still to be counted, which the profile owes it for as long as the page is open.
    */
   const replaced = (haste: Haste | undefined): boolean => {
-    if (session.run.status === "playing" || (dirty && keeper?.unsaved === "locked")) return false;
+    if (session.run.status === "playing") return false;
     if (slot.look(haste) !== "changed") return false;
     const there = slot.peek(haste)?.run.id;
     return there !== undefined && there !== session.run.id;

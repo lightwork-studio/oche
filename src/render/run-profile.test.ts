@@ -387,6 +387,34 @@ describe("a run and the player's profile", () => {
     expect(old.run()?.number).toBe(3);
   });
 
+  it("counts the run played while the saved one was held, once that takes its place", () => {
+    const storage = memorySaveStorage(runFile(runWith([legWon()], { id: "saved", number: 1 })));
+    const { read } = storage;
+    let held = true;
+    storage.read = (name) => {
+      if (held && name.startsWith(RUN_SLOT)) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = createRunGame("one", { storage });
+    game.newRun?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    pickStyle(game);
+    // The clock throws the player's darts.
+    stand(game, 60_000);
+    game.pause?.();
+    game.quitToMenu?.();
+    const { totals } = savedProfile(storage);
+    held = false;
+    idle(game, LOCKED_RETRY_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({ id: "saved", canContinue: true });
+    const after = savedProfile(storage).totals;
+    expect(after).toMatchObject({ runs: 2, legsWon: 1 });
+    // The visits of the leg it was left in count now.
+    expect(totals.darts).toBe(0);
+    expect(after.darts).toBeGreaterThan(legWon().darts);
+  });
+
   it("counts the leg in play when a new run replaces it, and nothing of it twice", () => {
     const storage = memorySaveStorage();
     const game = createRunGame("one", { storage, start: "play" });

@@ -505,17 +505,20 @@ from playing, and the game tells them.
   save, which had none. A run the profile has counted already keeps the number it was counted under, also
   when another window or only its backup still has the stand-in. When the file isn't the one the game last
   read or wrote, because another tab wrote it, the game loads it and counts what it hasn't saved yet on top.
-- **Two tabs, one run file.** A run in play is saved over what is there. A run that is over isn't, once
-  another tab's run has taken its place: the profile takes how it ended, and the other run stays. It is saved
-  over the other run only when saving its end had failed before and the profile can't be read now, so that its
-  end isn't lost. When the profile can be read but not written, or is a newer game's, the other run stays, and
-  the end is lost if the player closes the tab before the profile was saved: the run in play is worth more. With
-  one tab it is the same for a run that another took the place of while the profile couldn't be saved. What only
-  an open tab knows is gone with it.
-- **What can still count twice.** A run with a stand-in, open in a window that sleeps or left in a backup,
-  while eight or more later runs of its kind are counted elsewhere: it is off the profile's list by then, and
-  gets a new number. And one from before the IDs, if the version before had already counted it under a number,
-  its latest save is damaged as the game is updated, and the backup still has the stand-in.
+- **Two tabs, one run file.** A run in play is saved over what is there. A run that is over never goes over
+  another tab's run: the profile takes how it ended, as soon as it can while the tab is open, and the other run
+  stays.
+- **What can be lost.** What the profile hasn't taken when the last tab that knows of it closes is lost, once
+  another run has taken the file and its backup: all of that run since the profile was last saved, and the whole
+  run if the profile was held since before it started. One tab alone has the same limit, when its next run takes
+  the file while the profile is held.
+- **What can still count twice.**
+  - A run with a stand-in, open in a window that sleeps or left in a backup, while eight or more later runs of
+    its kind are counted elsewhere: it is off the profile's list by then, and gets a new number.
+  - A run with a stand-in in one window, when another window counts it and then resets the progress. It counts
+    on after the reset, as a new one. With its own number it doesn't.
+  - A run from before the IDs that the version before had counted under a new number, when the game stopped
+    before the run's file had that number too. The file and the profile then give it two IDs at the update.
   `src/testing/saves/windows.test.ts` plays random histories with one to three windows, held and damaged
   files and crashes. In each it compares, run by run, what was started and lost with what the profile says.
 - **Daily runs** (`daily.ts`) have a list of the last eight runs and a floor of their own, so any number of
@@ -834,8 +837,7 @@ a double from 40 left, the shop, and a hazard with its answer.
   In the same way they keep which finished run's summary was seen last, one of each kind (`src/render/summaries.ts`).
   A run that ended without it, because the game was closed or the player quit at the last result, opens on it once.
   It counts as seen once it has been up for about 300 ms, or the player leaves it. That doesn't save the run again
-  unless saving it had failed, since another tab may have saved a newer one. How a run that is over is still
-  saved then, or when it gets its number late, is under "Two tabs, one run file" above.
+  unless saving it had failed, and then never over another tab's run.
   A run is known by its ID there, so one whose stand-in number is replaced later doesn't show its summary again.
   The settings aren't in the cloud, so a run finished on one PC shows its summary once on the next one too. So does
   a run that was over before the update: at most one of each kind, once. With storage that keeps nothing new, it

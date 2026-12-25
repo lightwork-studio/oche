@@ -1,6 +1,10 @@
+import { PLACEHOLDER_LADDER } from "../../core/content/ladder";
 import type { CountedRun, Profile } from "../../core/meta/profile";
 import { decodeProfile } from "../../core/meta/profile-save";
 import { createRng, type Rng } from "../../core/rng";
+import { decodeDailySave } from "../../core/run/daily-save";
+import type { RunState } from "../../core/run/run";
+import { decodeRunSave } from "../../core/run/save";
 import { PROFILE_SLOT } from "../../platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../../platform/save-slot";
@@ -33,8 +37,8 @@ export interface History {
   /** How many legs were lost, in all windows together. */
   readonly legsLost: number;
   /**
-   * Those of them that may be missing from the profile: every window that knew of one crashed, or was
-   * closed, before the profile's file had it.
+   * Those of them that may be missing from the profile: the window that knew of one crashed, or was closed,
+   * before the profile's file had it, and later no run's file or backup had it any more either.
    */
   readonly excused: { readonly started: ReadonlySet<string>; readonly lost: ReadonlySet<string> };
   /** Whether the profile's file ever had one run under two numbers. */
@@ -94,6 +98,8 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
   const started = { run: new Set<string>(), daily: new Set<string>() };
   const lost = { run: new Set<string>(), daily: new Set<string>() };
   const excused = { started: new Set<string>(), lost: new Set<string>() };
+  /** What only windows that are gone knew, and the files. */
+  const left = { started: new Set<string>(), lost: new Set<string>() };
   const numbers = new Map<string, Set<number>>();
   let twice = false;
   let legsLost = 0;
@@ -109,20 +115,30 @@ export function playHistory(seed: string, kind: HistoryKind, steps = 24): Histor
     twice ||= new Set(inFile.map((r) => r.id)).size < inFile.length;
     for (const { id, run, over, losses } of inFile) {
       numbers.set(id, (numbers.get(id) ?? new Set()).add(run));
-      for (const { owes } of windows) {
+      for (const owes of [left, ...windows.map((w) => w.owes)]) {
         owes.started.delete(id);
         if (over === "lost" || losses.length > 0) owes.lost.delete(id);
+      }
+    }
+    if (left.started.size + left.lost.size === 0) return;
+    const saved = savedIn(storage.files);
+    for (const what of ["started", "lost"] as const) {
+      const there = saved.filter((r) => what === "started" || r.results.some((leg) => !leg.won));
+      for (const id of left[what]) {
+        if (there.some((run) => run.id === id)) continue;
+        left[what].delete(id);
+        excused[what].add(id);
       }
     }
   };
   /** The window is gone, with all that only it knew. */
   const gone = (w: Window): void => {
-    look();
     w.game = null;
     for (const what of ["started", "lost"] as const) {
-      for (const id of w.owes[what]) excused[what].add(id);
+      for (const id of w.owes[what]) left[what].add(id);
       w.owes[what].clear();
     }
+    look();
   };
 
   const open = (w: Window): DailyGame => {
@@ -307,6 +323,23 @@ function pass(game: DailyGame, ms: number, rng: Rng): void {
       game.step({ aim, breathe: false, throw: true }, FIXED_STEP_MS);
     }
   }
+}
+
+/** The runs that the runs' files and their backups hold, as far as they can be read. */
+function savedIn(files: ReadonlyMap<string, string>): readonly RunState[] {
+  const slots = [
+    { slot: slotFiles(RUN_SLOT), decode: decodeRunSave },
+    { slot: slotFiles(DAILY_SLOT), decode: decodeDailySave },
+  ];
+  return slots.flatMap(({ slot, decode }) =>
+    [slot.save, slot.backup].flatMap((name) => {
+      try {
+        return [decode(files.get(name) ?? "", PLACEHOLDER_LADDER).run];
+      } catch {
+        return [];
+      }
+    }),
+  );
 }
 
 /** The runs of either kind that the profile's file `text` has counted. */
