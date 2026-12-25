@@ -116,10 +116,12 @@ export function keepMatch(tour: TourApi, career: Career, snapshot: MatchSnapshot
   const now = career.match?.snapshot;
   if (now === undefined) throw new CareerError("no match is at the board");
   // Who throws first is settled at the board, by a throw at the bull, before the first dart of the match.
-  const begun = now.legs.length > 0 || now.play.timeMs > 0;
+  const settled = now.settled === true;
+  const begun = settled || now.legs.length > 0 || now.play.timeMs > 0;
   const setup = begun ? now.setup : { ...now.setup, firstStarter: snapshot.setup.firstStarter };
   const goesOn =
     same(snapshot.setup, setup) &&
+    (!settled || snapshot.settled === true) &&
     snapshot.rng.seed === now.rng.seed &&
     snapshot.rng.draws >= now.rng.draws &&
     same(snapshot.legs.slice(0, now.legs.length), now.legs);

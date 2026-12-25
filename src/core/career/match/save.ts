@@ -41,9 +41,11 @@ export interface MatchSnapshot {
   readonly play: PlaySnapshot;
   /** Where the match's chance stands. */
   readonly rng: { readonly seed: string; readonly draws: number };
+  /** There once a throw at the bull has settled who starts, also before the first step of the match. */
+  readonly settled?: true;
 }
 
-export function snapshotMatch(match: CareerMatch, rng: RngStream): MatchSnapshot {
+export function snapshotMatch(match: CareerMatch, rng: RngStream, settled = false): MatchSnapshot {
   const { setup, legs, heart, play } = match;
   const known = { setup: plainSetup(setup), legs, heart };
   const plain = JSON.parse(JSON.stringify(known)) as Pick<
@@ -55,6 +57,7 @@ export function snapshotMatch(match: CareerMatch, rng: RngStream): MatchSnapshot
     ...plain,
     play: snapshotPlay(play),
     rng: { seed: rng.seed, draws: rng.draws },
+    ...(settled ? { settled } : {}),
   };
 }
 
@@ -136,11 +139,19 @@ export function readMatchSnapshot(value: unknown, path: string): MatchSnapshot {
   if (version !== null && version > MATCH_VERSION) {
     throw new NewerSaveError(version, MATCH_VERSION);
   }
-  const o = readObject(value, path, ["version", "setup", "legs", "heart", "play", "rng"]);
+  const o = readObject(
+    value,
+    path,
+    ["version", "setup", "legs", "heart", "play", "rng"],
+    ["settled"],
+  );
   if (o.version !== MATCH_VERSION) {
     throw new DataError(`${path}.version must be ${MATCH_VERSION}: ${String(o.version)}`);
   }
   const rng = readObject(o.rng, `${path}.rng`, ["seed", "draws"]);
+  if (o.settled !== undefined && o.settled !== true) {
+    throw new DataError(`${path}.settled can only be true`);
+  }
   return {
     version: MATCH_VERSION,
     setup: readSetup(o.setup, `${path}.setup`),
@@ -155,6 +166,7 @@ export function readMatchSnapshot(value: unknown, path: string): MatchSnapshot {
         integer: true,
       }),
     },
+    ...(o.settled === true ? { settled: true } : {}),
   };
 }
 
