@@ -12,8 +12,8 @@
       },
       "v6-8 leg 4 try 1 step 589": {
         "then": "lost, 27 darts, 20 to 0 left, 259 gold, 6803 points, darts 5bdc0382",
-        "now": "won, 33 darts, 0 to 2 left, 345 gold, 6855 points, darts 1f04f1aa",
-        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own. The balance pass (M4.T7) changed Chalked Fingers, Old Faithful and the Treble Club."
+        "now": "won, 33 darts, 0 to 2 left, 358 gold, 6855 points, darts 1f04f1aa",
+        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own. The balance pass (M4.T7) changed Chalked Fingers, Old Faithful and the Treble Club. Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       },
       "v6-5 leg 8 try 1 step 1008": "lost, 22 darts, 4 to 0 left, 703 gold, 10185 points, darts 874b3dec",
       "v6-3 leg 2 try 1 step 1178": "won, 15 darts, 0 to 291 left, 94 gold, 2208 points, darts 964752ad",
@@ -104,13 +104,13 @@
       "v6-15 leg 1 try 1 step 933": "won, 14 darts, 0 to 345 left, 73 gold, 974 points, darts 4c20db20",
       "v6-15 leg 2 start": {
         "then": "won, 14 darts, 0 to 283 left, 142 gold, 2252 points, darts 3616994a",
-        "now": "won, 14 darts, 0 to 283 left, 142 gold, 2253 points, darts 3616994a",
-        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+        "now": "won, 14 darts, 0 to 283 left, 146 gold, 2253 points, darts 3616994a",
+        "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more. Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       },
       "v6-15 leg 3 start": {
         "then": "won, 18 darts, 0 to 176 left, 183 gold, 3642 points, darts df50b4ab",
-        "now": "won, 18 darts, 0 to 252 left, 201 gold, 3642 points, darts 65a151a0",
-        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own."
+        "now": "won, 18 darts, 0 to 252 left, 209 gold, 3642 points, darts 65a151a0",
+        "why": "Version 8 (#7) gave the upgrades set bonuses, and each player a board of their own. Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       }
     }
   },
@@ -318,7 +318,11 @@
         "why": "A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v8-3 leg 3 try 1 step 1429": "won, 17 darts, 0 to 242 left, 136 gold, 3573 points, darts c3cf3b33",
-      "v8-13 leg 4 try 1 step 3956": "lost, 33 darts, 6 to 0 left, 188 gold, 4047 points, darts d7ad6e03",
+      "v8-13 leg 4 try 1 step 3956": {
+        "then": "lost, 33 darts, 6 to 0 left, 188 gold, 4047 points, darts d7ad6e03",
+        "now": "won, 34 darts, 0 to 4 left, 227 gold, 4054 points, darts 73f932a8",
+        "why": "Lucky Bounce forgives a bust more a leg (M7.T4)."
+      },
       "v8-29 leg 8 start": {
         "then": "won, 16 darts, 0 to 20 left, 520 gold, 9976 points, darts 14d5ac65",
         "now": "won, 16 darts, 0 to 20 left, 540 gold, 9977 points, darts 14d5ac65",
@@ -372,7 +376,11 @@
     "commit": "f98e6eee76",
     "core": "e3dced3e0f78d8fd2397aea1c8b49d8e9b00afa1",
     "ends": {
-      "v9-1 leg 5 start": "lost, 29 darts, 6 to 0 left, 357 gold, 6371 points, darts 66b2dc35",
+      "v9-1 leg 5 start": {
+        "then": "lost, 29 darts, 6 to 0 left, 357 gold, 6371 points, darts 66b2dc35",
+        "now": "lost, 29 darts, 2 to 0 left, 358 gold, 6369 points, darts 243e9735",
+        "why": "Lucky Bounce forgives a bust more a leg (M7.T4)."
+      },
       "v9-1 leg 1 lost": "lost",
       "v9-7 leg 4 start": "won, 21 darts, 0 to 120 left, 125 gold, 4049 points, darts 8ca82dac",
       "v9-2 leg 6 try 1 step 617": "won, 13 darts, 0 to 189 left, 375 gold, 5500 points, darts 0b49d914",
@@ -412,13 +420,17 @@
       },
       "v9-1 leg 6 after the shop": {
         "then": "lost, 20 darts, 10 to 0 left, 518 gold, 7244 points, darts 3821bde2",
-        "now": "lost, 20 darts, 10 to 0 left, 509 gold, 7244 points, darts 3821bde2",
-        "why": "#27 made ring pulls such as Chalk Line reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Chalk Line and Happy Hour. A leg that hasn't started takes today's numbers."
+        "now": "lost, 20 darts, 6 to 0 left, 509 gold, 7244 points, darts 4d8d0752",
+        "why": "#27 made ring pulls such as Chalk Line reach from the edge of the ring and not from its middle. The balance pass (M4.T7) changed Chalk Line and Happy Hour. A leg that hasn't started takes today's numbers. Lucky Bounce forgives a bust more a leg (M7.T4)."
       },
       "v9-1 leg 7 picked": "won, 22 darts, 0 to 150 left, 595 gold, 8120 points, darts 130152d5",
       "v9-1 leg 9 lost": "lost",
       "v9-5 leg 4 try 2 step 3732": "lost, 24 darts, 10 to 0 left, 147 gold, 4753 points, darts aca72a9d",
-      "v9-1 leg 5 try 1 step 1660": "won, 26 darts, 0 to 87 left, 388 gold, 6254 points, darts c7154512",
+      "v9-1 leg 5 try 1 step 1660": {
+        "then": "won, 26 darts, 0 to 87 left, 388 gold, 6254 points, darts c7154512",
+        "now": "won, 25 darts, 0 to 147 left, 390 gold, 6254 points, darts 7bdeea83",
+        "why": "Lucky Bounce forgives a bust more a leg (M7.T4)."
+      },
       "v9-1 leg 6 try 1 step 438": "lost, 22 darts, 16 to 0 left, 463 gold, 6892 points, darts 5c7ebd44",
       "v9-1 leg 9 won": "won",
       "v9-14 leg 2 shop, bought": {
@@ -743,13 +755,13 @@
       },
       "v11-1 leg 6 after the shop": {
         "then": "lost, 18 darts, 24 to 0 left, 417 gold, 6591 points, darts 9c7db0f7",
-        "now": "won, 17 darts, 0 to 40 left, 545 gold, 6766 points, darts bc33c563",
-        "why": "The balance pass (M4.T7) changed Day Shift."
+        "now": "won, 17 darts, 0 to 40 left, 555 gold, 6766 points, darts bc33c563",
+        "why": "The balance pass (M4.T7) changed Day Shift. Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       },
       "v11-1 leg 7 picked": {
         "then": "won, 15 darts, 0 to 120 left, 607 gold, 7275 points, darts 6863dca2",
-        "now": "won, 14 darts, 0 to 120 left, 613 gold, 7324 points, darts 68622aa6",
-        "why": "The balance pass (M4.T7) changed Day Shift."
+        "now": "won, 14 darts, 0 to 120 left, 623 gold, 7324 points, darts 68622aa6",
+        "why": "The balance pass (M4.T7) changed Day Shift. Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       },
       "v11-1 leg 8 lost": "lost",
       "v11-7 leg 13 won": "won",
@@ -1330,8 +1342,8 @@
       "v13-10 leg 13 try 1 step 1381": "won, 18 darts, 0 to 16 left, 1268 gold, 13003 points, darts 2654a16e",
       "v13-14 leg 8 try 1 step 717": {
         "then": "won, 15 darts, 0 to 208 left, 596 gold, 8434 points, darts 5c16d71e",
-        "now": "won, 16 darts, 0 to 118 left, 525 gold, 8461 points, darts c931bdbe",
-        "why": "The balance pass (M4.T7) changed Lodestone Tips."
+        "now": "won, 16 darts, 0 to 118 left, 535 gold, 8461 points, darts c931bdbe",
+        "why": "The balance pass (M4.T7) changed Lodestone Tips. Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       },
       "v13-14 leg 8 try 1 step 1013": {
         "then": "won, 16 darts, 0 to 118 left, 445 gold, 7905 points, darts 0faba432",
@@ -1345,8 +1357,8 @@
       },
       "v13-19 leg 7 start": {
         "then": "lost, 29 darts, 12 to 0 left, 538 gold, 7711 points, darts ac1c3b6d",
-        "now": "lost, 26 darts, 8 to 0 left, 534 gold, 7776 points, darts d5c86e0e",
-        "why": "The balance pass (M4.T7) changed the Cool Heads."
+        "now": "lost, 22 darts, 9 to 0 left, 531 gold, 7736 points, darts e8ac76d2",
+        "why": "The balance pass (M4.T7) changed the Cool Heads. Lucky Bounce forgives a bust more a leg (M7.T4)."
       },
       "v13-17 leg 4 start": "lost, 24 darts, 18 to 0 left, 156 gold, 4415 points, darts 48190158",
       "v13-24 leg 4 start": {
