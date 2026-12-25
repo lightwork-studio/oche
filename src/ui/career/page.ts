@@ -48,6 +48,8 @@ export interface Hands {
   takeOn(mode: MatchMode): void;
   /** Plays on to the next tournament. */
   skip(): void;
+  /** Leaves this career for a new player. The old one is there until the new one begins. */
+  startAnew(): void;
   /** Lays a question over the page until it is answered or put away. */
   ask(question: Question): void;
   /** Whether matches and drills can be played at the board. */

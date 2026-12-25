@@ -2,6 +2,7 @@ import { button, el, text } from "../menu-parts";
 import type { PageMaker } from "./page";
 import { box, curve, face, figures, label, line, table } from "./parts";
 import { historyOf, type PlayerView, playerOf } from "./player-model";
+import { playerIn } from "./source";
 import { lookIn } from "./source-look";
 
 /** Anybody's page. */
@@ -138,7 +139,7 @@ export const historyPage: PageMaker<"history"> = (hands) => {
               s.average,
               s.matches,
               s.earned,
-              s.titles.length === 0 ? s.best : `Winner, ${s.titles.join(", ")}`,
+              s.best,
               s.level,
             ],
             you: s.now,
@@ -147,8 +148,19 @@ export const historyPage: PageMaker<"history"> = (hands) => {
           "career-seasons",
         ),
         figures(view.totals, "career-totals"),
-        button("career-link", "career-own-page", "Your page on the tour", () =>
-          hands.go({ kind: "player" }),
+        box(
+          "career-history-ways",
+          button("career-link", "career-own-page", "Your page on the tour", () =>
+            hands.go({ kind: "player" }),
+          ),
+          button("career-link", "career-anew", "Start a new career", () => {
+            const { first, last } = playerIn(hands.source());
+            hands.ask({
+              title: "Start a new career?",
+              text: `There is one career at a time. As soon as the new one begins, ${first} ${last} is gone.`,
+              answers: [{ id: "anew", name: "Somebody new", pick: () => hands.startAnew() }],
+            });
+          }),
         ),
       );
     },

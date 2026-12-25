@@ -48,14 +48,17 @@ export interface CareerGameOptions {
   /** The career, with a match at the board. */
   readonly career: Career;
   readonly api: Pick<CareerApi, "due" | "player" | "keepMatch" | "giveUp" | "takeOn">;
-  /** Keeps the career, and says what the player should know if that didn't work. */
-  keep(career: Career, leaving: boolean): string | null;
+  /**
+   * Keeps the career, and says what the player should know of it. With another `career` in the answer, the
+   * match has gone on elsewhere: it ends here, and that one is left with.
+   */
+  keep(career: Career): { readonly note: string | null; readonly career?: Career };
   /** How fast the opponent throws. */
   pace(): OpponentPace;
   /** The match is over and its result is in `career`. */
-  onDone(career: Career): void;
+  onDone(career: Career, note: string | null): void;
   /** The player leaves the match for later. */
-  onLeave(career: Career): void;
+  onLeave(career: Career, note: string | null): void;
   /** The page, whose hiding pauses the match. Null without one. */
   readonly page?: RunPage | null;
 }
@@ -178,11 +181,19 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       : null;
   let bullState: { readonly from: Bull; readonly state: PlayState } | null = null;
 
-  const keepNow = (leaving = false): void => {
+  const keepNow = (): void => {
     if (done || !dirty || career.match === null) return;
     dirty = false;
     career = api.keepMatch(career, snapshotOf());
-    problem = options.keep(career, leaving);
+    keep();
+  };
+  const keep = (): void => {
+    const kept = options.keep(career);
+    problem = kept.note;
+    if (kept.career === undefined) return;
+    career = kept.career;
+    end();
+    options.onLeave(career, problem);
   };
   const snapshotOf = (): MatchSnapshot => snapshotMatch(match, rng);
   const end = (): void => {
@@ -203,12 +214,11 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const picture = page === null ? null : watchPicture(page.events, page.reloads);
   const onVisibility = (): void => {
     if (!page?.hidden()) return;
-    keepNow(true);
+    keepNow();
     pause();
   };
-  const onHide = (): void => keepNow(true);
   page?.events.addEventListener("visibilitychange", onVisibility);
-  page?.events.addEventListener("pagehide", onHide);
+  page?.events.addEventListener("pagehide", keepNow);
   page?.events.addEventListener("blur", pause);
   page?.events.addEventListener("webglcontextlost", pause, { capture: true });
 
@@ -395,7 +405,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       if (phaseOf(match) === "leg-over") nextAsked = true;
       else if (match.score.winner !== null && !done) {
         end();
-        options.onDone(career);
+        options.onDone(career, problem);
       }
     },
     hudRun: () => null,
@@ -419,9 +429,10 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     goOn: asked,
     leave() {
       if (over()) return;
-      keepNow(true);
+      keepNow();
+      if (done) return;
       end();
-      options.onLeave(career);
+      options.onLeave(career, problem);
     },
     giveUp: () => finishBy((c) => api.giveUp(c)),
     simulate: () => finishBy((c) => api.takeOn(c, "simulate")),
@@ -442,7 +453,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     }),
     dispose() {
       page?.events.removeEventListener("visibilitychange", onVisibility);
-      page?.events.removeEventListener("pagehide", onHide);
+      page?.events.removeEventListener("pagehide", keepNow);
       page?.events.removeEventListener("blur", pause);
       page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
       picture?.dispose();
@@ -451,11 +462,13 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
 
   function finishBy(how: (career: Career) => Career): void {
     if (over()) return;
-    keepNow(true);
+    keepNow();
+    if (done) return;
     career = how(career);
-    options.keep(career, true);
+    keep();
+    if (done) return;
     end();
-    options.onDone(career);
+    options.onDone(career, problem);
   }
 
   /** The player's heart, while they stand at the oche with a dart to throw. */

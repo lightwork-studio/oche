@@ -9,88 +9,40 @@ import {
 } from "../../core/career/match/match";
 import { snapshotMatch } from "../../core/career/match/save";
 import { fromTheDecider, simulateLegs } from "../../core/career/match/simulate";
-import type { LegTally } from "../../core/career/match/tally";
-import { ATTRIBUTES } from "../../core/career/player/attributes";
-import { COUNTED_LEGS } from "../../core/career/player/form";
-import type { LengthSize } from "../../core/career/tour/types";
-import type { Career, NewCareer } from "../../core/career/types";
+import type { Career } from "../../core/career/types";
 import { createRngStream } from "../../core/rng";
 import { memorySaveStorage } from "../../platform/save-slot";
 import { pageStorage } from "../../platform/storage";
 import type { SceneFactory } from "../../render/view";
-import { createCareerMode } from "../../ui/career/career-mode";
+import { createSavedCareer } from "../../ui/career/saved-career";
+import { sampleCareer } from "./sample";
+
+const EVENT = "3:floor-07";
 
 /**
- * A real career on the real tour for the test scenarios, at a match: somebody with a card and a good arm, in
- * the first round of their first Floor Event. Everything after that is the game's own.
+ * A real career on the real tour for the test scenarios, with a match due in the first round of a Floor
+ * Event: the sample's player, who has been given a card. The seed deals the opponent's darts and everything
+ * after them.
  */
-function player(seed: string, size: LengthSize): NewCareer {
-  return {
-    seed,
-    first: "Robin",
-    last: "Ashdown",
-    nickname: "Lanky",
-    country: "ENG",
-    age: 24,
-    look: { face: "robin", shirt: "#224466", walkOn: "#cc9933", hand: "right" },
-    options: { difficulty: "professional", size, training: "normal" },
-  };
-}
-
-/** A leg of 16 darts with a double at the third go: a good evening on the tour. */
-const LEG: LegTally = {
-  darts: 16,
-  points: 501,
-  firstDarts: 9,
-  firstPoints: 295,
-  doubles: 3,
-  doublesHit: 1,
-  starts: 0,
-  s180: 0,
-  s140: 1,
-  s100: 2,
-  checkout: 40,
-};
-
-const EVENT = "1:floor-01";
-
-/** The career, with a match of the Floor Event due. */
-export function atFloorEvent(seed: string, size: LengthSize = "short"): Career {
-  const made = CAREER.create(player(seed, size));
-  const { world } = made;
-  const people = world.people.map((p) =>
-    p.id === world.playerId ? { ...p, card: { since: world.season, until: world.season + 1 } } : p,
+export function atFloorEvent(seed: string): Career {
+  const sample = sampleCareer("tour");
+  const { world } = sample;
+  const card = { since: world.season, until: world.season + 1 };
+  const people = world.people.map((p) => (p.id === world.playerId ? { ...p, card } : p));
+  const free = CAREER.setPlan(
+    { ...sample, world: { ...world, seed, people, entries: [] } },
+    { enter: [] },
   );
-  const level = Object.fromEntries(ATTRIBUTES.map((a) => [a, 82])) as Career["attributes"];
-  let career: Career = {
-    ...made,
-    attributes: level,
-    // What they have thrown lately, which is how matches they don't play go for them.
-    playedLegs: Array.from({ length: COUNTED_LEGS }, () => ({ tally: LEG, attributes: level })),
-    money: { ...made.money, account: 20_000 },
-    world: { ...world, people },
-  };
-  career = CAREER.enter(career, EVENT);
-  for (let steps = 0; career.world.due?.event !== EVENT; steps++) {
-    if (steps > 60) throw new Error("the Floor Event never comes");
-    const waits = CAREER.waiting(career);
-    if (waits.kind === "match") career = CAREER.takeOn(career, "simulate");
-    else if (waits.kind === "message") {
-      const [choice] = CAREER.viewMessage(career, waits.message).choices;
-      if (choice === undefined) throw new Error("a message has no answer");
-      career = CAREER.answer(career, waits.message.id, choice.id);
-    } else career = CAREER.goOn(career);
-  }
+  const entered = CAREER.enter(CAREER.setOptions(free, { size: "short" }), EVENT);
+  const career = CAREER.goOn(entered);
+  if (career.world.due?.event !== EVENT) throw new Error("the Floor Event isn't on");
   return career;
 }
 
 /** The tournament from its first match on, in the page's own storage, so it goes on after a reload. */
 export function tournament(): SceneFactory {
   return (ctx) =>
-    createCareerMode({
-      storage: pageStorage(window).saves,
-      fresh: () => atFloorEvent(ctx.seed),
-    })(ctx);
+    createSavedCareer(pageStorage(window).saves, { begin: () => atFloorEvent(ctx.seed) })(ctx);
 }
 
 interface BoardAt {
@@ -112,10 +64,9 @@ export function boardAt({
   rival,
 }: BoardAt): SceneFactory {
   return (ctx) =>
-    createCareerMode({
-      storage: memorySaveStorage(),
+    createSavedCareer(memorySaveStorage(), {
       atBoard: true,
-      fresh() {
+      begin() {
         const career = CAREER.takeOn(atFloorEvent(ctx.seed), "play");
         if (career.match === null) throw new Error("no match is at the board");
         const { snapshot } = career.match;

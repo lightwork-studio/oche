@@ -24,6 +24,7 @@
   padding: var(--kit-space-4) calc(28 * var(--u)) calc(10 * var(--u));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--kit-space-4);
 }
 
@@ -151,7 +152,7 @@
   color: var(--kit-brass);
   font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
   text-align: left;
-  text-decoration: underline;
+  text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: calc(3 * var(--u));
   cursor: pointer;
@@ -185,6 +186,22 @@
 }
 
 /* The bar at the top: who, or where, and how they stand. */
+/* Only there while something is wrong with the save. */
+.hud .career-note {
+  margin: var(--kit-space-2) 0 0;
+  color: var(--kit-brass-light);
+}
+
+.hud .career-note[hidden] {
+  display: none;
+}
+
+.career-history-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kit-space-2) var(--kit-space-6);
+}
+
 .career-top {
   box-sizing: border-box;
   display: flex;
@@ -787,9 +804,8 @@ button.career-slot:hover {
 }
 
 .career-row > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .career-row:hover {
@@ -973,7 +989,6 @@ button.career-slot:hover {
 
 .career-section {
   flex: 1 0 auto;
-  max-height: calc(66 * var(--u));
   padding: calc(4 * var(--u)) var(--kit-space-3);
   border: 0;
   border-left: calc(3 * var(--u)) solid var(--kit-edge);
@@ -1002,9 +1017,6 @@ button.career-slot:hover {
 .career-section-name,
 .career-section-who {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .career-section-who {
@@ -1199,6 +1211,10 @@ button.career-slot:hover {
   grid-template-columns: repeat(auto-fill, minmax(calc(230 * var(--u)), 1fr));
   gap: var(--kit-space-3) var(--kit-space-6);
   padding: var(--kit-space-2);
+}
+
+.career-round .career-label {
+  margin: var(--kit-space-4) var(--kit-space-2) 0;
 }
 
 .career-groups {
@@ -1610,7 +1626,7 @@ button.career-slot:hover {
   margin: 0;
 }
 
-.career-history > .career-link {
+.career-history > .career-history-ways {
   align-self: flex-start;
 }
 
@@ -1682,7 +1698,6 @@ button.career-slot:hover {
 .career-account {
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
 
 .career-account > .career-label {
@@ -1984,8 +1999,46 @@ button.career-slot:hover {
     gap: var(--kit-space-5);
   }
 
-  .career-rail {
-    width: calc(150 * var(--u));
+  /* The account is as high as it is, and the page scrolls. */
+  .career-money {
+    align-content: start;
+  }
+
+  /* The sections stand over the tree, which needs all the width. */
+  .career-draw-body {
+    flex-direction: column;
+    gap: var(--kit-space-3);
+  }
+
+  .career-rail:not([hidden]) {
+    flex-flow: row wrap;
+    width: auto;
+  }
+
+  .career-rail .career-section {
+    flex: 1 0 auto;
+    border-left: 0;
+    border-bottom: calc(3 * var(--u)) solid var(--kit-edge);
+    border-radius: var(--kit-radius-s) var(--kit-radius-s) 0 0;
+    text-align: center;
+  }
+
+  .career-rail .career-section[aria-current="true"] {
+    border-bottom-color: var(--kit-brass);
+  }
+
+  .career-rail .career-section-who {
+    display: none;
+  }
+
+  .career-column {
+    flex-basis: 0;
+    min-width: 0;
+  }
+
+  .career-match-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .career-nav-button {
@@ -2005,5 +2058,29 @@ button.career-slot:hover {
   .career-person[data-bare="true"] {
     grid-template-columns: calc(230 * var(--u)) minmax(0, 1fr);
     gap: var(--kit-space-6);
+  }
+}
+
+/* As high as wide, or higher: the tree does without the seeds. */
+@media (max-aspect-ratio: 1 / 1) {
+  .career-tree {
+    padding-inline: var(--kit-space-1);
+  }
+
+  .career-tree .career-seed {
+    display: none;
+  }
+
+  .career-tree .career-match-side {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .career-tree .career-cell {
+    padding-inline: calc(8 * var(--u));
+  }
+
+  .career-cell[data-out]::after,
+  .career-cell[data-in="true"]::before {
+    width: calc(8 * var(--u));
   }
 }

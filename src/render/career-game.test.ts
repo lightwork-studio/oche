@@ -40,7 +40,11 @@ interface Table {
   left: Career | null;
 }
 
-function sitDown(career: Career, pace: OpponentPace = "normal"): Table {
+function sitDown(
+  career: Career,
+  pace: OpponentPace = "normal",
+  elsewhere: { readonly career?: Career } = {},
+): Table {
   const page = Object.assign(new EventTarget(), { hidden: false });
   const kept: Career[] = [];
   const table = { kept, page, done: null, left: null } as unknown as {
@@ -53,7 +57,7 @@ function sitDown(career: Career, pace: OpponentPace = "normal"): Table {
     pace: () => pace,
     keep(next) {
       kept.push(next);
-      return null;
+      return { note: null, ...elsewhere };
     },
     onDone: (next) => {
       table.done = next;
@@ -263,6 +267,19 @@ describe("stopping", () => {
     table.game.leave();
     expect(table.left?.match?.snapshot.play.darts).toHaveLength(1);
     expect(table.left).toBe(table.kept.at(-1));
+  });
+
+  it("stops where another window has gone on with the career, and leaves with that one", () => {
+    const table = sitDown(atBoard(), "normal", { career: floor });
+    play(table.game, (g) => g.state.phase === "flight");
+    table.game.pause?.();
+    play(table.game, () => table.left !== null || table.game.now().bull === null);
+    expect(table.left).toBe(floor);
+    expect(table.kept).toHaveLength(1);
+    table.game.leave();
+    table.game.giveUp();
+    expect(table.kept).toHaveLength(1);
+    expect(table.done).toBeNull();
   });
 
   it("gives up: every leg left goes to them, and the match is lost", () => {

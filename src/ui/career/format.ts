@@ -16,6 +16,11 @@ export function signedMoney(pounds: number): string {
   return Math.round(pounds) > 0 ? `+${money(pounds)}` : money(pounds);
 }
 
+/** `+3`, `−2` with a real minus, `0`. */
+export function signed(n: number): string {
+  return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
+}
+
 /** `87.4`. */
 export function average(value: number): string {
   return value.toFixed(1);

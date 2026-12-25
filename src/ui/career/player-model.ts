@@ -186,6 +186,7 @@ export interface SeasonRow {
   readonly average: string;
   readonly matches: string;
   readonly earned: string;
+  /** How far they got at their best, and how many events they won if it was more than one. */
   readonly best: string;
   readonly titles: readonly string[];
   /** The difficulty it was played on. */
@@ -237,7 +238,8 @@ export function historyOf(source: CareerSource): HistoryView {
       average: s.average === null || s.won + s.lost === 0 ? "–" : average(s.average),
       matches: `${s.won}–${s.lost}`,
       earned: money(s.prize),
-      best: s.best === null ? "–" : `${s.best.round}, ${nameOf(s.best.event)}`,
+      best:
+        s.best === null ? "–" : `${s.best.round}, ${nameOf(s.best.event)}${more(s.titles.length)}`,
       titles: s.titles.map(nameOf),
       level: LEVELS[s.difficulty].name,
     })),
@@ -260,6 +262,11 @@ export function historyOf(source: CareerSource): HistoryView {
       { label: "Prize money", value: money(sum((s) => s.prize)) },
     ],
   };
+}
+
+/** " and 3 more", for everything won besides the best. */
+function more(titles: number): string {
+  return titles > 1 ? ` and ${titles - 1} more` : "";
 }
 
 function curveOf<S extends { readonly season: number }>(

@@ -124,7 +124,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
 
 test("a match can be joined at its deciding leg, given up, and simulated", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page, "career-tournament", "join-4");
+  await open(page, "career-tournament", "simulated");
   await page.getByTestId("career-take-join").click();
   await drawFrame(page);
   // Two legs each, and no throw at the bull any more.
@@ -142,7 +142,7 @@ test("a match can be joined at its deciding leg, given up, and simulated", async
   await drawFrame(page);
   await expect(page.getByTestId("career-final-score")).toHaveText("2–3");
 
-  await open(page, "career-tournament", "simulated");
+  await open(page, "career-tournament", "join-1");
   await page.getByTestId("career-take-simulate").click();
   await drawFrame(page);
   await expect(page.getByTestId("career-match-result")).toBeVisible();

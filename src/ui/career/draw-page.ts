@@ -14,9 +14,12 @@ import {
   startOf,
 } from "./draw-model";
 import type { PageMaker } from "./page";
-import { box, createTabs, line, picker, table } from "./parts";
+import { box, createTabs, label, line, picker, table } from "./parts";
 import { findMe } from "./rankings-page";
 import { drawsIn, planIn } from "./source";
+
+/** About how many matches a list of results has room for without scrolling. */
+const ROOM = 16;
 
 /**
  * A draw. The tree shows a section at a time, with the sections beside it as the overview, and one player
@@ -195,8 +198,8 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
           "career-groups",
           ...shown.groups.map((g) =>
             table(
-              [g.name, "Won", "Legs"],
-              g.rows.map((r) => ({ cells: [r.name, String(r.won), r.legs], you: r.you })),
+              [g.name, "Points", "Legs"],
+              g.rows.map((r) => ({ cells: [r.name, String(r.points), r.legs], you: r.you })),
               "career-group",
               "career-group",
             ),
@@ -204,19 +207,22 @@ export const drawPage: PageMaker<"draw"> = (hands, page) => {
         ),
       );
     }
-    const grid = el("div", "career-round-grid");
-    grid.append(
-      ...shown.matches
-        .filter((m) => m.sides.some((s) => s.name !== ""))
-        .map((match) => {
-          const item = el("div", "career-result");
-          item.dataset.you = String(match.yours);
-          item.append(...match.sides.map(sideRow));
-          return item;
-        }),
-    );
-    if (grid.childElementCount === 0) grid.append(line("Not drawn yet."));
-    list.append(grid);
+    if (shown.teams.length > 0) {
+      list.append(
+        ...shown.teams.flatMap((t) => [label(t.title), resultsOf(t.matches, "career-team")]),
+      );
+    } else {
+      const known = shown.matches.filter((m) => m.sides.some((s) => s.name !== ""));
+      list.append(known.length === 0 ? line("Not drawn yet.") : resultsOf(known));
+      // The last rounds have few matches, so what led to them is under them.
+      let room = ROOM - known.length;
+      for (let r = draw.rounds.indexOf(shown) - 1; r >= 0; r--) {
+        const before = draw.rounds[r];
+        if (before === undefined || before.matches.length > room) break;
+        list.append(label(before.name), resultsOf(before.matches));
+        room -= before.matches.length;
+      }
+    }
     const about = [shown.length, shown.loser === null ? "" : `${shown.loser} for the loser`];
     return box(
       "career-rounds",
@@ -300,7 +306,7 @@ function rail(view: DrawView, open: number, onOpen: (index: number) => void): HT
     b.dataset.you = String(s.yours);
     b.append(
       text(el("span", "career-section-name"), s.name),
-      text(el("span", "career-section-who"), s.who.join(", ")),
+      ...s.who.map((name) => text(el("span", "career-section-who"), name)),
     );
     list.append(b);
   });
@@ -319,6 +325,20 @@ function matchButton(
   b.dataset.you = String(match.yours);
   b.append(...match.sides.map(sideRow));
   return b;
+}
+
+/** Results of a round beside each other. */
+function resultsOf(matches: readonly MatchView[], kind?: string): HTMLElement {
+  const grid = el("div", kind === undefined ? "career-round-grid" : `career-round-grid ${kind}`);
+  grid.append(
+    ...matches.map((match) => {
+      const item = el("div", "career-result");
+      item.dataset.you = String(match.yours);
+      item.append(...match.sides.map(sideRow));
+      return item;
+    }),
+  );
+  return grid;
 }
 
 function sideRow(side: SideView): HTMLElement {

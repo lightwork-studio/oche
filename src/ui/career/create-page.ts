@@ -150,7 +150,12 @@ export function createPage(
       inputs.get(wrong)?.input.focus();
       return;
     }
-    onStart(tidy(player));
+    // The whole tour is made with it, which takes a moment, and that is to be seen first.
+    text(start, "One moment…");
+    start.disabled = true;
+    setTimeout(() => {
+      if (element.isConnected) onStart(tidy(player));
+    }, 40);
   });
 
   const level = LEVEL_IDS.map((id) => ({ id, name: LEVELS[id].name }));
