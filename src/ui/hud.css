@@ -772,25 +772,23 @@
   color: var(--kit-ink);
 }
 
-/* In a squarer window the board reaches under the column, so they stand where what the player earns
-   does (`progress.css`), which is never on show with them: in the corner below, above the settings'
-   button, and in a tall window in a row below the board. */
+/* In a squarer window the board reaches under the column, and the corner below it has the player's hand.
+   So they stand where what the player earns does (`progress.css`), which is never on show with them: in
+   the corner on the left, where the opponent's plate makes way for them (`cast.css`), and in a tall window
+   in a row below the board, beside the hand. */
 @media (max-aspect-ratio: 4 / 3) {
   .hud-hazard-notes {
     position: fixed;
-    right: calc(12 * var(--u));
     bottom: calc(60 * var(--u));
+    left: calc(12 * var(--u));
   }
 }
 
 @media (max-aspect-ratio: 2 / 3) {
   .hud-hazard-notes {
-    right: 0;
     bottom: calc(210 * var(--u));
-    left: 0;
     flex-direction: row;
     align-items: stretch;
-    justify-content: center;
   }
 }
 
@@ -1389,6 +1387,12 @@
   font-weight: 500;
 }
 
+/* The last one takes the focus where the counter scrolls. Its ring is inside, or the counter's edge cuts it off. */
+.hud-shop .hud-owned-free:focus {
+  outline: calc(2 * var(--u)) solid var(--kit-focus);
+  outline-offset: calc(-2 * var(--u));
+}
+
 /* The name shares its line with the sell button, which is on the right of the row. */
 .hud-owned-line {
   display: flex;
@@ -1521,8 +1525,6 @@
 }
 
 .hud-shop-foot {
-  position: sticky;
-  bottom: 0;
   display: grid;
   gap: calc(10 * var(--u));
   margin-top: auto;
@@ -1575,20 +1577,65 @@
 }
 
 /* In a window about as high as it is wide, or higher, the sets go below, two to a row, and the buttons under
-   them: beside them the offers would be narrower than their prices. A 5:4 screen still has room for both. */
+   them: beside them the offers would be narrower than their prices. A 5:4 screen still has room for both.
+   What is for sale and the sets scroll as one where they need more than there is. The buttons keep their
+   place under that, at the foot of the card, out of its flow because they are a part of what scrolls. */
 @media (max-aspect-ratio: 1249 / 1000) {
+  .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(72 * var(--u));
+    overflow: hidden;
+  }
+
   .hud-shop-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: var(--kit-space-3);
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
   }
 
   .hud-shop-foot {
-    position: static;
+    position: absolute;
+    right: var(--kit-space-6);
+    bottom: calc(14 * var(--u));
+    left: var(--kit-space-6);
     grid-template-columns: repeat(2, 1fr);
+    padding-top: 0;
   }
 
   .hud-shop-sets {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Beside each other, what is for sale and the sets scroll on their own where they need more than there is, so
+   the buttons stay under the sets and nothing runs under the settings' gear. */
+@media (aspect-ratio > 1249 / 1000) {
+  .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .hud-shop-body {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .hud-shop-side {
+    min-height: 0;
+  }
+
+  .hud-shop-goods,
+  .hud-shop-sets {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
   }
 }
 
@@ -1886,7 +1933,8 @@
   pointer-events: auto;
 }
 
-/* The gear: a brass-rimmed knob. */
+/* The gear: a brass-rimmed knob. The light on its upper edge is a touch soft. Over the panel's shadow,
+   Chromium's software GL drew a hard one a colour level differently on a page that had shown "Loading" first. */
 .hud-gear {
   width: calc(36 * var(--u));
   height: calc(36 * var(--u));
@@ -1896,7 +1944,7 @@
   background: radial-gradient(circle at 40% 30%, #4a3222, var(--kit-wood-dark));
   color: var(--kit-brass);
   box-shadow:
-    inset 0 1px 0 rgba(255, 226, 180, 0.15),
+    inset 0 1px 1px rgba(255, 226, 180, 0.15),
     var(--kit-shadow-panel);
   cursor: pointer;
   transition:
