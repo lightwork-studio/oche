@@ -48,8 +48,9 @@ function hit(code: string): Hit {
  */
 function match(history: string[], options: Partial<MatchConfig> = {}) {
   let state: MatchState = replay(options, history.map(hit)).state;
-  return (code: string): PlayEvent[] => {
-    const step = reduce(state, { type: "throw", hit: hit(code) });
+  // `worth` is what an upgrade makes the dart score, if not what its bed does.
+  return (code: string, worth = hit(code).score): PlayEvent[] => {
+    const step = reduce(state, { type: "throw", hit: { ...hit(code), score: worth } });
     state = step.state;
     const dart = { reticle: { x: 0, y: 0 }, landing: { x: 0, y: 0 }, turnDeg: 0, hit: hit(code) };
     return [
@@ -225,6 +226,13 @@ describe("cues from match events", () => {
     const bull = cuesFor(theirs("BULL"), SEATS);
     expect(bull.callout).toEqual({ text: "CHECKOUT 50", tone: "checkout", you: false });
     expect(bull.sounds.map((s) => s.name)).toEqual(["thunk", "checkout"]);
+  });
+
+  it("calls a Shanghai by its name, and a checkout on the same three beds by its score", () => {
+    const shanghai = cuesFor(match(["T20", "S20"])("D20", 421), SEATS);
+    expect(shanghai.callout).toMatchObject({ text: "SHANGHAI", tone: "checkout" });
+    const plain = cuesFor(match(["T20", "S20"], { startScore: 120 })("D20"), SEATS);
+    expect(plain.callout?.text).toBe("CHECKOUT 120");
   });
 
   it("says what a dart that missed hit, from where it landed", () => {

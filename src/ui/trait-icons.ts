@@ -27,6 +27,12 @@ const ICONS: Readonly<Record<Trait, readonly Shape[]>> = {
     { path: "M4.5 7v5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V7" },
     { path: "M4.5 12v5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-5" },
   ],
+  // The House Band: a pair of quavers.
+  band: [
+    { path: "M8.5 17.5V5l11-2v12.500M8.5 9l11-2" },
+    { circle: [6, 17.5, 2.7], fill: true },
+    { circle: [17, 15.5, 2.7], fill: true },
+  ],
 };
 
 /** The icon of the set trait `id`. */

@@ -26,7 +26,7 @@ import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
  * The state of an upgrade that keeps none: its slot holds null, and a save that holds anything else
  * there is refused as it loads.
  */
-const STATELESS = {
+export const STATELESS = {
   initialState: null,
   assertState: (state: EffectState): void => {
     if (state !== null) {
@@ -167,7 +167,7 @@ export const trebleTrade = defineFactory({
 });
 
 /** The player's hand with its sway `factor` times as wide. */
-function steadied(p: ThrowParams, factor: number): ThrowParams {
+export function steadied(p: ThrowParams, factor: number): ThrowParams {
   return { ...p, sway: { ...p.sway, amplitudeMm: p.sway.amplitudeMm * factor } };
 }
 
@@ -731,7 +731,7 @@ export const repeatGold = defineFactory({
 });
 
 /** The number a dart hit, `BULL_NUMBER` for either bull, or null for a miss. */
-function numberHit(hit: Hit): number | null {
+export function numberHit(hit: Hit): number | null {
   return hit.ring === "miss" ? null : (hit.segment ?? BULL_NUMBER);
 }
 

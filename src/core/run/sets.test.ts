@@ -91,6 +91,7 @@ describe("a run's set bonuses", () => {
       ["bull", 0, [false, false]],
       ["nerves", 0, [false, false]],
       ["gold", 0, [false, false]],
+      ["band", 0, [false, false]],
     ]);
     expect(progress[0]).toMatchObject({
       name: "Treble Club",

@@ -47,6 +47,11 @@ export interface ShopTable {
   readonly sellBack: number;
   /** Upgrades always in stock, by content ID, with their prices. They can be bought again. */
   readonly staples: readonly { readonly id: string; readonly price: number }[];
+  /**
+   * The upgrades that need a visit of so many darts to do anything, by content ID. They aren't offered to
+   * a run whose style throws fewer. None when left out.
+   */
+  readonly leastDarts?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -77,6 +82,8 @@ export const SHOP: ShopTable = deepFreeze({
     { id: "fresh-flights", price: 15 },
     { id: "bar-towel", price: 12 },
   ],
+  // A single, a double and a treble in a visit take three darts.
+  leastDarts: { shanghai: 3 },
 });
 
 /** The most each number of a shop may be. Saves check their offers and slots against it. */
@@ -128,6 +135,10 @@ export function assertShopTable(table: ShopTable, content: ContentRegistry): voi
     }
     check(staple.price, `${path}.price`, 0, SHOP_LIMITS.gold, true);
   });
+  for (const [id, darts] of Object.entries(table.leastDarts ?? {})) {
+    if (!content.has(id)) problems.push(`leastDarts: ${id} is no upgrade`);
+    check(darts, `leastDarts.${id}`, 1, SHOP_LIMITS.slots, true);
+  }
   if (problems.length > 0) {
     throw new RangeError(`the shop table has problems:\n- ${problems.join("\n- ")}`);
   }

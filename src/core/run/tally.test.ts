@@ -61,6 +61,22 @@ describe("a leg's tally", () => {
     expect(leg.tally).toMatchObject({ bestVisit: 140, tons: 1, maximums: 0, trebles: 3 });
   });
 
+  it("counts a Shanghai for what its darts are worth, and as a 170 checkout", () => {
+    const double: Hit = { ring: "double", segment: 20, score: 421 };
+    const { state } = replay({}, [treble(20), single(20), bent(double, { canFinish: true })]);
+    const run = startRun("tally", LADDER, undefined, GAME_CONTENT);
+    const leg = recordLeg(run, state, 0, LADDER, { gold: 25, basePay: 20 });
+    expect(leg).toMatchObject({ won: true, darts: 3, scored: 501, bestVisit: 120, checkout: 170 });
+    expect(leg.tally).toMatchObject({ bestVisit: 120, tons: 1, maximums: 0 });
+    // The same three beds from 120 are a checkout like any other.
+    const d20: Hit = { ring: "double", segment: 20, score: 40 };
+    const plain = replay({ startScore: 120 }, [treble(20), single(20), d20]).state;
+    expect(recordLeg(run, plain, 0, LADDER, { gold: 25, basePay: 20 })).toMatchObject({
+      bestVisit: 120,
+      checkout: 120,
+    });
+  });
+
   it("goes by a visit's first three darts for a style that throws four, and by both of two", () => {
     const t20 = treble(20);
     const withDarts = (own: number, darts: readonly ReplayDart[]) => {

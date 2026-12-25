@@ -418,18 +418,18 @@ test.describe("the shop", () => {
     await advance(page, 400);
     const before = await readState(page);
     expect(before.run?.upgrades).toEqual([
-      "second-wind",
       "wide-lane",
-      "pint-money",
       "silver-service",
+      "pint-money",
+      "second-wind",
     ]);
     const gold = shopOf(before).gold;
 
     // The counter: an offer there is no slot for, and the next levels of two of the player's own.
     const offers = page.getByTestId("shop-offers").locator(":scope > *");
-    await expect(offers.nth(0).getByRole("button")).toBeDisabled();
-    await expect(offers.nth(0).getByRole("button")).toContainText("Slots full");
-    await expect(offers.nth(1)).toContainText("Level 2 of 3");
+    await expect(offers.nth(2).getByRole("button")).toBeDisabled();
+    await expect(offers.nth(2).getByRole("button")).toContainText("Slots full");
+    await expect(offers.nth(0)).toContainText("Level 2 of 3");
     const raised = price("pint-money", 2);
     const raise = page.getByRole("button", {
       name: `Raise Pint Money to level 2 for ${raised} gold`,
@@ -483,7 +483,7 @@ test.describe("the shop", () => {
       await waitForReady(page);
       await expect(page.getByTestId("shop-slots")).toHaveText("Your dart case · 2 of 3 slots");
       const sets = page.getByTestId("shop-sets").locator(":scope > *");
-      await expect(sets).toHaveCount(5);
+      await expect(sets).toHaveCount(6);
       for (const set of await sets.all()) {
         const bonuses = set.locator(".hud-set-bonus");
         await expect(bonuses.nth(0)).toHaveAttribute("data-fits", "true");

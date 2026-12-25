@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { checkoutSolver } from "../ai/checkout";
 import { type BoardGeometry, createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
-import type { DartInfo, Effect } from "../effects/effect";
-import { createPipeline, type EffectPipeline } from "../effects/pipeline";
+import type { DartInfo, Effect, EffectState } from "../effects/effect";
+import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import {
   currentLeg,
   type Dart,
@@ -88,6 +88,7 @@ const T20: Hit = { ring: "treble", segment: 20, score: 60 };
 const S20: Hit = { ring: "single", segment: 20, score: 20 };
 const D20: Hit = { ring: "double", segment: 20, score: 40 };
 const BULL: Hit = { ring: "bull", segment: null, score: 50 };
+const MISS: Hit = { ring: "miss", segment: null, score: 0 };
 const OUTER_BULL: Hit = { ring: "outer-bull", segment: null, score: 25 };
 
 const ROUGH: OcheConditions = { ...calmConditions(15_000), spinDegPerS: 14, aimLagMs: 200 };
@@ -107,9 +108,36 @@ function rewardOf(
   });
 }
 
-/** Everything `pipeline` makes of a fixed set of inputs, rounded past floating-point noise. */
-function outcomes(pipeline: EffectPipeline): string {
+/**
+ * What an upgrade that goes by the darts and visits before remembers when it is about to act. Every
+ * other one is ready from its first state on.
+ */
+const ARMED: Readonly<Record<string, EffectState>> = {
+  "two-of-a-kind": 20,
+  "down-the-stairs": 25,
+  "through-the-middle": 25,
+  "same-as-before": 90,
+  "answer-back": true,
+  "due-one": 3,
+  "follow-your-nose": true,
+  "go-on-then": true,
+  shanghai: ["S20", "D20"],
+};
+
+/** The states of `pipeline` with all of its upgrades about to act. */
+const armedStates = (pipeline: EffectPipeline): EffectStates => {
   const states = pipeline.initialStates();
+  return Object.fromEntries(Object.entries(states).map(([id, s]) => [id, ARMED[id] ?? s]));
+};
+
+/**
+ * Everything `pipeline` makes of a fixed set of inputs, rounded past floating-point noise. `named` are
+ * its effects' IDs by the ones their content has.
+ */
+function outcomes(pipeline: EffectPipeline, named: (id: string) => string = (id) => id): string {
+  const states = Object.fromEntries(
+    Object.entries(pipeline.initialStates()).map(([id, s]) => [id, ARMED[named(id)] ?? s]),
+  );
   const board = pipeline.board(NO_MODIFIERS, states);
   const hits = [T20, S20, D20, BULL, OUTER_BULL];
   const kinds: RewardKind[] = ["dart", "maximum", "checkout"];
@@ -128,7 +156,7 @@ function outcomes(pipeline: EffectPipeline): string {
         createBoardGeometry(board),
       ),
     ),
-    scores: [501, 250, 60].flatMap((left) =>
+    scores: [501, 250, 175, 60].flatMap((left) =>
       hits.map((hit) => {
         const { sources: _, ...scored } = pipeline.score(hit, states, own(left, 2));
         return scored;
@@ -153,9 +181,10 @@ describe("the order the upgrades run in", () => {
         ...e,
         id: `${String(i).padStart(2, "0")}-${e.id}`,
       }));
-      expect(outcomes(createPipeline(renamed)), pair.join(" + ")).toBe(
-        outcomes(createPipeline(effects)),
-      );
+      expect(
+        outcomes(createPipeline(renamed), (id) => id.slice(3)),
+        pair.join(" + "),
+      ).toBe(outcomes(createPipeline(effects)));
     }
   });
 
@@ -167,9 +196,10 @@ describe("the order the upgrades run in", () => {
         ...e,
         id: `${String(i).padStart(2, "0")}-${e.id}`,
       }));
-      expect(outcomes(createPipeline(renamed)), set.join(" + ")).toBe(
-        outcomes(createPipeline(effects)),
-      );
+      expect(
+        outcomes(createPipeline(renamed), (id) => id.slice(3)),
+        set.join(" + "),
+      ).toBe(outcomes(createPipeline(effects)));
     }
   });
 });
@@ -290,7 +320,7 @@ describe("upgrades that touch the same number", () => {
     // The full set's 50% comes after what the others add to a checkout.
     const kitty = ["prize-cheque", "tip-jar", "gold-watch", "pint-money"];
     const checkout: Reward = { kind: "checkout", gold: 20, score: 40 };
-    expect(rewardOf(owning(kitty), checkout, D20).gold).toBe(83);
+    expect(rewardOf(owning(kitty), checkout, D20).gold).toBe(98);
     // Golden Arrows leaves the bonuses alone.
     expect(rewardOf(owning(["golden-arrows"]), checkout, D20).gold).toBe(20);
   });
@@ -313,9 +343,9 @@ describe("upgrades that touch the same number", () => {
 function deadEnds(pipeline: EffectPipeline): number[] {
   const states = pipeline.initialStates();
   const hits = hitsOf(boardOf(pipeline));
-  // No upgrade scores a dart by what is left but for the limits of Wild Double, Top Shelf Only, Day
-  // Shift and Fast Start, so each side of them is scored once.
-  const limits = [10, 170, 200, 300, 701];
+  // No upgrade scores a dart by what is left but for the limits of Wild Double, Last Gasp, Top Shelf
+  // Only, the bonuses of a visit, Day Shift and Fast Start, so each side of them is scored once.
+  const limits = [10, 40, 170, 200, 300, 701];
   const scoredAt = limits.map((left) => hits.map((hit) => pipeline.score(hit, states, own(left))));
   const open = new Set<number>();
   const dead: number[] = [];
@@ -405,12 +435,13 @@ describe("the checkout hint with any upgrades", () => {
     "knows every score where the scoring changes, and between them it never does: %s",
     (id) => {
       const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
-      const states = pipeline.initialStates();
+      const states = id === "shanghai" ? pipeline.initialStates() : armedStates(pipeline);
       const hits = hitsOf(createBoardGeometry());
       const at = (left: number): string =>
         JSON.stringify(
-          // Somebody's habit changes what their own darts finish on, not the player's.
-          [own(left), { ...own(left), player: 1, own: false }].flatMap((dart) =>
+          // Somebody's habit changes what their own darts finish on, not the player's. Some upgrades
+          // act on the last dart of a visit only.
+          [own(left), own(left, 2), { ...own(left), player: 1, own: false }].flatMap((dart) =>
             hits.map((hit) => {
               const scored = pipeline.score(hit, states, dart);
               return [scored.hit.score, scored.canFinish];
@@ -418,8 +449,8 @@ describe("the checkout hint with any upgrades", () => {
           ),
         );
       const changes: number[] = [];
-      let below = at(2);
-      for (let left = 3; left <= 1001; left++) {
+      let below = at(1);
+      for (let left = 2; left <= 1001; left++) {
         const here = at(left);
         if (here !== below) changes.push(left - 1);
         below = here;
@@ -502,6 +533,9 @@ describe("a leg with any upgrades", () => {
       "early-score",
       "ring-finish",
       "low-finish",
+      "bull-bet",
+      "last-dart-finish",
+      "one-more-dart",
     ].includes(d.effect.type),
   ).map((d) => d.id);
   const subsets = subsetsOf(scoring);
@@ -525,14 +559,20 @@ describe("a leg with any upgrades", () => {
     }
   });
 
-  it("never has a visit without end: six darts are the most, with Spare Flight at its top", () => {
+  it("never has a visit without end: eight darts are the most, with all that add any at their top", () => {
     const longest = (ids: string[]): number => {
       const pipeline = owning(ids, topLevels(ids));
       let states = pipeline.initialStates();
-      let match = startMatch({ players: 1, startScore: 100_000 }).state;
+      const { ownDarts, dartsPerVisit } = pipeline.match(
+        { startScore: 10_000, dartsPerVisit: 3 },
+        states,
+      );
+      const visitDarts = [ownDarts ?? dartsPerVisit];
+      let match = startMatch({ players: 1, startScore: 10_000, visitDarts }).state;
       const env = { rng: createRng("visit"), owner: 0 };
-      // Every dart scores, which is when an extra dart is offered.
-      for (let i = 0; i < 60; i++) {
+      // Every other visit misses, which spends no charge and is owed a dart, and in the next every dart
+      // scores, which is when an extra dart is offered.
+      for (let i = 0; i < 80; i++) {
         const leg = currentLeg(match);
         const visit = leg.current;
         if (visit === null) throw new Error("no visit");
@@ -544,7 +584,8 @@ describe("a leg with any upgrades", () => {
           dartsAllowed: visit.dartsAllowed,
           remaining: leg.scores[0] ?? 0,
         };
-        const scored = pipeline.score(D20, states, dart);
+        const bed = leg.visits.length % 2 === 0 ? MISS : D20;
+        const scored = pipeline.score(bed, states, dart);
         const { hit, canFinish, forgiveBust, extraDarts } = scored;
         const rules = { canFinish, forgiveBust, extraDarts };
         const step = reduce(match, { type: "throw", hit, rules });
@@ -555,10 +596,13 @@ describe("a leg with any upgrades", () => {
     };
     expect(longest(["fat-wire"])).toBe(3);
     expect(longest(["spare-flight"])).toBe(6);
+    expect(longest(["go-on-then"])).toBe(4);
+    expect(longest(["one-for-the-road"])).toBe(4);
+    const all = ["spare-flight", "go-on-then", "one-for-the-road"];
+    expect(longest(all)).toBe(8);
     for (const set of randomSets(40, "visit")) {
-      expect(longest(["spare-flight", ...set.filter((id) => id !== "spare-flight").slice(1)])).toBe(
-        6,
-      );
+      const others = set.filter((id) => !all.includes(id)).slice(0, 1);
+      expect(longest([...all, ...others]), others.join()).toBe(8);
     }
   });
 

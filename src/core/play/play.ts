@@ -823,20 +823,23 @@ function mayLeaveOne(
 export function endsOnDoubles(state: PlayState, config: PlayConfig): boolean {
   const player = ownerOf(config);
   if (player === null) return true;
-  const score = pipelineOf(config).scorer(state.effects, {
-    player,
-    own: true,
-    leg: currentLeg(state.match).index,
-    index: 0,
-    dartsAllowed: 3,
-    remaining: 2,
-  });
+  // The first dart of a visit and the last, which some upgrades let finish on more.
+  const scorers = [0, 2].map((index) =>
+    pipelineOf(config).scorer(state.effects, {
+      player,
+      own: true,
+      leg: currentLeg(state.match).index,
+      index,
+      dartsAllowed: 3,
+      remaining: 2,
+    }),
+  );
   const beds: readonly Hit[] = [
     { ring: "single", segment: 1, score: 1 },
     { ring: "treble", segment: 1, score: 3 },
     { ring: "outer-bull", segment: null, score: 25 },
   ];
-  return beds.every((hit) => !score(hit).canFinish);
+  return beds.every((hit) => scorers.every((score) => !score(hit).canFinish));
 }
 
 /**
@@ -862,22 +865,15 @@ function checkoutRoute(
 ): CheckoutRoute | null {
   const { geometry } = state;
   const scorer = scorerFor(state, config, player);
-  const pipeline = pipelineOf(config);
-  const steps = pipeline.scoreSteps.filter((s) => s < remaining);
-  if (steps.length === 0) return findCheckout(remaining, left, geometry, scorer);
   const known = routes.get(scorer);
   if (known?.geometry === geometry) return known.route;
   const info = dartInfo(state, config, player);
-  const route = findCheckoutAcross(
-    remaining,
-    left,
-    geometry,
-    scorer,
-    steps.map((upTo) => ({
-      upTo,
-      scorer: pipeline.scorer(state.effects, { ...info, remaining: upTo }),
-    })),
-  );
+  const [now, ...later] = pipelineOf(config).outlook(state.effects, info);
+  const steps = now?.steps ?? [];
+  if (steps.length === 0 && later.length === 0) {
+    return findCheckout(remaining, left, geometry, scorer);
+  }
+  const route = findCheckoutAcross(remaining, left, geometry, scorer, steps, later);
   routes.set(scorer, { geometry, route });
   return route;
 }

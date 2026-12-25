@@ -5,6 +5,7 @@ import { BONUS_CONTENT } from "./traits";
 import { TWIST_CONTENT, TWIST_FACTORIES } from "./twists";
 import { UPGRADE_FACTORIES } from "./upgrade-factories";
 import { STAPLE_CONTENT, UPGRADE_CONTENT } from "./upgrades";
+import { VISIT_FACTORIES } from "./visit-factories";
 
 /**
  * The game's content, checked when the game loads: the hazards, the rule twists, the shop's
@@ -19,5 +20,11 @@ export const GAME_CONTENT: ContentRegistry = loadContent(
     ...BONUS_CONTENT,
     ...QUIRK_CONTENT,
   ],
-  [...HAZARD_FACTORIES, ...TWIST_FACTORIES, ...UPGRADE_FACTORIES, ...QUIRK_FACTORIES],
+  [
+    ...HAZARD_FACTORIES,
+    ...TWIST_FACTORIES,
+    ...UPGRADE_FACTORIES,
+    ...VISIT_FACTORIES,
+    ...QUIRK_FACTORIES,
+  ],
 );

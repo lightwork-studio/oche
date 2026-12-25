@@ -1,3 +1,4 @@
+import type { DartScoring } from "../ai/checkout";
 import { type BoardGeometry, type BoardModifiers, createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import {
@@ -157,7 +158,7 @@ export interface EffectPipeline {
   reward(
     base: Reward,
     states: EffectStates,
-    ctx: Omit<RewardContext<EffectState>, "state">,
+    ctx: Omit<RewardContext<EffectState>, "state" | "hazards">,
   ): Reward;
   /**
    * `score` as a `HitScorer` for the dart in hand, for the checkout solver and the AI. The same
@@ -166,6 +167,12 @@ export interface EffectPipeline {
   scorer(states: EffectStates, dart: DartInfo): HitScorer;
   /** The scores left where the scoring changes (`Effect.scoreSteps`), highest first, each once. */
   readonly scoreSteps: readonly number[];
+  /**
+   * How `dart` and the darts after it in the visit will be scored, for planning a finish: one entry for
+   * the dart in hand, and one more for each dart left where a dart's place in the visit counts
+   * (`Effect.scoresByDart`). Each says how the beds score now, and from each step below what is left.
+   */
+  outlook(states: EffectStates, dart: DartInfo): readonly DartScoring[];
   /**
    * The states after one dart: `events` are what the match's `reduce` returned for it, `dart` is
    * the dart as it was before, and `sources` are the bends' sources from `score`. Runs
@@ -336,6 +343,30 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     return next === null ? states : Object.freeze(next);
   };
 
+  /** How many hazards have built up: every hazard's state has its level. */
+  const hazardsUp = (states: EffectStates): number =>
+    effects.filter((e) => {
+      const level = (stateOf(states, e) as { readonly level?: EffectState } | null)?.level;
+      return e.hazard === true && typeof level === "number" && level > 0;
+    }).length;
+
+  const byDart = effects.filter((e) => e.scoresByDart === true);
+  const scorerOf = (states: EffectStates, dart: DartInfo): HitScorer => {
+    if (!scoring) return plainScorer;
+    let byKey = scorers.get(states);
+    if (byKey === undefined) {
+      byKey = new Map();
+      scorers.set(states, byKey);
+    }
+    const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}|${dart.canLeaveOne === true}`;
+    let scorer = byKey.get(key);
+    if (scorer === undefined) {
+      scorer = (hit) => score(hit, states, dart);
+      byKey.set(key, scorer);
+    }
+    return scorer;
+  };
+
   return {
     effects,
     scoreSteps,
@@ -438,12 +469,13 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     score,
     reward(base, states, ctx) {
       let reward: Reward = Object.freeze({ ...base });
+      const hazards = hazardsUp(states);
       for (const effect of effects) {
         if (effect.modifyReward === undefined) continue;
         const hook = effect.modifyReward.bind(effect);
         const input = reward;
         reward = guard(effect, "modifyReward", () => {
-          const out = hook(input, { ...ctx, state: stateOf(states, effect) });
+          const out = hook(input, { ...ctx, hazards, state: stateOf(states, effect) });
           if (out?.kind !== input.kind) {
             throw new RangeError(`a reward hook can't change the kind: ${String(out?.kind)}`);
           }
@@ -459,20 +491,20 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         score: Math.max(0, wholeScore(reward.score)),
       });
     },
-    scorer(states, dart) {
-      if (!scoring) return plainScorer;
-      let byDart = scorers.get(states);
-      if (byDart === undefined) {
-        byDart = new Map();
-        scorers.set(states, byDart);
-      }
-      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}|${dart.canLeaveOne === true}`;
-      let scorer = byDart.get(key);
-      if (scorer === undefined) {
-        scorer = (hit) => score(hit, states, dart);
-        byDart.set(key, scorer);
-      }
-      return scorer;
+    scorer: scorerOf,
+    outlook(states, dart) {
+      const darts = byDart.some((e) => applies(e, dart)) ? dart.dartsAllowed - dart.index : 1;
+      const steps = scoreSteps.filter((step) => step < dart.remaining);
+      return Array.from({ length: Math.max(1, darts) }, (_, n) => {
+        const next = { ...dart, index: dart.index + n };
+        return {
+          scorer: scorerOf(states, next),
+          steps: steps.map((upTo) => ({
+            upTo,
+            scorer: scorerOf(states, { ...next, remaining: upTo }),
+          })),
+        };
+      });
     },
     afterDart(events, states, dart, env, sources = NO_SOURCES) {
       let next = states;

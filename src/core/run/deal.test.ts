@@ -7,6 +7,7 @@ import { type ContentRegistry, loadContent } from "../content/registry";
 import type { ContentDef } from "../content/schema";
 import { TWIST_FACTORIES } from "../content/twists";
 import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
+import { VISIT_FACTORIES } from "../content/visit-factories";
 import { legWon } from "../meta/fixtures";
 import { autoplayInput } from "./autoplay";
 import { drawChoice, type OpponentCard } from "./choice";
@@ -42,6 +43,7 @@ function contentOf(defs: readonly ContentDef[]): ContentRegistry {
     ...TWIST_FACTORIES,
     ...QUIRK_FACTORIES,
     ...UPGRADE_FACTORIES,
+    ...VISIT_FACTORIES,
   ]);
 }
 

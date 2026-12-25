@@ -105,6 +105,13 @@ export interface Effect<S extends EffectState = EffectState> {
    * (`play/aimed-points.ts`). An effect that only bends the rules of a dart leaves it out.
    */
   readonly changesPoints?: boolean;
+  /** True for a hazard: its state has the level it has built up to (`RewardContext.hazards`). */
+  readonly hazard?: boolean;
+  /**
+   * True for a `scoreHit` that goes by the dart's place in the visit where that matters for a finish, so
+   * the checkout hint works out each dart of a route by its own (`EffectPipeline.outlook`).
+   */
+  readonly scoresByDart?: boolean;
   /** The state slot when the effect becomes active. `null` for an effect without memory. */
   readonly initialState: S;
   /**
@@ -271,6 +278,8 @@ export interface RewardContext<S> extends StateContext<S> {
    * bonus, after the visit's darts.
    */
   readonly economy: EconomyState;
+  /** How many of the leg's hazards have built up to a level. */
+  readonly hazards: number;
 }
 
 /** The bends an effect offered for a dart that the match used. */

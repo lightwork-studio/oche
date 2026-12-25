@@ -1,4 +1,5 @@
 import { currentLeg, type MatchState, startScoreOf } from "./match";
+import { checkoutScore } from "./plain-score";
 
 /** How one player did in a leg. */
 export interface LegStats {
@@ -8,7 +9,7 @@ export interface LegStats {
   readonly scored: number;
   /** Points per visit of three darts: `scored / darts × 3`, or 0 before the first dart. */
   readonly average: number;
-  /** The score the player checked out from, or null when they didn't win the leg. */
+  /** The score the player checked out from (`checkoutScore`), or null when they didn't win the leg. */
   readonly checkout: number | null;
 }
 
@@ -28,7 +29,7 @@ export function legStats(match: MatchState): readonly LegStats[] {
       darts,
       scored,
       average: darts === 0 ? 0 : (scored / darts) * 3,
-      checkout: leg.winner === player && last?.checkout ? last.scoreBefore : null,
+      checkout: leg.winner === player && last?.checkout ? checkoutScore(last) : null,
     };
   });
 }

@@ -97,8 +97,8 @@ export function isStaple(table: ShopTable, id: string): boolean {
 /** The upgrades a run owns, with their levels. */
 export type Owned = Pick<RunState, "upgrades" | "levels">;
 
-/** What decides which upgrades a run can be offered: those it owns, and those it has unlocked. */
-export type Offerable = Owned & Pick<RunState, "unlocked">;
+/** What decides which upgrades a run can be offered: those it owns or has unlocked, and its style. */
+export type Offerable = Owned & Pick<RunState, "unlocked" | "gear">;
 
 /** The level the run has the upgrade `id` at: 0 when it doesn't own it. */
 export function ownedLevel(run: Owned, id: string): number {
@@ -152,9 +152,9 @@ export function rarityChances(
 
 /**
  * The upgrades that can be on the counter for a run that owns `run`'s, in the content's order: those
- * that were unlocked when it started, but the staples, those owned at their highest level, and those
- * of a rarity that is never rolled. Everything that is rolled comes from here, so what else narrows
- * the pool (a style that has no use for some) is one more condition in this one place.
+ * that were unlocked when it started, but the staples, those owned at their highest level, those of a
+ * rarity that is never rolled, and those that need more darts than its style throws. Everything that is
+ * rolled comes from here, so what else narrows the pool is one more condition in this one place.
  */
 export function offerPool(
   run: Offerable,
@@ -168,7 +168,8 @@ export function offerPool(
         !isStaple(table, d.id) &&
         run.unlocked.includes(d.id) &&
         ownedLevel(run, d.id) < maxLevel(d) &&
-        table.weights[d.rarity] > 0,
+        table.weights[d.rarity] > 0 &&
+        run.gear.darts >= (table.leastDarts?.[d.id] ?? 0),
     );
 }
 

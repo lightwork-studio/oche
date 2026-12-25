@@ -3,7 +3,8 @@ import { GAME_CONTENT } from "../content/game";
 import { PLACEHOLDER_LADDER } from "../content/ladder";
 import { type ContentRegistry, loadContent } from "../content/registry";
 import { type ContentDef, RARITIES, type Rarity } from "../content/schema";
-import { SHOP, type ShopTable } from "../content/shop";
+import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
+import { PLAIN_GEAR } from "../content/styles";
 import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
 import { createPipeline } from "../effects/pipeline";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
@@ -101,11 +102,12 @@ const allOf = (content: ContentRegistry): string[] => content.ofKind("upgrade").
 
 /** `rollOffers` for a run with every upgrade of `content` unlocked. */
 const roll = (
-  run: Omit<Parameters<typeof rollOffers>[0], "unlocked">,
+  run: Omit<Parameters<typeof rollOffers>[0], "unlocked" | "gear">,
   content: ContentRegistry,
   table: ShopTable,
   n: number,
-): string[] => rollOffers({ ...run, unlocked: allOf(content) }, content, table, n);
+): string[] =>
+  rollOffers({ ...run, unlocked: allOf(content), gear: PLAIN_GEAR }, content, table, n);
 
 /** A run after its first leg won, with `gold` and `upgrades`, in the shop before the second. */
 function inShop(
@@ -527,7 +529,7 @@ describe("what the counter can offer", () => {
   it("is every upgrade but the staples, those at their top level and those never rolled", () => {
     const ids = (run: Partial<Owned>, table = TABLE) =>
       offerPool(
-        { upgrades: [], levels: {}, unlocked: allOf(LEVELLED), ...run },
+        { upgrades: [], levels: {}, unlocked: allOf(LEVELLED), gear: PLAIN_GEAR, ...run },
         LEVELLED,
         table,
       ).map((d) => d.id);
@@ -538,6 +540,22 @@ describe("what the counter can offer", () => {
     );
     expect(ids({ upgrades: ["grower"], levels: { grower: 3 } })).not.toContain("grower");
     expect(ids({}, { ...TABLE, weights: { ...TABLE.weights, common: 0 } })).toEqual(all.slice(2));
+  });
+
+  it("leaves out what needs more darts than the run's style throws", () => {
+    const offered = (table: ShopTable, darts: number) => {
+      const run = { upgrades: [], levels: {}, unlocked: allOf(GAME_CONTENT) };
+      const pool = offerPool({ ...run, gear: { ...PLAIN_GEAR, darts } }, GAME_CONTENT, table);
+      return pool.map((d) => d.id);
+    };
+    // Two darts are never a single, a double and a treble. Nothing else is missing.
+    expect(offered(SHOP, 3)).toContain("shanghai");
+    expect(offered(SHOP, 2)).toEqual(offered(SHOP, 3).filter((id) => id !== "shanghai"));
+    expect(offered({ ...SHOP, leastDarts: {} }, 2)).toContain("shanghai");
+    const wrong = { ...SHOP, leastDarts: { nothing: 3, shanghai: 0 } };
+    expect(() => assertShopTable(wrong, GAME_CONTENT)).toThrow(
+      /nothing is no upgrade[\s\S]*shanghai/,
+    );
   });
 
   it("is only what was unlocked when the run started, on every counter the run rolls", () => {

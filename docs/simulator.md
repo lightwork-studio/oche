@@ -203,7 +203,7 @@ is 0. They stay out of the medians and are never flagged. The report shows how f
 standard errors: about 1 means its uncertainty can be trusted. In a large report it comes out higher at
 skill 5 (1.6), because the fit adds lifts up and cards that work together are worth more than their
 sum. A card dealt from their trait that doesn't help them then looks a little worse than nothing: Same
-Again and Crowd Pleaser, gold cards of the bull trait, show about −2. So take a lift as right to within
+Again and Crowd Pleaser, both gold cards of the bull trait when it was measured, show about −2. So take a lift as right to within
 about 3 legs in 100, whatever its standard error. The rule's 4 leave room for that. It says how well the
 lift of _this bot_ is known, not how well the bot stands for a person.
 

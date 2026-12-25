@@ -71,18 +71,18 @@ describe("the stats", () => {
 describe("the unlocks", () => {
   const upgrades = GAME_CONTENT.ofKind("upgrade").filter((d) => !isStaple(SHOP, d.id));
 
-  it("lock 16 of the 40 upgrades, each of them real and in the list once", () => {
+  it("lock 16 of the 58 upgrades, each of them real and in the list once", () => {
     expect(new Set(ids(UNLOCKS)).size).toBe(UNLOCKS.length);
     const locked = UNLOCKS.filter((u) => u.kind === "upgrade");
     expect(locked).toHaveLength(16);
-    expect(upgrades).toHaveLength(40);
+    expect(upgrades).toHaveLength(58);
     for (const { id } of locked) expect(ids(upgrades), id).toContain(id);
     for (const { id, how } of UNLOCKS) expect(how, id).toMatch(/^[A-Z].*[^.]$/);
   });
 
   it("leave a new player a full shop: both staples, every rarity, and four or more of every trait", () => {
     const open = openUpgrades(NEW_PROFILE, GAME_CONTENT);
-    expect(open).toHaveLength(26);
+    expect(open).toHaveLength(44);
     for (const { id } of SHOP.staples) expect(open).toContain(id);
     const defs = open.map((id) => GAME_CONTENT.get(id));
     for (const rarity of RARITIES) {
@@ -148,7 +148,7 @@ describe("the unlocks", () => {
     expect(isOpen(NEW_PROFILE, "upgrade", "fat-wire")).toBe(true);
     const some = { ...NEW_PROFILE, unlocks: [{ id: "encore", run: 1 }] };
     expect(isOpen(some, "upgrade", "encore")).toBe(true);
-    expect(openUpgrades(some, GAME_CONTENT)).toHaveLength(27);
+    expect(openUpgrades(some, GAME_CONTENT)).toHaveLength(45);
     const all = { ...NEW_PROFILE, unlocks: UNLOCKS.map(({ id }) => ({ id, run: 1 })) };
     expect(openUpgrades(all, GAME_CONTENT)).toEqual(ids(GAME_CONTENT.ofKind("upgrade")));
   });

@@ -111,6 +111,23 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
       },
     ],
   },
+  // For what comes after what: one dart of a visit setting up the next.
+  {
+    id: "band",
+    name: "House Band",
+    bonuses: [
+      {
+        count: 2,
+        description: "The aim sways 20% less from the second dart of each visit on.",
+        effect: { type: "later-darts-steady", numbers: { factor: 0.8 } },
+      },
+      {
+        count: 4,
+        description: "With more than 170 left, the last dart of each visit scores 30% more.",
+        effect: { type: "last-dart-score", numbers: { above: 170, factor: 1.3 } },
+      },
+    ],
+  },
 ]);
 
 /** The upgrades of a trait that make a full set, with all its bonuses. */

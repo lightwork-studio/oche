@@ -134,14 +134,14 @@ function play(pipeline: EffectPipeline, hits: readonly Hit[], gold = 0, startSco
   return { match, states, economy, paid, rewards };
 }
 
-describe("the forty upgrades", () => {
-  it("are ten for the board, ten for the hand, nine for the darts and eleven for gold", () => {
-    expect(UPGRADE_CONTENT).toHaveLength(40);
+describe("the fifty-eight upgrades", () => {
+  it("are each for the board, the hand, the darts or the gold", () => {
+    expect(UPGRADE_CONTENT).toHaveLength(58);
     const group = (tag: string) => UPGRADE_CONTENT.filter((d) => d.tags.includes(tag)).length;
     expect([group("board"), group("hand"), group("darts"), group("economy")]).toEqual([
-      10, 10, 9, 11,
+      13, 11, 20, 14,
     ]);
-    expect(new Set(UPGRADE_CONTENT.map((d) => d.name)).size).toBe(40);
+    expect(new Set(UPGRADE_CONTENT.map((d) => d.name)).size).toBe(58);
     // Every one is in exactly one group, is in the game's content and isn't a staple.
     for (const def of UPGRADE_CONTENT) {
       const groups = ["board", "hand", "darts", "economy"].filter((t) => def.tags.includes(t));
@@ -153,7 +153,7 @@ describe("the forty upgrades", () => {
 
   it("are spread over the four rarities, fewer the rarer, each with enough to fill a counter", () => {
     const count = (r: Rarity) => UPGRADE_CONTENT.filter((d) => d.rarity === r).length;
-    expect(RARITIES.map(count)).toEqual([13, 15, 8, 4]);
+    expect(RARITIES.map(count)).toEqual([18, 18, 14, 8]);
     for (const rarity of RARITIES) expect(count(rarity)).toBeGreaterThanOrEqual(SHOP.offers);
   });
 
@@ -174,12 +174,15 @@ describe("the forty upgrades", () => {
     for (const def of STAPLE_CONTENT) expect(def.traits).toBeUndefined();
   });
 
-  it("have three levels, but for the staples, the legendaries, House Rules and all of the gold but Pint Money", () => {
+  it("have three levels, but for the staples, the legendaries, three finishes and bets, and all of the gold but Pint Money", () => {
     const flat = GAME_CONTENT.ofKind("upgrade").filter((d) => maxLevel(d) !== 3);
     expect(flat.map((d) => [d.id, maxLevel(d)])).toEqual(
       [
         ...["fresh-flights", "bar-towel", "lodestone-tips", "house-rules"],
-        ...["top-shelf-only", "wild-double", "bull-market", "prize-cheque", "gold-watch"],
+        ...["top-shelf-only", "wild-double", "last-gasp", "all-on-red", "shanghai"],
+        ...["same-as-before", "seating-plan", "one-for-the-road"],
+        ...["bull-market", "prize-cheque", "gold-watch"],
+        ...["bed-and-breakfast", "round-figures", "danger-money"],
         ...["tab-runner", "silver-service", "same-again", "tip-jar", "crowd-pleaser"],
         ...["encore", "golden-arrows"],
       ].map((id) => [id, 1]),
@@ -299,15 +302,15 @@ describe("the ring and board upgrades of M4.T1", () => {
     expect(land(up(171.4), THEIRS)).toEqual(up(171.4));
   });
 
-  it("Plumb Bob draws the player's darts near the bull 40% of the way in, and no one else's", () => {
+  it("Plumb Bob draws the player's darts near the bull 60% of the way in, and no one else's", () => {
     const pipeline = owning("plumb-bob");
     const land = (point: Vec2, dart = own()) =>
       pipeline.landing(point, {}, dart, createRng("plumb"), createBoardGeometry());
-    // To the bull from 9 mm: 1 + 8 × 0.6 is 5.8 mm, inside the bull's 6.35.
+    // To the bull from 9 mm: 1 + 8 × 0.4 is 4.2 mm, inside the bull's 6.35.
     expect(scoreAt(up(9))).toEqual(OUTER_BULL);
-    expect(land(up(9)).y).toBeCloseTo(5.8, 9);
+    expect(land(up(9)).y).toBeCloseTo(4.2, 9);
     expect(scoreAt(land(up(9)))).toEqual(BULL);
-    // From 19.9 mm, its reach outside the outer bull's 15.9, to 12.34: a single becomes an outer bull.
+    // From 19.9 mm, its reach outside the outer bull's 15.9, to 8.56: a single becomes an outer bull.
     expect(scoreAt(up(19.9)).ring).toBe("single");
     expect(scoreAt(land(up(19.9)))).toEqual(OUTER_BULL);
     expect(land(up(20))).toEqual(up(20));
@@ -696,17 +699,19 @@ describe("the dart count and value upgrades", () => {
     }
   });
 
-  it("Lucky Bounce forgives one bust a leg: the dart scores nothing and the visit goes on", () => {
+  it("Lucky Bounce forgives two busts a leg: the dart scores nothing and the visit goes on", () => {
     const pipeline = owning("lucky-bounce");
     const saved = play(pipeline, [T20, T20], 0, 101);
     expect(currentLeg(saved.match).current?.darts).toHaveLength(2);
     expect(currentLeg(saved.match).scores[0]).toBe(41);
     expect(saved.states["lucky-bounce"]).toBe(1);
     expect(saved.paid[1]).toBe(0);
-    // The second bust of the leg counts, and takes the visit's first treble back too.
-    const twice = play(pipeline, [T20, T20, T20], 0, 101);
-    expect(currentLeg(twice.match).visits[0]).toMatchObject({ bust: "below-zero" });
-    expect(currentLeg(twice.match).scores[0]).toBe(101);
+    // The third bust of the leg counts, and takes the darts of its visit back.
+    const S5: Hit = { ring: "single", segment: 5, score: 5 };
+    const thrice = play(pipeline, [T20, T20, T20, S5, T20], 0, 101);
+    const busts = currentLeg(thrice.match).visits.flatMap((v) => (v.player === 0 ? [v.bust] : []));
+    expect(busts).toEqual([null, "below-zero"]);
+    expect(currentLeg(thrice.match).scores[0]).toBe(41);
     // A dart that doesn't bust spends nothing, and a new leg starts again.
     expect(play(pipeline, [T20]).states["lucky-bounce"]).toBe(0);
     const S1: Hit = { ring: "single", segment: 1, score: 1 };
@@ -820,7 +825,7 @@ describe("the economy upgrades", () => {
     expect(tab.map((g, i) => g - (plain[i] ?? 0))).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2]);
   });
 
-  it("Tip Jar pays a tenth of the gold held on a checkout, at most 30", () => {
+  it("Tip Jar pays 15% of the gold held on a checkout, at most 40", () => {
     const finish = NINE_DARTS;
     const checkoutGold = (r: ReturnType<typeof play>): number => {
       expect(r.match.winner).toBe(0);
@@ -831,15 +836,15 @@ describe("the economy upgrades", () => {
     for (const [start, want] of [
       [0, null],
       [100, null],
-      [1000, 30],
+      [1000, 40],
     ] as const) {
       const plain = play(owning(), finish, start);
       const tip = play(owning("tip-jar"), finish, start);
       // The interest is on the gold held when the checkout pays: after the visit's darts.
       const held = plain.economy.gold - checkoutGold(plain);
-      const interest = want ?? Math.floor(held * 0.1);
+      const interest = want ?? Math.floor(held * 0.15);
       expect(interest).toBeGreaterThan(0);
-      expect(interest).toBeLessThanOrEqual(30);
+      expect(interest).toBeLessThanOrEqual(40);
       expect(checkoutGold(tip) - checkoutGold(plain), String(start)).toBe(interest);
       // Every other reward pays as before.
       expect(tip.rewards.filter((w) => w.kind !== "checkout")).toEqual(
@@ -908,7 +913,7 @@ describe("the upgrades with the opponents' twists", () => {
     expect(
       diff(play(withTwist("happy-hour", ["tab-runner"]), streakHits).paid, happyStreak),
     ).toEqual([0, 0, 0, 2, 2, 2, 4, 4, 4]);
-    // Tip Jar's interest is capped before Happy Hour doubles it: 30 on 1,000 gold held, so 60.
+    // Tip Jar's interest is capped before Happy Hour doubles it: 40 on 1,000 gold held, so 80.
     // 501 in nine darts, the checkout in the third visit, inside the happy hour.
     const finish = NINE_DARTS;
     const checkout = (ids: readonly string[]) => {
@@ -916,7 +921,7 @@ describe("the upgrades with the opponents' twists", () => {
       expect(r.match.winner).toBe(0);
       return r.rewards.filter((w) => w.kind === "checkout").reduce((sum, w) => sum + w.gold, 0);
     };
-    expect(checkout(["tip-jar"]) - checkout([])).toBe(60);
+    expect(checkout(["tip-jar"]) - checkout([])).toBe(80);
   });
 
   it("Side Bet and the economy upgrades add up in any order", () => {
@@ -949,7 +954,7 @@ const RING_WORDS: Record<string, string> = {
   outerBull: "outer bull",
   bull: "bull",
 };
-const TIMES = ["", "Once", "Twice", "Three times"];
+const TIMES = ["", "Once", "Twice", "Three times", "Four times"];
 const COUNTS = ["", "one", "two", "three"];
 
 /**
@@ -1025,6 +1030,52 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   ],
   "crowd-gold": (n) => [`at least ${n.atLeast}% full`, `pays ${n.gold} more`],
   "repeat-gold": (n) => ["the same number as the one before it", `pays ${n.gold} more gold`],
+  "last-dart-score": (n) => [
+    `ith more than ${n.above} left`,
+    `last dart of each visit scores ${percent((n.factor ?? 1) - 1)} more`,
+  ],
+  "same-number-score": (n) => [
+    `ith more than ${n.above} left`,
+    `same number as the one before it in the visit scores ${percent((n.factor ?? 1) - 1)} more`,
+  ],
+  "lower-number-score": (n) => [
+    `ith more than ${n.above} left`,
+    `lower number than the one before it in the visit scores ${percent((n.factor ?? 1) - 1)} more`,
+  ],
+  "after-bull-score": (n) => [
+    `ith more than ${n.above} left`,
+    `right after a bull or an outer bull scores ${percent((n.factor ?? 1) - 1)} more`,
+  ],
+  "best-again": (n) => [`ith more than ${n.above} left`, "last dart", "best one before it"],
+  "bull-bet": (n) => [
+    `ith more than ${n.above} left`,
+    `your bull is worth ${50 * (n.bull ?? 1)} and your outer bull nothing`,
+  ],
+  "answer-back": (n) => [
+    `rival scores ${n.atLeast} or more`,
+    `trebles score ${percent((n.factor ?? 1) - 1)} more next visit`,
+    `more than ${n.above} left`,
+  ],
+  "later-darts-steady": (n) => [
+    `sways ${percent(1 - (n.factor ?? 1))} less from the second dart of each visit on`,
+  ],
+  "crowd-steady": (n) => [`up to ${percent(1 - (n.factor ?? 1))} less when it is full`],
+  "due-treble": (n) => [
+    `without a treble widens your treble ring by ${percent(n.step ?? 0)}`,
+    `up to ${percent(n.most ?? 0)}`,
+  ],
+  "treble-pull": (n) => [
+    `within ${n.reachMm} mm of your treble ring`,
+    `${percent(n.pull ?? 0)} of the way`,
+  ],
+  seating: (n) => [`the ${n.left} and the ${n.right} sit on either side of the ${n.middle}`],
+  "last-dart-finish": (n) => [`ith ${n.upTo} or less left`, "last dart", "on any bed"],
+  shanghai: () => ["a single, a double and a treble of one number"],
+  "make-up-dart": (n) => [`after a visit under ${n.under}`, "your next visit gets one more dart"],
+  "one-more-dart": (n) => [`${COUNTS[n.darts ?? 0]} more dart every visit`, "only score double"],
+  "exact-gold": (n) => [`first visit of exactly ${n.points}`, `pays ${n.gold} gold`],
+  "round-gold": (n) => ["a round number", `pays ${n.gold} gold`],
+  "hazard-gold": (n) => [`pays ${n.gold} more for every hazard that has built up`],
   "sway-scale": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less`],
   "sway-pace": (n) => [`${percent(1 - (n.factor ?? 1))} slower`],
   "finish-steady": (n) => [
