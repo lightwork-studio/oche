@@ -1,4 +1,5 @@
 import type { Defended, RankingLine, RankingName } from "../ranking/types";
+import type { JsonValue } from "../world/save";
 import type { Person, PersonId, World } from "../world/types";
 import type { EntryCheck, EventDraw, EventId, EventPlan, MatchResult } from "./types";
 
@@ -42,7 +43,10 @@ export interface TourApi {
    * next one waits. Throws while a match is due.
    */
   playOn(world: World): World;
-  /** The result of the match that is due. Then `playOn` goes on. */
+  /**
+   * The result of the match that is due. Then `playOn` goes on. It may be of a shorter match than
+   * the real one: tables that count legs scale it.
+   */
   takeResult(world: World, result: PlayerResult): World;
   /** Rolls the match that is due from both players' numbers and takes its result. */
   simulateDue(world: World): World;
@@ -55,4 +59,9 @@ export interface TourApi {
   ranking(world: World, name: RankingName): readonly RankingLine[];
   /** What somebody loses from a ranking within the coming weeks if they win nothing. */
   defended(world: World, person: PersonId, name: RankingName, weeks: number): readonly Defended[];
+
+  /** The world as a small JSON value to be saved (`world/save.ts`). */
+  packWorld(world: World): JsonValue;
+  /** A packed world, checked in full. Null for anything damaged. Never throws. */
+  readWorld(value: unknown): World | null;
 }
