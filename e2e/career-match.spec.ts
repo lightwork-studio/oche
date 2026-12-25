@@ -273,6 +273,9 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await settle(page);
   await files("");
   await page.getByTestId("career-again").click();
+  // Through the week to its league night, and then to the match.
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
   await page.getByTestId("career-go-on").click();
   await settle(page);
   await page.getByTestId("career-take-play").click();
