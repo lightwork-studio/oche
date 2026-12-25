@@ -101,7 +101,7 @@ export function cutsOf(
         {
           after: 16,
           name: "School, final stage",
-          text: "Places 3 to 16 skip the first stage of the Qualifying School.",
+          text: "Places 3 to 16 skip the first stage of the Card School.",
           events: [],
         },
       ];

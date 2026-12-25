@@ -94,6 +94,20 @@ describe("the way to the tour", () => {
 });
 
 describe("messages", () => {
+  it("say what was paid back when entries lapse with a card", () => {
+    const [first] = pub.career.messages;
+    const events = [pub.career.world.entries[0] ?? ""];
+    if (first === undefined) throw new Error("no messages");
+    const lapsed = {
+      ...first,
+      read: false,
+      cause: { type: "lapsed", events, refund: 125 },
+    } as const;
+    const [row] = messagesOf(at(pub, { ...pub.career, messages: [lapsed] }));
+    expect(row).toMatchObject({ read: false, asks: false });
+    expect(row?.text).toContain("£125");
+  });
+
   it("say which season they are from once that is over", () => {
     const [first] = tour.career.messages;
     if (first === undefined) throw new Error("no messages");

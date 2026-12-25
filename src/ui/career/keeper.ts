@@ -41,7 +41,7 @@ export function keepIn(saves: CareerSaves, career: Career, fresh: boolean): Kept
   if (!kept.ok && kept.reason === "elsewhere") {
     if (kept.career !== null) return { saved: true, career: kept.career, note: ELSEWHERE };
     // What the other window left can't be read, so this one is the career.
-    kept = saves.save(career);
+    kept = saves.save(career, { over: true });
   }
   if (kept.ok) return { saved: true, note: null };
   return { saved: false, note: kept.reason === "read-only" ? NEWER : UNSAVED };

@@ -159,7 +159,7 @@ function wayOf(source: CareerSource): WayView | null {
   const next = tour.calendar(season + 1).find(isSchool);
   const cost = next === undefined ? 0 : api.previewEvent(career, next.id).total;
   return {
-    steps: ["Pub", "Qualifying School", "Circuit Card", "The tour"].map((name, i) => ({
+    steps: ["Pub", "Card School", "Circuit Card", "The tour"].map((name, i) => ({
       name,
       now: i === (there ? 1 : 0),
     })),
@@ -481,7 +481,9 @@ export interface StripView {
   readonly place: string;
   readonly placeLabel: string;
   readonly move: Move | null;
+  /** What is in the bank, or owed to it. */
   readonly balance: string;
+  readonly balanceLabel: string;
 }
 
 export function stripOf(source: CareerSource): StripView {
@@ -497,6 +499,7 @@ export function stripOf(source: CareerSource): StripView {
     place: place === null ? "No place yet" : ordinal(place),
     placeLabel: hasCard ? "World Ranking" : "Challenge Series",
     move: hasCard ? moveOf(before, after) : null,
-    balance: money(career.money.account),
+    balance: money(career.money.debt > 0 ? career.money.debt : career.money.account),
+    balanceLabel: career.money.debt > 0 ? "You owe" : "In the bank",
   };
 }

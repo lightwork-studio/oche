@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Career } from "../../core/career/types";
 import { sampleSource } from "../../scenarios/career/sample";
-import { moneyOf } from "./money-model";
-import { gainsText } from "./office-model";
+import { moneyOf, type OfferRow } from "./money-model";
+import { gainsText, stripOf } from "./office-model";
 
 const pub = sampleSource("pub");
 const tour = sampleSource("tour");
@@ -49,6 +49,46 @@ describe("the shop", () => {
       )?.why;
     expect(why(2)).toContain("Circuit Card");
     expect(why(3)).toContain("top 64");
+  });
+});
+
+describe("rooms, coaches and the physio", () => {
+  const rich = { ...tour.career, money: { ...tour.career.money, account: 90_000 } };
+  const find = (career: Career, name: (offer: OfferRow) => boolean) => offers(career).find(name);
+
+  it("say that they come with the next week, before and after they are taken", () => {
+    const physio = !tour.career.belongings.physio;
+    const isIt = ({ purchase }: OfferRow): boolean =>
+      purchase.type === "coach" && purchase.coach?.level === 2;
+    const offer = offers(rich).find((o) => isIt(o) && o.can);
+    if (offer === undefined) throw new Error("no coach to hire");
+    expect(offer.text).toContain("From next week on.");
+    const hired = tour.api.buy(rich, offer.purchase);
+    const same = JSON.stringify(offer.purchase);
+    const after = find(hired, ({ purchase }) => JSON.stringify(purchase) === same);
+    expect(after).toMatchObject({ button: "From next week", can: false });
+    const there = {
+      ...hired,
+      belongings: { ...hired.belongings, ...hired.belongings.next, next: null },
+    };
+    expect(find(there, ({ purchase }) => JSON.stringify(purchase) === same)?.button).toBe("In use");
+    expect(find(rich, ({ purchase }) => purchase.type === "physio")?.purchase).toEqual({
+      type: "physio",
+      physio,
+    });
+  });
+});
+
+describe("a debt", () => {
+  it("stands on the page and in the bar until it is paid", () => {
+    const owing = { ...pub.career, money: { ...pub.career.money, account: 0, debt: 40 } };
+    expect(moneyOf({ ...pub, career: owing }).debt).toContain("£40");
+    expect(stripOf({ ...pub, career: owing })).toMatchObject({
+      balanceLabel: "You owe",
+      balance: "£40",
+    });
+    expect(moneyOf(pub).debt).toBeNull();
+    expect(stripOf(pub).balanceLabel).toBe("In the bank");
   });
 });
 

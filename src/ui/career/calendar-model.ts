@@ -1,4 +1,4 @@
-import type { EventPreview } from "../../core/career/api";
+import type { EventPreview, LeavePreview } from "../../core/career/api";
 import { groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type {
   EntryCheck,
@@ -174,9 +174,10 @@ function saysOf(
   return check.route === "qualifier" ? "By qualifier" : "Open to you";
 }
 
-/** Whether the standing plan enters an event when its time comes. */
+/** Whether the standing plan enters an event when its time comes. It leaves alone what the player has left. */
 function isAutomatic({ career }: CareerSource, plan: EventPlan): boolean {
   const { enter } = career.plan;
+  if (career.declined.some((id) => together(id, plan.id))) return false;
   return (
     enter.includes(plan.kind) || (groupOf(plan) === "school" && enter.includes("school-first"))
   );
@@ -197,7 +198,7 @@ const SERIES: readonly { readonly kinds: readonly EventKind[]; readonly name: st
   { kinds: ["open"], name: "Weekend opens" },
   { kinds: ["challenge"], name: "Challenge Series" },
   { kinds: ["next"], name: "Next Series" },
-  { kinds: ["school-first"], name: "The Qualifying School" },
+  { kinds: ["school-first"], name: "The Card School" },
   { kinds: ["floor"], name: "Floor Events" },
   { kinds: ["continental"], name: "Continental Tour" },
   { kinds: ["thursday", "thursday-final"], name: "The Thursday Eight" },
@@ -270,9 +271,10 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
   const preview = source.api.previewEvent(source.career, event);
   const check = preview.entry;
   const state = stateOf(source, plan, check);
+  const leave = source.api.previewLeave(source.career, event);
   const action =
     state === "entered"
-      ? canLeave(source, event)
+      ? leave.ok
         ? "leave"
         : null
       : state === "open" && weeksTo(source, plan) >= 0
@@ -301,22 +303,12 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     can: action === "leave" || preview.ok,
     cost:
       state === "entered"
-        ? paidOf(source.career, preview, action === "leave")
+        ? paidOf(source.career, preview, leave)
         : state === "open"
           ? costOf(preview)
           : null,
     hasDraw: drawIn(source, event) !== null,
   };
-}
-
-/** Whether the player can still withdraw: for as long as the career's own rules let them. */
-function canLeave({ career, api }: CareerSource, event: EventId): boolean {
-  try {
-    api.leave(career, event);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** The weekday, or the date for an event that goes over several weeks. */
@@ -337,13 +329,14 @@ function costOf(preview: EventPreview): string {
   return `${pounds}, ${effortOf(preview)}`;
 }
 
-/** What was paid for an event as it was entered, which is what a withdrawal gives back. */
-function paidOf({ week }: Career, preview: EventPreview, back: boolean): string {
+/** What was paid for an event as it was entered, and what a withdrawal gives back of it. */
+function paidOf({ week }: Career, preview: EventPreview, { ok, refund }: LeavePreview): string {
   const paid = week.booked.find((b) => together(b.event, preview.plan.id))?.paid ?? 0;
-  const pounds =
-    paid === 0
-      ? "Nothing to pay"
-      : `${money(paid)} paid${back ? ", and back if you withdraw" : ""}`;
+  const back =
+    !ok || paid === 0
+      ? ""
+      : `, and ${paid === refund ? "" : `${money(refund)} `}back if you withdraw`;
+  const pounds = paid === 0 ? "Nothing to pay" : `${money(paid)} paid${back}`;
   return `${pounds}. It takes ${effortOf(preview)}.`;
 }
 
