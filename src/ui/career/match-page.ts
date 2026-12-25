@@ -1,12 +1,10 @@
 import type { MatchMode } from "../../core/career/types";
 import { button, el, text } from "../menu-parts";
-import { countryName } from "./countries";
 import { SIZES } from "./create-model";
-import { average, fullName, lengthText, money, percent } from "./format";
+import { matchPreviewOf, type Side } from "./match-model";
 import type { PageMaker } from "./page";
-import { box, face, figures, heading, line, picker } from "./parts";
-import { formText } from "./rankings-model";
-import { placeIn, rankingIn } from "./source";
+import { box, face, figures, line, picker } from "./parts";
+import type { CareerSource } from "./source";
 import { lookIn } from "./source-look";
 
 const MODES: readonly {
@@ -15,15 +13,11 @@ const MODES: readonly {
   readonly text: string;
 }[] = [
   { mode: "play", name: "Play it", text: "Every leg, from the first dart." },
-  { mode: "join", name: "Join at the end", text: "Only the leg that decides it, if there is one." },
-  {
-    mode: "simulate",
-    name: "Let it happen",
-    text: "As you have been playing lately, a little less.",
-  },
+  { mode: "join", name: "Join at the end", text: "Only the leg that decides it, if it comes to one." },
+  { mode: "simulate", name: "Let it happen", text: "As you play lately, or a little worse." },
 ];
 
-/** Before a match: who it is against, what it is about, and how the player wants to take it. */
+/** Before a match: the two of them side by side, what it is about, and how the player wants to take it. */
 export const matchPage: PageMaker<"match"> = (hands) => {
   const element = el("div", "career-match-page hud-scrolls", "career-match");
   return {
@@ -32,42 +26,23 @@ export const matchPage: PageMaker<"match"> = (hands) => {
     draw() {
       const source = hands.source();
       const { career, api } = source;
-      const due = api.due(career);
-      if (due === null) {
+      const view = matchPreviewOf(source);
+      if (view === null) {
         element.replaceChildren(line("Nobody is waiting for you.", "career-empty"));
         return;
       }
-      const { opponent, event, round, meeting } = due;
-      const place = rankingIn(source, "world").find((l) => l.person === opponent.id)?.place;
-      const you = placeIn(source, "world");
-      const card = box(
-        "hud-cardstock career-opponent",
-        face(String(opponent.id), lookIn(source, opponent.id)),
-        text(el("h2", "career-heading", "career-opponent"), fullName(opponent)),
-        ...(opponent.nickname === "" ? [] : [line(`“${opponent.nickname}”`, "career-nickname")]),
-        line(`${countryName(opponent.country)}, ${opponent.age} years old`),
-        figures(
-          [
-            { label: "World Ranking", value: place === undefined ? "–" : String(place) },
-            { label: "Average", value: average(opponent.average) },
-            { label: "Doubles", value: percent(opponent.finishing) },
-            { label: "Form", value: formText(opponent.form) },
-            { label: "Likes to finish on", value: `D${opponent.double}` },
-          ],
-          "career-opponent-figures",
-        ),
-      );
-      const ways = MODES.filter(({ mode }) => hands.board || mode === "simulate").map(
-        ({ mode, name, text: says }, i) => {
-          const b = button(
-            i === 0 ? "hud-action" : "hud-action hud-action-quiet",
-            `career-take-${mode}`,
-            career.match !== null && mode === "play" ? "Back to the board" : name,
-            () => hands.takeOn(mode),
-          );
-          return box("career-way", b, line(says));
-        },
-      );
+      const ways = MODES.map(({ mode, name, text: says }) => {
+        const main = mode === "play";
+        const b = button(
+          main ? "hud-action" : "hud-action hud-action-quiet",
+          `career-take-${mode}`,
+          career.match !== null && main ? "Back to the board" : name,
+          () => hands.takeOn(mode),
+        );
+        // At the board, there is only the way back to it.
+        b.disabled = career.match !== null ? !main : !hands.board && mode !== "simulate";
+        return box("career-way", b, line(says));
+      });
       const { row: size } = picker(
         "Length of your matches",
         "career-size",
@@ -76,28 +51,40 @@ export const matchPage: PageMaker<"match"> = (hands) => {
         (id) => hands.change((c) => api.setOptions(c, { size: id })),
       );
       element.replaceChildren(
-        card,
         box(
-          "career-match-ways",
-          heading(event.name, "career-match-event"),
-          line(`${round.name}. ${lengthText(due.setup.length)}.`, "career-note"),
-          line(
-            [
-              round.loser === 0 ? "Losing pays nothing." : `Losing pays ${money(round.loser)}.`,
-              meeting === null
-                ? "You have never met."
-                : `Between you two it is ${meeting.won}–${meeting.lost}.`,
-              you === null ? "" : `You are ${you} in the World Ranking.`,
-            ].join(" "),
+          "career-versus",
+          sideCard(source, view.you, "you"),
+          box(
+            "career-versus-middle",
+            text(el("h2", "career-match-event", "career-match-event"), view.event),
+            line(view.round, "career-match-round", "career-match-round"),
+            line(view.length, "career-note", "career-match-length"),
+            ...(view.theirLength === null ? [] : [line(view.theirLength)]),
+            ...(view.stakes.length === 0 ? [] : [figures(view.stakes, "career-stakes")]),
+            line(view.met),
+            button("career-link", "career-match-draw", "See the draw", () =>
+              hands.go({ kind: "draw", event: view.eventId }),
+            ),
           ),
-          size,
-          ...ways,
-          button("career-link", "career-match-draw", "See the draw", () =>
-            hands.go({ kind: "draw", event: event.id }),
-          ),
+          sideCard(source, view.them, "them"),
         ),
+        box("career-ways", ...ways),
+        ...(career.match === null ? [size] : []),
       );
     },
-    first: () => element.querySelector<HTMLElement>("[data-testid^=career-take]"),
+    first: () =>
+      element.querySelector<HTMLElement>("[data-testid^=career-take]:not(:disabled)"),
   };
 };
+
+function sideCard(source: CareerSource, side: Side, who: "you" | "them"): HTMLElement {
+  const card = el("section", "hud-cardstock career-side-card", `career-side-${who}`);
+  card.append(
+    face(String(side.person), lookIn(source, side.person)),
+    text(el("h3", "career-heading", `career-side-${who}-name`), side.name),
+    line(side.nickname === "" ? "No nickname" : `“${side.nickname}”`, "career-nickname"),
+    line(side.about),
+    figures(side.figures, `career-side-${who}-figures`),
+  );
+  return card;
+}

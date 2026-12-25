@@ -134,7 +134,7 @@ export function figuresOf(season: SeasonSoFar): readonly Figure[] {
   const { stats, won, lost, prize } = season;
   const mean = seasonAverage(season);
   return [
-    { label: "Average", value: mean === null ? "–" : average(mean) },
+    { label: "Average this season", value: mean === null ? "–" : average(mean) },
     {
       label: "Doubles",
       value: percent(stats.doubles === 0 ? null : stats.doublesHit / stats.doubles),

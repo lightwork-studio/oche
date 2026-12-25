@@ -8,6 +8,7 @@ import {
   type Person,
   type PersonId,
   type PubLeague,
+  type Title,
   WORLD_VERSION,
   type World,
 } from "../../core/career/world/types";
@@ -175,7 +176,7 @@ export function sampleWorld(wish: WorldWish): SampleWorld {
       due: null,
       draws: draws.slice(-24),
       results,
-      titles: [],
+      titles: titlesOf(results),
       school: { first: [], final: [] },
       thursday: [],
       pub: pubOf(others, you, season),
@@ -216,8 +217,16 @@ export function fieldOf(
   return picked.length === shape.size ? picked : null;
 }
 
+function titlesOf(results: readonly EventResult[]): readonly Title[] {
+  return results.flatMap(({ id, kind, winner, finalist }) =>
+    winner === null || finalist === null
+      ? []
+      : [{ season: planOf(id).season, id, kind, winner, finalist }],
+  );
+}
+
 /** The player's matches in a draw. */
-function linesOf(plan: EventPlan, draw: EventDraw, you: PersonId): readonly MatchLine[] {
+export function linesOf(plan: EventPlan, draw: EventDraw, you: PersonId): readonly MatchLine[] {
   return draw.rounds.flatMap(({ matches }, r) =>
     matches.flatMap(({ a, b, result }): MatchLine[] => {
       if (result === null || a === null || b === null || (a !== you && b !== you)) return [];

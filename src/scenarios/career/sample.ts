@@ -4,8 +4,8 @@ import { QUIET_STAGE } from "../../core/career/match/pressure";
 import { type Attribute, attributesOf } from "../../core/career/player/attributes";
 import { expectedOf } from "../../core/career/player/form";
 import { defended, ranking } from "../../core/career/ranking/ranking";
-import { calendar, daysOf, planOf } from "../../core/career/tour/calendar";
-import type { EntryCheck, EventId, EventPlan } from "../../core/career/tour/types";
+import { calendar, daysOf, planOf, weekIndex } from "../../core/career/tour/calendar";
+import type { EntryCheck, EventDraw, EventId, EventPlan } from "../../core/career/tour/types";
 import {
   type Activity,
   CAREER_VERSION,
@@ -26,8 +26,8 @@ import { createRng } from "../../core/rng";
 import { faceText } from "../../ui/career/face";
 import { fullName, money, ordinal } from "../../ui/career/format";
 import type { CareerSource, TourView } from "../../ui/career/source";
-import { drawn } from "./events";
-import { fieldOf, sampleWorld } from "./world";
+import { drawn, paymentsOf, winnerOf } from "./events";
+import { fieldOf, linesOf, sampleWorld } from "./world";
 
 /**
  * A made-up career for the test scenarios, behind the same functions the real one has. It only does
@@ -102,6 +102,7 @@ export function sampleCareer(name: SampleName): Career {
   const values: Record<Attribute, number> = pub
     ? { steadiness: 27, rhythm: 31, grouping: 26, breath: 30, finishing: 26, nerve: 30 }
     : { steadiness: 84, rhythm: 78, grouping: 88, breath: 81, finishing: 71, nerve: 64 };
+  const attributes = attributesOf((a) => values[a]);
   const place = placeOf(world);
   const messages = messagesFor(name, season, week, world.people[4]?.id ?? 1);
   return {
@@ -129,7 +130,7 @@ export function sampleCareer(name: SampleName): Career {
       walkOn: "#d49a35",
       hand: "right",
     },
-    attributes: attributesOf((a) => values[a]),
+    attributes,
     freshness: pub ? 91 : 64,
     form: 1.5,
     options: { difficulty: "professional", size: "normal", training: "normal" },
@@ -151,7 +152,7 @@ export function sampleCareer(name: SampleName): Career {
       thisWeek: null,
       enter: pub ? [] : ["floor"],
     },
-    week: { stage: "plan", done: [], booked: [] },
+    week: { ...FRESH_WEEK, opened: { attributes, freshness: 64, form: 1.5 } },
     lastWeek: {
       season,
       week: week - 1,
@@ -188,6 +189,7 @@ export function sampleCareer(name: SampleName): Career {
             bonus: 1500,
             progress: 1,
             reached: false,
+            paid: false,
             weeks: 9,
             runs: 40,
           },
@@ -198,13 +200,13 @@ export function sampleCareer(name: SampleName): Career {
     messages,
     nextMessage: messages.length + 1,
     matches: now,
-    meetings: [],
+    meetings: metIn(matches),
     bests: {
       highestFinish: pub ? 40 : 161,
       bestLeg: pub ? 31 : 12,
       bestAverage: pub ? 51.2 : 104.6,
       most180s: pub ? null : 6,
-      place,
+      place: pub ? null : 97,
       drills: pub
         ? [{ drill: "clock", score: 87, season: 1, week: 4 }]
         : [
@@ -272,6 +274,21 @@ const HISTORY: readonly SeasonRecord[] = [
     best: { event: "2:floor-19", kind: "floor", round: "Quarter-finals", left: 3 },
   },
 ];
+
+const FRESH_WEEK = { stage: "plan", done: [], booked: [] } as const;
+
+/** The score against everybody in `matches`, on top of `before`. */
+function metIn(
+  matches: Career["matches"],
+  before: Career["meetings"] = [],
+): Career["meetings"] {
+  const all = new Map(before.map((m) => [m.person, m]));
+  for (const { opponent: person, won } of matches) {
+    const met = all.get(person) ?? { person, won: 0, lost: 0 };
+    all.set(person, { person, won: met.won + (won ? 1 : 0), lost: met.lost + (won ? 0 : 1) });
+  }
+  return [...all.values()];
+}
 
 /** The next events of `kinds`, from this week on. */
 function entered(season: number, week: number, kinds: readonly string[]): readonly EventId[] {
@@ -365,23 +382,31 @@ const OFFER = {
   bonus: 4000,
   progress: 0,
   reached: false,
+  paid: false,
   weeks: 0,
   runs: 52,
 } as const;
+
+/** The week's first event, as far as `played` rounds. The player wins two matches and loses the third. */
+function floorEvent({ world }: Career, played?: number): EventDraw {
+  const you = world.playerId ?? 0;
+  const plan = planOf(`${world.season}:floor-07`);
+  return drawn(createRng(`${SEED}|now`), plan, (id) => personOf(world, id), {
+    field: fieldOf(plan, world.people, you, SEED) ?? [],
+    seeds: 32,
+    who: you,
+    wins: 2,
+    ...(played === undefined ? {} : { played }),
+  });
+}
 
 /** The match in the third round of the week's first event. */
 function goToMatch(career: Career): Career {
   const { world } = career;
   const you = world.playerId ?? 0;
   const plan = planOf(`${world.season}:floor-07`);
-  const field = fieldOf(plan, world.people, you, SEED) ?? [];
-  const draw = drawn(createRng(`${SEED}|now`), plan, (id) => personOf(world, id), {
-    field,
-    seeds: 32,
-    played: 2,
-    who: you,
-    wins: 2,
-  });
+  const draw = floorEvent(career, 2);
+  const played = linesOf(plan, draw, you);
   const matches = draw.rounds[2]?.matches ?? [];
   const match = matches.findIndex((m) => m.a === you || m.b === you);
   const due = matches[match];
@@ -389,6 +414,8 @@ function goToMatch(career: Career): Career {
   return {
     ...career,
     step: career.step + 1,
+    matches: [...career.matches, ...played],
+    meetings: metIn(played, career.meetings),
     world: {
       ...world,
       running: [draw],
@@ -417,18 +444,39 @@ function doneOf(career: Career): Career["week"]["done"] {
 
 function finishWeek(career: Career): Career {
   const { world } = career;
-  const place = placeOf(world);
-  const mine = career.matches.filter((m) => m.week === world.week);
+  const mine = career.matches.filter((m) => m.season === world.season && m.week === world.week);
+  const plan = planOf(`${world.season}:floor-07`);
+  const ended = world.running.some(({ id }) => id === plan.id) ? floorEvent(career) : null;
+  const final = ended?.rounds.at(-1)?.matches[0];
+  const after = {
+    ...world,
+    week: world.week + 1,
+    entries: world.entries.filter((id) => planOf(id).week > world.week),
+    running: [],
+    ...(ended === null
+      ? {}
+      : {
+          draws: [...world.draws, ended],
+          results: [
+            ...world.results,
+            {
+              id: plan.id,
+              kind: plan.kind,
+              at: weekIndex(plan.season, plan.week),
+              winner: final === undefined ? null : winnerOf(final),
+              finalist: null,
+              through: [],
+              payments: paymentsOf(plan, ended),
+            },
+          ],
+        }),
+  };
+  const { attributes, freshness, form } = career;
   return {
     ...career,
     step: career.step + 1,
-    world: {
-      ...world,
-      week: world.week + 1,
-      running: [],
-      draws: [...world.draws, ...world.running],
-    },
-    week: { stage: "plan", done: [], booked: [] },
+    world: after,
+    week: { ...FRESH_WEEK, opened: { attributes, freshness, form } },
     plan: { ...career.plan, thisWeek: null },
     lastWeek: {
       season: world.season,
@@ -439,7 +487,7 @@ function finishWeek(career: Career): Career {
       form: [1.5, 1.8],
       money: [],
       matches: mine,
-      place: [place, place === null ? null : Math.max(1, place - 4)],
+      place: [placeOf(world), placeOf(after)],
     },
   };
 }
@@ -716,7 +764,7 @@ export const sampleApi: CareerApi = {
       event,
       round,
       opponent,
-      meeting: { person: opponent.id, won: 1, lost: 2 },
+      meeting: career.meetings.find((m) => m.person === opponent.id) ?? null,
       setup: {
         length: sized(round.length, career.options.size),
         firstStarter: 0,
@@ -732,27 +780,13 @@ export const sampleApi: CareerApi = {
     if (due === null || mode !== "simulate") return career;
     const plan = planOf(due.event);
     const entries = career.world.entries.filter((e) => e !== due.event);
+    const draw = floorEvent(career, due.round + 1);
+    const match = linesOf(plan, draw, career.world.playerId ?? 0).at(-1);
+    if (match === undefined) return career;
     return change(career, {
-      world: { ...career.world, due: null, entries },
-      matches: [
-        ...career.matches,
-        {
-          season: career.world.season,
-          week: career.world.week,
-          event: due.event,
-          kind: plan.kind,
-          round: plan.rounds[due.round]?.name ?? "",
-          opponent: due.opponent,
-          won: false,
-          score: [4, 6],
-          average: 90.7,
-          theirAverage: 93.4,
-          s180: 3,
-          highestFinish: 121,
-          simulated: true,
-        },
-      ],
-      meetings: [{ person: due.opponent, won: 1, lost: 3 }],
+      world: { ...career.world, due: null, entries, running: [draw] },
+      matches: [...career.matches, { ...match, simulated: true }],
+      meetings: metIn([match], career.meetings),
       money: {
         ...career.money,
         lines: [

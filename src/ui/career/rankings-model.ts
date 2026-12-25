@@ -92,7 +92,7 @@ export function pickOf(source: CareerSource, list: RankingName, id: PersonId): P
     country: person.country,
     about: `${person.age} years old`,
     figures: [
-      { label: "Average", value: average(person.average) },
+      { label: "Average lately", value: average(person.average) },
       { label: "Doubles", value: percent(person.finishing) },
       { label: "Form", value: formText(person.form) },
       { label: "Won so far", value: money(person.earned) },

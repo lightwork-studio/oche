@@ -194,24 +194,39 @@ export function lookOf(face: Face, country: string, colour: string): Look {
   };
 }
 
-/** A face at random, for the button that draws another one. */
-export function anyFace(rng: Rng): Face {
+const GREY = ["grey", "white"] as const satisfies readonly HairColour[];
+const YOUNG_COLOURS = keys(HAIR_COLOURS).filter((c) => !(GREY as readonly HairColour[]).includes(c));
+const FULL_HAIR = keys(HAIRS).filter((h) => h !== "sides" && h !== "bald" && h !== "beehive");
+const SHORT_HAIR: readonly Hair[] = ["crop", "swept", "quiff", "mop", "sides", "bald"];
+
+/**
+ * A face at random that goes with `age`. When somebody goes grey, or loses their hair, is drawn with the
+ * rest of the face, so the same person gets older without becoming another one.
+ */
+export function anyFace(rng: Rng, age: number): Face {
   const one = <T>(from: readonly T[]): T => from[rng.int(0, from.length - 1)] as T;
-  const hair = one(keys(HAIRS));
-  // Beards go with the short styles, so the parts don't fight over the face.
-  const bearded = ["crop", "swept", "quiff", "mop", "sides", "bald"].includes(hair);
+  const young = one(FULL_HAIR);
+  const short = SHORT_HAIR.includes(young);
+  const colour = one(YOUNG_COLOURS);
+  const [greyAt, whiteAfter] = [rng.int(36, 62), rng.int(8, 20)];
+  const thinAt = rng.int(30, 80);
+  const gone: Hair = rng.next() < 0.5 ? "sides" : "bald";
+  const beard = rng.next() < 0.45 ? one(keys(BEARDS)) : "none";
+  const glasses = rng.next() < 0.2 ? one(keys(GLASSES)) : "none";
+  const thin = short && age >= thinAt;
   return {
     head: one(keys(HEADS)),
     build: one(keys(BUILDS)),
     skin: one(keys(SKINS)),
-    hair,
-    hairColour: one(keys(HAIR_COLOURS)),
+    hair: thin ? gone : young,
+    hairColour: age >= greyAt + whiteAfter ? "white" : age >= greyAt ? "grey" : colour,
     brows: one(keys(BROWS)),
     eyes: one(keys(EYES)),
     nose: one(keys(NOSES)),
     mouth: one(keys(MOUTHS)),
-    beard: bearded && rng.next() < 0.5 ? one(keys(BEARDS)) : "none",
-    glasses: rng.next() < 0.2 ? one(keys(GLASSES)) : "none",
+    // Beards go with the short styles, so the parts don't fight over the face, and the young ones are short.
+    beard: !short || beard === "none" ? "none" : age >= 28 ? beard : age >= 20 ? "trim" : "none",
+    glasses: glasses === "half-moon" && age < 45 ? "round" : glasses,
   };
 }
 
@@ -237,15 +252,15 @@ export function faceText(face: Face): string {
     .join(" ");
 }
 
-/** The face of any text: the one it spells out, or for any other text always the same one. */
-export function faceFrom(text: string): Face {
+/** The face of any text: the one it spells out, or for any other text always the same one at that age. */
+export function faceFrom(text: string, age = 30): Face {
   const said = new Map(
     text.split(" ").map((word) => {
       const [part = "", value = ""] = word.split("=");
       return [part, value] as const;
     }),
   );
-  const face = anyFace(createRng(`face:${text}`));
+  const face = anyFace(createRng(`face:${text}`), age);
   return Object.fromEntries(
     keys(PARTS).map((part) => {
       const value = said.get(part);
@@ -255,11 +270,11 @@ export function faceFrom(text: string): Face {
 }
 
 /** How anybody on the tour looks: always the same for the same person. */
-export function lookOfPerson(person: Pick<Person, "id" | "last" | "country">): Look {
+export function lookOfPerson(person: Pick<Person, "id" | "last" | "country" | "age">): Look {
   const text = `${person.id}:${person.last}`;
   const shirts = Object.values(SHIRTS);
   const shirt = shirts[createRng(`shirt:${text}`).int(0, shirts.length - 1)];
-  return lookOf(faceFrom(text), person.country, shirt?.colour ?? SHIRTS.navy.colour);
+  return lookOf(faceFrom(text, person.age), person.country, shirt?.colour ?? SHIRTS.navy.colour);
 }
 
 /** How the player looks. */

@@ -24,7 +24,7 @@ export const rankingsPage: PageMaker<"rankings"> = (hands, page) => {
     testId: "career-ranking",
     label: "Ranking",
     kind: "career-ranking",
-    columns: ["", "Player", "From", "Average", "Money"],
+    columns: ["", "Player", "From", "Average lately", "Money"],
     onCursor: ({ id }) => {
       picked = Number(id);
       side.replaceChildren(...pickCard(hands, pickOf(hands.source(), list, picked)));

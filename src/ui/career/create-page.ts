@@ -197,7 +197,7 @@ export function createPage(
         "career-part-top",
         heading("What do you look like?"),
         button("career-link", "career-any-face", "Another face", () => {
-          setLook({ face: faceText(anyFace(rng)) });
+          setLook({ face: faceText(anyFace(rng, player.age)) });
           drawParts();
         }),
       ),

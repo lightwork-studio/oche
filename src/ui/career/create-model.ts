@@ -35,7 +35,7 @@ export function anyName(
 /** What the page starts with: somebody who could go straight to the board. */
 export function startingPlayer(seed: string): NewCareer {
   const rng = createRng(`career:new:${seed}`);
-  const face = anyFace(rng);
+  const face = anyFace(rng, AGES.usual);
   return {
     seed,
     ...anyName("ENG", rng),
