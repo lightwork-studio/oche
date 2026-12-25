@@ -28,7 +28,8 @@ export const ATTRIBUTE_TEXTS: Readonly<
   rhythm: { name: "Rhythm", effect: "How fast it sways." },
   grouping: {
     name: "Grouping",
-    effect: "How little your darts scatter, and how well they find the bed you go for.",
+    effect:
+      "How little your darts scatter. Those that land close find the bed a little more often.",
   },
   breath: { name: "Breath", effect: "How long you can hold it, and how much it calms your hand." },
   finishing: { name: "Finishing", effect: "How calm your hand stays with a dart to win the leg." },
@@ -39,13 +40,13 @@ export const ATTRIBUTE_TEXTS: Readonly<
 });
 
 /**
- * How much each counts towards the overall: about as much as ten points of it are worth in the
- * average and the finishing rate (`src/sim/career/`).
+ * How much each counts towards the overall: about as much as it is worth to the test bots (`HAND_TABLE`
+ * in `hand.ts`).
  */
 export const OVERALL_WEIGHTS: Attributes = Object.freeze({
-  steadiness: 0.25,
+  steadiness: 0.35,
   rhythm: 0.1,
-  grouping: 0.3,
+  grouping: 0.2,
   breath: 0.15,
   finishing: 0.1,
   nerve: 0.1,

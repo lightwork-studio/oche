@@ -47,7 +47,7 @@ export function legStarter(score: MatchScore): Side {
 
 /** The score once `side` has won the leg in play. */
 export function winLeg(length: MatchLength, score: MatchScore, side: Side): MatchScore {
-  if (score.winner !== null) throw new Error("the match is over");
+  if (score.winner !== null) throw new RangeError("the match is over");
   const legs = plusOne(legsWon(score), side);
   const sets = [...score.sets.slice(0, -1), legs];
   if (!winsSet(length, score, legs, side)) return { ...score, sets };

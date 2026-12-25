@@ -18,7 +18,7 @@ import { tallyOf } from "./tally";
 
 /**
  * Legs of a career match that nobody plays: both sides are thrown for by the opponent AI, dart by dart
- * and by the match's own rules. `profile` is how the player throws then (`playerStrength`), and
+ * and by the match's own rules. `profile` is how the player throws then (`strengthOf`), and
  * nobody's nerves count: what the player really threw has theirs in it already.
  */
 

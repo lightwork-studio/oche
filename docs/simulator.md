@@ -28,6 +28,16 @@ With `--daily` every run is a try at that day's run, and the seed is only the bo
 night or profile, since the daily run has its own, and goes with `--replay` too.
 `--bot quick` plays any of them but `--fit` with the older bot. `pnpm sim --help` lists every option.
 
+## The hand of the career
+
+`pnpm sim:career [darts] [difficulty|all] [each]` shows what the bots throw with the six attributes of
+the career (`src/sim/career/`): the average and the share of doubles hit at every ten points, and with
+`each` what ten points in one attribute alone are worth. It plays the career's own match, so sway,
+breath, the help for near misses and the finishing count as they do in the game. Besides the five
+skills there is a practised player, who points 4 mm off. The results on 12,000 darts a cell are in the
+comment over `HAND_TABLE` (`src/core/career/player/hand.ts`). Renew them there when the table changes,
+and the curve in `expectedOf` (`form.ts`) with them.
+
 ## The two bots
 
 Both see the reticle sway and click through the game's own throw model. They share a skill's target

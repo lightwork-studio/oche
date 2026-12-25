@@ -18,7 +18,7 @@ import { DEFAULT_PLAY_TIMING } from "../../core/play/play";
 import { createRng, type Rng } from "../../core/rng";
 import { type AimChoice, answering } from "../answers";
 import type { ThrowBot } from "../bot";
-import { createHumanBot, humanThrow } from "../human";
+import { createHumanBot, type HumanThrow, humanThrow } from "../human";
 import { skillPolicy } from "../policy";
 
 /** The test bots in a career: what a player of each skill throws with a hand of these attributes. */
@@ -34,12 +34,22 @@ const careerAim =
     return d20;
   };
 
+/**
+ * Somebody practised at the mouse, who may throw better than any of the bots: they react and plan like
+ * skill 4, use the breath well, and point 4 mm off instead of about 10. The top of the hand is held
+ * against them, so nobody throws like a machine.
+ */
+export const PRACTISED = "practised";
+export type Thrower = number | typeof PRACTISED;
+
+const practised: HumanThrow = { ...humanThrow(4), aimErrorMm: 4, breath: "sharing" };
+
 /** The human bot at `skill`, for career matches. Show it each step's match with `watch`. */
-export function careerBot(skill: number, rng: Rng): ThrowBot & { watch(m: CareerMatch): void } {
+export function careerBot(skill: Thrower, rng: Rng): ThrowBot & { watch(m: CareerMatch): void } {
   let match: CareerMatch | null = null;
   const bot = createHumanBot(
-    humanThrow(skill),
-    skillPolicy(skill),
+    skill === PRACTISED ? practised : humanThrow(skill),
+    skillPolicy(skill === PRACTISED ? 4 : skill),
     rng,
     careerAim(() => match),
   );
@@ -94,7 +104,7 @@ export function playMatch(
 }
 
 export interface Practice {
-  readonly skill: number;
+  readonly skill: Thrower;
   readonly attributes: Attributes;
   readonly darts: number;
   readonly seed: string;
@@ -127,6 +137,6 @@ export function practiseCareer({
 }
 
 /** The same with every attribute at `level`. */
-export function practiseLevel(skill: number, level: number, darts: number, seed: string) {
+export function practiseLevel(skill: Thrower, level: number, darts: number, seed: string) {
   return practiseCareer({ skill, attributes: evenAttributes(level), darts, seed });
 }
