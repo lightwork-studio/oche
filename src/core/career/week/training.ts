@@ -42,7 +42,7 @@ export const DRILL_TEXTS: Readonly<
   },
   "doubles-ladder": {
     name: "The Doubles Ladder",
-    text: "Up the even doubles from 2 to 20, three darts at each. A hit brings 10 points and a miss costs one.",
+    text: "Up the even doubles from 2 to 20, three darts at each. You start with 30 points, a hit brings 10 and a miss costs one.",
   },
   "one-two-one": {
     name: "121",

@@ -66,7 +66,8 @@ function playWith(thrower: Thrower, career: Career): Career {
 function drillWith(thrower: Thrower, { drill }: Career): DrillResult | null {
   if (drill === null) return null;
   if (drills === "best" || thrower === PRACTISED) return { score: 1, quality: 1 };
-  return playOnWith(thrower as number, restoreDrill(drill));
+  const { score, quality } = playOnWith(thrower as number, restoreDrill(drill));
+  return { score, quality };
 }
 
 interface SeasonOver {
