@@ -101,7 +101,7 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
     })),
     events: eventsOf(source, id),
     titles: titles.slice(0, SHOWN),
-    moreTitles: titles.length > SHOWN ? `and ${plural(titles.length - SHOWN, "more")}` : null,
+    moreTitles: titles.length > SHOWN ? `and ${titles.length - SHOWN} more` : null,
     against: againstOf(source, id),
   };
 }
@@ -257,8 +257,11 @@ export function historyOf(source: CareerSource): HistoryView {
       { label: "Titles", value: String(sum((s) => s.titles.length)) },
       { label: "180s", value: String(sum((s) => s.s180)) },
       { label: "Best place", value: bests.place === null ? "–" : ordinal(bests.place) },
-      { label: "Highest finish", value: String(bests.highestFinish ?? "–") },
-      { label: "Best leg", value: bests.bestLeg === null ? "–" : plural(bests.bestLeg, "dart") },
+      { label: "Highest finish you threw", value: String(bests.highestFinish ?? "–") },
+      {
+        label: "Best leg you threw",
+        value: bests.bestLeg === null ? "–" : plural(bests.bestLeg, "dart"),
+      },
       { label: "Prize money", value: money(sum((s) => s.prize)) },
     ],
   };

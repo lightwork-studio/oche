@@ -1349,6 +1349,10 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
+.career-event-rounds td:nth-child(2) {
+  white-space: nowrap;
+}
+
 .career-event-rounds :is(th, td):last-child,
 .career-compare :is(th, td):not(:first-child),
 .career-path :is(th, td):last-child {
@@ -1486,6 +1490,10 @@ button.career-slot:hover {
   gap: var(--kit-space-5) calc(32 * var(--u));
 }
 
+[data-text-size="largest"] .career-person-parts {
+  grid-template-columns: repeat(auto-fit, minmax(calc(400 * var(--u)), 1fr));
+}
+
 .career-person-part {
   min-width: 0;
 }
@@ -1607,6 +1615,12 @@ button.career-slot:hover {
   left: 0;
 }
 
+.career-curve-number[data-side="beside"] {
+  bottom: 0;
+  left: calc(18 * var(--u));
+  line-height: 1;
+}
+
 .career-curve-number[data-side="middle"] {
   left: 50%;
   transform: translateX(-50%);
@@ -1691,6 +1705,7 @@ button.career-slot:hover {
 /* Money. */
 .career-money {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: calc(28 * var(--u));
 }
@@ -1698,15 +1713,20 @@ button.career-slot:hover {
 .career-account {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
-.career-account > .career-label {
+.career-account > * {
+  flex: none;
+}
+
+.career-account > .career-account-pages {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.career-account-pages > .career-label {
   margin-top: var(--kit-space-4);
-}
-
-.career-ledger {
-  flex: 1 1 calc(140 * var(--u));
-  min-height: calc(120 * var(--u));
 }
 
 .career-sums {
@@ -2001,7 +2021,7 @@ button.career-slot:hover {
 
   /* The account is as high as it is, and the page scrolls. */
   .career-money {
-    align-content: start;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   /* The sections stand over the tree, which needs all the width. */
