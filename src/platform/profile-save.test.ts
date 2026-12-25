@@ -292,6 +292,27 @@ describe("the player's profile", () => {
     expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 2 });
   });
 
+  it("waits for the run that was played last to be stored, and for no other", () => {
+    const storage = memorySaveStorage();
+    const keeper = open(storage);
+    const over = runWith([legWon()], { number: 1 }, "over");
+    const played = runWith([legWon()], { number: 2 }, "played");
+    const runs = (): number => {
+      keeper.save();
+      return saved(storage).totals.runs;
+    };
+    keeper.track(over, null);
+    keeper.track(played, null, undefined, false);
+    keeper.stored(over);
+    expect(runs()).toBe(1);
+    // The player goes back to the first one, which adds nothing, and can't be stored either.
+    keeper.track(over, null, undefined, false);
+    keeper.stored(played);
+    expect(runs()).toBe(1);
+    keeper.stored(over);
+    expect(runs()).toBe(2);
+  });
+
   it("starts and saves a run whatever numbers the file holds", () => {
     const last = { run: 1_000_000_000, id: "last", legs: 0, over: "lost" as const };
     const runs = [{ ...last, lostOn: 0, left: null, losses: ["regular"] }];

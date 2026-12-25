@@ -513,12 +513,13 @@ export function createRunGame(
    * What comes of a save that has to look at the file first, or null if it may go over what is there. What
    * another window has saved since stays (`ok`) when this one has nothing new to say: when it only tries again
    * what failed, or gives the run its number. And a run that is over never goes over another run, new or not,
-   * but always over an older state of itself, in which it could be gone on with. Either way this window's run is only still to be counted, which the profile owes it for as long as the
-   * page is open. While nobody can say what is in the file, it is a save that failed.
+   * but always over an older state of itself, in which it could be gone on with. A run that gives way is only
+   * still to be counted, which the profile owes it for as long as the page is open. While nobody can say what
+   * is in the file, it is a save that failed.
    */
   const giveWay = (haste: () => Haste): SaveResult | null => {
     const { id, status } = session.run;
-    if (slot.locked || slot.readOnly || (news && status === "playing")) return null;
+    if (slot.locked || (news && status === "playing")) return null;
     if (gaveWay === id && !news) return { ok: true };
     // It was there already when what is tried again now was played.
     if (status === "playing" && slot.look(haste(), "tried") === "same") return null;
