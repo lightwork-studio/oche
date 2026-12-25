@@ -55,9 +55,19 @@ export function pointsOf(d: string): readonly Point[] {
 }
 const STEPS = 12;
 
+/** The heads' outlines as lines. There are only a few heads, and every face asks about its own many times. */
+const LINES = new Map<string, readonly Point[]>();
+function linesOf(outline: string): readonly Point[] {
+  const known = LINES.get(outline);
+  if (known !== undefined) return known;
+  const points = pointsOf(outline);
+  LINES.set(outline, points);
+  return points;
+}
+
 /** How far from the middle a head's outline is at a height, or 0 over and under it. */
 export function halfAt(outline: string, y: number): number {
-  const points = pointsOf(outline);
+  const points = linesOf(outline);
   let half = 0;
   points.forEach(([x1, y1], i) => {
     const [x0, y0] = points[(i || points.length) - 1] ?? [x1, y1];
@@ -100,8 +110,7 @@ export const along = (points: readonly Point[], side: 1 | -1): string =>
   points.map(([x, y]) => `${n(60 + side * x)} ${n(y)}`).join("L");
 
 /** The highest point of a head's outline, where every hairstyle has to be over it. */
-export const topOf = ({ outline }: Face): number =>
-  Math.min(...pointsOf(outline).map(([, y]) => y));
+export const topOf = ({ outline }: Face): number => Math.min(...linesOf(outline).map(([, y]) => y));
 
 /**
  * From the middle to the side of the head at the temples, where short hair ends. Most heads are about as wide
@@ -137,8 +146,9 @@ export function within(
   y: number,
   room: number,
 ): readonly string[] {
+  const points = paths.flatMap(pointsOf);
   const fits = (size: number): boolean =>
-    paths.flatMap(pointsOf).every(([px, py]) => {
+    points.every(([px, py]) => {
       const [x, at] = [Math.abs(px - 60) * size, y + (py - y) * size];
       return x <= halfAt(outline, at) - room && halfAt(outline, at + room) > 0;
     });
