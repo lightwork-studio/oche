@@ -3,7 +3,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../../core/content/game";
 import { STYLES } from "../../core/content/styles";
 import { TIERS } from "../../core/content/tiers";
-import { COUNTED_RUNS, NEW_PROFILE, type Profile } from "../../core/meta/profile";
+import {
+  COUNTED_RUNS,
+  type Counted,
+  type CountedRun,
+  NEW_PROFILE,
+  type Profile,
+} from "../../core/meta/profile";
 import { decodeProfile, encodeProfile, PROFILE_FORMAT } from "../../core/meta/profile-save";
 import { track } from "../../core/meta/track";
 import { withMetUnlocks } from "../../core/meta/unlocks";
@@ -319,22 +325,88 @@ describe("a profile that sees daily runs among the others", () => {
     const text = readFileSync(file, "utf8");
     const { version, data } = JSON.parse(text);
     expect(version).toBe(3);
-    expect(decodeProfile(text)).toEqual({ ...data, daily: NO_DAILY });
+    expect(decodeProfile(text)).toEqual({
+      ...data,
+      counted: inVersion5(data.counted),
+      daily: NO_DAILY,
+    });
+  });
+
+  it("goes on from version 4, wherever in all of it the update came", updated, () => {
+    const sights = [
+      ...savesOf("counted-3", 1, { leg: 1, darts: 30 }),
+      ...triesAt(FIRST, 2, { leg: 1, darts: 20 }),
+      ...triesAt(FIRST, 3, { leg: 0, darts: 20 }),
+    ];
+    const straight = sums(counted(sights));
+    for (let i = 0; i <= sights.length; i++) {
+      const then = updatedFrom4(counted(sights.slice(0, i)));
+      expect(sums(counted(sights.slice(i), then)), `updated after ${i} saves`).toEqual(straight);
+      expect(sums(counted(sights, then)), `seen again after ${i}`).toEqual(straight);
+    }
+  });
+
+  it("keeps all that version 4 had", () => {
+    const file = new URL("../../core/meta/fixtures/profile-v4.save", import.meta.url);
+    const text = readFileSync(file, "utf8");
+    const { version, data } = JSON.parse(text);
+    expect(version).toBe(4);
+    expect(data.daily.counted.runs).toHaveLength(3);
+    expect(decodeProfile(text)).toEqual({
+      ...data,
+      counted: inVersion5(data.counted),
+      daily: { ...data.daily, counted: inVersion5(data.daily.counted) },
+    });
   });
 });
 
 /** What a profile from before the daily run gets for it, when it was never reset. Written here by hand, as the migration has its own. */
 const NO_DAILY = { since: 0, counted: { floor: 0, runs: [] }, days: [] };
 
+/** What a counted run was until version 4: its seed told it from the others, where its ID does now. */
+type WithSeed = Omit<CountedRun, "id"> & { readonly seed: string };
+interface SeedsCounted {
+  readonly floor: number;
+  readonly runs: readonly WithSeed[];
+}
+
+function withSeeds({ floor, runs }: Counted): SeedsCounted {
+  const seeded = runs.map(({ run, id, ...rest }): WithSeed => {
+    // The runs here have the ID that those from before version 5 get: the number and the seed.
+    expect(id).toMatch(new RegExp(`^${run} .`));
+    return { run, seed: id.slice(`${run} `.length), ...rest };
+  });
+  return { floor, runs: seeded };
+}
+
+/** What version 4 held of `profile`. */
+const inVersion4 = ({ counted, daily, ...profile }: Profile) => ({
+  ...profile,
+  counted: withSeeds(counted),
+  daily: { ...daily, counted: withSeeds(daily.counted) },
+});
+
+/** What version 5 makes of the runs an older profile counted. Written here by hand, as the migration has its own. */
+const inVersion5 = ({ floor, runs }: SeedsCounted): Counted => ({
+  floor,
+  runs: runs.map(({ seed, ...run }) => ({ ...run, id: `${run.run} ${seed}` })),
+});
+
 /** What version 3 held of `profile`, which has seen no daily run. */
-function inVersion3({ daily, ...profile }: Profile): Omit<Profile, "daily"> {
+function inVersion3(profile: Profile) {
+  const { daily, ...rest } = inVersion4(profile);
   expect(daily).toEqual(NO_DAILY);
-  return profile;
+  return rest;
 }
 
 /** `profile` after the game was updated from version 3 to today's, as the game loads it. */
 function updatedFrom3(profile: Profile): Profile {
   return withMetUnlocks(decodeProfile(sealed(3, inVersion3(profile), PROFILE_FORMAT)));
+}
+
+/** The same from version 4. */
+function updatedFrom4(profile: Profile): Profile {
+  return withMetUnlocks(decodeProfile(sealed(4, inVersion4(profile), PROFILE_FORMAT)));
 }
 
 describe("a run that comes back", () => {
@@ -540,11 +612,11 @@ function inVersion2(before: Profile): Data {
   });
   return { ...profile, counted: { ...profile.counted, runs } };
 }
-type Data = Readonly<Record<string, unknown>> & Pick<Profile, "style" | "styles">;
+type Data = Readonly<Record<string, unknown>>;
 
-/** What version 3 makes of the runs an older profile counted: its won legs, and what can be taken back. */
-function countedInVersion3(before: { floor: number; runs: readonly CountedBefore[] }): unknown {
-  return {
+/** What today's version makes of the runs a profile of version 1 or 2 counted: its won legs, what can be taken back, and the IDs. */
+function countedToday(before: { floor: number; runs: readonly CountedBefore[] }): unknown {
+  return inVersion5({
     floor: before.floor,
     runs: before.runs.map(({ legs, lostTo, ...run }) => {
       const lost = run.over === "lost";
@@ -553,9 +625,9 @@ function countedInVersion3(before: { floor: number; runs: readonly CountedBefore
         legs: lost ? legs - 1 : legs,
         lostOn: lost ? legs - 1 : null,
         losses: lost ? [lostTo] : [],
-      };
+      } as WithSeed;
     }),
-  };
+  });
 }
 
 describe("a profile of version 2, from before there were nights and spare legs", () => {
@@ -572,7 +644,7 @@ describe("a profile of version 2, from before there were nights and spare legs",
     expect(decodeProfile(text)).toEqual({
       ...data,
       ...{ tiers: { [ONLY_NIGHT]: { won: 0, lost: 4 } }, tier: ONLY_NIGHT, hints: true },
-      counted: countedInVersion3(data.counted),
+      counted: countedToday(data.counted),
       daily: {
         since: data.counted.floor,
         counted: { floor: data.counted.floor, runs: [] },
@@ -635,7 +707,7 @@ describe("a profile of version 1, from before there were starting styles", () =>
       styles: { [ONLY_STYLE]: { won: 3, lost: 1 } },
       style: ONLY_STYLE,
       ...{ tiers: { [ONLY_NIGHT]: { won: 3, lost: 1 } }, tier: ONLY_NIGHT, hints: true },
-      counted: countedInVersion3(data.counted),
+      counted: countedToday(data.counted),
       daily: {
         since: data.counted.floor,
         counted: { floor: data.counted.floor, runs: [] },

@@ -10,6 +10,7 @@ import type { RunStats } from "../core/run/run";
 import type { SetProgress } from "../core/run/sets";
 import type { ShopBlock, ShopItem, ShopOfferView, ShopView } from "../core/run/shop";
 import type { CalloutTone } from "../render/juice";
+import type { LostPicture } from "../render/lost-picture";
 import { count } from "./count";
 import {
   DAILY_NOT_SAVING,
@@ -330,6 +331,8 @@ export interface HudPause {
   readonly uncounted: string | null;
   /** Why this run isn't saved, or null when it is. */
   readonly note: string | null;
+  /** Why the player can't go on now, or null when they can. */
+  readonly held: string | null;
   /** The button that leaves for the title. */
   readonly quit: string;
 }
@@ -476,6 +479,8 @@ export interface HudRunInput {
   readonly screen: Exclude<HudScreen["kind"], "lesson-end" | "daily"> | null;
   /** Whether the game is paused, with the pause menu on show. */
   readonly paused: boolean;
+  /** Whether the graphics card has lost the picture, which holds the pause. */
+  readonly lostPicture?: LostPicture | null;
   /** Whether it stands still for the settings over it. */
   readonly held?: boolean;
   /** Whether the game can be paused now. */
@@ -881,8 +886,16 @@ function pauseOf(run: HudRunInput, play: PlaySummary): HudPause {
     seed: daily?.run == null ? run.seed : null,
     uncounted: dailyUncounted(daily?.run ?? null, keepsScores(run)),
     note: notSaving(run),
+    held: heldBy(run.lostPicture ?? null, notSaving(run) === null),
     quit: "Quit to menu",
   };
+}
+
+/** What the pause menu and the title say while there is no picture. `saved` says whether there is a saved run. */
+export function heldBy(lost: LostPicture | null, saved: boolean): string | null {
+  if (lost === null) return null;
+  if (lost === "gone") return "The picture is gone for a moment. You can go on once it is back.";
+  return `The picture is still gone. Reload the page to get it back.${saved ? " Your run is saved." : ""}`;
 }
 
 function screenOf(run: HudRunInput): HudScreen | null {
@@ -900,7 +913,10 @@ function screenOf(run: HudRunInput): HudScreen | null {
           run.canContinue && run.progress?.counts === false
             ? "This run no longer counts in your record book."
             : null,
-        note: notSaving(run),
+        // Without a picture the title stands on nothing, which matters more just then.
+        note:
+          heldBy(run.lostPicture ?? null, run.canContinue && notSaving(run) === null) ??
+          notSaving(run),
         lesson: null,
         daily: run.daily == null ? null : dailyEntry(run.daily, run.canContinue),
       };

@@ -69,6 +69,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -101,6 +103,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -212,6 +216,8 @@ describe("settings store", () => {
     const page = new EventTarget();
     const store = createSettingsStore({ storage, page });
     store.see("lesson");
+    store.sawSummary("run", "0123abcd");
+    store.sawSummary("daily", "89ef4567");
     store.flush();
     page.dispatchEvent(new Event("visibilitychange"));
     page.dispatchEvent(new Event("pagehide"));
@@ -270,6 +276,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
   });
 
@@ -365,6 +373,8 @@ describe("settings store", () => {
       textSize: "largest",
       swayAssist: "some",
       seen: ["lesson", "bust"],
+      runSummary: "0123abcd",
+      dailySummary: "89ef4567",
     } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
@@ -447,6 +457,8 @@ describe("settings store", () => {
       textSize: "large",
       swayAssist: "strong",
       seen: ["shop"],
+      runSummary: "0123abcd",
+      dailySummary: null,
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);
@@ -494,7 +506,7 @@ describe("settings store", () => {
 
   it("stores what the game notes by itself without undoing what another tab changed", () => {
     // Every other setting, changed in the tab that isn't looked at.
-    const changed: Omit<Settings, "seen"> = {
+    const changed: Omit<Settings, "seen" | "dailySummary"> = {
       volume: 12,
       effects: 34,
       music: 56,
@@ -506,14 +518,16 @@ describe("settings store", () => {
       colours: "safe",
       textSize: "largest",
       swayAssist: "strong",
+      runSummary: "0123abcd",
     };
     const storage = memoryStorage();
     const page = new EventTarget();
     const idle = createSettingsStore({ storage, page });
     createSettingsStore({ storage }).update(changed);
     idle.see("lesson");
+    idle.sawSummary("daily", "89ef4567");
     page.dispatchEvent(new Event("pagehide"));
-    const after = { ...changed, seen: ["lesson"] };
+    const after = { ...changed, seen: ["lesson"], dailySummary: "89ef4567" };
     expect(createSettingsStore({ storage }).get()).toEqual(after);
   });
 
@@ -537,6 +551,31 @@ describe("settings store", () => {
       store.update({ muted: true });
       expect(createSettingsStore({ storage }).get()).toMatchObject({ volume: 20, muted: true });
     }
+  });
+
+  it("goes on from what another tab has stored when asked, with its own changes on top", () => {
+    const storage = memoryStorage();
+    const store = createSettingsStore({ storage });
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.refresh();
+    expect(heard).not.toHaveBeenCalled();
+    store.see("lesson");
+    const other = createSettingsStore({ storage });
+    other.update({ volume: 12, colours: "safe" });
+    other.sawSummary("run", "0123abcd");
+    other.flush();
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    store.refresh();
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, seen: ["lesson"] });
+    storage.read = read;
+    store.refresh();
+    const now = { volume: 12, colours: "safe", runSummary: "0123abcd" };
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, ...now, seen: ["lesson"] });
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it("stops writing once a newer version has stored settings from another tab", () => {
@@ -603,6 +642,37 @@ describe("settings store", () => {
     const after = { volume: 20, seen: ["lesson", "shop", "bust"] };
     expect(store.get()).toMatchObject(after);
     expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+  });
+
+  it("remembers the summary seen last of each kind of run, and complains to nobody if it can't", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 20, dailySummary: "89ef4567", runSummary: 7 }),
+    );
+    const { read, write } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    store.sawSummary("run", "0123abcd");
+    store.flush();
+    expect(store.kept()).toBe(true);
+    storage.read = read;
+    storage.write = () => {
+      throw new Error("ENOSPC");
+    };
+    store.flush();
+    expect(store.kept()).toBe(true);
+    storage.write = write;
+    store.flush();
+    // What was stored of the other kind stays, and so does everything else.
+    const after = { volume: 20, runSummary: "0123abcd", dailySummary: "89ef4567" };
+    expect(store.get()).toMatchObject(after);
+    expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+    // Anything that isn't a run's key counts as none.
+    for (const runSummary of [7, "", "0123ABCD", "0123abcde", null, ["0123abcd"]]) {
+      const text = JSON.stringify({ version: SETTINGS_VERSION, volume: 20, runSummary });
+      expect(parseSettings(text)).toMatchObject({ volume: 20, runSummary: null });
+    }
   });
 
   describe("a slider on the move", () => {

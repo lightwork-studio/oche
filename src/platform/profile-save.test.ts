@@ -13,11 +13,9 @@ import { checksumOf } from "../core/save-file";
 import { createPatience } from "./patience";
 import {
   createProfileKeeper,
-  type Elsewhere,
   PROFILE_RETRY_MS,
   PROFILE_SLOT,
   type ProfileKeeper,
-  runKey,
 } from "./profile-save";
 import { memorySaveStorage, type SaveStorage, slotFiles } from "./save-slot";
 
@@ -114,6 +112,7 @@ describe("the player's profile", () => {
     const keeper = open(storage);
     const start = keeper.newRun(0);
     expect(start).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{32}$/),
       number: 9,
       provisional: false,
       unlocked: openUpgrades(keeper.profile, GAME_CONTENT),
@@ -294,7 +293,7 @@ describe("the player's profile", () => {
   });
 
   it("starts and saves a run whatever numbers the file holds", () => {
-    const last = { run: 1_000_000_000, seed: "last", legs: 0, over: "lost" as const };
+    const last = { run: 1_000_000_000, id: "last", legs: 0, over: "lost" as const };
     const runs = [{ ...last, lostOn: 0, left: null, losses: ["regular"] }];
     const totals = Object.fromEntries(
       Object.keys(NEW_PROFILE.totals).map((k) => [k, Number.MAX_SAFE_INTEGER]),
@@ -336,6 +335,34 @@ describe("a profile two windows write", () => {
     // And the other way round.
     other.track(runWith([legWon()], other.newRun(9)), null);
     expect(saved(storage).totals.legsWon).toBe(v1.totals.legsWon + 4);
+  });
+
+  it("never tries a failed save again over what the other one saved since", () => {
+    const { storage, held } = holdable();
+    const own = open(storage);
+    held.writes = true;
+    own.track(runWith([legWon()], { number: 1, id: "own" }), null);
+    expect(own.saved?.ok).toBe(false);
+    held.writes = false;
+    const other = open(storage);
+    other.track(runWith([legWon()], { number: 1, id: "other" }), null);
+    expect(saved(storage).totals.runs).toBe(1);
+    // The first read finds the file held, and it is let go of right after.
+    const { read } = storage;
+    storage.read = () => {
+      storage.read = read;
+      throw new Error("EBUSY");
+    };
+    own.retry(PROFILE_RETRY_MS, undefined);
+    expect(own.saved?.ok).toBe(false);
+    expect(saved(storage).counted.runs.map((r) => r.id)).toEqual(["other"]);
+    own.retry(PROFILE_RETRY_MS, undefined);
+    expect(own.saved?.ok).toBe(true);
+    expect(
+      saved(storage)
+        .counted.runs.map((r) => r.id)
+        .sort(),
+    ).toEqual(["other", "own"]);
   });
 
   it("starts the next run after the other one's, with what that has unlocked", () => {
@@ -393,9 +420,9 @@ describe("two runs that got the same number", () => {
     const storage = memorySaveStorage({ [FILES.save]: V1_PROFILE });
     const old = open(storage);
     const other = open(storage);
-    other.track(runWith([legWon()], { number: 9 }, "theirs"), null);
+    other.track(runWith([legWon()], { id: "theirs", number: 9 }), null);
     // This window counts its run 9 on top of a file that has another one by now.
-    const mine = runWith([legWon(), legWon()], { number: 9 }, "mine");
+    const mine = runWith([legWon(), legWon()], { id: "mine", number: 9 });
     old.track(mine, null);
     const v1 = decodeProfile(V1_PROFILE);
     const both = { runs: v1.totals.runs + 2, legsWon: v1.totals.legsWon + 3 };
@@ -403,7 +430,7 @@ describe("two runs that got the same number", () => {
     expect(old.numberOf(mine)).toBe(10);
     // Whether the run has its new number by then or not.
     for (const number of [9, 10]) {
-      old.track(runWith([legWon(), legWon()], { number }, "mine"), null);
+      old.track({ ...mine, number }, null);
       expect(saved(storage).totals, `${number}`).toMatchObject(both);
     }
     // And after a start, when only the profile was saved with it.
@@ -437,6 +464,7 @@ describe("a profile another program holds", () => {
     // Two runs start meanwhile. Nobody can know yet that they are the player's sixth and seventh.
     const first = keeper.newRun(0);
     expect(first).toEqual({
+      id: expect.any(String),
       number: 1,
       provisional: true,
       unlocked: openUpgrades(NEW_PROFILE, GAME_CONTENT),
@@ -493,7 +521,7 @@ describe("a profile another program holds", () => {
     expect(saved(storage)).toEqual(keeper.profile);
     expect(storage.files.get(FILES.backup)).toBe(V1_PROFILE);
     // The run in play, with its new number, isn't counted again.
-    keeper.track(runWith([legWon()], { number: 10 }), null);
+    keeper.track({ ...run, number: 10, provisional: false }, null);
     expect(keeper.profile.totals.legsWon).toBe(v1.totals.legsWon + 2);
   });
 
@@ -563,7 +591,7 @@ describe("a profile another program holds", () => {
     expect(keeper.profile.totals.bulls).toBe(decodeProfile(V1_PROFILE).totals.bulls);
   });
 
-  it("keeps the number a run was counted under when the files turn out to be damaged", () => {
+  it("counts a run once that started as the file was damaged and the backup held", () => {
     const storage = memorySaveStorage();
     const { read } = storage;
     let held = false;
@@ -572,50 +600,22 @@ describe("a profile another program holds", () => {
       return read(name);
     };
     const keeper = open(storage);
-    keeper.track(runWith([legWon()], keeper.newRun(0)), null);
+    for (const seed of ["one", "two"]) {
+      keeper.track(runWith([legWon()], keeper.newRun(0), seed), null);
+    }
     storage.files.set(FILES.save, "{");
+    storage.files.set(FILES.backup, "{");
     held = true;
-    const start = keeper.newRun(1);
-    expect(start).toMatchObject({ number: 2, provisional: true });
-    const run = runWith([legWon(), legLost()], start, "second");
+    const start = keeper.newRun(2);
+    expect(start).toMatchObject({ number: 3, provisional: true });
+    const run = runWith([legWon(), legLost()], start, "three");
     keeper.track(run, null);
     expect(keeper.unsaved).toBe("locked");
     held = false;
     expect(keeper.read()).toBe(true);
-    expect(keeper.numberOf(run)).toBe(2);
-    keeper.track({ ...run, number: 2, provisional: false }, null);
-    expect(saved(storage).totals).toMatchObject({ runs: 2, legsWon: 2, legsLost: 1 });
-  });
-
-  it("asks the run's own file before a run gets a new number, and then the profile", () => {
-    const first = runWith([legWon()], { number: 1 }, "played");
-    const theirs = runWith([], { number: 2 }, "shared");
-    const other = open(memorySaveStorage());
-    other.track(first, null);
-    other.track(theirs, null);
-    const file = encodeProfile(other.profile);
-    const mine = runWith([], { number: 1, provisional: true }, "shared");
-    const asked: (readonly string[])[] = [];
-    const numberWith = (said: ReturnType<Elsewhere>): number | null => {
-      const elsewhere: Elsewhere = (keys) => {
-        asked.push(keys);
-        return said;
-      };
-      const storage = memorySaveStorage({ [FILES.save]: file });
-      const all = (): boolean => true;
-      return createProfileKeeper(
-        ...([storage, GAME_CONTENT, createPatience(), all, elsewhere] as const),
-      ).numberOf(mine);
-    };
-    // The number the other window saved it with, also before the profile knows it.
-    expect(numberWith(5)).toBe(5);
-    // Not if a different run was counted under that by now.
-    expect(numberWith(1)).toBe(2);
-    // The one counted with its seed, if another window may have it, and not if that is another run.
-    expect(numberWith({ not: [] })).toBe(2);
-    expect(numberWith({ not: [2] })).toBe(3);
-    expect(numberWith(null)).toBe(3);
-    expect(asked[0]).toEqual([runKey(mine)]);
+    expect(keeper.numberOf(run)).toBe(3);
+    keeper.track({ ...run, number: 3, provisional: false }, null);
+    expect(saved(storage).totals).toMatchObject({ runs: 3, legsWon: 3, legsLost: 1 });
   });
 
   it("is the profile that counted meanwhile when the file turns out to be damaged", () => {

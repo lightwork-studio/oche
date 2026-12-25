@@ -267,7 +267,7 @@ describe("no twist makes a leg impossible", () => {
     const harder = TWISTS.filter((id) => widthOf(boardOf(mix(id)).rings.double) < plain);
     expect(harder).toEqual(["quiet-night"]);
     for (const id of harder) {
-      expect(GAME_CONTENT.get(id).description).toMatch(/the finish are harder to hit/);
+      expect(GAME_CONTENT.get(id).description).toMatch(/the finish is harder to hit/);
     }
   });
 });

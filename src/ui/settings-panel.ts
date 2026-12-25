@@ -6,6 +6,7 @@ import { createBindingRows, type ListenPad } from "./binding-rows";
 import { createDisplaySettings } from "./display-settings";
 import type { FocusLayer } from "./focus";
 import { GAME_NAME } from "./game-name";
+import type { ResetRuns } from "./progress-model";
 import { createResetProgress } from "./reset-progress";
 import { choice, settingNote, settingRow, toggle } from "./setting-rows";
 
@@ -54,6 +55,8 @@ export interface SettingsPanel {
 export interface SettingsPanelOptions {
   /** Clears the player's progress, and says whether it did. Left out, the panel doesn't offer it. */
   readonly onResetProgress?: (() => boolean) | undefined;
+  /** The player's unfinished runs, for the question before that. None by default. */
+  readonly resetRuns?: (() => ResetRuns) | undefined;
   /** Called as the panel opens and closes. */
   readonly onToggle?: ((open: boolean) => void) | undefined;
   /** Hands over the gamepad's next button, for the page of the controls. */
@@ -128,8 +131,9 @@ export function createSettingsPanel(
     "Steadies your hand. Scores, unlocks and achievements all still count.",
     "sway-note",
   );
-  const { onResetProgress } = options;
-  const reset = onResetProgress === undefined ? null : createResetProgress(onResetProgress);
+  const { onResetProgress, resetRuns = () => ({ inRun: false, saved: 0 }) } = options;
+  const reset =
+    onResetProgress === undefined ? null : createResetProgress(onResetProgress, resetRuns);
   const bindings = createBindingRows(settings, win, options.listenPad);
 
   const notKept = settingNote(NOT_KEPT.storage, "settings-not-kept");

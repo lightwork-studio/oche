@@ -14,6 +14,7 @@ import { createPatience } from "../../src/platform/patience";
 import { createProfileKeeper } from "../../src/platform/profile-save";
 import { DAILY_SLOT, RUN_SLOT } from "../../src/platform/run-save";
 import { createSaveSlot, memorySaveStorage } from "../../src/platform/save-slot";
+import { createSettingsStore } from "../../src/platform/settings";
 import type { TextStorage } from "../../src/platform/storage";
 import { createDailyGame, type DailyGame } from "../../src/render/daily-game";
 import type { FileStore } from "../file-store";
@@ -48,6 +49,10 @@ const CONTENT = contentVersion(PLACEHOLDER_LADDER, GAME_CONTENT, SHOP);
 
 /** One frame. */
 const STEP_MS = 1000 / 60;
+/** Leaves a screen that waits for the player up for 90 frames, longer than it holds presses off. */
+function wait(run: DailyGame): void {
+  for (let i = 0; i < 90; i++) run.idle?.(STEP_MS);
+}
 /** The run's saves are made as it goes on, so they never take the time of a whole run. */
 const MAX_STEPS = 60 * 600;
 
@@ -65,6 +70,8 @@ function picked(run: RunState): RunState {
 export function createPc(server: CloudServer, name: string) {
   const files = memorySaveStorage();
   const states = memorySaveStorage();
+  /** The settings, which stay on this PC. */
+  const settings = memorySaveStorage();
   const log: string[] = [];
   /** Steam's copy on this PC, and the server's text it last knew. */
   const steam = { text: null as string | null, known: null as string | null, isFull: false };
@@ -107,6 +114,9 @@ export function createPc(server: CloudServer, name: string) {
     }
     if (failure !== null) throw failure;
   };
+  let runs = 0;
+  /** A new run's ID. It isn't random, so that a history goes the same way every time. */
+  const newId = (seed: string): string => `${name} ${seed} ${++runs}`;
   let game: { readonly sync: CloudSync | null; readonly saves: TextStorage } | null = null;
   const playing = () => {
     if (game === null) throw new Error("the game isn't running");
@@ -118,6 +128,7 @@ export function createPc(server: CloudServer, name: string) {
     const { saves } = playing();
     const run = createDailyGame(`${name}-page-${++pages}`, {
       storage: saves,
+      settings: createSettingsStore({ storage: settings }),
       now: () => NOW,
       start: "title",
       page: { events, hidden: () => false },
@@ -187,7 +198,11 @@ export function createPc(server: CloudServer, name: string) {
           log.push(`failed: ${(error as Error).message}`);
         }
       });
-      page(() => {});
+      // Every other time it stays up long enough to show the summary of a run that is over, so the next page
+      // opens on the title instead.
+      page((run) => {
+        if (starts % 2 === 0) wait(run);
+      });
       await pc.send();
     },
     /** Steam gets what is saved. */
@@ -222,7 +237,7 @@ export function createPc(server: CloudServer, name: string) {
       const goesOn = saved?.status === "playing";
       const start = goesOn
         ? saved
-        : { ...keeper.newRun(saved?.number ?? 0), ...(style && { style }) };
+        : { ...keeper.newRun(saved?.number ?? 0), id: newId(seed), ...(style && { style }) };
       const night = !goesOn ? tier : saved.terms.spares > 0 ? saved.terms.tier : undefined;
       const leg = won ? legWon({ darts }) : { ...legLost(), darts };
       const dealt = runWith(
@@ -250,11 +265,11 @@ export function createPc(server: CloudServer, name: string) {
       const goesOn = saved?.status === "playing" && !again;
       const leg = won ? legWon({ darts }) : { ...legLost(), darts };
       const last = Math.max(saved?.number ?? 0, pc.run()?.number ?? 0);
-      const start = goesOn ? saved : keeper.newRun(last);
-      const { number = 1, provisional = false } = start;
+      const start = goesOn ? saved : { ...keeper.newRun(last), id: newId(dailySeed(TODAY)) };
+      const { id, number = 1, provisional = false } = start;
       const dealt = runWith(
         [...(goesOn ? saved.results : []), leg],
-        { ...dailyRun(TODAY, CONTENT).start, number, provisional },
+        { ...dailyRun(TODAY, CONTENT).start, id, number, provisional },
         dailySeed(TODAY),
       );
       const score = 100 * dealt.results.filter((r) => r.won).length;
@@ -270,20 +285,22 @@ export function createPc(server: CloudServer, name: string) {
     throwDarts(darts: number, isNew = false): number {
       let landed = 0;
       page((run) => {
-        const wait = (): void => {
-          for (let i = 0; i < 90; i++) run.idle?.(STEP_MS);
-        };
-        wait();
+        wait(run);
+        // The summaries of runs that ended without the player seeing them come before the title.
+        while (run.run()?.screen === "summary") {
+          run.quitToMenu?.();
+          wait(run);
+        }
         if (!isNew) run.continueRun?.();
         for (const press of ["leaveShop", "chooseOpponent"] as const) {
-          wait();
+          wait(run);
           if (run.waiting) run[press]?.("safer");
         }
         // With no run to go on with, that is still the title.
         run.newRun?.();
-        wait();
+        wait(run);
         run.confirmNewRun?.();
-        wait();
+        wait(run);
         const open = run.hudRun()?.styles?.open ?? [];
         if (open.length > 0) run.chooseStyle?.(open[(darts + pages) % open.length] ?? "");
         const screen = run.run()?.screen ?? null;

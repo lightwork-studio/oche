@@ -51,14 +51,24 @@ const OPEN_AT_FIRST: readonly string[] = [
 ];
 
 /** A new player's first run. */
-const FIRST_RUN: NewRun = { number: 1, unlocked: OPEN_AT_FIRST };
+const FIRST_RUN: NewRun = {
+  id: "0d8f3c5be2a94716b7c01e9d5a42f683",
+  number: 1,
+  unlocked: OPEN_AT_FIRST,
+};
 /** A later one, with some more open. */
 const LATER_RUN: NewRun = {
+  id: "9a41e6f07bd2483c8e15c3a7f90b6d24",
   number: 23,
   unlocked: [...OPEN_AT_FIRST, "prize-cheque", "gold-watch", "second-wind"],
 };
 /** One that started while the profile couldn't be read, so with a stand-in for its number. */
-const STAND_IN: NewRun = { number: 7, provisional: true, unlocked: OPEN_AT_FIRST };
+const STAND_IN: NewRun = {
+  id: "57c2b8e94f1d4a06a3e87d10c6f5924b",
+  number: 7,
+  provisional: true,
+  unlocked: OPEN_AT_FIRST,
+};
 
 /** The nights, as version 13, the first with any, names them, with the hints on and off. */
 const TUESDAY: NewRun = { tier: "tuesday" };
@@ -94,7 +104,10 @@ export const STARTS: readonly NewRun[] = [
 
 const LADDER = PLACEHOLDER_LADDER;
 const STEP_MS = 1000 / 60;
-/** Runs to choose the saves from, at least. There are more until one is won, up to three times that. */
+/**
+ * Runs to choose the saves from, at least. There are more until one is won, and that after a leg played again
+ * from version 13 on, the first with spare legs. There are up to three times as many.
+ */
 const RUNS = 14;
 /** How often a lost leg is tried again from its start, to see the rest of the ladder. */
 const TRIES = 40;
@@ -128,7 +141,7 @@ export function recordSet(): SaveSet {
       givesUp: runs % 3 === 2,
       flick: runs % 2 === 1,
     });
-    won ||= end === "won";
+    won ||= end === (SAVE_VERSION >= 13 ? "won after a spare leg" : "won");
   }
   const perEffect = new Map<string, Set<string>>();
   const saves = chooseSaves(all, (text) => thingsIn(text, perEffect));
@@ -272,7 +285,7 @@ function climb(seed: string, start: NewRun | undefined, out: OldSave[], how: Cli
     }
     if (session.run.status === "won") {
       keep("won");
-      return "won";
+      return session.run.results.some((leg) => !leg.won) ? "won after a spare leg" : "won";
     }
     tries = 0;
     spared = 0;

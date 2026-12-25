@@ -1,6 +1,8 @@
 import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
+import type { MenuPress } from "../platform/controls";
 import { count } from "./count";
+import { createDoublePress } from "./double-press";
 import type { FocusLayer } from "./focus";
 import type { HudOwned, HudPrice, HudSet, HudShop, HudShopCard, HudTrait } from "./hud-model";
 import { createSkip } from "./lesson-panel";
@@ -30,7 +32,10 @@ import { traitIcon } from "./trait-icons";
  * and a shop with more is bought from with the mouse or Tab past the ninth. A button clicked with
  * the mouse gives the focus back, so Enter after a click on Reroll continues rather than rerolling
  * again; a button reached with Tab keeps it, and Enter presses it. While `blocked` says so (the
- * settings are open over the shop), the shop's keys do nothing. A press on the shop never reaches
+ * settings are open over the shop), the shop's keys do nothing. The second press of a double click doesn't
+ * buy, sell or reroll once more, nor does that of a key or a gamepad's button (`double-press.ts`). On a
+ * focused button it does nothing at all, since the focus may be on another one by then: what was bought can be
+ * sold out. Once the player has moved the focus themselves, a press is one they mean. A press on the shop never reaches
  * the game, so a click never throws a dart. Leaving the shop takes the focus off its buttons, so
  * Space steadies the breath again rather than pressing one.
  */
@@ -42,13 +47,17 @@ export interface ShopPanel {
 }
 
 export interface ShopPanelOptions {
-  readonly onShop: (action: ShopAction) => void;
+  /** Does what the player asks for, and says whether the shop heard it: just opened, it doesn't yet. */
+  readonly onShop: (action: ShopAction) => boolean;
   readonly onLeave: () => void;
   /** Skips the rest of the lesson, from its shop. */
   readonly onSkipLesson?: () => void;
   /** True while something over the shop, such as the settings, takes the keys. */
   readonly blocked?: () => boolean;
 }
+
+/** The presses that move the focus. */
+const MOVES: ReadonlySet<MenuPress> = new Set(["up", "down", "left", "right"]);
 
 /** The items with a number key: `1` to `9`. */
 const NUMBER_KEY = /^[1-9]$/;
@@ -85,10 +94,15 @@ export function createShopPanel(
   sets.setAttribute("aria-label", "Sets");
 
   const foot = el("div", "hud-shop-foot");
-  const reroll = button("hud-action hud-action-quiet", "shop-reroll", () =>
-    options.onShop({ type: "reroll" }),
+  const reroll = button("hud-action hud-action-quiet", "shop-reroll", (clicks) =>
+    act({ type: "reroll" }, clicks),
   );
-  const leave = button("hud-action", "shop-continue", () => leaveShop());
+  const leave = button("hud-action", "shop-continue", (clicks) => {
+    if (clicks === 0 && pressed.againOnFocus("onward")) return;
+    // Either the shop is left now, or it didn't hear this yet.
+    pressed.forget();
+    leaveShop();
+  });
   leave.append(text(el("span"), "Continue"), keyHint("onward"));
   foot.append(reroll, leave);
 
@@ -109,6 +123,14 @@ export function createShopPanel(
   card.append(head, body);
   box.append(card);
   parent.append(box);
+
+  const pressed = createDoublePress(() => performance.now());
+  /** Does what a key, a button of the gamepad or a click asks for. `clicks` is 0 for a focused button's press. */
+  const act = (action: ShopAction, clicks?: number): void => {
+    const what = JSON.stringify(action);
+    const second = clicks === 0 ? pressed.againOnFocus(what) : pressed.again(what, clicks);
+    if (!second && !options.onShop(action)) pressed.forget();
+  };
 
   let current: HudShop | null = null;
   let last = "";
@@ -133,11 +155,12 @@ export function createShopPanel(
   box.addEventListener("pointerdown", (e) => e.stopPropagation());
   const onKey = (e: KeyboardEvent): void => {
     const shop = current;
+    if (e.key === "Tab") pressed.forget();
     if (shop === null || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (options.blocked?.() === true) return;
     if (isKey(e, "reroll")) {
       // Asked for without the gold, the shop says no, and that is heard.
-      options.onShop({ type: "reroll" });
+      act({ type: "reroll" });
       return;
     }
     if (isKey(e, "onward")) {
@@ -151,8 +174,7 @@ export function createShopPanel(
     const digit = pickOf(e.code);
     if (digit === null) return;
     const item = [...shop.offers, ...shop.staples].find((c) => c.key === digit);
-    if (item !== undefined && item.state !== "sold")
-      options.onShop({ type: "buy", item: item.item });
+    if (item !== undefined && item.state !== "sold") act({ type: "buy", item: item.item });
   };
   win.addEventListener("keydown", onKey);
 
@@ -195,7 +217,9 @@ export function createShopPanel(
       element: box,
       shown: () => current !== null,
       press(press) {
-        if (press === "reroll") options.onShop({ type: "reroll" });
+        // The arrows and the stick come by here before they move the focus.
+        if (MOVES.has(press)) pressed.forget();
+        if (press === "reroll") act({ type: "reroll" });
         else if (press === "onward") leaveShop();
         else return false;
         return true;
@@ -223,8 +247,8 @@ export function createShopPanel(
     const top = el("div", "hud-offer-top");
     top.append(text(el("span", "hud-offer-rarity"), c.rarityLabel));
     if (NUMBER_KEY.test(c.key)) top.append(keyCap(c.key));
-    const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, () =>
-      options.onShop({ type: "buy", item: c.item }),
+    const buy = button("hud-action hud-offer-buy", `shop-buy-${c.key}`, (clicks) =>
+      act({ type: "buy", item: c.item }, clicks),
     );
     fill(buy, c.action);
     buy.disabled = c.state !== "buy";
@@ -252,8 +276,10 @@ export function createShopPanel(
       if (o.level !== null) tags.prepend(text(el("span", "hud-owned-level"), o.level));
       about.append(tags);
     }
-    const sell = button("hud-action hud-action-quiet hud-owned-sell", `shop-sell-${o.slot}`, () =>
-      options.onShop({ type: "sell", slot: o.slot }),
+    const sell = button(
+      "hud-action hud-action-quiet hud-owned-sell",
+      `shop-sell-${o.slot}`,
+      (clicks) => act({ type: "sell", slot: o.slot }, clicks),
     );
     fill(sell, o.sell);
     row.append(about, sell);
@@ -342,14 +368,18 @@ function keyCap(key: string): HTMLElement {
 /**
  * A button that takes the mouse, without the press reaching the game. A click with the mouse
  * (`detail` counts its clicks; a press from the keyboard has 0) gives the focus back, so the shop's
- * Enter continues after it.
+ * Enter continues after it. `onClick` is told that count.
  */
-function button(className: string, testId: string, onClick: () => void): HTMLButtonElement {
+function button(
+  className: string,
+  testId: string,
+  onClick: (clicks: number) => void,
+): HTMLButtonElement {
   const b = el("button", className, testId);
   b.type = "button";
   b.addEventListener("click", (e) => {
     if (e.detail > 0) b.blur();
-    onClick();
+    onClick(e.detail);
   });
   b.addEventListener("pointerdown", (e) => e.stopPropagation());
   return b;

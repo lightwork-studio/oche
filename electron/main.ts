@@ -14,6 +14,7 @@ import {
   utilityProcess,
 } from "electron";
 import type { Haste, TextStorage } from "../src/platform/storage";
+import { createCrashes } from "./crashes";
 import {
   contentSize,
   createDisplayController,
@@ -284,14 +285,13 @@ function openGame({ options: display, unread }: StoredDisplay, steam: SteamBridg
 
   // Without its page the window shows nothing and holds the lock, so the game couldn't even be
   // started again. The page goes on from the last save, so it can just start over.
-  let restarted = false;
+  const mayStartOver = createCrashes();
   window.webContents.on("render-process-gone", (_event, { reason }) => {
     if (reason === "clean-exit") return;
     // Not from inside the event: Electron is still taking the old page down.
     setImmediate(() => {
       if (window.isDestroyed()) return;
-      if (!restarted) {
-        restarted = true;
+      if (mayStartOver()) {
         window.webContents.reload();
         return;
       }

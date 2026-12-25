@@ -40,8 +40,9 @@ import { type Haste, sharedHaste, type TextStorage } from "./storage";
  * backup keeps the last good save.
  *
  * **Another window** may write the slot's files too: the browser's tabs share one storage. A save goes
- * over what is there. An owner that has something to add to instead of a whole new save, as the
- * profile has, looks first (`look`), and loads again when it has changed.
+ * over what is there. An owner that minds looks first (`look`): the profile loads again when it has
+ * changed, since it adds to what is there, and a run leaves the other window's alone when it is over, or
+ * nothing was played since it was last to be saved.
  *
  * Neither loading nor saving throws. A storage that is missing gives an empty load, a blocked one a
  * locked load, and any that can't write a failed save, and the game plays on.
@@ -98,9 +99,12 @@ export interface SaveSlot<T> {
    * copies and changes nothing about how the slot saves.
    */
   peekBackup(haste?: Haste): T | null;
+  /** The same for the save itself: what is in it now, whoever wrote it. */
+  peek(haste?: Haste): T | null;
   /**
    * Whether the save is still the one this slot last read or wrote (`same`, also when it is gone), or
-   * someone else wrote it (`changed`), or it can't be read now (`held`).
+   * someone else wrote it (`changed`), or it can't be read now (`held`). It only looks, too. The profile
+   * asks before each save, and a run before one that brings nothing new, or once it is over.
    */
   look(haste?: Haste): "same" | "changed" | "held";
   /** Saves `text`. Unless in a hurry, all its files together wait up to `haste` (`SAVE_WAIT_MS`). */
@@ -134,8 +138,6 @@ export interface SaveCodec<T> {
   readonly check?: (text: string) => void;
   /** Whether an error `decode` threw means the text is a newer game's save. None are by default. */
   readonly isNewer?: (error: unknown) => boolean;
-  /** Told of each good save the slot finds in the file that it didn't load or write: another window did. */
-  readonly onForeign?: (value: T) => void;
 }
 
 /** The slot `name` on `storage`, or a slot that keeps nothing when `storage` is null. */
@@ -156,8 +158,6 @@ export function createSaveSlot<T>(
   let backedUp: string | null = null;
   let readOnly = false;
   let locked = false;
-  /** The last save of another window that `codec.onForeign` was told of. */
-  let told: string | null = null;
   /** How long the load or save under way may still wait for a file another program holds. */
   let haste: () => Haste = sharedHaste();
 
@@ -211,11 +211,12 @@ export function createSaveSlot<T>(
     locked = problems.length > failures;
     return locked ? null : { text };
   };
-  /** Tells of `text`, which is in the file and holds `value`, if another window wrote it. */
-  const tell = (text: string, value: T): void => {
-    if (text === seen || text === told) return;
-    told = text;
-    codec.onForeign?.(value);
+  const peek = (file: string, hurry: Haste | undefined): T | null => {
+    haste = sharedHaste(hurry);
+    const text = read(file, []);
+    if (text === null) return null;
+    const decoded = tryDecode(text);
+    return decoded.ok ? decoded.value : null;
   };
   const newer = (file: string, message: string, problems: string[]): LoadResult<T> => {
     readOnly = true;
@@ -263,24 +264,14 @@ export function createSaveSlot<T>(
         ? { status: "empty", problems }
         : { status: "unreadable", kept, problems };
     },
-    peekBackup(hurry) {
-      haste = sharedHaste(hurry);
-      const text = read(files.backup, []);
-      if (text === null) return null;
-      const decoded = tryDecode(text);
-      return decoded.ok ? decoded.value : null;
-    },
+    peekBackup: (hurry) => peek(files.backup, hurry),
+    peek: (hurry) => peek(files.save, hurry),
     look(hurry) {
       haste = sharedHaste(hurry);
       const problems: string[] = [];
       const text = read(files.save, problems);
       if (problems.length > 0) return "held";
-      if (text === null || text === seen) return "same";
-      if (codec.onForeign !== undefined && text !== told) {
-        const decoded = tryDecode(text);
-        if (decoded.ok) tell(text, decoded.value);
-      }
-      return "changed";
+      return text === null || text === seen ? "same" : "changed";
     },
     save(text, hurry) {
       haste = sharedHaste(hurry);
@@ -311,7 +302,6 @@ export function createSaveSlot<T>(
       }
       if (previous !== null) {
         const decoded = previous === known ? null : tryDecode(previous);
-        if (decoded?.ok === true) tell(previous, decoded.value);
         if (decoded !== null && !decoded.ok) {
           if (decoded.newer) {
             readOnly = true;

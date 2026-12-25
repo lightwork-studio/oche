@@ -9,13 +9,13 @@ There is no S13: it was G6, found a second time.
 | Bug         | Priority | What is wrong                                                                                   | Fixed in |
 | ----------- | -------- | ----------------------------------------------------------------------------------------------- | -------- |
 | [R1](#r1)   | P2       | Paying for the next level of a bull upgrade can change nothing, or make the 25 narrower         | #47      |
-| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | open     |
-| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | open     |
-| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | open     |
-| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | open     |
-| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | open     |
+| [R2](#r2)   | P3       | A miss is a bust when you have 1 left and the 1 is shut                                         | #52      |
+| [R3](#r3)   | P3       | The game says "Wise to you for a visit" though the Copycat copied nothing                       | #52      |
+| [R4](#r4)   | P3       | Some trebles score 1 point too few                                                              | #52      |
+| [R5](#r5)   | P3       | Leaving a run in the middle of a visit counts darts and points of the unfinished visit          | #52      |
+| [R6](#r6)   | P3       | "Score 4,000 points" unlocks on points that the next dart takes back                            | #52      |
 | [G1](#g1)   | P2       | The visit clock runs on while the settings are open over a leg                                  | #46      |
-| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | open     |
+| [G2](#g2)   | P2       | A finished run's summary is lost if the player reloads or quits at the last result card         | #50      |
 | [G3](#g3)   | P3       | "Legs" on the scoreboard and the result card forgets the leg just lost                          | #51      |
 | [G4](#g4)   | P3       | Enter does nothing on a leg's result card                                                       | #51      |
 | [G5](#g5)   | P3       | The pause menu says "In the shop" over a result card                                            | #51      |
@@ -25,19 +25,19 @@ There is no S13: it was G6, found a second time.
 | [G9](#g9)   | P3       | Values in the record book break over two or three lines with the largest text                   | open     |
 | [G10](#g10) | P3       | Hazard notes cover the player's hand in a small window with the largest text                    | open     |
 | [S1](#s1)   | P2       | A throttle, pedals or an old joystick moves the menus and the aim by itself                     | #49      |
-| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | open     |
+| [S2](#s2)   | P2       | The desktop tests sometimes hang or fail (issue 24)                                             | #53      |
 | [S3](#s3)   | P3       | One run can get two numbers, and counts twice (issue 43)                                        | #54      |
 | [S4](#s4)   | P3       | One window alone can count a run twice                                                          | #54      |
 | [S5](#s5)   | P3       | Settings from a newer version are lost without a word                                           | #55      |
 | [S6](#s6)   | P3       | Two tabs undo each other's settings                                                             | #55      |
 | [S7](#s7)   | P2       | A second tab starts a new run over the first tab's without asking                               | #55      |
-| [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | open     |
-| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | open     |
-| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | open     |
-| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | open     |
-| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | open     |
-| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | open     |
-| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | open     |
+| [S8](#s8)   | P3       | Resume works while the picture is gone                                                          | #56      |
+| [S9](#s9)   | P3       | The page stays black until everything has loaded                                                | #56      |
+| [S10](#s10) | P3       | Without WebGL the player reads an error of the 3D library                                       | #56      |
+| [S11](#s11) | P3       | Two crashes end the game, however long it ran well in between                                   | #56      |
+| [S12](#s12) | P3       | The question before a reset doesn't fit most cases                                              | #56      |
+| [S14](#s14) | P3       | A double click on something "on tap" buys it twice                                              | #56      |
+| [S15](#s15) | P3       | A unit test leaves a folder behind at every run                                                 | #53      |
 
 ## The rules
 
@@ -337,6 +337,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Cause:** `numberFor` and `numberOf` (`src/platform/profile-save.ts:188-195` and `:309-313`) give a run with a stand-in the next free number. Only a run from the backup is first looked up by its seed. Window B has read the same run from its file and counted it under a number by then, so A gives it another.
 - **It also happens without a stand-in:** the profile can be read but not written. Window A has a daily run and window B an ordinary run, both with number 3. B crashes and opens again. After the file is free the profile says 5 runs, and 4 were started: the ordinary run was given a new number once more, while its file still said 3. In 600 random histories with two windows, held files and crashes, this was the only one that counted too much.
 - **Fix and test:** before any new number is given, look in the profile for a counted run of the same kind and seed that no other run of this page has, and read the run's own file again. Daily runs of one day share a seed, so for them the file has to say it. Test: both histories above.
+- **What fixed it instead:** a seed can't tell two runs apart, since it can be typed in again. #54 gives every run an ID of its own, and the profile finds the run by that.
 
 <a id="s4"></a>
 
@@ -347,6 +348,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 - **Cause:** the profile in memory counts the second run under its stand-in number. When the files can be read again but hold nothing better, `reload` (`src/platform/profile-save.ts:243-245`) keeps that profile as it is (`else dirty = true`). `numberOf` then gives the run the next number, and it counts again. The other branch goes through `rebase`, which sorts this out.
 - **How rare:** it takes a damaged file and a held backup while the game runs.
 - **Fix and test:** in that branch, give the runs with a stand-in the number they were counted under. Test: the steps above in `profile-save.test.ts`.
+- **What fixed it instead:** the run's ID (#54). The profile finds the run it has counted by it, whatever number the run has. The test is there.
 
 <a id="s5"></a>
 
@@ -354,6 +356,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 
 - **Reproduce:** store settings with `"version": 2` and a volume of 11, open the game and switch on Mute. Starting a first run does it too.
 - **What happens:** the game shows its defaults, says nothing, and writes version 1 over the file. The newer game's volumes and key bindings are gone.
+- **Without a change by the player too:** the game notes the hints and the last run's summary they have seen in the settings (`see` and `sawSummary`).
 - **What should:** a run or a record book from a newer version is left as it is, and the player is told.
 - **Cause:** `parseSettings` (`src/platform/settings.ts:99`) gives the defaults for any other version, and `store` writes over them. Damaged settings go the same way.
 - **Fix and test:** treat a newer version like a file that can't be read, so nothing is written over it, or keep a copy first. Do it before version 2 exists.
@@ -363,7 +366,7 @@ is counted during a leg: "Nothing it counts for could be taken back". A bust doe
 ### S6. Two tabs undo each other's settings
 
 - **Reproduce:** open the game in two tabs. Set Master to 65 in the first, then switch on Mute in the second.
-- **What happens:** the stored volume is 70 again. Each tab writes all its settings, not the change. Seen once, and the code allows nothing else.
+- **What happens:** the stored volume is 70 again. Each tab writes all its settings, not the change. Seen once, and the code allows nothing else. Noting a hint or a summary as seen (`see` and `sawSummary`) writes them all too.
 - **Cause:** `store` in `src/platform/settings.ts` writes `settings` as this tab knows them. The desktop app is safe, since it runs once.
 - **Fix:** read the file before writing and put only `changes` on top, as it already does for a file that was held.
 

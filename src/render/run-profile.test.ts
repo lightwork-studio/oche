@@ -12,7 +12,7 @@ import {
 import { decodeProfile, encodeProfile, PROFILE_VERSION } from "../core/meta/profile-save";
 import { openUpgrades } from "../core/meta/unlocks";
 import { autoplayInput } from "../core/run/autoplay";
-import type { RunState } from "../core/run/run";
+import type { NewRun, RunState } from "../core/run/run";
 import { decodeRunSave, encodeRunSave, SAVE_VERSION } from "../core/run/save";
 import { type RunSession, resumeRunSession } from "../core/run/session";
 import { LEAVE_WAIT_MS } from "../platform/leaving";
@@ -190,7 +190,7 @@ describe("a run and the player's profile", () => {
           expect(JSON.parse(storage.files.get(PROFILE.save) ?? "").version).toBe(PROFILE_VERSION);
           // One of the profiles has counted the run of its own version already.
           const { runs } = before.counted;
-          const counted = runs.some((r) => r.run === old.number && r.seed === old.seed);
+          const counted = runs.some((r) => r.id === old.id);
           expect(after.totals.runs).toBe(before.totals.runs + (counted ? 0 : 1));
           expect(after.totals.darts).toBeGreaterThan(before.totals.darts);
           expect(after.style).toBe(old.style);
@@ -387,6 +387,34 @@ describe("a run and the player's profile", () => {
     expect(old.run()?.number).toBe(3);
   });
 
+  it("counts the run played while the saved one was held, once that takes its place", () => {
+    const storage = memorySaveStorage(runFile(runWith([legWon()], { id: "saved", number: 1 })));
+    const { read } = storage;
+    let held = true;
+    storage.read = (name) => {
+      if (held && name.startsWith(RUN_SLOT)) throw new Error("EBUSY");
+      return read(name);
+    };
+    const game = createRunGame("one", { storage });
+    game.newRun?.();
+    idle(game, SCREEN_GUARD_MS + STEP);
+    game.confirmNewRun?.();
+    pickStyle(game);
+    // The clock throws the player's darts.
+    stand(game, 60_000);
+    game.pause?.();
+    game.quitToMenu?.();
+    const { totals } = savedProfile(storage);
+    held = false;
+    idle(game, LOCKED_RETRY_MS + 2 * STEP);
+    expect(game.run()).toMatchObject({ id: "saved", canContinue: true });
+    const after = savedProfile(storage).totals;
+    expect(after).toMatchObject({ runs: 2, legsWon: 1 });
+    // The visits of the leg it was left in count now.
+    expect(totals.darts).toBe(0);
+    expect(after.darts).toBeGreaterThan(legWon().darts);
+  });
+
   it("counts the leg in play when a new run replaces it, and nothing of it twice", () => {
     const storage = memorySaveStorage();
     const game = createRunGame("one", { storage, start: "play" });
@@ -556,6 +584,40 @@ describe("a run and the player's profile", () => {
     }
   });
 
+  it("counts the run before the saved one that never got its number, and no run from before the IDs twice", () => {
+    const starting = (last: RunState, before: RunState, ...counted: RunState[]) => {
+      const profile = counted.reduce((p, r) => countRun(p, r, GAME_CONTENT), NEW_PROFILE);
+      const storage = memorySaveStorage({
+        ...runFile(last),
+        [RUN.backup]: encodeRunSave({ run: before, leg: null }),
+        [PROFILE.save]: encodeProfile(profile),
+      });
+      createRunGame("one", { storage });
+      return savedProfile(storage);
+    };
+    // Another run was counted under its number, before the window it was played in crashed.
+    const [last, taker] = [
+      runWith([], { id: "last", number: 3 }),
+      runWith([], { id: "taker", number: 2 }),
+    ];
+    for (const provisional of [false, true]) {
+      const before = runWith([legWon()], { id: "before", number: 2, provisional });
+      const { totals, counted } = starting(last, before, taker);
+      expect(totals).toMatchObject({ runs: 3, legsWon: 1 });
+      expect(counted.runs).toMatchObject([
+        { id: "taker", run: 2 },
+        { id: "before", run: 3 },
+        { id: "last", run: 4 },
+      ]);
+    }
+    // The older version had counted this one as the player's second, and saved it so after the backup.
+    const old = (start: NewRun) => runWith([legWon()], start, "old");
+    const [now, waiting] = [old({ number: 2 }), old({ number: 1, provisional: true })];
+    expect([now.id, waiting.id]).toEqual(["2 old", "1? old"]);
+    const first = runWith([], { number: 1 }, "first");
+    expect(starting(now, waiting, first, now).totals).toMatchObject({ runs: 2, legsWon: 1 });
+  });
+
   it("says at Continue when the saved run is too old to count, and lets the player go on", () => {
     const old = runWith([legWon()], { number: 1 }, "old");
     const title = (runsAfter: number) => {
@@ -610,13 +672,13 @@ describe("the time the game stands still while the profile is held", () => {
   });
 
   /** A run at the oche with something to save, and the profile's file held. */
-  function heldGame(what: "reads" | "writes") {
+  function heldGame(what: "reads" | "writes", slot = PROFILE_SLOT) {
     const storage = memorySaveStorage();
     const { read, write } = storage;
     let held = false;
     let waited = 0;
     const hold = (name: string, haste: Haste | undefined): void => {
-      if (!held || !name.startsWith(PROFILE_SLOT)) return;
+      if (!held || !name.startsWith(slot)) return;
       const ms = haste === "quick" ? 0 : Math.min(haste ?? SAVE_WAIT_MS, SAVE_WAIT_MS);
       waited += ms;
       vi.advanceTimersByTime(ms);
@@ -654,6 +716,28 @@ describe("the time the game stands still while the profile is held", () => {
       },
     };
   }
+
+  it.each([
+    ["reads", "closing"],
+    ["reads", "quitting"],
+    ["writes", "closing"],
+    ["writes", "quitting"],
+  ] as const)(
+    "is one wait for a run that is over, its own file held against %s: %s",
+    (what, way) => {
+      const { game, close, waited } = heldGame(what, RUN_SLOT);
+      if (way === "closing") close();
+      else {
+        game.pause?.();
+        vi.advanceTimersByTime(PATIENCE_MS);
+        const paused = waited();
+        game.quitToMenu?.();
+        expect(waited() - paused).toBeLessThanOrEqual(SAVE_WAIT_MS);
+      }
+      expect(waited()).toBeGreaterThan(0);
+      if (way === "closing") expect(waited()).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+    },
+  );
 
   for (const what of ["reads", "writes"] as const) {
     it(`is one wait for everything as the page closes, held against ${what}`, () => {

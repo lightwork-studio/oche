@@ -15,6 +15,7 @@ import {
   type HudBook,
   type HudProgressInput,
   PROGRESS_NOT_SAVING,
+  resetQuestion,
   SUMMARY_NAMES,
   toastsOf,
 } from "./progress-model";
@@ -244,5 +245,24 @@ describe("what was just earned", () => {
     const summary = earnedInRun(input({ profile, run }));
     expect(summary).toEqual(earnedInRun(input({ profile: before, run })));
     expect(summary[0]?.value).toContain(GAME_CONTENT.get("wild-double").name);
+  });
+});
+
+describe("the question before a reset", () => {
+  it("names all it clears, and only the runs there are", () => {
+    const clears = "Clear your stats, unlocks, achievements and daily scores for good?";
+    expect(resetQuestion({ inRun: false, saved: 0 })).toBe(clears);
+    expect(resetQuestion({ inRun: false, saved: 1 })).toBe(
+      `${clears} Your saved run can be played on, but won't count.`,
+    );
+    expect(resetQuestion({ inRun: false, saved: 2 })).toBe(
+      `${clears} Your saved runs can be played on, but won't count.`,
+    );
+    expect(resetQuestion({ inRun: true, saved: 0 })).toBe(
+      `${clears} The run you're in goes on, but won't count.`,
+    );
+    expect(resetQuestion({ inRun: true, saved: 1 })).toBe(
+      `${clears} The run you're in and your saved one go on, but won't count.`,
+    );
   });
 });

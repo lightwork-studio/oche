@@ -14,7 +14,8 @@ import { type Direction, nextInGrid } from "./focus-grid";
  * be read.
  *
  * - **Keyboard:** the arrows move the focus. Left and right belong to a slider, a list or a text field
- *   while it has the focus. Tab, Enter and Space work as in any page. Where the player has put these
+ *   while it has the focus. Tab, Enter and Space work as in any page, but Enter presses a button only once
+ *   while it is held. Where the player has put these
  *   controls on keys of their own, those do the same.
  * - **Gamepad:** the stick and the arrows' pad move it, the bottom button presses. Left and right change a
  *   slider or a list. While the gamepad is in use something on the screen always has the focus, and
@@ -151,6 +152,11 @@ export function createFocusSystem(options: FocusOptions = {}): FocusSystem {
   };
 
   const onKey = (e: KeyboardEvent): void => {
+    // The browser presses a button again and again while Enter is held.
+    if (e.repeat && e.key === "Enter" && e.target instanceof HTMLButtonElement) {
+      e.preventDefault();
+      return;
+    }
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
     const layer = top();
     if (layer === null) return;
