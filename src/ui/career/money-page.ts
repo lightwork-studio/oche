@@ -24,9 +24,12 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
           "hud-action hud-action-quiet career-buy",
           `career-buy-${i}`,
           offer.button,
-          () => hands.change((c) => hands.source().api.buy(c, offer.purchase)),
+          () => {
+            if (offer.can) hands.change((c) => hands.source().api.buy(c, offer.purchase));
+          },
         );
-        b.disabled = !offer.can;
+        // It keeps the focus, so that all of the list can be read with the keys.
+        if (!offer.can) b.setAttribute("aria-disabled", "true");
         const item = el("div", "career-offer", `career-offer-${i}`);
         item.append(
           text(el("span", "career-offer-name"), offer.name),

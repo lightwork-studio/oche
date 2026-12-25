@@ -489,10 +489,22 @@ test("an offer is answered, and money buys something", async ({ page }) => {
   await page.getByTestId("career-nav-money").click();
   const account = page.getByTestId("career-account");
   const before = await account.textContent();
-  const buys = page.locator('[data-testid^="career-buy-"]:enabled');
+  const buys = page.locator('[data-testid^="career-buy-"]:not([aria-disabled])');
   const offered = await buys.count();
-  await buys.first().click();
+  // One that is only there to be read does nothing.
+  const off = page.locator('[data-testid^="career-buy-"][aria-disabled="true"]').first();
+  await off.focus();
+  await page.keyboard.press("Enter");
+  await off.click();
+  await expect(account).toHaveText(before ?? "");
+  await buys.first().focus();
+  const bought = (await focused(page)) ?? "";
+  await page.keyboard.press("Enter");
   await expect(account).not.toHaveText(before ?? "");
+  // The focus doesn't go on to the next thing to buy.
+  await drawFrame(page);
+  await advance(page, 20);
+  await expect(page.getByTestId(bought)).toBeFocused();
   expect(offered).toBeGreaterThan(1);
 });
 

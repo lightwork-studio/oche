@@ -93,8 +93,8 @@ describe("rooms, coaches and the physio", () => {
     expect(said(here)).toEqual([["A physio", "In use", false], goodbye]);
     const left = api.buy(here, { type: "physio", physio: false });
     expect(said(left)).toEqual([
-      ["No physio", "From next week", false],
       ["A physio", "Hire", true],
+      ["No physio", "From next week", false],
     ]);
     expect(said(nextWeek(left))).toEqual(said(without));
   });

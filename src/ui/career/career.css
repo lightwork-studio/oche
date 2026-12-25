@@ -1903,6 +1903,19 @@ button.career-slot:hover {
   letter-spacing: 0.04em;
 }
 
+/* Only marked as off, so it has the focus, and what it says can be read with the keys. */
+.hud .career-buy[aria-disabled="true"] {
+  border: 1px dashed var(--kit-edge);
+  background: transparent;
+  color: var(--kit-ink-dim);
+  transform: none;
+  cursor: default;
+}
+
+.hud .career-buy[aria-disabled="true"]:not(:focus-visible) {
+  box-shadow: none;
+}
+
 /* Messages. */
 .career-letter {
   padding: calc(24 * var(--u)) calc(26 * var(--u));

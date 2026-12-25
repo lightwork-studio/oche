@@ -112,16 +112,18 @@ export function moneyOf(source: CareerSource): MoneyView {
 }
 
 /**
- * The shop only has the other way to have it with a physio. Whoever comes or goes with the next week, or
- * works for the player, stands before it.
+ * The shop only has the other way to have it with a physio. While one works for the player, or comes or goes
+ * with the next week, both ways are there, always in the same places.
  */
 const withPhysio =
   ({ belongings }: Career) =>
-  (purchase: Purchase): readonly Purchase[] => {
-    if (purchase.type !== "physio") return [purchase];
-    const other: Purchase = { type: "physio", physio: !purchase.physio };
-    return other.physio || belongings.physio ? [other, purchase] : [purchase];
-  };
+  (purchase: Purchase): readonly Purchase[] =>
+    purchase.type === "physio" && (belongings.physio || !purchase.physio)
+      ? [
+          { type: "physio", physio: true },
+          { type: "physio", physio: false },
+        ]
+      : [purchase];
 
 const row = (what: string, amount: number): MoneyRow => ({
   what,
