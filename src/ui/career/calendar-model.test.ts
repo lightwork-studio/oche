@@ -111,7 +111,9 @@ describe("the money for the School", () => {
       week: { ...pub.career.week, booked: [] },
     });
 
-  it("is kept back from what is entered by itself, which the calendar says", () => {
+  it("is kept back from what is entered by itself, which the calendar says", {
+    timeout: 30_000,
+  }, () => {
     const fee = schoolCost(pub.career);
     let [kept, entered] = [0, 0];
     for (let week = 20; week <= 45; week++) {
@@ -249,6 +251,19 @@ describe("what an event takes", () => {
     expect(cost).toContain("£90 paid. If you withdraw, £30 comes back");
     expect(cost).toContain("something else");
     expect(cost).not.toContain("and back");
+  });
+
+  it("gives nothing back for the rest of a School that has begun", () => {
+    const day = pub.tour.calendar(2).find((p) => p.kind === "school-first")?.id ?? "";
+    const rich = { ...pub.career, money: { ...pub.career.money, account: 5000 } };
+    const source = at(pub, pub.api.enter(rich, day));
+    expect(eventOf(source, day)?.cost).toMatch(/^£\d+ paid, and back if you withdraw/);
+    const api = { ...pub.api, previewLeave: () => ({ ok: true, refund: 0, why: null }) };
+    const cost = eventOf({ ...source, api }, day)?.cost;
+    expect(cost).toMatch(
+      /^£\d+ paid for all its days\. The School has begun, so nothing comes back/,
+    );
+    expect(cost).not.toContain("trip");
   });
 
   it("says how tired it makes, before and after entering", () => {

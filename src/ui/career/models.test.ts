@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { calendarOf, eventOf } from "./calendar-model";
+import { startingPlayer } from "./create-model";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { messagesOf, officeOf, stripOf } from "./office-model";
@@ -243,6 +244,19 @@ describe("a match and what comes after it", () => {
 });
 
 describe("the pages of players", () => {
+  it("say what a beginner throws as the guess it is, until there has been a match", () => {
+    const beginner = { ...pub, career: pub.api.create(startingPlayer("nobody")) };
+    const said = (source: CareerSource) =>
+      playerOf(source, source.career.world.playerId ?? 0).figures.find(({ label }) =>
+        label.startsWith("Average"),
+      )?.value;
+    expect(said(beginner)).toMatch(/^about \d+$/);
+    expect(said(pub)).toMatch(/^\d+\.\d$/);
+    // The others have been at it for years.
+    const { opponent } = match.api.due(match.career) ?? {};
+    expect(playerOf(beginner, opponent?.id ?? 1).figures[0]?.value).toMatch(/^\d+\.\d$/);
+  });
+
   it("open for everybody who is in a draw or a ranking", () => {
     for (const { id, first } of tour.career.world.people) {
       expect(playerOf(tour, id).name).toContain(first);

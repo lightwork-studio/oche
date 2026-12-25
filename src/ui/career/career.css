@@ -712,7 +712,10 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
-.career-message-title,
+.career-message-title {
+  display: block;
+}
+
 .career-message-from {
   display: block;
   overflow: hidden;
@@ -1446,6 +1449,12 @@ button.career-slot:hover {
 .career-compare :is(th, td):not(:first-child),
 .career-path :is(th, td):last-child {
   text-align: right;
+}
+
+/* A long name goes on in the next line before it pushes the last column out. */
+.career-compare th:not(:first-child),
+.career-path td:nth-child(2) {
+  overflow-wrap: anywhere;
 }
 
 .career-path-score[data-won="false"] {

@@ -26,7 +26,7 @@ export type SampleName =
   | "card"
   /** Nothing in the bank, and something owed to it. */
   | "owing"
-  /** A match due, with everybody in the draw under the longest name somebody can have. */
+  /** A match due, with everybody under the longest name somebody can have, and the longest title won. */
   | "names";
 
 export function sampleSource(name: SampleName): CareerSource {
@@ -63,7 +63,8 @@ export function sampleCareer(name: SampleName): Career {
       return { ...career, money: { ...career.money, account: 0, debt: 140 } };
     }
     case "names": {
-      const career = sampleCareer("match");
+      const event = `${sampleCareer("tour").world.season}:thursday-final`;
+      const career = withQuestion(sampleCareer("match"), { type: "title", event });
       const people = career.world.people.map((p) => ({ ...p, last: "Montgomery-Wim" }));
       return { ...career, world: { ...career.world, people } };
     }

@@ -1,4 +1,4 @@
-import { weekIndex } from "../../core/career/tour/calendar";
+import { groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type {
   Career,
@@ -7,6 +7,7 @@ import type {
   MatchNumbers,
   MoneyKind,
 } from "../../core/career/types";
+import { together } from "../../core/career/week/entries";
 import type { PersonId } from "../../core/career/world/types";
 import {
   average,
@@ -260,13 +261,20 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
   const last = report?.matches.at(-1);
   if (plan === null || report === null || last === undefined) return null;
   const { matches } = report;
+  // Rent and the like go out without an event.
+  const booked = career.money.lines.flatMap((l) =>
+    l.event === undefined ? [] : [{ ...l, event: l.event }],
+  );
   // What a qualifier takes is paid and booked with the event it leads to.
-  const lines = career.money.lines.filter((l) => l.event === event || l.event === plan.feeds);
-  const sum = (of: (kind: MoneyKind) => boolean): number =>
-    lines.filter((l) => of(l.kind)).reduce((all, l) => all + l.amount, 0);
-  const prize = sum((kind) => kind === "prize");
+  const lines = booked.filter((l) => l.event === event || l.event === plan.feeds);
+  // One entry is for all days of the School or the invitational, and is booked with one of them.
+  const inAll = groupOf(plan) !== null;
+  const all = inAll ? booked.filter((l) => together(l.event, event)) : lines;
+  const sum = (from: typeof lines, of: (kind: MoneyKind) => boolean): number =>
+    from.filter((l) => of(l.kind)).reduce((n, l) => n + l.amount, 0);
+  const prize = sum(lines, (kind) => kind === "prize");
   // What was paid back never went out.
-  const went = Math.max(0, sum((kind) => kind !== "prize") * -1);
+  const went = Math.max(0, sum(all, (kind) => kind !== "prize") * -1);
   const [before, after] = report.place;
   const end = lastWon(source, plan, last);
   const finishes = matches.map((m) => m.highestFinish ?? 0);
@@ -280,7 +288,9 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
     kept:
       plan.kind === "qualifier" && end !== null
         ? `The way there is settled with ${within(planIn(source, plan.feeds ?? "")?.name ?? "the event")}.`
-        : keptText(prize, went),
+        : inAll && went > 0
+          ? `${money(went)} went on all its days so far.`
+          : keptText(prize, went),
     path: pathOf(source, report),
     figures: [
       { label: "Average", value: average(mean) },

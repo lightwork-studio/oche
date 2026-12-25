@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Career } from "../../core/career/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { moneyOf, type OfferRow } from "./money-model";
-import { gainsText, stripOf } from "./office-model";
+import { stripOf } from "./office-model";
 
 const pub = sampleSource("pub");
 const tour = sampleSource("tour");
@@ -10,9 +10,10 @@ const offers = (career: Career = tour.career) => moneyOf({ ...tour, career }).of
 
 describe("the shop", () => {
   it("says what darts take as well as what they bring", () => {
-    expect(gainsText({ grouping: 2, nerve: -4, steadiness: -0.9 })).toBe(
-      "Grouping +2.0, Steadiness −0.9, Nerve −4.0",
-    );
+    const said = (id: string) =>
+      moneyOf(pub).offers.find(({ purchase }) => purchase.type === "gear" && purchase.gear === id);
+    expect(said("weight-19")?.text).toMatch(/ Rhythm \+3\.0, Steadiness −0\.6\.$/);
+    expect(said("grip-smooth")?.text).toMatch(/ Grouping \+1\.0, Nerve −6\.0\.$/);
     const worse = offers().filter(
       ({ purchase }) =>
         purchase.type === "gear" &&

@@ -115,6 +115,26 @@ const DEEPER: readonly {
     },
   },
   {
+    name: "the office with the longest news",
+    scenario: "career-draw-names",
+    async go(page) {
+      await page.getByTestId("career-nav-office").click();
+      await expect(page.getByTestId("career-inbox")).toContainText("Last Night");
+    },
+  },
+  {
+    name: "a match between long names, and its result",
+    scenario: "career-draw-names",
+    async go(page) {
+      await page.getByTestId("career-nav-office").click();
+      await page.getByTestId("career-go-on").click();
+      await expect(page.getByTestId("career-match")).toBeVisible();
+      expect(await textFaults(page)).toEqual([]);
+      await page.getByTestId("career-take-simulate").click();
+      await expect(page.getByTestId("career-match-result")).toBeVisible();
+    },
+  },
+  {
     name: "what is entered by itself",
     scenario: "career-calendar",
     async go(page) {

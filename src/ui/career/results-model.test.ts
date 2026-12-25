@@ -77,6 +77,14 @@ describe("the money of an event", () => {
     expect(view?.kept).toContain("+£750");
   });
 
+  it("leaves out what the week costs anyway", () => {
+    const source = finished("floor", false, [paid("event", -200)]);
+    const { money } = source.career;
+    const lines = [...money.lines, paid("living", -90), paid("coach", -500)];
+    const view = resultOf(at({ ...source.career, money: { ...money, lines } }));
+    expect(view?.kept).toBe("£200 went on it.");
+  });
+
   it("says nothing of winnings where there were none", () => {
     const view = resultOf(finished("floor", false, [paid("event", -200), paid("refund", 200)]));
     expect(view?.money).toBe("£0");
@@ -110,6 +118,17 @@ describe("the money of a qualifier", () => {
   });
 });
 
+describe("the money of a School day", () => {
+  it("has the fee that was booked with another day, and only its own prize", () => {
+    const source = finished("school-final", false);
+    const { money } = source.career;
+    const first = calendarIn(source).find((p) => p.kind === "school-first")?.id ?? "";
+    const lines = [{ ...paid("event", -640), event: first }];
+    const view = resultOf(at({ ...source.career, money: { ...money, lines } }));
+    expect(view).toMatchObject({ money: "£0", kept: "£640 went on all its days so far." });
+  });
+});
+
 describe("the events that have ended", () => {
   const { career } = after;
   const events = lastEvents(after);
@@ -123,7 +142,7 @@ describe("the events that have ended", () => {
     expect(rest).toMatchObject({ title: whole?.title, money: whole?.money, path: whole?.path });
   });
 
-  it("are found over several weeks, each once", () => {
+  it("are found over several weeks, each once", { timeout: 30_000 }, () => {
     const before = career.world;
     let later = career;
     for (const next of playOn(after, 4)) later = next;

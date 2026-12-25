@@ -14,6 +14,7 @@ import type {
 } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
 import { FRESHNESS } from "../../core/career/week/training";
+import type { Person } from "../../core/career/world/types";
 import { countryName } from "./countries";
 import {
   average,
@@ -180,6 +181,16 @@ function wayOf(source: CareerSource): WayView | null {
 /** The average over everything thrown in a season, or null before the first dart. */
 export function seasonAverage({ stats }: Pick<SeasonSoFar, "stats">): number | null {
   return stats.darts === 0 ? null : (stats.points / stats.darts) * 3;
+}
+
+/**
+ * How somebody throws, as the tour knows them. Of a player who hasn't played a match yet that is a guess
+ * from their hand, and is said like one.
+ */
+export function averageText({ career }: CareerSource, person: Person): string {
+  const { world, matches, history } = career;
+  const isGuess = person.id === world.playerId && matches.length === 0 && history.length === 0;
+  return isGuess ? `about ${Math.round(person.average)}` : average(person.average);
 }
 
 export function figuresOf(season: SeasonSoFar): readonly Figure[] {
