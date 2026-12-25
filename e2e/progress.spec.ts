@@ -421,6 +421,10 @@ test.describe("resetting the progress", () => {
     await page.getByTestId("reset-open").click();
     // The focus is on the way out, and Escape takes it too, without closing the settings.
     await expect(page.getByTestId("reset-keep")).toBeFocused();
+    // There is no run to say anything about.
+    await expect(page.getByTestId("reset-question").locator(".hud-reset-ask")).toHaveText(
+      "Clear your stats, unlocks, achievements and daily scores for good?",
+    );
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("reset-question")).toBeHidden();
     await expect(page.getByTestId("settings-panel")).toBeVisible();

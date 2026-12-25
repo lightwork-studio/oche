@@ -345,9 +345,13 @@
   color: var(--kit-on-enamel);
 }
 
-/* A button that can't be pressed now, such as a buy the player can't pay for. */
+/*
+ * A button that can't be pressed now, such as a buy the player can't pay for. Resume without a picture is only
+ * marked as off, so it keeps the focus.
+ */
 .hud-action:disabled,
-.hud-action:disabled:hover {
+.hud-action:disabled:hover,
+.hud-menu-button[aria-disabled="true"] {
   border: 1px dashed rgba(244, 234, 214, 0.3);
   background: transparent;
   color: var(--kit-ink-dim);

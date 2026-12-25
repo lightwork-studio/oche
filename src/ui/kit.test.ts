@@ -381,7 +381,7 @@ describe("the UI kit's colours", () => {
     ".hud-switch { border }",
     ".hud-action-quiet { border-color }",
     ".hud-action-danger { border-color }",
-    ".hud-action:disabled, .hud-action:disabled:hover { border }",
+    '.hud-action:disabled, .hud-action:disabled:hover, .hud-menu-button[aria-disabled="true"] { border }',
     '.hud-offer[data-state="sold"] { border }',
     ".hud-owned-free { border-left }",
     ".hud-setting + .hud-setting { border-top }",
