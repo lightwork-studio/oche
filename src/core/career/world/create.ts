@@ -2,9 +2,10 @@ import type { NewPlayer, PlayerChange } from "../tour/api";
 import { WEEKS } from "../tour/calendar";
 import { playWeek } from "../tour/play";
 import { joinLeague, newLeague } from "../tour/pub";
+import { countryOf } from "./names";
 import { CARDS, createPeople, round2, round3 } from "./people";
 import { clamp } from "./strength";
-import { type Person, WORLD_VERSION, type World } from "./types";
+import { AGES, NAME_LENGTH, type Person, SEED_LENGTH, WORLD_VERSION, type World } from "./types";
 
 /** Seasons that are played before a career begins, so that the rankings hold two real years. */
 export const SEASONS_BEFORE = 2;
@@ -19,6 +20,7 @@ export function createWorld(seed: string): World {
 
 /** The world before its first season: the best have cards, but for those the School will give. */
 export function emptyWorld(seed: string): World {
+  if (seed.length > SEED_LENGTH) throw new RangeError("the seed is too long");
   const season = 1 - SEASONS_BEFORE;
   const { people, nextId } = createPeople(seed);
   const best = [...people].sort((a, b) => b.average - a.average).map((p) => p.id);
@@ -51,8 +53,21 @@ export function emptyWorld(seed: string): World {
 
 const LIMITS = { average: [10, 120], finishing: [0.01, 0.7], nerve: [0, 100] } as const;
 
-/** Numbers the world can work with, whatever the career hands in, and short enough to save. */
+/**
+ * Somebody as the career hands them in, with numbers brought into range and short enough to save.
+ * Throws a `RangeError` for what no world can hold, since it couldn't be loaded any more.
+ */
 function rounded(p: Person): Person {
+  for (const n of [p.age, p.average, p.finishing, p.nerve, p.talent, p.form]) {
+    if (!Number.isFinite(n)) throw new RangeError(`the player can't have a ${n}`);
+  }
+  if (!Number.isInteger(p.age) || p.age < AGES[0] || p.age > AGES[1]) {
+    throw new RangeError(`the player can't be ${p.age} years old`);
+  }
+  for (const name of [p.first, p.last, p.nickname]) {
+    if (name.length > NAME_LENGTH) throw new RangeError("the player's name is too long");
+  }
+  countryOf(p.country);
   return {
     ...p,
     average: round2(clamp(p.average, ...LIMITS.average)),
