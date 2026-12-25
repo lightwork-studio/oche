@@ -123,15 +123,36 @@ export function simulateDue(world: World): World {
   return takeResult(world, { score: own(score), legs: own(legs), averages: own(averages) });
 }
 
-/** Limits that no played match reaches. */
-const MOST_LEGS = 200;
+/** The highest score of any match: a final to 18 that goes on for three more legs each. */
+const TOP_SCORE = 21;
+/** The most legs that win a set, and what the last set can have more for each player. */
+const SET_LEGS = 3;
+const MORE_LEGS = 3;
 
-/** A clear winner and numbers that a match can have. How long it was is the player's choice. */
-export function isSaneResult({ score, legs, averages }: MatchResult): boolean {
-  const counts = [...score, ...legs];
-  if (!counts.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= MOST_LEGS)) return false;
-  if (!averages.every((n) => Number.isFinite(n) && n >= 0 && n <= 180)) return false;
-  return score[0] !== score[1] && legs[0] >= score[0] && legs[1] >= score[1];
+/** Whether the legs fit the sets, if each set was won by `legs` legs. */
+function fitsSets(sets: readonly number[], legs: readonly number[], each: number): boolean {
+  return [0, 1].every((i) => {
+    const [won, lost, n] = [sets[i] ?? 0, sets[1 - i] ?? 0, legs[i] ?? 0];
+    return n >= each * won && n <= each * won + (each - 1) * lost + MORE_LEGS;
+  });
+}
+
+/**
+ * A clear winner and numbers that a match can have. How long it was is the player's choice, so any
+ * length up to the longest real one will do.
+ */
+export function isSaneResult(result: MatchResult | null | undefined): boolean {
+  const { score, legs, averages } = result ?? {};
+  const isPair = (pair: unknown, most: number): pair is readonly number[] =>
+    Array.isArray(pair) &&
+    pair.length === 2 &&
+    pair.every((n) => typeof n === "number" && n >= 0 && n <= most);
+  if (!isPair(score, TOP_SCORE) || !score.every(Number.isInteger)) return false;
+  if (!isPair(legs, Number.MAX_SAFE_INTEGER) || !legs.every(Number.isInteger)) return false;
+  if (!isPair(averages, 180) || score[0] === score[1]) return false;
+  // A match without sets has its score in legs.
+  if (legs[0] === score[0] && legs[1] === score[1]) return true;
+  return [2, SET_LEGS].some((each) => fitsSets(score, legs, each));
 }
 
 function begin(draft: Draft, plan: EventPlan): void {
@@ -288,8 +309,9 @@ function finish(draft: Draft, plan: EventPlan, draw: EventDraw): void {
     const { id, kind, winner, finalist } = result;
     draft.titles = [...draft.titles, { season: draft.season, id, kind, winner, finalist }];
   }
-  count(draft, plan, draw, result);
+  // First this, so that a card won here only drops what is still to come.
   leave(draft, plan, result);
+  count(draft, plan, draw, result);
 }
 
 const NO_TITLE: ReadonlySet<EventKind> = new Set([
@@ -299,7 +321,7 @@ const NO_TITLE: ReadonlySet<EventKind> = new Set([
   "school-final",
   "thursday",
 ]);
-const isTitle = (kind: EventKind): boolean => !NO_TITLE.has(kind);
+export const isTitle = (kind: EventKind): boolean => !NO_TITLE.has(kind);
 
 /** An event that is over isn't entered any more, nor one the player didn't get through to. */
 function leave(draft: Draft, plan: EventPlan, result: EventResult): void {
@@ -343,7 +365,7 @@ function payAndForm(draft: Draft, draw: EventDraw, paid: ReadonlyMap<PersonId, n
 }
 
 /** Points of a night of the invitational: for the winner, the finalist and the semi-finalists. */
-const NIGHT_POINTS = [5, 3, 2];
+export const NIGHT_POINTS = [5, 3, 2];
 
 /** Tables that aren't about money. */
 function count(draft: Draft, plan: EventPlan, draw: EventDraw, result: EventResult): void {

@@ -492,6 +492,16 @@ export function handFor(setup: MatchSetup): Hand {
 /** The hand at this moment: wider with a dart to win the leg, and with every beat of the heart. */
 function throwNow({ setup, heart }: CareerMatch): PlayConfig["throw"] {
   const { throw: calm, closing } = handFor(setup);
+  const { amplitudeMm } = calm.sway;
   const wider = (1 + closing * heart.closing) * heartSway(heart);
-  return { ...calm, sway: { ...calm.sway, amplitudeMm: calm.sway.amplitudeMm * wider } };
+  const room = Math.max(LEAST_ROOM_MM, WIDEST_MM - amplitudeMm);
+  const more = room * (1 - Math.exp((-amplitudeMm * (wider - 1)) / room));
+  return { ...calm, sway: { ...calm.sway, amplitudeMm: amplitudeMm + more } };
 }
+
+/**
+ * What a leg adds to the sway comes up to this far and no further, so that the reticle of a shaky hand
+ * stays on the board. A hand that is as wide by itself still feels a little of it.
+ */
+const WIDEST_MM = 110;
+const LEAST_ROOM_MM = 15;

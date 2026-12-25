@@ -13,6 +13,7 @@ import {
   type WeekSlot,
 } from "../types";
 import { personOf } from "../world/find";
+import { round2, round3 } from "../world/people";
 import type { Card, World } from "../world/types";
 import { enterPlanned, lapsed, previewEvent, saidShort, schoolPlanned, together } from "./entries";
 import {
@@ -24,7 +25,7 @@ import {
   schoolCost,
   TOUR_KINDS,
 } from "./events";
-import { averageOf, closed, finishingOf, NO_STATS, round2 } from "./matches";
+import { averageOf, closed, finishingOf, NO_STATS } from "./matches";
 import { tell } from "./messages";
 import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
@@ -166,7 +167,10 @@ export function settled(tour: TourApi, career: Career, world: World): Career {
   next = { ...next, events: closed(next.events, ended, placeOf(tour, world)) };
   const [had, has] = [personOf(career.world, id).card, personOf(world, id).card];
   const last = placeOf(tour, career.world) ?? career.lastWeek?.place[1] ?? null;
-  return { ...cardNews(next, had, has, last), world };
+  return {
+    ...lapsed(cardNews(next, had, has, last), world.lapsed),
+    world: tour.clearLapsed(world),
+  };
 }
 
 function cardNews(career: Career, had: Card | null, has: Card | null, place: number | null) {
@@ -195,7 +199,6 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
   const { season, week } = finished;
   const place = placeOf(tour, world);
   let next: Career = { ...career, world: { ...world, season, week } };
-  next = lapsed(next, world);
   next = payContracts(next, place);
   next = charge(next, "living", LIVING);
   for (const { what, amount } of weeklyCosts(next.belongings)) {
@@ -292,7 +295,7 @@ function endSeason(career: Career, season: number): Career {
     won: s.won,
     lost: s.lost,
     average: round2(averageOf(s.stats)),
-    finishing: finishing === null ? null : Math.round(finishing * 1000) / 1000,
+    finishing: finishing === null ? null : round3(finishing),
     s180: s.stats.s180,
     overall: round2(overallOf(attributes)),
     place: seasons.find((l) => l.season === season)?.place ?? null,

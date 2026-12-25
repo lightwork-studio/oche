@@ -4,6 +4,7 @@ import { MAX_FORM, type Shape } from "../player/hand";
 import type { TourApi } from "../tour/api";
 import type { Career } from "../types";
 import { personOf } from "../world/find";
+import { round2, round3 } from "../world/people";
 import type { Person, PersonId, World } from "../world/types";
 import { withGear } from "./shop";
 import type { Learner } from "./training";
@@ -70,18 +71,14 @@ export function learnerOf(career: Career): Learner {
 export function known(tour: TourApi, career: Career): Career {
   const { average, finishing, nerve } = strengthNow(career);
   const change = {
-    average: round(average, 100),
-    finishing: round(finishing, 1000),
-    nerve: round(nerve, 100),
+    average: round2(average),
+    finishing: round3(finishing),
+    nerve: round2(nerve),
     form: career.form,
   };
   return { ...career, world: tour.changePlayer(career.world, change) };
 }
 
 export function formOf(value: number): number {
-  return round(Math.min(MAX_FORM, Math.max(-MAX_FORM, value)), 100);
-}
-
-function round(value: number, by: number): number {
-  return Math.round(value * by) / by;
+  return round2(Math.min(MAX_FORM, Math.max(-MAX_FORM, value)));
 }

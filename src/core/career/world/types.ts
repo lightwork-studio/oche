@@ -154,6 +154,12 @@ export interface World {
   readonly playerId: PersonId | null;
   /** Events the player has entered and that aren't over. */
   readonly entries: readonly EventId[];
+  /**
+   * Entries that were dropped because the player may not play there any more: they have won or lost
+   * a card, or grown too old. Kept until the career has seen to them (`clearLapsed`). What the
+   * player left themselves, didn't qualify for or has played isn't in here.
+   */
+  readonly lapsed: readonly EventId[];
   /** Events being played: some of their rounds are done. */
   readonly running: readonly EventDraw[];
   /** The player's match that is due. The world waits for its result. */
@@ -163,7 +169,7 @@ export interface World {
   /** The last two years, oldest first. */
   readonly results: readonly EventResult[];
   readonly titles: readonly Title[];
-  /** Points of this January's Qualifying School: its first stage and its final stage. */
+  /** Points of this January's Card School: its first stage and its final stage. */
   readonly school: { readonly first: readonly Standing[]; readonly final: readonly Standing[] };
   /** The table of the invitational that runs from February to May. */
   readonly thursday: readonly Standing[];

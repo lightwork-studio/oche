@@ -113,7 +113,7 @@ export function pounds(amount: number): string {
 }
 
 const CIRCUIT = "The Grand Circuit";
-const SCHOOL_DESK = "The Qualifying School";
+const SCHOOL_DESK = "The Card School";
 const MOTHER = "Your mother";
 
 /** What a message says. */

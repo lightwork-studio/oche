@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CareerError } from "../api";
 import { CAREER as api, TOUR } from "../game";
-import { STARTING_ATTRIBUTES } from "../player/attributes";
+import { evenAttributes } from "../player/attributes";
 import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
 import { weekIndex } from "../tour/calendar";
 import type { Activity, Career, Contract, MessageCause } from "../types";
 import type { EventResult } from "../world/types";
 import { charge, pay, receive } from "./money";
+import { formOf } from "./self";
 import { endWeek } from "./week";
 
 /** At home in week 30, where no pub plays, with nothing entered. */
@@ -229,10 +230,7 @@ describe("a sponsor", () => {
 describe("news", () => {
   it("of a draw comes once for an event, and never for a league night", () => {
     // A player of this strength goes through a round or two of an open.
-    const strong = {
-      ...home,
-      attributes: { ...STARTING_ATTRIBUTES, grouping: 99, steadiness: 99 },
-    };
+    const strong = { ...home, attributes: evenAttributes(99) };
     let career = api.goOn(api.enter(strong, "1:open-30"));
     let matches = 0;
     while (career.world.due !== null) {
@@ -303,4 +301,8 @@ it("teaches something in every match, by what it asked for", () => {
 it("does work and rest as they are planned", () => {
   const working = weeks(living(home, WORK), 1);
   expect(working.money.account).toBe(1000 + 5 * 110 - 90);
+});
+
+it("never has a form of minus nothing, which a save would lose", () => {
+  expect(formOf(-0.004)).toBe(0);
 });

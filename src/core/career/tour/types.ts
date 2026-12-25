@@ -12,7 +12,7 @@ export type EventKind =
   | "challenge"
   /** Next Series, up to age 24. */
   | "next"
-  /** One day of the Qualifying School: its first stage, and its final stage with 128 players. */
+  /** One day of the Card School: its first stage, and its final stage with 128 players. */
   | "school-first"
   | "school-final"
   | "floor"
@@ -158,3 +158,13 @@ export type NoEntry =
 export type EntryCheck =
   | { readonly ok: true; readonly route: EntryRoute; readonly entered: boolean }
   | { readonly ok: false; readonly why: NoEntry };
+
+export type NoLeave =
+  | "not-entered"
+  /** It, or its qualifier, has begun. */
+  | "started"
+  /** The invitational has begun: who is in it plays all of its nights. */
+  | "whole-season";
+
+/** Whether the player can still leave an event they have entered. */
+export type LeaveCheck = { readonly ok: true } | { readonly ok: false; readonly why: NoLeave };

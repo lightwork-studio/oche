@@ -6,7 +6,7 @@ import { planOf } from "../tour/calendar";
 import type { Activity, Career } from "../types";
 import { accept } from "./entries";
 import { hasSlotsFor } from "./events";
-import { endWeek } from "./week";
+import { endWeek, settled } from "./week";
 
 /** At home in week 6 with a card and £5,000: the first trip to the floor, Monday and Tuesday. */
 let pro: Career;
@@ -25,11 +25,12 @@ describe("leaving an event", () => {
   it("gives back what it cost, and says so before", () => {
     const entered = api.enter(pro, MONDAY);
     expect(account(entered)).toBe(5000 - 185);
-    expect(api.previewLeave(entered, MONDAY)).toEqual({ ok: true, refund: 185 });
+    expect(api.previewLeave(entered, MONDAY)).toEqual({ ok: true, refund: 185, why: null });
     const left = api.leave(entered, MONDAY);
     expect(account(left)).toBe(5000);
     expect(left.week.booked).toEqual([]);
-    expect(api.previewLeave(left, MONDAY)).toEqual({ ok: false, refund: 0 });
+    const gone = { ok: false, refund: 0, why: "not-entered" };
+    expect(api.previewLeave(left, MONDAY)).toEqual(gone);
   });
 
   it("keeps the way there paid for as long as anything is played there", () => {
@@ -69,7 +70,7 @@ describe("leaving an event", () => {
       const week = { ...entered.week, stage: "playing" } as const;
       const at = planOf(event).week;
       const playing = { ...entered, week, world: { ...entered.world, week: at } };
-      expect(api.previewLeave(playing, event)).toEqual({ ok: false, refund: 0 });
+      expect(api.previewLeave(playing, event)).toEqual({ ok: false, refund: 0, why: "started" });
       expect(() => api.leave(playing, event)).toThrow(CareerError);
     }
   });
@@ -123,38 +124,61 @@ describe("an event that was left", () => {
 });
 
 describe("an entry that lapses", () => {
+  const told = (c: Career) => c.messages.map((m) => m.cause).filter((c) => c.type === "lapsed");
+  const refunds = (c: Career): number =>
+    c.money.lines.reduce((sum, l) => (l.kind === "refund" ? sum + l.amount : sum), 0);
+  /** The career after the tour has dropped these entries, as it does when a card is won. */
+  const without = (career: Career, gone: readonly string[]): Career => {
+    const entries = career.world.entries.filter((id) => !gone.includes(id));
+    return settled(TOUR, career, { ...career.world, entries, lapsed: gone });
+  };
+
   it("is paid back like one that is left, and the player is told", () => {
-    // Two days of one trip and an open, in three weeks' time. The week before is over.
+    // Two days of one trip, and an open.
     const [first, second, open] = ["1:challenge-04", "1:challenge-05", "1:open-10"];
     let career = inWeek(amateur, 6);
     for (const event of [first, second, open]) career = api.enter(career, event);
-    const { season, week } = career.world;
     const paid = account(amateur) - account(career);
-    const ended = (entries: readonly string[]): Career =>
-      endWeek(
-        TOUR,
-        { ...career, world: { ...career.world, week: week + 1, entries } },
-        {
-          season,
-          week,
-        },
-      );
-    const told = (c: Career) => c.messages.map((m) => m.cause).filter((c) => c.type === "lapsed");
-    const refunds = (c: Career): number =>
-      c.lastWeek?.money.reduce((n, l) => (l.kind === "refund" ? n + l.amount : n), 0) ?? 0;
 
-    const none = ended([]);
+    const none = without(career, [first, second, open]);
     expect(told(none)).toEqual([{ type: "lapsed", events: [first, second, open], refund: paid }]);
     expect(refunds(none)).toBe(paid);
-    expect(none.week.booked).toEqual([]);
-    expect(account(none)).toBe(account(amateur) - 90);
+    expect(account(none)).toBe(account(amateur));
+    expect([none.week.booked, none.world.lapsed]).toEqual([[], []]);
+    // Once: nothing is left to be paid back.
+    expect(account(settled(TOUR, none, none.world))).toBe(account(none));
 
     // The way to the trip stays paid for as long as one of its days is played.
-    const some = ended([second, open]);
+    const some = without(career, [first]);
     expect(refunds(some)).toBe(api.previewLeave(career, first).refund);
     expect(some.week.booked.map((b) => b.event)).toEqual([second, open]);
-    const all = ended(career.world.entries);
-    expect([told(all), refunds(all)]).toEqual([[], 0]);
+  });
+
+  it("gives nothing back for the School's last days once the first have been played", () => {
+    const december = inWeek(amateur, 51);
+    const school = api.enter(december, "2:school-first-2");
+    // It is booked under its first day, whichever it was entered by.
+    expect(school.week.booked).toMatchObject([{ event: "2:school-first-1", paid: 820 }]);
+    const days = school.world.entries;
+    const [won, still] = [days.slice(0, 2), days.slice(2)];
+    const world = { ...school.world, season: 2, week: 1, entries: still };
+    const played = { ...school, world };
+    const card = without(played, still);
+    expect(won).toContain("2:school-first-1");
+    expect([told(card), refunds(card), card.world.lapsed]).toEqual([[], 0, []]);
+    // Nor for somebody who goes home after the first week.
+    const later = { ...played, world: { ...world, week: 2 } };
+    const last = days.at(-1) ?? "";
+    expect(api.previewLeave(later, last)).toEqual({ ok: true, refund: 0, why: null });
+    expect(account(api.leave(later, last))).toBe(account(school));
+  });
+
+  it("gives back the School's whole fee when it is next season's", () => {
+    const school = api.enter(inWeek(amateur, 51), "2:school-first-1");
+    const card = without(school, school.world.entries);
+    expect(told(card)).toMatchObject([{ events: ["2:school-first-1"], refund: 820 }]);
+    expect(account(card)).toBe(account(amateur));
+    expect(card.week.booked).toEqual([]);
   });
 });
 

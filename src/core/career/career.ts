@@ -17,7 +17,6 @@ import {
 } from "./types";
 import { accept, enter, enterPlanned, leave, previewEvent, previewLeave } from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
-import { round2 } from "./week/matches";
 import { choicesOf, openQuestion, tell, viewMessage } from "./week/messages";
 import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { keepMatch, setupFor, takeOn } from "./week/oche";
@@ -26,6 +25,7 @@ import { FIRST_BELONGINGS, kindOf, previewOf, stock, withPurchase } from "./week
 import { drillFactor } from "./week/training";
 import { beginWeek, doSlot, EMPTY_SEASON, endWeek, settled, weekSlots } from "./week/week";
 import { personOf } from "./world/find";
+import { round1, round2, round3 } from "./world/people";
 
 /**
  * A career, week by week: what a week does to the player and what the player may do in it. The living
@@ -99,7 +99,7 @@ export function careerApi(tour: TourApi): CareerApi {
     previewSlot,
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
-    previewLeave,
+    previewLeave: (career, event) => previewLeave(tour, career, event),
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),
 
@@ -202,7 +202,7 @@ function previewSlot(career: Career, activity: Activity): SlotPreview {
   const after = doSlot(career, 0, ok ? activity : { do: "rest" });
   return {
     gains: after.week.done.at(-1)?.gains ?? {},
-    freshness: Math.round((after.freshness - career.freshness) * 10) / 10,
+    freshness: round1(after.freshness - career.freshness),
     form: round2(after.form - career.form),
     money: works && ok ? DAY_WAGE : 0,
     ok,
@@ -345,7 +345,7 @@ function create(tour: TourApi, player: NewCareer): Career {
       country,
       age,
       average: round2(average),
-      finishing: Math.round(finishing * 1000) / 1000,
+      finishing: round3(finishing),
       nerve,
     }),
   );

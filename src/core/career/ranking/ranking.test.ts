@@ -4,6 +4,7 @@ import { loserOf } from "../tour/draws";
 import { playWeek } from "../tour/play";
 import { createWorld } from "../world/create";
 import { livingById, personOf } from "../world/find";
+import { CARDS } from "../world/people";
 import type { EventResult, PersonId, World } from "../world/types";
 import { SAFE_PLACES } from "./cards";
 import { defended, ranking } from "./ranking";
@@ -195,6 +196,19 @@ describe("cards at the turn of the year", () => {
       .filter((id) => was(id) === null)
       .slice(0, 6);
     expect(fresh.filter((p) => best.includes(p.id)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("come from the series only as far as there are any left", () => {
+    // Nobody's card ends, and hardly anybody is old enough to stop.
+    const people = last.people.map((p) =>
+      p.card === null ? p : { ...p, age: 25, card: { since: 1, until: 2 } },
+    );
+    const holders = (world: World) =>
+      [...livingById(world.people).values()].filter((p) => p.card !== null);
+    const full = playWeek({ ...last, people });
+    const stayed = holders(full).filter((p) => p.card?.since === 1).length;
+    expect(stayed).toBeGreaterThan(CARDS - 4);
+    expect(holders(full)).toHaveLength(CARDS);
   });
 
   it("come from the School for its finalists and then by points", () => {

@@ -38,14 +38,23 @@ const TEAM_NAMES = [
 
 const isPubPlayer = (p: Person): boolean => p.card === null && p.average < TOO_GOOD;
 
-/** Free players for a team, those nearest to the pub's level first. */
+/**
+ * Free players for a team, those nearest to the pub's level first. Should there ever be too few of
+ * them, the others come after them, those without a card first: a team always finds its players.
+ */
 function locals(
   world: Pick<World, "people" | "playerId">,
   taken: ReadonlySet<PersonId>,
 ): PersonId[] {
+  const last = (p: Person): number => (isPubPlayer(p) ? 0 : p.card === null ? 1 : 2);
   return [...livingById(world.people).values()]
-    .filter((p) => isPubPlayer(p) && p.id !== world.playerId && !taken.has(p.id))
-    .sort((a, b) => Math.abs(a.average - LEVEL) - Math.abs(b.average - LEVEL) || a.id - b.id)
+    .filter((p) => p.id !== world.playerId && !taken.has(p.id))
+    .sort(
+      (a, b) =>
+        last(a) - last(b) ||
+        Math.abs(a.average - LEVEL) - Math.abs(b.average - LEVEL) ||
+        a.id - b.id,
+    )
     .map((p) => p.id);
 }
 
@@ -112,7 +121,7 @@ export function nightField(
   const spare = locals(world, new Set(teams.flatMap((t) => t.members))).filter(isFree);
   const lineUps = teams.map(({ members }) => {
     const side = members.filter(isFree).slice(0, SIDE);
-    while (side.length < SIDE) side.push(spare.shift() as PersonId);
+    side.push(...spare.splice(0, SIDE - side.length));
     return shuffled(side, rng);
   });
   return fixtures(nightOf(plan)).flatMap(([home, away]) =>
