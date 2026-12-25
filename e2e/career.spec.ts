@@ -245,7 +245,7 @@ test("the calendar says what can be entered and why not, and enters it", async (
 
 test("an offer is answered, and money buys something", async ({ page }) => {
   await open(page, "career-asks");
-  await page.getByTestId("career-choice-yes").click();
+  await page.getByTestId("career-choice-sign").click();
   await expect(page.getByTestId("career-letter")).toContainText("You said: Sign");
   await page.getByTestId("career-nav-money").click();
   const account = page.getByTestId("career-account");

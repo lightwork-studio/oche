@@ -5,7 +5,7 @@ import { box, heading, label, line } from "./parts";
 
 /** The money: the account on paper, and what can be had for it. */
 export const moneyPage: PageMaker<"money"> = (hands) => {
-  const element = el("div", "career-money hud-scrolls", "career-money");
+  const element = el("div", "career-money", "career-money");
   return {
     element,
     title: "Money",
@@ -13,9 +13,11 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
       const view = moneyOf(hands.source());
       const season = el("div", "career-sums", "career-money-season");
       season.append(...view.season.map((r) => sum(r)));
-      const ledger = el("div", "career-ledger hud-scrolls career-fades", "career-ledger");
-      ledger.tabIndex = 0;
+      const ledger = el("div", "career-ledger", "career-ledger");
       ledger.append(...view.ledger.map((r) => sum(r, r.when)));
+      const pages = el("div", "career-account-pages hud-scrolls career-fades");
+      pages.tabIndex = 0;
+      pages.append(season, label("The last weeks"), ledger);
       const offers = el("div", "career-offers", "career-offers");
       view.offers.forEach((offer, i) => {
         const b = button(
@@ -39,16 +41,14 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
       });
       element.replaceChildren(
         box(
-          "hud-cardstock career-sheet career-account hud-scrolls",
+          "hud-cardstock career-sheet career-account",
           box(
             "career-sheet-top",
             heading("The account"),
             text(el("span", "career-big", "career-account"), view.balance),
           ),
           line(view.line),
-          season,
-          label("The last weeks"),
-          ledger,
+          pages,
         ),
         box(
           "career-money-side hud-scrolls career-fades",
