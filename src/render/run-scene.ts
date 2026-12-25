@@ -274,8 +274,9 @@ export interface RunGame extends OcheGame {
  * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
  *   out or is cleared, when a leg ends, after everything done in the shop, when the shop closes,
  *   when the next leg starts (with the card picked for it), and when it is paused. Quitting to the
- *   title saves it only if that has failed. With nothing new since the last try to save it, it never goes
- *   over what another tab has saved since, not even to try again what failed (`giveWay`). While the player aims it is also saved
+ *   title saves it only if that has failed. With nothing new since the last try to save it, it
+ *   never goes over what another tab has saved since, not even to try again what failed
+ *   (`giveWay`). While the player aims it is also saved
  *   every `AIMING_SAVE_MS`, and at once when the page is hidden or left, so a reload doesn't give
  *   back aiming time. The board behind the title, before any run starts, is never saved. A save
  *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
