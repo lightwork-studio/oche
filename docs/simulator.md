@@ -49,9 +49,10 @@ and the costs below it in `form.ts`, which simulated matches go by.
 simple plan (`src/core/career/testing/manager.ts`) and prints a line for each season: overall, average,
 doubles, matches, place, prize money, account and the size of the save. The bot throws a match every six
 weeks, and what it threw decides how the others are simulated. With `table` in place of the skill it
-prints when players of skill 2 to 5 get the card and into the top 64 and the top 8. Use it when the pace of the training
-(`src/core/career/week/training.ts`), the hand or the money changes: a player who can throw gets a card
-after about two seasons, is near the top 64 after four, and world class after about eight.
+prints when players of skill 2 to 5 get the card and into the top 64 and the top 8, and when one of
+skill 3 does who never changes the plan and gives every message its first answer (`3 plain`). Use it when
+the pace of the training (`src/core/career/week/training.ts`), the hand or the money changes, and renew
+the table over the pace.
 
 ## The two bots
 

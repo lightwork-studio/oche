@@ -130,11 +130,37 @@ describe("what can't be paid", () => {
     expect(hiding.money).toMatchObject({ account: 160, debt: 0 });
   });
 
+  it("is what the bank said it was, also once there is more", () => {
+    const poor = { ...inWeek(withMoney(home, 20), 26), plan: { ...home.plan, enter: [] } };
+    const short = api.setPlan(poor, { enter: ["open"] });
+    const message = short.messages.find((m) => m.cause.type === "short-of-money");
+    if (message === undefined) throw new Error("the bank hasn't written");
+    expect(message.cause).toMatchObject({ account: 20 });
+    const { text } = api.viewMessage(short, message);
+    expect(text).toContain("You have £20.");
+    expect(api.viewMessage(withMoney(short, 5000), message).text).toBe(text);
+  });
+
   it("makes the bank write, now and then, with a way out", () => {
     const start = living(withMoney(home, 50), REST);
     const owing = weeks(start, 10);
     expect(owing.money).toMatchObject({ account: 0, debt: 850 });
     expect(causes(owing, "in-debt")).toEqual([{ type: "in-debt", debt: 40 }]);
+
+    // There is always time left to train and to rest.
+    const message = owing.messages.find((m) => m.cause.type === "in-debt");
+    if (message === undefined) throw new Error("the bank hasn't written");
+    const offered = (days: number): readonly string[] => {
+      const standing = home.plan.standing.map((_, i) => (i < days ? WORK : CLOCK));
+      const busy = { ...owing, plan: { ...owing.plan, standing } };
+      return api.viewMessage(busy, message).choices.map((c) => c.id);
+    };
+    expect([0, 2, 3, 5].map(offered)).toEqual([
+      ["work", "skip"],
+      ["work", "skip"],
+      ["skip"],
+      ["skip"],
+    ]);
 
     const jobless = { ...start, belongings: { ...start.belongings, job: false } };
     const asked = api.goOn(jobless);
@@ -240,8 +266,14 @@ describe("news", () => {
     expect(causes(news, "ranking-mark")).toHaveLength(1);
     // Neither the same mark again, nor a worse one.
     expect(causes(weeks(news, 1), "ranking-mark")).toHaveLength(1);
-    const behind = { ...winner, bests: { ...winner.bests, place: 1 } };
-    expect(causes(weeks(behind, 1), "ranking-mark")).toEqual([]);
+    const against = (best: number): Career =>
+      weeks({ ...winner, bests: { ...winner.bests, place: best } }, 1);
+    expect(causes(against(1), "ranking-mark")).toEqual([]);
+    expect(against(1).bests.place).toBe(1);
+    // Better than ever, but among the same number as before.
+    const now = news.bests.place ?? 0;
+    expect(causes(against(now + 1), "ranking-mark")).toEqual([]);
+    expect(against(now + 1).bests.place).toBe(now);
   });
 
   /** The career with a floor event of this season won for `money`. */
