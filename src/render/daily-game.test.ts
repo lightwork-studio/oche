@@ -126,6 +126,19 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore());
 
 describe("the daily run in the game", () => {
+  it("leaves the title's seeds alone, also where the title is made anew with them", () => {
+    const storage = memorySaveStorage();
+    const seeds = { used: 0 };
+    const game = createDailyGame("page", { storage, now: clockAt().now, seeds });
+    game.startDaily();
+    expect(game.run()?.seed).toBe(dailySeed(DAY));
+    expect(seeds.used).toBe(0);
+    toTitle(game);
+    startOther(game);
+    expect(game.run()?.seed).toBe("page");
+    expect(seeds.used).toBe(1);
+  });
+
   it("starts from the title with nothing to choose, and is saved in a slot of its own", () => {
     const storage = memorySaveStorage();
     const game = open(storage);

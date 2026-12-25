@@ -97,11 +97,15 @@ export function boardModel(now: CareerNow, model: HudModel): BoardModel {
   };
 }
 
-/** What wins the match: `First to 6 legs`, `First to 3 sets`. */
-export function firstTo({ legs, sets, doubleIn }: MatchLength): string {
+/** What wins the match: `First to 6 legs`, `First to 3 sets, two clear legs`. */
+export function firstTo({ legs, sets, clear, doubleIn }: MatchLength): string {
   const [n, what] = sets === undefined ? [legs, "leg"] : [sets, "set"];
   const text = n === 1 ? `One ${what}` : `First to ${n} ${what}s`;
-  return doubleIn === true ? `${text}, double in` : text;
+  const rules = [
+    ...(doubleIn === true ? ["double in"] : []),
+    ...((clear ?? 0) > 0 ? ["two clear legs"] : []),
+  ];
+  return [text, ...rules].join(", ");
 }
 
 function bullTurn({ stage }: BullNow): Side | null {
