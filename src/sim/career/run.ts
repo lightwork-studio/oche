@@ -1,12 +1,10 @@
-import type { CareerApi } from "../../core/career/api";
 import { hasNewLeg } from "../../core/career/api";
-import { careerApi } from "../../core/career/career";
+import { CAREER as api } from "../../core/career/game";
 import { phaseOf } from "../../core/career/match/match";
 import { restoreMatch, snapshotMatch } from "../../core/career/match/save";
 import { DIFFICULTIES } from "../../core/career/player/hand";
 import { encodeCareer } from "../../core/career/save/save";
 import { careerManager } from "../../core/career/testing/manager";
-import { TOUR } from "../../core/career/testing/tour";
 import type { Career } from "../../core/career/types";
 import { createRng } from "../../core/rng";
 import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
@@ -26,8 +24,6 @@ if (difficulty === undefined || !(seasons > 0) || (skill !== PRACTISED && !(skil
 }
 /** Every how many weeks the bot plays a match itself. */
 const PLAYED_EVERY = 6;
-
-const api: CareerApi = careerApi(TOUR);
 
 /** The bot plays the match at the board to its end, kept after every leg as the game does. */
 function playWith(career: Career): Career {

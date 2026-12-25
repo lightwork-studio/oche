@@ -1,19 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createRng } from "../rng";
 import { type CareerApi, CareerError } from "./api";
-import { careerApi } from "./career";
+import { CAREER, TOUR } from "./game";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
 import { newPlayer, practised } from "./testing/careers";
 import { careerManager } from "./testing/manager";
 import { monkey } from "./testing/monkey";
-import { TOUR } from "./testing/tour";
 import { planOf } from "./tour/calendar";
 import type { Career, Message } from "./types";
 import { choicesOf } from "./week/messages";
 import { personOf } from "./world/find";
 
-const api: CareerApi = careerApi(TOUR);
+const api: CareerApi = CAREER;
 const manager = careerManager(api);
 const reloaded = (career: Career): Career => decodeCareer(encodeCareer(career));
 
@@ -167,6 +166,16 @@ describe("stopping and going on", () => {
     expect(stopped).toEqual(whole);
     expect(whole.matches.length).toBeGreaterThan(10);
   }, 120_000);
+
+  it("keeps the School that was entered in December over the new year", () => {
+    const december = runUntil(begun, (c) => c.world.week === 51 && c.week.stage === "plan");
+    const rich = { ...december, money: { ...december.money, account: 2000 } };
+    const entered = api.enter(rich, "2:school-first-1");
+    expect(reloaded(entered)).toEqual(entered);
+    let now = entered;
+    while (at(now) < 2 * 52 + 2) now = reloaded(manager.step(now));
+    expect(now.matches.some((m) => m.kind === "school-first")).toBe(true);
+  }, 60_000);
 
   it("keeps whatever somebody without a plan does, and never lets the money fall below nothing", () => {
     for (const seed of ["one", "two", "three"]) {

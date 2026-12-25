@@ -146,7 +146,9 @@ function checkEntries({ entries, playerId, season }: World, progress: Progress):
   must(areUnique(entries), "an entry twice");
   for (const id of entries) {
     const plan = planOf(id);
-    must(plan.season === season && plan.feeds === undefined, "an entry that can't be");
+    // The School is in the first week, so its entries are made before the season it is in.
+    const open = plan.season === season || plan.season === season + 1;
+    must(open && plan.feeds === undefined, "an entry that can't be");
     must(!progress.finished.has(id), "an entry for a finished event");
   }
 }

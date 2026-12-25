@@ -49,7 +49,10 @@ import { settled } from "./week";
 
 /** The player's match that is due: how it is set up, played, simulated and counted. */
 
-/** The match the tour waits for, as it would be played at `size`. Null when none is. */
+/**
+ * The match the tour waits for, as it would be played at `size`. Null when none is. The opponent is as
+ * strong as they are: what the difficulty makes of that is the match's own (`DIFFICULTY_TABLE`).
+ */
 export function setupFor(career: Career, size: LengthSize): MatchSetup | null {
   const { due } = career.world;
   if (due === null) return null;
