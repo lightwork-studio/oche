@@ -41,16 +41,16 @@ export function careerFromTitle(): SceneFactory {
 export function careerInTrouble(): SceneFactory {
   const files = memorySaveStorage();
   careerSaves(files).save(sampleCareer("pub"), { over: true });
-  const { dataset } = document.documentElement;
-  dataset.files ??= "locked";
+  // Looked up only once there is a page.
+  const now = (): string | undefined => document.documentElement.dataset.files;
   const storage: SaveStorage = {
     ...files,
     read(file) {
-      if (dataset.files === "locked") throw new Error("the file is in use");
-      return dataset.files === "damaged" ? "{ not a save" : files.read(file);
+      if ((now() ?? "locked") === "locked") throw new Error("the file is in use");
+      return now() === "damaged" ? "{ not a save" : files.read(file);
     },
     write(file, text) {
-      if (dataset.files === "full") throw new Error("the disk is full");
+      if (now() === "full") throw new Error("the disk is full");
       files.write(file, text);
     },
   };
