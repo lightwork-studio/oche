@@ -726,6 +726,14 @@ export const scenarios: readonly Scenario[] = [
       }),
   },
   {
+    name: "career-walk-on",
+    description:
+      "The player walks on to the big stage in their own colour, and the match begins. The seed names the event: world, seaside, tour or thursday.",
+    shotSeeds: ["world"],
+    shotAtMs: 2600,
+    load: async () => (await import("./career/walk-on")).walkOn(),
+  },
+  {
     name: "career-sets",
     description: "A career's match in sets, a few legs in, with the sets in a column of their own.",
     load: async () =>

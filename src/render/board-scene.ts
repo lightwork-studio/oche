@@ -312,7 +312,7 @@ function buildStage(
       const texture = prepared.textures.pop();
       if (texture !== undefined) renderer.initTexture(texture);
     },
-    showRoom({ timeMs, level, reducedMotion, crowd }) {
+    showRoom({ timeMs, level, reducedMotion, crowd, entrance }) {
       const light = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
       venue.show({
         timeMs,
@@ -321,6 +321,7 @@ function buildStage(
         boardTurnDeg: board.turnDeg,
         boardShift: { x: board.shift.x * MM, y: board.shift.y * MM },
         ...(crowd === undefined ? {} : { crowd }),
+        ...(entrance === undefined ? {} : { entrance }),
       });
       // The room's glow and the eye's exposure sag with the lights, so the whole room darkens, not
       // only what the lamps light.

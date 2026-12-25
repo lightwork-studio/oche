@@ -135,7 +135,7 @@ export function createSportsHall({ createCanvas }: VenueOptions): Venue {
     angleDeg: 31,
     penumbra: 1,
   });
-  const strip = new THREE.PointLight(0xd8f2e8, 34, 0, 2);
+  const strip = new THREE.PointLight(0xd8f2e8, 27, 0, 2);
   strip.position.set(0, 4.4, -8.4);
   kit.light(strip);
 
@@ -192,6 +192,9 @@ export function createSportsHall({ createCanvas }: VenueOptions): Venue {
 export function matMaterial(): MissSurface {
   return "cloth";
 }
+
+/** The strip lights are far off and hang over the board's sides: bright, but never what one looks at. */
+const TUBE = 0xcfe0d4;
 
 /** How bright the hall's one bad tube is: it dips for a moment every few seconds, softly. */
 export function faultyTube(timeMs: number, reducedMotion: boolean): number {
@@ -277,12 +280,12 @@ function buildHall(kit: VenueKit, rng: Rng): { gain: number } {
   }
   const housings = own(new THREE.InstancedMesh(batten, housing, spots.length));
   housings.name = "battens";
-  const on = kit.glow({ color: 0xf4fff6 });
+  const on = kit.glow({ color: TUBE });
   const lit = own(new THREE.InstancedMesh(tubes, on.material, spots.length - 1));
   lit.name = "tubes";
   const halo = kit.glow({
     map: kit.texture(128, 128, drawHalo),
-    color: 0x6f8f84,
+    color: 0x4a605a,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -305,7 +308,7 @@ function buildHall(kit: VenueKit, rng: Rng): { gain: number } {
     shine.setMatrixAt(i, place.matrix);
   });
   room.add(housings, lit, shine);
-  const dying = kit.glow({ color: 0xf4fff6 });
+  const dying = kit.glow({ color: TUBE });
   const [bx, bz] = spots[bad] ?? [0, 0];
   const last = kit.mesh(tubes, dying.material);
   last.position.set(bx, HALL.lights, bz + 0.05);

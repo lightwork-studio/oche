@@ -57,6 +57,18 @@ export interface RoomMoment {
   readonly boardShift?: Shift;
   /** What the crowd is up to (`crowd/`). At rest when left out. */
   readonly crowd?: CrowdMoment;
+  /** Somebody walking on, before the match. Only the big stage has lights for it. */
+  readonly entrance?: Entrance | null;
+}
+
+/** The room's lights in a player's own colour, while they walk on. */
+export interface Entrance {
+  /** The colour, as "#rrggbb". */
+  readonly colour: string;
+  /** How far the lights have gone over to it, from 0 to 1. */
+  readonly share: number;
+  /** How long it has gone on, in milliseconds. */
+  readonly ms: number;
 }
 
 /** A box in the room, in metres, that a venue keeps free of its own things. */

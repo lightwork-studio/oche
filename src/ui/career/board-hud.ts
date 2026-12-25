@@ -1,6 +1,6 @@
 import { bindingsRevision, isKey, keyLabel, padLabel } from "../../platform/bindings";
 import { OPPONENT_PACES, type OpponentPace } from "../../platform/settings";
-import type { CareerGame } from "../../render/career-game";
+import type { CareerGame, WalkOnNow } from "../../render/career-game";
 import type { CalloutView } from "../../render/juice";
 import { hintOf, promptsOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
@@ -55,6 +55,13 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   const line = el("div", "career-board-line", "career-board-line");
   line.hidden = true;
   const help = el("div", "hud-help", "help");
+
+  // The player walking on
+  const walkOn = el("div", "career-board-walk-on", "walk-on");
+  walkOn.hidden = true;
+  const walkOnNickname = el("div", "career-board-walk-on-nickname", "walk-on-nickname");
+  const walkOnName = el("div", "career-board-walk-on-name", "walk-on-name");
+  walkOn.append(walkOnNickname, walkOnName);
 
   // A break, and the end
   const cardBox = el("div", "hud-screen hud-menu career-board-break", "career-board-card");
@@ -115,7 +122,19 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   veil.hidden = true;
   const prompts = el("div", "hud-prompts", "pad-prompts");
   prompts.hidden = true;
-  hud.append(pulse, corner, call, line, help, cardBox, menu.box, question.box, veil, prompts);
+  hud.append(
+    pulse,
+    corner,
+    walkOn,
+    call,
+    line,
+    help,
+    cardBox,
+    menu.box,
+    question.box,
+    veil,
+    prompts,
+  );
   root.append(hud);
 
   const panel = createSettingsPanel(hud, settings, window, {
@@ -221,6 +240,21 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     cardBox.replaceChildren(panelCard);
   };
 
+  let lastWalkOn = "";
+  const showWalkOn = (now: WalkOnNow | null): void => {
+    const share = now?.share.toFixed(2) ?? "";
+    if (share === lastWalkOn) return;
+    lastWalkOn = share;
+    walkOn.hidden = now === null;
+    corner.hidden = now !== null;
+    if (now === null) return;
+    text(walkOnName, now.name);
+    text(walkOnNickname, now.nickname === "" ? "" : `“${now.nickname}”`);
+    walkOnNickname.hidden = now.nickname === "";
+    walkOn.style.setProperty("--in", share);
+    walkOn.style.setProperty("--colour", now.colour);
+  };
+
   return {
     update(model: HudModel) {
       const now = game.now();
@@ -232,8 +266,16 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
         pulse.hidden = strength === 0;
         pulse.style.setProperty("--pulse", beat);
       }
+      showWalkOn(now.walkOn);
       const paused = now.paused && !now.held;
-      const key = JSON.stringify([{ ...next, pulse: 0 }, paused, now.held, now.problem, now.lost]);
+      const key = JSON.stringify([
+        { ...next, pulse: 0 },
+        now.walkOn !== null,
+        paused,
+        now.held,
+        now.problem,
+        now.lost,
+      ]);
       if (key === last) return;
       last = key;
       if (JSON.stringify(next.card) !== JSON.stringify(shown?.card ?? null)) showCard(next.card);
@@ -259,7 +301,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       text(route, next.checkout?.join("  ") ?? "");
       seconds.hidden = next.seconds === null;
       text(seconds, next.seconds === null ? "" : `${next.seconds} s left`);
-      line.hidden = next.line === null || !call.hidden;
+      line.hidden = next.line === null || !call.hidden || now.walkOn !== null;
       text(line, next.line ?? "");
       if (!paused) closeQuestion();
       const opened = paused && menu.box.hidden;

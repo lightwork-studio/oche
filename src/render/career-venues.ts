@@ -28,6 +28,9 @@ const PLACES: Readonly<Record<EventKind, readonly [RoomId, ...RoomId[]]>> = {
   "thursday-final": ["stage-thursday"],
 };
 
+/** Whether a room is the big stage, which players walk on to. */
+export const isStage = (room: RoomId): boolean => room.startsWith("stage-");
+
 export function venueFor({ id, kind }: Pick<EventPlan, "id" | "kind">): RoomId {
   const [first, ...others] = PLACES[kind];
   const places = [first, ...others];

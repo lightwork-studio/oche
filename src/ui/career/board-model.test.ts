@@ -29,6 +29,7 @@ beforeAll(() => {
     names: ["Ashdown", "Vermeer"],
     match,
     bull: null,
+    walkOn: null,
     won: null,
     overMs: 0,
     heart: { strength: 0, beat: 0 },

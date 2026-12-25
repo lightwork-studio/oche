@@ -250,3 +250,37 @@
     max-width: calc(100% - 40 * var(--u));
   }
 }
+
+/* The player walking on: their name low over the stage, with a bar in their colour. */
+.career-board-corner[hidden],
+.career-board-walk-on[hidden] {
+  display: none;
+}
+
+.career-board-walk-on {
+  position: absolute;
+  bottom: calc(64 * var(--u));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 80 * var(--u));
+  padding: calc(10 * var(--u)) calc(44 * var(--u)) calc(12 * var(--u));
+  border-radius: var(--kit-radius-m);
+  border-bottom: calc(6 * var(--u)) solid var(--colour, var(--kit-brass));
+  background: var(--kit-panel);
+  color: var(--kit-ink);
+  text-align: center;
+  opacity: var(--in, 1);
+  transform: translate(-50%, calc((1 - var(--in, 1)) * 18 * var(--u)));
+}
+
+.career-board-walk-on-name {
+  font: 400 calc(46 * var(--u)) / 1.1 var(--kit-font-sign);
+  letter-spacing: 0.03em;
+  overflow-wrap: anywhere;
+}
+
+.career-board-walk-on-nickname {
+  color: var(--kit-brass);
+  font-size: var(--kit-text-l);
+  font-weight: 600;
+}

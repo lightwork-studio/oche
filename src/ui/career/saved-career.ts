@@ -65,6 +65,7 @@ export function createSavedCareer(
             },
             keep: (next) => keepIn(saves, next, false),
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
+            walksOn: () => !at.settings.reducedMotion(),
             onDone: (next, note) => go(office(next, { kind: "match-result" }, note)),
             onLeave: (next, note) => go(office(next, waitingPage(next), note)),
           });

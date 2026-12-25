@@ -29,10 +29,12 @@ import {
 import { createRng, type Rng, type RngStream } from "../core/rng";
 import type { OpponentPace } from "../platform/settings";
 import { careerCues, heartShown } from "./career-cues";
-import { venueFor } from "./career-venues";
+import { isStage, venueFor } from "./career-venues";
 import { watchPicture } from "./lost-picture";
 import type { RunPage } from "./run-scene";
 import type { OcheGame, OcheInput } from "./throw-scene";
+import type { Entrance } from "./venue";
+import { entranceAt, WALK_ON_CHEER_MS, WALK_ON_MS } from "./walk-on";
 
 /**
  * A career's match at the oche (`core/career/match`), as the scene draws and plays it: the throw at the bull
@@ -55,6 +57,8 @@ export interface CareerGameOptions {
   keep(career: Career): { readonly note: string | null; readonly career?: Career };
   /** How fast the opponent throws. */
   pace(): OpponentPace;
+  /** Whether the player walks on before a match on the big stage. Left out, nobody does. */
+  walksOn?(): boolean;
   /** The match is over and its result is in `career`. */
   onDone(career: Career, note: string | null): void;
   /** The player leaves the match for later. */
@@ -81,6 +85,8 @@ export interface CareerNow {
   readonly names: readonly [string, string];
   readonly match: CareerMatch;
   readonly bull: BullNow | null;
+  /** The player walking on, before anything is thrown, or null. */
+  readonly walkOn: WalkOnNow | null;
   /** What the last leg to be won ended with it, while it is on show. */
   readonly won: "leg" | "set" | "match" | null;
   /** How long it has been on show, in milliseconds. */
@@ -96,6 +102,13 @@ export interface CareerNow {
   readonly lost: boolean;
   /** What went wrong with keeping it, or null. */
   readonly problem: string | null;
+}
+
+/** The player's walk-on, for the writing over it. */
+export interface WalkOnNow extends Entrance {
+  readonly name: string;
+  /** Without quotation marks, or "". */
+  readonly nickname: string;
 }
 
 /** The throw that decides who starts. */
@@ -179,6 +192,11 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     fresh && match.setup.opponent !== null && throwsForBull(event.kind)
       ? openBull(match.setup, bullRng)
       : null;
+  const venue = venueFor(event);
+  /** How long the player has been walking on, or null. A match that goes on somewhere has no walk-on. */
+  let walkMs: number | null = fresh && isStage(venue) && options.walksOn?.() === true ? 0 : null;
+  if (walkMs !== null) holdMs = PRESS_GUARD_MS;
+  let cheer = false;
   let bullState: { readonly from: Bull; readonly state: PlayState } | null = null;
 
   const keepNow = (): void => {
@@ -221,6 +239,30 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   page?.events.addEventListener("pagehide", keepNow);
   page?.events.addEventListener("blur", pause);
   page?.events.addEventListener("webglcontextlost", pause, { capture: true });
+
+  /** One step of the walk-on: a press ends it, and nothing else happens. */
+  const stepWalkOn = (from: number, dtMs: number): void => {
+    const ms = from + dtMs;
+    cheer = WALK_ON_CHEER_MS.some((at) => from <= at && at < ms);
+    if (ms < WALK_ON_MS && !skipAsked) {
+      walkMs = ms;
+      return;
+    }
+    walkMs = null;
+    skipAsked = false;
+    holdMs = PRESS_GUARD_MS;
+  };
+  /** Nobody is at the oche while the player walks on. */
+  let empty: { readonly from: PlayState; readonly state: PlayState } | null = null;
+  const stateOfWalkOn = (from: PlayState): PlayState => {
+    if (empty?.from !== from) {
+      const state: PlayState = { ...from, turn: OPPONENT, phase: "visit-over", phaseMs: 0 };
+      empty = { from, state: { ...state, darts: [] } };
+    }
+    return empty.state;
+  };
+  const entrance = (): Entrance | null =>
+    walkMs === null ? null : entranceAt(walkMs, career.look.walkOn);
 
   /** One step of the match itself. */
   const advance = (input: OcheInput, dtMs: number, next = false): readonly CareerEvent[] => {
@@ -316,7 +358,8 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const theirVisit = (): boolean => match.play.turn === OPPONENT && phaseOf(match) === "leg";
   const canSkip = (): boolean =>
     !over() &&
-    (bull !== null ? bull.stage === "over" : theirVisit() || match.play.phase === "visit-over");
+    (walkMs !== null ||
+      (bull !== null ? bull.stage === "over" : theirVisit() || match.play.phase === "visit-over"));
 
   /** Runs the match on until the visit on show has ended, or its darts are out. */
   const rush = (input: OcheInput, dtMs: number): readonly CareerEvent[] => {
@@ -344,9 +387,13 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       return bull?.config ?? config;
     },
     get state() {
-      return bull === null ? match.play : stateOfBull(bull);
+      const state = bull === null ? match.play : stateOfBull(bull);
+      return walkMs === null ? state : stateOfWalkOn(state);
     },
-    venue: venueFor(event),
+    venue,
+    get entrance() {
+      return entrance();
+    },
     waiting: false,
     crowd: match.setup.stage.crowd,
     get paused() {
@@ -355,9 +402,14 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     step(input, dtMs) {
       lastEvents = [];
       beatSounds = false;
+      cheer = false;
       const guarded = holdMs > 0;
       holdMs = Math.max(0, holdMs - dtMs);
       if (input.pressed === true || input.throw) asked();
+      if (walkMs !== null) {
+        stepWalkOn(walkMs, dtMs);
+        return [];
+      }
       // The press that ended the opponent's visit is no dart of the player's.
       const none = { ...input, throw: false };
       const hands = guarded || skipAsked || nextAsked ? none : input;
@@ -397,6 +449,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     },
     cues: (cues, events, reducedMotion) =>
       careerCues(cues, events, lastEvents, {
+        entrance: cheer,
         crowd: match.setup.stage.crowd,
         bull: bull !== null,
         heart: beatSounds && !reducedMotion ? heartOf().strength : 0,
@@ -442,6 +495,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       names,
       match,
       bull: bull === null ? null : bullNow(bull),
+      walkOn: walkOnNow(),
       won: match.play.phase === "leg-over" ? won : null,
       overMs,
       heart: heartOf(),
@@ -460,6 +514,13 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     },
   };
 
+  function walkOnNow(): WalkOnNow | null {
+    const at = entrance();
+    if (at === null) return null;
+    const { first, last, nickname } = api.player(career);
+    return { ...at, name: `${first} ${last}`, nickname };
+  }
+
   function finishBy(how: (career: Career) => Career): void {
     if (over()) return;
     keepNow();
@@ -473,7 +534,8 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
 
   /** The player's heart, while they stand at the oche with a dart to throw. */
   function heartOf(): CareerNow["heart"] {
-    const own = bull === null && match.play.turn === PLAYER && phaseOf(match) === "leg";
+    const own =
+      walkMs === null && bull === null && match.play.turn === PLAYER && phaseOf(match) === "leg";
     if (!own || match.play.phase === "visit-over") return { strength: 0, beat: 0 };
     const { level, beat } = pressureView(match);
     return { strength: heartShown(level), beat };

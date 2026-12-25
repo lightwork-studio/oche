@@ -87,7 +87,7 @@ import { createReticleOverlay } from "./reticle";
 import { SCREEN_GUARD_MS } from "./run-scene";
 import { crowdLevel, missSurface, type SoundWatch, shopCue, watchSounds } from "./sound-cues";
 import { createThrowShow } from "./throw-show";
-import type { RoomId } from "./venue";
+import type { Entrance, RoomId } from "./venue";
 import { DEFAULT_VENUE, soundsLike } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
 
@@ -150,6 +150,8 @@ export interface OcheGame {
   readonly shut?: readonly number[];
   /** How full and lively the house is, from 0 to 1. The league's crowd meter when left out. */
   readonly crowd?: number;
+  /** The player walking on before a match, or null. The room's lights go with it. */
+  readonly entrance?: Entrance | null;
   /** Turns what a step is called out and sounds like into the game's own way of it. */
   cues?(cues: Cues, events: readonly PlayEvent[], reducedMotion: boolean): Cues;
   /** Whether the game is paused: the frame loop then takes no steps at all. */
@@ -677,6 +679,7 @@ export function ocheScene(
           level,
           reducedMotion,
           crowd: moments.crowd,
+          entrance: game.entrance ?? null,
         });
         show.setLight(level);
         hazards.show({

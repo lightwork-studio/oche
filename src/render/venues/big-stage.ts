@@ -6,15 +6,17 @@ import { EYE_HEIGHT } from "../camera";
 import {
   BOARD_CENTRE_HEIGHT,
   type CrowdArea,
+  type Entrance,
   type HallId,
   OCHE_DISTANCE,
   type Venue,
   type VenueOptions,
   WALL_Z,
 } from "../venue";
+import { chase } from "../walk-on";
 import { STAGE_LOOKS, type StageLook } from "./big-stage-looks";
 import { FRONT_ROW } from "./front-row";
-import { boardLamp, createVenueKit, type VenueKit } from "./kit";
+import { boardLamp, createVenueKit, type Glow, type VenueKit } from "./kit";
 import { drawHalo } from "./surfaces";
 
 /**
@@ -23,7 +25,8 @@ import { drawHalo } from "./surfaces";
  * front of it. One build, and every kind of event dresses it in its own colours, ornament and picture
  * (`big-stage-looks.ts`).
  *
- * It has no hazard. All that moves is the light in the lamps at the sides, slowly, and never near the board.
+ * It has no hazard, and while a match is on nothing in it moves. Only for a player walking on (`Entrance`)
+ * do its lights go over to their colour.
  */
 export type StageId = Exclude<HallId, "sports-hall">;
 
@@ -100,13 +103,14 @@ export function createBigStage(id: StageId, { boardRadius, createCanvas }: Venue
     new THREE.MeshStandardMaterial({ color: look.metal, metalness: 0.8, roughness: 0.32 }),
   );
   buildOrnament(kit, look, metal);
-  buildSurround(kit, look, boardRadius, metal);
+  const ring = buildSurround(kit, look, boardRadius, metal);
   const lamps = buildTowers(kit, look);
-  buildStage(kit, look, metal);
+  const edge = buildStage(kit, look, metal);
+  const beams = buildBeams(kit);
   buildTables(kit, look);
 
   kit.light(new THREE.HemisphereLight(look.air, 0x0a0a12, 0.5));
-  boardLamp(kit, {
+  const spot = boardLamp(kit, {
     colour: 0xfff4e4,
     intensity: 13,
     at: [0, centre + 0.85, look.lampZ],
@@ -116,7 +120,11 @@ export function createBigStage(id: StageId, { boardRadius, createCanvas }: Venue
   });
   const side = new THREE.PointLight(look.side, 0.8, 0, 2);
   side.position.set(1.25, centre - 0.5, 0.95);
-  kit.light(side);
+  const wash = kit.light(side);
+  const [spotFull, washFull] = [spot.full, wash.full];
+  const usual = new THREE.Color(look.side);
+  const theirs = new THREE.Color();
+  const shine = new THREE.Color();
 
   const outer = outerRadius(boardRadius);
   return {
@@ -132,11 +140,28 @@ export function createBigStage(id: StageId, { boardRadius, createCanvas }: Venue
       if (r < outer) return FRONT;
       return WALL_Z;
     },
-    show({ timeMs, level, reducedMotion }) {
-      lamps.forEach((lamp, i) => {
-        lamp.gain = lampSwell(timeMs, i / lamps.length, reducedMotion);
-      });
+    show({ level, entrance = null }) {
+      const share = entrance?.share ?? 0;
+      picture.gain = look.screenGain * (1 - 0.6 * share);
+      spot.full = spotFull * (1 - 0.6 * share);
+      wash.full = washFull * (1 + 3 * share);
       kit.dim(level);
+      side.color.copy(usual);
+      beams.mesh.visible = share > 0;
+      if (entrance === null || share === 0) return;
+      stageColour(entrance, theirs);
+      side.color.lerp(theirs, share);
+      const goOver = ({ material }: Glow, bright: number): void => {
+        material.color.lerp(shine.copy(theirs).multiplyScalar(bright * level), share);
+      };
+      goOver(ring, 1.5);
+      goOver(edge, 1.5);
+      lamps.forEach(({ glass, haze }, i) => {
+        const bright = chase(entrance.ms, lamps.length - i, lamps.length);
+        goOver(glass, 1.6 * bright);
+        goOver(haze, 1.2 * bright);
+      });
+      beams.glow.material.color.copy(theirs).multiplyScalar(0.8 * share * level);
     },
     dispose: () => kit.dispose(),
   };
@@ -150,10 +175,55 @@ export function stageMaterial(x: number, y: number, boardRadius: number): MissSu
   return "metal";
 }
 
-/** How bright a group of the towers' lamps is: the light walks slowly up them. Steady with reduced motion. */
-export function lampSwell(timeMs: number, offset: number, reducedMotion: boolean): number {
-  if (reducedMotion) return 0.9;
-  return 0.86 + 0.24 * Math.sin((timeMs / 5200 - offset) * Math.PI * 2);
+/** A walk-on colour as light: a dark one would leave the stage black. */
+function stageColour({ colour }: Entrance, into: THREE.Color): void {
+  const hsl = { h: 0, s: 0, l: 0 };
+  into.set(colour).getHSL(hsl);
+  into.setHSL(hsl.h, Math.min(1, hsl.s * 1.35), Math.min(0.72, Math.max(0.5, hsl.l)));
+}
+
+/** The beams behind the board that only a walk-on has, in front of the screens. */
+function buildBeams(kit: VenueKit): { readonly glow: Glow; readonly mesh: THREE.Mesh } {
+  const glow = kit.glow({
+    map: kit.texture(1024, 330, drawBeams),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const mesh = kit.mesh(
+    new THREE.PlaneGeometry(SCREEN.half * 2, SCREEN.top - SCREEN.bottom),
+    glow.material,
+  );
+  mesh.name = "beams";
+  mesh.position.set(0, BOARD_CENTRE_HEIGHT + (SCREEN.top + SCREEN.bottom) / 2, WALL_Z + 0.006);
+  mesh.visible = false;
+  return { glow, mesh };
+}
+
+function drawBeams(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "lighter";
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const x = w / 2 + side * w * (0.09 + i * 0.075);
+      const lean = side * w * (0.03 + i * 0.03) * (i % 2 === 0 ? 1 : -0.7);
+      const beam = ctx.createLinearGradient(0, h, 0, 0);
+      beam.addColorStop(0, "rgba(255, 255, 255, 0.15)");
+      beam.addColorStop(1, "rgba(255, 255, 255, 0.015)");
+      ctx.fillStyle = beam;
+      // Several over each other, so the edges are soft.
+      for (let wide = 1; wide <= 7; wide++) {
+        ctx.beginPath();
+        ctx.moveTo(x - wide, h);
+        ctx.lineTo(x + wide, h);
+        ctx.lineTo(x + lean + wide * 7.5, 0);
+        ctx.lineTo(x + lean - wide * 7.5, 0);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.globalCompositeOperation = "source-over";
 }
 
 /** Round the board: black felt, a ring of light, enamel with studs, and a metal rim. */
@@ -162,7 +232,7 @@ function buildSurround(
   look: StageLook,
   boardRadius: number,
   metal: THREE.Material,
-): void {
+): Glow {
   const { own, room } = kit;
   const centre = BOARD_CENTRE_HEIGHT;
   const inner = boardRadius + SURROUND.gap;
@@ -228,6 +298,7 @@ function buildSurround(
     );
   }
   room.add(studs);
+  return glow;
 }
 
 /** What stands out behind the surround, and gives each event its outline. */
@@ -256,8 +327,14 @@ function buildOrnament(kit: VenueKit, look: StageLook, metal: THREE.Material): v
   });
 }
 
+/** A row of lamps on the towers: their glass, and their light in the haze. */
+interface TowerLamp {
+  readonly glass: Glow;
+  readonly haze: Glow;
+}
+
 /** Two towers of scaffolding at the sides, with their lamps. */
-function buildTowers(kit: VenueKit, look: StageLook): { gain: number }[] {
+function buildTowers(kit: VenueKit, look: StageLook): TowerLamp[] {
   const { own, room } = kit;
   const centre = BOARD_CENTRE_HEIGHT;
   const tube = own(new THREE.CylinderGeometry(0.0062, 0.0062, 1, 7));
@@ -336,12 +413,15 @@ function buildTowers(kit: VenueKit, look: StageLook): { gain: number }[] {
       put(hazes, k, 0.0615);
     });
     room.add(lenses, hazes);
-    return [glass, haze];
+    // Seen from the side of the eye they are lamps, and no more than that.
+    glass.gain = 0.5;
+    haze.gain = 0.38;
+    return [{ glass, haze }];
   });
 }
 
 /** The front of the stage, with a line of light along its edge. */
-function buildStage(kit: VenueKit, look: StageLook, metal: THREE.Material): void {
+function buildStage(kit: VenueKit, look: StageLook, metal: THREE.Material): Glow {
   const { own } = kit;
   const centre = BOARD_CENTRE_HEIGHT;
   const depth = STAGE.front - WALL_Z;
@@ -364,6 +444,7 @@ function buildStage(kit: VenueKit, look: StageLook, metal: THREE.Material): void
   line.position.set(0, centre + STAGE.top - 0.015, STAGE.front + 0.001);
   const trim = kit.box(SCREEN.half * 2, 0.006, 0.006, metal);
   trim.position.set(0, centre + STAGE.top - 0.002, STAGE.front);
+  return edge;
 }
 
 /**
