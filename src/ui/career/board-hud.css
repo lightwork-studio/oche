@@ -10,7 +10,13 @@
   flex-direction: column;
   align-items: flex-start;
   gap: calc(6 * var(--u));
-  max-width: calc(268 * var(--u));
+}
+
+/* As wide as the longer name asks for. */
+.career-board-foot {
+  position: relative;
+  min-width: calc(230 * var(--u));
+  max-width: calc(360 * var(--u));
 }
 
 .career-board-score,
@@ -22,6 +28,8 @@
 
 .career-board-event,
 .career-board-round {
+  width: 0;
+  min-width: 100%;
   overflow: hidden;
   color: var(--kit-chalk-dim);
   font-size: var(--kit-text-2xs);
@@ -31,22 +39,24 @@
   white-space: nowrap;
 }
 
+.career-board-rows {
+  display: grid;
+  grid-template-columns: auto 1.5em calc(40 * var(--u)) calc(44 * var(--u));
+  column-gap: calc(8 * var(--u));
+}
+
+.career-board[data-sets="true"] .career-board-rows {
+  grid-template-columns: auto 2em 2em calc(44 * var(--u));
+}
+
 .career-board-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1.5em calc(40 * var(--u)) calc(44 * var(--u));
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  column-gap: calc(8 * var(--u));
   padding-left: calc(12 * var(--u));
   color: var(--kit-chalk-dim);
-}
-
-.career-board[data-sets="true"] .career-board-row {
-  grid-template-columns: minmax(0, 1fr) 2em 2em calc(40 * var(--u)) calc(44 * var(--u));
-}
-
-.career-board:not([data-sets="true"]) .career-board-sets {
-  display: none;
 }
 
 .career-board-head[hidden] {
@@ -113,6 +123,15 @@
   font-size: var(--kit-text-2xs);
 }
 
+.career-board:not([data-sets="true"]) .career-board-sets {
+  display: none;
+}
+
+/* With sets to show, the averages would be a number too many. The break has them. */
+.career-board[data-sets="true"] .career-board-average {
+  display: none;
+}
+
 .career-board-visit {
   display: flex;
   flex-wrap: wrap;
@@ -138,17 +157,18 @@
   text-align: right;
 }
 
-/* Out of the board to its right, on the line of the player's rest. */
+/* Out of the board to its right, on the line of the player's rest: over the opponent's row and the round. */
 .career-board-route {
   position: absolute;
-  top: 50%;
-  left: calc(100% + 14 * var(--u));
+  bottom: calc(12 * var(--u) + 1.15 * var(--kit-text-xl) + 1.5 * var(--kit-text-2xs));
+  left: calc(100% + 4 * var(--u));
   padding: calc(2 * var(--u)) calc(8 * var(--u));
   border-radius: var(--kit-radius-s);
   background: var(--kit-panel);
   color: var(--kit-good);
+  font-size: var(--kit-text-s);
+  font-weight: 600;
   white-space: pre;
-  transform: translateY(-50%);
 }
 
 .career-board-seconds {
@@ -221,8 +241,15 @@
   table-layout: fixed;
 }
 
-.career-board-stats :is(td, th) {
+.career-board-card .career-board-stats :is(td, th):is(td, th) {
   text-align: center;
+  vertical-align: middle;
+}
+
+/* The words between both players' numbers belong to the same line. */
+.career-board-card .career-board-stats th[scope="row"] {
+  padding: calc(7 * var(--u)) 0 var(--kit-space-2);
+  border-top: 1px dashed rgba(244, 234, 214, 0.2);
 }
 
 .career-board-card .hud-action {

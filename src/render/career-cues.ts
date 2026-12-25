@@ -41,9 +41,12 @@ export function careerCues(
 export const HEART_FROM = 0.14;
 const HEART_FULL = 0.5;
 
-/** How strongly the heart shows on the screen and in the ear, from 0 to 1. */
+/**
+ * How strongly the heart shows on the screen and in the ear, from 0 to 1. It rises quickly at first, so that
+ * somebody with a good nerve, whose heart never goes far, still feels a match dart.
+ */
 export function heartShown(level: number): number {
-  return Math.min(1, Math.max(0, (level - HEART_FROM) / (HEART_FULL - HEART_FROM)));
+  return Math.sqrt(Math.min(1, Math.max(0, (level - HEART_FROM) / (HEART_FULL - HEART_FROM))));
 }
 
 function visitOver(events: readonly PlayEvent[]): Visit | null {

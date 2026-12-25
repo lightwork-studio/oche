@@ -11,31 +11,47 @@ async function open(page: Page, scenario: string, seed = "career"): Promise<void
   await drawFrame(page);
 }
 
+/** Has the page show what a click or a key on it has done. Time stands still, so it draws only for a step. */
+async function settle(page: Page): Promise<void> {
+  await advance(page, 20);
+  await drawFrame(page);
+}
+
 type Until = "bull-over" | "card" | "dart";
 
 /**
  * Throws for the player, as they would with a steady hand: at the way out, at the bull for the start, and
  * at the treble twenty otherwise. It stops once the throw at the bull is over, at a card, or after a dart.
+ * What stands on the page changes with the frames, so it draws one wherever it has to look at it.
  */
 async function play(page: Page, until: Until): Promise<void> {
-  await page.evaluate((stop) => {
+  await drawFrame(page);
+  await page.evaluate(async (stop) => {
     const hook = window.__oche;
     if (!hook) throw new Error("no test hook on this page");
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const shown = (id: string): boolean => {
       const element = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
       return element !== null && !element.hidden;
     };
+    // The visit is only written down once the match is on.
+    let bull = !shown("visit");
     for (let i = 0; i < 1500; i++) {
       const { game } = hook.state();
       if (game === null) return;
-      if (stop === "card" && shown("career-board-card")) return;
-      // The visit is only written down once the match is on.
-      if (stop === "bull-over" && shown("visit")) return;
+      if (bull) {
+        await frame();
+        bull = !shown("visit");
+      }
+      if (stop === "bull-over" && !bull) return;
+      if (stop === "card" && game.phase === "leg-over") {
+        await frame();
+        if (shown("career-board-card")) return;
+      }
       if (game.phase !== "aiming" || game.turn !== 0) {
         hook.advance(250);
         continue;
       }
-      const bull = !shown("visit");
       const at = bull ? { x: 0, y: 0 } : (game.checkout?.[0]?.aim ?? { x: 0, y: 103 });
       const p = hook.boardToViewport(at);
       hook.input({ type: "pointer-move", ...p });
@@ -50,6 +66,13 @@ async function play(page: Page, until: Until): Promise<void> {
     throw new Error("the match never gets there");
   }, until);
   await drawFrame(page);
+}
+
+/** The tournament, on the page before the player's match, which the office leads to. */
+async function openMatch(page: Page, seed?: string): Promise<void> {
+  await open(page, "career-tournament", seed);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
 }
 
 const left = (page: Page) => page.getByTestId("score-you-left");
@@ -72,7 +95,7 @@ test("a short match, from the throw at the bull to the result and on in the tour
   expect(score).toMatch(/^(2–[01]|[01]–2)$/);
   await advance(page, 500);
   await page.getByTestId("career-board-on").click();
-  await drawFrame(page);
+  await settle(page);
   await expect(page.getByTestId("career-match-result")).toBeVisible();
   await expect(page.getByTestId("career-final-score")).toHaveText(score ?? "");
   // From there the week goes on.
@@ -82,9 +105,9 @@ test("a short match, from the throw at the bull to the result and on in the tour
 
 test("a match that is left goes on where it was, also after a reload", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page, "career-tournament");
+  await openMatch(page);
   await page.getByTestId("career-take-play").click();
-  await drawFrame(page);
+  await settle(page);
   await play(page, "bull-over");
   await play(page, "dart");
   await advance(page, 600);
@@ -93,10 +116,10 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   expect(Number(stood)).toBeLessThan(501);
 
   await page.keyboard.press("Escape");
-  await drawFrame(page);
+  await settle(page);
   await expect(page.getByTestId("pause-menu")).toBeVisible();
   await page.getByTestId("career-board-leave").click();
-  await drawFrame(page);
+  await settle(page);
   const back = page.getByTestId("career-take-play");
   await expect(back).toHaveText("Back to the board");
 
@@ -105,7 +128,7 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await drawFrame(page);
   await expect(back).toHaveText("Back to the board");
   await back.click();
-  await drawFrame(page);
+  await settle(page);
   await expect(left(page)).toHaveText(stood ?? "");
   await expect(page.getByTestId("visit")).toBeVisible();
 
@@ -118,33 +141,33 @@ test("a match that is left goes on where it was, also after a reload", async ({ 
   await waitForReady(page);
   await drawFrame(page);
   await back.click();
-  await drawFrame(page);
+  await settle(page);
   await expect(left(page)).toHaveText(later ?? "");
 });
 
 test("a match can be joined at its deciding leg, given up, and simulated", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page, "career-tournament", "simulated");
+  await openMatch(page, "simulated");
   await page.getByTestId("career-take-join").click();
-  await drawFrame(page);
+  await settle(page);
   // Two legs each, and no throw at the bull any more.
   await expect(page.getByTestId("score-you-legs")).toHaveText("2");
   await expect(page.getByTestId("score-them-legs")).toHaveText("2");
   await expect(page.getByTestId("visit")).toBeVisible();
 
   await page.keyboard.press("Escape");
-  await drawFrame(page);
+  await settle(page);
   await page.getByTestId("career-board-give-up").click();
   await page.getByTestId("career-board-no").click();
   await expect(page.getByTestId("career-board-question")).toBeHidden();
   await page.getByTestId("career-board-give-up").click();
   await page.getByTestId("career-board-yes").click();
-  await drawFrame(page);
+  await settle(page);
   await expect(page.getByTestId("career-final-score")).toHaveText("2–3");
 
-  await open(page, "career-tournament", "join-1");
+  await openMatch(page, "join-1");
   await page.getByTestId("career-take-simulate").click();
-  await drawFrame(page);
+  await settle(page);
   await expect(page.getByTestId("career-match-result")).toBeVisible();
 });
 
@@ -169,7 +192,7 @@ test("the opponent's visit goes at the player's pace, and a click skips it", asy
   expect((await readState(page)).game?.turn).toBe(1);
 
   await page.keyboard.press("Escape");
-  await drawFrame(page);
+  await settle(page);
   await page.getByTestId("opponent-pace").selectOption("instant");
   await page.getByTestId("resume").click();
   await advance(page, 2200);
@@ -198,17 +221,13 @@ test("the heart shows at the edge and is heard, but not with reduced motion", as
   await open(page, "career-decider");
   const beats = async (): Promise<number> =>
     (await readState(page)).sounds.filter((s) => s.name === "heartbeat").length;
-  await play(page, "dart");
-  await advance(page, 200);
-  for (let i = 0; i < 12 && (await readState(page)).game?.turn !== 0; i++) await advance(page, 500);
-  await advance(page, 1500);
+  await advance(page, 4000);
   await drawFrame(page);
   await expect(page.getByTestId("heartbeat")).toBeVisible();
   expect(await beats()).toBeGreaterThan(0);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "career-decider");
-  await play(page, "dart");
   await advance(page, 4000);
   await drawFrame(page);
   await expect(page.getByTestId("heartbeat")).toBeHidden();
@@ -220,12 +239,12 @@ test("the gamepad pauses, moves through the menu and goes back to the oche", asy
   await plugIn(page);
   await open(page, "career-board");
   await tap(page, PAD.menu);
-  await drawFrame(page);
+  await settle(page);
   await expect(page.getByTestId("pause-menu")).toBeVisible();
   await expect(page.getByTestId("pad-prompts")).toBeVisible();
   expect(await focused(page)).toBe("resume");
   await tap(page, PAD.a);
-  await drawFrame(page);
+  await settle(page);
   await expect(page.getByTestId("pause-menu")).toBeHidden();
 });
 
@@ -254,7 +273,8 @@ for (const scenario of ["career-bull", "career-board", "career-sets", "career-de
     await look("the oche");
     if (scenario === "career-board") {
       await page.keyboard.press("Escape");
-      await drawFrame(page);
+      await settle(page);
+      await expect(page.getByTestId("pause-menu")).toBeVisible();
       await look("the menu");
     }
     if (scenario === "career-sets") {

@@ -29,7 +29,11 @@ export function switchScenes(first: (go: GoTo) => SceneFactory): SceneFactory {
     };
     const own: Partial<SceneView> = {
       paused: () => wanted === null && (scene.paused?.() ?? false),
-      render: (again) => scene.render(settle() || again === true),
+      render(again) {
+        // First the change, then the scene to draw: it is another one afterwards.
+        const changed = settle();
+        return scene.render(changed || again === true);
+      },
     };
     return new Proxy({} as SceneView, {
       get: (_, key: keyof SceneView) => own[key] ?? scene[key],
