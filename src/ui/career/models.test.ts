@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { calendarOf, eventOf } from "./calendar-model";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { messagesOf, officeOf, stripOf } from "./office-model";
 import { historyOf, playerOf } from "./player-model";
-import { raceOf } from "./race-model";
+import { raceList, raceOf } from "./race-model";
 import { pickOf, rankingOf } from "./rankings-model";
 import { eventResultOf, lastEvents, matchResultOf } from "./results-model";
 import { type CareerSource, drawsIn, planIn } from "./source";
@@ -63,6 +64,25 @@ describe("the office", () => {
     expect(league?.list).toBeNull();
     expect(league?.rows).toHaveLength(8);
     expect(league?.rows.filter((r) => r.you)).toHaveLength(1);
+  });
+
+  it("says which list's places the race counts, where it isn't the World Ranking's", () => {
+    // A world of its own, since a ranking is only added up once for each.
+    const only = (name: RankingName) =>
+      raceOf({
+        ...tour,
+        career: { ...tour.career, world: { ...tour.career.world } },
+        tour: {
+          ...tour.tour,
+          ranking: (world, list) => (list === name ? tour.tour.ranking(world, "world") : []),
+        },
+      });
+    expect(only("world")).toMatchObject({ list: "world", about: null });
+    for (const list of ["floor", "continental"] as const) {
+      const race = only(list);
+      expect(race?.list).toBe(list);
+      expect(race?.about).toContain(`Places in the ${race === null ? "" : raceList(race)}. `);
+    }
   });
 });
 

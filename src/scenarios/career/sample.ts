@@ -1,6 +1,6 @@
 import { CAREER, TOUR } from "../../core/career/game";
 import { decodeCareer } from "../../core/career/save/save";
-import type { Career } from "../../core/career/types";
+import type { Career, MessageCause } from "../../core/career/types";
 import type { CareerSource } from "../../ui/career/source";
 import pub from "./saved/pub.txt?raw";
 import tour from "./saved/tour.txt?raw";
@@ -21,7 +21,13 @@ export type SampleName =
   /** The first weeks, in the pub and without a card. */
   | "pub"
   /** A sponsor waits for an answer. */
-  | "asks";
+  | "asks"
+  /** The tour does, with a card that was just won. */
+  | "card"
+  /** Nothing in the bank, and something owed to it. */
+  | "owing"
+  /** A match due, with everybody in the draw under the longest name somebody can have. */
+  | "names";
 
 export function sampleSource(name: SampleName): CareerSource {
   return { career: sampleCareer(name), api: CAREER, tour: TOUR };
@@ -48,13 +54,24 @@ export function sampleCareer(name: SampleName): Career {
     }
     case "asks":
       return withOffer(sampleCareer("tour"));
+    case "card": {
+      const career = sampleCareer("tour");
+      return withQuestion(career, { type: "card-won", until: career.world.season + 1 });
+    }
+    case "owing": {
+      const career = sampleCareer("tour");
+      return { ...career, money: { ...career.money, account: 0, debt: 140 } };
+    }
+    case "names": {
+      const career = sampleCareer("match");
+      const people = career.world.people.map((p) => ({ ...p, last: "Montgomery-Wim" }));
+      return { ...career, world: { ...career.world, people } };
+    }
   }
 }
 
 /** With an offer in the post that wants an answer, whatever else is there. */
 function withOffer(career: Career): Career {
-  const { season, week } = career.world;
-  const id = career.nextMessage;
   const offer = {
     id: 9000,
     sponsor: "Pocket's Pickled Eggs",
@@ -67,12 +84,15 @@ function withOffer(career: Career): Career {
     weeks: 0,
     runs: 52,
   } as const;
+  return withQuestion(career, { type: "sponsor-offer", offer });
+}
+
+function withQuestion(career: Career, cause: MessageCause): Career {
+  const { season, week } = career.world;
+  const id = career.nextMessage;
   return {
     ...career,
     nextMessage: id + 1,
-    messages: [
-      ...career.messages,
-      { id, season, week, cause: { type: "sponsor-offer", offer }, read: false, answer: null },
-    ],
+    messages: [...career.messages, { id, season, week, cause, read: false, answer: null }],
   };
 }

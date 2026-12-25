@@ -260,7 +260,8 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
   const last = report?.matches.at(-1);
   if (plan === null || report === null || last === undefined) return null;
   const { matches } = report;
-  const lines = career.money.lines.filter((l) => l.event === event);
+  // What a qualifier takes is paid and booked with the event it leads to.
+  const lines = career.money.lines.filter((l) => l.event === event || l.event === plan.feeds);
   const sum = (of: (kind: MoneyKind) => boolean): number =>
     lines.filter((l) => of(l.kind)).reduce((all, l) => all + l.amount, 0);
   const prize = sum((kind) => kind === "prize");
@@ -276,7 +277,10 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
     title: end?.title ?? last.round,
     won: end !== null,
     money: money(prize),
-    kept: keptText(prize, went),
+    kept:
+      plan.kind === "qualifier" && end !== null
+        ? `The way there is settled with ${within(planIn(source, plan.feeds ?? "")?.name ?? "the event")}.`
+        : keptText(prize, went),
     path: pathOf(source, report),
     figures: [
       { label: "Average", value: average(mean) },

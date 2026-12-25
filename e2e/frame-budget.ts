@@ -39,9 +39,11 @@ const NO_SCENE: readonly string[] = [
   "career-office",
   "career-pub",
   "career-asks",
+  "career-card",
   "career-calendar",
   "career-rankings",
   "career-draw",
+  "career-draw-names",
   "career-match",
   "career-result",
   "career-week-over",
@@ -49,6 +51,7 @@ const NO_SCENE: readonly string[] = [
   "career-history",
   "career-training",
   "career-money",
+  "career-owing",
 ];
 
 /** Fails when `frame`, one of `scenario`, is over the budget, or when nothing was drawn at all. */

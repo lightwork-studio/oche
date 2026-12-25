@@ -47,7 +47,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
             heading("The account"),
             text(el("span", "career-big", "career-account"), view.balance),
           ),
-          ...(view.debt === null ? [] : [line(view.debt, "career-problem", "career-debt")]),
+          ...(view.debt === null ? [] : [line(view.debt, "career-debt", "career-debt")]),
           line(view.line),
           pages,
         ),

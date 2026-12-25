@@ -80,6 +80,47 @@ export function drawIn({ career, tour }: CareerSource, event: EventId): EventDra
   return tour.drawOf(career.world, event);
 }
 
+/** The event that leads to another one, or null when there is none. */
+export function qualifierIn({ tour }: CareerSource, event: EventPlan): EventPlan | null {
+  return tour.calendar(event.season).find(({ feeds }) => feeds === event.id) ?? null;
+}
+
+/** Whether the player has lost in an event's qualifier. */
+export function lostQualifier(source: CareerSource, event: EventPlan): boolean {
+  const qualifier = qualifierIn(source, event);
+  return source.career.matches.some((m) => m.event === qualifier?.id && !m.won);
+}
+
+/** Whether the player has nothing left to play in an event: it is over, or they are out of it. */
+export function isDoneWith(source: CareerSource, event: EventPlan): boolean {
+  const { world } = source.career;
+  if (world.results.some(({ id }) => id === event.id) || lostQualifier(source, event)) return true;
+  const draw = world.running.find(({ id }) => id === event.id);
+  if (draw === undefined) return false;
+  const you = world.playerId;
+  let isIn = you !== null && draw.field.includes(you);
+  let table = false;
+  for (const round of draw.rounds) {
+    // In a table or a team night nobody is out before it ends.
+    const own =
+      round.kind === "group" || round.kind === "team"
+        ? undefined
+        : round.matches.find(({ a, b }) => a === you || b === you);
+    if (round.kind === "group" || round.kind === "team") {
+      table = true;
+      continue;
+    }
+    // Whoever isn't in a round may only come in later, but not after a table.
+    if (own === undefined) isIn = isIn && !table;
+    else if (own.result !== null) {
+      const [first, second] = own.result.score;
+      isIn = own.a === you ? first > second : second > first;
+    }
+    table = false;
+  }
+  return !isIn;
+}
+
 /** The draws there are to look at: those being played, then the finished ones, the newest first. */
 export function drawsIn({ career: { world } }: CareerSource): readonly EventId[] {
   return [...world.running, ...[...world.draws].reverse()].map(({ id }) => id);

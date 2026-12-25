@@ -33,7 +33,15 @@ import {
   weekDates,
 } from "./format";
 import { type RaceView, raceOf } from "./race-model";
-import { type CareerSource, calendarIn, drawIn, placeIn, planIn, playerIn } from "./source";
+import {
+  type CareerSource,
+  calendarIn,
+  drawIn,
+  isDoneWith,
+  placeIn,
+  planIn,
+  playerIn,
+} from "./source";
 
 /** The office: the week, the race, the messages and the season so far, as plain data. */
 export interface OfficeView {
@@ -164,7 +172,7 @@ function wayOf(source: CareerSource): WayView | null {
       now: i === (there ? 1 : 0),
     })),
     text: there
-      ? "Win a day of the final stage, or collect points on all of them."
+      ? "The first stage leads to the final one. There, both finalists of a day win a card, and the points over all its days give out the rest."
       : `The School is in January and costs ${money(cost)}. The best two of the Challenge Series, the tour without a card, don't need it.`,
   };
 }
@@ -232,9 +240,7 @@ function eventDays(source: CareerSource): readonly EventId[] {
 
 function weekRows(source: CareerSource, planned: readonly WeekSlot[]): readonly WeekRow[] {
   const rows: WeekRow[] = [];
-  const still = new Set(planned.flatMap((s) => (s.kind === "event" ? [s.event] : [])));
-  const slots = playedSlots(source, planned);
-  for (const slot of slots) {
+  for (const slot of playedSlots(source, planned)) {
     const last = rows.at(-1);
     if (slot.kind === "event") {
       if (last !== undefined && last.event === slot.event) {
@@ -248,8 +254,7 @@ function weekRows(source: CareerSource, planned: readonly WeekSlot[]): readonly 
         kind: "event",
         what: plan?.name ?? "Tournament",
         detail: plan === null ? "" : dayText(plan),
-        done:
-          !still.has(slot.event) || source.career.world.results.some(({ id }) => id === slot.event),
+        done: plan !== null && isDoneWith(source, plan),
         free: false,
         event: slot.event,
       });

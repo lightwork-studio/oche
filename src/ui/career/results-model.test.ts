@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { EventKind } from "../../core/career/tour/types";
 import type { Career, MatchLine, MoneyLine } from "../../core/career/types";
+import { playOn } from "../../scenarios/career/play-on";
 import { sampleSource } from "../../scenarios/career/sample";
 import { endedSince, eventResultOf, lastEvents, matchResultOf } from "./results-model";
-import { type CareerSource, calendarIn } from "./source";
+import { type CareerSource, calendarIn, planIn } from "./source";
 
 const after = sampleSource("after");
 const at = (career: Career): CareerSource => ({ ...after, career });
@@ -83,6 +84,32 @@ describe("the money of an event", () => {
   });
 });
 
+describe("the money of a qualifier", () => {
+  /** What is paid for it is booked under the event it leads to. */
+  const through = (won: boolean, more: readonly MoneyLine[]) => {
+    const source = finished("qualifier", won, more);
+    const { money } = source.career;
+    const main = planIn(source, source.career.events[0]?.event ?? "")?.feeds ?? "";
+    const lines = [...money.lines, { ...paid("event", -256), event: main }];
+    return resultOf(at({ ...source.career, money: { ...money, lines } }));
+  };
+
+  it("counts what the way there took for whoever goes out", () => {
+    expect(through(false, [])).toMatchObject({ money: "£0", kept: "£256 went on it." });
+    const prized = through(false, [paid("prize", 1000), paid("tax", -100)]);
+    expect(prized?.money).toBe("£1,000");
+    expect(prized?.kept).toContain("£356 went on");
+    expect(prized?.kept).toContain("+£644");
+  });
+
+  it("is settled with the event itself for whoever gets through", () => {
+    const view = through(true, []);
+    expect(view?.won).toBe(true);
+    expect(view?.kept).toMatch(/^The way there is settled with .+\.$/);
+    expect(view?.kept).not.toContain("nothing");
+  });
+});
+
 describe("the events that have ended", () => {
   const { career } = after;
   const events = lastEvents(after);
@@ -99,14 +126,7 @@ describe("the events that have ended", () => {
   it("are found over several weeks, each once", () => {
     const before = career.world;
     let later = career;
-    for (let i = 0; i < 60 && later.world.week < before.week + 4; i++) {
-      const waiting = after.api.waiting(later);
-      if (waiting.kind === "match") later = after.api.takeOn(later, "simulate");
-      else if (waiting.kind === "message") {
-        const [choice] = after.api.viewMessage(later, waiting.message).choices;
-        later = after.api.answer(later, waiting.message.id, choice?.id ?? "");
-      } else later = after.api.goOn(later);
-    }
+    for (const next of playOn(after, 4)) later = next;
     expect(later.world.week).toBe(before.week + 4);
     const all = endedSince(at(later), { season: before.season, week: before.week - 1 });
     expect(new Set(all).size).toBe(all.length);

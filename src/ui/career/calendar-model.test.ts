@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { TOUR } from "../../core/career/game";
 import type { EventKind } from "../../core/career/tour/types";
 import type { Career } from "../../core/career/types";
+import { enterPlanned } from "../../core/career/week/entries";
+import { schoolCost } from "../../core/career/week/events";
+import { playOn } from "../../scenarios/career/play-on";
 import { sampleSource } from "../../scenarios/career/sample";
 import { automaticOf, calendarOf, eventOf } from "./calendar-model";
 import { type CareerSource, calendarIn, drawIn } from "./source";
@@ -43,6 +47,98 @@ describe("what is entered by itself", () => {
     for (const { event } of soon) expect(eventOf(pub, event)?.text).toContain("by itself");
     const off = pub.api.setPlan(pub.career, { enter: [] });
     expect(calendarOf(at(pub, off), "all").rows.some((r) => r.says === "By itself")).toBe(false);
+  });
+});
+
+describe("the way through a qualifier", () => {
+  it("is said while it is played, and after going out or getting through", {
+    timeout: 30_000,
+  }, () => {
+    const said = new Set<string>();
+    for (const career of playOn(tour, 10)) {
+      const source = at(tour, career);
+      for (const plan of calendarIn(source)) {
+        if (plan.week !== career.world.week || drawIn(source, plan.id) !== null) continue;
+        const qualifier = calendarIn(source).find((p) => p.feeds === plan.id);
+        if (qualifier === undefined) continue;
+        const own = career.matches.filter((m) => m.event === qualifier.id);
+        const due = career.world.due?.event === qualifier.id;
+        if (!due && own.length === 0) continue;
+        const over = career.world.results.some(({ id }) => id === qualifier.id);
+        const stands = own.some((m) => !m.won) ? "out" : over ? "through" : "playing";
+        const words = { out: "You went out", through: "You're through", playing: "You're playing" };
+        const row = calendarOf(source, "all").rows.find((r) => r.event === plan.id);
+        if (row?.state !== "entered") continue;
+        expect(eventOf(source, plan.id)?.text, plan.name).toContain(words[stands]);
+        const says = { out: "Out", through: "Entered", playing: "In the qualifier" };
+        expect(row.says, plan.name).toBe(says[stands]);
+        said.add(stands);
+      }
+    }
+    expect([...said].sort()).toEqual(["out", "playing", "through"]);
+  });
+});
+
+describe("a week that has begun", () => {
+  it("offers nothing to enter that starts in it", () => {
+    const { season, week } = pub.career.world;
+    const rich = {
+      ...pub.career,
+      money: { ...pub.career.money, account: 5000 },
+      plan: { ...pub.career.plan, enter: [] },
+      world: { ...pub.career.world, entries: [] },
+      week: { ...pub.career.week, booked: [] },
+    };
+    const open = calendarIn(pub).find((p) => p.week === week && eventOf(at(pub, rich), p.id)?.can);
+    if (open === undefined) throw new Error(`nothing to enter in season ${season}, week ${week}`);
+    const begun = at(pub, { ...rich, week: { ...rich.week, stage: "playing" } });
+    const view = eventOf(begun, open.id);
+    expect(view).toMatchObject({ action: null, button: null });
+    expect(view?.text).toContain("too late");
+    const row = calendarOf(begun, "all").rows.find((r) => r.event === open.id);
+    expect(row?.says).toBe("Too late");
+  });
+});
+
+describe("the money for the School", () => {
+  /** An autumn week with so much in the bank, and nothing entered yet. */
+  const autumn = (week: number, account: number): CareerSource =>
+    at(pub, {
+      ...pub.career,
+      money: { ...pub.career.money, account },
+      plan: { ...pub.career.plan, enter: ["open", "school-first"] },
+      world: { ...pub.career.world, week, entries: [] },
+      week: { ...pub.career.week, booked: [] },
+    });
+
+  it("is kept back from what is entered by itself, which the calendar says", () => {
+    const fee = schoolCost(pub.career);
+    let [kept, entered] = [0, 0];
+    for (let week = 20; week <= 45; week++) {
+      for (const account of [fee - 100, fee + 1000]) {
+        const source = autumn(week, account);
+        const soon = calendarIn(source).filter(
+          (p) => p.kind === "open" && p.week >= week && p.week < week + 4,
+        );
+        const [plan] = soon;
+        if (plan === undefined || !pub.api.previewEvent(source.career, plan.id).ok) continue;
+        const says = calendarOf(source, "all").rows.find((r) => r.event === plan.id)?.says;
+        const text = eventOf(source, plan.id)?.text ?? "";
+        // What the standing plan then really does.
+        const { entries } = enterPlanned(TOUR, source.career).world;
+        if (entries.includes(plan.id)) {
+          entered++;
+          expect(says, `week ${week}`).toBe("By itself");
+          expect(text.includes("School's fee"), `week ${week}`).toBe(week >= 26 || plan.week >= 29);
+        } else {
+          kept++;
+          expect(says, `week ${week}`).toBe("Saving up");
+          expect(text, `week ${week}`).toContain("kept for the School");
+        }
+      }
+    }
+    expect(kept).toBeGreaterThan(0);
+    expect(entered).toBeGreaterThan(0);
   });
 });
 
@@ -142,6 +238,17 @@ describe("what an event takes", () => {
     const dearer = pub.api.buy(entered, { type: "travel", travel: "comfortable" });
     expect(dearer.week.booked).toEqual(entered.week.booked);
     expect(eventOf(at(pub, dearer), id)?.cost).toContain(`£${paid} paid, and back`);
+  });
+
+  it("is only given back in part while something else needs the same trip", () => {
+    const night = pub.career.world.entries.find((id) => eventOf(pub, id)?.action === "leave") ?? "";
+    const booked = [{ event: night, paid: 90, travel: 60, way: "cheap", shares: false }] as const;
+    const source = at(pub, { ...pub.career, week: { ...pub.career.week, booked } });
+    const api = { ...pub.api, previewLeave: () => ({ ok: true, refund: 30, why: null }) };
+    const cost = eventOf({ ...source, api }, night)?.cost;
+    expect(cost).toContain("£90 paid. If you withdraw, £30 comes back");
+    expect(cost).toContain("something else");
+    expect(cost).not.toContain("and back");
   });
 
   it("says how tired it makes, before and after entering", () => {
