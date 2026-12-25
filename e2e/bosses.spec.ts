@@ -207,8 +207,8 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("quirk-detail")).toHaveText(
         quirkDetail(GAME_CONTENT.get("last-orders")),
       );
-      await expect(page.getByTestId("player-0")).toContainText("starts");
-      await expect(page.getByTestId("player-1")).not.toContainText("starts");
+      await expect(page.getByTestId("player-0")).toContainText("Starts");
+      await expect(page.getByTestId("player-1")).not.toContainText("Starts");
     });
   }
 
@@ -244,6 +244,39 @@ test.describe("a boss", () => {
     expect(after?.darts.at(-1)?.stuck).toBe(true);
     expect(after?.scores[0]).toBe(before?.scores[0]);
     expect(after?.visitTotal).toBe(before?.visitTotal);
+  });
+
+  test("asks for a number: the board lights it, and a dart in it is the answer", async ({
+    page,
+  }) => {
+    await open(page, "rule-quiz-night");
+    await expect(page.getByTestId("quirk-name")).toHaveText("Quiz Night");
+    const asked = (await readState(page)).run?.marks.asked ?? 0;
+    expect(asked).toBeGreaterThan(0);
+    await expect(page.getByTestId("quirk-status")).toHaveText(`The question: ${asked}`);
+
+    await throwAt(page, singleOf(asked));
+    const { run, game } = await readState(page);
+    expect(game?.darts.at(-1)?.stuck).toBe(true);
+    await expect(page.getByTestId("quirk-status")).toHaveText(/^Right/);
+    expect(run?.marks.asked).toBeNull();
+  });
+
+  test("buries numbers: they lie under snow, and a dart in one scores nothing", async ({
+    page,
+  }) => {
+    await open(page, "rule-snowed-under");
+    await expect(page.getByTestId("quirk-name")).toHaveText("Snowed Under");
+    const before = await readState(page);
+    // The leg's shuffled board has these two in each other's place, so both beds are under the snow.
+    expect(before.run?.marks.buried).toEqual([20, 4]);
+    const [snow = 0, open18 = 0] = await brightness(page, [singleOf(4), singleOf(18)]);
+    expect(snow).toBeGreaterThan(open18 * 1.1);
+
+    await throwAt(page, singleOf(4));
+    const after = await readState(page);
+    expect(after.game?.darts).toHaveLength((before.game?.darts.length ?? 0) + 1);
+    expect(after.game?.scores[0]).toBe(before.game?.scores[0]);
   });
 
   test("is beaten with a fanfare and a sound of their own", async ({ page }) => {
