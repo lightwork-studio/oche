@@ -1439,14 +1439,14 @@
    over the buttons at 1280 by 720, with room for a line or two that breaks. */
 .hud-shop-sets {
   display: grid;
-  gap: calc(5 * var(--u));
+  gap: calc(4 * var(--u));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .hud-set {
-  padding: calc(5 * var(--u)) calc(10 * var(--u));
+  padding: var(--kit-space-1) calc(10 * var(--u));
   border-radius: var(--kit-radius-s);
   background: var(--kit-tint);
 }

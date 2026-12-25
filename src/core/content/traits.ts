@@ -66,7 +66,7 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "Your bull and your outer bull are 20% wider.",
+        description: "Your bull and outer bull are 20% wider.",
         effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, bull: 1.2, outerBull: 1.2 } },
       },
       {
@@ -118,7 +118,7 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "The aim sways 20% less from dart two on.",
+        description: "From dart two, the aim sways 20% less.",
         effect: { type: "later-darts-steady", numbers: { factor: 0.8 } },
       },
       {

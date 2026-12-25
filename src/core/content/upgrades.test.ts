@@ -967,7 +967,8 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
       ? ["every ring of yours is"]
       : Object.entries(n)
           .filter(([, f]) => f !== 1)
-          .map(([ring]) => `our ${RING_WORDS[ring]}`)),
+          // Your bull and outer bull: one "your" does for both.
+          .map(([ring]) => `${ring === "outerBull" ? "" : "our "}${RING_WORDS[ring]}`)),
     ...Object.values(n)
       .filter((f) => f !== 1)
       .map((f) => `${percent(f - 1)}`),
@@ -1056,7 +1057,9 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
     `trebles score ${percent((n.factor ?? 1) - 1)} more next visit`,
     `more than ${n.above} left`,
   ],
-  "later-darts-steady": (n) => [`sways ${percent(1 - (n.factor ?? 1))} less from dart two on`],
+  "later-darts-steady": (n) => [
+    `From dart two, the aim sways ${percent(1 - (n.factor ?? 1))} less`,
+  ],
   "crowd-steady": (n) => [`up to ${percent(1 - (n.factor ?? 1))} less when it is full`],
   "due-treble": (n) => [
     `without a treble widens your treble ring by ${percent(n.step ?? 0)}`,
