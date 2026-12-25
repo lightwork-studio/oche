@@ -542,7 +542,7 @@ describe("findCheckout with scoring effects", () => {
       };
     const [inHand, then] = [times(1), times(7)];
     const after = () => ({ scorer: then, steps: [] });
-    expect(findCheckoutAcross(20 + 7 * 40, 2, board, inHand, [], after)).not.toBeNull();
+    expect(findCheckoutAcross(20 + 7 * (60 + 40), 3, board, inHand, [], { after })).not.toBeNull();
     expect(checkoutSolver(board, inHand)).toBe(checkoutSolver(board, times(1)));
     expect(checkoutSolver(board, then)).not.toBe(checkoutSolver(board, times(7)));
   });

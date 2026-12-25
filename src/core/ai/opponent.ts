@@ -195,7 +195,8 @@ export function opponentAim(
  * `spread` makes this dart scatter that much wider than the profile does, for a rival whom the
  * leg's hazards trouble (`OcheConditions.rivalScatter`). They throw worse and don't know it: they
  * aim where they would without it, so the beds aren't ranked again for every spread. `favour` is the
- * number they throw at when they play for score (`OcheConditions.rivalAim`).
+ * number they throw at when they play for score (`OcheConditions.rivalAim`), and `favourSpread` widens
+ * or narrows the darts that go there on top (`OcheConditions.rivalAimScatter`).
  */
 export function opponentThrow(
   state: MatchState,
@@ -205,9 +206,10 @@ export function opponentThrow(
   scorer: HitScorer = scoredHit,
   spread = 1,
   favour = NO_AIM,
+  favourSpread = 1,
 ): OpponentDart {
   const choice = opponentAim(state, geometry, profile, scorer, favour);
-  const sigma = choice.sigma * spread;
+  const sigma = choice.sigma * spread * (goesAt(choice, favour) ? favourSpread : 1);
   const landing = sampleLanding(choice.target.aim, sigma, rng);
   return { ...choice, sigma, aim: choice.target.aim, landing, hit: hitTest(landing, geometry) };
 }
@@ -279,8 +281,12 @@ export function followsFavour(
   favour: number,
 ): boolean {
   if (favour === NO_AIM) return false;
-  const { mode, target } = chooseAim(remaining, dartsLeft, geometry, scatter, scorer, favour);
-  return mode === "score" && target.label === favourLabel(favour);
+  return goesAt(chooseAim(remaining, dartsLeft, geometry, scatter, scorer, favour), favour);
+}
+
+/** Whether `aim` is at the number `favour` and for score. */
+function goesAt({ mode, target }: OpponentAim, favour: number): boolean {
+  return favour !== NO_AIM && mode === "score" && target.label === favourLabel(favour);
 }
 
 function favourLabel(favour: number): string {

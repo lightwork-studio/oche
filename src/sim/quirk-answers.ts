@@ -5,6 +5,7 @@ import { type RunState, startRun } from "../core/run/run";
 import { resumeRunSession } from "../core/run/session";
 import { type AimChoice, answering } from "./answers";
 import { chooseTarget, dartInHand } from "./bot";
+import { EVEN_RIVALS } from "./dealt";
 import { createHumanBot, humanThrow } from "./human";
 import { skillPolicy } from "./policy";
 import { type LegLog, playLeg } from "./run";
@@ -71,4 +72,18 @@ export function quirkAnswerTest(
     }
   }
   return won;
+}
+
+/** Legs in 100 an answer has to win on top. */
+export const WORTH = 5;
+
+/**
+ * Legs in 100 the answer to `quirk` wins on top at `skill`, against somebody as strong, over `legs` legs.
+ * With 400 it is off by two or three in 100 either way, with 1,600 by about one.
+ */
+export function worth(quirk: string, skill: number, legs: number): number {
+  const rival = EVEN_RIVALS[skill];
+  if (rival === undefined) throw new Error(`no even rival for skill ${skill}`);
+  const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", legs);
+  return ((won.answers - won.ignores) / legs) * 100;
 }

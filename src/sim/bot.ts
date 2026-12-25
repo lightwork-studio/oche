@@ -137,7 +137,7 @@ export function dartInHand(state: PlayState, config: PlayConfig): InHand {
   const pipeline = pipelineOf(config);
   const scorer = pipeline.scorer(state.effects, info);
   const house = houseRules(pipeline).scorer(state.effects, info);
-  const plan = routePlan(pipeline, state.effects, info);
+  const plan = routePlan(pipeline, state.effects, info, state.geometry);
   return { remaining, dartsLeft: visit.dartsAllowed - visit.darts.length, scorer, house, plan };
 }
 
@@ -258,7 +258,7 @@ export function chooseTarget(
   const route =
     planning === "naive"
       ? findCheckout(remaining, dartsLeft, geometry, house)
-      : findCheckoutAcross(remaining, dartsLeft, geometry, scorer, plan.steps, plan.after);
+      : findCheckoutAcross(remaining, dartsLeft, geometry, scorer, plan.steps, plan);
   return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer, house);
 }
 

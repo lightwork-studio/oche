@@ -245,6 +245,9 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         );
       }
     }
+    if (effect.raises !== undefined && !(effect.raises >= 1)) {
+      throw new RangeError(`effect "${effect.id}": raises must be at least 1: ${effect.raises}`);
+    }
     for (const step of effect.scoreSteps ?? []) {
       if (!Number.isFinite(step)) {
         throw new RangeError(`effect "${effect.id}": a score step must be finite: ${step}`);

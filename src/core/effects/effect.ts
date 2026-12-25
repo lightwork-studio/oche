@@ -136,6 +136,13 @@ export interface Effect<S extends EffectState = EffectState> {
    * what the dart hits and its place in the visit, but not by the score left: many routes share it.
    */
   stateAfter?(hit: Hit, ctx: RouteContext<S>): S;
+  /**
+   * With `stateAfter`: at most how many times as much the best bed scores after a dart as before it. 1 when
+   * a dart only shuts or lowers something. It also promises that a dart lets no single, treble or 25 finish
+   * that couldn't before. It spares the checkout hint most of its work: it needn't look for a route where
+   * none can be. Left out, it looks everywhere.
+   */
+  readonly raises?: number;
   modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;
