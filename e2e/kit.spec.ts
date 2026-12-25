@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
+import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { quirkDescription } from "../src/core/content/quirks";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { UI_FONTS } from "../src/ui/fonts";
 import { PRODUCTION_PORT } from "./ports";
 import { advance, expect, scenarioUrl, stableScreenshot, test, waitForReady } from "./support";
@@ -12,6 +15,9 @@ import { advance, expect, scenarioUrl, stableScreenshot, test, waitForReady } fr
 const SLOW_PAGE = { timeout: 30_000 };
 /** The limit of a test that waits like that several times over. */
 const SLOW_TEST_MS = 120_000;
+
+const longest = (texts: readonly string[]): string =>
+  texts.reduce((a, b) => (b.length > a.length ? b : a));
 
 /** The page's font faces with how far each has loaded, as `Family weight status`. */
 async function fontFaces(page: Page): Promise<string[]> {
@@ -302,10 +308,17 @@ test.describe("the UI kit", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(600);
   });
 
-  for (const [width, height] of [
-    [800, 600],
-    [1024, 768],
-    [1280, 1024],
+  // The largest writing has room beside the plate alone, so not in a squarer window than these.
+  for (const [width, height, sizes] of [
+    [800, 600, ["normal", "large"]],
+    [1024, 768, ["normal", "large"]],
+    [1000, 900, ["normal", "large"]],
+    [1280, 1024, ["normal", "large"]],
+    [1400, 1000, ["normal", "large"]],
+    [1440, 1000, ["normal", "large"]],
+    [1500, 1000, ["normal", "large"]],
+    [1280, 800, TEXT_SIZES],
+    [1280, 720, TEXT_SIZES],
   ] as const) {
     test(`the league plate stays clear of the opponent cards at ${width}×${height}, whoever is on them`, async ({
       page,
@@ -313,37 +326,51 @@ test.describe("the UI kit", () => {
       await page.setViewportSize({ width, height });
       await page.goto(scenarioUrl("run-choice", "1"));
       await waitForReady(page);
-      const plate = await page.getByTestId("run-bar").boundingBox();
-      const card = await page.locator(".hud-screen-card").boundingBox();
-      if (plate === null || card === null) throw new Error("the plate or the card isn't on screen");
-      expect(plate.y).toBeGreaterThanOrEqual(0);
-      expect(plate.y + plate.height).toBeLessThanOrEqual(card.y);
-
-      // With every habit and strength beside every twist, on both cards.
+      // With every habit and strength beside every twist, on both cards, and the longest venue and small talk.
       const over = await page.evaluate(
-        ({ habits, twists }) => {
+        ({ sizes, habits, twists, about, venue }) => {
           const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+          const [root] = all("[data-text-size]");
           const [bar] = all('[data-testid="run-bar"]');
+          const [place] = all('[data-testid="run-venue"]');
           const [screen] = all(".hud-screen-card");
+          const abouts = all(".hud-opponent .hud-opponent-about");
           const lines = [all(".hud-opponent .hud-habit"), all(".hud-opponent-twist-text")];
-          if (!bar || !screen || lines.some((l) => l.length !== 2)) {
+          if (
+            !root ||
+            !bar ||
+            !place ||
+            !screen ||
+            [abouts, ...lines].some((l) => l.length !== 2)
+          ) {
             throw new Error("the cards aren't on show");
           }
-          return habits.flatMap((habit) =>
-            twists.flatMap((twist) => {
-              for (const e of lines[0] ?? []) e.textContent = habit;
-              for (const e of lines[1] ?? []) e.textContent = twist;
-              const top = screen.getBoundingClientRect().top;
-              const px = bar.getBoundingClientRect().bottom - top;
-              return px > 0 ? [`${px} px: ${habit} ${twist}`] : [];
-            }),
-          );
+          place.textContent = venue;
+          for (const e of abouts) e.textContent = about;
+          return sizes.flatMap((size) => {
+            root.dataset.textSize = size;
+            return habits.flatMap((habit) =>
+              twists.flatMap((twist) => {
+                for (const e of lines[0] ?? []) e.textContent = habit;
+                for (const e of lines[1] ?? []) e.textContent = twist;
+                const card = screen.getBoundingClientRect();
+                const plate = bar.getBoundingClientRect();
+                if (plate.top < 0 || card.bottom > innerHeight)
+                  return [`${size}: out of the window`];
+                const px = Math.min(plate.bottom - card.top, card.right - plate.left);
+                return px > 0 ? [`${size}, ${px} px: ${habit} ${twist}`] : [];
+              }),
+            );
+          });
         },
         {
+          sizes: [...sizes],
           habits: (["habit", "strength"] as const)
             .flatMap((kind) => GAME_CONTENT.ofKind(kind))
             .map((def) => `Habit: ${def.name}. ${quirkDescription(def)}`),
           twists: GAME_CONTENT.ofKind("twist").map((def) => def.description),
+          about: longest([...CAST.values()].map((c) => c.about)),
+          venue: longest(PLACEHOLDER_LADDER.venues.map((v) => v.name)),
         },
       );
       expect(over).toEqual([]);

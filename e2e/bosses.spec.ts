@@ -359,6 +359,18 @@ test.describe("a habit", () => {
     expect(banter).toBeNull();
   });
 
+  test("that has nothing to report says what to do about it, in every window", async ({ page }) => {
+    // As an open window's does while it is calm (`quirks.test.ts`).
+    await open(page, "habit-double-booked");
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      const at = `at ${width}×${height}`;
+      await expect.soft(page.getByTestId("quirk-status"), at).toBeHidden();
+      await expect.soft(page.getByTestId("quirk-detail"), at).toBeVisible();
+    }
+  });
+
   test("that books a double has it striped on the board, and the route goes round it", async ({
     page,
   }) => {

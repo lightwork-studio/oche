@@ -453,7 +453,8 @@ function createSession(
     },
     get quirkNow() {
       const id = oche.quirk?.id;
-      if (id === undefined || oche.state.phase === "leg-over") return [];
+      // The dart that wins the leg ends what the effects were doing.
+      if (id === undefined || oche.state.match.winner !== null) return [];
       const { inForce, effects } = oche.state;
       const { config, state } = oche;
       const { visitTimeMs, headStart } = conditionsOf(state, config);

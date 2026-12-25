@@ -390,7 +390,8 @@ describe("the one with the window open", () => {
     for (const wind of winds.slice(0, calm)) expect(wind).toBe(1);
     for (let n = calm; n < calm + cap; n++) expect(winds[n]).toBeGreaterThan(winds[n - 1] ?? 0);
     expect(new Set(winds.slice(calm + cap - 1)).size).toBe(1);
-    expect(statusAfter(...rounds(calm - 1))).toEqual(["Calm for now"]);
+    // Nothing to say while it is calm, so a squarer window shows what to do about it (`quirk.css`).
+    expect(statusAfter(...rounds(calm - 1))).toEqual([]);
     expect(statusAfter(...rounds(calm))).toEqual(["A draught: your aim sways"]);
   });
 
@@ -398,7 +399,7 @@ describe("the one with the window open", () => {
     for (const bull of ["Bull", "25"]) {
       const shut = [...rounds(calm + 1), `${bull} S20 S20`, "S1 S1 S1"];
       for (let n = 0; n < rest; n++) expect(windOf(...shut, ...rounds(n)), `${n}`).toBe(1);
-      expect(statusAfter(...shut)).toEqual(["Calm for now"]);
+      expect(statusAfter(...shut)).toEqual([]);
       expect(windOf(...shut, ...rounds(rest))).toBe(windOf(...rounds(calm)));
     }
     // The rival's bull shuts nothing.
@@ -420,10 +421,10 @@ describe("the one with the window open", () => {
         headStart: 0,
       });
     expect(says(before, states)).toEqual(["Shut from your next visit"]);
-    expect(says(states, states)).toEqual(["Calm for now"]);
+    expect(says(states, states)).toEqual([]);
     // A bull while it is calm has nothing to shut.
     const early = legAfter("ill-wind", ...rounds(calm - 1));
-    expect(says(early.states, play(early, "Bull").states)).toEqual(["Calm for now"]);
+    expect(says(early.states, play(early, "Bull").states)).toEqual([]);
   });
 });
 

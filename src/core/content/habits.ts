@@ -262,7 +262,8 @@ export const HABIT_WORDS: Readonly<Record<string, QuirkWords>> = Object.freeze({
       const { level } = inForce as WindState;
       // The two darts after the one in the bull still sway.
       if (level > 0 && (now as WindState).level < level) return ["Shut from your next visit"];
-      return [level > 0 ? `${WINDS[level - 1]}: your aim sways` : "Calm for now"];
+      // While it is calm, the panel has the room to say what shuts the window, also in a squarer one.
+      return level > 0 ? [`${WINDS[level - 1]}: your aim sways`] : [];
     },
   },
   "seen-it-before": {

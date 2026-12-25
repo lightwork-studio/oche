@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { summarizePlay } from "../core/play/play";
+import { autoplay } from "../core/run/autoplay";
 import { PLAYER } from "../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../core/run/save";
 import type { RunSession } from "../core/run/session";
@@ -51,6 +52,15 @@ describe("the boss scenarios", () => {
     expect(session.state.turn).toBe(PLAYER);
     expect(session.quirkNow).toEqual([`The ${session.shut[0]} is shut`]);
   });
+
+  it("say nothing more of a gale once the leg is won", () => {
+    const session = habitAtWork("ill-wind");
+    for (let n = 0; n < 20_000 && session.state.match.winner === null; n++) {
+      autoplay(session, 1, 1000 / 60);
+    }
+    expect(session.state.phase).toBe("visit-over");
+    expect(session.quirkNow).toEqual([]);
+  }, 60_000);
 
   it("show a double that is booked, and a gale, from saves the game loads", () => {
     const booked = habitAtWork("shuts-double");
