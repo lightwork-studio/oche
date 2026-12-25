@@ -76,6 +76,38 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./venues")).venueLeg("league-final"),
   },
   {
+    name: "venue-sports-hall",
+    description:
+      "A leg in the sports hall: the partition, the foam mats, the other boards and the referee's desk.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("sports-hall"),
+  },
+  {
+    name: "venue-stage-tour",
+    description:
+      "A leg on the big stage as most of the tour's events have it: royal blue and brass.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-tour"),
+  },
+  {
+    name: "venue-stage-thursday",
+    description: "A leg on the big stage on a league night: violet, with neon chevrons.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-thursday"),
+  },
+  {
+    name: "venue-stage-seaside",
+    description: "A leg on the big stage by the sea: a shell, the pier and the waves.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-seaside"),
+  },
+  {
+    name: "venue-stage-world",
+    description: "A leg on the big stage at the World Championship: green and gold, with a laurel.",
+    shotAtMs: 2000,
+    load: async () => (await import("./venues")).venueLeg("stage-world"),
+  },
+  {
     name: "throw-aim",
     description: "Aiming at the treble 20, with the reticle swayed off the aim point.",
     shotAtMs: 1500,
@@ -703,7 +735,8 @@ export const scenarios: readonly Scenario[] = [
     name: "career-result",
     description:
       "After a lost match: the score, both players' figures and the way through the draw.",
-    load: async () => (await import("./career/scenes")).careerAt("result", { kind: "match-result" }),
+    load: async () =>
+      (await import("./career/scenes")).careerAt("result", { kind: "match-result" }),
   },
   {
     name: "career-week-over",

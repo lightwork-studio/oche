@@ -86,8 +86,8 @@ import { createReticleOverlay } from "./reticle";
 import { SCREEN_GUARD_MS } from "./run-scene";
 import { crowdLevel, missSurface, type SoundWatch, shopCue, watchSounds } from "./sound-cues";
 import { createThrowShow } from "./throw-show";
-import type { VenueId } from "./venue";
-import { DEFAULT_VENUE } from "./venues";
+import type { RoomId } from "./venue";
+import { DEFAULT_VENUE, soundsLike } from "./venues";
 import type { RunView, SceneContext, SceneFactory, SceneView } from "./view";
 
 export interface ThrowSceneOptions {
@@ -107,7 +107,7 @@ export interface ThrowSceneOptions {
   /** Darts already played in the leg, ending on a finished visit (see `startPlay`). */
   readonly history?: readonly Hit[];
   /** Where the leg is played. The Back Room by default. */
-  readonly venue?: VenueId;
+  readonly venue?: RoomId;
 }
 
 /** The player against the default opponent, the player starting. */
@@ -121,12 +121,12 @@ export interface OcheGame {
   readonly config: PlayConfig;
   readonly state: PlayState;
   /** The venue of the leg at the oche. The scene moves there when it changes. */
-  readonly venue: VenueId;
+  readonly venue: RoomId;
   /**
    * While a screen waits, the venue of the leg that comes after it. The scene gets the room ready
    * behind the screen. Null or left out when there is nothing to get ready.
    */
-  readonly nextVenue?: VenueId | null;
+  readonly nextVenue?: RoomId | null;
   /**
    * How far the widest board of that leg reaches (`widestRadius`), where the game knows it: a room is built
    * to fit its board. Null or left out, the room fits the board on show.
@@ -618,7 +618,7 @@ export function ocheScene(
         if (game.paused === true) hushCrowd();
         const { state, config } = game;
         audio.setScene({
-          venue: game.venue,
+          venue: soundsLike(game.venue),
           mood: game.paused === true ? "paused" : game.waiting ? "calm" : "play",
           crowd: crowdLevel(state, config),
         });

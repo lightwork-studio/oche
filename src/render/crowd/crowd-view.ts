@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createRng } from "../../core/rng";
 import { EYE_HEIGHT } from "../camera";
-import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type VenueId } from "../venue";
+import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type RoomId } from "../venue";
 import {
   CROWD_START,
   type CrowdMood,
@@ -67,7 +67,7 @@ interface Person {
  * figure from the two lights its venue names (`seats.ts`), and dims with the room. `boardRadius` is
  * the board's outer edge in metres, which their hands keep clear of.
  */
-export function createCrowdView(id: VenueId, boardRadius: number): CrowdView {
+export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
   const { places, wears, clothes, rims, fanfare: style } = CROWDS[id];
   // Its own stream: who the crowd are never depends on the game, nor the game on them.
   const rng = createRng(`crowd:${id}`);

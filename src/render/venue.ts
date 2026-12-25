@@ -25,6 +25,16 @@ export const WALL_Z = -0.062;
 /** The four venues. A ladder's venues refer to their scenes by these IDs. */
 export type VenueId = "back-room" | "harbour-bar" | "ski-lodge" | "league-final";
 
+/**
+ * The halls a career's tour plays in: the leisure centre, and the big stage as each kind of event dresses
+ * it. They aren't on the ladder, and have no hazard of their own.
+ */
+export type HallId =
+  "sports-hall" | "stage-tour" | "stage-thursday" | "stage-seaside" | "stage-world";
+
+/** Every room with a board in it. */
+export type RoomId = VenueId | HallId;
+
 /** How far something has moved across the wall, in metres. */
 export interface Shift {
   readonly x: number;
@@ -57,7 +67,7 @@ export interface CrowdArea {
 }
 
 export interface Venue {
-  readonly id: VenueId;
+  readonly id: RoomId;
   /** Everything in the room but the board and the darts, its lights included. */
   readonly object: THREE.Object3D;
   /** How the board looks here. */

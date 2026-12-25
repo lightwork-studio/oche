@@ -1,5 +1,5 @@
 import { EYE_HEIGHT } from "../camera";
-import { BOARD_CENTRE_HEIGHT, OCHE_DISTANCE, type VenueId } from "../venue";
+import { BOARD_CENTRE_HEIGHT, type HallId, OCHE_DISTANCE, type RoomId } from "../venue";
 import type { FanfareStyle } from "./fanfare";
 import { FIGURE, type Headwear } from "./figure";
 
@@ -72,7 +72,72 @@ function row(
 
 const LAMP: Rim = { colour: 0xffc27a, from: [0, 0.75, -0.65], strength: 1.5 };
 
-export const CROWDS: Readonly<Record<VenueId, Crowd>> = {
+/** The hall in front of a big stage, in the light that its screens throw back. */
+const stageCrowd = (light: number, clothes: readonly number[]): Crowd => ({
+  places: [
+    ...row(
+      -0.92,
+      0.92,
+      0.66,
+      0.25,
+      [
+        -0.385, -0.38, -0.39, -0.395, -0.4, -0.41, -0.42, -0.43, -0.43, -0.43, -0.42, -0.41, -0.4,
+        -0.395, -0.39, -0.38, -0.385,
+      ],
+    ),
+    ...row(
+      -0.86,
+      0.86,
+      0.9,
+      0.25,
+      [
+        -0.43, -0.435, -0.44, -0.445, -0.45, -0.455, -0.455, -0.455, -0.45, -0.445, -0.44, -0.435,
+        -0.43,
+      ],
+    ),
+    ...row(
+      -0.9,
+      0.9,
+      1.14,
+      0.25,
+      [-0.48, -0.485, -0.49, -0.49, -0.495, -0.495, -0.49, -0.49, -0.485, -0.48],
+    ),
+  ],
+  wears: ["nothing", "nothing", "long-hair", "bun", "curls", "trilby"],
+  clothes,
+  rims: [
+    { colour: 0xffe2b4, from: [0, 0.8, -0.6], strength: 1.3 },
+    { colour: light, from: [0.85, 0.35, 0.05], strength: 0.8 },
+  ],
+  fanfare: "confetti",
+});
+
+const HALL_CROWDS: Readonly<Record<HallId, Crowd>> = {
+  // A working day: a few who wait for their own match, and the ones at the other boards.
+  "sports-hall": {
+    places: [
+      { x: -0.1, y: -0.45, z: 0.85, size: 0.33, facing: 0.15, wears: "flat-cap" },
+      { x: 0.11, y: -0.46, z: 0.95, size: 0.32, facing: -0.2, wears: "nothing" },
+      ...[-4.1, -2.35, -1.75, 1.9, 2.5, 4.3].map((x, i) => ({
+        x: (x * OCHE_DISTANCE) / (OCHE_DISTANCE + 3.7),
+        y: -0.012 - 0.014 * (i % 3),
+        z: -3.7,
+        size: 1.05,
+        facing: (x < 0 ? 0.25 : -0.25) * ((i % 2) * 2 - 1),
+      })),
+    ],
+    wears: ["nothing", "nothing", "curls", "long-hair"],
+    clothes: [0x8f2f36, 0x28455e, 0xd49a35, 0x2f6b56],
+    rims: [LAMP, { colour: 0xcff4e4, from: [0.3, 0.9, 0.2], strength: 0.7 }],
+    fanfare: "beer-mats",
+  },
+  "stage-tour": stageCrowd(0x4f8cff, [0x24304a, 0x3a2f4a, 0x4a3a2a, 0x2e3440]),
+  "stage-thursday": stageCrowd(0xff5cc4, [0x3a2450, 0x24304a, 0x4a1d38, 0x2e3440]),
+  "stage-seaside": stageCrowd(0xffa060, [0x1f4a52, 0x6a3a2a, 0x5a5236, 0x2e4048]),
+  "stage-world": stageCrowd(0x4fe09c, [0x1f3a30, 0x4a3a1c, 0x3a1c24, 0x2a2e3a]),
+};
+
+export const CROWDS: Readonly<Record<RoomId, Crowd>> = {
   // The regulars: a handful, on their own stools, and they all know each other.
   "back-room": {
     places: [
@@ -155,4 +220,5 @@ export const CROWDS: Readonly<Record<VenueId, Crowd>> = {
     ],
     fanfare: "confetti",
   },
+  ...HALL_CROWDS,
 };
