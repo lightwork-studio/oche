@@ -1,0 +1,312 @@
+import { overallOf } from "../player/attributes";
+import type { TourApi } from "../tour/api";
+import { groupOf, planOf } from "../tour/calendar";
+import type { EventId, EventPlan } from "../tour/types";
+import {
+  type Activity,
+  type Career,
+  type Contract,
+  type SeasonRecord,
+  type SeasonSoFar,
+  SLOTS,
+  type SlotDone,
+  type WeekSlot,
+} from "../types";
+import { personOf } from "../world/find";
+import type { Card, World } from "../world/types";
+import { enterPlanned, previewEvent, schoolPlanned, together } from "./entries";
+import { comingEvents, eventDays, INVITED, playedWith, schoolCost, TOUR_KINDS } from "./events";
+import { averageOf, finishingOf, NO_STATS, round2 } from "./matches";
+import { tell } from "./messages";
+import { canPay, DAY_WAGE, earn, LIVING, pay, payUpTo, receive } from "./money";
+import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
+import { giveUp, weeklyCosts } from "./shop";
+import { MONTH, offerFor, progressed } from "./sponsors";
+import {
+  addGains,
+  clampFreshness,
+  DRILL_TRAINS,
+  FRESHNESS,
+  freshnessOf,
+  gainsBetween,
+  gainsFrom,
+} from "./training";
+
+/**
+ * What a week does. In the stage `plan` its slots wait. `beginWeek` does them, the tour plays, and
+ * `endWeek` pays, counts and opens the next one.
+ */
+
+export const EMPTY_SEASON: SeasonSoFar = Object.freeze({
+  won: 0,
+  lost: 0,
+  stats: NO_STATS,
+  prize: 0,
+  titles: [],
+  results: [],
+});
+
+/** Marks in the World Ranking worth a message. */
+const MARKS = [1, 4, 8, 16, 32, 64] as const;
+/** How far ahead invitations come, in weeks. */
+const INVITED_AHEAD = 5;
+/** The week the School writes what it will cost. */
+const SCHOOL_WRITES = 40;
+/** The week it asks whether the player comes. It begins in week 1. */
+const SCHOOL_ASKS = 50;
+/** With this much in the account the boss asks whether the job is still needed. */
+const ENOUGH = 15_000;
+
+// --- Slots ------------------------------------------------------------------------------------------
+
+/** The week's five slots. What is done stays where it was done, and events come last. */
+export function weekSlots(tour: TourApi, career: Career): readonly WeekSlot[] {
+  const { world, plan, week, belongings } = career;
+  const days = eventDays(tour, world, world.season, world.week).slice(0, SLOTS);
+  const free = SLOTS - days.length;
+  const planned = plan.thisWeek ?? plan.standing;
+  return Array.from({ length: SLOTS }, (_, slot): WeekSlot => {
+    const done = week.done.find((d) => d.slot === slot) ?? null;
+    const day = days[slot - free];
+    if (done === null && day !== undefined) return { kind: "event", slot, event: day.event };
+    const wanted = done?.activity ?? planned[slot] ?? { do: "rest" };
+    // Without a job a day at work is a day off.
+    const activity: Activity =
+      done === null && wanted.do === "work" && !belongings.job ? { do: "rest" } : wanted;
+    return { kind: "activity", slot, activity, done };
+  });
+}
+
+/** Does the activity of a slot, at `factor` for a drill that was played. */
+export function doSlot(career: Career, slot: number, activity: Activity, factor = 1): Career {
+  let next = career;
+  let gains: SlotDone["gains"] = {};
+  if (activity.do === "train") {
+    gains = gainsFrom(learnerOf(career), DRILL_TRAINS[activity.drill], factor);
+    next = { ...next, attributes: addGains(career.attributes, gains) };
+    if (activity.drill === "practice-match") next = { ...next, form: formOf(next.form + 0.3) };
+  }
+  if (activity.do === "work") next = receive(next, "work", DAY_WAGE);
+  return {
+    ...next,
+    freshness: clampFreshness(next.freshness + freshnessOf(activity)),
+    week: { ...next.week, done: [...next.week.done, { slot, activity, factor, gains }] },
+  };
+}
+
+/** The week's own work, and the way to its events. */
+export function beginWeek(tour: TourApi, career: Career): Career {
+  let next = career;
+  for (const s of weekSlots(tour, career)) {
+    if (s.kind === "activity" && s.done === null) next = doSlot(next, s.slot, s.activity);
+  }
+  const { world, belongings } = next;
+  const trips = new Set(
+    eventDays(tour, world, world.season, world.week).map((d) => planOf(d.event).kind),
+  );
+  trips.delete("pub");
+  const tired = trips.size * FRESHNESS.travel[belongings.travel];
+  return known(tour, {
+    ...next,
+    freshness: clampFreshness(next.freshness + tired),
+    week: { ...next.week, stage: "playing" },
+  });
+}
+
+// --- What the world did -----------------------------------------------------------------------------
+
+/** The career with `world` in place of its own: the player's prize money, titles and card with it. */
+export function settled(tour: TourApi, career: Career, world: World): Career {
+  const id = idOf(world);
+  const before = new Set(career.world.results.map((r) => r.id));
+  // What it brings belongs to the week that was played, also when the world is in the next already.
+  const { season, week } = career.world;
+  let next: Career = { ...career, world: { ...world, season, week } };
+  for (const result of world.results) {
+    if (before.has(result.id)) continue;
+    const prize = result.payments.reduce((sum, [who, n]) => (who === id ? sum + n : sum), 0);
+    if (prize > 0) {
+      next = earn(next, "prize", prize, result.id);
+      next = { ...next, season: { ...next.season, prize: next.season.prize + prize } };
+    }
+    if (result.winner === id) {
+      next = { ...next, season: { ...next.season, titles: [...next.season.titles, result.id] } };
+      next = tell(next, { type: "title", event: result.id });
+    }
+  }
+  const [had, has] = [personOf(career.world, id).card, personOf(world, id).card];
+  const last = placeOf(tour, career.world) ?? career.lastWeek?.place[1] ?? null;
+  return { ...cardNews(next, had, has, last), world };
+}
+
+function cardNews(career: Career, had: Card | null, has: Card | null, place: number | null) {
+  const { plan } = career;
+  if (has === null) {
+    if (had === null) return career;
+    const kept = plan.enter.filter((k) => !TOUR_KINDS.includes(k));
+    const enter = [...new Set([...kept, "pub", "open"] as const)];
+    return tell({ ...career, plan: { ...plan, enter } }, { type: "card-lost", place });
+  }
+  if (had === null || had.since !== has.since) {
+    const won = tell(career, { type: "card-won", until: has.until });
+    return won.belongings.job ? tell(won, { type: "job", why: "card" }) : won;
+  }
+  if (has.until === had.until) return career;
+  const { seasons } = playerOf(career);
+  const line = seasons.find((s) => s.season === career.world.season);
+  return tell(career, { type: "card-kept", until: has.until, place: line?.place ?? place });
+}
+
+// --- The end of a week ------------------------------------------------------------------------------
+
+/** Pays and counts the week that is over, and opens the next, which `career.world` is in already. */
+export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "season" | "week">) {
+  const { world, lastWeek } = career;
+  const { season, week } = finished;
+  const place = placeOf(tour, world);
+  let next: Career = { ...career, world: { ...world, season, week } };
+  next = payContracts(next, place);
+  next = payUpTo(next, "living", LIVING);
+  for (const { what, amount } of weeklyCosts(next.belongings)) {
+    if (canPay(next, amount)) next = pay(next, what, amount);
+    else {
+      next = { ...next, belongings: giveUp(next.belongings, what) };
+      next = tell(next, { type: "gave-up", what });
+    }
+  }
+  next = rankingNews(next, rankOf(tour, world));
+  const physio = next.belongings.physio ? FRESHNESS.physio : 0;
+  next = {
+    ...next,
+    freshness: clampFreshness(next.freshness + FRESHNESS.week + physio),
+    form: formOf(next.form * 0.93),
+    plan: { ...next.plan, thisWeek: null },
+  };
+  const { opened, done } = next.week;
+  next = {
+    ...next,
+    lastWeek: {
+      season,
+      week,
+      done,
+      gains: gainsBetween(opened.attributes, next.attributes),
+      freshness: [opened.freshness, next.freshness],
+      form: [opened.form, next.form],
+      money: next.money.lines.filter((l) => l.season === season && l.week === week),
+      matches: next.matches.filter((m) => m.week === week),
+      place: [lastWeek?.place[1] ?? null, place],
+    },
+  };
+  if (world.season !== season) next = endSeason(next, season);
+  next = {
+    ...next,
+    world,
+    week: {
+      stage: "plan",
+      done: [],
+      booked: next.week.booked.filter((b) => world.entries.some((e) => together(e, b.event))),
+      opened: { attributes: next.attributes, freshness: next.freshness, form: next.form },
+    },
+  };
+  return openWeek(tour, known(tour, next));
+}
+
+function payContracts(career: Career, place: number | null): Career {
+  let next = career;
+  const running: Contract[] = [];
+  for (const contract of career.contracts) {
+    const { paid, ...now } = progressed(contract, { place });
+    const c: Contract = { ...now, weeks: now.weeks + 1, paid: now.reached };
+    const { sponsor, bonus, reached } = c;
+    if (c.weeks % MONTH === 0) next = earn(next, "sponsor", c.monthly);
+    if (reached && !paid) {
+      next = tell(earn(next, "bonus", bonus), { type: "sponsor-goal", sponsor, bonus });
+    }
+    if (c.weeks >= c.runs) next = tell(next, { type: "sponsor-over", sponsor, reached });
+    else running.push(c);
+  }
+  return { ...next, contracts: running };
+}
+
+function rankingNews(career: Career, rank: ReturnType<typeof rankOf>): Career {
+  // A new card stands among those on £0. That is no place anybody has reached.
+  if (rank === null || rank.money === 0) return career;
+  const { place } = rank;
+  const best = career.bests.place ?? Number.POSITIVE_INFINITY;
+  if (place >= best) return career;
+  const next = { ...career, bests: { ...career.bests, place } };
+  const mark = MARKS.find((m) => place <= m);
+  return mark === undefined || best <= mark
+    ? next
+    : tell(next, { type: "ranking-mark", mark, place });
+}
+
+function endSeason(career: Career, season: number): Career {
+  const { season: s, attributes, options, money, history, belongings } = career;
+  const { seasons, age, card } = playerOf(career);
+  const finishing = finishingOf(s.stats);
+  const record: SeasonRecord = {
+    season,
+    age,
+    difficulty: options.difficulty,
+    won: s.won,
+    lost: s.lost,
+    average: round2(averageOf(s.stats)),
+    finishing: finishing === null ? null : Math.round(finishing * 1000) / 1000,
+    s180: s.stats.s180,
+    overall: round2(overallOf(attributes)),
+    place: seasons.find((l) => l.season === season)?.place ?? null,
+    card: card !== null,
+    prize: s.prize,
+    account: money.account,
+    titles: s.titles,
+    best: s.results[0] ?? null,
+  };
+  const next = tell(
+    {
+      ...career,
+      history: [...history, record],
+      season: EMPTY_SEASON,
+      matches: [],
+      money: { ...money, season: {} },
+    },
+    { type: "season-over", season },
+  );
+  const enough = belongings.job && record.card && money.account >= ENOUGH;
+  return enough ? tell(next, { type: "job", why: "money" }) : next;
+}
+
+/** What a new week brings before anything is played: invitations, offers, the plan's entries. */
+function openWeek(tour: TourApi, career: Career): Career {
+  const { week } = career.world;
+  const card = playerOf(career).card !== null;
+  let next = career;
+  for (const plan of comingEvents(next, INVITED_AHEAD)) {
+    if (isInvited(tour, next, plan)) next = tell(next, { type: "invitation", event: plan.id });
+  }
+  if (!card && week === SCHOOL_WRITES) {
+    next = tell(next, { type: "school-ahead", cost: schoolCost(next) });
+  }
+  if (!card && week === SCHOOL_ASKS && !schoolPlanned(next)) {
+    const day = comingEvents(next, 5).find(
+      (p) => groupOf(p) === "school" && previewEvent(tour, next, p.id).ok,
+    );
+    if (day !== undefined) next = tell(next, { type: "school", event: day.id });
+  }
+  const offer = offerFor(next, placeOf(tour, next.world), next.nextMessage);
+  if (offer !== null) next = tell(next, { type: "sponsor-offer", offer });
+  return enterPlanned(tour, next);
+}
+
+/** Whether to ask the player to an event: they have a place, haven't taken it and weren't asked. */
+function isInvited(tour: TourApi, career: Career, plan: EventPlan): boolean {
+  const { messages, world } = career;
+  if (!INVITED.has(plan.kind) || career.plan.enter.includes(plan.kind)) return false;
+  // The nights of a series are one invitation.
+  const ids = new Set<EventId>(playedWith(plan).map((p) => p.id));
+  if (messages.some(({ cause }) => cause.type === "invitation" && ids.has(cause.event))) {
+    return false;
+  }
+  const entry = tour.checkEntry(world, plan.id);
+  return entry.ok ? entry.route === "field" && !entry.entered : entry.why === "same-days";
+}

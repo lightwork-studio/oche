@@ -133,6 +133,12 @@ export interface WeekInPlay {
   readonly done: readonly SlotDone[];
   /** Costs paid for the events the player has entered and not yet travelled to. */
   readonly booked: readonly Booking[];
+  /** The player as the week began, to say what it brought. */
+  readonly opened: {
+    readonly attributes: Attributes;
+    readonly freshness: number;
+    readonly form: number;
+  };
 }
 
 export interface SlotDone {
@@ -302,6 +308,8 @@ export interface Contract {
   /** How much of the goal is done. For a ranking place, the best place so far, or 0. */
   readonly progress: number;
   readonly reached: boolean;
+  /** Whether the bonus was paid. */
+  readonly paid: boolean;
   /** Weeks since it was signed, and how many it runs for. */
   readonly weeks: number;
   readonly runs: number;
@@ -420,6 +428,13 @@ export type MessageCause =
     }
   /** Asks: the player has a place in an event and hasn't entered it. */
   | { readonly type: "invitation"; readonly event: EventId }
+  /** The next Qualifying School comes closer, and what it costs. */
+  | { readonly type: "school-ahead"; readonly cost: number }
+  /** Asks: whether to go to the Qualifying School, for whoever hasn't planned it. */
+  | { readonly type: "school"; readonly event: EventId }
+  /** Asks: an event the standing plan wants to enter costs more than there is. */
+  | { readonly type: "short-of-money"; readonly event: EventId; readonly cost: number }
+  /** Asks: whether the standing plan should enter the tour's events from now on. */
   | { readonly type: "card-won"; readonly until: number }
   | { readonly type: "card-kept"; readonly until: number; readonly place: number | null }
   | { readonly type: "card-lost"; readonly place: number | null }
