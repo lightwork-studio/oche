@@ -1171,6 +1171,14 @@
   gap: var(--kit-space-6);
 }
 
+/* A wide window is the lowest, so there the sets get wider lines and fewer of them. */
+@media (min-aspect-ratio: 3 / 2) {
+  .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr) calc(316 * var(--u));
+    gap: var(--kit-space-5);
+  }
+}
+
 .hud-shop-label {
   margin: calc(10 * var(--u)) 0 var(--kit-space-2);
 }
@@ -1495,7 +1503,7 @@
   color: var(--kit-ink-dim);
   font-size: var(--kit-text-s);
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .hud-set-need {
