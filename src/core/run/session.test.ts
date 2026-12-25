@@ -427,7 +427,9 @@ describe("hazards in a run", () => {
     const [id] = session.run.hazards;
     if (id === undefined) throw new Error("the first leg has no hazard");
     expect(session.config.hazards).toEqual([{ id, name: GAME_CONTENT.get(id).name, cap: 2 }]);
-    expect(session.config.effects?.effects.map((e) => e.id)).toEqual([id]);
+    expect(session.config.effects?.effects.map((e) => e.id)).toEqual(
+      [id, session.quirk?.id ?? []].flat(),
+    );
     // The player lets every visit run out, so the leg goes on long enough to build up.
     const idle = { aim: null, breathe: false, throw: false };
     const level = () => summarizePlay(session.state, session.config).hazards[0]?.level ?? -1;
@@ -991,11 +993,11 @@ describe("the shop between legs", () => {
 
   it("plays the upgrades bought in the shop from the next leg on", () => {
     const session = toShop(startRunSession("shop-upgrades", OPTIONS));
-    // The effects of the leg at the oche besides its hazards: the run's own and its upgrades.
+    // The effects of the leg at the oche besides its hazards and the opponent's quirk: the run's own and its upgrades.
     const own = (): string[] => {
       const hazards = session.config.hazards?.map((h) => h.id) ?? [];
       const ids = session.config.effects?.effects.map((e) => e.id) ?? [];
-      return ids.filter((id) => !hazards.includes(id));
+      return ids.filter((id) => !hazards.includes(id) && id !== session.quirk?.id);
     };
     expect(own()).toEqual([]);
     const gold = session.run.gold;

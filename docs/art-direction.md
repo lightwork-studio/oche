@@ -180,7 +180,7 @@ no image files and they are sharp at any size.
   the joke. Nobody resembles a real person or another game's character.
 
 **A new character** is one entry in `cast.ts` with an ID, a name of one word, a role, a line for
-the card, a look and the lines, and a habit if they have one. The ladder then lists the ID among a venue's
+the card, a look and the lines, and a habit or a strength (`habits.ts`, `strengths.ts`). The ladder then lists the ID among a venue's
 regulars. IDs are kept in saves, so they
 never change. A name, a look or a line can.
 

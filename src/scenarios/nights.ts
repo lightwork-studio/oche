@@ -14,9 +14,14 @@ import { visits } from "./legs";
 
 const OPTIONS = { ladder: PLACEHOLDER_LADDER, content: GAME_CONTENT };
 
-/** The first leg of a run on `seed` and the night `tier`, with the darts `thrown` so far. */
+/**
+ * The first leg of a run on `seed` and the night `tier`, with the darts `thrown` so far. The opponent just
+ * plays: the darts are written down, so no habit has followed them.
+ */
 function legOn(seed: string, tier: string, hints: boolean, thrown: string): RunSession {
-  const session = startRunSession(seed, OPTIONS, { tier, hints });
+  const dealt = startRunSession(seed, OPTIONS, { tier, hints }).run;
+  const foe = dealt.foe === null ? null : { ...dealt.foe, quirk: null };
+  const session = resumeRunSession({ run: { ...dealt, foe, deal: null }, leg: null }, OPTIONS);
   session.step({ aim: null, breathe: false, throw: false }, 1000 / 60);
   const { run, leg } = session.save();
   if (leg === null) throw new Error("the leg hasn't begun");

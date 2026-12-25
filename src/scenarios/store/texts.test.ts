@@ -63,6 +63,7 @@ describe("the store's texts", () => {
       bosses: legs.filter((l) => l.opponent !== undefined).length,
       opponents: CAST.size,
       habits: quirks.filter((kind) => kind === "habit").length,
+      strengths: quirks.filter((kind) => kind === "strength").length,
       rules: quirks.filter((kind) => kind === "rule").length,
       upgrades: UPGRADE_CONTENT.length,
       setsOfAnUpgrade: [...new Set(UPGRADE_CONTENT.map((u) => u.traits?.length))].sort(),
@@ -79,7 +80,8 @@ describe("the store's texts", () => {
       venues: 4,
       bosses: 4,
       opponents: 24,
-      habits: 8,
+      habits: 14,
+      strengths: 5,
       rules: 4,
       upgrades: 40,
       setsOfAnUpgrade: [1, 2],
@@ -99,7 +101,7 @@ describe("the store's texts", () => {
     for (const said of [
       "13 legs through four venues",
       "24 opponents with their own faces and opinions",
-      "eight have a habit that changes the leg, and four are bosses with a house rule",
+      "14 have a habit that changes the leg, five throw better or worse as it goes, and four are bosses with a house rule",
       "40 upgrades, five sets, 12 hazards and ten rule twists",
     ]) {
       expect(features).toContain(said);

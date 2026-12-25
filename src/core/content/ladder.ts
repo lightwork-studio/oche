@@ -522,9 +522,9 @@ export function assertLadderContent(ladder: Ladder, content: ContentRegistry): v
     if (quirk === undefined) continue;
     const kind = content.has(quirk) ? content.get(quirk).kind : null;
     const waits = ladder.legs.some((l) => l.opponent === id);
-    if (kind !== "habit" && !(kind === "rule" && waits)) {
+    if (kind !== "habit" && kind !== "strength" && !(kind === "rule" && waits)) {
       throw new RangeError(
-        `${id} has the quirk ${quirk}, which is no ${waits ? "quirk" : "habit"}`,
+        `${id} has the quirk ${quirk}, which is no ${waits ? "quirk" : "habit or strength"}`,
       );
     }
   }

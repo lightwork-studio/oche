@@ -4,7 +4,7 @@ import { summarizePlay } from "../core/play/play";
 import { PLAYER } from "../core/run/run";
 import { decodeRunSave, encodeRunSave } from "../core/run/save";
 import type { RunSession } from "../core/run/session";
-import { type BossScenario, bossSession, habitSession } from "./bosses";
+import { type BossScenario, bossSession, habitAtWork, habitSession } from "./bosses";
 import { scenarios } from "./registry";
 
 describe("the boss scenarios", () => {
@@ -51,4 +51,16 @@ describe("the boss scenarios", () => {
     expect(session.state.turn).toBe(PLAYER);
     expect(session.quirkNow).toEqual([`The ${session.shut[0]} is shut`]);
   });
+
+  it("show a double that is booked, and a gale, from saves the game loads", () => {
+    const booked = habitAtWork("shuts-double");
+    expect([booked.shut, booked.shutDoubles]).toEqual([[], [20]]);
+    const windy = habitAtWork("ill-wind");
+    expect(windy.quirkNow).toEqual(["Blowing a gale: your aim sways"]);
+    expect(windy.shutDoubles).toEqual([]);
+    for (const session of [booked, windy]) {
+      const save = session.save();
+      expect(decodeRunSave(encodeRunSave(save), PLACEHOLDER_LADDER)).toEqual(save);
+    }
+  }, 60_000);
 });

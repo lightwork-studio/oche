@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Hit } from "../core/board/hit-test";
-import { type BanterEvent, characterOf } from "../core/content/cast";
+import { type BanterEvent, CAST_LIMITS, characterOf } from "../core/content/cast";
+import { GAME_CONTENT } from "../core/content/game";
+import { QUIRK_REMARKS } from "../core/content/quirk-lines";
 import { type MatchConfig, type MatchState, reduce, replay } from "../core/match/match";
 import { HUMAN_SEAT, type PlayEvent, type Seat } from "../core/play/play";
 import {
@@ -15,6 +17,7 @@ import {
   quiet,
   say,
   stepBanter,
+  withQuirk,
 } from "./banter";
 
 const STEP = 1000 / 60;
@@ -194,5 +197,50 @@ describe("a line over time", () => {
     // A line cut short still counts as said.
     const third = say(quiet(second), { speaker: "landlady", event: "yourBust" }, "a");
     expect(third.line?.text).toBe(lineFor("a", { speaker: "landlady", event: "yourBust" }, 2));
+  });
+});
+
+describe("a quirk that begins to act", () => {
+  const bram = { id: "deckhand", quirk: { id: "rattled" } };
+  const acts = ["Rattled for a visit"];
+  const good: BanterMoment = { speaker: "deckhand", event: "yourGoodVisit" };
+
+  it("is spoken of when it begins, before a good visit and after a bust or the end of the leg", () => {
+    const remark = QUIRK_REMARKS.find((r) => r.quirk === "rattled");
+    const spoken = { speaker: "deckhand", event: "quirk", remark };
+    expect(withQuirk(null, bram, [], acts)).toEqual(spoken);
+    expect(withQuirk(good, bram, [], acts)).toEqual(spoken);
+    // Not while it goes on, and not by somebody without one.
+    expect(withQuirk(good, bram, acts, acts)).toBe(good);
+    expect(withQuirk(good, { id: "deckhand", quirk: null }, [], acts)).toBe(good);
+    expect(withQuirk(null, null, [], acts)).toBeNull();
+    for (const event of ["bust", "yourBust", "win", "lose"] as const) {
+      const bigger: BanterMoment = { speaker: "deckhand", event };
+      expect(withQuirk(bigger, bram, [], acts)).toBe(bigger);
+    }
+  });
+
+  it("gets each of its lines once, and then the usual ones", () => {
+    const moment = withQuirk(good, bram, [], acts);
+    let state = BANTER_START;
+    const said = Array.from({ length: 4 }, () => {
+      state = say(state, moment, "quirks", good);
+      return state.line?.text ?? "";
+    });
+    const own = moment?.remark?.lines ?? [];
+    expect(own.length).toBeGreaterThan(0);
+    expect(said.slice(0, own.length)).toEqual(own);
+    const usual = characterOf("deckhand").banter.yourGoodVisit;
+    for (const line of said.slice(own.length)) expect(usual).toContain(line);
+  });
+
+  it("has lines that fit, each said once, about quirks the game has", () => {
+    const lines = QUIRK_REMARKS.flatMap((r) => r.lines);
+    expect(new Set(lines).size).toBe(lines.length);
+    for (const line of lines) {
+      expect(line.length, line).toBeLessThanOrEqual(CAST_LIMITS.line);
+      expect(line, line).toMatch(/^[A-Z].*[.?!]$/);
+    }
+    for (const { quirk } of QUIRK_REMARKS) expect(GAME_CONTENT.has(quirk), quirk).toBe(true);
   });
 });

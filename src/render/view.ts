@@ -103,6 +103,8 @@ export interface RunView {
   readonly quirk: string | null;
   /** The numbers it has shut for the visit on show. */
   readonly shut: readonly number[];
+  /** The numbers whose double doesn't finish the leg for the visit on show. */
+  readonly shutDoubles: readonly number[];
   readonly stats: RunStats;
   /** The content IDs of the player's upgrades, in their slots. */
   readonly upgrades: readonly string[];

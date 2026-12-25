@@ -38,12 +38,15 @@ import { createUiSounds } from "../ui/ui-sounds";
 import { aimPointsShown, createAimPointsOverlay } from "./aim-points";
 import {
   BANTER_START,
+  type BanterMoment,
   type BanterState,
   banterMoment,
   banterView,
+  endsVisit,
   quiet,
   say,
   stepBanter,
+  withQuirk,
 } from "./banter";
 import { MM } from "./board/board-mesh";
 import { boardOnShow, widestRadius } from "./board/changeover";
@@ -141,6 +144,8 @@ export interface OcheGame {
   readonly boss?: boolean;
   /** The numbers that score nothing in the visit on show. The board has them shaded. */
   readonly shut?: readonly number[];
+  /** The numbers whose double doesn't finish the leg in the visit on show. The board has them boarded up. */
+  readonly shutDoubles?: readonly number[];
   /** Whether the game is paused: the frame loop then takes no steps at all. */
   readonly paused?: boolean;
   /** Moves play on by one step, and returns what happened. */
@@ -338,6 +343,8 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
     // Its own stream, so the shake never takes numbers from the game's.
     const shakeRng = createRng(`${ctx.seed}/shake`);
     let banter: BanterState = BANTER_START;
+    /** What the opponent's quirk was doing when the last visit ended. */
+    let quirkBefore: readonly string[] = [];
     const moments = createMoments();
     /** The leg on show, whose words and marks these are: every leg has its own config, but for a rematch's. */
     let shownLeg = game.config;
@@ -592,7 +599,15 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         juice = applyCues(juice, cues, { reducedMotion, shakeRng });
         called = calledInVisit(called, events, cues);
         if (events.some((e) => e.type === "rematch")) banter = quiet(banter);
-        banter = say(banter, banterMoment(events, config.seats), ctx.seed);
+        const spoken = banterMoment(events, config.seats);
+        let moment: BanterMoment | null = spoken;
+        if (endsVisit(events)) {
+          const run = game.hudRun();
+          const quirkNow = run?.quirkNow ?? [];
+          moment = withQuirk(spoken, run?.foe ?? null, quirkBefore, quirkNow);
+          quirkBefore = quirkNow;
+        }
+        banter = say(banter, moment, ctx.seed, spoken);
       },
       render(again = false) {
         // Every frame, not every step: a paused game takes no steps, and its menu has a gamepad too. It
@@ -655,7 +670,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
           ice: iceOnShow(state, config, reducedMotion),
           tune: jukeboxTune(state.inForce[jukebox.type]),
         });
-        shade.show(state.geometry, game.shut ?? []);
+        shade.show(state.geometry, game.shut ?? [], game.shutDoubles ?? []);
         const playing = play.phase !== "leg-over" && !game.waiting;
         const yours = yourVisit() && playing;
         // Over the board the cursor would hide what is under it, and the reticle shows the aim

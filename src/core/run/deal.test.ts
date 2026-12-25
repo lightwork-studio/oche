@@ -197,6 +197,8 @@ describe("the deal", () => {
       "stay-on": { points: 100 },
       "bounty-segment": { segment: 20, gold: 4, score: 0 },
       "quiet-night": { width: 0.75 },
+      "slow-starter": { visits: 3, cold: 1.5, warm: 0.9 },
+      closer: { from: 170, scatter: 0.8 },
     });
     const numbers = [0, 1, 2, 3].map((n) => {
       const seed = `pin-${n}`;
@@ -208,15 +210,28 @@ describe("the deal", () => {
     const powerCut = { cap: 2, visitsPerLevel: 2, flickerPerLevel: 0.3 };
     const lastCall = { cap: 2, visitsPerLevel: 2, factor: 0.8 };
     const stickyFloor = { cap: 2, visitsPerLevel: 2, lagMsPerLevel: 120 };
+    const closer = { from: 170, scatter: 0.8 };
     expect(numbers).toEqual([
-      { "power-cut": powerCut, "last-call": lastCall, "stay-on": { points: 100 } },
       {
+        "power-cut": powerCut,
+        "last-call": lastCall,
+        "stay-on": { points: 100 },
+        "slow-starter": { visits: 3, cold: 1.5, warm: 0.9 },
+      },
+      {
+        closer,
         "last-call": lastCall,
         "sticky-floor": stickyFloor,
         "bounty-segment": { segment: 10, gold: 4, score: 0 },
       },
-      { "power-cut": powerCut, "sticky-floor": stickyFloor, "long-night": { startScore: 701 } },
       {
+        closer,
+        "power-cut": powerCut,
+        "sticky-floor": stickyFloor,
+        "long-night": { startScore: 701 },
+      },
+      {
+        closer,
         "power-cut": powerCut,
         "last-call": lastCall,
         "bounty-segment": { segment: 18, gold: 4, score: 0 },
@@ -264,10 +279,10 @@ describe("the deal", () => {
       "quiet-night": { width: 0.75 },
     });
     expect(drawn).toEqual([
-      "power-cut,last-call | pool-shark 60 null stay-on  40 | ferry-captain 50 null bounty-segment 19 10",
-      "last-call,sticky-floor | ferry-captain 60 null bounty-segment 10 40 | regular 50 same-old-double happy-hour  10",
-      "power-cut,sticky-floor | ferry-captain 60 null long-night  40 | net-mender 50 shuts-number happy-hour  10",
-      "power-cut,last-call | ferry-captain 60 null bounty-segment 18 40 | net-mender 50 shuts-number stay-on  13",
+      "power-cut,last-call | pool-shark 60 slow-starter stay-on  40 | ferry-captain 50 closer bounty-segment 19 10",
+      "last-call,sticky-floor | ferry-captain 60 closer bounty-segment 10 40 | regular 50 same-old-double happy-hour  10",
+      "power-cut,sticky-floor | ferry-captain 60 closer long-night  40 | net-mender 50 shuts-number happy-hour  10",
+      "power-cut,last-call | ferry-captain 60 closer bounty-segment 18 40 | net-mender 50 shuts-number stay-on  13",
     ]);
   });
 

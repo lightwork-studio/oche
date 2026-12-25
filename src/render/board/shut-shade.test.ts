@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createBoardGeometry, NO_MODIFIERS } from "../../core/board/geometry";
 import { hitTest } from "../../core/board/hit-test";
-import { createShutShade, shutWedges } from "./shut-shade";
+import { createShutShade, shutStripes, shutWedges } from "./shut-shade";
 
 const BOARD = createBoardGeometry();
 
@@ -41,6 +41,19 @@ describe("the shade over shut numbers", () => {
     const seen = middles(shutWedges(shuffled, [13])).map((at) => hitTest(at, shuffled).segment);
     expect(new Set(seen)).toEqual(new Set([13]));
     expect(shutWedges(shuffled, [13])).not.toEqual(shutWedges(BOARD, [13]));
+  });
+
+  it("stripes a double that doesn't finish, and nothing but its bed", () => {
+    const over = middles(shutStripes(BOARD, [20])).map((at) => hitTest(at, BOARD));
+    expect(over.length).toBeGreaterThan(5);
+    for (const { ring, segment } of over) expect([ring, segment]).toEqual(["double", 20]);
+    const shade = createShutShade(new THREE.Group());
+    shade.show(BOARD, [], [20]);
+    expect(shade.object.visible).toBe(true);
+    const { geometry } = shade.object;
+    shade.show(BOARD, [], [16]);
+    expect(shade.object.geometry).not.toBe(geometry);
+    shade.dispose();
   });
 
   it("is drawn only while something is shut, faces the player, and makes nothing anew meanwhile", () => {

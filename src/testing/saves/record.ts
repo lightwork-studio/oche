@@ -159,7 +159,7 @@ export function recordSet(): SaveSet {
 
 /** All the content the ladder can play a leg with, and each level an upgrade can have, as `contentIn` says it. */
 function everything(): Set<string> {
-  const kinds: readonly string[] = ["upgrade", "hazard", "twist", "habit", "rule"];
+  const kinds: readonly string[] = ["upgrade", "hazard", "twist", "habit", "strength", "rule"];
   const things = new Set<string>();
   const dealt = LADDER.venues.flatMap((venue) => venue.hazards?.pool ?? []);
   // An older version has fewer kinds, and none of the ones it doesn't know.

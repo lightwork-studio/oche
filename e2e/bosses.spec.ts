@@ -44,20 +44,31 @@ const DOING: Readonly<Record<string, Parameters<typeof quirkStatus>[1]>> = {
   "unlucky-number": { on: true },
   "shuts-number": { shut: [20, 19] },
   "same-old-double": { on: true },
+  "quiet-please": { on: true },
+  "ill-wind": { level: 3 },
+  "seen-it-before": { mood: "steady" },
+  "slow-starter": { visits: 0 },
+  rattled: { on: true },
+  closer: { on: true },
+  "front-runner": { yours: 40, theirs: 60 },
+  "warms-up": { visits: 30 },
 };
 const EVERY_PIECE = { rounds: 8, taken: 7, fed: true };
 
-/** Every habit and house rule, with all the words the HUD can have for it. */
-const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((def) => ({
-  rule: def.kind === "rule",
-  name: def.name,
-  about: quirkDescription(def),
-  detail: quirkDetail(def),
-  status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
-    follows: true,
-    lostMs: 6900,
-  }),
-}));
+/** Every habit, strength and house rule, with all the words the HUD can have for it. */
+const QUIRKS = (["habit", "strength", "rule"] as const)
+  .flatMap((kind) => GAME_CONTENT.ofKind(kind))
+  .map((def) => ({
+    rule: def.kind === "rule",
+    label: def.kind === "strength" ? "Form" : "Habit",
+    name: def.name,
+    about: quirkDescription(def),
+    detail: quirkDetail(def),
+    status: quirkStatus(def, DOING[def.id] ?? EVERY_PIECE, DOING[def.id] ?? EVERY_PIECE, {
+      follows: true,
+      lostMs: 6900,
+    }),
+  }));
 
 /** The bosses in the order they wait, with their rule. */
 const BOSSES = PLACEHOLDER_LADDER.legs.flatMap(({ opponent, purse }) => {
@@ -299,8 +310,10 @@ test.describe("a habit", () => {
     await expect(page.getByTestId("card-riskier-habit")).toHaveText(
       "Habit: Shuts Up Shop. Hit a number twice in one visit, and it scores nothing in your next.",
     );
-    // Bram has none.
-    await expect(page.getByTestId("card-safer-habit")).toBeHidden();
+    // Bram has no habit, but a form of their own.
+    await expect(page.getByTestId("card-safer-habit")).toHaveText(
+      "Form: Easily Rattled. Goes wide for a visit after you hit 100 or more, upgrades aside.",
+    );
     await expect(page.getByTestId("screen-first")).toHaveText(
       "Your opponent has the first throw. It changes hands every leg.",
     );
@@ -325,6 +338,26 @@ test.describe("a habit", () => {
     const after = (await readState(page)).game;
     expect(after?.darts.at(-1)?.stuck).toBe(true);
     expect(after?.scores[0]).toBe(before?.scores[0]);
+  });
+
+  test("that books a double has it striped on the board, and the route goes round it", async ({
+    page,
+  }) => {
+    await open(page, "habit-double-booked");
+    await expect(page.getByTestId("quirk-name")).toHaveText("Double Booked");
+    // Along the middle of the bed: dark stripes on the booked one, one colour on its neighbour's.
+    const spin = (await readState(page)).game?.spinDeg ?? 0;
+    const along = (segment: number): Vec2[] =>
+      Array.from({ length: 13 }, (_, i) => {
+        const deg = STANDARD_ORDER.indexOf(segment) * 18 + spin - 6 + i;
+        const a = (deg * Math.PI) / 180;
+        return { x: 166 * Math.sin(a), y: 166 * Math.cos(a) };
+      });
+    const spread = (levels: number[]): number => Math.max(...levels) / Math.min(...levels);
+    const booked = spread(await brightness(page, along(20)));
+    const open18 = spread(await brightness(page, along(18)));
+    expect(booked).toBeGreaterThan(1.5);
+    expect(booked).toBeGreaterThan(open18);
   });
 
   test("and every house rule fit beside the board and the HUD in every window", async ({
@@ -506,7 +539,7 @@ test.describe("a habit", () => {
         },
         {
           twists,
-          habits: QUIRKS.filter((q) => !q.rule).map((q) => `Habit: ${q.name}. ${q.about}`),
+          habits: QUIRKS.filter((q) => !q.rule).map((q) => `${q.label}: ${q.name}. ${q.about}`),
           abouts: wordiest([...CAST.values()].map((c) => c.about)),
         },
       );
