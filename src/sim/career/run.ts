@@ -3,22 +3,29 @@ import { hasNewLeg } from "../../core/career/api";
 import { careerApi } from "../../core/career/career";
 import { phaseOf } from "../../core/career/match/match";
 import { restoreMatch, snapshotMatch } from "../../core/career/match/save";
+import { DIFFICULTIES } from "../../core/career/player/hand";
 import { encodeCareer } from "../../core/career/save/save";
 import { careerManager } from "../../core/career/testing/manager";
 import { TOUR } from "../../core/career/testing/tour";
 import type { Career } from "../../core/career/types";
 import { createRng } from "../../core/rng";
-import { botStep, careerBot } from "./practise";
+import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
 
 /**
- * `pnpm sim:careers [skill] [seasons] [seed]`: a whole career of a test player, season by season. The
- * human bot of that skill throws the player's darts in some matches of every season, and what it threw
- * decides how the others are simulated, as it is for a player who doesn't play everything.
+ * `pnpm sim:careers [skill] [seasons] [difficulty] [seed]`: a whole career of a test player, season by
+ * season. The bot of that skill (1 to 5, or `practised`) throws the player's darts in a match every few
+ * weeks, and what it threw decides how the others are simulated, as it is for a player who doesn't play
+ * everything.
  */
-const [skill = 3, seasons = 10] = process.argv.slice(2, 4).map(Number);
-const seed = process.argv[4] ?? "career";
+const [, , who = "3", length = "10", level = "professional", seed = "career"] = process.argv;
+const skill: Thrower = who === PRACTISED ? PRACTISED : Number(who);
+const seasons = Number(length);
+const difficulty = DIFFICULTIES.find((d) => d === level);
+if (difficulty === undefined || !(seasons > 0) || (skill !== PRACTISED && !(skill >= 1))) {
+  throw new RangeError(`use: sim:careers [1..5|practised] [seasons] [${DIFFICULTIES.join("|")}]`);
+}
 /** Every how many weeks the bot plays a match itself. */
-const PLAYED_EVERY = Number(process.argv[5] ?? 6);
+const PLAYED_EVERY = 6;
 
 const api: CareerApi = careerApi(TOUR);
 
@@ -59,11 +66,11 @@ let career = api.create({
   country: "ENG",
   age: 18,
   look: { face: "sam", shirt: "#224466", walkOn: "#cc9933", hand: "right" },
-  options: { difficulty: "professional", size: "normal", training: "normal" },
+  options: { difficulty, size: "normal", training: "normal" },
 });
 const cells = (...all: readonly (string | number)[]): string =>
   all.map((c) => String(c).padStart(9)).join("");
-console.log(`skill ${skill}, seed ${seed}`);
+console.log(`skill ${skill}, ${difficulty}, seed ${seed}`);
 console.log(
   cells(
     "season",
