@@ -38,6 +38,13 @@ skills there is a practised player, who points 4 mm off. The results on 12,000 d
 comment over `HAND_TABLE` (`src/core/career/player/hand.ts`). Renew them there when the table changes,
 and the curve in `expectedOf` (`form.ts`) with them.
 
+`pnpm sim:careers [1..5|practised] [seasons] [difficulty] [seed]` runs a whole career by itself with a
+simple plan (`src/core/career/testing/manager.ts`) and prints a line for each season: overall, average,
+doubles, matches, place, prize money, account and the size of the save. The bot throws a match every six
+weeks, and what it threw decides how the others are simulated. Use it when the pace of the training
+(`src/core/career/week/training.ts`), the hand or the money changes: a player who can throw gets a card
+after about two seasons, is near the top 64 after four, and world class after about eight.
+
 ## The two bots
 
 Both see the reticle sway and click through the game's own throw model. They share a skill's target
