@@ -961,6 +961,32 @@ describe("the summary of a run that is over", { timeout: 30_000 }, () => {
     expect(savedOther(saves).status).toBe("lost");
   });
 
+  it.each(
+    (["daily", "other"] as const).flatMap((kind) =>
+      ["Main menu", "closing the tab"].map((way) => ({ kind, way })),
+    ),
+  )("saves its run after all when that failed as it ended: $kind, $way", ({ kind, way }) => {
+    const { saves, load } = pc();
+    const tab = tabOn(load);
+    start(tab.game, kind);
+    const { write } = saves;
+    saves.write = () => {
+      throw new Error("EBUSY");
+    };
+    playOut(tab.game, false);
+    tab.game.resultAction();
+    expect(tab.game.run()?.screen).toBe("summary");
+    expect((kind === "daily" ? savedDaily : savedOther)(saves).status).toBe("playing");
+    // The files can be written again, and the player leaves before the game has tried.
+    saves.write = write;
+    if (way === "Main menu") tab.game.quitToMenu?.();
+    else tab.close();
+
+    expect((kind === "daily" ? savedDaily : savedOther)(saves).status).toBe("lost");
+    load();
+    expect(savedProfile(saves).totals).toMatchObject({ runs: 1, runsLost: 1 });
+  });
+
   it("comes up for each try at a day's run, also when two went the same way", () => {
     const { saves, load } = pc();
     const game = load();
