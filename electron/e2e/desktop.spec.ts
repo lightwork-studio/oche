@@ -354,12 +354,16 @@ test("saves the run while a virus scanner opens every new file for a moment", as
 
     // Played on a little and left at once: the save as the page goes still waits for the scanner.
     await pauseInVain();
-    const paused = savedRun(desktop.dir);
     await page.getByTestId("resume").click();
     await expect(page.getByTestId("pause")).toBeHidden(FRAME);
-    await page.evaluate(() => window.ocheDesktop?.quit());
+    // Not what `pauseInVain` gives: a save made since then would pass for the one on quitting.
+    const resumed = savedRun(desktop.dir);
+    // A frame later, so there is something to save on quitting even if the game has only just saved.
+    await page.evaluate(() => {
+      requestAnimationFrame(() => window.ocheDesktop?.quit());
+    });
     expect(await game.closed()).toBe(0);
-    expect(savedRun(desktop.dir)).not.toBe(paused);
+    expect(savedRun(desktop.dir)).not.toBe(resumed);
 
     // Left paused, the game saves by itself once it has the patience to wait again.
     game = await desktop.start();
