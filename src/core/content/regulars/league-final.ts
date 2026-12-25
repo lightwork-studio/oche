@@ -8,6 +8,7 @@ export const LEAGUE_FINAL_REGULARS: readonly Character[] = [
     name: "Ottilie",
     role: "The baker",
     about: "Four in the morning is a perfectly good time.",
+    quirk: "warms-up",
     lean: "finisher",
     look: {
       backdrop: { pattern: "scales", colour: "#c4785a", mark: "#d48e72" },

@@ -18,8 +18,8 @@ import {
 } from "./ladder";
 
 /**
- * What a leg is made of, put together at random: the venue's hazards, a twist and somebody with a habit,
- * or a boss and their house rule. Every leg is played to its end, picked up from a save on the way, with
+ * What a leg is made of, put together at random: the venue's hazards, a twist and somebody with a habit
+ * or a strength, or a boss and their house rule. Every leg is played to its end, picked up from a save on the way, with
  * the pairs left out that the ladder keeps apart.
  */
 
@@ -27,9 +27,12 @@ const LADDER = PLACEHOLDER_LADDER;
 const STEP = 1000 / 60;
 const TWISTS = GAME_CONTENT.ofKind("twist").map((d) => d.id);
 const HAZARDS = GAME_CONTENT.ofKind("hazard").map((d) => d.id);
-const HABITS = GAME_CONTENT.ofKind("habit").map((d) => d.id);
-/** Somebody for every habit, and somebody without one. */
-const PEOPLE = [...HABITS, undefined].map((quirk) => {
+/** The habits and the strengths. */
+const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("strength")].map(
+  (d) => d.id,
+);
+/** Somebody for every one of them, and somebody without any. */
+const PEOPLE = [...QUIRKS, undefined].map((quirk) => {
   const who = [...CAST.values()].find((c) => c.quirk === quirk);
   if (who === undefined) throw new Error(`nobody has ${quirk}`);
   return { opponent: who.id, quirk: quirk ?? null };
@@ -76,7 +79,7 @@ describe("a leg of anything that goes together", { timeout: 120_000 }, () => {
     const pick = <T>(from: readonly T[]): T => from[rng.int(0, from.length - 1)] as T;
     const seen = new Set<string>();
     let played = 0;
-    for (let n = 0; n < 400 && played < 140; n++) {
+    for (let n = 0; n < 600 && played < 200; n++) {
       const leg = pick(WITH_CARDS);
       const { pool = [] } = venueOf(LADDER, leg).hazards ?? {};
       // Every twist in turn, against anybody, on any two of the venue's hazards.
@@ -96,7 +99,8 @@ describe("a leg of anything that goes together", { timeout: 120_000 }, () => {
           numbers: id.includes("potato") || id.includes("bounty") ? { segment: 16 + (n % 5) } : {},
         },
       });
-      const safer = card("deckhand", characterOf("deckhand").quirk ?? null, "quiet-night");
+      const beside = opponent === "deckhand" ? "net-mender" : "deckhand";
+      const safer = card(beside, characterOf(beside).quirk ?? null, "quiet-night");
       const other =
         twist === "quiet-night" ? { ...safer, twist: { id: "stay-on", numbers: {} } } : safer;
       const choice = {
@@ -110,8 +114,8 @@ describe("a leg of anything that goes together", { timeout: 120_000 }, () => {
       for (const id of [...hazards, twist, quirk ?? ""]) seen.add(id);
       played++;
     }
-    expect(played).toBe(140);
-    for (const id of [...TWISTS, ...HABITS]) expect(seen, id).toContain(id);
+    expect(played).toBe(200);
+    for (const id of [...TWISTS, ...QUIRKS]) expect(seen, id).toContain(id);
     const dealt = WITH_CARDS.flatMap((leg) => venueOf(LADDER, leg).hazards?.pool ?? []);
     for (const id of dealt) expect(seen, id).toContain(id);
   });

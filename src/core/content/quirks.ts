@@ -8,7 +8,20 @@ import {
 } from "../effects/effect";
 import type { ScoredHit } from "../match/rules";
 import { BULL_AIM, NO_AIM, type OcheConditions } from "../play/conditions";
+import { HABIT_CONTENT, HABIT_FACTORIES, HABIT_WORDS, type QuirkWords } from "./habits";
+import {
+  aimOf,
+  dartsOf,
+  type FlagState,
+  fieldsOf,
+  OFF,
+  QUIRK_PRIORITY,
+  SEGMENT,
+} from "./quirk-parts";
 import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
+import { STRENGTH_CONTENT, STRENGTH_FACTORIES, STRENGTH_WORDS } from "./strengths";
+
+export { type FlagState, QUIRK_PRIORITY } from "./quirk-parts";
 
 /**
  * Quirks: what makes the person across the board more than an average. A character of the cast names
@@ -16,7 +29,9 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  *
  * - A **habit** (`kind: "habit"`) is how somebody plays. Anyone can have one, on any leg. The player
  *   can notice it and has an answer to it that wins legs (`src/sim/quirk-answers.test.ts` holds each
- *   to at least 5 legs more in 100).
+ *   to at least 5 legs more in 100). The first four are here, more are in `habits.ts`.
+ * - A **strength** (`kind: "strength"`) is when somebody throws well and when they don't. It asks for no
+ *   answer (`strengths.ts`).
  * - A **house rule** (`kind: "rule"`) is a boss's, and changes the leg for the player. All of them
  *   come from one factory, `houseRule`, which has a few pieces, each switched on by the round it
  *   starts in. So a new boss is a new set of numbers.
@@ -30,27 +45,13 @@ import { type ContentDef, defineFactory, type EffectFactory } from "./schema";
  * effect's does. As with the twists, a description holds no number of its own: the numbers are in
  * `effect.numbers`, and `quirkDescription`, `quirkDetail` and `quirkStatus` show them.
  */
-export const QUIRK_PRIORITY = 500;
 
-const SEGMENTS = 20;
 /** The numbers a house rule shuts at a time. */
 export const SHUT_QUARTER = 5;
-const QUARTERS = SEGMENTS / SHUT_QUARTER;
+const QUARTERS = STANDARD_ORDER.length / SHUT_QUARTER;
 
-// The board's numbers and rounds as factories take them.
-const SEGMENT = { min: 1, max: SEGMENTS, integer: true } as const;
+/** Rounds as factories take them. */
 const ROUND = { min: 0, max: 50, integer: true } as const;
-
-/** The number `hit` is in as the copycat sees it: 1 to 20, `BULL_AIM` for either bull, or `NO_AIM`. */
-function aimOf(hit: Hit): number {
-  if (hit.segment !== null) return hit.segment;
-  return hit.ring === "miss" ? NO_AIM : BULL_AIM;
-}
-
-/** The player's darts of the leg, in order. */
-function dartsOf(leg: LegSoFar): readonly { readonly hit: Hit }[] {
-  return [...leg.visits.flatMap((v) => v.darts), ...leg.darts];
-}
 
 /** The numbers, 1 to 20, that `darts` hit at least `times` times, in the order they got there. */
 export function crowded(darts: readonly { readonly hit: Hit }[], times = 2): readonly number[] {
@@ -126,11 +127,6 @@ export const copycat = defineFactory({
       onLegEnd: () => ({ last: NO_AIM }),
     }),
 });
-
-/** Whether the player has done to the rival what a habit answers to, for the rival's next visit. */
-export type FlagState = { readonly on: boolean };
-
-const OFF: FlagState = Object.freeze({ on: false });
 
 /**
  * The state of a habit that the player's dart in `segment` answers: on from that dart until the
@@ -412,28 +408,14 @@ function assertWhole(value: unknown, most: number, name: string): void {
   }
 }
 
-/** `state` as an object with exactly `fields`. */
-function fieldsOf<const F extends string>(
-  state: EffectState,
-  fields: readonly F[],
-  what: string,
-): Readonly<Record<F, EffectState>> {
-  if (typeof state !== "object" || state === null || Array.isArray(state)) {
-    throw new RangeError(`the state of ${what} must be an object`);
-  }
-  const extra = Object.keys(state).find((k) => !(fields as readonly string[]).includes(k));
-  if (extra !== undefined) throw new RangeError(`${extra} isn't a field of the state of ${what}`);
-  const missing = fields.find((k) => !Object.hasOwn(state, k));
-  if (missing !== undefined) throw new RangeError(`the state of ${what} has no ${missing}`);
-  return state as Readonly<Record<F, EffectState>>;
-}
-
 export const QUIRK_FACTORIES: readonly EffectFactory[] = Object.freeze([
   copycat,
   unluckyNumber,
   shutsNumber,
   sameOldDouble,
   houseRule,
+  ...HABIT_FACTORIES,
+  ...STRENGTH_FACTORIES,
 ]);
 
 /** A house rule with every piece left out, for a boss to switch some on. */
@@ -451,7 +433,7 @@ const CLOCK = Object.freeze({ clockFrom: 1, clockMs: 1000, clockMost: 7 });
 const FEEDING = Object.freeze({ feedFrom: 1, feedHits: 2, feedScatter: 0.75 });
 
 /**
- * The habits, then the bosses' house rules. Names and copy are our own. A description has a number of
+ * The habits, then the strengths and the bosses' house rules. Names and copy are our own. A description has a number of
  * its effect's in braces: `{segment}` (`quirkDescription`).
  */
 export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
@@ -493,6 +475,8 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["finish"],
     effect: { type: "same-old-double", numbers: { segment: 16 } },
   },
+  ...HABIT_CONTENT,
+  ...STRENGTH_CONTENT,
   {
     id: "last-orders",
     kind: "rule",
@@ -538,6 +522,9 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
   },
 ]);
 
+/** The words of the quirks that aren't in this file. */
+const WORDS: Readonly<Record<string, QuirkWords>> = { ...HABIT_WORDS, ...STRENGTH_WORDS };
+
 /** What a quirk does, with its numbers filled in: for the card and the HUD. */
 export function quirkDescription({ description, effect }: ContentDef): string {
   return description.replace(/\{(\w+)\}/g, (_, name: string) => String(effect.numbers[name]));
@@ -558,7 +545,7 @@ export function quirkDetail(def: ContentDef): string {
     case "house-rule":
       return houseRuleDetail(n);
     default:
-      return quirkDescription(def);
+      return WORDS[def.effect.type]?.detail(n) ?? quirkDescription(def);
   }
 }
 
@@ -594,6 +581,8 @@ export interface QuirkAtPlay {
   readonly follows: boolean;
   /** How much of the player's visit the quirk takes now, in milliseconds. */
   readonly lostMs: number;
+  /** The points the rival started the leg ahead by (`OcheConditions.headStart`). */
+  readonly headStart: number;
 }
 
 /**
@@ -604,7 +593,7 @@ export function quirkStatus(
   def: ContentDef,
   inForce: EffectState,
   now: EffectState,
-  { follows, lostMs }: QuirkAtPlay,
+  { follows, lostMs, headStart }: QuirkAtPlay,
 ): string[] {
   const n = def.effect.numbers;
   switch (def.effect.type) {
@@ -637,7 +626,7 @@ export function quirkStatus(
       return lines;
     }
     default:
-      return [];
+      return WORDS[def.effect.type]?.status(inForce, now, n, headStart) ?? [];
   }
 }
 
@@ -654,6 +643,18 @@ export function shutNumbers(def: ContentDef, state: EffectState, yours = true): 
     return quarterShut(def.effect.numbers.shutFrom ?? 0, (state as HouseRuleState).rounds);
   }
   return [];
+}
+
+/**
+ * The numbers whose double doesn't finish the leg for whoever throws, as in `shutNumbers`, for a leg with
+ * these `numbers` of the quirk's.
+ */
+export function shutDoubles(
+  { effect }: ContentDef,
+  numbers: Readonly<Record<string, number>> = effect.numbers,
+  yours = true,
+): readonly number[] {
+  return effect.type === "shuts-double" && yours ? [numbers.segment ?? 0] : [];
 }
 
 /** Milliseconds as words: `1 second`, `2.5 seconds`. */

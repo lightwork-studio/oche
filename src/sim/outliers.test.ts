@@ -12,7 +12,9 @@ const UPGRADES = GAME_CONTENT.ofKind("upgrade").map((d) => d.id);
 const TWISTS = GAME_CONTENT.ofKind("twist").map((d) => d.id);
 /** The hazards some venue has, so that legs are dealt them. */
 const HAZARDS = [...new Set(PLACEHOLDER_LADDER.venues.flatMap((v) => v.hazards?.pool ?? []))];
-const QUIRKS = [...GAME_CONTENT.ofKind("habit"), ...GAME_CONTENT.ofKind("rule")].map((d) => d.id);
+const QUIRKS = (["habit", "strength", "rule"] as const)
+  .flatMap((kind) => GAME_CONTENT.ofKind(kind))
+  .map((d) => d.id);
 const pick = (from: readonly string[], rng: Rng): string => from[rng.int(0, from.length - 1)] ?? "";
 
 /** Made-up legs, won by a chance in 100 that starts at `50` and moves by the `worth` of all it holds. */

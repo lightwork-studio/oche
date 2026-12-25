@@ -226,7 +226,7 @@ function bossLeg(
  * own way (`lean.ts`): the rival still has the higher average, but may well finish less often. The riskier
  * card carries a twist that costs the player legs or can, and pays 50 gold for the win, and more for the
  * harshest; the safer card carries a milder one and pays 10. Two twists can be on either card, because
- * they cut both ways. A few hazards, twists and habits never share a leg (`apart`). A boss pays more than a
+ * they cut both ways. A few hazards, twists, habits and strengths never share a leg (`apart`). A boss pays more than a
  * riskier card does before its extra.
  *
  * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
@@ -402,6 +402,15 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     pair("eye-opener", "shrinking-bull"),
     // Two ways to finish that rule each other out.
     pair("dead-centre", "same-old-double"),
+    pair("dead-centre", "shuts-double"),
+    // How far somebody is ahead, or from a finish, goes by what the visits scored. A shove isn't in it.
+    pair("elbow-room", "front-runner"),
+    pair("elbow-room", "closer"),
+    // They go by the 100 on the bare board, which isn't the 100 the visit counts here.
+    pair("rattled", "topsy-turvy"),
+    pair("rattled", "hot-potato"),
+    pair("rattled", "eye-opener"),
+    pair("rattled", "knock-first"),
     // Two rules that shut numbers in turn.
     pair("hot-potato", "shuts-number"),
     // A double to get in, with the doubles icing over.
@@ -645,9 +654,9 @@ export function assertLadderContent(ladder: Ladder, content: ContentRegistry): v
     if (quirk === undefined) continue;
     const kind = content.has(quirk) ? content.get(quirk).kind : null;
     const waits = ladder.legs.some((l) => l.opponent === id);
-    if (kind !== "habit" && !(kind === "rule" && waits)) {
+    if (kind !== "habit" && kind !== "strength" && !(kind === "rule" && waits)) {
       throw new RangeError(
-        `${id} has the quirk ${quirk}, which is no ${waits ? "quirk" : "habit"}`,
+        `${id} has the quirk ${quirk}, which is no ${waits ? "quirk" : "habit or strength"}`,
       );
     }
   }
@@ -702,17 +711,33 @@ export interface LegPeople {
 /**
  * Who a run with `seed` meets at every leg, by ID, nobody twice. Somebody who always waits at a leg
  * is there. The others are drawn venue by venue from its regulars whom the run hasn't met, each venue
- * from a stream of its own (`<seed>/venue-<n>/people`): a leg's own opponent first, then its rival.
+ * from a stream of its own (`<seed>/venue-<n>/people`): a leg's own opponent first, then its rival. A rival
+ * with the same habit or strength is drawn again among those with another, so the two cards always differ,
+ * as long as the venue has somebody for it. Whom that leaves out can still turn up at a later leg.
  */
 export function drawPeople(ladder: Ladder, seed: string): readonly LegPeople[] {
   const met = new Set<string>();
   const drawn = new Map<string, string[]>();
   ladder.venues.forEach((venue, i) => {
     const legs = ladder.legs.filter((l) => l.venue === venue.id && l.opponent === undefined);
-    const needed = legs.reduce((n, l) => n + (l.rival === undefined ? 1 : 2), 0);
-    const regulars = (venue.regulars ?? []).filter((id) => !met.has(id));
-    const people = draw(regulars, needed, createRng(`${seed}/venue-${i}/people`));
-    for (const id of people) met.add(id);
+    const rng = createRng(`${seed}/venue-${i}/people`);
+    const people: string[] = [];
+    const oneOf = (fits: (id: string) => boolean = () => true): string | undefined => {
+      const left = (venue.regulars ?? []).filter((id) => !met.has(id) && fits(id));
+      return left.length === 0 ? undefined : draw(left, 1, rng)[0];
+    };
+    const meet = (id = ""): void => {
+      met.add(id);
+      people.push(id);
+    };
+    for (const { rival } of legs) {
+      const own = oneOf() ?? "";
+      meet(own);
+      if (rival === undefined) continue;
+      const other = oneOf();
+      const again = other !== undefined && alike(own, other);
+      meet((again ? oneOf((id) => !alike(own, id)) : undefined) ?? other);
+    }
     drawn.set(venue.id, people);
   });
   return ladder.legs.map((l) => {
@@ -727,7 +752,7 @@ export function drawPeople(ladder: Ladder, seed: string): readonly LegPeople[] {
  * Who leg `index` (from 0) of a run with `seed` is against, by ID. `met` are the people the run has
  * played before it. The run's own draw (`drawPeople`) names none of them, but a run from an older
  * ladder can have met anybody. Such a person makes way for one of the venue's regulars whom the run
- * neither met nor has ahead of it, if there is one.
+ * neither met nor has ahead of it, if there is one, and rather for one who doesn't have the other card's habit.
  */
 export function peopleAt(
   ladder: Ladder,
@@ -743,9 +768,20 @@ export function peopleAt(
   const free = (venueOf(ladder, index).regulars ?? []).filter(
     (id) => !met.includes(id) && !ahead.includes(id),
   );
-  const others = draw(free, Math.min(2, free.length), createRng(`${seed}/leg-${index}/people`));
-  const fresh = (id: string) => (met.includes(id) ? (others.shift() ?? id) : id);
-  return { own: fresh(own), rival: rival === null ? null : fresh(rival) };
+  const others = draw(free, free.length, createRng(`${seed}/leg-${index}/people`));
+  const fresh = (id: string, beside: string | null): string => {
+    if (!met.includes(id)) return id;
+    const fits = others.findIndex((other) => beside === null || !alike(other, beside));
+    return others.splice(Math.max(0, fits), 1)[0] ?? id;
+  };
+  const first = fresh(own, rival !== null && !met.includes(rival) ? rival : null);
+  return { own: first, rival: rival === null ? null : fresh(rival, first) };
+}
+
+/** Whether two people of the cast have the same habit or strength. */
+function alike(a: string, b: string): boolean {
+  const quirk = findCharacter(a)?.quirk;
+  return quirk !== undefined && quirk === findCharacter(b)?.quirk;
 }
 
 /** `count` of `from`, each at most once, in the order drawn. */

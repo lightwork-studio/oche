@@ -102,6 +102,11 @@ export interface OcheConditions {
    * and so does the simulator's bot.
    */
   readonly openingAim: number;
+  /**
+   * The points the AI opponent starts the leg ahead by. It follows from the leg's rules: effects read it
+   * and don't change it.
+   */
+  readonly headStart: number;
 }
 
 /** `OcheConditions.rivalAim` for an opponent who chooses for themselves. */
@@ -137,6 +142,7 @@ export function calmConditions(visitTimeMs: number, darts = 3): OcheConditions {
     rivalAimScatter: 1,
     rivalAimDarts: EVERY_DART,
     openingAim: NO_AIM,
+    headStart: 0,
   };
 }
 
@@ -204,6 +210,9 @@ export function assertConditions(c: OcheConditions): void {
     throw new RangeError(
       `the rival's darts at their aim must be a whole number from 0: ${c.rivalAimDarts}`,
     );
+  }
+  if (!Number.isInteger(c.headStart)) {
+    throw new RangeError(`the head start must be whole points: ${c.headStart}`);
   }
   for (const [whose, aim] of [
     ["rival's", c.rivalAim],

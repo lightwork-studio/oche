@@ -2,7 +2,7 @@ import { GAME_CONTENT } from "../content/game";
 import { spinningBoard } from "../content/hazards";
 import { assertLadder, assertLadderContent, drawHazards, type Ladder } from "../content/ladder";
 import { oneNail } from "../content/one-nail";
-import { quirkStatus, shutNumbers } from "../content/quirks";
+import { quirkStatus, shutDoubles, shutNumbers } from "../content/quirks";
 import type { ContentRegistry } from "../content/registry";
 import { twistShut, twistStatus } from "../content/rule-twists";
 import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
@@ -124,6 +124,8 @@ export interface RunSession {
   readonly quirkNow: readonly string[];
   /** The numbers it or the twist has shut for whoever's visit is on show: they score nothing. */
   readonly shut: readonly number[];
+  /** The numbers whose double doesn't finish the leg for whoever's visit is on show (`shutDoubles`). */
+  readonly shutDoubles: readonly number[];
   /** The twist of an opponent card, with the time for a visit it would leave the player. */
   twistOf(card: OpponentCard): TwistInfo;
   /**
@@ -458,12 +460,15 @@ function createSession(
     },
     get quirkNow() {
       const id = oche.quirk?.id;
-      if (id === undefined || oche.state.phase === "leg-over") return [];
+      // The dart that wins the leg ends what the effects were doing.
+      if (id === undefined || oche.state.match.winner !== null) return [];
       const { inForce, effects } = oche.state;
       const { config, state } = oche;
+      const { visitTimeMs, headStart } = conditionsOf(state, config);
       return quirkStatus(content.get(id), inForce[id] ?? null, effects[id] ?? null, {
         follows: followsAim(state, config),
-        lostMs: visitTimeWithout(id, state, config) - conditionsOf(state, config).visitTimeMs,
+        lostMs: visitTimeWithout(id, state, config) - visitTimeMs,
+        headStart,
       });
     },
     get twistNow() {
@@ -493,6 +498,11 @@ function createSession(
         yours,
       });
       return byTwist.length === 0 ? byQuirk : [...new Set([...byQuirk, ...byTwist])];
+    },
+    get shutDoubles() {
+      const id = oche.quirk?.id;
+      if (id === undefined || oche.state.phase === "leg-over") return [];
+      return shutDoubles(content.get(id), oche.numbers[id], oche.state.turn === PLAYER);
     },
     twistOf({ twist }) {
       // The clock as the leg would start with it: the hazards haven't built up yet.

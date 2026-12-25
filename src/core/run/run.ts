@@ -402,12 +402,14 @@ export function opponentOf({ opponent, average, checkoutRate }: DealtOpponent): 
   return opponentAt(opponent, { average, checkoutRate });
 }
 
-/** An opponent's habit or house rule, as the card and the HUD name it. */
+/** An opponent's habit, strength or house rule, as the card and the HUD name it. */
 export interface QuirkInfo {
   /** The quirk's content ID. */
   readonly id: string;
   /** Whether it is a boss's house rule rather than a habit. */
   readonly rule: boolean;
+  /** Whether it is a plain strength, which asks for no answer. */
+  readonly strength: boolean;
   readonly name: string;
   readonly description: string;
   /** What to do about it, with its numbers (`quirkDetail`). */
@@ -417,10 +419,11 @@ export interface QuirkInfo {
 /** A quirk as players read it. Throws a `RangeError` for one `content` doesn't have. */
 export function quirkInfo(id: string, content: ContentRegistry): QuirkInfo {
   const def = content.get(id);
-  if (def.kind !== "habit" && def.kind !== "rule") throw new RangeError(`${id} isn't a quirk`);
-  const { name } = def;
+  const { kind, name } = def;
+  const [rule, strength] = [kind === "rule", kind === "strength"];
+  if (kind !== "habit" && !rule && !strength) throw new RangeError(`${id} isn't a quirk`);
   const description = quirkDescription(def);
-  return { id, rule: def.kind === "rule", name, description, detail: quirkDetail(def) };
+  return { id, rule, strength, name, description, detail: quirkDetail(def) };
 }
 
 /** The twist of the leg in play, as the card and the HUD name it. */

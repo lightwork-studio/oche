@@ -190,6 +190,39 @@
   gap: 0 calc(14 * var(--u));
 }
 
+/* In a squarer window the opponent cards have to fit under the league plate and beside the gear, so they are
+   wider and leave out the opponent's small talk. */
+@media (aspect-ratio < 3 / 2) {
+  [data-text-size="large"] .hud-screen[data-kind="choice"] {
+    padding-top: calc(68 * var(--u));
+  }
+
+  [data-text-size="large"] .hud-screen[data-kind="choice"] .hud-screen-card {
+    width: min(calc(760 * var(--u)), calc(100% - 116 * var(--u)));
+  }
+
+  [data-text-size="large"] .hud-opponent .hud-opponent-about {
+    display: none;
+  }
+}
+
+/* With the largest writing they are wider in every window, and leave out the opponent's small talk. What they
+   do stays. */
+[data-text-size="largest"] .hud-screen[data-kind="choice"] .hud-screen-card {
+  width: min(calc(760 * var(--u)), calc(100% - 32 * var(--u)));
+}
+
+/* As wide as fits beside the league plate. In a squarer window they are too high for a place clear of it. */
+@media (min-aspect-ratio: 47 / 30) {
+  [data-text-size="largest"] .hud-screen[data-kind="choice"] .hud-screen-card {
+    width: min(calc(760 * var(--u)), calc(100% - 468 * var(--u)));
+  }
+}
+
+[data-text-size="largest"] .hud-opponent .hud-opponent-about {
+  display: none;
+}
+
 /* The largest writing leaves the title no room for its small talk, and makes its card a little wider. */
 [data-text-size="largest"] .hud-title-card {
   width: min(calc(400 * var(--u)), calc(100% - 128 * var(--u)));

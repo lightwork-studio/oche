@@ -3,6 +3,7 @@ import { REGULATION } from "../src/core/board/geometry";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { quirkDetail } from "../src/core/content/quirks";
 import { clockPlace, viewHalf } from "../src/render/hazards/room-pieces";
 import { NOTICES } from "../src/ui/hud-model";
 import { readBoard } from "./board-pixels";
@@ -34,6 +35,14 @@ const WORDIEST = GAME_CONTENT.ofKind("hazard")
 const LONGEST_LINE = [...CAST.values()]
   .flatMap((c) => Object.values(c.banter).flat())
   .reduce((a, b) => (b.length > a.length ? b : a));
+
+/** The most a habit or a strength has to say: what to do about it, and what it is doing. */
+const HABIT = {
+  detail: (["habit", "strength"] as const)
+    .flatMap((kind) => GAME_CONTENT.ofKind(kind).map(quirkDetail))
+    .reduce((a, b) => (b.length > a.length ? b : a)),
+  status: "Blowing a gale: your aim sways",
+};
 
 /** The longest notice about a save. */
 const LONGEST_NOTICE = Object.values(NOTICES).reduce((a, b) => (b.length > a.length ? b : a));
@@ -226,7 +235,7 @@ test.describe("hazards", () => {
       const place = clockPlace(viewHalf(width / height, 2.37));
       for (const textSize of ["normal", "largest"]) {
         const covered = await page.evaluate(
-          async ({ place, line, textSize, wordiest }) => {
+          async ({ place, line, textSize, wordiest, habit }) => {
             const hook = window.__oche;
             const root = document.querySelector<HTMLElement>("[data-text-size]");
             const get = (id: string) =>
@@ -236,6 +245,12 @@ test.describe("hazards", () => {
             root.dataset.textSize = textSize;
             banter.hidden = false;
             banter.textContent = line;
+            // Somebody whose habit says as much as any does.
+            const [detail, doing] = [get("quirk-detail"), get("quirk-status")];
+            if (!detail || !doing) throw new Error("nobody has a habit");
+            detail.textContent = habit.detail;
+            doing.hidden = false;
+            doing.textContent = habit.status;
             document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
               const about = note.lastElementChild;
               if (about !== null) about.textContent = wordiest[i]?.description ?? "";
@@ -287,7 +302,7 @@ test.describe("hazards", () => {
             }
             return found;
           },
-          { place, line: LONGEST_LINE, textSize, wordiest: WORDIEST },
+          { place, line: LONGEST_LINE, textSize, wordiest: WORDIEST, habit: HABIT },
         );
         expect.soft(covered, `at ${width}×${height}, ${textSize} text`).toEqual([]);
       }

@@ -87,3 +87,9 @@ export function worth(quirk: string, skill: number, legs: number): number {
   const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", legs);
   return ((won.answers - won.ignores) / legs) * 100;
 }
+
+/**
+ * The habits whose answer is worth little more than it has to be, at one skill or another. They need 1,600 legs
+ * to tell (`quirk-answers-close.test.ts`), where 400 do for the rest.
+ */
+export const CLOSE_CALLS: readonly string[] = Object.freeze(["copycat", "same-old-double"]);
