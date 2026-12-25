@@ -3,7 +3,7 @@ import type { EventPlan } from "../../core/career/tour/types";
 import type { PubLeague } from "../../core/career/world/types";
 import { type Cut, cutsOf, listName } from "./cuts";
 import { dateOf, money, plural, shortName } from "./format";
-import type { CareerSource } from "./source";
+import { type CareerSource, calendarIn, defendedIn, personIn, playerIn, rankingIn } from "./source";
 
 /**
  * The race that matters to the player now, for the slate in the office: the line of one ranking that is
@@ -38,11 +38,10 @@ export interface RaceRow {
 export const RACE_WEEKS = 12;
 
 export function raceOf(source: CareerSource): RaceView | null {
-  const { you } = source;
-  if (you === null) return null;
   const race = nearestRace(source);
   if (race !== null) return moneyRace(source, race);
-  return source.pub === null ? null : pubTable(source.pub);
+  const { pub } = source.career.world;
+  return pub.teams.length === 0 ? null : pubTable(pub);
 }
 
 interface Race {
@@ -57,17 +56,15 @@ interface Race {
  * Whoever hasn't got any money yet has no race in a list.
  */
 function nearestRace(source: CareerSource): Race | null {
-  const { you } = source;
-  if (you === null) return null;
-  const { card } = source.person(you.id);
+  const { card, id } = playerIn(source);
   const lists: readonly RankingName[] =
     card === null ? ["next", "challenge"] : ["world", "tour", "floor", "continental"];
   let best: { readonly race: Race; readonly far: number } | null = null;
   for (const list of lists) {
-    const lines = source.ranking(list);
-    const place = lines.find(({ person }) => person === you.id)?.place;
+    const lines = rankingIn(source, list);
+    const place = lines.find(({ person }) => person === id)?.place;
     if (place === undefined) continue;
-    for (const cut of cutsOf(list, (name) => source.ranking(name))) {
+    for (const cut of cutsOf(list, (name) => rankingIn(source, name))) {
       const weeks = weeksTo(source, cut);
       if (weeks === null) continue;
       const far = Math.abs(place - cut.after) / cut.after + weeks / 40;
@@ -79,14 +76,17 @@ function nearestRace(source: CareerSource): Race | null {
 
 /** The next event a line decides about, this season. */
 function nextOf(source: CareerSource, { events }: Cut): EventPlan | null {
-  return source.calendar().find((e) => events.includes(e.kind) && e.week > source.week) ?? null;
+  return (
+    calendarIn(source).find((e) => events.includes(e.kind) && e.week > source.career.world.week) ??
+    null
+  );
 }
 
 /** How many weeks there are left until a line is drawn, or null when it has been this season. */
 function weeksTo(source: CareerSource, cut: Cut): number | null {
-  if (cut.events.length === 0) return 52 - source.week;
+  if (cut.events.length === 0) return 52 - source.career.world.week;
   const next = nextOf(source, cut);
-  return next === null ? null : next.week - source.week;
+  return next === null ? null : next.week - source.career.world.week;
 }
 
 function titleOf(source: CareerSource, cut: Cut): string {
@@ -97,17 +97,17 @@ function titleOf(source: CareerSource, cut: Cut): string {
 }
 
 function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): RaceView {
-  const you = source.you?.id;
+  const you = source.career.world.playerId;
   const near = lines.filter(
     (l) => (l.place > cut.after - 3 && l.place <= cut.after + 1) || Math.abs(l.place - place) <= 1,
   );
   const rows = near.map((line, i): RaceRow => {
-    const drops = source.defended(line.person, list, RACE_WEEKS);
+    const drops = defendedIn(source, line.person, list, RACE_WEEKS);
     const sum = drops.reduce((all, d) => all + d.money, 0);
     const first = drops[0];
     return {
       place: line.place,
-      name: shortName(source.person(line.person)),
+      name: shortName(personIn(source, line.person)),
       value: money(line.money),
       you: line.person === you,
       drops:

@@ -7,7 +7,7 @@ import type {
 } from "../../core/career/tour/types";
 import type { PersonId } from "../../core/career/world/types";
 import { average, lengthText, money, shortName } from "./format";
-import type { CareerSource } from "./source";
+import { type CareerSource, drawIn, personIn, planIn } from "./source";
 
 /**
  * A draw, ready to be shown. A tree is cut into **sections** of at most eight first matches, which fit a
@@ -86,9 +86,9 @@ export interface Section {
 export const SECTION_MATCHES = 8;
 
 export function drawOf(source: CareerSource, event: string): DrawView | null {
-  const [draw, plan] = [source.draw(event), source.plan(event)];
+  const [draw, plan] = [drawIn(source, event), planIn(source, event)];
   if (draw === null || plan === null) return null;
-  const you = source.you?.id ?? null;
+  const you = source.career.world.playerId;
   const seeds = new Map(draw.field.slice(0, draw.seeds).map((id, i) => [id, i + 1]));
   const rounds = plan.rounds.length > 0 ? allRounds(draw, plan) : draw.rounds;
   const views = rounds.map((round, r): RoundView => {
@@ -153,7 +153,8 @@ function matchView(
     const theirs = result?.score[i === 0 ? 1 : 0];
     return {
       person,
-      name: person !== null ? shortName(source.person(person)) : bye && other !== null ? "Bye" : "",
+      name:
+        person !== null ? shortName(personIn(source, person)) : bye && other !== null ? "Bye" : "",
       seed: person === null ? null : (seeds.get(person) ?? null),
       score: mine === undefined ? "" : String(mine),
       average: result === null ? "" : average(result.averages[i]),
@@ -172,7 +173,7 @@ function groupsOf(
   rounds: readonly DrawRound[],
   r: number,
 ): readonly GroupView[] {
-  const you = source.you?.id;
+  const you = source.career.world.playerId;
   const tally = new Map<PersonId, { won: number; for: number; against: number }>();
   for (const round of rounds.slice(0, r + 1)) {
     if (round.kind !== "group") continue;
@@ -200,7 +201,7 @@ function groupsOf(
       .sort((a, b) => b.won - a.won || b.for - b.against - (a.for - a.against))
       .map(({ person, won, for: legs, against }) => ({
         person,
-        name: shortName(source.person(person)),
+        name: shortName(personIn(source, person)),
         won,
         legs: `${legs}–${against}`,
         you: person === you,

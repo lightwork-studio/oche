@@ -2,7 +2,7 @@ import type { RankingLine, RankingName } from "../../core/career/ranking/types";
 import type { CountryCode, PersonId } from "../../core/career/world/types";
 import { type Cut, cutsOf, LISTS } from "./cuts";
 import { average, dates, fullName, money, percent, plural, shortName } from "./format";
-import type { CareerSource } from "./source";
+import { type CareerSource, defendedIn, personIn, planIn, rankingIn } from "./source";
 
 /** The rankings: one list with its lines, and the card of the person the cursor is on. */
 export interface RankingView {
@@ -30,10 +30,10 @@ export interface RankRow {
 
 export function rankingOf(source: CareerSource, list: RankingName): RankingView {
   const { name, about } = LISTS.find(({ id }) => id === list) ?? { name: "", about: "" };
-  const ranking = source.ranking(list);
-  const cuts = new Map(cutsOf(list, (id) => source.ranking(id)).map((cut) => [cut.after, cut]));
+  const ranking = rankingIn(source, list);
+  const cuts = new Map(cutsOf(list, (id) => rankingIn(source, id)).map((cut) => [cut.after, cut]));
   const rows = ranking.map(({ person: id, place, money: won }): RankRow => {
-    const person = source.person(id);
+    const person = personIn(source, id);
     return {
       person: id,
       place,
@@ -41,7 +41,7 @@ export function rankingOf(source: CareerSource, list: RankingName): RankingView 
       country: person.country,
       average: average(person.average),
       money: money(won),
-      you: id === source.you?.id,
+      you: id === source.career.world.playerId,
       line: cuts.get(place)?.name ?? null,
     };
   });
@@ -77,11 +77,11 @@ const WEEKS = 26;
 const SHOWN = 5;
 
 export function pickOf(source: CareerSource, list: RankingName, id: PersonId): PickView {
-  const person = source.person(id);
-  const ranking = source.ranking(list);
+  const person = personIn(source, id);
+  const ranking = rankingIn(source, list);
   const mine = ranking.find((l) => l.person === id);
-  const drops = source.defended(id, list, WEEKS).filter((d) => d.money > 0);
-  const cuts = cutsOf(list, (name) => source.ranking(name));
+  const drops = defendedIn(source, id, list, WEEKS).filter((d) => d.money > 0);
+  const cuts = cutsOf(list, (name) => rankingIn(source, name));
   return {
     person: id,
     name: fullName(person),
@@ -97,7 +97,7 @@ export function pickOf(source: CareerSource, list: RankingName, id: PersonId): P
     ],
     drops: drops.slice(0, SHOWN).map((d) => ({
       when: dates(d.week, 6, d.week, 6),
-      what: source.plan(d.event)?.name ?? "An old result",
+      what: planIn(source, d.event)?.name ?? "An old result",
       sum: money(-d.money),
     })),
     more: drops.length > SHOWN ? `and ${plural(drops.length - SHOWN, "more result")}` : null,
