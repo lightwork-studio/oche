@@ -495,7 +495,7 @@ test("an offer is answered, and money buys something", async ({ page }) => {
   const off = page.locator('[data-testid^="career-buy-"][aria-disabled="true"]').first();
   await off.focus();
   await page.keyboard.press("Enter");
-  await off.click();
+  await off.click({ force: true });
   await expect(account).toHaveText(before ?? "");
   await buys.first().focus();
   const bought = (await focused(page)) ?? "";
@@ -646,12 +646,13 @@ test("everything written on paper can be read", async ({ page }) => {
 });
 
 /**
- * Notes which writing on the page has been on show in full, and gives where the player is. What is fading
- * out at the edge of what scrolls counts: it is all there.
+ * Notes which writing on the page has been on show in full. Gives where the player is, and what they haven't
+ * read yet. What is fading out at the edge of what scrolls counts: it is all there.
  */
-function lookAround(page: Page): Promise<string> {
+function lookAround(page: Page): Promise<{ readonly at: string; readonly unread: string[] }> {
   return page.evaluate(() => {
     const places: number[] = [];
+    const unread: string[] = [];
     for (const e of document.querySelectorAll<HTMLElement>(".career-stage *")) {
       if (e.scrollTop > 0) places.push(Math.round(e.scrollTop));
       if (e.dataset.read !== undefined || e.getClientRects().length === 0) continue;
@@ -665,10 +666,11 @@ function lookAround(page: Page): Promise<string> {
         bottom = Math.min(bottom, at.getBoundingClientRect().bottom);
       }
       if (box.top >= top - 2 && box.bottom <= bottom + 2) e.dataset.read = "";
+      else unread.push(e.textContent ?? "");
     }
     const { activeElement } = document;
     const at = [...document.querySelectorAll("*")].indexOf(activeElement ?? document.body);
-    return `${at} ${places.join(" ")}`;
+    return { at: `${at} ${places.join(" ")}`, unread };
   });
 }
 
@@ -686,13 +688,13 @@ for (const { scenario, device } of [
       if (device === "keyboard") await page.keyboard.press(`Arrow${to}`);
       else await tap(page, { Up: PAD.up, Down: PAD.down, Right: PAD.right }[to]);
     };
-    /** Goes one way until it comes back to where it has been. */
-    const goAll = async (to: "Up" | "Down"): Promise<void> => {
+    /** Goes one way until all is read, or it comes back to where it has been. Gives what is left. */
+    const goAll = async (to: "Up" | "Down"): Promise<string[]> => {
       const been = new Set<string>();
-      for (let i = 0; i < 80; i++) {
-        const now = await lookAround(page);
-        if (been.has(now)) return;
-        been.add(now);
+      for (;;) {
+        const { at, unread } = await lookAround(page);
+        if (been.has(at) || been.size > 80 || unread.length === 0) return unread;
+        been.add(at);
         await press(to);
       }
     };
@@ -706,17 +708,12 @@ for (const { scenario, device } of [
         await open(page, scenario);
         await write(page, size);
         await press("Down");
-        for (let column = 0; column < (device === "keyboard" ? 3 : 2); column++) {
+        let unread = ["everything"];
+        for (let column = 0; column < 3 && unread.length > 0; column++) {
           await goAll("Down");
-          await goAll("Up");
+          unread = await goAll("Up");
           await press("Right");
         }
-        const unread = await page.evaluate(() =>
-          [...document.querySelectorAll<HTMLElement>(".career-stage *")]
-            .filter((e) => e.getClientRects().length > 0 && e.dataset.read === undefined)
-            .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
-            .map((e) => e.textContent),
-        );
         expect(unread, `${width}x${height}, ${size}`).toEqual([]);
       }
     }
