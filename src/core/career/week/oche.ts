@@ -10,7 +10,7 @@ import {
   startCareerMatch,
 } from "../match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
-import { legStarter, OPPONENT, PLAYER } from "../match/score";
+import { legStarter, OPPONENT } from "../match/score";
 import type { MatchSetup } from "../match/setup";
 import { fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
 import { NO_TALLY, statsOf } from "../match/tally";

@@ -45,6 +45,8 @@ export function tournament(): SceneFactory {
 interface BoardAt {
   /** The opponent's average, for one who should be easier to beat. Their own by default. */
   readonly rival?: number;
+  /** The player's attributes at the board, all the same. Their own by default. */
+  readonly hand?: number;
   /** What is changed about the match, such as its length. */
   readonly setup?: Partial<MatchSetup>;
   /** The legs that are over already: how many of them each has won, or up to the one that decides. */
@@ -59,6 +61,7 @@ export function boardAt({
   legs: before = 0,
   on = 0,
   rival,
+  hand,
 }: BoardAt): SceneFactory {
   return (ctx) =>
     createSavedCareer(memorySaveStorage(), {
@@ -72,7 +75,14 @@ export function boardAt({
           due === null || rival === undefined
             ? due
             : { ...due, profile: { average: rival, checkoutRate: 0.03 } };
-        const setup = { ...snapshot.setup, ...change, opponent };
+        const attributes =
+          hand === undefined
+            ? snapshot.setup.attributes
+            : {
+                ...{ steadiness: hand, rhythm: hand, grouping: hand },
+                ...{ breath: hand, finishing: hand, nerve: hand },
+              };
+        const setup = { ...snapshot.setup, attributes, ...change, opponent };
         const rng = createRngStream(snapshot.rng.seed);
         if (opponent === null) throw new Error("the match has no opponent");
         const until = fromTheDecider(setup);

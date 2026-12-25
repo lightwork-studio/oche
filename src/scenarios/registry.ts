@@ -684,6 +684,7 @@ export const scenarios: readonly Scenario[] = [
           startScore: 40,
           firstStarter: 0,
         },
+        hand: 60,
         legs: "decider",
       }),
   },
