@@ -130,7 +130,7 @@ export const historyPage: PageMaker<"history"> = (hands) => {
             "Won, lost",
             "Prize money",
             "Best result",
-            "Level",
+            "Difficulty",
           ],
           view.seasons.map((s) => ({
             cells: [

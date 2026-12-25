@@ -1,5 +1,6 @@
 import type { Contract, MoneyKind, Purchase, PurchasePreview } from "../../core/career/types";
-import { money, ordinal, plural, signedMoney, weekDates } from "./format";
+import { travelCosts } from "../../core/career/week/shop";
+import { inSeason, money, ordinal, plural, signedMoney, weekDates } from "./format";
 import { gainsText } from "./office-model";
 import { type CareerSource, planIn } from "./source";
 
@@ -83,7 +84,7 @@ export function moneyOf(source: CareerSource): MoneyView {
             : `${KINDS[l.kind]}, ${planIn(source, l.event)?.name ?? "an event"}`,
           l.amount,
         ),
-        when: weekDates(l.week),
+        when: inSeason(weekDates(l.week), l.season, career.world.season),
       })),
     offers: api.shop(career).map((purchase) => ({
       purchase,
@@ -105,20 +106,36 @@ function offerOf(p: PurchasePreview, purchase: Purchase): Omit<OfferRow, "purcha
     p.weekly > 0 ? `${money(p.weekly)} a week` : "",
   ].filter((t) => t !== "");
   const using = p.why === "same";
+  // Travelling well costs nothing by itself, but every trip costs more.
+  const dearer = purchase.type === "travel" ? Math.round((travelCosts(purchase) - 1) * 100) : 0;
   return {
     name: p.name,
-    text: [p.text, gainsText(p.brings)].filter((t) => t !== "").join(" "),
-    price: using ? "" : price.length === 0 ? "Free" : price.join(", then "),
+    text: [
+      p.text,
+      gainsText(p.brings),
+      dearer > 0 ? `Every trip costs ${dearer}% more.` : "",
+      purchase.type === "travel" && dearer === 0 ? "Every trip at the plain price." : "",
+    ]
+      .filter((t) => t !== "")
+      .join(" "),
+    price: using
+      ? ""
+      : dearer > 0
+        ? `+${dearer}% a trip`
+        : price.length === 0
+          ? "Free"
+          : price.join(", then "),
     button: using ? "In use" : buttonOf(p, purchase),
     can: p.ok,
     owned: using || p.owned,
-    why:
-      p.why === "money"
-        ? "More than you have."
-        : p.why === "name"
-          ? "Only for people with a name."
-          : "",
+    why: p.why === "money" ? "More than you have." : p.why === "name" ? whoFor(purchase) : "",
   };
+}
+
+/** Whom a coach works for. */
+function whoFor(purchase: Purchase): string {
+  const best = purchase.type === "coach" && purchase.coach?.level === 3;
+  return best ? "Only for the top 64 of the World Ranking." : "Only for holders of a Circuit Card.";
 }
 
 function buttonOf({ owned }: PurchasePreview, purchase: Purchase): string {

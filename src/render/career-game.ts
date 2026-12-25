@@ -203,7 +203,11 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const keep = (): void => {
     const kept = options.keep(career);
     problem = kept.note;
-    if (kept.career === undefined) return;
+    if (kept.career === undefined) {
+      // What couldn't be saved is tried again at the next chance, even if nothing happens until then.
+      dirty = problem !== null;
+      return;
+    }
     career = kept.career;
     end();
     options.onLeave(career, problem);

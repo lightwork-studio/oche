@@ -1,8 +1,10 @@
 import type { SlotPreview } from "../../core/career/api";
 import { ATTRIBUTE_TEXTS, ATTRIBUTES } from "../../core/career/player/attributes";
+import { daysOf, groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type {
   Activity,
+  Career,
   DrillKind,
   Gains,
   Message,
@@ -11,12 +13,14 @@ import type {
   WeekSlot,
 } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
+import { FRESHNESS } from "../../core/career/week/training";
 import { countryName } from "./countries";
 import {
   average,
   dates,
   dayName,
   fullName,
+  inSeason,
   type Move,
   money,
   moveOf,
@@ -29,7 +33,7 @@ import {
   weekDates,
 } from "./format";
 import { type RaceView, raceOf } from "./race-model";
-import { type CareerSource, calendarIn, placeIn, planIn, playerIn } from "./source";
+import { type CareerSource, calendarIn, drawIn, placeIn, planIn, playerIn } from "./source";
 
 /** The office: the week, the race, the messages and the season so far, as plain data. */
 export interface OfficeView {
@@ -44,8 +48,18 @@ export interface OfficeView {
   readonly figures: readonly Figure[];
   readonly best: string;
   readonly goOn: GoOn;
-  /** What the button that plays on to the next tournament says, or null when there is none ahead. */
+  /** Where the button that plays on would stop, or null when there is nothing to play on to. */
   readonly skip: string | null;
+  /** The way to the tour, until the player has had a card. */
+  readonly way: WayView | null;
+  /** How to change the week, for whoever is new. */
+  readonly hint: string | null;
+}
+
+/** The way from the pub to the tour, and how to get on with it. */
+export interface WayView {
+  readonly steps: readonly { readonly name: string; readonly now: boolean }[];
+  readonly text: string;
 }
 
 /** The one way on, and what it is: a match, a drill or a question that waits, or the week. */
@@ -116,14 +130,42 @@ export function officeOf(source: CareerSource): OfficeView {
     dates: weekDates(week),
     week: `Season ${season}, week ${week}`,
     rows,
-    freshness: freshnessOf(career.freshness),
+    freshness: weekFreshnessOf(career),
     race: raceOf(source),
     messages,
     unread: messages.filter((m) => !m.read || m.asks).length,
     figures: figuresOf(career.season),
     best: bestOf(source),
     goOn: goOnOf(source, rows),
-    skip: nextEntered(source),
+    skip: skipOf(source),
+    way: wayOf(source),
+    hint:
+      season === 1 && rows.some(({ free }) => free) ? "Press a line to do something else." : null,
+  };
+}
+
+function wayOf(source: CareerSource): WayView | null {
+  const { career, api, tour } = source;
+  if (playerIn(source).card !== null || career.history.some(({ card }) => card)) return null;
+  const { season, week } = career.world;
+  const isSchool = (plan: EventPlan): boolean => groupOf(plan) === "school";
+  // It is in the first two weeks of the year.
+  const there =
+    week <= 2 &&
+    career.world.entries.some((id) => {
+      const plan = planIn(source, id);
+      return plan !== null && plan.season === season && isSchool(plan);
+    });
+  const next = tour.calendar(season + 1).find(isSchool);
+  const cost = next === undefined ? 0 : api.previewEvent(career, next.id).total;
+  return {
+    steps: ["Pub", "Qualifying School", "Circuit Card", "The tour"].map((name, i) => ({
+      name,
+      now: i === (there ? 1 : 0),
+    })),
+    text: there
+      ? "Win a day of the final stage, or collect points on all of them."
+      : `The School is in January and costs ${money(cost)}. The best two of the Challenge Series, the tour without a card, don't need it.`,
   };
 }
 
@@ -153,8 +195,45 @@ function bestOf(source: CareerSource): string {
   return `Best: ${best.round}, ${planIn(source, best.event)?.name ?? "an event"}`;
 }
 
-function weekRows(source: CareerSource, slots: readonly WeekSlot[]): readonly WeekRow[] {
+/**
+ * The slots as the week was played. Once somebody is out of an event the career lets go of its days, but
+ * the page keeps them: nothing else is done on them any more.
+ */
+function playedSlots(source: CareerSource, slots: readonly WeekSlot[]): readonly WeekSlot[] {
+  if (source.career.week.stage === "plan") return slots;
+  const days = eventDays(source);
+  let i = 0;
+  return slots.map((s): WeekSlot => {
+    if (s.kind === "activity" && s.done !== null) return s;
+    const event = days[i++] ?? days.at(-1);
+    return event === undefined ? s : { kind: "event", slot: s.slot, event };
+  });
+}
+
+/** The most slots one event takes of a week. */
+const MOST_SLOTS = 4;
+
+/** The player's events of this week, one for each day of theirs. */
+function eventDays(source: CareerSource): readonly EventId[] {
+  const { world, matches } = source.career;
+  const you = world.playerId;
+  const days = new Map<number, EventId>();
+  for (const plan of calendarIn(source)) {
+    const yours =
+      world.entries.includes(plan.id) ||
+      (you !== null && drawIn(source, plan.id)?.field.includes(you) === true) ||
+      matches.some((m) => m.event === plan.id);
+    if (!yours) continue;
+    const mine = daysOf(plan).filter((day) => Math.floor(day / 7) === world.week);
+    for (const day of mine.slice(0, MOST_SLOTS)) if (!days.has(day)) days.set(day, plan.id);
+  }
+  return [...days].sort(([a], [b]) => a - b).map(([, event]) => event);
+}
+
+function weekRows(source: CareerSource, planned: readonly WeekSlot[]): readonly WeekRow[] {
   const rows: WeekRow[] = [];
+  const still = new Set(planned.flatMap((s) => (s.kind === "event" ? [s.event] : [])));
+  const slots = playedSlots(source, planned);
   for (const slot of slots) {
     const last = rows.at(-1);
     if (slot.kind === "event") {
@@ -169,7 +248,8 @@ function weekRows(source: CareerSource, slots: readonly WeekSlot[]): readonly We
         kind: "event",
         what: plan?.name ?? "Tournament",
         detail: plan === null ? "" : dayText(plan),
-        done: isOver(source, slot.event),
+        done:
+          !still.has(slot.event) || source.career.world.results.some(({ id }) => id === slot.event),
         free: false,
         event: slot.event,
       });
@@ -187,15 +267,6 @@ function weekRows(source: CareerSource, slots: readonly WeekSlot[]): readonly We
     });
   }
   return rows;
-}
-
-/** Whether the player's matches in an event of this week are done. */
-function isOver({ career }: CareerSource, event: EventId): boolean {
-  return (
-    career.world.due?.event !== event &&
-    career.matches.some((m) => m.event === event && !m.won) &&
-    !career.world.entries.includes(event)
-  );
 }
 
 export function activityText(activity: Activity): Pick<WeekRow, "what" | "detail"> {
@@ -226,6 +297,13 @@ export function freshnessOf(exact: number): FreshnessView {
   if (value < 25) return { value, text: "Worn out. Your hand shows it.", tone: "bad" };
   if (value < 50) return { value, text: "Tired. The hand sways a little more.", tone: "low" };
   return { value, text: value < 75 ? "Fit enough." : "Fresh as paint.", tone: "good" };
+}
+
+/** With what a week gives back. */
+function weekFreshnessOf({ freshness, belongings }: Career): FreshnessView {
+  const view = freshnessOf(freshness);
+  const back = FRESHNESS.week + (belongings.physio ? FRESHNESS.physio : 0);
+  return { ...view, text: `${view.text} Every week gives ${back} back.` };
 }
 
 function goOnOf(source: CareerSource, rows: readonly WeekRow[]): GoOn {
@@ -267,11 +345,41 @@ function goOnOf(source: CareerSource, rows: readonly WeekRow[]): GoOn {
   }
 }
 
-/** The next event after this week that the player is entered for. */
-function nextEntered(source: CareerSource): string | null {
-  const { week, entries } = source.career.world;
-  const next = calendarIn(source).find((p) => p.week > week && entries.includes(p.id));
-  return next === undefined ? null : `${next.name}, in ${plural(next.week - week, "week")}`;
+/** How many weeks the office looks ahead for the next tournament. */
+const LOOK_AHEAD = 13;
+const skips = new WeakMap<Career, string | null>();
+
+/**
+ * Where "Play on" would stop. What a player gets into depends on what the others do until then, so the
+ * weeks are played to find out. Null when it is this week, which the way on leads to as well.
+ */
+function skipOf({ career, api, tour }: CareerSource): string | null {
+  if (api.waiting(career).kind !== "week") return null;
+  const known = skips.get(career);
+  if (known !== undefined) return known;
+  const now = weekIndex(career.world.season, career.world.week);
+  let next = career;
+  let waiting = api.waiting(next);
+  for (let i = 0; i < LOOK_AHEAD && waiting.kind === "week"; i++) {
+    next = api.goOn(next);
+    waiting = api.waiting(next);
+  }
+  const { season, week, due } = next.world;
+  const weeks = weekIndex(season, week) - now;
+  const what =
+    due !== null
+      ? (tour.calendar(season).find(({ id }) => id === due.event)?.name ?? "Your match")
+      : waiting.kind === "message"
+        ? "Somebody wants an answer first"
+        : null;
+  const says =
+    weeks === 0
+      ? null
+      : what === null
+        ? `Nothing in the next ${plural(LOOK_AHEAD, "week")}`
+        : `${what}, in ${plural(weeks, "week")}`;
+  skips.set(career, says);
+  return says;
 }
 
 export function messagesOf(source: CareerSource): readonly MessageRow[] {
@@ -292,7 +400,7 @@ function messageRow(source: CareerSource, message: Message): MessageRow {
     from,
     title,
     text,
-    when: dates(message.week, 0, message.week, 0),
+    when: inSeason(dates(message.week, 0, message.week, 0), message.season, career.world.season),
     read: message.read || isPast(source, message),
     asks: choices.length > 0 && message.answer === null,
     choices,
@@ -354,12 +462,14 @@ function freshText(freshness: number): string {
   return n === 0 ? "" : `Freshness ${signed(n)}`;
 }
 
-/** `Steadiness +0.6, Nerve +0.1`, the most first. */
+/** `Grouping +2.0, Nerve −4.0`, the most first. What is taken is said like what is given. */
 export function gainsText(gains: Gains): string {
   return ATTRIBUTES.map((id) => ({ id, by: gains[id] ?? 0 }))
-    .filter(({ by }) => by >= 0.05)
+    .filter(({ by }) => Math.abs(by) >= 0.05)
     .sort((a, b) => b.by - a.by)
-    .map(({ id, by }) => `${ATTRIBUTE_TEXTS[id].name} +${by.toFixed(1)}`)
+    .map(
+      ({ id, by }) => `${ATTRIBUTE_TEXTS[id].name} ${by < 0 ? "−" : "+"}${Math.abs(by).toFixed(1)}`,
+    )
     .join(", ");
 }
 
@@ -384,7 +494,7 @@ export function stripOf(source: CareerSource): StripView {
     name: fullName(person),
     nickname: person.nickname,
     about: `${countryName(person.country)}, ${person.age}`,
-    place: place === null ? "–" : ordinal(place),
+    place: place === null ? "No place yet" : ordinal(place),
     placeLabel: hasCard ? "World Ranking" : "Challenge Series",
     move: hasCard ? moveOf(before, after) : null,
     balance: money(career.money.account),

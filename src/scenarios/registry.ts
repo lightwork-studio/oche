@@ -703,6 +703,12 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerFromTitle(),
   },
   {
+    name: "career-trouble",
+    description:
+      "The title with a career behind it that can't be opened, because another program holds its file.",
+    load: async () => (await import("./career/scenes")).careerInTrouble(),
+  },
+  {
     name: "career-new",
     description:
       "Making a player for a new career: the form, with the licence as it will be printed beside it.",

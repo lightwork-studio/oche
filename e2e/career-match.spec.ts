@@ -260,6 +260,48 @@ test("the gamepad pauses, moves through the menu and goes back to the oche", asy
   await expect(page.getByTestId("pause-menu")).toBeHidden();
 });
 
+test("a match that can't be saved says so, and isn't dropped on the way to the title", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "full" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await play(page, "dart");
+  const slot = page.locator(".career-board-slot").first();
+  await expect(slot).not.toHaveText("·");
+  const thrown = (await slot.textContent()) ?? "";
+  await files("full");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  await page.getByTestId("career-leave").click();
+  await expect(page.getByTestId("career-question")).toBeVisible();
+  await files("");
+  await page.getByTestId("career-answer-again").click();
+  await settle(page);
+  await expect(page.getByTestId("title")).toBeVisible();
+  // It goes on after that dart.
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await expect(slot).toHaveText(thrown);
+});
+
 test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
   page,
 }) => {
