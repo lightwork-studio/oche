@@ -71,6 +71,26 @@ const seen = ({ face: f, lines, marks }: PersonFace): readonly unknown[] => [
 ];
 
 describe("the faces of the tour", () => {
+  it("have nothing on dark skin that makes fun of it", () => {
+    let [dark, wide] = [0, 0];
+    for (const seed of ["one", "two", "three", "four", "five", "six", "seven", "a", "b", "c"]) {
+      for (const p of emptyWorld(seed).people) {
+        const { face } = faceOfPerson(p);
+        if (face.eyes === "wide") wide += 1;
+        if (face.skin === "tan") expect(face.eyes).not.toBe("wide");
+        if (!["bronze", "brown", "deep"].includes(face.skin)) continue;
+        dark += 1;
+        const who = `${seed}: ${p.id}`;
+        expect(face.eyes, who).not.toBe("wide");
+        expect(["grin", "gap", "beam", "lips", "hush"], who).not.toContain(face.mouth);
+        if (["broad", "bulb"].includes(face.nose)) expect(face.mouth, who).not.toBe("laugh");
+      }
+    }
+    expect(dark).toBeGreaterThan(300);
+    // The others still have them.
+    expect(wide).toBeGreaterThan(20);
+  });
+
   it("differ in at least three things about the head between any two people of a world", () => {
     // Among them one where two men with a big moustache differ in the mouth, and little else.
     for (const seed of ["one", "two", "three", "four", "five", "six", "seven", "a", "b", "c"]) {
@@ -192,10 +212,14 @@ describe("the faces of the tour", () => {
       expect(most / all, code).toBeLessThan(0.5);
       expect(Object.values(hair).some((weight) => weight > 0)).toBe(true);
     }
-    // Head, nose, eyes and mouth never change with it.
+    // The features never change with it. Only a few eyes and mouths aren't for dark skin.
     for (let id = 1; id < 100; id++) {
       const [a, b] = ["ENG", "JPN"].map((country) => faceOfPerson(somebody(id, { country })).face);
-      for (const part of ["head", "nose", "eyes", "mouth", "brows", "build"] as const) {
+      const dark = [a, b].map((face) => ["bronze", "brown", "deep"].includes(face?.skin ?? ""));
+      const same = dark[0] === dark[1] ? (["mouth"] as const) : [];
+      const eyes = [a, b].map((face) => (face?.eyes === "wide" ? "open" : face?.eyes));
+      expect(eyes[0]).toBe(eyes[1]);
+      for (const part of ["head", "nose", "brows", "build", ...same] as const) {
         expect(a?.[part]).toBe(b?.[part]);
       }
     }

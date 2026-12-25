@@ -14,6 +14,7 @@ import type {
   Outfit,
   Prop,
 } from "../core/content/cast";
+import { FITTED_HAIR } from "./portrait-fitted";
 import {
   BRASS,
   both,
@@ -33,6 +34,7 @@ import {
   WHITE,
   WOOD,
 } from "./portrait-ink";
+import { within } from "./portrait-outline";
 import {
   aglow,
   LINES,
@@ -486,6 +488,9 @@ const LIP_ROOM = "M46.6 77.4Q50 72.6 60 73.4Q70 72.6 73.4 77.4Q72.6 88.4 60 88.4
 const OVER_THE_MOUTH =
   "M60 70.4Q52 66.4 45.6 70.6Q40.6 74.4 39.4 82.4Q44.6 82.4 48.2 77.2Q52 75.4 60 75Q68 75.4 71.8 77.2Q75.4 82.4 80.6 82.4Q79.4 74.4 74.4 70.6Q68 66.4 60 70.4Z";
 
+/** How far a mouth stays from the side of the head, at the least. */
+const MOUTH_ROOM = 3.4;
+
 /** Under the mouth, and over it. */
 const BEARDS: Readonly<
   Record<Beard, (colour: string, f: Face) => { under: Part[]; over: Part[] }>
@@ -854,14 +859,25 @@ const PROPS: Readonly<Record<Prop, (f: Face) => { behind: Part[]; front: Part[] 
 /** The shapes of a character's portrait, back to front. */
 export function portraitShapes(look: Look): readonly PortraitShape[] {
   const f = HEADS[look.head];
-  const hair = HAIR[look.hair.style](look.hair.colour, f);
+  const fitted = look.fitted === true;
+  const style = (fitted ? FITTED_HAIR[look.hair.style] : undefined) ?? HAIR[look.hair.style];
+  const hair = style(look.hair.colour, f);
   const beard = look.beard === undefined ? null : BEARDS[look.beard.style](look.beard.colour, f);
   const prop = look.prop === undefined ? null : PROPS[look.prop](f);
   const { glow } = look;
   const makesRoom =
-    look.ownMouth === true &&
-    look.beard !== undefined &&
-    ROUND_THE_MOUTH.includes(look.beard.style);
+    fitted && look.beard !== undefined && ROUND_THE_MOUTH.includes(look.beard.style);
+  const drawnMouth = MOUTHS[look.mouth];
+  const inside = (parts: readonly Part[]): Part[] => {
+    const paths = within(
+      parts.map(({ d }) => d),
+      f,
+      74,
+      MOUTH_ROOM,
+    );
+    return parts.map((part, i) => ({ ...part, d: paths[i] ?? part.d }));
+  };
+  const mouth = fitted ? inside(drawnMouth) : drawnMouth;
   const lit = (parts: readonly Part[]) => (glow === undefined ? parts : aglow(parts, glow));
   const on = (layer: Layer, parts: readonly Part[]): PortraitShape[] =>
     parts.map((part) => ({ ...part, layer }));
@@ -890,11 +906,11 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
       ...lit(EYES[look.eyes](f, look.shade)),
       ...lit(BROWS[look.brows](look.beard?.colour ?? look.hair.colour, f)),
       // A full beard brings its own mouth, unless the look says otherwise.
-      ...lit(look.beard?.style === "full" && !makesRoom ? [] : MOUTHS[look.mouth]),
+      ...lit(look.beard?.style === "full" && !makesRoom ? [] : mouth),
       ...lit(NOSES[look.nose](look.shade)),
     ]),
     ...on("body", [
-      ...(look.ownMouth === true && look.beard?.style === "walrus"
+      ...(fitted && look.beard?.style === "walrus"
         ? [inked(OVER_THE_MOUTH, look.beard.colour, FINE)]
         : (beard?.over ?? [])),
       ...hair.front,

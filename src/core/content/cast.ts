@@ -83,8 +83,12 @@ export interface Look {
   readonly eyes: Eyes;
   readonly nose: Nose;
   readonly mouth: Mouth;
-  /** Whether a full beard or a big moustache leaves room for the mouth they have. The cast's bring one of their own, or hide it. */
-  readonly ownMouth?: boolean;
+  /**
+   * Whether the parts were put together by chance, and so have to fit any other: the hair fits every head, a
+   * wide mouth stays inside it, and a full beard or a big moustache leaves room for the mouth. The cast's
+   * portraits were drawn one by one, and stay as they are.
+   */
+  readonly fitted?: boolean;
   readonly beard?: { readonly style: Beard; readonly colour: string };
   readonly glasses?: Glasses;
   /** What age has drawn into the face, and the small things. */

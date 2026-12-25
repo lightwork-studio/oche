@@ -126,6 +126,8 @@ export const MOUTHS = {
   calm: "Calm",
   laugh: "Laughing",
   lips: "Full lips",
+  dimples: "Dimples",
+  chuckle: "Chuckle",
 } as const satisfies Record<Mouth, string>;
 
 export const BEARDS = {
@@ -161,6 +163,33 @@ export const SKINS = {
   deep: { name: "Deep", skin: "#653f2c", shade: "#4c2c1e", glow: "#875a42" },
 } as const;
 export type Skin = keyof typeof SKINS;
+export const DARK_SKINS: readonly Skin[] = ["bronze", "brown", "deep"];
+
+/**
+ * What isn't dealt to dark skin, and what is instead: staring white eyes, bared teeth and red lips on it are
+ * how faces were drawn to make fun of people. Whoever makes their own player still has every part.
+ */
+export function withoutCaricature<T extends Pick<Face, "eyes" | "nose" | "mouth">>(
+  face: T,
+  skin: Skin,
+): T {
+  // The eyes stare already on a tan.
+  const eyes =
+    face.eyes === "wide" && (skin === "tan" || DARK_SKINS.includes(skin)) ? "open" : face.eyes;
+  if (!DARK_SKINS.includes(skin)) return { ...face, eyes };
+  const dealt = NOT_ON_DARK_SKIN[face.mouth] ?? face.mouth;
+  const mouth = dealt === "laugh" && WIDE_NOSES.includes(face.nose) ? "chuckle" : dealt;
+  return { ...face, eyes, mouth };
+}
+/** With these not even a few teeth. */
+const WIDE_NOSES: readonly Nose[] = ["broad", "bulb"];
+const NOT_ON_DARK_SKIN: Readonly<Partial<Record<Mouth, Mouth>>> = {
+  grin: "dimples",
+  gap: "laugh",
+  beam: "laugh",
+  lips: "flat",
+  hush: "calm",
+};
 
 export const HAIR_COLOURS = {
   black: { name: "Black", colour: "#241914" },
@@ -223,7 +252,7 @@ export function lookOf(face: Face, country: string, colour: string): Look {
     eyes: face.eyes,
     nose: face.nose,
     mouth: face.mouth,
-    ownMouth: true,
+    fitted: true,
     ...(face.beard === "none" ? {} : { beard: { style: face.beard, colour: hair } }),
     ...(face.glasses === "none" ? {} : { glasses: face.glasses }),
     outfit: { style: "bowling", colour, trim: shirt?.trim ?? "#f3e4c4" },
@@ -262,7 +291,7 @@ export function anyFace(rng: Rng, age: number): Face {
   const beard = rng.next() < 0.45 ? one(keys(BEARDS)) : "none";
   const glasses = rng.next() < 0.2 ? one(keys(GLASSES)) : "none";
   const thin = short && age >= thinAt;
-  return {
+  const face: Face = {
     head: one(keys(HEADS)),
     build: one(keys(BUILDS)),
     skin: one(keys(SKINS)),
@@ -276,6 +305,7 @@ export function anyFace(rng: Rng, age: number): Face {
     beard: !short || beard === "none" ? "none" : age >= 28 ? beard : age >= 20 ? "trim" : "none",
     glasses: glasses === "half-moon" && age < 45 ? "round" : glasses,
   };
+  return withoutCaricature(face, face.skin);
 }
 
 /** The parts of a face, in the order `faceText` writes them. */

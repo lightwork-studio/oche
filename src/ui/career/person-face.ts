@@ -3,7 +3,16 @@ import type { CountryCode, Person } from "../../core/career/world/types";
 import type { Beard, Glasses, Hair, Look } from "../../core/content/cast";
 import type { Lines, Mark, TourOutfit } from "../../core/content/tour-parts";
 import { createRng } from "../../core/rng";
-import { type Face, type HairColour, lookOf, SHIRTS, type Shirt, type Skin } from "./face";
+import {
+  DARK_SKINS,
+  type Face,
+  type HairColour,
+  lookOf,
+  SHIRTS,
+  type Shirt,
+  type Skin,
+  withoutCaricature,
+} from "./face";
 
 /**
  * The faces of the tour. Everybody's comes from their ID, name, country and age, and is the same wherever
@@ -178,7 +187,6 @@ function weighed<T extends string>(weights: Weights<T>, at: number): T {
   return (all.at(-1) as [T, number])[0];
 }
 
-const DARK: readonly Skin[] = ["bronze", "brown", "deep"];
 const PALE: readonly Skin[] = ["porcelain", "fair"];
 
 /**
@@ -274,7 +282,7 @@ export function faceOfPerson({ id, first, last, country, age }: Somebody): Perso
   const { outfit, shirt, hair: group, ...parts } = featuresOf(id);
   const odd = draw("odd");
   const [stares, gapped] = [odd.next() < 0.35, odd.next() < 0.35];
-  const features = {
+  const drawn = {
     ...parts,
     ...(stares && parts.eyes === RARE.eyes[0] ? { eyes: RARE.eyes[1] } : {}),
     ...(gapped && parts.mouth === RARE.mouth[0] ? { mouth: RARE.mouth[1] } : {}),
@@ -282,7 +290,9 @@ export function faceOfPerson({ id, first, last, country, age }: Somebody): Perso
   };
   const mix = mixOf(country);
   const skin = weighed(mix.skin, draw("skin").next());
-  const dark = DARK.includes(skin);
+  // Each stand-in is for a part nobody with that skin has otherwise, so people stay as far apart.
+  const features = withoutCaricature(drawn, skin);
+  const dark = DARK_SKINS.includes(skin);
 
   const locks = draw("hair");
   const longer = kind === null ? draw("either").next() < 0.5 : woman;

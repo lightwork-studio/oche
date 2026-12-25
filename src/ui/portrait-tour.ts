@@ -27,7 +27,7 @@ import {
   STEEL,
   WHITE,
 } from "./portrait-ink";
-import { along, edgeOf } from "./portrait-outline";
+import { along, edgeOf, templeOf, topOf } from "./portrait-outline";
 
 /**
  * The drawings of the parts the tour's people wear (`core/content/tour-parts.ts`), in the same ink and on
@@ -56,30 +56,28 @@ export const TOUR_HEADS: Readonly<Record<TourHead, Face>> = {
   },
 };
 
-/** The top of a head: every one of them is about as far over the eyes as its chin is under them. */
-const topOf = (f: Face): number => 120 - f.chin;
-
 /** Points `[from the middle, height]` as one closed outline, from left to right. */
 type Hairstyle = (colour: string, f: Face) => { back: Part[]; front: Part[] };
 
 export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
-  // Clippers all over.
+  // Clippers all over: only a shade on the skin, up to the ink of the head itself.
   buzz: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
+    const edge = edgeOf(f, 53, t + 1.4);
+    const hairline = `Q${n(60 + h - 6)} ${n(t + 9)} 60 ${n(t + 8)}Q${n(60 - h + 6)} ${n(t + 9)} ${n(60 - h + 4)} 46`;
     return {
       back: [],
       front: [
-        inked(
-          `M${n(60 - h - 0.6)} 53Q${n(60 - h - 1)} ${n(t - 1)} 60 ${n(t - 1.4)}Q${n(60 + h + 1)} ${n(t - 1)} ${n(60 + h + 0.6)} 53L${n(60 + h - 4)} 46Q${n(60 + h - 6)} ${n(t + 9)} 60 ${n(t + 8)}Q${n(60 - h + 6)} ${n(t + 9)} ${n(60 - h + 4)} 46Z`,
-          c,
-          FINE,
+        flat(
+          `M${along(edge, -1)}L${along([...edge].reverse(), 1)}L${n(60 + h - 4)} 46${hairline}Z`,
+          `${c}b4`,
         ),
       ],
     };
   },
   // A side parting, combed over with water.
   parted: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     return {
       back: [],
       front: [
@@ -97,7 +95,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Brushed forward, in points.
   fringe: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     return {
       back: [],
       front: [
@@ -110,7 +108,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Up, with a good deal of gel, and leaning the way the wind was.
   spikes: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     const tufts = [
       [-0.94, 1],
       [-0.6, -5],
@@ -137,7 +135,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Short at the sides, and brushed over to one side on top.
   fade: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     const edge = edgeOf(f, 56, t + 5);
     const [side = 0] = edge.find(([, y]) => y < 48) ?? [];
     return {
@@ -161,7 +159,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Close round curls, all the way round.
   afro: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     const lobes = Array.from({ length: 11 }, (_, i) => {
       const a = ((i / 10) * 220 - 200) * (Math.PI / 180);
       return [60 + Math.cos(a) * (h + 6), 45 + Math.sin(a) * (53 - t)] as const;
@@ -217,7 +215,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Shaved at the sides, the rest tied up on top.
   topknot: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     return {
       back: [inked(oval(60, t - 8, 8, 7.4), c)],
       front: [
@@ -232,7 +230,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Tied back, and swinging behind the shoulder.
   ponytail: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     return {
       back: [
         inked(
@@ -251,7 +249,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // Short, and across the forehead.
   pixie: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     return {
       back: [],
       front: [
@@ -279,12 +277,12 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
       ],
       front: [
         inked(
-          `M${n(60 - h * 0.35)} ${n(t - 5)}Q${n(60 - h - 6)} ${n(t - 2)} ${n(60 - h - 5)} 56Q${n(60 - h - 4)} 80 ${n(60 - h - 8)} 102Q${n(60 - h + 3)} 100 ${n(60 - h + 2)} 78Q${n(60 - h - 1)} 60 ${n(60 - h + 4)} 50Q${n(60 - h * 0.4)} ${n(t + 12)} ${n(60 - h * 0.35)} ${n(t - 5)}Z`,
+          `M${n(60 - h * 0.35)} ${n(t - 5)}Q${n(60 - h - 6)} ${n(t - 2)} ${n(60 - h - 5)} 56Q${n(60 - h - 4)} 80 ${n(60 - h - 8)} 102Q${n(60 - h + 3)} 100 ${n(60 - h + 2)} 78Q${n(60 - h - 1)} 60 ${n(60 - h + 4)} 50Q${n(60 - h * 0.4)} ${n(t + 12)} ${n(60 - h * 0.35)} ${n(t + 5)}Z`,
           c,
           FINE,
         ),
         inked(
-          `M${n(60 - h * 0.35)} ${n(t - 5)}Q${n(60 + h + 5)} ${n(t - 8)} ${n(60 + h + 5)} 56Q${n(60 + h + 4)} 80 ${n(60 + h + 8)} 102Q${n(60 + h - 3)} 100 ${n(60 + h - 2)} 78Q${n(60 + h + 1)} 60 ${n(60 + h - 3)} 50Q${n(60 + h * 0.3)} ${n(t + 12)} ${n(60 - h * 0.35)} ${n(t - 5)}Z`,
+          `M${n(60 - h * 0.35)} ${n(t - 5)}Q${n(60 + h + 5)} ${n(t - 8)} ${n(60 + h + 5)} 56Q${n(60 + h + 4)} 80 ${n(60 + h + 8)} 102Q${n(60 + h - 3)} 100 ${n(60 + h - 2)} 78Q${n(60 + h + 1)} 60 ${n(60 + h - 3)} 50Q${n(60 + h * 0.3)} ${n(t + 12)} ${n(60 - h * 0.35)} ${n(t + 5)}Z`,
           c,
           FINE,
         ),
@@ -312,7 +310,7 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   },
   // On its way back from the temples.
   receding: (c, f) => {
-    const [h, t] = [f.half, topOf(f)];
+    const [h, t] = [templeOf(f), topOf(f)];
     return {
       back: [],
       front: [
@@ -365,6 +363,13 @@ export const TOUR_MOUTHS: Readonly<Record<TourMouth, Part[]>> = {
   calm: [line("M54.5 77.4Q60 79.4 65.5 77.4", INK, 2.6), line("M57.4 82.4H62.6", PALE_INK, 1.8)],
   // A smile with the teeth in it, all of them there.
   laugh: [inked("M52.4 75.4Q60 77.4 67.6 75.4Q66 82 60 82T52.4 75.4Z", WHITE, 2.2)],
+  // As glad as with all the teeth, and none of them shown.
+  dimples: [line("M50.6 75.4Q60 85.4 69.4 75.4M48.4 77L52 73.6M68 73.6L71.6 77", INK, 2.6)],
+  // To one side, with the mouth shut.
+  chuckle: [
+    line("M51 75.6Q59 84.6 69 76M48.8 77.2L52.4 73.8", INK, 2.6),
+    line("M57 85H63", PALE_INK, 1.8),
+  ],
   lips: [
     flat("M53 77.4Q57 73.8 60 75.6Q63 73.8 67 77.4Q60 83.6 53 77.4Z", LIPS),
     line("M52.6 77.2Q60 79.4 67.4 77.2", INK, 1.8),

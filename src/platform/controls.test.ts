@@ -336,8 +336,11 @@ describe("throwing with a flick", () => {
 
   it("throws nothing by a press that was for something else, until it is let go", () => {
     const { controls, step, pointer, flick, page } = setup("flick");
+    // Presses only grip once the game has been going for a step.
+    step();
     pointer("pointermove", 100, 50);
     pointer("pointerdown", 100, 50);
+    expect(controls.view.gripped).toBe(true);
     expect(step().pressed).toBe(true);
     controls.spend();
     expect(controls.view.gripped).toBe(false);

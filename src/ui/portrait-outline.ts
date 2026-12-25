@@ -98,3 +98,52 @@ export function edgeOf(
 /** Points on one side (1 right, -1 left) of the portrait's middle as path data, without the first command. */
 export const along = (points: readonly Point[], side: 1 | -1): string =>
   points.map(([x, y]) => `${n(60 + side * x)} ${n(y)}`).join("L");
+
+/** The highest point of a head's outline, where every hairstyle has to be over it. */
+export const topOf = ({ outline }: Face): number =>
+  Math.min(...pointsOf(outline).map(([, y]) => y));
+
+/**
+ * From the middle to the side of the head at the temples, where short hair ends. Most heads are about as wide
+ * there as at the ears, and one with heavy cheeks isn't.
+ */
+export const templeOf = (f: Face): number => Math.min(f.half, halfAt(f.outline, 52) + 1);
+
+/** A path with each of its points somewhere else. It can have every command but the `A` of an ellipse. */
+export function moved(d: string, to: (point: Point) => Point): string {
+  let at: Point = [0, 0];
+  return [...d.matchAll(/([A-Z])([^A-Z]*)/g)]
+    .map(([, command = "", rest = ""]) => {
+      if (command === "Z") return command;
+      const v = (rest.match(/-?[\d.]+/g) ?? []).map(Number);
+      const points: Point[] = [];
+      if (command === "H") points.push(...v.map((x): Point => [x, at[1]]));
+      else if (command === "V") points.push(...v.map((y): Point => [at[0], y]));
+      else for (let i = 0; i < v.length; i += 2) points.push([v[i] ?? 0, v[i + 1] ?? 0]);
+      at = points.at(-1) ?? at;
+      const as = command === "H" || command === "V" ? "L" : command;
+      return as + points.map((p) => to(p).map(n).join(" ")).join(" ");
+    })
+    .join("");
+}
+
+/**
+ * `paths`, all drawn smaller by the same towards the point (60, `y`), if one of them would come closer to the
+ * head's outline than `room`.
+ */
+export function within(
+  paths: readonly string[],
+  { outline }: Face,
+  y: number,
+  room: number,
+): readonly string[] {
+  const fits = (size: number): boolean =>
+    paths.flatMap(pointsOf).every(([px, py]) => {
+      const [x, at] = [Math.abs(px - 60) * size, y + (py - y) * size];
+      return x <= halfAt(outline, at) - room && halfAt(outline, at + room) > 0;
+    });
+  let size = 1;
+  while (size > 0.5 && !fits(size)) size -= 0.05;
+  if (size === 1) return paths;
+  return paths.map((d) => moved(d, ([px, py]) => [60 + (px - 60) * size, y + (py - y) * size]));
+}

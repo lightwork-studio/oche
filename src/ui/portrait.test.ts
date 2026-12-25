@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { type Beard, CAST, type Character, coloursOf, type Look } from "../core/content/cast";
-import { type Face, HEADS, lookOf, MOUTHS, SKINS } from "./career/face";
+import {
+  type Beard,
+  CAST,
+  type Character,
+  coloursOf,
+  type Hair,
+  type Look,
+} from "../core/content/cast";
+import { type Face, HAIRS, HEADS, lookOf, MOUTHS, SKINS } from "./career/face";
 import { type PortraitShape, portraitShapes } from "./portrait";
 import { INK, LIPS, oval } from "./portrait-ink";
 import { EDGE, halfAt, pointsOf } from "./portrait-outline";
@@ -76,6 +83,14 @@ const keys = <T extends object>(of: T) => Object.keys(of) as (keyof T)[];
 /** The outline of a look's head: the first thing in the colour of the skin that has no line. */
 const outlineOf = (look: Look): string =>
   portraitShapes(look).find(({ fill, stroke }) => fill === look.skin && stroke === null)?.d ?? "";
+/** Where the outline of a shape crosses a height, or the middle where it doesn't. */
+const crossings = (d: string, y: number): readonly number[] => {
+  const points = pointsOf(d);
+  return points.flatMap(([x1, y1], i) => {
+    const [x0, y0] = points[(i || points.length) - 1] ?? [x1, y1];
+    return y0 > y === y1 > y ? [60] : [x0 + ((x1 - x0) * (y - y0)) / (y1 - y0)];
+  });
+};
 /** What is painted on the skin so that it shows through. */
 const shades = (look: Look): readonly string[] =>
   portraitShapes(look)
@@ -121,6 +136,102 @@ describe("a head's outline", () => {
   });
 });
 
+describe("hair", () => {
+  const styles = keys(HAIRS);
+  /** Hair that ends at the temples. */
+  const short = [
+    ...["crop", "buzz", "parted", "fringe", "spikes", "fade", "afro", "bun", "topknot"],
+    ...["receding", "braid", "ponytail"],
+  ];
+  /** What is drawn over the head: the shapes in a colour of the hair, without the brows. */
+  const over = (look: Look): readonly string[] => {
+    const shapes = portraitShapes(look);
+    return shapes
+      .slice(shapes.map(({ layer }) => layer).lastIndexOf("face") + 1)
+      .filter(({ fill }) => fill?.startsWith(look.hair.colour))
+      .map(({ d }) => d);
+  };
+  const isIn = (d: string, x: number, y: number): boolean => {
+    let inside = false;
+    for (const part of d.split(/(?=M)/)) {
+      const points = pointsOf(part);
+      points.forEach(([x1, y1], i) => {
+        const [x0, y0] = points[(i || points.length) - 1] ?? [x1, y1];
+        if (y0 > y !== y1 > y && x < x0 + ((x1 - x0) * (y - y0)) / (y1 - y0)) inside = !inside;
+      });
+    }
+    return inside;
+  };
+
+  it.each(keys(HEADS))("covers the top of a %s head, whatever the style", (head) => {
+    for (const hair of styles.filter((style) => !["bald", "sides", "receding"].includes(style))) {
+      const look = somebody({ head, hair });
+      const [outline, drawn] = [outlineOf(look), over(look)];
+      const top = Math.min(...pointsOf(outline).map(([, y]) => y));
+      for (let x = 50.3; x < 70; x += 1.7) {
+        // Down from over the head to the first point in it, under the ink of its outline.
+        let y = top;
+        while (halfAt(outline, y) < Math.abs(x - 60)) y += 0.25;
+        expect(
+          drawn.some((d) => isIn(d, x, y + 1.9)),
+          `${hair} at ${x} ${y}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it.each(keys(HEADS))("leaves no bare band beside it on a %s head", (head) => {
+    // Shaved at the sides, or gone from there.
+    const bare: readonly Hair[] = ["bald", "sides", "receding", "fade", "topknot"];
+    for (const hair of styles.filter((style) => !bare.includes(style))) {
+      const look = somebody({ head, hair });
+      const [outline, drawn] = [outlineOf(look), over(look)];
+      for (let y = 42; y <= 51; y += 3) {
+        const xs = drawn.flatMap((d) => crossings(d, y));
+        const least = halfAt(outline, y) - 1.8;
+        expect(60 - Math.min(...xs), `${hair}, left at ${y}`).toBeGreaterThan(least);
+        // A quiff stands up on that side.
+        if (hair === "quiff") continue;
+        expect(Math.max(...xs) - 60, `${hair}, right at ${y}`).toBeGreaterThan(least);
+      }
+    }
+  });
+
+  it.each(keys(HEADS))("ends at the temples of a %s head where it is short", (head) => {
+    for (const hair of short as Hair[]) {
+      const look = somebody({ head, hair });
+      const [outline, drawn] = [outlineOf(look), over(look)];
+      for (let y = 48; y <= 54; y += 2) {
+        const side = Math.max(...drawn.map((d) => 60 - Math.min(...crossings(d, y))));
+        if (side <= 0) continue;
+        const head = halfAt(outline, y);
+        expect(side, `${hair} at ${y}`).toBeLessThan(head + 5);
+      }
+    }
+  });
+});
+
+describe("a mouth", () => {
+  it.each(keys(HEADS))("stays inside a %s head, however wide it is open", (head) => {
+    for (const mouth of keys(MOUTHS)) {
+      const look = somebody({ head, mouth, hair: "bald", eyes: "dots", brows: "level" });
+      const without = somebody({ head, mouth: "calm", hair: "bald", eyes: "dots", brows: "level" });
+      const others = new Set(portraitShapes(without).map(({ d }) => d));
+      const drawn = portraitShapes(look).filter(({ d }) => mouth === "calm" || !others.has(d));
+      const outline = outlineOf(look);
+      for (const { d, layer } of drawn) {
+        if (layer !== "face") continue;
+        for (const [x, y] of pointsOf(d).filter(([, at]) => at > 72)) {
+          // With half of its own line and half of the head's between them.
+          expect(halfAt(outline, y) - Math.abs(x - 60), `${mouth} at ${x} ${y}`).toBeGreaterThan(
+            2.5,
+          );
+        }
+      }
+    }
+  });
+});
+
 describe("a full beard", () => {
   const drawn = (look: Look, layer: PortraitShape["layer"]) =>
     portraitShapes(look).filter((shape) => shape.layer === layer);
@@ -141,8 +252,8 @@ describe("a full beard", () => {
   );
 
   it("lets it be seen under a big moustache", () => {
-    const [own, cast] = [true, false].map((ownMouth) => {
-      const look = { ...somebody({ beard: "walrus", hair: "bald" }), ownMouth };
+    const [own, cast] = [true, false].map((fitted) => {
+      const look = { ...somebody({ beard: "walrus", hair: "bald" }), fitted };
       const d = portraitShapes(look).find(({ fill }) => fill === look.beard?.colour)?.d ?? "";
       const middle = pointsOf(d).filter(([x]) => Math.abs(x - 60) < 7);
       return Math.max(...middle.map(([, y]) => y));
@@ -153,12 +264,12 @@ describe("a full beard", () => {
   });
 
   it("has the mouth that comes with it on one of the cast", () => {
-    const { ownMouth: _, ...look } = somebody({ beard: "full" });
+    const { fitted: _, ...look } = somebody({ beard: "full" });
     expect(drawn(look, "body").some(({ fill }) => fill === LIPS)).toBe(true);
     expect(drawn(look, "face").length).toBeLessThan(
       drawn(somebody({ beard: "full" }), "face").length,
     );
-    for (const { look: one } of EVERYONE) expect(one.ownMouth).toBeUndefined();
+    for (const { look: one } of EVERYONE) expect(one.fitted).toBeUndefined();
   });
 });
 

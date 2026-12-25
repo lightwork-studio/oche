@@ -663,6 +663,9 @@ hours in, so it is calmer than the screens over the board:
   - the odd ones, wide eyes and a gap in the teeth, are rarer than one in fifteen;
   - on the two darkest skins what is drawn in the face has a thin edge a little lighter than the skin
     (`Look.glow`), or the ink is lost;
+  - on dark skin nobody is dealt staring white eyes, bared teeth or red lips (`withoutCaricature`);
+  - the cast's hair was drawn for the heads that wear it. Everybody else has it fitted to theirs
+    (`Look.fitted`, `portrait-fitted.ts`), and a wide mouth stays inside the head;
   - what is painted on the skin, such as stubble, ends at the head's outline (`portrait-outline.ts`), and a
     full beard or a big moustache leaves room for the mouth they have.
 

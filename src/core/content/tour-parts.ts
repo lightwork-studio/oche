@@ -21,7 +21,7 @@ export type TourHair =
   | "shoulder";
 export type TourEyes = "bright" | "tired" | "open";
 export type TourNose = "snub" | "straight" | "dainty";
-export type TourMouth = "calm" | "laugh" | "lips";
+export type TourMouth = "calm" | "laugh" | "lips" | "dimples" | "chuckle";
 export type TourBrows = "arched";
 export type TourBeard = "stubble" | "goatee" | "strap" | "pencil";
 export type TourGlasses = "square" | "thin";
