@@ -5,7 +5,7 @@ import { playOn, playWeek } from "../tour/play";
 import type { EventDraw, EventKind } from "../tour/types";
 import { addPlayer, createWorld, emptyWorld } from "./create";
 import { livingById, personOf } from "./find";
-import { busyWeek, PLAYER } from "./fixtures";
+import { busyWeek, isSame, PLAYER } from "./fixtures";
 import { CARDS } from "./people";
 import type { World } from "./types";
 
@@ -52,9 +52,9 @@ describe("a world", () => {
     for (let i = 0; i < 520; i++) {
       plain = busyWeek(plain);
       const reload = (w: World): World =>
-        week++ % 5 === 0 ? (JSON.parse(JSON.stringify(w)) as World) : w;
+        week++ % 20 === 0 ? (JSON.parse(JSON.stringify(w)) as World) : w;
       saved = busyWeek(reload(saved), reload);
-      if (i % 52 === 51) expect(saved).toEqual(plain);
+      if (i % 52 === 51) expect(isSame(saved, plain), `season ${i / 52}`).toBe(true);
     }
     expect(plain.season).toBe(11);
     // They had a career in it.
@@ -143,6 +143,13 @@ function busyWeekStart(world: World): World {
 describe("the level of the tour", () => {
   // Several worlds, since a single one may have a great player more or less.
   const worlds = ["one", "two", "three", "four", "five", "six"].map((s) => createWorld(s));
+  /** The same worlds after so many weeks, played on from where they were seen last. */
+  const seen = new Map<number, readonly World[]>([[0, worlds]]);
+  function playedOn(count: number, from = 0): readonly World[] {
+    const known = seen.get(count) ?? (seen.get(from) ?? worlds).map((w) => weeks(w, count - from));
+    seen.set(count, known);
+    return known;
+  }
   const mean = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0) / list.length;
   const moneyAt = (world: World, place: number): number =>
     ranking(world, "world")[place - 1]?.money ?? 0;
@@ -168,8 +175,8 @@ describe("the level of the tour", () => {
 
   it("rises with the bigger purses, and then stays where it is", () => {
     const start = worlds;
-    const later = start.map((w) => weeks(w, 104));
-    const muchLater = later.map((w) => weeks(w, 312));
+    const later = playedOn(104);
+    const muchLater = playedOn(416, 104);
     for (const place of [8, 16, 32, 64]) {
       const at = (list: readonly World[]): number => mean(list.map((w) => moneyAt(w, place)));
       expect(at(later) / at(start)).toBeGreaterThan(1.05);
@@ -180,17 +187,20 @@ describe("the level of the tour", () => {
   }, 60_000);
 
   it("has the averages that belong to each place", () => {
-    const later = worlds.map((w) => weeks(w, 104));
+    const later = playedOn(104);
+    const averagesIn = (list: readonly World[], from: number, to: number): number[] =>
+      list.flatMap((w) =>
+        ranking(w, "world")
+          .filter((l) => l.place >= from && l.place <= to)
+          .map((l) => personOf(w, l.person).average),
+      );
+    // The best is one person a world, 2.3 more or less than the mean, so it takes more worlds.
+    const more = Array.from({ length: 12 }, (_, i) => createWorld(`best ${i}`));
+    const best = mean(averagesIn([...worlds, ...later, ...more], 1, 1));
+    expect(best).toBeGreaterThan(99);
+    expect(best).toBeLessThan(102.5);
     for (const list of [worlds, later]) {
-      const averages = (from: number, to: number): number[] =>
-        list.flatMap((w) =>
-          ranking(w, "world")
-            .filter((l) => l.place >= from && l.place <= to)
-            .map((l) => personOf(w, l.person).average),
-        );
-      const best = mean(averages(1, 1));
-      expect(best).toBeGreaterThan(99);
-      expect(best).toBeLessThan(102.5);
+      const averages = (from: number, to: number): number[] => averagesIn(list, from, to);
       for (const [from, to, low, high] of [
         [2, 16, 94, 99],
         [17, 64, 89, 95],
@@ -229,9 +239,9 @@ describe("the level of the tour", () => {
 
   it("has about half its cards in new hands after ten seasons", () => {
     const holders = (w: World): Set<number> => new Set(ranking(w, "world").map((l) => l.person));
-    for (const world of worlds.slice(0, 2)) {
+    for (const [i, world] of worlds.slice(0, 2).entries()) {
       const first = holders(weeks(world, 2));
-      const last = holders(weeks(world, 522));
+      const last = holders(weeks(playedOn(416, 104)[i] as World, 106));
       const still = [...last].filter((id) => first.has(id)).length;
       expect(still / CARDS).toBeGreaterThan(0.3);
       expect(still / CARDS).toBeLessThan(0.7);

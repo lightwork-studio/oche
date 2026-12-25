@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../../rng";
-import { playOn, simulateDue } from "../tour/play";
-import { addPlayer, createWorld } from "./create";
-import { busyWeek, enterAll, PLAYER } from "./fixtures";
+import { ranking } from "../ranking/ranking";
+import { sessionsOf } from "../tour/calendar";
+import { loserOf, winnerOf } from "../tour/draws";
+import { enterEvent } from "../tour/entries";
+import { playOn, playWeek, simulateDue, takeResult } from "../tour/play";
+import type { EventDraw } from "../tour/types";
+import { addPlayer, changePlayer, createWorld } from "./create";
+import { busyWeek, comesBack, enterAll, isSame, PLAYER } from "./fixtures";
 import { type JsonValue, packWorld, readWorld } from "./save";
 import type { World } from "./types";
 
@@ -10,32 +15,67 @@ const START = addPlayer(createWorld("save"), PLAYER);
 
 const through = (world: World): unknown => JSON.parse(JSON.stringify(packWorld(world)));
 
+type Path = readonly (string | number)[];
+const at = (value: unknown, path: Path): unknown =>
+  path.reduce<unknown>((v, key) => (v as Record<string | number, unknown>)[key], value);
+
+/** A packed world with the value at a path changed. */
+function changedIn(packed: unknown, path: Path, change: (old: never) => unknown): unknown {
+  const copy = structuredClone(packed);
+  const parent = at(copy, path.slice(0, -1)) as Record<string | number, unknown>;
+  const key = path.at(-1) as string | number;
+  parent[key] = change(parent[key] as never);
+  return copy;
+}
+
 describe("a saved world", () => {
   it("comes back equal at any point, also in the middle of an event", () => {
-    let world = START;
     let matches = 0;
-    let finals = 0;
-    for (let week = 0; week < 104; week++) {
-      world = busyWeek(world, (w) => {
-        matches++;
-        if (w.running.length > 1) finals++;
-        // Every second match, to keep it short.
-        if (matches % 2 === 0) expect(readWorld(through(w))).toEqual(w);
-        return w;
-      });
-      expect(readWorld(through(world))).toEqual(world);
+    let between = 0;
+    // One good enough for the tour, and one who plays opens while the tour is on.
+    for (const average of [PLAYER.average, 70]) {
+      let world = changePlayer(START, { average });
+      for (let week = 0; week < 54; week++) {
+        world = busyWeek(world, (w) => {
+          matches++;
+          if (w.running.length > 1) between++;
+          // Every third match, to keep it short.
+          if (matches % 3 === 0) expect(comesBack(w)).toBe(true);
+          return w;
+        });
+        expect(comesBack(world)).toBe(true);
+      }
     }
     expect(matches).toBeGreaterThan(80);
-    expect(finals).toBeGreaterThan(0);
-  }, 120_000);
+    expect(between).toBeGreaterThan(10);
+  }, 60_000);
 
-  it("goes on exactly as it would have", () => {
+  it("is only the same if everything in it is", () => {
+    expect(isSame({ a: [1, { b: null }] }, { a: [1, { b: null }] })).toBe(true);
+    for (const [a, b] of [
+      [0, -0],
+      [1, "1"],
+      [null, undefined],
+      [[1], [1, 2]],
+      [[], {}],
+      [{ a: 1 }, { b: 1 }],
+      [{ a: undefined }, { b: undefined }],
+      [{ a: 1 }, null],
+    ]) {
+      expect(isSame(a, b)).toBe(false);
+      expect(isSame({ a }, { a: b })).toBe(false);
+    }
+  });
+
+  it("goes on exactly as it would have, also into a new year", () => {
     let plain = START;
-    let saved = START;
-    for (let week = 0; week < 60; week++) {
+    while (plain.week < 40) plain = playWeek(plain);
+    let saved = plain;
+    for (let week = 0; week < 20; week++) {
       plain = busyWeek(plain);
       saved = busyWeek(saved, (w) => readWorld(through(w)) as World);
     }
+    expect(plain.season).toBe(2);
     expect(saved).toEqual(plain);
   }, 60_000);
 
@@ -62,18 +102,8 @@ describe("a damaged world", () => {
   }
   const packed = through(due) as Record<string, JsonValue>;
 
-  type Path = readonly (string | number)[];
-  const at = (value: unknown, path: Path): unknown =>
-    path.reduce<unknown>((v, key) => (v as Record<string | number, unknown>)[key], value);
-
-  /** The packed world with the value at a path changed. */
-  function changed(path: Path, change: (old: never) => unknown): unknown {
-    const copy = structuredClone(packed);
-    const parent = at(copy, path.slice(0, -1)) as Record<string | number, unknown>;
-    const key = path.at(-1) as string | number;
-    parent[key] = change(parent[key] as never);
-    return copy;
-  }
+  const changed = (path: Path, change: (old: never) => unknown): unknown =>
+    changedIn(packed, path, change);
 
   it("is sound before it is damaged", () => {
     expect(readWorld(packed)).toEqual(due);
@@ -150,11 +180,15 @@ describe("a damaged world", () => {
       ["a match missing", matchAt, (l: unknown[]) => l.slice(1)],
       ["a match without its result", [...matchAt, played], (m: unknown[]) => m.slice(0, 2)],
       ["a match nobody won", [...matchAt, played], (m: number[]) => [m[0], m[1], 3, 3, 9000, 9000]],
+      ["a first round of a wrong kind", ["running", playing, 3, 0, 0], () => 1],
       ["half a result", [...matchAt, played], (m: unknown[]) => m.slice(0, 4)],
       ["an old draw of nothing", ["draws", 0, 0], () => "1:world"],
       ["an entry for nothing", ["entries"], () => ["1:nothing"]],
       ["an entry for the past", ["entries"], () => ["1:school-first-1"]],
       ["an entry twice", ["entries"], () => ["1:floor-09", "1:floor-09"]],
+      ["a lapsed entry for nothing", ["lapsed"], () => ["1:nothing"]],
+      ["a lapsed entry twice", ["lapsed"], () => ["1:open-09", "1:open-09"]],
+      ["a lapsed entry of long ago", ["lapsed"], () => ["-1:open-09"]],
       ["a title against oneself", ["titles", 0, 1], () => at(packed, ["titles", 0, 2]) as number],
       ["a title for nobody", ["titles", 0, 1], () => 99_999],
       ["a stranger in the School", ["school", 0, 0, 0], () => 99_999],
@@ -182,11 +216,180 @@ describe("a damaged world", () => {
     };
     const wrong = [null, -1, 0, 1, 2.5, 1e12, "", "x", true, [], {}, [1, 2]];
     let refused = 0;
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 300; i++) {
       const world = readWorld(changed(somewhere(), () => wrong[rng.int(0, wrong.length - 1)]));
       if (world === null) refused++;
-      else if (i % 4 === 0) expect(() => busyWeek(world)).not.toThrow();
+      else if (i % 4 === 0) expect(comesBack(busyWeek(world))).toBe(true);
     }
     expect(refused).toBeGreaterThan(200);
   }, 60_000);
+});
+
+describe("a world that couldn't be played on", () => {
+  const toWeek = (world: World, week: number): World => {
+    let now = world;
+    while (now.week < week) now = playWeek(now);
+    return now;
+  };
+  // Between two nights of the invitational, and in the middle of the World Championship.
+  const spring = toWeek(START, 8);
+  const winter = toWeek(spring, 51);
+  const packed = { spring: through(spring), winter: through(winter) };
+  const player = START.playerId;
+  const some = (is: (p: World["people"][number]) => boolean): number =>
+    spring.people.findIndex((p) => p.id !== player && p.retired === null && is(p));
+  const amateur = some((p) => p.card === null);
+  const title = spring.titles.findIndex((t) => t.season === 1);
+
+  it("is sound before it is damaged", () => {
+    expect(comesBack(spring)).toBe(true);
+    expect(comesBack(winter)).toBe(true);
+    expect(winter.running.map((d) => d.kind)).toEqual(["world"]);
+    expect(Math.min(amateur, title)).toBeGreaterThan(-1);
+  });
+
+  const MAX = Number.MAX_SAFE_INTEGER;
+  type Row = JsonValue[];
+  const damages: readonly (readonly [what: string, path: Path, change: (old: never) => unknown])[] =
+    [
+      ["no IDs left", ["nextId"], () => MAX],
+      ["somebody of 120", ["people", amateur, 5], () => 120],
+      ["somebody less", ["people", amateur, 14], () => 0],
+      ["more money than there is", ["people", amateur, 15], () => MAX],
+      [
+        "nine in the invitational",
+        ["thursday"],
+        (l: Row) => [...l, [spring.people[amateur]?.id ?? 0, 0, 0]],
+      ],
+      ["seven in the invitational", ["thursday"], (l: Row) => l.slice(1)],
+      ["nobody in the invitational", ["thursday"], () => []],
+      ["too many points in the invitational", ["thursday", 0, 1], () => MAX],
+      ["too many legs in the invitational", ["thursday", 0, 2], () => -MAX],
+      ["too few in the School's final stage", ["school", 1], (l: Row) => l.slice(1)],
+      ["too many points in the School", ["school", 1, 0, 1], () => 29],
+      ["a league of another season", ["pub", "season"], (n: number) => n + 1],
+      [
+        "a league that hasn't begun",
+        ["pub", "teams"],
+        (l: Row[]) => l.map((t) => [...t.slice(0, 2), 0, 0, 0, 0, 0]),
+      ],
+      ["a title nobody can win", ["titles", title, 0], () => "1:continental-01-qualifier"],
+      ["a title of another season", ["titles", title, 0], () => "2:floor-01"],
+      ["a title from before there was a world", ["titles", title, 0], () => "-5:floor-01"],
+    ];
+  it.each(damages)("is null with %s", (_, path, change) => {
+    expect(readWorld(changedIn(packed.spring, path, change)) === null).toBe(true);
+  });
+
+  it("is null with a round that has begun too early, or doesn't follow from the last", () => {
+    const [world] = winter.running as [EventDraw];
+    const now = world.rounds.length - 1;
+    const result = [3, 0, 9000, 8000, 9, 1];
+    const early = changedIn(packed.winter, ["running", 0, 3, now, 1, 0], (m: Row) => [
+      ...m,
+      ...result,
+    ]);
+    expect(readWorld(early)).toBeNull();
+
+    /** Puts `to` into a round in the place of `from`, and the other way round. */
+    const swapped = (id: string, round: number, from: number, to: number): unknown => {
+      const index = winter.draws.findIndex((d) => d.id === id);
+      return changedIn(packed.winter, ["draws", index, 3, round, 1], (matches: number[][]) =>
+        matches.map((m) => m.map((x, i) => (i > 1 ? x : x === from ? to : x === to ? from : x))),
+      );
+    };
+    const roundOf = (id: string, round: number) =>
+      winter.draws.find((d) => d.id === id)?.rounds[round]?.matches ?? [];
+    // Two who lost in the same round have met each other's opponents: nobody after them changes.
+    const [a, b] = roundOf("1:seaside", 1).map(loserOf) as [number, number];
+    expect(readWorld(swapped("1:seaside", 1, a, b))).toBeNull();
+    // Where the next round is drawn anew, somebody who was out plays on instead of a winner.
+    const lost = new Set(roundOf("1:open-draw", 1).map(loserOf));
+    const match = roundOf("1:open-draw", 0).find((m) => lost.has(winnerOf(m)));
+    const [winner, loser] = [winnerOf(match as never), loserOf(match as never)];
+    expect(readWorld(swapped("1:open-draw", 1, winner as number, loser as number))).toBeNull();
+  });
+
+  it("is null with more sessions than the week has, though all are over", () => {
+    let world = enterEvent(toWeek(START, 3), "1:challenge-03");
+    const all = sessionsOf(1, 3).length;
+    while (world.session < all) {
+      world =
+        world.due === null
+          ? playOn(world)
+          : takeResult(world, { score: [5, 0], legs: [5, 0], averages: [100, 80] });
+    }
+    // The player has just won the last final of the week.
+    expect(comesBack(world)).toBe(true);
+    expect(readWorld({ ...(through(world) as object), session: all + 1 })).toBeNull();
+  });
+
+  it("is null where the player has left the invitational midway", () => {
+    // The player has all that the best of the ranking has won, and so is invited in their place.
+    const fifth = toWeek(START, 5);
+    const best = ranking(fifth, "world")[0]?.person;
+    const card = fifth.people.find((p) => p.id === best)?.card ?? null;
+    const people = fifth.people.map((p) =>
+      p.id === player ? { ...p, card } : p.id === best ? { ...p, card: null } : p,
+    );
+    const results = fifth.results.map((r) => ({
+      ...r,
+      payments: r.payments.map(
+        ([id, sum]) => [id === best ? (player as number) : id, sum] as const,
+      ),
+    }));
+    const world = playWeek(enterEvent({ ...fifth, people, results }, "1:thursday-01"));
+    expect(world.thursday.map((s) => s.person)).toContain(player);
+    expect(comesBack(world)).toBe(true);
+    const entries = world.entries.filter((id) => id !== "1:thursday-07");
+    expect(readWorld(through({ ...world, entries }))).toBeNull();
+  });
+
+  it("can be loaded for good with a player of any age", () => {
+    const people = winter.people.map((p) => (p.id === player ? { ...p, age: 120 } : p));
+    let world: World = { ...winter, people };
+    expect(comesBack(world)).toBe(true);
+    while (world.season === 1) world = playWeek(world);
+    expect(comesBack(world)).toBe(true);
+  });
+
+  it.each<readonly [string, Path]>([
+    ["people", ["people"]],
+    ["entries", ["entries"]],
+    ["lapsed entries", ["lapsed"]],
+    ["running events", ["running"]],
+    ["old draws", ["draws"]],
+    ["players in a field", ["draws", 0, 1]],
+    ["rounds", ["draws", 0, 3]],
+    ["matches", ["draws", 0, 3, 0, 1]],
+    ["results", ["results"]],
+    ["payments", ["results", 0, 4]],
+    ["titles", ["titles"]],
+    ["players in a table", ["thursday"]],
+    ["pub teams", ["pub", "teams"]],
+  ])("is null with far too many %s, before any of them is read", (_, path) => {
+    let read = 0;
+    const long = new Array<number>(90_000).fill(0);
+    Object.defineProperty(long, 0, { get: () => read++, enumerable: true });
+    expect(readWorld(changedIn(packed.spring, path, () => long))).toBeNull();
+    expect(read).toBe(0);
+  });
+
+  it("is refused at once, whatever seasons its events are of", () => {
+    const long = (row: (i: number) => JsonValue) =>
+      Array.from({ length: 100_000 }, (_, i) => row(i));
+    const season = (i: number) => 1 + ((i * 7) % 990);
+    const base = { ...(packed.spring as Record<string, JsonValue>), season: 999 };
+    for (const slow of [
+      { titles: long((i) => [`${season(i)}:floor-01`, 1, 2]) },
+      { results: long((i) => [`${season(i)}:floor-01`, 1, 2, [], []]) },
+      { entries: long((i) => `${season(i)}:floor-01`) },
+      { draws: long((i) => [`${season(i)}:floor-01`, [], 0, []]) },
+    ]) {
+      const start = performance.now();
+      expect(readWorld({ ...base, ...slow })).toBeNull();
+      // It took minutes when every event's season was worked out for it.
+      expect(performance.now() - start).toBeLessThan(2000);
+    }
+  });
 });

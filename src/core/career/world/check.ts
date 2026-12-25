@@ -1,16 +1,19 @@
 import { createRng } from "../../rng";
-import { planOf, sessionsOf, WEEKS, weekIndex } from "../tour/calendar";
+import { calendar, PUB_AUTUMN, planOf, sessionsOf, WEEKS, weekIndex } from "../tour/calendar";
 import { drawNext, firstPlaces, isSettled, winnerOf } from "../tour/draws";
-import { drawWeeks, isSaneResult, weeksKept } from "../tour/play";
+import { drawWeeks, isSaneResult, isTitle, NIGHT_POINTS, weeksKept } from "../tour/play";
 import { SIDE, TEAMS } from "../tour/pub";
-import type { DrawRound, EventDraw, EventId, EventPlan } from "../tour/types";
+import type { DrawRound, EventDraw, EventId, EventKind, EventPlan } from "../tour/types";
 import { livingById } from "./find";
-import { CARDS } from "./people";
-import type { EventResult, PersonId, World } from "./types";
+import { CARDS, OLDEST, POPULATION } from "./people";
+import type { EventResult, PersonId, Standing, World } from "./types";
 
 /**
  * Whether a world that was read is one the game could have made, so that it can be played on. Its
  * single values are in their ranges already (`save.ts`). This is about how they fit together.
+ *
+ * Whatever passes must also pass after it was played on. So limits on what grows, such as money and
+ * points, are what the game could have reached by now, and not just some high number.
  */
 
 function must(ok: boolean, what: string): asserts ok {
@@ -26,22 +29,39 @@ export function checkWorld(world: World): void {
   const known = new Set(world.people.map((p) => p.id));
   const everyKnown: EveryKnown = (ids) => ids.every((id) => id === null || known.has(id));
   checkPeople(world);
-  checkTables(world, everyKnown);
   const progress = progressOf(world);
+  checkTables(world, progress, everyKnown);
+  checkLeague(world, progress, everyKnown);
+  checkTitles(world, everyKnown);
   checkResults(world, progress, everyKnown);
   checkEntries(world, progress);
   checkOldDraws(world, everyKnown);
   checkRunning(world, progress, everyKnown);
 }
 
+/** More than all events of a season pay together. */
+const SEASON_MONEY = 25_000_000;
+/** More people than there are before the career's first two seasons. */
+const FIRST_IDS = 20_000;
+/** Seasons a world has, with the two before the career. */
+const seasonsOf = (world: Pick<World, "season">): number => world.season + 2;
+
 function checkPeople({ people, season, week, playerId, nextId }: World): void {
   must(areUnique(people.map((p) => p.id)), "somebody is in it twice");
+  must(nextId <= FIRST_IDS + POPULATION * seasonsOf({ season }), "too many people have come");
   must(
     people.every((p) => p.id < nextId),
     "the next ID is taken",
   );
   must(playerId === null || livingById(people).has(playerId), "the player isn't in it");
-  for (const { card, retired, seasons } of people) {
+  const others = [...livingById(people).values()].filter((p) => p.id !== playerId);
+  must(others.length === POPULATION, "another number of people");
+  must(
+    others.every((p) => p.age <= OLDEST),
+    "somebody is too old",
+  );
+  for (const { card, retired, seasons, earned } of people) {
+    must(earned <= SEASON_MONEY * seasonsOf({ season }), "more money than there was");
     must(retired === null || (retired < season && card === null), "a retired player plays");
     must(
       card === null || (card.since <= season && card.until >= season && card.until <= season + 1),
@@ -57,11 +77,51 @@ function checkPeople({ people, season, week, playerId, nextId }: World): void {
   must(week <= 2 ? cards <= CARDS : cards === CARDS, "a wrong number of cards");
 }
 
-function checkTables({ school, thursday, pub, titles, season }: World, everyKnown: EveryKnown) {
-  for (const table of [school.first, school.final, thursday]) {
+/** The tables of the School and the invitational: who is in them, and what they can have by now. */
+function checkTables(world: World, progress: Progress, everyKnown: EveryKnown): void {
+  const { school, thursday, due, playerId, entries } = world;
+  const plans = (kind: EventKind): EventPlan[] =>
+    calendar(world.season).filter((p) => p.kind === kind);
+  const hasBegun = ({ id }: EventPlan): boolean =>
+    progress.finished.has(id) || progress.running.has(id) || due?.event === id;
+
+  /** `least` to `most` people once it has begun. A match is worth up to `points` and `legs`. */
+  const check = (
+    kind: EventKind,
+    table: readonly Standing[],
+    [least, most]: readonly [number, number],
+    points: number,
+    legs: number,
+  ): void => {
+    const days = plans(kind);
     const ids = table.map((s) => s.person);
     must(areUnique(ids) && everyKnown(ids), "a table with wrong people");
-  }
+    const isOn = days.some(hasBegun);
+    must(isOn ? ids.length >= least && ids.length <= most : ids.length === 0, "a table's size");
+    const over = days.filter((p) => progress.finished.has(p.id)).length;
+    must(
+      table.every((s) => s.points <= points * over && Math.abs(s.legs) <= legs * over),
+      "more points than there were",
+    );
+  };
+  const perDay = (kind: EventKind): readonly [matches: number, legs: number] => {
+    const rounds = plans(kind)[0]?.rounds ?? [];
+    return [rounds.length, rounds.reduce((sum, r) => sum + r.length.legs, 0)];
+  };
+  check("school-first", school.first, [1, 256], ...perDay("school-first"));
+  check("school-final", school.final, [128, 128], ...perDay("school-final"));
+  check("thursday", thursday, [8, 8], NIGHT_POINTS[0] ?? 0, perDay("thursday")[1]);
+
+  // Who is in the invitational is entered for the rest of it.
+  if (playerId === null || !thursday.some((s) => s.person === playerId)) return;
+  const left = plans("thursday").filter((p) => !progress.finished.has(p.id));
+  must(
+    left.every((p) => entries.includes(p.id)),
+    "the player has left the invitational",
+  );
+}
+
+function checkLeague({ pub, season, week }: World, progress: Progress, everyKnown: EveryKnown) {
   must(pub.teams.length === TEAMS, "a league of another size");
   const members = pub.teams.flatMap((t) => t.members);
   must(areUnique(members) && everyKnown(members), "a league with wrong people");
@@ -69,10 +129,25 @@ function checkTables({ school, thursday, pub, titles, season }: World, everyKnow
     pub.teams.every((t) => t.for + t.against === SIDE * t.played && t.won + t.drawn <= t.played),
     "a league that doesn't add up",
   );
+  const autumn = PUB_AUTUMN[0] ?? 0;
+  const isNew = week >= autumn;
+  must(pub.season === (isNew ? season : season - 1), "a league of another season");
+  const nights = calendar(season).filter(
+    (p) => p.kind === "pub" && p.week >= autumn === isNew && progress.finished.has(p.id),
+  ).length;
+  // The league of the first spring there is had no autumn.
+  const before = isNew || season < 0 ? 0 : PUB_AUTUMN.length;
+  must(
+    pub.teams.every((t) => t.played === before + nights),
+    "a league with another number of nights",
+  );
+}
+
+function checkTitles({ titles, season }: World, everyKnown: EveryKnown): void {
   must(areUnique(titles.map((t) => t.id)), "a title twice");
   for (const t of titles) {
     must(everyKnown([t.winner, t.finalist]) && t.winner !== t.finalist, "a title of nobody");
-    must(t.season <= season, "a title that is still to come");
+    must(t.season <= season && isTitle(t.kind), "a title nobody can have");
   }
 }
 
@@ -141,9 +216,9 @@ function checkResult(r: EventResult, plan: EventPlan, everyKnown: EveryKnown): v
   must(total <= plan.total, "more prize money than there was");
 }
 
-function checkEntries({ entries, playerId, season }: World, progress: Progress): void {
-  must(entries.length === 0 || playerId !== null, "entries of nobody");
-  must(areUnique(entries), "an entry twice");
+function checkEntries({ entries, lapsed, playerId, season }: World, progress: Progress): void {
+  must(entries.length + lapsed.length === 0 || playerId !== null, "entries of nobody");
+  must(areUnique(entries) && areUnique(lapsed), "an entry twice");
   for (const id of entries) {
     const plan = planOf(id);
     // Next season's events can be entered already, but none after them.
@@ -183,6 +258,13 @@ function matchCounts(plan: EventPlan): number[] {
   }
 }
 
+/** Of what kind a round of an event is. */
+function kindOfRound({ kind }: EventPlan, i: number): DrawRound["kind"] {
+  if (kind === "pub") return "team";
+  if (kind === "open-draw") return "drawn";
+  return kind === "groups" && i < 3 ? "group" : "tree";
+}
+
 /** Checks a draw with `played` finished rounds. */
 function checkDraw(draw: EventDraw, played: number, everyKnown: EveryKnown): void {
   const plan = planOf(draw.id);
@@ -192,7 +274,8 @@ function checkDraw(draw: EventDraw, played: number, everyKnown: EveryKnown): voi
   const counts = matchCounts(plan);
   must(draw.rounds.length >= Math.min(played + 1, counts.length), "a round is missing");
   must(draw.rounds.length <= counts.length, "a round too many");
-  for (const [i, { matches }] of draw.rounds.entries()) {
+  for (const [i, { kind, matches }] of draw.rounds.entries()) {
+    must(kind === kindOfRound(plan, i), "a round of a wrong kind");
     must(matches.length === counts[i], "a round of a wrong size");
     const players = matches.flatMap((m) => [m.a, m.b]).filter((id) => id !== null);
     must(areUnique(players), "somebody plays twice");
@@ -228,7 +311,6 @@ function checkFollows(plan: EventPlan, draw: EventDraw, i: number): void {
   const isWaiting = plan.kind === "continental" && i === 1;
   const known = { ...draw, rounds: draw.rounds.slice(0, isWaiting ? i + 1 : i) };
   const again = drawNext(plan, known, i - 1, createRng("")).rounds[i] as DrawRound;
-  must(again.kind === round.kind, "a round of a wrong kind");
   must(
     again.matches.every((m, n) => {
       const other = round.matches[n];

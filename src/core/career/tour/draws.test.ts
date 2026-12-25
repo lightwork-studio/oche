@@ -50,6 +50,19 @@ describe("brackets", () => {
     expect(winnersOf(draw)).toEqual([1]);
   });
 
+  it("keep the 32 seeds of a floor event apart until the last 32", () => {
+    const draw = playOut("1:floor-01", people(128), 32);
+    for (const round of [0, 1]) {
+      for (const { a, b } of draw.rounds[round]?.matches ?? []) {
+        expect([a, b].filter((id) => (id ?? 99) <= 32).length).toBeLessThan(2);
+      }
+    }
+    expect(draw.rounds[5]?.matches.map((m) => [m.a, m.b])).toEqual([
+      [1, 4],
+      [2, 3],
+    ]);
+  });
+
   it("give a bye where players are missing", () => {
     const draw = playOut("1:winter-masters-qualifier", people(104), 0);
     expect(sizes(draw)).toEqual([64, 32, 16, 8]);
@@ -66,6 +79,17 @@ describe("brackets", () => {
     expect(draw.rounds[1]?.matches.map((m) => m.a).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(
       people(16),
     );
+    // Where all seeds win, the best meet as late as they can.
+    expect(draw.rounds[3]?.matches.map((m) => [m.a, m.b])).toEqual([
+      [1, 8],
+      [4, 5],
+      [2, 7],
+      [3, 6],
+    ]);
+    expect(draw.rounds[4]?.matches.map((m) => [m.a, m.b])).toEqual([
+      [1, 4],
+      [2, 3],
+    ]);
   });
 
   it("draw the Open Draw anew each round, and the better enter later", () => {
@@ -104,6 +128,31 @@ describe("the group stage", () => {
       const groupOf = (id: number | null) => Math.floor(draw.field.indexOf(id as number) / 4);
       expect(groupOf(a)).not.toBe(groupOf(b));
       expect(a).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it("keeps the first of its groups apart as their seeds, and two of a group until the final", () => {
+    const draw = playOut("1:groups", people(32), 8);
+    const groupOf = (id: number | null) => Math.floor(draw.field.indexOf(id as number) / 4);
+    const pairs = (round: number) => draw.rounds[round]?.matches.map((m) => [m.a, m.b]);
+    expect(pairs(4)).toEqual([
+      [1, 8],
+      [4, 5],
+      [2, 7],
+      [3, 6],
+    ]);
+    expect(pairs(5)).toEqual([
+      [1, 4],
+      [2, 3],
+    ]);
+    const last16 = draw.rounds[3]?.matches ?? [];
+    const half = (id: number | null) =>
+      last16.findIndex((m) => m.a === id || m.b === id) < 4 ? 0 : 1;
+    expect(new Set(last16.map((m) => m.b)).size).toBe(8);
+    for (const first of last16.map((m) => m.a)) {
+      const second = last16.map((m) => m.b).find((id) => groupOf(id) === groupOf(first)) ?? null;
+      expect(second).not.toBeNull();
+      expect(half(second)).toBe(1 - half(first));
     }
   });
 

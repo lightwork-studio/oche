@@ -1,7 +1,7 @@
 import { createRng, type Rng } from "../../rng";
 import { drawCountry, drawName, drawNickname, drawWomansName } from "./names";
 import { clamp, typicalFinishing } from "./strength";
-import type { Person, PersonId, Style } from "./types";
+import { AGES, type Person, type PersonId, type Style } from "./types";
 
 /**
  * Who lives in the world, and how they change from season to season: the young get better, the old
@@ -58,8 +58,12 @@ export function ageGap(age: number): number {
   return -0.035 * (age - 41) ** 1.75;
 }
 
+/** Nobody but the player goes on for longer. */
+export const OLDEST = 80;
+
 /** The chance to stop after a season. */
 function stopChance(p: Pick<Person, "age" | "average" | "card">): number {
+  if (p.age >= OLDEST) return 1;
   const byAge =
     p.age < 35 ? 0.015 : p.age < 44 ? 0.03 : p.age < 50 ? 0.08 : p.age < 56 ? 0.17 : 0.33;
   // Without a card it's a hobby, and hobbies end sooner.
@@ -175,7 +179,7 @@ export function createPeople(seed: string): { people: Person[]; nextId: PersonId
 
 /**
  * The people after a season: who stopped is marked `retired`, and as many new ones have come. The
- * player neither ages here in strength nor stops: only their age goes up.
+ * player neither ages here in strength nor stops: only their age goes up, as far as a world can hold.
  */
 export function nextGeneration(
   people: readonly Person[],
@@ -190,7 +194,7 @@ export function nextGeneration(
   const arrived: Nameless[] = [];
   const next = people.map((p) => {
     if (p.retired !== null) return p;
-    if (p.id === playerId) return { ...p, age: p.age + 1 };
+    if (p.id === playerId) return { ...p, age: Math.min(p.age + 1, AGES[1]) };
     if (rng.next() < stopChance(p)) {
       arrived.push(newcomer(id++, phase, rng));
       return { ...p, retired: season, card: null };

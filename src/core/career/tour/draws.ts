@@ -205,12 +205,19 @@ export function byStanding(a: Standing, b: Standing): number {
   return b.points - a.points || b.legs - a.legs;
 }
 
-/** The first of a group meets the second of its neighbour, in opposite halves of the bracket. */
+/**
+ * The first of the groups have the places their seeds would have in a bracket, so that the best two
+ * can only meet in the final. Each meets the second of a group whose first is in the other half, so
+ * that two of one group can't meet again before the final either.
+ */
 function knockoutPlaces(plan: EventPlan, draw: EventDraw): PersonId[] {
   const tables = groupTables(plan, draw);
   const at = (group: number, place: number): PersonId =>
     (tables[group] as readonly Standing[])[place]?.person as PersonId;
-  const half = (mine: 0 | 1): PersonId[] =>
-    [0, 2, 4, 6].flatMap((g) => [at(g + mine, 0), at(g + 1 - mine, 1)]);
-  return [...half(0), ...half(1)];
+  const order = bracketOrder(tables.length);
+  const half = order.length / 2;
+  return order.flatMap((group, i) => [
+    at(group, 0),
+    at(order[(i + half) % order.length] as number, 1),
+  ]);
 }
