@@ -78,9 +78,17 @@ export const WISE = -1;
 const COPYING = 0.8;
 
 /**
- * Copycat: when playing for score, the rival throws at whatever number the player's last dart hit, and
- * straighter than usual (`COPYING`), so it costs the player something to end a visit on a good one. They
- * do it every other visit: once they have, they are wise to it for the next one.
+ * How many darts of a visit the copycat throws at the player's number, from the first. The card says it in words.
+ * It isn't one of the effect's numbers, because a leg in play is saved with those and one from before had none.
+ */
+const COPIED = 2;
+
+/**
+ * Copycat: when playing for score, the rival throws the first `COPIED` darts of a visit at whatever number the
+ * player's last dart hit, and straighter than usual (`COPYING`), so it costs the player something to end a
+ * visit on a good one. The rest of the visit is their own: a whole visit at a poor number would hand a strong
+ * rival's legs away for one cheap dart. They do it every other visit: once they have, they are wise to it for
+ * the next one.
  */
 export const copycat = defineFactory({
   type: "copycat",
@@ -97,6 +105,7 @@ export const copycat = defineFactory({
         ...c,
         rivalAim: state.last === WISE ? NO_AIM : state.last,
         rivalAimScatter: state.last === WISE ? 1 : COPYING,
+        rivalAimDarts: COPIED,
       }),
       assertState: (state, leg) => {
         const { last } = fieldsOf(state, ["last"], "copycat");
@@ -451,7 +460,7 @@ export const QUIRK_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "habit",
     name: "Copycat",
     description:
-      "Every other visit, when playing for score, throws at whatever number your last dart hit, and straighter than usual.",
+      "Every other visit, when playing for score, throws the first two darts at the number your last one hit, and straighter.",
     rarity: "common",
     tags: ["aim"],
     effect: { type: "copycat", numbers: {} },
@@ -604,7 +613,7 @@ export function quirkStatus(
       if (last === WISE) return ["Wise to you for a visit"];
       // Once they can finish they go for that, whatever the player hit.
       if (last === NO_AIM || !follows) return [];
-      return [`Going for ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
+      return [`First two darts at ${last === BULL_AIM ? "the bull" : `the ${last}`}`];
     }
     case "unlucky-number":
       return (now as FlagState).on ? ["Rattled for a visit"] : [];

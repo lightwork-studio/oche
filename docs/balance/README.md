@@ -104,6 +104,11 @@ the rival off for good: 33, 29 and 21 legs in 100 at skill 5. A rival is now wis
 worked, for one visit, and the unlucky number rattles them less. They are worth 17, 14 and 17: a reward for
 paying attention, and still the reason to pick a rival.
 
+_Since M7.T5_ a copycat throws straighter at your number, but with the first two darts of a visit only. With all
+three, one cheap dart ruined a strong rival's whole visit, worth 19 legs in 100 at skill 4 and 5. Playing by the
+card is now worth 5, 9 and 9 legs in 100 at skill 3, 4 and 5 against the same rival without the habit, over
+6,400 legs each. The tables below are from before.
+
 **The riskier card pays early and is a dare late.** Its rival is 6 to 7 points better, and most of its
 twists hurt: it is won less often (80% against 88% at skill 5). For that it pays 50 gold, and more with the
 harshest twists, against 10. At the second venue that comes out even: at skill 5 a bot that takes it there

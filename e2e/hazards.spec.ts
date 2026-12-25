@@ -205,7 +205,8 @@ test.describe("hazards", () => {
 
   test("the cuckoo is in view beside the fullest HUD in every window", async ({ page }) => {
     test.setTimeout(150_000);
-    // The HUD of a leg with a twist, a habit and two hazards. Where the clock hangs goes by the window alone.
+    // The HUD of a leg with a twist, a habit and two hazards, with a finish of three darts to go for. Where the
+    // clock hangs goes by the window alone.
     await page.goto(scenarioUrl("twist-head-start", "1"));
     await waitForReady(page);
     const more = [
@@ -214,20 +215,44 @@ test.describe("hazards", () => {
       [3440, 1440],
       [600, 1000],
       [900, 560],
+      // Either side of where the clock changes places, and where the left column stops growing.
+      [920, 985],
+      [940, 1000],
+      [1055, 1000],
+      [1150, 1000],
     ] as const;
     for (const [width, height] of [...SIZES, ...more]) {
       await page.setViewportSize({ width, height });
       const place = clockPlace(viewHalf(width / height, 2.37));
       for (const textSize of ["normal", "largest"]) {
         const covered = await page.evaluate(
-          async ({ place, line, textSize }) => {
+          async ({ place, line, textSize, wordiest }) => {
             const hook = window.__oche;
             const root = document.querySelector<HTMLElement>("[data-text-size]");
-            const banter = document.querySelector<HTMLElement>('[data-testid="banter"]');
-            if (!hook || !root || !banter) throw new Error("the page has no HUD");
+            const get = (id: string) =>
+              document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+            const [banter, hint, gold] = [get("banter"), get("checkout-hint"), get("economy")];
+            if (!hook || !root || !banter || !hint || !gold) throw new Error("the page has no HUD");
             root.dataset.textSize = textSize;
             banter.hidden = false;
             banter.textContent = line;
+            document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+              const about = note.lastElementChild;
+              if (about !== null) about.textContent = wordiest[i]?.description ?? "";
+            });
+            // Time is frozen, so the HUD leaves the hint there. It pushes the gold panel down.
+            hint.hidden = true;
+            const { bottom: without } = gold.getBoundingClientRect();
+            hint.hidden = false;
+            hint.replaceChildren(
+              ...["OUT", "T20", "T20", "Bull"].map((label, i) => {
+                const e = document.createElement("span");
+                e.className = i > 0 ? "hud-route" : "hud-checkout-tag hud-badge hud-badge-brass";
+                e.textContent = label;
+                return e;
+              }),
+            );
+            const pushed = gold.getBoundingClientRect().bottom - without;
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             // The little door with the bird in it, as it is built (`room-pieces.ts`).
             const at = (x: number, y: number) =>
@@ -236,6 +261,7 @@ test.describe("hazards", () => {
             const [left, right] = [a.x * innerWidth, b.x * innerWidth];
             const [top, bottom] = [a.y * innerHeight, b.y * innerHeight];
             const found: string[] = [];
+            if (pushed < 15) found.push(`the hint takes only ${pushed} pixels`);
             if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) {
               found.push("out of the window");
             }
@@ -261,7 +287,7 @@ test.describe("hazards", () => {
             }
             return found;
           },
-          { place, line: LONGEST_LINE, textSize },
+          { place, line: LONGEST_LINE, textSize, wordiest: WORDIEST },
         );
         expect.soft(covered, `at ${width}×${height}, ${textSize} text`).toEqual([]);
       }

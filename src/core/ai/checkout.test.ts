@@ -447,6 +447,53 @@ describe("findCheckout with scoring effects", () => {
     expect(findCheckout(18, 3, REGULATION)?.darts.map((d) => d.label)).toEqual(["D9"]);
   });
 
+  it("sets up with the single where the treble of its number scores no more", () => {
+    // Topsy-turvy: singles count double and trebles once.
+    const upside = (hit: Hit): ScoredHit =>
+      scoredHit({
+        ...hit,
+        score: hit.score * (hit.ring === "single" ? 2 : hit.ring === "treble" ? 1 / 3 : 1),
+      });
+    const labels = (left: number) =>
+      findCheckout(left, 3, REGULATION, upside)?.darts.map((d) => d.label);
+    // T20 would leave the same 40, and be hit a third as often.
+    expect(labels(60)).toEqual(["S10", "D20"]);
+    expect(labels(56)).toEqual(["S8", "D20"]);
+    // Where they score the same, the bigger bed.
+    const level = (hit: Hit): ScoredHit =>
+      scoredHit(hit.ring === "treble" ? { ...hit, score: hit.score / 3 } : hit);
+    expect(findCheckout(60, 3, REGULATION, level)?.darts.map((d) => d.label)).toEqual([
+      "S20",
+      "D20",
+    ]);
+  });
+
+  it("goes for the 25 before a treble and a double, where the 25 ends the leg", () => {
+    const middle = (hit: Hit): ScoredHit => ({
+      ...scoredHit(hit),
+      canFinish: hit.ring === "outer-bull" || (hit.ring === "double" && hit.segment === 8),
+    });
+    const labels = (left: number) =>
+      findCheckout(left, 3, REGULATION, middle)?.darts.map((d) => d.label);
+    expect(labels(25)).toEqual(["25"]);
+    // The double 8 is a favourite, but it takes a treble 8.
+    expect(labels(40)).toEqual(["S15", "25"]);
+  });
+
+  it("goes round the trebles where they are dear, and only there", () => {
+    const labels = (left: number, dearTrebles: number) =>
+      findCheckout(left, 3, REGULATION, scoredHit, dearTrebles)?.darts.map((d) => d.label);
+    expect(labels(61, 0)).toEqual(["T15", "D8"]);
+    expect(labels(61, 12)).toEqual(["25", "D18"]);
+    expect(labels(61, 0)).toEqual(["T15", "D8"]);
+    // Nothing else gets there.
+    expect(labels(160, 12)).toEqual(["T20", "T20", "D20"]);
+    // The same along a route that is planned dart by dart.
+    const plan = { scorer: scoredHit, steps: [], after: () => plan, dearTrebles: 12 };
+    const route = findCheckoutAcross(61, 3, REGULATION, plan);
+    expect(route?.darts.map((d) => d.label)).toEqual(["25", "D18"]);
+  });
+
   it("may leave 1 where a bed scores 1 and may finish, and nowhere else", () => {
     const anyBed = (hit: Hit): ScoredHit => ({ ...scoredHit(hit), canFinish: hit.score > 0 });
     const worth = (factor: number) => (hit: Hit) =>

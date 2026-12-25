@@ -62,7 +62,7 @@ import { flightScale } from "./hand/hand-view";
 import { createHazardShow } from "./hazards/hazard-show";
 import { iceOnShow } from "./hazards/ice";
 import { inSight, OBSTACLE_Z } from "./hazards/room-pieces";
-import { settleDarts } from "./hazards/settle-darts";
+import { showDarts } from "./hazards/settle-darts";
 import {
   applyCues,
   type CalloutTone,
@@ -679,16 +679,11 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         poses.forEach((pose, i) => {
           if (pose === null) paths.delete(i);
         });
-        // Each dart is posed where it landed, on a path kept while it stays in, and then moved on with the
-        // board (`settleDarts`).
-        placeDarts(darts, poses, pathFor);
         // The player's dart leaves at the size of the hand on screen (`hand-view.ts`).
         const { aspect } = stage.camera;
         const sizeAt = yourVisit() ? (t: number) => flightScale(aspect, t) : () => 1;
-        darts.forEach((model, i) => {
-          model.scale.setScalar(sizeAt(poses[i]?.progress ?? 1));
-        });
-        settleDarts(darts, state, {
+        const drawn = { poses, pathFor, sizeAt };
+        showDarts(darts, state, drawn, {
           centre: boardOrigin,
           pose: board,
           radius: bodyRadius(),

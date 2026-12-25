@@ -222,7 +222,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Smoke Break",
     description:
-      "Someone lit up by the door. Smoke drifts over the board, thicker as the leg goes on.",
+      "Someone lit up by the door. Smoke drifts over the board for you both, and gets thicker.",
     rarity: "common",
     tags: ["sight"],
     effect: {
@@ -271,7 +271,7 @@ export const VENUE_HAZARD_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "hazard",
     name: "Spotlight",
     description:
-      "House lights down. One spotlight wanders over the board, and the rest gets darker.",
+      "House lights down. A spotlight wanders over the board. The rest gets darker for you both.",
     rarity: "uncommon",
     tags: ["lights", "sight"],
     effect: {

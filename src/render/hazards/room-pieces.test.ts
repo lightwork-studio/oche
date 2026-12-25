@@ -122,6 +122,7 @@ describe("the hazards that are things in the room", () => {
       0.67,
       0.75,
       0.92,
+      0.94,
       1,
       1.25,
       4 / 3,

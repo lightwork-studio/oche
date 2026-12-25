@@ -148,6 +148,11 @@ export interface Effect<S extends EffectState = EffectState> {
    * even then.
    */
   readonly atBest?: S;
+  /**
+   * For an effect that makes the beds worth something else: how much dearer than usual a treble is to the
+   * checkout hint on the way to a finish (`ScoringPlan.dearTrebles`). 0 when left out.
+   */
+  readonly dearTrebles?: number;
   modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;

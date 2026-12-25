@@ -257,7 +257,7 @@ export function chooseTarget(
   }
   const route =
     planning === "naive"
-      ? findCheckout(remaining, dartsLeft, geometry, house)
+      ? findCheckout(remaining, dartsLeft, geometry, house, plan.dearTrebles)
       : findCheckoutAcross(remaining, dartsLeft, geometry, { ...plan, scorer });
   return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer, house);
 }

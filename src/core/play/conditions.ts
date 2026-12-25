@@ -94,6 +94,8 @@ export interface OcheConditions {
    * any other, below 1 for straighter (a copycat).
    */
   readonly rivalAimScatter: number;
+  /** How many darts of a visit, from its first, an AI opponent throws at `rivalAim`: `EVERY_DART` for all. */
+  readonly rivalAimDarts: number;
   /**
    * The number worth opening a visit at when playing for score, for either player: 1 to 20, `BULL_AIM`,
    * or `NO_AIM` for none. An AI opponent throws its first dart there, unless `rivalAim` says otherwise,
@@ -106,6 +108,8 @@ export interface OcheConditions {
 export const NO_AIM = 0;
 /** `OcheConditions.rivalAim` for the bull. */
 export const BULL_AIM = 25;
+/** `OcheConditions.rivalAimDarts` for a whole visit, however many darts it has. */
+export const EVERY_DART = 99;
 /** The least `OcheConditions.rivalScatter` and `rivalAimScatter`: a fifth of the profile's scatter. */
 const MIN_RIVAL_SCATTER = 0.2;
 
@@ -131,6 +135,7 @@ export function calmConditions(visitTimeMs: number, darts = 3): OcheConditions {
     rivalScatter: 1,
     rivalAim: NO_AIM,
     rivalAimScatter: 1,
+    rivalAimDarts: EVERY_DART,
     openingAim: NO_AIM,
   };
 }
@@ -193,6 +198,11 @@ export function assertConditions(c: OcheConditions): void {
   if (!Number.isFinite(c.rivalAimScatter) || c.rivalAimScatter < MIN_RIVAL_SCATTER) {
     throw new RangeError(
       `the rival's scatter at their aim must be finite and at least ${MIN_RIVAL_SCATTER}: ${c.rivalAimScatter}`,
+    );
+  }
+  if (!Number.isInteger(c.rivalAimDarts) || c.rivalAimDarts < 0) {
+    throw new RangeError(
+      `the rival's darts at their aim must be a whole number from 0: ${c.rivalAimDarts}`,
     );
   }
   for (const [whose, aim] of [

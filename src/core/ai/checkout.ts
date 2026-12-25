@@ -33,7 +33,8 @@ import { boardTargets, type Target } from "./targets";
  * Penalties for a setup dart (any dart but the last):
  * - treble: `TREBLE_RANK_PENALTY` × its rank among the board's treble scores, highest first
  *   (so T20 0, T19 0.5, …, T1 9.5 on a regulation board), but `DOUBLE_SETUP_PENALTY` where it scores no
- *   more than the single of its number, which is a far bigger bed,
+ *   more than the single of its number, which is a far bigger bed. A leg can make every treble dearer
+ *   (`dearTrebles`), when what its beds are worth lets big ones do what usually takes a treble,
  * - single: `SINGLE_SETUP_PENALTY` (a big bed),
  * - outer bull, double, bull: the constants below (small beds, rarely worth it).
  *
@@ -42,6 +43,8 @@ import { boardTargets, type Target } from "./targets";
  *   favourite finishes,
  * - any other double: `4 + 2 × (4 − splits)`, where splits counts how often a miss into the
  *   double's own single leaves another even number to finish on (D12 = 24 → 12 → 6 has 2),
+ * - the outer bull, where the leg lets one finish: `OUTER_BULL_FINISH_PENALTY`. It is about as easy as a
+ *   double, and no miss of it leaves another,
  * - the bull: `BULL_PENALTY`, the hardest finish, used when nothing else fits,
  * - a single, where the leg lets one finish: `SINGLE_FINISH_PENALTY`, as good as the best double,
  *   because its bed is the biggest on the board. So 20 is S20 there, not D10.
@@ -75,6 +78,7 @@ export const OUTER_BULL_SETUP_PENALTY = 4;
 export const DOUBLE_SETUP_PENALTY = 14;
 export const BULL_PENALTY = 14;
 export const SINGLE_FINISH_PENALTY = 0;
+export const OUTER_BULL_FINISH_PENALTY = 4;
 
 const SETUP_PENALTY = {
   single: SINGLE_SETUP_PENALTY,
@@ -125,8 +129,11 @@ const boards = createBoardCache<{
   readonly targets: readonly Target[];
   readonly byScoring: Map<string, CheckoutSolver>;
 }>(CHECKOUT_BOARDS);
-/** A fast path for a geometry object and scorer asked before, as play asks every frame. */
-const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, CheckoutSolver>>();
+/** A fast path for a geometry object, scorer and price of a treble asked before, as play asks every frame. */
+const solversByScorer = new WeakMap<
+  BoardGeometry,
+  WeakMap<HitScorer, Map<number, CheckoutSolver>>
+>();
 
 /**
  * The solver for a board, with every bed scored by `scorer` (by default the plain rules).
@@ -137,19 +144,26 @@ const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, CheckoutSo
  * solver: play turns points, not the board (see `turnPoint`).
  *
  * With `keep` false a new solver goes as soon as its scorer does, for a scoring that only comes up on the
- * way along a route: a visit can lead to hundreds of them.
+ * way along a route: a visit can lead to hundreds of them. `dearTrebles` is what a setup dart in a treble
+ * costs on top (`ScoringPlan.dearTrebles`).
  */
 export function checkoutSolver(
   geometry: BoardGeometry,
   scorer: HitScorer = scoredHit,
   keep = true,
+  dearTrebles = 0,
 ): CheckoutSolver {
   let byScorer = solversByScorer.get(geometry);
   if (byScorer === undefined) {
     byScorer = new WeakMap();
     solversByScorer.set(geometry, byScorer);
   }
-  const known = byScorer.get(scorer);
+  let byPrice = byScorer.get(scorer);
+  if (byPrice === undefined) {
+    byPrice = new Map();
+    byScorer.set(scorer, byPrice);
+  }
+  const known = byPrice.get(dearTrebles);
   if (known !== undefined) return known;
 
   const board = boards.get(geometry, () => ({
@@ -158,29 +172,31 @@ export function checkoutSolver(
   }));
   const { targets } = board;
   const scored = targets.map((t) => scorer(t.hit));
-  const key = scored
-    .map((s) => `${s.hit.ring}/${s.hit.segment}/${s.hit.score}/${s.canFinish ? 1 : 0}`)
-    .join(",");
+  const beds = scored.map(
+    (s) => `${s.hit.ring}/${s.hit.segment}/${s.hit.score}/${s.canFinish ? 1 : 0}`,
+  );
+  const key = [`${dearTrebles}`, ...beds].join(",");
   let solver = board.byScoring.get(key);
   if (solver === undefined) {
-    solver = createSolver(geometry, targets, scored);
+    solver = createSolver(geometry, targets, scored, dearTrebles);
     if (keep) board.byScoring.set(key, solver);
   }
-  byScorer.set(scorer, solver);
+  byPrice.set(dearTrebles, solver);
   return solver;
 }
 
 /**
  * The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null, with
- * the beds scored by `scorer` (by default the plain rules).
+ * the beds scored by `scorer` (by default the plain rules) and setup trebles `dearTrebles` dearer.
  */
 export function findCheckout(
   remaining: number,
   dartsLeft: number,
   geometry: BoardGeometry,
   scorer: HitScorer = scoredHit,
+  dearTrebles = 0,
 ): CheckoutRoute | null {
-  return checkoutSolver(geometry, scorer).find(remaining, dartsLeft);
+  return checkoutSolver(geometry, scorer, true, dearTrebles).find(remaining, dartsLeft);
 }
 
 /**
@@ -204,7 +220,13 @@ export interface ScoringPlan {
    * How the beds score when each scores the most that any darts could make it, and may finish if any darts
    * could let it. Left out when unknown.
    */
-  readonly most?: Omit<ScoringPlan, "after" | "most">;
+  readonly most?: Pick<ScoringPlan, "scorer" | "steps">;
+  /**
+   * What a setup dart in a treble costs on top of the usual, for every dart of the route. The usual costs know
+   * the plain board, where most scores need a treble on the way. In a leg whose beds are worth something
+   * else a single often does it, and is hit three times as often. 0 when left out.
+   */
+  readonly dearTrebles?: number;
 }
 
 /** How darts score from `upTo` left down to the next step. */
@@ -235,9 +257,9 @@ export function findCheckoutAcross(
   geometry: BoardGeometry,
   plan: ScoringPlan,
 ): CheckoutRoute | null {
-  const planner = plannersOn(geometry, limitsOf(geometry, plan.most))(plan);
+  const planner = plannersOn(geometry, limitsOf(geometry, plan.most), plan.dearTrebles ?? 0)(plan);
   if (plan.after === undefined && !planner.changes()) {
-    return checkoutSolver(geometry, plan.scorer).find(remaining, dartsLeft);
+    return findCheckout(remaining, dartsLeft, geometry, plan.scorer, plan.dearTrebles);
   }
 
   const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
@@ -288,13 +310,19 @@ interface Planner {
 }
 
 /** Gives the planner of each plan on `geometry`, the same one for the same plan. */
-function plannersOn(geometry: BoardGeometry, limits: Limits): (plan: ScoringPlan) => Planner {
+function plannersOn(
+  geometry: BoardGeometry,
+  limits: Limits,
+  dearTrebles: number,
+): (plan: ScoringPlan) => Planner {
   const planners = new Map<ScoringPlan, Planner>();
   const plannerOf = (plan: ScoringPlan): Planner => {
     let planner = planners.get(plan);
     if (planner === undefined) {
       // The first plan is the dart in hand's, whose scoring comes up again and again.
-      planner = createPlanner(geometry, plan, limits, plannerOf, planners.size === 0);
+      const keep = planners.size === 0;
+      const solverFor = (scorer: HitScorer) => checkoutSolver(geometry, scorer, keep, dearTrebles);
+      planner = createPlanner(plan, limits, plannerOf, solverFor);
       planners.set(plan, planner);
     }
     return planner;
@@ -303,24 +331,23 @@ function plannersOn(geometry: BoardGeometry, limits: Limits): (plan: ScoringPlan
 }
 
 function createPlanner(
-  geometry: BoardGeometry,
   { scorer, steps, after }: ScoringPlan,
   { reach, finishers }: Limits,
   plannerOf: (plan: ScoringPlan) => Planner,
-  keep: boolean,
+  solverFor: (scorer: HitScorer) => CheckoutSolver,
 ): Planner {
   const below = [...steps].sort((a, b) => a.upTo - b.upTo);
   // Scores the beds when it is first asked: most plans are only ever asked about a few scores.
   const scorerAt = (left: number): HitScorer => below.find((b) => left <= b.upTo)?.scorer ?? scorer;
-  const solverAt = (left: number): CheckoutSolver => checkoutSolver(geometry, scorerAt(left), keep);
+  const solverAt = (left: number): CheckoutSolver => solverFor(scorerAt(left));
 
   const known = new Map<string, { readonly route: Route | null; readonly under: number }>();
   const then = new Map<Hit, Planner>();
   const planner: Planner = {
     // Solvers are shared by scoring, so the same one means the same scores.
     changes: () => {
-      const top = checkoutSolver(geometry, scorer);
-      return below.map((b) => checkoutSolver(geometry, b.scorer)).some((solver) => solver !== top);
+      const top = solverFor(scorer);
+      return below.map((b) => solverFor(b.scorer)).some((solver) => solver !== top);
     },
     best: (left, count, noBull, under = Number.POSITIVE_INFINITY) => {
       if (left > reach(count)) return null;
@@ -414,6 +441,7 @@ function finishPenaltyOf(target: Target, { hit, canFinish }: ScoredHit): number 
   if (!canFinish) return Number.POSITIVE_INFINITY;
   if (target.bed === "bull") return BULL_PENALTY;
   if (target.bed === "single") return SINGLE_FINISH_PENALTY;
+  if (target.bed === "outer-bull") return OUTER_BULL_FINISH_PENALTY;
   const favourite = FAVOURITE_FINISHES.indexOf(hit.score);
   if (favourite >= 0) return favourite;
   return 4 + 2 * (4 - Math.min(doubleSplits(hit.score), 4));
@@ -423,6 +451,7 @@ function createSolver(
   geometry: BoardGeometry,
   targets: readonly Target[],
   scoredHits: readonly ScoredHit[],
+  dearTrebles: number,
 ): CheckoutSolver {
   const scored = (t: Target): ScoredHit => {
     const s = scoredHits[t.index];
@@ -440,7 +469,7 @@ function createSolver(
     if (t.bed !== "treble") return SETUP_PENALTY[t.bed];
     const { score } = scored(t).hit;
     if (score <= (singles.get(t.segment) ?? 0)) return DOUBLE_SETUP_PENALTY;
-    return TREBLE_RANK_PENALTY * trebleScores.indexOf(score);
+    return dearTrebles + TREBLE_RANK_PENALTY * trebleScores.indexOf(score);
   });
   const finish = targets.map((t) => finishPenaltyOf(t, scored(t)));
 

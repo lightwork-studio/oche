@@ -568,9 +568,16 @@ export function conditionsOf(state: PlayState, config: PlayConfig): OcheConditio
  * The number the AI goes for with its next dart when it plays for score: the one an effect gives it, or
  * with the first dart of a visit the one worth opening at.
  */
-function favourOf({ match }: PlayState, { rivalAim, openingAim }: OcheConditions): number {
-  if (rivalAim !== NO_AIM) return rivalAim;
-  return currentLeg(match).current?.darts.length === 0 ? openingAim : NO_AIM;
+function favourOf({ match }: PlayState, conditions: OcheConditions): number {
+  const index = currentLeg(match).current?.darts.length ?? 0;
+  const given = givenAim(conditions, index);
+  if (given !== NO_AIM) return given;
+  return index === 0 ? conditions.openingAim : NO_AIM;
+}
+
+/** The number an effect gives the AI for dart `index` of its visit, or `NO_AIM` (`OcheConditions.rivalAim`). */
+function givenAim({ rivalAim, rivalAimDarts }: OcheConditions, index: number): number {
+  return index < rivalAimDarts ? rivalAim : NO_AIM;
 }
 
 /** The last answer of `followsAim` for each match, by the states and boards it was worked out with. */
@@ -596,7 +603,7 @@ function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig):
   const pipeline = pipelineOf(config);
   const player = config.seats.findIndex((s) => s.kind === "ai");
   const seat = config.seats[player];
-  const { rivalAim } = pipeline.conditions(baseConditions(config), effects);
+  const conditions = pipeline.conditions(baseConditions(config), effects);
   const { index: leg, scores, current, winner } = currentLeg(match);
   const remaining = scores[player];
   if (seat?.kind !== "ai" || remaining === undefined || winner !== null) return false;
@@ -610,7 +617,7 @@ function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig):
     boardFor(boards, player).geometry,
     opponentScatter(seat.profile),
     pipeline.scorer(effects, info),
-    rivalAim,
+    givenAim(conditions, index),
   );
 }
 
@@ -622,8 +629,8 @@ function worksOutAim({ match, effects, boards }: PlayState, config: PlayConfig):
 function followedAim(state: PlayState, config: PlayConfig, visit: Visit): boolean {
   const { player } = visit;
   const seat = seatOf(config, player);
-  const { rivalAim } = conditionsOf(state, config);
-  if (seat.kind !== "ai" || rivalAim === NO_AIM) return false;
+  const conditions = conditionsOf(state, config);
+  if (seat.kind !== "ai" || conditions.rivalAim === NO_AIM) return false;
   const pipeline = pipelineOf(config);
   const scatter = opponentScatter(seat.profile);
   const { geometry } = boardFor(state.boards, player);
@@ -633,7 +640,8 @@ function followedAim(state: PlayState, config: PlayConfig, visit: Visit): boolea
   return visit.darts.some(({ scoreBefore: remaining }, index) => {
     const info = { player, own: false, leg, index, dartsAllowed, remaining };
     const scorer = pipeline.scorer(state.effects, info);
-    return followsFavour(remaining, dartsAllowed - index, geometry, scatter, scorer, rivalAim);
+    const aim = givenAim(conditions, index);
+    return followsFavour(remaining, dartsAllowed - index, geometry, scatter, scorer, aim);
   });
 }
 
@@ -922,6 +930,11 @@ function plansAhead({ effects }: EffectPipeline): boolean {
   return effects.some((e) => e.stateAfter !== undefined);
 }
 
+/** What a setup dart in a treble costs the checkout hint on top (`Effect.dearTrebles`). */
+function dearTreblesIn({ effects }: EffectPipeline): number {
+  return Math.max(0, ...effects.map((e) => e.dearTrebles ?? 0));
+}
+
 /** What `findCheckoutAcross` needs beyond how the dart in hand scores. */
 export type RoutePlan = Omit<ScoringPlan, "scorer">;
 
@@ -959,7 +972,7 @@ export function routePlan(
     return plan;
   };
   const atBest = planned.length === 0 ? null : pipeline.statesAtBest(states);
-  const plan = planFor(states, info.index);
+  const plan = { ...planFor(states, info.index), dearTrebles: dearTreblesIn(pipeline) };
   return atBest === null ? plan : { ...plan, most: scoredWith(atBest, info) };
 }
 
@@ -987,7 +1000,9 @@ function checkoutRoute(
   const scorer = scorerFor(state, config, player);
   const pipeline = pipelineOf(config);
   const bends = plansAhead(pipeline) || pipeline.scoreSteps.some((s) => s < remaining);
-  if (!bends) return findCheckout(remaining, left, geometry, scorer);
+  if (!bends) {
+    return findCheckout(remaining, left, geometry, scorer, dearTreblesIn(pipeline));
+  }
   const known = routes.get(scorer);
   if (known?.geometry === geometry) return known.route;
   const plan = routePlan(pipeline, state.effects, dartInfo(state, config, player));

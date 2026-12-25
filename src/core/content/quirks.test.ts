@@ -174,8 +174,12 @@ describe("the copycat", () => {
     expect(aim("T20 T20 miss")).toBe(NO_AIM);
     // Their own darts change nothing.
     expect(aim("T20 T20 S5", "T19 T19")).toBe(5);
-    expect(statusOf("copycat", legAfter("copycat", "T20 T20 S5"))).toEqual(["Going for the 5"]);
-    expect(statusOf("copycat", legAfter("copycat", "Bull"))).toEqual(["Going for the bull"]);
+    expect(statusOf("copycat", legAfter("copycat", "T20 T20 S5"))).toEqual([
+      "First two darts at the 5",
+    ]);
+    expect(statusOf("copycat", legAfter("copycat", "Bull"))).toEqual([
+      "First two darts at the bull",
+    ]);
     expect(statusOf("copycat", legAfter("copycat"))).toEqual([]);
   });
 
@@ -194,6 +198,19 @@ describe("the copycat", () => {
     expect(spreadOf("S16") / spreadOf("miss")).toBeLessThan(0.9);
   });
 
+  it("throws two darts of a visit at it, and the third where it likes", () => {
+    for (let i = 0; i < 10; i++) {
+      expect(copiedVisit(501, "S16", `two-${i}`).at16).toEqual([true, true, false]);
+    }
+    // The HUD stops saying it once they have.
+    const copies = (...darts: string[]) => {
+      const leg = [GAME_CONTENT.createEffect("copycat")];
+      const { state, config } = atOche(play(start(leg), "T20 T20 S5", ...darts));
+      return followsAim(state, config);
+    };
+    expect([copies(), copies("S5"), copies("S5 S5")]).toEqual([true, true, false]);
+  });
+
   it("copies every other visit: once it has, it is wise to the player for the next", () => {
     const seen = (...visits: string[]) => {
       const leg = legAfter("copycat", ...visits);
@@ -204,9 +221,12 @@ describe("the copycat", () => {
     expect(seen(...round)).toEqual([NO_AIM, "Wise to you for a visit"]);
     expect(seen(...round, "T20 T20 S5")).toEqual([NO_AIM, "Wise to you for a visit"]);
     expect(seen(...round, ...round)).toEqual([NO_AIM]);
-    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "Going for the 5"]);
+    expect(seen(...round, ...round, "T20 T20 S5")).toEqual([5, "First two darts at the 5"]);
     // A visit in which there was nothing to copy doesn't count.
-    expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([5, "Going for the 5"]);
+    expect(seen("T20 T20 miss", "T19 T19 T19", "T20 T20 S5")).toEqual([
+      5,
+      "First two darts at the 5",
+    ]);
   });
 
   it.each([
