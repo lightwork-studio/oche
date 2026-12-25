@@ -1,6 +1,7 @@
+import { DIFFICULTY_TEXTS } from "../../core/career/options";
 import { TRAINING_SPEEDS } from "../../core/career/types";
 import { button, el, text } from "../menu-parts";
-import { LEVEL_IDS, LEVELS, SPEEDS } from "./create-model";
+import { LEVEL_IDS, SPEEDS } from "./create-model";
 import { askSlot } from "./office-page";
 import type { PageMaker } from "./page";
 import { box, heading, label, line, meter, picker, table } from "./parts";
@@ -53,7 +54,7 @@ export const trainingPage: PageMaker<"training"> = (hands) => {
       const level = picker(
         "Difficulty",
         "career-level",
-        LEVEL_IDS.map((id) => ({ id, name: LEVELS[id].name })),
+        LEVEL_IDS.map((id) => ({ id, name: DIFFICULTY_TEXTS[id].name })),
         career.options.difficulty,
         (id) => hands.change((c) => api.setOptions(c, { difficulty: id })),
       );

@@ -1,3 +1,4 @@
+import { DIFFICULTY_TEXTS } from "../../core/career/options";
 import type { NewCareer, PlayerLook } from "../../core/career/types";
 import { createRng } from "../../core/rng";
 import { button, el, text } from "../menu-parts";
@@ -6,7 +7,6 @@ import {
   AGES,
   anyName,
   LEVEL_IDS,
-  LEVELS,
   NAME_LENGTH,
   type NameField,
   NICKNAME_LENGTH,
@@ -93,6 +93,8 @@ export function createPage(
     field("last", "Last name", NAME_LENGTH),
     field("nickname", "Nickname", NICKNAME_LENGTH),
   );
+  /** Who the difficulty is for. */
+  const level = line("", "career-quiet", "career-level");
   const draw = (): void => {
     const problems = problemsOf(player);
     for (const [id, { input, note }] of inputs) {
@@ -103,6 +105,7 @@ export function createPage(
       input.setAttribute("aria-invalid", String(says !== ""));
     }
     const { first, last, nickname, country, age, look, options } = tidy(player);
+    text(level, DIFFICULTY_TEXTS[options.difficulty].text);
     licence.replaceChildren(
       line("The Grand Circuit", "career-licence-head"),
       face("you", lookOfPlayer(look, country), "career-licence-face"),
@@ -113,7 +116,7 @@ export function createPage(
       line(nickname === "" ? "No nickname" : `“${nickname}”`, "career-nickname"),
       line(`${countryName(country)}, ${age}`),
       line(`Throws with the ${look.hand} hand`),
-      line(LEVELS[options.difficulty].text, "career-licence-level"),
+      line(DIFFICULTY_TEXTS[options.difficulty].name, "career-licence-level"),
     );
   };
   const set = (to: Partial<NewCareer>): void => {
@@ -158,7 +161,7 @@ export function createPage(
     }, 40);
   });
 
-  const level = LEVEL_IDS.map((id) => ({ id, name: LEVELS[id].name }));
+  const levels = LEVEL_IDS.map((id) => ({ id, name: DIFFICULTY_TEXTS[id].name }));
   element.append(
     box(
       "career-create-form",
@@ -210,7 +213,7 @@ export function createPage(
       box("career-part-top", heading("How hard?")),
       box(
         "career-create-facts",
-        picker("Difficulty", "career-difficulty", level, player.options.difficulty, (difficulty) =>
+        picker("Difficulty", "career-difficulty", levels, player.options.difficulty, (difficulty) =>
           setOptions({ difficulty }),
         ).row,
         picker(
@@ -221,7 +224,7 @@ export function createPage(
           (size) => setOptions({ size }),
         ).row,
       ),
-      line("Both can be changed at any time."),
+      box("career-create-hard", level, line("Both can be changed at any time.")),
     ),
     box("career-create-side", licence, start),
   );
