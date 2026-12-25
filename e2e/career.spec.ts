@@ -778,10 +778,10 @@ test("a gamepad goes through all of it, with the focus always on show", async ({
 
 for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
   test(`a gamepad reaches every control of ${scenario}, and the settings`, async ({ page }) => {
-    // It tries four ways from every control there is.
     test.setTimeout(240_000);
     await plugIn(page);
-    const PRESSES = [PAD.down, PAD.up, PAD.right, PAD.left] as const;
+    // The last one is tried first.
+    const PRESSES = [PAD.left, PAD.right, PAD.up, PAD.down] as const;
     await open(page, scenario);
     await tap(page, PAD.down);
     // Each control has a number, since not all have a test ID.
@@ -795,24 +795,28 @@ for (const scenario of ["career-new", "career-office", "career-pub", "career-mon
     );
     const now = (): Promise<string | null> =>
       page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.reach ?? null);
-    // From everything that was reached, every way is tried. Lists and fields keep left and right.
+    // From everything that was reached, every way is tried until all of it was, down first: jumps to the
+    // other end of a long list take the longest to draw. Lists and fields keep left and right.
     const reached = new Set<string>();
-    const ahead = [await now()];
-    while (ahead.length > 0) {
-      const id = ahead.pop();
-      if (id == null || reached.has(id)) continue;
+    const ahead: { readonly from: string; readonly press: number }[] = [];
+    const arrive = (id: string | null): void => {
+      if (id === null || reached.has(id)) return;
       reached.add(id);
-      for (const press of PRESSES) {
-        const tag = await page.locator(`[data-reach="${id}"]`).evaluate((e) => {
-          (e as HTMLElement).focus();
-          // A list that scrolls is left at its end.
-          e.scrollTop = 0;
-          return e.tagName;
-        });
-        if (/INPUT|SELECT/.test(tag) && (press === PAD.left || press === PAD.right)) continue;
-        await tap(page, press);
-        ahead.push(await now());
-      }
+      ahead.push(...PRESSES.map((press) => ({ from: id, press })));
+    };
+    const isLeft = (): boolean => wanted.some((id) => !reached.has(id.split(" ")[0] ?? ""));
+    arrive(await now());
+    for (let next = ahead.pop(); next !== undefined && isLeft(); next = ahead.pop()) {
+      const { from, press } = next;
+      const tag = await page.locator(`[data-reach="${from}"]`).evaluate((e) => {
+        (e as HTMLElement).focus();
+        // A list that scrolls is left at its end.
+        e.scrollTop = 0;
+        return e.tagName;
+      });
+      if (/INPUT|SELECT/.test(tag) && (press === PAD.left || press === PAD.right)) continue;
+      await tap(page, press);
+      arrive(await now());
     }
     expect(
       wanted.filter((id) => !reached.has(id.split(" ")[0] ?? "")),
