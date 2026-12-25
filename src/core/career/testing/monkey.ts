@@ -4,6 +4,7 @@ import { restoreMatch } from "../match/save";
 import { calendar } from "../tour/calendar";
 import type { EventKind } from "../tour/types";
 import { type Activity, type Career, DRILLS, SLOTS, TRAINING_SPEEDS } from "../types";
+import { drillOn } from "./drilling";
 
 /**
  * A player without a plan: any choice there is, at random. For tests that nothing can go wrong, so it
@@ -21,7 +22,7 @@ export function monkey(api: CareerApi, career: Career, rng: Rng): Career {
     return rng.next() < 0.3 ? api.keepMatch(career, snapshot) : api.takeOn(career, "simulate");
   }
   if (waits.kind === "drill") {
-    if (rng.next() < 0.3) return api.keepDrill(career, [rng.int(0, 60)]);
+    if (rng.next() < 0.3) return drillOn(api, career, rng.int(1, 600));
     return api.finishDrill(
       career,
       rng.next() < 0.2 ? null : { score: rng.int(1, 200), quality: rng.next() },

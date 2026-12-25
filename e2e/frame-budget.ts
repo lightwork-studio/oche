@@ -50,6 +50,7 @@ const NO_SCENE: readonly string[] = [
   "career-training",
   "career-money",
   "career-tournament",
+  "career-practice",
 ];
 
 /** Fails when `frame`, one of `scenario`, is over the budget, or when nothing was drawn at all. */

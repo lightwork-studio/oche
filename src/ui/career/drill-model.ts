@@ -1,0 +1,242 @@
+import { type Asked, DRILL_LENGTH } from "../../core/career/drills/count";
+import { countOf, type Drill, wentIn } from "../../core/career/drills/drill";
+import { goalFor } from "../../core/career/drills/goals";
+import type { Partner } from "../../core/career/drills/partners";
+import { matchStats } from "../../core/career/match/match";
+import type { Attributes } from "../../core/career/player/attributes";
+import type { DrillKind, Gains } from "../../core/career/types";
+import { BEST_FACTOR, DRILL_TEXTS } from "../../core/career/week/training";
+import type { DrillNow, DrillOver } from "../../render/drill-game";
+import type { HudModel } from "../hud-model";
+import { average, fullName, plural } from "./format";
+import { gainsText } from "./office-model";
+import type { CareerSource } from "./source";
+
+/** The training drills as the screens say them: at the board, on the page before one, and in the lists. */
+
+/** A drill's own count in words: `38 darts`, `142 points`. */
+export function scoreText(kind: DrillKind, score: number): string {
+  switch (kind) {
+    case "clock":
+      return plural(score, "dart");
+    case "one-two-one":
+      return `Up to ${score}`;
+    case "practice-match":
+      return `${average(score)} average`;
+    default:
+      return plural(score, "point");
+  }
+}
+
+/** What the next dart is for: `Double 7`. */
+export function askedText({ ring, segment }: Asked): string {
+  if (ring === "bull") return "Hold the bull";
+  if (ring === "any") return `Number ${segment}`;
+  return `${ring === "treble" ? "Treble" : "Double"} ${segment}`;
+}
+
+// --- At the board -----------------------------------------------------------------------------------
+
+/** What stands beside the board in a drill, as plain data. `drill-hud.ts` only draws it. */
+export interface DrillModel {
+  readonly name: string;
+  /** `Dart 12 of 60`. */
+  readonly progress: string;
+  /** The score and the best, or in a practice match what both have left. */
+  readonly rows: readonly DrillRow[];
+  readonly visit: readonly { readonly text: string; readonly good: boolean }[] | null;
+  /** What to throw at now, or null where nothing is asked. */
+  readonly asked: string | null;
+  readonly checkout: readonly string[] | null;
+  readonly seconds: number | null;
+  /** What a screen reader says as a visit begins, or null in the middle of one. */
+  readonly says: string | null;
+  readonly card: DrillCard | null;
+  /** The heart at the edge of the picture: how dark it gets now, from 0 to 1. */
+  readonly pulse: number;
+  readonly canSkip: boolean;
+}
+
+export interface DrillRow {
+  readonly id: "score" | "best" | "you" | "them";
+  readonly label: string;
+  readonly value: string;
+  readonly big: boolean;
+}
+
+export interface DrillCard {
+  readonly title: string;
+  readonly score: string;
+  readonly best: string;
+  /** `Steadiness +1.3`, and how that compares. */
+  readonly trained: string;
+  readonly text: string;
+}
+
+export function drillModel(now: DrillNow, model: HudModel): DrillModel {
+  const { drill, best, over } = now;
+  const { kind, match } = drill;
+  const count = countOf(drill);
+  const { darts } = match.play;
+  const good = wentIn(drill);
+  const asked = count.asked === null ? goText(drill) : askedText(count.asked);
+  const bestText = best === null ? "None yet" : scoreText(kind, best);
+  const score = scoreShown(kind, count.score);
+  const starts = darts.length === 0 && match.play.turn === 0;
+  return {
+    name: DRILL_TEXTS[kind].name,
+    progress: progressText(drill),
+    rows:
+      kind === "practice-match"
+        ? practiceRows(drill, bestText)
+        : [
+            { id: "score", label: scoreLabel(kind), value: score, big: true },
+            { id: "best", label: "Best", value: bestText, big: false },
+          ],
+    visit: model.visit.slots.map((text, i) => ({ text, good: good[i] === true })),
+    asked,
+    checkout: kind === "one-two-one" || kind === "practice-match" ? model.checkout : null,
+    seconds: model.timer?.urgent === true ? model.timer.seconds : null,
+    says: starts ? saysNow(drill, asked, score) : null,
+    card: over === null ? null : cardOf(kind, over, best),
+    pulse: now.heart.strength * (0.35 + 0.65 * now.heart.beat),
+    canSkip: now.canSkip && over === null,
+  };
+}
+
+/** The next go at 121, as nothing else is asked of the player. */
+function goText(drill: Drill): string | null {
+  return drill.kind === "one-two-one" ? `Finish ${countOf(drill).score}` : null;
+}
+
+function saysNow(drill: Drill, asked: string | null, score: string): string {
+  const left = drill.match.play.match.legs.at(-1)?.scores[0] ?? 0;
+  if (drill.kind === "practice-match") return `You have ${left} left.`;
+  if (drill.kind === "one-two-one") return `${asked}. You have ${left} left.`;
+  return `${asked ?? ""}. ${scoreLabel(drill.kind)} ${score}.`;
+}
+
+const scoreLabel = (kind: DrillKind): string => (kind === "clock" ? "Darts" : "Score");
+const scoreShown = (kind: DrillKind, score: number): string =>
+  kind === "practice-match" ? average(score) : String(score);
+
+function progressText(drill: Drill): string {
+  const { kind, match, notes } = drill;
+  const { done, of } = countOf(drill);
+  switch (kind) {
+    case "clock":
+      return `${done} of ${of} numbers`;
+    case "one-two-one": {
+      const visits = match.play.match.legs.at(-1)?.visits.length ?? 0;
+      const thrown = match.play.phase === "visit-over" ? visits : visits + 1;
+      const go = Math.min(of, notes.length + 1);
+      return `Go ${go} of ${of}, visit ${Math.min(DRILL_LENGTH.visitsPerGo, thrown)}`;
+    }
+    case "long-breath":
+      return `Breath ${Math.min(of, notes.length + 1)} of ${of}`;
+    case "practice-match":
+      return `One leg from ${DRILL_LENGTH.startScore}`;
+    default:
+      return `Dart ${Math.min(of, done + 1)} of ${of}`;
+  }
+}
+
+function practiceRows({ match }: Drill, best: string): readonly DrillRow[] {
+  const [you, them] = match.play.match.legs.at(-1)?.scores ?? [0, 0];
+  const [mine] = matchStats(match);
+  return [
+    { id: "you", label: "You", value: String(you), big: true },
+    { id: "them", label: match.setup.opponent?.name ?? "", value: String(them), big: true },
+    {
+      id: "score",
+      label: "Average",
+      value: mine.darts === 0 ? "–" : average(mine.average),
+      big: false,
+    },
+    { id: "best", label: "Best", value: best, big: false },
+  ];
+}
+
+function cardOf(kind: DrillKind, over: DrillOver, best: number | null): DrillCard {
+  const { score, newBest, gains, factor } = over;
+  const more = Math.round((factor - 1) * 100);
+  return {
+    title: newBest ? "Your best yet" : "That's that",
+    score: scoreText(kind, score),
+    best:
+      best === null
+        ? "Your first time at it"
+        : `Best ${newBest ? "before" : "so far"}: ${scoreText(kind, best)}`,
+    trained: gainsText(gains) || "Nothing you could tell",
+    text: more <= 0 ? "As much as it brings by itself" : `${more}% more than by itself`,
+  };
+}
+
+// --- Before it --------------------------------------------------------------------------------------
+
+/** The page before a drill, and the one it goes on from. */
+export interface DrillPreview {
+  readonly slot: number;
+  readonly kind: DrillKind;
+  readonly name: string;
+  readonly text: string;
+  /** Whether it has begun and waits at the board. */
+  readonly begun: boolean;
+  readonly figures: readonly { readonly label: string; readonly value: string }[];
+  readonly partners: readonly { readonly id: string; readonly name: string }[];
+}
+
+export function drillPreviewOf(
+  source: CareerSource,
+  slot: number | undefined,
+): DrillPreview | null {
+  const { career, api } = source;
+  const { drill } = career;
+  const at = drill?.slot ?? slot;
+  const row = api.weekSlots(career).find((s) => s.kind === "activity" && s.slot === at);
+  if (row?.kind !== "activity" || row.done !== null || row.activity.do !== "train") return null;
+  if (drill === null && career.week.stage !== "plan") return null;
+  const { drill: kind } = row.activity;
+  const { gains } = api.previewSlot(career, row.activity);
+  const best = career.bests.drills.find((b) => b.drill === kind);
+  return {
+    slot: row.slot,
+    kind,
+    name: DRILL_TEXTS[kind].name,
+    text: DRILL_TEXTS[kind].text,
+    begun: drill !== null,
+    figures: [
+      { label: "Your best", value: best === undefined ? "None yet" : scoreText(kind, best.score) },
+      { label: "By itself it brings", value: gainsText(gains) || "–" },
+      { label: "Played well, up to", value: gainsText(scaled(gains, BEST_FACTOR)) || "–" },
+      { label: "For that you need", value: goalText(kind, api.playingAttributes(career)) },
+    ],
+    partners:
+      kind === "practice-match" && drill === null
+        ? api.drillPartners(career).map((p) => ({ id: String(p.person.id), name: partnerText(p) }))
+        : [],
+  };
+}
+
+const PARTNERS: Readonly<Record<Partner["kind"], string>> = {
+  weaker: "you should beat them",
+  even: "as good as you",
+  stronger: "better than you",
+};
+
+function partnerText({ kind, person }: Partner): string {
+  return `${fullName(person)}, ${average(person.average)}: ${PARTNERS[kind]}`;
+}
+
+/** What the most takes: `40 darts or fewer`. */
+function goalText(kind: DrillKind, attributes: Attributes): string {
+  const { full } = goalFor(kind, attributes);
+  if (kind === "clock") return `${Math.floor(full)} darts or fewer`;
+  if (kind === "practice-match") return `${average(full)} average`;
+  if (kind === "one-two-one") return `Up to ${Math.ceil(full)}`;
+  return plural(Math.ceil(full), "point");
+}
+
+function scaled(gains: Gains, by: number): Gains {
+  return Object.fromEntries(Object.entries(gains).map(([a, gain]) => [a, gain * by]));
+}

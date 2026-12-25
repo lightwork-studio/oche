@@ -1,16 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createRng, createRngStream } from "../rng";
 import { type CareerApi, CareerError } from "./api";
+import type { Partner } from "./drills/partners";
 import { CAREER, TOUR } from "./game";
 import { startCareerMatch, stepCareerMatch } from "./match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "./match/save";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
 import { newPlayer, practised } from "./testing/careers";
+import { drillOn } from "./testing/drilling";
 import { careerManager, plainManager, quietly } from "./testing/manager";
 import { monkey } from "./testing/monkey";
 import { planOf } from "./tour/calendar";
-import type { Activity, Career, Message, WeekSlot } from "./types";
+import type { Activity, Career, DrillInPlay, Message, WeekSlot } from "./types";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
 import { personOf } from "./world/find";
@@ -239,13 +241,14 @@ describe("what a save couldn't hold", () => {
   it("can't be done either", () => {
     const training = api.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
     const drilling = api.startDrill(training, 0);
+    const at = drilling.drill as DrillInPlay;
     const [nan, inf] = [Number.NaN, Number.POSITIVE_INFINITY];
     const long = Array.from({ length: 2001 }, () => 1);
     const slots = begun.plan.standing;
     const refused: readonly (() => Career)[] = [
-      () => api.keepDrill(drilling, [1, nan]),
-      () => api.keepDrill(drilling, [-inf]),
-      () => api.keepDrill(drilling, long),
+      () => api.keepDrill(drilling, { ...at, notes: [1, 1, nan] }),
+      () => api.keepDrill(drilling, { ...at, notes: [1, 1, -inf] }),
+      () => api.keepDrill(drilling, { ...at, notes: long }),
       () => api.finishDrill(drilling, { score: 5, quality: nan }),
       () => api.finishDrill(drilling, { score: inf, quality: 1 }),
       () => api.setPlan(begun, { enter: Array.from({ length: 20 }, () => "open" as const) }),
@@ -258,7 +261,7 @@ describe("what a save couldn't hold", () => {
       () => api.buy(begun, { type: "gear", gear: "weight-99" }),
     ];
     for (const act of refused) expect(act, String(act)).toThrow(CareerError);
-    const most = api.keepDrill(drilling, long.slice(1));
+    const most = api.keepDrill(drilling, { ...at, notes: long.slice(0, 42) });
     expect(reloaded(most)).toEqual(most);
     // A quality that is out of its range counts as the nearest there is.
     const over = api.finishDrill(drilling, { score: 5, quality: 7 });
@@ -309,8 +312,9 @@ describe("nothing twice", () => {
   const training = (): Career => api.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
 
   it("takes a slot with the first dart of its drill, also after a reload", () => {
-    const at0 = reloaded(api.keepDrill(api.startDrill(training(), 0), [20, 5]));
-    expect(at0.drill).toMatchObject({ slot: 0, drill: "clock", notes: [20, 5] });
+    const at0 = reloaded(drillOn(api, api.startDrill(training(), 0), 300));
+    expect(at0.drill).toMatchObject({ slot: 0, drill: "clock" });
+    expect(at0.drill?.notes.length).toBeGreaterThan(0);
     expect(api.waiting(at0).kind).toBe("drill");
     expect(api.goOn(at0)).toBe(at0);
     expect(() => api.startDrill(at0, 0)).toThrow(CareerError);
@@ -326,13 +330,42 @@ describe("nothing twice", () => {
     expect((week.lastWeek?.done ?? week.week.done).filter((d) => d.slot === 0)).toHaveLength(1);
   });
 
-  it("counts a drill that was left as the worst, so leaving never pays", () => {
+  it("counts a drill that was left as the worst, which is what it brings by itself", () => {
     const left = api.finishDrill(api.startDrill(training(), 0), null);
     const bad = api.finishDrill(api.startDrill(training(), 0), { score: 200, quality: 0 });
     const byItself = api.previewSlot(training(), { do: "train", drill: "clock" }).gains;
     expect(left.attributes).toEqual(bad.attributes);
-    expect(left.week.done[0]?.gains.steadiness).toBeLessThan(byItself.steadiness ?? 0);
+    expect(left.week.done[0]?.gains).toEqual(byItself);
     expect(left.bests.drills).toEqual([]);
+  });
+
+  it("goes on with a drill from where it is, and never from before", () => {
+    const start = api.startDrill(training(), 0);
+    const later = drillOn(api, start, 300);
+    const [first, now] = [start.drill, later.drill];
+    if (first === null || now === null) throw new Error("no drill is at the board");
+    expect(() => api.keepDrill(later, first)).toThrow(CareerError);
+    // Nor with a better hand, or in the place of another drill.
+    const { setup } = now.board;
+    const better = { ...setup, attributes: { ...setup.attributes, steadiness: 99 } };
+    const cheated = { ...now, board: { ...now.board, setup: better } };
+    expect(() => api.keepDrill(later, cheated)).toThrow(CareerError);
+    const other = api.setSlot(training(), 1, { do: "train", drill: "clock" }, "week");
+    const second = drillOn(api, api.startDrill(other, 1), 300).drill;
+    expect(() => api.keepDrill(start, second as DrillInPlay)).toThrow(CareerError);
+  });
+
+  it("only practises with who is there", () => {
+    const match = api.setSlot(begun, 0, { do: "train", drill: "practice-match" }, "week");
+    const partners = api.drillPartners(match);
+    expect(partners.map((p) => p.kind)).toEqual(["weaker", "even", "stronger"]);
+    const [weaker, even, stronger] = partners.map((p) => p.person.average);
+    expect(weaker).toBeLessThan(even as number);
+    expect(stronger).toBeGreaterThan(even as number);
+    const { id, last } = (partners[2] as Partner).person;
+    expect(api.startDrill(match, 0, id).drill?.board.setup.opponent?.name).toContain(last);
+    expect(() => api.startDrill(match, 0, match.world.playerId as number)).toThrow(CareerError);
+    expect(() => api.startDrill(training(), 0, id)).toThrow(CareerError);
   });
 
   const toMatch = (): Career => runUntil(begun, (c) => c.world.due !== null);
@@ -438,7 +471,7 @@ describe("the week", () => {
     const { gains } = api.previewSlot(begun, plan);
     const trained = api.finishDrill(api.startDrill(api.setSlot(begun, 0, plan, "week"), 0), {
       score: 1,
-      quality: 0.4,
+      quality: 0,
     });
     expect(trained.attributes.breath - begun.attributes.breath).toBeCloseTo(gains.breath ?? 0);
   });

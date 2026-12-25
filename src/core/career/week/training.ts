@@ -32,15 +32,33 @@ export const DRILL_TRAINS: Readonly<Record<DrillKind, Gains>> = Object.freeze({
 export const DRILL_TEXTS: Readonly<
   Record<DrillKind, { readonly name: string; readonly text: string }>
 > = Object.freeze({
-  clock: { name: "Round the Clock", text: "1 to 20 in order, in as few darts as you can." },
-  "hundred-at-twenty": { name: "A Hundred at Twenty", text: "100 darts at the treble 20." },
-  "doubles-ladder": { name: "The Doubles Ladder", text: "Three darts at every double." },
-  "one-two-one": { name: "121", text: "Finish from 121 in nine darts. Then from one more." },
-  pressure: { name: "Pressure Practice", text: "One dart, one double, and somebody shouting." },
-  "long-breath": { name: "Long Breath", text: "Hold the bull while your breath runs out." },
+  clock: {
+    name: "Round the Clock",
+    text: "1 to 20 in order, in as few darts as you can. Any part of a number counts.",
+  },
+  "hundred-at-twenty": {
+    name: "Thirty at Twenty",
+    text: "30 darts at the treble 20. Only the 20 counts.",
+  },
+  "doubles-ladder": {
+    name: "The Doubles Ladder",
+    text: "Up the even doubles from 2 to 20, three darts at each. A hit brings 10 points and a miss costs one.",
+  },
+  "one-two-one": {
+    name: "121",
+    text: "Finish from 121 in nine darts. Then from one more, and so on, in four goes.",
+  },
+  pressure: {
+    name: "Pressure Practice",
+    text: "15 doubles, one dart each. Every dart is worth more than the last, and it gets louder.",
+  },
+  "long-breath": {
+    name: "Long Breath",
+    text: "Hold the bull while your breath runs out. The dart goes by itself at the end of it.",
+  },
   "practice-match": {
     name: "Practice Match",
-    text: "A bit of everything, and good for your form.",
+    text: "One leg from 301 against somebody of your choice. A bit of everything, and good for your form.",
   },
 });
 
@@ -84,10 +102,12 @@ export function trainingWhen(freshness: number): number {
   return 0.5 + 0.5 * Math.min(1, freshness / 50);
 }
 
-/** The factor of a played drill, from 0.8 to 1.5. At a quality of 0.4 it is what the drill brings by itself. */
+/** The most a played drill brings, against 1 for one that goes by itself. */
+export const BEST_FACTOR = 1.5;
+
+/** The factor of a played drill: never less than by itself, and up to `BEST_FACTOR` the better it went. */
 export function drillFactor(quality: number): number {
-  const q = Math.min(1, Math.max(0, quality));
-  return q <= 0.4 ? 0.8 + 0.5 * q : 1 + ((q - 0.4) / 0.6) * 0.5;
+  return 1 + (BEST_FACTOR - 1) * Math.min(1, Math.max(0, quality));
 }
 
 export interface Learner {

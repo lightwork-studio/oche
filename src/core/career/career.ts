@@ -1,4 +1,13 @@
 import { type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
+import {
+  type DrillKept,
+  drillSeed,
+  goesOn,
+  startDrill as openDrill,
+  restoreDrill,
+  snapshotDrill,
+} from "./drills/drill";
+import { partnerAtBoard, partnersFor } from "./drills/partners";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
@@ -26,6 +35,7 @@ import { drillFactor } from "./week/training";
 import { beginWeek, doSlot, EMPTY_SEASON, endWeek, settled, weekSlots } from "./week/week";
 import { personOf } from "./world/find";
 import { round1, round2, round3 } from "./world/people";
+import type { PersonId } from "./world/types";
 
 /**
  * A career, week by week: what a week does to the player and what the player may do in it. The living
@@ -118,12 +128,9 @@ export function careerApi(tour: TourApi): CareerApi {
     keepMatch: step((career, snapshot) => keepMatch(tour, career, snapshot)),
     giveUp: step((career) => giveUp(tour, career)),
 
-    startDrill: step((career, slot) => startDrill(tour, career, slot)),
-    keepDrill: step((career, notes) => {
-      if (career.drill === null) throw new CareerError("no drill is at the board");
-      const kept = allowed(() => readNotes(notes, "notes"));
-      return { ...career, drill: { ...career.drill, notes: kept } };
-    }),
+    startDrill: step((career, slot, partner) => startDrill(tour, career, slot, partner)),
+    drillPartners: partnersFor,
+    keepDrill: step(keepDrill),
     finishDrill: step(finishDrill),
 
     read: step((career, id) => {
@@ -222,7 +229,7 @@ function allowed<T>(read: () => T): T {
 
 // --- Drills -----------------------------------------------------------------------------------------
 
-function startDrill(tour: TourApi, career: Career, slot: number): Career {
+function startDrill(tour: TourApi, career: Career, slot: number, who?: PersonId): Career {
   const { week, world, drill } = career;
   if (week.stage !== "plan" || drill !== null || world.due !== null) {
     throw new CareerError("no drill can start now");
@@ -231,8 +238,32 @@ function startDrill(tour: TourApi, career: Career, slot: number): Career {
   if (planned?.kind !== "activity" || planned.done !== null || planned.activity.do !== "train") {
     throw new CareerError(`slot ${slot} has no training left`);
   }
-  const seed = `${world.seed}/drill/${world.season}/${world.week}/${slot}`;
-  return { ...career, drill: { slot, drill: planned.activity.drill, seed, notes: [] } };
+  const seed = drillSeed(world, slot);
+  const { drill: kind } = planned.activity;
+  const partners = kind === "practice-match" ? partnersFor(career) : [];
+  const partner = partners.find((p) =>
+    who === undefined ? p.kind === "even" : p.person.id === who,
+  );
+  if (who !== undefined && partner === undefined) {
+    throw new CareerError(`person ${who} isn't there to practise with`);
+  }
+  const { drill: at, rng } = openDrill({
+    kind,
+    seed,
+    attributes: playingAttributes(career),
+    shape: shapeOf(career),
+    ...(partner === undefined ? {} : { partner: partnerAtBoard(partner.person) }),
+  });
+  return { ...career, drill: { slot, drill: kind, seed, ...snapshotDrill(at, rng) } };
+}
+
+function keepDrill(career: Career, { notes, board }: DrillKept): Career {
+  const { drill } = career;
+  if (drill === null) throw new CareerError("no drill is at the board");
+  const kept = { ...drill, notes: allowed(() => readNotes(notes, "notes")), board };
+  allowed(() => restoreDrill(kept));
+  if (!goesOn(drill, kept, drill.drill)) throw new CareerError("this isn't the drill at the board");
+  return { ...career, drill: kept };
 }
 
 function finishDrill(career: Career, handedIn: DrillResult | null): Career {

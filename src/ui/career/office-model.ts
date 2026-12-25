@@ -113,7 +113,7 @@ export interface MessageRow {
 
 export const DRILL_NAMES: Readonly<Record<DrillKind, string>> = {
   clock: "Round the Clock",
-  "hundred-at-twenty": "A Hundred at Twenty",
+  "hundred-at-twenty": "Thirty at Twenty",
   "doubles-ladder": "The Doubles Ladder",
   "one-two-one": "121",
   pressure: "Pressure Practice",

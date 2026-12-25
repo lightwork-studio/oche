@@ -5,19 +5,21 @@ import { desktopBridge } from "../../platform/desktop";
 import type { SaveStorage } from "../../platform/save-slot";
 import { OPPONENT_PACES } from "../../platform/settings";
 import { createCareerGame } from "../../render/career-game";
+import { createDrillGame } from "../../render/drill-game";
 import { switchScenes } from "../../render/scene-switch";
 import { ocheScene } from "../../render/throw-scene";
 import type { SceneFactory } from "../../render/view";
 import { createBoardHud } from "./board-hud";
 import { createCareerScene } from "./career-scene";
 import type { DeskOptions, Opening } from "./desk";
+import { createDrillHud } from "./drill-hud";
 import { type Kept, keepIn, noteOf, troubleOf } from "./keeper";
 import type { Page } from "./page";
 
 export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
   /** The career to begin with where none is saved. Left out, the player makes one first. */
   readonly begin?: () => Career;
-  /** Opens at the board, if a match is at it, rather than on the page before the match. */
+  /** Opens at the board, if a match or a drill is at it, rather than on the page before it. */
   readonly atBoard?: boolean;
 }
 
@@ -66,6 +68,7 @@ export function createSavedCareer(
           keep,
           ...(career === saved ? {} : { saved: anew ? null : saved }),
           onMatch: (next) => go(board(next)),
+          onDrill: (next) => go(drill(next)),
           ...(onQuit === undefined ? {} : { onQuit }),
         });
       const board =
@@ -89,13 +92,35 @@ export function createSavedCareer(
           });
           return ocheScene(at, game, { hud: (root, hud) => createBoardHud(root, hud, game) });
         };
+      const drill =
+        (career: Career): SceneFactory =>
+        (at) => {
+          const game = createDrillGame({
+            career,
+            api: CAREER,
+            page: {
+              events: window,
+              hidden: () => document.visibilityState === "hidden",
+              reloads: desktopBridge(window) === null,
+            },
+            keep: (next) => keep(next, false),
+            prove: () => {
+              saves.prove();
+            },
+            pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
+            onLeave: (next, note) => go(office(next, waitingPage(next), note)),
+          });
+          return ocheScene(at, game, { hud: (root, hud) => createDrillHud(root, hud, game) });
+        };
       if (atBoard && from !== null && from.match !== null) return board(from);
+      if (atBoard && from !== null && from.drill !== null) return drill(from);
       return office(from, waitingPage(from), opening.note);
     })(ctx);
   };
 }
 
-/** A match that is at the board is what the player comes back to. */
+/** A match or a drill that is at the board is what the player comes back to. */
 function waitingPage(career: Career | null): Page {
-  return career === null || career.match === null ? { kind: "office" } : { kind: "match" };
+  if (career !== null && career.match !== null) return { kind: "match" };
+  return { kind: career === null || career.drill === null ? "office" : "drill" };
 }

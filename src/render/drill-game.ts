@@ -1,0 +1,351 @@
+import { prepareOpponent } from "../core/ai/opponent";
+import type { CareerApi } from "../core/career/api";
+import {
+  boardDone,
+  countOf,
+  type Drill,
+  restoreDrill,
+  resultOfDrill,
+  snapshotDrill,
+  stepDrill,
+  wentIn,
+} from "../core/career/drills/drill";
+import { type CareerEvent, configFor, playConfig, pressureView } from "../core/career/match/match";
+import { PLAYER } from "../core/career/match/score";
+import type { Career, Gains } from "../core/career/types";
+import { DEFAULT_PLAY_TIMING, type PlayConfig, type PlayState } from "../core/play/play";
+import type { OpponentPace } from "../platform/settings";
+import { heartShown } from "./career-cues";
+import { PRESS_GUARD_MS, playEvents } from "./career-game";
+import { drillCues } from "./drill-cues";
+import { watchPicture } from "./lost-picture";
+import type { RunPage } from "./run-scene";
+import type { OcheGame, OcheInput } from "./throw-scene";
+
+/**
+ * A career's training drill at the board (`core/career/drills`), as the scene draws and plays it, on the
+ * model of a match (`career-game.ts`).
+ *
+ * The drill is kept (`keep`) with the last dart of every visit, as it leaves the hand, and whenever the
+ * player stops: on a pause, on the way out and when the page is hidden or closed. Its result goes to the
+ * career in the step its last dart lands, before anything of it is shown, so nothing can be thrown again.
+ */
+export interface DrillGameOptions {
+  /** The career, with a drill at the board. */
+  readonly career: Career;
+  readonly api: Pick<CareerApi, "keepDrill" | "finishDrill">;
+  /** As in `CareerGameOptions`. */
+  keep(career: Career): { readonly note: string | null; readonly career?: Career };
+  prove?(): void;
+  /** How fast a partner throws. */
+  pace(): OpponentPace;
+  /** The player has seen the result, stopped the drill, or left it for later. */
+  onLeave(career: Career, note: string | null): void;
+  /** The page, whose hiding pauses the drill. Null without one. */
+  readonly page?: RunPage | null;
+}
+
+export interface DrillGame extends OcheGame {
+  now(): DrillNow;
+  /** On with it: the next darts, the end of a partner's visit, or away from the result. */
+  goOn(): void;
+  /** Leaves the drill for later. */
+  leave(): void;
+  /** Ends it here: it then brings what it brings by itself. */
+  stop(): void;
+}
+
+/** What a finished drill brought. */
+export interface DrillOver {
+  readonly score: number;
+  readonly newBest: boolean;
+  readonly gains: Gains;
+  /** How much more that is than by itself, from 1 to 1.5. */
+  readonly factor: number;
+}
+
+/** The drill as it stands, for its HUD (`ui/career/drill-model.ts`). */
+export interface DrillNow {
+  readonly drill: Drill;
+  /** The best before this one, or null for none. */
+  readonly best: number | null;
+  readonly over: DrillOver | null;
+  /** How strongly the player's heart shows, from 0 to 1, and where it is in its beat. */
+  readonly heart: { readonly strength: number; readonly beat: number };
+  readonly canSkip: boolean;
+  readonly paused: boolean;
+  /** Whether it stands still for the settings, with no menu over it. */
+  readonly held: boolean;
+  /** Whether there is no picture to go on with. */
+  readonly lost: boolean;
+  /** What went wrong with keeping it, or null. */
+  readonly problem: string | null;
+}
+
+const RESUME_GUARD_MS = DEFAULT_PLAY_TIMING.rematchGuardMs;
+/** How long the last darts are looked at before the result comes over them. */
+const OVER_LOOK_MS = 1000;
+const QUICK_STEPS = 3;
+/** More steps than any visit takes. */
+const MOST_STEPS = 20_000;
+
+export function createDrillGame(options: DrillGameOptions): DrillGame {
+  const { api, page = null } = options;
+  let career = options.career;
+  const at = career.drill;
+  if (at === null) throw new Error("the career has no drill at the board");
+  let { drill } = restoreDrill(at);
+  const { rng } = restoreDrill(at);
+  const best = career.bests.drills.find((b) => b.drill === at.drill)?.score ?? null;
+
+  /** Whether something has happened since the drill was last kept. */
+  let dirty = false;
+  let done = false;
+  let paused = false;
+  let held = false;
+  let problem: string | null = null;
+  let over: DrillOver | null = null;
+  let overMs = 0;
+  /** How long presses still do nothing. */
+  let holdMs = 0;
+  let nextAsked = false;
+  let beatSounds = false;
+  let shown: { readonly from: PlayState; readonly state: PlayState } | null = null;
+
+  /** One config for as long as the board counts from the same score, with the hand of the moment. */
+  const boardConfig = (): PlayConfig =>
+    Object.defineProperty({ ...configFor(drill.match.setup, PLAYER, 1) }, "throw", {
+      enumerable: true,
+      get: () => playConfig(drill.match).throw,
+    }) as PlayConfig;
+  let config = boardConfig();
+  let configOf = drill.match.setup;
+  for (const seat of config.seats) {
+    if (seat.kind === "ai") prepareOpponent(seat.profile, drill.match.play.geometry);
+  }
+  options.prove?.();
+
+  const end = (): void => {
+    done = true;
+    dirty = false;
+    paused = false;
+    held = false;
+  };
+  const keep = (): void => {
+    const kept = options.keep(career);
+    problem = kept.note;
+    if (kept.career === undefined) {
+      dirty = problem !== null;
+      return;
+    }
+    career = kept.career;
+    end();
+    options.onLeave(career, problem);
+  };
+  const keepNow = (): void => {
+    if (done || !dirty) return;
+    dirty = false;
+    // Over, it is in the career already, and only what couldn't be saved is tried again.
+    if (over === null) career = api.keepDrill(career, snapshotDrill(drill, rng));
+    keep();
+  };
+  const finish = (): void => {
+    const result = resultOfDrill(drill);
+    career = api.finishDrill(career, result);
+    const line = career.week.done.find((d) => d.slot === at.slot);
+    over = {
+      score: result.score,
+      newBest: career.bests.drills.some((b) => b.drill === at.drill && b.score !== best),
+      gains: line?.gains ?? {},
+      factor: line?.factor ?? 1,
+    };
+    keep();
+  };
+
+  const canPause = (): boolean => !done && over === null && !paused && !held;
+  const pause = (): void => {
+    if (!canPause()) return;
+    paused = true;
+    keepNow();
+    options.prove?.();
+  };
+  const picture = page === null ? null : watchPicture(page.events, page.reloads);
+  const onVisibility = (): void => {
+    if (!page?.hidden()) return;
+    keepNow();
+    pause();
+  };
+  page?.events.addEventListener("visibilitychange", onVisibility);
+  page?.events.addEventListener("pagehide", keepNow);
+  page?.events.addEventListener("blur", pause);
+  page?.events.addEventListener("webglcontextlost", pause, { capture: true });
+
+  const theirVisit = (): boolean =>
+    drill.match.play.turn !== PLAYER && drill.match.play.phase !== "visit-over";
+  const looking = (): boolean => {
+    const { phase } = drill.match.play;
+    return phase === "visit-over" || (drill.kind !== "practice-match" && boardDone(drill));
+  };
+  const canSkip = (): boolean => over === null && (theirVisit() || looking());
+
+  const advance = (input: OcheInput, dtMs: number, next: boolean): readonly CareerEvent[] => {
+    const step = stepDrill(drill, { ...input, next }, dtMs, rng);
+    if (step.drill === drill) return [];
+    ({ drill } = step);
+    dirty = true;
+    if (drill.match.setup !== configOf) {
+      configOf = drill.match.setup;
+      config = boardConfig();
+    }
+    return step.events;
+  };
+
+  /** Whether the dart that has just left the hand is the last before the darts come out. */
+  const lastOfVisit = (events: readonly CareerEvent[]): boolean => {
+    if (!events.some((e) => e.type === "released" && e.player === PLAYER)) return false;
+    const { darts } = drill.match.play;
+    return drill.kind === "long-breath" || darts.length >= 3;
+  };
+
+  return {
+    get config() {
+      return config;
+    },
+    get state() {
+      const { play } = drill.match;
+      // A breath is one dart of three, so play itself would aim on while the drill looks at it.
+      if (play.phase !== "aiming" || !looking()) return play;
+      if (shown?.from !== play) shown = { from: play, state: { ...play, phase: "visit-over" } };
+      return shown.state;
+    },
+    venue: "back-room",
+    get waiting() {
+      return over !== null && overMs >= OVER_LOOK_MS;
+    },
+    get crowd() {
+      return drill.match.setup.stage.crowd;
+    },
+    get paused() {
+      return paused || held;
+    },
+    step(input, dtMs) {
+      beatSounds = false;
+      if (done) return [];
+      if (over !== null) {
+        overMs += dtMs;
+        return [];
+      }
+      const guarded = holdMs > 0;
+      holdMs = Math.max(0, holdMs - dtMs);
+      if ((input.pressed === true || input.throw) && !guarded && canSkip()) nextAsked = true;
+      const asked = nextAsked;
+      nextAsked = false;
+      if (asked) holdMs = PRESS_GUARD_MS;
+      const none = { ...input, throw: false };
+      const hands = guarded || asked || looking() ? none : input;
+      const beat = drill.match.heart.phase;
+      const events: CareerEvent[] = [];
+      const pace = options.pace();
+      const theirs = theirVisit();
+      const rushed = drill.kind === "practice-match" && (asked || (theirs && pace === "instant"));
+      if (rushed) {
+        // On until the visit on show has ended, or its darts are out.
+        const was = drill.match.play.phase === "visit-over";
+        for (let i = 0; i < MOST_STEPS && !countOf(drill).over; i++) {
+          const { phase } = drill.match.play;
+          if (was ? phase !== "visit-over" : phase === "visit-over") break;
+          events.push(...advance(none, dtMs, false));
+        }
+      } else {
+        for (let i = theirs && pace === "quick" ? QUICK_STEPS : 1; i > 0; i--) {
+          events.push(...advance(hands, dtMs, asked));
+          if (!theirVisit()) break;
+        }
+      }
+      beatSounds = drill.match.heart.phase < beat;
+      if (countOf(drill).over) finish();
+      else if (lastOfVisit(events)) keepNow();
+      else if (events.some((e) => e.type === "cleared")) options.prove?.();
+      return playEvents(events);
+    },
+    idle() {},
+    cues: (cues, events, reducedMotion) =>
+      drillCues(cues, events, {
+        drill,
+        good: wentIn(drill),
+        heart: beatSounds && !reducedMotion ? heartOf().strength : 0,
+      }),
+    resultAction() {},
+    hudRun: () => null,
+    run: () => null,
+    pause,
+    resume() {
+      if (!paused || held || (picture !== null && picture.lost() !== null)) return;
+      paused = false;
+      holdMs = RESUME_GUARD_MS;
+    },
+    settingsOver(open) {
+      if (open) {
+        if (!canPause()) return;
+        held = true;
+        keepNow();
+        options.prove?.();
+      } else if (held) {
+        held = false;
+        if (!paused) holdMs = RESUME_GUARD_MS;
+      }
+    },
+    goOn() {
+      if (done || paused || held) return;
+      if (over === null) nextAsked = holdMs <= 0 && canSkip();
+      else if (overMs >= OVER_LOOK_MS) {
+        keepNow();
+        if (done) return;
+        end();
+        options.onLeave(career, problem);
+      }
+    },
+    leave() {
+      if (done || over !== null) return;
+      keepNow();
+      if (done) return;
+      end();
+      options.onLeave(career, problem);
+    },
+    stop() {
+      if (done || over !== null) return;
+      career = api.finishDrill(career, null);
+      keep();
+      if (done) return;
+      end();
+      options.onLeave(career, problem);
+    },
+    now: () => ({
+      drill,
+      best,
+      over: over !== null && overMs >= OVER_LOOK_MS ? over : null,
+      heart: heartOf(),
+      canSkip: canSkip(),
+      paused,
+      held,
+      lost: picture !== null && picture.lost() !== null,
+      problem,
+    }),
+    dispose() {
+      page?.events.removeEventListener("visibilitychange", onVisibility);
+      page?.events.removeEventListener("pagehide", keepNow);
+      page?.events.removeEventListener("blur", pause);
+      page?.events.removeEventListener("webglcontextlost", pause, { capture: true });
+      picture?.dispose();
+    },
+  };
+
+  /** The player's heart, while they have a dart to throw. */
+  function heartOf(): DrillNow["heart"] {
+    if (over !== null || drill.match.play.turn !== PLAYER || looking()) {
+      return { strength: 0, beat: 0 };
+    }
+    const { level, beat } = pressureView(drill.match);
+    return { strength: heartShown(level), beat };
+  }
+}

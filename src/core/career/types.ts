@@ -148,7 +148,7 @@ export interface WeekInPlay {
 export interface SlotDone {
   readonly slot: number;
   readonly activity: Activity;
-  /** For training: 1 when it went by itself, 0.8 to 1.5 when it was played. */
+  /** For training: 1 when it went by itself, 1 to 1.5 when it was played. */
   readonly factor: number;
   /** The points it brought. Those it didn't change are left out. */
   readonly gains: Gains;
@@ -203,8 +203,10 @@ export interface DrillInPlay {
   readonly drill: DrillKind;
   /** The seed of everything that is chance in it. */
   readonly seed: string;
-  /** Whatever the drill needs to go on where it stopped, as plain numbers. The drill decides. */
+  /** What was thrown up to the board as it stands, as plain numbers (`Drill.notes`). */
   readonly notes: readonly number[];
+  /** The board as it stands, down to a dart in the air. */
+  readonly board: MatchSnapshot;
 }
 
 /** What a played drill hands in. */
@@ -212,8 +214,8 @@ export interface DrillResult {
   /** The drill's own count: darts needed, points, the finish reached. Kept as the best. */
   readonly score: number;
   /**
-   * How well it went for a player with these attributes: 0 is the worst that still counts, 0.4 as good
-   * as going by itself, 1 as good as it gets. It becomes a factor from 0.8 to 1.5.
+   * How well it went for a player with these attributes: 0 is as good as going by itself, and the
+   * least there is, 1 as good as it gets. It becomes a factor (`drillFactor`).
    */
   readonly quality: number;
 }

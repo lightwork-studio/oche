@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../game";
 import { newPlayer } from "../testing/careers";
+import { drillOn } from "../testing/drilling";
 import { careerManager, quietly } from "../testing/manager";
 import type { Career } from "../types";
 import { packWorld } from "../world/save";
@@ -35,7 +36,7 @@ beforeAll(() => {
 describe("a career's save", () => {
   it("reads back as it was, at any moment", () => {
     const training = CAREER.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
-    const drill = CAREER.keepDrill(CAREER.startDrill(training, 0), [1, 2]);
+    const drill = drillOn(CAREER, CAREER.startDrill(training, 0), 300);
     for (const career of [begun, drill, due, CAREER.takeOn(due, "play"), later]) {
       expect(decodeCareer(encodeCareer(career))).toEqual(career);
     }
@@ -174,6 +175,11 @@ describe("a career's save", () => {
     expect(() => readCareer(again)).toThrow("the drill is over");
     const late = { ...drilling, week: { ...drilling.week, stage: "playing" } };
     expect(() => readCareer(late)).toThrow("the drill is over");
+    // Neither one that can't have been thrown, or is another week's.
+    const { drill } = drilling;
+    for (const change of [{ notes: [1] }, { notes: Array(45).fill(1) }, { seed: "another" }]) {
+      expect(() => readCareer({ ...drilling, drill: { ...drill, ...change } })).toThrow();
+    }
   });
 
   it("refuses to name somebody who isn't in its world", () => {

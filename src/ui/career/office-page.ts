@@ -107,6 +107,13 @@ function slotRow(hands: Hands, row: WeekRow): HTMLElement {
     b.append(...inside);
     b.dataset.free = "true";
     item.append(b);
+    if (row.kind === "train" && hands.board) {
+      item.append(
+        button("career-link career-slot-play", `career-slot-play-${slot}`, "Play it", () =>
+          hands.go({ kind: "drill", slot }),
+        ),
+      );
+    }
   } else {
     const done = el("div", "career-slot", testId);
     done.append(...inside);

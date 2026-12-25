@@ -13,6 +13,8 @@ export type Page =
   | { readonly kind: "rankings"; readonly list?: RankingName; readonly person?: PersonId }
   | { readonly kind: "draw"; readonly event?: EventId }
   | { readonly kind: "match" }
+  /** The drill of this slot of the week, or the one that has begun. */
+  | { readonly kind: "drill"; readonly slot?: number }
   | { readonly kind: "match-result" }
   /** `events` are those to look through, by default the last week's. */
   | { readonly kind: "event-result"; readonly events?: readonly EventId[] }
@@ -47,6 +49,8 @@ export interface Hands {
   goOn(): void;
   /** Takes on the match that is due. */
   takeOn(mode: MatchMode): void;
+  /** Goes to the board with the drill of a slot, or with the one that has begun. */
+  practise(slot: number, partner?: PersonId): void;
   /** Plays on to the next tournament. */
   skip(): void;
   /** Leaves this career for a new player. The old one is there until the new one begins. */

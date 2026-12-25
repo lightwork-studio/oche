@@ -1,3 +1,5 @@
+import type { DrillKept } from "./drills/drill";
+import type { Partner } from "./drills/partners";
 import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
 import type { MatchSetup } from "./match/setup";
@@ -21,7 +23,7 @@ import type {
   PurchasePreview,
   WeekSlot,
 } from "./types";
-import type { Person } from "./world/types";
+import type { Person, PersonId } from "./world/types";
 
 /**
  * What the screens call. `careerApi(tour)` (`career.ts`) makes one from the tour's functions.
@@ -89,10 +91,12 @@ export interface CareerApi {
 
   // Drills
   /** Begins to play the drill of a training slot of this week. The slot is taken from now on. */
-  startDrill(career: Career, slot: number): Career;
-  /** Keeps what the drill needs to go on after a stop (`DrillInPlay.notes`). */
-  keepDrill(career: Career, notes: readonly number[]): Career;
-  /** Hands the result in. Null for a drill left early, which counts as the worst. */
+  startDrill(career: Career, slot: number, partner?: PersonId): Career;
+  /** Who there is to play a practice match against (`partner`). Somebody as good is there without asking. */
+  drillPartners(career: Career): readonly Partner[];
+  /** Keeps the drill as it stands (`drills/drill.ts`), to go on from there after a stop. */
+  keepDrill(career: Career, kept: DrillKept): Career;
+  /** Hands the result in. Null for a drill left early, which brings what it brings by itself. */
   finishDrill(career: Career, result: DrillResult | null): Career;
 
   // Messages

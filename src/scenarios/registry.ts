@@ -698,6 +698,19 @@ export const scenarios: readonly Scenario[] = [
       }),
   },
   {
+    name: "career-practice",
+    description:
+      "The office of a career with a training drill in its week, to be played at the board and kept in the page's storage.",
+    load: async () => (await import("./career/drills")).practice(),
+  },
+  {
+    name: "career-drill",
+    description:
+      "A career's training drill at the board, a few darts in. The seed is the drill: clock, hundred-at-twenty, doubles-ladder, one-two-one, pressure, long-breath or practice-match.",
+    shotSeeds: ["pressure"],
+    load: async () => (await import("./career/drills")).drillAt(),
+  },
+  {
     name: "career-title",
     description:
       "The title with the way to the career on it, and the career behind it, from its office to back here.",
