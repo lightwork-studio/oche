@@ -42,7 +42,22 @@ export interface Settings {
   readonly swayAssist: SwayAssist;
   /** What the game has explained to the player already, so that it doesn't again (`render/guide.ts`). */
   readonly seen: readonly Seen[];
+  /**
+   * The finished run whose summary the player saw last, and the finished daily run, by their keys
+   * (`render/summaries.ts`), or null for none.
+   */
+  readonly runSummary: string | null;
+  readonly dailySummary: string | null;
 }
+
+/** The save slot of a run whose summary was seen: the daily run's, or the other one's. */
+export type SummarySlot = "run" | "daily";
+/** What the game notes by itself. The player changed nothing, so they needn't hear if it can't be stored. */
+const NOTES: readonly string[] = [
+  "seen",
+  "runSummary",
+  "dailySummary",
+] satisfies (keyof Settings)[];
 
 export const COLOURS = ["usual", "safe"] as const;
 export type Colours = (typeof COLOURS)[number];
@@ -74,6 +89,8 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   textSize: "normal",
   swayAssist: "off",
   seen: Object.freeze([]),
+  runSummary: null,
+  dailySummary: null,
 });
 
 /** The settings' file. In a browser it is the `localStorage` key `oche.settings`. */
@@ -113,6 +130,8 @@ export function parseSettings(raw: string | null): Settings {
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, stored.swayAssist, DEFAULT_SETTINGS.swayAssist),
     seen: seenOf(stored.seen),
+    runSummary: summaryOf(stored.runSummary),
+    dailySummary: summaryOf(stored.dailySummary),
   };
 }
 
@@ -123,6 +142,11 @@ function oneOf<T>(all: readonly T[], value: unknown, fallback: T): T {
 /** What of `value` the game knows, once each and in one order. */
 function seenOf(value: unknown): readonly Seen[] {
   return Array.isArray(value) ? SEEN.filter((one) => value.includes(one)) : [];
+}
+
+/** A finished run's key, which is a `checksum`, or null for anything else. */
+function summaryOf(value: unknown): string | null {
+  return typeof value === "string" && /^[0-9a-f]{8}$/.test(value) ? value : null;
 }
 
 function storedVolume(value: unknown, fallback: number): number {
@@ -144,6 +168,8 @@ export function serializeSettings(settings: Settings): string {
     textSize: settings.textSize,
     swayAssist: settings.swayAssist,
     seen: settings.seen,
+    runSummary: settings.runSummary,
+    dailySummary: settings.dailySummary,
   });
 }
 
@@ -171,6 +197,8 @@ function withPatch(settings: Settings, patch: Partial<Settings>): Settings {
     textSize: oneOf(TEXT_SIZES, next.textSize, DEFAULT_SETTINGS.textSize),
     swayAssist: oneOf(SWAY_ASSISTS, next.swayAssist, DEFAULT_SETTINGS.swayAssist),
     seen: seenOf(next.seen),
+    runSummary: summaryOf(next.runSummary),
+    dailySummary: summaryOf(next.dailySummary),
   };
 }
 
@@ -198,6 +226,8 @@ export interface SettingsStore {
    * so if it can't be stored, `kept` doesn't say so.
    */
   see(what: Seen): void;
+  /** Notes that the player saw the summary of the run `key` names. It is stored as `see` is. */
+  sawSummary(slot: SummarySlot, key: string): void;
   /** Stores what isn't stored yet, for example because the page is being left. */
   flush(): void;
   /** Whether the settings outlast the page: there is storage, and it took them last time. */
@@ -272,7 +302,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       kept = true;
     } catch {
       // Storage is full or blocked. The settings still hold for this session.
-      if (Object.keys(changes).some((key) => key !== "seen")) kept = false;
+      if (Object.keys(changes).some((key) => !NOTES.includes(key))) kept = false;
     }
     patience.tried(haste(), Object.keys(changes).length === 0);
     return kept !== before || (late && !unread);
@@ -306,6 +336,10 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     },
     see(what) {
       if (!settings.seen.includes(what)) apply({ seen: [...settings.seen, what] });
+    },
+    sawSummary(slot, key) {
+      const field = slot === "run" ? "runSummary" : "dailySummary";
+      if (settings[field] !== key) apply({ [field]: key });
     },
     flush,
     kept: () => kept,
