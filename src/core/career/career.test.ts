@@ -1,37 +1,40 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createRng } from "../rng";
 import { type CareerApi, CareerError } from "./api";
-import { careerApi } from "./career";
+import { CAREER, TOUR } from "./game";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
 import { newPlayer, practised } from "./testing/careers";
 import { careerManager } from "./testing/manager";
 import { monkey } from "./testing/monkey";
-import { TOUR } from "./testing/tour";
 import { planOf } from "./tour/calendar";
 import type { Career, Message } from "./types";
 import { choicesOf } from "./week/messages";
 import { personOf } from "./world/find";
 
-const api: CareerApi = careerApi(TOUR);
+const api: CareerApi = CAREER;
 const manager = careerManager(api);
 const reloaded = (career: Career): Career => decodeCareer(encodeCareer(career));
 
 /** The season and week a career is in, as one number. */
 const at = ({ world }: Career): number => world.season * 52 + world.week;
 
-/** Goes on until `until`, a few thousand steps at most. `look` sees every step. */
+/**
+ * Goes on until `until`, a few thousand steps at most. `look` sees every step. With `plays`, the player
+ * has thrown legs of their own by the start of every season, as well as somebody practised does.
+ */
 function runUntil(
   from: Career,
   until: (career: Career) => boolean,
   look: (now: Career, before: Career) => void = () => {},
+  plays = false,
 ): Career {
-  let career = from;
+  let career = plays ? practised(from) : from;
   for (let steps = 0; !until(career); steps++) {
     if (steps > 20_000) throw new Error("the career goes nowhere");
     const next = manager.step(career);
     look(next, career);
-    career = next;
+    career = plays && next.world.season !== career.world.season ? practised(next) : next;
   }
   return career;
 }
@@ -61,6 +64,7 @@ describe("a whole career", () => {
         if (cardAt === null && api.player(now).card !== null) cardAt = now.world.season;
         season = now.world.season;
       },
+      true,
     );
     expect(cardAt).toBeGreaterThan(1);
     expect(cardAt).toBeLessThan(8);
@@ -162,6 +166,16 @@ describe("stopping and going on", () => {
     expect(stopped).toEqual(whole);
     expect(whole.matches.length).toBeGreaterThan(10);
   }, 120_000);
+
+  it("keeps the School that was entered in December over the new year", () => {
+    const december = runUntil(begun, (c) => c.world.week === 51 && c.week.stage === "plan");
+    const rich = { ...december, money: { ...december.money, account: 2000 } };
+    const entered = api.enter(rich, "2:school-first-1");
+    expect(reloaded(entered)).toEqual(entered);
+    let now = entered;
+    while (at(now) < 2 * 52 + 2) now = reloaded(manager.step(now));
+    expect(now.matches.some((m) => m.kind === "school-first")).toBe(true);
+  }, 60_000);
 
   it("keeps whatever somebody without a plan does, and never lets the money fall below nothing", () => {
     for (const seed of ["one", "two", "three"]) {
@@ -271,7 +285,9 @@ describe("the week", () => {
     });
     expect(api.previewSlot(work, { do: "work" })).toMatchObject({ money: 110, ok: true });
     const after = api.goOn(work);
-    expect(after.lastWeek?.money.map((l) => [l.kind, l.amount])).toEqual([
+    // What was entered before the week has begun is in its lines, too.
+    const lines = after.lastWeek?.money.filter((l) => l.kind !== "event") ?? [];
+    expect(lines.map((l) => [l.kind, l.amount])).toEqual([
       ["work", 110],
       ["living", -90],
     ]);
@@ -370,6 +386,43 @@ describe("belongings", () => {
     return career;
   };
 });
+
+it("reports the event being played and the last one, with both players' numbers", () => {
+  let rounds = 0;
+  let over = 0;
+  let playedOn = false;
+  runUntil(
+    begun,
+    (c) => c.world.season === 3 && c.world.week > 10,
+    (now, before) => {
+      expect(now.events.length).toBeLessThanOrEqual(2);
+      const report = now.events.at(-1);
+      const line = now.matches.at(-1);
+      if (report === undefined) return;
+      if (now.matches.length > before.matches.length) {
+        const [own, theirs] = report.matches.at(-1)?.numbers ?? [];
+        expect(report.matches.map(({ numbers: _, ...m }) => m)).toEqual(
+          now.matches.filter((m) => m.event === report.event),
+        );
+        expect(own).toMatchObject({ average: line?.average, s180: line?.s180 });
+        expect(theirs?.average).toBe(line?.theirAverage);
+        expect(own?.doublesHit).toBeLessThanOrEqual(own?.doubles ?? 0);
+        expect(line).not.toHaveProperty("numbers");
+        rounds = Math.max(rounds, report.matches.length);
+      }
+      const ended = now.world.results.some((r) => r.id === report.event);
+      expect(report.over).toBe(ended);
+      if (report.over) over++;
+      const card = api.player(now).card !== null;
+      if (!report.over || !card) expect(report.place[1]).toBeNull();
+      if (before.world.season !== now.world.season) playedOn = true;
+    },
+    true,
+  );
+  expect(rounds).toBeGreaterThan(3);
+  expect(over).toBeGreaterThan(10);
+  expect(playedOn).toBe(true);
+}, 60_000);
 
 it("sees to it that everybody named in a career can be looked up", () => {
   const late = runUntil(practised(begun), (c) => c.world.season === 3 && c.world.week > 10);
