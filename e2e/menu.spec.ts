@@ -173,7 +173,7 @@ test.describe("the menus", () => {
     }
     await advance(page, 200);
     const second = await readState(page);
-    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: foeOn("menu-e2e", 1) });
+    expect(second.run).toMatchObject({ leg: 1, screen: null, opponent: foeOn("Pub Crawl 7", 1) });
     expect(second.game).toMatchObject({ darts: [], scores: [501, 501] });
 
     // Leg 2, lost: every dart wide of the board.
