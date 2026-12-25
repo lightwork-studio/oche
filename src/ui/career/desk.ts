@@ -168,11 +168,11 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     trail = trail.slice(0, -1);
     showPage(true);
   };
-  /** Where the career has got to after a step: a match's result, a week's, or the office. */
-  const arrive = (before: Career): void => {
+  /** Where the career has got to after a match or a step of the week: its result, or the office. */
+  const arrive = (before: Career, match = false): void => {
     if (career === null) return;
     trail = trail.slice(0, 1);
-    if (career.matches.length > before.matches.length && career.world.week === before.world.week) {
+    if (match) {
       go({ kind: "match-result" });
     } else if (
       career.lastWeek !== null &&
@@ -210,7 +210,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       const before = career;
       change((c) => api.takeOn(c, mode));
       if (career.match !== null) options.onMatch?.(career);
-      else arrive(before);
+      else arrive(before, true);
     },
     ask: (question) => openQuestion(question),
   };

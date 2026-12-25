@@ -300,7 +300,7 @@ function rail(view: DrawView, open: number, onOpen: (index: number) => void): HT
     b.dataset.you = String(s.yours);
     b.append(
       text(el("span", "career-section-name"), s.name),
-      text(el("span", "career-section-who"), s.who.join(", ")),
+      ...s.who.map((name) => text(el("span", "career-section-who"), name)),
     );
     list.append(b);
   });

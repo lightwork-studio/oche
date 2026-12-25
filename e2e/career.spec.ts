@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
-import { drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
+import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 
 /** The screens of the career with a made-up career behind them. */
@@ -71,9 +71,11 @@ test("the title only has the way to the career where there is one, and it leads 
 
   await open(page, "career-title");
   await page.getByTestId("open-career").click();
+  await advance(page, 20);
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("new-run")).toHaveCount(0);
   await page.getByTestId("career-leave").click();
+  await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
   await expect(page.getByTestId("career-office")).toHaveCount(0);
 });
@@ -220,9 +222,9 @@ test("the calendar says what can be entered and why not, and enters it", async (
   await expect(row).toContainText("Entered");
   await list
     .getByText(/^Challenge Series/)
-    .first()
+    .last()
     .click();
-  await expect(page.getByTestId("career-event-text")).toContainText("card");
+  await expect(page.getByTestId("career-event-text")).toContainText("without a Circuit Card");
 });
 
 test("an offer is answered, and money buys something", async ({ page }) => {
