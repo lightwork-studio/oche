@@ -232,7 +232,10 @@ test.describe("the shop", () => {
     // Beside the leg's hazards, which the HUD lists.
     const hazards = next.hud?.hazards.map((h) => h.id) ?? [];
     expect(hazards.length).toBeGreaterThan(0);
-    expect([...(next.run?.effects ?? [])].sort()).toEqual([id, copy, ...hazards].sort());
+    // Frankie is a slow starter.
+    expect([...(next.run?.effects ?? [])].sort()).toEqual(
+      [id, copy, "slow-starter", ...hazards].sort(),
+    );
     expect(next.game).toMatchObject({ phase: "aiming", scores: [501, 501], darts: [] });
     expect(next.game?.economy?.gold).toBe(gold - spent - reroll(1));
 
