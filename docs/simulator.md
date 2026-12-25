@@ -41,7 +41,8 @@ and the curve in `expectedOf` (`form.ts`) with them.
 `pnpm sim:careers [1..5|practised] [seasons] [difficulty] [seed]` runs a whole career by itself with a
 simple plan (`src/core/career/testing/manager.ts`) and prints a line for each season: overall, average,
 doubles, matches, place, prize money, account and the size of the save. The bot throws a match every six
-weeks, and what it threw decides how the others are simulated. Use it when the pace of the training
+weeks, and what it threw decides how the others are simulated. With `table` in place of the skill it
+prints when players of skill 2 to 5 get the card and into the top 64 and the top 8. Use it when the pace of the training
 (`src/core/career/week/training.ts`), the hand or the money changes: a player who can throw gets a card
 after about two seasons, is near the top 64 after four, and world class after about eight.
 
