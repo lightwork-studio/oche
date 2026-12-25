@@ -320,7 +320,11 @@
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-sets-label {
     position: sticky;
     bottom: 0;
-    background: var(--kit-panel-strong);
+    margin: 0;
+    padding: var(--kit-space-3) 0 var(--kit-space-2);
+    /* Twice, so that nothing shines through. */
+    background: linear-gradient(var(--kit-panel-strong), var(--kit-panel-strong))
+      var(--kit-panel-strong);
   }
 }
 
