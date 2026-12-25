@@ -1,3 +1,4 @@
+import { findCheckout } from "../../ai/checkout";
 import { type OpponentProfile, opponentScatter, opponentThrow } from "../../ai/opponent";
 import { type BoardGeometry, createBoardGeometry } from "../../board/geometry";
 import { NO_EFFECTS } from "../../effects/pipeline";
@@ -5,21 +6,29 @@ import { currentLeg, type MatchState, reduce, startMatch } from "../../match/mat
 import { scoredHit } from "../../match/rules";
 import type { Rng } from "../../rng";
 import type { Vec2 } from "../../vec2";
+import { spreadOf } from "../player/form";
 import {
   type CareerMatch,
   configFor,
   type LegRecord,
-  type MatchSetup,
+  momentIn,
   scoreAfter,
-  startScoreOf,
+  spreadUnder,
+  stepCareerMatch,
 } from "./match";
+import { pressureOf } from "./pressure";
 import { isDecidingLeg, legStarter, type MatchScore, PLAYER, type Side } from "./score";
+import { type MatchSetup, startScoreOf } from "./setup";
 import { tallyOf } from "./tally";
 
 /**
  * Legs of a career match that nobody plays: both sides are thrown for by the opponent AI, dart by dart
- * and by the match's own rules. `profile` is how the player throws then (`strengthOf`), and
- * nobody's nerves count: what the player really threw has theirs in it already.
+ * and by the match's own rules.
+ *
+ * `profile` is how the player throws fresh, in no special form and without pressure (`strengthOf`).
+ * What the setup's shape and the pressure of the moment do to them is added here, as they would feel it
+ * themselves (`spreadOf`), and the opponent's nerve counts as in a played leg. So leaving a match when
+ * tired or nervous gains nothing.
  */
 
 const BOARD: BoardGeometry = createBoardGeometry();
@@ -52,16 +61,29 @@ export function fromTheDecider(setup: MatchSetup): (score: MatchScore) => boolea
   return (score) => isDecidingLeg(setup.length, score);
 }
 
-/** Simulates the rest of a match in play, from the leg at the oche as it stands. All its legs. */
+/**
+ * Simulates the rest of a match in play, from the leg at the oche as it stands. All its legs. A dart in
+ * the air counts before anything is simulated, and what the player has thrown of the leg stays on record
+ * (`LegRecord.thrown`).
+ */
 export function simulateRest(
   match: CareerMatch,
   profile: OpponentProfile,
   rng: Rng,
 ): readonly LegRecord[] {
-  const { setup, legs, play, score } = match;
+  const { setup, legs, play, score } = landed(match, rng);
   if (play.match.winner !== null) return simulateLegs(setup, profile, rng, legs);
   const leg = simulateLeg(setup, score, profile, rng, play.match);
   return simulateLegs(setup, profile, rng, [...legs, leg]);
+}
+
+/** The match once the dart in the air has counted. */
+function landed(match: CareerMatch, rng: Rng): CareerMatch {
+  const { phase, phaseMs } = match.play;
+  if (phase !== "flight") return match;
+  const { flightMs } = configFor(match.setup, PLAYER, 1);
+  const hands = { aim: null, breathe: false, throw: false };
+  return stepCareerMatch(match, hands, Math.max(0, flightMs - phaseMs) + 1e-6, rng).match;
 }
 
 function simulateLeg(
@@ -77,6 +99,9 @@ function simulateLeg(
   const pipeline = config.effects ?? NO_EFFECTS;
   const rival = config.seats[1];
   if (rival?.kind !== "ai") throw new RangeError("the match has no opponent");
+  const { attributes, shape, opponent } = setup;
+  const rules = { startScore: startScoreOf(setup), doubleIn: setup.length.doubleIn === true };
+  const thrown = from === undefined ? null : tallyOf(currentLeg(from), PLAYER, rules);
   let state = from ?? startMatch({ ...config.match, players: 2 }).state;
   for (let darts = 0; state.winner === null; darts++) {
     if (darts > MOST_DARTS) throw new Error("the leg never ends");
@@ -87,19 +112,24 @@ function simulateLeg(
     const remaining = leg.scores[player] ?? 0;
     // Nothing of the player's own applies to a dart they don't throw: `own` is false for both.
     const info = { player, own: false, leg: 0, index: visit.darts.length, dartsAllowed, remaining };
-    const throws = player === PLAYER ? profile : rival.profile;
-    const thrown = opponentThrow(state, BOARD, throws, rng, pipeline.scorer({}, info));
-    const { hit, canFinish } = pipeline.score(thrown.hit, {}, info);
+    const canWin = findCheckout(remaining, 1, BOARD) !== null;
+    const pressure = pressureOf(momentIn(setup, score, player as Side, canWin));
+    const [throws, spread] =
+      player === PLAYER
+        ? [profile, spreadOf(attributes, shape, pressure)]
+        : [rival.profile, spreadUnder(pressure, opponent.nerve)];
+    const dart = opponentThrow(state, BOARD, throws, rng, pipeline.scorer({}, info), spread);
+    const { hit, canFinish } = pipeline.score(dart.hit, {}, info);
     state = reduce(state, { type: "throw", hit, rules: { ...scoredHit(hit), canFinish } }).state;
   }
   const leg = currentLeg(state);
-  const rules = { startScore: startScoreOf(setup), doubleIn: setup.length.doubleIn === true };
   return {
     set: score.sets.length - 1,
     starter: leg.starter as Side,
     winner: state.winner as Side,
     tallies: [tallyOf(leg, 0, rules), tallyOf(leg, 1, rules)],
     played: false,
+    ...(thrown === null || thrown.darts === 0 ? {} : { thrown }),
   };
 }
 

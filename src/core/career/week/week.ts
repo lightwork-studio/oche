@@ -1,6 +1,6 @@
 import { overallOf } from "../player/attributes";
 import type { TourApi } from "../tour/api";
-import { groupOf, planOf } from "../tour/calendar";
+import { groupOf, planOf, weekIndex } from "../tour/calendar";
 import type { EventId, EventKind, EventPlan } from "../tour/types";
 import {
   type Activity,
@@ -14,13 +14,21 @@ import {
 } from "../types";
 import { personOf } from "../world/find";
 import type { Card, World } from "../world/types";
-import { enterPlanned, previewEvent, schoolPlanned, together } from "./entries";
-import { comingEvents, eventDays, INVITED, playedWith, schoolCost, TOUR_KINDS } from "./events";
+import { enterPlanned, lapsed, previewEvent, saidShort, schoolPlanned, together } from "./entries";
+import {
+  comingEvents,
+  eventDays,
+  eventOf,
+  INVITED,
+  playedWith,
+  schoolCost,
+  TOUR_KINDS,
+} from "./events";
 import { averageOf, closed, finishingOf, NO_STATS, round2 } from "./matches";
 import { tell } from "./messages";
-import { canPay, DAY_WAGE, earn, LIVING, pay, payUpTo, receive } from "./money";
+import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
-import { giveUp, weeklyCosts } from "./shop";
+import { giveUp, nextStaff, stays, weeklyCosts } from "./shop";
 import { MONTH, offerFor, progressed } from "./sponsors";
 import {
   addGains,
@@ -55,7 +63,7 @@ const SCHOOL_WRITES = 40;
 /** The week it asks whether the player comes. It begins in week 1. */
 const SCHOOL_ASKS = 50;
 /** With this much in the account the boss asks whether the job is still needed. */
-const ENOUGH = 15_000;
+const ENOUGH = 6_000;
 
 // --- Slots ------------------------------------------------------------------------------------------
 
@@ -101,11 +109,16 @@ export function beginWeek(tour: TourApi, career: Career): Career {
     if (s.kind === "activity" && s.done === null) next = doSlot(next, s.slot, s.activity);
   }
   const { world, belongings } = next;
-  const trips = new Set(
-    eventDays(tour, world, world.season, world.week).map((d) => planOf(d.event).kind),
+  // One trip for each kind of event, the way it was booked.
+  const trips = new Map(
+    eventDays(tour, world, world.season, world.week).map(({ event }) => {
+      const to = eventOf(event);
+      const booking = next.week.booked.find((b) => together(b.event, to.id));
+      return [planOf(event).kind, booking?.way ?? belongings.travel] as const;
+    }),
   );
   trips.delete("pub");
-  const tired = trips.size * FRESHNESS.travel[belongings.travel];
+  const tired = [...trips.values()].reduce((sum, way) => sum + FRESHNESS.travel[way], 0);
   return known(tour, {
     ...next,
     freshness: clampFreshness(next.freshness + tired),
@@ -182,15 +195,18 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
   const { season, week } = finished;
   const place = placeOf(tour, world);
   let next: Career = { ...career, world: { ...world, season, week } };
+  next = lapsed(next, world);
   next = payContracts(next, place);
-  next = payUpTo(next, "living", LIVING);
+  next = charge(next, "living", LIVING);
   for (const { what, amount } of weeklyCosts(next.belongings)) {
-    if (canPay(next, amount)) next = pay(next, what, amount);
-    else {
-      next = { ...next, belongings: giveUp(next.belongings, what) };
-      next = tell(next, { type: "gave-up", what });
-    }
+    const { belongings } = next;
+    const short = !canPay(next, amount);
+    next = charge(next, what, amount);
+    if (!short) continue;
+    next = { ...next, belongings: giveUp(belongings, what) };
+    if (stays(belongings, what)) next = tell(next, { type: "gave-up", what });
   }
+  next = { ...next, belongings: nextStaff(next.belongings) };
   next = rankingNews(next, rankOf(tour, world));
   const physio = next.belongings.physio ? FRESHNESS.physio : 0;
   next = {
@@ -218,6 +234,7 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
   next = {
     ...next,
     world,
+    declined: next.declined.filter((id) => begins(id) >= weekIndex(world.season, world.week)),
     week: {
       stage: "plan",
       done: [],
@@ -226,6 +243,11 @@ export function endWeek(tour: TourApi, career: Career, finished: Pick<World, "se
     },
   };
   return openWeek(tour, known(tour, next));
+}
+
+function begins(event: EventId): number {
+  const { season, week } = planOf(event);
+  return weekIndex(season, week);
 }
 
 function payContracts(career: Career, place: number | null): Career {
@@ -290,7 +312,7 @@ function endSeason(career: Career, season: number): Career {
     },
     { type: "season-over", season },
   );
-  const enough = belongings.job && record.card && money.account >= ENOUGH;
+  const enough = belongings.job && money.account >= ENOUGH;
   return enough ? tell(next, { type: "job", why: "money" }) : next;
 }
 
@@ -300,6 +322,10 @@ function withoutForgotten(career: Career): Career {
   return {
     ...career,
     meetings: career.meetings.filter((m) => known.has(m.person)),
+    lastWeek: career.lastWeek && {
+      ...career.lastWeek,
+      matches: career.lastWeek.matches.filter((m) => known.has(m.opponent)),
+    },
     events: career.events.filter((e) => e.matches.every((m) => known.has(m.opponent))),
     messages: career.messages.filter(
       ({ cause }) => cause.type !== "draw" || known.has(cause.opponent),
@@ -326,7 +352,9 @@ function openWeek(tour: TourApi, career: Career): Career {
   }
   const offer = offerFor(next, placeOf(tour, next.world), next.nextMessage);
   if (offer !== null) next = tell(next, { type: "sponsor-offer", offer });
-  return enterPlanned(tour, next);
+  next = enterPlanned(tour, next);
+  const { debt } = next.money;
+  return debt > 0 && !saidShort(next) ? tell(next, { type: "in-debt", debt }) : next;
 }
 
 /** Whether to ask the player to an event: they have a place, haven't taken it and weren't asked. */

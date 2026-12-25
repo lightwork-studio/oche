@@ -1,6 +1,7 @@
-import { type CareerMatch, type LegRecord, type MatchSetup, scoreAfter } from "../match/match";
+import { type CareerMatch, type LegRecord, scoreAfter } from "../match/match";
 import type { Stage } from "../match/pressure";
 import { isDecidingLeg, OPPONENT, PLAYER, type Side } from "../match/score";
+import type { MatchSetup } from "../match/setup";
 import { type LegTally, statsOf } from "../match/tally";
 import type { EventId, EventKind, EventPlan } from "../tour/types";
 import type {

@@ -10,6 +10,7 @@ import {
 } from "../../plain";
 import { LENGTH_SIZES } from "../match/format";
 import { readMatchSnapshot, restoreMatch } from "../match/save";
+import { readShape } from "../match/setup";
 import { readTally } from "../match/tally";
 import { ATTRIBUTES, type Attribute, readAttributes } from "../player/attributes";
 import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
@@ -20,6 +21,7 @@ import {
   type Activity,
   type Belongings,
   type Bests,
+  type Booking,
   CAREER_VERSION,
   type Career,
   type CareerOptions,
@@ -28,6 +30,7 @@ import {
   DRILLS,
   type DrillBest,
   type DrillInPlay,
+  type DrillResult,
   type EventReport,
   type Gains,
   GEAR_PARTS,
@@ -52,6 +55,7 @@ import {
   type SeasonStats,
   SLOTS,
   type SlotDone,
+  type Staff,
   TRAINING_SPEEDS,
   TRAVEL,
   type WeekInPlay,
@@ -60,7 +64,6 @@ import {
 import { KEPT_EVENTS } from "../week/matches";
 import { matchSeed } from "../week/oche";
 import { gearOf } from "../week/shop";
-import { personOf } from "../world/find";
 import { readWorld } from "../world/save";
 import type { World } from "../world/types";
 
@@ -106,6 +109,7 @@ const MONEY_KINDS: readonly MoneyKind[] = [
   "coach",
   "room",
   "physio",
+  "debt",
 ];
 const GOALS: readonly GoalKind[] = ["matches-won", "quarter-finals", "ranking-place"];
 
@@ -196,10 +200,16 @@ const slots: Read<readonly Activity[]> = (value, path) => {
   return all;
 };
 
-const plan = fields<Plan>({
+const kinds: Read<readonly EventKind[]> = (value, path) => {
+  const all = readList(value, path, choice(EVENT_KINDS), EVENT_KINDS.length);
+  if (new Set(all).size !== all.length) throw new DataError(`${path} has a kind twice`);
+  return all;
+};
+
+export const readPlan = fields<Plan>({
   standing: slots,
   thisWeek: maybe(slots),
-  enter: list(choice(EVENT_KINDS), EVENT_KINDS.length),
+  enter: kinds,
 });
 
 const slotDone = fields<SlotDone>({
@@ -215,7 +225,16 @@ const freshness = between(0, 100);
 const weekInPlay = fields<WeekInPlay>({
   stage: choice(["plan", "playing"]),
   done: list(slotDone, SLOTS),
-  booked: list(fields({ event, paid: count }), 100),
+  booked: list(
+    fields<Booking>({
+      event,
+      paid: count,
+      travel: count,
+      way: choice(TRAVEL),
+      shares: readBoolean,
+    }),
+    100,
+  ),
   opened: fields({ attributes: readAttributes, freshness, form }),
 });
 
@@ -246,6 +265,7 @@ const moneyLine: Read<MoneyLine> = (value, path) => {
 
 const money = fields<Money>({
   account: count,
+  debt: count,
   lines: list(moneyLine, 1000),
   season: some(MONEY_KINDS, pounds),
 });
@@ -266,12 +286,8 @@ const worn: Read<Belongings["gear"]> = (value, path) => {
   return { weight: of("weight"), grip: of("grip"), length: of("length"), flight: of("flight") };
 };
 
-const belongings = fields<Belongings>({
-  job: readBoolean,
-  gear: worn,
-  owned: list(text(60), 200),
+const staff = {
   room: choice(ROOMS),
-  travel: choice(TRAVEL),
   coach: maybe(
     fields<Coach>({
       level: (v, p) => whole(1, 3)(v, p) as Coach["level"],
@@ -279,6 +295,15 @@ const belongings = fields<Belongings>({
     }),
   ),
   physio: readBoolean,
+};
+
+const belongings = fields<Belongings>({
+  job: readBoolean,
+  gear: worn,
+  owned: list(text(60), 200),
+  travel: choice(TRAVEL),
+  ...staff,
+  next: maybe(fields<Staff>(staff)),
 });
 
 const contract = fields<Contract>({
@@ -294,7 +319,14 @@ const contract = fields<Contract>({
   runs: whole(1, 1000),
 });
 
-const playedLeg = fields<PlayedLeg>({ tally: readTally, attributes: readAttributes });
+const pressure = between(0, 1);
+const playedLeg = fields<PlayedLeg>({
+  tally: readTally,
+  leftAt: maybe(whole(2, 1001)),
+  attributes: readAttributes,
+  shape: readShape,
+  pressure: fields<PlayedLeg["pressure"]>({ scoring: pressure, finishing: pressure }),
+});
 
 const match = fields<MatchInPlay>({
   event,
@@ -303,11 +335,19 @@ const match = fields<MatchInPlay>({
   snapshot: readMatchSnapshot,
 });
 
+export const readNotes = list(readNumber as Read<number>, 2000);
+
+/** What a drill hands in. A quality outside 0 to 1 counts as the nearest there is. */
+export const readDrillResult = fields<DrillResult>({
+  score: readNumber as Read<number>,
+  quality: readNumber as Read<number>,
+});
+
 const drill = fields<DrillInPlay>({
   slot: whole(0, SLOTS - 1),
   drill: choice(DRILLS),
   seed: text(500),
-  notes: list(readNumber as Read<number>, 2000),
+  notes: readNotes,
 });
 
 const matchLine = fields<Omit<MatchLine, "numbers">>({
@@ -435,7 +475,8 @@ const CAUSES: {
   invitation: { event },
   "school-ahead": { cost: count },
   school: { event },
-  "short-of-money": { event, cost: count },
+  "short-of-money": { event, cost: count, account: count },
+  "in-debt": { debt: whole(1) },
   "card-won": { until: season },
   "card-kept": { until: season, place },
   "card-lost": { place },
@@ -446,6 +487,7 @@ const CAUSES: {
   "sponsor-over": { sponsor: text(), reached: readBoolean },
   job: { why: choice(["card", "money"]) },
   "gave-up": { what: choice(["coach", "room", "physio"]) },
+  lapsed: { events: list(event, 100), refund: count },
   "first-180": { event },
   "season-over": { season },
 };
@@ -489,7 +531,8 @@ const career = fields<Career>({
   form,
   options: readOptions,
   money,
-  plan,
+  plan: readPlan,
+  declined: list(event, 100),
   week: weekInPlay,
   lastWeek: maybe(weekReport),
   belongings,
@@ -521,7 +564,19 @@ export function assertWhole(c: Career): void {
     if (!fits) throw new DataError(`the career doesn't fit together: ${what}`);
   };
   must(w.playerId !== null, "it has no player");
-  must(personOf(w, w.playerId ?? -1).retired === null, "its player has stopped");
+  const people = new Map(w.people.map((p) => [p.id, p]));
+  must(people.get(w.playerId ?? -1)?.retired === null, "its player has stopped");
+  must(
+    [
+      ...c.meetings.map((m) => m.person),
+      ...[...c.matches, ...(c.lastWeek?.matches ?? []), ...c.events.flatMap((e) => e.matches)].map(
+        (m) => m.opponent,
+      ),
+      ...c.messages.flatMap(({ cause: of }) => (of.type === "draw" ? [of.opponent] : [])),
+    ].every((id) => people.has(id)),
+    "it names somebody who isn't in its world",
+  );
+  must(c.money.debt === 0 || c.money.account === 0, "something is owed while there is money");
   const now = weekIndex(w.season, w.week);
 
   must(new Set(c.week.done.map((d) => d.slot)).size === c.week.done.length, "a slot is done twice");

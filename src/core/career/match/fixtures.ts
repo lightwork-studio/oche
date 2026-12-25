@@ -9,12 +9,12 @@ import {
   type CareerInput,
   type CareerMatch,
   dartInHand,
-  type MatchSetup,
   phaseOf,
   stepCareerMatch,
   waitsForDouble,
 } from "./match";
 import { QUIET_STAGE } from "./pressure";
+import type { MatchSetup } from "./setup";
 
 /** A match for the tests: a strong player against somebody as good. */
 export const SETUP: MatchSetup = {

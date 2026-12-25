@@ -1,7 +1,7 @@
 import { findCheckout } from "../../ai/checkout";
 import { createBoardGeometry } from "../../board/geometry";
-import type { Dart, Leg } from "../../match/match";
-import { readNullable, readNumber, readObject } from "../../plain";
+import type { Leg } from "../../match/match";
+import { DataError, readNullable, readNumber, readObject } from "../../plain";
 import { needsDouble } from "./double-in";
 
 /**
@@ -66,17 +66,20 @@ function count(
   const own = leg.visits.filter((v) => v.player === player);
   const open = leg.current?.player === player ? [leg.current] : [];
   for (const { darts, dartsAllowed } of [...own, ...open]) {
+    const bust = darts.some((d) => d.outcome === "bust");
     darts.forEach((dart, i) => {
-      const points = pointsOf(dart);
+      // A bust takes back the darts before it too.
+      const points = bust ? 0 : dart.scoreBefore - dart.scoreAfter;
       const waiting = doubleIn && needsDouble(dart.scoreBefore, startScore);
       if (t.darts < 9) {
         t.firstDarts++;
         t.firstPoints += points;
       }
       if (waiting) t.starts++;
-      else if (findCheckout(dart.scoreBefore, dartsAllowed - i, BOARD)?.darts.length === 1) {
-        t.doubles++;
-      }
+      // With darts left the way out may lead over another bed, but the dart that won went for it.
+      const goesOut =
+        !waiting && findCheckout(dart.scoreBefore, dartsAllowed - i, BOARD)?.darts.length === 1;
+      if (goesOut || dart.outcome === "checkout") t.doubles++;
       t.darts++;
     });
   }
@@ -91,11 +94,6 @@ function count(
   }
   t.points = startScore - (leg.scores[player] ?? startScore);
   return t;
-}
-
-/** What a dart took off. A bust takes nothing. */
-function pointsOf({ outcome, scoreBefore, scoreAfter }: Dart): number {
-  return outcome === "bust" ? 0 : scoreBefore - scoreAfter;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -178,7 +176,7 @@ const COUNTS = [
   "s100",
 ] as const satisfies readonly (keyof LegTally)[];
 
-/** Reads a tally from a save. */
+/** Reads a tally from a save: one that a leg can have. */
 export function readTally(value: unknown, path: string): LegTally {
   const o = readObject(value, path, [...COUNTS, "checkout"]);
   const t = { ...NO_TALLY };
@@ -188,5 +186,20 @@ export function readTally(value: unknown, path: string): LegTally {
   t.checkout = readNullable(o.checkout, `${path}.checkout`, (v, p) =>
     readNumber(v, p, { min: 2, max: HIGHEST_FINISH, integer: true }),
   );
+  const big = t.s180 + t.s140 + t.s100;
+  const possible =
+    t.points <= BEST_DART * t.darts &&
+    t.firstDarts === Math.min(9, t.darts) &&
+    t.firstPoints <= Math.min(t.points, BEST_DART * t.firstDarts) &&
+    t.doubles + t.starts <= t.darts + 1 &&
+    t.doublesHit === (t.checkout === null ? 0 : 1) &&
+    t.doublesHit <= t.doubles &&
+    3 * big <= t.darts &&
+    180 * t.s180 + 140 * t.s140 + 100 * t.s100 <= t.points &&
+    (t.checkout ?? 0) <= t.points;
+  if (!possible) throw new DataError(`${path} isn't what anybody can throw in a leg`);
   return t;
 }
+
+/** The treble 20. */
+const BEST_DART = 60;

@@ -5,7 +5,10 @@ import { calendar } from "../tour/calendar";
 import type { EventKind } from "../tour/types";
 import { type Activity, type Career, DRILLS, SLOTS, TRAINING_SPEEDS } from "../types";
 
-/** A player without a plan: any choice there is, at random. For tests that nothing can go wrong. */
+/**
+ * A player without a plan: any choice there is, at random. For tests that nothing can go wrong, so it
+ * asks first whether something can be done, and catches nothing.
+ */
 export function monkey(api: CareerApi, career: Career, rng: Rng): Career {
   const waits = api.waiting(career);
   const pick = <T>(all: readonly T[]): T => all[rng.int(0, all.length - 1)] as T;
@@ -45,11 +48,7 @@ export function monkey(api: CareerApi, career: Career, rng: Rng): Career {
   }
   if (roll < 0.26 && career.world.entries.length > 0) {
     const event = pick(career.world.entries);
-    try {
-      return api.leave(career, event);
-    } catch {
-      return career;
-    }
+    return api.previewLeave(career, event).ok ? api.leave(career, event) : career;
   }
   if (roll < 0.3) return api.setOptions(career, { training: pick(TRAINING_SPEEDS) });
   if (roll < 0.33) {
