@@ -7,6 +7,9 @@
  *   the last control round to the first.
  * - **Up and down** go to the nearest row that way, and in it to the control nearest across. From the last
  *   row they go round to the first.
+ *
+ * What is scrolled out of sight in a list lies behind what stands under the list, but not beside it: only what
+ * is on show of a list is in a row with controls outside it.
  */
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -17,11 +20,16 @@ export interface Box {
   readonly bottom: number;
 }
 
+/** Where a control is, and the list that it scrolls with, if any: the same object for all of one list. */
+export interface Place extends Box {
+  readonly list?: Box;
+}
+
 /** How much a step to the side counts against a step up or down. */
 const ACROSS = 0.25;
 
 /** The index in `boxes` the focus goes to from `from`, which is `from` when there is nowhere to go. */
-export function nextInGrid(boxes: readonly Box[], from: number, to: Direction): number {
+export function nextInGrid(boxes: readonly Place[], from: number, to: Direction): number {
   const start = boxes[from];
   if (start === undefined) return from;
   const others = boxes.map((box, i) => ({ box, i })).filter(({ i }) => i !== from);
@@ -51,9 +59,17 @@ export function nextInGrid(boxes: readonly Box[], from: number, to: Direction): 
   return nearest(rows, ({ box }) => sign * midY(box) + across(box));
 }
 
-/** The indices of `boxes` as they are read: row by row from the top, each from the left. */
-export function reading(boxes: readonly Box[]): number[] {
-  const left = boxes.map((_, i) => i).sort((a, b) => midY(at(boxes, a)) - midY(at(boxes, b)));
+/**
+ * The indices of `boxes` as they are read: row by row from the top, each from the left. What a list has out of
+ * sight comes at its end that way, before what is under the list.
+ */
+export function reading(boxes: readonly Place[]): number[] {
+  const y = (i: number): number => midY(at(boxes, i));
+  const seenY = (i: number): number => {
+    const { list } = at(boxes, i);
+    return list === undefined ? y(i) : Math.min(list.bottom, Math.max(list.top, y(i)));
+  };
+  const left = boxes.map((_, i) => i).sort((a, b) => seenY(a) - seenY(b) || y(a) - y(b));
   const order: number[] = [];
   while (left.length > 0) {
     const first = at(boxes, left[0] ?? 0);
@@ -64,12 +80,28 @@ export function reading(boxes: readonly Box[]): number[] {
   return order;
 }
 
-function at(boxes: readonly Box[], i: number): Box {
+function at(boxes: readonly Place[], i: number): Place {
   return boxes[i] ?? { left: 0, top: 0, right: 0, bottom: 0 };
 }
 
 /** Whether two boxes stand beside each other: the middle of one is within the height of the other. */
-function sameRow(a: Box, b: Box): boolean {
+function sameRow(a: Place, b: Place): boolean {
+  if (a.list !== b.list) {
+    const [seenA, seenB] = [onShow(a), onShow(b)];
+    return seenA !== null && seenB !== null && level(seenA, seenB);
+  }
+  return level(a, b);
+}
+
+/** What is on show of a control in a list, up and down, or null when it is out of sight. */
+function onShow({ list, ...box }: Place): Box | null {
+  if (list === undefined) return box;
+  const top = Math.max(box.top, list.top);
+  const bottom = Math.min(box.bottom, list.bottom);
+  return top < bottom ? { ...box, top, bottom } : null;
+}
+
+function level(a: Box, b: Box): boolean {
   const inside = (y: number, box: Box): boolean => y >= box.top && y <= box.bottom;
   return inside(midY(a), b) || inside(midY(b), a);
 }

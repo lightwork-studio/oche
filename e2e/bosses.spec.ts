@@ -188,8 +188,8 @@ test.describe("a boss", () => {
       await expect(page.getByTestId("quirk-detail")).toHaveText(
         quirkDetail(GAME_CONTENT.get("last-orders")),
       );
-      await expect(page.getByTestId("player-0")).toContainText("starts");
-      await expect(page.getByTestId("player-1")).not.toContainText("starts");
+      await expect(page.getByTestId("player-0")).toContainText("Starts");
+      await expect(page.getByTestId("player-1")).not.toContainText("Starts");
     });
   }
 
