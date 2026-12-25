@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, expect, type Page, test } from "@playwright/test";
+import { type Browser, chromium, expect, type Page, test } from "@playwright/test";
 import { withDesktop } from "../electron/e2e/desktop-game";
 import { pageAfterCrash, startedPage } from "../electron/e2e/game-page";
 
@@ -18,8 +18,10 @@ const LIMIT_MS = 20_000;
 test.describe.configure({ timeout: 90_000 });
 
 interface Shell {
-  /** Chromium's debugging address. */
-  readonly endpoint: string;
+  /** Connects to the browser, as `startedPage` needs it. */
+  connect(): Promise<Browser>;
+  /** `pageAfterCrash` on this browser. */
+  afterCrash(): Promise<Page>;
   /** The address of the page it opened. */
   readonly url: string;
   /** Fails once the browser has ended. */
@@ -51,6 +53,7 @@ async function withShell(slowly: boolean, use: (shell: Shell) => Promise<void>):
     throw new Error(`the game closed with ${code}`);
   });
   ended.catch(() => {});
+  const connections = new Set<Browser>();
   try {
     const listening = new Promise<string>((resolve) => {
       let output = "";
@@ -61,13 +64,37 @@ async function withShell(slowly: boolean, use: (shell: Shell) => Promise<void>):
       });
     });
     const endpoint = await Promise.race([listening, ended]);
-    await use({ endpoint, url, ended, end: () => child.kill() });
+    await use({
+      async connect() {
+        const browser = await chromium.connectOverCDP(endpoint);
+        connections.add(browser);
+        return browser;
+      },
+      async afterCrash() {
+        const page = await pageAfterCrash(endpoint, url, { limitMs: LIMIT_MS, ended });
+        const browser = page.context().browser();
+        if (browser !== null) connections.add(browser);
+        return page;
+      },
+      url,
+      ended,
+      end: () => child.kill(),
+    });
   } finally {
     child.kill();
     await exit;
+    // The connections hear of it a little later. As a test ends, Playwright saves a trace of every one it
+    // still takes for open, and the test fails when there is no browser behind it any more.
+    await Promise.all([...connections].map(disconnected));
     server.closeAllConnections();
     server.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+}
+
+async function disconnected(browser: Browser): Promise<void> {
+  if (browser.isConnected()) {
+    await new Promise<void>((resolve) => browser.once("disconnected", () => resolve()));
   }
 }
 
@@ -82,13 +109,13 @@ async function crash(page: Page): Promise<() => Promise<unknown>> {
 }
 
 test("finds the page that takes a crashed one's place, also when a connection never hears of it", async () => {
-  await withShell(false, async ({ endpoint, url, ended }) => {
-    const browser = await chromium.connectOverCDP(endpoint);
+  await withShell(false, async ({ connect, afterCrash, url, ended }) => {
+    const browser = await connect();
     const reload = await crash(await startedPage(browser, url, { limitMs: LIMIT_MS, ended }));
-    const early = await chromium.connectOverCDP(endpoint);
+    const early = await connect();
     const pages = () => early.contexts().flatMap((context) => context.pages());
     expect(pages()).toEqual([]);
-    const search = pageAfterCrash(endpoint, url, { limitMs: LIMIT_MS, ended });
+    const search = afterCrash();
     await new Promise((resolve) => setTimeout(resolve, 2000));
     await reload();
     expect(await (await search).title()).toBe("Oche");
@@ -98,8 +125,8 @@ test("finds the page that takes a crashed one's place, also when a connection ne
 });
 
 test("fails at once when the page crashes as it starts, though it is loaded again", async () => {
-  await withShell(true, async ({ endpoint, url, ended }) => {
-    const browser = await chromium.connectOverCDP(endpoint);
+  await withShell(true, async ({ connect, afterCrash, url, ended }) => {
+    const browser = await connect();
     let again: Promise<unknown> | null = null;
     const search = startedPage(browser, url, {
       limitMs: LIMIT_MS,
@@ -111,17 +138,17 @@ test("fails at once when the page crashes as it starts, though it is loaded agai
     await expect(search).rejects.toThrow("the page crashed as the game started");
     await again;
     // It is back, as in the desktop shell, which starts the page over once.
-    await pageAfterCrash(endpoint, url, { limitMs: LIMIT_MS, ended });
+    await afterCrash();
   });
 });
 
 test("fails when the page crashed before there was a connection to hear of it", async () => {
-  await withShell(false, async ({ endpoint, url, ended }) => {
-    const browser = await chromium.connectOverCDP(endpoint);
+  await withShell(false, async ({ connect, afterCrash, url, ended }) => {
+    const browser = await connect();
     const reload = await crash(await startedPage(browser, url, { limitMs: LIMIT_MS, ended }));
     await reload();
-    await pageAfterCrash(endpoint, url, { limitMs: LIMIT_MS, ended });
-    const late = await chromium.connectOverCDP(endpoint);
+    await afterCrash();
+    const late = await connect();
     await expect(startedPage(late, url, { limitMs: LIMIT_MS, ended })).rejects.toThrow(
       "the page crashed as the game started",
     );
@@ -129,8 +156,8 @@ test("fails when the page crashed before there was a connection to hear of it", 
 });
 
 test("fails with the exit code when the game ends as it starts", async () => {
-  await withShell(true, async ({ endpoint, url, ended, end }) => {
-    const browser = await chromium.connectOverCDP(endpoint);
+  await withShell(true, async ({ connect, url, ended, end }) => {
+    const browser = await connect();
     const search = startedPage(browser, url, { limitMs: LIMIT_MS, ended });
     end();
     await expect(search).rejects.toThrow("the game closed with");
@@ -138,8 +165,8 @@ test("fails with the exit code when the game ends as it starts", async () => {
 });
 
 test("says that the page doesn't answer when it hangs", async () => {
-  await withShell(false, async ({ endpoint, url, ended }) => {
-    const browser = await chromium.connectOverCDP(endpoint);
+  await withShell(false, async ({ connect, url, ended }) => {
+    const browser = await connect();
     const page = await startedPage(browser, url, { limitMs: LIMIT_MS, ended });
     const busy = page.evaluate(() => {
       const until = Date.now() + 4000;
