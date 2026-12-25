@@ -509,11 +509,11 @@ test("a gamepad goes through all of it, with the focus always on show", async ({
   await expect(page.getByTestId("career-pick-name")).toHaveText("Ada Fernley");
 });
 
-test("a gamepad reaches every control of every page, and the settings", async ({ page }) => {
-  test.setTimeout(240_000);
-  await plugIn(page);
-  const PRESSES = [PAD.down, PAD.up, PAD.right, PAD.left] as const;
-  for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
+for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
+  test(`a gamepad reaches every control of ${scenario}, and the settings`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await plugIn(page);
+    const PRESSES = [PAD.down, PAD.up, PAD.right, PAD.left] as const;
     await open(page, scenario);
     await tap(page, PAD.down);
     // Each control has a number, since not all have a test ID.
@@ -550,5 +550,5 @@ test("a gamepad reaches every control of every page, and the settings", async ({
       wanted.filter((id) => !reached.has(id.split(" ")[0] ?? "")),
       scenario,
     ).toEqual([]);
-  }
-});
+  });
+}
