@@ -29,7 +29,8 @@ beforeAll(() => {
   begun = CAREER.create(newPlayer("a save"));
   due = until(begun, (c) => c.world.due !== null);
   later = until(practised(due), (c) => c.world.season === 2 && c.matches.length > 0);
-});
+  // It plays more than a season, which takes a busy machine a while.
+}, 60_000);
 
 describe("a career's save", () => {
   it("reads back as it was, at any moment", () => {

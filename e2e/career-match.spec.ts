@@ -165,6 +165,8 @@ test("a match can be joined at its deciding leg, given up, and simulated", async
   await settle(page);
   await expect(page.getByTestId("career-final-score")).toHaveText("2–3");
 
+  // Another career, and nothing kept of the first.
+  await page.evaluate(() => localStorage.clear());
   await openMatch(page, "join-1");
   await page.getByTestId("career-take-simulate").click();
   await settle(page);
