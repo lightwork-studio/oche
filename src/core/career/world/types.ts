@@ -76,13 +76,8 @@ export interface SeasonLine {
   readonly titles: number;
 }
 
-/** What one person took from one event. */
-export interface Payment {
-  readonly person: PersonId;
-  readonly amount: number;
-  /** Left out when it counts. False for a seed of a Continental event who lost their first match. */
-  readonly counts?: false;
-}
+/** What one person took from one event: who, and how much. Short, since a world keeps thousands. */
+export type Payment = readonly [person: PersonId, amount: number];
 
 /** A finished event. The world keeps two years of them, which is all the rankings need. */
 export interface EventResult {
@@ -96,6 +91,11 @@ export interface EventResult {
   /** Who got through, for qualifiers. Empty for others. */
   readonly through: readonly PersonId[];
   readonly payments: readonly Payment[];
+  /**
+   * Whose money counts for no ranking: seeds of a Continental event who lost their first match.
+   * Left out where there are none.
+   */
+  readonly uncounted?: readonly PersonId[];
 }
 
 /** Who won what, kept for good. */
@@ -141,6 +141,8 @@ export interface World {
   readonly season: number;
   /** 1 to 52: the week that is played next or is being played. */
   readonly week: number;
+  /** How many of this week's sessions are over. A session is one round of one event. */
+  readonly session: number;
   readonly people: readonly Person[];
   readonly nextId: PersonId;
   readonly playerId: PersonId | null;

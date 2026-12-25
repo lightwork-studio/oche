@@ -1,0 +1,315 @@
+import { checksum } from "../../checksum";
+import type { Rng } from "../../rng";
+import type { CountryCode } from "./types";
+
+/**
+ * Countries and invented names. First and last names are common ones, drawn apart from each other.
+ * A pair that is the name of somebody known in the real sport is drawn again: `CLASHES` holds
+ * those as checksums, so that the names themselves are nowhere in the game.
+ */
+
+export type Region = "home" | "west" | "north" | "east" | "south" | "americas" | "asia" | "pacific";
+
+interface Country {
+  readonly code: CountryCode;
+  readonly name: string;
+  readonly region: Region;
+  /** How many of a hundred or so players come from here. */
+  readonly share: number;
+  readonly names: keyof typeof NAMES;
+}
+
+const list = (words: string): readonly string[] => words.split(" ");
+
+const NAMES = {
+  british: {
+    first: list(
+      "Alfie Archie Barney Ben Callum Carl Charlie Colin Connor Craig Dale Danny Darren Dean Dennis Derek Eddie Elliot Finley Frank Gareth Gavin Graham Harry Harvey Howard Jack Jake Jamie Jason Keith Kevin Lee Leon Lewis Liam Louis Malcolm Marcus Martin Nathan Neil Nigel Oliver Oscar Owen Patrick Pete Reece Robbie Roger Roy Russell Scott Shaun Sid Stan Stuart Terry Toby Tom Trevor Tyler Vince Warren Will",
+    ),
+    last: list(
+      "Abbott Appleby Ashdown Atwell Bagshaw Bannister Barrow Beck Bickerton Birch Blackwood Bramley Briggs Brightwell Broadbent Buckley Burdett Butterworth Carver Chadwick Clough Colby Coldwell Cooper Cotton Crabtree Crowther Dalton Darby Dewhurst Drayton Eastwood Elsworth Fairley Fenwick Garland Gibbs Goodall Grantham Greenhalgh Hargreaves Harper Hartley Haywood Hebden Holloway Hollis Horton Ingham Kendrick Kershaw Langley Lockwood Marlow Marsden Merrick Moffat Nettleton Norcross Ogden Oldfield Parkin Pemberton Pickering Potts Radcliffe Ramsden Redfern Ridley Rowbottom Sedgwick Shackleton Skelton Slater Stokes Sugden Tattersall Thackray Thorne Tillotson Tranter Underhill Varley Wadsworth Wainwright Walden Weatherby Whitaker Whittle Winstanley Woolley Yardley",
+    ),
+  },
+  scottish: {
+    first: list(
+      "Alasdair Angus Archie Blair Calum Cameron Craig Duncan Euan Fergus Fraser Gordon Graeme Greig Hamish Iain Innes Keir Kenneth Lachlan Logan Lorne Murdo Niall Ross Rory Ruaridh Struan",
+    ),
+    last: list(
+      "Abercrombie Aitken Balfour Ballantyne Buchan Cairns Carmichael Cargill Dalgleish Dunbar Farquhar Galbraith Geddes Gillespie Guthrie Haddow Kinnaird Laidlaw Lockhart MacAskill MacRae McAllister McCrindle McFadyen McNab McPhail Muirhead Ogilvie Pollock Rennie Strachan Tennant Urquhart Wishart",
+    ),
+  },
+  welsh: {
+    first: list(
+      "Aled Alun Bryn Carwyn Dafydd Dewi Dylan Emlyn Emyr Evan Gethin Gwilym Gwyn Hywel Idris Ieuan Iwan Llew Macsen Meredith Osian Rhodri Rhys Tomos Trystan",
+    ),
+    last: list(
+      "Beddoe Bevan Bowen Breeze Cadwallader Craddock Dyer Ellis Gethin Goronwy Griffith Gwynne Havard Howells Kendrick Llewellyn Maddock Meyrick Morgan Nash Parry Penry Powell Probert Prosser Pugh Rosser Tudor Vaughan Yorath",
+    ),
+  },
+  irish: {
+    first: list(
+      "Aidan Brendan Cathal Ciaran Cillian Colm Conor Cormac Declan Dermot Diarmuid Donal Eamon Eoin Fergal Fintan Kieran Lorcan Oisin Padraig Rory Ronan Ruairi Senan Tadhg Tiernan",
+    ),
+    last: list(
+      "Boyle Brennan Byrne Cassidy Coughlan Cusack Devlin Doherty Donnelly Fahy Farrelly Finnegan Fogarty Gallagher Geraghty Hanrahan Heffernan Kavanagh Keane Kilbride Lafferty Loughlin Magee McArdle McGrath Mulcahy Nolan O'Dowd O'Hara Quigley Rafferty Scanlon Sheehy Tierney Tuohy",
+    ),
+  },
+  dutch: {
+    first: list(
+      "Arjen Bart Bas Bram Cees Daan Dirk Erik Floris Frans Freek Geert Gijs Hans Henk Huub Jasper Jelle Jeroen Joost Joris Kees Klaas Koen Lars Luuk Maarten Marijn Mees Niels Pieter Ruben Ruud Sander Sjoerd Stijn Teun Thijs Tijmen Tom Wouter",
+    ),
+    last: list(
+      "Aalders Bakker Beukema Blokhuis Boonstra Bosman Brouwer Dekkers Dijkstra Driessen Eikelboom Engels Feenstra Gerritsen Groeneveld Haverkamp Hendriks Hofman Hoekstra Jansma Kamphuis Kloosterman Koopmans Kramer Kuipers Lammers Meijerink Mulder Nieuwenhuis Oosterhof Peeters Postma Reinders Rietveld Roelofs Schippers Schouten Smeets Steenbergen Terpstra Timmer Veldman Verbeek Vermeer Visser Vos Wiersma Willems Zijlstra Zuidema",
+    ),
+  },
+  belgian: {
+    first: list(
+      "Arno Benoit Bert Brecht Cedric Dieter Dries Filip Geert Gilles Hendrik Jef Joren Jurgen Karel Koen Lander Lode Luc Maxime Pieter Pol Robbe Senne Stef Thibault Tibo Wannes Ward Yannick",
+    ),
+    last: list(
+      "Aerts Baeten Bogaert Bosmans Carlier Claes Coppens Cools Daems Delvaux Desmet Dubois Goossens Hermans Lambrecht Lemmens Lenaerts Maes Mertens Michiels Neyens Pauwels Renard Segers Stevens Thijs Vandamme Verhaegen Verstraete Wouters",
+    ),
+  },
+  german: {
+    first: list(
+      "Andreas Anton Bastian Benedikt Bernd Christoph Daniel Dieter Erik Fabian Felix Finn Florian Frank Hannes Heiko Holger Jan Jannik Jens Jonas Julian Kai Klaus Konrad Lars Leon Lukas Malte Marco Moritz Nils Oliver Paul Philipp Ralf Sebastian Simon Stefan Sven Tobias Torsten Uwe Volker",
+    ),
+    last: list(
+      "Achterberg Albrecht Baumann Beckmann Berger Brandt Dietrich Ebert Engel Falkner Fiedler Fink Friedrich Geiger Graf Haas Hartmann Heinrich Hoffmann Huber Jansen Kessler Kirchner Koch Kraus Kuhn Lang Lindner Lorenz Mayer Nagel Neumann Pfeiffer Reuter Riedel Roth Sauer Scholz Schreiber Schuster Seidel Sommer Stein Thoma Vogel Voss Wagner Weiss Winkler Ziegler",
+    ),
+  },
+  nordic: {
+    first: list(
+      "Aksel Anders Arvid Bjorn Emil Erik Espen Fredrik Gustav Hampus Henrik Isak Jesper Joakim Johan Kalle Karl Kasper Lasse Linus Magnus Mikkel Nils Oskar Ola Per Rasmus Rune Sigurd Simon Soren Tobias Torben Viktor",
+    ),
+    last: list(
+      "Aas Ahlgren Almqvist Bergstrom Bakke Dahl Eklund Engstrom Falk Fjeld Forsberg Gundersen Hagen Halvorsen Haugen Hedlund Holm Iversen Kjeldsen Kristiansen Lindqvist Lund Lykke Moen Nordin Nygaard Ostergaard Rosenberg Sandvik Solberg Strand Sundqvist Thorsen Vestergaard Vik Winther",
+    ),
+  },
+  finnish: {
+    first: list(
+      "Aki Antti Eero Esa Ilkka Jari Joonas Juha Kari Lauri Mika Niko Olli Petri Sami Tapio Teemu Tuomas Veikko Ville",
+    ),
+    last: list(
+      "Aaltonen Heikkinen Hiltunen Jokinen Karjalainen Koskela Laakso Lahti Lehtonen Mattila Niskanen Ojala Peltola Rantala Salmi Toivonen Turunen Virtanen",
+    ),
+  },
+  polish: {
+    first: list(
+      "Adam Bartosz Dawid Filip Grzegorz Hubert Jacek Jakub Jan Kacper Kamil Lukasz Maciej Marcin Marek Mateusz Michal Pawel Piotr Rafal Szymon Tomasz Wojciech",
+    ),
+    last: list(
+      "Adamczyk Baran Borkowski Czarnecki Dudek Gajewski Gorski Jankowski Kaczmarek Kowal Kozlowski Kubiak Lis Maj Malinowski Mazur Nowak Pawlak Piotrowski Sikora Sobczak Tomczak Urban Wilk Wojcik Zajac Zielinski",
+    ),
+  },
+  czech: {
+    first: list(
+      "Adam Bohumil Dominik Filip Hynek Ivan Jakub Jan Jiri Josef Lubos Marek Martin Milan Ondrej Pavel Petr Radek Roman Stanislav Tomas Vaclav Vit Vojtech Zdenek",
+    ),
+    last: list(
+      "Bartos Benes Blazek Cermak Dolezal Dvorak Fiala Hajek Havel Horak Jelinek Kolar Kopecky Kralik Kucera Maly Marek Novotny Pokorny Polak Prochazka Ruzicka Sykora Urbanek Vesely Zeman",
+    ),
+  },
+  balkan: {
+    first: list(
+      "Ante Boris Damir Davor Dino Drazen Goran Igor Ivan Ivica Josip Luka Marin Mario Mate Miro Nikola Petar Stipe Tomislav Vedran Zoran",
+    ),
+    last: list(
+      "Babic Barisic Bilic Blazevic Bozic Filipovic Grgic Horvat Ivancic Jukic Juric Knezevic Lovric Maric Matic Novak Pavlovic Perkovic Radic Saric Tomic Vidovic Vukovic",
+    ),
+  },
+  hungarian: {
+    first: list(
+      "Adam Akos Andras Attila Balazs Bence Csaba Daniel Denes Ferenc Gabor Gergo Imre Istvan Janos Laszlo Levente Mate Mihaly Peter Sandor Tamas Zoltan",
+    ),
+    last: list(
+      "Bakos Balogh Barta Biro Bodnar Fekete Gal Hegedus Juhasz Katona Kelemen Kiss Kocsis Lakatos Lukacs Molnar Nemeth Orban Papp Pinter Racz Simon Somogyi Szalai Varga Vass",
+    ),
+  },
+  iberian: {
+    first: list(
+      "Alvaro Andres Antonio Carlos Diego Duarte Enrique Fernando Gonzalo Hugo Ignacio Javier Joao Jorge Julio Luis Manuel Marcos Miguel Nuno Pablo Paulo Rafael Ricardo Ruben Rui Sergio Tiago Vicente",
+    ),
+    last: list(
+      "Aguilar Almeida Barbosa Cabrera Campos Carvalho Castillo Correia Delgado Dominguez Esteves Ferreira Fuentes Gallego Herrera Iglesias Leitao Lozano Marques Medina Moreno Navarro Nunes Pacheco Pinheiro Ramos Rocha Salgado Serrano Tavares Vega Vidal",
+    ),
+  },
+  italian: {
+    first: list(
+      "Alessio Andrea Antonio Davide Dario Emanuele Enzo Fabio Federico Franco Gianluca Giorgio Lorenzo Luca Marco Matteo Nicola Paolo Pietro Riccardo Sandro Simone Stefano Tommaso Vito",
+    ),
+    last: list(
+      "Barbieri Bellini Bianchi Caruso Colombo Conti Costa DeLuca Esposito Farina Ferrari Fontana Gallo Gatti Greco Leone Lombardi Mancini Marino Martini Moretti Orlando Pellegrini Ricci Rinaldi Romano Rossi Sala Santoro Serra Testa Villa",
+    ),
+  },
+  french: {
+    first: list(
+      "Adrien Alain Antoine Arnaud Baptiste Benoit Clement Cyril Damien Didier Etienne Fabrice Florian Gael Guillaume Hugo Jerome Julien Laurent Loic Mathieu Nicolas Olivier Pascal Quentin Remi Romain Sebastien Sylvain Thierry Thomas Vincent Yves",
+    ),
+    last: list(
+      "Barbier Bertrand Blanchard Bonnet Boucher Bourgeois Chevalier Colin Delorme Dumas Dupuis Fabre Fontaine Fournier Garnier Gauthier Girard Lacroix Lambert Leclerc Lefort Marchand Mercier Meunier Moreau Morin Noel Perrin Picard Renaud Rousseau Roussel Vidal",
+    ),
+  },
+  american: {
+    first: list(
+      "Austin Brady Brett Bryce Caleb Chad Chase Clint Cody Colton Cooper Curtis Derrick Doug Dustin Earl Ethan Garrett Grant Hank Hunter Kyle Landon Logan Lucas Mason Mitch Randy Rick Shane Todd Travis Tucker Tyler Wade Wayne Wes Wyatt Zach",
+    ),
+    last: list(
+      "Abrams Ballard Barlow Becker Boyd Brewer Calhoun Carlson Coleman Crawford Daley Decker Dorsey Eldridge Finch Foley Garrison Gentry Haskell Holcomb Hutton Keller Kessler Lawson Maddox McCall Merritt Mercer Nolan Olsen Pruitt Rhodes Sawyer Schaefer Stanton Sutter Tate Trask Vance Whitfield Yates",
+    ),
+  },
+  australian: {
+    first: list(
+      "Aaron Adam Angus Beau Blake Brad Brendan Brock Bruce Cameron Clive Corey Darcy Dylan Glen Grant Hayden Heath Jarrod Jayden Joel Kane Lachlan Luke Mick Mitchell Nate Riley Shane Steve Troy Tyson Wade Zac",
+    ),
+    last: list(
+      "Ackland Bairstow Beaumont Bridger Burke Caddy Callaghan Carmody Colless Cutler Drummond Fairfax Farrow Flinders Gilchrist Goddard Hannaford Henley Jessop Kirby Langford Mackie Maitland McKellar Pascoe Pratt Quilty Redmond Rowley Sheridan Talbot Trembath Turnbull Waugh Wheelan Whitby",
+    ),
+  },
+  japanese: {
+    first: list(
+      "Akira Daichi Daisuke Genta Haruki Hayato Hideo Hiroshi Kaito Kazuki Kenji Kenta Koji Makoto Masato Naoki Ren Ryota Satoshi Shinji Shota Sora Takumi Takuya Tatsuya Yamato Yuji Yuto",
+    ),
+    last: list(
+      "Aoki Arai Endo Fujita Fukuda Hara Hashimoto Hayashi Honda Ikeda Inoue Ishii Kato Kimura Kobayashi Kondo Maeda Matsuda Mori Nakajima Nakamura Nishimura Ogawa Okada Ota Saito Sasaki Shimizu Takahashi Ueda Yamada Yoshida",
+    ),
+  },
+  filipino: {
+    first: list(
+      "Alvin Andres Benjie Carlito Danilo Dominador Edgardo Emilio Ferdie Gerardo Isagani Jericho Jomar Joselito Leandro Marlon Nestor Noel Ramil Renato Rodel Rogelio Romeo Virgilio Wilfredo",
+    ),
+    last: list(
+      "Aquino Bautista Bondoc Cabral Cruz Dela-Rosa Dizon Domingo Enriquez Espino Evangelista Flores Garcia Guevarra Lacson Limbaga Macaraeg Magno Manalo Mercado Natividad Ocampo Pascual Quiambao Salazar Santiago Sarmiento Tolentino Villanueva",
+    ),
+  },
+  chinese: {
+    first: list(
+      "Bo Chun Dawei Feng Guang Haoran Hong Jian Jie Junjie Kai Lei Ming Ning Peng Qiang Rui Shan Tao Wei Wen Xiang Yang Yichen Yong Zhen Zihao",
+    ),
+    last: list(
+      "Cao Chan Chen Cheng Deng Fan Feng Gao Guo Han He Hu Huang Jiang Kwok Lam Lau Leung Liang Lin Luo Ma Pan Shen Sun Tang Tian Wang Wong Wu Xie Xu Yang Yao Zhang Zheng Zhou",
+    ),
+  },
+  indian: {
+    first: list(
+      "Aditya Ajay Akash Amit Anil Arjun Ashwin Deepak Gaurav Harish Karan Kiran Manish Mohan Nikhil Pranav Rahul Rajesh Ravi Rohan Sanjay Suresh Tarun Varun Vikram Vivek",
+    ),
+    last: list(
+      "Agarwal Bhat Chandra Chopra Desai Dutta Gupta Iyer Jain Joshi Kapoor Kulkarni Mehta Menon Mishra Nair Pandey Patel Pillai Rao Reddy Saxena Sethi Shah Sharma Varma",
+    ),
+  },
+  african: {
+    first: list(
+      "Andre Bongani Charl Danie Dewald Francois Gerhard Heinrich Hennie Jaco Johan Kobus Lebo Lwazi Mandla Pieter Riaan Ruan Schalk Sipho Stefan Tendai Thabo Themba Tumelo Vusi Willem Zane",
+    ),
+    last: list(
+      "Bekker Botha Coetzee Dlamini Dube Erasmus Fourie Grobler Joubert Khumalo Kruger Louw Mahlangu Marais Mokoena Moyo Naidoo Ndlovu Nel Nkosi Olivier Oosthuizen Pretorius Roux Sithole Steyn Venter Viljoen Vorster Zulu",
+    ),
+  },
+} as const;
+
+export const COUNTRIES: readonly Country[] = [
+  { code: "ENG", name: "England", region: "home", share: 28, names: "british" },
+  { code: "SCO", name: "Scotland", region: "home", share: 7, names: "scottish" },
+  { code: "WAL", name: "Wales", region: "home", share: 6, names: "welsh" },
+  { code: "IRL", name: "Ireland", region: "home", share: 4, names: "irish" },
+  { code: "NIR", name: "Northern Ireland", region: "home", share: 4, names: "irish" },
+  { code: "NED", name: "Netherlands", region: "west", share: 13, names: "dutch" },
+  { code: "BEL", name: "Belgium", region: "west", share: 5, names: "belgian" },
+  { code: "GER", name: "Germany", region: "west", share: 11, names: "german" },
+  { code: "AUT", name: "Austria", region: "west", share: 3, names: "german" },
+  { code: "SUI", name: "Switzerland", region: "west", share: 1, names: "german" },
+  { code: "FRA", name: "France", region: "south", share: 1.5, names: "french" },
+  { code: "ESP", name: "Spain", region: "south", share: 1.5, names: "iberian" },
+  { code: "POR", name: "Portugal", region: "south", share: 1, names: "iberian" },
+  { code: "ITA", name: "Italy", region: "south", share: 1, names: "italian" },
+  { code: "SWE", name: "Sweden", region: "north", share: 2, names: "nordic" },
+  { code: "DEN", name: "Denmark", region: "north", share: 1.5, names: "nordic" },
+  { code: "NOR", name: "Norway", region: "north", share: 1, names: "nordic" },
+  { code: "FIN", name: "Finland", region: "north", share: 1, names: "finnish" },
+  { code: "POL", name: "Poland", region: "east", share: 3, names: "polish" },
+  { code: "CZE", name: "Czechia", region: "east", share: 2, names: "czech" },
+  { code: "CRO", name: "Croatia", region: "east", share: 1.5, names: "balkan" },
+  { code: "HUN", name: "Hungary", region: "east", share: 1.5, names: "hungarian" },
+  { code: "USA", name: "United States", region: "americas", share: 3, names: "american" },
+  { code: "CAN", name: "Canada", region: "americas", share: 2, names: "american" },
+  { code: "BRA", name: "Brazil", region: "americas", share: 0.7, names: "iberian" },
+  { code: "JPN", name: "Japan", region: "asia", share: 1.8, names: "japanese" },
+  { code: "PHI", name: "Philippines", region: "asia", share: 1.5, names: "filipino" },
+  { code: "CHN", name: "China", region: "asia", share: 1, names: "chinese" },
+  { code: "HKG", name: "Hong Kong", region: "asia", share: 0.7, names: "chinese" },
+  { code: "IND", name: "India", region: "asia", share: 1, names: "indian" },
+  { code: "AUS", name: "Australia", region: "pacific", share: 4, names: "australian" },
+  { code: "NZL", name: "New Zealand", region: "pacific", share: 1.5, names: "australian" },
+  { code: "RSA", name: "South Africa", region: "pacific", share: 1.3, names: "african" },
+];
+
+const BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]));
+
+/** A country by its code. Throws for one the world doesn't have. */
+export function countryOf(code: CountryCode): Country {
+  const country = BY_CODE.get(code);
+  if (country === undefined) throw new RangeError(`no country ${code}`);
+  return country;
+}
+
+const NICKNAMES = list(
+  "Anvil Badger Banker Barge Beacon Bishop Blacksmith Bookkeeper Bulldozer Butcher Cannonball Captain Carpenter Chalk Chimney Clock Cobbler Comet Cooper Crane Crow Dentist Diplomat Doorman Driller Engine Falcon Farmer Ferryman Foreman Fox Furnace Gardener Gentleman Glacier Grocer Hammer Harbour Hawk Hedgehog Heron Highlander Joiner Judge Kettle Landlord Lantern Librarian Lighthouse Locksmith Lorry Magpie Mason Metronome Miller Miner Moose Needle Orchard Otter Owl Pendulum Piston Plumber Postman Professor Quarry Raven Rocket Roofer Saddler Sailor Schoolmaster Sexton Shepherd Signalman Snowman Spanner Stork Surgeon Tailor Teapot Thunder Tiler Tinker Tower Tractor Undertaker Usher Vicar Walrus Wardrobe Watchmaker Weaver Whistle",
+);
+
+const ADJECTIVES = list(
+  "Careful Early Flying Grumpy Honest Iron Late Little Midnight Northern Old Patient Polite Quiet Reluctant Sunday Velvet Village",
+);
+
+/**
+ * Checksums of the lower-case full names of people known in the real sport.
+ * One is added with `node -e` and `checksum` from `src/core/checksum.ts`, never as a name.
+ */
+export const CLASHES: ReadonlySet<string> = new Set(
+  "00b58fd3 0165bd9e 01cbb7ad 02933244 044ad20c 04b664fe 06a75af7 07bcdfed 07cb247b 086cae6a 08904c33 08bfa104 08d4c7af 0ac1e586 0af139f9 0cbc95b7 0cc9d209 0dc618f2 0dd441de 0e5d1f13 0ed13d01 0ee62bb6 0f165528 0fc2c81c 0fc64a26 118e50c3 11f736d8 12090223 1271c735 13702403 13aaa3f5 14d30549 16924312 171068e8 1734b181 17fc2f62 18716029 18e7cb94 1906efe8 1a794bcd 1b0f5e13 1b7f8012 1bb51138 1c8b2dda 1d7eb67d 1e5dbdd4 1edabe74 1fa2e168 2001187a 20f4e09b 21c020e9 21ee8d8d 224c2d30 23c8701e 24645e5b 247b4a14 24945542 24ff8a95 2510576a 2693b5ee 26a1eac9 26f1d942 281b9850 2903a3a2 2a060849 2a9752ae 2aaca2c7 2b54d550 2bd75405 2bd7aec0 2c06af11 2f9a3666 30a77979 3143be21 31c58715 32347cb1 32d84c91 34c61018 34fce6f6 35020091 35cb3cec 36cccc5f 37c5a66a 388f2471 3969e919 3a88a2e2 3a92d388 3c24b7b1 3c63214f 3c844442 3ce566f4 3cea9e30 3e78f5a1 3e8f99bd 3f1017c6 400f4263 40b7f279 422a0dce 42e04c9a 42e57446 4331e634 433ff262 43a647eb 4483e924 44cbb466 45404221 47416858 484757a4 48d427a1 49154835 495842fb 497afe0d 4bec1725 4c2cfcdc 4ca811fc 4d71d0a4 4de79a62 4e06e2d1 4e21f830 4e465c00 4f324574 4fe97610 50597492 505c7875 509a4644 5187893a 532e77a8 535a4cae 54b49b23 55253a0b 56340c12 58364048 5940f29d 59807054 59886c82 59f37990 5ac2edad 5ae0d8ae 5b8f7e84 5bbbb2d2 5c46030e 5d51db28 5de02685 5e114b4c 5e2777c5 5e8e7f0a 5f8c8967 6078588c 6092d44b 617f8179 621d19d5 6276e7fa 62f33e85 633bdde9 63daa589 63fb01bc 65f4ec4a 66f01824 676065ca 67a43609 6898196a 694486f4 6a2d5b08 6a95bd94 6b742eb9 6d5113d0 6e2aaaaf 7188f547 71f1d39d 7338cd0c 7341646f 764c7591 777fa3ed 78abb8f6 79325475 797829a9 79fe3a6b 7beeebd5 7c1a522a 7d1c90ff 7e6c75d7 7f06c9b2 7f07d0a8 802936bc 81c00683 82d567c9 83566af1 835d5ac1 83602914 84207610 843120d5 8477720e 8646987f 86d65ee2 8759a94e 87d21870 884aef7e 88b0e0df 89aa7910 8a68d672 8a752013 8a9a4225 8b828ffe 8bd685ce 8c5040a2 8c598081 8cd43790 8d050dcc 8f8347d3 901aef16 903fabfc 92e9f384 930c6fee 932475ca 93544721 93561ea5 943d6057 94994e95 94f5ef60 96f1d5b2 9727e7d7 9751a5d8 977fccb2 9788a18f 97f3978a 99ab894b 9a633bb6 9aa8d57d 9afca150 9b645429 9ca5d4ad 9d08586b 9d32f6e7 9d62759e 9d79c497 9e492b61 9f86aa52 9fce6f18 9ff1208b a1a2e558 a4fad92f a658c2d2 a6ef8cf4 a7ae5d2e a812fa87 a92e1d63 a96fa364 a9f3cd26 aa0eacf0 aaa52251 ac693ec4 ad8f3df1 ae30aa37 af5cee79 afa0fa25 afdc6c47 b0340357 b03710b9 b0c93eaa b1edd65e b2a78c38 b33c5734 b3ce8070 b4163d6a b493341e b4d3accc b4ddfd18 b6bd57f2 b7a37929 b80af663 b83833c8 b83a5535 b9a63aa7 b9bae719 ba65adb6 ba7a7b1d be61eaab bf194a08 bf730c35 c118b0c9 c11ba661 c12bfb42 c309c885 c4ff4d78 c5910617 c662c9fe c69aaaf9 c70ef75e c71855b1 c8c25166 c937da58 cb0f6255 cb86f730 cbd8c5e3 cca31eca ccfb3b45 cd46b3c5 cdc3c516 ce99071c cf1799e8 cf9e3e8d cfd3387b d187545b d27f6d6f d29d7465 d2da854c d3259854 d32a68f0 d435138b d4acf90e d4f5052c d77bf532 d797e20e d89ae2fb d935f2fa db293876 db4d43a6 db55e539 db7f758a db92d7b7 dbee2e28 dc168313 dcb0a318 dd072f61 df45373b df4fd9c5 df555ed3 e0327d69 e0a84f52 e0d78b03 e112996c e1425fd9 e1f8e7d3 e21833e0 e24dbbb0 e26dc2a2 e3631d90 e4c92555 e5380e1c e63505e5 e67e86a5 e75c88ff e76aae3b e8ff1d76 e919508c e9f1ea8d ea22122c eb8a007d ede37f1e ee546afb ee7bffc7 ef03f2fc ef8cab8e efd0de76 f021df47 f1ba091b f232a5f8 f28603ff f2ae71e6 f2b64522 f3eb395d f43776cd f4f57b0c f6555968 f6c5b5b9 f7236bce f886cc8e f8e19a45 fac190d3 fb038d24 fb4b9f10 fbc2ad1f fc6406d6 fcee6e30 fe159a29 fea04bcc ff9ac50d".split(
+    " ",
+  ),
+);
+
+export function isClash(first: string, last: string): boolean {
+  return CLASHES.has(checksum(`${first} ${last}`.toLowerCase()));
+}
+
+const pick = <T>(items: readonly T[], rng: Rng): T => items[rng.int(0, items.length - 1)] as T;
+
+const SHARES = COUNTRIES.reduce((sum, c) => sum + c.share, 0);
+
+export function drawCountry(rng: Rng): CountryCode {
+  let left = rng.next() * SHARES;
+  for (const country of COUNTRIES) {
+    left -= country.share;
+    if (left < 0) return country.code;
+  }
+  return "ENG";
+}
+
+/** A full name of a country that `taken` (first and last, with a space) doesn't have yet. */
+export function drawName(
+  code: CountryCode,
+  taken: ReadonlySet<string>,
+  rng: Rng,
+  clash: (first: string, last: string) => boolean = isClash,
+): { readonly first: string; readonly last: string } {
+  const names = NAMES[countryOf(code).names];
+  for (let tries = 0; tries < 1000; tries++) {
+    const first = pick(names.first, rng);
+    const last = pick(names.last, rng);
+    if (!taken.has(`${first} ${last}`) && !clash(first, last)) return { first, last };
+  }
+  throw new Error(`no name left for ${code}`);
+}
+
+/** A nickname nobody in `taken` has, or "" when a few tries find none. */
+export function drawNickname(taken: ReadonlySet<string>, rng: Rng): string {
+  for (let tries = 0; tries < 12; tries++) {
+    const noun = pick(NICKNAMES, rng);
+    const name = tries < 2 ? `The ${noun}` : `The ${pick(ADJECTIVES, rng)} ${noun}`;
+    if (!taken.has(name)) return name;
+  }
+  return "";
+}
