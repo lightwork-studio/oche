@@ -327,7 +327,7 @@ export function ruleTwistDetail(type: string, n: Readonly<Record<string, number>
     case "elbow-room":
       return `Score ${n.from}: they go back up ${n.points}`;
     case "topsy-turvy":
-      return `Singles ×${n.single}, trebles ×1`;
+      return `Singles ×${n.single} (above ${LAST_ODD}), trebles ×1`;
     case "dead-centre":
       return "Finish on 25 or bull, any under 25";
     default:
