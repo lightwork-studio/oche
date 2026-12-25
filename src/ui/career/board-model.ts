@@ -56,6 +56,8 @@ export interface BoardCard {
   readonly names: readonly [string, string];
   readonly rows: readonly { readonly label: string; readonly values: readonly [string, string] }[];
   readonly action: string;
+  /** What went wrong with saving it, or null. */
+  readonly problem: string | null;
 }
 
 export function boardModel(now: CareerNow, model: HudModel): BoardModel {
@@ -156,6 +158,7 @@ function cardOf(now: CareerNow, view: MatchView): BoardCard | null {
     names,
     rows: statRows(view.stats),
     action: won === "set" ? "Back to the oche" : "On to the result",
+    problem: now.problem,
   };
 }
 

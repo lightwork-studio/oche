@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { currentLeg } from "../match/match";
 import { createRng, createRngStream } from "../rng";
 import { type CareerApi, CareerError } from "./api";
 import { CAREER, TOUR } from "./game";
-import { startCareerMatch, stepCareerMatch } from "./match/match";
+import { playOn as playMatch } from "./match/fixtures";
+import { matchStats, scoreAfter, startCareerMatch, stepCareerMatch } from "./match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "./match/save";
+import { fromTheDecider, simulateLegs } from "./match/simulate";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
 import { newPlayer, practised } from "./testing/careers";
@@ -375,6 +378,68 @@ describe("nothing twice", () => {
     expect(after.matches[0]?.score[0]).toBe(0);
     expect(reloaded(after)).toEqual(after);
     expect(() => api.giveUp(after)).toThrow(CareerError);
+  });
+
+  it("moves nobody's form by a match given up before there is anything to go by", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    const { snapshot, opponent, event } = playing.match ?? {};
+    if (snapshot === undefined || opponent === undefined)
+      throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(snapshot);
+    // Without a dart, and after a first visit of theirs.
+    const visit = playMatch(match, rng, ({ play }) => play.match.legs[0]?.visits[0]?.player === 1);
+    const begun = api.keepMatch(playing, snapshotMatch(visit.match, rng));
+    for (const career of [playing, begun]) {
+      const after = api.giveUp(career);
+      // The loss, and nothing for an average of nothing.
+      expect(after.form).toBeCloseTo(career.form * 0.96 - 0.2, 1);
+      const over = runUntil(after, (c) => c.world.results.some((r) => r.id === event));
+      const draw = over.world.draws.find((d) => d.id === event);
+      const thrown = (draw?.rounds ?? []).flatMap(({ matches }) =>
+        matches.flatMap(({ a, b, result }) =>
+          (a === opponent && b !== over.world.playerId) ||
+          (b === opponent && a !== over.world.playerId)
+            ? [result?.averages[a === opponent ? 0 : 1] ?? 0]
+            : [],
+        ),
+      );
+      const { form, average } = personOf(career.world, opponent);
+      const better = thrown.reduce((n, x) => n + x, 0) / Math.max(1, thrown.length) - average;
+      const expected = thrown.length === 0 ? form : 0.7 * form + 0.3 * better;
+      expect(personOf(over.world, opponent).form).toBeCloseTo(
+        Math.min(5, Math.max(-5, expected)),
+        0,
+      );
+    }
+  });
+
+  it("counts what was thrown of a leg that is given up, and no nerve for its end", () => {
+    const due = toMatch();
+    const playing = api.takeOn({ ...due, options: { ...due.options, size: "short" } }, "play");
+    if (playing.match === null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(playing.match.snapshot);
+    const { setup } = match;
+    const profile = { average: 60, checkoutRate: 0.3 };
+    // Not every match gets as far as its deciding leg.
+    let legs = simulateLegs(setup, profile, rng, [], fromTheDecider(setup));
+    while (scoreAfter(setup, legs).winner !== null) {
+      legs = simulateLegs(setup, profile, rng, [], fromTheDecider(setup));
+    }
+    const { match: left } = playMatch(
+      startCareerMatch(setup, rng, legs),
+      rng,
+      ({ play }) => currentLeg(play.match).visits.length > 3,
+    );
+    const at = api.keepMatch(playing, snapshotMatch(left, rng));
+    const after = api.giveUp(at);
+    const darts = matchStats(left)[0].darts;
+    expect(after.season.stats.darts - at.season.stats.darts).toBe(darts);
+    expect(after.matches.at(-1)?.average).toBeCloseTo(matchStats(left)[0].average, 1);
+    // The leg that was left is kept as one, and the others as what they were.
+    expect(after.playedLegs).toHaveLength(at.playedLegs.length + 1);
+    expect(after.playedLegs.at(-1)?.leftAt).toBe(currentLeg(left.play.match).scores[0]);
+    const nerve = (career: Career): number => career.attributes.nerve - at.attributes.nerve;
+    expect(nerve(after)).toBeLessThan(nerve(api.takeOn(at, "simulate")) / 3);
   });
 
   it("puts a match at the board once, and goes on from where it stopped", () => {

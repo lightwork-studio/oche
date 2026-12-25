@@ -1,5 +1,5 @@
 import type { Career } from "../../core/career/types";
-import type { CareerSaves } from "../../platform/career-save";
+import type { CareerSaveResult, CareerSaves } from "../../platform/career-save";
 import type { LoadResult } from "../../platform/save-slot";
 
 /** How keeping a career went. */
@@ -25,23 +25,33 @@ const NEWER =
 const ELSEWHERE = "Your career went on in another window. This is where it stands now.";
 const UNSAVED = "Your career couldn't be saved. The next thing you do tries again.";
 
-/** Saves the career after every change, and says what is wrong when that doesn't work. */
-export function keepIn(saves: CareerSaves, career: Career, fresh: boolean): Kept {
-  let kept = saves.save(career, { over: fresh });
+/**
+ * Saves the career after every change, and says what is wrong when that doesn't work. As the page is left,
+ * `leftMs` says how long that may still wait for held files.
+ */
+export function keepIn(
+  saves: CareerSaves,
+  career: Career,
+  fresh: boolean,
+  leftMs?: () => number,
+): Kept {
+  const save = (over: boolean): CareerSaveResult =>
+    saves.save(career, { over, ...(leftMs === undefined ? {} : { haste: leftMs() }) });
+  let kept = save(fresh);
   if (!kept.ok && kept.reason === "locked") {
     // Another program had the file. Until it has been read again, every save would be refused.
-    const found = saves.load();
+    const found = saves.load(leftMs?.());
     if (!fresh && found.status === "loaded" && isAhead(found.value, career)) {
       return { saved: true, career: found.value, note: ELSEWHERE };
     }
     if (found.status !== "locked" && found.status !== "newer") {
-      kept = saves.save(career, { over: true });
+      kept = save(true);
     }
   }
   if (!kept.ok && kept.reason === "elsewhere") {
     if (kept.career !== null) return { saved: true, career: kept.career, note: ELSEWHERE };
     // What the other window left can't be read, so this one is the career.
-    kept = saves.save(career, { over: true });
+    kept = save(true);
   }
   if (kept.ok) return { saved: true, note: null };
   return { saved: false, note: kept.reason === "read-only" ? NEWER : UNSAVED };

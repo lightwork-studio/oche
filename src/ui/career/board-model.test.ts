@@ -108,6 +108,12 @@ it("has a card for a set, with the match so far", () => {
   expect(card?.rows.map((r) => r.label)).toContain("Average");
 });
 
+it("says on the card what couldn't be saved", () => {
+  const won = { won: "match" as const, problem: "the disk is full" };
+  expect(board([0, 0], won).card?.problem).toBe("the disk is full");
+  expect(board([0, 0], { won: "match" }).card?.problem).toBeNull();
+});
+
 it("beats with the heart, and is still without one", () => {
   expect(board([]).pulse).toBe(0);
   const [low, high] = [0, 1].map((beat) => board([], { heart: { strength: 0.8, beat } }).pulse);

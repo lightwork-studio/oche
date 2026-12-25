@@ -217,6 +217,9 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       text(el("h2", "hud-result-title", "career-board-title"), card.title),
       text(el("div", "career-board-final hud-chalk", "career-board-final"), card.score),
       stats,
+      ...(card.problem === null
+        ? []
+        : [text(el("p", "hud-result-line", "career-board-card-problem"), card.problem)]),
       button("hud-action", "career-board-on", card.action, () => options.onResultAction()),
     );
     cardBox.replaceChildren(panelCard);

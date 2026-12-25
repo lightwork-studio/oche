@@ -42,9 +42,9 @@ export function createSavedCareer(
       saved = found.status === "loaded" ? found.value : null;
       return { career: saved, note: noteOf(found), trouble: troubleOf(found) };
     };
-    const keep = (career: Career, fresh: boolean): Kept => {
+    const keep = (career: Career, fresh: boolean, leftMs?: () => number): Kept => {
       anew ||= fresh;
-      const kept = keepIn(saves, career, anew);
+      const kept = keepIn(saves, career, anew, leftMs);
       if (kept.saved) {
         saved = kept.career ?? career;
         anew = false;
@@ -79,7 +79,8 @@ export function createSavedCareer(
               hidden: () => document.visibilityState === "hidden",
               reloads: desktopBridge(window) === null,
             },
-            keep: (next) => keep(next, false),
+            keep: (next, leftMs) => keep(next, false, leftMs),
+            unsaved: career !== saved,
             prove: () => {
               saves.prove();
             },
