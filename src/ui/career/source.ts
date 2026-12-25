@@ -1,3 +1,6 @@
+import type { MatchStats } from "../../core/career/match/tally";
+import type { Attribute, Attributes } from "../../core/career/player/attributes";
+import type { Difficulty } from "../../core/career/player/hand";
 import type { Defended, RankingLine, RankingName } from "../../core/career/ranking/types";
 import type {
   EntryCheck,
@@ -65,10 +68,8 @@ export interface CareerActions {
   quit(): void;
 }
 
-export const DIFFICULTIES = ["amateur", "semi-pro", "professional", "world-class"] as const;
-export type Difficulty = (typeof DIFFICULTIES)[number];
-
-export type Hand = "right" | "left";
+/** The hand the darts leave. */
+export type ThrowingHand = "right" | "left";
 
 /** What the player says of themselves as a career starts. */
 export interface NewCareer {
@@ -77,33 +78,23 @@ export interface NewCareer {
   readonly nickname: string;
   readonly country: CountryCode;
   readonly age: number;
-  readonly hand: Hand;
+  readonly hand: ThrowingHand;
   readonly face: Face;
   readonly difficulty: Difficulty;
 }
-
-export const ATTRIBUTES = [
-  "steadiness",
-  "rhythm",
-  "grouping",
-  "breath",
-  "finishing",
-  "nerve",
-] as const;
-export type Attribute = (typeof ATTRIBUTES)[number];
 
 /** The player's own side of the career. */
 export interface You {
   readonly id: PersonId;
   readonly face: Face;
-  readonly hand: Hand;
+  readonly hand: ThrowingHand;
   readonly difficulty: Difficulty;
   /** Pounds in the account. */
   readonly balance: number;
   /** 0 to 100. */
   readonly freshness: number;
   /** 0 to 99 each. */
-  readonly attributes: Readonly<Record<Attribute, number>>;
+  readonly attributes: Attributes;
   /** What each has gained over the last weeks. */
   readonly gained: Readonly<Partial<Record<Attribute, number>>>;
   /** Their place in the World Ranking a week ago, or null without one. */
@@ -164,14 +155,8 @@ export interface Message {
 }
 
 /** Figures over many matches. */
-export interface Figures {
-  readonly average: number;
-  /** Over the first nine darts of a leg. */
-  readonly firstNine: number;
-  readonly maximums: number;
-  /** Darts at a double, and those that hit it. */
-  readonly doubles: { readonly thrown: number; readonly hit: number };
-  readonly highestFinish: number;
+export interface Figures extends MatchStats {
+  /** Matches. */
   readonly won: number;
   readonly lost: number;
   readonly earned: number;
@@ -194,16 +179,6 @@ export interface WeekPoint {
   readonly average: number | null;
 }
 
-/** One side of a finished match. */
-export interface Side {
-  readonly average: number;
-  readonly firstNine: number;
-  readonly maximums: number;
-  readonly doubles: { readonly thrown: number; readonly hit: number };
-  /** 0 when they won no leg. */
-  readonly highestFinish: number;
-}
-
 export interface MatchReport {
   readonly event: EventId;
   /** The index of the round in the event's plan. */
@@ -212,8 +187,8 @@ export interface MatchReport {
   readonly length: MatchLength;
   /** Sets, or legs in a match without them: yours, then theirs. */
   readonly score: readonly [number, number];
-  readonly you: Side;
-  readonly them: Side;
+  readonly you: MatchStats;
+  readonly them: MatchStats;
   /** Matches against each other so far, this one included: won, lost. */
   readonly record: readonly [number, number];
   /** What it is worth so far: what losing the next match pays, or for a lost one what this round paid. */
@@ -231,7 +206,7 @@ export interface EventReport {
   }[];
   /** "Quarter-final", "Winner". */
   readonly result: string;
-  readonly figures: Side;
+  readonly figures: MatchStats;
   readonly money: number;
   /** Whether the money counts for the World Ranking. */
   readonly counts: boolean;

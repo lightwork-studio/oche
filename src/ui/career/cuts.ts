@@ -119,31 +119,34 @@ function placeOfNth(lines: readonly RankingLine[], but: ReadonlySet<PersonId>, n
   return (rest[n - 1] ?? rest.at(-1))?.place ?? n;
 }
 
-export const LISTS: readonly { readonly id: RankingName; readonly name: string; readonly about: string }[] =
-  [
-    {
-      id: "world",
-      name: "World",
-      about: "Prize money of the last two years. It decides nearly everything.",
-    },
-    {
-      id: "tour",
-      name: "Tour",
-      about: "Floor Events and the Continental Tour of the last twelve months.",
-    },
-    { id: "floor", name: "Floor", about: "The Floor Events of the last twelve months." },
-    {
-      id: "continental",
-      name: "Continental",
-      about: "The Continental Tour of the last twelve months.",
-    },
-    {
-      id: "challenge",
-      name: "Challenge",
-      about: "The Challenge Series, for everybody without a Circuit Card.",
-    },
-    { id: "next", name: "Next", about: "The Next Series, up to age 24." },
-  ];
+export const LISTS: readonly {
+  readonly id: RankingName;
+  readonly name: string;
+  readonly about: string;
+}[] = [
+  {
+    id: "world",
+    name: "World",
+    about: "Prize money of the last two years. It decides nearly everything.",
+  },
+  {
+    id: "tour",
+    name: "Tour",
+    about: "Floor Events and the Continental Tour of the last twelve months.",
+  },
+  { id: "floor", name: "Floor", about: "The Floor Events of the last twelve months." },
+  {
+    id: "continental",
+    name: "Continental",
+    about: "The Continental Tour of the last twelve months.",
+  },
+  {
+    id: "challenge",
+    name: "Challenge",
+    about: "The Challenge Series, for everybody without a Circuit Card.",
+  },
+  { id: "next", name: "Next", about: "The Next Series, up to age 24." },
+];
 
 export function listName(list: RankingName): string {
   const name = LISTS.find(({ id }) => id === list)?.name ?? "";

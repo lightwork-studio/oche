@@ -11,7 +11,7 @@ import {
   weekDates,
 } from "./format";
 import { type RaceView, raceOf } from "./race-model";
-import type { Attribute, CareerSource, Drill, Message, Slot } from "./source";
+import type { CareerSource, Drill, Message, Slot } from "./source";
 
 /** The office: the week, the race, the messages and the season so far, as plain data. */
 export interface OfficeView {
@@ -65,15 +65,6 @@ export const DRILL_NAMES: Readonly<Record<Drill, string>> = {
   practice: "Practice match",
 };
 
-export const ATTRIBUTE_NAMES: Readonly<Record<Attribute, string>> = {
-  steadiness: "Steadiness",
-  rhythm: "Rhythm",
-  grouping: "Grouping",
-  breath: "Breath",
-  finishing: "Finishing",
-  nerve: "Nerve",
-};
-
 /** What each drill trains. */
 export const DRILL_TRAINS: Readonly<Record<Drill, string>> = {
   clock: "Steadiness",
@@ -100,13 +91,16 @@ export function officeOf(source: CareerSource): OfficeView | null {
     messages: [...unread, ...you.messages.filter((m) => m.read)],
     unread: unread.length,
     figures: [
-      { label: "Average", value: figures.won + figures.lost === 0 ? "–" : average(figures.average) },
-      { label: "Doubles", value: percent(figures.doubles.hit, figures.doubles.thrown) },
-      { label: "180s", value: String(figures.maximums) },
+      {
+        label: "Average",
+        value: figures.won + figures.lost === 0 ? "–" : average(figures.average),
+      },
+      { label: "Doubles", value: percent(figures.finishing) },
+      { label: "180s", value: String(figures.s180) },
       { label: "Won, lost", value: `${figures.won}–${figures.lost}` },
       {
         label: "Highest finish",
-        value: figures.highestFinish === 0 ? "–" : String(figures.highestFinish),
+        value: figures.highestFinish === null ? "–" : String(figures.highestFinish),
       },
       { label: "Prize money", value: money(figures.earned) },
     ],

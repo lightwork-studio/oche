@@ -1,3 +1,4 @@
+import { lengthText as mainLength } from "../../core/career/match/format";
 import type { MatchLength } from "../../core/career/tour/types";
 import type { Person } from "../../core/career/world/types";
 import { count } from "../count";
@@ -21,8 +22,8 @@ export function average(value: number): string {
 }
 
 /** `35%`, or a dash for nothing thrown. */
-export function percent(hit: number, of: number): string {
-  return of === 0 ? "–" : `${Math.round((hit / of) * 100)}%`;
+export function percent(share: number | null): string {
+  return share === null ? "–" : `${Math.round(share * 100)}%`;
 }
 
 /** `1st`, `22nd`, `113th`. */
@@ -112,12 +113,13 @@ export function dayName(day: number): string {
   return DAYS[((day % 7) + 7) % 7] ?? "";
 }
 
-/** `Best of 11 legs`, `First to 3 sets`. */
-export function lengthText({ legs, sets, clear, doubleIn }: MatchLength): string {
-  const main = sets === undefined ? `Best of ${legs * 2 - 1} legs` : `First to ${sets} sets`;
-  return [main, ...(clear ? ["two clear legs"] : []), ...(doubleIn ? ["double in"] : [])].join(
-    ", ",
-  );
+/** `Best of 11 legs, two clear legs`, `First to 3 sets`. */
+export function lengthText(length: MatchLength): string {
+  return [
+    mainLength(length),
+    ...(length.clear ? ["two clear legs"] : []),
+    ...(length.doubleIn ? ["double in"] : []),
+  ].join(", ");
 }
 
 /** `1 title`, `3 titles`. */

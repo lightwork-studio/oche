@@ -220,11 +220,8 @@ export function feedersOf(
 ): readonly MatchRef[] {
   const [now, before] = [rounds[round], rounds[round - 1]];
   if (now?.kind !== "tree" || before?.kind !== "tree") return [];
-  const all =
-    before.matches.length === now.matches.length ? [match] : [match * 2, match * 2 + 1];
-  return all
-    .filter((m) => m < before.matches.length)
-    .map((m) => ({ round: round - 1, match: m }));
+  const all = before.matches.length === now.matches.length ? [match] : [match * 2, match * 2 + 1];
+  return all.filter((m) => m < before.matches.length).map((m) => ({ round: round - 1, match: m }));
 }
 
 /** The match the winner of this one goes to, or null after the last. */
@@ -248,13 +245,13 @@ function sectionsOf(rounds: readonly RoundView[]): readonly Section[] {
   const ends = tree.at(-1)?.matches.length ?? 1;
   // Each section ends in one match of the round in which there are as many matches as sections.
   const count = Math.max(ends, Math.ceil(widest / SECTION_MATCHES));
-  const meet = tree.findIndex((r, i) => r.matches.length === count && tree[i + 1]?.matches.length !== count);
+  const meet = tree.findIndex(
+    (r, i) => r.matches.length === count && tree[i + 1]?.matches.length !== count,
+  );
   const end = first + (meet < 0 ? tree.length - 1 : meet);
   const whole = count === 1 || end === rounds.length - 1;
   const sections = Array.from({ length: rounds[end]?.matches.length ?? 0 }, (_, s): Section => {
-    const columns: { round: number; matches: readonly number[] }[] = [
-      { round: end, matches: [s] },
-    ];
+    const columns: { round: number; matches: readonly number[] }[] = [{ round: end, matches: [s] }];
     for (let round = end; round > first; round--) {
       const matches = (columns[0]?.matches ?? []).flatMap((match) =>
         feedersOf(rounds, { round, match }).map((m) => m.match),
@@ -271,16 +268,14 @@ function sectionsOf(rounds: readonly RoundView[]): readonly Section[] {
   return [...sections, section(rounds, "The last rounds", last)];
 }
 
-function section(
-  rounds: readonly RoundView[],
-  name: string,
-  columns: Section["columns"],
-): Section {
+function section(rounds: readonly RoundView[], name: string, columns: Section["columns"]): Section {
   const matches = columns.flatMap(({ round, matches }) =>
     matches.flatMap((m) => rounds[round]?.matches[m] ?? []),
   );
   const out = new Set(
-    matches.filter((m) => m.played).flatMap((m) => m.sides.filter((s) => !s.won).map((s) => s.person)),
+    matches
+      .filter((m) => m.played)
+      .flatMap((m) => m.sides.filter((s) => !s.won).map((s) => s.person)),
   );
   const people = new Map(
     matches.flatMap((m) => m.sides.filter((s) => s.person !== null).map((s) => [s.person, s])),
@@ -296,13 +291,19 @@ function section(
 }
 
 /** The section and the match the player is to look at first: their last one, or the first section. */
-export function startOf(view: DrawView): { readonly section: number; readonly at: MatchRef | null } {
+export function startOf(view: DrawView): {
+  readonly section: number;
+  readonly at: MatchRef | null;
+} {
   const at = view.yours.at(-1) ?? null;
   const last = view.rounds.length - 1;
   if (at === null) {
     // Over, it opens where it was decided.
     const section = view.winner === null ? 0 : Math.max(0, view.sections.length - 1);
-    const { round, matches } = view.sections[section]?.columns.at(-1) ?? { round: last, matches: [] };
+    const { round, matches } = view.sections[section]?.columns.at(-1) ?? {
+      round: last,
+      matches: [],
+    };
     return { section, at: view.winner === null ? null : { round, match: matches[0] ?? 0 } };
   }
   return { section: Math.max(0, sectionOf(view, at)), at };

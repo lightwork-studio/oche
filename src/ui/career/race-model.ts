@@ -91,15 +91,15 @@ function weeksTo(source: CareerSource, cut: Cut): number | null {
 
 function titleOf(source: CareerSource, cut: Cut): string {
   const event = nextOf(source, cut)?.name;
-  if (event !== undefined) return `The race for ${/^The /.test(event) ? "" : "the "}${event.replace(/^The /, "the ")}`;
+  if (event !== undefined)
+    return `The race for ${/^The /.test(event) ? "" : "the "}${event.replace(/^The /, "the ")}`;
   return cut.after === 16 ? "The race for the School" : "The race for a card";
 }
 
 function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): RaceView {
   const you = source.you?.id;
   const near = lines.filter(
-    (l) =>
-      (l.place > cut.after - 3 && l.place <= cut.after + 1) || Math.abs(l.place - place) <= 1,
+    (l) => (l.place > cut.after - 3 && l.place <= cut.after + 1) || Math.abs(l.place - place) <= 1,
   );
   const rows = near.map((line, i): RaceRow => {
     const drops = source.defended(line.person, list, RACE_WEEKS);
