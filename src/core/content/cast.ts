@@ -83,7 +83,7 @@ export interface Look {
   readonly eyes: Eyes;
   readonly nose: Nose;
   readonly mouth: Mouth;
-  /** Whether a full beard leaves room for the mouth they have. The cast's bring one of their own, or hide it. */
+  /** Whether a full beard or a big moustache leaves room for the mouth they have. The cast's bring one of their own, or hide it. */
   readonly ownMouth?: boolean;
   readonly beard?: { readonly style: Beard; readonly colour: string };
   readonly glasses?: Glasses;

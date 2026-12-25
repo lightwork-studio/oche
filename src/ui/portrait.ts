@@ -482,6 +482,9 @@ const MOUTHS: Readonly<Record<Mouth, Part[]>> = {
 /** The beards that go round the mouth, and the skin they leave for it. */
 const ROUND_THE_MOUTH: readonly Beard[] = ["full", "great"];
 const LIP_ROOM = "M46.6 77.4Q50 72.6 60 73.4Q70 72.6 73.4 77.4Q72.6 88.4 60 88.4T46.6 77.4Z";
+/** The big moustache of somebody whose mouth can be seen under it: up at the nose, with the ends down. */
+const OVER_THE_MOUTH =
+  "M60 70.4Q52 66.4 45.6 70.6Q40.6 74.4 39.4 82.4Q44.6 82.4 48.2 77.2Q52 75.4 60 75Q68 75.4 71.8 77.2Q75.4 82.4 80.6 82.4Q79.4 74.4 74.4 70.6Q68 66.4 60 70.4Z";
 
 /** Under the mouth, and over it. */
 const BEARDS: Readonly<
@@ -891,7 +894,9 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
       ...lit(NOSES[look.nose](look.shade)),
     ]),
     ...on("body", [
-      ...(beard?.over ?? []),
+      ...(look.ownMouth === true && look.beard?.style === "walrus"
+        ? [inked(OVER_THE_MOUTH, look.beard.colour, FINE)]
+        : (beard?.over ?? [])),
       ...hair.front,
       ...(look.hat === undefined ? [] : HATS[look.hat.style](look.hat.colour, look.hat.trim, f)),
     ]),

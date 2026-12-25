@@ -664,7 +664,7 @@ hours in, so it is calmer than the screens over the board:
   - on the two darkest skins what is drawn in the face has a thin edge a little lighter than the skin
     (`Look.glow`), or the ink is lost;
   - what is painted on the skin, such as stubble, ends at the head's outline (`portrait-outline.ts`), and a
-    full beard leaves room for the mouth they have.
+    full beard or a big moustache leaves room for the mouth they have.
 
 ![A sheet of 128 faces](art-direction/faces.png)
 

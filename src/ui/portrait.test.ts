@@ -140,6 +140,18 @@ describe("a full beard", () => {
     },
   );
 
+  it("lets it be seen under a big moustache", () => {
+    const [own, cast] = [true, false].map((ownMouth) => {
+      const look = { ...somebody({ beard: "walrus", hair: "bald" }), ownMouth };
+      const d = portraitShapes(look).find(({ fill }) => fill === look.beard?.colour)?.d ?? "";
+      const middle = pointsOf(d).filter(([x]) => Math.abs(x - 60) < 7);
+      return Math.max(...middle.map(([, y]) => y));
+    });
+    // The mouths are drawn from 74 down to 88, their middle around 78.
+    expect(own).toBeLessThan(76);
+    expect(cast).toBeGreaterThan(79);
+  });
+
   it("has the mouth that comes with it on one of the cast", () => {
     const { ownMouth: _, ...look } = somebody({ beard: "full" });
     expect(drawn(look, "body").some(({ fill }) => fill === LIPS)).toBe(true);
