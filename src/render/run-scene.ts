@@ -495,7 +495,7 @@ export function createRunGame(
    */
   const giveWay = (haste: Haste | undefined): SaveResult | null => {
     const { id, status } = session.run;
-    if (status === "playing" || slot.locked || slot.readOnly) return null;
+    if (status === "playing" || slot.locked) return null;
     const theirs = gaveWay === id ? null : slot.peekOthers(haste);
     if (theirs === "held") {
       return { ok: false, reason: "storage", message: `${slot.name}: can't be read` };
