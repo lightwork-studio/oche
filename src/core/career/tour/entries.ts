@@ -119,7 +119,10 @@ export function enterEvent(world: World, event: EventId): World {
   if (!check.ok) throw new Error(`the player can't enter ${event}: ${check.why}`);
   if (check.entered) return world;
   const plan = targetOf(event);
-  const skips = plan.kind === "school-final" && check.route === "field";
+  // For next season nobody knows yet whether they will still skip the School's first stage. Those
+  // who do are taken out of it at the turn of the year.
+  const isNow = plan.season === world.season;
+  const skips = isNow && plan.kind === "school-final" && check.route === "field";
   const added = together(world, plan)
     .filter((p) => !(skips && p.kind === "school-first"))
     .map((p) => p.id);
@@ -133,15 +136,44 @@ export function enterEvent(world: World, event: EventId): World {
 export function withoutLapsed(world: World): Pick<World, "entries" | "lapsed"> {
   const player = world.playerId === null ? undefined : livingById(world.people).get(world.playerId);
   if (player === undefined) return { entries: [], lapsed: [] };
-  const entries = world.entries.filter((id) => {
+  const skipped = world.entries.filter((id) => barred(world, planOf(id), player) === "skips-this");
+  const entries = world.entries.filter((id) => !skipped.includes(id));
+  const gone = entries.filter((id) => {
     const plan = planOf(id);
-    if (barred(world, plan, player) !== null) return false;
+    if (barred(world, plan, player) !== null) return true;
     // Without a card, most of the tour is closed. With one, a place may still be won.
-    return player.card !== null || routeInto(world, plan, player) !== null;
+    return player.card === null && routeInto(world, plan, player) === null;
   });
-  const kept = new Set(entries);
-  const gone = world.entries.filter((id) => !kept.has(id));
-  return { entries, lapsed: [...new Set([...world.lapsed, ...gone])] };
+  return lapse({ entries, lapsed: world.lapsed }, gone);
+}
+
+function lapse(
+  { entries, lapsed }: Pick<World, "entries" | "lapsed">,
+  gone: readonly EventId[],
+): Pick<World, "entries" | "lapsed"> {
+  return {
+    entries: entries.filter((id) => !gone.includes(id)),
+    lapsed: [...new Set([...lapsed, ...gone])],
+  };
+}
+
+/**
+ * The player's entries when an event begins without them. If they have had none of it, it lapses:
+ * the invitational with all of its nights. The School's other days, and the invitational's last
+ * night for those who aren't among its best four, are only over.
+ */
+export function withoutPlace(world: World, plan: EventPlan): Pick<World, "entries" | "lapsed"> {
+  const group = groupOf(plan);
+  if (group === null) return lapse(world, [plan.id]);
+  if (group === "thursday" && !world.thursday.some((s) => s.person === world.playerId)) {
+    return lapse(
+      world,
+      world.entries.filter(
+        (id) => groupOf(planOf(id)) === group && planOf(id).season === plan.season,
+      ),
+    );
+  }
+  return { entries: world.entries.filter((id) => id !== plan.id), lapsed: world.lapsed };
 }
 
 /** The career has seen to the entries that lapsed, such as by paying them back. */

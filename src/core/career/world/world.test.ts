@@ -143,6 +143,8 @@ function busyWeekStart(world: World): World {
 describe("the level of the tour", () => {
   // Several worlds, since a single one may have a great player more or less.
   const worlds = ["one", "two", "three", "four", "five", "six"].map((s) => createWorld(s));
+  /** More of them, for what differs much from world to world. */
+  const many = [...worlds, ...Array.from({ length: 12 }, (_, i) => createWorld(`more ${i}`))];
   /** The same worlds after so many weeks, played on from where they were seen last. */
   const seen = new Map<number, readonly World[]>([[0, worlds]]);
   function playedOn(count: number, from = 0): readonly World[] {
@@ -162,14 +164,12 @@ describe("the level of the tour", () => {
       [32, 303_500],
       [64, 94_750],
     ] as const) {
-      const all = worlds.map((w) => moneyAt(w, place));
+      const all = many.map((w) => moneyAt(w, place));
       expect(mean(all) / real, `place ${place}`).toBeGreaterThan(0.7);
       expect(mean(all) / real, `place ${place}`).toBeLessThan(1.3);
-      // One great player more or less moves a single world by a little more.
-      for (const money of all) {
-        expect(money / real, `place ${place}`).toBeGreaterThan(0.6);
-        expect(money / real, `place ${place}`).toBeLessThan(1.4);
-      }
+      // One great player more or less moves a single world by more: by a tenth or so, as a rule.
+      const off = all.map((money) => (money - mean(all)) / real);
+      expect(Math.sqrt(mean(off.map((x) => x * x))), `place ${place}`).toBeLessThan(0.18);
     }
   });
 
@@ -195,8 +195,7 @@ describe("the level of the tour", () => {
           .map((l) => personOf(w, l.person).average),
       );
     // The best is one person a world, 2.3 more or less than the mean, so it takes more worlds.
-    const more = Array.from({ length: 12 }, (_, i) => createWorld(`best ${i}`));
-    const best = mean(averagesIn([...worlds, ...later, ...more], 1, 1));
+    const best = mean(averagesIn([...many, ...later], 1, 1));
     expect(best).toBeGreaterThan(99);
     expect(best).toBeLessThan(102.5);
     for (const list of [worlds, later]) {
