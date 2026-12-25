@@ -10,24 +10,33 @@ import { TEXT_SIZES } from "../src/platform/settings";
  */
 const WIDE = 108;
 
+/** How far out the board goes, its numbers included, in its millimetres. */
+const BOARD_MM = 225;
+
 /**
  * What is wrong with the HUD's writing as it stands on the page, in every text size, each in the game's fonts
  * as they are (`own`) and a little larger in lines of the same height (`wide`).
  *
  * It is all done in one go in the page, since the test's trace makes every trip there expensive. It sets the
  * size as the setting does (`options.spec.ts` changes it there), without a trip through the settings.
+ *
+ * With `clear`, what that selector finds also has to keep off the board and its numbers.
  */
-export async function textFaults(page: Page): Promise<string[]> {
-  return page.evaluate(faultsOnPage, { sizes: TEXT_SIZES, wide: WIDE });
+export async function textFaults(page: Page, clear: string | null = null): Promise<string[]> {
+  return page.evaluate(faultsOnPage, { sizes: TEXT_SIZES, wide: WIDE, clear, board: BOARD_MM });
 }
 
 /** The page's part of `textFaults`. It runs there, so it stands on its own. */
 async function faultsOnPage({
   sizes,
   wide,
+  clear,
+  board,
 }: {
   sizes: readonly string[];
   wide: number;
+  clear: string | null;
+  board: number;
 }): Promise<string[]> {
   const root = document.querySelector<HTMLElement>("[data-text-size]");
   const hud = document.querySelector<HTMLElement>('[data-testid="hud"]');
@@ -236,7 +245,7 @@ async function faultsOnPage({
 
     const pieces = [
       ...hud.querySelectorAll<HTMLElement>(
-        ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help, .hud-lesson",
+        ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-banter, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help, .hud-lesson",
       ),
     ].filter((e) => seen(e) && (e.matches(".hud-gear") || onTop(e)));
     const boxOf = (e: HTMLElement): Rect => {
@@ -289,6 +298,20 @@ async function faultsOnPage({
         if ((button === undefined ? rects : [button]).some((b) => meet(b, r))) {
           faults.push(`${says} under ${name}`);
         }
+      }
+    }
+    if (clear !== null) {
+      const hook = window.__oche;
+      const kept = [...hud.querySelectorAll<HTMLElement>(clear)].filter(seen);
+      if (hook === undefined || kept.length === 0) throw new Error(`no ${clear} on the page`);
+      const middle = hook.boardToViewport({ x: 0, y: 0 });
+      const across = hook.boardToViewport({ x: 100, y: 0 });
+      const [x, y] = [middle.x * innerWidth, middle.y * innerHeight];
+      for (const e of kept) {
+        const { left, top, right, bottom } = e.getBoundingClientRect();
+        const away = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+        const mm = (away * 100) / (across.x * innerWidth - x);
+        if (mm <= board) faults.push(`${nameOf(e)} is ${Math.floor(mm)} mm from the bull`);
       }
     }
     return [...new Set(faults)];

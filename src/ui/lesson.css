@@ -117,6 +117,15 @@
   :is([data-text-size="large"], [data-text-size="largest"])
     .hud:not(:has(> .hud-notice:not([hidden])))
     .hud-earned.hud-tips:not([data-over="true"]) {
-    bottom: calc(248 * var(--u));
+    bottom: calc(254 * var(--u));
+  }
+}
+
+/* Nearer to square the board comes down to it, and the opponent's plate makes way (`text-size.css`). */
+@media (7 / 12 < aspect-ratio <= 2 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-earned.hud-tips:not([data-over="true"]) {
+    bottom: calc(178 * var(--u));
   }
 }
