@@ -13,6 +13,7 @@ import type {
   SeasonResult,
   SeasonStats,
 } from "../types";
+import { round2 } from "../world/people";
 
 /** What the player's matches are played for and before whom, and what is kept of them. */
 
@@ -188,8 +189,4 @@ export function withResult(
   return [...results, result]
     .sort((a, b) => paid(b) - paid(a) || a.left - b.left)
     .slice(0, KEPT_RESULTS);
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

@@ -19,6 +19,7 @@ import { planOf } from "../tour/calendar";
 import type { EventPlan, LengthSize } from "../tour/types";
 import type { Career, MatchLine, MatchMode } from "../types";
 import { personOf } from "../world/find";
+import { round2 } from "../world/people";
 import { opponentProfile } from "../world/strength";
 import type { PersonId } from "../world/types";
 import {
@@ -28,7 +29,6 @@ import {
   ownTallies,
   reported,
   resultIn,
-  round2,
   stageOf,
   wentToTheEnd,
   withResult,

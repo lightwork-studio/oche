@@ -7,6 +7,7 @@ import { weekIndex } from "../tour/calendar";
 import type { Activity, Career, Contract, MessageCause } from "../types";
 import type { EventResult } from "../world/types";
 import { charge, pay, receive } from "./money";
+import { formOf } from "./self";
 import { endWeek } from "./week";
 
 /** At home in week 30, where no pub plays, with nothing entered. */
@@ -300,4 +301,8 @@ it("teaches something in every match, by what it asked for", () => {
 it("does work and rest as they are planned", () => {
   const working = weeks(living(home, WORK), 1);
   expect(working.money.account).toBe(1000 + 5 * 110 - 90);
+});
+
+it("never has a form of minus nothing, which a save would lose", () => {
+  expect(formOf(-0.004)).toBe(0);
 });

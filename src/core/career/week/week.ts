@@ -13,6 +13,7 @@ import {
   type WeekSlot,
 } from "../types";
 import { personOf } from "../world/find";
+import { round2, round3 } from "../world/people";
 import type { Card, World } from "../world/types";
 import { enterPlanned, lapsed, previewEvent, saidShort, schoolPlanned, together } from "./entries";
 import {
@@ -24,7 +25,7 @@ import {
   schoolCost,
   TOUR_KINDS,
 } from "./events";
-import { averageOf, closed, finishingOf, NO_STATS, round2 } from "./matches";
+import { averageOf, closed, finishingOf, NO_STATS } from "./matches";
 import { tell } from "./messages";
 import { canPay, charge, DAY_WAGE, earn, LIVING, receive } from "./money";
 import { formOf, idOf, known, learnerOf, placeOf, playerOf, rankOf } from "./self";
@@ -294,7 +295,7 @@ function endSeason(career: Career, season: number): Career {
     won: s.won,
     lost: s.lost,
     average: round2(averageOf(s.stats)),
-    finishing: finishing === null ? null : Math.round(finishing * 1000) / 1000,
+    finishing: finishing === null ? null : round3(finishing),
     s180: s.stats.s180,
     overall: round2(overallOf(attributes)),
     place: seasons.find((l) => l.season === season)?.place ?? null,
