@@ -421,19 +421,23 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   /**
    * Scrolls the page where up or down would leave it, or go round to its other end, with more of it that
-   * way: there is something to read above its first button and under its last one, too.
+   * way: there is something to read above its first button and under its last one, too. One without any
+   * scrolls from wherever the focus is.
    */
   const scrollPage = (press: MenuPress): boolean => {
     const page = here()?.element;
-    const from = document.activeElement;
     if ((press !== "up" && press !== "down") || page?.matches(".hud-scrolls") !== true)
       return false;
-    if (!(from instanceof HTMLElement) || !page.contains(from)) return false;
-    const at = from.getBoundingClientRect();
-    const further = [...page.querySelectorAll<HTMLElement>(CONTROLS)].some((e) => {
+    const own = [...page.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+      (e) => !e.hasAttribute("disabled") && e.getClientRects().length > 0,
+    );
+    const from = document.activeElement;
+    if (own.length > 0 && (from === null || !page.contains(from))) return false;
+    const at = from?.getBoundingClientRect();
+    const further = own.some((e) => {
       const box = e.getBoundingClientRect();
-      const beyond = press === "down" ? box.top >= at.bottom - 1 : box.bottom <= at.top + 1;
-      return beyond && box.left < at.right && box.right > at.left && !e.hasAttribute("disabled");
+      if (at === undefined || box.left >= at.right || box.right <= at.left) return false;
+      return press === "down" ? box.top >= at.bottom - 1 : box.bottom <= at.top + 1;
     });
     if (further) return false;
     const before = page.scrollTop;

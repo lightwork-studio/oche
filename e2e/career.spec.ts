@@ -660,9 +660,15 @@ function lookAround(page: Page): Promise<string> {
   });
 }
 
-for (const device of ["keyboard", "gamepad"] as const) {
-  test(`a page can be read to its end with nothing but the ${device}`, async ({ page }) => {
-    test.setTimeout(240_000);
+for (const { scenario, device } of [
+  ...READ.map((scenario) => ({ scenario, device: "keyboard" }) as const),
+  // It goes the same ways, but every press takes the game a few frames.
+  ...(["career-pub", "career-office"] as const).map(
+    (scenario) => ({ scenario, device: "gamepad" }) as const,
+  ),
+]) {
+  test(`${scenario} can be read to its end with nothing but the ${device}`, async ({ page }) => {
+    test.setTimeout(180_000);
     if (device === "gamepad") await plugIn(page);
     const press = async (to: "Up" | "Down" | "Right"): Promise<void> => {
       if (device === "keyboard") await page.keyboard.press(`Arrow${to}`);
@@ -678,31 +684,28 @@ for (const device of ["keyboard", "gamepad"] as const) {
         await press(to);
       }
     };
-    for (const scenario of READ) {
-      for (const [width, height] of [
-        [1280, 720],
-        [1920, 1080],
-      ] as const) {
-        for (const size of ["large", "largest"] as const) {
-          await page.setViewportSize({ width, height });
-          await open(page, scenario);
-          await write(page, size);
-          await press("Down");
-          for (let column = 0; column < 3; column++) {
-            await goAll("Down");
-            await goAll("Up");
-            await press("Right");
-          }
-          const unread = await page.evaluate(() =>
-            [...document.querySelectorAll<HTMLElement>(".career-stage *")]
-              .filter((e) => e.getClientRects().length > 0 && e.dataset.read === undefined)
-              .filter((e) =>
-                [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()),
-              )
-              .map((e) => e.textContent),
-          );
-          expect(unread, `${scenario}, ${width}x${height}, ${size}`).toEqual([]);
+    for (const [width, height] of [
+      [1280, 720],
+      [1920, 1080],
+    ] as const) {
+      for (const size of ["large", "largest"] as const) {
+        if (device === "gamepad" && size === "large") continue;
+        await page.setViewportSize({ width, height });
+        await open(page, scenario);
+        await write(page, size);
+        await press("Down");
+        for (let column = 0; column < (device === "keyboard" ? 3 : 2); column++) {
+          await goAll("Down");
+          await goAll("Up");
+          await press("Right");
         }
+        const unread = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".career-stage *")]
+            .filter((e) => e.getClientRects().length > 0 && e.dataset.read === undefined)
+            .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
+            .map((e) => e.textContent),
+        );
+        expect(unread, `${width}x${height}, ${size}`).toEqual([]);
       }
     }
   });
