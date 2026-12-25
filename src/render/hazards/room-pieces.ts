@@ -41,8 +41,14 @@ const WATER_HALF = { x: 2400, y: 700 };
 const WAVE_MM = 5;
 /** Where the clock hangs, from the board's centre, in millimetres: right of the board, clear of the HUD. */
 const CLOCK_AT = { x: 372, y: 96 };
-/** How far over the board's edge the nail is, in millimetres. */
+/** The microphone's arm: its length in millimetres, and how far it leans to the right. */
+const ARM_MM = 1400;
+const ARM_LEAN = Math.PI / 6.2;
+/** How far over the board's edge the nail is, in millimetres, and how far it stands out of the wall. */
 const NAIL_UP = 62;
+const NAIL_OUT = 84;
+/** How far in front of the board's face the cords are tied to it. */
+const TIED_AT = 6;
 
 /** The point on the sight line from `eye` to (x, y) of the board's plane, `z` metres in front of it. */
 export function inSight(
@@ -158,13 +164,18 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
     18,
     40,
   );
-  ruffle(fur, 3.2);
-  add(mic, fur, paint(0x6d6963, { roughness: 1 }));
+  ruffle(fur, 0.9);
+  add(mic, fur, paint(0x4a4d55, { roughness: 1 }));
+  const band = add(mic, new THREE.TorusGeometry(BOOM_MIC.half.x - 1, 2.6, 8, 40), gold, 0, 17);
+  band.rotation.x = Math.PI / 2;
   const black = paint(0x17181a, { roughness: 0.5 });
   add(mic, new THREE.CylinderGeometry(9, 9, 46, 14), black, 0, BOOM_MIC.half.y + 14);
   // The arm runs up and off to the side, out of the picture.
-  const arm = add(mic, new THREE.CylinderGeometry(6, 6, 1400, 10), black, 370, 640);
-  arm.rotation.z = -Math.PI / 6.2;
+  const arm = add(mic, new THREE.CylinderGeometry(6, 6, ARM_MM, 10), black);
+  arm.rotation.z = -ARM_LEAN;
+  const reach = ARM_MM / 2 - 8;
+  const joint = BOOM_MIC.half.y + 34;
+  arm.position.set(reach * Math.sin(ARM_LEAN), joint + reach * Math.cos(ARM_LEAN), 0);
   const lamp = paint(0xff2a1f, { emissive: 0xff2a1f, emissiveIntensity: 1.4 });
   add(mic, new THREE.SphereGeometry(5, 12, 8), lamp, 0, BOOM_MIC.half.y + 18, 10);
 
@@ -243,8 +254,8 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
   nail.scale.setScalar(MM);
   const steel = paint(0x9aa0a6, { metalness: 0.8, roughness: 0.35 });
   const cord = paint(0xb99b6b, { roughness: 1 });
-  const top = { x: 0, y: 0 };
-  const shaft = add(nail, new THREE.CylinderGeometry(5, 5, 62, 10), steel);
+  const [tied, knot, along] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const shaft = add(nail, new THREE.CylinderGeometry(5, 5, 2 * NAIL_OUT, 10), steel);
   const head = add(nail, new THREE.CylinderGeometry(12, 12, 6, 16), steel);
   shaft.rotation.x = Math.PI / 2;
   head.rotation.x = Math.PI / 2;
@@ -311,21 +322,21 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
 
       nail.visible = hung !== null;
       if (hung !== null) {
-        top.y = BODY_MM + NAIL_UP;
-        shaft.position.set(0, top.y, 0);
-        head.position.set(0, top.y, 31);
+        shaft.position.set(0, BODY_MM + NAIL_UP, 0);
+        head.position.set(0, BODY_MM + NAIL_UP, NAIL_OUT);
         const turn = (hung.turnDeg * Math.PI) / 180;
         for (const line of cords) {
           const angle = turn + (line.userData.side as number) * 0.62;
-          line.position.z = 14;
-          lay(
-            line,
-            {
-              x: hung.shift.x + (BODY_MM - 6) * Math.sin(angle),
-              y: hung.shift.y + (BODY_MM - 6) * Math.cos(angle),
-            },
-            top,
+          tied.set(
+            hung.shift.x + (BODY_MM - 6) * Math.sin(angle),
+            hung.shift.y + (BODY_MM - 6) * Math.cos(angle),
+            TIED_AT,
           );
+          // From the board's edge up over whatever hangs round it, to the nail's head.
+          along.copy(tied).sub(knot.set(0, BODY_MM + NAIL_UP, NAIL_OUT - 6));
+          line.position.copy(tied).add(knot).multiplyScalar(0.5);
+          line.scale.y = along.length();
+          line.quaternion.setFromUnitVectors(UP, along.normalize());
         }
       }
     },
@@ -336,6 +347,8 @@ export function createRoomPieces(centre: THREE.Vector3, eye: THREE.Vector3): Roo
     },
   };
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** The radius of the board's body, in millimetres: `boardBody` of a regulation board. */
 const BODY_MM = 226;
