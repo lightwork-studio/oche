@@ -38,7 +38,7 @@ export interface Pressures {
 
 /** The player as the simulated tour takes them (`Person`, `PlayerChange`). */
 export interface PlayerStrength {
-  /** Points per three darts over whole legs. */
+  /** Points per three darts over whole matches against somebody as good, the legs they lose too. */
   readonly average: number;
   /** Share of darts at a finishing double that hit it, from 0 to 1. */
   readonly finishing: number;
@@ -69,6 +69,26 @@ const DOUBLES_FOLLOW = 1.5;
 const DOUBLES_IN_A_MATCH = 0.6;
 /** Nobody is simulated worse than this. The opponent AI can't throw much worse either. */
 const LEAST = { average: 8, finishing: 0.01 } as const;
+
+/**
+ * How a lead over an average player, or a lag behind one, carries over to a better or a worse hand
+ * (`carried`). The test bots' matches show it, in points a visit on the way down to a double, against an
+ * average player's with the same hand (professional, every attribute at the level):
+ *
+ *     skill          1      2      3      4      5   an average player's
+ *     all at 40   0.62   0.81   1.00   1.13   1.20    59.7
+ *     all at 60   0.60   0.80   0.99   1.22   1.27    77.5
+ *     all at 75   0.59   0.82   0.99   1.09   1.11    96.1
+ *     all at 90   0.62   0.85   0.99   1.07   1.10   104.3
+ *     all at 99   0.61   0.86   0.99   1.05   1.08   109.3
+ *
+ * Far below the best a hand can do, a player stays as much better or worse as they are. Close to it
+ * there is hardly room to be better, and the others catch up a little. The same goes for doubles.
+ * These are the points a visit and the rate at which it turns from one into the other, and how
+ * sharply. They fit the bots to about 5 % on the way down and 15 % at the doubles.
+ */
+const ROOM = { down: 105, finishing: 0.4 } as const;
+const ROOM_ENDS = 8;
 
 const START_SCORE = 501;
 
@@ -102,8 +122,9 @@ export function trimPlayedLegs(legs: readonly PlayedLeg[]): readonly PlayedLeg[]
  * Every dart is held against what an average player's hand like theirs was expected to do with it: the
  * darts on the way down by the points they took off, those at a double by how many hit. So the two say
  * how much better or worse this player is than an average one, whether a leg was played to its end or
- * left after a dart. That goes on top of what today's hand is expected to throw, so training counts
- * at once, and so does a hand that gets worse. With few legs or none, the expectation fills in.
+ * left after a dart. That is carried over to what today's hand is expected to throw (`carried`), so
+ * training counts at once, and so does a hand that gets worse. With few legs or none, the expectation
+ * fills in.
  */
 export function strengthOf(
   attributes: Attributes,
@@ -112,11 +133,17 @@ export function strengthOf(
 ): PlayerStrength {
   const now = paceOf(expectedOf(attributes, { ...FRESH, difficulty }));
   let [expected, darts, hits, expectedHits, worth] = [0, 0, 0, 0, 0];
+  /** What an average player throws with the hands of those legs, fresh and calm: their sum. */
+  const hands = { down: 0, finishing: 0 };
   for (const { tally, leftAt, attributes: with_, shape, pressure } of trimPlayedLegs(legs)) {
     if (tally.darts === 0) continue;
     const then = paceOf(expectedOf(with_, shape, pressure, tally.doubles / tally.darts));
     const share = tally.points / START_SCORE;
-    worth += leftAt === null ? 1 : share;
+    const counts = leftAt === null ? 1 : share;
+    const hand = paceOf(expectedOf(with_, { ...FRESH, difficulty: shape.difficulty }));
+    worth += counts;
+    hands.down += counts * hand.down;
+    hands.finishing += counts * hand.finishing;
     expected += share * then.down;
     darts += Math.max(0, tally.darts - tally.doubles - tally.starts);
     expectedHits += tally.doubles * then.finishing;
@@ -126,14 +153,42 @@ export function strengthOf(
   const scores = Math.max(0.05, (expected + guess) / (darts + guess));
   const guessed = GUESS_DOUBLES * now.finishing;
   const finishes = (hits + guessed * scores ** DOUBLES_FOLLOW) / (expectedHits + guessed);
-  const finishing = Math.min(0.95, Math.max(LEAST.finishing, now.finishing * finishes));
-  const down = now.down / scores;
+  const then = worth === 0 ? now : { down: hands.down / worth, finishing: hands.finishing / worth };
+  const help = helpOf(difficulty, MAX_ATTRIBUTE);
+  const rate = carried(finishes, then.finishing, now.finishing, ROOM.finishing * help);
+  const finishing = Math.min(0.95, Math.max(LEAST.finishing, rate));
+  const visits = 3 * START_SCORE;
+  const down = visits / carried(scores, visits / then.down, visits / now.down, ROOM.down * help);
   const atDoubles = DOUBLES_IN_A_MATCH * Math.min(1 / finishing, down);
   return {
     average: Math.max(LEAST.average, (HONEST * 3 * START_SCORE) / (down + atDoubles)),
     finishing: Math.max(LEAST.finishing, HONEST * finishing),
     nerve: nerveOf(attributes),
   };
+}
+
+/**
+ * What somebody throws today who threw `lead` times what an average player did, when that one throws
+ * `then` with the hand of that time and `now` with today's. With the same hand that is the same lead,
+ * and it always grows with `now`.
+ *
+ * All throws are put on a scale that runs like their logarithm far below `room`, where a lead stays a
+ * share, and is ever longer above it, where the same lead comes to fewer points. On it the lead stays
+ * what it was.
+ */
+function carried(lead: number, then: number, now: number, room: number): number {
+  const scale = (log: number): number =>
+    log + Math.exp(ROOM_ENDS * (log - Math.log(room))) / ROOM_ENDS;
+  const [was, is] = [Math.log(then), Math.log(now)];
+  const mine = scale(was + Math.log(lead)) - scale(was) + scale(is);
+  // The scale has no inverse to write down, so halve the way to it: the logarithm is never above it.
+  let [low, high] = [Math.log(1e-6), mine];
+  for (let i = 0; i < 50; i++) {
+    const middle = (low + high) / 2;
+    if (scale(middle) < mine) low = middle;
+    else high = middle;
+  }
+  return Math.exp(high);
 }
 
 /** A whole leg in darts: those on the way down from 501 to a double, and the rate at the double. */
@@ -196,11 +251,23 @@ export function expectedOf(
   const pressure = scoring + (finishing - scoring) * atDoubles;
   // The steadier the hand, the less it minds.
   const minds = 1 - (level / MAX_ATTRIBUTE) ** 2;
+  const help = helpOf(shape.difficulty, level);
   return {
-    average: average / wider(pressure) ** (COSTS.average * minds),
-    finishing: atRate / wider(finishing) ** (COSTS.finishing * minds),
+    average: (help * average) / wider(pressure) ** (COSTS.average * minds),
+    finishing: (help * atRate) / wider(finishing) ** (COSTS.finishing * minds),
   };
 }
+
+/**
+ * What a difficulty's help with near misses (`DIFFICULTY_TABLE.gather`) makes of an average and a
+ * finishing rate, against professional's. It comes with the hand: on world class, without any, skill 3
+ * makes 4 % fewer points a visit at 40 than with professional's, 8 % at 60 and 18 % at 99.
+ */
+function helpOf(difficulty: Difficulty, level: number): number {
+  const more = DIFFICULTY_TABLE[difficulty].gather - DIFFICULTY_TABLE.professional.gather;
+  return 1 + HELP * more * (level / MAX_ATTRIBUTE);
+}
+const HELP = 0.6;
 
 /**
  * How much each attribute counts towards the average and the finishing rate: what it changes by itself for
@@ -209,11 +276,11 @@ export function expectedOf(
  */
 const WORTH: Readonly<Record<"average" | "finishing", Attributes>> = {
   average: {
-    steadiness: 0.4,
+    steadiness: 0.39,
     rhythm: 0.08,
     grouping: 0.15,
-    breath: 0.3,
-    finishing: 0.07,
+    breath: 0.29,
+    finishing: 0.09,
     nerve: 0,
   },
   finishing: {
@@ -230,10 +297,13 @@ function levelOf(attributes: Attributes, weights: Attributes): number {
   return ATTRIBUTES.reduce((sum, a) => sum + attributes[a] * weights[a], 0);
 }
 
-/** Average and finishing rate of skill 3 on professional with every attribute at 0, 10, 20 and so on. */
+/**
+ * Average and finishing rate of skill 3 on professional with every attribute at 0, 10, 20 and so on. The
+ * first two come from 60,000 darts each, because they are so close together.
+ */
 const PLAINLY: readonly (readonly [average: number, finishing: number])[] = [
-  [25.6, 0.05],
-  [26.3, 0.05],
+  [24.2, 0.047],
+  [26.7, 0.052],
   [30.6, 0.07],
   [37.1, 0.09],
   [45.7, 0.13],

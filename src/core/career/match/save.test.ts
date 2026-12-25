@@ -89,8 +89,9 @@ describe("a saved match", () => {
   it("is refused with statistics nobody threw", () => {
     const { snapshot, leg } = saved();
     const winner = leg.tallies[leg.winner];
-    const withTally = (change: Partial<LegTally>): MatchSnapshot => {
-      const tallies = leg.tallies.map((t) => (t === winner ? { ...t, ...change } : t));
+    const loser = leg.tallies[1 - leg.winner] as LegTally;
+    const withTally = (change: Partial<LegTally>, of = winner): MatchSnapshot => {
+      const tallies = leg.tallies.map((t) => (t === of ? { ...t, ...change } : t));
       return { ...snapshot, legs: [{ ...leg, tallies: [tallies[0], tallies[1]] as never }] };
     };
     const load = (s: MatchSnapshot) => () =>
@@ -99,6 +100,9 @@ describe("a saved match", () => {
     expect(load(withTally({ darts: 1, points: 1_000_000 }))).toThrow(RangeError);
     // Possible in some leg, but not in the one on show, nor in one that was won.
     expect(load(withTally({ darts: winner.darts + 1 }))).toThrow("other darts");
+    expect(load(withTally({ points: loser.points + 1 }, loser))).toThrow("other darts");
+    const checkout = winner.checkout === 40 ? 38 : 40;
+    expect(load(withTally({ checkout }))).toThrow("other darts");
     expect(load(withTally({ points: winner.points - 1 }))).toThrow("wasn't won");
     expect(load({ ...snapshot, legs: [{ ...leg, thrown: leg.tallies[0] }] })).toThrow(RangeError);
     // Another way of counting the same darts is no reason to lose a match.
