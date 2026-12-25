@@ -14,6 +14,37 @@ import type {
   Outfit,
   Prop,
 } from "../core/content/cast";
+import {
+  BRASS,
+  both,
+  type Face,
+  FINE,
+  flat,
+  INK,
+  inked,
+  type Layer,
+  LIPS,
+  line,
+  n,
+  oval,
+  type Part,
+  type PortraitShape,
+  STEEL,
+  WHITE,
+  WOOD,
+} from "./portrait-ink";
+import {
+  LINES,
+  MARKS,
+  TOUR_BEARDS,
+  TOUR_EYES,
+  TOUR_GLASSES,
+  TOUR_HAIR,
+  TOUR_HEADS,
+  TOUR_MOUTHS,
+  TOUR_NOSES,
+  TOUR_OUTFITS,
+} from "./portrait-tour";
 
 /**
  * The cast's portraits: flat, inked drawings of our own, like the picture cards that used to come
@@ -26,64 +57,7 @@ import type {
  * compile. The colours are the character's own, plus the ink of the outlines; no text is drawn in
  * them, so they aren't tokens of the UI kit.
  */
-export interface PortraitShape {
-  /** SVG path data. */
-  readonly d: string;
-  /** The fill, or null for a line. */
-  readonly fill: string | null;
-  /** The line round it, or null for none. */
-  readonly stroke: string | null;
-  readonly width: number;
-  /** Which layer it belongs to. The silhouette is everything but the `backdrop`. */
-  readonly layer: Layer;
-}
-
-export type Layer = "backdrop" | "body" | "face";
-
-/** The outlines' ink: the dark print of the kit's card stock. */
-const INK = "#2b1d12";
-const WHITE = "#fbf6ea";
-const LIPS = "#8e3b33";
-const STEEL = "#c3ccd0";
-const BRASS = "#e8ae47";
-const WOOD = "#d9ae6c";
-/** The outline's weight, and the thinner one of small parts. */
-const LINE = 2.6;
-const FINE = 2;
-
-type Part = Omit<PortraitShape, "layer">;
-
-/** A filled shape with an ink outline. */
-const inked = (d: string, fill: string, width = LINE): Part => ({ d, fill, stroke: INK, width });
-/** A filled shape without an outline. */
-const flat = (d: string, fill: string): Part => ({ d, fill, stroke: null, width: 0 });
-/** A line. */
-const line = (d: string, stroke = INK, width = LINE): Part => ({ d, fill: null, stroke, width });
-
-/** An ellipse as a path. */
-function oval(cx: number, cy: number, rx: number, ry = rx): string {
-  return `M${n(cx - rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 0 ${n(cx + rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 0 ${n(cx - rx)} ${n(cy)}Z`;
-}
-
-/** `d` and its mirror image across the portrait's middle, given as a function of x. */
-function both(d: (x: (v: number) => number) => string): string {
-  return `${d((v) => 60 - v)}${d((v) => 60 + v)}`;
-}
-
-function n(value: number): string {
-  return String(Math.round(value * 100) / 100);
-}
-
-/** A head: its outline, the shadow down its right side, and where the features sit on it. */
-interface Face {
-  readonly outline: string;
-  readonly shadow: string;
-  /** From the middle to the side of the head, where the ears are. */
-  readonly half: number;
-  /** From the middle to each eye. */
-  readonly eye: number;
-  readonly chin: number;
-}
+export type { Layer, PortraitShape };
 
 function ovalHead(rx: number, ry: number, cy: number, eye: number): Face {
   const [top, bottom] = [cy - ry, cy + ry];
@@ -97,6 +71,7 @@ function ovalHead(rx: number, ry: number, cy: number, eye: number): Face {
 }
 
 const HEADS: Readonly<Record<Head, Face>> = {
+  ...TOUR_HEADS,
   round: ovalHead(24, 27, 60, 9.5),
   long: ovalHead(19.5, 32, 60, 8),
   wide: ovalHead(29, 26.5, 61, 11),
@@ -161,6 +136,7 @@ const BACKDROPS: Readonly<Record<Backdrop, (mark: string) => Part[]>> = {
 
 /** The hair behind the head, then the hair over it. A hat covers what is on top. */
 const HAIR: Readonly<Record<Hair, (colour: string, f: Face) => { back: Part[]; front: Part[] }>> = {
+  ...TOUR_HAIR,
   bald: () => ({ back: [], front: [] }),
   sides: (c, f) => ({
     back: [],
@@ -431,6 +407,7 @@ function liddedEye(cx: number, skin: string, lid: number): Part[] {
 }
 
 const EYES: Readonly<Record<Eyes, (f: Face, shade: string) => Part[]>> = {
+  ...TOUR_EYES,
   dots: (f) => [flat(`${oval(60 - f.eye, 58, 2.7, 3.5)}${oval(60 + f.eye, 58, 2.7, 3.5)}`, INK)],
   wide: (f) => [
     inked(`${oval(60 - f.eye, 57, 6)}${oval(60 + f.eye, 57, 6)}`, WHITE, FINE),
@@ -467,6 +444,7 @@ const EYES: Readonly<Record<Eyes, (f: Face, shade: string) => Part[]>> = {
 };
 
 const NOSES: Readonly<Record<Nose, (shade: string) => Part[]>> = {
+  ...TOUR_NOSES,
   button: () => [line("M57 67Q60 70 63 67", INK, 2.2)],
   long: (s) => [inked("M59 54L55 69Q59 73 64 69", s, 2.2)],
   bulb: (s) => [inked("M54 67Q54 61 60 61T66 67Q66 72 60 72T54 67Z", s, 2.2)],
@@ -475,6 +453,7 @@ const NOSES: Readonly<Record<Nose, (shade: string) => Part[]>> = {
 };
 
 const MOUTHS: Readonly<Record<Mouth, Part[]>> = {
+  ...TOUR_MOUTHS,
   smile: [line("M51 77Q60 84 69 77", INK, 2.6)],
   smirk: [line("M53 78Q61 81 67 74.5M65.5 72.5L68.5 75.5", INK, 2.6)],
   // All teeth.
@@ -501,6 +480,7 @@ const MOUTHS: Readonly<Record<Mouth, Part[]>> = {
 const BEARDS: Readonly<
   Record<Beard, (colour: string, f: Face) => { under: Part[]; over: Part[] }>
 > = {
+  ...TOUR_BEARDS,
   // A moustache that has been in the family for years.
   walrus: (c) => ({
     under: [],
@@ -554,6 +534,7 @@ const BEARDS: Readonly<
 };
 
 const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
+  ...TOUR_GLASSES,
   round: (f) => [
     line(
       `${oval(60 - f.eye, 58, 8.6)}${oval(60 + f.eye, 58, 8.6)}M${n(60 - f.eye + 8.6)} 57Q60 54.5 ${n(60 + f.eye - 8.6)} 57`,
@@ -573,6 +554,7 @@ const GLASSES: Readonly<Record<Glasses, (f: Face) => Part[]>> = {
 
 /** What is drawn on the torso, which is already filled in the outfit's colour. */
 const OUTFITS: Readonly<Record<Outfit, (colour: string, trim: string) => Part[]>> = {
+  ...TOUR_OUTFITS,
   waistcoat: (_c, t) => [
     inked("M46 93L60 124L74 93L66 90H54Z", t),
     inked("M60 99L52 94V104ZM60 99L68 94V104Z", "#3d5a4c", FINE),
@@ -885,6 +867,8 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
       ...(beard?.under ?? []),
     ]),
     ...on("face", [
+      ...(look.lines === undefined ? [] : LINES[look.lines](f)),
+      ...(look.marks ?? []).flatMap((mark) => MARKS[mark](f, look.shade)),
       ...EYES[look.eyes](f, look.shade),
       ...BROWS[look.brows](look.beard?.colour ?? look.hair.colour, f),
       // A full beard brings its own mouth.

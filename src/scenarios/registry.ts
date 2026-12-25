@@ -679,6 +679,16 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./store/art")).storeArt(),
   },
   {
+    name: "career-faces",
+    description: "The 128 faces of a floor event's field. No game behind them.",
+    load: async () => (await import("./career/faces")).field(),
+  },
+  {
+    name: "career-faces-ageing",
+    description: "Five people of the tour from 18 to 74, a row for each. No game behind them.",
+    load: async () => (await import("./career/faces")).ageing(),
+  },
+  {
     name: "career-title",
     description:
       "The title with the way to the career on it, and the career behind it, from its office to back here.",

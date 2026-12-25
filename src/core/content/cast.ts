@@ -1,4 +1,16 @@
 import { ID_PATTERN } from "./schema";
+import type {
+  Lines,
+  Mark,
+  TourBeard,
+  TourEyes,
+  TourGlasses,
+  TourHair,
+  TourHead,
+  TourMouth,
+  TourNose,
+  TourOutfit,
+} from "./tour-parts";
 
 /**
  * The cast: every opponent the game can put at the oche, as data.
@@ -72,6 +84,9 @@ export interface Look {
   readonly mouth: Mouth;
   readonly beard?: { readonly style: Beard; readonly colour: string };
   readonly glasses?: Glasses;
+  /** What age has drawn into the face, and the small things. */
+  readonly lines?: Lines;
+  readonly marks?: readonly Mark[];
   readonly outfit: { readonly style: Outfit; readonly colour: string; readonly trim: string };
   /** The one thing they are never seen without. */
   readonly prop?: Prop;
@@ -79,8 +94,9 @@ export interface Look {
 
 export type Backdrop = "rays" | "stripes" | "waves" | "peaks" | "moon" | "dots";
 export type Build = "slim" | "broad" | "stout";
-export type Head = "round" | "long" | "square" | "wide" | "pear" | "pointed";
+export type Head = TourHead | "round" | "long" | "square" | "wide" | "pear" | "pointed";
 export type Hair =
+  | TourHair
   | "bald"
   | "sides"
   | "quiff"
@@ -106,12 +122,14 @@ export type Hat =
   | "bowler"
   | "mob-cap";
 export type Brows = "level" | "raised" | "stern" | "worried" | "cocked" | "bushy" | "soft";
-export type Eyes = "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
-export type Nose = "button" | "long" | "bulb" | "hook" | "broad";
-export type Mouth = "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
-export type Beard = "walrus" | "full" | "trim" | "great" | "wisp";
-export type Glasses = "round" | "half-moon";
+export type Eyes = TourEyes | "dots" | "wide" | "narrow" | "closed" | "sleepy" | "wink" | "hooded";
+export type Nose = TourNose | "button" | "long" | "bulb" | "hook" | "broad";
+export type Mouth =
+  TourMouth | "smile" | "smirk" | "grin" | "gap" | "flat" | "hush" | "beam" | "wry";
+export type Beard = TourBeard | "walrus" | "full" | "trim" | "great" | "wisp";
+export type Glasses = TourGlasses | "round" | "half-moon";
 export type Outfit =
+  | TourOutfit
   | "waistcoat"
   | "bowling"
   | "blouse"

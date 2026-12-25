@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../../core/rng";
-import { anyFace, faceFrom, faceText, lookOfPerson } from "./face";
+import { anyFace, faceFrom, faceText } from "./face";
+import { lookOfPerson } from "./person-face";
 
 const faces = (age: number) =>
   Array.from({ length: 300 }, (_, i) => anyFace(createRng(`face ${i}`), age));
