@@ -261,11 +261,12 @@ export interface RunGame extends OcheGame {
  *   Opening the settings at the oche does the same without the menu (`settingsOver`), until they close.
  *   While paused nothing steps: the frame loop takes no steps at all (`SceneView.paused`), so
  *   neither the leg nor a screen's guard time moves, and the screens' buttons do nothing. The pause
- *   menu shows the run's seed, resumes, and quits to the title, saving the run first.
+ *   menu shows the run's seed, resumes, and quits to the title.
  * - **Saving.** The run is saved when it starts, after every dart that lands, when a visit times
  *   out or is cleared, when a leg ends, after everything done in the shop, when the shop closes,
- *   when the next leg starts (with the card picked for it), and when it is paused or quit to the
- *   title. While the player aims it is also saved
+ *   when the next leg starts (with the card picked for it), and when it is paused. Quitting to the
+ *   title saves it only if that has failed. With nothing new since the last save it is never saved
+ *   again: another tab may have saved a newer run. While the player aims it is also saved
  *   every `AIMING_SAVE_MS`, and at once when the page is hidden or left, so a reload doesn't give
  *   back aiming time. The board behind the title, before any run starts, is never saved. A save
  *   that fails is tried again soon (`SAVE_RETRY_MS`), and whenever the run would be saved anyway.
@@ -823,8 +824,10 @@ export function createRunGame(
       if (screen !== null || stopped()) return [];
       shown = null;
       earned.step(dtMs);
+      // A leg that is over was saved as it ended. Its result stands there with nothing new to save, and
+      // another tab may have saved a newer run since.
+      if (!session.between) dirty = true;
       const step = session.step({ ...input, rematch: false }, dtMs);
-      dirty = true;
       unsavedMs += dtMs;
       const { state } = session;
       const still = state.phase === "visit-over" || state.phase === "leg-over";
@@ -975,7 +978,8 @@ export function createRunGame(
       if (held) return;
       if (!paused && screen !== "summary") return;
       if (screen === "summary" && unasked && !ready("summary")) return;
-      if (started && (screen !== "summary" || dirty)) save(SAVE_WAIT_MS);
+      // Pausing has saved the run already. Another tab may have saved a newer one since.
+      if (started && dirty) save(SAVE_WAIT_MS);
       else keeper?.save(SAVE_WAIT_MS);
       if (screen === "summary") noteSummary();
       paused = false;

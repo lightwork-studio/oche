@@ -1246,7 +1246,7 @@ describe("pausing a run", () => {
     }
   });
 
-  it("saves before quitting to the title, and Continue picks the run up where it was", () => {
+  it("has the run saved when the player quits to the title, and Continue picks it up where it was", () => {
     const storage = memorySaveStorage();
     const game = inRun("quit", { storage });
     // Mid-visit, between the aiming saves.
@@ -1264,7 +1264,8 @@ describe("pausing a run", () => {
       screen: "title",
       paused: false,
       canContinue: true,
-      saves: saves + 1,
+      // Pausing has saved it, and nothing is new since.
+      saves,
     });
     // The save has the leg as it stood, to the step.
     const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);

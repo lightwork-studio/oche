@@ -809,7 +809,8 @@ a double from 40 left, the shop, and a hazard with its answer.
   never while the player aims, and the settings don't complain if it can't be.
   In the same way they keep which finished run's summary was seen last, one of each kind (`src/render/summaries.ts`).
   A run that ended without it, because the game was closed or the player quit at the last result, opens on it once.
-  It counts as seen once it has been up for a moment, or the player leaves it, which doesn't save the run again.
+  It counts as seen once it has been up for about 300 ms, or the player leaves it. That doesn't save the run again
+  unless saving it had failed, since another tab may have saved a newer one.
   The settings aren't in the cloud, so a run finished on one PC shows its summary once on the next one too. So do
   a run that was over before the update, and one whose stand-in number was replaced since. With storage that keeps
   nothing new, it comes up at every start.
