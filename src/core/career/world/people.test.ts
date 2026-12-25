@@ -11,7 +11,14 @@ import {
   firstNameKind,
   isClash,
 } from "./names";
-import { ageGap, createPeople, NEXT_SERIES_AGE, nextGeneration, POPULATION } from "./people";
+import {
+  ageGap,
+  createPeople,
+  NEXT_SERIES_AGE,
+  nextGeneration,
+  OLDEST,
+  POPULATION,
+} from "./people";
 import { opponentProfile, typicalFinishing } from "./strength";
 
 describe("names", () => {
@@ -21,6 +28,11 @@ describe("names", () => {
     for (const seed of ["a", "b", "c", "d", "e"]) {
       for (const p of createPeople(seed).people) expect(isClash(p.first, p.last)).toBe(false);
     }
+    // Enough names for some to be drawn again.
+    const rng = createRng("many");
+    const drawn = Array.from({ length: 20_000 }, () => drawName("ENG", new Set(), rng));
+    const known = drawn.filter((p) => CLASHES.has(checksum(`${p.first} ${p.last}`.toLowerCase())));
+    expect(known).toEqual([]);
   });
 
   it("are drawn again when they clash or are taken", () => {
@@ -167,6 +179,12 @@ describe("the people", () => {
     const stopped = now.people.filter((p) => p.retired !== null).length;
     expect(stopped).toBeGreaterThan(60);
     expect(now.people.filter((p) => p.age > 60 && p.retired === null).length).toBeLessThan(12);
+  });
+
+  it("all stop at 80 at the latest", () => {
+    const old = people.map((p) => ({ ...p, age: OLDEST }));
+    const after = nextGeneration(old, nextId, null, "world", 1).people;
+    expect(after.filter((p) => p.age >= OLDEST && p.retired === null)).toEqual([]);
   });
 
   it("leave the player's strength to the career", () => {

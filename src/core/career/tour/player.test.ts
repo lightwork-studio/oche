@@ -2,12 +2,19 @@ import { describe, expect, it } from "vitest";
 import { ranking } from "../ranking/ranking";
 import { addPlayer, changePlayer, createWorld } from "../world/create";
 import { livingById, personOf } from "../world/find";
-import { enterAll, PLAYER } from "../world/fixtures";
+import { comesBack, enterAll, PLAYER } from "../world/fixtures";
 import type { Card, World } from "../world/types";
 import type { TourApi } from "./api";
 import { calendar, planOf } from "./calendar";
 import { groupTables } from "./draws";
-import { checkEntry, enterEvent, leaveEvent, openEntries } from "./entries";
+import {
+  checkEntry,
+  checkLeave,
+  clearLapsed,
+  enterEvent,
+  leaveEvent,
+  openEntries,
+} from "./entries";
 import { drawOf, playOn, playWeek, simulateDue, takeResult } from "./play";
 import type { EventId, MatchResult } from "./types";
 
@@ -126,6 +133,74 @@ describe("entering", () => {
     expect(out.entries).toEqual([]);
   });
 
+  it("drops all that isn't for card holders the moment a card is won", () => {
+    let now = WORLD;
+    for (const id of [
+      "1:school-first-1",
+      "1:pub-06",
+      "1:open-05",
+      "1:next-04",
+      "1:challenge-05",
+      "2:challenge-01",
+      "2:open-05",
+      // Closed as long as they have no card, but a holder may hope for it.
+      "2:school-first-1",
+    ]) {
+      now = enterEvent(now, id);
+    }
+    const card = (w: World) => personOf(w, w.playerId as number).card;
+    while (card(now) === null) now = now.due === null ? playOn(now) : takeResult(now, win);
+    expect(now.week).toBe(2);
+    expect(now.entries).toEqual([]);
+    // Nothing they have played: of the School only its days to come.
+    const days = now.lapsed.filter((id) => id.startsWith("1:school-"));
+    const over = now.results.map((r) => r.id);
+    expect(days).toEqual(
+      [1, 2, 3, 4].map((day) => `1:school-final-${day}`).filter((id) => !over.includes(id)),
+    );
+    expect(now.lapsed.filter((id) => !days.includes(id)).sort()).toEqual([
+      "1:challenge-05",
+      "1:next-04",
+      "1:open-05",
+      "1:pub-06",
+      "2:challenge-01",
+      "2:open-05",
+      ...calendar(2)
+        .flatMap((p) => (p.kind.startsWith("school-") ? [p.id] : []))
+        .sort(),
+    ]);
+    // They stay until they are seen to, but not for longer than a year.
+    expect(comesBack(now)).toBe(true);
+    expect(clearLapsed(now)).toEqual({ ...now, lapsed: [] });
+    const second = toWeek(playWeek(toWeek(playWeek(now), 52)), 2);
+    expect(second.season).toBe(2);
+    expect(second.lapsed).toEqual(now.lapsed);
+    expect(comesBack(second)).toBe(true);
+    const third = playWeek(toWeek(second, 52));
+    expect(third.lapsed.every((id) => id.startsWith("2:"))).toBe(true);
+    expect(third.lapsed.length).toBeGreaterThan(0);
+    expect(comesBack(third)).toBe(true);
+  });
+
+  it("drops what an older player, or one who lost their card, can't play in the new year", () => {
+    const december = (change: Parameters<typeof withPlayer>[1]) =>
+      withPlayer(toWeek(WORLD, 52), change);
+    const old = enterEvent(enterEvent(december({ age: 24 }), "2:next-01"), "2:open-03");
+    expect(playWeek(old)).toMatchObject({ entries: ["2:open-03"], lapsed: ["2:next-01"] });
+    const young = enterEvent(december({ age: 20 }), "2:next-01");
+    expect(playWeek(young)).toMatchObject({ entries: ["2:next-01"], lapsed: [] });
+
+    const holder = (until: number) =>
+      ["2:floor-01", "2:winter-masters"].reduce(
+        enterEvent,
+        december({ card: { since: 1, until } }),
+      );
+    expect(playWeek(holder(2)).entries).toEqual(["2:floor-01", "2:winter-masters"]);
+    const without = playWeek(holder(1));
+    expect(personOf(without, without.playerId as number).card).toBeNull();
+    expect(without).toMatchObject({ entries: [], lapsed: ["2:floor-01", "2:winter-masters"] });
+  });
+
   it("lists what is open in the next weeks", () => {
     const open = openEntries(third, 2).map((e) => e.id);
     expect(open).toContain("1:open-04");
@@ -142,6 +217,49 @@ describe("entering", () => {
         expect(d.field).not.toContain(now.playerId);
       }
     }
+  });
+});
+
+describe("leaving", () => {
+  it("is possible until an event has begun, or its qualifier", () => {
+    const eighth = toWeek(withPlayer(toWeek(WORLD, 3), { card: { since: 1, until: 2 } }), 8);
+    const entered = enterEvent(eighth, "1:continental-01");
+    expect(checkLeave(eighth, "1:continental-01")).toEqual({ ok: false, why: "not-entered" });
+    expect(leaveEvent(eighth, "1:continental-01")).toEqual(eighth);
+    expect(checkLeave(entered, "1:continental-01")).toEqual({ ok: true });
+    expect(leaveEvent(entered, "1:continental-01-qualifier").entries).toEqual([]);
+
+    const qualifying = playOn(entered);
+    expect(qualifying.due?.event).toBe("1:continental-01-qualifier");
+    expect(checkLeave(qualifying, "1:continental-01")).toEqual({ ok: false, why: "started" });
+    expect(() => leaveEvent(qualifying, "1:continental-01")).toThrow("started");
+  });
+
+  it("isn't possible any more once the invitational has begun", () => {
+    // The best of the ranking as the player: they are invited.
+    const start = createWorld("invited");
+    const id = ranking(start, "world")[0]?.person as number;
+    const fifth = toWeek({ ...start, playerId: id }, 5);
+    let now = enterEvent(fifth, "1:thursday-01");
+    expect(now.entries).toHaveLength(17);
+    expect(checkLeave(now, "1:thursday-07")).toEqual({ ok: true });
+    expect(leaveEvent(now, "1:thursday-07").entries).toEqual([]);
+
+    while (now.due === null) now = playOn(now);
+    expect(now.due.event).toBe("1:thursday-01");
+    expect(checkLeave(now, "1:thursday-01")).toEqual({ ok: false, why: "started" });
+    expect(checkLeave(now, "1:thursday-02")).toEqual({ ok: false, why: "whole-season" });
+    now = playWeek(now);
+    expect(checkLeave(now, "1:thursday-final")).toEqual({ ok: false, why: "whole-season" });
+    expect(() => leaveEvent(now, "1:thursday-07")).toThrow("whole-season");
+    // Eight every night, to the end.
+    while (now.week < 22) {
+      now = playWeek(now);
+      const last = now.draws.filter((d) => d.kind === "thursday").at(-1);
+      expect(last?.field).toHaveLength(8);
+      expect(last?.field).toContain(id);
+    }
+    expect(now.thursday).toHaveLength(8);
   });
 });
 
@@ -179,8 +297,46 @@ describe("the player's match", () => {
       { ...win, legs: [5, 2] },
       { ...win, averages: [Number.NaN, 3] },
       { ...win, averages: [200, 3] },
+      // More legs than the sets could have, and more of either than any match.
+      { ...win, score: [6, 2], legs: [6, 100] },
+      { ...win, score: [3, 1], legs: [5, 6] },
+      { ...win, score: [200, 199], legs: [200, 199] },
+      { ...win, score: [22, 20], legs: [22, 20] },
     ];
     for (const result of bad) expect(() => takeResult(due, result)).toThrow(RangeError);
+    // What isn't even the right kind of thing.
+    const { score, legs, averages } = win;
+    for (const nonsense of [
+      null,
+      undefined,
+      {},
+      { ...win, score: [6, 2, 0] },
+      { ...win, legs: [6, 2, 0] },
+      { ...win, averages: [90, 80, 70] },
+      { score, legs },
+      { score, averages },
+      { legs, averages },
+      { ...win, averages: ["90", "80"] },
+    ]) {
+      expect(() => takeResult(due, nonsense as unknown as MatchResult)).toThrow(RangeError);
+    }
+    // Sets of best of five and of best of three, and a last set that went on.
+    for (const [sets, all] of [
+      [
+        [3, 1],
+        [10, 7],
+      ],
+      [
+        [2, 1],
+        [5, 3],
+      ],
+      [
+        [3, 2],
+        [14, 13],
+      ],
+    ] as const) {
+      expect(takeResult(due, { ...win, score: sets, legs: all }).due).toBeNull();
+    }
     expect(() => takeResult(entered, win)).toThrow("no match");
   });
 
@@ -190,6 +346,15 @@ describe("the player's match", () => {
     const [a, b] = [others(takeResult(due, win)), others(takeResult(due, lose))];
     const changed = a?.filter((m, i) => JSON.stringify(m) !== JSON.stringify(b?.[i]));
     expect(changed).toHaveLength(1);
+  });
+
+  it("leaves the player's form to the career", () => {
+    const set = changePlayer(entered, { form: 2.5 });
+    const rival = due.due?.opponent as number;
+    const after = playWeek(set);
+    expect(after.draws.some((d) => d.field.includes(set.playerId as number))).toBe(true);
+    expect(personOf(after, set.playerId as number).form).toBe(2.5);
+    expect(personOf(after, rival).form).not.toBe(personOf(set, rival).form);
   });
 
   it("is simulated the same whether it is asked for or the week just goes by", () => {
@@ -274,8 +439,10 @@ it("offers the functions the others were promised", async () => {
     ...(await import("../ranking/ranking")),
     calendar,
     checkEntry,
+    checkLeave,
     enterEvent,
     leaveEvent,
+    clearLapsed,
     playOn,
     playWeek,
     takeResult,

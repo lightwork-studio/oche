@@ -6,8 +6,15 @@ import {
   readObject,
   readString,
 } from "../../plain";
-import { planOf, WEEKS, weekIndex } from "../tour/calendar";
-import type { EventDraw, EventId, EventKind, PlayerMatch, TourMatch } from "../tour/types";
+import { eventOf, WEEKS, weekIndex } from "../tour/calendar";
+import type {
+  DrawRound,
+  EventDraw,
+  EventId,
+  EventKind,
+  PlayerMatch,
+  TourMatch,
+} from "../tour/types";
 import { checkWorld } from "./check";
 import { countryOf } from "./names";
 import {
@@ -52,6 +59,7 @@ export function packWorld(world: World): JsonValue {
     nextId: world.nextId,
     playerId: world.playerId,
     entries: world.entries,
+    lapsed: world.lapsed,
     running: world.running.map(packDraw),
     due: world.due === null ? null : { ...world.due },
     draws: world.draws.map(packDraw),
@@ -147,9 +155,46 @@ function int(value: unknown, path: string, min = 0, max = Number.MAX_SAFE_INTEGE
 
 const personId = (value: unknown, path: string): PersonId => int(value, path, 1);
 
-/** An ID some season has: `planOf` throws for any other. */
-const eventId = (value: unknown, path: string): EventId =>
-  planOf(readString(value, path, { maxLength: 60, pattern: /^-?\d{1,4}:/ })).id;
+interface Event {
+  readonly id: EventId;
+  readonly kind: EventKind;
+  readonly season: number;
+  /** The week it ends in, through all seasons. */
+  readonly at: number;
+}
+
+/** Seasons from the first to the last that something in a save can be of. */
+type Seasons = readonly [from: number, to: number];
+
+/** An event of one of the seasons. */
+function readEvent(value: unknown, path: string, [from, to]: Seasons): Event {
+  const id = readString(value, path, { maxLength: 60 });
+  const event = eventOf(id);
+  if (event === null || event.season < from || event.season > to) {
+    throw new RangeError(`${path} isn't an event of these seasons`);
+  }
+  const { season, like } = event;
+  const at = weekIndex(season, like.week + (like.rounds.at(-1)?.week ?? 0));
+  return { id, kind: like.kind, season, at };
+}
+
+/**
+ * The longest a list can be, above what the game makes, so that a file made to be slow is refused
+ * before it is read.
+ */
+const MOST = {
+  people: 20_000,
+  entries: 500,
+  lapsed: 700,
+  running: 20,
+  draws: 100,
+  rounds: 9,
+  matches: 128,
+  field: 256,
+  results: 1000,
+  /** For each season: as many as it has events. */
+  titles: 210,
+} as const;
 
 /** A row with a given number of cells. */
 function row(value: unknown, path: string, least: number, most = least): unknown[] {
@@ -169,6 +214,7 @@ function unpack(value: unknown): World {
     "nextId",
     "playerId",
     "entries",
+    "lapsed",
     "running",
     "due",
     "draws",
@@ -179,29 +225,52 @@ function unpack(value: unknown): World {
     "pub",
   ]);
   if (o.version !== WORLD_VERSION) throw new RangeError("a world of another version");
+  const season = int(o.season, "season", -1, 1000);
+  const now: Seasons = [season, season];
   const school = row(o.school, "school", 2);
   const pub = readObject(o.pub, "pub", ["season", "champions", "teams"]);
   return {
     version: WORLD_VERSION,
     seed: readString(o.seed, "seed", { maxLength: SEED_LENGTH }),
-    season: int(o.season, "season", -1, 1000),
+    season,
     week: int(o.week, "week", 1, WEEKS),
     session: int(o.session, "session"),
-    people: readList(o.people, "people", readPerson),
+    people: readList(o.people, "people", readPerson, MOST.people),
     nextId: personId(o.nextId, "nextId"),
     playerId: readNullable(o.playerId, "playerId", personId),
-    entries: readList(o.entries, "entries", eventId),
-    running: readList(o.running, "running", readDraw),
-    due: readNullable(o.due, "due", readDue),
-    draws: readList(o.draws, "draws", readDraw),
-    results: readList(o.results, "results", readResult),
-    titles: readList(o.titles, "titles", readTitle),
+    entries: readList(
+      o.entries,
+      "entries",
+      (v, at) => readEvent(v, at, [season, season + 1]).id,
+      MOST.entries,
+    ),
+    lapsed: readList(
+      o.lapsed,
+      "lapsed",
+      (v, at) => readEvent(v, at, [season - 1, season + 1]).id,
+      MOST.lapsed,
+    ),
+    running: readList(o.running, "running", (v, at) => readDraw(v, at, now), MOST.running),
+    due: readNullable(o.due, "due", (v, at) => readDue(v, at, now)),
+    draws: readList(o.draws, "draws", (v, at) => readDraw(v, at, [season - 1, season]), MOST.draws),
+    results: readList(
+      o.results,
+      "results",
+      (v, at) => readResult(v, at, [season - 2, season]),
+      MOST.results,
+    ),
+    titles: readList(
+      o.titles,
+      "titles",
+      (v, at) => readTitle(v, at, [-1, season]),
+      MOST.titles * (season + 2),
+    ),
     school: { first: readTable(school[0], "first"), final: readTable(school[1], "final") },
     thursday: readTable(o.thursday, "thursday"),
     pub: {
       season: int(pub.season, "pub.season", -2, 1000),
       champions: readNullable(pub.champions, "champions", readName),
-      teams: readList(pub.teams, "pub.teams", readTeam),
+      teams: readList(pub.teams, "pub.teams", readTeam, 20),
     },
   };
 }
@@ -211,14 +280,15 @@ function readName(value: unknown, path: string): string {
 }
 
 function readTable(value: unknown, path: string): Standing[] {
-  return readList(value, path, (v, at) => {
+  const read = (v: unknown, at: string): Standing => {
     const [person, points, legs] = row(v, at, 3);
     return {
       person: personId(person, at),
       points: int(points, at),
       legs: readNumber(legs, at, { integer: true }),
     };
-  });
+  };
+  return readList(value, path, read, MOST.field);
 }
 
 function readTeam(value: unknown, path: string): PubTeam {
@@ -283,67 +353,62 @@ function readCard(value: unknown, path: string): Card {
   return { since: int(since, path, -1), until: int(until, path, -1) };
 }
 
-/** The week an event ends in, through all seasons. */
-function endOf(event: EventId): number {
-  const { season, week, rounds } = planOf(event);
-  return weekIndex(season, week + (rounds.at(-1)?.week ?? 0));
-}
+const readPeople = (value: unknown, path: string): PersonId[] =>
+  readList(value, path, personId, MOST.field);
 
-const kindOf = (event: EventId): EventKind => planOf(event).kind;
-
-function readResult(value: unknown, path: string): EventResult {
+function readResult(value: unknown, path: string, seasons: Seasons): EventResult {
   const [event, winner, finalist, through, paid, uncounted] = row(value, path, 5, 6);
-  const id = eventId(event, `${path}.id`);
-  const cells = readList(paid, `${path}.payments`, (v) => v);
+  const { id, kind, at } = readEvent(event, `${path}.id`, seasons);
+  const cells = readList(paid, `${path}.payments`, (v) => v, MOST.field);
   if (cells.length % 2 !== 0) throw new RangeError(`${path}.payments has a wrong size`);
   const payments: Payment[] = [];
   for (let i = 0; i < cells.length; i += 2) {
     const amount = int(cells[i], `${path}.amount`, 1);
-    for (const person of readList(cells[i + 1], `${path}.paid`, personId)) {
+    for (const person of readPeople(cells[i + 1], `${path}.paid`)) {
       payments.push([person, amount]);
     }
   }
   return {
     id,
-    kind: kindOf(id),
-    at: endOf(id),
+    kind,
+    at,
     winner: readNullable(winner, `${path}.winner`, personId),
     finalist: readNullable(finalist, `${path}.finalist`, personId),
-    through: readList(through, `${path}.through`, personId),
+    through: readPeople(through, `${path}.through`),
     payments,
-    ...(uncounted === undefined
-      ? {}
-      : { uncounted: readList(uncounted, `${path}.uncounted`, personId) }),
+    ...(uncounted === undefined ? {} : { uncounted: readPeople(uncounted, `${path}.uncounted`) }),
   };
 }
 
-function readTitle(value: unknown, path: string): Title {
+function readTitle(value: unknown, path: string, seasons: Seasons): Title {
   const [event, winner, finalist] = row(value, path, 3);
-  const id = eventId(event, path);
+  const { id, kind, season } = readEvent(event, path, seasons);
   return {
-    season: planOf(id).season,
+    season,
     id,
-    kind: kindOf(id),
+    kind,
     winner: personId(winner, path),
     finalist: personId(finalist, path),
   };
 }
 
-function readDraw(value: unknown, path: string): EventDraw {
+function readDraw(value: unknown, path: string, seasons: Seasons): EventDraw {
   const [event, field, seeds, rounds] = row(value, path, 4);
-  const id = eventId(event, `${path}.id`);
+  const { id, kind } = readEvent(event, `${path}.id`, seasons);
   return {
     id,
-    kind: kindOf(id),
-    field: readList(field, `${path}.field`, personId, 256),
+    kind,
+    field: readPeople(field, `${path}.field`),
     seeds: int(seeds, `${path}.seeds`),
-    rounds: readList(rounds, `${path}.rounds`, (v, at) => {
-      const [kind, matches] = row(v, at, 2);
-      return {
-        kind: ROUND_KINDS[int(kind, at, 0, ROUND_KINDS.length - 1)] as (typeof ROUND_KINDS)[number],
-        matches: readList(matches, at, readMatch, 256),
-      };
-    }),
+    rounds: readList(rounds, `${path}.rounds`, readRound, MOST.rounds),
+  };
+}
+
+function readRound(value: unknown, path: string): DrawRound {
+  const [kind, matches] = row(value, path, 2);
+  return {
+    kind: ROUND_KINDS[int(kind, path, 0, ROUND_KINDS.length - 1)] as DrawRound["kind"],
+    matches: readList(matches, path, readMatch, MOST.matches),
   };
 }
 
@@ -368,7 +433,7 @@ function readMatch(value: unknown, path: string): TourMatch {
   };
 }
 
-function readDue(value: unknown, path: string): PlayerMatch {
+function readDue(value: unknown, path: string, seasons: Seasons): PlayerMatch {
   const o = readObject(value, path, [
     "event",
     "round",
@@ -378,7 +443,7 @@ function readDue(value: unknown, path: string): PlayerMatch {
     "playerStarts",
   ]);
   return {
-    event: eventId(o.event, `${path}.event`),
+    event: readEvent(o.event, `${path}.event`, seasons).id,
     round: int(o.round, `${path}.round`),
     match: int(o.match, `${path}.match`),
     opponent: personId(o.opponent, `${path}.opponent`),

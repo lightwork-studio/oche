@@ -40,6 +40,7 @@ export function emptyWorld(seed: string): World {
     session: 0,
     nextId,
     entries: [],
+    lapsed: [],
     running: [],
     due: null,
     draws: [],
