@@ -44,9 +44,51 @@ export const DRILL_TEXTS: Readonly<
   },
 });
 
-/** Points for one slot at 0, before anything else counts. */
+/**
+ * Points for one slot at 0, before anything else counts. The two numbers here set the pace of a career.
+ *
+ * This is what comes of them, and of `DIFFICULTY_TABLE`, from
+ * `pnpm sim:careers table 10 <difficulty> <seed>` with the seeds one, two and three: the first season that
+ * ended with the card and in the top 64, 32 and 8, and the first with a big title and the World
+ * Championship. A dash is not within ten seasons. "Plain" is skill 3 as well, but never changes the plan
+ * and gives every message its first answer. The others plan well.
+ *
+ *     skill        card   top 64   top 32    top 8  big title    world
+ *
+ * Amateur:
+ *
+ *     2           3/4/5    3/5/5    4/6/6    4/7/7      4/8/7    4/-/7
+ *     plain       3/4/3    3/4/3    4/4/3    4/4/4      4/4/3    4/4/4
+ *     3           2/2/2    2/2/3    2/3/3    3/3/3      2/3/3    6/7/6
+ *     4           2/2/2    2/2/2    2/2/2    2/2/2      2/2/2    2/2/2
+ *     5           1/1/2    2/2/2    2/2/2    2/2/2      2/2/2    2/2/2
+ *
+ * Semi-pro:
+ *
+ *     2           7/8/-    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ *     plain       4/5/5    4/5/5    4/6/5    6/6/6      8/6/6    -/6/-
+ *     3           3/3/4    5/5/5    5/6/5    6/6/8      6/6/5    8/-/-
+ *     4           2/2/2    3/2/2    3/2/2    3/2/3      4/2/2    -/5/3
+ *     5           2/2/2    2/2/2    2/2/2    2/2/3      3/2/2    5/4/3
+ *
+ * Professional:
+ *
+ *     2           9/-/7    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ *     plain       9/6/6    9/7/7    -/-/-    -/-/-      -/-/-    -/-/-
+ *     3           4/6/4    6/7/5    9/8/7   -/10/-      -/-/-    -/-/-
+ *     4           2/2/2    3/3/3    4/3/3    5/4/4      6/3/5    -/-/6
+ *     5           2/2/2    2/2/3    2/2/4    3/2/5      5/2/7    7/2/-
+ *
+ * World class:
+ *
+ *     2           -/-/-    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ *     plain       -/-/-    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ *     3           -/-/-    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ *     4           -/-/-    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ *     5           3/2/2    -/-/-    -/-/-    -/-/-      -/-/-    -/-/-
+ */
 const POINTS_PER_SLOT = 3.6;
-/** How fast that shrinks on the way to 100. */
+/** How fast the points shrink on the way to 100. */
 const STEEPNESS = 1.25;
 
 export const TRAINING_SPEED: Readonly<Record<TrainingSpeed, number>> = Object.freeze({
