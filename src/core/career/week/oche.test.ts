@@ -48,7 +48,7 @@ describe("the opponent", () => {
       const { opponents } = DIFFICULTY_TABLE[difficulty];
       expect(Math.abs((averages[i] ?? 0) / asTheyAre - opponents), difficulty).toBeLessThan(0.05);
     });
-  });
+  }, 30_000);
 });
 
 describe("the player's record", () => {

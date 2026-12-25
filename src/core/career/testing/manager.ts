@@ -65,9 +65,13 @@ export function careerManager(api: CareerApi, options: ManagerOptions = {}): Man
 /**
  * Somebody who makes ordinary choices and thinks about none of them twice: the plan stays what the career
  * began with, every question gets the answer that comes first, and money goes wherever it is asked for.
- * The one thing they do themselves is to put the School in the plan once it has written.
+ * What they do themselves is what the game points them to: they put the opens in the plan once they are
+ * ready for them, and the School once it has written. An `untouched` plan doesn't even get that.
  */
-export function plainManager(api: CareerApi, options: ManagerOptions = {}): Manager {
+export function plainManager(
+  api: CareerApi,
+  options: ManagerOptions & { readonly untouched?: boolean } = {},
+): Manager {
   const { step } = careerManager(api, options);
   return {
     step(career) {
@@ -77,10 +81,14 @@ export function plainManager(api: CareerApi, options: ManagerOptions = {}): Mana
         return api.answer(career, waits.message.id, first?.id ?? "");
       }
       if (waits.kind !== "week") return step(career);
+      if (options.untouched || career.week.stage !== "plan") return api.goOn(career);
       const { enter } = career.plan;
       const knows = career.messages.some((m) => m.cause.type === "school-ahead");
-      return knows && !enter.includes("school-first") && career.week.stage === "plan"
-        ? api.setPlan(career, { enter: [...enter, "school-first"] })
+      const more: EventKind[] = [];
+      if (api.openTip(career)?.ready) more.push("open");
+      if (knows && !enter.includes("school-first")) more.push("school-first");
+      return more.length > 0
+        ? api.setPlan(career, { enter: [...enter, ...more] })
         : api.goOn(career);
     },
   };

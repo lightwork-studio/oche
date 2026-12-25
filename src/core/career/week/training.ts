@@ -5,8 +5,8 @@ import type { Activity, Belongings, DrillKind, Gains, TrainingSpeed } from "../t
 /**
  * How a player gets better, tired and fresh again.
  *
- * A training slot is worth a number of points that shrinks the better the player already is: from 80 on
- * a single point takes weeks. It goes by age, by the options, by the room and the coach, by how fresh
+ * A training slot is worth a number of points that shrinks the better the player already is: a point at
+ * 90 takes about six times what it takes at the start. It goes by age, by the options, by the room and the coach, by how fresh
  * the player is, and by how well a drill went if it was played. Matches teach by the same rule, in what
  * they asked for.
  */
@@ -87,9 +87,9 @@ export const DRILL_TEXTS: Readonly<
  *     4           2/4/3    3/6/7    4/6/-    -/-/-      -/6/-    -/-/-
  *     5           2/3/2    2/4/4    3/5/4    9/6/4      8/-/4    -/-/4
  */
-const POINTS_PER_SLOT = 3.6;
+const POINTS_PER_SLOT = 2.2;
 /** How fast the points shrink on the way to 100. */
-const STEEPNESS = 1.25;
+const STEEPNESS = 0.9;
 
 export const TRAINING_SPEED: Readonly<Record<TrainingSpeed, number>> = Object.freeze({
   slow: 0.6,

@@ -4,6 +4,7 @@ import { strengthOf } from "./player/form";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
 import type { TourApi } from "./tour/api";
 import { planOf, WEEKS } from "./tour/calendar";
+import type { EventKind } from "./tour/types";
 import {
   type Activity,
   CAREER_VERSION,
@@ -15,7 +16,15 @@ import {
   type NewCareer,
   SLOTS,
 } from "./types";
-import { accept, enter, enterPlanned, leave, previewEvent, previewLeave } from "./week/entries";
+import {
+  accept,
+  enter,
+  enterPlanned,
+  leave,
+  openTip,
+  previewEvent,
+  previewLeave,
+} from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
 import { choicesOf, openQuestion, tell, viewMessage, withoutJob } from "./week/messages";
 import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
@@ -49,6 +58,12 @@ export const FIRST_PLAN: readonly Activity[] = Object.freeze([
   { do: "rest" },
   { do: "work" },
 ] as const);
+
+/**
+ * What it enters by itself: the pub league alone. The opens are too strong for a beginner, and the player
+ * adds them when it is time (`CareerApi.openTip`).
+ */
+export const FIRST_ENTRIES: readonly EventKind[] = Object.freeze(["pub"] as const);
 
 export function careerApi(tour: TourApi): CareerApi {
   const goOn = (career: Career): Career => {
@@ -100,6 +115,7 @@ export function careerApi(tour: TourApi): CareerApi {
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
     previewLeave: (career, event) => previewLeave(tour, career, event),
+    openTip: (career) => openTip(tour, career),
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),
 
@@ -358,7 +374,7 @@ function create(tour: TourApi, player: NewCareer): Career {
     ...opened,
     options,
     money: { ...NO_MONEY, account: FIRST_MONEY },
-    plan: { standing: FIRST_PLAN, thisWeek: null, enter: ["pub", "open"] },
+    plan: { standing: FIRST_PLAN, thisWeek: null, enter: FIRST_ENTRIES },
     declined: [],
     week: { stage: "plan", done: [], booked: [], opened },
     lastWeek: null,
