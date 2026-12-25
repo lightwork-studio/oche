@@ -11,12 +11,15 @@ import type { EventDraw, EventId, EventKind, PlayerMatch, TourMatch } from "../t
 import { checkWorld } from "./check";
 import { countryOf } from "./names";
 import {
+  AGES,
   type Card,
   type EventResult,
+  NAME_LENGTH,
   type Payment,
   type Person,
   type PersonId,
   type PubTeam,
+  SEED_LENGTH,
   type SeasonLine,
   type Standing,
   type Style,
@@ -180,7 +183,7 @@ function unpack(value: unknown): World {
   const pub = readObject(o.pub, "pub", ["season", "champions", "teams"]);
   return {
     version: WORLD_VERSION,
-    seed: readString(o.seed, "seed", { maxLength: 200 }),
+    seed: readString(o.seed, "seed", { maxLength: SEED_LENGTH }),
     season: int(o.season, "season", -1, 1000),
     week: int(o.week, "week", 1, WEEKS),
     session: int(o.session, "session"),
@@ -204,7 +207,7 @@ function unpack(value: unknown): World {
 }
 
 function readName(value: unknown, path: string): string {
-  return readString(value, path, { maxLength: 80 });
+  return readString(value, path, { maxLength: NAME_LENGTH });
 }
 
 function readTable(value: unknown, path: string): Standing[] {
@@ -240,7 +243,7 @@ function readPerson(value: unknown, path: string): Person {
     last: readName(c[2], `${path}.last`),
     nickname: readName(c[3], `${path}.nickname`),
     country: countryOf(code).code,
-    age: int(c[5], `${path}.age`, 10, 120),
+    age: int(c[5], `${path}.age`, ...AGES),
     average: readNumber(c[6], `${path}.average`, { min: 10, max: 120 }),
     finishing: readNumber(c[7], `${path}.finishing`, { min: 0.01, max: 0.7 }),
     nerve: readNumber(c[8], `${path}.nerve`, { min: 0, max: 100 }),

@@ -65,7 +65,7 @@ function barred(world: World, plan: EventPlan, player: Person): NoEntry | null {
       return player.card === null ? null : "has-card";
     case "school-first":
       if (player.card !== null) return "has-card";
-      return schoolExempt(world).has(player.id) ? "skips-this" : null;
+      return schoolExempt(world, plan.season).has(player.id) ? "skips-this" : null;
     case "pub":
     case "open":
     case "challenge":
@@ -94,7 +94,7 @@ function routeInto(world: World, plan: EventPlan, player: Person): EntryRoute | 
 
 /** The School's final stage: for some at once, for the others through its first stage. */
 function schoolRoute(world: World, plan: EventPlan, player: Person): EntryRoute | null {
-  if (schoolExempt(world).has(player.id)) return "field";
+  if (schoolExempt(world, plan.season).has(player.id)) return "field";
   const first = calendar(plan.season).find((p) => p.kind === "school-first");
   if (first !== undefined && !hasBegun(world, first)) return "qualifier";
   return fieldOf(world, plan).players.includes(player.id) ? "field" : null;
@@ -106,6 +106,8 @@ export function checkEntry(world: World, event: EventId): EntryCheck {
   const player = world.playerId === null ? undefined : livingById(world.people).get(world.playerId);
   if (player === undefined) return no("no-player");
   if (hasBegun(world, plan)) return no("started");
+  // Nobody can say yet who plays in two years.
+  if (plan.season > world.season + 1) return no("not-qualified");
   const why = barred(world, plan, player);
   if (why !== null) return no(why);
   if (clashes(world, plan)) return no("same-days");
