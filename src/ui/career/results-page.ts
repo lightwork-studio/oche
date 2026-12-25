@@ -106,7 +106,8 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
   const draw = (): void => {
     const source = hands.source();
     const events = lastEvents(source);
-    event ??= events[0] ?? null;
+    // The last one is what the bar at the top says, too.
+    event ??= events.at(-1) ?? null;
     const view = event === null ? null : eventResultOf(source, event);
     if (view === null) {
       element.replaceChildren(
