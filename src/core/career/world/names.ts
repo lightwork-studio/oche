@@ -254,7 +254,7 @@ export function countryOf(code: CountryCode): Country {
 }
 
 const NICKNAMES = list(
-  "Anvil Badger Banker Barge Beacon Bishop Blacksmith Bookkeeper Bulldozer Butcher Cannonball Captain Carpenter Chalk Chimney Clock Cobbler Comet Cooper Crane Crow Dentist Diplomat Doorman Driller Engine Falcon Farmer Ferryman Foreman Fox Furnace Gardener Gentleman Glacier Grocer Hammer Harbour Hawk Hedgehog Heron Highlander Joiner Judge Kettle Landlord Lantern Librarian Lighthouse Locksmith Lorry Magpie Mason Metronome Miller Miner Moose Needle Orchard Otter Owl Pendulum Piston Plumber Postman Professor Quarry Raven Rocket Roofer Saddler Sailor Schoolmaster Sexton Shepherd Signalman Snowman Spanner Stork Surgeon Tailor Teapot Thunder Tiler Tinker Tower Tractor Undertaker Usher Vicar Walrus Wardrobe Watchmaker Weaver Whistle",
+  "Anvil Badger Banker Barge Beacon Bishop Blacksmith Bookkeeper Bulldozer Butcher Cannonball Carpenter Chalk Chimney Clock Cobbler Comet Cooper Crane Crow Dentist Diplomat Doorman Driller Engine Farmer Ferryman Foreman Fox Furnace Gardener Gentleman Glacier Grocer Harbour Hedgehog Heron Joiner Judge Kettle Landlord Lantern Librarian Lighthouse Locksmith Lorry Magpie Mason Metronome Miller Miner Moose Needle Orchard Otter Owl Pendulum Piston Plumber Postman Professor Quarry Raven Roofer Saddler Sailor Schoolmaster Sexton Shepherd Signalman Snowman Spanner Stork Surgeon Tailor Teapot Tiler Tinker Tower Tractor Undertaker Usher Vicar Walrus Wardrobe Watchmaker Weaver Whistle",
 );
 
 const ADJECTIVES = list(
