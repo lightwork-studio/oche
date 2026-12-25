@@ -129,7 +129,8 @@ export function createCrowdView(id: RoomId, boardRadius: number): CrowdView {
     mesh.geometry.getAttribute("skin").setXYZ(index, colour.r, colour.g, colour.b);
   };
   people.forEach((person, i) => {
-    cloth.setHex(clothes[rng.int(0, clothes.length - 1)] ?? 0x444444);
+    const dealt = clothes[rng.int(0, clothes.length - 1)] ?? 0x444444;
+    cloth.setHex(places[i]?.clothes ?? dealt);
     cloth.multiplyScalar(0.8 + 0.4 * rng.next());
     // Skin and hair of every shade, all of them dark against the light.
     skin.setHSL(0.06, 0.35, 0.1 + 0.2 * rng.next());

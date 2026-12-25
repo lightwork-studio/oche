@@ -25,6 +25,8 @@ export interface Place {
   readonly facing?: number;
   /** Who it is, when it matters. Otherwise the venue's own mix decides. */
   readonly wears?: Headwear | "nothing";
+  /** The colour of their clothes, when it matters. Otherwise it is one of the venue's. */
+  readonly clothes?: number;
 }
 
 export interface Rim {
@@ -112,23 +114,27 @@ const stageCrowd = (light: number, clothes: readonly number[]): Crowd => ({
   fanfare: "confetti",
 });
 
+const HALL_SHIRTS = [0x2f6b56, 0x8f2f36, 0xd49a35, 0x28455e] as const;
+
 const HALL_CROWDS: Readonly<Record<HallId, Crowd>> = {
   // A working day: a few who wait for their own match, and the ones at the other boards.
   "sports-hall": {
     places: [
       { x: -0.125, y: -0.45, z: 0.85, size: 0.33, facing: 0.15, wears: "flat-cap" },
-      { x: 0.005, y: -0.47, z: 0.95, size: 0.32, facing: 0.3, wears: "bun" },
       { x: 0.13, y: -0.455, z: 0.86, size: 0.32, facing: -0.2, wears: "nothing" },
+      // The players on the next boards, each in the shirt of another club.
       ...[-4.1, -2.35, -1.75, 1.9, 2.5, 4.3].map((x, i) => ({
+        clothes: HALL_SHIRTS[i % HALL_SHIRTS.length],
         x: (x * OCHE_DISTANCE) / (OCHE_DISTANCE + 3.7),
         y: -0.012 - 0.014 * (i % 3),
         z: -3.7,
         size: 1.05,
         facing: (x < 0 ? 0.25 : -0.25) * ((i % 2) * 2 - 1),
       })),
+      { x: 0.005, y: -0.47, z: 0.95, size: 0.32, facing: 0.3, wears: "bun" },
     ],
     wears: ["nothing", "nothing", "curls", "long-hair"],
-    clothes: [0x8f2f36, 0x28455e, 0xd49a35, 0x2f6b56],
+    clothes: HALL_SHIRTS,
     rims: [LAMP, { colour: 0xcff4e4, from: [0.3, 0.9, 0.2], strength: 0.7 }],
     fanfare: "beer-mats",
   },
