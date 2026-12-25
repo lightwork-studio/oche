@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { DisplayState } from "../src/platform/desktop";
 import { focused, PAD, plugIn, tap } from "./gamepad";
 import {
   advance,
@@ -306,13 +307,17 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   expect(await filesOfRun()).toEqual(before);
 
   // The title is as full as it gets now.
-  const faults: string[] = [];
-  for (const [width, height] of WINDOWS) {
-    await page.setViewportSize({ width, height });
-    await drawFrame(page);
-    faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
-  }
-  expect(faults).toEqual([]);
+  const faultsOfTitle = async () => {
+    const faults: string[] = [];
+    for (const [width, height] of WINDOWS) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
+    }
+    return faults;
+  };
+  await expect(page.getByTestId("start-lesson")).toBeVisible();
+  expect(await faultsOfTitle()).toEqual([]);
 
   await page.getByTestId("continue-run").click();
   await advance(page, 600);
@@ -327,6 +332,34 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await pickStyle(page);
   await advance(page, 600);
   expect(await seedOfRun()).toBe("typed-1");
+
+  // The desktop game's title has a way out of the game as well.
+  await page.addInitScript(() => {
+    const size = { width: 1280, height: 720 };
+    const state: DisplayState = {
+      ...{ mode: "windowed", resolution: size, resolutions: [size] },
+      ...{ vsync: true, vsyncNow: true, kept: true },
+    };
+    const key = (area: string, name: string): string =>
+      area === "saves" ? `oche.save.${name}` : `oche.${name}`;
+    Object.assign(window, {
+      ocheDesktop: {
+        storage: {
+          read: (area: string, name: string) => localStorage.getItem(key(area, name)),
+          write: (area: string, name: string, text: string) =>
+            localStorage.setItem(key(area, name), text),
+        },
+        display: { get: () => state, set: () => state, onChange: () => () => {} },
+        quit: () => {},
+      },
+    });
+  });
+  await page.reload();
+  await waitForReady(page);
+  for (const id of ["continue-run", "start-lesson", "open-career", "quit-game"]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+  expect(await faultsOfTitle()).toEqual([]);
 });
 
 const WINDOWS = [
