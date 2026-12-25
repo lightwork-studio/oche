@@ -3,6 +3,11 @@ import { checkoutSolver } from "../../ai/checkout";
 import { createBoardGeometry } from "../../board/geometry";
 import type { Hit } from "../../board/hit-test";
 import { currentLeg, replay } from "../../match/match";
+import { createRng } from "../../rng";
+import { playOn, SETUP } from "./fixtures";
+import { type LegRecord, startCareerMatch } from "./match";
+import type { MatchSetup } from "./setup";
+import { simulateLegs, simulateRest } from "./simulate";
 import { type LegTally, readTally, statsOf, tallyOf } from "./tally";
 
 const solver = checkoutSolver(createBoardGeometry());
@@ -75,6 +80,44 @@ describe("a saved tally", () => {
     expect(good.checkout).toBe(141);
     expect(readTally({ ...good }, "t")).toEqual(good);
   });
+
+  it("comes back when the winning visit was a big one of two darts", () => {
+    const eleven = thrown("T20 T20 S20 | T20 T20 S20 | T20 T20 S1 | T20 D20");
+    expect(eleven).toMatchObject({ darts: 11, s140: 2, s100: 2, checkout: 100 });
+    expect(readTally({ ...eleven }, "t")).toEqual(eleven);
+    // But three darts it takes for any other.
+    expect(() => readTally({ ...eleven, s100: 3 }, "t")).toThrow(RangeError);
+  });
+
+  it("comes back whatever was thrown, by the best too", () => {
+    let big = 0;
+    const comesBack = (legs: readonly LegRecord[]): void => {
+      for (const t of legs.flatMap((l) => [...l.tallies, ...(l.thrown ? [l.thrown] : [])])) {
+        expect(readTally(JSON.parse(JSON.stringify(t)), "t")).toEqual(t);
+        if (t.checkout !== null && 3 * (t.s180 + t.s140 + t.s100) > t.darts) big++;
+      }
+    };
+    for (const average of [15, 100, 140]) {
+      const profile = { average, checkoutRate: average / 180 };
+      const opponent = { name: "As good", profile, nerve: 50 };
+      for (const doubleIn of [undefined, true] as const) {
+        const length = { legs: 60, ...(doubleIn === undefined ? {} : { doubleIn }) };
+        const setup: MatchSetup = { ...SETUP, length, opponent };
+        comesBack(simulateLegs(setup, profile, createRng(`all${average}`)));
+        // From here a 180 leaves 100, which the best often take out with two darts.
+        const near = { ...setup, startScore: 280 };
+        comesBack(simulateLegs(near, profile, createRng(`near${average}`)));
+        // Joined late, played, left with the player throwing, and simulated to the end.
+        const short: MatchSetup = { ...setup, length: { ...length, legs: 3 } };
+        const rng = createRng(`joined${average}`);
+        const one = simulateLegs(short, profile, rng, [], (_, legs) => legs.length === 1);
+        const joined = startCareerMatch(short, rng, one);
+        const { match } = playOn(joined, rng, (m) => m.play.timeMs > 35_000);
+        comesBack(match.score.winner === null ? simulateRest(match, profile, rng) : match.legs);
+      }
+    }
+    expect(big).toBeGreaterThan(0);
+  }, 30_000);
 
   it.each<Partial<LegTally>>([
     { darts: 1 },

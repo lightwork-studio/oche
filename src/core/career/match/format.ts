@@ -1,4 +1,4 @@
-import { readBoolean, readNumber, readObject } from "../../plain";
+import { DataError, readBoolean, readNumber, readObject } from "../../plain";
 import type { LengthSize, MatchLength } from "../tour/types";
 
 /**
@@ -46,8 +46,17 @@ export function lengthText({ legs, sets }: MatchLength): string {
 /** More legs or sets than any match has. */
 const MOST = 99;
 
+/** More legs than any match has. A save holds no more, so no match can be set up that might take them. */
+export const MOST_LEGS = 1000;
+
+/** The most legs a match can take: every set goes to its last leg, and the last one as far as it can. */
+export function mostLegsOf({ legs, sets = 1, clear = 0 }: MatchLength): number {
+  return (2 * sets - 2) * (2 * legs - 1) + 2 * (legs + clear) - 1;
+}
+
 /** Throws a `RangeError` for a length that can't be played. */
-export function assertLength({ legs, sets, clear }: MatchLength): void {
+export function assertLength(length: MatchLength): void {
+  const { legs, sets, clear } = length;
   for (const [what, n, least] of [
     ["legs", legs, 1],
     ["sets", sets ?? 1, 1],
@@ -57,6 +66,10 @@ export function assertLength({ legs, sets, clear }: MatchLength): void {
       throw new RangeError(`a match can't be to ${n} ${what}`);
     }
   }
+  const most = mostLegsOf(length);
+  if (most > MOST_LEGS) {
+    throw new RangeError(`a match can't take ${most} legs, only up to ${MOST_LEGS}`);
+  }
 }
 
 /** Reads a length from a save. */
@@ -64,7 +77,7 @@ export function readLength(value: unknown, path: string): MatchLength {
   const o = readObject(value, path, ["legs"], ["sets", "clear", "doubleIn"]);
   const whole = (v: unknown, name: string, min = 1): number =>
     readNumber(v, `${path}.${name}`, { min, max: MOST, integer: true });
-  return {
+  const length: MatchLength = {
     legs: whole(o.legs, "legs"),
     ...(o.sets === undefined ? {} : { sets: whole(o.sets, "sets") }),
     ...(o.clear === undefined ? {} : { clear: whole(o.clear, "clear", 0) }),
@@ -72,4 +85,9 @@ export function readLength(value: unknown, path: string): MatchLength {
       ? { doubleIn: true }
       : {}),
   };
+  const most = mostLegsOf(length);
+  if (most > MOST_LEGS) {
+    throw new DataError(`${path} can take ${most} legs, more than the ${MOST_LEGS} there can be`);
+  }
+  return length;
 }

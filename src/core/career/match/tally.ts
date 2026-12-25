@@ -187,6 +187,8 @@ export function readTally(value: unknown, path: string): LegTally {
     readNumber(v, p, { min: 2, max: HIGHEST_FINISH, integer: true }),
   );
   const big = t.s180 + t.s140 + t.s100;
+  // A big visit takes three darts, but the one that wins can do with two: 100 is T20, D20.
+  const spared = (t.checkout ?? 0) >= 100 ? 1 : 0;
   const possible =
     t.points <= BEST_DART * t.darts &&
     t.firstDarts === Math.min(9, t.darts) &&
@@ -194,7 +196,7 @@ export function readTally(value: unknown, path: string): LegTally {
     t.doubles + t.starts <= t.darts + 1 &&
     t.doublesHit === (t.checkout === null ? 0 : 1) &&
     t.doublesHit <= t.doubles &&
-    3 * big <= t.darts &&
+    3 * big <= t.darts + spared &&
     180 * t.s180 + 140 * t.s140 + 100 * t.s100 <= t.points &&
     (t.checkout ?? 0) <= t.points;
   if (!possible) throw new DataError(`${path} isn't what anybody can throw in a leg`);
