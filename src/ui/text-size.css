@@ -371,7 +371,9 @@
     .hud-offer-buy {
     margin-right: calc(-6 * var(--u));
     margin-left: calc(-6 * var(--u));
-    letter-spacing: 0;
+    padding-right: 0;
+    padding-left: 0;
+    gap: var(--kit-space-1);
   }
 }
 

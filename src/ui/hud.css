@@ -1276,6 +1276,14 @@
   letter-spacing: 0.06em;
 }
 
+/* The narrower cards have no more room for "Slots full" beside the price of a legendary. */
+@media (max-aspect-ratio: 8 / 5) {
+  .hud-offer .hud-offer-buy {
+    gap: var(--kit-space-2);
+    letter-spacing: 0;
+  }
+}
+
 /* An upgrade's set traits: small tags with the set's icon, in the ink of what they are on. */
 .hud-traits {
   display: flex;
