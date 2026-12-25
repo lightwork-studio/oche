@@ -16,14 +16,19 @@ type Goals = readonly [start: Goal, middle: Goal, best: Goal];
 const goals = (...all: readonly (readonly [par: number, full: number])[]): Goals =>
   all.map(([par, full]) => ({ par, full })) as unknown as Goals;
 
+/**
+ * Measured with `pnpm sim:drills`: a test player of skill 1 scores about par, one of skill 3 comes a bit over
+ * half way, and one of skill 5 close to full. Measure again whenever the hand or its weights change, and then
+ * change only these numbers.
+ */
 export const DRILL_GOALS: Readonly<Record<DrillKind, Goals>> = Object.freeze({
-  clock: goals([60, 40], [40, 28], [30, 22]),
-  "hundred-at-twenty": goals([200, 500], [400, 900], [600, 1200]),
-  "doubles-ladder": goals([60, 160], [120, 300], [200, 400]),
-  "one-two-one": goals([121, 123], [122, 125], [123, 126]),
-  pressure: goals([0, 30], [15, 60], [30, 80]),
-  "long-breath": goals([30, 120], [100, 250], [200, 450]),
-  "practice-match": goals([25, 45], [45, 75], [70, 100]),
+  clock: goals([50, 25], [36, 20], [25, 20]),
+  "hundred-at-twenty": goals([200, 560], [360, 1100], [600, 1240]),
+  "doubles-ladder": goals([5, 45], [22, 130], [66, 180]),
+  "one-two-one": goals([121, 122], [121, 125], [122, 125]),
+  pressure: goals([0, 16], [5, 50], [18, 70]),
+  "long-breath": goals([70, 130], [305, 410], [460, 590]),
+  "practice-match": goals([25, 45], [40, 85], [58, 110]),
 });
 
 /** What a drill asks of a player with these attributes: more, the better they are. */
