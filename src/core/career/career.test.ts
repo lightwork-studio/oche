@@ -60,6 +60,8 @@ describe("a whole career", () => {
       (now, before) => {
         expect(now.money.account).toBeGreaterThanOrEqual(0);
         expect(now.step).toBeGreaterThan(before.step);
+        // What lapsed is paid back in the step that brought it: the world names each event only once.
+        expect(now.world.lapsed).toEqual([]);
         for (const m of now.messages) {
           if (!seen.has(m.id)) {
             assertCaused(m, now, before);
@@ -295,6 +297,7 @@ describe("stopping and going on", () => {
         career = monkey(api, career, rng);
         const { account, debt } = career.money;
         expect(Math.min(account, debt)).toBe(0);
+        expect(career.world.lapsed).toEqual([]);
         if (i % 20 === 0) expect(reloaded(career)).toEqual(career);
       }
       expect(at(career)).toBeGreaterThan(at(from) + 8);

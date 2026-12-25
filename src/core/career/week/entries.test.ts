@@ -156,6 +156,19 @@ describe("an entry that lapses", () => {
     expect(some.week.booked.map((b) => b.event)).toEqual([second, open]);
   });
 
+  it("is paid back again when it was entered again", () => {
+    const open = "1:open-10";
+    let career = inWeek(amateur, 6);
+    for (const times of [1, 2]) {
+      const entered = api.enter(career, open);
+      const paid = account(career) - account(entered);
+      expect(paid).toBeGreaterThan(0);
+      career = without(entered, [open]);
+      expect([refunds(career), account(career)]).toEqual([times * paid, account(amateur)]);
+    }
+    expect(told(career)).toHaveLength(2);
+  });
+
   it("gives nothing back for the School's last days once the first have been played", () => {
     const december = inWeek(amateur, 51);
     const school = api.enter(december, "2:school-first-2");

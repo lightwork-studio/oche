@@ -151,7 +151,10 @@ function hasWon({ season, history }: Career, kind: EventKind): boolean {
   return titles.some((id) => planOf(id).kind === kind);
 }
 
-/** The career with `world` in place of its own: the player's prize money, titles and card with it. */
+/**
+ * The career with `world` in place of its own: the player's prize money, titles and card with it. Every
+ * world the tour has played on goes through here, so that what lapsed is paid back and cleared at once.
+ */
 export function settled(tour: TourApi, career: Career, world: World): Career {
   const id = idOf(world);
   const before = new Set(career.world.results.map((r) => r.id));
