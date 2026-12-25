@@ -54,10 +54,11 @@ export const meets = (seed: string, id: string): boolean =>
 
 /** The first of `boss-<id>`, `boss-<id>-1`, `boss-<id>-2` and so on whose run meets the boss `id`. */
 function meetingSeed(id: string): string {
-  for (let i = 0; ; i++) {
+  for (let i = 0; i < 1000; i++) {
     const seed = i === 0 ? `boss-${id}` : `boss-${id}-${i}`;
     if (meets(seed, id)) return seed;
   }
+  throw new Error(`no seed of 1000 meets ${id}`);
 }
 
 /** The boss `id` announced before their leg. */

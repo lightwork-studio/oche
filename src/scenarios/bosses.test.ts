@@ -51,7 +51,7 @@ describe("the boss scenarios", () => {
     expect(dot.marks.asked).toBeGreaterThan(0);
     expect(dot.quirkNow).toEqual([`The question: ${dot.marks.asked}`]);
     const osric = at("tide-caller").session;
-    expect(osric.quirkNow).toEqual(["Low water: wide doubles and bull"]);
+    expect(osric.quirkNow).toEqual(["Low water: wide doubles"]);
     const ring = (outer: number, inner: number) => outer - inner;
     const { treble, double } = osric.state.geometry.rings;
     expect(ring(double.outer, double.inner)).toBeGreaterThan(ring(treble.outer, treble.inner));

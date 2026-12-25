@@ -12,7 +12,7 @@ import { polarToBoard } from "./layout";
  * the shade over shut numbers (`shut-shade.ts`):
  * - the number it **asks** for: a warm light over its wedge, and a gold band round the edge of the board,
  * - numbers that are **buried**: snow over the wedge, deep at the rim, thin enough to see the wires,
- * - trebles that score **nothing** yet: the bed as dark as a shut number.
+ * - trebles that count only as a **single** so far: the bed as dark as a shut number.
  *
  * It is one mesh that lies on the face, so it turns and swings with the board, follows its numbers wherever
  * they are, and costs one draw call while there is something to mark.

@@ -1,4 +1,4 @@
-import { findCheckout, findCheckoutAcross, type ScoringStep } from "../core/ai/checkout";
+import { findCheckout, findCheckoutAcross } from "../core/ai/checkout";
 import { chooseAim } from "../core/ai/opponent";
 import { expectedOver } from "../core/ai/scatter";
 import { boardTargets, type Target } from "../core/ai/targets";
@@ -16,6 +16,8 @@ import {
   type PlayConfig,
   type PlayInput,
   type PlayState,
+  type RoutePlan,
+  routePlan,
   throwParamsOf,
 } from "../core/play/play";
 import type { Rng } from "../core/rng";
@@ -113,8 +115,8 @@ export interface InHand {
   readonly scorer: HitScorer;
   /** The same without the player's own upgrades: the rules on the wall. */
   readonly house: HitScorer;
-  /** The scores further down at which `scorer` changes, each with how the beds score from there on. */
-  readonly steps: readonly ScoringStep[];
+  /** How the darts after it score. */
+  readonly plan: RoutePlan;
 }
 
 /** The dart in the bot's hand. The player's visit must be in play. */
@@ -134,13 +136,8 @@ export function dartInHand(state: PlayState, config: PlayConfig): InHand {
   const pipeline = pipelineOf(config);
   const scorer = pipeline.scorer(state.effects, info);
   const house = houseRules(pipeline).scorer(state.effects, info);
-  const steps = pipeline.scoreSteps
-    .filter((upTo) => upTo < remaining)
-    .map((upTo) => ({
-      upTo,
-      scorer: pipeline.scorer(state.effects, { ...info, remaining: upTo }),
-    }));
-  return { remaining, dartsLeft: visit.dartsAllowed - visit.darts.length, scorer, house, steps };
+  const plan = routePlan(pipeline, state.effects, info);
+  return { remaining, dartsLeft: visit.dartsAllowed - visit.darts.length, scorer, house, plan };
 }
 
 /** Where the bot with `policy` aims the dart in its hand. The player's visit must be in play. */
@@ -149,8 +146,8 @@ export function targetNow(
   state: PlayState,
   config: PlayConfig,
 ): Target {
-  const { remaining, dartsLeft, scorer, house, steps } = dartInHand(state, config);
-  return chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house, steps);
+  const { remaining, dartsLeft, scorer, house, plan } = dartInHand(state, config);
+  return chooseTarget(policy, remaining, dartsLeft, state.geometry, scorer, house, plan);
 }
 
 function pipelineOf(config: PlayConfig): EffectPipeline {
@@ -225,8 +222,8 @@ function aimAndRelease(
  * Where the bot aims its next dart, on the board at rest, by its policy's `planning` (see
  * `policy.ts`), with `remaining` to go and `dartsLeft` in the visit. `scorer` is how the leg's
  * effects score each bed for this dart, and `house` how they do without the player's own upgrades: the
- * rules on the wall. A naive bot forgets its upgrades but plays by the leg's rules. `steps` are the
- * scores further down where `scorer` changes, so a bot that plans a route follows none that the darts
+ * rules on the wall. A naive bot forgets its upgrades but plays by the leg's rules. `plan` is how
+ * the darts after this one score, so a bot that plans a route follows none that the darts
  * after the first wouldn't score. No bot throws for score at a number that is shut.
  */
 export function chooseTarget(
@@ -236,7 +233,7 @@ export function chooseTarget(
   geometry: BoardGeometry,
   scorer: HitScorer,
   house: HitScorer = scoredHit,
-  steps: readonly ScoringStep[] = [],
+  plan: RoutePlan = { steps: [] },
 ): Target {
   const planning: Planning = policy.planning;
   if (planning === "smart") {
@@ -248,7 +245,7 @@ export function chooseTarget(
   const route =
     planning === "naive"
       ? findCheckout(remaining, dartsLeft, geometry, house)
-      : findCheckoutAcross(remaining, dartsLeft, geometry, scorer, steps);
+      : findCheckoutAcross(remaining, dartsLeft, geometry, { ...plan, scorer });
   return route?.darts[0] ?? openTreble(geometry, planning === "naive" ? house : scorer);
 }
 

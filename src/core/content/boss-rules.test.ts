@@ -1,18 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { checkoutSolver } from "../ai/checkout";
+import { checkoutSolver, findCheckoutAcross } from "../ai/checkout";
 import { createBoardGeometry, NO_MODIFIERS, STANDARD_ORDER } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import type { DartInfo, Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, type MatchState, reduce, startMatch } from "../match/match";
 import { calmConditions, leastVisitMs } from "../play/conditions";
-import { DEFAULT_PLAY_TIMING } from "../play/play";
+import {
+  DEFAULT_OPPONENT,
+  DEFAULT_PLAY_TIMING,
+  HUMAN_SEAT,
+  type PlayConfig,
+  routePlan,
+  startPlay,
+  summarizePlay,
+} from "../play/play";
 import { createRng } from "../rng";
 import { autoplay } from "../run/autoplay";
 import { dealLeg } from "../run/deal";
-import { type RunState, startRun } from "../run/run";
+import { quirkInfo, type RunState, startRun } from "../run/run";
 import { decodeRunSave, encodeRunSave } from "../run/save";
 import { resumeRunSession } from "../run/session";
+import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
 import {
   BOSS_RULE_CONTENT,
   boardMarks,
@@ -27,7 +36,8 @@ import { GAME_CONTENT } from "./game";
 import { drawPeople, PLACEHOLDER_LADDER } from "./ladder";
 import { UPGRADE_CONTENT } from "./upgrades";
 
-const BEDS = checkoutSolver(createBoardGeometry()).targets;
+const BOARD = createBoardGeometry();
+const BEDS = checkoutSolver(BOARD).targets;
 const bed = (label: string): Hit => {
   if (label === "miss") return { ring: "miss", segment: null, score: 0 };
   const found = BEDS.find((t) => t.label === label);
@@ -104,7 +114,7 @@ describe("Quiz Night", () => {
   const quiz = (leg: Leg) => leg.states[id] as QuizState;
 
   it("throws the rival for one visit when a dart is in the number it asks for, in any ring", () => {
-    expect(quiz(legAfter(id))).toEqual({ asks: FIRST_QUESTION, answer: "open" });
+    expect(quiz(legAfter(id))).toEqual({ asks: FIRST_QUESTION, answer: "open", waits: 0 });
     for (const hit of ["S20", "D20", "T20"]) {
       const right = legAfter(id, `S1 ${hit} S5`);
       expect(scatterOf(right), hit).toBeGreaterThan(1);
@@ -142,6 +152,24 @@ describe("Quiz Night", () => {
     );
   });
 
+  it("keeps the easy first question for the player's first visit when the rival throws first", () => {
+    const pipeline = createPipeline([GAME_CONTENT.createEffect(id)]);
+    const { state } = startMatch({ players: 2, startScore: 100_001, firstStarter: 1 });
+    const leg = { pipeline, states: pipeline.initialStates(), match: state, seed: "second" };
+    const mine = play(leg, "T20 T20 T20");
+    expect(quiz(mine)).toEqual({ asks: FIRST_QUESTION, answer: "open", waits: 0 });
+    expect(quiz(play(mine, "S20")).answer).toBe("right");
+    expect(quiz(play(mine, REST, REST)).asks).not.toBe(FIRST_QUESTION);
+    const check = GAME_CONTENT.createEffect(id).assertState;
+    for (const visits of [["T20 T20 T20"], ["T20 T20 T20", REST, REST]]) {
+      const now = play(leg, ...visits);
+      expect(() => check?.(now.states[id] ?? null, soFar(now) as never)).not.toThrow();
+    }
+    expect(() => check?.({ asks: 5, answer: "open", waits: 0 }, soFar(mine) as never)).toThrow(
+      /first question/,
+    );
+  });
+
   it("shows the question on the board and in the HUD until it is answered", () => {
     const open = legAfter(id, "S1");
     expect(marksOf(id, open)).toEqual({ ...NO_MARKS, asked: 20 });
@@ -161,7 +189,7 @@ describe("Tide Table", () => {
     return { treble: wide("treble"), double: wide("double"), bull: wide("bull") };
   };
 
-  it("widens the trebles and narrows the doubles, and turns that round with a wider bull every round, for both", () => {
+  it("widens the trebles and narrows the doubles, and turns that round every round, for both", () => {
     const plain = widths(start([]));
     for (let round = 0; round < 4; round++) {
       const leg = legAfter(id, ...Array.from({ length: 2 * round }, () => REST));
@@ -171,13 +199,12 @@ describe("Tide Table", () => {
       expect(now.treble < plain.treble, `round ${round}`).toBe(!high);
       expect(now.double > plain.double, `round ${round}`).toBe(!high);
       expect(now.double < plain.double, `round ${round}`).toBe(high);
-      expect(now.bull > plain.bull, `round ${round}`).toBe(!high);
-      if (high) expect(now.bull).toBe(plain.bull);
+      expect(now.bull).toBe(plain.bull);
       // It turns after both have thrown, and is the same for both.
       const theirs = play(leg, REST);
       expect(widths(theirs, 1)).toEqual(now);
       expect(statusOf(id, leg)).toEqual([
-        high ? "High water: wide trebles" : "Low water: wide doubles and bull",
+        high ? "High water: wide trebles" : "Low water: wide doubles",
       ]);
     }
   });
@@ -279,6 +306,22 @@ describe("Seconded", () => {
     expect(scoreOf(legAfter(id, "S20 S20 S20"), 1, "T20")).toBe(60);
   });
 
+  it("scores a treble with whatever the player's upgrades make of the single, and not of a treble", () => {
+    for (const upgrade of UPGRADE_CONTENT.map((d) => d.id)) {
+      const leg = start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e)));
+      for (const n of STANDARD_ORDER) {
+        const treble = leg.pipeline.score(bed(`T${n}`), leg.states, dart(0, n));
+        const single = leg.pipeline.score(bed(`S${n}`), leg.states, dart(0, n));
+        expect(treble.hit, `${upgrade}: T${n}`).toEqual({ ...single.hit, ring: "treble" });
+        expect(treble.canFinish, `${upgrade}: T${n}`).toBe(single.canFinish);
+      }
+    }
+    // With both of these a single counts for more, and the treble for no more than that.
+    const both = (upgrade: string) => start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e)));
+    expect(scoreOf(both("needle-point"), 0, "T20")).toBe(20);
+    expect(scoreOf(both("day-shift"), 0, "T20")).toBe(25);
+  });
+
   it("leaves points in whole numbers of a treble that upgrades made more of", () => {
     const effects = [...UPGRADE_CONTENT.map((d) => d.id), id].map((e) =>
       GAME_CONTENT.createEffect(e),
@@ -304,6 +347,85 @@ describe("Seconded", () => {
   });
 });
 
+describe("the checkout hint under a rule that goes by the darts of the visit", () => {
+  /** The route shown with `left` to go and three darts, after `leg`'s darts. */
+  const routeOf = ({ pipeline, states }: Leg, left: number): string[] | null => {
+    const plan = routePlan(pipeline, states, dart(0, left));
+    return findCheckoutAcross(left, 3, BOARD, plan)?.darts.map((t) => t.label) ?? null;
+  };
+  /** Whether the route wins the leg as it is thrown. */
+  const wins = (leg: Leg, left: number, route: readonly string[]): boolean => {
+    const { state } = startMatch({ players: 2, startScore: left });
+    return play({ ...leg, match: state }, route.join(" ")).match.winner === 0;
+  };
+  const LYING: readonly (readonly string[])[] = [
+    [],
+    ["S20 S20 miss"],
+    ["S20 S20 S19", REST, "S19 S18 S18"],
+    ["S20 S20 S20", REST, "S19 S19 S1"],
+    ["S20 S20 S20", REST, "S16 S16 S16", REST, "S20 D8 S5"],
+  ];
+
+  it("shows only finishes that win the leg as they are thrown", () => {
+    let shown = 0;
+    const legs = [
+      ...LYING.map((visits) => legAfter("snowed-under", ...visits)),
+      ...[[], ["S20"], ["T20"]].map((visits) => legAfter("seconded", ...visits)),
+    ];
+    for (const leg of legs) {
+      for (let left = 2; left <= 170; left++) {
+        const route = routeOf(leg, left);
+        if (route === null) continue;
+        shown++;
+        expect(wins(leg, left, route), `${left}: ${route.join(" ")}`).toBe(true);
+      }
+    }
+    expect(shown).toBeGreaterThan(1000);
+  });
+
+  it("goes round the number the snow is about to bury", () => {
+    const leg = legAfter("snowed-under", "S20 S20 miss", REST);
+    // By the plain rules these end on the 20, which the first dart in it buries.
+    for (const left of [60, 100]) {
+      const route = routeOf(leg, left);
+      expect(route?.filter((label) => label.endsWith("20")).length, `${left}`).toBeLessThan(2);
+    }
+    expect(routeOf(leg, 170)).toBeNull();
+    expect(routeOf(legAfter("snowed-under"), 60)).toEqual(["S20", "D20"]);
+  });
+
+  it("has a treble seconded first, and never goes for one that is worth no more than the single", () => {
+    const leg = legAfter("seconded");
+    expect(routeOf(leg, 120)).toEqual(["S20", "T20", "D20"]);
+    for (let left = 2; left <= 170; left++) {
+      const route = routeOf(leg, left) ?? [];
+      route.forEach((label, i) => {
+        if (!label.startsWith("T")) return;
+        const single = `S${label.slice(1)}`;
+        expect(route.slice(0, i), `${left}: ${route.join(" ")}`).toContain(single);
+      });
+    }
+  });
+
+  it("is what the game shows", () => {
+    for (const [left, route] of [
+      [120, ["S20", "T20", "D20"]],
+      [100, routeOf(legAfter("seconded"), 100)],
+    ] as const) {
+      const config: PlayConfig = {
+        board: NO_MODIFIERS,
+        throw: DEFAULT_THROW_PARAMS,
+        effects: createPipeline([GAME_CONTENT.createEffect("seconded")]),
+        seats: [HUMAN_SEAT, DEFAULT_OPPONENT],
+        match: { startScore: left },
+        ...DEFAULT_PLAY_TIMING,
+      };
+      const { checkout } = summarizePlay(startPlay(config, createRng("hint")), config);
+      expect(checkout?.map((c) => c.label)).toEqual(route);
+    }
+  });
+});
+
 describe("every one of these rules", () => {
   const IDS = BOSS_RULE_CONTENT.map((d) => d.id);
 
@@ -316,6 +438,20 @@ describe("every one of these rules", () => {
     expect(bossRuleDetail(GAME_CONTENT.get("last-orders"))).toBeNull();
     expect(bossRuleStatus(GAME_CONTENT.get("last-orders"), null, null)).toBeNull();
     expect(boardMarks(GAME_CONTENT.get("last-orders"), null, true)).toEqual(NO_MARKS);
+  });
+
+  it("has the aimed field's points on show where it changes them", () => {
+    const shows = (id: string) => GAME_CONTENT.createEffect(id).changesPoints === true;
+    expect(IDS.filter(shows)).toEqual(["snowed-under", "seconded"]);
+  });
+
+  it("has its own words about what to do on the card and in the HUD of the leg", () => {
+    for (const def of BOSS_RULE_CONTENT) {
+      const { detail, rule } = quirkInfo(def.id, GAME_CONTENT);
+      expect(rule).toBe(true);
+      expect(detail, def.id).toBe(bossRuleDetail(def));
+      expect(detail, def.id).not.toBe(def.description);
+    }
   });
 
   it("says its numbers in words that are true", () => {
@@ -354,16 +490,37 @@ describe("every one of these rules", () => {
         message,
       );
     };
-    refuse("quiz-night", { asks: 0, answer: "open" }, [], /number of the board/);
-    refuse("quiz-night", { asks: 21, answer: "open" }, [], /asks/);
-    refuse("quiz-night", { asks: 19, answer: "open" }, [], /first question/);
-    refuse("quiz-night", { asks: 20, answer: "right" }, ["S1"], /answer must be open: right/);
-    refuse("quiz-night", { asks: 20, answer: "open" }, ["S20"], /answer must be right: open/);
-    refuse("quiz-night", { asks: 20, answer: "right" }, ["S1 S1 S1"], /answer must be wrong/);
+    refuse("quiz-night", { asks: 0, answer: "open", waits: 0 }, [], /number of the board/);
+    refuse("quiz-night", { asks: 21, answer: "open", waits: 0 }, [], /asks/);
+    refuse("quiz-night", { asks: 19, answer: "open", waits: 0 }, [], /first question/);
+    refuse(
+      "quiz-night",
+      { asks: 20, answer: "right", waits: 0 },
+      ["S1"],
+      /answer must be open: right/,
+    );
+    refuse(
+      "quiz-night",
+      { asks: 20, answer: "open", waits: 0 },
+      ["S20"],
+      /answer must be right: open/,
+    );
+    refuse(
+      "quiz-night",
+      { asks: 20, answer: "right", waits: 0 },
+      ["S1 S1 S1"],
+      /answer must be wrong/,
+    );
     refuse("quiz-night", { asks: 20 }, [], /has no answer/);
+    refuse("quiz-night", { asks: 20, answer: "open", waits: 1 }, [], /waits must be 0: 1/);
     refuse("tide-table", { rounds: 1 }, [REST], /rounds must be 0: 1/);
-    refuse("snowed-under", { hits: [], buried: [] }, ["S20"], /the snow must be/);
-    refuse("snowed-under", { hits: [[20, 1]], buried: null }, ["S20"], /the snow must be/);
+    refuse("snowed-under", { hits: [], buried: [], waits: 0 }, ["S20"], /the snow must be/);
+    refuse(
+      "snowed-under",
+      { hits: [[20, 1]], buried: null, waits: 0 },
+      ["S20"],
+      /the snow must be/,
+    );
     refuse("seconded", { seconded: [5] }, ["S20"], /seconded must be \[20\]: \[5\]/);
     refuse("seconded", null, [], /must be an object/);
   });
@@ -375,6 +532,7 @@ function runsAgainst(boss: string, count: number): RunState[] {
   const won = { won: true, darts: 15, scored: 501, bestVisit: 140, checkout: 40, tally: null };
   const runs: RunState[] = [];
   for (let i = 0; runs.length < count; i++) {
+    if (i >= 1000) throw new Error(`no seed of 1000 meets ${boss}`);
     const seed = `against-${i}`;
     if (drawPeople(PLACEHOLDER_LADDER, seed)[leg]?.own !== boss) continue;
     runs.push({

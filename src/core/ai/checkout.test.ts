@@ -507,7 +507,7 @@ describe("findCheckout with scoring effects", () => {
       for (let remaining = 2; remaining <= 185; remaining++) {
         for (const darts of [0, 1, 2, 3]) {
           expect(
-            findCheckoutAcross(remaining, darts, REGULATION, scorer, steps),
+            findCheckoutAcross(remaining, darts, REGULATION, { scorer, steps }),
             `${remaining} in ${darts}`,
           ).toEqual(findCheckout(remaining, darts, REGULATION, scorer));
         }
@@ -528,8 +528,25 @@ describe("findCheckout with scoring effects", () => {
     const beds = checkoutSolver(REGULATION).targets.length;
     // No three darts take 700, so it tries everything it ever tries.
     const steps = [300, 200].map((upTo, i) => ({ upTo, scorer: counting(i + 2) }));
-    expect(findCheckoutAcross(1700, 3, REGULATION, counting(4), steps)).toBeNull();
+    expect(findCheckoutAcross(1700, 3, REGULATION, { scorer: counting(4), steps })).toBeNull();
     expect(asked).toBe(3 * beds);
+  });
+
+  it("keeps no solver for a scoring that only comes up along a route", () => {
+    const board = createBoardGeometry(NO_MODIFIERS);
+    const times =
+      (factor: number): HitScorer =>
+      (hit) => {
+        const scored = scorerOf()(hit);
+        return { ...scored, hit: { ...scored.hit, score: scored.hit.score * factor } };
+      };
+    const [inHand, then] = [times(1), times(7)];
+    const after = () => ({ scorer: then, steps: [] });
+    expect(
+      findCheckoutAcross(20 + 7 * 40, 2, board, { scorer: inHand, steps: [], after }),
+    ).not.toBeNull();
+    expect(checkoutSolver(board, inHand)).toBe(checkoutSolver(board, times(1)));
+    expect(checkoutSolver(board, then)).not.toBe(checkoutSolver(board, times(7)));
   });
 
   it("shares one solver between scorers that score every bed the same", () => {
