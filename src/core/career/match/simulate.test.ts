@@ -7,6 +7,7 @@ import { COUNTED_LEGS, strengthOf } from "../player/form";
 import { playOn, SETUP } from "./fixtures";
 import {
   type LegRecord,
+  matchStats,
   phaseOf,
   playedLegsOf,
   resultOf,
@@ -166,6 +167,53 @@ describe("legs nobody plays", () => {
     const points = leg?.thrown?.points ?? 0;
     expect(leg?.tallies[0].points).toBeGreaterThanOrEqual(points);
     expect(leg?.tallies[0].points).toBeLessThanOrEqual(501);
+  });
+
+  it("keep every dart of the leg that was thrown before", () => {
+    for (let i = 0; i < 5; i++) {
+      const { match } = playOn(start({}, [], `kept${i}`), createRng(`kept${i}`), (m) => {
+        const [own, theirs] = matchStats(m);
+        return own.darts >= 9 && theirs.darts >= 9 && m.play.phase !== "flight";
+      });
+      const before = matchStats(match);
+      const [leg] = simulateRest(match, profile, createRng(`rest${i}`));
+      if (leg === undefined) throw new Error("no leg");
+      for (const side of [0, 1] as const) {
+        const [then, now] = [before[side], leg.tallies[side]];
+        // A leg thrown again from 501 would have another first nine.
+        if (then.darts >= 9) expect((3 * now.firstPoints) / 9).toBeCloseTo(then.firstNine);
+        expect(now.darts).toBeGreaterThanOrEqual(then.darts);
+        expect(now.s180).toBeGreaterThanOrEqual(then.s180);
+      }
+      expect(before[0].darts).toBeGreaterThanOrEqual(9);
+      expect(leg.thrown).toMatchObject({ darts: before[0].darts, points: leg.thrown?.points });
+    }
+  });
+
+  it("weigh on whoever has a dart that can win the leg", () => {
+    // Without a crowd nothing presses in a first leg but the dart at a double.
+    const first = (own: number, theirs: number, side: 0 | 1): number => {
+      let hit = 0;
+      for (let i = 0; i < 1500; i++) {
+        const { opponent } = LEVEL;
+        if (opponent === null) throw new Error("no opponent");
+        const setup: MatchSetup = {
+          ...LEVEL,
+          length: { legs: 50 },
+          startScore: 40,
+          firstStarter: side,
+          attributes: { ...LEVEL.attributes, nerve: own },
+          opponent: { ...opponent, nerve: theirs },
+        };
+        const rng = createRng(`double${i}`);
+        const [leg] = simulateLegs(setup, profile, rng, [], (_, legs) => legs.length === 1);
+        if (leg?.winner === side && leg.tallies[side].darts === 1) hit++;
+      }
+      return hit;
+    };
+    const [calm, nervous] = [first(99, 50, 0), first(0, 50, 0)];
+    expect(nervous).toBeLessThan(calm);
+    expect(first(50, 0, 1)).toBeLessThan(first(50, 100, 1));
   });
 
   it("keep a bad leg on record when the player leaves it", () => {

@@ -17,7 +17,7 @@ import {
 } from "./types";
 import { accept, enter, enterPlanned, leave, previewEvent, previewLeave } from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
-import { choicesOf, openQuestion, tell, viewMessage } from "./week/messages";
+import { choicesOf, openQuestion, tell, viewMessage, withoutJob } from "./week/messages";
 import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
 import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
@@ -147,7 +147,8 @@ export function careerApi(tour: TourApi): CareerApi {
       const { ok, why, price } = previewOf(career, purchase, placeOf(tour, career.world));
       if (!ok) throw new CareerError(`this can't be had: ${why}`);
       const paid = price === 0 ? career : pay(career, kindOf(purchase), price);
-      return { ...paid, belongings: withPurchase(paid.belongings, purchase) };
+      const next = { ...paid, belongings: withPurchase(paid.belongings, purchase) };
+      return next.belongings.job ? next : withoutJob(next);
     }),
     shop: stock,
     setOptions: step((career, options) => {
@@ -290,7 +291,7 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
         ? changePlan(tour, career, { enter: [...new Set([...plan.enter, ...TOUR_KINDS])] })
         : career;
     case "job":
-      return choice === "leave" ? withoutJob(career) : career;
+      return choice === "leave" ? leavesJob(career) : career;
     case "short-of-money":
     case "in-debt":
       if (choice === "work") return withWorkDay(career);
@@ -316,14 +317,13 @@ function withWorkDay(career: Career): Career {
 }
 
 /** Without the job. The days it took go to training and rest by turns. */
-function withoutJob(career: Career): Career {
+function leavesJob(career: Career): Career {
   let freed = 0;
   const standing = career.plan.standing.map((a): Activity => {
     if (a.do !== "work") return a;
     return freed++ % 2 === 0 ? { do: "train", drill: "practice-match" } : { do: "rest" };
   });
-  const { belongings, plan } = career;
-  return { ...career, belongings: { ...belongings, job: false }, plan: { ...plan, standing } };
+  return { ...withoutJob(career), plan: { ...career.plan, standing } };
 }
 
 // --- The beginning ----------------------------------------------------------------------------------

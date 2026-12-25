@@ -97,6 +97,11 @@ const NAV: readonly { readonly page: Page; readonly name: string }[] = [
   { page: { kind: "history" }, name: "You" },
 ];
 
+/** What can have the focus on a page. */
+const CONTROLS = 'button, input, select, [tabindex="0"]';
+/** How far a press scrolls a page, as a share of what is in view. */
+const PAGE_SCROLL = 0.4;
+
 export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const { api, tour, settings } = options;
   let career = options.career;
@@ -448,6 +453,32 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (e.target === ask) closeQuestion();
   });
 
+  /**
+   * Scrolls the page where up or down would leave it, or go round to its other end, with more of it that
+   * way: there is something to read above its first button and under its last one, too. One without any
+   * scrolls from wherever the focus is.
+   */
+  const scrollPage = (press: MenuPress): boolean => {
+    const page = here()?.element;
+    if ((press !== "up" && press !== "down") || page?.matches(".hud-scrolls") !== true)
+      return false;
+    const own = [...page.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+      (e) => !e.hasAttribute("disabled") && e.getClientRects().length > 0,
+    );
+    const from = document.activeElement;
+    if (own.length > 0 && (from === null || !page.contains(from))) return false;
+    const at = from?.getBoundingClientRect();
+    const further = own.some((e) => {
+      const box = e.getBoundingClientRect();
+      if (at === undefined || box.left >= at.right || box.right <= at.left) return false;
+      return press === "down" ? box.top >= at.bottom - 1 : box.bottom <= at.top + 1;
+    });
+    if (further) return false;
+    const before = page.scrollTop;
+    page.scrollTop += (press === "down" ? PAGE_SCROLL : -PAGE_SCROLL) * page.clientHeight;
+    return Math.abs(page.scrollTop - before) >= 1;
+  };
+
   const panel = createSettingsPanel(hud, settings, window, { listenPad: options.listenPad });
   const focus = createFocusSystem(
     options.onFocusMove === undefined ? {} : { onMove: options.onFocusMove },
@@ -457,7 +488,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     element: hud,
     shown: () => true,
     first: () => here()?.first?.() ?? null,
-    press: (press) => here()?.press?.(press) ?? false,
+    press: (press) => here()?.press?.(press) === true || scrollPage(press),
   });
   focus.add({ element: ask, shown: () => !ask.hidden });
   focus.add(panel.layer);

@@ -712,7 +712,10 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
-.career-message-title,
+.career-message-title {
+  display: block;
+}
+
 .career-message-from {
   display: block;
   overflow: hidden;
@@ -1448,6 +1451,12 @@ button.career-slot:hover {
   text-align: right;
 }
 
+/* A long name goes on in the next line before it pushes the last column out. */
+.career-compare th:not(:first-child),
+.career-path td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
 .career-path-score[data-won="false"] {
   color: var(--kit-alarm);
 }
@@ -1815,6 +1824,11 @@ button.career-slot:hover {
   flex: none;
 }
 
+.career-debt {
+  color: var(--kit-claret);
+  font-size: var(--kit-text-s);
+}
+
 .career-account > .career-account-pages {
   flex: 1 1 0;
   min-height: 0;
@@ -1896,6 +1910,19 @@ button.career-slot:hover {
   padding: calc(8 * var(--u)) var(--kit-space-2) calc(7 * var(--u));
   font-size: var(--kit-text-s);
   letter-spacing: 0.04em;
+}
+
+/* Only marked as off, so it has the focus, and what it says can be read with the keys. */
+.hud .career-buy[aria-disabled="true"] {
+  border: 1px dashed var(--kit-edge);
+  background: transparent;
+  color: var(--kit-ink-dim);
+  transform: none;
+  cursor: default;
+}
+
+.hud .career-buy[aria-disabled="true"]:not(:focus-visible) {
+  box-shadow: none;
 }
 
 /* Messages. */

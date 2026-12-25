@@ -20,12 +20,16 @@ export const messagesPage: PageMaker<"messages"> = (hands, page) => {
       picked = Number(id);
       const message = shown.find((m) => m.id === picked);
       if (message === undefined) return;
-      side.replaceChildren(...letter(hands, message));
+      // The answers go once one is given, and what is nearest to them then leads somewhere else.
+      side.replaceChildren(...letter(hands, message, () => first()?.focus()));
       if (!message.read) hands.change((c) => hands.source().api.read(c, message.id));
     },
     onOpen: () => side.querySelector<HTMLElement>("button")?.focus(),
   });
   const empty = line("Nobody has written. Enjoy it.", "career-empty");
+  const first = (): HTMLElement | null =>
+    side.querySelector<HTMLElement>("[data-testid^=career-choice]") ??
+    (shown.length === 0 ? null : rows.control);
   element.append(box("career-main career-plain", rows.element, empty), side);
   return {
     element,
@@ -50,14 +54,12 @@ export const messagesPage: PageMaker<"messages"> = (hands, page) => {
         ),
       );
     },
-    first: () =>
-      side.querySelector<HTMLElement>("[data-testid^=career-choice]") ??
-      (shown.length === 0 ? null : rows.control),
+    first,
     press: (press) => document.activeElement === rows.control && rows.press(press),
   };
 };
 
-function letter(hands: Hands, message: MessageRow): readonly HTMLElement[] {
+function letter(hands: Hands, message: MessageRow, onAnswered: () => void): readonly HTMLElement[] {
   const actions = el("div", "career-actions");
   if (message.asks) {
     message.choices.forEach(({ id, label }, i) => {
@@ -66,7 +68,10 @@ function letter(hands: Hands, message: MessageRow): readonly HTMLElement[] {
           i === 0 ? "hud-action" : "hud-action career-answer-quiet",
           `career-choice-${id}`,
           label,
-          () => hands.change((c) => hands.source().api.answer(c, message.id, id)),
+          () => {
+            hands.change((c) => hands.source().api.answer(c, message.id, id));
+            onAnswered();
+          },
         ),
       );
     });

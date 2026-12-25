@@ -1,7 +1,8 @@
 import type { RankingLine, RankingName } from "../../core/career/ranking/types";
 import type { CountryCode, PersonId } from "../../core/career/world/types";
 import { type Cut, cutsOf, LISTS } from "./cuts";
-import { average, dates, fullName, money, percent, plural, shortName } from "./format";
+import { dates, fullName, money, percent, plural, shortName } from "./format";
+import { averageText } from "./office-model";
 import { type CareerSource, defendedIn, personIn, planIn, rankingIn } from "./source";
 
 /** The rankings: one list with its lines, and the card of the person the cursor is on. */
@@ -39,7 +40,7 @@ export function rankingOf(source: CareerSource, list: RankingName): RankingView 
       place,
       name: fullName(person),
       country: person.country,
-      average: average(person.average),
+      average: averageText(source, person),
       money: money(won),
       you: id === source.career.world.playerId,
       line: cuts.get(place)?.name ?? null,
@@ -92,7 +93,7 @@ export function pickOf(source: CareerSource, list: RankingName, id: PersonId): P
     country: person.country,
     about: `${person.age} years old`,
     figures: [
-      { label: "Average lately", value: average(person.average) },
+      { label: "Average lately", value: averageText(source, person) },
       { label: "Doubles", value: percent(person.finishing) },
       { label: "Form", value: formText(person.form) },
       { label: "Won so far", value: money(person.earned) },

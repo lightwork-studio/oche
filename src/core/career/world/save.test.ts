@@ -310,6 +310,16 @@ describe("a world that couldn't be played on", () => {
     expect(readWorld(swapped("1:open-draw", 1, winner as number, loser as number))).toBeNull();
   });
 
+  it("is null with a table before its event has begun", () => {
+    const fourth = toWeek(START, 4);
+    const eight = fourth.people.slice(0, 8).map((p) => [p.id, 0, 0]);
+    expect(readWorld(through(fourth))).not.toBeNull();
+    expect(readWorld(changedIn(through(fourth), ["thursday"], () => eight))).toBeNull();
+    expect(readWorld(changedIn(through(START), ["school", 0], () => eight))).toBeNull();
+    const all = fourth.people.slice(0, 128).map((p) => [p.id, 0, 0]);
+    expect(readWorld(changedIn(through(START), ["school", 1], () => all))).toBeNull();
+  });
+
   it("is null with more sessions than the week has, though all are over", () => {
     let world = enterEvent(toWeek(START, 3), "1:challenge-03");
     const all = sessionsOf(1, 3).length;

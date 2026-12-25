@@ -1,5 +1,6 @@
 import type {
   Belongings,
+  Career,
   Contract,
   MoneyKind,
   Purchase,
@@ -99,13 +100,30 @@ export function moneyOf(source: CareerSource): MoneyView {
         ),
         when: inSeason(weekDates(l.week), l.season, career.world.season),
       })),
-    offers: api.shop(career).map((purchase) => ({
-      purchase,
-      ...offerOf(api.previewPurchase(career, purchase), purchase, career.belongings),
-    })),
+    offers: api
+      .shop(career)
+      .flatMap(withPhysio(career))
+      .map((purchase) => ({
+        purchase,
+        ...offerOf(api.previewPurchase(career, purchase), purchase, career.belongings),
+      })),
     contracts: career.contracts.map(contractOf),
   };
 }
+
+/**
+ * The shop only has the other way to have it with a physio. While one works for the player, or comes or goes
+ * with the next week, both ways are there, always in the same places.
+ */
+const withPhysio =
+  ({ belongings }: Career) =>
+  (purchase: Purchase): readonly Purchase[] =>
+    purchase.type === "physio" && (belongings.physio || !purchase.physio)
+      ? [
+          { type: "physio", physio: true },
+          { type: "physio", physio: false },
+        ]
+      : [purchase];
 
 const row = (what: string, amount: number): MoneyRow => ({
   what,
@@ -129,7 +147,7 @@ function offerOf(
     name: p.name,
     text: [
       p.text,
-      gainsText(p.brings),
+      sentence(gainsText(p.brings)),
       dearer > 0 ? `Every trip costs ${dearer}% more.` : "",
       purchase.type === "travel" && dearer === 0 ? "Every trip at the plain price." : "",
       p.from === "next-week" && !using ? "From next week on." : "",
@@ -153,6 +171,8 @@ function offerOf(
     why: p.why === "money" ? "More than you have." : p.why === "name" ? whoFor(purchase) : "",
   };
 }
+
+const sentence = (words: string): string => (words === "" ? "" : `${words}.`);
 
 /** Whether it is there in this week already. The room, the coach and the physio change with the week. */
 function isHere(purchase: Purchase, belongings: Belongings): boolean {

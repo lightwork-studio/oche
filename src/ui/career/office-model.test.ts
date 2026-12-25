@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { atHome } from "../../core/career/testing/careers";
 import type { Career } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
+import { playOn } from "../../scenarios/career/play-on";
 import { sampleSource } from "../../scenarios/career/sample";
 import { messagesOf, officeOf, usesOf } from "./office-model";
-import type { CareerSource } from "./source";
+import { type CareerSource, calendarIn } from "./source";
+import { trainingOf } from "./training-model";
 
 const pub = sampleSource("pub");
 const tour = sampleSource("tour");
@@ -35,16 +38,59 @@ describe("the week's page", () => {
     expect(seen).toBeGreaterThan(1);
   });
 
+  it("has an event done only when nothing of it is left to play", { timeout: 30_000 }, () => {
+    const steps = [...playOn(tour, 10)];
+    const kinds = new Set<string>();
+    steps.forEach((career, i) => {
+      if (career.week.stage === "plan") return;
+      const { season, week } = career.world;
+      const ahead = steps.slice(i + 1);
+      for (const row of officeOf(at(tour, career)).rows) {
+        if (row.event === null) continue;
+        const plan = calendarIn(at(tour, career)).find(({ id }) => id === row.event);
+        const played = (c: Career): number => c.matches.filter((m) => m.event === row.event).length;
+        const plays = ahead.some((c) => c.world.season === season && played(c) > played(career));
+        expect(row.done && plays, `season ${season}, week ${week}: ${row.what}`).toBe(false);
+        kinds.add(`${plan?.kind} ${row.done ? "done" : "due"}`);
+        // Out of its qualifier is out of the event, too.
+        const qualifier = calendarIn(at(tour, career)).find((p) => p.feeds === row.event);
+        if (career.matches.some((m) => m.event === qualifier?.id && !m.won)) {
+          expect(row.done, `out of the way to ${row.what}`).toBe(true);
+          kinds.add("out on the way");
+        }
+      }
+    });
+    expect([...kinds]).toContain("out on the way");
+    for (const kind of ["qualifier", "floor", "continental"]) {
+      expect([...kinds]).toContain(`${kind} due`);
+      expect([...kinds]).toContain(`${kind} done`);
+    }
+  });
+
   it("tells a beginner how to change it, and everybody what a week gives back", () => {
     expect(officeOf(pub).hint).toContain("Press a line");
     expect(officeOf(tour).hint).toBeNull();
-    for (const [physio, back] of [
-      [false, 15],
-      [true, 23],
-    ] as const) {
-      const career = { ...tour.career, belongings: { ...tour.career.belongings, physio } };
-      expect(officeOf(at(tour, career)).freshness.text).toContain(`gives ${back} back`);
-    }
+  });
+
+  it("says what this week really gives back, with a physio who comes and goes with the week", () => {
+    const { api } = pub;
+    const quiet = { ...atHome(pub.career, 5000), messages: [], freshness: 20 };
+    const says = (career: Career) =>
+      Number(/gives (\d+) back/.exec(officeOf(at(pub, career)).freshness.text)?.[1]);
+    const nextWeek = (career: Career) => [...playOn(at(pub, career), 1)].at(-1) ?? career;
+    /** What a week brings more than the same one without a physio. */
+    const more = (career: Career) => {
+      const { belongings } = career;
+      const without = { ...career, belongings: { ...belongings, physio: false, next: null } };
+      return nextWeek(career).freshness - nextWeek(without).freshness;
+    };
+    const hired = api.buy(quiet, { type: "physio", physio: true });
+    expect([says(hired), more(hired)]).toEqual([15, 0]);
+    const here = nextWeek(hired);
+    expect([says(here), more(here)]).toEqual([23, 8]);
+    const left = api.buy(here, { type: "physio", physio: false });
+    expect([says(left), more(left)]).toEqual([23, 8]);
+    expect(says(nextWeek(left))).toBe(15);
   });
 });
 
@@ -91,6 +137,45 @@ describe("the way to the tour", () => {
     expect(way?.text).toMatch(/£\d/);
     expect(way?.text).toContain("without a card");
     expect(officeOf(tour).way).toBeNull();
+  });
+
+  it("isn't there for somebody who once had a card and lost it", () => {
+    const [last] = tour.career.history;
+    if (last === undefined) throw new Error("no season is over");
+    const history = (card: boolean) =>
+      officeOf(at(pub, { ...pub.career, history: [{ ...last, card }] })).way;
+    expect(history(false)).not.toBeNull();
+    expect(history(true)).toBeNull();
+  });
+
+  it("says at the School how its days give out cards", () => {
+    const day = calendarIn(pub).find(({ kind }) => kind === "school-first");
+    const world = { ...pub.career.world, week: 1, entries: [day?.id ?? ""] };
+    const { way } = officeOf(at(pub, { ...pub.career, world }));
+    expect(way?.steps.map((s) => s.now)).toEqual([false, true, false, false]);
+    expect(way?.text).toMatch(/^The first stage/);
+    expect(way?.text).toContain("both finalists");
+    expect(way?.text).toContain("points");
+  });
+});
+
+describe("a job given up in the shop", () => {
+  it("leaves no question about it, and no days at work", () => {
+    const { season, week } = pub.career.world;
+    const asked = {
+      ...pub.career,
+      belongings: { ...pub.career.belongings, job: true },
+      plan: { ...pub.career.plan, standing: Array.from({ length: 5 }, () => ({ do: "work" })) },
+      messages: [
+        { id: 1, season, week, cause: { type: "job", why: "money" }, read: false, answer: null },
+      ],
+    } as const satisfies Career;
+    expect(officeOf(at(pub, asked)).goOn.to).toBe("message");
+    expect(trainingOf(at(pub, asked)).standing.map((s) => s.detail)).toContain("Work");
+    const free = at(pub, pub.api.buy(asked, { type: "job", job: false }));
+    expect(messagesOf(free).filter((m) => m.asks)).toEqual([]);
+    expect(officeOf(free).goOn.to).not.toBe("message");
+    for (const { detail } of trainingOf(free).standing) expect(detail).toBe("Rest");
   });
 });
 

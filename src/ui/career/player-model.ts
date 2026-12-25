@@ -4,7 +4,7 @@ import type { PersonId, Style } from "../../core/career/world/types";
 import { countryName } from "./countries";
 import { LISTS, listName } from "./cuts";
 import { average, fullName, money, ordinal, percent, plural } from "./format";
-import { seasonAverage } from "./office-model";
+import { averageText, seasonAverage } from "./office-model";
 import { formText } from "./rankings-model";
 import { type CareerSource, personIn, placeIn, planIn, rankingIn } from "./source";
 
@@ -80,7 +80,7 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
     you,
     about: `${countryName(person.country)}, ${person.age} years old${person.retired === null ? "" : ". Has stopped playing"}`,
     figures: [
-      { label: "Average lately", value: average(person.average) },
+      { label: "Average lately", value: averageText(source, person) },
       { label: "Doubles", value: percent(person.finishing) },
       { label: "Form", value: formText(person.form) },
       { label: "Favourite double", value: `D${person.double}` },

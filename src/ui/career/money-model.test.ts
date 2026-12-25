@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Career } from "../../core/career/types";
 import { sampleSource } from "../../scenarios/career/sample";
 import { moneyOf, type OfferRow } from "./money-model";
-import { gainsText, stripOf } from "./office-model";
+import { stripOf } from "./office-model";
 
 const pub = sampleSource("pub");
 const tour = sampleSource("tour");
@@ -10,16 +10,18 @@ const offers = (career: Career = tour.career) => moneyOf({ ...tour, career }).of
 
 describe("the shop", () => {
   it("says what darts take as well as what they bring", () => {
-    expect(gainsText({ grouping: 2, nerve: -4, steadiness: -0.9 })).toBe(
-      "Grouping +2.0, Steadiness −0.9, Nerve −4.0",
-    );
+    const said = (id: string) =>
+      moneyOf(pub).offers.find(({ purchase }) => purchase.type === "gear" && purchase.gear === id);
+    expect(said("weight-19")?.text).toMatch(/ Rhythm \+3\.0, Steadiness −0\.6\.$/);
+    expect(said("grip-smooth")?.text).toMatch(/ Grouping \+1\.0, Nerve −6\.0\.$/);
     const worse = offers().filter(
       ({ purchase }) =>
         purchase.type === "gear" &&
         Object.values(tour.api.previewPurchase(tour.career, purchase).brings).some((n) => n < 0),
     );
     expect(worse.length).toBeGreaterThan(0);
-    for (const { text } of worse) expect(text).toMatch(/−\d/);
+    // It ends like a sentence, since the reason why not may stand after it.
+    for (const { text } of worse) expect(text).toMatch(/−\d\.\d\.$/);
   });
 
   it("says that comfortable travel makes every trip dearer", () => {
@@ -57,7 +59,6 @@ describe("rooms, coaches and the physio", () => {
   const find = (career: Career, name: (offer: OfferRow) => boolean) => offers(career).find(name);
 
   it("say that they come with the next week, before and after they are taken", () => {
-    const physio = !tour.career.belongings.physio;
     const isIt = ({ purchase }: OfferRow): boolean =>
       purchase.type === "coach" && purchase.coach?.level === 2;
     const offer = offers(rich).find((o) => isIt(o) && o.can);
@@ -72,10 +73,31 @@ describe("rooms, coaches and the physio", () => {
       belongings: { ...hired.belongings, ...hired.belongings.next, next: null },
     };
     expect(find(there, ({ purchase }) => JSON.stringify(purchase) === same)?.button).toBe("In use");
-    expect(find(rich, ({ purchase }) => purchase.type === "physio")?.purchase).toEqual({
-      type: "physio",
-      physio,
+  });
+
+  it("say of a physio who was hired or sent away when that begins", () => {
+    const { api } = tour;
+    const said = (career: Career) =>
+      offers(career)
+        .filter(({ purchase }) => purchase.type === "physio")
+        .map(({ name, button, can }) => [name, button, can]);
+    const nextWeek = (career: Career): Career => ({
+      ...career,
+      belongings: { ...career.belongings, ...career.belongings.next, next: null },
     });
+    const without = { ...rich, belongings: { ...rich.belongings, physio: false, next: null } };
+    expect(said(without)).toEqual([["A physio", "Hire", true]]);
+    const hired = api.buy(without, { type: "physio", physio: true });
+    const goodbye = ["No physio", "Say goodbye", true];
+    expect(said(hired)).toEqual([["A physio", "From next week", false], goodbye]);
+    const here = nextWeek(hired);
+    expect(said(here)).toEqual([["A physio", "In use", false], goodbye]);
+    const left = api.buy(here, { type: "physio", physio: false });
+    expect(said(left)).toEqual([
+      ["A physio", "Hire", true],
+      ["No physio", "From next week", false],
+    ]);
+    expect(said(nextWeek(left))).toEqual(said(without));
   });
 });
 

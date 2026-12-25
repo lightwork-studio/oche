@@ -733,6 +733,11 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),
   },
   {
+    name: "career-card",
+    description: "The messages, with the letter about a card just won, which asks what to enter.",
+    load: async () => (await import("./career/scenes")).careerAt("card", { kind: "messages" }),
+  },
+  {
     name: "career-calendar",
     description: "The season's calendar with what the player can enter, and an event beside it.",
     load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "calendar" }),
@@ -749,6 +754,12 @@ export const scenarios: readonly Scenario[] = [
       "The draw of a Floor Event being played, as a tree of 128, at the player's section.",
     load: async () =>
       (await import("./career/scenes")).careerAt("match", { kind: "draw", event: "3:floor-07" }),
+  },
+  {
+    name: "career-draw-names",
+    description: "The same draw with the longest name there can be on every line of it.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("names", { kind: "draw", event: "3:floor-07" }),
   },
   {
     name: "career-match",
@@ -787,6 +798,11 @@ export const scenarios: readonly Scenario[] = [
     name: "career-money",
     description: "The money: the account, who pays, and what it buys.",
     load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "money" }),
+  },
+  {
+    name: "career-owing",
+    description: "The money with nothing in the account, and a debt.",
+    load: async () => (await import("./career/scenes")).careerAt("owing", { kind: "money" }),
   },
 ];
 

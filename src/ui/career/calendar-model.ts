@@ -9,9 +9,19 @@ import type {
   RoundPlan,
 } from "../../core/career/tour/types";
 import type { Career } from "../../core/career/types";
-import { together } from "../../core/career/week/entries";
+import { schoolPlanned, together } from "../../core/career/week/entries";
+import { schoolCost } from "../../core/career/week/events";
+import { canPay } from "../../core/career/week/money";
 import { dateOf, dates, dayName, lengthText, money, plural } from "./format";
-import { type CareerSource, calendarIn, drawIn, planIn, playerIn } from "./source";
+import {
+  type CareerSource,
+  calendarIn,
+  drawIn,
+  lostQualifier,
+  planIn,
+  playerIn,
+  qualifierIn,
+} from "./source";
 
 /** The season's calendar: what there is, what the player is in, and why not where they aren't. */
 export type CalendarFilter = "mine" | "entered" | "majors" | "all";
@@ -90,7 +100,7 @@ export function calendarOf(source: CareerSource, filter: CalendarFilter): Calend
     if (plan.kind === "qualifier") continue;
     const preview = previewOf(source, plan);
     const check = preview.entry;
-    const state = stateOf(source, plan, check);
+    const state = stateOf(source, preview);
     const yours = state === "entered" || isIn(source, plan.id);
     if (!shown(filter, plan, check, state, yours)) continue;
     const starts = dateOf(plan.week, plan.rounds[0]?.day).month;
@@ -158,8 +168,19 @@ function shown(
 /** Whether the player has entered an event, or plays in it. */
 function isIn(source: CareerSource, event: EventId): boolean {
   const { entries, playerId } = source.career.world;
-  if (entries.includes(event)) return true;
-  return playerId !== null && drawIn(source, event)?.field.includes(playerId) === true;
+  // Once it is drawn, whoever didn't get through its qualifier isn't in it.
+  const draw = drawIn(source, event);
+  if (draw === null) return entries.includes(event);
+  return playerId !== null && draw.field.includes(playerId);
+}
+
+/** How the player stands in an event's qualifier, or null before it is drawn and without one. */
+function inQualifier(source: CareerSource, plan: EventPlan): "playing" | "out" | "through" | null {
+  const { world } = source.career;
+  const qualifier = qualifierIn(source, plan);
+  if (qualifier === null || !isIn(source, qualifier.id)) return null;
+  if (lostQualifier(source, plan)) return "out";
+  return world.results.some(({ id }) => id === qualifier.id) ? "through" : "playing";
 }
 
 /** Weeks until an event starts, also one of the next season. */
@@ -167,26 +188,31 @@ function weeksTo({ career: { world } }: CareerSource, { season, week }: EventPla
   return weekIndex(season, week) - weekIndex(world.season, world.week);
 }
 
-function stateOf(source: CareerSource, plan: EventPlan, check: EntryCheck): EventState {
+function stateOf(source: CareerSource, { plan, entry: check, why }: EventPreview): EventState {
   if (weeksTo(source, plan) + (plan.rounds.at(-1)?.week ?? 0) < 0) return "over";
-  if (check.ok) return check.entered ? "entered" : "open";
+  if (check.ok && check.entered) return "entered";
+  if (check.ok && why !== "entry") return "open";
   // Entered, though the player may not play there any more.
-  if (check.why !== "started" && source.career.world.entries.includes(plan.id)) return "entered";
+  if (!check.ok && check.why !== "started" && source.career.world.entries.includes(plan.id))
+    return "entered";
   return weeksTo(source, plan) <= 0 && drawIn(source, plan.id) !== null ? "now" : "closed";
 }
 
-function saysOf(
-  source: CareerSource,
-  state: EventState,
-  { plan, entry: check, why }: EventPreview,
-): string {
+function saysOf(source: CareerSource, state: EventState, preview: EventPreview): string {
+  const { plan, entry: check, why } = preview;
   if (state === "over") return "Played";
   if (state === "now") return "Being played";
+  if (state === "entered") {
+    const stands = inQualifier(source, plan);
+    if (stands === "playing") return "In the qualifier";
+    if (stands === "out") return "Out";
+  }
   if (!check.ok) return state === "entered" ? "Entered" : SHORT[check.why];
   if (check.entered) return check.route === "qualifier" ? "In the qualifier" : "Entered";
+  if (why === "entry") return "Too late";
   if (why === "money") return "Too dear";
   if (why === "slots") return "Week is full";
-  if (isAutomatic(source, plan)) return "By itself";
+  if (isAutomatic(source, plan)) return isKeptBack(source, preview) ? "Saving up" : "By itself";
   return check.route === "qualifier" ? "By qualifier" : "Open to you";
 }
 
@@ -196,6 +222,34 @@ function isAutomatic({ career }: CareerSource, plan: EventPlan): boolean {
   if (career.declined.some((id) => together(id, plan.id))) return false;
   return (
     enter.includes(plan.kind) || (groupOf(plan) === "school" && enter.includes("school-first"))
+  );
+}
+
+/** How the standing plan goes about it (`enterPlanned`): how many weeks ahead, and from which week on it saves. */
+const PLAN_AHEAD = 4;
+const SAVE_FROM = 26;
+
+/** Whether the standing plan leaves the School's fee alone when it comes to an event. */
+function isSaving(source: CareerSource, plan: EventPlan): boolean {
+  const { career } = source;
+  const { season, week } = career.world;
+  const then = plan.season === season ? Math.max(week, plan.week - PLAN_AHEAD + 1) : SAVE_FROM;
+  return (
+    then >= SAVE_FROM &&
+    schoolPlanned(career) &&
+    playerIn(source).card === null &&
+    groupOf(plan) !== "school"
+  );
+}
+
+/** Whether the plan leaves an event out as things stand, since its price would come out of that fee. */
+function isKeptBack(source: CareerSource, { plan, total }: EventPreview): boolean {
+  const { career } = source;
+  return (
+    total > 0 &&
+    career.world.week >= SAVE_FROM &&
+    isSaving(source, plan) &&
+    !canPay(career, total + schoolCost(career))
   );
 }
 
@@ -286,7 +340,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
   if (plan === null) return null;
   const preview = previewOf(source, plan);
   const check = preview.entry;
-  const state = stateOf(source, plan, check);
+  const state = stateOf(source, preview);
   const leave = source.api.previewLeave(source.career, event);
   const action =
     state === "entered"
@@ -348,11 +402,14 @@ function costOf(preview: EventPreview): string {
 /** What was paid for an event as it was entered, and what a withdrawal gives back of it. */
 function paidOf({ week }: Career, preview: EventPreview, { ok, refund }: LeavePreview): string {
   const paid = week.booked.find((b) => together(b.event, preview.plan.id))?.paid ?? 0;
+  const isSchool = groupOf(preview.plan) === "school";
   const back = !ok
     ? ""
     : refund >= paid
       ? ", and back if you withdraw"
-      : `. If you withdraw, ${money(refund)} comes back: the trip is for something else, too`;
+      : refund === 0 && isSchool
+        ? " for all its days. The School has begun, so nothing comes back if you withdraw"
+        : `. If you withdraw, ${refund === 0 ? "nothing" : money(refund)} comes back: the trip is for something else, too`;
   const pounds = paid === 0 ? "Nothing to pay" : `${money(paid)} paid${back}`;
   return `${pounds}. It takes ${effortOf(preview)}.`;
 }
@@ -373,32 +430,45 @@ function textOf(
   source: CareerSource,
   plan: EventPlan,
   state: EventState,
-  { entry: check, why, total, slots }: EventPreview,
+  preview: EventPreview,
   { why: stays }: LeavePreview,
 ): string {
+  const { entry: check, why, total, slots } = preview;
   if (state === "over") return "Over and done with.";
   if (state === "now") {
     return isIn(source, plan.id)
       ? "It is being played right now, and you're in the draw."
       : "It is being played right now, without you.";
   }
-  if (!check.ok) return WHY[check.why];
   const weeks = weeksTo(source, plan);
   const when = weeks <= 0 ? "this week" : `in ${plural(weeks, "week")}`;
+  const stands = state === "entered" ? inQualifier(source, plan) : null;
+  if (stands === "playing") return "You're playing the qualifier. Win through it, and you're in.";
+  if (stands === "out") return "You went out in the qualifier. It goes on without you.";
+  if (stands === "through") return `You're through the qualifier, and in. It starts ${when}.`;
+  if (!check.ok) return WHY[check.why];
   // One entry is for the whole School, and for every night of the invitational.
   const all = groupOf(plan) === null ? "" : " One entry is for all its days.";
   if (check.entered) {
     if (stays === "whole-season")
       return "You're in. It has begun, and you see it through to the end.";
-    if (stays === "started") return "You're in. It's too late to withdraw.";
-    return check.route === "qualifier" && groupOf(plan) === null
-      ? `You play the qualifier ${when}.`
-      : `You're in. It starts ${when}.${all}`;
+    const qualifies = check.route === "qualifier" && groupOf(plan) === null;
+    if (stays === "started") {
+      return `${qualifies ? `You play the qualifier ${when}` : "You're in"}. It's too late to withdraw.`;
+    }
+    return qualifies ? `You play the qualifier ${when}.` : `You're in. It starts ${when}.${all}`;
   }
+  if (why === "entry") return "It's too late to enter. The week is under way.";
   if (why === "money") return `Getting there costs ${money(total)}. You haven't got that.${all}`;
   if (why === "slots") return `It takes ${plural(slots, "day")}, and that week hasn't got them.`;
   if (isAutomatic(source, plan)) {
-    return `You'll be entered by itself when it comes closer, if the money is there.${all}`;
+    if (isKeptBack(source, preview)) {
+      return "As things stand you won't be entered by itself: the money is being kept for the School. You still can.";
+    }
+    const enough = isSaving(source, plan)
+      ? "if there is money for it beside the School's fee"
+      : "if the money is there";
+    return `You'll be entered by itself when it comes closer, ${enough}.${all}`;
   }
   return check.route === "qualifier" && groupOf(plan) === null
     ? "There is a way in: win through the qualifier."

@@ -65,6 +65,8 @@ describe("a whole career", () => {
       (now, before) => {
         expect(now.money.account).toBeGreaterThanOrEqual(0);
         expect(now.step).toBeGreaterThan(before.step);
+        // What lapsed is paid back in the step that brought it: the world names each event only once.
+        expect(now.world.lapsed).toEqual([]);
         for (const m of now.messages) {
           if (!seen.has(m.id)) {
             assertCaused(m, now, before);
@@ -198,12 +200,14 @@ it("never gets stuck for somebody who makes ordinary choices and has nothing lef
   let clear = 0;
   while (career.world.season <= 3) {
     career = plain.step(career);
-    if (clear === 0 && career.money.debt === 0) clear = at(career);
+    if (clear === 0 && career.money.debt === 0) {
+      clear = at(career);
+      expect(career.belongings.job).toBe(true);
+    }
   }
   expect(clear).toBeGreaterThan(0);
   expect(clear).toBeLessThan(2 * 52);
   const [first, second, third] = career.history;
-  expect(career.belongings.job).toBe(true);
   // Better every year, and more to play: there is money for the opens and for the School.
   expect(second?.overall).toBeGreaterThan((first?.overall ?? 99) + 5);
   expect(third?.overall).toBeGreaterThan((second?.overall ?? 99) + 5);
@@ -300,6 +304,7 @@ describe("stopping and going on", () => {
         career = monkey(api, career, rng);
         const { account, debt } = career.money;
         expect(Math.min(account, debt)).toBe(0);
+        expect(career.world.lapsed).toEqual([]);
         if (i % 20 === 0) expect(reloaded(career)).toEqual(career);
       }
       expect(at(career)).toBeGreaterThan(at(from) + 8);

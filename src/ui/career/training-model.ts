@@ -74,7 +74,11 @@ export function trainingOf(source: CareerSource): TrainingView {
       brings: gainsText(api.previewSlot(career, { do: "train", drill: id }).gains) || "–",
       best: String(career.bests.drills.find(({ drill }) => drill === id)?.score ?? "–"),
     })),
-    standing: career.plan.standing.map((activity, slot) => ({ slot, ...activityText(activity) })),
+    standing: career.plan.standing.map((activity, slot) => ({
+      slot,
+      // Without the job, its days are for rest until something else is put there (`weekSlots`).
+      ...activityText(activity.do === "work" && !career.belongings.job ? { do: "rest" } : activity),
+    })),
     freshness: freshnessOf(career.freshness),
   };
 }

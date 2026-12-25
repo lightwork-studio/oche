@@ -155,9 +155,10 @@ export interface World {
   /** Events the player has entered and that aren't over. */
   readonly entries: readonly EventId[];
   /**
-   * Entries that were dropped because the player may not play there any more: they have won or lost
-   * a card, or grown too old. Kept until the career has seen to them (`clearLapsed`). What the
-   * player left themselves, didn't qualify for or has played isn't in here.
+   * Entries that were dropped because the player can't play there any more: they have won or lost a
+   * card, grown too old, or had no place left when it began. Kept until the career has seen to them
+   * (`clearLapsed`). What the player left themselves, went out of in a qualifier or has played isn't
+   * in here, nor are the School's first days for those who begin with its final stage.
    */
   readonly lapsed: readonly EventId[];
   /** Events being played: some of their rounds are done. */

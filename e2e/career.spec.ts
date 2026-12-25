@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
@@ -22,9 +23,11 @@ const SCREENS = [
   "career-office",
   "career-pub",
   "career-asks",
+  "career-card",
   "career-calendar",
   "career-rankings",
   "career-draw",
+  "career-draw-names",
   "career-match",
   "career-result",
   "career-week-over",
@@ -32,7 +35,16 @@ const SCREENS = [
   "career-history",
   "career-training",
   "career-money",
+  "career-owing",
 ] as const;
+
+/** Sets the size of the writing as the setting does. */
+async function write(page: Page, size: (typeof TEXT_SIZES)[number]): Promise<void> {
+  await page.locator("[data-text-size]").evaluate((root, size) => {
+    (root as HTMLElement).dataset.textSize = size;
+  }, size);
+  await drawFrame(page);
+}
 
 async function open(page: Page, scenario: string): Promise<void> {
   await page.goto(scenarioUrl(scenario, "career"));
@@ -45,6 +57,19 @@ async function lastPlace(page: Page, testId: string): Promise<string> {
   const words = (await page.getByTestId(testId).textContent()) ?? "";
   return words.match(/\d+(?:st|nd|rd|th)(?!.*\d(?:st|nd|rd|th))/)?.[0] ?? "no place";
 }
+
+/** The pages that scroll as a whole, or in columns of their own. */
+const READ = [
+  "career-pub",
+  "career-office",
+  "career-match",
+  "career-result",
+  "career-week-over",
+  "career-player",
+  "career-history",
+  "career-training",
+  "career-money",
+] as const;
 
 /** What the player gets to on a screen, where it is laid out in another way. */
 const DEEPER: readonly {
@@ -87,6 +112,26 @@ const DEEPER: readonly {
       const row = page.getByRole("option").filter({ hasText: "The World Championship" });
       await row.click();
       await expect(page.getByTestId("career-event-title")).toHaveText("The World Championship");
+    },
+  },
+  {
+    name: "the office with the longest news",
+    scenario: "career-draw-names",
+    async go(page) {
+      await page.getByTestId("career-nav-office").click();
+      await expect(page.getByTestId("career-inbox")).toContainText("Last Night");
+    },
+  },
+  {
+    name: "a match between long names, and its result",
+    scenario: "career-draw-names",
+    async go(page) {
+      await page.getByTestId("career-nav-office").click();
+      await page.getByTestId("career-go-on").click();
+      await expect(page.getByTestId("career-match")).toBeVisible();
+      expect(await textFaults(page)).toEqual([]);
+      await page.getByTestId("career-take-simulate").click();
+      await expect(page.getByTestId("career-match-result")).toBeVisible();
     },
   },
   {
@@ -513,10 +558,7 @@ test("the lines of a draw meet at the largest writing too, where it is higher th
     [1024, 768],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.locator("[data-text-size]").evaluate((root) => {
-      (root as HTMLElement).dataset.textSize = "largest";
-    });
-    await drawFrame(page);
+    await write(page, "largest");
     const heights = await page
       .locator(".career-column-cells")
       .evaluateAll((columns) => columns.map((c) => Math.round(c.getBoundingClientRect().height)));
@@ -573,12 +615,237 @@ test("an offer is answered, and money buys something", async ({ page }) => {
   await page.getByTestId("career-nav-money").click();
   const account = page.getByTestId("career-account");
   const before = await account.textContent();
-  const buys = page.locator('[data-testid^="career-buy-"]:enabled');
+  const buys = page.locator('[data-testid^="career-buy-"]:not([aria-disabled])');
   const offered = await buys.count();
-  await buys.first().click();
+  // One that is only there to be read does nothing.
+  const off = page.locator('[data-testid^="career-buy-"][aria-disabled="true"]').first();
+  await off.focus();
+  await page.keyboard.press("Enter");
+  await off.click({ force: true });
+  await expect(account).toHaveText(before ?? "");
+  await buys.first().focus();
+  await advance(page, 20);
+  const bought = (await focused(page)) ?? "";
+  await page.keyboard.press("Enter");
   await expect(account).not.toHaveText(before ?? "");
+  // The focus doesn't go on to the next thing to buy.
+  await drawFrame(page);
+  await advance(page, 20);
+  await expect(page.getByTestId(bought)).toBeFocused();
   expect(offered).toBeGreaterThan(1);
 });
+
+for (const [scenario, answer] of [
+  ["career-asks", "career-choice-sign"],
+  ["career-card", "career-choice-tour"],
+] as const) {
+  test(`${scenario}: the focus stays with the messages once one is answered`, async ({ page }) => {
+    for (const [width, height] of [
+      [1280, 720],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page, scenario);
+      const choice = page.getByTestId(answer);
+      await choice.focus();
+      await page.keyboard.press("Enter");
+      await expect(choice).toHaveCount(0);
+      await drawFrame(page);
+      await advance(page, 20);
+      await expect(page.getByTestId("career-inbox-list"), `${width}x${height}`).toBeFocused();
+      await page.keyboard.press("Enter");
+      await advance(page, 20);
+      await expect(page.getByTestId("career-letter")).toContainText("You said:");
+    }
+  });
+}
+
+test("up and down go through the form for a new player in its order", async ({ page }) => {
+  await open(page, "career-new");
+  const order = await page
+    .getByTestId("career-create")
+    .locator("input:enabled, select:enabled, button:enabled")
+    .evaluateAll((all) => all.map((e) => e.getAttribute("data-testid")));
+  expect(order.length).toBeGreaterThan(10);
+  expect(order).not.toContain(null);
+  await page.getByTestId(order[0] ?? "").focus();
+  for (const id of order.slice(1)) {
+    await page.keyboard.press("ArrowDown");
+    expect(await focused(page)).toBe(id);
+  }
+  for (const id of order.slice(0, -1).reverse()) {
+    await page.keyboard.press("ArrowUp");
+    expect(await focused(page)).toBe(id);
+  }
+});
+
+test("the prize money in the calendar has a line to itself in every size of the writing", async ({
+  page,
+}) => {
+  await open(page, "career-calendar");
+  await page.getByTestId("career-filter-all").click();
+  const list = page.getByTestId("career-events");
+  const cells = list.locator(".career-row > :nth-child(3)");
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height });
+    for (const size of TEXT_SIZES) {
+      await write(page, size);
+      const wrong = await cells.evaluateAll((all) =>
+        all
+          // The largest there is, whatever is in view.
+          .filter((e) => e.textContent !== "")
+          .slice(0, 1)
+          .flatMap((e) => {
+            const before = e.textContent;
+            e.textContent = "£1,000,000";
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            const text = range.getBoundingClientRect();
+            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+            const cell = e.getBoundingClientRect();
+            const free = getComputedStyle(e).whiteSpace !== "nowrap";
+            e.textContent = before;
+            return [
+              ...(lines > 1 ? [`${lines} lines`] : []),
+              ...(text.width > cell.width + 1 ? [`${text.width} in ${cell.width}`] : []),
+              ...(free ? ["it may break"] : []),
+            ];
+          }),
+      );
+      expect(wrong, `${width}x${height}, ${size}`).toEqual([]);
+    }
+  }
+});
+
+test("everything written on paper can be read", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const scenario of [
+    "career-new",
+    "career-pub",
+    "career-office",
+    "career-asks",
+    "career-match",
+    "career-training",
+    "career-money",
+    "career-owing",
+  ]) {
+    await open(page, scenario);
+    const { seen, faint } = await page.evaluate(() => {
+      const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      if (paint === null) throw new Error("nothing to paint on");
+      /** The colours painted over each other, as the browser mixes them. */
+      const mix = (...colours: string[]): number[] => {
+        for (const colour of colours) {
+          paint.fillStyle = colour;
+          paint.fillRect(0, 0, 1, 1);
+        }
+        return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const light = (rgb: number[]): number =>
+        rgb
+          .map((c) => c / 255)
+          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+      const texts = [...document.querySelectorAll<HTMLElement>(".hud-cardstock *")].filter((e) => {
+        if (e.getClientRects().length === 0) return false;
+        if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())) return false;
+        // What has a ground of its own, such as a button, doesn't stand on the paper.
+        for (let at: HTMLElement | null = e; at !== null; at = at.parentElement) {
+          if (at.matches(".hud-cardstock")) return true;
+          const { backgroundColor, backgroundImage } = getComputedStyle(at);
+          if (backgroundImage !== "none" || !/, 0\)$/.test(backgroundColor)) return false;
+        }
+        return false;
+      });
+      const faint = texts.flatMap((e) => {
+        const style = getComputedStyle(e);
+        const paper = mix(style.getPropertyValue("--kit-card"));
+        const ink = mix(style.getPropertyValue("--kit-card"), style.color);
+        const [a = 0, b = 0] = [light(paper), light(ink)].sort((x, y) => y - x);
+        const ratio = (a + 0.05) / (b + 0.05);
+        return ratio >= 4.5 ? [] : [`${e.className}, ${ratio.toFixed(1)}: ${e.textContent}`];
+      });
+      return { seen: texts.length, faint };
+    });
+    expect(seen, scenario).toBeGreaterThan(3);
+    expect(faint, scenario).toEqual([]);
+  }
+});
+
+/**
+ * Notes which writing on the page has been on show in full. Gives where the player is, and what they haven't
+ * read yet. What is fading out at the edge of what scrolls counts: it is all there.
+ */
+function lookAround(page: Page): Promise<{ readonly at: string; readonly unread: string[] }> {
+  return page.evaluate(() => {
+    const places: number[] = [];
+    const unread: string[] = [];
+    for (const e of document.querySelectorAll<HTMLElement>(".career-stage *")) {
+      if (e.scrollTop > 0) places.push(Math.round(e.scrollTop));
+      if (e.dataset.read !== undefined || e.getClientRects().length === 0) continue;
+      const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent?.trim());
+      if (own.length === 0) continue;
+      const box = e.getBoundingClientRect();
+      let [top, bottom] = [0, window.innerHeight];
+      for (let at = e.parentElement; at !== null; at = at.parentElement) {
+        if (!/auto|scroll|hidden/.test(getComputedStyle(at).overflowY)) continue;
+        top = Math.max(top, at.getBoundingClientRect().top);
+        bottom = Math.min(bottom, at.getBoundingClientRect().bottom);
+      }
+      if (box.top >= top - 2 && box.bottom <= bottom + 2) e.dataset.read = "";
+      else unread.push(e.textContent ?? "");
+    }
+    const { activeElement } = document;
+    const at = [...document.querySelectorAll("*")].indexOf(activeElement ?? document.body);
+    return { at: `${at} ${places.join(" ")}`, unread };
+  });
+}
+
+for (const { scenario, device } of [
+  ...READ.map((scenario) => ({ scenario, device: "keyboard" }) as const),
+  // It goes the same ways, but every press takes the game a few frames.
+  ...(["career-pub", "career-office"] as const).map(
+    (scenario) => ({ scenario, device: "gamepad" }) as const,
+  ),
+]) {
+  test(`${scenario} can be read to its end with nothing but the ${device}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    if (device === "gamepad") await plugIn(page);
+    const press = async (to: "Up" | "Down" | "Right"): Promise<void> => {
+      if (device === "keyboard") await page.keyboard.press(`Arrow${to}`);
+      else await tap(page, { Up: PAD.up, Down: PAD.down, Right: PAD.right }[to]);
+    };
+    /** Goes one way until all is read, or it comes back to where it has been. Gives what is left. */
+    const goAll = async (to: "Up" | "Down"): Promise<string[]> => {
+      const been = new Set<string>();
+      for (;;) {
+        const { at, unread } = await lookAround(page);
+        if (been.has(at) || been.size > 80 || unread.length === 0) return unread;
+        been.add(at);
+        await press(to);
+      }
+    };
+    for (const [width, height] of [
+      [1280, 720],
+      [1920, 1080],
+    ] as const) {
+      for (const size of ["large", "largest"] as const) {
+        if (device === "gamepad" && size === "large") continue;
+        await page.setViewportSize({ width, height });
+        await open(page, scenario);
+        await write(page, size);
+        await press("Down");
+        let unread = ["everything"];
+        for (let column = 0; column < 3 && unread.length > 0; column++) {
+          await goAll("Down");
+          unread = await goAll("Up");
+          await press("Right");
+        }
+        expect(unread, `${width}x${height}, ${size}`).toEqual([]);
+      }
+    }
+  });
+}
 
 test("a gamepad goes through all of it, with the focus always on show", async ({ page }) => {
   test.setTimeout(90_000);
@@ -615,11 +882,12 @@ test("a gamepad goes through all of it, with the focus always on show", async ({
   await expect(page.getByTestId("career-pick-name")).toHaveText("Ada Fernley");
 });
 
-test("a gamepad reaches every control of every page, and the settings", async ({ page }) => {
-  test.setTimeout(240_000);
-  await plugIn(page);
-  const PRESSES = [PAD.down, PAD.up, PAD.right, PAD.left] as const;
-  for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
+for (const scenario of ["career-new", "career-office", "career-pub", "career-money"] as const) {
+  test(`a gamepad reaches every control of ${scenario}, and the settings`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await plugIn(page);
+    // The last one is tried first.
+    const PRESSES = [PAD.left, PAD.right, PAD.up, PAD.down] as const;
     await open(page, scenario);
     await tap(page, PAD.down);
     // Each control has a number, since not all have a test ID.
@@ -633,28 +901,32 @@ test("a gamepad reaches every control of every page, and the settings", async ({
     );
     const now = (): Promise<string | null> =>
       page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.reach ?? null);
-    // From everything that was reached, every way is tried. Lists and fields keep left and right.
+    // From everything that was reached, every way is tried until all of it was, down first: jumps to the
+    // other end of a long list take the longest to draw. Lists and fields keep left and right.
     const reached = new Set<string>();
-    const ahead = [await now()];
-    while (ahead.length > 0) {
-      const id = ahead.pop();
-      if (id == null || reached.has(id)) continue;
+    const ahead: { readonly from: string; readonly press: number }[] = [];
+    const arrive = (id: string | null): void => {
+      if (id === null || reached.has(id)) return;
       reached.add(id);
-      for (const press of PRESSES) {
-        const tag = await page.locator(`[data-reach="${id}"]`).evaluate((e) => {
-          (e as HTMLElement).focus();
-          // A list that scrolls is left at its end.
-          e.scrollTop = 0;
-          return e.tagName;
-        });
-        if (/INPUT|SELECT/.test(tag) && (press === PAD.left || press === PAD.right)) continue;
-        await tap(page, press);
-        ahead.push(await now());
-      }
+      ahead.push(...PRESSES.map((press) => ({ from: id, press })));
+    };
+    const isLeft = (): boolean => wanted.some((id) => !reached.has(id.split(" ")[0] ?? ""));
+    arrive(await now());
+    for (let next = ahead.pop(); next !== undefined && isLeft(); next = ahead.pop()) {
+      const { from, press } = next;
+      const tag = await page.locator(`[data-reach="${from}"]`).evaluate((e) => {
+        (e as HTMLElement).focus();
+        // A list that scrolls is left at its end.
+        e.scrollTop = 0;
+        return e.tagName;
+      });
+      if (/INPUT|SELECT/.test(tag) && (press === PAD.left || press === PAD.right)) continue;
+      await tap(page, press);
+      arrive(await now());
     }
     expect(
       wanted.filter((id) => !reached.has(id.split(" ")[0] ?? "")),
       scenario,
     ).toEqual([]);
-  }
-});
+  });
+}
