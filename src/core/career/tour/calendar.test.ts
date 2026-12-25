@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calendar,
   daysOf,
+  eventOf,
   planOf,
   sameDays,
   sessionsOf,
@@ -99,6 +100,25 @@ describe("the calendar", () => {
         expect(sameDays(a, b), `${a.name} and ${b.name}`).toBe(false);
       }
     }
+  });
+
+  it("has nothing else on the days of a qualifier, so that entering an event is enough", () => {
+    for (const plan of of("qualifier")) {
+      const others = season.filter((e) => e !== plan && sameDays(e, plan));
+      expect(others.map((e) => e.name)).toEqual([]);
+    }
+  });
+
+  it("knows an event of any season without working that season out", () => {
+    for (const s of [-1, 0, 1, 77]) {
+      for (const { id, kind } of calendar(s)) {
+        expect(eventOf(id)).toMatchObject({ season: s, like: { kind } });
+      }
+    }
+    for (const id of ["", "1", "1:", "1:nothing", "01:floor-01", "-0:floor-01", "+1:floor-01"]) {
+      expect(eventOf(id), id).toBeNull();
+    }
+    expect(eventOf("10000:floor-01")).toBeNull();
   });
 
   it("takes one to four days for an event, but for the World Championship", () => {

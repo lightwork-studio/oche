@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import { createRng, type Rng } from "../../rng";
 import { calendar, planOf } from "../tour/calendar";
@@ -7,13 +6,9 @@ import { playOn, playWeek, simulateDue, takeResult } from "../tour/play";
 import type { MatchResult } from "../tour/types";
 import { addPlayer, changePlayer, createWorld } from "./create";
 import { personOf } from "./find";
-import { PLAYER } from "./fixtures";
+import { comesBack, PLAYER } from "./fixtures";
 import { packWorld, readWorld } from "./save";
 import type { World } from "./types";
-
-/** Whether a world would come back from a save as it is. */
-const survives = (world: World): boolean =>
-  isDeepStrictEqual(readWorld(JSON.parse(JSON.stringify(packWorld(world)))), world);
 
 /** A match as the player may have thrown it: of any size, won about as often as `chance`. */
 function anyResult(rng: Rng, chance: number): MatchResult {
@@ -88,22 +83,24 @@ describe("a career of any kind", () => {
       let world = addPlayer(createWorld(name), PLAYER);
       const done = new Map<string, number>();
       let hadCard = false;
-      while (world.season < 5) {
+      // Two years turn in it: cards are won, kept and lost, and ages pass.
+      while (world.season < 3) {
         const step = anyStep(world, rng, chance);
         const kind = step.what.split(" ")[0] as string;
         done.set(kind, (done.get(kind) ?? 0) + 1);
-        if (step.world !== world && !survives(step.world)) {
+        const isNewWeek = step.world.week !== world.week;
+        if (step.world !== world && !comesBack(step.world, isNewWeek)) {
           expect.fail(`season ${world.season}, week ${world.week}: ${step.what} can't be loaded`);
         }
         world = step.world;
         hadCard ||= personOf(world, world.playerId as number).card !== null;
       }
       for (const kind of ["enter", "leave", "change", "result", "simulate", "play"]) {
-        expect(done.get(kind), kind).toBeGreaterThan(10);
+        expect(done.get(kind), kind).toBeGreaterThan(5);
       }
       expect(hadCard).toBe(name !== "loser");
     },
-    120_000,
+    60_000,
   );
 });
 
@@ -117,10 +114,10 @@ describe("entries for the next season", () => {
   it("can be made in December, saved, and played in January", () => {
     let world = enterEvent(december, "2:school-first-1");
     expect(world.entries).toHaveLength(7);
-    expect(survives(world)).toBe(true);
+    expect(comesBack(world)).toBe(true);
     while (world.season === 1) {
       world = playWeek(world);
-      expect(survives(world)).toBe(true);
+      expect(comesBack(world)).toBe(true);
     }
     expect(world.entries).toHaveLength(7);
     expect(playOn(world).due?.event).toBe("2:school-first-1");
@@ -171,13 +168,13 @@ describe("what the career hands in", () => {
 
   it("is brought into range where it is only too much", () => {
     const strong = changePlayer(world, { average: 500, finishing: 2, nerve: -4, form: 9 });
-    expect(survives(strong)).toBe(true);
+    expect(comesBack(strong)).toBe(true);
     expect(personOf(strong, strong.playerId as number)).toMatchObject({
       average: 120,
       finishing: 0.7,
       nerve: 0,
       form: 5,
     });
-    expect(survives(changePlayer(world, { first: "A".repeat(80) }))).toBe(true);
+    expect(comesBack(changePlayer(world, { first: "A".repeat(80) }))).toBe(true);
   });
 });

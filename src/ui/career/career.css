@@ -551,6 +551,19 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
+/* The week is a little closer together, so the way stands under it without scrolling. */
+.career-office-week:has(.career-way-on) {
+  gap: var(--kit-space-4);
+}
+
+.career-office-week:has(.career-way-on) .career-sheet {
+  flex-basis: auto;
+}
+
+.career-office-week:has(.career-way-on) .career-slot {
+  min-height: calc(39 * var(--u));
+}
+
 .career-hint {
   padding: var(--kit-space-2) 0 var(--kit-space-3);
 }
@@ -786,6 +799,25 @@ button.career-slot:hover {
 
 .career-events {
   --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(100 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
+}
+
+/* A million on one line. */
+[data-text-size="large"] .career-events {
+  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(118 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
+}
+
+[data-text-size="largest"] .career-events {
+  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(138 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
+}
+
+@media (min-aspect-ratio: 149 / 100) {
+  [data-text-size="largest"] .career-split {
+    grid-template-columns: minmax(0, 1fr) calc(380 * var(--u));
+  }
+}
+
+.career-events .career-row > :nth-child(3) {
+  white-space: nowrap;
 }
 
 .career-inbox-list {
@@ -1396,7 +1428,12 @@ button.career-slot:hover {
   font-weight: 700;
 }
 
-.career-event-rounds td:nth-child(2) {
+.career-event-rounds :is(th, td) {
+  padding-right: var(--kit-space-2);
+}
+
+/* The day and the money. */
+.career-event-rounds td:nth-child(even) {
   white-space: nowrap;
 }
 

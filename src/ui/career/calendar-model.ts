@@ -297,7 +297,7 @@ export function eventOf(source: CareerSource, event: EventId): EventView | null 
     })),
     winner: plan.winner === 0 ? "–" : money(plan.winner),
     state,
-    text: textOf(source, plan, state, preview),
+    text: textOf(source, plan, state, preview, leave),
     action,
     button: buttonOf(action, check),
     can: action === "leave" || preview.ok,
@@ -332,10 +332,11 @@ function costOf(preview: EventPreview): string {
 /** What was paid for an event as it was entered, and what a withdrawal gives back of it. */
 function paidOf({ week }: Career, preview: EventPreview, { ok, refund }: LeavePreview): string {
   const paid = week.booked.find((b) => together(b.event, preview.plan.id))?.paid ?? 0;
-  const back =
-    !ok || paid === 0
-      ? ""
-      : `, and ${paid === refund ? "" : `${money(refund)} `}back if you withdraw`;
+  const back = !ok
+    ? ""
+    : refund >= paid
+      ? ", and back if you withdraw"
+      : `. If you withdraw, ${money(refund)} comes back: the trip is for something else, too`;
   const pounds = paid === 0 ? "Nothing to pay" : `${money(paid)} paid${back}`;
   return `${pounds}. It takes ${effortOf(preview)}.`;
 }
@@ -357,6 +358,7 @@ function textOf(
   plan: EventPlan,
   state: EventState,
   { entry: check, why, total, slots }: EventPreview,
+  { why: stays }: LeavePreview,
 ): string {
   if (state === "over") return "Over and done with.";
   if (state === "now") {
@@ -370,6 +372,9 @@ function textOf(
   // One entry is for the whole School, and for every night of the invitational.
   const all = groupOf(plan) === null ? "" : " One entry is for all its days.";
   if (check.entered) {
+    if (stays === "whole-season")
+      return "You're in. It has begun, and you see it through to the end.";
+    if (stays === "started") return "You're in. It's too late to withdraw.";
     return check.route === "qualifier" && groupOf(plan) === null
       ? `You play the qualifier ${when}.`
       : `You're in. It starts ${when}.${all}`;

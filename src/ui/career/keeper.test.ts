@@ -29,7 +29,7 @@ describe("keeping a career", () => {
     const kept = keepIn(mine, first, false);
     expect(kept.career?.step).toBe(second.step);
     expect(kept.note).toContain("another window");
-    expect(keepIn(mine, second, false)).toEqual({ saved: true, note: null });
+    expect(keepIn(mine, kept.career ?? first, false)).toEqual({ saved: true, note: null });
   });
 
   it("puts a new career over the old one only when it is a new one", () => {

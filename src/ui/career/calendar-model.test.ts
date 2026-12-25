@@ -63,6 +63,22 @@ describe("withdrawing", () => {
   });
 });
 
+describe("what can't be left any more", () => {
+  it("says why instead of offering it", () => {
+    const night = pub.career.world.entries.find((id) => eventOf(pub, id)?.action === "leave") ?? "";
+    for (const [why, words] of [
+      ["started", "too late"],
+      ["whole-season", "to the end"],
+    ] as const) {
+      const api = { ...pub.api, previewLeave: () => ({ ok: false, refund: 0, why }) };
+      const view = eventOf({ ...pub, api }, night);
+      expect(view).toMatchObject({ action: null, button: null });
+      expect(view?.text).toContain(words);
+      expect(view?.cost).not.toContain("withdraw");
+    }
+  });
+});
+
 describe("an event the player has left", () => {
   it("stays left, and says so, whatever is entered by itself", () => {
     const night = pub.career.world.entries.find((id) => eventOf(pub, id)?.action === "leave") ?? "";

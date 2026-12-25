@@ -1,5 +1,6 @@
-import { WEEKS, weekIndex } from "../tour/calendar";
+import { planOf, WEEKS, weekIndex } from "../tour/calendar";
 import { byStanding } from "../tour/draws";
+import { withoutLapsed } from "../tour/entries";
 import { type Draft, withoutForgotten } from "../tour/play";
 import type { EventPlan } from "../tour/types";
 import { livingById } from "../world/find";
@@ -21,10 +22,9 @@ function giveCards(draft: Draft, ids: readonly PersonId[], season: number): void
   const lucky = new Set(ids);
   const card = { since: season, until: season + CARD_YEARS - 1 };
   draft.people = draft.people.map((p) => (lucky.has(p.id) ? { ...p, card } : p));
-  const { playerId } = draft;
-  if (playerId !== null && lucky.has(playerId)) {
-    // The School is over for them.
-    draft.entries = draft.entries.filter((id) => !id.includes(":school-"));
+  // The School is over for them, and so is all that isn't for card holders.
+  if (draft.playerId !== null && lucky.has(draft.playerId)) {
+    Object.assign(draft, withoutLapsed(draft));
   }
 }
 
@@ -69,9 +69,14 @@ export function endSeason(draft: Draft): void {
     const best = ranking(draft, name)
       .map((l) => l.person)
       .filter((id) => living.get(id)?.card === null)
-      .slice(0, SERIES_CARDS);
+      .slice(0, Math.min(SERIES_CARDS, freeCards(draft)));
     giveCards(draft, best, season + 1);
   }
+
+  // The player may have lost their card, or be too old for the Next Series now.
+  Object.assign(draft, withoutLapsed(draft));
+  // Those of the year before are forgotten, should nobody have cleared them.
+  draft.lapsed = draft.lapsed.filter((id) => planOf(id).season >= season);
 
   draft.thursday = [];
   draft.school = { first: [], final: [] };
