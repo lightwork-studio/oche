@@ -76,24 +76,17 @@ export function offForAVisit(does: (visit: VisitDarts) => boolean, what: string)
   };
 }
 
-/**
- * The wind's state: how far it has got up, from 0 for none, or `SHUT` from a dart in the bull to the end of
- * the player's next visit.
- */
+/** The wind's state: how far it has got up, or below 0 for how many visits of the player's are left before it does. */
 export type WindState = { readonly level: number };
 
-/** `WindState.level` while the player has the window shut. */
-export const SHUT = -1;
-
-const CALM: WindState = Object.freeze({ level: 0 });
 /** The wind at each level above 0, as the HUD says it. */
 const WINDS = ["A draught", "A breeze", "A proper wind", "Blowing a gale"] as const;
 
 const hitBull = ({ darts }: VisitDarts): boolean => darts.some((d) => aimOf(d.hit) === BULL_AIM);
 
 /**
- * Ill wind: every visit of the player's without a dart in either bull raises the wind a level, up to
- * `cap`. One in it shuts the window for the player's next visit, and the wind starts over after that. The
+ * Ill wind: the player's first `calm` visits are calm, and every one after that raises the wind a level, up
+ * to `cap`. A dart in either bull shuts the window from the player's next visit, and starts it all over. The
  * player's hand sways `perLevel` wider at each level.
  */
 export const illWind = defineFactory({
@@ -101,18 +94,20 @@ export const illWind = defineFactory({
   priority: QUIRK_PRIORITY,
   scope: "player",
   numbers: {
+    calm: { min: 1, max: 10, integer: true },
     cap: { min: 1, max: WINDS.length, integer: true },
     perLevel: { min: 0, max: 0.5 },
   },
-  create: ({ id, priority, scope, numbers: { cap, perLevel } }) => {
-    const after = ({ level }: WindState, visit: VisitDarts): WindState => ({
-      level: hitBull(visit) ? SHUT : Math.min(cap, level + 1),
-    });
+  create: ({ id, priority, scope, numbers: { calm, cap, perLevel } }) => {
+    // The visit after a level of 0 is the first with a wind.
+    const shut: WindState = Object.freeze({ level: 1 - calm });
+    const after = ({ level }: WindState, visit: VisitDarts): WindState =>
+      hitBull(visit) ? shut : { level: Math.min(cap, level + 1) };
     return defineEffect<WindState>({
       id,
       priority,
       scope,
-      initialState: CALM,
+      initialState: shut,
       // The hand goes by the wind in force, so it never jumps while the reticle is on show.
       modifySway: (p, { inForce: { level } }) => ({
         ...p,
@@ -121,14 +116,14 @@ export const illWind = defineFactory({
       assertState: (state, leg) => {
         const { level } = fieldsOf(state, ["level"], "the wind");
         // `leg.darts` is the visit in play, and shuts the window at once.
-        const wanted = hitBull(leg) ? SHUT : leg.visits.reduce(after, CALM).level;
+        const wanted = (hitBull(leg) ? shut : leg.visits.reduce(after, shut)).level;
         if (level !== wanted) throw new RangeError(`level must be ${wanted}: ${String(level)}`);
       },
       onDartLanded: (dart, { state, dart: { own } }) =>
-        own && aimOf(dart.hit) === BULL_AIM ? { level: SHUT } : state,
+        own && aimOf(dart.hit) === BULL_AIM ? shut : state,
       onVisitEnd: (visit, { state, owner }) =>
         visit.player === owner ? after(state, visit) : state,
-      onLegEnd: () => CALM,
+      onLegEnd: () => shut,
     });
   },
 });
@@ -214,17 +209,17 @@ export const HABIT_CONTENT: readonly ContentDef[] = Object.freeze([
       "Jumps at a cheer. Goes wide for a visit when your last dart hits a double or the bull, inner or outer.",
     rarity: "common",
     tags: ["nerves"],
-    effect: { type: "quiet-please", numbers: { scatter: 1.55 } },
+    effect: { type: "quiet-please", numbers: { scatter: 1.68 } },
   },
   {
     id: "ill-wind",
     kind: "habit",
     name: "Ill Wind",
     description:
-      "Leaves the window open. Your aim sways more every visit, until you hit the bull, inner or outer.",
+      "Leaves the window open. After {calm} visits your aim sways more and more, until you hit the bull, inner or outer.",
     rarity: "common",
     tags: ["aim"],
-    effect: { type: "ill-wind", numbers: { cap: 4, perLevel: 0.25 } },
+    effect: { type: "ill-wind", numbers: { calm: 3, cap: 4, perLevel: 0.25 } },
   },
   {
     id: "seen-it-before",
@@ -258,8 +253,9 @@ export const HABIT_WORDS: Readonly<Record<string, QuirkWords>> = Object.freeze({
     detail: () => "Hit the bull or the 25 to shut it",
     status: (inForce, now) => {
       const { level } = inForce as WindState;
-      if ((now as WindState).level === SHUT) return ["The window is shut"];
-      return level > 0 ? [`${WINDS[level - 1]}: your aim sways`] : [];
+      // The two darts after the one in the bull still sway.
+      if ((now as WindState).level < level) return ["Shut from your next visit"];
+      return [level > 0 ? `${WINDS[level - 1]}: your aim sways` : "Calm for now"];
     },
   },
   "seen-it-before": {

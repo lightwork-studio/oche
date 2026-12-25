@@ -78,11 +78,18 @@
 }
 
 /* With notes in that column, of a hazard or of what was earned, the largest writing leaves out the word over the
-   twist and the habit in all but a widescreen window: their names stay. */
-@media (max-aspect-ratio: 17 / 10) {
-  [data-text-size="largest"]
-    .hud-right:has(.hud-hazard-about, .hud-earned-note)
-    :is(.hud-twist, .hud-quirk)
+   twist and the habit: their names stay. The hand is under the column. */
+[data-text-size="largest"]
+  .hud-right:has(.hud-hazard-about, .hud-earned-note)
+  :is(.hud-twist, .hud-quirk)
+  .hud-hazards-head {
+  display: none;
+}
+
+/* Under a rule twist and a habit, the hazards in a squarer window would reach down to the hand. */
+@media (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud-right:has(.hud-twist:not([hidden]) ~ .hud-quirk:not([hidden]))
     .hud-hazards-head {
     display: none;
   }
@@ -90,12 +97,8 @@
 
 /* In a window about as high as it is wide, that leaves room for a habit under a twist to say what it is doing,
    but not what to do about it: that is on the opponent's card. */
-@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
-  [data-text-size="largest"]
-    .hud-right:has(.hud-hazard-about)
-    .hud-twist:not([hidden])
-    ~ .hud-quirk
-    .hud-quirk-detail {
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 5 / 4) {
+  [data-text-size="largest"] .hud-twist:not([hidden]) ~ .hud-quirk .hud-quirk-detail {
     display: none;
   }
 }
@@ -104,6 +107,15 @@
 @media (max-aspect-ratio: 4 / 3) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-turn:not([hidden]) ~ .hud-right {
     top: calc(136 * var(--u));
+  }
+}
+
+/* In a window about as high as it is wide, the largest writing makes a new hazard's notes nearly reach what
+   is over their corner. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 6 / 5) {
+  [data-text-size="largest"] .hud-hazard-about {
+    padding-top: var(--kit-space-1);
+    padding-bottom: var(--kit-space-1);
   }
 }
 
@@ -198,17 +210,25 @@
   width: min(calc(860 * var(--u)), calc(100% - 128 * var(--u)));
 }
 
-:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary {
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-screen[data-kind="summary"]
+  .hud-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--kit-space-6);
 }
 
-:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary tr {
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-screen[data-kind="summary"]
+  .hud-summary
+  tr {
   display: flex;
 }
 
-:is([data-text-size="large"], [data-text-size="largest"]) .hud-summary td:last-child {
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud-screen[data-kind="summary"]
+  .hud-summary
+  td:last-child {
   flex: 1;
   padding-left: var(--kit-space-4);
 }
@@ -263,31 +283,51 @@
 /*
  * The shop keeps its head and its two ways on where they are, and what is for sale and the sets scroll
  * between them where they need more than there is. A focus that moves brings what it is on into view. In a
- * window about as high as it is wide it is all one column, as in a higher one, and scrolls as a whole.
+ * window about as high as it is wide it is all one column, as in a higher one, and scrolls as one (`hud.css`).
  */
 @media (max-aspect-ratio: 5 / 4) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(72 * var(--u));
+    overflow: hidden;
+  }
+
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
+    grid-template-rows: auto;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: var(--kit-space-3);
+    scrollbar-color: var(--kit-brass-deep) transparent;
+    scrollbar-width: thin;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
-    position: static;
+    position: absolute;
+    right: var(--kit-space-6);
+    bottom: calc(14 * var(--u));
+    left: var(--kit-space-6);
     grid-template-columns: repeat(2, 1fr);
+    padding-top: 0;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-sets {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    :is(.hud-shop-goods, .hud-shop-side, .hud-shop-sets) {
+    min-height: auto;
+    overflow-y: visible;
+  }
 }
 
 @media (min-aspect-ratio: 1251 / 1000) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-card {
-    display: flex;
-    flex-direction: column;
     width: min(calc(1248 * var(--u)), calc(100% - 32 * var(--u)));
     padding-top: var(--kit-space-4);
-    overflow: hidden;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-heading {
@@ -298,26 +338,15 @@
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-body {
     flex: 1;
-    grid-template-rows: minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr) calc(330 * var(--u));
     gap: var(--kit-space-4);
-    min-height: 0;
-  }
-
-  :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-side {
-    min-height: 0;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) :is(.hud-shop-goods, .hud-shop-sets) {
-    min-height: 0;
-    overflow-y: auto;
     padding-right: var(--kit-space-3);
-    scrollbar-color: var(--kit-brass-deep) transparent;
-    scrollbar-width: thin;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-shop-foot {
-    position: static;
     margin-right: calc(44 * var(--u));
   }
 

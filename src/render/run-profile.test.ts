@@ -111,7 +111,7 @@ describe("a run and the player's profile", () => {
 
   it("keeps a run to what was open as it started, and opens what it earned for the next one", () => {
     const storage = memorySaveStorage();
-    const game = createRunGame("one", { storage, start: "play" });
+    const game = createRunGame("solo", { storage, start: "play" });
     // Losing the first leg gets nowhere near an unlock; a profile that has lost one before does.
     lose(game);
     game.resultAction?.();
@@ -251,7 +251,7 @@ describe("a run and the player's profile", () => {
     // One lost leg short of the Second Wind.
     const before = { ...NEW_PROFILE, totals: { ...NEW_PROFILE.totals, legsLost: 1 } };
     const storage = memorySaveStorage({ [PROFILE.save]: encodeProfile(before) });
-    const game = createRunGame("one", { storage, start: "play" });
+    const game = createRunGame("solo", { storage, start: "play" });
     expect(game.earnedShown).toBe(0);
     lose(game);
     stand(game, 1000);

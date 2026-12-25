@@ -149,10 +149,21 @@ about a character on their card, and for any other text with a voice.
 | Gideon    | The trophy polisher  | Tender, to a cup. Everything else leaves fingerprints.             |
 | Linus     | The first reserve    | Overjoyed to be asked. Expects to be sent back to the bench.       |
 | Hortense  | The chair            | Runs every leg as a meeting, and waits for no vote.                |
+| Tomasz    | The street sweeper   | Patient. Has seen what people leave behind, and brought the broom. |
+| Vince     | The jukebox man      | Everything is a song, and it is always the same one.               |
+| Una       | The beachcomber      | Turns it over, holds it up and wonders whose it was.               |
+| Hamish    | The fishmonger       | Weighs it, wraps it and calls for the next customer.               |
+| Piet      | The gull counter     | Precise, until he has to start again.                              |
+| Bettina   | The clockmaker       | Talks to whatever ticks. You run a little fast.                    |
+| Aksel     | The snow maker       | Quiet pride in a night's work. It melts every year.                |
+| Lotte     | The gondola painter  | Wet paint. Too late.                                               |
+| Ottilie   | The baker            | Wide awake at the wrong hour. Judges a visit by its crust.         |
+| Bashir    | The night bus driver | Calm, warm and one stop too far.                                   |
 
 Capitals are for Berta, and exclamation marks for those who mean them: Berta, Bram, and now and
 then somebody carried away. The words are data in
-[`src/core/content/cast.ts`](../src/core/content/cast.ts), and the game refuses to load a cast with
+[`src/core/content/cast.ts`](../src/core/content/cast.ts) and the files per venue beside it in
+`regulars/`, and the game refuses to load a cast with
 a line that is too long, said twice or missing.
 
 **How banter shows.** The line comes up over the opponent's portrait at the bottom left, about half
@@ -179,10 +190,11 @@ no image files and they are sharp at any size.
 - **People, not types.** Ages, builds and skin tones are mixed across the trades, and none of them is
   the joke. Nobody resembles a real person or another game's character.
 
-**A new character** is one entry in `cast.ts` with an ID, a name of one word, a role, a line for
-the card, a look and the lines, and a habit or a strength (`habits.ts`, `strengths.ts`). The ladder then lists the ID among a venue's
-regulars. IDs are kept in saves, so they
-never change. A name, a look or a line can.
+**A new character** is one entry in their venue's file in `src/core/content/regulars/` with an ID, a
+name of one word, a role, a line for the card, a look, the lines, a lean (better for score or at the
+doubles), and a habit or a strength (`habits.ts`, `strengths.ts`). A part nobody has yet is a name in `regulars/parts.ts` and a
+drawing in [`src/ui/portrait-regulars.ts`](../src/ui/portrait-regulars.ts). The ladder then lists the ID
+among a venue's regulars. IDs are kept in saves, so they never change. A name, a look or a line can.
 
 ## Palette
 
@@ -607,9 +619,9 @@ _A leg (`leg-hud`): the chalkboard scores, the visit with its chalk darts left a
 route behind an "Out" badge, the economy on wood, the turn with its timer at the top, and the
 opponent at the bottom left._
 
-![The cast: twenty-four framed portraits with their names](art-direction/cast.png)
+![The cast: thirty-four framed portraits with their names](art-direction/cast.png)
 
-_The cast (`cast-gallery`): the twenty regulars and the four bosses, venue by venue, each boss last._
+_The cast (`cast-gallery`): the thirty regulars and the four bosses, venue by venue._
 
 ![Banter: a line on a strip of card over the opponent's portrait](art-direction/banter.png)
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { type Character, characterOf } from "../content/cast";
 import { GAME_CONTENT } from "../content/game";
 import { HAZARD_FACTORIES } from "../content/hazards";
 import { type Ladder, PLACEHOLDER_LADDER } from "../content/ladder";
@@ -343,6 +344,40 @@ describe("the deal", () => {
     // Names and upgrades aren't dealt: they may change under a leg in play.
     expect(change({ venues: LADDER.venues.map((v) => ({ ...v, name: "Elsewhere" })) })).toBe(today);
     expect(dealKey(LADDER, withNumbers({ "chalked-fingers": { factor: 0.5 } }))).toBe(today);
+  });
+
+  it("names the people by their habit and their lean too, and by nothing else", async () => {
+    /** The key when somebody of the cast is as `change` makes them. */
+    const keyWith = async (id: string, change: Partial<Character>): Promise<string> => {
+      vi.resetModules();
+      vi.doMock("../content/cast", async (original) => {
+        const cast = await original<typeof import("../content/cast")>();
+        const find = (who: string | undefined): Character | null => {
+          const found = cast.findCharacter(who);
+          return found && who === id ? { ...found, ...change } : found;
+        };
+        return { ...cast, findCharacter: find };
+      });
+      try {
+        return (await import("./deal")).dealKey(LADDER, GAME_CONTENT);
+      } finally {
+        vi.doUnmock("../content/cast");
+        vi.resetModules();
+      }
+    };
+    const today = dealKey(LADDER, GAME_CONTENT);
+    expect(characterOf("jukebox-man")).toMatchObject({ lean: "scorer" });
+    expect(await keyWith("jukebox-man", {})).toBe(today);
+    expect(await keyWith("jukebox-man", { about: "Nobody knows.", role: "The other one" })).toBe(
+      today,
+    );
+    const others = [
+      await keyWith("jukebox-man", { lean: "finisher" }),
+      await keyWith("quiz-setter", { lean: "scorer" }),
+      await keyWith("jukebox-man", { quirk: "copycat" }),
+      await keyWith("jukebox-man", { quirk: "unlucky-number" }),
+    ];
+    expect(new Set([today, ...others]).size).toBe(others.length + 1);
   });
 
   it("leaves out everybody the run has met, also when a leg was lost and played again", () => {

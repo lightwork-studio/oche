@@ -57,17 +57,17 @@ const LOOK_MS = 1200;
  * leaves behind for the next. As the same two come round again, everything the game keeps to save time
  * is made after the first two, and nothing more may stay in memory from then on.
  *
- * After `REPEATED_RUNS` every run is on a seed of its own, which shows what a new run adds.
+ * After `REPEATED_RUNS` every run is on a seed of its own, which shows what a new run adds. Run 11 is still
+ * one of the repeated ones, so the page holds the same as it starts as when run 3 did: the same opponent,
+ * hazard and style. Somebody else's portrait has more lines, and would look like something left behind.
  */
 const RUN_SEEDS = 2;
-const REPEATED_RUNS = 10;
+const REPEATED_RUNS = 11;
 
 /**
  * Plays `game` like somebody at the mouse: through its screens, buying what they can afford. Its runs
  * are on seeds made from `seed`, and a seed always comes with the same style and night: the first two
- * seeds with the first two of each, and the runs on seeds of their own with all of them in turns. Those
- * start with the first ones again, as run 3 does, so what the page holds as run 3 and run 11 start can be
- * compared: another style has other slots in the HUD.
+ * seeds with the first two of each, and the runs on seeds of their own with all of them in turns.
  */
 function player(game: OcheGame, seed: string) {
   let screen: RunScreen | "result" | null = null;
@@ -133,6 +133,9 @@ function player(game: OcheGame, seed: string) {
     screenMs += dtMs;
     if (screen === "shop" && !shopped && screenMs > 2 * SCREEN_GUARD_MS) {
       shopped = true;
+      // It looks at what it bought as long as at any screen. A hidden shop keeps what it last showed, and
+      // without a frame in between that was now the offers and now the empty places.
+      screenMs = 0;
       const offers = game.run()?.shop?.offers.length ?? 0;
       for (let offer = 0; offer < offers; offer++) {
         game.shopAction?.({ type: "buy", item: { offer } });

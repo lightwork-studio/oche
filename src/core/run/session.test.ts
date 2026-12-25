@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { characterOf } from "../content/cast";
 import { jitter, spareDart, tally, trebleWidth } from "../content/fixtures";
 import { GAME_CONTENT } from "../content/game";
 import {
@@ -8,6 +9,7 @@ import {
   opponentAt,
   PLACEHOLDER_LADDER,
 } from "../content/ladder";
+import { leaning } from "../content/lean";
 import type { EffectFactory } from "../content/schema";
 import { SHOP } from "../content/shop";
 import { createPipeline, NO_EFFECTS } from "../effects/pipeline";
@@ -318,7 +320,9 @@ describe("a run", () => {
     expect(session.save().leg).toBeNull();
     session.nextLeg(500);
     const met = drawPeople(LADDER, "to-the-end")[1]?.own ?? "";
-    expect(session.config.seats[1]).toMatchObject(opponentAt(met, strengthOf(1)));
+    expect(session.config.seats[1]).toMatchObject(
+      opponentAt(met, leaning(strengthOf(1), characterOf(met).lean)),
+    );
     expect(session.state).toMatchObject({ phase: "aiming", turn: 1, guardMs: 500 });
 
     // The player stops throwing: every visit times out, and the opponent wins the leg.
@@ -541,10 +545,11 @@ describe("the opponent choice", () => {
         const { rival, strength } = LADDER.legs[leg] ?? {};
         if (rival === undefined || strength === undefined) throw new Error("no rival");
         // Each card has an opponent with stats, a rule twist and a reward.
-        expect(choice.riskier).toMatchObject({ ...rival, opponent: people[leg]?.rival });
-        expect(choice.safer).toMatchObject({ ...strength, opponent: people[leg]?.own });
+        const { own = "", rival: other = "" } = people[leg] ?? {};
+        const as = (id: string, at: typeof strength) => leaning(at, characterOf(id).lean);
+        expect(choice.riskier).toMatchObject({ ...as(other ?? "", rival), opponent: other });
+        expect(choice.safer).toMatchObject({ ...as(own, strength), opponent: own });
         expect(choice.riskier.average).toBeGreaterThan(choice.safer.average);
-        expect(choice.riskier.checkoutRate).toBeGreaterThan(choice.safer.checkoutRate);
         const { riskier, safer } = LADDER.cards ?? {};
         expect(riskier?.twists).toContain(choice.riskier.twist.id);
         expect(safer?.twists).toContain(choice.safer.twist.id);
