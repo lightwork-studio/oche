@@ -24,6 +24,12 @@ const ALL_LOADED = UI_FONTS.map((font) => {
   return `${family} ${weight} loaded`;
 });
 
+/**
+ * All the faces the game's page has: the kit's, and the sign's once more. The loading page (`index.html`) declares
+ * that one itself, since it shows the game's name before the kit's styles are there. Both are the same file.
+ */
+const ON_THE_PAGE = [...ALL_LOADED, "Oche Sign 400 loaded"].sort();
+
 type Rgb = readonly [number, number, number];
 
 /** The colour on screen at `at`, in CSS pixels, once any transition has run its course. */
@@ -87,7 +93,8 @@ test.describe("the UI kit", () => {
     // the shop never draws a frame in a fallback font.
     await page.goto(scenarioUrl("leg-hud", "1"));
     await waitForReady(page);
-    expect((await fontFaces(page)).sort()).toEqual([...ALL_LOADED].sort());
+    expect((await fontFaces(page)).sort()).toEqual(ON_THE_PAGE);
+    // Each file once, the sign's too.
     expect(requests).toHaveLength(UI_FONTS.length);
     const origin = new URL(page.url()).origin;
     for (const url of requests) {
@@ -103,9 +110,7 @@ test.describe("the UI kit", () => {
     page.on("request", (r) => requests.push(r.url()));
     await page.goto(`${origin}/`);
     await expect(page.getByTestId("title-name")).toHaveText("Oche", SLOW_PAGE);
-    await expect
-      .poll(async () => (await fontFaces(page)).sort(), SLOW_PAGE)
-      .toEqual([...ALL_LOADED].sort());
+    await expect.poll(async () => (await fontFaces(page)).sort(), SLOW_PAGE).toEqual(ON_THE_PAGE);
     expect(requests.filter((url) => url.endsWith(".woff2"))).toHaveLength(UI_FONTS.length);
     expect(requests.filter((url) => !url.startsWith(`${origin}/`))).toEqual([]);
   });
