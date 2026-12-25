@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chooseAim, type OpponentScatter } from "../ai/opponent";
 import { createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
-import type { DartInfo } from "../effects/effect";
+import { type DartInfo, defineEffect } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
 import { currentLeg, currentPlayer, reduce, startMatch } from "../match/match";
 import { BULL_AIM, calmConditions, NO_AIM } from "../play/conditions";
@@ -254,21 +254,21 @@ describe("topsy-turvy", () => {
   });
 });
 
-describe("the checkout hint", () => {
-  /** The hint for the player on `startScore`, with their first dart in hand. */
-  const hint = (pipeline: EffectPipeline, startScore: number) => {
-    const config: PlayConfig = {
-      board: NO_MODIFIERS,
-      throw: DEFAULT_THROW_PARAMS,
-      effects: pipeline,
-      seats: [HUMAN_SEAT, DEFAULT_OPPONENT],
-      match: { startScore },
-      ...DEFAULT_PLAY_TIMING,
-    };
-    const play = summarizePlay(startPlay(config, createRng("hint")), config);
-    return play.checkout?.map((c) => c.label) ?? null;
+/** The checkout hint for the player on `startScore`, with their first dart in hand. */
+function hint(pipeline: EffectPipeline, startScore: number): readonly string[] | null {
+  const config: PlayConfig = {
+    board: NO_MODIFIERS,
+    throw: DEFAULT_THROW_PARAMS,
+    effects: pipeline,
+    seats: [HUMAN_SEAT, DEFAULT_OPPONENT],
+    match: { startScore },
+    ...DEFAULT_PLAY_TIMING,
   };
+  const play = summarizePlay(startPlay(config, createRng("hint")), config);
+  return play.checkout?.map((c) => c.label) ?? null;
+}
 
+describe("the checkout hint", () => {
   it("scores the darts after the one that opens the eye as they will count", () => {
     // By the plain rules 65 is 25 and the double 20, which counts 80 once the 25 has opened the visit.
     expect(hint(createPipeline([]), 65)).toEqual(["25", "D20"]);
@@ -284,6 +284,74 @@ describe("the checkout hint", () => {
       const l = leg(twist("eye-opener", { factor }), left).throw(codes.join(" "));
       expect(l.match.winner, `${left}: ${codes.join(" ")}`).toBe(0);
     }
+  });
+});
+
+describe("the checkout hint where every dart changes how the next ones score", () => {
+  type Numbers = { readonly hit: readonly number[] };
+  const NONE: Numbers = { hit: [] };
+  const and = (state: Numbers, segment: number | null): Numbers =>
+    segment === null || state.hit.includes(segment) ? state : { hit: [...state.hit, segment] };
+
+  /** Shuts every number a dart of the visit has hit, for the rest of it. */
+  const buries = () =>
+    defineEffect<Numbers>({
+      id: "buries",
+      priority: 0,
+      scope: "everyone",
+      initialState: NONE,
+      scoreHit: (scored, { state }) =>
+        state.hit.includes(scored.hit.segment ?? 0)
+          ? { ...scored, hit: { ...scored.hit, score: 0 }, canFinish: false }
+          : scored,
+      stateAfter: (h, { state }) => and(state, h.segment),
+      onDartLanded: (dart, { state }) => and(state, dart.hit.segment),
+      onVisitEnd: () => NONE,
+    });
+
+  /** Has a treble count twice once a single of its number is in the visit. */
+  const seconds = () =>
+    defineEffect<Numbers>({
+      id: "seconds",
+      priority: 0,
+      scope: "everyone",
+      initialState: NONE,
+      scoreHit: (scored, { state }) =>
+        scored.hit.ring === "treble" && state.hit.includes(scored.hit.segment ?? 0)
+          ? { ...scored, hit: { ...scored.hit, score: 2 * scored.hit.score } }
+          : scored,
+      stateAfter: (h, { state }) => (h.ring === "single" ? and(state, h.segment) : state),
+      onDartLanded: ({ hit: h }, { state }) =>
+        h.ring === "single" ? and(state, h.segment) : state,
+      onVisitEnd: () => NONE,
+    });
+
+  it("goes by what the first and the second dart both leave", () => {
+    expect(hint(createPipeline([]), 120)).toEqual(["T20", "S20", "D20"]);
+    const numbers = hint(createPipeline([buries()]), 120)?.map((label) => label.slice(1));
+    expect(new Set(numbers).size).toBe(3);
+    // 180 has no finish by the plain rules: 20, then 120 for the treble, then the double 20.
+    expect(hint(createPipeline([]), 180)).toBeNull();
+    expect(hint(createPipeline([seconds()]), 180)).toEqual(["S20", "T20", "D20"]);
+  });
+
+  it.each([
+    ["shuts its number", () => createPipeline([buries()])],
+    ["seconds a treble", () => createPipeline([seconds()])],
+    [
+      "does both, over an open eye",
+      () => createPipeline([buries(), seconds(), GAME_CONTENT.createEffect("eye-opener")]),
+    ],
+  ])("shows only routes that win the leg as they are thrown: a dart %s", (_, effects) => {
+    let shown = 0;
+    for (let left = 2; left <= 200; left += 5) {
+      const route = hint(effects(), left);
+      if (route === null) continue;
+      shown++;
+      const codes = route.map((label) => (label === "Bull" ? "BULL" : label)).join(" ");
+      expect(leg(effects(), left).throw(codes).match.winner, `${left}: ${codes}`).toBe(0);
+    }
+    expect(shown).toBeGreaterThan(20);
   });
 });
 

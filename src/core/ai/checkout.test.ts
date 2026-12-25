@@ -532,6 +532,21 @@ describe("findCheckout with scoring effects", () => {
     expect(asked).toBe(3 * beds);
   });
 
+  it("keeps no solver for a scoring that only comes up along a route", () => {
+    const board = createBoardGeometry(NO_MODIFIERS);
+    const times =
+      (factor: number): HitScorer =>
+      (hit) => {
+        const scored = scorerOf()(hit);
+        return { ...scored, hit: { ...scored.hit, score: scored.hit.score * factor } };
+      };
+    const [inHand, then] = [times(1), times(7)];
+    const after = () => ({ scorer: then, steps: [] });
+    expect(findCheckoutAcross(20 + 7 * 40, 2, board, inHand, [], after)).not.toBeNull();
+    expect(checkoutSolver(board, inHand)).toBe(checkoutSolver(board, times(1)));
+    expect(checkoutSolver(board, then)).not.toBe(checkoutSolver(board, times(7)));
+  });
+
   it("shares one solver between scorers that score every bed the same", () => {
     const a = checkoutSolver(REGULATION, scorerOf());
     const b = checkoutSolver(REGULATION, (hit) => createPipeline([]).score(hit, {}, OWN));

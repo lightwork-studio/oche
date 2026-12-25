@@ -25,6 +25,8 @@ interface TwistMoment {
   readonly risk: Risk;
   /** Whether the leg has got to the moment to show. At once when left out. */
   readonly until?: (session: RunSession) => boolean;
+  /** The run's seed, where the leg only gets there on some. The choice scenario's when left out. */
+  readonly seed?: string;
 }
 
 const MOMENTS = {
@@ -67,6 +69,7 @@ const MOMENTS = {
     risk: "riskier",
     until: ({ state }) =>
       state.phase === "aiming" && state.darts.length === 2 && state.economy.crowd >= 58,
+    seed: "choice-3911644",
   },
   /** The player's first visit, in which nothing but a double or the bull counts. */
   "knock-first": {
@@ -94,7 +97,7 @@ const STEP_MS = 1000 / 60;
 /** The run of the scenario `name`, played to its moment. */
 export function twistSession(name: TwistScenario): RunSession {
   const moment: TwistMoment = MOMENTS[name];
-  const run = choiceRun();
+  const run = choiceRun(undefined, moment.seed);
   const { choice } = run;
   if (choice === null) throw new Error("the fourth leg offers no choice");
   const card = { ...choice[moment.risk], twist: { id: moment.twist, numbers: {} } };

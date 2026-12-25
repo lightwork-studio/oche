@@ -1200,6 +1200,10 @@ describe("the save file", () => {
   it("plays a run from the ladder of nine legs on up today's, whichever leg it was saved at", () => {
     const { data } = JSON.parse(fixture(10));
     const won = data.run.results[0];
+    // One of whose later legs today's draw names somebody the run has played, whoever plays there.
+    const met10 = won.tally.opponent;
+    const names = (seed: string) => drawPeople(LADDER, seed)[9]?.rival === met10;
+    const seed = Array.from({ length: 500 }, (_, n) => `nine-${n}`).find(names) ?? "";
     const cards = (riskier: string, safer: string) => ({
       riskier: { opponent: riskier, twist: { id: "stay-on", numbers: {} }, gold: 40 },
       safer: { opponent: safer, twist: { id: "quiet-night", numbers: {} }, gold: 10 },
@@ -1209,6 +1213,7 @@ describe("the save file", () => {
     const waitingAt = (leg: number, choice: unknown) => ({
       run: {
         ...data.run,
+        seed,
         leg,
         results: Array.from({ length: leg }, () => won),
         hazards: ["last-call", "power-cut"],
@@ -1231,11 +1236,11 @@ describe("the save file", () => {
     const { state } = replay({ firstStarter: 0 }, wonDarts());
     const next = finishLeg(session.run, state, {}, LADDER);
     expect(next).toMatchObject({ leg: 9, status: "playing" });
-    expect(next).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, 9, next.results));
+    expect(next).toMatchObject(dealLeg(LADDER, GAME_CONTENT, seed, 9, next.results));
     // Nobody the run has played is on its cards, though today's draw names one of them. It loads so.
     const met = next.results.flatMap((r) => r.tally?.opponent ?? []);
     const { riskier, safer } = next.choice ?? {};
-    expect(met).toContain(drawPeople(LADDER, data.run.seed)[9]?.rival);
+    expect(met).toContain(drawPeople(LADDER, seed)[9]?.rival);
     expect(met).not.toContain(riskier?.opponent);
     expect(met).not.toContain(safer?.opponent);
     const waiting = resumeRunSession({ run: next, leg: null }, OPTIONS);
@@ -1249,7 +1254,7 @@ describe("the save file", () => {
       expect(up.config.seats[1]).toMatchObject({ id: "net-mender", profile: { average: 62 } });
       const further = finishLeg(up.run, state, {}, LADDER);
       const { results } = further;
-      expect(further).toMatchObject(dealLeg(LADDER, GAME_CONTENT, data.run.seed, leg + 1, results));
+      expect(further).toMatchObject(dealLeg(LADDER, GAME_CONTENT, seed, leg + 1, results));
       expect(further.legs).toBe(13);
     }
   });

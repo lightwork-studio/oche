@@ -88,15 +88,15 @@ export function summaryRun(): RunState {
  * The seed of the choice scenario's run: its fourth leg offers Nell the net mender on a short
  * leg against Bram the deckhand with a bounty (`runs.test.ts` checks it).
  */
-export const CHOICE_SEED = "choice-68790";
+export const CHOICE_SEED = "choice-403773";
 
 /**
- * A run of `CHOICE_SEED` that has won its first `legs` legs (three by default, so it waits at the
- * fourth leg's cards).
+ * A run of `seed` that has won its first `legs` legs (three by default, so it waits at the fourth
+ * leg's cards).
  */
-export function choiceRun(legs = 3): RunState {
+export function choiceRun(legs = 3, seed = CHOICE_SEED): RunState {
   const ladder = PLACEHOLDER_LADDER;
-  let run = startRun(CHOICE_SEED, ladder, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER });
+  let run = startRun(seed, ladder, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER });
   LEGS.slice(0, legs).forEach((codes, leg) => {
     const { state: match, events } = replay({ firstStarter: leg % 2 }, darts(codes));
     const { economy } = earn(startEconomy(ECONOMY, run), ECONOMY, events, { owner: PLAYER });

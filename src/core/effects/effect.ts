@@ -132,9 +132,10 @@ export interface Effect<S extends EffectState = EffectState> {
   scoreHit?(scored: ScoredHit, ctx: DartContext<S>): ScoredHit;
   /**
    * For a `scoreHit` that goes by the darts of the visit: the state after a dart that is counted as `hit`,
-   * as `onDartLanded` will have it. The checkout hint plans the darts after the first with it.
+   * as `onDartLanded` will have it. The checkout hint plans a route with it, dart by dart. It can go by
+   * what the dart hits and its place in the visit, but not by the score left: many routes share it.
    */
-  stateAfter?(hit: Hit, ctx: DartContext<S>): S;
+  stateAfter?(hit: Hit, ctx: RouteContext<S>): S;
   modifyReward?(reward: Reward, ctx: RewardContext<S>): Reward;
   /** After the match has counted a dart, including a dart the visit timer counted as a miss. */
   onDartLanded?(dart: Dart, ctx: LandedContext<S>): S;
@@ -214,6 +215,11 @@ export interface BoardContext<S> extends StateContext<S> {
 
 export interface DartContext<S> extends StateContext<S> {
   readonly dart: DartInfo;
+}
+
+/** A dart of a route that isn't thrown yet (`Effect.stateAfter`). */
+export interface RouteContext<S> extends StateContext<S> {
+  readonly dart: Omit<DartInfo, "remaining" | "canLeaveOne">;
 }
 
 export interface SwayContext<S> extends StateContext<S> {

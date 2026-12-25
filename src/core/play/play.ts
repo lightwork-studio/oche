@@ -917,41 +917,45 @@ export function endsOnDoubles(state: PlayState, config: PlayConfig): boolean {
   return beds.every((hit) => !score(hit).canFinish);
 }
 
-/** Whether what the dart in hand hits may change how the next ones score. */
+/** Whether what a dart hits may change how the next ones score. */
 function plansAhead({ effects }: EffectPipeline): boolean {
   return effects.some((e) => e.stateAfter !== undefined);
 }
 
 /** What `findCheckoutAcross` needs beyond the scorer of the dart in hand. */
-export interface RoutePlan {
-  readonly steps: readonly ScoringStep[];
-  readonly after?: (hit: Hit) => ScoringPlan | null;
-}
+export type RoutePlan = Omit<ScoringPlan, "scorer">;
 
 /**
  * How the darts of a route score that starts with the dart `info`, with the effects in `states`: an effect
- * may score by what is left (`Effect.scoreSteps`), and by what the dart in hand hits (`Effect.stateAfter`).
+ * may score by what is left (`Effect.scoreSteps`), and by what each dart before it hits
+ * (`Effect.stateAfter`), whose states advance dart by dart along the route.
  */
 export function routePlan(
   pipeline: EffectPipeline,
   states: EffectStates,
   info: DartInfo,
 ): RoutePlan {
-  const stepsFor = (then: EffectStates): readonly ScoringStep[] =>
-    pipeline.scoreSteps
-      .filter((upTo) => upTo < info.remaining)
-      .map((upTo) => ({ upTo, scorer: pipeline.scorer(then, { ...info, remaining: upTo }) }));
-  const steps = stepsFor(states);
-  if (!plansAhead(pipeline)) return { steps };
-  return {
-    steps,
-    after: (hit) => {
-      const then = pipeline.statesAfter(states, hit, info);
-      return then === states
-        ? null
-        : { scorer: pipeline.scorer(then, info), steps: stepsFor(then) };
-    },
+  const planned = pipeline.effects.filter((e) => e.stateAfter !== undefined);
+  // Many beds leave the same states, and darts that do share their plan.
+  const plans = new Map<string, ScoringPlan>();
+  const planFor = (now: EffectStates, index: number): ScoringPlan => {
+    const key = `${index}|${JSON.stringify(planned.map((e) => now[e.id]))}`;
+    const known = plans.get(key);
+    if (known !== undefined) return known;
+    const dart = { ...info, index };
+    const plan: ScoringPlan = {
+      scorer: pipeline.scorer(now, dart),
+      steps: pipeline.scoreSteps
+        .filter((upTo) => upTo < info.remaining)
+        .map((upTo) => ({ upTo, scorer: pipeline.scorer(now, { ...dart, remaining: upTo }) })),
+      ...(planned.length > 0 && {
+        after: (hit: Hit) => planFor(pipeline.statesAfter(now, hit, dart), index + 1),
+      }),
+    };
+    plans.set(key, plan);
+    return plan;
   };
+  return planFor(states, info.index);
 }
 
 /**

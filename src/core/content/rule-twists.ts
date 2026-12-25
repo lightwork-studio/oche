@@ -1,10 +1,10 @@
 import type { Hit } from "../board/hit-test";
 import {
-  type DartContext,
   defineEffect,
   type EffectState,
   type LegSoFar,
   PRIORITY,
+  type RouteContext,
 } from "../effects/effect";
 import type { ScoredHit } from "../match/rules";
 import { BULL_AIM } from "../play/conditions";
@@ -148,7 +148,7 @@ export const eyeOpener = defineFactory({
 /** The eye opener's state after a dart that is counted as `hit`. */
 function opened(
   { ring }: Pick<Hit, "ring">,
-  { state, dart }: Pick<DartContext<EyeOpenerState>, "state" | "dart">,
+  { state, dart }: RouteContext<EyeOpenerState>,
 ): EyeOpenerState {
   return dart.index === 0 && isBull(ring) ? WIDE_EYE : state;
 }

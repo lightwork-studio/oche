@@ -221,12 +221,13 @@ function bossLeg(
  * Lodge has two of nine, up to level 4, where the numbers may swap, the rings ice over, the air is thin
  * and the clock calls; a leg at the League Final has two of seven, and the last one always the spotlight.
  *
- * From the second venue on, every leg but the boss's offers a choice. The rival averages 6 or 7 more
- * than the leg's own opponent and finishes 3 points more often. The riskier card carries a twist that
- * costs the player legs or can, and pays 50 gold for the win, and more for the harshest; the safer card
- * carries a milder one and pays 10. Two twists can be on either card, because they cut both ways. A few
- * hazards, twists and habits never share a leg (`apart`). A boss
- * pays more than a riskier card does before its extra.
+ * From the second venue on, every leg but the boss's offers a choice. The rival's strength is an average
+ * 6 or 7 above the leg's own opponent's and 3 points more at the doubles. Then each of the two leans their
+ * own way (`lean.ts`): the rival still has the higher average, but may well finish less often. The riskier
+ * card carries a twist that costs the player legs or can, and pays 50 gold for the win, and more for the
+ * harshest; the safer card carries a milder one and pays 10. Two twists can be on either card, because
+ * they cut both ways. A few hazards, twists and habits never share a leg (`apart`). A boss pays more than a
+ * riskier card does before its extra.
  *
  * The numbers are set with the balance simulator, on league night (`docs/balance/`). How much Closing
  * Time and a boss's clock cost depends on how the bot hurries, which is a guess (`docs/simulator.md`).
@@ -238,7 +239,15 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
     Object.freeze({
       id: "back-room",
       name: "The Back Room",
-      regulars: people("regular", "pool-shark", "raffle-seller", "quiz-setter"),
+      regulars: people(
+        "regular",
+        "pool-shark",
+        "raffle-seller",
+        "quiz-setter",
+        "street-sweeper",
+        "jukebox-man",
+        "baker",
+      ),
       hazards: hazards(
         ["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank", "pub-sign"],
         1,
@@ -256,6 +265,10 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "lamp-keeper",
         "pool-shark",
         "raffle-seller",
+        "beachcomber",
+        "fishmonger",
+        "gull-counter",
+        "night-bus-driver",
       ),
       hazards: hazards(
         [
@@ -282,6 +295,10 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "avalanche-warden",
         "ferry-captain",
         "quiz-setter",
+        "clockmaker",
+        "snow-maker",
+        "gondola-painter",
+        "jukebox-man",
       ),
       hazards: hazards(
         [
@@ -313,6 +330,8 @@ export const PLACEHOLDER_LADDER: Ladder = Object.freeze({
         "tide-caller",
         "mountain-guide",
         "avalanche-warden",
+        "baker",
+        "night-bus-driver",
       ),
       hazards: LEAGUE_FINAL_HAZARDS,
     }),
