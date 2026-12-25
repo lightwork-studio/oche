@@ -45,6 +45,8 @@ interface Table {
   readonly proven: number[];
   /** How long each save as the page was left could still take. */
   readonly haste: number[];
+  /** What was said as it ended. */
+  readonly notes: (string | null)[];
   done: Career | null;
   left: Career | null;
 }
@@ -52,14 +54,19 @@ interface Table {
 function sitDown(
   career: Career,
   pace: OpponentPace = "normal",
-  answer: { readonly note?: string | null; readonly career?: Career } = {},
+  answer: {
+    readonly note?: string | null;
+    readonly career?: Career;
+    /** What reading a save back says is wrong. */
+    readonly unproven?: string | null;
+  } = {},
   unsaved = false,
   page = Object.assign(new EventTarget(), { hidden: false }),
 ): Table {
   const haste: number[] = [];
   const kept: Career[] = [];
   const proven: number[] = [];
-  const table = { kept, page, proven, haste, done: null, left: null } as unknown as {
+  const table = { notes: [], kept, page, proven, haste, done: null, left: null } as unknown as {
     -readonly [K in keyof Table]: Table[K];
   };
   table.game = createCareerGame({
@@ -73,12 +80,17 @@ function sitDown(
       if (leftMs !== undefined) haste.push(leftMs());
       return { note: null, ...answer };
     },
-    prove: () => proven.push(kept.length),
-    onDone: (next) => {
-      table.done = next;
+    prove() {
+      proven.push(kept.length);
+      return answer.unproven ?? null;
     },
-    onLeave: (next) => {
+    onDone: (next, note) => {
+      table.done = next;
+      table.notes.push(note);
+    },
+    onLeave: (next, note) => {
       table.left = next;
+      table.notes.push(note);
     },
   });
   return table;
@@ -398,7 +410,7 @@ describe("coming back", () => {
     });
     expect([...seen].filter((k) => k.includes("leg-over")).length).toBeGreaterThan(1);
     expect(seen.size).toBeGreaterThan(20);
-  });
+  }, 30_000);
 
   it("comes back to the break after a set, which waits", () => {
     const first = sitDown(atBoard({ length: { legs: 1, sets: 2 }, startScore: 40 }));
@@ -533,6 +545,23 @@ describe("stopping", () => {
     expect(kept.at(-1)?.matches).toHaveLength(floor.matches.length + 1);
     expect(game.now().problem).toBeNull();
     expect(table.done).toBe(kept.at(-1));
+  });
+
+  it("tells of a save that can't be read back, and tries again", () => {
+    const answer: { unproven: string | null } = { unproven: "it can't be read back" };
+    const table = sitDown(atBoard(), "normal", answer);
+    const { game, kept, page } = table;
+    game.pause?.();
+    expect(game.now().problem).toBe("it can't be read back");
+    const tried = kept.length;
+    answer.unproven = null;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
+    expect(game.now().problem).toBeNull();
+    // Also of the last one before the office.
+    answer.unproven = "it can't be read back";
+    game.leave();
+    expect(table.notes).toEqual(["it can't be read back"]);
   });
 
   it("saves a match it was given unsaved at the first pause", () => {

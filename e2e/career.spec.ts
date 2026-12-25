@@ -225,6 +225,83 @@ test("a career that can't be opened is tried again, and nobody new is made over 
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
 });
 
+test("a new career doesn't take the place of another window's without asking", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  const other = await context.newPage();
+  const saved = (): Promise<string | null> =>
+    page.evaluate(() => localStorage.getItem("oche.save.career"));
+  // Nobody has a career yet, and both windows are about to make one.
+  for (const [tab, name] of [
+    [page, "Ada"],
+    [other, "Bea"],
+  ] as const) {
+    await tab.goto("/?seed=two");
+    await waitForReady(tab);
+    await tab.getByTestId("open-career").click();
+    await advance(tab, 20);
+    await tab.getByTestId("career-first").fill(name);
+  }
+  await other.getByTestId("career-start").click();
+  await expect(other.getByTestId("career-office")).toBeVisible();
+  const theirs = await saved();
+
+  await page.getByTestId("career-start").click();
+  const question = page.getByTestId("career-question");
+  await expect(question).toContainText("Bea");
+  await expect(page.getByTestId("career-you-name")).toContainText("Bea");
+  expect(await saved()).toBe(theirs);
+  // Without an answer the other one stays.
+  await page.getByTestId("career-ask-close").click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  expect(await saved()).toBe(theirs);
+
+  // Somebody new is to follow Bea, whose week goes on in the other window meanwhile.
+  await page.getByTestId("career-nav-history").click();
+  await page.getByTestId("career-anew").click();
+  await page.getByTestId("career-answer-anew").click();
+  await page.getByTestId("career-first").fill("Cleo");
+  await other.getByTestId("career-slot-0").click();
+  await other.getByTestId("career-answer-pressure").click();
+  expect(await saved()).not.toBe(theirs);
+  await page.getByTestId("career-start").click();
+  await page.getByTestId("career-answer-replace").click();
+  await expect(page.getByTestId("career-you-name")).toContainText("Cleo");
+  await page.reload();
+  await waitForReady(page);
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-you-name")).toContainText("Cleo");
+});
+
+test("what couldn't be saved in the office is tried again as the page is left", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const files = (now: "full" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await files("full");
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  await files("");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect(page.getByTestId("career-note")).toBeHidden();
+  // Nothing is left to ask about.
+  await page.getByTestId("career-leave").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("new-run")).toBeVisible();
+});
+
 test("a player is made with a name, a face and a level, and their career begins", async ({
   page,
 }) => {
