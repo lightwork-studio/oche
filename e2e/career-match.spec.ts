@@ -93,7 +93,8 @@ test("a short match, from the throw at the bull to the result and on in the tour
 }) => {
   test.setTimeout(180_000);
   await open(page, "career-short");
-  await expect(page.getByTestId("career-board-line")).toHaveText(
+  // Read out by a screen reader, like the caller.
+  await expect(page.getByRole("status").and(page.getByTestId("career-board-line"))).toHaveText(
     "One dart at the bull. The nearer one starts.",
   );
   await expect(page.getByTestId("visit")).toBeHidden();
@@ -104,6 +105,7 @@ test("a short match, from the throw at the bull to the result and on in the tour
   await expect(card).toHaveAttribute("data-kind", "match");
   const score = await page.getByTestId("career-board-final").textContent();
   expect(score).toMatch(/^(2–[01]|[01]–2)$/);
+  await expect(page.getByTestId("career-board-on")).toBeFocused();
   await advance(page, 500);
   await page.getByTestId("career-board-on").click();
   await settle(page);
@@ -171,7 +173,8 @@ test("a match can be joined at its deciding leg, given up, and simulated", async
   await page.getByTestId("career-board-give-up").click();
   await page.getByTestId("career-board-no").click();
   await expect(page.getByTestId("career-board-question")).toBeHidden();
-  await page.getByTestId("career-board-give-up").click();
+  await expect(page.getByTestId("career-board-give-up")).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.getByTestId("career-board-yes").click();
   await settle(page);
   await expect(page.getByTestId("career-final-score")).toHaveText("2–3");
@@ -425,6 +428,28 @@ test("the career behind the game's title leaves the run, its save and its seeds 
     await expect(page.getByTestId(id)).toBeVisible();
   }
   expect(await faultsOfTitle()).toEqual([]);
+});
+
+test("the line at the throw for the start leaves the scoreboard free in every size", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, "career-bull");
+  for (const size of ["normal", "large", "largest"]) {
+    await page.evaluate((now) => {
+      const root = document.querySelector(".hud")?.parentElement;
+      if (root) root.dataset.textSize = now;
+    }, size);
+    for (const [width, height] of [...WINDOWS, [720, 1280]] as const) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      const line = await page.getByTestId("career-board-line").boundingBox();
+      const score = await page.getByTestId("scoreboard").boundingBox();
+      if (line === null || score === null) throw new Error("one of them isn't there");
+      const beside = line.x >= score.x + score.width;
+      expect(beside || line.y + line.height <= score.y, `${size}, ${width}x${height}`).toBe(true);
+    }
+  }
 });
 
 const WINDOWS = [
