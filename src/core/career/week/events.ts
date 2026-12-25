@@ -1,7 +1,8 @@
+import { CareerError } from "../api";
 import type { TourApi } from "../tour/api";
 import { calendar, daysOf, groupOf, planOf, WEEKS, weekIndex } from "../tour/calendar";
 import type { EntryRoute, EventId, EventKind, EventPlan } from "../tour/types";
-import { type Career, SLOTS } from "../types";
+import { type Booking, type Career, SLOTS, type Travel } from "../types";
 import type { World } from "../world/types";
 import { travelCosts } from "./shop";
 
@@ -36,6 +37,20 @@ export const TOUR_KINDS: readonly EventKind[] = [
   "thursday",
   "thursday-final",
 ];
+
+/**
+ * The event that is entered with this ID: for a qualifier, the one it leads to. Throws a `CareerError`
+ * for an ID no event has.
+ */
+export function eventOf(event: EventId): EventPlan {
+  let plan: EventPlan;
+  try {
+    plan = planOf(event);
+  } catch {
+    throw new CareerError(`there is no event ${event}`);
+  }
+  return plan.feeds === undefined ? plan : planOf(plan.feeds);
+}
 
 /** The most slots one event takes of a week, however many days it lasts. */
 const MOST_SLOTS = 4;
@@ -108,10 +123,12 @@ export function eventDays(
 /** Whether `more` fit into the weeks they are played in, beside what is entered and done already. */
 export function hasSlotsFor(
   tour: TourApi,
-  { world, week }: Career,
+  { world, week, drill }: Career,
   more: readonly EventPlan[],
 ): boolean {
-  const used = Math.max(0, ...week.done.map((d) => d.slot + 1));
+  // Events come last, so a slot that is taken takes those before it too. A drill has its own already.
+  const taken = [...week.done, ...(drill === null ? [] : [drill])];
+  const used = Math.max(0, ...taken.map((d) => d.slot + 1));
   const weeks = new Map(
     more.flatMap((p) =>
       p.rounds.map((r) => [`${p.season}:${p.week + r.week}`, [p.season, p.week + r.week] as const]),
@@ -160,26 +177,41 @@ function baseCost(plan: EventPlan): EventCost {
 /** Playing for a place: the Circuit pays the rest for whoever gets through. */
 const QUALIFIER_COST: EventCost = { entry: 0, travel: 90, hotel: 70 };
 
-/**
- * What entering `plan` costs the player now. A second event of the same trip only costs its nights,
- * and events that are entered together are paid once.
- */
-export function costOf(career: Career, plan: EventPlan, route: EntryRoute): EventCost {
-  const factor = travelCosts(career.belongings);
-  const base = route === "qualifier" && groupOf(plan) === null ? QUALIFIER_COST : baseCost(plan);
-  const sameTrip = career.world.entries
-    .map(planOf)
-    .some(
-      (p) =>
-        p.id !== plan.id &&
-        p.kind === plan.kind &&
-        p.season === plan.season &&
-        p.week === plan.week,
+/** Another booking of the same trip: the same kind of event in the same week. */
+export function sameTrip(booked: readonly Booking[], plan: EventPlan): readonly Booking[] {
+  return booked.filter(({ event }) => {
+    const other = planOf(event);
+    return (
+      other.id !== plan.id &&
+      other.kind === plan.kind &&
+      other.season === plan.season &&
+      other.week === plan.week
     );
+  });
+}
+
+/** How the player would get to an event: as the trip is booked, or as they travel now. */
+export function wayTo({ week, belongings }: Career, plan: EventPlan): Travel {
+  return sameTrip(week.booked, plan)[0]?.way ?? belongings.travel;
+}
+
+/**
+ * What entering `plan` costs the player now, and what its way costs on its own. A second event of the
+ * same trip only costs its nights, and events that are entered together are paid once.
+ */
+export function costOf(
+  career: Career,
+  plan: EventPlan,
+  route: EntryRoute,
+): EventCost & { readonly alone: number } {
+  const factor = travelCosts({ travel: wayTo(career, plan) });
+  const base = route === "qualifier" && groupOf(plan) === null ? QUALIFIER_COST : baseCost(plan);
+  const alone = Math.round(base.travel * factor);
   return {
     entry: base.entry,
-    travel: sameTrip ? 0 : Math.round(base.travel * factor),
+    travel: sameTrip(career.week.booked, plan).length > 0 ? 0 : alone,
     hotel: Math.round(base.hotel * factor),
+    alone,
   };
 }
 

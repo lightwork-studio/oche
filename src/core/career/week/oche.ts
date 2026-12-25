@@ -80,9 +80,12 @@ function simulatedThrow(career: Career) {
   return inSteps(opponentProfile({ average, finishing }));
 }
 
-/** To half a point. The AI needs a while to learn a new average, and nobody sees the difference. */
+/**
+ * To a whole point. The AI needs a tenth of a second to learn a new average, a career meets more than a
+ * hundred, and nobody sees the difference.
+ */
 function inSteps({ average, checkoutRate }: OpponentProfile): OpponentProfile {
-  return { average: Math.round(2 * average) / 2, checkoutRate };
+  return { average: Math.round(average), checkoutRate };
 }
 
 /** The seed of everything that is chance in the match that is due. */

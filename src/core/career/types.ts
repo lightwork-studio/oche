@@ -155,8 +155,15 @@ export interface SlotDone {
 export type Gains = Readonly<Partial<Record<Attribute, number>>>;
 
 export interface Booking {
+  /** The event itself, also for a player who has to get in through its qualifier. */
   readonly event: EventId;
+  /** What leaving it gives back, but for the way of others on the same trip (`shares`). */
   readonly paid: number;
+  /** What its way there and back costs on its own, and how they travel. */
+  readonly travel: number;
+  readonly way: Travel;
+  /** Whether another booking of the same trip has paid the way. */
+  readonly shares: boolean;
 }
 
 /** One of the week's five slots, as the office shows it (`CareerApi.weekSlots`). */
@@ -227,7 +234,9 @@ export type MoneyKind =
   | "gear"
   | "coach"
   | "room"
-  | "physio";
+  | "physio"
+  /** Money that came in and went to what was owed. */
+  | "debt";
 
 export interface MoneyLine {
   readonly season: number;
@@ -241,6 +250,11 @@ export interface MoneyLine {
 /** What is in the player's account, never below 0. Ranking money is the world's (`TourApi.ranking`). */
 export interface Money {
   readonly account: number;
+  /**
+   * What a week cost and nobody could pay. The next money that comes in pays it first, so while there is
+   * a debt the account is empty.
+   */
+  readonly debt: number;
   /** The last movements, oldest first. */
   readonly lines: readonly MoneyLine[];
   /** Sums of this season by kind. */
@@ -255,18 +269,28 @@ export type Room = (typeof ROOMS)[number];
 export const TRAVEL = ["cheap", "comfortable"] as const;
 export type Travel = (typeof TRAVEL)[number];
 
+/** What costs something every week. */
+export interface Staff {
+  readonly room: Room;
+  readonly coach: Coach | null;
+  readonly physio: boolean;
+}
+
 /** What the player owns, rents and employs. */
-export interface Belongings {
+export interface Belongings extends Staff {
   /** Whether they still have the day job. Without it no slot can be a day at work. */
   readonly job: boolean;
   /** The darts, part by part. */
   readonly gear: Readonly<Record<GearPart, GearId>>;
   /** Everything ever bought, so it can be put back on for nothing. */
   readonly owned: readonly GearId[];
-  readonly room: Room;
+  /** For trips that are booked from now on. */
   readonly travel: Travel;
-  readonly coach: Coach | null;
-  readonly physio: boolean;
+  /**
+   * The room, the coach and the physio of next week, or null when nothing changes. They come and go with
+   * the week, and a week costs what was there in it.
+   */
+  readonly next: Staff | null;
 }
 
 export interface Coach {
@@ -291,6 +315,9 @@ export interface PurchasePreview {
   readonly weekly: number;
   /** Attribute points at the board, for gear. */
   readonly brings: Gains;
+  /** When it counts: the room, the coach and the physio change with the week. */
+  readonly from: "now" | "next-week";
+  /** Owned already, or what there is from next week on. */
   readonly owned: boolean;
   readonly ok: boolean;
   /** Why not, or null. */
@@ -457,7 +484,15 @@ export type MessageCause =
   /** Asks: whether to go to the Qualifying School, for whoever hasn't planned it. */
   | { readonly type: "school"; readonly event: EventId }
   /** Asks: an event the standing plan wants to enter costs more than there is. */
-  | { readonly type: "short-of-money"; readonly event: EventId; readonly cost: number }
+  | {
+      readonly type: "short-of-money";
+      readonly event: EventId;
+      readonly cost: number;
+      /** What there was then. */
+      readonly account: number;
+    }
+  /** Asks: a week cost more than there was, and this much is owed. */
+  | { readonly type: "in-debt"; readonly debt: number }
   /** Asks: whether the standing plan should enter the tour's events from now on. */
   | { readonly type: "card-won"; readonly until: number }
   | { readonly type: "card-kept"; readonly until: number; readonly place: number | null }

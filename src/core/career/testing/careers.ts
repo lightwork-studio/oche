@@ -4,6 +4,7 @@ import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
 import { FRESH } from "../player/hand";
 import type { Career, NewCareer } from "../types";
 import { playingAttributes } from "../week/self";
+import type { Person } from "../world/types";
 
 /** Careers and players for tests. */
 
@@ -59,4 +60,40 @@ export function practised(career: Career): Career {
     pressure: { scoring: 0, finishing: 0 },
   };
   return { ...career, playedLegs: Array.from({ length: COUNTED_LEGS }, () => leg) };
+}
+
+/** The career with `account` pounds, nothing entered, and nothing the standing plan would enter. */
+export function atHome(career: Career, account = 1000): Career {
+  return {
+    ...career,
+    world: { ...career.world, entries: [] },
+    week: { ...career.week, booked: [] },
+    plan: { ...career.plan, enter: [] },
+    money: { ...career.money, account, debt: 0 },
+  };
+}
+
+/**
+ * The career at the plan of another week of the same season, as if nothing had happened until then, and
+ * nothing was entered.
+ */
+export function inWeek(career: Career, week: number): Career {
+  return {
+    ...career,
+    world: { ...career.world, week, entries: [] },
+    week: { ...career.week, booked: [] },
+    lastWeek: null,
+  };
+}
+
+/** The career with changes to the player as the world knows them. */
+export function withPlayer(career: Career, change: Partial<Person>): Career {
+  const { world } = career;
+  const people = world.people.map((p) => (p.id === world.playerId ? { ...p, ...change } : p));
+  return { ...career, world: { ...world, people } };
+}
+
+/** A professional's career: with a card, and good enough to win with it. */
+export function withCard(career: Career): Career {
+  return withPlayer(career, { card: { since: 1, until: 2 }, average: 99, finishing: 0.45 });
 }

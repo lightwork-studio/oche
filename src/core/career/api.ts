@@ -60,7 +60,12 @@ export interface CareerApi {
   previewEvent(career: Career, event: EventId): EventPreview;
   /** Enters an event and pays for it. */
   enter(career: Career, event: EventId): Career;
-  /** Leaves it again, with the money back, before its week has begun. */
+  /** Whether it can still be left, and what that gives back. */
+  previewLeave(career: Career, event: EventId): LeavePreview;
+  /**
+   * Leaves it again, before it or its qualifier has begun. The money comes back, but for the way there
+   * when another event of the same trip still needs it.
+   */
   leave(career: Career, event: EventId): Career;
 
   // The match that is due
@@ -116,10 +121,18 @@ export type Waiting =
 export interface SlotPreview {
   /** Points per attribute, as if it went by itself. */
   readonly gains: Gains;
+  /** What changes, within what there can be: a rested player gets nothing from more rest. */
   readonly freshness: number;
+  readonly form: number;
+  /** The wage. A debt is paid from it first. */
   readonly money: number;
-  /** False for a day at work without a job. */
+  /** False for a day at work without a job. It is a day off then, and that is what the rest says. */
   readonly ok: boolean;
+}
+
+export interface LeavePreview {
+  readonly ok: boolean;
+  readonly refund: number;
 }
 
 export interface EventPreview {

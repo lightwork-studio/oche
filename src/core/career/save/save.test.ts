@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../game";
-import { newPlayer, practised } from "../testing/careers";
-import { careerManager } from "../testing/manager";
+import { newPlayer } from "../testing/careers";
+import { careerManager, quietly } from "../testing/manager";
 import type { Career } from "../types";
 import { packWorld } from "../world/save";
 import { readCareer } from "./read";
@@ -28,7 +28,8 @@ let later: Career;
 beforeAll(() => {
   begun = CAREER.create(newPlayer("a save"));
   due = until(begun, (c) => c.world.due !== null);
-  later = until(practised(due), (c) => c.world.season === 2 && c.matches.length > 0);
+  // A quiet season with the league alone, so that it is soon over.
+  later = quietly(CAREER, begun, (c) => c.world.season === 2 && c.matches.length > 0);
 });
 
 describe("a career's save", () => {
@@ -67,6 +68,12 @@ describe("a career's save", () => {
         "money below nothing",
         (d) => {
           d.money.account = -1;
+        },
+      ],
+      [
+        "a kind of event twice in the plan",
+        (d) => {
+          d.plan.enter = ["pub", "open", "pub"];
         },
       ],
       [
@@ -156,5 +163,65 @@ describe("a career's save", () => {
     const slots = dataOf(due);
     slots.week.done = [slots.week.done[0], slots.week.done[0]];
     expect(() => readCareer(slots)).toThrow("done twice");
+  });
+
+  it("refuses a drill whose slot is done, or that is played in a week that has begun", () => {
+    const training = CAREER.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
+    const drilling = dataOf(CAREER.startDrill(training, 0));
+    expect(readCareer(drilling).drill?.slot).toBe(0);
+    const { done } = dataOf(CAREER.finishDrill(CAREER.startDrill(training, 0), null)).week;
+    const again = { ...drilling, week: { ...drilling.week, done } };
+    expect(() => readCareer(again)).toThrow("the drill is over");
+    const late = { ...drilling, week: { ...drilling.week, stage: "playing" } };
+    expect(() => readCareer(late)).toThrow("the drill is over");
+  });
+
+  it("refuses to name somebody who isn't in its world", () => {
+    const nobody = 99_999;
+    const named: readonly [string, (d: ReturnType<typeof dataOf>) => void][] = [
+      [
+        "a draw",
+        (d) => {
+          const cause = { type: "draw", event: "2:open-03", round: "Last 32", opponent: nobody };
+          d.messages.push({ ...d.messages.at(-1), id: d.nextMessage++, cause });
+        },
+      ],
+      [
+        "a match",
+        (d) => {
+          d.matches[0].opponent = nobody;
+        },
+      ],
+      [
+        "a match of the last event",
+        (d) => {
+          d.events[0].matches[0].opponent = nobody;
+        },
+      ],
+      [
+        "a match of last week",
+        (d) => {
+          d.lastWeek.matches = [{ ...d.matches[0], opponent: nobody }];
+        },
+      ],
+      [
+        "a meeting",
+        (d) => {
+          d.meetings[0].person = nobody;
+        },
+      ],
+    ];
+    for (const [name, change] of named) {
+      const data = dataOf(later);
+      change(data);
+      expect(() => readCareer(data), name).toThrow("somebody");
+    }
+  });
+
+  it("refuses a debt beside money", () => {
+    const data = dataOf(begun);
+    const owing = (account: number) => ({ ...data, money: { ...data.money, account, debt: 5 } });
+    expect(readCareer(owing(0)).money.debt).toBe(5);
+    expect(() => readCareer(owing(1))).toThrow("owed");
   });
 });
