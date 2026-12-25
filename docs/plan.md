@@ -455,7 +455,7 @@ What to run, and when:
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
-197 older saves end differently today, most of them by the balance pass (M4.T7), which changed the
+211 older saves end differently today, most of them by the balance pass (M4.T7), which changed the
 numbers of most upgrades, three of the set bonuses and two habits. `ends.json` names for each save the
 smallest set of the pass's changes that gives today's end, found by trying every smaller one. Before it 27
 had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its board for each player, six by
@@ -464,6 +464,10 @@ The starting styles (#27) moved eight, two of which had moved before: seven by r
 the edge of the ring, and one by a pull that follows a swinging board.
 Rounding halves up exactly (M6.T4, `wholeScore`) moved 37, 22 of them for the first time: the same darts
 and gold, and one point more of run score.
+The hazards and twists (M7.T5) changed the ends of 42, 16 of them for the first time, by two things. A dart
+sticks the moment its flight is over and no longer at the end of that step, so it meets a moving board a little
+earlier: 25. The copycat throws straighter at the number it copies, and only with the first two darts of a visit:
+17. Two more end again as they did when they were written, which leaves 211.
 
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
