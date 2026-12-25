@@ -94,7 +94,10 @@ function slotRow(hands: Hands, row: WeekRow): HTMLElement {
   const inside = [
     text(el("span", "career-slot-kind"), row.done ? "Done" : MARKS[row.kind]),
     text(el("span", "career-slot-what"), row.what),
-    text(el("span", "career-slot-detail"), row.kind === "event" ? row.detail : ""),
+    text(
+      el("span", "career-slot-detail"),
+      row.kind === "event" || row.drill === "waits" ? row.detail : "",
+    ),
   ];
   const { event, slot } = row;
   const testId = `career-slot-${slot}`;
@@ -107,17 +110,18 @@ function slotRow(hands: Hands, row: WeekRow): HTMLElement {
     b.append(...inside);
     b.dataset.free = "true";
     item.append(b);
-    if (row.kind === "train" && hands.board) {
-      item.append(
-        button("career-link career-slot-play", `career-slot-play-${slot}`, "Play it", () =>
-          hands.go({ kind: "drill", slot }),
-        ),
-      );
-    }
   } else {
     const done = el("div", "career-slot", testId);
     done.append(...inside);
     item.append(done);
+  }
+  if (row.drill !== null && hands.board) {
+    const label = row.drill === "waits" ? "Go on" : "Play it";
+    item.append(
+      button("career-link career-slot-play", `career-slot-play-${slot}`, label, () =>
+        hands.go({ kind: "drill", slot }),
+      ),
+    );
   }
   const mark = item.firstElementChild as HTMLElement;
   mark.dataset.kind = row.kind;
@@ -137,7 +141,7 @@ export function askSlot(hands: Hands, slot: number, which: "week" | "standing"):
       which === "week"
         ? "Only for this week. What every week begins with is on the training page."
         : "Every new week begins with it. Tournaments take their days from the end.",
-    answers: usesOf(hands.source()).map((use) => ({
+    answers: usesOf(hands.source(), which === "week" ? slot : undefined).map((use) => ({
       id: use.id,
       name: use.name,
       text: use.text,

@@ -52,7 +52,12 @@ function sitDown(
 }
 
 /** Plays on, with hardly any sway and a moment for each dart, until `until` says stop. */
-function play(game: DrillGame, until: (game: DrillGame) => boolean, wide = false): PlayEvent[] {
+function play(
+  game: DrillGame,
+  until: (game: DrillGame) => boolean,
+  wide = false,
+  look: (events: readonly PlayEvent[]) => void = () => {},
+): PlayEvent[] {
   const events: PlayEvent[] = [];
   for (let i = 0; !until(game); i++) {
     if (i > 200_000) throw new Error("it never gets there");
@@ -64,13 +69,18 @@ function play(game: DrillGame, until: (game: DrillGame) => boolean, wide = false
     const { drill } = game.now();
     const ready = turn === 0 && phase === "aiming" && phaseMs > 300;
     const aim = wide ? { x: 250, y: 0 } : countOf(drill).over ? null : pointAt(drill);
-    events.push(...game.step({ aim, breathe: true, throw: ready, swayLeft: 0.1 }, DT));
+    const now = game.step({ aim, breathe: true, throw: ready, swayLeft: 0.1 }, DT);
+    look(now);
+    events.push(...now);
   }
   return events;
 }
 
 const isOver = (game: DrillGame): boolean => game.now().over !== null;
 const darts = (game: DrillGame): number => countOf(game.now().drill).done;
+/** Whether any go at 121 was finished with a dart that wasn't the third of its visit. */
+const early = (game: DrillGame): boolean =>
+  game.now().drill.notes.some((thrown) => thrown > 0 && thrown % 3 !== 0);
 
 describe("a drill at the board", () => {
   it.each(DRILLS)("%s: is played to its result, which the career has once", (kind) => {
@@ -119,6 +129,63 @@ describe("a drill at the board", () => {
 });
 
 describe("stopping", () => {
+  it("keeps a breath with its dart, as it leaves the hand", () => {
+    const { game, kept } = sitDown(atBoard("long-breath"));
+    play(game, (g) => g.state.darts.length === 1);
+    expect(game.state.phase).toBe("flight");
+    expect(kept).toHaveLength(1);
+  });
+
+  it("never has more than three darts to throw again, also after a finish or a bust", () => {
+    const { game, kept } = sitDown(atBoard("one-two-one"));
+    let [saves, since, most] = [0, 0, 0];
+    play(
+      game,
+      (g) => {
+        if (kept.length > saves) [saves, since] = [kept.length, 0];
+        most = Math.max(most, since);
+        return isOver(g);
+      },
+      false,
+      (events) => {
+        since += events.filter((e) => e.type === "released").length;
+      },
+    );
+    // One of the goes was finished with the first or second dart of a visit.
+    const done = kept.at(-1)?.bests.drills[0]?.score ?? 0;
+    expect(done).toBeGreaterThan(121);
+    expect(early(game)).toBe(true);
+    expect(most).toBeLessThanOrEqual(3);
+  });
+
+  it("keeps the drill as the settings open over it", () => {
+    const { game, kept } = sitDown(atBoard("clock"));
+    play(game, (g) => g.state.phase === "aiming" && g.state.phaseMs > 200);
+    game.settingsOver?.(true);
+    expect(kept).toHaveLength(1);
+    expect(sitDown(kept[0] as Career).game.state).toEqual(game.state);
+    expect(game.paused).toBe(true);
+  });
+
+  it("tries again to save a result that couldn't be, and counts it once", () => {
+    const answer: { note: string | null } = { note: "The disk is full." };
+    const { game, kept, page } = sitDown(atBoard("pressure"), answer);
+    play(game, isOver);
+    expect(game.now().problem).toBe("The disk is full.");
+    const saves = kept.length;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(saves + 1);
+    answer.note = null;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(saves + 2);
+    expect(game.now().problem).toBeNull();
+    // Saved now, so there is nothing left to try.
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(saves + 2);
+    expect(kept.at(-1)).toBe(kept[saves - 1]);
+    expect(kept.at(-1)?.week.done).toHaveLength(1);
+  });
+
   it("keeps the drill with the last dart of a visit, as it leaves the hand", () => {
     const { game, kept } = sitDown(atBoard("hundred-at-twenty"));
     play(game, (g) => g.state.darts.length === 3);
@@ -228,6 +295,22 @@ describe("how a drill sounds", () => {
       }
       expect(heard?.callout?.text).toMatch(/^DOUBLE \d+$/);
       expect(heard?.crowd !== null).toBe(crowd);
+      if (crowd) expect(heard?.crowd?.kind).toBe("cheer");
     }
+  });
+
+  it("groans at a double that was missed under pressure", () => {
+    const { game } = sitDown(atBoard("pressure"));
+    const heard: (string | undefined)[] = [];
+    play(
+      game,
+      () => heard.length > 0,
+      true,
+      (events) => {
+        if (!events.some((e) => e.type === "landed")) return;
+        heard.push(game.cues?.(cuesFor(events, game.config.seats), events, false).crowd?.kind);
+      },
+    );
+    expect(heard).toEqual(["groan"]);
   });
 });

@@ -1,4 +1,4 @@
-import type { SlotPreview } from "../../core/career/api";
+import type { SlotFixed, SlotPreview } from "../../core/career/api";
 import { ATTRIBUTE_TEXTS, ATTRIBUTES } from "../../core/career/player/attributes";
 import { daysOf, groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
@@ -80,6 +80,8 @@ export interface WeekRow {
   readonly done: boolean;
   /** Whether the player can put something else there. */
   readonly free: boolean;
+  /** Its drill: to be played at the board, waiting there since it began, or null for neither. */
+  readonly drill: "play" | "waits" | null;
   readonly event: EventId | null;
 }
 
@@ -251,18 +253,25 @@ function weekRows(source: CareerSource, planned: readonly WeekSlot[]): readonly 
         done:
           !still.has(slot.event) || source.career.world.results.some(({ id }) => id === slot.event),
         free: false,
+        drill: null,
         event: slot.event,
       });
       continue;
     }
     const { activity, done } = slot;
+    const { drill, week } = source.career;
+    const waits = drill?.slot === slot.slot;
+    const free = done === null && week.stage === "plan" && !waits;
     rows.push({
       slot: slot.slot,
       span: 1,
       kind: activity.do,
       ...activityText(activity),
+      ...(waits ? { detail: "Waits at the board" } : {}),
       done: done !== null,
-      free: done === null && source.career.week.stage === "plan",
+      free,
+      // One at a time: the next one can be played when this one is over.
+      drill: waits ? "waits" : free && drill === null && activity.do === "train" ? "play" : null,
       event: null,
     });
   }
@@ -434,21 +443,33 @@ export interface UseRow {
   readonly ok: boolean;
 }
 
-export function usesOf({ career, api }: CareerSource): readonly UseRow[] {
+/** Why a slot can't be used for something, in words. */
+const FIXED: Readonly<Record<SlotFixed, string>> = {
+  drill: "Its drill waits at the board.",
+  tired: "You practised for a later day. The days before it can't get harder now.",
+};
+
+/** What a slot can be used for: `slot` of this week, or one of every week. */
+export function usesOf({ career, api }: CareerSource, slot?: number): readonly UseRow[] {
   const activities: readonly Activity[] = [
     ...DRILLS.map((drill) => ({ do: "train", drill }) as const),
     { do: "work" },
     { do: "rest" },
   ];
   return activities.map((activity) => {
-    const preview = api.previewSlot(career, activity);
+    const preview = api.previewSlot(career, activity, slot);
+    const { ok, fixed } = preview;
     return {
       id: activity.do === "train" ? activity.drill : activity.do,
       activity,
       name: activityText(activity).what,
-      text: preview.ok ? gainsText(preview.gains) || moneyText(preview) : "You gave up the job.",
+      text: !ok
+        ? "You gave up the job."
+        : fixed !== null
+          ? FIXED[fixed]
+          : gainsText(preview.gains) || moneyText(preview),
       also: freshText(preview.freshness),
-      ok: preview.ok,
+      ok: ok && fixed === null,
     };
   });
 }

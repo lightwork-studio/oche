@@ -132,20 +132,25 @@ export function startDrill(setup: DrillSetup): { readonly drill: Drill; readonly
 export function stepDrill(drill: Drill, input: DrillInput, dtMs: number, rng: Rng): DrillStep {
   if (countOf(drill).over) return { drill, events: [] };
   const { next = false, ...hands } = input;
+  const { match } = drill;
   if (drill.kind === "practice-match") {
-    const step = stepCareerMatch(drill.match, hands, dtMs, rng);
+    const step = stepCareerMatch(match, hands, dtMs, rng);
     return { drill: { ...drill, match: step.match }, events: step.events };
   }
   if (boardDone(drill)) {
     const look = drill.kind === "one-two-one" ? GO_LOOK_MS : LOOK_MS;
-    if (next || drill.match.play.phaseMs + dtMs >= look) {
+    if (next || match.play.phaseMs + dtMs >= look) {
       return { drill: nextBoard(drill, rng), events: [{ type: "cleared" }] };
     }
-    return stepAlone(drill, { aim: hands.aim, breathe: false, throw: false }, dtMs, rng);
+    // The heart waits for the next dart. A save keeps the board that comes after the look (`snapshotDrill`),
+    // so nothing that lasts may happen in it.
+    const still = { aim: hands.aim, breathe: false, throw: false };
+    const { state, events } = stepPlay(match.play, playConfig(match), still, dtMs, rng);
+    return { drill: { ...drill, match: { ...match, play: state } }, events };
   }
   if (drill.kind !== "long-breath") return stepAlone(drill, hands, dtMs, rng);
   // The dart goes by itself when the breath is out, and only then.
-  const { phase, thrower } = drill.match.play;
+  const { phase, thrower } = match.play;
   const out = phase === "aiming" && thrower.breath.leftMs <= 0;
   const step = stepAlone(drill, { ...hands, throw: out }, dtMs, rng);
   return phase !== "aiming"
@@ -195,11 +200,22 @@ export function wentIn({ kind, seed, notes, match }: Drill): readonly boolean[] 
   });
 }
 
+/** Whether what the next dart is for is new: at the beginning of a visit, or after a dart that changed it. */
+export function askedAnew(drill: Drill): boolean {
+  const { kind, seed, notes, match } = drill;
+  if (match.play.phase !== "aiming" || countOf(drill).over) return false;
+  if (match.play.darts.length === 0) return true;
+  if (kind === "practice-match" || kind === "one-two-one" || kind === "long-breath") return false;
+  const darts = [...notes, ...boardNotes({ kind, seed, notes, match, held: 0 })];
+  const [now, before] = [darts, darts.slice(0, -1)].map((d) => countDarts(kind, seed, d).asked);
+  return now?.ring !== before?.ring || now?.segment !== before?.segment;
+}
+
 /** What the drill hands in. Throws before it is over. */
 export function resultOfDrill(drill: Drill): DrillResult {
   const { score, over } = countOf(drill);
   if (!over) throw new Error("the drill isn't over");
-  return { score, quality: qualityOf(drill.kind, score, drill.match.setup.attributes) };
+  return { score, quality: qualityOf(drill.kind, score, drill.match.setup) };
 }
 
 // --- Saving -----------------------------------------------------------------------------------------

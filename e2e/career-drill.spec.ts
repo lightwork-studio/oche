@@ -62,6 +62,7 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await page.getByTestId("career-drill-play").click();
   await settle(page);
   await expect(page.getByTestId("career-drill-asked")).toHaveText("Number 1");
+  await expect(page.getByTestId("career-drill-progress")).toHaveText("Dart 1 of 45");
   await expect(page.getByTestId("career-drill-says")).toContainText("Number 1");
   await play(page, "dart");
   await play(page, "dart");
@@ -104,6 +105,100 @@ test("a drill from the week's plan, left, reloaded, and played to its result", a
   await page.getByTestId("career-nav-training").click();
   await settle(page);
   await expect(page.getByTestId("career-drills")).toContainText(/\d+ darts/);
+});
+
+test("a drill that waits leaves the rest of the plan alone", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page, "career-practice", "drill");
+  // A day of rest before it, which it then counts on.
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-rest").click();
+  await page.getByTestId("career-slot-1").click();
+  await page.getByTestId("career-answer-clock").click();
+  await settle(page);
+  await expect(page.getByTestId("career-slot-play-1")).toHaveText("Play it");
+  await page.getByTestId("career-slot-play-1").click();
+  await page.getByTestId("career-drill-play").click();
+  await settle(page);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await page.getByTestId("career-back").click();
+  await settle(page);
+
+  // Its own day can't be changed, and says so. No other drill can be begun.
+  await expect(page.getByTestId("career-slot-1")).toContainText("Waits at the board");
+  await expect(page.locator("button[data-testid=career-slot-1]")).toHaveCount(0);
+  await expect(page.locator("[data-testid^=career-slot-play]")).toHaveCount(1);
+  await expect(page.getByTestId("career-slot-play-1")).toHaveText("Go on");
+
+  await page.getByTestId("career-slot-0").click();
+  await expect(page.getByTestId("career-answer-pressure")).toBeDisabled();
+  await expect(page.getByTestId("career-answer-pressure")).toContainText("later day");
+  await page.getByTestId("career-ask-close").click();
+  await page.getByTestId("career-slot-2").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-slot-2")).toContainText("Pressure Practice");
+  await expect(page.locator("[data-testid^=career-slot-play]")).toHaveCount(1);
+
+  await page.getByTestId("career-nav-training").click();
+  await page.getByTestId("career-standing-0").click();
+  await page.getByTestId("career-answer-long-breath").click();
+  await expect(page.getByTestId("career-standing-0")).toContainText("Long Breath");
+  await page.getByTestId("career-nav-calendar").click();
+  await page.getByTestId("career-automatic").click();
+  const first = page.getByRole("switch").first();
+  const was = await first.getAttribute("aria-checked");
+  await first.click();
+  await expect(page.getByRole("switch").first()).not.toHaveAttribute("aria-checked", was ?? "");
+  await page.getByTestId("career-ask-close").click();
+
+  await page.getByTestId("career-nav-office").click();
+  await expect(page.getByTestId("career-slot-0")).toContainText("Feet up");
+  await page.getByTestId("career-slot-play-1").click();
+  await expect(page.getByTestId("career-drill-name")).toHaveText("Round the Clock");
+  expect(errors).toEqual([]);
+});
+
+test("a held breath is announced once, and the dart says that it goes by itself", async ({
+  page,
+}) => {
+  await open(page, "career-drill", "long-breath");
+  await expect(page.getByTestId("help")).toContainText("The dart goes by itself");
+  const said = await page.evaluate(async () => {
+    const hook = window.__oche;
+    const says = document.querySelector('[data-testid="career-drill-says"]');
+    if (!hook || says === null) throw new Error("no drill on this page");
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const heard: string[] = [];
+    // Every time the line is written counts: the same words again are read out again.
+    const watch = new MutationObserver((all) => {
+      for (const _ of all) heard.push(says.textContent ?? "");
+    });
+    watch.observe(says, { childList: true, characterData: true, subtree: true });
+    const score = () =>
+      document.querySelector('[data-testid="career-drill-row-score"]')?.textContent ?? "";
+    hook.input({ type: "pointer-move", ...hook.boardToViewport({ x: 0, y: 0 }) });
+    const scores = new Set<string>();
+    const breath = () => /Breath \d+/.exec(says.textContent ?? "")?.[0];
+    const from = breath();
+    hook.input({ type: "key-down", code: "Space", key: " " });
+    for (let i = 0; i < 400 && breath() === from; i++) {
+      hook.advance(50);
+      await frame();
+      scores.add(score());
+    }
+    hook.input({ type: "key-up", code: "Space", key: " " });
+    watch.disconnect();
+    return { heard, scores: scores.size };
+  });
+  // The score on show went up all the time, and only the next breath was worth a word.
+  expect(said.scores).toBeGreaterThan(5);
+  expect(said.heard).toHaveLength(1);
+  expect(said.heard[0]).toMatch(/^Hold the bull\. Breath \d+ of 12\. Score \d+\.$/);
+  await expect(page.getByTestId("visit").locator(".career-board-slot")).toHaveCount(1);
 });
 
 test("the gamepad stops a drill for good, which doesn't count", async ({ page }) => {
@@ -154,7 +249,7 @@ test("the drills have room for their writing in every size and window", async ({
       faults.push(...found.map((fault) => `${what}, ${width}x${height}, ${fault}`));
     }
   };
-  for (const drill of ["one-two-one", "practice-match", "long-breath", "pressure"]) {
+  for (const drill of ["clock", "one-two-one", "practice-match", "long-breath", "pressure"]) {
     await open(page, "career-drill", drill);
     await look(drill);
   }

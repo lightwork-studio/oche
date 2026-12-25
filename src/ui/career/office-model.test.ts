@@ -124,6 +124,35 @@ describe("messages", () => {
   });
 });
 
+describe("a week with a drill at the board", () => {
+  const { api } = pub;
+  const days = Array(5).fill({ do: "train", drill: "clock" });
+  const entered = { ...pub.career, world: { ...pub.career.world, entries: [] } };
+  const week = api.setPlan(entered, { thisWeek: days });
+  const rowsOf = (career: Career) => officeOf(at(pub, career)).rows;
+
+  it("has one drill to go on with, and no other to begin", () => {
+    expect(rowsOf(week).map((r) => r.drill)).toEqual(Array(5).fill("play"));
+    const waits = api.startDrill(week, 1);
+    const rows = rowsOf(waits);
+    expect(rows.map((r) => r.drill)).toEqual([null, "waits", null, null, null]);
+    expect(rows.map((r) => r.free)).toEqual([true, false, true, true, true]);
+    expect(rows[1]?.detail).toBe("Waits at the board");
+    const over = rowsOf(api.finishDrill(waits, null));
+    expect(over.map((r) => r.drill)).toEqual(["play", null, "play", "play", "play"]);
+  });
+
+  it("says why a day before it can't get harder", () => {
+    const rests = api.setSlot(week, 0, { do: "rest" }, "week");
+    const uses = usesOf(at(pub, api.startDrill(rests, 1)), 0);
+    expect(uses.find((u) => u.id === "clock")).toMatchObject({ ok: false });
+    expect(uses.find((u) => u.id === "clock")?.text).toMatch(/practised for a later day/);
+    expect(uses.find((u) => u.id === "rest")?.ok).toBe(true);
+    // For every week, all of it is there.
+    expect(usesOf(at(pub, api.startDrill(rests, 1))).every((u) => u.ok)).toBe(true);
+  });
+});
+
 describe("what a slot can be used for", () => {
   it("says for each drill what it brings, and for a day at work what it pays", () => {
     const uses = usesOf(pub);

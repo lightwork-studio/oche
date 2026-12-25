@@ -1,4 +1,4 @@
-import { type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
+import { type CareerApi, CareerError, type SlotFixed, type SlotPreview, type Waiting } from "./api";
 import {
   type DrillKept,
   drillSeed,
@@ -10,6 +10,7 @@ import {
 import { partnerAtBoard, partnersFor } from "./drills/partners";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
+import type { Shape } from "./player/hand";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
 import type { TourApi } from "./tour/api";
 import { planOf, WEEKS } from "./tour/calendar";
@@ -23,6 +24,7 @@ import {
   type MessageCause,
   type NewCareer,
   SLOTS,
+  type WeekSlot,
 } from "./types";
 import { accept, enter, enterPlanned, leave, previewEvent, previewLeave } from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
@@ -31,8 +33,16 @@ import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
 import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
 import { FIRST_BELONGINGS, kindOf, previewOf, stock, withPurchase } from "./week/shop";
-import { drillFactor } from "./week/training";
-import { beginWeek, doSlot, EMPTY_SEASON, endWeek, settled, weekSlots } from "./week/week";
+import { drillFactor, freshnessOf } from "./week/training";
+import {
+  beginWeek,
+  doSlot,
+  EMPTY_SEASON,
+  endWeek,
+  freshnessOn,
+  settled,
+  weekSlots,
+} from "./week/week";
 import { personOf } from "./world/find";
 import { round1, round2, round3 } from "./world/people";
 import type { PersonId } from "./world/types";
@@ -106,7 +116,7 @@ export function careerApi(tour: TourApi): CareerApi {
       );
     }),
     setPlan: step((career, change) => changePlan(tour, career, change)),
-    previewSlot,
+    previewSlot: (career, activity, slot) => previewSlot(tour, career, activity, slot),
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
     previewLeave: (career, event) => previewLeave(tour, career, event),
@@ -131,7 +141,7 @@ export function careerApi(tour: TourApi): CareerApi {
     startDrill: step((career, slot, partner) => startDrill(tour, career, slot, partner)),
     drillPartners: partnersFor,
     keepDrill: step(keepDrill),
-    finishDrill: step(finishDrill),
+    finishDrill: step((career, result) => finishDrill(tour, career, result)),
 
     read: step((career, id) => {
       const message = messageOf(career, id);
@@ -165,7 +175,7 @@ export function careerApi(tour: TourApi): CareerApi {
 
     player: playerOf,
     playingAttributes,
-    shape: shapeOf,
+    shape: (career, slot) => shapeOn(tour, career, slot),
     strength: strengthNow,
   };
 }
@@ -196,25 +206,79 @@ function changePlan(tour: TourApi, career: Career, change: PlanChange): Career {
   if (change.thisWeek !== undefined && stage !== "plan") {
     throw new CareerError("this week is being played already");
   }
-  if (career.drill !== null) throw new CareerError("there is a drill at the board");
-  const plan = allowed(() => readPlan({ ...career.plan, ...change }, "plan"));
-  const next = { ...career, plan };
+  const read = allowed(() => readPlan({ ...career.plan, ...change }, "plan"));
+  // A week with a drill begun keeps a plan of its own, whatever every other week is filled with.
+  const thisWeek = read.thisWeek ?? (lastPractised(career) < 0 ? null : read.standing);
+  const next = { ...career, plan: { ...read, thisWeek } };
+  if (change.thisWeek !== undefined) {
+    const before = weekSlots(tour, career);
+    const after = weekSlots(tour, next);
+    for (let slot = 0; slot < SLOTS; slot++) {
+      const fixed = fixedAt(career, before, after, slot);
+      if (fixed !== null) throw new CareerError(`slot ${slot} can't be changed: ${fixed}`);
+    }
+  }
   return change.enter !== undefined && stage === "plan" ? enterPlanned(tour, next) : next;
 }
 
-/** Exactly what one more slot with this activity would change now. */
-function previewSlot(career: Career, activity: Activity): SlotPreview {
+/** The last slot of this week whose drill has begun or is over, or -1. */
+function lastPractised({ week, drill }: Career): number {
+  const played = week.stage === "plan" ? week.done.map((d) => d.slot) : [];
+  return Math.max(-1, ...played, ...(drill === null ? [] : [drill.slot]));
+}
+
+/**
+ * Why `slot` can't go from what it is in `before` to what it is in `after`, or null. A drill is trained as
+ * fresh as the days before it leave the player, so those can't get harder once it has begun: otherwise the
+ * rest that made it count would never be taken.
+ */
+function fixedAt(
+  career: Career,
+  before: readonly WeekSlot[],
+  after: readonly WeekSlot[],
+  slot: number,
+): SlotFixed | null {
+  const [was, is] = [before[slot], after[slot]];
+  if (was?.kind !== "activity" || is?.kind !== "activity") return null;
+  if (JSON.stringify(was.activity) === JSON.stringify(is.activity)) return null;
+  if (career.drill?.slot === slot) return "drill";
+  if (slot > lastPractised(career)) return null;
+  return freshnessOf(is.activity) < freshnessOf(was.activity) ? "tired" : null;
+}
+
+/** Exactly what one more slot with this activity would change now, or on the day of `slot`. */
+function previewSlot(
+  tour: TourApi,
+  career: Career,
+  activity: Activity,
+  slot?: number,
+): SlotPreview {
   const works = activity.do === "work";
   const ok = !works || career.belongings.job;
   // Without a job a day at work is a day off.
-  const after = doSlot(career, 0, ok ? activity : { do: "rest" });
+  const done: Activity = ok ? activity : { do: "rest" };
+  const slots = weekSlots(tour, career);
+  const planned = slots.map(
+    (s): WeekSlot => (s.kind === "activity" && s.slot === slot ? { ...s, activity: done } : s),
+  );
+  const from =
+    slot === undefined ? career : { ...career, freshness: freshnessOn(career, slots, slot) };
+  const after = doSlot(from, 0, done);
   return {
     gains: after.week.done.at(-1)?.gains ?? {},
-    freshness: round1(after.freshness - career.freshness),
-    form: round2(after.form - career.form),
+    freshness: round1(after.freshness - from.freshness),
+    form: round2(after.form - from.form),
     money: works && ok ? DAY_WAGE : 0,
     ok,
+    fixed: slot === undefined ? null : fixedAt(career, slots, planned, slot),
   };
+}
+
+/** The shape the player is in on the day of `slot`, or today. */
+function shapeOn(tour: TourApi, career: Career, slot?: number): Shape {
+  const today = shapeOf(career);
+  if (slot === undefined) return today;
+  return { ...today, freshness: freshnessOn(career, weekSlots(tour, career), slot) };
 }
 
 /** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
@@ -251,10 +315,15 @@ function startDrill(tour: TourApi, career: Career, slot: number, who?: PersonId)
     kind,
     seed,
     attributes: playingAttributes(career),
-    shape: shapeOf(career),
+    shape: shapeOn(tour, career, slot),
     ...(partner === undefined ? {} : { partner: partnerAtBoard(partner.person) }),
   });
-  return { ...career, drill: { slot, drill: kind, seed, ...snapshotDrill(at, rng) } };
+  return {
+    ...career,
+    // From here on another plan for every week is for the next one: this one has begun.
+    plan: { ...career.plan, thisWeek: career.plan.thisWeek ?? career.plan.standing },
+    drill: { slot, drill: kind, seed, ...snapshotDrill(at, rng) },
+  };
 }
 
 function keepDrill(career: Career, { notes, board }: DrillKept): Career {
@@ -266,13 +335,15 @@ function keepDrill(career: Career, { notes, board }: DrillKept): Career {
   return { ...career, drill: kept };
 }
 
-function finishDrill(career: Career, handedIn: DrillResult | null): Career {
+function finishDrill(tour: TourApi, career: Career, handedIn: DrillResult | null): Career {
   const { drill: at, world } = career;
   if (at === null) throw new CareerError("no drill is at the board");
   const result = handedIn && allowed(() => readDrillResult(handedIn, "result"));
   const { drill, slot } = at;
   const factor = drillFactor(result?.quality ?? 0);
-  const done = doSlot({ ...career, drill: null }, slot, { do: "train", drill }, factor);
+  // As fresh as on its day, like the training that goes by itself, however early in the week it was played.
+  const fresh = freshnessOn(career, weekSlots(tour, career), slot);
+  const done = doSlot({ ...career, drill: null }, slot, { do: "train", drill }, factor, fresh);
   const best = career.bests.drills.find((b) => b.drill === drill);
   if (result === null || (best !== undefined && !beats(drill, result.score, best.score))) {
     return done;

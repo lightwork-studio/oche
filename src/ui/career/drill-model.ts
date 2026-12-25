@@ -1,9 +1,13 @@
-import { type Asked, DRILL_LENGTH, FIRST_FINISH } from "../../core/career/drills/count";
-import { countOf, type Drill, wentIn } from "../../core/career/drills/drill";
-import { goalFor } from "../../core/career/drills/goals";
+import {
+  type Asked,
+  countBreaths,
+  DRILL_LENGTH,
+  FIRST_FINISH,
+} from "../../core/career/drills/count";
+import { askedAnew, countOf, type Drill, wentIn } from "../../core/career/drills/drill";
+import { goalFor, type Thrower } from "../../core/career/drills/goals";
 import type { Partner } from "../../core/career/drills/partners";
 import { matchStats } from "../../core/career/match/match";
-import type { Attributes } from "../../core/career/player/attributes";
 import type { DrillKind, Gains } from "../../core/career/types";
 import { BEST_FACTOR, DRILL_TEXTS } from "../../core/career/week/training";
 import type { DrillNow, DrillOver } from "../../render/drill-game";
@@ -14,18 +18,22 @@ import type { CareerSource } from "./source";
 
 /** The training drills as the screens say them: at the board, on the page before one, and in the lists. */
 
-/** A drill's own count in words: `38 darts`, `142 points`. */
+/** A drill's own count in words: `38 darts`, `142 points`, `2 finishes`. */
 export function scoreText(kind: DrillKind, score: number): string {
   switch (kind) {
     case "clock":
       return plural(score, "dart");
     case "one-two-one":
-      return `Up to ${score}`;
+      return finishesText(score - FIRST_FINISH);
     case "practice-match":
       return `${average(score)} average`;
     default:
       return plural(score, "point");
   }
+}
+
+function finishesText(finishes: number): string {
+  return finishes === 0 ? "No finish" : finishes === 1 ? "1 finish" : `${finishes} finishes`;
 }
 
 /** What the next dart is for: `Double 7`. */
@@ -49,7 +57,7 @@ export interface DrillModel {
   readonly asked: string | null;
   readonly checkout: readonly string[] | null;
   readonly seconds: number | null;
-  /** What a screen reader says as a visit begins, or null in the middle of one. */
+  /** What a screen reader says once as there is something new to throw at, and null in between. */
   readonly says: string | null;
   readonly card: DrillCard | null;
   /** The heart at the edge of the picture: how dark it gets now, from 0 to 1. */
@@ -69,6 +77,8 @@ export interface DrillRow {
 export interface DrillCard {
   readonly title: string;
   readonly score: string;
+  /** How the score came about, where that isn't plain, or null. */
+  readonly how: string | null;
   readonly best: string;
   /** `Steadiness +0.13`, and how that compares. */
   readonly trained: string;
@@ -79,12 +89,10 @@ export function drillModel(now: DrillNow, model: HudModel): DrillModel {
   const { drill, best, over } = now;
   const { kind, match } = drill;
   const count = countOf(drill);
-  const { darts } = match.play;
   const good = wentIn(drill);
   const asked = count.asked === null ? goText(drill) : askedText(count.asked);
   const bestText = best === null ? "None yet" : scoreText(kind, best);
   const score = scoreShown(kind, count.score);
-  const starts = darts.length === 0 && match.play.turn === 0;
   return {
     name: DRILL_TEXTS[kind].name,
     progress: progressText(drill),
@@ -95,11 +103,14 @@ export function drillModel(now: DrillNow, model: HudModel): DrillModel {
             { id: "score", label: scoreLabel(kind), value: score, big: true },
             { id: "best", label: "Best", value: bestText, big: false },
           ],
-    visit: model.visit.slots.map((text, i) => ({ text, good: good[i] === true })),
+    // A breath has one dart.
+    visit: (kind === "long-breath" ? model.visit.slots.slice(0, 1) : model.visit.slots).map(
+      (text, i) => ({ text, good: good[i] === true }),
+    ),
     asked,
     checkout: kind === "one-two-one" || kind === "practice-match" ? model.checkout : null,
     seconds: model.timer?.urgent === true ? model.timer.seconds : null,
-    says: starts ? saysNow(drill, asked, score) : null,
+    says: match.play.turn === 0 && askedAnew(drill) ? saysNow(drill, asked, score) : null,
     card: over === null ? null : cardOf(kind, over, best),
     pulse: now.heart.strength * (0.35 + 0.65 * now.heart.beat),
     canSkip: now.canSkip && over === null,
@@ -116,19 +127,29 @@ function saysNow(drill: Drill, asked: string | null, score: string): string {
   const left = drill.match.play.match.legs.at(-1)?.scores[0] ?? 0;
   if (drill.kind === "practice-match") return `You have ${left} left.`;
   if (drill.kind === "one-two-one") return `${asked}. You have ${left} left.`;
+  if (drill.kind === "clock") return `${asked}. ${progressText(drill)}.`;
+  if (drill.kind === "long-breath") {
+    // The score goes up all through a breath. Only what the finished ones brought is said, before the next.
+    const { score: so } = countBreaths(drill.notes, drill.notes.length);
+    return `${asked}. ${progressText(drill)}. Score ${so}.`;
+  }
   return `${asked ?? ""}. ${scoreLabel(drill.kind)} ${score}.`;
 }
 
-const scoreLabel = (kind: DrillKind): string => (kind === "clock" ? "Darts" : "Score");
+const scoreLabel = (kind: DrillKind): string =>
+  kind === "clock" ? "Darts" : kind === "one-two-one" ? "Finishes" : "Score";
 const scoreShown = (kind: DrillKind, score: number): string =>
-  kind === "practice-match" ? average(score) : String(score);
+  kind === "practice-match"
+    ? average(score)
+    : String(kind === "one-two-one" ? score - FIRST_FINISH : score);
 
 function progressText(drill: Drill): string {
   const { kind, match, notes } = drill;
-  const { done, of } = countOf(drill);
+  const { score, done, of } = countOf(drill);
+  const { clockDarts } = DRILL_LENGTH;
   switch (kind) {
     case "clock":
-      return `${done} of ${of} numbers`;
+      return `Dart ${Math.min(clockDarts, score + 1)} of ${clockDarts}`;
     case "one-two-one": {
       const visits = match.play.match.legs.at(-1)?.visits.length ?? 0;
       const thrown = match.play.phase === "visit-over" ? visits : visits + 1;
@@ -162,17 +183,28 @@ function practiceRows({ match }: Drill, best: string): readonly DrillRow[] {
 
 function cardOf(kind: DrillKind, over: DrillOver, best: number | null): DrillCard {
   const { score, newBest, gains, factor } = over;
-  const more = Math.round((factor - 1) * 100);
+  const missing = kind === "clock" ? score - DRILL_LENGTH.clockDarts : 0;
   return {
-    title: newBest ? "Your best yet" : "That's that",
+    title: best === null ? "That's a start" : newBest ? "Your best yet" : "That's that",
     score: scoreText(kind, score),
+    how:
+      missing > 0
+        ? `${DRILL_LENGTH.clockDarts} thrown, ${plural(missing, "number")} missing`
+        : null,
     best:
       best === null
         ? "Your first time at it"
         : `Best ${newBest ? "before" : "so far"}: ${scoreText(kind, best)}`,
     trained: trainedText(gains) || "Nothing you could tell",
-    text: more <= 0 ? "As much as it brings by itself" : `${more}% more than by itself`,
+    text: moreText(factor),
   };
+}
+
+/** How `factor` compares with training by itself, no finer than anybody could feel. */
+function moreText(factor: number): string {
+  const more = 5 * Math.round(20 * (factor - 1));
+  if (factor <= 1) return "As much as it brings by itself";
+  return more < 5 ? "Hardly more than by itself" : `About ${more}% more than by itself`;
 }
 
 // --- Before it --------------------------------------------------------------------------------------
@@ -200,7 +232,11 @@ export function drillPreviewOf(
   if (row?.kind !== "activity" || row.done !== null || row.activity.do !== "train") return null;
   if (drill === null && career.week.stage !== "plan") return null;
   const { drill: kind } = row.activity;
-  const { gains } = api.previewSlot(career, row.activity);
+  const { gains } = api.previewSlot(career, row.activity, row.slot);
+  const setup = drill?.board.setup ?? {
+    attributes: api.playingAttributes(career),
+    shape: api.shape(career, row.slot),
+  };
   const best = career.bests.drills.find((b) => b.drill === kind);
   return {
     slot: row.slot,
@@ -212,7 +248,7 @@ export function drillPreviewOf(
       { label: "Your best", value: best === undefined ? "None yet" : scoreText(kind, best.score) },
       { label: "By itself it brings", value: trainedText(gains) || "–" },
       { label: "Played well, up to", value: trainedText(scaled(gains, BEST_FACTOR)) || "–" },
-      { label: "For that you need", value: goalText(kind, api.playingAttributes(career)) },
+      { label: "For that you need", value: goalText(kind, setup) },
     ],
     partners:
       kind === "practice-match" && drill === null
@@ -232,18 +268,15 @@ function partnerText({ kind, person }: Partner): string {
 }
 
 /** What the most takes: `40 darts or fewer`. */
-function goalText(kind: DrillKind, attributes: Attributes): string {
-  const { full } = goalFor(kind, attributes);
+function goalText(kind: DrillKind, thrower: Thrower): string {
+  const { full } = goalFor(kind, thrower);
   if (kind === "clock") {
     const darts = Math.floor(full);
     // There are 20 numbers, so nobody needs fewer.
     return darts <= 20 ? "20 darts" : `${darts} darts or fewer`;
   }
   if (kind === "practice-match") return `${average(full)} average`;
-  if (kind === "one-two-one") {
-    const finishes = Math.ceil(full) - FIRST_FINISH;
-    return finishes === 1 ? "1 finish" : `${finishes} finishes`;
-  }
+  if (kind === "one-two-one") return finishesText(Math.ceil(full) - FIRST_FINISH);
   return plural(Math.ceil(full), "point");
 }
 

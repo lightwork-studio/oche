@@ -1,5 +1,8 @@
-import { type Attributes, overallOf } from "../player/attributes";
+import { ATTRIBUTES, type Attribute, MAX_ATTRIBUTE } from "../player/attributes";
+import { HAND_TABLE, handOf, inShape } from "../player/hand";
 import type { DrillKind } from "../types";
+import { DRILL_LENGTH, HOLD } from "./count";
+import type { DrillSetup } from "./drill";
 
 export interface Goal {
   /** As good as the training brings by itself. Anything up to here counts the same. */
@@ -8,45 +11,147 @@ export interface Goal {
   readonly full: number;
 }
 
-/** The overall of the hands the goals are measured with: a new player's, all at 60, all at 90. */
-export const GOAL_HANDS = [26.75, 60, 90] as const;
-
-type Goals = readonly [start: Goal, middle: Goal, best: Goal];
-
-const goals = (...all: readonly (readonly [par: number, full: number])[]): Goals =>
-  all.map(([par, full]) => ({ par, full })) as unknown as Goals;
+/** The player a goal is for: their attributes, and the shape they throw the drill in. */
+export type Thrower = Pick<DrillSetup, "attributes" | "shape">;
 
 /**
- * Measured with `pnpm sim:drills`: a test player of skill 1 scores about par, one of skill 3 comes a bit over
- * half way, and one of skill 5 close to full. Measure again whenever the hand or its weights change, and then
- * change only these numbers.
+ * What the score of a drill hangs on, in shares that add up to 1. It isn't what the drill trains: every
+ * drill needs a hand that keeps still, whatever else it is good for. Fitted to what test players of skill 1,
+ * 3 and 5 scored with some 85 uneven hands. The mean of the attributes in these shares says the score of any
+ * hand about as well as chance allows.
+ */
+export const DRILL_ASKS: Readonly<Record<DrillKind, Readonly<Partial<Record<Attribute, number>>>>> =
+  Object.freeze({
+    clock: { steadiness: 0.6, rhythm: 0.1, breath: 0.3 },
+    "hundred-at-twenty": { steadiness: 0.45, rhythm: 0.1, grouping: 0.1, breath: 0.35 },
+    "doubles-ladder": {
+      steadiness: 0.3,
+      rhythm: 0.1,
+      grouping: 0.15,
+      breath: 0.3,
+      finishing: 0.15,
+    },
+    "one-two-one": { steadiness: 0.4, rhythm: 0.1, grouping: 0.1, breath: 0.3, finishing: 0.1 },
+    pressure: {
+      steadiness: 0.35,
+      rhythm: 0.1,
+      grouping: 0.1,
+      breath: 0.2,
+      finishing: 0.15,
+      nerve: 0.1,
+    },
+    "long-breath": { steadiness: 0.8, breath: 0.2 },
+    "practice-match": {
+      steadiness: 0.35,
+      rhythm: 0.1,
+      grouping: 0.15,
+      breath: 0.35,
+      finishing: 0.05,
+    },
+  });
+
+/** The levels the goals are measured at: hands with all six attributes at this. */
+export const GOAL_LEVELS = [20, 40, 60, 80, 95] as const;
+
+/** For each of the levels: as good as by itself, and as good as it gets. */
+type Goals = readonly (readonly [par: number, full: number])[];
+
+/**
+ * Measured with `pnpm sim:drills`: a test player of skill 1 scores about par, one of skill 3 comes about half
+ * way, and one of skill 5 close to full. Measure again whenever the hand changes, and then change only these
+ * numbers. Long Breath's are percent of the most this player's breath allows (`mostHeld`).
  */
 export const DRILL_GOALS: Readonly<Record<DrillKind, Goals>> = Object.freeze({
-  clock: goals([50, 25], [36, 20], [25, 20]),
-  "hundred-at-twenty": goals([200, 560], [360, 1100], [600, 1240]),
-  "doubles-ladder": goals([5, 45], [22, 130], [66, 180]),
-  "one-two-one": goals([121, 122], [121, 125], [122, 125]),
-  pressure: goals([0, 16], [5, 50], [18, 70]),
-  "long-breath": goals([70, 130], [305, 410], [460, 590]),
-  "practice-match": goals([25, 45], [40, 85], [58, 110]),
+  clock: [
+    [53, 27],
+    [47, 21.5],
+    [38, 20],
+    [30, 20],
+    [26, 20],
+  ],
+  "hundred-at-twenty": [
+    [170, 520],
+    [250, 770],
+    [380, 1040],
+    [520, 1200],
+    [600, 1220],
+  ],
+  "doubles-ladder": [
+    [7, 37],
+    [13, 70],
+    [28, 125],
+    [53, 170],
+    [78, 178],
+  ],
+  "one-two-one": [
+    [121, 122.5],
+    [121, 123.5],
+    [121.3, 124.7],
+    [122, 125],
+    [122.5, 125],
+  ],
+  pressure: [
+    [1.5, 13],
+    [3, 23],
+    [6.5, 42],
+    [15, 63],
+    [26, 75],
+  ],
+  "long-breath": [
+    [20, 32],
+    [44, 62],
+    [66, 86],
+    [78, 97],
+    [78, 97],
+  ],
+  "practice-match": [
+    [31, 46],
+    [36, 61],
+    [42, 85],
+    [51, 102],
+    [58, 106],
+  ],
 });
 
-/** What a drill asks of a player with these attributes: more, the better they are. */
-export function goalFor(kind: DrillKind, attributes: Attributes): Goal {
-  const overall = overallOf(attributes);
-  const [low, mid, high] = GOAL_HANDS;
-  const [start, middle, best] = DRILL_GOALS[kind];
-  const [from, to, share] =
-    overall <= mid
-      ? [start, middle, (overall - low) / (mid - low)]
-      : [middle, best, (overall - mid) / (high - mid)];
-  const at = Math.min(1, Math.max(0, share));
-  const between = (a: number, b: number): number => Math.round((a + (b - a) * at) * 10) / 10;
-  return { par: between(from.par, to.par), full: between(from.full, to.full) };
+/** What a drill asks of this player: more, the better they are at what it needs. */
+export function goalFor(kind: DrillKind, thrower: Thrower): Goal {
+  const level = levelAt(kind, thrower);
+  const goals = DRILL_GOALS[kind];
+  const above = GOAL_LEVELS.findIndex((l) => l >= level);
+  const to = above < 0 ? GOAL_LEVELS.length - 1 : above;
+  const from = Math.max(0, to - 1);
+  const [low, high] = [GOAL_LEVELS[from] ?? 0, GOAL_LEVELS[to] ?? 0];
+  const share = high === low ? 1 : Math.min(1, Math.max(0, (level - low) / (high - low)));
+  const unit = kind === "long-breath" ? mostHeld(thrower) / 100 : 1;
+  const at = (i: 0 | 1): number => {
+    const [a, b] = [goals[from]?.[i] ?? 0, goals[to]?.[i] ?? 0];
+    return Math.round((a + (b - a) * share) * unit * 10) / 10;
+  };
+  return { par: at(0), full: at(1) };
 }
 
 /** How well a score went for this player, from 0 to 1 (`DrillResult.quality`). */
-export function qualityOf(kind: DrillKind, score: number, attributes: Attributes): number {
-  const { par, full } = goalFor(kind, attributes);
+export function qualityOf(kind: DrillKind, score: number, thrower: Thrower): number {
+  const { par, full } = goalFor(kind, thrower);
   return Math.min(1, Math.max(0, (score - par) / (full - par)));
+}
+
+/** The most Long Breath can bring this player: every breath to its end in the bull. */
+export function mostHeld({ attributes, shape }: Thrower): number {
+  const { budgetMs } = handOf(attributes, shape).throw.breathe;
+  return (DRILL_LENGTH.breaths * budgetMs * HOLD.bull) / HOLD.perPoint;
+}
+
+/** How good this player is today at what a drill needs, from 0 to 99. */
+export function levelAt(kind: DrillKind, { attributes, shape }: Thrower): number {
+  const now = { ...inShape(attributes, shape), steadiness: steadyAs(attributes, shape) };
+  return ATTRIBUTES.reduce((sum, a) => sum + (DRILL_ASKS[kind][a] ?? 0) * now[a], 0);
+}
+
+/** The steadiness of a fresh hand that sways as far as this one does, on the difficulty and tired as it is. */
+function steadyAs(attributes: Thrower["attributes"], shape: Thrower["shape"]): number {
+  const { from, to, bend } = HAND_TABLE.swayMm;
+  const { amplitudeMm } = handOf(attributes, shape).throw.sway;
+  const left = Math.min(1, Math.max(0, (amplitudeMm - to) / (from - to)));
+  return MAX_ATTRIBUTE * (1 - left ** (1 / bend));
 }

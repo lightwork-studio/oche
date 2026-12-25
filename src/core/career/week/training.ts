@@ -1,3 +1,4 @@
+import { DRILL_LENGTH, HOLD } from "../drills/count";
 import type { LegTally } from "../match/tally";
 import { ATTRIBUTES, type Attribute, type Attributes, attributesOf } from "../player/attributes";
 import type { Activity, Belongings, DrillKind, Gains, TrainingSpeed } from "../types";
@@ -34,7 +35,7 @@ export const DRILL_TEXTS: Readonly<
 > = Object.freeze({
   clock: {
     name: "Round the Clock",
-    text: "1 to 20 in order, in as few darts as you can. Any part of a number counts.",
+    text: `1 to 20 in order, any part of a number, in as few darts as you can. It ends after ${DRILL_LENGTH.clockDarts} darts, and every number still missing then counts as one more.`,
   },
   "hundred-at-twenty": {
     name: "Thirty at Twenty",
@@ -54,7 +55,7 @@ export const DRILL_TEXTS: Readonly<
   },
   "long-breath": {
     name: "Long Breath",
-    text: "Hold the bull while your breath runs out. The dart goes by itself at the end of it.",
+    text: `Hold ${DRILL_LENGTH.breaths} breaths on the bull, and the dart goes by itself as each runs out. A tenth of a second counts ${HOLD.bull} points in the bull and ${HOLD.outerBull} in the ring around it.`,
   },
   "practice-match": {
     name: "Practice Match",

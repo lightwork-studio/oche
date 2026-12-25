@@ -120,6 +120,8 @@ const RESERVE = { card: 500, none: 1300 } as const;
 const RESTS_FROM = 50;
 
 function planned(api: CareerApi, career: Career): Career {
+  // A week that has begun with a drill goes on as it was planned.
+  if (career.week.done.length > 0) return career;
   let next = career;
   const { average } = api.strength(career);
   const card = api.player(career).card !== null;

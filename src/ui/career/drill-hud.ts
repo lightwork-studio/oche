@@ -194,13 +194,17 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
     panelCard.append(
       text(el("h2", "hud-result-title", "career-drill-result"), card.title),
       text(el("div", "career-board-final hud-chalk", "career-drill-score"), card.score),
+      ...(card.how === null
+        ? []
+        : [text(el("p", "hud-result-line", "career-drill-how"), card.how)]),
       text(el("p", "hud-result-line", "career-drill-best"), card.best),
       text(el("p", "career-drill-trained", "career-drill-trained"), card.trained),
       text(el("p", "hud-result-line", "career-drill-factor"), card.text),
       on,
     );
     cardBox.replaceChildren(panelCard);
-    text(says, `${card.title}. ${card.score}. ${card.best}. ${card.trained}, ${card.text}.`);
+    const how = card.how === null ? "" : ` ${card.how}.`;
+    text(says, `${card.title}. ${card.score}.${how} ${card.best}. ${card.trained}, ${card.text}.`);
   };
 
   return {
@@ -238,7 +242,10 @@ export function createDrillHud(root: HTMLElement, options: HudOptions, game: Dri
           return text(slot, s.text === "" ? "·" : s.good ? `${s.text} ✓` : s.text);
         }),
       );
-      if (next.says !== null && next.card === null) text(says, next.says);
+      // Written again, the same words would be read out again.
+      if (next.says !== null && next.card === null && next.says !== says.textContent) {
+        text(says, next.says);
+      }
       route.hidden = next.checkout === null;
       text(route, next.checkout?.join("  ") ?? "");
       seconds.hidden = next.seconds === null;

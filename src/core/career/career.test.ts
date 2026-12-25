@@ -318,7 +318,7 @@ describe("nothing twice", () => {
     expect(api.waiting(at0).kind).toBe("drill");
     expect(api.goOn(at0)).toBe(at0);
     expect(() => api.startDrill(at0, 0)).toThrow(CareerError);
-    expect(() => api.setSlot(at0, 1, { do: "work" }, "week")).toThrow(CareerError);
+    expect(() => api.startDrill(at0, 2)).toThrow(CareerError);
 
     const done = reloaded(api.finishDrill(at0, { score: 60, quality: 1 }));
     expect(done.week.done).toMatchObject([{ slot: 0, factor: 1.5 }]);
@@ -361,9 +361,117 @@ describe("nothing twice", () => {
     const better = { ...setup, attributes: { ...setup.attributes, steadiness: 99 } };
     const cheated = { ...now, board: { ...now.board, setup: better } };
     expect(() => api.keepDrill(later, cheated)).toThrow(CareerError);
+    // Nor with what can't have been thrown: half a visit, or a board that is none of this drill's.
+    const more = now.notes.concat(now.notes.slice(0, 1));
+    expect(() => api.keepDrill(later, { ...now, notes: more })).toThrow(CareerError);
+    const { rng } = now.board;
+    const skipped = { ...now.board, legs: [now.board.legs[0] ?? []], rng } as typeof now.board;
+    expect(() => api.keepDrill(later, { ...now, board: skipped })).toThrow(CareerError);
     const other = api.setSlot(training(), 1, { do: "train", drill: "clock" }, "week");
     const second = drillOn(api, api.startDrill(other, 1), 300).drill;
     expect(() => api.keepDrill(start, second as DrillInPlay)).toThrow(CareerError);
+  });
+
+  const clock: Activity = { do: "train", drill: "clock" };
+  /** Somebody as fresh as this in the morning of a week with these five days. */
+  const weekOf = (freshness: number, days: readonly Activity[]): Career => {
+    const tired = { ...begun, freshness };
+    const opened = { ...begun.week.opened, freshness };
+    const career = { ...tired, week: { ...begun.week, opened } };
+    return api.setPlan({ ...career, world: { ...begun.world, entries: [] } }, { thisWeek: days });
+  };
+  /** The attributes and the freshness once the week's own work is done. */
+  const afterWeek = (career: Career) => {
+    const { lastWeek } = api.goOn(career);
+    if (lastWeek === null) throw new Error("the week isn't over");
+    return { steadiness: lastWeek.gains.steadiness ?? 0, freshness: lastWeek.freshness[1] };
+  };
+
+  it("trains a drill as fresh as on its day, however early in the week it is played", () => {
+    const days = [REST, REST, clock, clock, { do: "work" }] as const;
+    for (const freshness of [0, 10, 20, 40, 95]) {
+      const week = weekOf(freshness, days);
+      const alone = afterWeek(week);
+      for (const order of [[], [2], [3], [2, 3], [3, 2]]) {
+        let career = week;
+        for (const slot of order) {
+          const { gains } = api.previewSlot(career, clock, slot);
+          career = api.finishDrill(api.startDrill(career, slot), { score: 60, quality: 0 });
+          expect(career.week.done.at(-1)?.gains).toEqual(gains);
+        }
+        const played = afterWeek(career);
+        // To the thousandth a save keeps, in every order.
+        expect(played.steadiness).toBeGreaterThanOrEqual(alone.steadiness - 0.0021);
+        expect(played.steadiness).toBeLessThanOrEqual(alone.steadiness + 0.0021);
+        expect(played.freshness).toBe(alone.freshness);
+      }
+      const well = api.finishDrill(api.startDrill(week, 2), { score: 20, quality: 1 });
+      expect(afterWeek(well).steadiness).toBeGreaterThan(alone.steadiness * 1.1);
+    }
+  });
+
+  it("throws a drill with the hand of its day, too", () => {
+    const week = weekOf(10, [REST, REST, clock, clock, clock]);
+    const hands = [2, 3].map((slot) => api.startDrill(week, slot).drill?.board.setup.shape);
+    expect(hands.map((s) => s?.freshness)).toEqual([50, 43]);
+    expect(api.shape(week, 2).freshness).toBe(50);
+    expect(api.shape(week).freshness).toBe(10);
+  });
+
+  it("doesn't let the rest go that a drill was fresh from", () => {
+    const week = weekOf(10, [REST, { do: "work" }, clock, REST, clock]);
+    const begunDrill = api.startDrill(week, 2);
+    const over = api.finishDrill(begunDrill, { score: 20, quality: 1 });
+    for (const career of [begunDrill, over]) {
+      expect(api.previewSlot(career, clock, 0).fixed).toBe("tired");
+      expect(() => api.setSlot(career, 0, clock, "week")).toThrow(CareerError);
+      expect(() => api.setPlan(career, { thisWeek: Array(5).fill(clock) })).toThrow(CareerError);
+      // More rest is fine, and so is everything after it.
+      expect(api.previewSlot(career, REST, 1).fixed).toBeNull();
+      expect(plannedIn(api.weekSlots(api.setSlot(career, 1, REST, "week"))[1] as WeekSlot)).toEqual(
+        REST,
+      );
+      expect(api.previewSlot(career, clock, 3).fixed).toBeNull();
+    }
+    expect(api.previewSlot(week, clock, 0).fixed).toBeNull();
+  });
+
+  it("lets everything else be changed while a drill waits, but not its own day", () => {
+    const waits = drillOn(api, api.startDrill(weekOf(80, Array(5).fill(clock)), 1), 200);
+    const { drill } = waits;
+    expect(api.previewSlot(waits, REST, 1).fixed).toBe("drill");
+    expect(() => api.setSlot(waits, 1, REST, "week")).toThrow(CareerError);
+    const other = api.setSlot(waits, 3, { do: "work" }, "week");
+    expect(plannedIn(api.weekSlots(other)[3] as WeekSlot)).toEqual({ do: "work" });
+    // Every week can be anything: this one has begun, and stays as it is.
+    const always = api.setPlan(other, { standing: Array(5).fill(REST) });
+    expect(api.weekSlots(always)).toEqual(api.weekSlots(other));
+    expect(() => api.setPlan(always, { thisWeek: null })).toThrow(CareerError);
+    // Also when both happen to be the same for a moment.
+    const same = api.setPlan(waits, { standing: Array(5).fill(clock) });
+    const own = api.setPlan(same, { thisWeek: null });
+    expect(api.weekSlots(api.setPlan(own, { standing: Array(5).fill(REST) }))).toEqual(
+      api.weekSlots(waits),
+    );
+    // What is entered by itself, and the answer that enters all the tour has.
+    const enter = api.setPlan(always, { enter: ["pub", "open", "challenge"] });
+    expect(enter.plan.enter).toContain("challenge");
+    const { season, week } = begun.world;
+    const cause = { type: "card-won", until: season + 2 } as const;
+    const told = { id: 900, season, week, cause, read: true, answer: null };
+    const asked = { ...enter, messages: [told], nextMessage: 901 };
+    const answered = api.answer(asked, 900, "tour");
+    expect(answered.plan.enter).toContain("floor");
+    for (const career of [other, always, enter, answered]) {
+      expect(career.drill).toEqual(drill);
+      expect(plannedIn(api.weekSlots(career)[1] as WeekSlot)).toEqual(clock);
+      expect(reloaded(career)).toEqual(career);
+    }
+    // The next week begins with the new plan.
+    const next = api.goOn(api.finishDrill(answered, null));
+    const [first] = api.weekSlots(next);
+    expect(next.world.week).toBe(week + 1);
+    expect(plannedIn(first as WeekSlot)).toEqual(REST);
   });
 
   it("only practises with who is there", () => {

@@ -26,7 +26,8 @@ import type { OcheGame, OcheInput } from "./throw-scene";
  * A career's training drill at the board (`core/career/drills`), as the scene draws and plays it, on the
  * model of a match (`career-game.ts`).
  *
- * The drill is kept (`keep`) with the last dart of every visit, as it leaves the hand, and whenever the
+ * The drill is kept (`keep`) with the last dart of every visit, as it leaves the hand, or once a finish or a
+ * bust has ended the visit before that, so three darts at most are thrown between two saves. And whenever the
  * player stops: on a pause, on the way out and when the page is hidden or closed. Its result goes to the
  * career in the step its last dart lands, before anything of it is shown, so nothing can be thrown again.
  */
@@ -200,6 +201,20 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
     return step.events;
   };
 
+  /** Whether the player's visit has just ended with a dart that wasn't its third: a finish, or a bust. */
+  const endedEarly = (before: Drill): boolean => {
+    const { play } = drill.match;
+    const ended = (phase: PlayState["phase"]): boolean =>
+      phase === "visit-over" || phase === "leg-over";
+    return (
+      play.turn === PLAYER &&
+      drill.kind !== "long-breath" &&
+      play.darts.length < 3 &&
+      ended(play.phase) &&
+      !ended(before.match.play.phase)
+    );
+  };
+
   /** Whether the dart that has just left the hand is the last before the darts come out. */
   const lastOfVisit = (events: readonly CareerEvent[]): boolean => {
     if (!events.some((e) => e.type === "released" && e.player === PLAYER)) return false;
@@ -243,6 +258,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       if (asked) holdMs = PRESS_GUARD_MS;
       const none = { ...input, throw: false };
       const hands = guarded || asked || looking() ? none : input;
+      const before = drill;
       const beat = drill.match.heart.phase;
       const events: CareerEvent[] = [];
       const pace = options.pace();
@@ -264,7 +280,7 @@ export function createDrillGame(options: DrillGameOptions): DrillGame {
       }
       beatSounds = drill.match.heart.phase < beat;
       if (countOf(drill).over) finish();
-      else if (lastOfVisit(events)) keepNow();
+      else if (lastOfVisit(events) || endedEarly(before)) keepNow();
       else if (events.some((e) => e.type === "cleared")) options.prove?.();
       return playEvents(events);
     },
