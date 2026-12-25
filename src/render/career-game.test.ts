@@ -4,6 +4,7 @@ import type { MatchSetup } from "../core/career/match/match";
 import { startCareerMatch } from "../core/career/match/match";
 import { snapshotMatch } from "../core/career/match/save";
 import { newPlayer } from "../core/career/testing/careers";
+import { planOf } from "../core/career/tour/calendar";
 import type { Career } from "../core/career/types";
 import type { PlayEvent } from "../core/play/play";
 import { createRngStream } from "../core/rng";
@@ -11,6 +12,8 @@ import type { OpponentPace } from "../platform/settings";
 import { atFloorEvent } from "../scenarios/career/board";
 import { type CareerGame, createCareerGame, LEG_BREAK_MS, PRESS_GUARD_MS } from "./career-game";
 import { venueFor } from "./career-venues";
+import type { Cues } from "./juice";
+import { WALK_ON_CHEER_MS, WALK_ON_MS } from "./walk-on";
 
 const DT = 1000 / 120;
 const NO_HANDS = { aim: null, breathe: false, throw: false } as const;
@@ -44,6 +47,7 @@ function sitDown(
   career: Career,
   pace: OpponentPace = "normal",
   elsewhere: { readonly career?: Career } = {},
+  more: Partial<Parameters<typeof createCareerGame>[0]> = {},
 ): Table {
   const page = Object.assign(new EventTarget(), { hidden: false });
   const kept: Career[] = [];
@@ -65,6 +69,7 @@ function sitDown(
     onLeave: (next) => {
       table.left = next;
     },
+    ...more,
   });
   return table;
 }
@@ -165,6 +170,167 @@ describe("the opponent's visit", () => {
     for (let i = 0; i < 40; i++) game.step(NO_HANDS, DT);
     game.step(press, DT);
     expect(game.state.phase).toBe("flight");
+  });
+});
+
+/** The floor event's match, as if it were one of `event`'s. */
+const at = (event: string) => ({
+  ...CAREER,
+  due(from: Career) {
+    const due = CAREER.due(from);
+    const plan = planOf(event);
+    return due === null ? null : { ...due, event: plan, round: plan.rounds[0] ?? due.round };
+  },
+});
+const PRESS = { ...NO_HANDS, throw: true, pressed: true } as const;
+const wait = (
+  game: CareerGame,
+  ms: number,
+  input: Parameters<CareerGame["step"]>[0] = NO_HANDS,
+) => {
+  const events: PlayEvent[] = [];
+  for (let t = 0; t < ms; t += DT) events.push(...game.step(input, DT));
+  return events;
+};
+const released = (events: readonly PlayEvent[]) => events.filter((e) => e.type === "released");
+
+describe("the walk-on", () => {
+  const onStage = (career = atBoard(), walksOn: () => boolean = () => true) =>
+    sitDown(career, "normal", {}, { api: at("3:world"), walksOn }).game;
+
+  it("comes first, by name, and then the throw at the bull begins by itself", () => {
+    const game = onStage();
+    const { first, last, nickname } = CAREER.player(floor);
+    expect(game.now().walkOn).toMatchObject({ name: `${first} ${last}`, nickname, ms: 0 });
+    expect(game.state).toMatchObject({ turn: 1, darts: [] });
+    expect(wait(game, WALK_ON_MS - 5 * DT)).toEqual([]);
+    expect(game.entrance).not.toBeNull();
+    wait(game, 6 * DT);
+    expect(game.entrance).toBeNull();
+    expect(game.now()).toMatchObject({ walkOn: null, bull: { stage: "yours" } });
+    expect(game.state.turn).toBe(0);
+  });
+
+  it("is only there on a stage, before a match that begins, and where it is wanted", () => {
+    expect(onStage().entrance).not.toBeNull();
+    expect(onStage(atBoard(), () => false).entrance).toBeNull();
+    expect(sitDown(atBoard()).game.entrance).toBeNull();
+    const nobody = sitDown(atBoard(), "normal", {}, { api: at("3:world") }).game;
+    expect(nobody.entrance).toBeNull();
+    const hall = sitDown(atBoard(), "normal", {}, { walksOn: () => true }).game;
+    expect(hall.venue).toBe("sports-hall");
+    expect(hall.entrance).toBeNull();
+  });
+
+  it("isn't there for a match that goes on, not even one dart in", () => {
+    const table = sitDown(atBoard());
+    play(table.game, past);
+    play(table.game, (g) => g.state.darts.length === 1);
+    table.game.leave();
+    if (table.left === null) throw new Error("the match wasn't left");
+    expect(table.left.match?.snapshot.legs).toEqual([]);
+    expect(onStage(table.left).entrance).toBeNull();
+    const second = sitDown(atBoard(SHORT));
+    play(second.game, (g) => legs(g) === 1);
+    second.game.leave();
+    if (second.left === null) throw new Error("the match wasn't left");
+    expect(onStage(second.left).entrance).toBeNull();
+  });
+
+  it("ends with a press, which throws nothing, nor does the second one of a double click", () => {
+    const game = onStage();
+    // The press that led here is still under way.
+    wait(game, PRESS_GUARD_MS - 3 * DT, PRESS);
+    expect(game.entrance).not.toBeNull();
+    expect(game.pressSpent).toBe(false);
+    wait(game, 1000);
+    expect(game.step(PRESS, DT)).toEqual([]);
+    expect(game.entrance).toBeNull();
+    expect(game.pressSpent).toBe(true);
+    wait(game, 90);
+    expect(game.pressSpent).toBe(false);
+    expect(released(game.step(PRESS, DT))).toEqual([]);
+    expect(released(wait(game, PRESS_GUARD_MS - 90 - 4 * DT, PRESS))).toEqual([]);
+    wait(game, 100);
+    expect(released(game.step(PRESS, DT))).toHaveLength(1);
+    expect(game.pressSpent).toBe(false);
+  });
+
+  it("throws nothing by a press right after it has ended by itself", () => {
+    const game = onStage();
+    while (game.entrance !== null) game.step(NO_HANDS, DT);
+    expect(released(wait(game, PRESS_GUARD_MS - 3 * DT, PRESS))).toEqual([]);
+    wait(game, 100);
+    expect(released(game.step(PRESS, DT))).toHaveLength(1);
+  });
+
+  it("ends as soon as it isn't wanted any more", () => {
+    let wanted = true;
+    const game = onStage(atBoard(), () => wanted);
+    wait(game, 1000);
+    wanted = false;
+    game.step(NO_HANDS, DT);
+    expect(game.entrance).toBeNull();
+    wanted = true;
+    game.step(NO_HANDS, DT);
+    expect(game.entrance).toBeNull();
+  });
+
+  it("gets the house up as the lights change and for the name", () => {
+    const game = onStage();
+    const none = { callout: null, sounds: [], crowd: null, hitStopMs: 0 } as unknown as Cues;
+    const cheers: number[] = [];
+    for (let ms = DT; game.entrance !== null; ms += DT) {
+      game.step(NO_HANDS, DT);
+      if (game.cues?.(none, [], false).crowd?.kind === "cheer") cheers.push(ms);
+    }
+    expect(cheers).toHaveLength(WALK_ON_CHEER_MS.length);
+    WALK_ON_CHEER_MS.forEach((ms, i) => {
+      expect(Math.abs((cheers[i] ?? 0) - ms)).toBeLessThan(2 * DT);
+    });
+  });
+});
+
+describe("a press that does something else than throw", () => {
+  const LOOK = { ...NO_HANDS, pressed: true } as const;
+
+  it("is spent when it skips the look at the bull, their visit, or takes the darts out", () => {
+    const { game } = sitDown(atBoard());
+    play(
+      game,
+      (g) => g.now().bull?.stage === "over",
+      () => ({ x: 0, y: -190 }),
+    );
+    game.step(LOOK, DT);
+    expect(game.now().bull).toBeNull();
+    expect(game.pressSpent).toBe(true);
+    game.step(LOOK, DT);
+    expect(game.pressSpent).toBe(false);
+    wait(game, PRESS_GUARD_MS + DT);
+    expect(game.state.turn).toBe(1);
+    game.step(LOOK, DT);
+    expect(game.state.phase).toBe("visit-over");
+    expect(game.pressSpent).toBe(true);
+    wait(game, PRESS_GUARD_MS + DT);
+    game.step(LOOK, DT);
+    expect(game.pressSpent).toBe(true);
+    expect(game.state).toMatchObject({ turn: 0, phase: "aiming" });
+    // From here on it is the player's own.
+    wait(game, PRESS_GUARD_MS + DT);
+    game.step(LOOK, DT);
+    expect(game.pressSpent).toBe(false);
+  });
+
+  it("is spent when it starts the next leg, by the button too", () => {
+    for (const press of [(g: CareerGame) => g.step(LOOK, DT), (g: CareerGame) => g.goOn()]) {
+      const { game } = sitDown(atBoard({ length: { legs: 1, sets: 2 }, startScore: 40 }));
+      play(game, (g) => g.now().won !== null);
+      wait(game, PRESS_GUARD_MS + DT);
+      press(game);
+      if (game.now().won !== null) game.step(NO_HANDS, DT);
+      expect(game.pressSpent).toBe(true);
+      expect(game.now().won).toBeNull();
+    }
   });
 });
 

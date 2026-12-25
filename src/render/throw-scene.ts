@@ -156,6 +156,8 @@ export interface OcheGame {
   cues?(cues: Cues, events: readonly PlayEvent[], reducedMotion: boolean): Cues;
   /** Whether the game is paused: the frame loop then takes no steps at all. */
   readonly paused?: boolean;
+  /** Whether the player's press in the last step did something else than throw, such as ending a break. */
+  readonly pressSpent?: boolean;
   /** Moves play on by one step, and returns what happened. */
   step(input: OcheInput, dtMs: number): readonly PlayEvent[];
   /** Moves time on by `dtMs` while a screen waits, in place of `step`: nothing plays. */
@@ -582,6 +584,7 @@ export function ocheScene(
           dtMs,
         );
         const thrown = yours && events.some((e) => e.type === "released");
+        if (game.pressSpent === true) controls.spend();
         if (hands.throw ? thrown : aiming) controls.answered();
         const { state, config } = game;
         const reducedMotion = settings.reducedMotion();

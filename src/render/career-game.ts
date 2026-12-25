@@ -57,7 +57,10 @@ export interface CareerGameOptions {
   keep(career: Career): { readonly note: string | null; readonly career?: Career };
   /** How fast the opponent throws. */
   pace(): OpponentPace;
-  /** Whether the player walks on before a match on the big stage. Left out, nobody does. */
+  /**
+   * Whether the player walks on before a match on the big stage. Once it says no, a walk-on that is under way
+   * is over. Left out, nobody does.
+   */
   walksOn?(): boolean;
   /** The match is over and its result is in `career`. */
   onDone(career: Career, note: string | null): void;
@@ -172,6 +175,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   /** The player wants the opponent's visit, or the look at the darts, to be over. */
   let skipAsked = false;
   let nextAsked = false;
+  /** Whether a press has asked for one of the two since the last step, and whether it had before that one. */
+  let spending = false;
+  let spent = false;
   let won: CareerNow["won"] = phaseOf(match) === "leg-over" ? "leg" : null;
   let lastEvents: readonly CareerEvent[] = [];
   let beatSounds = false;
@@ -244,7 +250,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const stepWalkOn = (from: number, dtMs: number): void => {
     const ms = from + dtMs;
     cheer = WALK_ON_CHEER_MS.some((at) => from <= at && at < ms);
-    if (ms < WALK_ON_MS && !skipAsked) {
+    if (ms < WALK_ON_MS && !skipAsked && options.walksOn?.() === true) {
       walkMs = ms;
       return;
     }
@@ -380,6 +386,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     if (over() || paused || held || holdMs > 0) return;
     if (won !== null && match.play.phase === "leg-over") nextAsked = overMs >= PRESS_GUARD_MS;
     else if (canSkip()) skipAsked = true;
+    spending = skipAsked || nextAsked;
   };
 
   return {
@@ -399,6 +406,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     get paused() {
       return paused || held;
     },
+    get pressSpent() {
+      return spent;
+    },
     step(input, dtMs) {
       lastEvents = [];
       beatSounds = false;
@@ -406,6 +416,8 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       const guarded = holdMs > 0;
       holdMs = Math.max(0, holdMs - dtMs);
       if (input.pressed === true || input.throw) asked();
+      spent = spending;
+      spending = false;
       if (walkMs !== null) {
         stepWalkOn(walkMs, dtMs);
         return [];

@@ -40,6 +40,8 @@ export function createSavedCareer(
         : found.status === "empty"
           ? (begin?.() ?? null)
           : null;
+    /** The match that was at the board last, by its seed. The player walks on to each only once. */
+    let begun = from?.match?.snapshot.rng.seed ?? null;
     return switchScenes((go) => {
       const office = (career: Career | null, page: Page, note: string | null): SceneFactory =>
         createCareerScene({
@@ -55,6 +57,9 @@ export function createSavedCareer(
       const board =
         (career: Career): SceneFactory =>
         (at) => {
+          const seed = career.match?.snapshot.rng.seed ?? null;
+          const isNew = seed !== begun;
+          begun = seed;
           const game = createCareerGame({
             career,
             api: CAREER,
@@ -65,7 +70,7 @@ export function createSavedCareer(
             },
             keep: (next) => keepIn(saves, next, false),
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
-            walksOn: () => !at.settings.reducedMotion(),
+            walksOn: () => isNew && !at.settings.reducedMotion(),
             onDone: (next, note) => go(office(next, { kind: "match-result" }, note)),
             onLeave: (next, note) => go(office(next, waitingPage(next), note)),
           });
