@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { HAZARD_CONTENT } from "../src/core/content/hazards";
 import type { TestState } from "../src/testing/hook";
 import { drawNothing } from "./gpu-work";
 import {
@@ -279,6 +280,59 @@ test.describe("the player's hand", () => {
       await check("drawn back");
       // To the right, where the hand follows the aim towards them.
       await throwAt(page, { x: 120, y: -40 });
+      await check("letting go");
+      await advance(page, 5 * STEP_MS);
+      await check("following through");
+    });
+  }
+
+  // Under a rule twist and a habit. At the top is where the hand reaches highest as it lets go.
+  for (const [where, aim] of [
+    ["at the top", { x: 100, y: 130 }],
+    ["on the treble 20", { x: 0, y: 103 }],
+    ["on the right", { x: 120, y: -40 }],
+  ] as const) {
+    test(`never covers the longest notes two hazards can have, with the aim ${where}`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await drawNothing(page);
+      await page.goto(scenarioUrl("habit-shuts-up-shop", "1"));
+      await waitForReady(page);
+      const status = page.getByTestId("quirk-status");
+      const says = (now: boolean): Promise<void> =>
+        status.evaluate((e, now) => e.toggleAttribute("hidden", !now), now).then(() => {});
+      const check = async (moment: string): Promise<void> => {
+        for (const [width, height] of [
+          [1024, 768],
+          [1080, 720],
+          [1280, 800],
+          [1920, 1200],
+          [1280, 720],
+          [1920, 1080],
+          [1400, 720],
+          [1440, 720],
+          [1460, 720],
+          [2560, 1080],
+        ] as const) {
+          const at = `${moment} at ${width}x${height}`;
+          await resizeTo(page, { width, height });
+          await drawFrame(page);
+          await expect(page.locator(".hud-hazard-about"), at).toHaveCount(2);
+          await expect(page.locator(".hud-twist"), at).toBeVisible();
+          await says(true);
+          await expect(status, at).toBeVisible();
+          expect.soft(await coveredNotes(page, HAZARD_CONTENT), at).toEqual([]);
+          // A habit that is doing nothing right now says what to do about it, where there is room.
+          await says(false);
+          expect.soft(await coveredNotes(page, HAZARD_CONTENT), `${at}, no status`).toEqual([]);
+        }
+      };
+      const drawn = async (): Promise<boolean> => (await readPlay(page)).show.hand === "ready";
+      for (let t = 0; t < 6000 && !(await drawn()); t += 200) await advance(page, 200);
+      await advance(page, 600);
+      await check("drawn back");
+      await throwAt(page, aim);
       await check("letting go");
       await advance(page, 5 * STEP_MS);
       await check("following through");

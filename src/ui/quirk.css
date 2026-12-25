@@ -91,6 +91,28 @@
   }
 }
 
+/* Two new hazards' notes beside the board, each as long as they get, take the last of that room. What to do about
+   the habit comes back when they go. */
+@media (4 / 3 < aspect-ratio <= 2 / 1) {
+  .hud:has(.hud-hazard-notes:not([hidden]) .hud-hazard-about + .hud-hazard-about)
+    .hud-quirk-detail {
+    display: none;
+  }
+
+  .hud-right:has(.hud-hazard-about + .hud-hazard-about) {
+    gap: var(--kit-space-2);
+  }
+
+  .hud-hazard-notes:has(.hud-hazard-about + .hud-hazard-about) {
+    gap: var(--kit-space-1);
+  }
+
+  .hud-hazard-notes:has(.hud-hazard-about + .hud-hazard-about) .hud-hazard-about {
+    padding-top: var(--kit-space-1);
+    padding-bottom: var(--kit-space-1);
+  }
+}
+
 /* Under a twist and a habit, the notes of something earned have room for their names alone. */
 @media (min-aspect-ratio: 4 / 3) {
   .hud-twist:not([hidden]) ~ .hud-quirk:not([hidden]) ~ .hud-earned .hud-goal-how {
