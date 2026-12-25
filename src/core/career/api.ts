@@ -1,0 +1,159 @@
+import type { CareerMatch, MatchSetup } from "./match/match";
+import type { MatchSnapshot } from "./match/save";
+import type { Attributes } from "./player/attributes";
+import type { PlayerStrength } from "./player/form";
+import type { Shape } from "./player/hand";
+import type { EntryCheck, EventId, EventPlan, LengthSize, RoundPlan } from "./tour/types";
+import type {
+  Activity,
+  Career,
+  CareerOptions,
+  DrillResult,
+  Gains,
+  MatchMode,
+  Meeting,
+  Message,
+  MessageView,
+  NewCareer,
+  Plan,
+  Purchase,
+  PurchasePreview,
+  WeekSlot,
+} from "./types";
+import type { Person } from "./world/types";
+
+/**
+ * What the screens call. `careerApi(tour)` (`career.ts`) makes one from the tour's functions.
+ *
+ * Every function is pure. The ones that change a career return the new one, with `step` one higher,
+ * and are to be saved right away. What can't be done throws a `CareerError`: ask first what waits
+ * (`waiting`) and what something would bring (`preview…`).
+ */
+export interface CareerApi {
+  create(player: NewCareer): Career;
+
+  /** What the career waits for. A match comes before a question, and a question before the week. */
+  waiting(career: Career): Waiting;
+  /**
+   * Goes on to the next decision: a match that is due, a message that needs an answer, or the next
+   * week's plan. The week's training, work and rest come first. It can only be called when `waiting`
+   * says `week`, and otherwise gives the career back as it is.
+   */
+  goOn(career: Career): Career;
+  /**
+   * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
+   * asks something, a year at most.
+   */
+  goToNextEvent(career: Career): Career;
+
+  // The plan
+  /** The week's five slots, as they will be played. */
+  weekSlots(career: Career): readonly WeekSlot[];
+  /** Changes one slot, of this week or of the standing plan. */
+  setSlot(career: Career, slot: number, activity: Activity, which: "week" | "standing"): Career;
+  setPlan(career: Career, plan: Partial<Pick<Plan, "standing" | "thisWeek" | "enter">>): Career;
+  /** What an activity would bring in this week, on top of what is done already. */
+  previewSlot(career: Career, activity: Activity): SlotPreview;
+
+  // Events
+  previewEvent(career: Career, event: EventId): EventPreview;
+  /** Enters an event and pays for it. */
+  enter(career: Career, event: EventId): Career;
+  /** Leaves it again, with the money back, before its week has begun. */
+  leave(career: Career, event: EventId): Career;
+
+  // The match that is due
+  /** Everything about the match that is due, or null. */
+  due(career: Career): DueMatch | null;
+  /**
+   * Takes on the match that is due. `play` and `join` put it at the board (`career.match`), unless a
+   * match that is joined is over before it gets to a deciding leg. Then, and with `simulate`, its
+   * result is in the career that comes back. `simulate` also ends a match that is at the board.
+   */
+  takeOn(career: Career, mode: MatchMode, size?: LengthSize): Career;
+  /**
+   * Keeps the match at the board as it is now (`snapshotMatch`): after every leg, and whenever the
+   * player leaves. A won match gives its result to the tour, and `career.match` is null again.
+   */
+  keepMatch(career: Career, snapshot: MatchSnapshot): Career;
+
+  // Drills
+  /** Begins to play the drill of a training slot of this week. The slot is taken from now on. */
+  startDrill(career: Career, slot: number): Career;
+  /** Keeps what the drill needs to go on after a stop (`DrillInPlay.notes`). */
+  keepDrill(career: Career, notes: readonly number[]): Career;
+  /** Hands the result in. Null for a drill left early, which counts as the worst. */
+  finishDrill(career: Career, result: DrillResult | null): Career;
+
+  // Messages
+  read(career: Career, message: number): Career;
+  answer(career: Career, message: number, choice: string): Career;
+  viewMessage(career: Career, message: Message): MessageView;
+
+  // Money and options
+  previewPurchase(career: Career, purchase: Purchase): PurchasePreview;
+  buy(career: Career, purchase: Purchase): Career;
+  /** Everything there is to buy now, whether the player can or not. */
+  shop(career: Career): readonly Purchase[];
+  setOptions(career: Career, options: Partial<CareerOptions>): Career;
+
+  // Looking at the player
+  player(career: Career): Person;
+  /** The attributes at the board: as trained, with the darts in hand. */
+  playingAttributes(career: Career): Attributes;
+  shape(career: Career): Shape;
+  /** How the player throws in simulated matches. */
+  strength(career: Career): PlayerStrength;
+}
+
+export type Waiting =
+  | { readonly kind: "match"; readonly atBoard: boolean }
+  | { readonly kind: "drill" }
+  | { readonly kind: "message"; readonly message: Message }
+  | { readonly kind: "week" };
+
+export interface SlotPreview {
+  /** Points per attribute, as if it went by itself. */
+  readonly gains: Gains;
+  readonly freshness: number;
+  readonly money: number;
+  /** False for a day at work without a job. */
+  readonly ok: boolean;
+}
+
+export interface EventPreview {
+  readonly plan: EventPlan;
+  readonly entry: EntryCheck;
+  readonly cost: { readonly entry: number; readonly travel: number; readonly hotel: number };
+  readonly total: number;
+  /** Slots it takes in its first week. */
+  readonly slots: number;
+  /** About how much freshness it costs, if they win half of it. */
+  readonly freshness: number;
+  readonly ok: boolean;
+  /** Why the player can't go: the tour says no (`entry`), no money, or no free slots that week. */
+  readonly why: "entry" | "money" | "slots" | null;
+}
+
+export interface DueMatch {
+  readonly event: EventPlan;
+  readonly round: RoundPlan;
+  readonly opponent: Person;
+  /** Every win and loss against them, or null for a first meeting. */
+  readonly meeting: Meeting | null;
+  /** The match as it would be played at the career's size. */
+  readonly setup: MatchSetup;
+}
+
+/** A career that can't do what was asked. */
+export class CareerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CareerError";
+  }
+}
+
+/** Whether a match at the board is worth keeping now: it has been won, or another leg has. */
+export function hasNewLeg(career: Career, match: CareerMatch): boolean {
+  return match.legs.length > (career.match?.snapshot.legs.length ?? 0);
+}
