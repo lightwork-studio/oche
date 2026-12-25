@@ -143,23 +143,39 @@
   }
 }
 
-/* In a tall window a new hazard's notes stand over the opponent's longest line, too. Where the board leaves no
-   room for that, the plate makes way for them with its line, as in a squarer window (`cast.css`). */
-@media (max-aspect-ratio: 3 / 5) {
+/* In a squarer window two of a new hazard's notes, one over the other, would reach what is over their corner. So
+   they stand in a row there, as in a tall window, a little wider where the board comes down to them. */
+@media (2 / 3 < aspect-ratio <= 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    --row: max(var(--notes), calc(240 * var(--u)));
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-hazard-about {
+    width: var(--row);
+  }
+}
+
+/* In a tall window they stand over the opponent's longest line, too. Where the board leaves no room for that, the
+   plate makes way for them with its line, as in a squarer window (`cast.css`), and so it does for a hint. */
+@media (max-aspect-ratio: 7 / 12) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
     bottom: calc(258 * var(--u));
   }
 }
 
-@media (3 / 5 < aspect-ratio < 2 / 3) {
+@media (7 / 12 < aspect-ratio <= 2 / 3) {
   :is([data-text-size="large"], [data-text-size="largest"])
-    .hud:has(.hud-hazard-notes:not([hidden]))
+    .hud:has(.hud-hazard-notes:not([hidden]), .hud-tip)
     .hud-rival {
     visibility: hidden;
   }
 
   :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
-    bottom: calc(200 * var(--u));
+    bottom: calc(178 * var(--u));
   }
 }
 
