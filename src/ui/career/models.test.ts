@@ -217,8 +217,8 @@ describe("a match and what comes after it", () => {
     const events = lastEvents(after);
     expect(events.length).toBeGreaterThan(0);
     const view = eventResultOf(after, events.at(-1) ?? "");
-    expect(view?.path.at(-1)?.won).toBe(view?.champion);
-    expect(stripOf(after).place).toContain(view?.ranking.after ?? "nothing");
+    expect(view?.path.at(-1)?.won).toBe(view?.won);
+    expect(stripOf(after).place).toContain(view?.ranking?.after ?? "nothing");
   });
 });
 

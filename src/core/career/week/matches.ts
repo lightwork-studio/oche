@@ -1,6 +1,7 @@
-import { type CareerMatch, type LegRecord, type MatchSetup, scoreAfter } from "../match/match";
+import { type CareerMatch, type LegRecord, scoreAfter } from "../match/match";
 import type { Stage } from "../match/pressure";
 import { isDecidingLeg, OPPONENT, PLAYER, type Side } from "../match/score";
+import type { MatchSetup } from "../match/setup";
 import { type LegTally, statsOf } from "../match/tally";
 import type { EventId, EventKind, EventPlan } from "../tour/types";
 import type {
@@ -12,6 +13,7 @@ import type {
   SeasonResult,
   SeasonStats,
 } from "../types";
+import { round2 } from "../world/people";
 
 /** What the player's matches are played for and before whom, and what is kept of them. */
 
@@ -187,8 +189,4 @@ export function withResult(
   return [...results, result]
     .sort((a, b) => paid(b) - paid(a) || a.left - b.left)
     .slice(0, KEPT_RESULTS);
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

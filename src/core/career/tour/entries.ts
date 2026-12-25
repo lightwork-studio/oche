@@ -1,9 +1,17 @@
 import { livingById } from "../world/find";
 import { NEXT_SERIES_AGE } from "../world/people";
 import type { Person, World } from "../world/types";
-import { calendar, daysOf, groupOf, planOf } from "./calendar";
+import { calendar, groupOf, planOf, sameDays, WITHOUT_CARD } from "./calendar";
 import { fieldOf, qualifierOf, schoolExempt } from "./fields";
-import type { EntryCheck, EntryRoute, EventId, EventPlan, NoEntry } from "./types";
+import type {
+  EntryCheck,
+  EntryRoute,
+  EventId,
+  EventPlan,
+  LeaveCheck,
+  NoEntry,
+  NoLeave,
+} from "./types";
 
 /**
  * What the player enters. An entry is kept by the event's own ID. Its qualifier, if they need it,
@@ -39,41 +47,26 @@ function together(world: World, plan: EventPlan): readonly EventPlan[] {
   return calendar(plan.season).filter((p) => groupOf(p) === group && !hasBegun(world, p));
 }
 
-/** The days an entry takes, with those of its qualifier. */
-function daysTaken(plan: EventPlan): readonly number[] {
-  const qualifier = qualifierPlan(plan);
-  return qualifier === null ? daysOf(plan) : [...daysOf(qualifier), ...daysOf(plan)];
-}
-
-/** Whether something the player has entered, or is still in, is on the same days. */
+/**
+ * Whether something the player has entered, or is still in, is on the same days. Qualifiers don't
+ * matter here: in the calendar, nothing else is ever on their days.
+ */
 function clashes(world: World, plan: EventPlan): boolean {
-  const days = new Set(daysTaken(plan));
   const group = groupOf(plan);
   return world.entries.some((id) => {
     const other = planOf(id);
-    if (id === plan.id || other.season !== plan.season) return false;
+    if (id === plan.id) return false;
     if (group !== null && groupOf(other) === group) return false;
-    return daysTaken(other).some((day) => days.has(day));
+    return sameDays(other, plan);
   });
 }
 
 /** The rules of an event about who may enter at all, before any ranking. */
 function barred(world: World, plan: EventPlan, player: Person): NoEntry | null {
-  switch (plan.kind) {
-    case "next":
-      if (player.age > NEXT_SERIES_AGE) return "too-old";
-      return player.card === null ? null : "has-card";
-    case "school-first":
-      if (player.card !== null) return "has-card";
-      return schoolExempt(world, plan.season).has(player.id) ? "skips-this" : null;
-    case "pub":
-    case "open":
-    case "challenge":
-    case "school-final":
-      return player.card === null ? null : "has-card";
-    default:
-      return null;
-  }
+  if (plan.kind === "next" && player.age > NEXT_SERIES_AGE) return "too-old";
+  if (WITHOUT_CARD.has(plan.kind) && player.card !== null) return "has-card";
+  if (plan.kind !== "school-first") return null;
+  return schoolExempt(world, plan.season).has(player.id) ? "skips-this" : null;
 }
 
 /** How the player would come into an event if it began now, or null if not at all. */
@@ -133,13 +126,54 @@ export function enterEvent(world: World, event: EventId): World {
   return { ...world, entries: [...new Set([...world.entries, ...added])] };
 }
 
-/** Takes the player out of an event that hasn't begun, and out of all that was entered with it. */
-export function leaveEvent(world: World, event: EventId): World {
+/**
+ * The player's entries when they have won or lost a card, or a year has passed: what they may not
+ * play any more has lapsed, so that no such event keeps its days.
+ */
+export function withoutLapsed(world: World): Pick<World, "entries" | "lapsed"> {
+  const player = world.playerId === null ? undefined : livingById(world.people).get(world.playerId);
+  if (player === undefined) return { entries: [], lapsed: [] };
+  const entries = world.entries.filter((id) => {
+    const plan = planOf(id);
+    if (barred(world, plan, player) !== null) return false;
+    // Without a card, most of the tour is closed. With one, a place may still be won.
+    return player.card !== null || routeInto(world, plan, player) !== null;
+  });
+  const kept = new Set(entries);
+  const gone = world.entries.filter((id) => !kept.has(id));
+  return { entries, lapsed: [...new Set([...world.lapsed, ...gone])] };
+}
+
+/** The career has seen to the entries that lapsed, such as by paying them back. */
+export function clearLapsed(world: World): World {
+  return world.lapsed.length === 0 ? world : { ...world, lapsed: [] };
+}
+
+const stay = (why: NoLeave): LeaveCheck => ({ ok: false, why });
+
+/** Whether the player can still leave an event. */
+export function checkLeave(world: World, event: EventId): LeaveCheck {
   const plan = targetOf(event);
+  if (!world.entries.includes(plan.id)) return stay("not-entered");
   const qualifier = qualifierPlan(plan);
   if (hasBegun(world, plan) || (qualifier !== null && hasBegun(world, qualifier))) {
-    throw new Error(`${event} has begun`);
+    return stay("started");
   }
+  const [firstNight] = calendar(plan.season).filter((p) => p.kind === "thursday");
+  const isOn = firstNight !== undefined && hasBegun(world, firstNight);
+  return groupOf(plan) === "thursday" && isOn ? stay("whole-season") : { ok: true };
+}
+
+/**
+ * Takes the player out of an event that hasn't begun, and out of all that was entered with it.
+ * Throws if they can't leave it any more (`checkLeave`). Nothing changes for one not entered.
+ */
+export function leaveEvent(world: World, event: EventId): World {
+  const check = checkLeave(world, event);
+  if (!check.ok && check.why !== "not-entered") {
+    throw new Error(`the player can't leave ${event}: ${check.why}`);
+  }
+  const plan = targetOf(event);
   const gone = new Set(together(world, plan).map((p) => p.id));
   return { ...world, entries: world.entries.filter((id) => !gone.has(id)) };
 }

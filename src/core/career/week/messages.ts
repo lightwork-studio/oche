@@ -48,15 +48,23 @@ export function choicesOf(career: Career, cause: MessageCause): readonly Choice[
     case "job":
       return JOB;
     case "short-of-money":
-      return [
-        ...(career.belongings.job && career.plan.standing.some((a) => a.do !== "work")
-          ? [{ id: "work", label: "Work one more day a week" }]
-          : []),
-        { id: "skip", label: "Then it goes on without me" },
-      ];
+      return [...waysToEarn(career), { id: "skip", label: "Then it goes on without me" }];
+    case "in-debt":
+      return [...waysToEarn(career), { id: "skip", label: "I'll manage" }];
     default:
       return [];
   }
+}
+
+/** Days at work a week that the inbox talks the player into. It leaves them time to train and to rest. */
+const MOST_WORK = 3;
+
+/** What somebody short of money can do about it. Those who have given up their job get it back. */
+function waysToEarn({ belongings, plan }: Career): readonly Choice[] {
+  if (!belongings.job) return [{ id: "job", label: "Ask for the job back" }];
+  return plan.standing.filter((a) => a.do === "work").length < MOST_WORK
+    ? [{ id: "work", label: "Work one more day a week" }]
+    : [];
 }
 
 const ASKING: ReadonlySet<MessageCause["type"]> = new Set<MessageCause["type"]>([
@@ -66,6 +74,7 @@ const ASKING: ReadonlySet<MessageCause["type"]> = new Set<MessageCause["type"]>(
   "card-won",
   "job",
   "short-of-money",
+  "in-debt",
 ]);
 
 /** Whether a message wants an answer and hasn't got one. */
@@ -104,7 +113,7 @@ export function pounds(amount: number): string {
 }
 
 const CIRCUIT = "The Grand Circuit";
-const SCHOOL_DESK = "The Qualifying School";
+const SCHOOL_DESK = "The Card School";
 const MOTHER = "Your mother";
 
 /** What a message says. */
@@ -152,7 +161,13 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
       return {
         from: "The bank",
         title: planOf(cause.event).name,
-        text: `Going costs ${pounds(cause.cost)}. You have ${pounds(career.money.account)}. We only do the sums.`,
+        text: `Going costs ${pounds(cause.cost)}. You have ${pounds(cause.account)}. We only do the sums.`,
+      };
+    case "in-debt":
+      return {
+        from: "The bank",
+        title: "A word about your account",
+        text: `There is nothing in it, and you owe ${pounds(cause.debt)}. We take it from whatever comes in next.`,
       };
     case "card-won":
       return {
@@ -224,6 +239,21 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
       };
     case "gave-up":
       return { title: "About the money", ...GAVE_UP[cause.what] };
+    case "lapsed": {
+      const names = cause.events.map((id) => withinSentence(planOf(id).name));
+      const more =
+        names.length > 2
+          ? ` and ${names.length - 1} more`
+          : names.length === 2
+            ? ` and ${names[1]}`
+            : "";
+      const back = cause.refund === 0 ? "" : ` ${pounds(cause.refund)} of yours comes back.`;
+      return {
+        from: "The entries desk",
+        title: "We've crossed you off",
+        text: `You can't play ${names[0] ?? "that"}${more} any more: other rules, other lists.${back}`,
+      };
+    }
     case "first-180":
       return {
         from: "The landlord",

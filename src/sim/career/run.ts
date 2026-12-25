@@ -4,7 +4,13 @@ import { phaseOf } from "../../core/career/match/match";
 import { restoreMatch, snapshotMatch } from "../../core/career/match/save";
 import { DIFFICULTIES, type Difficulty } from "../../core/career/player/hand";
 import { encodeCareer } from "../../core/career/save/save";
-import { careerManager } from "../../core/career/testing/manager";
+import {
+  careerManager,
+  type ManagerOptions,
+  plainManager,
+} from "../../core/career/testing/manager";
+import { planOf } from "../../core/career/tour/calendar";
+import type { EventPlan } from "../../core/career/tour/types";
 import type { Career, SeasonRecord } from "../../core/career/types";
 import { createRng } from "../../core/rng";
 import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
@@ -15,8 +21,9 @@ import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
  * weeks, and what it threw decides how the others are simulated, as it is for a player who doesn't play
  * everything.
  *
- * `pnpm sim:careers table [seasons] [difficulty] [seed]`: when players of skill 2 to 5 get there, for
- * the table over the training speeds (`core/career/week/training.ts`).
+ * `pnpm sim:careers table [seasons] [difficulty] [seed]`: when players of skill 2 to 5 get there, and
+ * when one of skill 3 does who thinks about nothing (`plainManager`), for the table over the training
+ * speeds (`core/career/week/training.ts`).
  */
 const [, , who = "3", length = "10", level = "professional", seed = "career"] = process.argv;
 const skill: Thrower = who === PRACTISED ? PRACTISED : Number(who);
@@ -58,9 +65,9 @@ interface SeasonOver {
 }
 
 /** A career's seasons, one after the other. */
-function* seasonsOf(thrower: Thrower, on: Difficulty): Generator<SeasonOver> {
+function* seasonsOf(thrower: Thrower, on: Difficulty, plain = false): Generator<SeasonOver> {
   let lastPlayed = -1;
-  const manager = careerManager(api, {
+  const options: ManagerOptions = {
     matches: ({ world }) => {
       const now = world.season * 52 + world.week;
       if (now < lastPlayed + PLAYED_EVERY) return "simulate";
@@ -68,7 +75,8 @@ function* seasonsOf(thrower: Thrower, on: Difficulty): Generator<SeasonOver> {
       return "play";
     },
     play: (career) => playWith(thrower, career),
-  });
+  };
+  const manager = plain ? plainManager(api, options) : careerManager(api, options);
   let career = api.create({
     seed: `${seed}-${thrower}`,
     first: "Sam",
@@ -117,23 +125,48 @@ function printCareer(thrower: Thrower, on: Difficulty): void {
   }
 }
 
-/** The end of the first season with the card, in the top 64 and in the top 8, and averages on the way. */
+const TOLD = [1, 2, 4, 6, 8, 10] as const;
+
+/** The first season a big event was won, or the World Championship alone. */
+const won = (all: readonly SeasonRecord[], is: (plan: EventPlan) => boolean): number | string =>
+  all.find((h) => h.titles.some((id) => is(planOf(id))))?.season ?? "-";
+const isBig = ({ stage, ranking, kind }: EventPlan): boolean =>
+  stage && ranking && kind !== "continental";
+
+/**
+ * The end of the first season with the card and in the top 64, 32 and 8, the first big title and the
+ * first World Championship, and averages on the way. A career ends with that championship.
+ */
 function printTable(on: Difficulty): void {
   console.log(`${on}, seed ${seed}`);
-  const averages = [1, 2, 4, 6, 8, 10].filter((n) => n <= seasons);
-  console.log(cells("skill", "card", "top 64", "top 8", ...averages.map((n) => `after ${n}`)));
-  for (const thrower of [2, 3, 4, 5, PRACTISED] as const) {
-    const all = [...seasonsOf(thrower, on)].map((s) => s.record);
+  const averages = TOLD.filter((n) => n <= seasons);
+  const names = ["skill", "card", "top 64", "top 32", "top 8", "big title", "world"];
+  console.log(cells(...names, ...averages.map((n) => `after ${n}`)));
+  for (const [name, thrower, plain] of [
+    ["2", 2, false],
+    ["3", 3, false],
+    ["3 plain", 3, true],
+    ["4", 4, false],
+    ["5", 5, false],
+  ] as const) {
+    const all: SeasonRecord[] = [];
+    const isWorld = ({ kind }: EventPlan): boolean => kind === "world";
+    for (const { record } of seasonsOf(thrower, on, plain)) {
+      all.push(record);
+      if (won(all, isWorld) !== "-") break;
+    }
     const first = (is: (h: SeasonRecord) => boolean): number | string =>
       all.find(is)?.season ?? "-";
     const within = (place: number) => first((h) => h.place !== null && h.place <= place);
+    const places = [64, 32, 8].map(within);
     const thrown = averages.map((n) => all[n - 1]?.average.toFixed(1) ?? "");
+    const titles = [won(all, isBig), won(all, isWorld)];
     console.log(
       cells(
-        thrower,
+        name,
         first((h) => h.card),
-        within(64),
-        within(8),
+        ...places,
+        ...titles,
         ...thrown,
       ),
     );

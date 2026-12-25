@@ -44,8 +44,9 @@ export const matchPage: PageMaker<"match"> = (hands) => {
           () => hands.takeOn(mode),
         );
         // At the board, there is only the way back to it.
-        b.disabled = career.match !== null ? !main : !hands.board && mode !== "simulate";
-        return box("career-way", b, line(says));
+        const shut = !hands.board && mode !== "simulate";
+        b.disabled = career.match !== null ? !main : shut;
+        return box("career-way", b, line(shut ? "Not yet. The board isn't up." : says));
       });
       const { row: size } = picker(
         "Length of your matches",

@@ -1,8 +1,10 @@
 import type { LegTally } from "../match/tally";
-import { type Attributes, overallOf } from "../player/attributes";
+import { overallOf } from "../player/attributes";
 import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
+import { FRESH } from "../player/hand";
 import type { Career, NewCareer } from "../types";
-import { playingAttributes, shapeOf, thrownWith } from "../week/self";
+import { playingAttributes } from "../week/self";
+import type { Person } from "../world/types";
 
 /** Careers and players for tests. */
 
@@ -20,34 +22,78 @@ export function newPlayer(seed: string, more: Partial<NewCareer> = {}): NewCaree
   };
 }
 
-/** A leg as somebody with this average and finishing rate throws it, over three legs' worth of darts. */
-function legOf(average: number, finishing: number): LegTally {
-  const doubles = Math.round(100 / finishing / 10) || 1;
-  return {
-    darts: Math.round((501 * 3 * 10) / average),
-    points: 5010,
-    firstDarts: 90,
-    firstPoints: Math.round(30 * average),
+/**
+ * What somebody good at it throws with every attribute at 0, 10, 20 and so on: the column of skill 4 in
+ * the table over `HAND_TABLE`, about.
+ */
+const GOOD = [27, 31, 36, 42, 46, 64, 81, 90, 94, 99, 101] as const;
+
+/**
+ * The career of somebody who has thrown their last 30 legs themselves, fresh and calm, and throws as well
+ * as skill 4 on professional.
+ */
+export function practised(career: Career): Career {
+  const attributes = playingAttributes(career);
+  const overall = overallOf(attributes);
+  const average = GOOD[Math.round(overall / 10)] ?? 27;
+  const darts = Math.max(9, Math.round(1503 / average));
+  // From one in ten with a starting hand to nearly one in two.
+  const doubles = Math.max(2, Math.round(1 / (0.03 + 0.0045 * overall)));
+  const tally: LegTally = {
+    darts,
+    points: 501,
+    firstDarts: 9,
+    firstPoints: Math.min(480, Math.round(3.2 * average)),
     doubles,
-    doublesHit: 10,
+    doublesHit: 1,
     starts: 0,
     s180: 0,
     s140: 0,
     s100: 0,
     checkout: 40,
   };
+  const leg: PlayedLeg = {
+    tally,
+    leftAt: null,
+    attributes,
+    shape: { ...FRESH, difficulty: career.options.difficulty },
+    pressure: { scoring: 0, finishing: 0 },
+  };
+  return { ...career, playedLegs: Array.from({ length: COUNTED_LEGS }, () => leg) };
+}
+
+/** The career with `account` pounds, nothing entered, and nothing the standing plan would enter. */
+export function atHome(career: Career, account = 1000): Career {
+  return {
+    ...career,
+    world: { ...career.world, entries: [] },
+    week: { ...career.week, booked: [] },
+    plan: { ...career.plan, enter: [] },
+    money: { ...career.money, account, debt: 0 },
+  };
 }
 
 /**
- * The career of somebody who has played for a long time, as the test bots throw with such a hand: from
- * about 55 with a starting hand to a little over 100 with the best there is.
+ * The career at the plan of another week of the same season, as if nothing had happened until then, and
+ * nothing was entered.
  */
-export function practised(career: Career): Career {
-  const attributes: Attributes = thrownWith(playingAttributes(career), shapeOf(career));
-  const overall = overallOf(attributes);
-  const leg: PlayedLeg = {
-    tally: legOf(42 + 0.62 * overall, 0.09 + 0.004 * overall),
-    attributes,
+export function inWeek(career: Career, week: number): Career {
+  return {
+    ...career,
+    world: { ...career.world, week, entries: [] },
+    week: { ...career.week, booked: [] },
+    lastWeek: null,
   };
-  return { ...career, playedLegs: Array.from({ length: COUNTED_LEGS }, () => leg) };
+}
+
+/** The career with changes to the player as the world knows them. */
+export function withPlayer(career: Career, change: Partial<Person>): Career {
+  const { world } = career;
+  const people = world.people.map((p) => (p.id === world.playerId ? { ...p, ...change } : p));
+  return { ...career, world: { ...world, people } };
+}
+
+/** A professional's career: with a card, and good enough to win with it. */
+export function withCard(career: Career): Career {
+  return withPlayer(career, { card: { since: 1, until: 2 }, average: 99, finishing: 0.45 });
 }

@@ -1,0 +1,22 @@
+import type { SaveStorage } from "./platform/save-slot";
+import { pageStorage } from "./platform/storage";
+import { createRunScene } from "./render/run-scene";
+import type { SceneFactory } from "./render/view";
+import { createCareerShell } from "./ui/career/career-shell";
+import { createSavedCareer } from "./ui/career/saved-career";
+
+/**
+ * The whole game: the title with its runs, and the career behind it. Both keep their files in `storage`,
+ * the page's by default, or nothing with null. Only the one the player is in is there, so nobody else writes.
+ */
+export function createGame(storage?: SaveStorage | null): SceneFactory {
+  return (ctx) => {
+    const saves = storage === undefined ? pageStorage(window).saves : storage;
+    // The title is made anew each time the player comes back to it, and goes on with its seeds.
+    const seeds = { used: 0 };
+    return createCareerShell(
+      (onCareer) => createRunScene({ storage: saves, seeds, onCareer }),
+      (onQuit) => createSavedCareer(saves, { onQuit }),
+    )(ctx);
+  };
+}

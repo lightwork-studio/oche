@@ -35,7 +35,7 @@ export const PUB_AUTUMN = [38, 39, 41, 42, 44, 45, 47, 48];
 export const PUB_SPRING = [3, 4, 6, 7, 9, 10];
 
 const OPENS =
-  "Harbour Railway Miners' Millstone Lantern Old-Bridge Cider Quayside Market Foundry Lakeside Weavers' Cornmill Lighthouse Greyhound Tramway Orchard Bandstand Canal Slate Windmill Ferry Tannery Steelworks Moorland Brickyard Riverside Allotment Pithead Carnival Turnpike Regatta Dockers' Hopfield Saltmarsh Viaduct Drovers' Copper Fishwives' Limekiln Shepherds' Bonfire Coalyard Toffee Fogbound Snowdrop Yuletide"
+  "Harbour Railway Miners' Millstone Lantern Old-Bridge Cider Boathouse Market Foundry Quayside Weavers' Cornmill Lighthouse Greyhound Tramway Orchard Bandstand Canal Slate Windmill Ferry Tannery Steelworks Moorland Brickyard Riverside Allotment Pithead Carnival Turnpike Regatta Dockers' Hopfield Saltmarsh Viaduct Drovers' Copper Fishwives' Limekiln Shepherds' Bonfire Coalyard Toffee Fogbound Snowdrop Yuletide"
     .split(" ")
     .map((word) => word.replace("-", " "));
 
@@ -99,7 +99,7 @@ function drafts(): Draft[] {
       ...NO_MONEY,
       key: `school-first-${n}`,
       kind: "school-first",
-      name: `Qualifying School: First Stage, Day ${n}`,
+      name: `Card School: First Stage, Day ${n}`,
       week: 1,
       size: 256,
       places: 16,
@@ -112,7 +112,7 @@ function drafts(): Draft[] {
       ...NO_MONEY,
       key: `school-final-${n}`,
       kind: "school-final",
-      name: `Qualifying School: Final Stage, Day ${n}`,
+      name: `Card School: Final Stage, Day ${n}`,
       week: 2,
       size: 128,
       when: knockout(128, new Array(7).fill(THU + n - 1)),
@@ -501,6 +501,26 @@ export function planOf(id: EventId): EventPlan {
   if (plan === undefined) throw new RangeError(`no event ${id}`);
   return plan;
 }
+
+/**
+ * The season of an event's ID, and the same event of season 1. Null for an ID no season has. For
+ * IDs from outside: unlike `planOf` it never works out a season, however many it is asked about.
+ */
+export function eventOf(id: string): { readonly season: number; readonly like: EventPlan } | null {
+  const [, season, key] = /^(0|-?[1-9]\d{0,3}):(.+)$/.exec(id) ?? [];
+  const like = seasonOf(1).byId.get(`1:${key}`);
+  return like === undefined ? null : { season: Number(season), like };
+}
+
+/** The kinds that are only for people without a card. */
+export const WITHOUT_CARD: ReadonlySet<EventKind> = new Set([
+  "pub",
+  "open",
+  "challenge",
+  "next",
+  "school-first",
+  "school-final",
+]);
 
 /** The days an event takes, counted through its season. As many as it takes slots of a week. */
 export function daysOf(plan: EventPlan): readonly number[] {

@@ -79,12 +79,15 @@ const MONTHS = [
   ["December", 31],
 ] as const;
 
+/** The weeks of a season. The one after the last is the first of the next. */
+const WEEKS = 52;
+
 /**
- * The season's calendar is always the same year: week 1 begins on Monday the 1st of January, and none is
- * a leap year. `day` is counted from the week's Monday, 0.
+ * The season's calendar is always the same year: week 1 begins on Monday the 1st of January, and week 52
+ * ends on the 30th of December. `day` is counted from the week's Monday, 0.
  */
 export function dateOf(week: number, day = 0): { readonly month: string; readonly day: number } {
-  let left = ((((week - 1) * 7 + day) % 365) + 365) % 365;
+  let left = ((((week - 1) * 7 + day) % (WEEKS * 7)) + WEEKS * 7) % (WEEKS * 7);
   for (const [month, days] of MONTHS) {
     if (left < days) return { month, day: left + 1 };
     left -= days;
@@ -95,6 +98,11 @@ export function dateOf(week: number, day = 0): { readonly month: string; readonl
 /** `12–18 March`, or `26 February – 4 March`. */
 export function weekDates(week: number): string {
   return dates(week, 0, week, 6);
+}
+
+/** With the season in front when it isn't this one: `Season 2, 5–11 March`. */
+export function inSeason(when: string, season: number, now: number): string {
+  return season === now ? when : `Season ${season}, ${when}`;
 }
 
 /** From one day to another: `15 March`, `15–16 March`, `30 June – 1 July`. */

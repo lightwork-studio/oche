@@ -15,11 +15,10 @@ import {
   stepPlay,
 } from "../../play/play";
 import type { Rng } from "../../rng";
-import type { Attributes } from "../player/attributes";
-import { DIFFICULTY_TABLE, type Hand, handOf, type Shape } from "../player/hand";
-import type { MatchLength, MatchResult } from "../tour/types";
+import type { PlayedLeg } from "../player/form";
+import { DIFFICULTY_TABLE, type Hand, handOf } from "../player/hand";
+import type { MatchResult } from "../tour/types";
 import { doubleInEffect, needsDouble } from "./double-in";
-import { assertLength } from "./format";
 import { gatherEffect } from "./gather";
 import {
   CALM_HEART,
@@ -29,7 +28,6 @@ import {
   heartSway,
   type Moment,
   pressureOf,
-  type Stage,
   stepHeart,
 } from "./pressure";
 import {
@@ -49,6 +47,7 @@ import {
   scoreOf,
   winLeg,
 } from "./score";
+import { assertSetup, type CareerOpponent, type MatchSetup, startScoreOf } from "./setup";
 import { type LegTally, type MatchStats, statsOf, tallyOf } from "./tally";
 
 /**
@@ -68,26 +67,6 @@ import { type LegTally, type MatchStats, statsOf, tallyOf } from "./tally";
  *
  * `CareerMatch` is plain data but for the leg's board. `save.ts` writes it and reads it back at any step.
  */
-export interface MatchSetup {
-  readonly length: MatchLength;
-  readonly firstStarter: Side;
-  readonly attributes: Attributes;
-  readonly shape: Shape;
-  /** Null for a player alone at the board. */
-  readonly opponent: CareerOpponent | null;
-  readonly stage: Stage;
-  /** 501 when left out. */
-  readonly startScore?: number;
-}
-
-export interface CareerOpponent {
-  readonly name: string;
-  /** How they throw, before the difficulty. */
-  readonly profile: OpponentProfile;
-  /** From 0 to 100. At 50 pressure changes nothing, below it widens their scatter, above it narrows. */
-  readonly nerve: number;
-}
-
 /** A finished leg. */
 export interface LegRecord {
   /** The set it belongs to, from 0. Always 0 in a match without sets. */
@@ -96,8 +75,10 @@ export interface LegRecord {
   readonly winner: Side;
   /** The player's darts, then the opponent's. */
   readonly tallies: readonly [LegTally, LegTally];
-  /** Whether the player threw their own darts, or the leg was simulated. */
+  /** Whether the player threw all their own darts, or the leg was simulated. */
   readonly played: boolean;
+  /** What the player had thrown themselves in a leg they left to be simulated to its end. */
+  readonly thrown?: LegTally;
 }
 
 export interface CareerMatch {
@@ -136,7 +117,6 @@ export interface CareerStep {
 }
 
 const BOARD: BoardModifiers = NO_MODIFIERS;
-export const CAREER_START_SCORE = 501;
 
 /**
  * Starts a match. `legs` are legs that are over already, for a player who joins a simulated match
@@ -220,17 +200,24 @@ export function canWinLeg({ play }: CareerMatch): boolean {
 
 /** The moment of the match, for whoever throws next. */
 export function momentOf(match: CareerMatch): Moment {
-  const { setup, score } = match;
-  const side = dartInHand(match) ?? PLAYER;
-  const legDart = canWinLeg(match);
-  // A player alone at the board plays against nobody, so nothing is decided.
+  return momentIn(match.setup, match.score, dartInHand(match) ?? PLAYER, canWinLeg(match));
+}
+
+/** The moment for `side` at this score, with a dart in hand that can win the leg or not. */
+export function momentIn(
+  setup: MatchSetup,
+  score: MatchScore,
+  side: Side,
+  legDart: boolean,
+): Moment {
+  // A player alone at the board plays against nobody, so no leg decides a match.
   const against = setup.opponent !== null;
   return {
     stage: setup.stage,
     decidingLeg: against && isDecidingLeg(setup.length, score),
     decidingSet: against && setup.length.sets !== undefined && isDecidingSet(setup.length, score),
     legDart,
-    matchDart: legDart && playsForMatch(setup.length, score, side),
+    matchDart: against && legDart && playsForMatch(setup.length, score, side),
     mustHold: against && playsForMatch(setup.length, score, other(side)),
   };
 }
@@ -332,6 +319,26 @@ export function resultOf({
   };
 }
 
+/**
+ * The legs of a match the player threw in themselves, for `strengthOf`: the played ones, and what they
+ * threw of those they left. The career keeps the last `COUNTED_LEGS` of all its matches.
+ */
+export function playedLegsOf({
+  setup,
+  legs,
+}: Pick<CareerMatch, "setup" | "legs">): readonly PlayedLeg[] {
+  const { attributes, shape } = setup;
+  return legs.flatMap((leg, i): PlayedLeg[] => {
+    const tally = leg.played ? leg.tallies[PLAYER] : leg.thrown;
+    if (tally === undefined || tally.darts === 0) return [];
+    const score = scoreAfter(setup, legs.slice(0, i));
+    const at = (legDart: boolean) => pressureOf(momentIn(setup, score, PLAYER, legDart));
+    const pressure = { scoring: at(false), finishing: at(true) };
+    const leftAt = leg.played ? null : startScoreOf(setup) - tally.points;
+    return [{ tally, leftAt, attributes, shape, pressure }];
+  });
+}
+
 /** The score after `legs`. Throws a `RangeError` for legs that go on after the match is won. */
 export function scoreAfter(
   { length, firstStarter }: Pick<MatchSetup, "length" | "firstStarter">,
@@ -347,25 +354,6 @@ export function scoreAfter(
 /** Who starts the next leg: the two in turn, or always the player when they are alone. */
 export function starterOf({ opponent }: MatchSetup, score: MatchScore): Side {
   return opponent === null ? PLAYER : legStarter(score);
-}
-
-export function startScoreOf({ startScore = CAREER_START_SCORE }: MatchSetup): number {
-  return startScore;
-}
-
-export function assertSetup(setup: MatchSetup): void {
-  assertLength(setup.length);
-  const start = startScoreOf(setup);
-  if (!Number.isInteger(start) || start < 2 || start > 1001) {
-    throw new RangeError(`a career leg can't start at ${start}`);
-  }
-  const { opponent } = setup;
-  if (opponent !== null && !(opponent.nerve >= 0 && opponent.nerve <= 100)) {
-    throw new RangeError(`the opponent's nerve must be from 0 to 100: ${opponent.nerve}`);
-  }
-  if (opponent === null && setup.firstStarter !== PLAYER) {
-    throw new RangeError("a player alone at the board throws first");
-  }
 }
 
 function legIsWon(match: CareerMatch, winner: Side, before: readonly PlayEvent[]): CareerStep {
@@ -504,6 +492,16 @@ export function handFor(setup: MatchSetup): Hand {
 /** The hand at this moment: wider with a dart to win the leg, and with every beat of the heart. */
 function throwNow({ setup, heart }: CareerMatch): PlayConfig["throw"] {
   const { throw: calm, closing } = handFor(setup);
+  const { amplitudeMm } = calm.sway;
   const wider = (1 + closing * heart.closing) * heartSway(heart);
-  return { ...calm, sway: { ...calm.sway, amplitudeMm: calm.sway.amplitudeMm * wider } };
+  const room = Math.max(LEAST_ROOM_MM, WIDEST_MM - amplitudeMm);
+  const more = room * (1 - Math.exp((-amplitudeMm * (wider - 1)) / room));
+  return { ...calm, sway: { ...calm.sway, amplitudeMm: amplitudeMm + more } };
 }
+
+/**
+ * What a leg adds to the sway comes up to this far and no further, so that the reticle of a shaky hand
+ * stays on the board. A hand that is as wide by itself still feels a little of it.
+ */
+const WIDEST_MM = 110;
+const LEAST_ROOM_MM = 15;

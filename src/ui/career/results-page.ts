@@ -1,7 +1,14 @@
+import type { EventId } from "../../core/career/tour/types";
 import { button, el, text } from "../menu-parts";
 import type { PageMaker } from "./page";
 import { box, createTabs, face, figures, label, line, table } from "./parts";
-import { eventResultOf, lastEvents, matchResultOf, type PathRow } from "./results-model";
+import {
+  type EventResultView,
+  eventResultOf,
+  lastEvents,
+  matchResultOf,
+  type PathRow,
+} from "./results-model";
 import { planIn } from "./source";
 import { lookIn } from "./source-look";
 
@@ -101,11 +108,11 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
   const onward = button("hud-action", "career-result-on", "To the office", () =>
     hands.go({ kind: "office" }),
   );
-  let event = page.event ?? null;
+  let event: EventId | null = null;
   let turn: ReturnType<typeof createTabs>["turn"] = () => false;
   const draw = (): void => {
     const source = hands.source();
-    const events = lastEvents(source);
+    const events = page.events ?? lastEvents(source);
     // The last one is what the bar at the top says, too.
     event ??= events.at(-1) ?? null;
     const view = event === null ? null : eventResultOf(source, event);
@@ -129,8 +136,6 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
     tabs.element.hidden = events.length < 2;
     turn = events.length < 2 ? () => false : tabs.turn;
     const { ranking } = view;
-    const move = text(el("span", "career-move", "career-result-move"), ranking.move?.text ?? "");
-    move.dataset.tone = ranking.move?.tone ?? "same";
     const slate = box(
       "hud-chalkboard career-slate career-result-slate",
       tabs.element,
@@ -138,7 +143,7 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
       text(el("h2", "career-result-title career-result-far", "career-result-title"), view.title),
       box("career-result-halves", way(view.path), figures(view.figures, "career-event-figures")),
     );
-    slate.dataset.won = String(view.champion);
+    slate.dataset.won = String(view.won);
     element.replaceChildren(
       slate,
       box(
@@ -149,21 +154,7 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
           text(el("div", "career-big", "career-prize"), view.money),
           line(view.kept),
         ),
-        box(
-          "career-result-sum",
-          label(ranking.name),
-          box(
-            "career-big",
-            text(
-              el("span", "career-result-place", "career-result-place"),
-              ranking.before === ranking.after
-                ? ranking.after
-                : `${ranking.before} → ${ranking.after}`,
-            ),
-            move,
-          ),
-          line(ranking.text),
-        ),
+        ...(ranking === null ? [] : [rankingSum(ranking)]),
       ),
       box("career-actions", onward),
     );
@@ -177,3 +168,22 @@ export const eventResultPage: PageMaker<"event-result"> = (hands, page) => {
     press: (press) => turn(press),
   };
 };
+
+function rankingSum(ranking: NonNullable<EventResultView["ranking"]>): HTMLElement {
+  const { name, before, after, move: by } = ranking;
+  const move = text(el("span", "career-move", "career-result-move"), by?.text ?? "");
+  move.dataset.tone = by?.tone ?? "same";
+  return box(
+    "career-result-sum",
+    label(name),
+    box(
+      "career-big",
+      text(
+        el("span", "career-result-place", "career-result-place"),
+        before === after ? after : `${before} → ${after}`,
+      ),
+      move,
+    ),
+    line(ranking.text),
+  );
+}

@@ -1,3 +1,4 @@
+import { prepareOpponent } from "../core/ai/opponent";
 import { hitTest } from "../core/board/hit-test";
 import type { CareerApi } from "../core/career/api";
 import {
@@ -5,7 +6,6 @@ import {
   type CareerMatch,
   configFor,
   handFor,
-  type MatchSetup,
   phaseOf,
   playConfig,
   pressureView,
@@ -14,6 +14,7 @@ import {
 } from "../core/career/match/match";
 import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../core/career/match/save";
 import { OPPONENT, PLAYER, type Side } from "../core/career/match/score";
+import type { MatchSetup } from "../core/career/match/setup";
 import { nearerTheBull, throwForBull } from "../core/career/match/simulate";
 import type { EventKind, EventPlan } from "../core/career/tour/types";
 import type { Career } from "../core/career/types";
@@ -55,6 +56,11 @@ export interface CareerGameOptions {
    * match has gone on elsewhere: it ends here, and that one is left with.
    */
   keep(career: Career): { readonly note: string | null; readonly career?: Career };
+  /**
+   * Reads what was kept last back in full, which takes longer than a frame. Called where nobody throws, so
+   * that keeping the match never has to do it.
+   */
+  prove?(): void;
   /** How fast the opponent throws. */
   pace(): OpponentPace;
   /**
@@ -125,6 +131,8 @@ export interface BullNow {
 
 /** How long a finished leg stays on show before the next one starts, in milliseconds. A set waits. */
 export const LEG_BREAK_MS = 3600;
+/** When in that look the save is read back: the darts are in, and the picture stands still. */
+const PROVE_MS = 1000;
 /** How long a press does nothing after a visit or a leg has ended, so that none is taken for a dart. */
 export const PRESS_GUARD_MS = 280;
 /** The same after a pause. */
@@ -191,6 +199,11 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     }) as PlayConfig;
   };
   let config = legConfig();
+  // The AI takes a moment to learn how good it is. A match that goes on in a leg hasn't asked it to yet.
+  for (const seat of config.seats) {
+    if (seat.kind === "ai") prepareOpponent(seat.profile, match.play.geometry);
+  }
+  options.prove?.();
 
   const fresh = match.legs.length === 0 && match.play.timeMs === 0;
   const bullRng = createRng(`${seed}/bull`);
@@ -214,7 +227,11 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const keep = (): void => {
     const kept = options.keep(career);
     problem = kept.note;
-    if (kept.career === undefined) return;
+    if (kept.career === undefined) {
+      // What couldn't be saved is tried again at the next chance, even if nothing happens until then.
+      dirty = problem !== null;
+      return;
+    }
     career = kept.career;
     end();
     options.onLeave(career, problem);
@@ -233,6 +250,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     if (!canPause()) return;
     paused = true;
     keepNow();
+    options.prove?.();
   };
   const { page = null } = options;
   const picture = page === null ? null : watchPicture(page.events, page.reloads);
@@ -340,6 +358,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     config = legConfig();
     dirty = true;
     keepNow();
+    options.prove?.();
     return [{ type: "cleared" }];
   };
 
@@ -429,11 +448,13 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
 
       const phase = phaseOf(match);
       if (phase !== "leg") {
+        const unproven = overMs < PROVE_MS;
         overMs += dtMs;
         const byItself = won === "leg" && overMs >= LEG_BREAK_MS;
         const next = phase === "leg-over" && (nextAsked || byItself);
         nextAsked = false;
         if (next) holdMs = PRESS_GUARD_MS;
+        if (unproven && (next || overMs >= PROVE_MS)) options.prove?.();
         lastEvents = advance(none, dtMs, next);
         return [...playEvents(lastEvents), ...(next ? [{ type: "cleared" } as const] : [])];
       }
@@ -486,6 +507,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         if (!canPause()) return;
         held = true;
         keepNow();
+        options.prove?.();
       } else if (held) {
         held = false;
         if (!paused) holdMs = RESUME_GUARD_MS;

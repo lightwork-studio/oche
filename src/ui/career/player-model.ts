@@ -1,7 +1,7 @@
+import { DIFFICULTY_TEXTS } from "../../core/career/options";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type { PersonId, Style } from "../../core/career/world/types";
 import { countryName } from "./countries";
-import { LEVELS } from "./create-model";
 import { LISTS, listName } from "./cuts";
 import { average, fullName, money, ordinal, percent, plural } from "./format";
 import { seasonAverage } from "./office-model";
@@ -91,7 +91,7 @@ export function playerOf(source: CareerSource, id: PersonId): PlayerView {
     card:
       person.card === null
         ? "No Circuit Card."
-        : `Circuit Card since ${seasonName(person.card.since)}, good until the end of ${seasonName(person.card.until)}.`,
+        : `Circuit Card since ${person.card.since < 1 ? "before your time" : seasonName(person.card.since)}, good until the end of ${seasonName(person.card.until)}.`,
     seasons: [...person.seasons].reverse().map((s) => ({
       season: sentence(seasonName(s.season)),
       place: s.place === null ? "–" : ordinal(s.place),
@@ -241,7 +241,7 @@ export function historyOf(source: CareerSource): HistoryView {
       best:
         s.best === null ? "–" : `${s.best.round}, ${nameOf(s.best.event)}${more(s.titles.length)}`,
       titles: s.titles.map(nameOf),
-      level: LEVELS[s.difficulty].name,
+      level: DIFFICULTY_TEXTS[s.difficulty].name,
     })),
     place: curveOf(all, "World Ranking", true, (s) => s.place, ordinal),
     average: curveOf(

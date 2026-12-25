@@ -1,6 +1,16 @@
 import type { Page } from "@playwright/test";
+import type { DisplayState } from "../src/platform/desktop";
 import { focused, PAD, plugIn, tap } from "./gamepad";
-import { advance, drawFrame, expect, readState, scenarioUrl, test, waitForReady } from "./support";
+import {
+  advance,
+  drawFrame,
+  expect,
+  pickStyle,
+  readState,
+  scenarioUrl,
+  test,
+  waitForReady,
+} from "./support";
 import { textFaults } from "./text-fit";
 
 /** A career's matches at the board, on the real tour (`src/scenarios/career/board.ts`). */
@@ -248,6 +258,153 @@ test("the gamepad pauses, moves through the menu and goes back to the oche", asy
   await tap(page, PAD.a);
   await settle(page);
   await expect(page.getByTestId("pause-menu")).toBeHidden();
+});
+
+test("a match that can't be saved says so, and isn't dropped on the way to the title", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "full" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await files("");
+  await page.getByTestId("career-again").click();
+  // Through the week to its league night, and then to the match.
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-go-on").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await play(page, "dart");
+  const slot = page.locator(".career-board-slot").first();
+  await expect(slot).not.toHaveText("·");
+  const thrown = (await slot.textContent()) ?? "";
+  await files("full");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect(page.getByTestId("career-board-problem")).toContainText("couldn't be saved");
+  await page.getByTestId("career-board-leave").click();
+  await settle(page);
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  await page.getByTestId("career-leave").click();
+  await expect(page.getByTestId("career-question")).toBeVisible();
+  await files("");
+  await page.getByTestId("career-answer-again").click();
+  await settle(page);
+  await expect(page.getByTestId("title")).toBeVisible();
+  // It goes on after that dart.
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-take-play").click();
+  await settle(page);
+  await expect(slot).toHaveText(thrown);
+});
+
+test("the career behind the game's title leaves the run, its save and its seeds alone", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  /** The game itself, without a scenario, on the seed the address says. */
+  await page.goto("/?seed=typed");
+  await waitForReady(page);
+  const seedOfRun = async () => (await readState(page)).run?.seed;
+  await page.getByTestId("new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+
+  const filesOfRun = () =>
+    page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([key]) => /^oche\.save\.(?!career)/.test(key))
+        .sort(),
+    );
+  const before = await filesOfRun();
+  expect(before.map(([key]) => key)).toContain("oche.save.run");
+  await page.getByTestId("open-career").click();
+  await settle(page);
+  await page.getByTestId("career-start").click();
+  await expect(page.getByTestId("career-office")).toBeVisible();
+  // Whatever the title kept writing with would write as the page goes or is hidden. It is gone.
+  const kept = await page.evaluate(() => {
+    const key = "oche.save.run";
+    const own = localStorage.getItem(key) ?? "";
+    localStorage.setItem(key, "somebody else's");
+    window.dispatchEvent(new Event("blur"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+    const now = localStorage.getItem(key);
+    localStorage.setItem(key, own);
+    return now;
+  });
+  expect(kept).toBe("somebody else's");
+  await page.getByTestId("career-leave").click();
+  await settle(page);
+  expect(await filesOfRun()).toEqual(before);
+
+  // The title is as full as it gets now.
+  const faultsOfTitle = async () => {
+    const faults: string[] = [];
+    for (const [width, height] of WINDOWS) {
+      await page.setViewportSize({ width, height });
+      await drawFrame(page);
+      faults.push(...(await textFaults(page)).map((fault) => `${width}x${height}, ${fault}`));
+    }
+    return faults;
+  };
+  await expect(page.getByTestId("start-lesson")).toBeVisible();
+  expect(await faultsOfTitle()).toEqual([]);
+
+  await page.getByTestId("continue-run").click();
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed");
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await page.getByTestId("quit-to-menu").click();
+  await advance(page, 400);
+  await page.getByTestId("new-run").click();
+  await advance(page, 400);
+  await page.getByTestId("confirm-new-run").click();
+  await pickStyle(page);
+  await advance(page, 600);
+  expect(await seedOfRun()).toBe("typed-1");
+
+  // The desktop game's title has a way out of the game as well.
+  await page.addInitScript(() => {
+    const size = { width: 1280, height: 720 };
+    const state: DisplayState = {
+      ...{ mode: "windowed", resolution: size, resolutions: [size] },
+      ...{ vsync: true, vsyncNow: true, kept: true },
+    };
+    const key = (area: string, name: string): string =>
+      area === "saves" ? `oche.save.${name}` : `oche.${name}`;
+    Object.assign(window, {
+      ocheDesktop: {
+        storage: {
+          read: (area: string, name: string) => localStorage.getItem(key(area, name)),
+          write: (area: string, name: string, text: string) =>
+            localStorage.setItem(key(area, name), text),
+        },
+        display: { get: () => state, set: () => state, onChange: () => () => {} },
+        quit: () => {},
+      },
+    });
+  });
+  await page.reload();
+  await waitForReady(page);
+  for (const id of ["continue-run", "start-lesson", "open-career", "quit-game"]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+  expect(await faultsOfTitle()).toEqual([]);
 });
 
 const WINDOWS = [

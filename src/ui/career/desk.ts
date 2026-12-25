@@ -8,10 +8,11 @@ import { createFocusSystem } from "../focus";
 import { button, el, text } from "../menu-parts";
 import { createSettingsPanel } from "../settings-panel";
 import { calendarPage } from "./calendar-page";
+import { nextSeed } from "./create-model";
 import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
 import { createFades } from "./fades";
-import type { Kept } from "./keeper";
+import type { Kept, Trouble } from "./keeper";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
@@ -21,7 +22,7 @@ import type { Hands, Page, PageView, Question } from "./page";
 import { box, face, line } from "./parts";
 import { historyPage, playerPage } from "./player-page";
 import { rankingsPage } from "./rankings-page";
-import { lastEvents } from "./results-model";
+import { endedSince } from "./results-model";
 import { eventResultPage, matchResultPage } from "./results-page";
 import type { CareerSource } from "./source";
 import { lookIn } from "./source-look";
@@ -47,6 +48,13 @@ export interface Desk {
   dispose(): void;
 }
 
+/** What there is to open: a career, none yet, or one that can't be opened now. */
+export interface Opening {
+  readonly career: Career | null;
+  readonly note: string | null;
+  readonly trouble: Trouble | null;
+}
+
 export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly settings: SettingsStore;
   /** The career to go on with, or null to make a player first. */
@@ -59,6 +67,12 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly keep?: (career: Career, fresh: boolean) => Kept;
   /** Said over the page from the start: what is wrong with the save. */
   readonly note?: string | null;
+  /** What is saved instead of `career`, where that couldn't be saved before the player came here. */
+  readonly saved?: Career | null;
+  /** Why the career that is there can't be opened. Then nobody new is made before the player says so. */
+  readonly trouble?: Trouble | null;
+  /** Tries again to open it. */
+  readonly reopen?: () => Opening;
   /** Goes to the board with the career's match. Left out, matches can only be simulated. */
   readonly onMatch?: (career: Career) => void;
   /** Leaves the career for the title. */
@@ -80,6 +94,18 @@ const NAV: readonly { readonly page: Page; readonly name: string }[] = [
 export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const { api, tour, settings } = options;
   let career = options.career;
+  let trouble = options.trouble ?? null;
+  let seed = options.seed;
+  /** What couldn't be saved, whether it is a new career, and what is saved instead. */
+  let unsaved: {
+    readonly career: Career;
+    readonly fresh: boolean;
+    readonly from: Career | null;
+  } | null =
+    options.saved === undefined || options.career === null
+      ? null
+      : { career: options.career, fresh: false, from: options.saved };
+  let saved = options.saved === undefined ? options.career : options.saved;
   const hud = el("div", "hud career", "hud");
   const top = el("header", "career-top", "career-top");
   const stage = el("main", "career-stage");
@@ -139,9 +165,46 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   say(options.note ?? null);
   /** Takes over a career that has changed, and keeps it. */
   const take = (next: Career, fresh: boolean): void => {
-    const kept = options.keep?.(next, fresh);
+    const over = fresh || unsaved?.fresh === true;
+    const kept = options.keep?.(next, over);
     career = kept?.career ?? next;
-    if (kept !== undefined) say(kept.note);
+    if (kept === undefined) return;
+    say(kept.note);
+    if (kept.saved) [unsaved, saved] = [null, career];
+    else unsaved = { career, fresh: over, from: over ? null : saved };
+  };
+  /** Leaves for the title. What isn't saved is tried once more, and nothing is dropped without asking. */
+  const quit = (): void => {
+    if (options.onQuit === undefined) return;
+    if (unsaved !== null) {
+      const mine = unsaved.career;
+      take(mine, false);
+      if (career !== mine) {
+        // Another window has the career. The player sees that before they go.
+        enter();
+        return;
+      }
+      // From the page that makes somebody new, back to who is still there.
+      if (nav.hidden) enter();
+      else showPage(false);
+    }
+    if (unsaved === null) {
+      options.onQuit();
+      return;
+    }
+    const { from } = unsaved;
+    openQuestion({
+      title: "Your career isn't saved",
+      text:
+        from === null
+          ? "Nothing of it is. If you go now, it's gone."
+          : `If you go now, you come back to season ${from.world.season}, week ${from.world.week}, and what you did since is gone.`,
+      close: "Stay here",
+      answers: [
+        { id: "again", name: "Try to save it again", pick: quit },
+        { id: "drop", name: "Go to the title without it", pick: () => options.onQuit?.() },
+      ],
+    });
   };
   const showPage = (focus: boolean): void => {
     const now = trail.at(-1);
@@ -177,7 +240,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   };
   const back = (): void => {
     if (trail.length <= 1) {
-      options.onQuit?.();
+      quit();
       return;
     }
     trail = trail.slice(0, -1);
@@ -189,13 +252,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     trail = trail.slice(0, 1);
     if (match) {
       go({ kind: "match-result" });
-    } else if (
-      career.lastWeek !== null &&
-      career.lastWeek !== before.lastWeek &&
-      lastEvents(source()).length > 0
-    ) {
-      go({ kind: "event-result" });
-    } else showPage(true);
+      return;
+    }
+    // All that ended since, however many weeks that was.
+    const events = endedSince(source(), before.world);
+    if (events.length > 0) go({ kind: "event-result", events });
+    else showPage(true);
   };
   const hands: Hands = {
     source,
@@ -229,6 +291,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       else arrive(before, true);
     },
     startAnew() {
+      seed = nextSeed(options.seed, career?.world.seed ?? null);
       career = null;
       enter();
     },
@@ -267,7 +330,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     }
     const money = el("div", "career-stand", "career-balance");
     money.append(
-      line("In the bank", "career-label"),
+      line(strip.balanceLabel, "career-label"),
       box("career-stand-value", text(el("span"), strip.balance)),
     );
     top.replaceChildren(
@@ -287,11 +350,27 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     return b;
   });
   if (options.onQuit !== undefined) {
-    const leave = button("career-nav-button career-leave", "career-leave", "To the title", () =>
-      options.onQuit?.(),
-    );
-    nav.append(leave);
+    nav.append(button("career-nav-button career-leave", "career-leave", "To the title", quit));
   }
+
+  /** What was pressed last on the page: a question that it opened gives the focus back to it. */
+  let pressed: HTMLElement | null = null;
+  desk.addEventListener(
+    "click",
+    (e) => {
+      pressed = e.target instanceof Element ? e.target.closest<HTMLElement>("button") : null;
+    },
+    { capture: true },
+  );
+  /** Gives the focus back after a question, to what opened it, also when it has been drawn anew. */
+  const focusBack = (): void => {
+    const id = pressed?.dataset.testid ?? "";
+    const again =
+      pressed?.isConnected === true
+        ? pressed
+        : desk.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    (again ?? here()?.first?.())?.focus();
+  };
 
   const openQuestion = (question: Question): void => {
     const card = el("div", "hud-panel career-ask-card");
@@ -300,12 +379,19 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     const list = el("div", "career-answers hud-scrolls career-fades");
     for (const answer of question.answers) {
       const b = button("career-answer", `career-answer-${answer.id}`, "", () => {
-        closeQuestion();
+        const page = here();
+        ask.hidden = true;
+        ask.replaceChildren();
         answer.pick();
-        here()?.first?.()?.focus();
+        // It may have led somewhere else, or to the next question.
+        if (ask.hidden && here() === page) focusBack();
       });
       b.disabled = answer.off === true;
       b.dataset.picked = String(answer.picked === true);
+      if (answer.on !== undefined) {
+        b.setAttribute("role", "switch");
+        b.setAttribute("aria-checked", String(answer.on));
+      }
       b.append(
         text(el("span", "career-answer-name"), answer.name),
         text(el("span", "career-answer-text"), answer.text ?? ""),
@@ -313,10 +399,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       );
       list.append(b);
     }
-    const close = button("hud-action hud-action-quiet", "career-ask-close", "Leave it", () => {
-      closeQuestion();
-      here()?.first?.()?.focus();
-    });
+    const close = button(
+      "hud-action hud-action-quiet",
+      "career-ask-close",
+      question.close ?? "Leave it",
+      () => closeQuestion(),
+    );
     card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
     ask.replaceChildren(card);
     ask.hidden = false;
@@ -325,6 +413,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   const closeQuestion = (): void => {
     ask.hidden = true;
     ask.replaceChildren();
+    focusBack();
   };
   // A press beside the card puts the question away.
   ask.addEventListener("click", (e) => {
@@ -336,7 +425,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     options.onFocusMove === undefined ? {} : { onMove: options.onFocusMove },
   );
   focus.add({
-    element: desk,
+    // With the gear of the settings, which stands beside the desk.
+    element: hud,
     shown: () => true,
     first: () => here()?.first?.() ?? null,
     press: (press) => here()?.press?.(press) ?? false,
@@ -383,8 +473,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const enter = (): void => {
     nav.hidden = career === null;
-    if (career === null) {
-      const view = createPage(options.seed, {
+    if (career === null && trouble !== null) {
+      trail = [{ page: { kind: "office" }, view: troublePage(trouble), step: -1 }];
+    } else if (career === null) {
+      const view = createPage(seed, {
         onStart(player) {
           take(api.create(player), true);
           enter();
@@ -395,6 +487,44 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       trail = [{ page: { kind: "office" }, view: officePage(hands, { kind: "office" }), step: -1 }];
     showPage(false);
     if (career === null) hud.dataset.page = "create";
+  };
+  const troublePage = (now: Trouble): PageView => {
+    const again = button("hud-action", "career-again", "Try again", () => {
+      const opening = options.reopen?.();
+      if (opening === undefined) return;
+      ({ career, trouble } = opening);
+      saved = career;
+      enter();
+      say(trouble === null ? opening.note : "Still no luck.");
+      here()?.first?.()?.focus();
+    });
+    const anew = button("career-link", "career-trouble-anew", "Start a new career", () =>
+      openQuestion({
+        title: "Somebody new?",
+        text: "The career that can't be read makes room for them as soon as they begin.",
+        answers: [
+          {
+            id: "anew",
+            name: "Start a new career",
+            pick() {
+              trouble = null;
+              hands.startAnew();
+            },
+          },
+        ],
+      }),
+    );
+    return {
+      element: box(
+        "career-trouble",
+        text(el("h2", "career-heading", "career-trouble"), now.title),
+        line(now.text),
+        box("career-actions", again, ...(now.anew ? [anew] : [])),
+      ),
+      title: "Career",
+      draw() {},
+      first: () => again,
+    };
   };
   enter();
   if (career !== null && options.page !== undefined && options.page.kind !== "office") {

@@ -72,6 +72,27 @@ test.describe("production build", () => {
     await expect(loading).toHaveCount(0);
   });
 
+  test("leads from the title into the career and back, and goes on with it after a reload", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+    await page.getByTestId("open-career").click();
+    await expect(page.getByTestId("career-create")).toBeVisible();
+    await expect(page.getByTestId("title")).toHaveCount(0);
+    await page.getByTestId("career-first").fill("Robin");
+    await page.getByTestId("career-start").click();
+    await expect(page.getByTestId("career-office")).toBeVisible();
+    await expect(page.getByTestId("career-note")).toBeHidden();
+
+    await page.reload();
+    await page.getByTestId("open-career").click();
+    await expect(page.getByTestId("career-you-name")).toContainText("Robin");
+    await page.getByTestId("career-leave").click();
+    await expect(page.getByTestId("title")).toBeVisible();
+    await expect(page.getByTestId("career-office")).toHaveCount(0);
+  });
+
   test("says so when its script can't be loaded", async ({ page, pageErrors }) => {
     await page.route(/\/assets\/index-.*\.js$/, (route) => route.abort());
     await page.goto(`http://localhost:${PRODUCTION_PORT}/`);

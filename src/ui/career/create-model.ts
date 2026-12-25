@@ -1,4 +1,5 @@
-import { DIFFICULTIES, type Difficulty } from "../../core/career/player/hand";
+import { FIRST_OPTIONS } from "../../core/career/options";
+import { DIFFICULTIES } from "../../core/career/player/hand";
 import type { LengthSize } from "../../core/career/tour/types";
 import type { NewCareer, TrainingSpeed } from "../../core/career/types";
 import { drawName, drawNickname } from "../../core/career/world/names";
@@ -10,15 +11,6 @@ import { anyFace, faceText, SHIRTS } from "./face";
 export const AGES = { from: 16, to: 40, usual: 18 } as const;
 export const NAME_LENGTH = 14;
 export const NICKNAME_LENGTH = 18;
-
-export const LEVELS: Readonly<
-  Record<Difficulty, { readonly name: string; readonly text: string }>
-> = {
-  amateur: { name: "Amateur", text: "The others play worse, and your hand is calmer." },
-  "semi-pro": { name: "Semi-pro", text: "The others are a little off their best." },
-  professional: { name: "Professional", text: "Everybody as good as they are. The usual way." },
-  "world-class": { name: "World class", text: "The others play better, and your hand is worse." },
-};
 
 export const LEVEL_IDS = DIFFICULTIES;
 
@@ -47,8 +39,14 @@ export function startingPlayer(seed: string): NewCareer {
       walkOn: SHIRTS.brass.colour,
       hand: "right",
     },
-    options: { difficulty: "professional", size: "normal", training: "normal" },
+    options: FIRST_OPTIONS,
   };
+}
+
+/** The seed of the career after `old`, so nobody starts over with the same people in the same world. */
+export function nextSeed(seed: string, old: string | null): string {
+  const n = Number(/~(\d+)$/.exec(old ?? "")?.[1] ?? 0) + 1;
+  return `${seed.replace(/~\d+$/, "").slice(0, 40)}~${n}`;
 }
 
 export const SIZES: Readonly<Record<LengthSize, { readonly name: string; readonly text: string }>> =

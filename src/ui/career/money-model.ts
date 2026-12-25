@@ -1,11 +1,20 @@
-import type { Contract, MoneyKind, Purchase, PurchasePreview } from "../../core/career/types";
-import { money, ordinal, plural, signedMoney, weekDates } from "./format";
+import type {
+  Belongings,
+  Contract,
+  MoneyKind,
+  Purchase,
+  PurchasePreview,
+} from "../../core/career/types";
+import { travelCosts } from "../../core/career/week/shop";
+import { inSeason, money, ordinal, plural, signedMoney, weekDates } from "./format";
 import { gainsText } from "./office-model";
 import { type CareerSource, planIn } from "./source";
 
 /** The money page: what is there, where it came from, who pays, and what can be had for it. */
 export interface MoneyView {
   readonly balance: string;
+  /** What is owed, or null. */
+  readonly debt: string | null;
   /** What the season came to so far. */
   readonly line: string;
   /** This season by what it was for, the largest first. */
@@ -54,6 +63,7 @@ const KINDS: Readonly<Record<MoneyKind, string>> = {
   coach: "Coach",
   room: "Practice room",
   physio: "Physio",
+  debt: "What you owed",
 };
 
 /** How many movements the page lists. */
@@ -65,6 +75,10 @@ export function moneyOf(source: CareerSource): MoneyView {
   const sum = kinds.reduce((all, [, amount]) => all + amount, 0);
   return {
     balance: money(career.money.account),
+    debt:
+      career.money.debt === 0
+        ? null
+        : `You owe ${money(career.money.debt)}. It comes off whatever comes in next.`,
     line:
       kinds.length === 0
         ? "Nothing has come in, and nothing has gone out."
@@ -83,11 +97,11 @@ export function moneyOf(source: CareerSource): MoneyView {
             : `${KINDS[l.kind]}, ${planIn(source, l.event)?.name ?? "an event"}`,
           l.amount,
         ),
-        when: weekDates(l.week),
+        when: inSeason(weekDates(l.week), l.season, career.world.season),
       })),
     offers: api.shop(career).map((purchase) => ({
       purchase,
-      ...offerOf(api.previewPurchase(career, purchase), purchase),
+      ...offerOf(api.previewPurchase(career, purchase), purchase, career.belongings),
     })),
     contracts: career.contracts.map(contractOf),
   };
@@ -99,26 +113,60 @@ const row = (what: string, amount: number): MoneyRow => ({
   tone: amount < 0 ? "out" : "in",
 });
 
-function offerOf(p: PurchasePreview, purchase: Purchase): Omit<OfferRow, "purchase"> {
+function offerOf(
+  p: PurchasePreview,
+  purchase: Purchase,
+  belongings: Belongings,
+): Omit<OfferRow, "purchase"> {
   const price = [
     p.price > 0 ? money(p.price) : "",
     p.weekly > 0 ? `${money(p.weekly)} a week` : "",
   ].filter((t) => t !== "");
   const using = p.why === "same";
+  // Travelling well costs nothing by itself, but every trip costs more.
+  const dearer = purchase.type === "travel" ? Math.round((travelCosts(purchase) - 1) * 100) : 0;
   return {
     name: p.name,
-    text: [p.text, gainsText(p.brings)].filter((t) => t !== "").join(" "),
-    price: using ? "" : price.length === 0 ? "Free" : price.join(", then "),
-    button: using ? "In use" : buttonOf(p, purchase),
+    text: [
+      p.text,
+      gainsText(p.brings),
+      dearer > 0 ? `Every trip costs ${dearer}% more.` : "",
+      purchase.type === "travel" && dearer === 0 ? "Every trip at the plain price." : "",
+      p.from === "next-week" && !using ? "From next week on." : "",
+    ]
+      .filter((t) => t !== "")
+      .join(" "),
+    price: using
+      ? ""
+      : dearer > 0
+        ? `+${dearer}% a trip`
+        : price.length === 0
+          ? "Free"
+          : price.join(", then "),
+    button: using
+      ? isHere(purchase, belongings)
+        ? "In use"
+        : "From next week"
+      : buttonOf(p, purchase),
     can: p.ok,
     owned: using || p.owned,
-    why:
-      p.why === "money"
-        ? "More than you have."
-        : p.why === "name"
-          ? "Only for people with a name."
-          : "",
+    why: p.why === "money" ? "More than you have." : p.why === "name" ? whoFor(purchase) : "",
   };
+}
+
+/** Whether it is there in this week already. The room, the coach and the physio change with the week. */
+function isHere(purchase: Purchase, belongings: Belongings): boolean {
+  if (purchase.type === "room") return belongings.room === purchase.room;
+  if (purchase.type === "physio") return belongings.physio === purchase.physio;
+  if (purchase.type !== "coach") return true;
+  const [now, then] = [belongings.coach, purchase.coach];
+  return now?.level === then?.level && now?.attribute === then?.attribute;
+}
+
+/** Whom a coach works for. */
+function whoFor(purchase: Purchase): string {
+  const best = purchase.type === "coach" && purchase.coach?.level === 3;
+  return best ? "Only for the top 64 of the World Ranking." : "Only for holders of a Circuit Card.";
 }
 
 function buttonOf({ owned }: PurchasePreview, purchase: Purchase): string {

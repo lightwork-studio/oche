@@ -124,11 +124,13 @@ export function createMenuPanel(
     titleNote,
   );
   const { onCareer } = options;
-  if (onCareer !== undefined) {
+  const career =
+    onCareer === undefined
+      ? null
+      : button("hud-action hud-action-quiet hud-menu-button", "open-career", "Career", onCareer);
+  if (career !== null) {
     const pair = el("div", "hud-menu-pair");
-    pair.append(
-      button("hud-action hud-action-quiet hud-menu-button", "open-career", "Career", onCareer),
-    );
+    pair.append(career);
     titlePair.before(pair);
   }
   const desktop = desktopBridge(win);
@@ -348,7 +350,7 @@ export function createMenuPanel(
 
   /**
    * The lesson's button: first of all for somebody new, and a quiet one below the others after that. There it
-   * shares a line with Quit game, where the title has that.
+   * shares a line with Quit game or the career, where the title has them.
    */
   function drawLesson({ lesson }: HudTitle): void {
     learn.hidden = lesson === null;
@@ -356,7 +358,7 @@ export function createMenuPanel(
     learn.classList.toggle("hud-action-quiet", !learnFirst);
     learn.textContent = lesson?.label ?? "";
     // Moved only when its place changes, since moving it takes the focus off it.
-    const next = learnFirst ? newRun : (quitGame ?? daily.button);
+    const next = learnFirst ? newRun : (quitGame ?? career ?? daily.button);
     if (learn.nextElementSibling !== next) next.before(learn);
   }
 

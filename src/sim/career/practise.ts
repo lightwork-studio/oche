@@ -3,7 +3,6 @@ import {
   type CareerInput,
   type CareerMatch,
   type LegRecord,
-  type MatchSetup,
   phaseOf,
   playConfig,
   startCareerMatch,
@@ -11,6 +10,7 @@ import {
   waitsForDouble,
 } from "../../core/career/match/match";
 import { QUIET_STAGE, type Stage } from "../../core/career/match/pressure";
+import type { CareerOpponent, MatchSetup } from "../../core/career/match/setup";
 import { type MatchStats, statsOf } from "../../core/career/match/tally";
 import { type Attributes, evenAttributes } from "../../core/career/player/attributes";
 import { FRESH, type Shape } from "../../core/career/player/hand";
@@ -18,8 +18,9 @@ import { DEFAULT_PLAY_TIMING } from "../../core/play/play";
 import { createRng, type Rng } from "../../core/rng";
 import { type AimChoice, answering } from "../answers";
 import type { ThrowBot } from "../bot";
-import { createHumanBot, type HumanThrow, humanThrow } from "../human";
+import { humanThrow } from "../human";
 import { skillPolicy } from "../policy";
+import { createPointingBot, type Pointing, pointingOf } from "./pointing";
 
 /** The test bots in a career: what a player of each skill throws with a hand of these attributes. */
 
@@ -35,21 +36,23 @@ const careerAim =
   };
 
 /**
- * Somebody practised at the mouse, who may throw better than any of the bots: they react and plan like
- * skill 4, use the breath well, and point 4 mm off instead of about 10. The top of the hand is held
- * against them, so nobody throws like a machine.
+ * Skill 4, but pointing 4 mm off however much the reticle moves. No attribute helps their pointing, so
+ * they are far too good with a shaky hand. They show what the top of the hand gives somebody the
+ * assumption in `pointing.ts` underrates.
  */
 export const PRACTISED = "practised";
 export type Thrower = number | typeof PRACTISED;
 
-const practised: HumanThrow = { ...humanThrow(4), aimErrorMm: 4, breath: "sharing" };
+const practised: Pointing = { fixedMm: 4, movingMm: 0 };
 
-/** The human bot at `skill`, for career matches. Show it each step's match with `watch`. */
+/** The human bot at `skill`, pointing as `pointing.ts` has it, for career matches. Show it each step's match with `watch`. */
 export function careerBot(skill: Thrower, rng: Rng): ThrowBot & { watch(m: CareerMatch): void } {
   let match: CareerMatch | null = null;
-  const bot = createHumanBot(
-    skill === PRACTISED ? practised : humanThrow(skill),
-    skillPolicy(skill === PRACTISED ? 4 : skill),
+  const as = skill === PRACTISED ? 4 : skill;
+  const bot = createPointingBot(
+    humanThrow(as),
+    skill === PRACTISED ? practised : pointingOf(skill),
+    skillPolicy(as),
     rng,
     careerAim(() => match),
   );
@@ -111,9 +114,18 @@ export interface Practice {
   readonly shape?: Shape;
   readonly stage?: Stage;
   readonly doubleIn?: true;
+  /** Every leg decides a match, against somebody who hardly ever wins one. */
+  readonly deciders?: true;
 }
 
-/** A bot alone at the board, leg after leg: its finished legs and their numbers. */
+/** Nobody to be afraid of, so the bot throws nearly every leg to its end. */
+const FEEBLE: CareerOpponent = {
+  name: "Somebody",
+  profile: { average: 15, checkoutRate: 0.03 },
+  nerve: 50,
+};
+
+/** A bot alone at the board, or in one decider after the other: its finished legs and their numbers. */
 export function practiseCareer({
   skill,
   attributes,
@@ -122,17 +134,28 @@ export function practiseCareer({
   shape = FRESH,
   stage = QUIET_STAGE,
   doubleIn,
+  deciders,
 }: Practice): { readonly legs: readonly LegRecord[]; readonly stats: MatchStats } {
   const setup: MatchSetup = {
-    length: { legs: 99, sets: 99, ...(doubleIn === undefined ? {} : { doubleIn }) },
+    length: {
+      ...(deciders === undefined ? { legs: 99, sets: 99 } : { legs: 1 }),
+      ...(doubleIn === undefined ? {} : { doubleIn }),
+    },
     firstStarter: 0,
     attributes,
     shape,
-    opponent: null,
+    opponent: deciders === undefined ? null : FEEBLE,
     stage,
   };
   const bot = careerBot(skill, createRng(`${seed}/bot`));
-  const { legs } = playMatch(setup, bot, createRng(`${seed}/play`), darts);
+  const rng = createRng(`${seed}/play`);
+  const legs: LegRecord[] = [];
+  for (let left = darts; left > 0; ) {
+    const played = playMatch(setup, bot, rng, left).legs;
+    legs.push(...played);
+    if (deciders === undefined) break;
+    left -= Math.max(1, statsOf(played.map((l) => l.tallies[0])).darts);
+  }
   return { legs, stats: statsOf(legs.map((l) => l.tallies[0])) };
 }
 

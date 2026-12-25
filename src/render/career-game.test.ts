@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../core/career/game";
-import type { MatchSetup } from "../core/career/match/match";
 import { startCareerMatch } from "../core/career/match/match";
 import { snapshotMatch } from "../core/career/match/save";
+import type { MatchSetup } from "../core/career/match/setup";
 import { newPlayer } from "../core/career/testing/careers";
 import { planOf } from "../core/career/tour/calendar";
 import type { Career } from "../core/career/types";
@@ -39,6 +39,8 @@ interface Table {
   readonly game: CareerGame;
   readonly kept: Career[];
   readonly page: EventTarget & { hidden: boolean };
+  /** How often the career had been kept each time the last save was read back. */
+  readonly proven: number[];
   done: Career | null;
   left: Career | null;
 }
@@ -46,12 +48,13 @@ interface Table {
 function sitDown(
   career: Career,
   pace: OpponentPace = "normal",
-  elsewhere: { readonly career?: Career } = {},
+  answer: { readonly note?: string | null; readonly career?: Career } = {},
   more: Partial<Parameters<typeof createCareerGame>[0]> = {},
 ): Table {
   const page = Object.assign(new EventTarget(), { hidden: false });
   const kept: Career[] = [];
-  const table = { kept, page, done: null, left: null } as unknown as {
+  const proven: number[] = [];
+  const table = { kept, page, proven, done: null, left: null } as unknown as {
     -readonly [K in keyof Table]: Table[K];
   };
   table.game = createCareerGame({
@@ -61,8 +64,9 @@ function sitDown(
     pace: () => pace,
     keep(next) {
       kept.push(next);
-      return { note: null, ...elsewhere };
+      return { note: null, ...answer };
     },
+    prove: () => proven.push(kept.length),
     onDone: (next) => {
       table.done = next;
     },
@@ -365,6 +369,23 @@ describe("legs, sets and the end", () => {
     expect(game.state.phase).toBe("aiming");
   });
 
+  it("reads what it kept back in the break, however short, so that the next save needn't", () => {
+    for (const press of [false, true]) {
+      const { game, kept, proven } = sitDown(atBoard(SHORT));
+      // The save the player came to the board with.
+      expect(proven).toEqual([0]);
+      let breaks = 0;
+      play(game, (g) => {
+        const { won, overMs } = g.now();
+        if (press && won === "leg" && overMs > PRESS_GUARD_MS) g.goOn();
+        if (won !== null && proven.at(-1) !== kept.length) breaks++;
+        return won === "match" && overMs > 2000;
+      });
+      expect(breaks).toBeGreaterThan(0);
+      expect(proven).toEqual([0, ...kept.map((_, i) => i + 1)]);
+    }
+  });
+
   it("keeps every leg, gives the result to the tour and hands the career back", () => {
     const table = sitDown(atBoard(SHORT));
     const { game, kept } = table;
@@ -423,6 +444,21 @@ describe("stopping", () => {
     expect(game.paused).toBe(true);
     game.settingsOver?.(false);
     expect(game.paused).toBe(false);
+  });
+
+  it("tries again what couldn't be saved, even if nothing has happened since", () => {
+    const answer: { note: string | null } = { note: "the disk is full" };
+    const { game, kept, page } = sitDown(atBoard(), "normal", answer);
+    play(game, past);
+    game.pause?.();
+    expect(game.now().problem).toBe("the disk is full");
+    const tried = kept.length;
+    answer.note = null;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
+    expect(game.now().problem).toBeNull();
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
   });
 
   it("leaves with the match kept", () => {

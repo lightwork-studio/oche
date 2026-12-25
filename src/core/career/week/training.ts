@@ -45,9 +45,9 @@ export const DRILL_TEXTS: Readonly<
 });
 
 /** Points for one slot at 0, before anything else counts. */
-const POINTS_PER_SLOT = 1.9;
+const POINTS_PER_SLOT = 3.6;
 /** How fast that shrinks on the way to 100. */
-const STEEPNESS = 1.2;
+const STEEPNESS = 1.25;
 
 export const TRAINING_SPEED: Readonly<Record<TrainingSpeed, number>> = Object.freeze({
   slow: 0.6,

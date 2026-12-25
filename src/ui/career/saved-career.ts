@@ -10,8 +10,8 @@ import { ocheScene } from "../../render/throw-scene";
 import type { SceneFactory } from "../../render/view";
 import { createBoardHud } from "./board-hud";
 import { createCareerScene } from "./career-scene";
-import type { DeskOptions } from "./desk";
-import { keepIn, noteOf } from "./keeper";
+import type { DeskOptions, Opening } from "./desk";
+import { type Kept, keepIn, noteOf, troubleOf } from "./keeper";
 import type { Page } from "./page";
 
 export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
@@ -33,13 +33,26 @@ export function createSavedCareer(
   return (ctx) => {
     const { onQuit, begin, atBoard = false } = options;
     const saves = careerSaves(storage);
-    const found = saves.load();
-    const from =
-      found.status === "loaded"
-        ? found.value
-        : found.status === "empty"
-          ? (begin?.() ?? null)
-          : null;
+    /** What is saved now. The office and the board share it, as either may be left with something that isn't. */
+    let saved: Career | null = null;
+    /** Whether what isn't saved is somebody new, who may take the place of the one before. */
+    let anew = false;
+    const open = (): Opening => {
+      const found = saves.load();
+      saved = found.status === "loaded" ? found.value : null;
+      return { career: saved, note: noteOf(found), trouble: troubleOf(found) };
+    };
+    const keep = (career: Career, fresh: boolean): Kept => {
+      anew ||= fresh;
+      const kept = keepIn(saves, career, anew);
+      if (kept.saved) {
+        saved = kept.career ?? career;
+        anew = false;
+      }
+      return kept;
+    };
+    const opening = open();
+    const from = opening.career ?? (opening.trouble === null ? (begin?.() ?? null) : null);
     /** The match that was at the board last, by its seed. The player walks on to each only once. */
     let begun = from?.match?.snapshot.rng.seed ?? null;
     return switchScenes((go) => {
@@ -50,7 +63,10 @@ export function createSavedCareer(
           career,
           page,
           note,
-          keep: (next, fresh) => keepIn(saves, next, fresh),
+          trouble: career === null ? opening.trouble : null,
+          reopen: open,
+          keep,
+          ...(career === saved ? {} : { saved: anew ? null : saved }),
           onMatch: (next) => go(board(next)),
           ...(onQuit === undefined ? {} : { onQuit }),
         });
@@ -68,7 +84,10 @@ export function createSavedCareer(
               hidden: () => document.visibilityState === "hidden",
               reloads: desktopBridge(window) === null,
             },
-            keep: (next) => keepIn(saves, next, false),
+            keep: (next) => keep(next, false),
+            prove: () => {
+              saves.prove();
+            },
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
             walksOn: () => isNew && !at.settings.reducedMotion(),
             onDone: (next, note) => go(office(next, { kind: "match-result" }, note)),
@@ -77,7 +96,7 @@ export function createSavedCareer(
           return ocheScene(at, game, { hud: (root, hud) => createBoardHud(root, hud, game) });
         };
       if (atBoard && from !== null && from.match !== null) return board(from);
-      return office(from, waitingPage(from), noteOf(found));
+      return office(from, waitingPage(from), opening.note);
     })(ctx);
   };
 }

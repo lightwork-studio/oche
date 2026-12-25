@@ -101,7 +101,7 @@ export function cutsOf(
         {
           after: 16,
           name: "School, final stage",
-          text: "Places 3 to 16 skip the first stage of the Qualifying School.",
+          text: "Places 3 to 16 skip the first stage of the Card School.",
           events: [],
         },
       ];
@@ -151,4 +151,9 @@ export const LISTS: readonly {
 export function listName(list: RankingName): string {
   const name = LISTS.find(({ id }) => id === list)?.name ?? "";
   return list === "challenge" || list === "next" ? `${name} Series` : `${name} Ranking`;
+}
+
+/** What a list counts, in a sentence. */
+export function listAbout(list: RankingName): string {
+  return LISTS.find(({ id }) => id === list)?.about ?? "";
 }

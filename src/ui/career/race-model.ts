@@ -2,7 +2,7 @@ import type { RankingLine, RankingName } from "../../core/career/ranking/types";
 import { leagueTable } from "../../core/career/tour/pub";
 import type { EventPlan } from "../../core/career/tour/types";
 import type { PubLeague } from "../../core/career/world/types";
-import { type Cut, cutsOf, listName } from "./cuts";
+import { type Cut, cutsOf, listAbout, listName } from "./cuts";
 import { dateOf, money, plural, shortName } from "./format";
 import { type CareerSource, calendarIn, defendedIn, personIn, playerIn, rankingIn } from "./source";
 
@@ -13,6 +13,8 @@ import { type CareerSource, calendarIn, defendedIn, personIn, playerIn, rankingI
  */
 export interface RaceView {
   readonly title: string;
+  /** Which list the places are from, where it isn't the one at the top of the page. */
+  readonly about: string | null;
   /** What the line gives, or how the table stands. */
   readonly text: string;
   /** How far the player is over or under the line, or null in a table without one. */
@@ -125,6 +127,7 @@ function moneyRace(source: CareerSource, { list, lines, place, cut }: Race): Rac
   const other = lines.find((l) => l.place === (inside ? cut.after + 1 : cut.after));
   return {
     title: titleOf(source, cut),
+    about: list === "world" ? null : `Places in the ${listName(list)}. ${listAbout(list)}`,
     text: cut.text,
     gap:
       other === undefined
@@ -145,6 +148,7 @@ function pubTable(pub: PubLeague): RaceView {
   const points = (t: PubLeague["teams"][number]): number => t.won * 2 + t.drawn;
   return {
     title: "The pub league",
+    about: null,
     text: `${plural(yours?.played ?? 0, "night")} played. Two points for a win.`,
     gap: null,
     rows: leagueTable(pub).map((team, i) => ({

@@ -726,6 +726,7 @@ export const scenarios: readonly Scenario[] = [
           startScore: 40,
           firstStarter: 0,
         },
+        hand: 60,
         legs: "decider",
       }),
   },
@@ -751,6 +752,12 @@ export const scenarios: readonly Scenario[] = [
     description:
       "The title with the way to the career on it, and the career behind it, from its office to back here.",
     load: async () => (await import("./career/scenes")).careerFromTitle(),
+  },
+  {
+    name: "career-trouble",
+    description:
+      "The title with a career behind it that can't be opened, because another program holds its file.",
+    load: async () => (await import("./career/scenes")).careerInTrouble(),
   },
   {
     name: "career-new",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Box, type Direction, nextInGrid, reading } from "./focus-grid";
+import { type Box, type Direction, nextInGrid, type Place, reading } from "./focus-grid";
 
 const box = (left: number, top: number, width = 100, height = 40): Box => ({
   left,
@@ -8,7 +8,7 @@ const box = (left: number, top: number, width = 100, height = 40): Box => ({
   bottom: top + height,
 });
 /** Where a walk from `from` goes, one step after another. */
-const walk = (boxes: readonly Box[], from: number, ...steps: Direction[]): number[] => {
+const walk = (boxes: readonly Place[], from: number, ...steps: Direction[]): number[] => {
   let at = from;
   return steps.map((to) => {
     at = nextInGrid(boxes, at, to);
@@ -65,6 +65,40 @@ describe("moving the focus between controls", () => {
       }
       expect(seen.size, `from ${from}`).toBe(shop.length);
     }
+  });
+
+  // A list with four rows of two, of which three are on show, and two buttons under it.
+  const scrolled = (by: number): Place[] => {
+    const list = box(0, 0, 220, 170);
+    const rows = [0, 1, 2, 3].flatMap((row) => [0, 120].map((x) => box(x, row * 60 - by)));
+    return [...rows.map((one) => ({ ...one, list })), box(0, 180), box(120, 180)];
+  };
+
+  it("goes between the buttons under a list, whatever the list has behind them", () => {
+    for (const by of [0, 20, 40, 70]) {
+      expect(walk(scrolled(by), 9, "left", "right"), `scrolled by ${by}`).toEqual([8, 9]);
+    }
+  });
+
+  it("reads all of a list before what is under it, and goes round from there", () => {
+    for (const by of [0, 20, 40, 70]) {
+      expect(reading(scrolled(by)), `scrolled by ${by}`).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+    expect(walk(scrolled(0), 9, "right", "left")).toEqual([0, 9]);
+    expect(walk(scrolled(0), 5, "right", "right", "right")).toEqual([6, 7, 8]);
+  });
+
+  it("goes from a control in a list to one beside the list", () => {
+    const list = box(0, 0, 100, 100);
+    const both = [
+      { ...box(0, 0), list },
+      { ...box(0, 60), list },
+      { ...box(0, 120), list },
+    ];
+    expect(walk([...both, box(150, 60)], 3, "left", "right")).toEqual([1, 3]);
+    // Beside the row that is out of sight there is nothing.
+    expect(walk([...both, box(150, 120)], 2, "right")).toEqual([3]);
+    expect(walk([...both, box(150, 120)], 3, "left")).toEqual([2]);
   });
 
   it("stays where it is with nowhere to go", () => {

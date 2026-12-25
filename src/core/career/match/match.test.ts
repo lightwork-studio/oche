@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { currentLeg } from "../../match/match";
 import { conditionsOf, summarizePlay } from "../../play/play";
-import { createRng, createRngStream } from "../../rng";
+import { createRng } from "../../rng";
+import { evenAttributes } from "../player/attributes";
+import { DIFFICULTY_TABLE, handOf } from "../player/hand";
 import { playOn, SETUP, STEP_MS, simpleInput } from "./fixtures";
 import {
-  type CareerMatch,
   canWinLeg,
   dartInHand,
   type LegRecord,
-  type MatchSetup,
   matchStats,
   momentOf,
   phaseOf,
   playConfig,
+  playedLegsOf,
   pressureView,
   resultOf,
   rivalSpread,
@@ -22,9 +23,9 @@ import {
   viewOf,
   waitsForDouble,
 } from "./match";
-import { readMatchSnapshot, restoreMatch, snapshotMatch } from "./save";
 import { legStarter, type Side } from "./score";
-import { drawLots, fromTheDecider, nearerTheBull, simulateLegs, simulateRest } from "./simulate";
+import type { MatchSetup } from "./setup";
+import { simulateLegs } from "./simulate";
 import { statsOf } from "./tally";
 
 const start = (setup: Partial<MatchSetup> = {}, legs: readonly LegRecord[] = [], seed = "m") =>
@@ -106,12 +107,19 @@ describe("a career match", () => {
     const { match } = playOn(start({ opponent: null, length: { legs: 2 } }), createRng("f"));
     expect(resultOf(match).legs).toEqual([2, 0]);
     expect(momentOf(match).decidingLeg).toBe(false);
+    // The dart that ends it is only a dart to win a leg: there is nobody to win the match from.
+    const alone = start({ opponent: null, length: { legs: 1 }, startScore: 40 });
+    expect(momentOf(alone)).toMatchObject({ legDart: true, matchDart: false, mustHold: false });
   });
 
   it("lets the opponent throw worse or better by the difficulty", () => {
     const seat = (difficulty: "amateur" | "world-class") =>
       playConfig(start({ shape: { ...SETUP.shape, difficulty } })).seats[1];
-    expect(seat("amateur")).toMatchObject({ profile: { average: 80 * 0.88 } });
+    const { opponents } = DIFFICULTY_TABLE.amateur;
+    expect(opponents).toBeLessThan(0.9);
+    expect(seat("amateur")).toMatchObject({
+      profile: { average: 80 * opponents, checkoutRate: 0.35 * opponents },
+    });
     expect(seat("world-class")).toMatchObject({ profile: { average: 80 * 1.03 } });
   });
 });
@@ -187,6 +195,26 @@ describe("starting on a double", () => {
   });
 });
 
+describe("the legs a player threw", () => {
+  it("come with what they were thrown under, and without the simulated ones", () => {
+    const stage = { crowd: 1, television: true, stake: 1 };
+    const setup: MatchSetup = { ...SETUP, stage, length: { legs: 2 } };
+    const { match } = playOn(start(setup, legsOf(setup, [0, 1])), createRng("own"));
+    const played = playedLegsOf(match);
+    expect(match.legs).toHaveLength(3);
+    expect(played).toHaveLength(1);
+    expect(played[0]).toMatchObject({ leftAt: null, shape: SETUP.shape });
+    expect(played[0]?.tally).toEqual(match.legs[2]?.tallies[0]);
+    // The third leg decides the match, on the biggest stage there is.
+    expect(played[0]?.pressure.scoring).toBeGreaterThan(0.6);
+    expect(played[0]?.pressure.finishing).toBe(1);
+    const first = playedLegsOf(
+      playOn(start({ ...setup, stage: SETUP.stage }), createRng("own")).match,
+    )[0];
+    expect(first?.pressure.scoring).toBe(0);
+  });
+});
+
 describe("the pressure of a match", () => {
   const loud = { crowd: 1, television: true, stake: 1 };
 
@@ -199,6 +227,63 @@ describe("the pressure of a match", () => {
     const { match } = playOn(decider, createRng("j"), (m) => dartInHand(m) === 0 && canWinLeg(m));
     expect(momentOf(match)).toMatchObject({ matchDart: true });
     expect(pressureView(match).pressure).toBe(1);
+  });
+
+  it("weighs on the one who loses the match with this leg", () => {
+    const setup: MatchSetup = { ...SETUP, length: { legs: 2 } };
+    // The opponent has a leg, so only the player must hold.
+    const behind = start(setup, legsOf(setup, [1]));
+    expect(dartInHand(behind)).toBe(1);
+    expect(momentOf(behind).mustHold).toBe(false);
+    const { match } = playOn(behind, createRng("hold"), (m) => dartInHand(m) === 0);
+    expect(momentOf(match)).toMatchObject({ mustHold: true, decidingLeg: false });
+  });
+
+  it("widens the sway for a finish by the player's own Finishing, and never for the opponent's", () => {
+    const widest = (finishing: number, firstStarter: Side, startScore: number): number => {
+      const attributes = { ...SETUP.attributes, finishing };
+      let match = start({ ...SETUP, attributes, startScore, firstStarter });
+      const rng = createRng("tight");
+      let wide = 0;
+      // The opponent takes longer than this over a dart.
+      for (let ms = 0; ms < 600; ms += 20) {
+        expect(dartInHand(match)).toBe(firstStarter);
+        const idle = { aim: null, breathe: false, throw: false };
+        match = stepCareerMatch(match, idle, 20, rng).match;
+        wide = Math.max(wide, playConfig(match).throw.sway.amplitudeMm);
+      }
+      return wide / handOf(attributes, SETUP.shape).throw.sway.amplitudeMm;
+    };
+    expect(widest(99, 0, 40)).toBeLessThan(1.35);
+    expect(widest(0, 0, 40)).toBeGreaterThan(1.8 * widest(99, 0, 40));
+    expect(widest(0, 0, 501)).toBeLessThan(1.35);
+    expect(widest(0, 1, 40)).toBeLessThan(1.35);
+  });
+
+  it("never lets a leg push the reticle of a shaky hand off the board", () => {
+    const attributes = evenAttributes(0);
+    let match = start({ ...SETUP, stage: loud, attributes, startScore: 40, length: { legs: 1 } });
+    const rng = createRng("wild");
+    const calm = playConfig(match).throw.sway.amplitudeMm;
+    let widest = 0;
+    for (let ms = 0; ms < 3000; ms += 20) {
+      match = stepCareerMatch(match, { aim: null, breathe: false, throw: false }, 20, rng).match;
+      widest = Math.max(widest, playConfig(match).throw.sway.amplitudeMm);
+    }
+    expect(widest).toBeGreaterThan(1.05 * calm);
+    expect(widest).toBeLessThan(125);
+  });
+
+  it("moves the sway with every beat of the heart", () => {
+    const setup = { ...SETUP, stage: loud, attributes: { ...SETUP.attributes, nerve: 0 } };
+    let match = start({ ...setup, startScore: 501 });
+    const rng = createRng("beat");
+    const widths: number[] = [];
+    for (let ms = 0; ms < 5000; ms += 20) {
+      match = stepCareerMatch(match, { aim: null, breathe: false, throw: false }, 20, rng).match;
+      if (ms > 4000) widths.push(playConfig(match).throw.sway.amplitudeMm);
+    }
+    expect(Math.max(...widths)).toBeGreaterThan(1.2 * Math.min(...widths));
   });
 
   it("makes the heart race and the sway pulse, less with nerve and with a held breath", () => {
@@ -234,112 +319,5 @@ describe("the pressure of a match", () => {
     expect(rival(0)).toBeGreaterThan(1.05);
     expect(rival(100)).toBeLessThan(0.95);
     expect(rival(0, SETUP.stage)).toBe(1);
-  });
-});
-
-describe("a saved match", () => {
-  /** Both go on in step to the end. */
-  const goesOn = (match: CareerMatch, rng: ReturnType<typeof createRngStream>): void => {
-    const saved: unknown = JSON.parse(JSON.stringify(snapshotMatch(match, rng)));
-    const back = restoreMatch(readMatchSnapshot(saved, "match"));
-    expect(back.match).toEqual(match);
-    expect(playOn(back.match, back.rng).match).toEqual(playOn(match, rng).match);
-  };
-
-  it("goes on exactly as it would have from every phase", () => {
-    const setup: MatchSetup = {
-      ...SETUP,
-      length: { legs: 2, sets: 2, clear: 1, doubleIn: true },
-      stage: { crowd: 0.7, television: true, stake: 0.5 },
-    };
-    const moments: Record<string, (m: CareerMatch) => boolean> = {
-      "the middle of a visit": (m) =>
-        m.legs.length === 1 &&
-        m.play.phase === "aiming" &&
-        m.play.phaseMs > 200 &&
-        m.play.turn === 0 &&
-        m.play.darts.length === 2,
-      "a dart in the air": (m) => m.legs.length === 2 && m.play.phase === "flight",
-      "a leg just won": (m) => m.legs.length === 1 && m.play.phase === "visit-over",
-      "between two legs": (m) => m.legs.length === 2 && phaseOf(m) === "leg-over",
-    };
-    for (const [name, at] of Object.entries(moments)) {
-      const rng = createRngStream(`save ${name}`);
-      const { match } = playOn(startCareerMatch(setup, rng), rng, at);
-      expect(phaseOf(match), name).not.toBe("match-over");
-      goesOn(match, rng);
-    }
-  });
-
-  it("is refused when its parts don't fit", () => {
-    const rng = createRngStream("bad");
-    const { match } = playOn(startCareerMatch(SETUP, rng), rng, (m) => m.legs.length === 1);
-    const good = snapshotMatch(match, rng);
-    const [leg] = good.legs;
-    if (leg === undefined) throw new Error("no leg");
-    const other = (1 - leg.winner) as Side;
-    expect(() => restoreMatch({ ...good, legs: [{ ...leg, winner: other }] })).toThrow("on show");
-    expect(() => restoreMatch({ ...good, legs: [{ ...leg, starter: 1 }] })).toThrow(RangeError);
-    expect(() => restoreMatch({ ...good, legs: [leg, leg, leg] })).toThrow(RangeError);
-    const read = (change: object) => () => readMatchSnapshot({ ...good, ...change }, "match");
-    expect(read({ version: 2 })).toThrow("match.version");
-    expect(read({ score: 1 })).toThrow("match.score");
-    expect(read({ heart: { phase: 0, level: 2, closing: 0 } })).toThrow("match.heart.level");
-  });
-});
-
-describe("legs nobody plays", () => {
-  const profile = { average: 80, checkoutRate: 0.35 };
-
-  it("take a match to the leg that decides it, for the player to join", () => {
-    const setup: MatchSetup = { ...SETUP, length: { legs: 4 } };
-    let joined = 0;
-    for (let i = 0; i < 12; i++) {
-      const legs = simulateLegs(setup, profile, createRng(`x${i}`), [], fromTheDecider(setup));
-      if (scoreAfter(setup, legs).winner !== null) {
-        expect(() => start(setup, legs)).toThrow("over");
-        continue;
-      }
-      joined++;
-      const match = start(setup, legs);
-      expect(viewOf(match)).toMatchObject({ legs: [3, 3], decidingLeg: true });
-      expect(match.legs.every((l) => !l.played)).toBe(true);
-    }
-    expect(joined).toBeGreaterThan(0);
-  });
-
-  it("finish a match from the middle of a leg", () => {
-    const rng = createRng("rest");
-    const { match } = playOn(start(), rng, (m) => m.play.timeMs > 20_000);
-    const before = currentLeg(match.play.match).visits.length;
-    expect(before).toBeGreaterThan(0);
-    const legs = simulateRest(match, profile, rng);
-    const score = scoreAfter(SETUP, legs);
-    expect(score.winner).not.toBeNull();
-    const [own] = legs[0]?.tallies ?? [];
-    expect(own?.darts).toBeGreaterThanOrEqual(before);
-    expect(resultOf({ setup: SETUP, legs, score }).legs).toHaveLength(2);
-  });
-
-  it("are won about as often by either of two equals", () => {
-    const setup: MatchSetup = {
-      ...SETUP,
-      length: { legs: 200 },
-      shape: { ...SETUP.shape, difficulty: "professional" },
-    };
-    const long = { ...setup, length: { legs: 99 } };
-    const won = simulateLegs(long, profile, createRng("even")).filter((l) => l.winner === 0);
-    expect(won.length).toBeGreaterThan(75);
-  });
-
-  it("start after a throw at the bull or by lot", () => {
-    expect(nearerTheBull({ x: 0, y: 3 }, { x: 0, y: 20 })).toBe(0);
-    expect(nearerTheBull({ x: 0, y: 12 }, { x: 5, y: 0 })).toBe(1);
-    expect(nearerTheBull({ x: 0, y: 3 }, { x: 5, y: 0 })).toBeNull();
-    const rng = createRng("lots");
-    const lots = Array.from({ length: 200 }, () => drawLots(rng));
-    const first = lots.filter((s) => s === 0).length;
-    expect(first).toBeGreaterThan(70);
-    expect(first).toBeLessThan(130);
   });
 });

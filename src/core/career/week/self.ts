@@ -1,9 +1,10 @@
-import { type Attributes, attributesOf } from "../player/attributes";
-import { type PlayerStrength, strengthOf } from "../player/form";
-import { inShape, MAX_FORM, type Shape, tiredness } from "../player/hand";
+import type { Attributes } from "../player/attributes";
+import { type PlayerStrength, strengthIn, strengthOf } from "../player/form";
+import { MAX_FORM, type Shape } from "../player/hand";
 import type { TourApi } from "../tour/api";
 import type { Career } from "../types";
 import { personOf } from "../world/find";
+import { round2, round3 } from "../world/people";
 import type { Person, PersonId, World } from "../world/types";
 import { withGear } from "./shop";
 import type { Learner } from "./training";
@@ -46,18 +47,14 @@ export function playingAttributes({ attributes, belongings }: Career): Attribute
   return withGear(attributes, belongings);
 }
 
-/** Attributes as they counted in `shape`, for the legs thrown with them. */
-export function thrownWith(attributes: Attributes, shape: Shape): Attributes {
-  const now = inShape(attributes, shape);
-  return attributesOf((a) => Math.round(now[a] * 10) / 10);
+/** How the player throws fresh, in no special form and without pressure, as `simulateLegs` takes it. */
+export function freshStrength(career: Career): PlayerStrength {
+  return strengthOf(playingAttributes(career), career.playedLegs, career.options.difficulty);
 }
 
-/** How the player throws in simulated matches. */
+/** How they throw in the shape they are in. The tour knows them by this. */
 export function strengthNow(career: Career): PlayerStrength {
-  const now = strengthOf(inShape(playingAttributes(career), shapeOf(career)), career.playedLegs);
-  // The attributes don't know how tired the player is. The hand does, and so does this.
-  const tired = tiredness(career.freshness) ** -0.35;
-  return { ...now, average: now.average * tired, finishing: now.finishing * tired };
+  return strengthIn(freshStrength(career), playingAttributes(career), shapeOf(career));
 }
 
 export function learnerOf(career: Career): Learner {
@@ -74,18 +71,14 @@ export function learnerOf(career: Career): Learner {
 export function known(tour: TourApi, career: Career): Career {
   const { average, finishing, nerve } = strengthNow(career);
   const change = {
-    average: round(average, 100),
-    finishing: round(finishing, 1000),
-    nerve: round(nerve, 100),
+    average: round2(average),
+    finishing: round3(finishing),
+    nerve: round2(nerve),
     form: career.form,
   };
   return { ...career, world: tour.changePlayer(career.world, change) };
 }
 
 export function formOf(value: number): number {
-  return round(Math.min(MAX_FORM, Math.max(-MAX_FORM, value)), 100);
-}
-
-function round(value: number, by: number): number {
-  return Math.round(value * by) / by;
+  return round2(Math.min(MAX_FORM, Math.max(-MAX_FORM, value)));
 }

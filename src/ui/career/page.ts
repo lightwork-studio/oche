@@ -14,7 +14,8 @@ export type Page =
   | { readonly kind: "draw"; readonly event?: EventId }
   | { readonly kind: "match" }
   | { readonly kind: "match-result" }
-  | { readonly kind: "event-result"; readonly event?: EventId }
+  /** `events` are those to look through, by default the last week's. */
+  | { readonly kind: "event-result"; readonly events?: readonly EventId[] }
   | { readonly kind: "player"; readonly person?: PersonId }
   | { readonly kind: "history" }
   | { readonly kind: "training" }
@@ -29,7 +30,7 @@ export interface PageView {
   draw(): void;
   /** What has the focus first. */
   first?(): HTMLElement | null | undefined;
-  /** Takes a press for itself, and says whether it did. */
+  /** Takes a press for itself, and says whether it did. The arrows come here first, too. */
   press?(press: MenuPress): boolean;
   /** Whether the gamepad's page buttons turn something on it. */
   readonly pages?: boolean;
@@ -59,6 +60,8 @@ export interface Hands {
 export interface Question {
   readonly title: string;
   readonly text: string;
+  /** What the button says that puts it away. */
+  readonly close?: string;
   readonly answers: readonly {
     readonly id: string;
     readonly name: string;
@@ -67,6 +70,9 @@ export interface Question {
     /** What it costs, at the end of the line. */
     readonly also?: string;
     readonly off?: boolean;
+    /** For one that is switched: whether it is on. */
+    readonly on?: boolean;
+    /** The one that has the focus first. */
     readonly picked?: boolean;
     pick(): void;
   }[];

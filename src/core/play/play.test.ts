@@ -776,6 +776,26 @@ describe("effects in a leg", () => {
     expect(h.summary.scores).toEqual([441]);
   });
 
+  it("tells its landing effects where the reticle was, beside where the dart is headed", () => {
+    const seen: { reticle: Vec2 | undefined; point: Vec2 }[] = [];
+    const watch: Effect = {
+      id: "watch",
+      priority: 0,
+      initialState: null,
+      modifyLanding: (point, { reticle }) => {
+        seen.push({ reticle, point });
+        return point;
+      },
+    };
+    const calm = still([watch]);
+    const h = harness({ ...calm, throw: { ...calm.throw, scatterMm: 6 } });
+    h.throwAt({ x: 3, y: 103 });
+    const [dart] = h.state.darts;
+    expect(dart?.reticle).toEqual({ x: 3, y: 103 });
+    expect(seen).toEqual([{ reticle: dart?.reticle, point: dart?.landing }]);
+    expect(dart?.landing).not.toEqual(dart?.reticle);
+  });
+
   it("counts the score its scoring effects give, rounded to a whole number", () => {
     const h = harness(still([CONTENT.createEffect("test-treble-bonus")]));
     h.throwAt(bed("T7").aim);
