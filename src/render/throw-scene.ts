@@ -393,6 +393,7 @@ export function ocheScene(ctx: SceneContext, game: OcheGame): SceneView {
         const result = game.shopAction?.(action);
         const cue = result === undefined ? null : shopCue(action, result);
         if (cue !== null) audio.play(cue, steps * FIXED_STEP_MS);
+        return result !== undefined && (result.ok || result.reason !== "closed");
       },
       onLeaveShop: () => game.leaveShop?.(),
       listenPad: (heard) => controls.listen(heard),

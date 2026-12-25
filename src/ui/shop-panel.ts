@@ -1,5 +1,6 @@
 import type { ShopAction } from "../core/run/shop";
 import { type Control, isKey, keyLabel, pickOf } from "../platform/bindings";
+import type { MenuPress } from "../platform/controls";
 import { count } from "./count";
 import { createDoublePress } from "./double-press";
 import type { FocusLayer } from "./focus";
@@ -34,7 +35,7 @@ import { traitIcon } from "./trait-icons";
  * settings are open over the shop), the shop's keys do nothing. The second press of a double click doesn't
  * buy, sell or reroll once more, nor does that of a key or a gamepad's button (`double-press.ts`). On a
  * focused button it does nothing at all, since the focus may be on another one by then: what was bought can be
- * sold out. A press on the shop never reaches
+ * sold out. Once the player has moved the focus themselves, a press is one they mean. A press on the shop never reaches
  * the game, so a click never throws a dart. Leaving the shop takes the focus off its buttons, so
  * Space steadies the breath again rather than pressing one.
  */
@@ -46,13 +47,17 @@ export interface ShopPanel {
 }
 
 export interface ShopPanelOptions {
-  readonly onShop: (action: ShopAction) => void;
+  /** Does what the player asks for, and says whether the shop heard it: just opened, it doesn't yet. */
+  readonly onShop: (action: ShopAction) => boolean;
   readonly onLeave: () => void;
   /** Skips the rest of the lesson, from its shop. */
   readonly onSkipLesson?: () => void;
   /** True while something over the shop, such as the settings, takes the keys. */
   readonly blocked?: () => boolean;
 }
+
+/** The presses that move the focus. */
+const MOVES: ReadonlySet<MenuPress> = new Set(["up", "down", "left", "right"]);
 
 /** The items with a number key: `1` to `9`. */
 const NUMBER_KEY = /^[1-9]$/;
@@ -93,7 +98,10 @@ export function createShopPanel(
     act({ type: "reroll" }, clicks),
   );
   const leave = button("hud-action", "shop-continue", (clicks) => {
-    if (clicks > 0 || !pressed.againOnFocus("onward")) leaveShop();
+    if (clicks === 0 && pressed.againOnFocus("onward")) return;
+    // Either the shop is left now, or it didn't hear this yet.
+    pressed.forget();
+    leaveShop();
   });
   leave.append(text(el("span"), "Continue"), keyHint("onward"));
   foot.append(reroll, leave);
@@ -121,7 +129,7 @@ export function createShopPanel(
   const act = (action: ShopAction, clicks?: number): void => {
     const what = JSON.stringify(action);
     const second = clicks === 0 ? pressed.againOnFocus(what) : pressed.again(what, clicks);
-    if (!second) options.onShop(action);
+    if (!second && !options.onShop(action)) pressed.forget();
   };
 
   let current: HudShop | null = null;
@@ -147,6 +155,7 @@ export function createShopPanel(
   box.addEventListener("pointerdown", (e) => e.stopPropagation());
   const onKey = (e: KeyboardEvent): void => {
     const shop = current;
+    if (e.key === "Tab") pressed.forget();
     if (shop === null || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (options.blocked?.() === true) return;
     if (isKey(e, "reroll")) {
@@ -208,6 +217,8 @@ export function createShopPanel(
       element: box,
       shown: () => current !== null,
       press(press) {
+        // The arrows and the stick come by here before they move the focus.
+        if (MOVES.has(press)) pressed.forget();
         if (press === "reroll") act({ type: "reroll" });
         else if (press === "onward") leaveShop();
         else return false;

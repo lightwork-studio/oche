@@ -4,12 +4,16 @@ import { createDoublePress, DOUBLE_PRESS_MS, type DoublePress } from "./double-p
 describe("a double press", () => {
   /** Whether each press is a second one: on what, when, and how. */
   const presses = (
-    ...all: readonly (readonly [string, number, ("focus" | number)?])[]
+    ...all: readonly (readonly [string, number, ("focus" | "forget" | number)?])[]
   ): boolean[] => {
     let now = 0;
     const press: DoublePress = createDoublePress(() => now);
     return all.map(([what, ms, how = 0]) => {
       now = ms;
+      if (how === "forget") {
+        press.forget();
+        return false;
+      }
       return how === "focus" ? press.againOnFocus(what) : press.again(what, how);
     });
   };
@@ -42,6 +46,14 @@ describe("a double press", () => {
     ]);
     const slow = DOUBLE_PRESS_MS;
     expect(presses(["towel", 0, "focus"], ["water", slow, "focus"])).toEqual([false, false]);
+    // Once the player has moved it themselves, or the first did nothing, the next is a first.
+    const moved = presses(
+      ["towel", 0, "focus"],
+      ["", 90, "forget"],
+      ["water", 100, "focus"],
+      ["water", 150, "focus"],
+    );
+    expect(moved).toEqual([false, false, false, true]);
     // A key of the thing's own says what it means.
     expect(presses(["towel", 0, "focus"], ["water", 20])).toEqual([false, false]);
   });

@@ -167,8 +167,8 @@ export interface HudOptions {
   readonly onStepUp?: () => void;
   /** Called when the player dismisses the notice about the save. */
   readonly onDismissNotice?: () => void;
-  /** Called when the player buys, sells or rerolls in the shop. */
-  readonly onShop?: (action: ShopAction) => void;
+  /** Called when the player buys, sells or rerolls in the shop. Says whether the shop heard it. */
+  readonly onShop?: (action: ShopAction) => boolean;
   /** Called when the player leaves the shop for the next leg. */
   readonly onLeaveShop?: () => void;
   /** Hands the gamepad's next button to the settings, when they ask for one. */
@@ -343,7 +343,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   /** The model on show, for Escape. */
   let current: HudModel | null = null;
   const shop = createShopPanel(hud, {
-    onShop: (action) => options.onShop?.(action),
+    onShop: (action) => options.onShop?.(action) ?? false,
     onLeave: () => options.onLeaveShop?.(),
     // The settings or the pause menu, open over the shop, take the keys.
     blocked: () => panel.isOpen() || current?.pause != null,

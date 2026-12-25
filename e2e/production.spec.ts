@@ -105,6 +105,28 @@ test.describe("production build", () => {
     });
   }
 
+  test("says what helps in the desktop game when its script can't be loaded or read", async ({
+    page,
+    pageErrors,
+  }) => {
+    await page.addInitScript(() => Object.assign(window, { ocheDesktop: {} }));
+    for (const lost of [true, false]) {
+      await page.route(/\/assets\/index-.*\.js$/, (route) =>
+        lost
+          ? route.abort()
+          : route.fulfill({ contentType: "text/javascript", body: "this isn't a script" }),
+      );
+      await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+      await expect(page.getByRole("alert")).toHaveText(
+        "The game couldn't start. Start it again. If that doesn't help, install it again.",
+      );
+      await expect(page.locator("#loading-wait")).toBeHidden();
+      await expect.poll(() => pageErrors).toHaveLength(1);
+      pageErrors.length = 0;
+      await page.unrouteAll();
+    }
+  });
+
   test("shows its name before the script that watches the loading is there, and says the same later", async ({
     page,
     pageErrors,

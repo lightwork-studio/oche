@@ -45,12 +45,15 @@
       }
       #loading-failed,
       #loading-broken,
+      #loading-desktop,
       .loading-failed #loading-wait,
-      .loading-broken #loading-wait {
+      .loading-broken #loading-wait,
+      .loading-desktop #loading-wait {
         display: none;
       }
       .loading-failed #loading-failed,
-      .loading-broken #loading-broken {
+      .loading-broken #loading-broken,
+      .loading-desktop #loading-desktop {
         display: block;
         max-width: 26rem;
         margin: 0 auto;
@@ -70,6 +73,9 @@
       <div id="loading-broken" role="alert">
         The game couldn't start. Load this page again. If that doesn't help, update your browser or
         try another one.
+      </div>
+      <div id="loading-desktop" role="alert">
+        The game couldn't start. Start it again. If that doesn't help, install it again.
       </div>
     </div>
     <div id="app"></div>

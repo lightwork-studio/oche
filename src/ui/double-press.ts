@@ -18,6 +18,11 @@ export interface DoublePress {
    * is sold out now, so the second is one on anything.
    */
   againOnFocus(what: string): boolean;
+  /**
+   * Forgets the last press, so the next one is a first: the player has moved the focus since, so they mean what
+   * they press, or the last one did nothing.
+   */
+  forget(): void;
 }
 
 export function createDoublePress(now: () => number): DoublePress {
@@ -33,5 +38,8 @@ export function createDoublePress(now: () => number): DoublePress {
     again: (what, clicks = 0) =>
       press(what, (first) => first.what === what && (first.soon || clicks === 2)),
     againOnFocus: (what) => press(what, (first) => first.soon),
+    forget() {
+      last = null;
+    },
   };
 }

@@ -39,14 +39,17 @@ function shopOf(state: State): HudShop {
 
 /**
  * Opens a shop for presses of whatever has the focus, with a gamepad or Enter. `wait` is the time between two of
- * them: the page's clock stands still but for that, since a busy PC would stretch it.
+ * them: the page's clock stands still but for that, since a busy PC would stretch it. `openMs` is how long the
+ * shop has been open.
  */
-async function openForPresses(page: Page, way: "gamepad" | "Enter") {
+async function openForPresses(page: Page, way: "gamepad" | "Enter", openMs = 400) {
+  // They draw many frames, which take long on a busy PC.
+  test.setTimeout(90_000);
   await plugIn(page);
   await page.goto(scenarioUrl("run-shop", "1"));
   await waitForReady(page);
   // The shop ignores its buttons for a moment once it is on show.
-  await advance(page, 400);
+  await advance(page, openMs);
   let now = await page.evaluate(() => performance.now());
   const wait = async (ms: number): Promise<void> => {
     now += ms;
@@ -314,6 +317,68 @@ test.describe("the shop", () => {
       await press();
       const after = await readState(page);
       expect([after.run?.screen, after.run?.upgrades]).not.toEqual(["shop", bought.upgrades]);
+    });
+  }
+
+  for (const [way, move] of [
+    ["gamepad", PAD.left],
+    ["Enter", "ArrowLeft"],
+    ["Enter", "Tab"],
+  ] as const) {
+    test(`a quick press with ${way} counts once the player has moved the focus with ${move === PAD.left ? "its arrows" : move}`, async ({
+      page,
+    }) => {
+      const { press, wait } = await openForPresses(page, way);
+      const upgrades = async () => (await readState(page)).run?.upgrades.length ?? 0;
+      const before = await upgrades();
+      await page.getByTestId("shop-buy-3").focus();
+      await look(page);
+      await press();
+      expect(await upgrades()).toBe(before + 1);
+      await wait(100);
+      if (typeof move === "number") await tap(page, move);
+      else await page.keyboard.press(move);
+      await look(page);
+      // Whatever it moved to: the next item on tap, or what there is to sell.
+      const id = (await focused(page)) ?? "";
+      expect(id).toMatch(/^shop-(buy|sell)-/);
+      await wait(100);
+      await press();
+      expect(await upgrades()).toBe(before + (id.startsWith("shop-buy") ? 2 : 0));
+      // The accidental second press after that one still does nothing.
+      const after = await upgrades();
+      await wait(50);
+      await press();
+      expect(await upgrades()).toBe(after);
+    });
+  }
+
+  for (const way of ["a digit", "the mouse", "Enter", "Enter on Continue"] as const) {
+    test(`a press the shop didn't hear yet isn't the first of a double press, with ${way}`, async ({
+      page,
+    }) => {
+      const { press, wait } = await openForPresses(page, "Enter", 150);
+      const shown = async () => {
+        const { run } = await readState(page);
+        return { screen: run?.screen, upgrades: run?.upgrades };
+      };
+      const before = await shown();
+      const offer = shopOf(await readState(page)).offers.find((o) => o.state === "buy");
+      const buy = page.getByTestId(`shop-buy-${offer?.key}`);
+      const go = async (): Promise<void> => {
+        if (way === "a digit") await page.keyboard.press(`Digit${offer?.key}`);
+        else if (way === "the mouse") await buy.click();
+        else {
+          await (way === "Enter" ? buy : page.getByTestId("shop-continue")).focus();
+          await press();
+        }
+      };
+      await go();
+      expect(await shown()).toEqual(before);
+      await advance(page, 200);
+      await wait(200);
+      await go();
+      expect(await shown()).not.toEqual(before);
     });
   }
 
