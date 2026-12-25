@@ -179,7 +179,7 @@ describe("the level of the tour", () => {
     }
   }, 60_000);
 
-  it("has the averages of the concept, place by place", () => {
+  it("has the averages that belong to each place", () => {
     const later = worlds.map((w) => weeks(w, 104));
     for (const list of [worlds, later]) {
       const averages = (from: number, to: number): number[] =>
@@ -206,7 +206,7 @@ describe("the level of the tour", () => {
     }
   }, 60_000);
 
-  it("has the levels of the concept below the tour", () => {
+  it("has the right levels below the tour", () => {
     const fields = new Map<EventKind, number[]>();
     weeks(worlds[0] as World, 52, (world) => {
       for (const draw of lastWeeksDraws(world)) {

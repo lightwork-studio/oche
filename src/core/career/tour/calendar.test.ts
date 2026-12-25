@@ -50,7 +50,7 @@ describe("the calendar", () => {
     expect(new Set(season.map((e) => e.id)).size).toBe(season.length);
   });
 
-  it("pays the prize money of the concept", () => {
+  it("pays what the real tour pays", () => {
     const paid = (kind: EventKind): number[] => {
       const plan = of(kind)[0] as EventPlan;
       return [plan.winner, ...plan.rounds.map((r) => r.loser).reverse()];
