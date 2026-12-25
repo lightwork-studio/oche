@@ -28,6 +28,7 @@ import {
   DRILLS,
   type DrillBest,
   type DrillInPlay,
+  type EventReport,
   type Gains,
   GEAR_PARTS,
   type GearId,
@@ -35,6 +36,7 @@ import {
   type GoalKind,
   type MatchInPlay,
   type MatchLine,
+  type MatchNumbers,
   type Meeting,
   type Message,
   type MessageCause,
@@ -55,6 +57,7 @@ import {
   type WeekInPlay,
   type WeekReport,
 } from "../types";
+import { KEPT_EVENTS } from "../week/matches";
 import { matchSeed } from "../week/oche";
 import { gearOf } from "../week/shop";
 import { personOf } from "../world/find";
@@ -306,7 +309,7 @@ const drill = fields<DrillInPlay>({
   notes: list(readNumber as Read<number>, 2000),
 });
 
-const matchLine = fields<MatchLine>({
+const matchLine = fields<Omit<MatchLine, "numbers">>({
   season,
   week,
   event,
@@ -322,7 +325,34 @@ const matchLine = fields<MatchLine>({
   simulated: readBoolean,
 });
 
+const numbers = pair(
+  fields<MatchNumbers>({
+    average,
+    firstNine: between(0, 180),
+    doubles: count,
+    doublesHit: count,
+    s180: count,
+    highestFinish: maybe(whole(2, 170)),
+  }),
+);
+
+/** A match with both players' numbers. */
+const detailedLine: Read<MatchLine> = (value, path) => {
+  if (typeof value !== "object" || value === null || !("numbers" in value)) {
+    return matchLine(value, path);
+  }
+  const { numbers: thrown, ...line } = value;
+  return { ...matchLine(line, path), numbers: numbers(thrown, `${path}.numbers`) };
+};
+
 const place = maybe(whole(1, 10_000));
+
+const eventReport = fields<EventReport>({
+  event,
+  matches: list(detailedLine, 100),
+  place: pair(place),
+  over: readBoolean,
+});
 
 const weekReport = fields<WeekReport>({
   season,
@@ -469,6 +499,7 @@ const career = fields<Career>({
   messages: list(message, 1000),
   nextMessage: whole(1),
   matches: list(matchLine, 2000),
+  events: list(eventReport, KEPT_EVENTS),
   meetings: list(fields<Meeting>({ person: count, won: count, lost: count }), 100_000),
   bests,
   season: seasonSoFar,
@@ -513,6 +544,10 @@ export function assertWhole(c: Career): void {
   must(
     c.season.won + c.season.lost === c.matches.length,
     "the season has more matches than were played",
+  );
+  must(
+    c.events.every((e) => e.matches.length > 0 && e.matches.every((m) => m.event === e.event)),
+    "a match is in another event's report",
   );
   must(
     c.history.every((h, i) => h.season === i + 1) && c.history.length === w.season - 1,

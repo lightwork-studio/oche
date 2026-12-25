@@ -1,9 +1,17 @@
 import { type CareerMatch, type LegRecord, type MatchSetup, scoreAfter } from "../match/match";
 import type { Stage } from "../match/pressure";
-import { isDecidingLeg, PLAYER } from "../match/score";
+import { isDecidingLeg, OPPONENT, PLAYER, type Side } from "../match/score";
 import { type LegTally, statsOf } from "../match/tally";
-import type { EventKind, EventPlan } from "../tour/types";
-import type { Bests, SeasonResult, SeasonStats } from "../types";
+import type { EventId, EventKind, EventPlan } from "../tour/types";
+import type {
+  Bests,
+  Career,
+  EventReport,
+  MatchLine,
+  MatchNumbers,
+  SeasonResult,
+  SeasonStats,
+} from "../types";
 
 /** What the player's matches are played for and before whom, and what is kept of them. */
 
@@ -105,6 +113,49 @@ export function betterOf(bests: Bests, { legs }: Pick<CareerMatch, "legs">): Bes
     bestAverage: whole ? most(bests.bestAverage, round2(stats.average)) : bests.bestAverage,
     most180s: most(bests.most180s, stats.s180),
   };
+}
+
+/** How many events' reports are kept: the one being played and the one before. */
+export const KEPT_EVENTS = 2;
+
+/** Both players' numbers in a match, the player's first. */
+export function numbersOf(legs: readonly LegRecord[]): readonly [MatchNumbers, MatchNumbers] {
+  const of = (side: Side): MatchNumbers => {
+    const stats = statsOf(legs.map((l) => l.tallies[side]));
+    const { doubles, doublesHit, s180, highestFinish } = stats;
+    const [average, firstNine] = [round2(stats.average), round2(stats.firstNine)];
+    return { average, firstNine, doubles, doublesHit, s180, highestFinish };
+  };
+  return [of(PLAYER), of(OPPONENT)];
+}
+
+/** The reports with one more match. `place` is where the player stands before it. */
+export function reported(
+  { events, matches }: Pick<Career, "events" | "matches">,
+  line: MatchLine,
+  place: number | null,
+): readonly EventReport[] {
+  const { event } = line;
+  const report = events.find((e) => e.event === event) ?? {
+    event,
+    // Rounds from before two other events have lost their numbers.
+    matches: matches.filter((m) => m.event === event),
+    place: [place, null] as const,
+    over: false,
+  };
+  const others = events.filter((e) => e.event !== event);
+  return [...others, { ...report, matches: [...report.matches, line] }].slice(-KEPT_EVENTS);
+}
+
+/** The reports once the events in `ended` are over, with the player's place after them. */
+export function closed(
+  events: readonly EventReport[],
+  ended: ReadonlySet<EventId>,
+  place: number | null,
+): readonly EventReport[] {
+  return events.map((e) =>
+    e.over || !ended.has(e.event) ? e : { ...e, place: [e.place[0], place], over: true },
+  );
 }
 
 /** Events that say nothing about how a season went. */

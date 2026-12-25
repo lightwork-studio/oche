@@ -23,7 +23,9 @@ import { FRESHNESS } from "./training";
 /** How far ahead the standing plan enters events, in weeks. */
 const PLAN_AHEAD = 4;
 /** Weeks between two messages that say the money is short. */
-const SHORT_EVERY = 8;
+const SHORT_EVERY = 13;
+/** Nobody has saved anything yet in the first weeks, and nobody has to be told. */
+const FIRST_WEEKS = 6;
 /** From this week on the standing plan leaves the money for the School alone. */
 const SAVE_FROM = 26;
 
@@ -147,6 +149,7 @@ export function enterPlanned(tour: TourApi, career: Career): Career {
 
 /** Whether the inbox has said lately that the money is short. */
 function saidShort(career: Career): boolean {
+  if (career.world.season === 1 && career.world.week <= FIRST_WEEKS) return true;
   return career.messages.some(
     ({ cause, season, week }) =>
       cause.type === "short-of-money" && nowOf(career) - weekIndex(season, week) < SHORT_EVERY,

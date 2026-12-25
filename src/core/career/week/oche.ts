@@ -1,3 +1,4 @@
+import type { OpponentProfile } from "../../ai/opponent";
 import { createRngStream } from "../../rng";
 import { CareerError } from "../api";
 import { sized } from "../match/format";
@@ -23,7 +24,9 @@ import type { PersonId } from "../world/types";
 import {
   addStats,
   betterOf,
+  numbersOf,
   ownTallies,
+  reported,
   resultIn,
   round2,
   stageOf,
@@ -31,7 +34,15 @@ import {
   withResult,
 } from "./matches";
 import { tell } from "./messages";
-import { formOf, learnerOf, playingAttributes, shapeOf, strengthNow, thrownWith } from "./self";
+import {
+  formOf,
+  learnerOf,
+  placeOf,
+  playingAttributes,
+  shapeOf,
+  strengthNow,
+  thrownWith,
+} from "./self";
 import { progressed } from "./sponsors";
 import { addGains, clampFreshness, FRESHNESS, gainsFrom, lessonOf } from "./training";
 import { settled } from "./week";
@@ -53,7 +64,7 @@ export function setupFor(career: Career, size: LengthSize): MatchSetup | null {
     shape: shapeOf(career),
     opponent: {
       name: `${opponent.first} ${opponent.last}`,
-      profile: opponentProfile(opponent, 0.5 * opponent.form),
+      profile: inSteps(opponentProfile(opponent, 0.5 * opponent.form)),
       nerve: opponent.nerve,
     },
     stage: stageOf(plan, due.round),
@@ -63,7 +74,12 @@ export function setupFor(career: Career, size: LengthSize): MatchSetup | null {
 /** How the player's darts are thrown for them. */
 function simulatedThrow(career: Career) {
   const { average, finishing } = strengthNow(career);
-  return opponentProfile({ average, finishing });
+  return inSteps(opponentProfile({ average, finishing }));
+}
+
+/** To half a point. The AI needs a while to learn a new average, and nobody sees the difference. */
+function inSteps({ average, checkoutRate }: OpponentProfile): OpponentProfile {
+  return { average: Math.round(2 * average) / 2, checkoutRate };
 }
 
 /** The seed of everything that is chance in the match that is due. */
@@ -158,6 +174,7 @@ function finish(
       -COUNTED_LEGS,
     ),
     matches: [...career.matches, line],
+    events: reported(career, { ...line, numbers: numbersOf(legs) }, placeOf(tour, world)),
     meetings: met(career.meetings, due.opponent, won),
     bests: betterOf(career.bests, { legs }),
     season: {
