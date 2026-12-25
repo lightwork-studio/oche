@@ -479,6 +479,10 @@ const MOUTHS: Readonly<Record<Mouth, Part[]>> = {
   wry: [line("M52 77Q58 80 68 76.5M52 77L50 75", INK, 2.6)],
 };
 
+/** The beards that go round the mouth, and the skin they leave for it. */
+const ROUND_THE_MOUTH: readonly Beard[] = ["full", "great"];
+const LIP_ROOM = "M46.6 77.4Q50 72.6 60 73.4Q70 72.6 73.4 77.4Q72.6 88.4 60 88.4T46.6 77.4Z";
+
 /** Under the mouth, and over it. */
 const BEARDS: Readonly<
   Record<Beard, (colour: string, f: Face) => { under: Part[]; over: Part[] }>
@@ -851,6 +855,10 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
   const beard = look.beard === undefined ? null : BEARDS[look.beard.style](look.beard.colour, f);
   const prop = look.prop === undefined ? null : PROPS[look.prop](f);
   const { glow } = look;
+  const makesRoom =
+    look.ownMouth === true &&
+    look.beard !== undefined &&
+    ROUND_THE_MOUTH.includes(look.beard.style);
   const lit = (parts: readonly Part[]) => (glow === undefined ? parts : aglow(parts, glow));
   const on = (layer: Layer, parts: readonly Part[]): PortraitShape[] =>
     parts.map((part) => ({ ...part, layer }));
@@ -869,15 +877,17 @@ export function portraitShapes(look: Look): readonly PortraitShape[] {
       flat(f.outline, look.skin),
       flat(f.shadow, look.shade),
       line(f.outline),
-      ...(beard?.under ?? []),
+      // The mouth a beard brings goes when the look has its own.
+      ...(beard?.under ?? []).filter(({ fill }) => !makesRoom || fill !== LIPS),
+      ...(makesRoom ? [flat(LIP_ROOM, look.skin)] : []),
     ]),
     ...on("face", [
       ...lit(look.lines === undefined ? [] : LINES[look.lines](f)),
       ...lit((look.marks ?? []).flatMap((mark) => MARKS[mark](f, look.shade))),
       ...lit(EYES[look.eyes](f, look.shade)),
       ...lit(BROWS[look.brows](look.beard?.colour ?? look.hair.colour, f)),
-      // A full beard brings its own mouth.
-      ...lit(look.beard?.style === "full" ? [] : MOUTHS[look.mouth]),
+      // A full beard brings its own mouth, unless the look says otherwise.
+      ...lit(look.beard?.style === "full" && !makesRoom ? [] : MOUTHS[look.mouth]),
       ...lit(NOSES[look.nose](look.shade)),
     ]),
     ...on("body", [

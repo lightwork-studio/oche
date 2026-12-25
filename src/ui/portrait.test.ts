@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CAST, type Character, coloursOf } from "../core/content/cast";
+import { type Beard, CAST, type Character, coloursOf, type Look } from "../core/content/cast";
+import { type Face, HEADS, lookOf, MOUTHS, SKINS } from "./career/face";
 import { type PortraitShape, portraitShapes } from "./portrait";
+import { INK, LIPS, oval } from "./portrait-ink";
+import { EDGE, halfAt, pointsOf } from "./portrait-outline";
 
 const EVERYONE = [...CAST.values()];
 
@@ -47,5 +50,131 @@ describe("the portraits", () => {
         expect(shape.fill !== null || (shape.stroke !== null && shape.width > 0), id).toBe(true);
       }
     }
+  });
+});
+
+const somebody = (face: Partial<Face>): Look =>
+  lookOf(
+    {
+      head: "round",
+      build: "broad",
+      skin: "fair",
+      hair: "crop",
+      hairColour: "brown",
+      brows: "level",
+      eyes: "dots",
+      nose: "straight",
+      mouth: "smile",
+      beard: "none",
+      glasses: "none",
+      ...face,
+    },
+    "ENG",
+    "#28455e",
+  );
+const keys = <T extends object>(of: T) => Object.keys(of) as (keyof T)[];
+/** The outline of a look's head: the first thing in the colour of the skin that has no line. */
+const outlineOf = (look: Look): string =>
+  portraitShapes(look).find(({ fill, stroke }) => fill === look.skin && stroke === null)?.d ?? "";
+/** What is painted on the skin so that it shows through. */
+const shades = (look: Look): readonly string[] =>
+  portraitShapes(look)
+    .filter(({ fill }) => /^#.{6}(5c|8c)$/.test(fill ?? ""))
+    .map(({ d }) => d);
+
+describe("a head's outline", () => {
+  it("is as wide as it is drawn", () => {
+    expect(halfAt(oval(60, 60, 24, 27), 60)).toBeCloseTo(24, 1);
+    expect(halfAt(oval(60, 60, 30, 20), 72)).toBeCloseTo(24, 0);
+    expect(halfAt("M40 40H80V80H40Z", 60)).toBe(20);
+    expect(halfAt("M60 40L80 80H40Z", 60)).toBe(10);
+    // A `T` goes on the way the curve before it came in.
+    expect(halfAt("M40 60Q40 40 60 40T80 60V80H40Z", 60)).toBe(20);
+    expect(halfAt("M40 40H80V80H40Z", 90)).toBe(0);
+  });
+
+  it.each(keys(HEADS))("keeps stubble and short sides inside a %s head", (head) => {
+    for (const face of [{ beard: "stubble" }, { hair: "fade" }] as const) {
+      const look = somebody({ head, ...face });
+      const outline = outlineOf(look);
+      const painted = shades(look);
+      expect(painted).toHaveLength(1);
+      const points = painted.flatMap((d) => [...pointsOf(d)]);
+      for (const [x, y] of points) {
+        const room = halfAt(outline, y) - Math.abs(x - 60);
+        expect(room, `${Object.values(face)[0]} at ${x} ${y}`).toBeGreaterThan(EDGE - 0.1);
+      }
+      // And it goes all the way to the ink beside it.
+      const height = "beard" in face ? 66 : 50;
+      expect(halfAt(painted[0] ?? "", height)).toBeGreaterThan(halfAt(outline, height) - EDGE - 1);
+    }
+  });
+
+  it.each(keys(HEADS))("has a beard along the jaw of a %s head, and no skin outside it", (head) => {
+    const look = somebody({ head, beard: "strap", hair: "bald" });
+    const [outline, colour] = [outlineOf(look), look.beard?.colour];
+    const beard = portraitShapes(look).find(({ fill }) => fill === colour)?.d ?? "";
+    const chin = Math.max(...pointsOf(outline).map(([, y]) => y));
+    for (let y = 58; y < chin - 1; y++) {
+      expect(halfAt(beard, y), `at ${y}`).toBeGreaterThan(halfAt(outline, y) - 1);
+    }
+  });
+});
+
+describe("a full beard", () => {
+  const drawn = (look: Look, layer: PortraitShape["layer"]) =>
+    portraitShapes(look).filter((shape) => shape.layer === layer);
+
+  it.each(["full", "great"] as const satisfies readonly Beard[])(
+    "leaves a career's face its own mouth: %s",
+    (beard) => {
+      for (const mouth of keys(MOUTHS)) {
+        const [shaved, bearded] = [somebody({ mouth }), somebody({ mouth, beard })];
+        expect(drawn(bearded, "face"), mouth).toEqual(drawn(shaved, "face"));
+        expect(drawn(bearded, "body").some(({ fill }) => fill === LIPS)).toBe(false);
+        // On skin: the last thing before the face is the room for it.
+        expect(drawn(bearded, "body").filter(({ fill }) => fill === bearded.skin)).toHaveLength(
+          drawn(shaved, "body").filter(({ fill }) => fill === shaved.skin).length + 1,
+        );
+      }
+    },
+  );
+
+  it("has the mouth that comes with it on one of the cast", () => {
+    const { ownMouth: _, ...look } = somebody({ beard: "full" });
+    expect(drawn(look, "body").some(({ fill }) => fill === LIPS)).toBe(true);
+    expect(drawn(look, "face").length).toBeLessThan(
+      drawn(somebody({ beard: "full" }), "face").length,
+    );
+    for (const { look: one } of EVERYONE) expect(one.ownMouth).toBeUndefined();
+  });
+});
+
+describe("the light on the darkest skins", () => {
+  const light = (hex: string): number => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string): number => {
+    const [low = 0, high = 0] = [light(a), light(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  };
+
+  it.each(["brown", "deep"] as const)("is a thin edge, and little lighter than %s skin", (skin) => {
+    const { glow } = SKINS[skin];
+    const shapes = portraitShapes(somebody({ skin, mouth: "flat" }));
+    const edges = shapes.flatMap((shape, i) =>
+      shape.stroke === glow && shapes[i + 1]?.d === shape.d ? [[shape, shapes[i + 1]]] : [],
+    );
+    expect(edges.length).toBeGreaterThan(2);
+    for (const [edge, ink] of edges) {
+      expect((edge?.width ?? 0) - (ink?.width ?? 0)).toBeLessThanOrEqual(1.5);
+    }
+    expect(contrast(glow, SKINS[skin].skin)).toBeLessThan(1.6);
+    // Still enough to find the ink by.
+    expect(contrast(glow, INK)).toBeGreaterThan(2.4);
   });
 });

@@ -29,27 +29,78 @@ const share = (faces: readonly PersonFace[], is: (face: PersonFace) => boolean):
 const drawingOf = (who: Somebody): string => JSON.stringify(portraitShapes(lookOfPerson(who)));
 
 describe("the features of an ID", () => {
-  it("differ in at least four of seven between any two of them", () => {
+  it("differ in at least five of eight between any two of them, and in three without the shirt", () => {
     const all = Array.from({ length: DIFFERENT_IDS }, (_, id) => Object.values(featuresOf(id)));
     // Every difference between two IDs is the same as from the first ID to another, since the code is linear.
     const [zero = []] = all;
-    let least = 7;
+    const names = Object.keys(featuresOf(0));
+    expect(names).toEqual(["head", "nose", "eyes", "mouth", "brows", "hair", "outfit", "shirt"]);
+    let [least, bare] = [8, 6];
     for (const other of all.slice(1)) {
-      least = Math.min(least, other.filter((part, i) => part !== zero[i]).length);
+      const apart = other.map((part, i) => part !== zero[i]);
+      least = Math.min(least, apart.filter(Boolean).length);
+      bare = Math.min(bare, apart.slice(0, 6).filter(Boolean).length);
     }
-    expect(least).toBe(4);
+    expect(least).toBe(5);
+    expect(bare).toBe(3);
     // And to be sure of it, neighbours and a whole draw's worth of IDs against each other.
     for (let a = 700; a < 1100; a++) {
       for (let b = a + 1; b < 1100; b++) {
         const [one = [], two = []] = [all[a], all[b]];
         const apart = one.filter((part, i) => part !== two[i]).length;
-        if (apart < 4) throw new Error(`${a} and ${b} differ in only ${apart}`);
+        if (apart < 5) throw new Error(`${a} and ${b} differ in only ${apart}`);
       }
     }
   });
 });
 
+/** What can be seen of a head, one thing each: a big moustache hides the mouth, and no hair has no colour. */
+const seen = ({ face: f, lines, marks }: PersonFace): readonly unknown[] => [
+  f.head,
+  f.nose,
+  f.eyes,
+  f.beard === "walrus" ? null : f.mouth,
+  f.brows,
+  f.hair,
+  f.beard,
+  f.glasses,
+  f.skin,
+  f.hair === "bald" ? null : f.hairColour,
+  lines,
+  marks.join(),
+];
+
 describe("the faces of the tour", () => {
+  it("differ in at least three things about the head between any two people of a world", () => {
+    for (const seed of ["one", "two", "three", "four", "five", "six", "seven", "a", "b", "c"]) {
+      const { people: all } = emptyWorld(seed);
+      const heads = all.map((p) => seen(faceOfPerson(p)));
+      heads.forEach((one, a) => {
+        for (let b = a + 1; b < heads.length; b++) {
+          const apart = one.filter((thing, i) => thing !== heads[b]?.[i]).length;
+          if (apart < 3) throw new Error(`${seed}: ${all[a]?.id} and ${all[b]?.id}: ${apart}`);
+        }
+      });
+    }
+  });
+
+  it("are as far apart when everybody's hair goes, by their beards and glasses", () => {
+    const old = emptyWorld("one").people.map((p) => ({ p, all: faceOfPerson({ ...p, age: 75 }) }));
+    const thin = old.filter(({ all }) => ["sides", "bald"].includes(all.face.hair));
+    expect(thin.length).toBeGreaterThan(100);
+    // With the same beard and glasses there are three differences in the features.
+    for (const [i, one] of thin.entries()) {
+      for (const two of thin.slice(i + 1)) {
+        const [a, b] = [one.all.face, two.all.face];
+        const parts = ["head", "nose", "eyes", "mouth", "brows"] as const;
+        const apart = parts.filter((part) => a[part] !== b[part]).length;
+        if (a.beard === b.beard && (a.beard !== "none" || a.glasses === b.glasses)) {
+          expect(apart).toBeGreaterThanOrEqual(3);
+        } else expect(apart).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
   it("are no two alike in any draw of 128, in any world", () => {
     for (const seed of ["one", "two", "three", "four", "five", "six", "seven", "eight"]) {
       const { people: all } = emptyWorld(seed);
@@ -84,6 +135,7 @@ describe("the faces of the tour", () => {
       if (young === undefined) throw new Error("nobody");
       let grey = -1;
       let lines = 0;
+      let less = 0;
       for (const { face, shirt, outfit, marks, lines: now } of life) {
         for (const part of ["head", "build", "skin", "eyes", "nose", "mouth", "brows"] as const) {
           expect(face[part]).toBe(young.face[part]);
@@ -101,6 +153,11 @@ describe("the faces of the tour", () => {
         expect(greyNow).toBeGreaterThanOrEqual(grey);
         expect(linesNow).toBeGreaterThanOrEqual(lines);
         [grey, lines] = [greyNow, linesNow];
+        // So does what is missing of the hair, which is their own until then.
+        const lessNow = { receding: 1, sides: 2, bald: 3 }[face.hair as string] ?? 0;
+        expect(lessNow).toBeGreaterThanOrEqual(less);
+        if (lessNow === 0) expect(face.hair).toBe(young.face.hair);
+        less = lessNow;
       }
     }
   });

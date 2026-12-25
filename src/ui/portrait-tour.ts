@@ -27,6 +27,7 @@ import {
   STEEL,
   WHITE,
 } from "./portrait-ink";
+import { along, edgeOf } from "./portrait-outline";
 
 /**
  * The drawings of the parts the tour's people wear (`core/content/tour-parts.ts`), in the same ink and on
@@ -137,11 +138,13 @@ export const TOUR_HAIR: Readonly<Record<TourHair, Hairstyle>> = {
   // Short at the sides, and brushed over to one side on top.
   fade: (c, f) => {
     const [h, t] = [f.half, topOf(f)];
+    const edge = edgeOf(f, 56, t + 5);
+    const [side = 0] = edge.find(([, y]) => y < 48) ?? [];
     return {
       back: [],
       front: [
         flat(
-          `M${n(60 - h)} 56Q${n(60 - h)} ${n(t + 6)} ${n(60 - h * 0.6)} ${n(t + 2)}L${n(60 - h + 5)} 47ZM${n(60 + h)} 56Q${n(60 + h)} ${n(t + 6)} ${n(60 + h * 0.6)} ${n(t + 2)}L${n(60 + h - 5)} 47Z`,
+          `M${along(edge, -1)}L${n(60 - side + 4)} 47ZM${along(edge, 1)}L${n(60 + side - 4)} 47Z`,
           `${c}8c`,
         ),
         inked(
@@ -384,11 +387,12 @@ export const TOUR_BEARDS: Readonly<
 > = {
   // Two days of it.
   stubble: (c, f) => {
-    const wide = f.half - 3;
+    const jaw = edgeOf(f, 65, f.chin - 1.3);
+    const [wide = 0] = jaw[0] ?? [];
     return {
       under: [
         flat(
-          `M${n(60 - wide)} 65Q${n(60 - wide * 0.86)} ${n(f.chin - 8)} ${n(60 - 9)} ${n(f.chin - 2.4)}Q60 ${n(f.chin - 0.6)} 69 ${n(f.chin - 2.4)}Q${n(60 + wide * 0.86)} ${n(f.chin - 8)} ${n(60 + wide)} 65Q${n(60 + wide * 0.62)} 72 60 71.4Q${n(60 - wide * 0.62)} 72 ${n(60 - wide)} 65Z`,
+          `M${along(jaw, -1)}L${along([...jaw].reverse(), 1)}Q${n(60 + wide * 0.62)} 72 60 71.4Q${n(60 - wide * 0.62)} 72 ${n(60 - wide)} 65Z`,
           `${c}5c`,
         ),
       ],
@@ -407,11 +411,12 @@ export const TOUR_BEARDS: Readonly<
   }),
   // Along the jaw, and nowhere else.
   strap: (c, f) => {
-    const [h, chin] = [f.half, f.chin];
+    const outer = edgeOf(f, 57, f.chin, 0);
+    const inner = edgeOf(f, 60, f.chin - 5, 5);
     return {
       under: [
         inked(
-          `M${n(60 - h + 0.6)} 57Q${n(60 - h + 1)} ${n(chin - 9)} ${n(60 - 11)} ${n(chin - 0.6)}Q60 ${n(chin + 3.6)} 71 ${n(chin - 0.6)}Q${n(60 + h - 1)} ${n(chin - 9)} ${n(60 + h - 0.6)} 57L${n(60 + h - 4.4)} 61Q${n(60 + h - 6)} ${n(chin - 12)} 68 ${n(chin - 5.4)}Q60 ${n(chin - 3)} 52 ${n(chin - 5.4)}Q${n(60 - h + 6)} ${n(chin - 12)} ${n(60 - h + 4.4)} 61Z`,
+          `M${along(outer, 1)}L${along([...outer].reverse(), -1)}L${along(inner, -1)}L${along([...inner].reverse(), 1)}Z`,
           c,
           FINE,
         ),
@@ -540,6 +545,6 @@ export function aglow(parts: readonly Part[], glow: string): Part[] {
     if (part.stroke === PALE_INK) return [{ ...part, stroke: glow }];
     const lost = part.stroke === null ? part.fill === INK && !white : part.width >= 1.6;
     if (!lost || part.fill === WHITE || part.fill === BRASS) return [part];
-    return [{ d: part.d, fill: null, stroke: glow, width: part.width + 2.6 }, part];
+    return [{ d: part.d, fill: null, stroke: glow, width: part.width + 1.4 }, part];
   });
 }

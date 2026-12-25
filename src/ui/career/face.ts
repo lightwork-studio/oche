@@ -157,8 +157,8 @@ export const SKINS = {
   olive: { name: "Olive", skin: "#d9a47c", shade: "#bb845d" },
   tan: { name: "Tan", skin: "#c98f63", shade: "#a97148" },
   bronze: { name: "Bronze", skin: "#a86a45", shade: "#8a5233" },
-  brown: { name: "Brown", skin: "#8a5a3c", shade: "#6f452c", glow: "#b67d57" },
-  deep: { name: "Deep", skin: "#653f2c", shade: "#4c2c1e", glow: "#a5704f" },
+  brown: { name: "Brown", skin: "#8a5a3c", shade: "#6f452c", glow: "#a06d4a" },
+  deep: { name: "Deep", skin: "#653f2c", shade: "#4c2c1e", glow: "#875a42" },
 } as const;
 export type Skin = keyof typeof SKINS;
 
@@ -223,6 +223,7 @@ export function lookOf(face: Face, country: string, colour: string): Look {
     eyes: face.eyes,
     nose: face.nose,
     mouth: face.mouth,
+    ownMouth: true,
     ...(face.beard === "none" ? {} : { beard: { style: face.beard, colour: hair } }),
     ...(face.glasses === "none" ? {} : { glasses: face.glasses }),
     outfit: { style: "bowling", colour, trim: shirt?.trim ?? "#f3e4c4" },

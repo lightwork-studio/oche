@@ -9,9 +9,10 @@ import { type Face, type HairColour, lookOf, SHIRTS, type Shirt, type Skin } fro
  * The faces of the tour. Everybody's comes from their ID, name, country and age, and is the same wherever
  * they are seen.
  *
- * - Their **ID** decides seven parts, so that no two people of a draw are alike (`featuresOf`).
- * - Their **ID and name** decide the rest: hair, beard, glasses, build and the small things. The first
- *   name says whether they are a man or a woman. Somebody with a name of their own can have any hair.
+ * - Their **ID** decides eight things, so that no two people of a draw are alike (`featuresOf`): five
+ *   features of the face, which group of hairstyles theirs is from, and the cut and colour of the shirt.
+ * - Their **ID and name** decide the rest: the hair itself, beard, glasses, build and the small things. The
+ *   first name says whether they are a man or a woman. Somebody with a name of their own can be either.
  * - Their **country** only shifts how likely each colour of skin and hair is, and nothing else. No
  *   feature belongs to a country, and every country has all kinds of people.
  * - Their **age** decides how far they are on their own way to grey hair, less hair, a beard and lines.
@@ -20,18 +21,20 @@ import { type Face, type HairColour, lookOf, SHIRTS, type Shirt, type Skin } fro
 
 type Weights<T extends string> = Readonly<Partial<Record<T, number>>>;
 
-/** Seven kinds of each of the seven parts that tell people apart. */
+/** Seven kinds of each of the eight things that tell people apart. */
 const FEATURES = {
   head: ["round", "long", "square", "wide", "pear", "pointed", "jaw"],
   nose: ["button", "long", "bulb", "hook", "broad", "snub", "straight"],
   eyes: ["dots", "open", "narrow", "sleepy", "hooded", "bright", "tired"],
   mouth: ["flat", "smile", "smirk", "wry", "grin", "laugh", "calm"],
   brows: ["level", "raised", "stern", "worried", "cocked", "bushy", "soft"],
+  hair: [0, 1, 2, 3, 4, 5, 6],
   outfit: ["polo", "sash", "yoke", "halves", "pinstripe", "chevrons", "panels"],
   shirt: ["claret", "brass", "bottle", "navy", "sky", "plum", "slate"],
 } as const satisfies {
   readonly outfit: readonly TourOutfit[];
   readonly shirt: readonly Shirt[];
+  readonly hair: readonly number[];
 } & {
   readonly [P in "head" | "nose" | "eyes" | "mouth" | "brows"]: readonly Face[P][];
 };
@@ -43,9 +46,11 @@ const KINDS = 7;
 export const DIFFERENT_IDS = KINDS ** 4;
 
 /**
- * The seven features of an ID. Its four digits to the base of seven are the coefficients of a polynomial,
- * and feature `x` is its value at `x`, all modulo seven. Two such polynomials meet in three places at the
- * most, so any two of `DIFFERENT_IDS` people in a row differ in at least four of their seven features.
+ * The eight features of an ID. Its four digits to the base of seven are the coefficients of a polynomial.
+ * Feature `x` is its value at `x`, all modulo seven, and the last one is the coefficient of the highest
+ * power. Two such polynomials meet in three places at the most, and in two where that coefficient is the
+ * same, so any two of `DIFFERENT_IDS` people in a row differ in at least five of the eight. Two of them are
+ * the shirt's, which leaves at least three differences in the head itself.
  */
 export function featuresOf(id: number): Features {
   // Spread out, so that neighbours in the list don't look like a family.
@@ -54,7 +59,10 @@ export function featuresOf(id: number): Features {
   const names = Object.keys(FEATURES) as Feature[];
   return Object.fromEntries(
     names.map((name, x) => {
-      const value = digits.reduceRight((sum, digit) => (sum * x + digit) % KINDS, 0);
+      const value =
+        name === "shirt"
+          ? (digits.at(-1) ?? 0)
+          : digits.reduceRight((sum, digit) => (sum * x + digit) % KINDS, 0);
       return [name, FEATURES[name][value]];
     }),
   ) as unknown as Features;
@@ -173,71 +181,64 @@ function weighed<T extends string>(weights: Weights<T>, at: number): T {
 const DARK: readonly Skin[] = ["bronze", "brown", "deep"];
 const PALE: readonly Skin[] = ["porcelain", "fair"];
 
-const HAIR: Weights<Hair> = {
-  crop: 4,
-  buzz: 3,
-  parted: 4,
-  fringe: 3,
-  spikes: 2,
-  fade: 4,
-  swept: 3,
-  quiff: 2.5,
-  mop: 1.5,
-  curls: 0.7,
-  wavy: 1.5,
-  mullet: 1,
-  topknot: 0.8,
-  lank: 0.6,
-  bun: 0.3,
-  afro: 0.3,
-};
+/**
+ * Hairstyles in seven groups that have none in common, and how likely each is within its group. An ID's
+ * features say which group, so that hair is one of the things that tell people apart.
+ */
+type Styles = readonly Weights<Hair>[];
+const HAIR: Styles = [
+  { crop: 1 },
+  { buzz: 1 },
+  { parted: 1 },
+  { swept: 3, quiff: 2.5 },
+  { fringe: 3, spikes: 2 },
+  { fade: 1 },
+  { mop: 2, wavy: 2, mullet: 1, topknot: 0.8, curls: 1, lank: 0.6, bun: 0.3, afro: 0.3 },
+];
 /** Dark skin goes with close curls more often than not. */
-const CLOSE_HAIR: Weights<Hair> = {
-  ...HAIR,
-  buzz: 6,
-  fade: 6,
-  afro: 6,
-  curls: 2,
-  fringe: 0.6,
-  spikes: 0.6,
-  parted: 1.5,
-  lank: 0.2,
-  mullet: 0.3,
-};
-const WOMENS_HAIR: Weights<Hair> = {
-  bob: 3,
-  ponytail: 4,
-  long: 4,
-  shoulder: 4,
-  pixie: 3,
-  bun: 2,
-  braid: 1.5,
-  fringe: 1,
-  curls: 1,
-  lank: 1,
-  topknot: 0.6,
-};
-const WOMENS_CLOSE_HAIR: Weights<Hair> = {
-  afro: 4,
-  braid: 3,
-  bun: 3,
-  curls: 3,
-  buzz: 1.5,
-  topknot: 2,
-  ponytail: 2,
-  shoulder: 1.5,
-  bob: 1.5,
-};
-const HAIR_OF = {
-  man: { light: HAIR, dark: CLOSE_HAIR },
-  woman: { light: WOMENS_HAIR, dark: WOMENS_CLOSE_HAIR },
-  either: {
-    light: { ...HAIR, ...WOMENS_HAIR },
-    dark: { ...CLOSE_HAIR, ...WOMENS_CLOSE_HAIR },
-  },
-} as const;
-/** What is left when it has gone. */
-const GONE: Weights<Hair> = { sides: 3, bald: 4, buzz: 1 };
+const CLOSE_HAIR: Styles = [
+  { crop: 1 },
+  { buzz: 1 },
+  { fade: 1 },
+  { afro: 1 },
+  { curls: 3, topknot: 2, bun: 1 },
+  { swept: 2, quiff: 2, parted: 2 },
+  { wavy: 2, mop: 2, fringe: 1, spikes: 0.6, mullet: 0.4 },
+];
+const WOMENS_HAIR: Styles = [
+  { bob: 1 },
+  { ponytail: 1 },
+  { long: 4, lank: 1 },
+  { shoulder: 1 },
+  { pixie: 3, fringe: 1 },
+  { bun: 2, topknot: 1 },
+  { braid: 1.5, curls: 1 },
+];
+const WOMENS_CLOSE_HAIR: Styles = [
+  { afro: 1 },
+  { braid: 1 },
+  { bun: 3, topknot: 2 },
+  { curls: 1 },
+  { ponytail: 1 },
+  { bob: 1, shoulder: 1 },
+  { pixie: 1, buzz: 1 },
+];
+/** What is left when it has gone. Nobody's comes back. */
+const GONE: Weights<Hair> = { sides: 3, bald: 4 };
+
+/**
+ * What tells men apart whose hair goes: each of the seven groups of hair has its own beard, or none with or
+ * without glasses, and those stay for life.
+ */
+const INSTEAD_OF_HAIR: readonly { beard: Weights<Beard> | null; glasses?: boolean }[] = [
+  { beard: { stubble: 1 } },
+  { beard: null, glasses: false },
+  { beard: { trim: 1 } },
+  { beard: { goatee: 3, pencil: 1 } },
+  { beard: null, glasses: true },
+  { beard: { full: 5, great: 1 } },
+  { beard: { walrus: 3, strap: 2 } },
+];
 
 const BEARDS: Weights<Beard> = {
   stubble: 5,
@@ -268,9 +269,9 @@ export type Somebody = Pick<Person, "id" | "first" | "last" | "country" | "age">
 export function faceOfPerson({ id, first, last, country, age }: Somebody): PersonFace {
   // Each thing has a stream of its own, so that one more of them changes none of the others.
   const draw = (what: string) => createRng(`face:${id}:${last}:${what}`);
-  const kind = firstNameKind(first) ?? "either";
+  const kind = firstNameKind(first);
   const woman = kind === "woman";
-  const { outfit, shirt, ...parts } = featuresOf(id);
+  const { outfit, shirt, hair: group, ...parts } = featuresOf(id);
   const odd = draw("odd");
   const [stares, gapped] = [odd.next() < 0.35, odd.next() < 0.35];
   const features = {
@@ -284,9 +285,11 @@ export function faceOfPerson({ id, first, last, country, age }: Somebody): Perso
   const dark = DARK.includes(skin);
 
   const locks = draw("hair");
-  const young = weighed<Hair>(HAIR_OF[kind][dark ? "dark" : "light"], locks.next());
+  const longer = kind === null ? draw("either").next() < 0.5 : woman;
+  const [light, close] = longer ? [WOMENS_HAIR, WOMENS_CLOSE_HAIR] : [HAIR, CLOSE_HAIR];
+  const young = weighed<Hair>((dark ? close : light)[group] ?? { crop: 1 }, locks.next());
   const thins = locks.next() < 0.55 && !woman;
-  const thinAt = locks.int(26, 58);
+  const thinAt = locks.int(28, 58);
   const goneAt = thinAt + locks.int(6, 16);
   const gone = weighed(GONE, locks.next());
   const hair = !thins || age < thinAt ? young : age < goneAt ? "receding" : gone;
@@ -303,8 +306,11 @@ export function faceOfPerson({ id, first, last, country, age }: Somebody): Perso
     age >= whiteAt ? "white" : age >= greyAt ? "grey" : age >= steelAt ? "steel" : own;
 
   const chin = draw("beard");
-  const grows = chin.next() < 0.56 && !woman;
-  const later = weighed(BEARDS, chin.next());
+  const instead = thins ? INSTEAD_OF_HAIR[group] : undefined;
+  const grown = instead === undefined ? BEARDS : instead.beard;
+  const willing = chin.next() < 0.5;
+  const grows = !woman && grown !== null && (instead !== undefined || willing);
+  const later = weighed<Beard>(grown ?? BEARDS, chin.next());
   const firstAt = chin.int(18, 24);
   const beard =
     !grows || age < firstAt
@@ -316,8 +322,10 @@ export function faceOfPerson({ id, first, last, country, age }: Somebody): Perso
           : later;
 
   const sight = draw("glasses");
-  const always = sight.next() < 0.14;
-  const needsAt = sight.next() < 0.4 ? sight.int(42, 64) : Number.POSITIVE_INFINITY;
+  const wears = sight.next() < 0.14;
+  const always = instead?.glasses ?? wears;
+  const needs = sight.next() < 0.4 && instead?.glasses === undefined;
+  const needsAt = needs ? sight.int(42, 64) : Number.POSITIVE_INFINITY;
   const pair = weighed(GLASSES, sight.next());
   const glasses =
     !always && age < needsAt ? "none" : pair === "half-moon" && age < 50 ? "thin" : pair;
