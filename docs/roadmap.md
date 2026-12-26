@@ -297,18 +297,18 @@ More people, rules and things to buy, and then something to grow for. The mainta
 content to start before M6 is finished. M7.T1 to M7.T5 are built side by side on `feature/content`, which starts
 from `feature/bug-fixes` and goes to `main` after it. They add no new save version.
 
-- [x] **M7.T1** Four more habits and five strengths. #65
+- [ ] **M7.T1** Four more habits and five strengths.
   - Every regular has a habit or a strength, and the card says which.
   - The simulator shows at skills 3 to 5 that answering a new habit pays.
 - [x] **M7.T2** Four more bosses. #66
   - Each venue has two, and the run's seed decides who waits. Each has a house rule of their own.
   - A saved leg against somebody who became a boss goes on as it was.
-- [x] **M7.T3** Ten new regulars. #60
+- [ ] **M7.T3** Ten new regulars.
   - Each has a portrait, banter and a habit or strength. Over many seeds everybody turns up.
 - [x] **M7.T4** New upgrades and a sixth set. #64
   - About sixteen that change how a visit or a leg is played, and the weakest old ones made worth their price.
   - Seeded legs with random upgrades all play to the end.
-- [x] **M7.T5** Five new hazards and seven new twists. #63
+- [ ] **M7.T5** Five new hazards and seven new twists.
   - Each venue has one more hazard of its own. No pairing of hazards, twists and rules is unplayable.
 - [ ] **M7.T6** The bigger case. _after: M7.T4, M6.T4_
   - Two more slots to buy, upgrades raised in the case, and a shop before a lost leg is played again.
