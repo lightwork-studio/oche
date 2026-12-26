@@ -24,6 +24,7 @@
     "store:runs": "vite build --ssr src/scenarios/store/find.ts --outDir test-results/store-runs --emptyOutDir --logLevel warn && node test-results/store-runs/find.js src/scenarios/store/runs.json",
     "sim": "vite build --ssr src/sim/cli.ts --outDir dist-sim --emptyOutDir --logLevel warn && node dist-sim/cli.js",
     "sim:smoke": "pnpm sim --runs 10 --skill 1..5 --probes 1 --out test-results/sim/smoke.json && node dist-sim/cli.js --runs 10 --skill 1..5 --probes 1 --bot quick --out test-results/sim/smoke-quick.json",
+    "sim:career": "vite build --ssr src/sim/career/cli.ts --outDir test-results/sim-career --emptyOutDir --logLevel warn && node test-results/sim-career/cli.js",
     "desktop": "pnpm build && node electron/build.ts && electron .",
     "desktop:zip": "pnpm build && node electron/build.ts && node electron/package.ts",
     "steam:test": "node electron/steam-test.ts",
