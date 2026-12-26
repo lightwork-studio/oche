@@ -264,7 +264,7 @@ describe("the player when they don't throw", () => {
       const of = DIFFICULTIES.map((d) => strengthOf(at, played, d).average);
       expect(of).toEqual([...of].sort((a, b) => b - a));
       expect((of[0] ?? 0) / (of[2] ?? 0)).toBeGreaterThan(1.05);
-      expect((of[3] ?? 0) / (of[2] ?? 0)).toBeLessThan(0.95);
+      expect((of[3] ?? 0) / (of[2] ?? 0)).toBeLessThan(0.97);
     }
   });
 

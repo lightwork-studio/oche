@@ -112,7 +112,7 @@ export type Difficulty = (typeof DIFFICULTIES)[number];
 export const DIFFICULTY_TABLE: Readonly<
   Record<Difficulty, { readonly opponents: number; readonly sway: number; readonly gather: number }>
 > = Object.freeze({
-  amateur: { opponents: 0.88, sway: 0.85, gather: 0.5 },
+  amateur: { opponents: 0.85, sway: 0.85, gather: 0.5 },
   "semi-pro": { opponents: 0.96, sway: 1, gather: 0.35 },
   professional: { opponents: 1, sway: 1, gather: 0.3 },
   "world-class": { opponents: 1.03, sway: 1.1, gather: 0.25 },

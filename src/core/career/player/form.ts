@@ -260,8 +260,8 @@ export function expectedOf(
 
 /**
  * What a difficulty's help with near misses (`DIFFICULTY_TABLE.gather`) makes of an average and a
- * finishing rate, against professional's. It comes with the hand: on world class, without any, skill 3
- * makes 4 % fewer points a visit at 40 than with professional's, 8 % at 60 and 18 % at 99.
+ * finishing rate, against professional's. It comes with the hand: without any, skill 3 makes 4 % fewer
+ * points a visit at 40 than with professional's, 8 % at 60 and 18 % at 99.
  */
 function helpOf(difficulty: Difficulty, level: number): number {
   const more = DIFFICULTY_TABLE[difficulty].gather - DIFFICULTY_TABLE.professional.gather;
