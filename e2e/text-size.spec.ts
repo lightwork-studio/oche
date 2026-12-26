@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
+import { GAME_CONTENT } from "../src/core/content/game";
+import { HAZARD_CONTENT } from "../src/core/content/hazards";
+import { quirkStatus } from "../src/core/content/quirks";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
@@ -12,20 +15,24 @@ import { drawNothing } from "./gpu-work";
 import { advance, expect, resizeTo, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
 
-/** How far out the board goes, its numbers included. */
-const BOARD_MM = 225;
-
 const WINDOWS = [
   [800, 600],
   [1080, 720],
   [1280, 720],
   [1280, 800],
   [1920, 1080],
+  [2560, 1080],
   [3440, 1440],
   [1280, 1024],
   [1000, 900],
   [900, 900],
+  [768, 1024],
   [600, 900],
+  [600, 901],
+  [600, 1000],
+  // Between a ratio of 749/1000 and 3/4.
+  [768, 1025],
+  [768, 1366],
 ] as const;
 
 /** What to look at: a scenario, played on to the moment it is here for. */
@@ -42,6 +49,8 @@ interface Screen {
   readonly prompts?: { readonly back: boolean; readonly pages: boolean };
   /** What must not lie over the board. It is all the screen is here for, so one full HUD beside it will do. */
   readonly clear?: string;
+  /** Whether it also has to have room for a notice. */
+  readonly withNotice?: boolean;
 }
 
 /** The screens with the most to say. Every other screen has the same parts with less in them. */
@@ -86,11 +95,13 @@ const SCREENS: readonly Screen[] = [
     scenario: "run-summary-earned",
     shows: [".hud-summary-earned", 1],
     prompts: { back: false, pages: false },
+    withNotice: true,
   },
   {
     scenario: "daily-summary",
     shows: [".hud-summary-earned", 1],
     prompts: { back: false, pages: false },
+    withNotice: true,
   },
   {
     scenario: "daily-question",
@@ -119,6 +130,7 @@ const SCREENS: readonly Screen[] = [
       "settings-tab-controls",
     ],
     prompts: { back: true, pages: true },
+    withNotice: true,
   },
 ];
 
@@ -169,7 +181,10 @@ const UNCOUNTED = {
 
 /** What a new player's first run earns, which their daily run can be. */
 const EARNED =
-  "Unlocked: Prize Cheque, Sea Legs, Brass Barrels, Encore. Achieved: First Round's on Them, Heads Turn at the Bar, On the Fixture List, Mind the Lampshade, and 4 more";
+  "Unlocked: Prize Cheque · Sea Legs · Brass Barrels · Encore. Achieved: First Round's on Them · Heads Turn at the Bar · On the Fixture List · Mind the Lampshade · and 4 more";
+
+/** The longest an achievement says of how far it is: the one with the highest goal, just before the end. */
+const GOAL = "19,999 of 20,000";
 
 /** An opponent's longest line, over their plate, and the longest notice about the save. */
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
@@ -191,6 +206,9 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
       const line = get("banter");
       line.hidden = false;
       line.textContent = banter;
+      // As it stands once it is in: until then nothing of it is to be seen.
+      line.style.setProperty("--enter", "1");
+      line.style.setProperty("--leave", "0");
       get("save-notice").hidden = notice === null;
       get("save-notice-text").textContent = notice;
       [...document.querySelectorAll(".hud-slot")].forEach((slot, i) => {
@@ -209,22 +227,10 @@ async function write(page: Page, testId: string, text: string): Promise<void> {
   }, text);
 }
 
-/** How far `selector` keeps from the middle of the board with the largest writing, in the board's millimetres. */
-async function clearOfBoard(page: Page, selector: string): Promise<number> {
-  return page.locator(selector).evaluate((e) => {
-    const root = document.querySelector<HTMLElement>("[data-text-size]");
-    const hook = window.__oche;
-    if (root === null || hook === undefined) throw new Error("no game on the page");
-    const set = root.dataset.textSize;
-    root.dataset.textSize = "largest";
-    const { left, top, right, bottom } = e.getBoundingClientRect();
-    root.dataset.textSize = set;
-    const middle = hook.boardToViewport({ x: 0, y: 0 });
-    const across = hook.boardToViewport({ x: 100, y: 0 });
-    const [x, y] = [middle.x * innerWidth, middle.y * innerHeight];
-    const away = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
-    return (away * 100) / (across.x * innerWidth - x);
-  });
+async function setHidden(page: Page, testId: string, hidden: boolean): Promise<void> {
+  await page.getByTestId(testId).evaluate((e: HTMLElement, hidden) => {
+    e.hidden = hidden;
+  }, hidden);
 }
 
 /**
@@ -233,11 +239,6 @@ async function clearOfBoard(page: Page, selector: string): Promise<number> {
  */
 async function paintNothing(page: Page): Promise<void> {
   await page.addStyleTag({ content: "html { opacity: 0 }" });
-}
-
-/** Expects `selector` to keep off the board and its numbers in the window `where`. */
-async function expectClear(page: Page, selector: string, where: string): Promise<void> {
-  expect.soft(await clearOfBoard(page, selector), where).toBeGreaterThan(BOARD_MM);
 }
 
 /** Shows the gamepad's buttons under a screen, beside the keys' caps, which they come instead of. */
@@ -263,7 +264,16 @@ async function showPrompts(page: Page, on: NonNullable<Screen["prompts"]>): Prom
   );
 }
 
-for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of SCREENS) {
+for (const {
+  scenario,
+  seed = "1",
+  atMs,
+  shows,
+  tabs = [""],
+  prompts,
+  clear,
+  withNotice = false,
+} of SCREENS) {
   test(`${scenario} fits its writing in every size and window`, async ({ page }) => {
     test.setTimeout(180_000);
     // Only the writing over the picture counts here.
@@ -279,8 +289,7 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
       await resizeTo(page, { width, height });
       if (clear !== undefined) {
         await fillLeg(page, longest(HINTS), null);
-        expect.soft(await textFaults(page), where).toEqual([]);
-        await expectClear(page, clear, where);
+        expect.soft(await textFaults(page, clear), where).toEqual([]);
         continue;
       }
       if (prompts === undefined) {
@@ -306,14 +315,146 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
           await write(page, id, DAILY_UNCOUNTED);
           await expect(page.getByTestId(id)).toBeVisible();
         }
+        if (tab === "book-tab-achievements") {
+          // In every row, since only those in view are looked at.
+          const goals = page.locator(".hud-goal-progress");
+          await expect(goals).not.toHaveCount(0);
+          await goals.evaluateAll((all, text) => {
+            for (const e of all) e.textContent = text;
+          }, GOAL);
+        }
         await showPrompts(page, prompts);
         expect.soft(await textFaults(page), `${tab} at ${where}`).toEqual([]);
+        if (tab === "" && withNotice) {
+          await write(page, "save-notice-text", NOTICE);
+          await setHidden(page, "save-notice", false);
+          expect.soft(await textFaults(page), `with a notice at ${where}`).toEqual([]);
+          await setHidden(page, "pad-prompts", true);
+          expect
+            .soft(await textFaults(page), `with a notice and the mouse at ${where}`)
+            .toEqual([]);
+          await setHidden(page, "save-notice", true);
+        }
       }
       // The title is the next window's first look again.
       if (scenario === "menu-title") await page.keyboard.press("Escape");
     }
   });
 }
+
+/** What the panel beside the leg says somebody does their own way, and what that is doing now. */
+interface Quirk {
+  readonly name: string;
+  readonly rule: boolean;
+  readonly status: readonly string[];
+}
+
+/**
+ * The most a boss's rule says while a hazard is still new, which is for the player's first two visits: at the
+ * end of the second, Hortense has a quarter shut and is fed. Her clock starts after that.
+ */
+const BUSIEST_RULE = ((): Quirk => {
+  const def = GAME_CONTENT.get("any-other-business");
+  const now = { rounds: 2, taken: 0, fed: true };
+  const status = quirkStatus(def, now, now, { follows: false, lostMs: 0 });
+  return { name: def.name, rule: true, status };
+})();
+
+/** Has that panel say `quirk`. */
+async function sayQuirk(page: Page, quirk: Quirk): Promise<void> {
+  await page.getByTestId("quirk").evaluate((panel: HTMLElement, { name, rule, status }) => {
+    panel.dataset.rule = String(rule);
+    panel.querySelector(".hud-quirk-name")?.replaceChildren(name);
+    const doing = panel.querySelector<HTMLElement>(".hud-quirk-status");
+    if (doing === null) throw new Error("the panel has no status");
+    doing.hidden = status.length === 0;
+    doing.replaceChildren(
+      ...status.map((line) => {
+        const e = document.createElement("div");
+        e.textContent = line;
+        return e;
+      }),
+    );
+  }, quirk);
+}
+
+/** Has the hazards' notes say the tallest texts any hazard has, with the largest writing in this window. */
+async function sayTallest(page: Page): Promise<void> {
+  await setSize(page, "largest");
+  await page.locator(".hud-hazard-about").evaluateAll(
+    (notes, hazards) => {
+      const write = (note: Element, [name, description]: readonly [string, string]): number => {
+        note.querySelector("strong")?.replaceChildren(name);
+        note.querySelector("span")?.replaceChildren(description);
+        return note.getBoundingClientRect().height;
+      };
+      // Of those as tall as each other, the one with the most to say takes another line first.
+      const tallest = hazards
+        .map((says) => ({ says, height: Math.max(...notes.map((note) => write(note, says))) }))
+        .sort((a, b) => b.height - a.height || b.says[1].length - a.says[1].length);
+      notes.forEach((note, i) => {
+        const next = tallest[i];
+        if (next !== undefined) write(note, next.says);
+      });
+    },
+    HAZARD_CONTENT.map((h) => [h.name, h.description] as const),
+  );
+}
+
+test("the longest notes of two hazards have room in a squarer and in a tall window", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("habit-shuts-up-shop", "1"));
+  await waitForReady(page);
+  await advance(page, 600);
+  await paintNothing(page);
+  await expect(page.locator(".hud-hazard-about")).toHaveCount(2);
+  const habit: Quirk = {
+    name: await page.getByTestId("quirk-name").innerText(),
+    rule: false,
+    status: [await page.getByTestId("quirk-status").innerText()],
+  };
+  for (const [width, height] of [
+    [800, 600],
+    [1024, 768],
+    [1080, 810],
+    [1280, 1024],
+    [1080, 900],
+    [1000, 900],
+    [900, 900],
+    [768, 1024],
+    [600, 900],
+    [600, 901],
+    [600, 910],
+    [600, 1000],
+    [600, 1028],
+    [600, 1029],
+    [768, 1366],
+    [1080, 1920],
+  ] as const) {
+    await resizeTo(page, { width, height });
+    await fillLeg(page, longest(HINTS), null);
+    await sayTallest(page);
+    // The habit is doing something, or it says what to do about it. A boss's rule does two things at once.
+    for (const quirk of [BUSIEST_RULE, { ...habit, status: [] }, habit]) {
+      await sayQuirk(page, quirk);
+      const where = `${width}x${height}, "${[quirk.name, ...quirk.status].join(" / ")}"`;
+      expect.soft(await textFaults(page, ".hud-hazard-notes"), where).toEqual([]);
+    }
+    // Where there is no room for both, the opponent makes way and never the notes.
+    expect
+      .soft(await page.getByTestId("banter").isVisible(), `a line at ${width}x${height}`)
+      .toBe(width / height <= 7 / 12);
+    // Over a notice about the save they stand elsewhere, and other texts may be the tallest there.
+    await fillLeg(page, longest(HINTS), NOTICE);
+    await sayTallest(page);
+    expect
+      .soft(await textFaults(page, ".hud-hazard-notes"), `${width}x${height}, with a notice`)
+      .toEqual([]);
+  }
+});
 
 // The card at its end has the parts of the pause's, with less in them.
 test("the lesson fits its writing in every size and window", async ({ page }) => {
@@ -340,8 +481,7 @@ test("the lesson fits its writing in every size and window", async ({ page }) =>
   for (const [width, height] of WINDOWS) {
     const where = `the leg at ${width}x${height}`;
     await resizeTo(page, { width, height });
-    expect.soft(await textFaults(page), where).toEqual([]);
-    await expectClear(page, ".hud-lesson", where);
+    expect.soft(await textFaults(page, ".hud-lesson"), where).toEqual([]);
   }
   await expect(page.getByTestId("lesson-text")).toHaveText(LESSON_LINE);
 });
@@ -374,4 +514,168 @@ test("the arrow keys get to all of a shop that the largest writing makes too lon
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
   await expect(lastSet).toBeInViewport({ ratio: 0.9 });
   await expect(sets).not.toBeFocused();
+});
+
+test("the arrow keys get to all of a shop in one column, with its ways on always there", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.addInitScript(() =>
+    localStorage.setItem("oche.settings", JSON.stringify({ version: 1, textSize: "large" })),
+  );
+  await page.setViewportSize({ width: 1280, height: 1024 });
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  const lastSet = page.getByTestId("shop-sets").locator("li").last();
+  const ways = [page.getByTestId("shop-reroll"), page.getByTestId("shop-continue")];
+  const waysShow = async (): Promise<void> => {
+    for (const way of ways) await expect(way).toBeInViewport({ ratio: 1 });
+  };
+  await waysShow();
+  await expect(lastSet).not.toBeInViewport({ ratio: 0.9 });
+  const inWays = (): Promise<boolean> =>
+    page.evaluate(() => document.activeElement?.closest(".hud-shop-foot") != null);
+  // Down through the offers and the player's upgrades to the sets, and from there to the buttons.
+  let seen = false;
+  for (let i = 0; i < 24 && !(await inWays()); i++) {
+    await page.keyboard.press("ArrowDown");
+    seen ||= await page.getByTestId("shop-sets").evaluate((e) => e === document.activeElement);
+  }
+  expect(seen, "the sets had the focus").toBe(true);
+  await expect(lastSet).toBeInViewport({ ratio: 0.9 });
+  expect(await inWays()).toBe(true);
+  await waysShow();
+});
+
+/** The windows and sizes in which the shop is one column that scrolls behind its two ways on. */
+const ONE_COLUMN = [
+  [900, 900, "normal"],
+  [1000, 900, "normal"],
+  [1280, 1024, "large"],
+  [768, 1024, "large"],
+  [768, 1024, "largest"],
+] as const;
+
+async function setSize(page: Page, size: string): Promise<void> {
+  await page.evaluate((size) => {
+    const root = document.querySelector<HTMLElement>("[data-text-size]");
+    if (root === null) throw new Error("no HUD on the page");
+    root.dataset.textSize = size;
+  }, size);
+}
+
+/** Scrolls the shop's one column to `share` of the way, and says how much of it there is to scroll. */
+async function scrollShop(page: Page, share: number): Promise<number> {
+  return page.locator(".hud-shop-body").evaluate((e, share) => {
+    const most = e.scrollHeight - e.clientHeight;
+    e.scrollTop = share * most;
+    return most;
+  }, share);
+}
+
+test("left and right go between a shop's two ways on, wherever its one column is scrolled to", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  const reroll = page.getByTestId("shop-reroll");
+  const onward = page.getByTestId("shop-continue");
+  for (const [width, height, size] of ONE_COLUMN) {
+    await resizeTo(page, { width, height });
+    await setSize(page, size);
+    for (const share of [0, 0.5, 1]) {
+      const where = `${width}x${height}, ${size}, scrolled ${share}`;
+      expect(await scrollShop(page, share), where).toBeGreaterThan(20);
+      await onward.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect.soft(reroll, `left at ${where}`).toBeFocused();
+      await reroll.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect.soft(onward, `right at ${where}`).toBeFocused();
+    }
+  }
+});
+
+test("the shop's one column fits its writing wherever it is scrolled to", async ({ page }) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await paintNothing(page);
+  for (const [width, height, size] of ONE_COLUMN) {
+    await resizeTo(page, { width, height });
+    await setSize(page, size);
+    // In small steps, so that every row comes by what is over the list and under it.
+    for (let share = 0.125; share <= 1; share += 0.125) {
+      expect(await scrollShop(page, share)).toBeGreaterThan(20);
+      const where = `${width}x${height}, ${size}, scrolled ${share}`;
+      expect.soft(await textFaults(page), where).toEqual([]);
+    }
+  }
+});
+
+test("a shop at the ratio between its two layouts has only one of them", async ({ page }) => {
+  test.setTimeout(60_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  /** How much the counter and the sets hide, each on its own. */
+  const hidden = (): Promise<number[]> =>
+    page
+      .locator(".hud-shop-goods, .hud-shop-sets")
+      .evaluateAll((all) => all.map((e) => e.scrollHeight - e.clientHeight));
+  for (const width of [1248, 1249]) {
+    await resizeTo(page, { width, height: 1000 });
+    expect(await hidden(), `${width}x1000`).toEqual([0, 0]);
+  }
+});
+
+test("the arrow keys get to the end of a counter that ends in free slots", async ({ page }) => {
+  test.setTimeout(60_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop", "1"));
+  await waitForReady(page);
+  await resizeTo(page, { width: 1280, height: 720 });
+  await setSize(page, "largest");
+  const goods = page.locator(".hud-shop-goods");
+  const under = (): Promise<number> =>
+    goods.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop);
+  expect(await under()).toBeGreaterThan(10);
+  await page.getByTestId("shop-buy-1").focus();
+  for (let i = 0; i < 12 && (await under()) > 1; i++) await page.keyboard.press("ArrowDown");
+  expect(await under(), "what is still hidden").toBeLessThanOrEqual(1);
+  const last = page.getByTestId("shop-owned").locator("li").last();
+  await expect(last).toHaveText("Free slot");
+  await expect(last).toBeFocused();
+  // From there the focus goes on as from any other control.
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator(".hud-shop button:focus")).toHaveCount(1);
+});
+
+test("Enter doesn't leave the shop from what is only read there", async ({ page }) => {
+  test.setTimeout(60_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop", "1"));
+  await waitForReady(page);
+  await resizeTo(page, { width: 1280, height: 720 });
+  await setSize(page, "largest");
+  const shop = page.getByTestId("shop");
+  const free = page.getByTestId("shop-owned").locator("li").last();
+  const sets = page.locator(".hud-shop-sets");
+  for (const read of [free, sets]) {
+    await expect(read).toHaveAttribute("tabindex", "0");
+    await read.focus();
+    await page.keyboard.press("Enter");
+    await advance(page, 200);
+    await expect(shop).toBeVisible();
+    await expect(read).toBeFocused();
+  }
+  // With the focus on nothing in the shop, it is the way on.
+  await sets.evaluate((e) => e.blur());
+  await page.keyboard.press("Enter");
+  await advance(page, 200);
+  await expect(shop).toBeHidden();
 });

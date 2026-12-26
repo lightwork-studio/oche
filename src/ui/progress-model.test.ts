@@ -15,6 +15,7 @@ import {
   type HudBook,
   type HudProgressInput,
   PROGRESS_NOT_SAVING,
+  resetQuestion,
   SUMMARY_NAMES,
   toastsOf,
 } from "./progress-model";
@@ -208,14 +209,29 @@ describe("what was just earned", () => {
     const name = (id: string): string =>
       hasStyle(id) ? styleOf(id).name : GAME_CONTENT.get(id).name;
     expect(earnedInRun(input({ profile, run: 2 }))).toEqual([
-      { label: "Unlocked", value: `${name("prize-cheque")}, ${name("second-wind")}` },
+      { label: "Unlocked", value: `${name("prize-cheque")} · ${name("second-wind")}` },
     ]);
     expect(earnedInRun(input({ profile, run: 9 }))).toEqual([]);
 
     const many = { ...profile, unlocks: UNLOCKS.map(({ id }) => ({ id, run: 3 })) };
     const [unlocked] = earnedInRun(input({ profile: many, run: 3 }));
     const shown = UNLOCKS.slice(0, SUMMARY_NAMES).map((u) => name(u.id));
-    expect(unlocked?.value).toBe(`${shown.join(", ")}, and ${UNLOCKS.length - SUMMARY_NAMES} more`);
+    expect(unlocked?.value).toBe(
+      `${shown.join(" · ")} · and ${UNLOCKS.length - SUMMARY_NAMES} more`,
+    );
+  });
+
+  it("shows where a name with a comma ends in the summary", () => {
+    const names = ["New Lampshade, Please", "They Heard It Next Door", "My Double, That One"];
+    const achievements = names.map((n) => {
+      const id = ACHIEVEMENTS.find((a) => a.name === n)?.id;
+      if (id === undefined) throw new Error(`no achievement called ${n}`);
+      return { id, run: 2 };
+    });
+    const [achieved] = earnedInRun(
+      input({ profile: { ...played(), unlocks: [], achievements }, run: 2 }),
+    );
+    expect(achieved?.value.split(" · ")).toEqual(names);
   });
 
   it("leaves out of the last run's summary what was met before the game had it", () => {
@@ -229,5 +245,24 @@ describe("what was just earned", () => {
     const summary = earnedInRun(input({ profile, run }));
     expect(summary).toEqual(earnedInRun(input({ profile: before, run })));
     expect(summary[0]?.value).toContain(GAME_CONTENT.get("wild-double").name);
+  });
+});
+
+describe("the question before a reset", () => {
+  it("names all it clears, and only the runs there are", () => {
+    const clears = "Clear your stats, unlocks, achievements and daily scores for good?";
+    expect(resetQuestion({ inRun: false, saved: 0 })).toBe(clears);
+    expect(resetQuestion({ inRun: false, saved: 1 })).toBe(
+      `${clears} Your saved run can be played on, but won't count.`,
+    );
+    expect(resetQuestion({ inRun: false, saved: 2 })).toBe(
+      `${clears} Your saved runs can be played on, but won't count.`,
+    );
+    expect(resetQuestion({ inRun: true, saved: 0 })).toBe(
+      `${clears} The run you're in goes on, but won't count.`,
+    );
+    expect(resetQuestion({ inRun: true, saved: 1 })).toBe(
+      `${clears} The run you're in and your saved one go on, but won't count.`,
+    );
   });
 });

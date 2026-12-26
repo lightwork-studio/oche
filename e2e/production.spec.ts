@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { characterOf } from "../src/core/content/cast";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { PRODUCTION_DIR, TEST_BUILD_DIR } from "./paths";
@@ -46,6 +47,110 @@ test.describe("production build", () => {
       const leaks = production.filter((f) => f.text.includes(marker)).map((f) => f.file);
       expect(leaks, `production files that contain "${marker}"`).toEqual([]);
     }
+  });
+
+  test("shows its name while it loads, until the game is there", async ({ page }) => {
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route(/\/assets\/index-.*\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`, { waitUntil: "commit" });
+    const loading = page.locator("#loading");
+    await expect(loading).toBeVisible();
+    expect(await loading.innerText()).toMatch(/^Oche\s+Loading$/);
+    const top = async (name: Locator) => (await name.boundingBox())?.y ?? Number.NaN;
+    const before = await top(page.locator("#loading-name"));
+    letGo();
+    await expect(page.getByTestId("title")).toBeVisible();
+    // The title's own name comes up about where that one was. It is lower for a new player, and higher for one
+    // with a run to go on with.
+    expect(Math.abs((await top(page.locator(".hud-menu-name"))) - before)).toBeLessThan(40);
+    await expect(loading).toHaveCount(0);
+  });
+
+  test("says so when its script can't be loaded", async ({ page, pageErrors }) => {
+    await page.route(/\/assets\/index-.*\.js$/, (route) => route.abort());
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+    await expect(page.getByRole("alert")).toHaveText(
+      "The game couldn't be loaded. Check your connection, then load this page again.",
+    );
+    await expect(page.locator("#loading-wait")).toBeHidden();
+    // The browser logs the request the test stopped.
+    await expect.poll(() => pageErrors).toEqual([expect.stringContaining("ERR_FAILED")]);
+    pageErrors.length = 0;
+  });
+
+  for (const [how, body] of [
+    ["can't be read", "this isn't a script"],
+    ["stops as it starts", 'throw new Error("too old")'],
+  ] as const) {
+    test(`says so when its script ${how}, and doesn't blame the connection`, async ({
+      page,
+      pageErrors,
+    }) => {
+      await page.route(/\/assets\/index-.*\.js$/, (route) =>
+        route.fulfill({ contentType: "text/javascript", body }),
+      );
+      await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+      await expect(page.getByRole("alert")).toHaveText(
+        "The game couldn't start. Load this page again. If that doesn't help, update your browser or try another one.",
+      );
+      await expect(page.locator("#loading-wait")).toBeHidden();
+      await expect.poll(() => pageErrors).toHaveLength(1);
+      pageErrors.length = 0;
+    });
+  }
+
+  test("says what helps in the desktop game when its script can't be loaded or read", async ({
+    page,
+    pageErrors,
+  }) => {
+    await page.addInitScript(() => Object.assign(window, { ocheDesktop: {} }));
+    for (const lost of [true, false]) {
+      await page.route(/\/assets\/index-.*\.js$/, (route) =>
+        lost
+          ? route.abort()
+          : route.fulfill({ contentType: "text/javascript", body: "this isn't a script" }),
+      );
+      await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
+      await expect(page.getByRole("alert")).toHaveText(
+        "The game couldn't start. Start it again. If that doesn't help, install it again.",
+      );
+      await expect(page.locator("#loading-wait")).toBeHidden();
+      await expect.poll(() => pageErrors).toHaveLength(1);
+      pageErrors.length = 0;
+      await page.unrouteAll();
+    }
+  });
+
+  test("shows its name before the script that watches the loading is there, and says the same later", async ({
+    page,
+    pageErrors,
+  }) => {
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route("**/loading.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.route(/\/assets\/index-.*\.js$/, (route) => route.abort());
+    await page.goto(`http://localhost:${PRODUCTION_PORT}/`, { waitUntil: "commit" });
+    await expect
+      .poll(() =>
+        page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length),
+      )
+      .toBe(1);
+    await expect(page.locator("#loading-wait")).toBeVisible();
+    letGo();
+    await expect(page.getByRole("alert")).toContainText("The game couldn't be loaded.");
+    await expect.poll(() => pageErrors).toHaveLength(1);
+    pageErrors.length = 0;
   });
 
   test("runs the game without the hook, even when the URL asks for a scenario", async ({

@@ -1,7 +1,19 @@
 import type { Page } from "@playwright/test";
 import { checksumOf, SAVE_FORMAT, SAVE_VERSION } from "../src/core/run/save";
 import type { Vec2 } from "../src/core/vec2";
-import { advance, expect, pickStyle, readState, scenarioUrl, test, waitForReady } from "./support";
+import { hold, PAD, plugIn, tap } from "./gamepad";
+import {
+  advance,
+  drawFrame,
+  expect,
+  pickStyle,
+  readState,
+  resizeTo,
+  scenarioUrl,
+  settingsPage,
+  test,
+  waitForReady,
+} from "./support";
 
 type State = Awaited<ReturnType<typeof readState>>;
 type Game = NonNullable<State["game"]>;
@@ -125,6 +137,19 @@ test.describe("the menus", () => {
     const first = await playLeg(page);
     expect(first.result?.winner).toBe(0);
     await expect(page.getByTestId("result-action")).toHaveText("Next leg");
+    // What it earned stands out over the result, but not over the settings.
+    const earned = page.getByTestId("earned");
+    await expect(earned.locator(".hud-earned-note")).not.toHaveCount(0);
+    await expect(earned).toHaveAttribute("data-over", "true");
+    await page.getByTestId("settings-button").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("settings-panel")).toBeVisible();
+    await expect(earned).toHaveAttribute("data-over", "false");
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(earned).toHaveAttribute("data-over", "true");
+    // The card ignores a press in its first moment, and right after the settings.
+    await advance(page, 600);
     await clickButton(page, "result-action");
     await advance(page, GUARD_MS);
 
@@ -155,6 +180,8 @@ test.describe("the menus", () => {
     expect(lost.result?.winner).toBe(1);
     expect(lost.scores[0]).toBe(501);
     await expect(page.getByTestId("result-action")).toHaveText("Run over");
+    // The card ignores a press in its first moment.
+    await advance(page, 400);
     await clickButton(page, "result-action");
     await advance(page, 20);
 
@@ -171,12 +198,83 @@ test.describe("the menus", () => {
       stats: { legsWon: 1, legsPlayed: 2 },
     });
 
-    // Escape backs out to the title, which has no run to continue: this one is over.
+    // Escape backs out to the title, which has no run to continue: this one is over. Not at once: a double
+    // click on the last result may land on the summary's button.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await advance(page, GUARD_MS);
     await page.keyboard.press("Escape");
     await advance(page, 20);
     await expect(page.getByTestId("title")).toBeVisible();
     await expect(page.getByTestId("continue-run")).toBeHidden();
     expect((await readState(page)).run).toMatchObject({ screen: "title", canContinue: false });
+  });
+
+  test("show a finished run's summary once, after quitting at its result or closing the game", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto("/?seed=missed-e2e");
+    await waitForReady(page);
+    // One loss ends a run on Saturday.
+    await clickButton(page, "new-run");
+    await advance(page, GUARD_MS);
+    await clickButton(page, "night-saturday");
+    await clickButton(page, "style-house-darts");
+    await advance(page, 600);
+    await playLeg(page, WIDE);
+    await expect(page.getByTestId("result-action")).toHaveText("Run over");
+    const totals = (await readState(page)).run?.profile?.totals;
+    expect(totals).toMatchObject({ runs: 1 });
+
+    // Quitting there, even with a double click, leads to the summary, and then to the title.
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await clickButton(page, "quit-to-menu");
+    await advance(page, 20);
+    await expect(page.getByTestId("screen-title")).toHaveText("Run over");
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await advance(page, GUARD_MS);
+    await page.keyboard.press("Escape");
+    await advance(page, 20);
+    await expect(page.getByTestId("title")).toBeVisible();
+    await page.reload();
+    await waitForReady(page);
+    await expect(page.getByTestId("title")).toBeVisible();
+    expect((await readState(page)).run?.profile?.totals).toEqual(totals);
+
+    // The daily run has a spare leg. The game is closed on the last result.
+    await clickButton(page, "daily-run");
+    await advance(page, 600);
+    await playLeg(page, WIDE);
+    await advance(page, GUARD_MS);
+    await clickButton(page, "result-action");
+    await advance(page, 600);
+    await playLeg(page, WIDE);
+    expect((await readState(page)).run).toMatchObject({ status: "lost", screen: null });
+    await page.reload();
+    await waitForReady(page);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    const missed = (await readState(page)).run;
+    expect(missed).toMatchObject({
+      screen: "summary",
+      status: "lost",
+      profile: { totals: { runs: 2 } },
+    });
+    expect(missed?.daily).not.toBeNull();
+    // It comes up again until it has been on show for a moment.
+    await page.reload();
+    await waitForReady(page);
+    await expect(page.getByTestId("run-screen")).toBeVisible();
+    await advance(page, GUARD_MS);
+    await page.reload();
+    await waitForReady(page);
+    await advance(page, 100);
+    await expect(page.getByTestId("title")).toBeVisible();
+    expect((await readState(page)).run?.profile?.totals).toEqual(missed?.profile?.totals);
   });
 
   test("pause with Escape or when the window loses the focus, and nothing moves until resumed", async ({
@@ -266,6 +364,191 @@ test.describe("the menus", () => {
     await page.mouse.click(x, y);
     await advance(page, 20);
     expect((await game(page)).darts).toHaveLength(2);
+  });
+
+  test("the settings opened at the oche stop the game and cover the board, and it goes on as they close", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto(scenarioUrl("run-start", "gear-e2e"));
+    await waitForReady(page);
+    const panel = page.getByTestId("settings-panel");
+    const gear = page.getByTestId("settings-button");
+    const timer = async () => (await game(page)).timer?.leftMs ?? 0;
+    /** Those of the board's middle, its trebles and its doubles that can be seen. */
+    const bedsInView = async (over: string) => {
+      await drawFrame(page);
+      return page.evaluate((over) => {
+        const beds = [0, 103, 166].flatMap((r) =>
+          Array.from({ length: 8 }, (_, i) => ({
+            x: r * Math.sin((i * Math.PI) / 4),
+            y: r * Math.cos((i * Math.PI) / 4),
+          })),
+        );
+        return beds.filter((bed) => {
+          const at = window.__oche?.boardToViewport(bed) ?? { x: 0, y: 0 };
+          const top = document.elementFromPoint(at.x * innerWidth, at.y * innerHeight);
+          return top?.closest(over) == null;
+        });
+      }, over);
+    };
+    await throwDart(page, TREBLE_20);
+    await advance(page, 1000);
+
+    // Much longer than a visit has, on every page of them.
+    await gear.click();
+    await expect(panel).toBeVisible();
+    await advance(page, 20);
+    await drawFrame(page);
+    const before = await readState(page);
+    expect(before.run).toMatchObject({ paused: true, screen: null });
+    expect(before.audio.scene?.mood).toBe("paused");
+    for (const to of ["picture", "game", "controls"] as const) {
+      await settingsPage(page, to);
+      await advance(page, 20_000);
+    }
+    const after = await readState(page);
+    expect(after.game).toEqual(before.game);
+    expect(after.clock.frame).toBe(before.clock.frame);
+    // Nothing of the board to line a dart up on, as behind the pause menu.
+    await expect(page.getByTestId("reticle")).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeHidden();
+    for (const [width, height] of [
+      [1280, 720],
+      [800, 600],
+      [600, 1000],
+    ] as const) {
+      await resizeTo(page, { width, height });
+      expect(await bedsInView('[data-testid="settings-panel"]'), `${width}×${height}`).toEqual([]);
+    }
+    await resizeTo(page, { width: 1280, height: 720 });
+
+    // It goes on where it was. Neither the click that closes them nor its double click throws a dart.
+    await page.mouse.click(300, 300, { clickCount: 2 });
+    await advance(page, 20);
+    await expect(panel).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeHidden();
+    expect((await readState(page)).run?.paused).toBe(false);
+    expect((await game(page)).darts).toHaveLength(1);
+    const left = await timer();
+    expect(left).toBeLessThan(before.game?.timer?.leftMs ?? 0);
+    expect(left).toBeGreaterThan((before.game?.timer?.leftMs ?? 0) - 100);
+    // Nor does the key, though it throws at the oche too.
+    await gear.click();
+    await settingsPage(page, "controls");
+    await page.getByTestId("bind-throw-hand").click();
+    await page.keyboard.press("KeyT");
+    await page.getByTestId("bind-back-hand").click();
+    await page.keyboard.press("KeyT");
+    await page.keyboard.press("KeyT");
+    await expect(panel).toBeHidden();
+    await advance(page, 100);
+    expect(await game(page)).toMatchObject({ phase: "aiming", dartsLeft: 2 });
+    await advance(page, 500);
+    await page.keyboard.press("KeyT");
+    await advance(page, 20);
+    const flying = await game(page);
+    expect(flying.phase).toBe("flight");
+
+    // A dart in the air waits as well.
+    await gear.click();
+    await advance(page, 5000);
+    expect(await game(page)).toEqual(flying);
+    // The window loses the focus: then the pause menu is what they lead back to.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await advance(page, 20);
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId("volume")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await advance(page, 5000);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    await expect(page.getByTestId("resume")).toBeFocused();
+    expect(await game(page)).toEqual(flying);
+    await page.keyboard.press("Enter");
+    await advance(page, 1000);
+    expect((await game(page)).darts).toHaveLength(2);
+  });
+
+  test("the settings at the oche dim neither the gamepad's buttons nor a notice, whose OK still works", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await plugIn(page);
+    await page.goto(scenarioUrl("board-default", "1"));
+    await page.evaluate(() => localStorage.setItem("oche.save.run", "{ not a run"));
+    await page.goto("/?seed=gear-notice");
+    await waitForReady(page);
+    await page.getByTestId("new-run").click();
+    await pickStyle(page);
+    await advance(page, 600);
+    const notice = page.getByTestId("save-notice");
+    await expect(notice).toContainText("Your saved run couldn't be read");
+
+    await page.getByTestId("settings-button").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("settings-panel")).toBeVisible();
+    await tap(page, PAD.down);
+    await expect(page.getByTestId("settings-veil")).toBeVisible();
+    await expect(page.getByTestId("pad-prompts")).toBeVisible();
+    const covered = await page.evaluate(() =>
+      ["pad-prompts", "save-notice"].filter((id) => {
+        const part = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        if (part === null) return true;
+        // Only what takes the pointer is found at a point.
+        part.style.pointerEvents = "auto";
+        const { left, top, width, height } = part.getBoundingClientRect();
+        const there = document.elementFromPoint(left + width / 2, top + height / 2);
+        part.style.pointerEvents = "";
+        return !part.contains(there);
+      }),
+    );
+    expect(covered).toEqual([]);
+
+    await page.getByTestId("save-notice-dismiss").click();
+    await advance(page, 20);
+    await expect(notice).toBeHidden();
+    await advance(page, 600);
+    expect((await game(page)).darts).toEqual([]);
+  });
+
+  test("the settings let go of a dart gripped for a flick, and stop the lesson's clock too", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await plugIn(page);
+    await page.goto("/?seed=gear-lesson");
+    await waitForReady(page);
+    await page.getByTestId("start-lesson").click();
+    await advance(page, 700);
+    await page.getByTestId("settings-button").click();
+    await settingsPage(page, "game");
+    await page.getByTestId("flick").click();
+    const before = await game(page);
+    await advance(page, 30_000);
+    expect(await game(page)).toEqual(before);
+    // Off with the gamepad, whose trigger throws nothing by it.
+    await hold(page, PAD.rightTrigger);
+    await tap(page, PAD.b);
+    await expect(page.getByTestId("settings-panel")).toBeHidden();
+    await expect(page.getByTestId("pause")).toBeHidden();
+    await advance(page, 600);
+    expect(await game(page)).toMatchObject({ phase: "aiming", darts: [] });
+
+    // The gear from the keyboard, in the middle of a push.
+    await page.mouse.move(640, 250);
+    await page.mouse.down();
+    await advance(page, 20);
+    expect((await readState(page)).controls?.gripped).toBe(true);
+    await page.getByTestId("settings-button").focus();
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    await drawFrame(page);
+    expect((await readState(page)).controls?.gripped).toBe(false);
+    await page.mouse.move(640, 100);
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+    await advance(page, 600);
+    expect(await game(page)).toMatchObject({ phase: "aiming", darts: [] });
   });
 
   test("quit to the title saves first, Continue picks the run up, and New run asks before replacing it", async ({
@@ -452,6 +735,63 @@ test.describe("the menus", () => {
     await advance(page, 20);
     await expect(page.getByTestId("title-note")).toHaveText(note);
     await expect(page.getByTestId("continue-run")).toBeHidden();
+  });
+
+  test("without a picture the game stays paused, says why, and goes on once it is back", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("run-start", "1"));
+    await waitForReady(page);
+    /** Has the graphics card lose the picture, or give it back. */
+    const picture = (there: boolean): Promise<void> =>
+      page.evaluate(async (back) => {
+        const canvas = document.querySelector("canvas");
+        const holder = window as { lose?: WEBGL_lose_context | null };
+        holder.lose ??= canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context") ?? null;
+        if (canvas === null || holder.lose === null) throw new Error("no picture to lose");
+        const name = back ? "webglcontextrestored" : "webglcontextlost";
+        const heard = new Promise((r) => canvas.addEventListener(name, r, { once: true }));
+        if (back) holder.lose.restoreContext();
+        else holder.lose.loseContext();
+        await heard;
+      }, there);
+    await picture(false);
+    await advance(page, 20);
+    await expect(page.getByTestId("pause")).toBeVisible();
+    await expect(page.getByTestId("pause-held")).toHaveText(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    const resume = page.getByTestId("resume");
+    await expect(resume).toBeFocused();
+    await expect(resume).toHaveAttribute("aria-disabled", "true");
+    const { clock } = await readState(page);
+    // Neither the button nor a key goes on.
+    await resume.click({ force: true });
+    await resume.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await advance(page, 500);
+    expect((await readState(page)).run?.paused).toBe(true);
+    expect((await readState(page)).clock.frame).toBe(clock.frame);
+
+    // The title, on plain grey now, says it as well.
+    await page.getByTestId("quit-to-menu").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("title-note")).toHaveText(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    await advance(page, 400);
+    await page.getByTestId("continue-run").click();
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-held")).toBeVisible();
+
+    await picture(true);
+    await advance(page, 20);
+    await expect(page.getByTestId("pause-held")).toBeHidden();
+    await resume.click();
+    await advance(page, 100);
+    await expect(page.getByTestId("pause")).toBeHidden();
+    expect((await readState(page)).clock.frame).toBeGreaterThan(clock.frame);
   });
 
   test("a save from a newer version: the title says so, and the run played doesn't overwrite it", async ({

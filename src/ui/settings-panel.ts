@@ -6,6 +6,7 @@ import { createBindingRows, type ListenPad } from "./binding-rows";
 import { createDisplaySettings } from "./display-settings";
 import type { FocusLayer } from "./focus";
 import { GAME_NAME } from "./game-name";
+import type { ResetRuns } from "./progress-model";
 import { createResetProgress } from "./reset-progress";
 import { choice, settingNote, settingRow, toggle } from "./setting-rows";
 
@@ -54,9 +55,19 @@ export interface SettingsPanel {
 export interface SettingsPanelOptions {
   /** Clears the player's progress, and says whether it did. Left out, the panel doesn't offer it. */
   readonly onResetProgress?: (() => boolean) | undefined;
+  /** The player's unfinished runs, for the question before that. None by default. */
+  readonly resetRuns?: (() => ResetRuns) | undefined;
+  /** Called as the panel opens and closes. */
+  readonly onToggle?: ((open: boolean) => void) | undefined;
   /** Hands over the gamepad's next button, for the page of the controls. */
   readonly listenPad?: ListenPad | undefined;
 }
+
+/** What the panel says while the settings aren't saved, by why. */
+const NOT_KEPT = {
+  newer: `Your settings are from a newer version of ${GAME_NAME}, so they are kept as they are and what you change here isn't saved.`,
+  storage: `${GAME_NAME} can't save your settings here, so they only last until you close it.`,
+} as const;
 
 const PAGES = [
   ["sound", "Sound"],
@@ -120,14 +131,12 @@ export function createSettingsPanel(
     "Steadies your hand. Scores, unlocks and achievements all still count.",
     "sway-note",
   );
-  const { onResetProgress } = options;
-  const reset = onResetProgress === undefined ? null : createResetProgress(onResetProgress);
+  const { onResetProgress, resetRuns = () => ({ inRun: false, saved: 0 }) } = options;
+  const reset =
+    onResetProgress === undefined ? null : createResetProgress(onResetProgress, resetRuns);
   const bindings = createBindingRows(settings, win, options.listenPad);
 
-  const notKept = settingNote(
-    `${GAME_NAME} can't save your settings here, so they only last until you close it.`,
-    "settings-not-kept",
-  );
+  const notKept = settingNote(NOT_KEPT.storage, "settings-not-kept");
   notKept.classList.add("hud-settings-not-kept");
   notKept.setAttribute("role", "status");
 
@@ -198,6 +207,7 @@ export function createSettingsPanel(
     textSize.pick(s.textSize);
     sway.pick(s.swayAssist);
     box.dataset.muted = String(s.muted || s.volume === 0);
+    notKept.textContent = settings.newer() ? NOT_KEPT.newer : NOT_KEPT.storage;
     notKept.hidden = settings.kept() && desktop?.display.get().kept !== false;
   };
   sync();
@@ -236,6 +246,7 @@ export function createSettingsPanel(
     turnTo("sound");
     if (open) sliders[0]?.input.focus();
     else blurInside();
+    options.onToggle?.(open);
   };
   const blurInside = (): void => {
     const focused = document.activeElement;

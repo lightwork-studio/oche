@@ -329,7 +329,7 @@ export const TWIST_CONTENT: readonly ContentDef[] = Object.freeze([
     kind: "twist",
     name: "Quiet Night",
     description:
-      "Nobody in, so nothing goes wrong. But the board is narrower for you both: trebles and the finish are harder to hit.",
+      "Nobody in, so no hazards. But trebles and doubles are narrower for you both, so the finish is harder to hit.",
     rarity: "common",
     tags: ["board", "hazards"],
     effect: { type: "quiet-leg", numbers: { width: 0.75 } },
@@ -386,7 +386,7 @@ export function twistDetail(
     case "stay-on":
       return `Score ${n.points} or more to throw again`;
     case "quiet-leg":
-      return `No hazards, rings ${percent(1 - (n.width ?? 1))} narrower`;
+      return `Trebles, doubles ${percent(1 - (n.width ?? 1))} narrower`;
     case "ring-finish":
       return "Any bed can finish the leg";
     case "rowdy-house":

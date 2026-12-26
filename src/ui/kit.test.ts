@@ -373,7 +373,7 @@ describe("the UI kit's colours", () => {
     ".hud-volume::-webkit-slider-thumb { background }",
     ".hud-card { --tack }", // the brass tacks in the corners
     ".hud-result { background }", // the dark behind the cards
-    ".hud-screen { background }",
+    ".hud-screen, .hud-veil { background }",
     // Edges.
     ".hud-panel { border }",
     ".hud-badge { border }",
@@ -381,7 +381,7 @@ describe("the UI kit's colours", () => {
     ".hud-switch { border }",
     ".hud-action-quiet { border-color }",
     ".hud-action-danger { border-color }",
-    ".hud-action:disabled, .hud-action:disabled:hover { border }",
+    '.hud-action:disabled, .hud-action:disabled:hover, .hud-menu-button[aria-disabled="true"] { border }',
     '.hud-offer[data-state="sold"] { border }',
     ".hud-owned-free { border-left }",
     ".hud-setting + .hud-setting { border-top }",
@@ -494,6 +494,11 @@ describe("the panels' layers", () => {
   ])("draw .%s apart from the rest of the HUD", (name, css) => {
     const rule = css.match(new RegExp(`^\\.${name} \\{([^}]*)\\}`, "m"))?.[1];
     expect(rule).toMatch(/^\s*will-change: transform;$/m);
+  });
+
+  it("keep the light on the round gear's edge soft, which a layer of its own doesn't help", () => {
+    const rule = HUD.match(/^\.hud-gear \{([^}]*)\}/m)?.[1];
+    expect(rule).toMatch(/^\s*inset 0 1px 1px rgba/m);
   });
 
   it("keep the shop's many icons out of its panel's layer", () => {

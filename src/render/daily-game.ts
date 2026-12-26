@@ -88,6 +88,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
   const inDaily = options.start === "daily";
   const other = createRunGame(pageSeed, inDaily ? { ...options, start: "title" } : options, shared);
   if (keeper === null) {
+    shared.runs[0]?.showMissed();
     const none: Pick<DailyGame, "startDaily" | "continueDaily" | "daily"> = {
       startDaily() {},
       continueDaily() {},
@@ -133,6 +134,13 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     titleMs = 0;
     daily.newRun?.();
   };
+  /**
+   * At the title, the summary of a run that ended without the player seeing it comes up first. With one of
+   * each kind, the second comes after the first.
+   */
+  const showMissed = (): void => {
+    for (const run of [otherRun, dailySaved]) if (canStart()) run.showMissed();
+  };
   /** The room of the leg `game` is at, and the one it says is next. */
   const roomOf = ({ venue, state }: RunGame): Room => ({ venue, widest: widestRadius(state) });
   const ahead = ({ nextVenue }: RunGame): Room | null =>
@@ -157,7 +165,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
    * - **At the daily run's question,** a new one's, and then the title's. The room on show is the unfinished
    *   run's already.
    * - **While the daily run is paused,** the title's. But between two legs the next leg's stays ready, if it is
-   *   another one, since the player is more likely to go on.
+   *   another one, since the player is more likely to go on. Behind the settings (`held`) there is no way to it.
    * - **On its summary,** another try's or the new day's, whichever the button starts, since that one starts at
    *   once. A short wait on the way to the title costs the player nothing. Then the title's.
    *
@@ -171,7 +179,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     const settled = titleMs >= SCREEN_GUARD_MS;
     if (dailyOn()) {
       const next = ahead(daily);
-      if (daily.paused === true) {
+      if (daily.paused === true && !daily.held) {
         const moves = daily.screen !== "summary" && next !== null && next.venue !== on.venue;
         return moves ? next : first(roomOf(other));
       }
@@ -223,6 +231,8 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     | "dispose"
     | "newRun"
     | "back"
+    | "resume"
+    | "settingsOver"
     | "quitToMenu"
     | "dismissNotice"
     | "hudRun"
@@ -242,6 +252,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
       titleMs = Math.min(SCREEN_GUARD_MS, titleMs + dtMs);
       // Only here, where the game stands still anyway.
       if (on.paused !== true) off.standBy(dtMs);
+      showMissed();
     },
     flush() {
       other.flush();
@@ -261,6 +272,13 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     back() {
       leaving(() => (dailyOn() ? daily : other).back?.());
     },
+    // Another tab may have the run by now, and then these lead to the title too.
+    resume() {
+      leaving(() => (dailyOn() ? daily : other).resume?.());
+    },
+    settingsOver(open) {
+      leaving(() => (dailyOn() ? daily : other).settingsOver?.(open));
+    },
     quitToMenu() {
       leaving(() => (dailyOn() ? daily : other).quitToMenu?.());
     },
@@ -277,6 +295,7 @@ export function createDailyGame(pageSeed: string, options: RunSceneOptions = {})
     },
     daily: view,
   };
+  showMissed();
   return Object.defineProperties(
     {},
     { ...routed, ...Object.getOwnPropertyDescriptors(own) },

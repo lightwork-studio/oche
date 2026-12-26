@@ -11,6 +11,7 @@ import {
   parseSettings,
   SETTINGS_FILE,
   SETTINGS_VERSION,
+  type Settings,
   serializeSettings,
 } from "./settings";
 import type { TextStorage } from "./storage";
@@ -68,6 +69,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
     const calm = createSettingsStore({ storage: memoryStorage(), systemMotion: motionQuery(true) });
     expect(calm.get()).toEqual(DEFAULT_SETTINGS);
@@ -100,6 +103,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
 
     const next = createSettingsStore({ storage, systemMotion: motionQuery(false) });
@@ -179,6 +184,67 @@ describe("settings store", () => {
     });
   });
 
+  it("leaves the settings of a newer version as they are, and says so", () => {
+    const newer = { version: SETTINGS_VERSION + 1, volume: 11, glow: "blue" };
+    const storage = memoryStorage(stored(newer));
+    const text = storage.items.get(SETTINGS_FILE);
+    const page = new EventTarget();
+    const store = createSettingsStore({ storage, page });
+    expect(store.newer()).toBe(true);
+    expect(store.kept()).toBe(false);
+    expect(store.get()).toEqual(DEFAULT_SETTINGS);
+    // What the player changes holds for this session, and is written nowhere.
+    store.update({ muted: true });
+    store.see("lesson");
+    page.dispatchEvent(new Event("pagehide"));
+    store.dispose();
+    expect(store.get()).toMatchObject({ muted: true, seen: ["lesson"] });
+    expect(storage.items.get(SETTINGS_FILE)).toBe(text);
+    // Settings that make no sense aren't a newer game's, and make way.
+    for (const version of [0, "2", null]) {
+      const odd = memoryStorage(stored({ ...newer, version }));
+      const other = createSettingsStore({ storage: odd });
+      expect(other.newer(), String(version)).toBe(false);
+      other.update({ volume: 5 });
+      expect(createSettingsStore({ storage: odd }).get().volume).toBe(5);
+    }
+  });
+
+  it("writes nothing over a newer version's settings when only the game has something to note", () => {
+    const storage = memoryStorage(stored({ version: SETTINGS_VERSION + 1, volume: 11 }));
+    const write = vi.spyOn(storage, "write");
+    const page = new EventTarget();
+    const store = createSettingsStore({ storage, page });
+    store.see("lesson");
+    store.sawSummary("run", "0123abcd");
+    store.sawSummary("daily", "89ef4567");
+    store.flush();
+    page.dispatchEvent(new Event("visibilitychange"));
+    page.dispatchEvent(new Event("pagehide"));
+    store.dispose();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("finds out that settings it couldn't read are a newer version's, and tells the subscribers", () => {
+    const storage = memoryStorage(stored({ version: SETTINGS_VERSION + 1, volume: 11 }));
+    const text = storage.items.get(SETTINGS_FILE);
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    const heard: boolean[] = [];
+    store.subscribe(() => heard.push(store.newer()));
+    store.see("shop");
+    store.flush();
+    expect(store.newer()).toBe(false);
+    storage.read = read;
+    store.flush();
+    expect(heard).toEqual([true]);
+    expect(store.get().seen).toEqual(["shop"]);
+    expect(storage.items.get(SETTINGS_FILE)).toBe(text);
+  });
+
   it("keeps the valid fields and defaults the broken ones", () => {
     const store = createSettingsStore({
       storage: memoryStorage(
@@ -210,6 +276,8 @@ describe("settings store", () => {
       textSize: "normal",
       swayAssist: "off",
       seen: [],
+      runSummary: null,
+      dailySummary: null,
     });
   });
 
@@ -285,8 +353,10 @@ describe("settings store", () => {
     const table = tableOf(store.get().bindings);
     expect(table.breathe.keys).toEqual(BINDINGS.breathe.keys);
     expect(table.reroll.keys).toEqual(BINDINGS.reroll.keys);
-    // The next change stores the file without Ctrl.
+    // The next change of the keys stores the file without Ctrl.
     store.update({ volume: 40 });
+    expect(createSettingsStore({ storage }).get()).toEqual({ ...read, volume: 40 });
+    store.update({ bindings: store.get().bindings });
     expect(storage.items.get(SETTINGS_FILE)).not.toContain("Control");
     expect(createSettingsStore({ storage }).get()).toEqual({ ...read, volume: 40 });
   });
@@ -305,6 +375,8 @@ describe("settings store", () => {
       textSize: "largest",
       swayAssist: "some",
       seen: ["lesson", "bust"],
+      runSummary: "0123abcd",
+      dailySummary: "89ef4567",
     } as const;
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
     expect(parseSettings(serializeSettings(DEFAULT_SETTINGS))).toEqual(DEFAULT_SETTINGS);
@@ -387,6 +459,8 @@ describe("settings store", () => {
       textSize: "large",
       swayAssist: "strong",
       seen: ["shop"],
+      runSummary: "0123abcd",
+      dailySummary: null,
     };
     const storage = memoryStorage(stored({ version: SETTINGS_VERSION, ...before }));
     const text = storage.items.get(SETTINGS_FILE);
@@ -405,6 +479,141 @@ describe("settings store", () => {
     const after = { ...before, volume: 60, music: 5, reducedMotion: false };
     expect(store.get()).toEqual(after);
     expect(createSettingsStore({ storage }).get()).toEqual(after);
+  });
+
+  it("stores only its own changes, on top of what another tab has stored since", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 70, seen: ["lesson"] }),
+    );
+    const first = createSettingsStore({ storage });
+    const second = createSettingsStore({ storage });
+    const heard: number[] = [];
+    second.subscribe(() => heard.push(second.get().volume));
+    first.update({ volume: 65 });
+    first.see("shop");
+    first.flush();
+    second.see("bust");
+    second.update({ muted: true });
+    const both = { volume: 65, muted: true, seen: ["lesson", "shop", "bust"] };
+    expect(createSettingsStore({ storage }).get()).toMatchObject(both);
+    // What came in from the other tab holds here too, and whoever goes by it hears.
+    expect(second.get()).toMatchObject(both);
+    expect(heard).toEqual([65]);
+    first.update({ volume: 30 });
+    second.see("hazard");
+    second.flush();
+    expect(heard).toEqual([65, 30]);
+    expect(createSettingsStore({ storage }).get()).toMatchObject({ volume: 30, muted: true });
+  });
+
+  it("stores what the game notes by itself without undoing what another tab changed", () => {
+    // Every other setting, changed in the tab that isn't looked at.
+    const changed: Omit<Settings, "seen" | "dailySummary"> = {
+      volume: 12,
+      effects: 34,
+      music: 56,
+      crowd: 78,
+      muted: true,
+      reducedMotion: true,
+      throwing: "flick",
+      bindings: { throw: { hand: "KeyF" }, breathe: { pad: 5 } },
+      colours: "safe",
+      textSize: "largest",
+      swayAssist: "strong",
+      runSummary: "0123abcd",
+    };
+    const storage = memoryStorage();
+    const page = new EventTarget();
+    const idle = createSettingsStore({ storage, page });
+    createSettingsStore({ storage }).update(changed);
+    idle.see("lesson");
+    idle.sawSummary("daily", "89ef4567");
+    page.dispatchEvent(new Event("pagehide"));
+    const after = { ...changed, seen: ["lesson"], dailySummary: "89ef4567" };
+    expect(createSettingsStore({ storage }).get()).toEqual(after);
+  });
+
+  it("keeps values it doesn't know in fields it does, which a newer build stored", () => {
+    const newer = {
+      ...{ version: SETTINGS_VERSION, volume: 20, colours: "deuter", textSize: "huge" },
+      ...{ throwing: "swipe", seen: ["lesson", "career"] },
+      bindings: { zoom: { hand: "KeyZ" }, throw: { hand: "KeyF" } },
+    };
+    const storage = memoryStorage(stored(newer));
+    const now = (): unknown => JSON.parse(storage.items.get(SETTINGS_FILE) ?? "");
+    const store = createSettingsStore({ storage });
+    store.update({ muted: true });
+    expect(now()).toEqual({ ...newer, muted: true });
+    store.see("bust");
+    store.update({ colours: "safe", bindings: { reroll: { hand: "KeyT" } } });
+    expect(now()).toEqual({
+      ...newer,
+      ...{ muted: true, colours: "safe" },
+      seen: ["lesson", "career", "bust"],
+      bindings: { zoom: { hand: "KeyZ" }, reroll: { hand: "KeyT" } },
+    });
+    // A file that is of no use gets all of them.
+    storage.items.set(SETTINGS_FILE, "{ damaged");
+    store.update({ muted: false });
+    expect(now()).toEqual({ version: SETTINGS_VERSION, ...store.get() });
+  });
+
+  it("keeps fields it doesn't know, which another build of the game stored", () => {
+    const other = { version: SETTINGS_VERSION, volume: 20, glow: "blue" };
+    const storage = memoryStorage(stored(other));
+    const store = createSettingsStore({ storage });
+    store.see("lesson");
+    store.flush();
+    store.update({ muted: true });
+    const text = storage.items.get(SETTINGS_FILE) ?? "";
+    expect(JSON.parse(text)).toMatchObject({ ...other, muted: true, seen: ["lesson"] });
+  });
+
+  it("goes on from its own settings when the file is gone or damaged since", () => {
+    for (const text of [null, "{ damaged"]) {
+      const storage = memoryStorage(stored({ version: SETTINGS_VERSION, volume: 20 }));
+      const store = createSettingsStore({ storage });
+      if (text === null) storage.items.clear();
+      else storage.items.set(SETTINGS_FILE, text);
+      store.update({ muted: true });
+      expect(createSettingsStore({ storage }).get()).toMatchObject({ volume: 20, muted: true });
+    }
+  });
+
+  it("goes on from what another tab has stored when asked, with its own changes on top", () => {
+    const storage = memoryStorage();
+    const store = createSettingsStore({ storage });
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.refresh();
+    expect(heard).not.toHaveBeenCalled();
+    store.see("lesson");
+    const other = createSettingsStore({ storage });
+    other.update({ volume: 12, colours: "safe" });
+    other.sawSummary("run", "0123abcd");
+    other.flush();
+    const { read } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    store.refresh();
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, seen: ["lesson"] });
+    storage.read = read;
+    store.refresh();
+    const now = { volume: 12, colours: "safe", runSummary: "0123abcd" };
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, ...now, seen: ["lesson"] });
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops writing once a newer version has stored settings from another tab", () => {
+    const storage = memoryStorage();
+    const store = createSettingsStore({ storage });
+    const newer = JSON.stringify({ version: SETTINGS_VERSION + 1, volume: 11 });
+    storage.items.set(SETTINGS_FILE, newer);
+    store.update({ volume: 40 });
+    expect(store.newer()).toBe(true);
+    expect(store.get().volume).toBe(40);
+    expect(storage.items.get(SETTINGS_FILE)).toBe(newer);
   });
 
   it("stores what the player has seen at the next flush or change, not in the middle of play", () => {
@@ -460,6 +669,37 @@ describe("settings store", () => {
     const after = { volume: 20, seen: ["lesson", "shop", "bust"] };
     expect(store.get()).toMatchObject(after);
     expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+  });
+
+  it("remembers the summary seen last of each kind of run, and complains to nobody if it can't", () => {
+    const storage = memoryStorage(
+      stored({ version: SETTINGS_VERSION, volume: 20, dailySummary: "89ef4567", runSummary: 7 }),
+    );
+    const { read, write } = storage;
+    storage.read = () => {
+      throw new Error("EBUSY");
+    };
+    const store = createSettingsStore({ storage });
+    store.sawSummary("run", "0123abcd");
+    store.flush();
+    expect(store.kept()).toBe(true);
+    storage.read = read;
+    storage.write = () => {
+      throw new Error("ENOSPC");
+    };
+    store.flush();
+    expect(store.kept()).toBe(true);
+    storage.write = write;
+    store.flush();
+    // What was stored of the other kind stays, and so does everything else.
+    const after = { volume: 20, runSummary: "0123abcd", dailySummary: "89ef4567" };
+    expect(store.get()).toMatchObject(after);
+    expect(createSettingsStore({ storage }).get()).toMatchObject(after);
+    // Anything that isn't a run's key counts as none.
+    for (const runSummary of [7, "", "0123ABCD", "0123abcde", null, ["0123abcd"]]) {
+      const text = JSON.stringify({ version: SETTINGS_VERSION, volume: 20, runSummary });
+      expect(parseSettings(text)).toMatchObject({ volume: 20, runSummary: null });
+    }
   });
 
   describe("a slider on the move", () => {

@@ -1,8 +1,10 @@
 import { ANSWER, HELP, type LessonStep, type LessonView } from "../core/lesson/lesson";
 import type { ShopView } from "../core/run/shop";
 import type { Seen } from "../platform/settings";
+import type { LostPicture } from "../render/lost-picture";
+import { count } from "./count";
 import type { HudModel } from "./hud-model";
-import { shopOf } from "./hud-model";
+import { heldBy, shopOf } from "./hud-model";
 
 /**
  * What the lesson and the first runs' hints put on the HUD, as plain data (`hud.ts`,
@@ -29,6 +31,10 @@ export interface HudLessonInput extends LessonView {
   readonly count: number;
   readonly screen: "shop" | "end" | null;
   readonly paused: boolean;
+  /** Whether the graphics card has lost the picture, which holds the pause. */
+  readonly lostPicture?: LostPicture | null;
+  /** Whether it stands still for the settings over it. */
+  readonly held?: boolean;
   readonly shop: ShopView | null;
 }
 
@@ -130,9 +136,11 @@ function inLesson(model: HudModel, lesson: HudLessonInput): HudModel {
           seed: null,
           uncounted: null,
           note: null,
+          held: heldBy(lesson.lostPicture ?? null, false),
           quit: "Leave the lesson",
         }
       : null,
+    held: lesson.held === true,
     pausable: !paused && screen !== "end",
     notice: null,
     earned: [],
@@ -274,7 +282,7 @@ function praise(model: HudModel, { step, treble }: HudLessonInput): string {
     case "breath":
       return "Good. In a leg you get one breath a visit, so spend it where it counts.";
     case "visit":
-      return `${model.visit.total} scored, ${leftOf(model)} to go. That is a visit.`;
+      return `${count(model.visit.total)} scored, ${leftOf(model)} to go. That is a visit.`;
     case "treble":
       return treble
         ? "A treble: three times the number, with one dart."

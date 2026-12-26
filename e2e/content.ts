@@ -5,7 +5,7 @@ import { twistDetail } from "../src/core/content/twists";
 import type { Risk } from "../src/core/run/choice";
 import { priceOf, refundOf, rerollCost } from "../src/core/run/shop";
 import { finalScore, scoreFactor, termsOf } from "../src/core/run/terms";
-import { count } from "../src/ui/daily-model";
+import { count } from "../src/ui/count";
 
 /**
  * The game's own numbers as the screens show them. The specs take a price, a reward or a factor from

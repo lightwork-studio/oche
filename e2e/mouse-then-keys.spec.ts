@@ -112,6 +112,54 @@ test.describe("Enter after a click with the mouse", () => {
     expect(run?.stats.terms).toMatchObject({ tier: "thursday", hints: false });
   });
 
+  test("goes on from a leg's result, but not at once or with a key held since", async ({
+    page,
+  }) => {
+    await page.goto(scenarioUrl("run-spare-leg", "1"));
+    await waitForReady(page);
+    const phase = async () => (await readState(page)).game?.phase;
+    // The mouse was the last thing used, and the key is down as the leg ends.
+    await page.mouse.click(640, 250);
+    await page.keyboard.down("Enter");
+    for (let i = 0; i < 400 && (await phase()) !== "leg-over"; i++) await advance(page, 20);
+    await drawFrame(page);
+    await expect(page.getByTestId("result-action")).toHaveText("Play it again");
+    // A click with the mouse there leaves nothing in the focus.
+    expect(await focused(page)).toBeNull();
+    await page.keyboard.up("Enter");
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    expect(await phase()).toBe("leg-over");
+
+    // Past the guard, a key that repeats since before is still no press.
+    await page.keyboard.down("Enter");
+    await advance(page, GUARD_MS);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await advance(page, 20);
+    expect(await phase()).toBe("leg-over");
+
+    // The press that closes the pause menu over it doesn't go on, nor one right after.
+    await page.keyboard.press("Escape");
+    await look(page);
+    await expect(page.getByTestId("resume")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await look(page);
+    await expect(page.getByTestId("resume")).toBeHidden();
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    expect(await phase()).toBe("leg-over");
+
+    // A click beside the card doesn't go on, and Enter after it does.
+    await advance(page, GUARD_MS);
+    await page.mouse.click(640, 30);
+    await look(page);
+    expect(await phase()).toBe("leg-over");
+    await page.keyboard.press("Enter");
+    await advance(page, 20);
+    expect(await phase()).toBe("aiming");
+  });
+
   test("picks no card and no page that was only clicked beside", async ({ page }) => {
     await open(page, "run-choice");
     const title = page.getByTestId("screen-title");

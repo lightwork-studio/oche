@@ -17,8 +17,9 @@ import { PATIENCE_MS } from "../platform/patience";
 import { RUN_SLOT } from "../platform/run-save";
 import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { Haste } from "../platform/storage";
-import { choiceRun } from "../scenarios/runs";
+import { choiceRun, shopRun } from "../scenarios/runs";
 import { pickStyle } from "../testing/pick-style";
+import { RELOAD_ADVICE_MS } from "./lost-picture";
 import {
   AIMING_SAVE_MS,
   CHOICE_GUARD_MS,
@@ -252,6 +253,7 @@ describe("the run in the game", () => {
     expect(game.run()?.screen).toBe("style");
     game.back?.();
     expect(game.run()).toMatchObject({ screen: "summary", seed: "lost" });
+    idle(game, SCREEN_GUARD_MS);
     game.quitToMenu?.();
     game.newRun?.();
     game.back?.();
@@ -447,6 +449,7 @@ describe("the run in the game", () => {
     expect(title.run()?.screen).toBe("title");
 
     // From the summary, back to the title, which has nothing to continue either.
+    idle(game, SCREEN_GUARD_MS);
     game.quitToMenu?.();
     expect(game.run()).toMatchObject({ screen: "title", canContinue: false });
   });
@@ -522,6 +525,164 @@ describe("the run in the game", () => {
     const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
     expect(saved.run.seed).toBe("fresh start");
     expect(storage.files.get(FILES.backup)).toBe(before);
+  });
+
+  describe("in two tabs", () => {
+    const savedSeed = (storage: ReturnType<typeof memorySaveStorage>): string =>
+      decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER).run.seed;
+
+    it("asks before a new run replaces one that another tab started since", () => {
+      const storage = memorySaveStorage();
+      const second = createRunGame("second", { storage });
+      expect(second.run()?.canContinue).toBe(false);
+      const first = inRun("first", { storage });
+      play(first, 900);
+      const before = storage.files.get(FILES.save);
+      second.newRun?.();
+      // The question offers to go on with that run, as with any other.
+      expect(second.run()).toMatchObject({ screen: "confirm", seed: "first", canContinue: true });
+      second.back?.();
+      expect(second.run()).toMatchObject({ screen: "title", canContinue: true });
+      expect(storage.files.get(FILES.save)).toBe(before);
+      second.continueRun?.();
+      expect(second.state.match).toEqual(first.state.match);
+    });
+
+    it("asks as the style is picked, when the other tab's run began behind the styles", () => {
+      const storage = memorySaveStorage();
+      const second = createRunGame("second", { storage });
+      second.newRun?.();
+      idle(second, SCREEN_GUARD_MS);
+      expect(second.run()?.screen).toBe("style");
+      const first = inRun("first", { storage });
+      pickStyle(second);
+      expect(second.run()).toMatchObject({ screen: "confirm", seed: "first" });
+      expect(savedSeed(storage)).toBe("first");
+      idle(second, SCREEN_GUARD_MS);
+      second.confirmNewRun?.();
+      // Yes is yes, however far that run has come in the meantime.
+      play(first, 900);
+      pickStyle(second);
+      expect(second.run()).toMatchObject({ screen: null, seed: "second" });
+      expect(savedSeed(storage)).toBe("second");
+    });
+
+    it("goes on with what the file holds, not with what this tab knew of it", () => {
+      const storage = memorySaveStorage();
+      const first = inRun("first", { storage });
+      first.pause?.();
+      first.quitToMenu?.();
+      const second = createRunGame("second", { storage });
+      second.newRun?.();
+      idle(second, SCREEN_GUARD_MS);
+      second.confirmNewRun?.();
+      pickStyle(second);
+      first.continueRun?.();
+      expect(first.run()).toMatchObject({ screen: null, seed: "second" });
+      // A run that ended there can't be gone on with here. Its summary comes up instead, once.
+      first.pause?.();
+      first.quitToMenu?.();
+      storage.files.set(FILES.save, lostRunSave());
+      first.continueRun?.();
+      expect(first.run()).toMatchObject({ screen: "summary", canContinue: false, seed: "lost" });
+      idle(first, SCREEN_GUARD_MS);
+      first.quitToMenu?.();
+      expect(first.run()?.screen).toBe("title");
+    });
+
+    /** A tab at the title. The last save is that of a dart, so the backup is one behind. */
+    const aheadOfBackup = (storage: ReturnType<typeof memorySaveStorage>): RunGame => {
+      const game = inRun("mine", { storage });
+      const thrown = (): number => currentLeg(game.state.match).visits.length;
+      play(game, 900);
+      const before = thrown();
+      for (let i = 0; i < 9000 && thrown() === before; i++) play(game, 1);
+      expect(thrown()).toBe(before + 1);
+      game.pause?.();
+      game.quitToMenu?.();
+      return game;
+    };
+
+    it("keeps its own run when the file was damaged since", () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const storage = memorySaveStorage();
+      const game = aheadOfBackup(storage);
+      const { darts } = game.run()?.stats ?? {};
+      const older = createRunGame("older", {
+        storage: memorySaveStorage({ [FILES.save]: storage.files.get(FILES.backup) ?? "" }),
+      });
+      expect(older.run()).toMatchObject({ seed: "mine", canContinue: true });
+      expect(older.state.match).not.toEqual(game.state.match);
+      const { match } = game.state;
+      storage.files.set(FILES.save, "{ cut off");
+      game.newRun?.();
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "mine", stats: { darts } });
+      expect(game.state.match).toEqual(match);
+      // Nor is there anything to tell when the backup is damaged too: the run is still here.
+      storage.files.set(FILES.backup, "{ cut off");
+      game.back?.();
+      game.newRun?.();
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "mine", notice: null });
+      game.back?.();
+      game.continueRun?.();
+      expect(game.state.match).toEqual(match);
+      vi.restoreAllMocks();
+    });
+
+    it("keeps its own run when only the damaged file's backup is held for a moment", () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const storage = memorySaveStorage();
+      const game = aheadOfBackup(storage);
+      const { match } = game.state;
+      storage.files.set(FILES.save, "{ cut off");
+      const { read } = storage;
+      let held = true;
+      storage.read = (name) => {
+        if (held && name === FILES.backup) {
+          held = false;
+          throw new Error("EBUSY");
+        }
+        return read(name);
+      };
+      game.newRun?.();
+      expect(held).toBe(false);
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "mine", canContinue: true });
+      expect(game.state.match).toEqual(match);
+      vi.restoreAllMocks();
+    });
+
+    it("goes back to the title from the styles when a run in play took the summary's place", () => {
+      const storage = memorySaveStorage();
+      const game = inRun("mine", { storage });
+      finish(game, false);
+      game.resultAction();
+      idle(game, SCREEN_GUARD_MS);
+      expect(game.run()).toMatchObject({ screen: "summary", status: "lost" });
+      const other = createRunGame("theirs", { storage });
+      idle(other, SCREEN_GUARD_MS);
+      other.newRun?.();
+      pickStyle(other);
+      game.newRun?.();
+      expect(game.run()).toMatchObject({ screen: "confirm", seed: "theirs" });
+      idle(game, SCREEN_GUARD_MS);
+      game.confirmNewRun?.();
+      expect(game.run()?.screen).toBe("style");
+      game.back?.();
+      expect(game.run()).toMatchObject({ screen: "title", seed: "theirs", canContinue: true });
+    });
+
+    it("leaves a newer version's save alone that took the run's place", () => {
+      const storage = memorySaveStorage();
+      const game = inRun("mine", { storage });
+      game.pause?.();
+      game.quitToMenu?.();
+      const newer = newerSave();
+      storage.files.set(FILES.save, newer);
+      game.newRun?.();
+      pickStyle(game);
+      expect(game.run()).toMatchObject({ screen: null, notice: "newer" });
+      expect(storage.files.get(FILES.save)).toBe(newer);
+    });
   });
 
   it("falls back to the backup when the save is corrupt, and starts fresh when both are", () => {
@@ -721,6 +882,61 @@ describe("the run in the game", () => {
     game.dispose?.();
     page.fire("webglcontextlost");
     expect(game.run()).toMatchObject({ paused: false });
+  });
+
+  it("is paused as the settings close when the picture was lost behind them", () => {
+    const page = testPage();
+    const game = inRun("lost-behind", { storage: memorySaveStorage(), page });
+    play(game, 30, false);
+    game.settingsOver?.(true);
+    page.fire("webglcontextlost");
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false, lostPicture: "gone" });
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    page.fire("webglcontextrestored");
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+
+  it("tells nobody to reload the page in the desktop game, however long the picture is gone", () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    for (const [reloads, says] of [
+      [true, "still-gone"],
+      [false, "gone"],
+    ] as const) {
+      const page = { ...testPage(), reloads };
+      const game = inRun("desktop", { storage: memorySaveStorage(), page });
+      page.fire("webglcontextlost");
+      now += RELOAD_ADVICE_MS;
+      expect(game.hudRun()?.lostPicture).toBe(says);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("can't go on without a picture, whichever way the player tries", () => {
+    const storage = memorySaveStorage();
+    const page = testPage();
+    const game = inRun("no-picture", { storage, page });
+    play(game, 30, false);
+    const { phaseMs } = game.state;
+    page.fire("webglcontextlost");
+    game.resume?.();
+    expect(game.paused).toBe(true);
+    expect(game.hudRun()).toMatchObject({ paused: true, lostPicture: "gone" });
+    // From the title it can be gone on with, and stands still at once.
+    game.quitToMenu?.();
+    game.continueRun?.();
+    play(game, 30, false);
+    expect(game.paused).toBe(true);
+    expect(game.state.phaseMs).toBe(phaseMs);
+    page.fire("webglcontextrestored");
+    expect(game.hudRun()).toMatchObject({ paused: true, lostPicture: null });
+    game.resume?.();
+    play(game, 1, false);
+    expect(game.paused).toBe(false);
+    expect(game.state.phaseMs).toBeGreaterThan(phaseMs);
   });
 
   it("plays without saving when there is no storage", () => {
@@ -1152,6 +1368,85 @@ describe("pausing a run", () => {
     expect(game.run()).toMatchObject({ screen: null, choice: { picked: "safer" } });
   });
 
+  it("stands still while the settings are open at the oche, and goes on without the pause menu", () => {
+    const storage = memorySaveStorage();
+    const game = inRun("settings", { storage });
+    play(game, 30, false);
+    const { state } = game;
+    game.settingsOver?.(true);
+    expect(game).toMatchObject({ waiting: true, paused: true, held: true });
+    expect(game.hudRun()).toMatchObject({ paused: false, held: true });
+    // The time the player has used is saved, as in a pause.
+    const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);
+    expect(saved.leg?.play.timeMs).toBe(state.timeMs);
+    for (let i = 0; i < 1000; i++) game.step({ aim: T20, breathe: false, throw: true }, STEP);
+    game.resume?.();
+    game.quitToMenu?.();
+    expect(game).toMatchObject({ screen: null, held: true });
+    expect(game.state).toBe(state);
+
+    game.settingsOver?.(false);
+    expect(game).toMatchObject({ waiting: false, paused: false, held: false });
+    // The press that closed them, or its double click, throws nothing.
+    game.step({ aim: T20, breathe: false, throw: true }, STEP);
+    expect(game.state.darts).toHaveLength(0);
+    expect(game.state.visitClockMs).toBeCloseTo(state.visitClockMs + STEP);
+    play(game, 30, false);
+    game.step({ aim: T20, breathe: false, throw: true }, STEP);
+    expect(game.state.darts).toHaveLength(1);
+
+    // In the opponent's visit, and with a dart in the air, just the same.
+    const flying = game.state;
+    expect(flying.phase).toBe("flight");
+    game.settingsOver?.(true);
+    game.step(IDLE, STEP);
+    expect(game.state).toBe(flying);
+    game.settingsOver?.(false);
+    for (let i = 0; i < 6000 && currentPlayer(game.state.match) === 0; i++) game.step(IDLE, STEP);
+    for (let i = 0; i < 600 && game.state.phase !== "flight"; i++) game.step(IDLE, STEP);
+    const theirs = game.state;
+    expect(theirs.phase).toBe("flight");
+    game.settingsOver?.(true);
+    game.step(IDLE, STEP);
+    expect(game.state).toBe(theirs);
+  });
+
+  it("goes from the settings to the pause menu when it came from there, or lost the focus meanwhile", () => {
+    const page = testPage();
+    const game = inRun("settings", { page, storage: memorySaveStorage() });
+    game.pause?.();
+    game.settingsOver?.(true);
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false });
+    game.resume?.();
+
+    const { state } = game;
+    game.settingsOver?.(true);
+    page.fire("blur");
+    // The menu waits for the settings to close, and so does the game.
+    expect(game.hudRun()).toMatchObject({ paused: false, held: true });
+    game.settingsOver?.(false);
+    expect(game.hudRun()).toMatchObject({ paused: true, held: false });
+    game.step(IDLE, STEP);
+    expect(game.state).toBe(state);
+    game.resume?.();
+    expect(game.paused).toBe(false);
+  });
+
+  it("holds nothing for the settings where there is no clock: on the title and in the shop", () => {
+    const title = createRunGame("settings", { storage: memorySaveStorage() });
+    title.settingsOver?.(true);
+    expect(title).toMatchObject({ screen: "title", paused: false, held: false });
+    const shop = inRun("settings", {
+      storage: memorySaveStorage({ [FILES.save]: encodeRunSave({ run: shopRun(), leg: null }) }),
+    });
+    expect(shop.screen).toBe("shop");
+    shop.settingsOver?.(true);
+    expect(shop).toMatchObject({ paused: false, held: false });
+    shop.settingsOver?.(false);
+    expect(shop.screen).toBe("shop");
+  });
+
   it("says on the title and the pause menu that runs aren't saved when there is no storage", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -1167,7 +1462,7 @@ describe("pausing a run", () => {
     }
   });
 
-  it("saves before quitting to the title, and Continue picks the run up where it was", () => {
+  it("has the run saved when the player quits to the title, and Continue picks it up where it was", () => {
     const storage = memorySaveStorage();
     const game = inRun("quit", { storage });
     // Mid-visit, between the aiming saves.
@@ -1185,7 +1480,8 @@ describe("pausing a run", () => {
       screen: "title",
       paused: false,
       canContinue: true,
-      saves: saves + 1,
+      // Pausing has saved it, and nothing is new since.
+      saves,
     });
     // The save has the leg as it stood, to the step.
     const saved = decodeRunSave(storage.files.get(FILES.save) ?? "", PLACEHOLDER_LADDER);

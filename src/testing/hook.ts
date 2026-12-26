@@ -132,6 +132,8 @@ export interface TestState {
     readonly textSize: TextSize;
     readonly swayAssist: SwayAssist;
     readonly seen: readonly Seen[];
+    readonly runSummary: string | null;
+    readonly dailySummary: string | null;
   };
 }
 

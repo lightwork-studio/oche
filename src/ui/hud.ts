@@ -20,6 +20,7 @@ import type { BanterView } from "../render/banter";
 import type { CalloutView, GoldView } from "../render/juice";
 import type { ListenPad } from "./binding-rows";
 import { hintOf, promptsOf } from "./controls-model";
+import { count } from "./count";
 import { createDailyQuestion } from "./daily-panel";
 import { createFocusSystem } from "./focus";
 import { hazardIcon } from "./hazard-icons";
@@ -27,6 +28,7 @@ import { type HudCard, type HudModel, type HudTwist, lowerFirst, RISK_KEYS } fro
 import { createLessonPanel } from "./lesson-panel";
 import { createMenuPanel, createSeedBox } from "./menu-panel";
 import { createOpponentPlate, createPortraitFrame } from "./opponent-plate";
+import type { ResetRuns } from "./progress-model";
 import { createEarnedNotes, createRecordBook } from "./progress-panel";
 import { createBossCard, createHabitLine, createQuirkPanel } from "./quirk-panel";
 import { createSettingsPanel } from "./settings-panel";
@@ -37,8 +39,8 @@ import { twistIcon } from "./twist-icons";
 /**
  * The HUD: plain HTML over the canvas, drawn from a `HudModel`. Its look lives in `hud.css`.
  *
- * - Top left, the scoreboard: each player's name, legs won and remaining score, with a marker by
- *   the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
+ * - Top left, the scoreboard: each player's name and remaining score, in a run who starts and outside one
+ *   the legs won, with a marker by the player whose visit it is. Under it, the visit: a slot per dart, the visit's total, the
  *   darts left in the hand, how the visit ended, and on the player's own visit the checkout route.
  *   Under that, the economy: the player's gold and points, the hot streak with its multiplier,
  *   and the crowd meter with its multiplier.
@@ -71,7 +73,8 @@ import { twistIcon } from "./twist-icons";
  * - Over a dart that paid gold, a small "+N gold" that floats up and fades.
  * - In the lesson, its strip at the bottom centre in place of the controls, and in a first run's leg the
  *   hints under the right column (`lesson-panel.ts`).
- * - Bottom right, the settings gear and its panel (`settings-panel.ts`).
+ * - Bottom right, the settings gear and its panel (`settings-panel.ts`). At the oche the game stands still
+ *   while they are open, and they lie over the dimmed board as the pause menu does.
  *
  * Nothing but the buttons, the menus and the settings take the mouse, so clicks reach the game's
  * canvas. A press on them stops there, so the game never counts it as a throw.
@@ -104,7 +107,7 @@ export interface Hud {
   controls(view: ControlsView): void;
   /** Takes a press of the gamepad, wherever the player is. */
   press(press: MenuPress): void;
-  /** Whether the settings are open, which they can be over a leg that goes on: then a press is for them. */
+  /** Whether the settings are open: then a press is for them. */
   settingsOpen(): boolean;
   dispose(): void;
 }
@@ -150,18 +153,22 @@ export interface HudOptions {
    * whether it was done. The settings only offer it when it is given.
    */
   readonly onResetProgress?: () => boolean;
+  /** The player's unfinished runs, for the question before that. */
+  readonly resetRuns?: () => ResetRuns;
   /** Called when the player pauses the game. */
   readonly onPause?: () => void;
   /** Called when the player resumes from the pause menu. */
   readonly onResume?: () => void;
+  /** Called as the settings open and close, wherever they were opened. */
+  readonly onSettings?: (open: boolean) => void;
   /** Called when the player quits to the title, from the pause menu or the summary. */
   readonly onQuitToMenu?: () => void;
   /** Called when the player steps up to the oche from a boss's announcement. */
   readonly onStepUp?: () => void;
   /** Called when the player dismisses the notice about the save. */
   readonly onDismissNotice?: () => void;
-  /** Called when the player buys, sells or rerolls in the shop. */
-  readonly onShop?: (action: ShopAction) => void;
+  /** Called when the player buys, sells or rerolls in the shop. Says whether the shop heard it. */
+  readonly onShop?: (action: ShopAction) => boolean;
   /** Called when the player leaves the shop for the next leg. */
   readonly onLeaveShop?: () => void;
   /** Hands the gamepad's next button to the settings, when they ask for one. */
@@ -336,7 +343,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   /** The model on show, for Escape. */
   let current: HudModel | null = null;
   const shop = createShopPanel(hud, {
-    onShop: (action) => options.onShop?.(action),
+    onShop: (action) => options.onShop?.(action) ?? false,
     onLeave: () => options.onLeaveShop?.(),
     // The settings or the pause menu, open over the shop, take the keys.
     blocked: () => panel.isOpen() || current?.pause != null,
@@ -376,11 +383,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onBack: () => options.onBack?.(),
     blocked: () => panel.isOpen(),
   });
-  // The notice about the save shows over the screens and the menus.
-  hud.append(notice, prompts);
+  const veil = el("div", "hud-veil", "settings-veil");
+  veil.hidden = true;
+  // The notice about the save shows over the screens, the menus and the veil behind the settings.
+  hud.append(veil, notice, prompts);
   // The settings come after the shop and the menus, so their gear stays on top of them.
   const panel = createSettingsPanel(hud, options.settings, window, {
     onResetProgress: options.onResetProgress,
+    resetRuns: options.resetRuns,
+    onToggle: options.onSettings,
     listenPad: options.listenPad,
   });
   const focus = createFocusSystem({
@@ -444,17 +455,20 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const unsubscribe = options.settings.subscribe(showLooks);
   /**
    * The keys of the opponent cards: 1 and 2 pick. The settings, open over the cards, take the keys. On
-   * a boss's announcement Enter steps up.
+   * a boss's announcement Enter steps up, and on a leg's result it goes on. Neither gives its button the
+   * focus, which a click with the mouse must not leave there.
    */
   let choosing = false;
   let announcing = false;
+  let finished = false;
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.isOpen()) return;
-    if (announcing && isKey(e, "onward")) {
+    if ((announcing || finished) && isKey(e, "onward")) {
       // A focused button takes Enter as its own click.
       if (document.activeElement instanceof HTMLButtonElement) return;
       e.preventDefault();
-      options.onStepUp?.();
+      if (announcing) options.onStepUp?.();
+      else options.onResultAction();
       return;
     }
     if (!choosing) return;
@@ -585,8 +599,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         r.row.dataset.active = String(p.active);
         r.row.dataset.you = String(p.you);
         r.name.textContent = p.name;
-        r.legs.textContent = p.first ? `Legs ${p.legs}  ·  starts` : `Legs ${p.legs}`;
-        r.score.textContent = String(p.score);
+        // A run has one leg against each opponent, so it says who starts and counts none.
+        const starts = p.first ? "Starts" : "";
+        r.legs.textContent = p.legs === null ? starts : `Legs ${p.legs}`;
+        r.legs.hidden = r.legs.textContent === "";
+        r.score.textContent = count(p.score);
       });
 
       const v = model.visit;
@@ -607,7 +624,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
           return slot;
         }),
       );
-      total.textContent = String(v.total);
+      total.textContent = count(v.total);
       status.hidden = v.status === null;
       status.dataset.status = v.status ?? "";
       status.textContent = STATUS[v.status ?? "none"];
@@ -624,8 +641,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       economy.hidden = model.economy === null;
       if (model.economy !== null) {
         const e = model.economy;
-        goldValue.textContent = String(e.gold);
-        scoreValue.textContent = String(e.score);
+        goldValue.textContent = count(e.gold);
+        scoreValue.textContent = count(e.score);
         streak.dataset.level = String(e.streak.level);
         streakPips.replaceChildren(
           ...Array.from({ length: e.streak.cap }, (_, i) => {
@@ -713,12 +730,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       shop.update(model.screen?.kind === "shop" ? model.screen : null);
       menus.update(model.screen, model.pause);
+      veil.hidden = !model.held;
+      hud.dataset.held = String(model.held);
       book.update(model.screen?.kind === "book" ? model.screen : null);
       styles.update(model.screen?.kind === "style" ? model.screen : null);
       daily.update(model.screen?.kind === "daily" ? model.screen : null);
       earned.update(model.earned);
-      // Not over the pause menu, which can come up over the result.
-      earned.element.dataset.over = String(model.result !== null && model.pause === null);
+      // Not over the pause menu or the settings, which can come up over the result.
+      const over = model.result !== null && model.pause === null && !model.held;
+      earned.element.dataset.over = String(over);
       const s = model.screen;
       screen.hidden = s?.kind !== "summary" && s?.kind !== "choice" && s?.kind !== "boss";
       if (s?.kind === "summary" || s?.kind === "choice" || s?.kind === "boss") {
@@ -779,6 +799,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       help.hidden = model.result !== null || model.screen !== null || model.lesson !== null;
       result.hidden = model.result === null || model.screen !== null;
+      finished = !result.hidden && model.pause === null;
       if (model.result !== null) {
         const r = model.result;
         result.dataset.won = String(r.won);
@@ -796,13 +817,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
             const tr = el("tr");
             tr.append(
               text(el("td"), row.name),
-              text(el("td"), String(row.darts)),
+              text(el("td"), count(row.darts)),
               text(el("td"), row.average),
             );
             return tr;
           }),
         );
-        legs.textContent = `Legs  ${r.legs}`;
+        legs.hidden = r.legs === null;
+        legs.textContent = `Legs  ${r.legs ?? ""}`;
         action.textContent = r.action;
       }
     },

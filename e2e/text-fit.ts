@@ -10,24 +10,33 @@ import { TEXT_SIZES } from "../src/platform/settings";
  */
 const WIDE = 108;
 
+/** How far out the board goes, its numbers included, in its millimetres. */
+const BOARD_MM = 225;
+
 /**
  * What is wrong with the HUD's writing as it stands on the page, in every text size, each in the game's fonts
  * as they are (`own`) and a little larger in lines of the same height (`wide`).
  *
  * It is all done in one go in the page, since the test's trace makes every trip there expensive. It sets the
  * size as the setting does (`options.spec.ts` changes it there), without a trip through the settings.
+ *
+ * With `clear`, what that selector finds also has to keep off the board and its numbers.
  */
-export async function textFaults(page: Page): Promise<string[]> {
-  return page.evaluate(faultsOnPage, { sizes: TEXT_SIZES, wide: WIDE });
+export async function textFaults(page: Page, clear: string | null = null): Promise<string[]> {
+  return page.evaluate(faultsOnPage, { sizes: TEXT_SIZES, wide: WIDE, clear, board: BOARD_MM });
 }
 
 /** The page's part of `textFaults`. It runs there, so it stands on its own. */
 async function faultsOnPage({
   sizes,
   wide,
+  clear,
+  board,
 }: {
   sizes: readonly string[];
   wide: number;
+  clear: string | null;
+  board: number;
 }): Promise<string[]> {
   const root = document.querySelector<HTMLElement>("[data-text-size]");
   const hud = document.querySelector<HTMLElement>('[data-testid="hud"]');
@@ -109,8 +118,25 @@ async function faultsOnPage({
       top === undefined || top.contains(e) || e.closest(".hud-notice, .hud-prompts") !== null;
 
     /** The parts that may scroll where they are too long. */
-    const PAGES = ".hud-book-page, .hud-settings-page, .hud-scrolls, .hud-style-cards";
+    const PAGES =
+      ".hud-book-page, .hud-settings-page, .hud-scrolls, .hud-style-cards, .hud-shop-body";
     const scrolls = (e: Element): boolean => /auto|scroll/.test(getComputedStyle(e).overflowY);
+
+    /**
+     * What `e` scrolls with, if anything. What is placed out of the flow goes with what it is placed in: a
+     * button in the corner of its row scrolls with the row, one placed over the page doesn't.
+     */
+    const pageOf = (e: Element): Element | null => {
+      let at: Element | null = e;
+      while (at !== null && at !== hud) {
+        if (at.matches(PAGES) && scrolls(at)) return at;
+        const { position } = getComputedStyle(at);
+        if (position === "fixed") return null;
+        at =
+          position === "absolute" && at instanceof HTMLElement ? at.offsetParent : at.parentElement;
+      }
+      return null;
+    };
 
     /** Every element with writing of its own, and the box round that writing. */
     const texts = [...hud.querySelectorAll<HTMLElement>("*")].flatMap((e) => {
@@ -124,8 +150,7 @@ async function faultsOnPage({
       // A letter fills about two thirds of its line's box.
       const size = Number.parseFloat(getComputedStyle(e).fontSize);
       // What is scrolled out of sight isn't on show.
-      const pages = e.closest(PAGES);
-      const page = pages !== null && scrolls(pages) ? pages.getBoundingClientRect() : undefined;
+      const page = pageOf(e)?.getBoundingClientRect();
       const rects = lines
         .map((r) => {
           const spare = Math.max(0, (r.height - size * 0.75) / 2);
@@ -182,6 +207,30 @@ async function faultsOnPage({
         faults.push(`out of ${nameOf(holder)}: ${nameOf(e)}`);
       }
     }
+    // A value that says one thing, such as "0 of 11", reads as one only on one line. What it is of may take
+    // two, and so may a value with more to it, such as "5 legs, run score 12,158".
+    for (const { e, rects, says } of texts) {
+      if (/, |[·(]/.test(e.textContent ?? "")) continue;
+      if (!e.matches(".hud-stats td:not(:first-child), .hud-goal-progress, .hud-book-count"))
+        continue;
+      if (Math.max(...rects.map((r) => r.top)) > Math.min(...rects.map((r) => r.bottom))) {
+        faults.push(`on more than one line: ${says}`);
+      }
+    }
+    // The way on from a screen is always on show, also where the rest of it scrolls.
+    const WAYS_ON =
+      ".hud-shop-foot button, .hud-screen-buttons button, .hud-result .hud-action, .hud-style-back, .hud-book-back";
+    for (const e of hud.querySelectorAll<HTMLElement>(WAYS_ON)) {
+      if (!onTop(e) || !seen(e)) continue;
+      const { left, top, width, height } = e.getBoundingClientRect();
+      // Neither cut off nor covered: the mouse finds it all over.
+      const shown = [0.1, 0.9].every((x) =>
+        [0.2, 0.8].every((y) =>
+          e.contains(document.elementFromPoint(left + x * width, top + y * height)),
+        ),
+      );
+      if (!shown) faults.push(`${nameOf(e)} is out of sight`);
+    }
     texts.forEach((a, i) => {
       for (const b of texts.slice(i + 1)) {
         if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
@@ -196,7 +245,7 @@ async function faultsOnPage({
 
     const pieces = [
       ...hud.querySelectorAll<HTMLElement>(
-        ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help, .hud-lesson",
+        ".hud-side > *, .hud-turn, .hud-right > *, .hud-rival, .hud-banter, .hud-notice, .hud-prompts, .hud-card, .hud-gear, .hud-help, .hud-lesson",
       ),
     ].filter((e) => seen(e) && (e.matches(".hud-gear") || onTop(e)));
     const boxOf = (e: HTMLElement): Rect => {
@@ -234,16 +283,35 @@ async function faultsOnPage({
       const r = corner.getBoundingClientRect();
       for (const { e, rects, says } of texts) {
         if (corner.contains(e)) continue;
-        // What scrolls comes out from under it.
+        // What scrolls comes out from under it, but it still has to end beside it or above it.
         let held = e.parentElement;
         while (held !== null && !(scrolls(held) && held.scrollHeight > held.clientHeight + 1)) {
           held = held.parentElement;
         }
-        if (held !== null) continue;
+        if (held !== null) {
+          const page = held.getBoundingClientRect();
+          const column = { left: page.left, top: page.top, right: page.right, bottom: page.bottom };
+          if (meet(column, r)) faults.push(`${nameOf(held)} scrolls under ${name}`);
+          continue;
+        }
         const button = e.closest("button")?.getBoundingClientRect();
         if ((button === undefined ? rects : [button]).some((b) => meet(b, r))) {
           faults.push(`${says} under ${name}`);
         }
+      }
+    }
+    if (clear !== null) {
+      const hook = window.__oche;
+      const kept = [...hud.querySelectorAll<HTMLElement>(clear)].filter(seen);
+      if (hook === undefined || kept.length === 0) throw new Error(`no ${clear} on the page`);
+      const middle = hook.boardToViewport({ x: 0, y: 0 });
+      const across = hook.boardToViewport({ x: 100, y: 0 });
+      const [x, y] = [middle.x * innerWidth, middle.y * innerHeight];
+      for (const e of kept) {
+        const { left, top, right, bottom } = e.getBoundingClientRect();
+        const away = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+        const mm = (away * 100) / (across.x * innerWidth - x);
+        if (mm <= board) faults.push(`${nameOf(e)} is ${Math.floor(mm)} mm from the bull`);
       }
     }
     return [...new Set(faults)];

@@ -12,7 +12,6 @@ import {
   countRun,
   NEW_PROFILE,
   nextRunNumber,
-  numberTaken,
   ownNumber,
   type Profile,
   resetProfile,
@@ -161,11 +160,11 @@ describe("daily runs beside the other runs", () => {
     expect(nextRunNumber(profile)).toBe(4);
     // A run on the seed of a day that the player typed in.
     const typed = runWith([W], { number: 3 }, dailySeed(DAY));
-    expect(numberTaken(profile, typed)).toBe(true);
     expect(countedOf(profile, typed)).toBeNull();
     expect(ownNumber(profile, typed)).toBe(4);
     expect(count(profile, typed)).toEqual(profile);
-    expect(numberTaken(profile, daily(1, []))).toBe(true);
+    // Nor does a daily run count under the other run's number.
+    expect(ownNumber(profile, daily(1, []))).toBe(4);
     expect(ownNumber(profile, daily(3, []))).toBe(3);
   });
 
@@ -260,7 +259,6 @@ describe("the days of two profiles that were both played on", () => {
     }
     // With another run's number, it still doesn't get one that counts.
     const joined = joinProfiles(count(shared, other(2, [W])), ours);
-    expect(numberTaken(joined, daily(2, [W]))).toBe(false);
     expect(ownNumber(joined, daily(2, [W]))).toBe(2);
   });
 
@@ -305,5 +303,25 @@ describe("the days of two profiles that were both played on", () => {
     expect(joined.daily.days.map((d) => d.day)).toEqual(late.daily.days.map((d) => d.day));
     expect(isWithin(early, joined)).toBe(true);
     expect(isWithin(late, joined)).toBe(true);
+  });
+
+  it("agree on the version that stays when the oldest day has two", () => {
+    // Played on one PC before an update and on the other after it, with no room for both.
+    const from = (content: string) =>
+      Array.from({ length: DAILY_DAYS }, (_, i) =>
+        daily(i + 1, [W], { day: dayAt(i), content: i === 0 ? content : NOW }),
+      ).reduce((p, r) => countRun(p, r, GAME_CONTENT), NEW_PROFILE);
+    const [a, b] = [from(NOW), from(BEFORE)];
+    const joined = joinProfiles(a, b);
+    for (const again of [
+      joinProfiles(b, a),
+      joinProfiles(joined, a),
+      joinProfiles(joined, b),
+      joinProfiles(a, joined),
+      joinProfiles(b, joined),
+    ]) {
+      expect(again.daily.days).toEqual(joined.daily.days);
+      for (const one of [a, b, joined]) expect(isWithin(one, again)).toBe(true);
+    }
   });
 });

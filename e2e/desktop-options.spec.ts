@@ -1,5 +1,6 @@
+import type { Page } from "@playwright/test";
 import type { DisplayState } from "../src/platform/desktop";
-import { expect, settingsPage, test, waitForReady } from "./support";
+import { advance, expect, settingsPage, test, waitForReady } from "./support";
 
 /** The desktop build's options, which `electron/e2e/` tests, have no place in a browser. */
 test("a browser shows no display options and no Quit game", async ({ page }) => {
@@ -12,6 +13,38 @@ test("a browser shows no display options and no Quit game", async ({ page }) => 
   for (const id of ["fullscreen", "resolution", "vsync", "vsync-note"]) {
     await expect(page.getByTestId(id), id).toHaveCount(0);
   }
+});
+
+/** What the title and the lesson say when the picture has been gone for longer than it takes to come back. */
+async function withoutPicture(page: Page): Promise<{ title: string; lesson: string }> {
+  await page.goto("/?seed=picture");
+  await waitForReady(page);
+  await page.evaluate(async () => {
+    const canvas = document.querySelector("canvas");
+    const card = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    if (canvas == null || card == null) throw new Error("no picture to lose");
+    const lost = new Promise((r) => canvas.addEventListener("webglcontextlost", r, { once: true }));
+    card.loseContext();
+    await lost;
+    const later = performance.now() + 60_000;
+    performance.now = () => later;
+  });
+  await advance(page, 400);
+  const note = page.getByTestId("title-note");
+  await expect(note).toBeVisible();
+  const title = await note.innerText();
+  await page.getByTestId("start-lesson").click();
+  await advance(page, 100);
+  const held = page.getByTestId("pause-held");
+  await expect(held).toBeVisible();
+  return { title, lesson: await held.innerText() };
+}
+
+test("a browser is told to reload the page when the picture doesn't come back", async ({
+  page,
+}) => {
+  const reload = "The picture is still gone. Reload the page to get it back.";
+  expect(await withoutPicture(page)).toEqual({ title: reload, lesson: reload });
 });
 
 /** What the desktop build puts on the page, played by the test: every write is counted. */
@@ -50,6 +83,11 @@ test.describe("with the desktop build's options", () => {
         },
       });
     });
+  });
+
+  test("nobody is told to reload the page when the picture doesn't come back", async ({ page }) => {
+    const wait = "The picture is gone for a moment. You can go on once it is back.";
+    expect(await withoutPicture(page)).toEqual({ title: wait, lesson: wait });
   });
 
   for (const [width, height] of [

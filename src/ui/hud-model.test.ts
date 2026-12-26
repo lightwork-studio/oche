@@ -441,6 +441,18 @@ describe("the HUD in a run", () => {
     expect(action("won")).toBe("Finish run");
   });
 
+  it("says who starts, but counts no legs: against each opponent there is only the one", () => {
+    for (const starts of [true, false]) {
+      const hud = hudModel(play(), run({ starts }));
+      expect(hud.players).toMatchObject([
+        { name: "You", legs: null, first: starts },
+        { name: "Regular", legs: null, first: !starts },
+      ]);
+    }
+    expect(hudModel(over, run()).result?.legs).toBeNull();
+    expect(hudModel(over).result?.legs).toBe("1 – 0");
+  });
+
   it("names the gold a picked card paid on a won leg's result, and none otherwise", () => {
     expect(hudModel(over, run({ purse: 40 })).result?.purse).toBe("+40 gold for the win");
     // A leg without a card, a leg lost, and a single leg outside a run pay nothing.
@@ -647,11 +659,67 @@ describe("the HUD in a run", () => {
       seed: "pub-42",
       uncounted: null,
       note: null,
+      held: null,
     });
     expect(paused.pausable).toBe(false);
+    const held = (changes: Partial<HudRunInput>) =>
+      hudModel(play(), run({ paused: true, ...changes })).pause?.held;
+    expect(held({ lostPicture: "gone" })).toBe(
+      "The picture is gone for a moment. You can go on once it is back.",
+    );
+    expect(held({ lostPicture: "still-gone" })).toBe(
+      "The picture is still gone. Reload the page to get it back. Your run is saved.",
+    );
+    expect(held({ lostPicture: "still-gone", unsaved: "storage" })).toBe(
+      "The picture is still gone. Reload the page to get it back.",
+    );
+    // The title says it too, and speaks of a saved run only where there is one.
+    const title = (changes: Partial<HudRunInput>) => {
+      const { screen } = hudModel(play(), run({ screen: "title", ...changes }));
+      return screen?.kind === "title" ? screen.note : undefined;
+    };
+    const gone = "The picture is still gone. Reload the page to get it back.";
+    expect(title({ lostPicture: "still-gone", canContinue: true })).toBe(
+      `${gone} Your run is saved.`,
+    );
+    expect(title({ lostPicture: "still-gone", canContinue: false })).toBe(gone);
+    expect(title({ lostPicture: "still-gone", canContinue: true, unsaved: "storage" })).toBe(gone);
+    expect(title({})).toBeNull();
     expect(hudModel(play(), run({ paused: true, unsaved: "newer" })).pause?.note).toBe(
       "Your save is from a newer version of Oche, so it is kept as it is and runs played here aren't saved.",
     );
+  });
+
+  it("writes every large number the same way: sums, points and prices", () => {
+    const rich = { ...stats, status: "won", darts: 1002, gold: 12345, score: 17397, total: 26096 };
+    const summary = (changes: Partial<HudRunInput> = {}) => {
+      const s = hudModel(play(), run({ stats: rich as RunStats, screen: "summary", ...changes }));
+      if (s.screen?.kind !== "summary") throw new Error("no summary");
+      const { rows } = s.screen;
+      return ["Darts", "Gold", "Points", "Run score"].map(
+        (label) => rows.find((r) => r.label === label)?.value,
+      );
+    };
+    expect(summary()).toEqual(["1,002", "12,345", "17,397", "26,096"]);
+    const day = "2026-12-24";
+    const score = { won: true, legs: 13, points: 26096, eased: false };
+    const daily = {
+      ...{ day, content: "now", style: "house-darts", tier: "thursday", today: null, days: [] },
+      ...{ inPlay: null, loaded: "loaded", unsaved: null, notice: null, on: true, asked: day },
+      run: { day, score, kept: null, counts: "nothing" },
+    } as const;
+    expect(summary({ daily })).toEqual(["1,002", "12,345", "17,397", "26,096"]);
+    // What the buttons are called, whose number is the panel's to draw.
+    const dear = { ...shop.view.offers[0], price: 1200, blocked: "gold" } as ShopOfferView;
+    const view = { ...shop.view, offers: [dear], reroll: { cost: 1005, blocked: null } };
+    const { screen } = hudModel(over, run({ screen: "shop", shop: { ...shop, view } }));
+    if (screen?.kind !== "shop") throw new Error("no shop");
+    expect(screen.offers[0]?.action).toMatchObject({
+      gold: 1200,
+      label: expect.stringContaining("costs 1,200 gold"),
+    });
+    expect(screen.reroll.label).toBe("Reroll the counter for 1,005 gold");
+    expect(hudModel(over, run({ purse: 1500 })).result?.purse).toBe("+1,500 gold for the win");
   });
 
   it("sums a lost run up: legs won, venue reached, darts, average, best visit, checkouts, gold and run score", () => {
@@ -671,8 +739,8 @@ describe("the HUD in a run", () => {
         { label: "Best visit", value: "140" },
         { label: "Checkouts", value: "3 (best 81)" },
         { label: "Gold", value: "214" },
-        { label: "Points", value: "3120" },
-        { label: "Run score", value: "3120" },
+        { label: "Points", value: "3,120" },
+        { label: "Run score", value: "3,120" },
       ],
       seed: "pub-42",
       again: { label: "New run", day: null },
@@ -751,16 +819,16 @@ describe("the HUD in a run", () => {
     };
     // Always by the same two names, as the HUD has the points in the leg.
     expect(rows(termsOf("tuesday"), 3120)).toEqual([
-      { label: "Points", value: "3120" },
-      { label: "Run score", value: "3120" },
+      { label: "Points", value: "3,120" },
+      { label: "Run score", value: "3,120" },
     ]);
     expect(rows(termsOf("tuesday", false), 3900)).toEqual([
-      { label: "Points", value: "3120, no hints ×1.25" },
-      { label: "Run score", value: "3900" },
+      { label: "Points", value: "3,120, no hints ×1.25" },
+      { label: "Run score", value: "3,900" },
     ]);
     expect(rows(termsOf("thursday", false), 5850)).toEqual([
-      { label: "Points", value: "3120, Thursday ×1.5, no hints ×1.25" },
-      { label: "Run score", value: "5850" },
+      { label: "Points", value: "3,120, Thursday ×1.5, no hints ×1.25" },
+      { label: "Run score", value: "5,850" },
     ]);
   });
 
@@ -1145,6 +1213,21 @@ describe("the HUD in a run", () => {
     });
     expect(hudModel(over, run({ screen: "shop", shop, paused: true })).pause?.line).toBe(
       "In the shop, before leg 5 of 13 at The Harbour Bar.",
+    );
+  });
+
+  it("names the leg just played in the pause menu over its result, not the shop or the cards to come", () => {
+    // The run has them as soon as the leg is won.
+    const won = run({ shop, choice, paused: true });
+    expect(hudModel(over, won).pause?.line).toBe(
+      "You won leg 4 of 13 at The Harbour Bar, against Deckhand.",
+    );
+    const lost = play({
+      phase: "leg-over",
+      result: { ...(over.result as NonNullable<typeof over.result>), winner: 1 },
+    });
+    expect(hudModel(lost, run({ paused: true })).pause?.line).toBe(
+      "You lost leg 4 of 13 at The Harbour Bar, against Deckhand.",
     );
   });
   const LONG_NIGHT = {

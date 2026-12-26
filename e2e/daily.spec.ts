@@ -136,6 +136,7 @@ test.describe("the daily run", () => {
     await expect(page.getByTestId("summary-seed")).toBeHidden();
 
     // Its days are in the record book.
+    await advance(page, GUARD_MS);
     await tap(page, PAD.b);
     await advance(page, 20);
     await expect(line(page)).toHaveText("24 December · best 5 legs, sway assist");
