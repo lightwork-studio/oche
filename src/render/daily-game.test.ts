@@ -2453,9 +2453,9 @@ describe("a run that stood still while another tab had its file", () => {
    * A tab whose run stands still behind `by`. It can't read what is in `held`, and after `holdAfter(n)` it
    * reads the run's file only `n` more times.
    */
-  function still(kind: Kind, by: Stop) {
+  function still(kind: Kind, by: Stop, heldBefore: readonly string[] = []) {
     const storage = memorySaveStorage();
-    const held = new Set<string>();
+    const held = new Set<string>(heldBefore);
     const reads: string[] = [];
     let left = Number.POSITIVE_INFINITY;
     const holdAfter = (n: number): void => {
@@ -2534,6 +2534,150 @@ describe("a run that stood still while another tab had its file", () => {
       resume(tab, by);
       expect(tab.run()).toMatchObject({ screen: null, id });
       expect(tab.state.match).toEqual(match);
+    },
+  );
+
+  const never = kinds.flatMap((kind) => [
+    ...["resumes", "quits", "plays on"].map((next) => ({ kind, next, whose: "its own" })),
+    ...["a run that went further", "another run"].map((whose) => ({
+      ...{ kind, next: "resumes", whose },
+    })),
+  ]);
+  it.each(never)(
+    "finds $whose in a backup it could never read, and $next: $kind",
+    ({ kind, next, whose }) => {
+      const storage = memorySaveStorage();
+      const before = open(storage);
+      start(before, kind);
+      visit(before);
+      toTitle(before);
+      before.dispose?.();
+      const { save, backup } = slotOf(kind);
+      const held = new Set([backup]);
+      const check = (name: string): void => {
+        if (held.has(name)) throw new Error("EBUSY");
+      };
+      const tab = open({
+        ...storage,
+        read: (name) => {
+          check(name);
+          return storage.read(name);
+        },
+        write: (name, content) => {
+          check(name);
+          storage.write(name, content);
+        },
+      });
+      goOn(tab, kind);
+      const id = tab.run()?.id;
+      visit(tab);
+      stop(tab, "the pause menu");
+      expect(tab.run()).toMatchObject({ saved: { ok: false, reason: "storage" } });
+      const theirs = memorySaveStorage(Object.fromEntries(storage.files));
+      const other = open(theirs);
+      if (whose === "another run") start(other, kind);
+      else goOn(other, kind);
+      // Another run isn't this one, however far it is.
+      for (let i = 0; i < (whose === "another run" ? 1 : 3); i++) visit(other);
+      if (whose !== "its own") storage.files.set(backup, text(theirs, save));
+      storage.files.set(save, "{ cut off");
+      if (next === "plays on") {
+        resume(tab, "the pause menu");
+        visit(tab);
+      }
+      held.clear();
+      if (next === "resumes") resume(tab, "the pause menu");
+      if (whose !== "its own") {
+        expect(tab.run()?.screen).toBe("title");
+        idle(tab, SCREEN_GUARD_MS + STEP);
+        goOn(tab, kind);
+        expect(tab.run()?.id).toBe(other.run()?.id);
+        expect(tab.state.match).toEqual(other.state.match);
+        return;
+      }
+      expect(tab.run()).toMatchObject({ screen: null, id });
+      if (next !== "quits") visit(tab);
+      const { match } = tab.state;
+      toTitle(tab);
+      expect(noticeOf(tab, kind)).toBeNull();
+      const again = open(storage);
+      goOn(again, kind);
+      expect(again.run()?.id).toBe(id);
+      expect(again.state.match).toEqual(match);
+    },
+  );
+
+  /** Goes from a leg the player has won to the next one. */
+  const toNextLeg = (game: DailyGame): void => {
+    game.resultAction();
+    for (let i = 0; i < 9 && game.run()?.screen !== null; i++) {
+      idle(game, SCREEN_GUARD_MS + STEP);
+      if (game.run()?.screen === "shop") game.leaveShop?.();
+      else if (game.run()?.screen === "choice") game.chooseOpponent?.("safer");
+      else game.stepUp?.();
+    }
+    expect(game.run()?.screen).toBeNull();
+  };
+  /** How the first tab finds the profile when it takes the other one's run over. */
+  const profiles = [
+    "saved",
+    "held",
+    "held since the start",
+    "a newer version's",
+    "behind the run",
+  ] as const;
+
+  it.each(kinds.flatMap((kind) => profiles.map((profile) => ({ kind, profile }))))(
+    "tells once what another tab's run earned, and counts it once: $kind, the profile is $profile",
+    ({ kind, profile }) => {
+      const files = [PROFILE.save, PROFILE.backup];
+      const start = profile === "held since the start" ? files : [];
+      const { storage, held, tab } = still(kind, "the pause menu", start);
+      const before = storage.files.get(PROFILE.save) ?? "";
+      const other = open(storage);
+      goOn(other, kind);
+      winLeg(other);
+      toNextLeg(other);
+      winLeg(other);
+      toNextLeg(other);
+      stand(other, 5000);
+      const told = other.earnedShown ?? 0;
+      const leg = other.run()?.leg;
+      expect(told).toBeGreaterThan(2);
+      toTitle(other);
+      other.dispose?.();
+      const counted = savedProfile(storage);
+      expect(counted.totals).toMatchObject({ runs: 1, legsWon: 2 });
+      const newer = sealed(PROFILE_FORMAT, PROFILE_VERSION + 1, { more: true });
+      if (profile === "held") for (const name of files) held.add(name);
+      if (profile === "a newer version's") storage.files.set(PROFILE.save, newer);
+      // The other tab couldn't save it, so nobody has counted what the run holds.
+      if (profile === "behind the run") storage.files.set(PROFILE.save, before);
+
+      resume(tab, "the pause menu");
+      expect(tab.run()?.screen).toBe("title");
+      idle(tab, SCREEN_GUARD_MS + STEP);
+      goOn(tab, kind);
+      expect(tab.run()).toMatchObject({ screen: null, leg });
+      stand(tab, 15_000);
+      expect(tab.earnedShown).toBe(profile === "behind the run" ? told : 0);
+
+      held.clear();
+      toTitle(tab);
+      idle(tab, 2 * PROFILE_RETRY_MS);
+      tab.dispose?.();
+      if (profile === "a newer version's") {
+        expect(text(storage, PROFILE.save)).toBe(newer);
+        return;
+      }
+      const { totals, unlocks, achievements } = savedProfile(storage);
+      expect(totals).toMatchObject({ runs: 1, legsWon: 2, darts: counted.totals.darts });
+      // Counted in one go, they come in another order.
+      const ids = (earned: readonly { id: string }[]) => earned.map((e) => e.id).sort();
+      expect([ids(unlocks), ids(achievements)]).toEqual([
+        ids(counted.unlocks),
+        ids(counted.achievements),
+      ]);
     },
   );
 

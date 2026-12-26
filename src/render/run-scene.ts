@@ -511,6 +511,12 @@ export function createRunGame(
   /** Whether `run` is the run here as it was before it was over. */
   const wasBefore = ({ id, status }: RunState): boolean =>
     id === session.run.id && status === "playing" && session.run.status !== "playing";
+  /** Whether `theirs` is the run here, no further than it has come. */
+  const isBehind = (theirs: RunSession): boolean => {
+    const legs = session.run.results.length - theirs.run.results.length;
+    const darts = (session.record()?.darts ?? 0) - (theirs.record()?.darts ?? 0);
+    return theirs.run.id === session.run.id && (legs > 0 || (legs === 0 && darts >= 0));
+  };
   /**
    * What comes of a save that has to look at the file first, or null if it may go over what is there. What
    * another window has saved since stays (`ok`) when this one has nothing new to say: when it only tries again
@@ -545,6 +551,7 @@ export function createRunGame(
     const wasReadOnly = slot.readOnly;
     const wasLocked = slot.locked;
     if (news) gaveWay = null;
+    slot.claimBackup(isBehind, left());
     const result = giveWay(left) ?? saveRun(slot, session, left());
     news = false;
     saved = result;
@@ -687,6 +694,7 @@ export function createRunGame(
   const readAgain = (haste?: Haste): void => {
     const wasLocked = slot.locked;
     lockedMs = 0;
+    if (started) slot.claimBackup(isBehind, haste);
     // A run here isn't given up because the backup of a damaged file is held just now.
     loaded = slot.load(haste, started && !wasLocked);
     if (loaded.status === "locked") {
@@ -710,6 +718,8 @@ export function createRunGame(
       unnumbered = false;
     }
     if (loaded.status !== "loaded") return;
+    // Another tab that played it has counted it, and told the player what it earned.
+    const counted = keeper?.refresh(haste) ?? true;
     // The run played meanwhile gives way to it.
     if (started && session.run.id !== loaded.value.run.id) {
       keeper?.leave(session.run, session.record());
@@ -723,6 +733,8 @@ export function createRunGame(
     gaveWay = null;
     failures = 0;
     catchUp(haste);
+    // While the profile can't say what is new of that, it isn't told again.
+    if (!counted) earned.clear();
     lookForUnseen();
   };
   /**

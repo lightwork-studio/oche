@@ -123,6 +123,11 @@ export interface ProfileKeeper {
    */
   read(haste?: Haste): boolean;
   /**
+   * Goes on from the file if another window has written it, before a run that window played is counted, and says
+   * whether the profile is what the file holds. It doesn't save either.
+   */
+  refresh(haste?: Haste): boolean;
+  /**
    * Clears the profile, and says whether it did: not while its file is a newer game's, or held.
    * `run` is the number of the run the player is in, or 0: nothing of it counts any more.
    */
@@ -252,14 +257,15 @@ export function createProfileKeeper(
   const read = (haste?: Haste): boolean => slot.locked && reload(haste);
   /**
    * Goes on from the file if another window has written it, before the profile is used for something
-   * else than counting.
+   * else than counting. Says whether it goes on from what the file holds.
    */
-  const refresh = (haste = patience.haste()): void => {
-    if (slot.locked || slot.readOnly) return;
+  const refresh = (haste = patience.haste()): boolean => {
+    if (slot.locked || slot.readOnly) return false;
     const left = sharedHaste(haste);
     const found = slot.look(left());
-    if (found === "changed") reload(left());
-    else if (found === "held") patience.tried(haste, false, PROFILE_SLOT);
+    if (found === "changed") return reload(left()) && !slot.readOnly;
+    if (found === "held") patience.tried(haste, false, PROFILE_SLOT);
+    return found === "same";
   };
 
   const count = (seen: RunState, inPlay: LegRecord | null, left: boolean): readonly EarnedNow[] => {
@@ -346,6 +352,7 @@ export function createProfileKeeper(
       return false;
     },
     read,
+    refresh,
     reset(run) {
       refresh();
       if (slot.readOnly || slot.locked) return false;

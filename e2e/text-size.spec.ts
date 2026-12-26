@@ -220,6 +220,12 @@ async function write(page: Page, testId: string, text: string): Promise<void> {
   }, text);
 }
 
+async function setNotice(page: Page, shown: boolean): Promise<void> {
+  await page.getByTestId("save-notice").evaluate((e: HTMLElement, shown) => {
+    e.hidden = !shown;
+  }, shown);
+}
+
 /**
  * Lays the page out as ever but paints none of it, since only where things are counts here. A software GPU
  * takes seconds over the HUD's shadows in every size and window, and the next page to load waits for them.
@@ -303,6 +309,12 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
         }
         await showPrompts(page, prompts);
         expect.soft(await textFaults(page), `${tab} at ${where}`).toEqual([]);
+        if (scenario === "menu-title" && tab === "") {
+          await write(page, "save-notice-text", NOTICE);
+          await setNotice(page, true);
+          expect.soft(await textFaults(page), `with a notice at ${where}`).toEqual([]);
+          await setNotice(page, false);
+        }
       }
       // The title is the next window's first look again.
       if (scenario === "menu-title") await page.keyboard.press("Escape");

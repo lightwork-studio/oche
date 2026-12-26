@@ -243,6 +243,35 @@
   }
 }
 
+/*
+ * On the title a notice stands beside the card, in a column at the left, whatever the size of the writing: the
+ * card is as high as the window where it has two runs to go on with. The card moves over where it has to. A
+ * higher window has room for the notice under it.
+ */
+@media (min-aspect-ratio: 3 / 4) {
+  .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice {
+    left: calc(16 * var(--u));
+    bottom: calc(29 * var(--u));
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--kit-space-3);
+    box-sizing: border-box;
+    width: calc(284 * var(--u));
+    max-width: none;
+    transform: none;
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) > :has(> .hud-title-card) {
+    padding-left: max(0px, calc(1092 * var(--u) - 100vw));
+  }
+}
+
+@media (max-aspect-ratio: 749 / 1000) {
+  .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice.hud-notice {
+    bottom: calc(56 * var(--u));
+  }
+}
+
 /* The gamepad's buttons are higher as well, so a screen that waits for the player ends above them. */
 :is([data-text-size="large"], [data-text-size="largest"])
   .hud:has(> .hud-prompts:not([hidden]))
