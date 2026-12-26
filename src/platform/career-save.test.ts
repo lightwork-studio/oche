@@ -224,7 +224,7 @@ describe("the career's save slot", () => {
     expect([...storage.files.values(), playing.files.get(FILES.save)]).toEqual([newer, newer]);
   });
 
-  it("saves nothing in the window that found a newer game's career, also once that has gone", () => {
+  it("saves again once a load finds the newer game's career gone, and nothing while it is there", () => {
     const [, b, c, d] = moments;
     const newer = newerFile();
     // Whether what it saved before that could be read back or not.
@@ -234,15 +234,18 @@ describe("the career's save slot", () => {
       expect(saves.save(before)).toEqual({ ok: true });
       expect(saves.prove()).toBe(before === b);
       storage.files.set(FILES.save, newer);
-      expect(saves.load().status).toBe("newer");
+      for (let i = 0; i < 2; i++) {
+        expect(saves.load().status).toBe("newer");
+        for (const over of [false, true]) {
+          expect(saves.save(d, { over })).toMatchObject({ ok: false, reason: "read-only" });
+        }
+        expect(storage.files.get(FILES.save)).toBe(newer);
+      }
       storage.files.set(FILES.save, encodeCareer(c));
       expect(saves.load()).toMatchObject({ status: "loaded", value: { step: c.step } });
-      expect(saves.save(d)).toMatchObject({ ok: false, reason: "read-only" });
-      expect(storage.files.get(FILES.save)).toBe(encodeCareer(c));
-      // The career opened anew has a slot of its own.
-      const again = careerSaves(storage);
-      again.load();
-      expect(again.save(d)).toEqual({ ok: true });
+      expect(saves.save(d)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(d));
+      expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
     }
   });
 

@@ -538,6 +538,46 @@ describe("the run save slot", () => {
     expect(behind.files.get(FILES.save)).toBe(truncated(b));
   });
 
+  it("takes saves again once a load finds the newer game's save gone, and not before", () => {
+    const [a, b, c] = threeSaves();
+    const newer = fromNewerGame();
+    const storage = memorySaveStorage({ [FILES.save]: newer, [FILES.backup]: a });
+    const slot = runSaveSlot(storage, OPTIONS);
+    for (let i = 0; i < 2; i++) {
+      expect(slot.load().status).toBe("newer");
+      expect(slot.readOnly).toBe(true);
+      expect(slot.save(c)).toMatchObject({ ok: false, reason: "read-only" });
+      expect(snapshot(storage)).toEqual({ [FILES.save]: newer, [FILES.backup]: a });
+    }
+    storage.files.set(FILES.save, b);
+    expect(slot.save(c)).toMatchObject({ ok: false, reason: "read-only" });
+    expect(slot.load()).toMatchObject({ status: "loaded", from: "save" });
+    expect(slot.readOnly).toBe(false);
+    expect(slot.save(c)).toEqual({ ok: true });
+    expect(snapshot(storage)).toEqual({ [FILES.save]: c, [FILES.backup]: b });
+  });
+
+  it("replaces a newer game's backup behind a good save, opened anew or loaded again", () => {
+    const [a, b, c] = threeSaves();
+    const newer = fromNewerGame();
+    for (const again of [false, true]) {
+      const storage = memorySaveStorage({
+        [FILES.save]: again ? truncated(b) : b,
+        [FILES.backup]: newer,
+      });
+      const slot = runSaveSlot(storage, OPTIONS);
+      if (again) {
+        expect(slot.load().status).toBe("newer");
+        storage.files.set(FILES.save, b);
+      }
+      expect(slot.load()).toMatchObject({ status: "loaded", from: "save" });
+      expect(slot.save(c)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.save)).toBe(c);
+      expect(storage.files.get(FILES.backup)).toBe(b);
+    }
+    expect(a).not.toBe(b);
+  });
+
   it("counts a save whose version number was damaged as damaged, not newer", () => {
     const [a, b, c] = threeSaves();
     const damaged = b.replace(`"version":${SAVE_VERSION}`, `"version":${SAVE_VERSION + 1}`);
@@ -773,12 +813,29 @@ describe("the run save slot", () => {
     expect(storage.files.get(FILES.save)).toBe(c);
   });
 
-  it("trusts what it wrote to the backup only until it loads, as another window may write there", () => {
+  it("has the save before as the backup, however two windows save in turn without a load", () => {
     const storage = memorySaveStorage();
+    const open = () => createSaveSlot(storage, "x", { decode: (text) => text });
+    const [a, b] = [open(), open()];
+    a.save("4");
+    b.save("0");
+    a.save("4");
+    expect(Object.fromEntries(storage.files)).toEqual({ x: "4", "x.backup": "0" });
+    b.save("6");
+    expect(Object.fromEntries(storage.files)).toEqual({ x: "6", "x.backup": "4" });
+  });
+
+  it("trusts what it wrote to the backup only until it loads, as another window may write there", () => {
+    const storage = memorySaveStorage({ x: "first" });
+    const { write } = storage;
+    storage.write = (name, text) => {
+      if (name === "x") throw new Error("held");
+      write(name, text);
+    };
     const slot = createSaveSlot(storage, "x", { decode: (text) => text });
-    slot.save("first");
-    slot.save("second");
+    expect(slot.save("second")).toMatchObject({ ok: false, reason: "storage" });
     expect(storage.files.get("x.backup")).toBe("first");
+    storage.write = write;
     // The other window goes on, and then back to the first.
     storage.files.set("x.backup", "theirs");
     storage.files.set("x", "first");

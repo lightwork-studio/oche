@@ -16,6 +16,8 @@ export interface Kept {
    * or has more to it than the last change that is saved nowhere.
    */
   readonly asks?: boolean;
+  /** Whether a newer game's save is there, so that this game can come back to none. */
+  readonly ahead?: true;
 }
 
 /** Why there is a career that can't be opened. Nobody new is made over it without asking. */
@@ -26,7 +28,7 @@ export interface Trouble {
   readonly anew: boolean;
 }
 
-const NEWER =
+export const NEWER =
   "A newer version of the game has a career here. It is left alone, and this one isn't saved.";
 const ELSEWHERE = "Your career went on in another window. This is where it stands now.";
 const UNSAVED = "Your career couldn't be saved. The next thing you do tries again.";
@@ -64,6 +66,7 @@ export function keepIn(
   return {
     saved: false,
     note: Object.hasOwn(notes, kept.reason) ? notes[kept.reason as keyof typeof notes] : UNSAVED,
+    ...(kept.reason === "read-only" ? { ahead: true } : {}),
   };
 }
 

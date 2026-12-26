@@ -10,9 +10,13 @@ import type { Career } from "../core/career/types";
 import { currentLeg } from "../core/match/match";
 import type { PlayEvent } from "../core/play/play";
 import { createRngStream } from "../core/rng";
+import { encodeSaveFile } from "../core/save-file";
+import { CAREER_SLOT } from "../platform/career-save";
 import { LEAVE_WAIT_MS, onLeave } from "../platform/leaving";
+import { memorySaveStorage, slotFiles } from "../platform/save-slot";
 import type { OpponentPace } from "../platform/settings";
 import { atFloorEvent } from "../scenarios/career/board";
+import { boardKeeping, keepCareer } from "../ui/career/keeping";
 import { type CareerGame, createCareerGame, LEG_BREAK_MS, PRESS_GUARD_MS } from "./career-game";
 import { venueFor } from "./career-venues";
 import { NO_CUES } from "./juice";
@@ -656,6 +660,44 @@ describe("stopping", () => {
     game.pause?.();
     expect(kept).toHaveLength(1);
     expect(game.now().problem).toBe("the disk is full");
+  });
+
+  it("saves a match picked up in a leg, once a newer game's save has gone and the career opens again", () => {
+    const table = sitDown(atBoard());
+    const { game } = table;
+    play(game, (g) => past(g) && g.state.phase === "aiming" && g.state.turn === 0);
+    game.pause?.();
+    const career = reopened(table);
+    const { save } = slotFiles(CAREER_SLOT);
+    const storage = memorySaveStorage({
+      [save]: encodeSaveFile({ format: "oche-career", version: 99 }, {}),
+    });
+    const keeping = keepCareer(storage);
+    expect(keeping.open()).toMatchObject({ career: null, trouble: { anew: false } });
+    storage.files.set(save, encodeCareer(career));
+    const opening = keeping.open();
+    if (opening.career === null) throw new Error("the career doesn't open");
+    const { refused: _, ...kept } = boardKeeping(keeping, opening.career);
+    const again = createCareerGame({
+      career: opening.career,
+      api: CAREER,
+      pace: () => "normal",
+      ...kept,
+      onDone() {},
+      onLeave() {},
+    });
+    let darts = 0;
+    for (const stop = again.state.darts.length; again.state.darts.length === stop; darts++) {
+      if (darts > 2000) throw new Error("no dart is thrown");
+      const ready = again.state.phase === "aiming" && again.state.phaseMs > 700;
+      again.step({ aim: { x: 0, y: 166 }, breathe: true, throw: ready, swayLeft: 0.1 }, DT);
+    }
+    again.pause?.();
+    expect(again.now().problem).toBeNull();
+    // To the dart, and not only to the leg.
+    const found = keepCareer(storage).open().career?.match?.snapshot;
+    expect(found?.play.timeMs).toBe(again.state.timeMs);
+    expect(found?.play.timeMs).toBeGreaterThan(career.match?.snapshot.play.timeMs ?? 0);
   });
 
   it("leaves with the match kept", () => {

@@ -521,6 +521,44 @@ test("the question which career goes on stays up, whatever the player did as ano
   await expect(question).not.toContainText("Nothing of it is");
 });
 
+test("leaving never promises a way back to a career that a newer game's save has replaced", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const files = (now: "newer" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  const note = page.getByTestId("career-note");
+  const question = page.getByTestId("career-question");
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  // The newer save has gone again as the player tries once more, and from there on all is saved.
+  await files("newer");
+  await page.getByTestId("career-again").click();
+  await expect(page.getByTestId("career-trouble")).toBeVisible();
+  await files("");
+  await page.getByTestId("career-again").click();
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
+  await expect(note).toBeHidden();
+
+  await files("newer");
+  await page.getByTestId("career-go-on").click();
+  await expect(note).toContainText("A newer version of the game has a career here.");
+  await page.getByTestId("career-leave").click();
+  await expect(question).toContainText("you can't come back to this one");
+  await expect(question).not.toContainText("What is saved is at");
+  await page.getByTestId("career-answer-drop").click();
+  await advance(page, 20);
+  // And so it is.
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-trouble").first()).toContainText("ahead of this game");
+});
+
 test("an open is neither entered nor turned down in a career that another window has gone on with", async ({
   page,
 }) => {
