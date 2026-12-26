@@ -13,6 +13,8 @@ export interface Keeping {
   open(): Opening;
   /** Saves `career`, and reads it back at once unless `later`, where nobody has the time. */
   keep(career: Career, how: { fresh: boolean; later?: boolean; leftMs?: () => number }): Kept;
+  /** Whether another window has gone on with what is saved, which the next `keep` finds. It only looks. */
+  overtaken(): boolean;
   /** Reads back what was saved last. Gives what to tell the player when that can't be done, or null. */
   prove(): string | null;
   /** What the player would come back to without `career` (`leftBehind`). Undefined when it is saved. */
@@ -42,6 +44,7 @@ export function keepCareer(storage: SaveStorage | null): Keeping {
   };
   return {
     open,
+    overtaken: () => saves.overtaken(),
     prove,
     keep(career, { fresh, later = false, leftMs }) {
       anew ||= fresh;
@@ -65,6 +68,7 @@ export function keepCareer(storage: SaveStorage | null): Keeping {
 /** What a match at the board needs of the career's save (`CareerGameOptions`). */
 export interface BoardKeeping {
   keep(career: Career, leftMs?: () => number): Kept;
+  overtaken(): boolean;
   prove(): string | null;
   /** Whether the career it sits down with isn't saved yet. */
   readonly unsaved: boolean;
@@ -81,6 +85,7 @@ export function boardKeeping(keeping: Keeping, career: Career): BoardKeeping {
       if (kept.asks === true) refused = next;
       return kept;
     },
+    overtaken: keeping.overtaken,
     prove: keeping.prove,
     unsaved: keeping.behind(career) !== undefined,
     refused: () => refused,
