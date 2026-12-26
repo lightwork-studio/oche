@@ -591,7 +591,11 @@ describe("an event that begins without a place for the player", () => {
 describe("next season's School for somebody who would skip its first stage", () => {
   const [FIRST, FINAL] = ["2:school-first-1", "2:school-final-1"];
   /** Among the best 16 of the Chalkboard Series, but not of the two who get a card, with the School entered. */
-  function exempt(): { readonly entered: Career; readonly results: World["results"] } {
+  function exempt(): {
+    readonly free: Career;
+    readonly entered: Career;
+    readonly results: World["results"];
+  } {
     const december = quietly(api, atHome(amateur, 5000), (c) => c.world.week === 52);
     const { world } = december;
     const tenth = TOUR.ranking(world, "challenge")[9]?.person;
@@ -602,7 +606,7 @@ describe("next season's School for somebody who would skip its first stage", () 
       ),
     }));
     const rich = atHome({ ...december, world: { ...world, results } }, 5000);
-    return { entered: api.enter(rich, FINAL), results: world.results };
+    return { free: rich, entered: api.enter(rich, FINAL), results: world.results };
   }
   const toJanuary = (from: Career): Career => {
     let career = from;
@@ -611,6 +615,21 @@ describe("next season's School for somebody who would skip its first stage", () 
   };
   const fees = (career: Career): readonly number[] =>
     career.money.lines.filter((l) => l.event?.startsWith("2:school")).map((l) => l.amount);
+
+  it("is in a plan with the School, though only its final stage is open to them", () => {
+    // Before the School, and five weeks before the pub league is back.
+    const free = inWeek(exempt().free, 50);
+    expect(api.previewEvent(free, FIRST)).toMatchObject({ ok: false, why: "entry" });
+    expect(api.previewEvent(free, FINAL).ok).toBe(true);
+    const planned: Career = { ...free, plan: { ...free.plan, enter: ["pub", "school-first"] } };
+    expect(api.emptyBreak({ ...free, plan: { ...free.plan, enter: ["pub"] } })).not.toBeNull();
+    expect(api.emptyBreak(planned)).toBeNull();
+    // A week later the plan enters it.
+    const { entries } = api.setPlan(inWeek(free, 51), { enter: ["school-first"] }).world;
+    expect(entries).toContain(FINAL);
+    // One they have left stays left.
+    expect(api.emptyBreak({ ...planned, declined: [FINAL] })).not.toBeNull();
+  });
 
   it("is paid for once, whether they still skip it or not", () => {
     const { entered, results } = exempt();
