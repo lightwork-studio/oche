@@ -55,7 +55,8 @@ describe("the way through a qualifier", () => {
     timeout: 30_000,
   }, () => {
     const said = new Set<string>();
-    for (const career of playOn(tour, 10)) {
+    for (const career of playOn(tour, 30)) {
+      if (said.size === 3) break;
       const source = at(tour, career);
       for (const plan of calendarIn(source)) {
         if (plan.week !== career.world.week || drawIn(source, plan.id) !== null) continue;

@@ -66,6 +66,24 @@ describe("a career's save", () => {
     }
   });
 
+  it("reads back with what was said in the pub league's break, and without it as before", () => {
+    const no = CAREER.turnDownOpens(begun);
+    expect(no.noOpensUntil).toBeGreaterThan(0);
+    expect(decodeCareer(encodeCareer(no))).toEqual(no);
+    expect("noOpensUntil" in decodeCareer(encodeCareer(begun))).toBe(false);
+    expect(() => readCareer({ ...dataOf(no), noOpensUntil: "soon" })).toThrow(RangeError);
+  });
+
+  it("reads back an event's report with its money, and one from before it had any", () => {
+    expect(later.events.length).toBeGreaterThan(0);
+    for (const { money } of later.events) expect(money).toBeDefined();
+    const old = dataOf(later);
+    for (const report of old.events) delete report.money;
+    const read = readCareer(old);
+    expect(read.events.map((e) => e.event)).toEqual(later.events.map((e) => e.event));
+    for (const report of read.events) expect("money" in report).toBe(false);
+  });
+
   it("reads back with everything entered, left and paid back that there is", () => {
     // From the first week of a season on, this one's events can be entered and the next one's.
     const events = [...calendar(1), ...calendar(2)].map((p) => p.id);

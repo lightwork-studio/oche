@@ -17,7 +17,7 @@ import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
 import { stripOf } from "./office-model";
-import { officePage } from "./office-page";
+import { askOpen, officePage } from "./office-page";
 import type { Hands, Page, PageView, Question } from "./page";
 import { box, face, line } from "./parts";
 import { historyPage, playerPage } from "./player-page";
@@ -259,6 +259,14 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (events.length > 0) go({ kind: "event-result", events });
     else showPage(true);
   };
+  /** On to the next tournament. A stop in the pub league's break says why, and what there is to do. */
+  const playOn = (): void => {
+    if (career === null) return;
+    const before = career;
+    change((c) => api.goToNextEvent(c));
+    arrive(before);
+    if (trail.length === 1 && api.waiting(career).kind === "week") askOpen(hands, playOn);
+  };
   const hands: Hands = {
     source,
     change,
@@ -278,9 +286,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     },
     skip() {
       if (career === null) return;
-      const before = career;
-      change((c) => api.goToNextEvent(c));
-      arrive(before);
+      if (!askOpen(hands, playOn)) playOn();
     },
     takeOn(mode: MatchMode) {
       if (career === null) return;

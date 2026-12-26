@@ -32,8 +32,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
         if (!offer.can) b.setAttribute("aria-disabled", "true");
         // "Hire" alone says neither whom, nor for what, nor why not.
         const id = (part: string): string => `career-offer-${i}-${part}`;
-        b.id = id("button");
-        b.setAttribute("aria-labelledby", `${id("button")} ${id("name")}`);
+        b.setAttribute("aria-label", offer.label);
         b.setAttribute("aria-describedby", `${id("price")} ${id("text")}`);
         const item = el("div", "career-offer", `career-offer-${i}`);
         const part = (name: string, words: string): HTMLElement => {
@@ -42,7 +41,7 @@ export const moneyPage: PageMaker<"money"> = (hands) => {
           return span;
         };
         item.append(
-          part("name", offer.name),
+          text(el("span", "career-offer-name"), offer.name),
           part("price", offer.price),
           part("text", offer.why === "" ? offer.text : `${offer.text} ${offer.why}`),
           b,

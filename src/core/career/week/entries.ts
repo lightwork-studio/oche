@@ -1,6 +1,6 @@
 import { CareerError, type EventPreview, type LeavePreview, type OpenTip } from "../api";
 import type { TourApi } from "../tour/api";
-import { groupOf, planOf, weekIndex } from "../tour/calendar";
+import { calendar, groupOf, planOf, weekIndex } from "../tour/calendar";
 import { OPEN_LEVELS } from "../tour/fields";
 import type { EntryRoute, EventId, EventPlan, NoLeave } from "../tour/types";
 import type { Booking, Career } from "../types";
@@ -270,11 +270,31 @@ export function openTip(tour: TourApi, career: Career): OpenTip | null {
   if (event === undefined) return null;
   // As good as the weaker part of those who go there.
   const [level, spread] = OPEN_LEVELS[event.plan.size] ?? [0, 0];
-  return {
-    event,
-    ready: strengthNow(career).average >= level - spread,
-    pubRests: coming.every((p) => p.kind !== "pub"),
-  };
+  const pubRests = coming.every((p) => p.kind !== "pub");
+  const back = nextPubNight(career);
+  const asks =
+    pubRests &&
+    back !== null &&
+    (career.noOpensUntil ?? 0) <= nowOf(career) &&
+    world.entries.every((id) => startOf(planOf(id)) >= startOf(back));
+  return { event, ready: strengthNow(career).average >= level - spread, pubRests, asks };
+}
+
+/** The pub league's next night. This week's is one for as long as the week is only planned. */
+export function nextPubNight(career: Career): EventPlan | null {
+  const { season } = career.world;
+  const from = nowOf(career) + (career.week.stage === "plan" ? 0 : 1);
+  return (
+    [...calendar(season), ...calendar(season + 1)].find(
+      (p) => p.kind === "pub" && startOf(p) >= from,
+    ) ?? null
+  );
+}
+
+/** Remembers that the player plays no opens while the pub league rests. */
+export function turnDownOpens(career: Career): Career {
+  const back = nextPubNight(career);
+  return back === null ? career : { ...career, noOpensUntil: startOf(back) };
 }
 
 /** Whether the inbox has said lately that the money is short. */

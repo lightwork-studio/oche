@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { CAREER } from "../../core/career/game";
 import { attributesOf } from "../../core/career/player/attributes";
 import { encodeCareer } from "../../core/career/save/save";
-import { careerManager } from "../../core/career/testing/manager";
+import { careerManager, type Manager, plainManager } from "../../core/career/testing/manager";
 import type { Career, NewCareer } from "../../core/career/types";
 import { faceText } from "../../ui/career/face";
 
@@ -43,8 +43,7 @@ const ADA: NewCareer = {
 };
 
 /** Goes on, by itself, to the plan of a week. */
-function playTo(from: Career, season: number, week: number): Career {
-  const manager = careerManager(CAREER);
+function playTo(manager: Manager, from: Career, season: number, week: number): Career {
   let career = from;
   while (career.world.season < season || career.world.week < week || career.week.stage !== "plan") {
     career = manager.step(career);
@@ -55,13 +54,14 @@ function playTo(from: Career, season: number, week: number): Career {
 const [, , folder] = process.argv;
 if (folder === undefined) throw new Error("say which folder the careers go to");
 const start = CAREER.create(ADA);
-/** Somebody new, a few nights into the pub league. */
-const pub = playTo(start, 1, 6);
+/** Somebody new, a few nights into the pub league, who has changed nothing of the plan. */
+const pub = playTo(plainManager(CAREER, { untouched: true }), start, 1, 6);
 /**
  * With the hand of somebody who has trained for years they win a card, and this is their season with it,
  * near the places that keep one.
  */
-const tour = playTo({ ...start, attributes: attributesOf(() => 85) }, 3, 11);
+const strong = { ...start, attributes: attributesOf(() => 85) };
+const tour = playTo(careerManager(CAREER), strong, 3, 11);
 for (const [name, career] of Object.entries({ pub, tour })) {
   writeFileSync(`${folder}/${name}.txt`, encodeCareer(career));
 }

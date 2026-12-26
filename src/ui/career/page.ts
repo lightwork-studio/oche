@@ -47,7 +47,7 @@ export interface Hands {
   goOn(): void;
   /** Takes on the match that is due. */
   takeOn(mode: MatchMode): void;
-  /** Plays on to the next tournament. */
+  /** Plays on to the next tournament, and asks about an open first where there is none for long. */
   skip(): void;
   /** Leaves this career for a new player. The old one is there until the new one begins. */
   startAnew(): void;

@@ -43,7 +43,8 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most.
+   * asks something, a year at most. It also stops where the pub league's break begins with nothing
+   * entered (`OpenTip.asks`), unless that was so before.
    */
   goToNextEvent(career: Career): Career;
 
@@ -73,6 +74,8 @@ export interface CareerApi {
    * card, and the player could go and pay. `setPlan` with "open" added to `plan.enter` enters them all.
    */
   openTip(career: Career): OpenTip | null;
+  /** No opens until the pub league is back: `OpenTip.asks` is false for the rest of its break. */
+  turnDownOpens(career: Career): Career;
 
   // The match that is due
   /** Everything about the match that is due, or null. */
@@ -168,6 +171,11 @@ export interface OpenTip {
   readonly ready: boolean;
   /** Whether the pub league has a break: no night of it in the coming four weeks. */
   readonly pubRests: boolean;
+  /**
+   * Whether to ask the player about it now: the league rests, they are in nothing until it is back, and
+   * they haven't turned the opens down in this break.
+   */
+  readonly asks: boolean;
 }
 
 export interface DueMatch {

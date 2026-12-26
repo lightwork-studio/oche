@@ -32,6 +32,11 @@ export interface Career {
   readonly plan: Plan;
   /** Coming events the player has left again. The standing plan stays away from them. */
   readonly declined: readonly EventId[];
+  /**
+   * The week the pub league is back in, counted as `weekIndex` does, once the player has said that they
+   * play no opens in its break. Missing until they first say so.
+   */
+  readonly noOpensUntil?: number;
   readonly week: WeekInPlay;
   /** What the last week brought, or null before the first is over. */
   readonly lastWeek: WeekReport | null;

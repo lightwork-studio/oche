@@ -677,6 +677,18 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerAt("pub"),
   },
   {
+    name: "career-last-night",
+    description:
+      "The office with the pub league's last match before its break due, and nothing entered after it.",
+    load: async () => (await import("./career/scenes")).careerAt("last-night"),
+  },
+  {
+    name: "career-break",
+    description:
+      "The office once the pub league rests, with nothing entered: the next open is the thing to do.",
+    load: async () => (await import("./career/scenes")).careerAt("break"),
+  },
+  {
     name: "career-asks",
     description: "The messages, with an offer that waits for an answer.",
     load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),

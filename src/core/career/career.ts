@@ -24,6 +24,7 @@ import {
   openTip,
   previewEvent,
   previewLeave,
+  turnDownOpens,
 } from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
 import { choicesOf, openQuestion, tell, viewMessage, withoutJob } from "./week/messages";
@@ -87,11 +88,15 @@ export function careerApi(tour: TourApi): CareerApi {
     waiting,
     goOn: step(goOn),
     goToNextEvent(career) {
+      const asks = (c: Career): boolean => openTip(tour, c)?.asks === true;
+      const known = asks(career);
       let next = career;
       for (let weeks = 0; weeks < WEEKS && waiting(next).kind === "week"; ) {
         const { week } = next.world;
         next = step(goOn)(next);
-        if (next.world.week !== week) weeks++;
+        if (next.world.week === week) continue;
+        weeks++;
+        if (!known && asks(next)) break;
       }
       return next;
     },
@@ -116,6 +121,7 @@ export function careerApi(tour: TourApi): CareerApi {
     previewEvent: (career, event) => previewEvent(tour, career, event),
     previewLeave: (career, event) => previewLeave(tour, career, event),
     openTip: (career) => openTip(tour, career),
+    turnDownOpens: step(turnDownOpens),
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),
 

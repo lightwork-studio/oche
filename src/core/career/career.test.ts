@@ -4,10 +4,10 @@ import { type CareerApi, CareerError } from "./api";
 import { CAREER, TOUR } from "./game";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
-import { newPlayer, practised } from "./testing/careers";
+import { atHome, inWeek, newPlayer, practised } from "./testing/careers";
 import { careerManager, plainManager, quietly } from "./testing/manager";
 import { monkey } from "./testing/monkey";
-import { planOf } from "./tour/calendar";
+import { calendar, planOf } from "./tour/calendar";
 import type { Activity, Career, Message, WeekSlot } from "./types";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
@@ -454,6 +454,22 @@ describe("the week", () => {
     // Nothing planned and nothing asked: a year at most.
     const quiet = api.goToNextEvent(api.setPlan(emptied(begun), { enter: [] }));
     expect(at(quiet) - at(begun)).toBeLessThanOrEqual(52);
+  }, 30_000);
+
+  it("stops once where the pub league's break begins with nothing entered", () => {
+    const career = api.setPlan(emptied(inWeek(atHome(begun, 1000), 9)), { enter: [] });
+    const there = api.goToNextEvent(career);
+    expect(api.waiting(there).kind).toBe("week");
+    expect(api.openTip(there)?.asks).toBe(true);
+    expect(api.openTip(career)?.asks).toBe(false);
+    expect(there.world.week).toBeGreaterThan(9);
+    expect(there.world.week).toBeLessThanOrEqual(11);
+    // Not in every week of it, whether the player has turned it down or only goes on.
+    const back = calendar(1).find((p) => p.kind === "pub" && p.week > 11)?.week ?? 0;
+    for (const on of [there, api.turnDownOpens(there)]) {
+      const next = api.goToNextEvent(on);
+      expect(next.world.season > 1 || next.world.week >= back).toBe(true);
+    }
   }, 30_000);
 
   it("pays for an event when it is entered and gives the money back when it is left", () => {

@@ -530,7 +530,7 @@ const world: Read<World> = (value, path) => {
   return found;
 };
 
-const career = fields<Career>({
+const always = fields<Omit<Career, "noOpensUntil">>({
   version: (v, p) => {
     if (v !== CAREER_VERSION) throw new DataError(`${p} must be ${CAREER_VERSION}`);
     return CAREER_VERSION;
@@ -561,6 +561,14 @@ const career = fields<Career>({
   season: seasonSoFar,
   history: list(seasonRecord, 1000),
 });
+
+const career: Read<Career> = (value, path) => {
+  if (typeof value !== "object" || value === null || !("noOpensUntil" in value)) {
+    return always(value, path);
+  }
+  const { noOpensUntil, ...rest } = value;
+  return { ...always(rest, path), noOpensUntil: count(noOpensUntil, `${path}.noOpensUntil`) };
+};
 
 /** Reads a career, and checks that its parts belong together. Throws a `RangeError` where they don't. */
 export function readCareer(value: unknown): Career {

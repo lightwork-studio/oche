@@ -7,7 +7,7 @@ import { quietly } from "../testing/manager";
 import { calendar, groupOf, planOf } from "../tour/calendar";
 import type { Activity, Career } from "../types";
 import type { World } from "../world/types";
-import { accept } from "./entries";
+import { accept, nextPubNight } from "./entries";
 import { hasSlotsFor } from "./events";
 import { endWeek, settled } from "./week";
 
@@ -173,6 +173,44 @@ describe("the way to the opens", () => {
     // One they have left isn't the next one any more.
     const left = api.leave(api.enter(begun, plan.id), plan.id);
     expect(tipIn(left).event.plan.id).not.toBe(plan.id);
+  });
+
+  it("is asked about once the league rests and nothing is entered until it is back", () => {
+    expect([9, 11, 30, 36].map((w) => tipIn(inWeek(begun, w)).asks)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    const rests = atHome(inWeek(begun, 12), 2000);
+    const soon = calendar(1).find((p) => p.kind === "challenge" && p.week > 13 && p.week < 30);
+    expect(tipIn(api.enter(rests, soon?.id ?? "")).asks).toBe(false);
+    // The School is long after the league is back.
+    const school = calendar(2).find((p) => p.kind === "school-first")?.id ?? "";
+    const later = api.enter(rests, school);
+    expect(later.world.entries).toContain(school);
+    expect(tipIn(later).asks).toBe(true);
+  });
+
+  it("begins with the end of the last night, and is over on the day of the next one", () => {
+    const last = inWeek(begun, 10);
+    const night = { ...last, week: { ...last.week, stage: "playing" as const } };
+    expect(tipIn(last).asks).toBe(false);
+    expect(tipIn(night).asks).toBe(true);
+    const back = calendar(1).find((p) => p.kind === "pub" && p.week > 10);
+    expect(nextPubNight(night)).toEqual(back);
+    expect(nextPubNight(inWeek(begun, back?.week ?? 0))).toEqual(back);
+    const no = api.turnDownOpens(night);
+    for (const week of [11, 20, 33]) expect(tipIn(inWeek(no, week)).asks).toBe(false);
+  });
+
+  it("can be turned down for that break, and is asked about again in the next one", () => {
+    const no = api.turnDownOpens(inWeek(begun, 11));
+    expect([11, 20, 33].map((w) => tipIn(inWeek(no, w)).asks)).toEqual([false, false, false]);
+    // It is still there to be entered.
+    expect(tipIn(no)).toMatchObject({ pubRests: true, event: { ok: true } });
+    const later = { ...no, world: { ...no.world, season: 2 } };
+    expect(tipIn(inWeek(later, 11)).asks).toBe(true);
   });
 });
 
