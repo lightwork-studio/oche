@@ -143,6 +143,80 @@
   }
 }
 
+/* In a squarer window two of a new hazard's notes, one over the other, would reach what is over their corner. So
+   they stand in a row there, as in a tall window, a little wider where the board comes down to them. */
+@media (2 / 3 < aspect-ratio <= 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    --row: max(var(--notes), calc(240 * var(--u)));
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:not(:has(> .hud-notice:not([hidden])))
+    .hud-hazard-about {
+    width: var(--row);
+  }
+}
+
+/* In a tall window they stand over the opponent's longest line, too. Where the board leaves no room for that, the
+   plate makes way for them with its line, as in a squarer window (`cast.css`), and so it does for a hint. */
+@media (max-aspect-ratio: 7 / 12) {
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    bottom: calc(258 * var(--u));
+  }
+}
+
+@media (7 / 12 < aspect-ratio <= 2 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(.hud-hazard-notes:not([hidden]), .hud-tip)
+    .hud-rival {
+    visibility: hidden;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"]) .hud-hazard-notes {
+    bottom: calc(178 * var(--u));
+  }
+
+  /* Under them, what a boss's rule is doing takes a line a thing: the plate has left room beside it. */
+  [data-text-size="largest"]
+    .hud:not(:has(> .hud-notice:not([hidden]))):has(.hud-hazard-notes:not([hidden]))
+    .hud-quirk {
+    width: calc(268 * var(--u));
+  }
+}
+
+/* Over a notice about the save, a hazard's name is on the first line of what it does, as a habit's is on a card:
+   on a line of its own it would push the note up over the board's numbers. */
+@media (min-aspect-ratio: 2 / 3) and (max-aspect-ratio: 4 / 3) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-notes {
+    bottom: calc(118 * var(--u));
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-about {
+    padding-top: var(--kit-space-1);
+    padding-bottom: var(--kit-space-1);
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-about
+    strong {
+    display: inline;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    .hud-hazard-about
+    strong::after {
+    content: ". ";
+  }
+}
+
 /* A notice about the save is higher too. In a widescreen window it stands clear of both lines of the controls,
    and in a squarer one it takes their place until the player dismisses it. */
 @media (min-aspect-ratio: 17 / 10) {
@@ -166,6 +240,52 @@
 @media (max-aspect-ratio: 3 / 2) {
   :is([data-text-size="large"], [data-text-size="largest"]) .hud > .hud-notice {
     max-width: min(calc(640 * var(--u)), calc(100% - 144 * var(--u)));
+  }
+}
+
+/*
+ * On the title a notice stands beside the card, in a column at the left, whatever the size of the writing: the
+ * card is as high as the window where it has two runs to go on with. The run's summary is as high in the normal
+ * size. The card moves over where it has to. A higher window has room for the notice under it.
+ */
+@media (min-aspect-ratio: 3 / 4) {
+  .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice,
+  [data-text-size="normal"]
+    .hud:has(> .hud-screen[data-kind="summary"]:not([hidden]))
+    > .hud-notice.hud-notice {
+    left: calc(16 * var(--u));
+    bottom: calc(29 * var(--u));
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--kit-space-3);
+    box-sizing: border-box;
+    width: calc(284 * var(--u));
+    max-width: none;
+    transform: none;
+  }
+
+  .hud:has(> .hud-notice:not([hidden])) > :has(> .hud-title-card) {
+    padding-left: max(0px, calc(1092 * var(--u) - 100vw));
+  }
+
+  [data-text-size="normal"]
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-screen[data-kind="summary"] {
+    padding-left: max(0px, calc(1012 * var(--u) - 100vw));
+  }
+
+  /* The summary's card is wider than the title's, so the column beside it is narrower. */
+  [data-text-size="normal"]
+    .hud:has(> .hud-screen[data-kind="summary"]:not([hidden]))
+    > .hud-notice.hud-notice.hud-notice {
+    left: calc(8 * var(--u));
+    width: calc(244 * var(--u));
+  }
+}
+
+@media (aspect-ratio < 3 / 4) {
+  .hud:has(> :not([hidden]) > .hud-title-card) > .hud-notice.hud-notice.hud-notice {
+    bottom: calc(56 * var(--u));
   }
 }
 
@@ -224,6 +344,45 @@
   td:last-child {
   flex: 1;
   padding-left: var(--kit-space-4);
+}
+
+/* The summary is wide and low in larger writing, so a notice stays under it. In a squarer window the seed
+   and the line under the title make way for as long as the notice is up. */
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-screen[data-kind="summary"]:not([hidden]))
+  > .hud-notice.hud-notice {
+  bottom: calc(32 * var(--u));
+  box-sizing: border-box;
+  max-width: calc(100% - 136 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-notice:not([hidden]))
+  > .hud-screen[data-kind="summary"] {
+  padding-bottom: calc(108 * var(--u));
+}
+
+:is([data-text-size="large"], [data-text-size="largest"])
+  .hud:has(> .hud-notice:not([hidden]))
+  > .hud-screen[data-kind="summary"]
+  .hud-screen-card {
+  padding-top: calc(14 * var(--u));
+  padding-bottom: calc(14 * var(--u));
+}
+
+@media (max-aspect-ratio: 7 / 5) {
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-screen[data-kind="summary"]
+    :is(.hud-seed, .hud-result-line) {
+    display: none;
+  }
+
+  :is([data-text-size="large"], [data-text-size="largest"])
+    .hud:has(> .hud-notice:not([hidden]))
+    > .hud-screen[data-kind="summary"] {
+    padding-bottom: calc(132 * var(--u));
+  }
 }
 
 /* The styles' card is as wide as the window lets it. With the largest writing the picked night leaves out its

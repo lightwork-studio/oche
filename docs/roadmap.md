@@ -281,7 +281,7 @@ The goal is that it runs as a proper Windows game.
 - [x] **M6.T3** Bug hunt. _after: M6.T1, and every task of M3–M5 except the live test of M5.T5_ #48
   - Play full runs on every difficulty and style through the test hook and the simulator.
   - Record every bug found in `docs/bug-bash.md`, with a priority and a way to reproduce it.
-- [ ] **M6.T4** Bug fixes. _after: M6.T3_
+- [x] **M6.T4** Bug fixes. _after: M6.T3_ #55
   - Fix every P0–P2 bug in `docs/bug-bash.md`, one PR per bug, titled `M6.T4: <bug id> …`.
   - Each PR marks its bug fixed in the list.
   - The PR that fixes the last open P0–P2 bug also ticks this task.

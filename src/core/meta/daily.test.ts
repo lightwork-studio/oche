@@ -12,7 +12,6 @@ import {
   countRun,
   NEW_PROFILE,
   nextRunNumber,
-  numberTaken,
   ownNumber,
   type Profile,
   resetProfile,
@@ -161,11 +160,11 @@ describe("daily runs beside the other runs", () => {
     expect(nextRunNumber(profile)).toBe(4);
     // A run on the seed of a day that the player typed in.
     const typed = runWith([W], { number: 3 }, dailySeed(DAY));
-    expect(numberTaken(profile, typed)).toBe(true);
     expect(countedOf(profile, typed)).toBeNull();
     expect(ownNumber(profile, typed)).toBe(4);
     expect(count(profile, typed)).toEqual(profile);
-    expect(numberTaken(profile, daily(1, []))).toBe(true);
+    // Nor does a daily run count under the other run's number.
+    expect(ownNumber(profile, daily(1, []))).toBe(4);
     expect(ownNumber(profile, daily(3, []))).toBe(3);
   });
 
@@ -260,7 +259,6 @@ describe("the days of two profiles that were both played on", () => {
     }
     // With another run's number, it still doesn't get one that counts.
     const joined = joinProfiles(count(shared, other(2, [W])), ours);
-    expect(numberTaken(joined, daily(2, [W]))).toBe(false);
     expect(ownNumber(joined, daily(2, [W]))).toBe(2);
   });
 
