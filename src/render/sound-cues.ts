@@ -14,7 +14,7 @@ import type { Vec2 } from "../core/vec2";
 import { MM } from "./board/board-mesh";
 import { boardBody } from "./board/layout";
 import { lightLevel, unit } from "./flicker";
-import type { VenueId } from "./venue";
+import type { RoomId } from "./venue";
 import { surroundOf } from "./venues";
 
 /**
@@ -128,7 +128,7 @@ export function watchSounds(
 export function missSurface(
   landing: Vec2,
   geometry: BoardGeometry,
-  venue: VenueId,
+  venue: RoomId,
   roomFor = 0,
   shift: Vec2 = NO_SHIFT,
 ): MissSurface {

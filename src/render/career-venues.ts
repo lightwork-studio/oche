@@ -1,33 +1,37 @@
 import type { EventKind, EventPlan } from "../core/career/tour/types";
-import type { VenueId } from "./venue";
+import type { RoomId } from "./venue";
 
 /**
  * Where a career's events are played, by their kind. One with several places goes round them, so every open
- * has its own. The days of the tour without a stage are in the plainest room there is.
+ * has its own. The days of the tour without cameras are in a sports hall, and everything on television is on
+ * the big stage, dressed for the event.
  */
-const PLACES: Readonly<Record<EventKind, readonly [VenueId, ...VenueId[]]>> = {
+const PLACES: Readonly<Record<EventKind, readonly [RoomId, ...RoomId[]]>> = {
   pub: ["back-room"],
   open: ["harbour-bar", "ski-lodge", "back-room"],
-  challenge: ["back-room"],
-  next: ["back-room"],
-  "school-first": ["back-room"],
-  "school-final": ["back-room"],
-  qualifier: ["back-room"],
-  floor: ["back-room"],
+  challenge: ["sports-hall"],
+  next: ["sports-hall"],
+  "school-first": ["sports-hall"],
+  "school-final": ["sports-hall"],
+  qualifier: ["sports-hall"],
+  floor: ["sports-hall"],
   continental: ["league-final"],
-  "winter-masters": ["league-final"],
-  "open-draw": ["league-final"],
-  seaside: ["league-final"],
-  "double-in": ["league-final"],
-  "continental-finals": ["league-final"],
-  groups: ["league-final"],
-  "floor-finals": ["league-final"],
-  world: ["league-final"],
-  thursday: ["league-final"],
-  "thursday-final": ["league-final"],
+  "winter-masters": ["stage-tour"],
+  "open-draw": ["stage-tour"],
+  seaside: ["stage-seaside"],
+  "double-in": ["stage-tour"],
+  "continental-finals": ["stage-tour"],
+  groups: ["stage-tour"],
+  "floor-finals": ["stage-tour"],
+  world: ["stage-world"],
+  thursday: ["stage-thursday"],
+  "thursday-final": ["stage-thursday"],
 };
 
-export function venueFor({ id, kind }: Pick<EventPlan, "id" | "kind">): VenueId {
+/** Whether a room is the big stage, which players walk on to. */
+export const isStage = (room: RoomId): boolean => room.startsWith("stage-");
+
+export function venueFor({ id, kind }: Pick<EventPlan, "id" | "kind">): RoomId {
   const [first, ...others] = PLACES[kind];
   const places = [first, ...others];
   const number = Number(id.match(/\d+$/)?.[0] ?? 0);

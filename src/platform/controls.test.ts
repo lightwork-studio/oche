@@ -348,6 +348,34 @@ describe("throwing with a flick", () => {
     expect(step().aim?.y).toBeCloseTo(0);
   });
 
+  it("throws nothing by a press that was for something else, until it is let go", () => {
+    const { controls, step, pointer, flick, page } = setup("flick");
+    // Presses only grip once the game has been going for a step.
+    step();
+    pointer("pointermove", 100, 50);
+    pointer("pointerdown", 100, 50);
+    expect(controls.view.gripped).toBe(true);
+    expect(step().pressed).toBe(true);
+    controls.spend();
+    expect(controls.view.gripped).toBe(false);
+    // Held on for long, pushed up and let go.
+    for (let i = 0; i < 50; i++) step();
+    for (let y = 48; y >= 10; y -= 4) pointer("pointermove", 100, y);
+    pointer("pointerup", 100, 10);
+    expect(step()).toMatchObject({ throw: false, pressed: false });
+    expect(controls.view.said).toBeNull();
+    // The next press is a grip again.
+    flick(100, 50);
+    expect(step().throw).toBe(true);
+    // Neither is a push over that came in the same step.
+    flick(100, 50);
+    controls.spend();
+    expect(step().throw).toBe(false);
+    page.scheme = "click";
+    pointer("pointerdown", 100, 50);
+    expect(step().throw).toBe(true);
+  });
+
   it("throws with a push of the right stick, once until it comes back", () => {
     const { step, page, axes } = setup("flick");
     page.pad = true;

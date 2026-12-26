@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CAREER } from "../../core/career/game";
+import type { Career } from "../../core/career/types";
+import { careerSaves } from "../../platform/career-save";
+import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
+import type { CareerGameOptions } from "../../render/career-game";
+import type { SceneContext, SceneView } from "../../render/view";
+import { atFloorEvent } from "../../scenarios/career/board";
+import type { DeskOptions } from "./desk";
+import { createSavedCareer } from "./saved-career";
+
+/** What the scene on show was made with: the pages, or the match at the board. */
+const shown = vi.hoisted(() => ({ desk: null as unknown, game: null as unknown }));
+const nothing = (): SceneView => ({
+  update() {},
+  render: () => true,
+  resize() {},
+  dispose() {},
+});
+vi.mock("./career-scene", () => ({
+  createCareerScene: (options: unknown) => () => {
+    Object.assign(shown, { desk: options, game: null });
+    return nothing();
+  },
+}));
+vi.mock("../../render/career-game", () => ({
+  createCareerGame: (options: unknown) => {
+    Object.assign(shown, { desk: null, game: options });
+    return {};
+  },
+}));
+vi.mock("../../render/throw-scene", () => ({ ocheScene: () => nothing() }));
+vi.mock("./board-hud", () => ({ createBoardHud: () => ({}) }));
+
+const desk = () => shown.desk as DeskOptions;
+const game = () => shown.game as CareerGameOptions;
+
+function open(storage: SaveStorage, reduced: () => boolean = () => false): SceneView {
+  const settings = { reducedMotion: reduced, get: () => ({}) };
+  const root = { clientWidth: 1280, clientHeight: 720 };
+  return createSavedCareer(storage)({ root, settings } as unknown as SceneContext);
+}
+
+describe("the way to the board", () => {
+  const due = atFloorEvent("saved");
+  const taken: Career = CAREER.takeOn(due, "play");
+  let storage: SaveStorage;
+  beforeEach(() => {
+    vi.stubGlobal("window", new EventTarget());
+    storage = memorySaveStorage();
+    expect(careerSaves(storage).save(due).ok).toBe(true);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has a walk-on for a match that is new there, but not with reduced motion", () => {
+    let reduced = false;
+    const scene = open(storage, () => reduced);
+    desk().onMatch?.(taken);
+    scene.render();
+    expect(game().walksOn?.()).toBe(true);
+    reduced = true;
+    expect(game().walksOn?.()).toBe(false);
+  });
+
+  it("has none for a match the player comes back to, from the office or after a reload", () => {
+    const scene = open(storage);
+    desk().onMatch?.(taken);
+    scene.render();
+    // Left before a dart was thrown, so nothing in the match says that it had begun.
+    game().onLeave(taken, null);
+    scene.render();
+    desk().onMatch?.(taken);
+    scene.render();
+    expect(game().walksOn?.()).toBe(false);
+
+    const reloaded = memorySaveStorage();
+    expect(careerSaves(reloaded).save(taken).ok).toBe(true);
+    const again = open(reloaded);
+    desk().onMatch?.(taken);
+    again.render();
+    expect(game().walksOn?.()).toBe(false);
+  });
+
+  it("has one again for the next match", () => {
+    const scene = open(storage);
+    desk().onMatch?.(taken);
+    scene.render();
+    const next = CAREER.takeOn(atFloorEvent("another"), "play");
+    game().onDone(next, null);
+    scene.render();
+    desk().onMatch?.(next);
+    scene.render();
+    expect(game().walksOn?.()).toBe(true);
+  });
+});

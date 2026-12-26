@@ -22,7 +22,7 @@ import {
   SCREEN_GUARD_MS,
   shareProgress,
 } from "./run-scene";
-import type { VenueId } from "./venue";
+import type { RoomId } from "./venue";
 import { venueIdOf } from "./venues";
 
 /**
@@ -77,7 +77,7 @@ export interface DailyView {
 
 /** A room, and how far its widest board reaches (`OcheGame.nextWidest`), or null for the board on show's. */
 interface Room {
-  readonly venue: VenueId;
+  readonly venue: RoomId;
   readonly widest: number | null;
 }
 

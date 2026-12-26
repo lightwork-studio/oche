@@ -21,6 +21,8 @@ export function careerCues(
     readonly bull: boolean;
     /** How strongly a beat of the player's heart is felt that began in this step, or 0 for none. */
     readonly heart: number;
+    /** Whether the house gets up for the player walking on in this step. */
+    readonly entrance?: boolean;
   },
 ): Cues {
   const visit = at.bull ? null : visitOver(events);
@@ -33,7 +35,11 @@ export function careerCues(
     callout,
     gold: null,
     hitStopMs: callout?.tone === "maximum" || callout?.tone === "checkout" ? cues.hitStopMs : 0,
-    crowd: at.bull ? null : crowdOf(cues.crowd, visit, at.crowd),
+    crowd: at.entrance
+      ? { kind: "cheer", size: 0.55 + 0.35 * at.crowd }
+      : at.bull
+        ? null
+        : crowdOf(cues.crowd, visit, at.crowd),
   };
 }
 
