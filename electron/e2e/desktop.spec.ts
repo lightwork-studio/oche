@@ -781,6 +781,41 @@ test("opens in fullscreen, and keeps the page in its sandbox, off the network an
   });
 });
 
+test("keeps the player's own names beside the career, and takes a file of them", async () => {
+  test.setTimeout(240_000);
+  const SAMPLE = new URL("../../src/scenarios/career/saved/pub.txt", import.meta.url);
+  await withDesktop(async (desktop) => {
+    desktop.put("settings/display.json", WINDOWED);
+    desktop.put("saves/career.save", readFileSync(SAMPLE, "utf8"));
+    const kept = (): string => {
+      const path = join(desktop.dir, "saves", "career-names.save");
+      return existsSync(path) ? readFileSync(path, "utf8") : "";
+    };
+    const { page } = await desktop.start();
+    await page.getByTestId("open-career").click(FRAME);
+    await page.getByTestId("career-nav-history").click(FRAME);
+    await page.getByTestId("career-to-names").click(FRAME);
+    await expect(page.getByTestId("career-names-list")).toBeVisible(FRAME);
+    await page.getByTestId("career-names-list").getByRole("option").first().click(FRAME);
+    await page.getByTestId("career-name-last").fill("Example");
+    await page.getByTestId("career-name-keep").click(FRAME);
+    await expect(page.getByTestId("career-names-count")).toHaveText("1 person renamed.", FRAME);
+    expect(kept()).toContain('"last":"Example"');
+
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTestId("career-names-load").click(FRAME);
+    const events = [{ event: "seaside", name: "Example Cup" }];
+    const file = { format: "oche-names", version: 1, events, careers: [] };
+    const buffer = Buffer.from(JSON.stringify(file), "utf8");
+    await (await chooser).setFiles({ name: "x.json", mimeType: "application/json", buffer });
+    await page.getByTestId("career-answer-take").click(FRAME);
+    const both = "1 event and 1 person renamed.";
+    await expect(page.getByTestId("career-names-count")).toHaveText(both, FRAME);
+    expect(kept()).toContain("Example Cup");
+    await shot(page, "career-names");
+  });
+});
+
 test("says on the title when the saves folder can't be written, and plays on", async () => {
   test.setTimeout(90_000);
   await withDesktop(async (desktop) => {

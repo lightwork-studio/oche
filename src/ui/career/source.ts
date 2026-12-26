@@ -1,4 +1,5 @@
 import type { CareerApi } from "../../core/career/api";
+import { type Called, INVENTED, namedApi, namedTour } from "../../core/career/names/show";
 import type { Defended, RankingLine, RankingName } from "../../core/career/ranking/types";
 import type { TourApi } from "../../core/career/tour/api";
 import type { EventDraw, EventId, EventPlan } from "../../core/career/tour/types";
@@ -14,6 +15,22 @@ export interface CareerSource {
   readonly career: Career;
   readonly api: CareerApi;
   readonly tour: TourView;
+  /**
+   * The names the player has given, which `api` and `tour` have over what they say already (`namedSource`).
+   * Left out, all is as the game calls it.
+   */
+  readonly called?: Called;
+}
+
+/** What series are called, for texts that name one. */
+export function calledIn({ called = INVENTED }: CareerSource): Called {
+  return called;
+}
+
+/** A source whose people and events have the player's names. */
+export function namedSource(source: CareerSource, called: Called): CareerSource {
+  const { career, api, tour } = source;
+  return { career, api: namedApi(api, called), tour: namedTour(tour, called), called };
 }
 
 /** What the screens ask the tour. All that changes something goes through the career's own functions. */

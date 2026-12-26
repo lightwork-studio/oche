@@ -1,6 +1,19 @@
 import type { Page } from "@playwright/test";
 import { TEXT_SIZES } from "../src/platform/settings";
 
+/** The windows that the career's screens have to fit in. */
+export const WINDOWS = [
+  [800, 600],
+  [1024, 768],
+  [1280, 720],
+  [1280, 800],
+  [1920, 1080],
+  [3440, 1440],
+  [1280, 1024],
+  [900, 900],
+  [600, 900],
+] as const;
+
 /**
  * How much larger the letters of the wide cut are, in percent. The game brings its fonts along, but Linux rounds
  * each letter's width to a whole pixel, and a line that is full on one system takes a second line on another.

@@ -7,6 +7,7 @@ import { createRunScene } from "../../render/run-scene";
 import type { SceneFactory } from "../../render/view";
 import { createCareerScene } from "../../ui/career/career-scene";
 import { createCareerShell } from "../../ui/career/career-shell";
+import { nameBook } from "../../ui/career/name-book";
 import type { Page } from "../../ui/career/page";
 import { createSavedCareer } from "../../ui/career/saved-career";
 import { CAREER_PLAIN, careerLine } from "../../ui/career/title-line";
@@ -15,6 +16,12 @@ import { type SampleName, sampleCareer, sampleSource } from "./sample";
 /** The career's screens with a made-up career behind them, each opened at one of its pages. */
 export function careerAt(name: SampleName, page: Page = { kind: "office" }): SceneFactory {
   return createCareerScene({ ...sampleSource(name), page });
+}
+
+/** The names, with a file of them that is empty at first. */
+export function careerNames(page: Page = { kind: "names" }): SceneFactory {
+  const names = nameBook(memorySaveStorage());
+  return createCareerScene({ ...sampleSource("tour"), names, page });
 }
 
 /** Making a player, and then the first weeks in the pub. */

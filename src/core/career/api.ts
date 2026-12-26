@@ -2,6 +2,7 @@ import { SaveError } from "../save-file";
 import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
 import type { MatchSetup } from "./match/setup";
+import type { Called } from "./names/show";
 import type { Attributes } from "./player/attributes";
 import type { PlayerStrength } from "./player/form";
 import type { Shape } from "./player/hand";
@@ -112,7 +113,8 @@ export interface CareerApi {
   // Messages
   read(career: Career, message: number): Career;
   answer(career: Career, message: number, choice: string): Career;
-  viewMessage(career: Career, message: Message): MessageView;
+  /** What it says, with the names of `called` where the player has given some. */
+  viewMessage(career: Career, message: Message, called?: Called): MessageView;
 
   // Money and options
   previewPurchase(career: Career, purchase: Purchase): PurchasePreview;

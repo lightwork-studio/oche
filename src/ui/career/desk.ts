@@ -17,6 +17,9 @@ import { isSameCareer, type Kept, leftBehind, type Trouble } from "./keeper";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
+import { type NameBook, nameBook } from "./name-book";
+import { staying } from "./names-model";
+import { namesPage } from "./names-page";
 import { stripOf } from "./office-model";
 import { askOpen, officePage } from "./office-page";
 import type { Hands, Page, PageView, Question } from "./page";
@@ -58,6 +61,8 @@ export interface Opening {
 
 export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly settings: SettingsStore;
+  /** The player's names for people and events. Left out, they last as long as the desk. */
+  readonly names?: NameBook;
   /** The career to go on with, or null to make a player first. */
   readonly career: Career | null;
   /** The seed of a new career. */
@@ -103,7 +108,7 @@ const CONTROLS = 'button, input, select, [tabindex="0"]';
 const PAGE_SCROLL = 0.4;
 
 export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
-  const { api, tour, settings } = options;
+  const { api, tour, settings, names = nameBook(null) } = options;
   let career = options.career;
   let trouble = options.trouble ?? null;
   let seed = options.seed;
@@ -140,7 +145,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
 
   const source = (): CareerSource => {
     if (career === null) throw new Error("there is no career yet");
-    return { career, api, tour };
+    return names.over({ career, api, tour });
   };
   const make = (page: Page): PageView => {
     switch (page.kind) {
@@ -168,6 +173,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
         return trainingPage(hands, page);
       case "money":
         return moneyPage(hands, page);
+      case "names":
+        return namesPage(hands, page);
     }
   };
   const say = (words: string | null): void => {
@@ -333,6 +340,17 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     change,
     go,
     back,
+    names,
+    rename(to) {
+      const { called } = names;
+      const wrong = names.change(to);
+      if (names.called !== called) {
+        // Every page says somebody's name, so each is drawn anew as it is shown again.
+        for (const at of trail) at.step = -1;
+        showPage(false);
+      }
+      return wrong;
+    },
     board: options.onMatch !== undefined,
     goOn() {
       if (career === null) return;
@@ -593,7 +611,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     const anew = button("career-link", "career-trouble-anew", "Start a new career", () =>
       openQuestion({
         title: "Somebody new?",
-        text: "The career that can't be read makes room for them as soon as they begin.",
+        text: `The career that can't be read makes room for them as soon as they begin.${staying(hands.names.names)}`,
         answers: [
           {
             id: "anew",

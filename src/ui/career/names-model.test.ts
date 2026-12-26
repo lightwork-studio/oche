@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import { CAREER } from "../../core/career/game";
+import { NAMED_EVENTS } from "../../core/career/names/events";
+import { writeNamesFile } from "../../core/career/names/file";
+import {
+  byStanding,
+  inventedName,
+  NO_NAMES,
+  nameEvent,
+  namePerson,
+  toShare,
+} from "../../core/career/names/names";
+import { LONGEST } from "../../core/career/names/text";
+import { newPlayer } from "../../core/career/testing/careers";
+import { everybodyNamed, LONG_NAMES } from "../../scenarios/career/names";
+import { sampleCareer } from "../../scenarios/career/sample";
+import {
+  borrowedLetters,
+  countText,
+  fileOf,
+  isWithout,
+  namedOf,
+  namesake,
+  namesOf,
+  problemsIn,
+  staying,
+} from "./names-model";
+
+const { world } = sampleCareer("tour");
+const away = CAREER.create(newPlayer("another")).world;
+const [best, second] = byStanding(world);
+if (best === undefined || second === undefined) throw new Error("nobody is in the world");
+const NAME = { first: "Zoë", last: "Łexample", nickname: "The Sample" } as const;
+const one = nameEvent(namePerson(NO_NAMES, world, best.id, NAME), "seaside", "Example Cup");
+const found = (query: string, tab: "people" | "events" | "changed" = "people", names = one) =>
+  namesOf(names, world, tab, query);
+
+describe("the list of names", () => {
+  it("has everybody but the player, the best first, and every event under its heading", () => {
+    const people = found("").rows;
+    expect(people).toHaveLength(world.people.length - 1);
+    expect(people[0]).toMatchObject({ name: "Zoë Łexample", was: inventedName(best) });
+    expect(people[1]).toMatchObject({ name: inventedName(second), was: "" });
+    const events = found("", "events").rows;
+    expect(events).toHaveLength(NAMED_EVENTS.length);
+    const heads = events.flatMap(({ head }) => head ?? []);
+    expect(new Set(heads).size).toBe(heads.length);
+  });
+
+  it("finds people by any part of either name, their country, and without the marks on letters", () => {
+    for (const query of ["zoe lex", "SAMPLE", inventedName(best), best.last.slice(0, 4)]) {
+      expect(
+        found(query).rows.map(({ id }) => id),
+        query,
+      ).toContain(`p${best.id}`);
+    }
+    expect(found("nobody at all")).toMatchObject({
+      rows: [],
+      empty: expect.stringMatching(/here/),
+    });
+    expect(found("seaside", "events").rows).toMatchObject([
+      { id: "e:seaside", name: "Example Cup" },
+    ]);
+  });
+
+  it("has what is renamed by itself", () => {
+    expect(found("", "changed").rows).toMatchObject([
+      { id: "e:seaside", head: "Events" },
+      { id: `p${best.id}`, head: "People" },
+    ]);
+    expect(found("", "changed", NO_NAMES).empty).toMatch(/the name the game gave them/);
+    expect(countText(one, world)).toBe("1 event and 1 person renamed.");
+  });
+});
+
+describe("a name that is written", () => {
+  it("shows what the game calls them, and the whole series of an event", () => {
+    expect(namedOf(one, world, `p${best.id}`)).toMatchObject({
+      invented: expect.stringContaining(inventedName(best)),
+      renamed: true,
+    });
+    expect(namedOf(one, world, "e:floor-03")).toMatchObject({ series: "e:floor", renamed: false });
+    expect(namedOf(one, world, "e:floor")).toMatchObject({ series: null });
+    expect(namedOf(one, world, `p${world.playerId ?? 0}`)).toBeNull();
+    expect(namedOf(one, world, "e:nothing")).toBeNull();
+  });
+
+  it("is none while it is what they are called without one", () => {
+    const of = (id: "e:floor-03" | "e:floor", names = one) => {
+      const view = namedOf(names, world, id);
+      if (view === null) throw new Error("nobody knows it");
+      return view;
+    };
+    expect(isWithout(of("e:floor-03"), { event: " Floor  Event 3" })).toBe(true);
+    const named = nameEvent(one, "floor", "Example Day");
+    // Its own old name is a new one, once the series has another.
+    expect(isWithout(of("e:floor-03", named), { event: "Floor Event 3" })).toBe(false);
+    expect(isWithout(of("e:floor-03", named), { event: "Example Day 3" })).toBe(true);
+    expect(isWithout(of("e:floor", named), { event: "Floor Event" })).toBe(true);
+    const person = namedOf(one, world, `p${best.id}`);
+    if (person === null) throw new Error("nobody knows them");
+    const { first, last, nickname } = best;
+    expect(isWithout(person, { first, last, nickname })).toBe(true);
+    expect(isWithout(person, NAME)).toBe(false);
+  });
+
+  it("says in words what is wrong with it", () => {
+    expect(problemsIn({ first: "Some", last: "Body", nickname: " " })).toEqual({});
+    const wrong = problemsIn({
+      first: " ",
+      last: "x".repeat(LONGEST.last + 1),
+      nickname: "a\u202eb",
+    });
+    expect(wrong).toEqual({
+      first: expect.stringMatching(/shout/),
+      last: "18 letters at the most.",
+      nickname: expect.stringMatching(/nobody can see/),
+    });
+  });
+
+  it("tells of letters the game's fonts don't have, and of somebody by the same name", () => {
+    expect(borrowedLetters({ first: "Zoë", last: "O'Example" })).toBeNull();
+    expect(borrowedLetters({ first: "Łe" })).toMatch(/has no “Ł”/);
+    const { first, last } = second;
+    expect(namesake(one, world, `p${best.id}`, { first, last })).toBe(true);
+    expect(namesake(one, world, `p${second.id}`, { first, last })).toBe(false);
+  });
+});
+
+describe("a file that is opened", () => {
+  const read = (text: string) => ({ status: "read", text }) as const;
+  const file = read(writeNamesFile(toShare(one, world)));
+
+  it("says in numbers what it would do, before it does it", () => {
+    expect(fileOf(file, NO_NAMES, world)).toMatchObject({
+      ...{ ok: true, foreign: false, both: true, loses: false },
+      text: "Names for 1 event and 1 person.",
+    });
+    const other = { ...NAME, last: "Another" };
+    const yours = namePerson(namePerson(NO_NAMES, world, best.id, other), world, second.id, other);
+    expect(fileOf(file, yours, world)).toMatchObject({
+      loses: true,
+      text: "Names for 1 event and 1 person. 1 of your 2 names will be replaced. All others stay.",
+    });
+    expect(fileOf(file, namePerson(NO_NAMES, world, second.id, other), world)).toMatchObject({
+      loses: false,
+      text: "Names for 1 event and 1 person. Your own names stay.",
+    });
+  });
+
+  it("says who gets another career's names, and how many are left over", () => {
+    const all = toShare(everybodyNamed(world, LONG_NAMES.words), world);
+    const [career] = all.careers;
+    if (career === undefined) throw new Error("there are no names");
+    const more = career.people.map((p, i) => ({ ...p, id: 5000 + i, was: "Somebody" }));
+    const text = writeNamesFile({ ...all, careers: [{ ...career, people: more.slice(0, 390) }] });
+    const view = fileOf(read(text), NO_NAMES, away);
+    expect(view).toMatchObject({ ok: true, foreign: true });
+    expect(view.text).toMatch(
+      /^Names for \d+ events and 390 people\. .*another career.* \d+ names go to somebody from the same country, the best to the best\./,
+    );
+    const [, given = 0] = /(\d+) names go/.exec(view.text) ?? [];
+    const [, left = 0] = /(\d+) (?:is|are) left over/.exec(view.text) ?? [];
+    expect(Number(given) + Number(left)).toBe(390);
+  });
+
+  it("changes nothing and says why when it can't be used", () => {
+    const newer = JSON.stringify({ format: "oche-names", version: 9 });
+    const cases = [
+      [{ status: "too-long" }, /far too long/],
+      [{ status: "unreadable" }, /isn't text/],
+      [read("<html>"), /damaged/],
+      [read(newer), /newer version/],
+      [read(writeNamesFile(NO_NAMES)), /isn't a name in that file/],
+    ] as const;
+    for (const [opened, why] of cases) {
+      const view = fileOf(opened, one, world);
+      expect(view.ok).toBe(false);
+      expect(view.text).toMatch(why);
+      expect(view.text).toMatch(/Nothing has changed\.$/);
+    }
+    expect(fileOf({ status: "refused" }, one, world).text).toMatch(/mouse and the keyboard/);
+  });
+
+  it("isn't what a career ends with: the names stay", () => {
+    expect(staying(NO_NAMES)).toBe("");
+    expect(staying(one)).toMatch(/names you have given stay/);
+  });
+});

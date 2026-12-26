@@ -1,5 +1,6 @@
 import type { Career } from "../../core/career/types";
 import { button, el, text } from "../menu-parts";
+import { withThe } from "./format";
 import {
   type MessageRow,
   type OfficeView,
@@ -12,7 +13,7 @@ import {
 } from "./office-model";
 import type { Hands, PageMaker } from "./page";
 import { box, figures, heading, label, line, meter } from "./parts";
-import { type RaceRow, type RaceView, raceList } from "./race-model";
+import type { RaceRow, RaceView } from "./race-model";
 
 /** How many messages the office has room for. */
 const MESSAGES = 3;
@@ -140,7 +141,7 @@ function noOpen({ tooDear }: OfficeView): HTMLElement | string {
 const TURNED_DOWN = "Fine. Nobody asks again before the league is back.";
 
 function entered({ name, price }: TipView): string {
-  return `You're in the ${name}. ${price} paid.`;
+  return `You're in ${withThe(name)}. ${price} paid.`;
 }
 
 /**
@@ -153,11 +154,11 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
   if (tip === null || tip.asks === null) return false;
   hands.ask({
     title: tip.asks,
-    text: `You aren't entered for anything before then. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
+    text: `You aren't entered for anything before then. You could enter ${withThe(tip.name)}. ${tip.text} ${tip.chance}`,
     answers: [
       {
         id: "enter",
-        name: `Enter the ${tip.name}`,
+        name: `Enter ${withThe(tip.name)}`,
         also: tip.price,
         pick: () => hands.change((c) => api.enter(c, tip.event)),
       },
@@ -286,7 +287,7 @@ function slate(hands: Hands, race: RaceView): HTMLElement {
   const { list: name } = race;
   if (name !== null) {
     foot.append(
-      button("career-link", "career-race-open", raceList(race), () =>
+      button("career-link", "career-race-open", race.listName, () =>
         hands.go({ kind: "rankings", list: name }),
       ),
     );

@@ -1,4 +1,5 @@
 import { CAREER, TOUR } from "../../core/career/game";
+import { namedApi } from "../../core/career/names/show";
 import type { Career } from "../../core/career/types";
 import { desktopBridge } from "../../platform/desktop";
 import type { SaveStorage } from "../../platform/save-slot";
@@ -11,6 +12,7 @@ import { createBoardHud } from "./board-hud";
 import { createCareerScene } from "./career-scene";
 import type { DeskOptions } from "./desk";
 import { boardKeeping, keepCareer } from "./keeping";
+import { nameBook } from "./name-book";
 import type { Page } from "./page";
 
 export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
@@ -33,6 +35,7 @@ export function createSavedCareer(
     const { onQuit, begin, atBoard = false } = options;
     const keeping = keepCareer(storage);
     const opening = keeping.open();
+    const names = nameBook(storage);
     const from = opening.career ?? (opening.trouble === null ? (begin?.() ?? null) : null);
     /** The match that was at the board last, by its seed. The player walks on to each only once. */
     let begun = from?.match?.snapshot.rng.seed ?? null;
@@ -47,6 +50,7 @@ export function createSavedCareer(
         return createCareerScene({
           api: CAREER,
           tour: TOUR,
+          names,
           career,
           page,
           note,
@@ -69,7 +73,7 @@ export function createSavedCareer(
           const { refused, ...kept } = boardKeeping(keeping, career);
           const game = createCareerGame({
             career,
-            api: CAREER,
+            api: namedApi(CAREER, names.called),
             page: {
               events: window,
               hidden: () => document.visibilityState === "hidden",

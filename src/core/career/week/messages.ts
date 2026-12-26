@@ -1,4 +1,6 @@
+import { type Called, INVENTED } from "../names/show";
 import { planOf } from "../tour/calendar";
+import type { EventId, EventPlan } from "../tour/types";
 import type { Career, Message, MessageCause, MessageView } from "../types";
 import { personOf } from "../world/find";
 import { goalText } from "./sponsors";
@@ -149,15 +151,23 @@ export function pounds(amount: number): string {
 }
 
 const CIRCUIT = "The Grand Circuit";
-const SCHOOL_DESK = "The Card School";
 const MOTHER = "Your mother";
 
-/** What a message says. */
-export function viewMessage(career: Career, { cause }: Message): MessageView {
-  return { ...wordsFor(career, cause), choices: choicesOf(career, cause) };
+/** What a message says, with people and events under the names that `called` has for them. */
+export function viewMessage(
+  career: Career,
+  { cause }: Message,
+  called: Called = INVENTED,
+): MessageView {
+  return { ...wordsFor(career, cause, called), choices: choicesOf(career, cause) };
 }
 
-function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choices"> {
+function wordsFor(
+  career: Career,
+  cause: MessageCause,
+  called: Called,
+): Omit<MessageView, "choices"> {
+  const eventOf = (id: EventId): EventPlan => called.event(planOf(id));
   switch (cause.type) {
     case "welcome":
       return {
@@ -166,15 +176,16 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
         text: "You're in the pub team. Second from the bottom, but in chalk like everybody else. Bring your own darts.",
       };
     case "draw": {
-      const { first, last } = personOf(career.world, cause.opponent);
+      const opponent = personOf(career.world, cause.opponent);
+      const { first, last } = called.person(opponent, career.world);
       return {
         from: "The draw",
-        title: planOf(cause.event).name,
+        title: eventOf(cause.event).name,
         text: `${cause.round}: you play ${first} ${last}.`,
       };
     }
     case "invitation": {
-      const { name, week } = planOf(cause.event);
+      const { name, week } = eventOf(cause.event);
       return {
         from: CIRCUIT,
         title: name,
@@ -183,18 +194,18 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
     }
     case "school-ahead":
       return {
-        from: SCHOOL_DESK,
+        from: called.school,
         title: "January comes round again",
         text: `Entry, train and a week in a hotel: ${pounds(cause.cost)}. Bring it, or bring excuses.`,
       };
     case "school":
       return {
-        from: SCHOOL_DESK,
+        from: called.school,
         title: "The doors open in January",
         text: "Everybody in the hall thinks one of the cards is theirs. Most of them are wrong. Are you coming?",
       };
     case "opens-ready": {
-      const { name, week } = planOf(cause.event);
+      const { name, week } = eventOf(cause.event);
       return {
         from: "The landlord",
         title: "They play darts elsewhere, too",
@@ -204,7 +215,7 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
     case "short-of-money":
       return {
         from: "The bank",
-        title: planOf(cause.event).name,
+        title: eventOf(cause.event).name,
         text: `Going costs ${pounds(cause.cost)}. You have ${pounds(cause.account)}. We only do the sums.`,
       };
     case "in-debt":
@@ -234,7 +245,7 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
         title: "Your card has run out",
         text: `${
           cause.place === null ? "It took" : `You finished number ${cause.place}, and it took`
-        } the top 64 to keep it. The School is in January. You know the way.`,
+        } the top 64 to keep it. ${called.theSchool.replace(/^t/, "T")} is in January. You know the way.`,
       };
     case "ranking-mark":
       return cause.mark === 1
@@ -247,7 +258,7 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
     case "title":
       return {
         from: MOTHER,
-        title: `You won ${withinSentence(planOf(cause.event).name)}`,
+        title: `You won ${withinSentence(eventOf(cause.event).name)}`,
         text: "I saw the result. Are you eating properly?",
       };
     case "sponsor-offer": {
@@ -284,7 +295,7 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
     case "gave-up":
       return { title: "About the money", ...GAVE_UP[cause.what] };
     case "lapsed": {
-      const names = cause.events.map((id) => withinSentence(planOf(id).name));
+      const names = cause.events.map((id) => withinSentence(eventOf(id).name));
       const more =
         names.length > 2
           ? ` and ${names.length - 1} more`

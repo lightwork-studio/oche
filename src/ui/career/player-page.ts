@@ -1,4 +1,5 @@
 import { button, el, text } from "../menu-parts";
+import { staying } from "./names-model";
 import type { PageMaker } from "./page";
 import { box, curve, face, figures, label, line, table } from "./parts";
 import { historyOf, type PlayerView, playerOf } from "./player-model";
@@ -32,7 +33,11 @@ export const playerPage: PageMaker<"player"> = (hands, page) => {
                   hands.go({ kind: "history" }),
                 ),
               ]
-            : []),
+            : [
+                button("career-link", "career-rename", "Rename", () =>
+                  hands.go({ kind: "names", person: id }),
+                ),
+              ]),
         ),
         box(
           "career-person-more",
@@ -153,11 +158,14 @@ export const historyPage: PageMaker<"history"> = (hands) => {
           button("career-link", "career-own-page", "Your page on the tour", () =>
             hands.go({ kind: "player" }),
           ),
+          button("career-link", "career-to-names", "Names on the tour", () =>
+            hands.go({ kind: "names" }),
+          ),
           button("career-link", "career-anew", "Start a new career", () => {
             const { first, last } = playerIn(hands.source());
             hands.ask({
               title: "Start a new career?",
-              text: `There is one career at a time. As soon as the new one begins, ${first} ${last} is gone.`,
+              text: `There is one career at a time. As soon as the new one begins, ${first} ${last} is gone.${staying(hands.names.names)}`,
               answers: [{ id: "anew", name: "Somebody new", pick: () => hands.startAnew() }],
             });
           }),

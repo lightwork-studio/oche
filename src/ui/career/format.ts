@@ -64,6 +64,16 @@ export function fullName({ first, last }: Pick<Person, "first" | "last">): strin
   return `${first} ${last}`;
 }
 
+/** An event in the middle of a sentence that needs the article: "the Seaside Classic", "the Harbour Open". */
+export function withThe(name: string): string {
+  return `the ${name.replace(/^The /, "")}`;
+}
+
+/** As the beginning of a sentence. */
+export function sentence(text: string): string {
+  return text.slice(0, 1).toUpperCase() + text.slice(1);
+}
+
 const MONTHS = [
   ["January", 31],
   ["February", 28],

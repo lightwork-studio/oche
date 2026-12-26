@@ -475,6 +475,41 @@ latest before it becomes the backup. Two windows share the file, so a save looks
 the other window has written instead of writing over it, until it is told which of the two goes on. It
 takes about 0.2 MB after ten seasons.
 
+**The names of the player's own.** The game's people and events are invented, and the player can call each of
+them something else. Those names are kept in a file of their own beside the career's (`career-names`,
+`src/ui/career/name-book.ts`), and `src/core/career/names/show.ts` lays them over what the screens, the
+messages and the board are told, never over what a career is made of. So the world, the results and the save
+are the same with and without them, to the last letter, and whoever takes the file away has the invented
+names back. These choices go with it:
+
+- **What has a name.** Everybody but the player, who has made up their own, and every event and series. An
+  event of a series goes by its series' name and its number until it has a name of its own, and a qualifier by
+  that of what it leads to. The tour itself, its card, the rankings by prize money, the rounds and the
+  sponsors keep theirs.
+- **Who is meant.** An event has the same key in every career. A person is made from the career's seed, so an
+  ID is somebody else in another one. A person's name therefore also says which world it is for (a checksum of
+  the seed) and what the game calls them, and counts only where all three fit. IDs are never used twice, so a
+  name stays with its person when they stop, and in old results.
+- **Another career's names.** Its events are taken as they are. For its people the page says that they are
+  others here, and hands their names out if the player wants that: within each country, the best to the best by
+  the World Ranking of the day. What a country has nobody for is left over and counted. Whose name it was is
+  kept with it (`from`), so the same names handed out again find the same people, wherever the ranking has
+  taken them since, and find their own people again when they come home. The names of the last career are
+  kept, and offered in the next one the same way, to those who have none yet. So a career that ends, or makes
+  room for another, leaves the names alone.
+- **Taking names in.** The page first says in numbers what a file would do. Where both have a name the
+  file's counts, and all others stay. Before any are lost it asks, and offers to save them as a file.
+- **The file to hand on** (`src/core/career/names/file.ts`) is plain JSON that can be read and written by hand,
+  with a version. It comes from anybody, so it may have 1 MB, 1,000 events, 8 careers and 2,000 people in
+  each, and all of it is checked before any of it is used. One thing wrong refuses the whole file and says
+  where: a field the game doesn't know, something that is in it twice, or a name that can't be one. A newer
+  game's file is told from a damaged one. Nothing goes over a network.
+- **What a name may be.** 16 letters for a first name, 18 for a last name, 24 for a nickname and 32 for an
+  event, which fit in every size of the writing and every window, if need be over two lines or smaller. It has
+  a letter in it, and nothing that can't be seen. Names are only ever shown as text. Writing from right to left
+  is refused, since the scoreboards and tables only go the other way. Letters that the game's fonts don't have
+  come from the computer's own, and the page says so.
+
 **The career's script.** The career's code and its people are a script of their own (`src/game.ts`), so
 whoever plays a run doesn't wait for them. The title loads it once it stands and has said, from the save
 alone, where the career is. A press that comes sooner waits for it (`src/ui/career/way-in.ts`), and if it
