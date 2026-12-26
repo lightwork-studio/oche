@@ -73,7 +73,7 @@ export function endSeason(draft: Draft): void {
     giveCards(draft, best, season + 1);
   }
 
-  // The player may have lost their card, or be too old for the Next Series now.
+  // The player may have lost their card, or be too old for the Fledgling Series now.
   Object.assign(draft, withoutLapsed(draft));
   // Those of the year before are forgotten, should nobody have cleared them.
   draft.lapsed = draft.lapsed.filter((id) => planOf(id).season >= season);

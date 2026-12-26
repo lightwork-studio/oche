@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
 import { CAREER_FORMAT } from "../../core/career/save/save";
+import { newPlayer } from "../../core/career/testing/careers";
 import { careerManager } from "../../core/career/testing/manager";
 import { checksumOf } from "../../core/save-file";
 import { CAREER_SLOT, careerSaves } from "../../platform/career-save";
 import { memorySaveStorage, slotFiles } from "../../platform/save-slot";
 import { sampleCareer } from "../../scenarios/career/sample";
-import { keepIn, noteOf, troubleOf } from "./keeper";
+import { isSameCareer, keepIn, leftBehind, noteOf, troubleOf } from "./keeper";
 
 const { save } = slotFiles(CAREER_SLOT);
 const first = sampleCareer("pub");
@@ -127,6 +128,26 @@ describe("keeping a career", () => {
     const kept = keepIn(saves, second, false);
     expect(kept).toMatchObject({ saved: true, career: { step: first.step } });
     expect(kept.note).toContain("another window");
+  });
+});
+
+describe("whose career it is", () => {
+  const sam = CAREER.create(newPlayer("a seed"));
+  const others = {
+    "another name": CAREER.create(newPlayer("a seed", { first: "Cleo" })),
+    "another seed": CAREER.create(newPlayer("another seed")),
+  };
+
+  it("is the same one however far it has gone", () => {
+    const later = CAREER.goOn(sam);
+    expect(isSameCareer(sam, later)).toBe(true);
+    // It was to take the other window's place, and that one is still what is saved.
+    expect(leftBehind(later, true, sam)).toBe(sam);
+  });
+
+  it.each(Object.entries(others))("is somebody else's with %s", (_, other) => {
+    expect(isSameCareer(sam, other)).toBe(false);
+    expect(leftBehind(other, true, sam)).toBeNull();
   });
 });
 

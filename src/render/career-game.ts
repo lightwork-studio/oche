@@ -472,9 +472,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         stepWalkOn(walkMs, dtMs);
         return [];
       }
-      // The press that ended the opponent's visit is no dart of the player's.
+      // The press that ended the opponent's visit is no dart of the player's, and nor is one right after it.
       const none = { ...input, throw: false };
-      const hands = guarded || skipAsked || nextAsked ? none : input;
+      const hands = guarded ? none : input;
       if (bull !== null) return stepBull(hands, dtMs);
 
       const phase = phaseOf(match);

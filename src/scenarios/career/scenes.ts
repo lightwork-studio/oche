@@ -1,4 +1,5 @@
 import { CAREER } from "../../core/career/game";
+import { encodeSaveFile } from "../../core/save-file";
 import { createGame } from "../../game";
 import { careerSaves } from "../../platform/career-save";
 import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
@@ -35,7 +36,8 @@ export function careerFromTitle(): SceneFactory {
 
 /**
  * The first weeks in the pub, saved in files that something is wrong with, as long as the page says so in
- * `data-files`: "locked", as it opens, "damaged", or "full" for a disk without room. "" for nothing. With
+ * `data-files`: "locked", as it opens, "damaged", "newer" for a newer game's, or "full" for a disk without
+ * room. "" for nothing. With
  * "other", another window goes on with the career that is saved, once, before the files are looked at next.
  */
 export function careerInTrouble(): SceneFactory {
@@ -57,6 +59,7 @@ export function careerInTrouble(): SceneFactory {
         else other.save(CAREER.takeOn(value, "simulate"));
       }
       if ((now() ?? "locked") === "locked") throw new Error("the file is in use");
+      if (now() === "newer") return encodeSaveFile({ format: "oche-career", version: 99 }, {});
       return now() === "damaged" ? "{ not a save" : files.read(file);
     },
     write(file, text) {

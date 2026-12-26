@@ -44,9 +44,10 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most. One of the messages comes once a season when the player is ready for
-   * an open and in none (`opens-ready`). It also stops where there is an open to ask about in an empty
-   * break of the pub league (`OpenTip.asks`), unless that was so before. `waiting` says which it was.
+   * asks something, a year at most. One of the messages comes once for the opens of a season, when the
+   * player is ready for one and in none (`opens-ready`). It also stops where there is an open to ask about
+   * in an empty break of the pub league (`OpenTip.asks`), unless that was so before. `waiting` says which
+   * it was.
    */
   goToNextEvent(career: Career): Career;
 

@@ -166,7 +166,7 @@ function drafts(): Draft[] {
       2500,
       15_000,
     ],
-    [NEXT_WEEKS, "next", "Next Series", 64, [0, 75, 150, 300, 500, 900], 1500, 7000],
+    [NEXT_WEEKS, "next", "Fledgling Series", 64, [0, 75, 150, 300, 500, 900], 1500, 7000],
   ] as const) {
     weeks.forEach((week, trip) => {
       for (const day of [FRI, SAT, SUN]) {
