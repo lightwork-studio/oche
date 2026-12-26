@@ -2,7 +2,7 @@ import type { Career } from "../../core/career/types";
 import { careerSaves } from "../../platform/career-save";
 import type { SaveStorage } from "../../platform/save-slot";
 import type { Opening } from "./desk";
-import { type Kept, keepIn, noteOf, troubleOf, UNPROVEN } from "./keeper";
+import { type Kept, keepIn, leftBehind, noteOf, troubleOf, UNPROVEN } from "./keeper";
 
 /**
  * What the office and the board share of the career's save: what is in it now, as either may be left with
@@ -15,7 +15,7 @@ export interface Keeping {
   keep(career: Career, how: { fresh: boolean; later?: boolean; leftMs?: () => number }): Kept;
   /** Reads back what was saved last. Gives what to tell the player when that can't be done, or null. */
   prove(): string | null;
-  /** What `career` would leave behind if it were dropped: what is saved instead. Undefined when it is saved. */
+  /** What the player would come back to without `career` (`leftBehind`). Undefined when it is saved. */
   behind(career: Career | null): Career | null | undefined;
 }
 
@@ -58,7 +58,7 @@ export function keepCareer(storage: SaveStorage | null): Keeping {
       anew = false;
       return asks ? { ...kept, asks } : kept;
     },
-    behind: (career) => (career === saved ? undefined : anew ? null : saved),
+    behind: (career) => (career === saved ? undefined : leftBehind(career, anew, saved)),
   };
 }
 

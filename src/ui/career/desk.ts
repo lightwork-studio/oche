@@ -13,7 +13,7 @@ import { nextSeed } from "./create-model";
 import { createPage } from "./create-page";
 import { drawPage } from "./draw-page";
 import { createFades } from "./fades";
-import type { Kept, Trouble } from "./keeper";
+import { isSameCareer, type Kept, leftBehind, type Trouble } from "./keeper";
 import { matchPage } from "./match-page";
 import { messagesPage } from "./messages-page";
 import { moneyPage } from "./money-page";
@@ -182,7 +182,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (kept === undefined) return true;
     say(kept.note);
     if (kept.saved) [unsaved, saved] = [null, career];
-    else unsaved = { career, fresh: over, from: over ? null : saved };
+    else unsaved = { career, fresh: over, from: leftBehind(career, over, saved) };
     if (kept.career === undefined) return true;
     // Another window has the career. The player sees where it stands, and may have to choose.
     enter();
@@ -194,8 +194,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     const you = (of: Career): string => stripOf({ career: of, api, tour }).name;
     if (career === null) return;
     const when = ({ world }: Career): string => `season ${world.season}, week ${world.week}`;
-    // Two windows can begin with the same seed, and make somebody else each.
-    if (career.world.seed === mine.world.seed && you(career) === you(mine)) {
+    if (isSameCareer(career, mine)) {
       openQuestion({
         title: "Which one goes on?",
         text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
@@ -249,7 +248,7 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       text:
         from === null
           ? "Nothing of it is. If you go now, it's gone."
-          : `If you go now, you come back to season ${from.world.season}, week ${from.world.week}, and what you did since is gone.`,
+          : `What is saved is at season ${from.world.season}, week ${from.world.week}. If you go now, you come back to that, and the rest is gone.`,
       close: "Stay here",
       answers: [
         { id: "again", name: "Try to save it again", pick: quit },
@@ -266,6 +265,8 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (now.step !== step) {
       now.step = step;
       view.draw();
+      // It may have changed the career, and found another window's: then that one is on show already.
+      if (trail.at(-1) !== now) return;
     }
     hud.dataset.page = page.kind;
     drawTop(view.title);

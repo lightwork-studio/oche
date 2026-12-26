@@ -52,7 +52,9 @@ export function careerInTrouble(): SceneFactory {
         const found = other.load();
         if (found.status !== "loaded") throw new Error("no career is saved");
         const { value } = found;
-        other.save(value.match === null ? CAREER.goOn(value) : CAREER.giveUp(value));
+        if (value.match !== null) other.save(CAREER.giveUp(value));
+        else if (CAREER.waiting(value).kind !== "match") other.save(CAREER.goOn(value));
+        else other.save(CAREER.takeOn(value, "simulate"));
       }
       if ((now() ?? "locked") === "locked") throw new Error("the file is in use");
       return now() === "damaged" ? "{ not a save" : files.read(file);

@@ -1,6 +1,7 @@
 import type { Career } from "../../core/career/types";
 import type { CareerSaveResult, CareerSaves } from "../../platform/career-save";
 import type { LoadResult } from "../../platform/save-slot";
+import { fullName } from "./format";
 
 /** How keeping a career went. */
 export interface Kept {
@@ -64,6 +65,32 @@ export function keepIn(
     saved: false,
     note: Object.hasOwn(notes, kept.reason) ? notes[kept.reason as keyof typeof notes] : UNSAVED,
   };
+}
+
+/**
+ * Whether two careers are one, however far each has gone. Two windows can begin with the same seed, and make
+ * somebody else each.
+ */
+export function isSameCareer(a: Career, b: Career): boolean {
+  const name = ({ world }: Career): string => {
+    const you = world.people.find((p) => p.id === world.playerId);
+    return you === undefined ? "" : fullName(you);
+  };
+  return a.world.seed === b.world.seed && name(a) === name(b);
+}
+
+/**
+ * What the player comes back to if they drop `career`, which isn't saved: the one that is, or null where that
+ * is somebody else's, as nothing of a new one is saved. One that was to take the place of another window's is
+ * `fresh` as well, and yet the same career.
+ */
+export function leftBehind(
+  career: Career | null,
+  fresh: boolean,
+  saved: Career | null,
+): Career | null {
+  const same = career !== null && saved !== null && isSameCareer(career, saved);
+  return fresh && !same ? null : saved;
 }
 
 /** What is said as the career opens, or null when all is well. */

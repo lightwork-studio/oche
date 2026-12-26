@@ -684,6 +684,18 @@ describe("stopping", () => {
     expect(table.done).toBeNull();
   });
 
+  it("leaves with another window's career that the end of a match finds, and has no result", () => {
+    const first = sitDown(atBoard());
+    play(first.game, past);
+    for (const stop of ["giveUp", "simulate"] as const) {
+      // Nothing has happened since it was saved, so it is the end that finds it.
+      const table = sitDown(reopened(first), "normal", { career: floor });
+      table.game[stop]();
+      expect(table.left).toBe(floor);
+      expect(table.done).toBeNull();
+    }
+  });
+
   it("ends for good when a pause finds another window's career", () => {
     const first = sitDown(atBoard());
     play(first.game, past);

@@ -245,6 +245,31 @@ describe("one window", () => {
     damage(storage);
     expect(saves.save(manager.step(mine))).toEqual({ ok: true });
   });
+
+  it("knows its own in the backup after it has loaded again", () => {
+    const [a, b, c, d] = moments;
+    const damage = (storage: ReturnType<typeof memorySaveStorage>): void => {
+      storage.files.set(FILES.save, halved(encodeCareer(d)));
+    };
+    // What another window has made of its own, which is the backup then.
+    const storage = memorySaveStorage();
+    const saves = careerSaves(storage);
+    saves.save(a);
+    const other = careerSaves(storage);
+    other.load();
+    other.save(b);
+    saves.load();
+    damage(storage);
+    expect(saves.save(c)).toEqual({ ok: true });
+    // And what it has saved itself, however often it looks.
+    const again = memorySaveStorage();
+    const one = careerSaves(again);
+    one.save(a);
+    one.save(b);
+    for (let i = 0; i < 2; i++) one.load();
+    damage(again);
+    expect(one.save(c)).toEqual({ ok: true });
+  });
 });
 
 describe("two windows", () => {

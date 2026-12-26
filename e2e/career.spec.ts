@@ -418,6 +418,105 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await expect(page.getByTestId("career-question")).toContainText("Nothing of it is.");
 });
 
+test("the question which career goes on stays up, whatever the player did as another window took over", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const files = (now: "full" | "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  const press = (id: string): Promise<void> => page.getByTestId(id).click();
+  const question = page.getByTestId("career-question");
+  const slot = async (): Promise<void> => {
+    await press("career-slot-0");
+    await press("career-answer-pressure");
+  };
+  /** Goes on, matches simulated, until this is on the page. */
+  const until = async (wanted: string): Promise<void> => {
+    const shown = (id: string): Promise<boolean> => page.getByTestId(id).isVisible();
+    for (let i = 0; !(await shown(wanted)); i++) {
+      expect(i, `steps to ${wanted}`).toBeLessThan(20);
+      for (const id of ["career-result-on", "career-take-simulate", "career-go-on"]) {
+        if (!(await shown(id))) continue;
+        await press(id);
+        break;
+      }
+    }
+  };
+  /** What is on show before, what can't be saved then, and what the player does as the other has the career. */
+  const cases: readonly {
+    readonly name: string;
+    readonly before?: () => Promise<void>;
+    readonly unsaved: () => Promise<unknown>;
+    readonly act: () => Promise<void>;
+  }[] = [
+    { name: "the week goes on", unsaved: slot, act: () => press("career-go-on") },
+    {
+      name: "on to the next tournament",
+      // It is offered once a week's match is over, and then only the weeks after it can still be planned.
+      before: () => until("career-skip"),
+      unsaved: async () => {
+        await press("career-nav-training");
+        await press("career-standing-0");
+        await press("career-answer-pressure");
+        await press("career-nav-office");
+      },
+      act: () => press("career-skip"),
+    },
+    {
+      name: "a match is simulated",
+      before: () => until("career-take-simulate"),
+      unsaved: () => page.getByTestId("career-size").selectOption("real"),
+      act: () => press("career-take-simulate"),
+    },
+    {
+      name: "what is entered by itself",
+      unsaved: async () => {
+        await slot();
+        await press("career-nav-calendar");
+        await press("career-automatic");
+      },
+      act: () => press("career-answer-open"),
+    },
+    {
+      name: "a message is read",
+      unsaved: slot,
+      act: () =>
+        page.locator('[data-testid^="career-message-"][data-read="false"]').first().click(),
+    },
+  ];
+  for (const { name, before, unsaved, act } of cases) {
+    await test.step(name, async () => {
+      await open(page, "career-trouble");
+      await press("open-career");
+      await advance(page, 20);
+      await files("");
+      await press("career-again");
+      await before?.();
+      await files("full");
+      await unsaved();
+      await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+      await files("other");
+      await act();
+      await expect(question).toContainText("Which one goes on?");
+      expect(await focused(page)).toBe("career-ask-close");
+      // Under it is the office of the other one's career.
+      await expect(page.getByTestId("career-office")).toBeVisible();
+      await expect(page.getByTestId("career-nav-office")).toHaveAttribute("aria-current", "page");
+      await expect(page.getByTestId("career-note")).toContainText("another window");
+    });
+  }
+
+  // This window's can't take its place while the disk is full. The other one's is what is saved.
+  await files("full");
+  await press("career-answer-replace");
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  await press("career-leave");
+  await expect(question).toContainText("What is saved is at season 1, week");
+  await expect(question).not.toContainText("Nothing of it is");
+});
+
 test("an open is neither entered nor turned down in a career that another window has gone on with", async ({
   page,
 }) => {

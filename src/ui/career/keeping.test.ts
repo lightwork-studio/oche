@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
+import { newPlayer } from "../../core/career/testing/careers";
 import { careerManager } from "../../core/career/testing/manager";
 import type { Career } from "../../core/career/types";
 import { CAREER_SLOT } from "../../platform/career-save";
@@ -11,6 +12,8 @@ const FILES = slotFiles(CAREER_SLOT);
 const first = sampleCareer("pub");
 const second = CAREER.goOn(first);
 const third = careerManager(CAREER).step(second);
+/** Somebody else's career. */
+const newcomer = CAREER.create(newPlayer("somebody else"));
 /** A whole career that no game could read again. */
 const broken = (career: Career): Career => ({ ...career, freshness: 500 });
 
@@ -93,8 +96,8 @@ describe("what the office and the board share of the save", () => {
     keeping.open();
     full = true;
     expect(keeping.keep(first, { fresh: true }).saved).toBe(false);
-    // Nothing of it is saved, and what is there isn't what the player would come back to.
-    expect(keeping.behind(first)).toBeNull();
+    // It is the same career, so the player would come back to what is saved of it.
+    expect(keeping.behind(first)).toEqual(second);
     full = false;
     // Another window's career since then is asked about, though it is only a change to this one now.
     const other = keepCareer(files);
@@ -107,6 +110,36 @@ describe("what the office and the board share of the save", () => {
     });
     expect(keeping.keep(first, { fresh: true })).toEqual({ saved: true, note: null });
     expect(keepCareer(files).open().career).toEqual(first);
+  });
+
+  it("knows that nothing of somebody new is saved, whatever they have done and why it wasn't", () => {
+    const { now, storage } = disk();
+    keepCareer(storage).keep(second, { fresh: true });
+    const keeping = keepCareer(storage);
+    keeping.open();
+    now.full = true;
+    keeping.keep(newcomer, { fresh: true });
+    const later = CAREER.goOn(newcomer);
+    expect(keeping.keep(later, { fresh: false }).saved).toBe(false);
+    expect(keeping.behind(later)).toBeNull();
+    now.full = false;
+    expect(keeping.keep(broken(later), { fresh: false }).saved).toBe(false);
+    expect(keeping.behind(broken(later))).toBeNull();
+    expect(keeping.keep(later, { fresh: false }).saved).toBe(true);
+    expect(keeping.behind(later)).toBeUndefined();
+  });
+
+  it("begins anew with what it opens, whatever couldn't be saved before", () => {
+    const { files, now, storage } = disk();
+    const keeping = keepCareer(storage);
+    keeping.keep(first, { fresh: true });
+    now.full = true;
+    expect(keeping.keep(second, { fresh: false }).saved).toBe(false);
+    now.full = false;
+    keeping.open();
+    elsewhere(files);
+    // No more than the next change is lost by then, so there is nothing to choose.
+    expect(keeping.keep(second, { fresh: false }).asks).toBeUndefined();
   });
 
   it("lets the player choose between what couldn't be saved and what another window has played", () => {
