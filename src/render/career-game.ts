@@ -408,9 +408,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       const guarded = holdMs > 0;
       holdMs = Math.max(0, holdMs - dtMs);
       if (input.pressed === true || input.throw) asked();
-      // The press that ended the opponent's visit is no dart of the player's.
+      // The press that ended the opponent's visit is no dart of the player's, and nor is one right after it.
       const none = { ...input, throw: false };
-      const hands = guarded || skipAsked || nextAsked ? none : input;
+      const hands = guarded ? none : input;
       if (bull !== null) return stepBull(hands, dtMs);
 
       const phase = phaseOf(match);

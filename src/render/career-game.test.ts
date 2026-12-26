@@ -738,6 +738,33 @@ describe("stopping", () => {
     }
   });
 
+  it("leaves once, with another window's career that the last save before the end finds", () => {
+    const first = sitDown(atBoard());
+    play(first.game, past);
+    for (const stop of ["giveUp", "simulate", "leave"] as const) {
+      const table = sitDown(reopened(first), "normal", { career: floor }, true);
+      table.game[stop]();
+      expect(table.kept, stop).toHaveLength(1);
+      expect(table.left, stop).toBe(floor);
+      expect(table.done, stop).toBeNull();
+      expect(table.notes, stop).toEqual([null]);
+    }
+  });
+
+  it("gives no result where the last try to save it finds another window's career", () => {
+    const answer: { note: string | null; career?: Career } = { note: "the disk is full" };
+    const table = sitDown(atBoard(SHORT), "normal", answer);
+    const { game, kept } = table;
+    play(game, (g) => g.now().won === "match" && g.now().overMs > 500);
+    const tried = kept.length;
+    Object.assign(answer, { note: null, career: floor });
+    game.resultAction();
+    expect(kept).toHaveLength(tried + 1);
+    expect(table.left).toBe(floor);
+    expect(table.done).toBeNull();
+    expect(table.notes).toEqual([null]);
+  });
+
   it("ends for good when a pause finds another window's career", () => {
     const first = sitDown(atBoard());
     play(first.game, past);
