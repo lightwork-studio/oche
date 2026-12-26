@@ -39,6 +39,8 @@ export interface MenuPanel {
   readonly layers: { readonly under: readonly FocusLayer[]; readonly over: FocusLayer };
   /** Ends the wait for the career, or what the title says after one. Says whether there was either. */
   leaveCareer(): boolean;
+  /** Whether the title says that the career couldn't be loaded, which there is a way back from. */
+  careerFailed(): boolean;
   dispose(): void;
 }
 
@@ -205,7 +207,7 @@ export function createMenuPanel(
   /** Its message lies over the title. */
   let career: CareerEntry | null = null;
   if (options.onCareer !== undefined) {
-    career = createCareerEntry(parent, options.onCareer, options.careerTile, win);
+    career = createCareerEntry(parent, title.box, options.onCareer, options.careerTile, win);
     modes.append(career.tile);
   }
 
@@ -332,6 +334,7 @@ export function createMenuPanel(
       over: { element: pause.box, shown: () => shown === "pause", first: () => resumeButton },
     },
     leaveCareer: () => career?.leave() ?? false,
+    careerFailed: () => career?.layer.shown() ?? false,
     dispose() {
       career?.dispose();
       title.box.remove();

@@ -55,8 +55,11 @@ export function createWayIn({ code, go, onChange }: WayInOptions): WayIn {
           be("ready");
           go();
         },
-        () => {
-          if (stillWaits()) be("failed");
+        (error: unknown) => {
+          if (!stillWaits()) return;
+          // The player is told what to do, and whoever looks into it what it was.
+          console.error("oche: the career couldn't be loaded", error);
+          be("failed");
         },
       );
     },

@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
+import { focused, focusShows, look, PAD, plugIn, tap } from "./gamepad";
 import { PRODUCTION_DIR } from "./paths";
 import { PRODUCTION_PORT } from "./ports";
-import { advance, expect, pickStyle, readState, test, waitForReady } from "./support";
+import { advance, drawFrame, expect, pickStyle, readState, test, waitForReady } from "./support";
+import { textFaults } from "./text-fit";
 
 /**
  * The career's code, a script of its own that the title loads (`src/game.ts`): that it is one, and what a
@@ -12,6 +13,16 @@ import { advance, expect, pickStyle, readState, test, waitForReady } from "./sup
  */
 
 const SCRIPT = /\/assets\/saved-career-.*\.js$/;
+
+const WINDOWS = [
+  [800, 600],
+  [1024, 768],
+  [1280, 720],
+  [1920, 1080],
+  [3440, 1440],
+  [1280, 1024],
+  [600, 900],
+] as const;
 
 /** What the title may know of the career. Everything else is in the career's own script. */
 const ON_THE_TITLE = [
@@ -159,7 +170,7 @@ test("says so when the career can't be loaded, tries again, and touches no save"
   script.end("fail");
   await expect(failed(page)).toBeVisible();
   await expect(failed(page).getByRole("alert")).toHaveText(
-    "Check your connection, then try again. If that doesn't help, load this page again. Nothing you have saved has changed.",
+    "Try again, or load this page again. Nothing you have saved has changed.",
   );
   await page.getByTestId("career-failed-back").click();
   await expect(failed(page)).toBeHidden();
@@ -199,11 +210,15 @@ test("a gamepad waits for the career, reads that it failed and tries again", asy
   await expect(failed(page)).toBeVisible();
   expect(await focused(page)).toBe("career-again");
   expect(await focusShows(page)).toBe(true);
+  // The bar at the bottom says that there is a way back, which the title has not.
+  await look(page);
+  await expect(page.getByTestId("pad-prompts")).toHaveText("ASelectBBack");
   await tap(page, PAD.down);
   expect(await focused(page)).toBe("career-failed-back");
   await tap(page, PAD.b);
   await expect(failed(page)).toBeHidden();
   expect(await focused(page)).toBe("open-career");
+  await expect(page.getByTestId("pad-prompts")).toHaveText("ASelect");
 
   await tap(page, PAD.a);
   await expect.poll(script.asked).toBe(2);
@@ -214,6 +229,91 @@ test("a gamepad waits for the career, reads that it failed and tries again", asy
   script.end("go");
   await goneIn(page);
   await expect(page.getByTestId("career-create")).toBeVisible();
+  pageErrors.length = 0;
+});
+
+test("typing a seed while it loads ends the wait, and the seed stays", async ({ page }) => {
+  const script = await onTitle(page);
+  const arrived = page.waitForResponse(SCRIPT).then((response) => response.finished());
+  await tile(page).click();
+  await expect(line(page)).toHaveText("One moment…");
+  const seed = page.getByTestId("seed-input");
+  // With the keys, so that nothing is clicked.
+  await seed.focus();
+  await page.keyboard.type("abc");
+  await expect(line(page)).toHaveText("Start a new one");
+  script.end("go");
+  await arrived;
+  await advance(page, 20);
+  await expect(page.getByTestId("career-create")).toHaveCount(0);
+  await expect(seed).toHaveValue("abc");
+});
+
+for (const [how, body] of [
+  ["can't be read", "this isn't a script"],
+  ["stops as it starts", 'throw new Error("too old")'],
+] as const) {
+  test(`doesn't blame the connection for a script that ${how}, and logs what it was`, async ({
+    page,
+    pageErrors,
+  }) => {
+    await page.route(SCRIPT, (route) => route.fulfill({ contentType: "text/javascript", body }));
+    await page.goto("/?seed=loading");
+    await waitForReady(page);
+    await tile(page).click();
+    await expect(failed(page).getByRole("alert")).toHaveText(
+      "Try again, or load this page again. Nothing you have saved has changed.",
+    );
+    await expect
+      .poll(() => pageErrors)
+      .toEqual([expect.stringMatching(/the career couldn't be loaded.*(SyntaxError|too old)/s)]);
+    pageErrors.length = 0;
+  });
+}
+
+/** The title with the message over it. */
+async function onFailed(page: Page): Promise<void> {
+  const script = await onTitle(page);
+  await tile(page).press("Enter");
+  script.end("fail");
+  await expect(failed(page)).toBeVisible();
+}
+
+test("the title behind the message takes no focus, and has it back afterwards", async ({
+  page,
+  pageErrors,
+}) => {
+  await onFailed(page);
+  const title = page.getByTestId("title");
+  const onTitleNow = () => title.evaluate((t) => t.contains(document.activeElement));
+  for (const key of ["Tab", "Shift+Tab"]) {
+    await page.getByTestId("career-again").focus();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(key);
+      expect(await onTitleNow(), `${key}, ${i + 1} times`).toBe(false);
+    }
+  }
+  await page.getByTestId("career-failed-back").press("Enter");
+  await expect(failed(page)).toBeHidden();
+  expect(await focused(page)).toBe("open-career");
+  await page.keyboard.press("Tab");
+  expect(await onTitleNow()).toBe(true);
+  pageErrors.length = 0;
+});
+
+test("the message has room for its writing in every size and window", async ({
+  page,
+  pageErrors,
+}) => {
+  await onFailed(page);
+  const faults: string[] = [];
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height });
+    await drawFrame(page);
+    const found = await textFaults(page);
+    faults.push(...found.map((fault) => `${width}x${height}, ${fault}`));
+  }
+  expect(faults).toEqual([]);
   pageErrors.length = 0;
 });
 
@@ -239,7 +339,7 @@ test("says what helps in the desktop game", async ({ page, pageErrors }) => {
   await page.goto(`http://localhost:${PRODUCTION_PORT}/`);
   await tile(page).click();
   await expect(failed(page).getByRole("alert")).toHaveText(
-    "Try again. If that doesn't help, start the game again. Nothing you have saved has changed.",
+    "Try again, or start the game again. Nothing you have saved has changed.",
   );
   pageErrors.length = 0;
 });

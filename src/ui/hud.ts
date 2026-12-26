@@ -502,7 +502,10 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       lesson.controls(view);
       const hint = hintOf(view);
       const waits = current !== null && (current.screen !== null || current.pause !== null);
-      const back = panel.isOpen() || (waits && !NO_WAY_BACK.has(current?.screen?.kind));
+      const back =
+        panel.isOpen() ||
+        menus.careerFailed() ||
+        (waits && !NO_WAY_BACK.has(current?.screen?.kind));
       const book = current?.screen?.kind === "book" && current.pause === null;
       const pages = book || panel.isOpen();
       const shown = gamepad && (waits || panel.isOpen() || current?.result != null);

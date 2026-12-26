@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onDemand } from "./on-demand";
 import { createWayIn } from "./way-in";
 
@@ -27,6 +27,13 @@ function wayIn() {
 }
 
 describe("the way into the career", () => {
+  const logged = vi.fn();
+  beforeEach(() => {
+    logged.mockClear();
+    vi.spyOn(console, "error").mockImplementation(logged);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
   it("is open at once where the code is there", async () => {
     let went = 0;
     createWayIn({ go: () => went++, onChange() {} }).press();
@@ -81,6 +88,7 @@ describe("the way into the career", () => {
     way.ahead();
     await end(0, "fail");
     expect(states).toEqual([]);
+    expect(logged).not.toHaveBeenCalled();
     way.press();
     expect(fetches).toHaveLength(2);
     await end(1, "arrive");
@@ -92,6 +100,7 @@ describe("the way into the career", () => {
     way.press();
     await end(0, "fail");
     expect(way.state).toBe("failed");
+    expect(logged).toHaveBeenCalledExactlyOnceWith(expect.any(String), new Error("offline"));
     way.press();
     expect(way.state).toBe("waiting");
     await end(1, "fail");
@@ -104,6 +113,7 @@ describe("the way into the career", () => {
     way.leave();
     await end(2, "fail");
     expect(way.state).toBe("ready");
+    expect(logged).toHaveBeenCalledTimes(2);
     way.press();
     await end(3, "arrive");
     expect(went.times).toBe(1);

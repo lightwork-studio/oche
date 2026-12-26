@@ -28,8 +28,10 @@ export interface CareerEntry {
 
 const WAITING = "One moment…";
 
+/** `title` is what the message lies over: nothing on it takes the focus or a press until that is gone. */
 export function createCareerEntry(
   parent: HTMLElement,
+  title: HTMLElement,
   onCareer: () => void,
   about: CareerTile | undefined,
   win: Window = window,
@@ -61,10 +63,12 @@ export function createCareerEntry(
     back,
   );
   parent.append(box);
+  // It may be the connection, a newer version of the game, or a script that can't be read. A new start also
+  // helps where trying again can't.
   const helps =
     desktopBridge(win) === null
-      ? "Check your connection, then try again. If that doesn't help, load this page again."
-      : "Try again. If that doesn't help, start the game again.";
+      ? "Try again, or load this page again."
+      : "Try again, or start the game again.";
 
   const way = createWayIn({
     code: about?.code,
@@ -80,6 +84,7 @@ export function createCareerEntry(
       const opened = open && box.hidden;
       const back = !open && box.contains(win.document.activeElement);
       box.hidden = !open;
+      title.inert = open;
       // The words stay while it waits: without them the buttons move, and a second press meets Back.
       if (!open) says.textContent = "";
       else if (!waiting) says.textContent = `${helps} Nothing you have saved has changed.`;
@@ -88,13 +93,15 @@ export function createCareerEntry(
     },
   });
 
-  /** Whoever presses anything else while they wait has gone on to that. */
-  const onClick = (e: Event): void => {
+  /** Whoever presses anything else while they wait, or types something, has gone on to that. */
+  const onOther = (e: Event): void => {
     if (way.state !== "waiting" || !(e.target instanceof Element)) return;
     const pressed = e.target.closest("button, input, select");
     if (pressed !== null && pressed !== tile && !box.contains(pressed)) way.leave();
   };
-  win.document.addEventListener("click", onClick, { capture: true });
+  for (const type of ["click", "input"]) {
+    win.document.addEventListener(type, onOther, { capture: true });
+  }
 
   let looked = false;
   return {
@@ -116,7 +123,9 @@ export function createCareerEntry(
     leave: () => way.leave(),
     dispose() {
       way.leave();
-      win.document.removeEventListener("click", onClick, { capture: true });
+      for (const type of ["click", "input"]) {
+        win.document.removeEventListener(type, onOther, { capture: true });
+      }
       box.remove();
     },
   };
