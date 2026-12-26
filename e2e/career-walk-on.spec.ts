@@ -85,7 +85,9 @@ test("ends with a press that is no grip: pushing the mouse with it throws nothin
   expect(await thrown()).toBe(1);
 });
 
-test("ends with the key the throw is on, as the line says, and not with a click", async ({ page }) => {
+test("ends with the key the throw is on, as the line says, and not with a click", async ({
+  page,
+}) => {
   await page.addInitScript(
     (settings) => localStorage.setItem("oche.settings", settings),
     JSON.stringify({ version: 1, bindings: { throw: { hand: "KeyF" } } }),
