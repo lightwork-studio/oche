@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { RankingName } from "../../core/career/ranking/types";
 import { sampleSource } from "../../scenarios/career/sample";
-import { calendarOf, eventOf } from "./calendar-model";
+import { automaticOf, calendarOf, eventOf } from "./calendar-model";
 import { startingPlayer } from "./create-model";
-import { cutsOf } from "./cuts";
+import { cutsOf, LISTS, listName } from "./cuts";
 import { drawOf, feedersOf, nextOf, pathOf, startOf } from "./draw-model";
 import { matchPreviewOf } from "./match-model";
 import { messagesOf, officeOf, stripOf } from "./office-model";
@@ -244,6 +244,30 @@ describe("the rankings", () => {
     expect(seen.size).toBeGreaterThan(6);
     const text = cutsOf("world", (id) => rankingIn(tour, id)).find((c) => c.after === 16)?.text;
     expect(text).toBe("The top 16 are in the Seaside Classic and the Double-In.");
+  });
+
+  it("call every series what the calendar calls its events, on the tabs and everywhere else", () => {
+    const rows = [...automaticOf(tour), ...automaticOf(pub)].map((r) => r.name);
+    for (const kind of ["challenge", "next", "continental"] as const) {
+      // "Next Series 7"
+      const first = calendarIn(tour).find((p) => p.kind === kind)?.name ?? "";
+      const name = first.replace(/ \d+$/, "");
+      expect(name).toMatch(/^\w+ (Series|Tour)$/);
+      const list = LISTS.find(({ id }) => id === kind);
+      expect(name.startsWith(`${list?.name} `)).toBe(true);
+      expect(list?.about).toContain(`The ${name}`);
+      if (kind !== "continental") expect(listName(kind)).toBe(name);
+      expect(rows).toContain(name);
+      if (kind === "challenge") {
+        expect(stripOf(pub).placeLabel).toBe(name);
+        expect(officeOf(pub).way?.text).toContain(`the ${name}, the tour without a card`);
+      }
+    }
+    expect(LISTS.find(({ id }) => id === "tour")?.about).toContain(
+      calendarIn(tour)
+        .find((p) => p.kind === "continental")
+        ?.name.replace(/ \d+$/, "") ?? "-",
+    );
   });
 
   it("say what drops out, and how far it is to a line", () => {

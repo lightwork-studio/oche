@@ -245,7 +245,7 @@ export function endedSince(
     .map(({ id }) => id);
 }
 
-/** The report on an event. The career keeps the last two: an older one is put together from its matches. */
+/** The report on an event. The career keeps the last few: an older one is put together from its matches. */
 function reportOf({ career }: CareerSource, event: EventId): EventReport | null {
   const kept = career.events.find((e) => e.event === event);
   if (kept !== undefined) return kept;
@@ -312,14 +312,16 @@ function prizeIn({ world }: Career, event: EventId): number {
 
 /**
  * What an event without a report cost, from the account's lines. The account forgets the old ones, so it is
- * null where the one for the entry isn't there: nobody knows any more.
+ * null where the one for the entry isn't there: nobody knows any more. That is so with a refund first, too:
+ * the player left and came back, and what it paid back is forgotten.
  */
 function wentIn({ money: { lines } }: Career, plan: EventPlan): Went | null {
   // One entry is for all days of the School, and a qualifier's is booked with the event it leads to.
   const trip = lines.filter(
     ({ event }) => event !== undefined && together(event, plan.feeds ?? plan.id),
   );
-  if (trip.every(({ kind }) => kind !== "event")) return null;
+  const first = trip.find(({ kind }) => kind === "event" || kind === "refund");
+  if (first?.kind !== "event") return null;
   const sum = (from: readonly MoneyLine[], kinds: readonly MoneyKind[]): number =>
     from.filter((l) => kinds.includes(l.kind)).reduce((n, l) => n - l.amount, 0);
   return {

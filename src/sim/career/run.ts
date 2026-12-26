@@ -9,6 +9,7 @@ import {
   type ManagerOptions,
   plainManager,
 } from "../../core/career/testing/manager";
+import { wonWhenReady } from "../../core/career/testing/opens";
 import { planOf } from "../../core/career/tour/calendar";
 import type { EventPlan } from "../../core/career/tour/types";
 import type { Career, SeasonRecord } from "../../core/career/types";
@@ -28,6 +29,9 @@ import { botStep, careerBot, PRACTISED, type Thrower } from "./practise";
  * `pnpm sim:careers first [careers] [difficulty] [seed] [skill]`: how that many careers begin, of skill
  * 2 and 3 when left out: how much they win of the first ten matches, all thrown by the bot, and of the
  * pub league's as they come.
+ *
+ * `pnpm sim:careers opens [matches] [difficulty] [seed]`: how often players win their first match at an
+ * open they have just become ready for, for `OPEN_NEEDS` (`core/career/week/entries.ts`).
  */
 const [, , who = "3", length = "10", level = "professional", seed = "career", row] = process.argv;
 const skill: Thrower = who === PRACTISED ? PRACTISED : Number(who);
@@ -36,10 +40,10 @@ const difficulty = DIFFICULTIES.find((d) => d === level);
 if (
   difficulty === undefined ||
   !(seasons > 0) ||
-  (typeof skill === "number" && !(skill >= 1) && who !== "table" && who !== "first")
+  (typeof skill === "number" && !(skill >= 1) && !["table", "first", "opens"].includes(who))
 ) {
   throw new RangeError(
-    `use: sim:careers [1..5|practised|table|first] [seasons] [${DIFFICULTIES.join("|")}] [seed]`,
+    `use: sim:careers [1..5|practised|table|first|opens] [seasons] [${DIFFICULTIES.join("|")}] [seed]`,
   );
 }
 /** Every how many weeks the bot plays a match itself. */
@@ -275,6 +279,17 @@ function printFirst(careers: number, on: Difficulty): void {
   }
 }
 
+/** How often players win their first match at an open for which they have just become ready. */
+function printOpens(matches: number, on: Difficulty): void {
+  console.log(`${on}, seed ${seed}, ${matches} first matches a line`);
+  console.log(cells("players", "average", "won"));
+  for (const size of [32, 64, 128]) {
+    const { won, average } = wonWhenReady(api, size, on, matches, seed);
+    console.log(cells(size, average.toFixed(1), `${Math.round((100 * won) / matches)}%`));
+  }
+}
+
 if (who === "table") printTable(difficulty);
 else if (who === "first") printFirst(seasons, difficulty);
+else if (who === "opens") printOpens(seasons, difficulty);
 else printCareer(skill, difficulty);

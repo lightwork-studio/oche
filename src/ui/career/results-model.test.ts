@@ -9,6 +9,7 @@ import { endedSince, eventResultOf, lastEvents, matchResultOf } from "./results-
 import { type CareerSource, calendarIn, planIn } from "./source";
 
 const after = sampleSource("after");
+const pub = sampleSource("pub");
 const at = (career: Career): CareerSource => ({ ...after, career });
 
 /**
@@ -146,6 +147,35 @@ describe("the money in a report", () => {
   });
 });
 
+describe("a week that ends several events", () => {
+  it("has a report on each of them, whenever they were entered", { timeout: 60_000 }, () => {
+    const { career: begun, api } = pub;
+    const { week } = begun.world;
+    // Three days of one trip. The player has thought twice about each of them.
+    const trip = calendarIn(pub).filter((p) => p.kind === "challenge" && p.week > week + 9);
+    const days = trip.filter((p) => p.week === trip[0]?.week).map(({ id }) => id);
+    expect(days).toHaveLength(3);
+    let career: Career = { ...begun, money: { ...begun.money, account: 3000 } };
+    for (const id of days) career = api.enter(api.leave(api.enter(career, id), id), id);
+    const { booked } = career.week;
+    const weeks = (trip[0]?.week ?? 0) - week + 1;
+    for (const next of playOn({ ...pub, career }, weeks)) career = next;
+    career = decodeCareer(encodeCareer(career));
+    // The account has forgotten them all, so that only their reports know.
+    const lines = career.money.lines.filter(
+      ({ event }) => event === undefined || !days.includes(event),
+    );
+    const over = { ...pub, career: { ...career, money: { ...career.money, lines } } };
+    expect(lastEvents(over)).toEqual(days);
+    for (const id of days) {
+      const { paid: cost = 0 } = booked.find((b) => b.event === id) ?? {};
+      expect(cost).toBeGreaterThan(0);
+      expect(career.events.find((e) => e.event === id)?.money?.paid, id).toBe(cost);
+      expect(eventResultOf(over, id)?.kept, id).toContain(`${money(cost)} went on`);
+    }
+  });
+});
+
 describe("the money of an event whose report says nothing about it", () => {
   const paidOut = withLines(finished("floor", false), [paid("event", -200), paid("refund", 150)]);
 
@@ -164,6 +194,14 @@ describe("the money of an event whose report says nothing about it", () => {
     // The refund alone doesn't tell what was paid.
     const half = withLines(finished("floor", false), [paid("refund", 150)]);
     expect(resultOf(half)?.kept).toBe("It paid nothing.");
+  });
+
+  it("says nothing of it where the player left and came back, and the first entry is forgotten", () => {
+    // Paid 564 and got it back, and paid it once more. The first line is gone.
+    const lines = [paid("refund", 564), paid("event", -564), paid("tax", -200)];
+    expect(resultOf(withLines(finished("floor", false), lines))?.kept).toBe("It paid nothing.");
+    const all = withLines(finished("floor", false), [paid("event", -564), ...lines]);
+    expect(resultOf(all)?.kept).toBe("£764 went on it.");
   });
 
   it("still has the prize, which the event itself knows", () => {
@@ -228,7 +266,7 @@ describe("the events that have ended", () => {
   const { career } = after;
   const events = lastEvents(after);
 
-  it("are all of them, also when the career keeps the reports of the last two only", () => {
+  it("are all of them, also those the career has no report on any more", () => {
     expect(events.length).toBeGreaterThan(1);
     const [first = ""] = events;
     const forgot = at({ ...career, events: career.events.filter((e) => e.event !== first) });

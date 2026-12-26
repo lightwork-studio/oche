@@ -8,7 +8,7 @@ export type EventKind =
   | "pub"
   /** Weekend open: anybody without a card. */
   | "open"
-  /** Challenge Series, for those without a card. */
+  /** Chalkboard Series, for those without a card. */
   | "challenge"
   /** Next Series, up to age 24. */
   | "next"
@@ -16,6 +16,7 @@ export type EventKind =
   | "school-first"
   | "school-final"
   | "floor"
+  /** Passport Tour. Its finals are `continental-finals`. */
   | "continental"
   | "winter-masters"
   | "open-draw"

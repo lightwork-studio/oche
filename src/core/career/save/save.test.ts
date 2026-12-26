@@ -7,7 +7,7 @@ import { playOn } from "../match/fixtures";
 import { restoreMatch, snapshotMatch } from "../match/save";
 import { type LegTally, tallyOf } from "../match/tally";
 import { COUNTED_LEGS, MOST_PLAYED_LEGS, type PlayedLeg, trimPlayedLegs } from "../player/form";
-import { newPlayer, practised } from "../testing/careers";
+import { inWeek, newPlayer, practised } from "../testing/careers";
 import { careerManager, quietly } from "../testing/manager";
 import { calendar, planOf } from "../tour/calendar";
 import type { Career, Message } from "../types";
@@ -69,8 +69,9 @@ describe("a career's save", () => {
   });
 
   it("reads back with what was said in the pub league's break, and without it as before", () => {
-    const no = CAREER.turnDownOpens(begun);
-    expect(no.noOpensUntil).toBeGreaterThan(0);
+    const { noOpensUntil = 0 } = CAREER.turnDownOpens(inWeek(begun, 12));
+    expect(noOpensUntil).toBeGreaterThan(0);
+    const no: Career = { ...begun, noOpensUntil };
     expect(decodeCareer(encodeCareer(no))).toEqual(no);
     expect("noOpensUntil" in decodeCareer(encodeCareer(begun))).toBe(false);
     expect(() => readCareer({ ...dataOf(no), noOpensUntil: "soon" })).toThrow(RangeError);
@@ -108,7 +109,8 @@ describe("a career's save", () => {
     for (const { event } of full.week.booked) left = CAREER.leave(left, event);
     expect(left.declined).toHaveLength(full.week.booked.length);
     expect(decodeCareer(encodeCareer(left))).toEqual(left);
-  });
+    // More than 150 bookings, one by one: seconds on a busy machine, and nothing here is about speed.
+  }, 30_000);
 
   it("reads back with legs of 11 darts, and with as many played legs as are ever kept", () => {
     const [whole] = practised(begun).playedLegs;
@@ -201,7 +203,9 @@ describe("a career's save", () => {
       expect(readCareer(data)).toEqual(career);
       for (const key of Object.keys(data)) {
         const { [key]: value, ...rest } = data;
-        expect(() => readCareer(rest), `without ${key}`).toThrow(RangeError);
+        // Whoever never said no to the opens has nothing there.
+        if (key === "noOpensUntil") expect(readCareer(rest)).not.toHaveProperty(key);
+        else expect(() => readCareer(rest), `without ${key}`).toThrow(RangeError);
         const other = typeof value === "string" ? 5 : "something else";
         expect(() => readCareer({ ...data, [key]: other }), `another ${key}`).toThrow(RangeError);
       }
@@ -221,6 +225,26 @@ describe("a career's save", () => {
         "a kind of event twice in the plan",
         (d) => {
           d.plan.enter = ["pub", "open", "pub"];
+        },
+      ],
+      [
+        "a question about an open there isn't",
+        (d) => {
+          d.messages[0].cause = { type: "opens-ready", event: "1:open-02" };
+        },
+      ],
+      [
+        "a question about the opens in a week there isn't",
+        (d) => {
+          const cause = { type: "opens-ready", event: "1:open-05" };
+          d.messages[0] = { ...d.messages[0], cause, week: 53 };
+        },
+      ],
+      [
+        "a question about the opens that names more than one",
+        (d) => {
+          const more = { also: "1:open-06" };
+          d.messages[0].cause = { type: "opens-ready", event: "1:open-05", ...more };
         },
       ],
       [

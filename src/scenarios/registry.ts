@@ -740,6 +740,17 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerAt("break"),
   },
   {
+    name: "career-broke",
+    description:
+      "The office in the same break with a debt: it says what the next open costs, and offers none.",
+    load: async () => (await import("./career/scenes")).careerAt("broke"),
+  },
+  {
+    name: "career-opens",
+    description: "The messages, with the landlord asking whether to enter the weekend opens.",
+    load: async () => (await import("./career/scenes")).careerAt("opens", { kind: "messages" }),
+  },
+  {
     name: "career-asks",
     description: "The messages, with an offer that waits for an answer.",
     load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),

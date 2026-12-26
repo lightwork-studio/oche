@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { TEXT_SIZES } from "../src/platform/settings";
+import { eventName } from "../src/ui/career/cuts";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
@@ -23,6 +24,8 @@ const SCREENS = [
   "career-office",
   "career-pub",
   "career-break",
+  "career-broke",
+  "career-opens",
   "career-asks",
   "career-card",
   "career-calendar",
@@ -68,6 +71,7 @@ async function lastPlace(page: Page, testId: string): Promise<string> {
 const READ = [
   "career-pub",
   "career-break",
+  "career-broke",
   "career-office",
   "career-match",
   "career-result",
@@ -795,7 +799,7 @@ test("the calendar says what can be entered and why not, and enters it", async (
   await page.getByTestId("career-enter").click();
   await expect(row).toContainText("Entered");
   await list
-    .getByText(/^Challenge Series/)
+    .getByText(new RegExp(`^${eventName("challenge")}`))
     .last()
     .click();
   await expect(page.getByTestId("career-event-text")).toContainText("without a Circuit Card");
@@ -855,6 +859,7 @@ test("an offer is answered, and money buys something", async ({ page }) => {
 });
 
 for (const [scenario, answer] of [
+  ["career-opens", "career-choice-go"],
   ["career-asks", "career-choice-sign"],
   ["career-card", "career-choice-tour"],
 ] as const) {
@@ -933,6 +938,12 @@ test("playing on stops at the pub league's break and offers an open, until it is
   await page.getByTestId("career-take-simulate").click();
   await page.getByTestId("career-result-on").click();
   const tip = page.getByTestId("career-tip");
+  await expect(tip).toHaveAttribute("data-asks", "false");
+  // The week ends with a page about the night. The break begins with the next one.
+  await expect(page.locator(".career-skip")).toContainText("The pub league's break, in 1 week");
+  await page.getByTestId("career-skip").click();
+  await expect(page.getByTestId("career-question")).toBeHidden();
+  await page.getByTestId("career-nav-office").click();
   await expect(tip).toHaveAttribute("data-asks", "true");
   await expect(tip).toContainText("The pub league rests until");
   await expect(page.getByTestId("career-go-on")).toHaveAccessibleDescription(/with the trip/);
@@ -953,6 +964,21 @@ test("playing on stops at the pub league's break and offers an open, until it is
   await expect(page.locator('[data-testid="career-tip"][data-asks="true"]')).toHaveCount(0);
 });
 
+test("without money the break's office says so, and playing on asks once there is some", async ({
+  page,
+}) => {
+  await open(page, "career-broke");
+  await expect(page.getByTestId("career-tip")).toHaveCount(0);
+  await expect(page.getByTestId("career-too-dear")).toContainText(/costs £\d+ with the trip/);
+  await expect(page.locator(".career-skip")).toContainText("The next open you can pay for, in ");
+  // Nothing to ask before. Where it stops, the question is there without another press.
+  await page.getByTestId("career-skip").click();
+  const question = page.getByTestId("career-question");
+  await expect(question).toContainText("The pub league rests until");
+  await expect(question).toContainText("You could enter the");
+  await expect(page.getByTestId("career-too-dear")).toHaveCount(0);
+});
+
 test("a gamepad answers the question about the open, and enters it", async ({ page }) => {
   await plugIn(page);
   await open(page, "career-break");
@@ -966,8 +992,10 @@ test("a gamepad answers the question about the open, and enters it", async ({ pa
   await tap(page, PAD.a);
   await expect(page.getByTestId("career-question")).toBeHidden();
   await expect(page.getByTestId("career-tip")).toHaveCount(0);
-  await expect(page.locator(".career-skip")).toContainText(" Open, in ");
-  expect(await focused(page)).toBe("career-skip");
+  // It is in this very week, so there is nothing to play on to, and the way on has the focus.
+  await expect(page.getByTestId("career-week")).toContainText(/Play.* Open/);
+  await expect(page.locator(".career-skip")).toHaveCount(0);
+  expect(await focused(page)).toBe("career-go-on");
 });
 
 test("the open is turned down in the office for the whole break", async ({ page }) => {
@@ -1065,6 +1093,7 @@ test("everything written on paper can be read", async ({ page }) => {
     "career-new",
     "career-pub",
     "career-office",
+    "career-opens",
     "career-asks",
     "career-match",
     "career-training",
@@ -1229,6 +1258,7 @@ for (const scenario of [
   "career-office",
   "career-pub",
   "career-break",
+  "career-broke",
   "career-money",
 ] as const) {
   test(`a gamepad reaches every control of ${scenario}, and the settings`, async ({ page }) => {

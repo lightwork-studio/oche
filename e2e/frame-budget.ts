@@ -40,6 +40,8 @@ const NO_SCENE: readonly string[] = [
   "career-pub",
   "career-last-night",
   "career-break",
+  "career-broke",
+  "career-opens",
   "career-asks",
   "career-card",
   "career-calendar",

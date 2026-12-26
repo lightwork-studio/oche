@@ -14,6 +14,7 @@ import { careerManager, plainManager, quietly } from "./testing/manager";
 import { monkey } from "./testing/monkey";
 import { calendar, planOf } from "./tour/calendar";
 import type { Activity, Career, Message, WeekSlot } from "./types";
+import { KEPT_EVENTS } from "./week/matches";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
 import { personOf } from "./world/find";
@@ -122,6 +123,9 @@ function assertCaused(message: Message, now: Career, before: Career): void {
       expect(TOUR.checkEntry(alone, cause.event)).toMatchObject({ ok: true, route: "field" });
       break;
     }
+    case "opens-ready":
+      expect(api.openTip(now)).toMatchObject({ ready: true, event: { plan: { id: cause.event } } });
+      break;
     case "school":
     case "school-ahead":
       expect(player.card).toBeNull();
@@ -499,6 +503,32 @@ describe("nothing twice", () => {
     expect(api.takeOn(playing, "simulate").matches).toHaveLength(1);
   });
 
+  it("keeps no match that a save couldn't hold", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    const { snapshot } = playing.match ?? {};
+    if (snapshot === undefined) throw new Error("no match is at the board");
+    const { rng: _, ...withoutRng } = snapshot;
+    const refused: readonly unknown[] = [
+      null,
+      { ...snapshot, heart: null },
+      { ...snapshot, heart: { ...snapshot.heart, level: 7 } },
+      { ...snapshot, more: 1 },
+      { ...snapshot, version: 9 },
+      { ...snapshot, play: null },
+      { ...snapshot, legs: null },
+      withoutRng,
+      // Everything is of its kind, and the parts don't fit: the other one starts this leg.
+      { ...snapshot, play: { ...snapshot.play, firstStarter: 1 - snapshot.play.firstStarter } },
+    ];
+    for (const bad of refused) {
+      const act = () => api.keepMatch(playing, bad as typeof snapshot);
+      expect(act, JSON.stringify(bad)?.slice(-200)).toThrow(CareerError);
+    }
+    const kept = api.keepMatch(playing, snapshot);
+    expect(kept.match).toEqual(playing.match);
+    expect(reloaded(kept)).toEqual(kept);
+  });
+
   it("answers a message once, and only with what it asks", () => {
     const offered = runUntil(begun, (c) => api.waiting(c).kind === "message");
     const waits = api.waiting(offered);
@@ -682,7 +712,7 @@ describe("belongings", () => {
   };
 });
 
-it("reports the event being played and the last one, with both players' numbers", () => {
+it("reports the event being played and the last few, with both players' numbers", () => {
   let rounds = 0;
   let over = 0;
   let playedOn = false;
@@ -690,7 +720,7 @@ it("reports the event being played and the last one, with both players' numbers"
     begun,
     (c) => c.world.season === 3 && c.world.week > 10,
     (now, before) => {
-      expect(now.events.length).toBeLessThanOrEqual(2);
+      expect(now.events.length).toBeLessThanOrEqual(KEPT_EVENTS);
       const report = now.events.at(-1);
       const line = now.matches.at(-1);
       if (report === undefined) return;

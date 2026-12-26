@@ -8,7 +8,16 @@ import {
   readAttributes,
   STARTING_ATTRIBUTES,
 } from "./attributes";
-import { DIFFICULTIES, FRESH, type Hand, handOf, inShape, tiredness } from "./hand";
+import { strengthOf } from "./form";
+import {
+  DIFFICULTIES,
+  DIFFICULTY_TABLE,
+  FRESH,
+  type Hand,
+  handOf,
+  inShape,
+  tiredness,
+} from "./hand";
 
 /** Every number of a hand that is better the lower it is, or the higher, turned so that lower is. */
 const badness = (h: Hand) => ({
@@ -21,6 +30,18 @@ const badness = (h: Hand) => ({
   gather: -h.gather,
   closing: h.closing,
   feels: h.feels,
+});
+
+describe("the balance a career begins with", () => {
+  // Measured on whole careers (`pnpm sim:careers first`), so these are held exactly: whoever changes one
+  // has to measure again. With 38.6 on semi-pro, as before, an average player wins half of the first ten.
+  it("starts an average player at 34.9 on semi-pro, by the career's own reckoning", () => {
+    expect(strengthOf(STARTING_ATTRIBUTES, [], "semi-pro").average).toBeCloseTo(34.95, 1);
+  });
+
+  it("makes the opponents 15 % weaker on amateur, and 3 % stronger on world class", () => {
+    expect(DIFFICULTIES.map((d) => DIFFICULTY_TABLE[d].opponents)).toEqual([0.85, 0.96, 1, 1.03]);
+  });
 });
 
 describe("the hand", () => {

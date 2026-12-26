@@ -279,7 +279,7 @@ function paymentsOf(world: World, plan: EventPlan, draw: EventDraw): Payment[] {
   return [...paid].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 }
 
-/** Seeds of a Continental event who lost their first match: they are paid, but it doesn't count. */
+/** Seeds of a Passport event who lost their first match: they are paid, but it doesn't count. */
 function uncountedOf(draw: EventDraw): PersonId[] {
   if (draw.kind !== "continental") return [];
   const seeds = new Set(draw.field.slice(0, draw.seeds));

@@ -176,6 +176,27 @@ describe("the career's save slot", () => {
     }
   });
 
+  it("keeps the good backup when the same window loads after saving one that can't be loaded", () => {
+    const [a, b, c, d] = moments;
+    const broken = encodeCareer({ ...b, freshness: 500 });
+    for (const proves of [false, true]) {
+      const storage = memorySaveStorage();
+      const saves = careerSaves(storage);
+      saves.save(a);
+      expect(saves.save({ ...b, freshness: 500 })).toEqual({ ok: true });
+      if (proves) expect(saves.prove()).toBe(false);
+      const loaded = saves.load();
+      expect(loaded).toMatchObject({ status: "loaded", from: "backup" });
+      if (loaded.status === "loaded") expect(loaded.value).toEqual(a);
+      expect(saves.save(c)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(c));
+      expect(storage.files.get(FILES.backup)).toBe(encodeCareer(a));
+      expect(storage.files.get(COPY)).toBe(broken);
+      expect(saves.save(d)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
+    }
+  });
+
   it("leaves a newer game's career alone", () => {
     const [a] = moments;
     const { format } = CAREER_FORMAT;

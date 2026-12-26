@@ -53,7 +53,7 @@ export interface Career {
   readonly nextMessage: number;
   /** The player's matches of this season, oldest first. */
   readonly matches: readonly MatchLine[];
-  /** The last two events the player had a match in, the one being played included, oldest first. */
+  /** The last events the player had a match in (`KEPT_EVENTS`), the one being played included, oldest first. */
   readonly events: readonly EventReport[];
   /** Score against everybody the player has met. */
   readonly meetings: readonly Meeting[];
@@ -504,6 +504,11 @@ export type MessageCause =
   | { readonly type: "school-ahead"; readonly cost: number }
   /** Asks: whether to go to the Card School, for whoever hasn't planned it. */
   | { readonly type: "school"; readonly event: EventId }
+  /**
+   * Asks: whether the standing plan should enter the opens. Comes once a season, when the player is
+   * ready for this one (`OpenTip.ready`), is in none and could go to it.
+   */
+  | { readonly type: "opens-ready"; readonly event: EventId }
   /** Asks: an event the standing plan wants to enter costs more than there is. */
   | {
       readonly type: "short-of-money";
