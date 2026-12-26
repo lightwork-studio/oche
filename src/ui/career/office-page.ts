@@ -28,7 +28,7 @@ export const officePage: PageMaker<"office"> = (hands) => {
   const said = line("", "career-tip-said", "career-tip-said");
   said.setAttribute("role", "status");
   const decide = (words: string, to: (career: Career) => Career): void => {
-    if (!hands.change(to)) return;
+    hands.change(to);
     text(said, words);
     said.hidden = false;
     // The button that was pressed is gone.

@@ -418,6 +418,52 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await expect(page.getByTestId("career-question")).toContainText("Nothing of it is.");
 });
 
+test("an open is neither entered nor turned down in a career that another window has gone on with", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const files = (now: "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  const tip = page.getByTestId("career-tip");
+  const theirs = async (): Promise<void> => {
+    await expect(page.getByTestId("career-note")).toContainText("another window");
+    await expect(page.getByTestId("career-office")).toBeVisible();
+    await expect(page.getByTestId("career-tip-said")).toBeHidden();
+    await expect(page.getByTestId("career-question")).toBeHidden();
+  };
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await files("other");
+  await page.getByTestId("career-tip-enter").click();
+  await theirs();
+  // It points to an open for as long as none is entered.
+  await expect(tip).toBeVisible();
+
+  // On to the pub league's break, where the open can be turned down.
+  const asks = page.locator('[data-testid="career-tip"][data-asks="true"]');
+  const ways = ["career-result-on", "career-take-simulate", "career-skip", "career-go-on"];
+  for (let i = 0; !(await asks.isVisible()); i++) {
+    expect(i, "steps to the break").toBeLessThan(80);
+    // The first of them that is on the page, as the player would go on there.
+    for (const id of ways) {
+      if (!(await page.getByTestId(id).isVisible())) continue;
+      await page.getByTestId(id).click();
+      break;
+    }
+  }
+  const question = page.getByTestId("career-question");
+  if (await question.isVisible()) await page.getByTestId("career-ask-close").click();
+  await files("other");
+  await page.getByTestId("career-tip-no").click();
+  await theirs();
+  await expect(asks).toBeVisible();
+});
+
 test("what couldn't be saved in the office is tried again as the page is left", async ({
   page,
 }) => {
