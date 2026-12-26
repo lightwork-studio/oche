@@ -5,6 +5,7 @@ import { ECONOMY } from "../core/content/economy";
 import { GAME_CONTENT } from "../core/content/game";
 import { createPipeline } from "../core/effects/pipeline";
 import {
+  conditionsOf,
   DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
@@ -14,6 +15,7 @@ import {
   startPlay,
   stepPlay,
 } from "../core/play/play";
+import { CUCKOO, cuckooDoor, cuckooOut } from "../core/play/startle";
 import { createRng } from "../core/rng";
 import type { ShopAction, ShopResult } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
@@ -54,6 +56,7 @@ function listen(c: PlayConfig, options: { reducedMotion?: boolean } = {}) {
   let watch: SoundWatch | null = null;
   const heard: { cue: SoundCue; atMs: number }[] = [];
   return {
+    config: c,
     heard,
     names: () => heard.map((h) => h.cue.name),
     get state() {
@@ -188,6 +191,35 @@ describe("the sounds of a leg", () => {
     }
   });
 
+  it("hears the clock's door open, and then the cuckoo as it comes out, each time and only then", () => {
+    const leg = listen(config(["cuckoo-clock"], { visitTimeMs: 3_600_000 }));
+    // Two visits build the clock up. Then nobody throws.
+    leg.playUntil(() => leg.names().includes("hazard"));
+    const timesOf = (name: string) =>
+      leg.heard.filter((h) => h.cue.name === name).map((h) => h.atMs);
+    const calls = () => timesOf("cuckoo");
+    expect(calls()).toEqual([]);
+    const { cuckoo } = conditionsOf(leg.state, leg.config);
+    const from = leg.state.timeMs;
+    leg.steps(60 * 30);
+    // Once a round, at the moment the bird starts out.
+    const rounds = Math.floor((leg.state.timeMs - from) / CUCKOO.roundMs);
+    expect(calls().length).toBeGreaterThanOrEqual(rounds);
+    expect(calls().length).toBeLessThanOrEqual(rounds + 1);
+    for (const atMs of calls()) {
+      expect(cuckooOut(cuckoo, atMs)).toBeGreaterThan(0);
+      expect(cuckooOut(cuckoo, atMs - STEP)).toBe(0);
+    }
+    const doors = timesOf("cuckoo-door");
+    expect(Math.abs(doors.length - calls().length)).toBeLessThanOrEqual(1);
+    for (const atMs of doors) {
+      expect(cuckooDoor(cuckoo, atMs)).toBeGreaterThan(0);
+      expect(cuckooDoor(cuckoo, atMs - STEP)).toBe(0);
+      // It is a warning: nothing has happened to the hand yet.
+      expect(cuckooOut(cuckoo, atMs + CUCKOO.doorMs - 2 * STEP)).toBe(0);
+    }
+  });
+
   it("says nothing of a new leg's hazards on its first step", () => {
     const old = config(["last-call"]);
     const next = config(["last-call"]);
@@ -199,6 +231,8 @@ describe("the sounds of a leg", () => {
       ticked: null,
       dim: false,
       dipsFromMs: null,
+      door: false,
+      calling: false,
     };
     const built = { ...state, inForce: { "last-call": { visits: 4, level: 2 } } } as PlayState;
     const step = { state: built, events: [], breathe: false, reducedMotion: false };

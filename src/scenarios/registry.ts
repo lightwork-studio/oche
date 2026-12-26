@@ -360,6 +360,39 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./venue-hazards")).atCap("spotlight"),
   },
   {
+    name: "hazard-one-nail",
+    description:
+      "The board on one nail at its cap in the Harbour Bar: it hangs well down to the right, by its cord, and rocks.",
+    shotAtMs: 1900,
+    load: async () => (await import("./venue-hazards")).atCap("one-nail"),
+  },
+  {
+    name: "hazard-pub-sign",
+    description:
+      "The Back Room's sign at its cap, swinging across the board, with a dart that has just met it on its way to the floor.",
+    shotAtMs: 1980,
+    load: async () => (await import("./venue-hazards")).atCap("pub-sign"),
+  },
+  {
+    name: "hazard-high-tide",
+    description:
+      "The Harbour Bar's tide at its cap and at high water: the foot of the board is under it, past the bull.",
+    shotAtMs: 5300,
+    load: async () => (await import("./venue-hazards")).atCap("high-tide"),
+  },
+  {
+    name: "hazard-cuckoo-clock",
+    description: "The Ski Lodge's cuckoo clock at its cap, with the bird out.",
+    shotAtMs: 5400,
+    load: async () => (await import("./venue-hazards")).atCap("cuckoo-clock"),
+  },
+  {
+    name: "hazard-boom-mic",
+    description: "The League Final's microphone at its cap, right down over the treble 20.",
+    shotAtMs: 5200,
+    load: async () => (await import("./venue-hazards")).atCap("boom-mic"),
+  },
+  {
     name: "hazard-introduced",
     description: "A hazard at the start of a leg, where the HUD says what it does.",
     load: async () => (await import("./venue-hazards")).introduced("heavy-swell"),
@@ -374,7 +407,7 @@ export const scenarios: readonly Scenario[] = [
   {
     name: "hazards-build-up",
     description:
-      "All twelve hazards in one leg at the Ski Lodge, a visit short of their first level. Played on, they build up together.",
+      "Every hazard in one leg at the Ski Lodge, a visit short of their first level. Played on, they build up together.",
     load: async () => (await import("./venue-hazards")).buildingUp(),
   },
   {
@@ -558,6 +591,17 @@ export const scenarios: readonly Scenario[] = [
     description: "Rowdy House: a loud crowd, and the hand at its shakiest.",
     shotAtMs: 1300,
     load: async () => (await import("./twists")).twistLeg("rowdy-house"),
+  },
+  {
+    name: "twist-knock-first",
+    description:
+      "Knock First: the player's first visit, before they are in, with what gets them in.",
+    load: async () => (await import("./twists")).twistLeg("knock-first"),
+  },
+  {
+    name: "twist-hot-potato",
+    description: "Hot Potato: a visit in which the number counts nothing, in shade on the board.",
+    load: async () => (await import("./twists")).twistLeg("hot-potato"),
   },
   {
     name: "run-summary",

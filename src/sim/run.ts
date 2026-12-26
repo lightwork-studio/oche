@@ -287,6 +287,8 @@ function waitMs(state: PlayState, config: PlayConfig): number {
         : state.phase === "aiming"
           ? config.opponentBeatMs
           : 0;
+  // An opponent past their beat waits for something to get out of the way.
+  if (state.phase === "aiming" && state.phaseMs >= until) return AIM_STEP_MS;
   return Math.max(0, until - state.phaseMs) + 1e-6;
 }
 

@@ -1,6 +1,7 @@
 import type { BoardGeometry } from "../../core/board/geometry";
 import { currentLeg } from "../../core/match/match";
-import type { PlayState } from "../../core/play/play";
+import { type BoardPose, turnedShare } from "../../core/play/board-motion";
+import { boardPose, type PlayConfig, type PlayState } from "../../core/play/play";
 
 /**
  * What the board looks like as the turn changes. Each player throws at a board of their own
@@ -40,6 +41,33 @@ export function boardOnShow(state: PlayState, reducedMotion: boolean): BoardOnSh
   }
   const t = state.phaseMs / CHANGEOVER_MS;
   return { from, to, fromPlayer, share: t * t * (3 - 2 * t) };
+}
+
+/** How long a board that slips on its nail takes to get there, in milliseconds: the end of the pause. */
+export const SLIP_MS = 520;
+
+/**
+ * Where the board hangs on screen. What a visit did to a crooked board (`oneNail`) holds from when the darts
+ * are pulled out, so in the last `SLIP_MS` before that it turns there, with the darts still in it. Nobody can
+ * throw then and nothing is in the air, so whoever aims or throws sees the board play scores on, at every
+ * moment. With reduced motion it hangs in its new place once the darts are out.
+ */
+export function poseOnShow(
+  state: PlayState,
+  config: PlayConfig,
+  reducedMotion: boolean,
+): BoardPose {
+  const pose = boardPose(state, config);
+  if (reducedMotion || state.phase !== "visit-over" || state.match.winner !== null) return pose;
+  const t = 1 - (config.visitPauseMs - state.phaseMs) / Math.min(SLIP_MS, config.visitPauseMs);
+  if (!(t > 0)) return pose;
+  const next = boardPose({ ...state, inForce: state.effects }, config);
+  if (next.turnDeg === pose.turnDeg) return pose;
+  const share = Math.min(1, t);
+  return {
+    turnDeg: turnedShare(pose.turnDeg, next.turnDeg, share * share * (3 - 2 * share)),
+    shift: pose.shift,
+  };
 }
 
 /** How far out the double of the widest of the players' boards reaches, in millimetres. */

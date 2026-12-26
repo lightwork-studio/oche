@@ -38,7 +38,8 @@ const configOf = (id: string, seats: PlayConfig["seats"] = [HUMAN_SEAT, DEFAULT_
     effects: createPipeline([GAME_CONTENT.createEffect(id, id, numbers)]),
     ...(hazard ? { hazards: [{ id, name: id, cap: 6 }] } : {}),
     seats,
-    match: {},
+    // Long enough for seven visits, whatever a twist makes of the singles.
+    match: { startScore: 1001 },
     ...DEFAULT_PLAY_TIMING,
   };
   return config;

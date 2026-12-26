@@ -48,8 +48,11 @@ export type AimChoice = (
 
 /** The highest score three darts can finish. */
 const FINISH = 170;
-/** With this or less the opponent is close to a finish, and it is time to put them off. */
-const CLOSE = 100;
+/**
+ * With this or less the opponent is close to a finish, and it is time to put them off. From further away
+ * they often have a visit to go before it, and brace for the next one.
+ */
+const CLOSE = 60;
 /** With this or less one dart can finish. */
 const ONE_DART = 40;
 /** With more than this left a dart at the bull still leaves a finish. */
@@ -137,7 +140,7 @@ export const answering: AimChoice = (policy, state, config) => {
         geometry,
         without(hand.scorer),
         without(hand.house),
-        hand.steps,
+        hand.plan,
       ),
   };
   return answer(at) ?? targetNow(policy, state, config);

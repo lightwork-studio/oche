@@ -71,6 +71,21 @@ const MOMENTS = {
       state.phase === "aiming" && state.darts.length === 2 && state.economy.crowd >= 58,
     seed: "choice-3911644",
   },
+  /** The player's first visit, in which nothing but a double or the bull counts. */
+  "knock-first": {
+    twist: "knock-first",
+    risk: "riskier",
+    until: ({ state }) => state.phase === "aiming" && state.turn === PLAYER,
+  },
+  /** The player's second visit, in which the number is shut. */
+  "hot-potato": {
+    twist: "hot-potato",
+    risk: "safer",
+    until: ({ state }) =>
+      state.phase === "aiming" &&
+      state.turn === PLAYER &&
+      currentLeg(state.match).visits.some((v) => v.player === PLAYER),
+  },
 } as const satisfies Record<string, TwistMoment>;
 
 export type TwistScenario = keyof typeof MOMENTS;

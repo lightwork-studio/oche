@@ -447,6 +447,57 @@ describe("findCheckout with scoring effects", () => {
     expect(findCheckout(18, 3, REGULATION)?.darts.map((d) => d.label)).toEqual(["D9"]);
   });
 
+  it("sets up with the single where the treble of its number scores no more", () => {
+    // Topsy-turvy: singles count double and trebles once.
+    const upside = (hit: Hit): ScoredHit =>
+      scoredHit({
+        ...hit,
+        score: hit.score * (hit.ring === "single" ? 2 : hit.ring === "treble" ? 1 / 3 : 1),
+      });
+    const labels = (left: number) =>
+      findCheckout(left, 3, REGULATION, upside)?.darts.map((d) => d.label);
+    // T20 would leave the same 40, and be hit a third as often.
+    expect(labels(60)).toEqual(["S10", "D20"]);
+    expect(labels(56)).toEqual(["S8", "D20"]);
+    // Where they score the same, the bigger bed.
+    const level = (hit: Hit): ScoredHit =>
+      scoredHit(hit.ring === "treble" ? { ...hit, score: hit.score / 3 } : hit);
+    expect(findCheckout(60, 3, REGULATION, level)?.darts.map((d) => d.label)).toEqual([
+      "S20",
+      "D20",
+    ]);
+  });
+
+  it("goes for the 25 before a treble and a double, where the 25 ends the leg", () => {
+    const middle = (hit: Hit): ScoredHit => ({
+      ...scoredHit(hit),
+      canFinish: hit.ring === "outer-bull" || (hit.ring === "double" && hit.segment === 8),
+    });
+    const labels = (left: number) =>
+      findCheckout(left, 3, REGULATION, middle)?.darts.map((d) => d.label);
+    expect(labels(25)).toEqual(["25"]);
+    // The double 8 is a favourite, but it takes a treble 8.
+    expect(labels(40)).toEqual(["S15", "25"]);
+  });
+
+  it("goes round the trebles where they are dear, and only there", () => {
+    const labels = (left: number, ring: number, bull = ring) =>
+      findCheckout(left, 3, REGULATION, scoredHit, { ring, bull })?.darts.map((d) => d.label);
+    expect(labels(61, 0)).toEqual(["T15", "D8"]);
+    expect(labels(61, 12)).toEqual(["25", "D18"]);
+    expect(labels(61, 0)).toEqual(["T15", "D8"]);
+    // The bull is a small bed too, and has a price of its own.
+    expect(labels(90, 12, 0)).toEqual(["Bull", "D20"]);
+    expect(labels(90, 12)).toEqual(["T18", "D18"]);
+    // Nothing else gets there.
+    expect(labels(160, 12)).toEqual(["T20", "T20", "D20"]);
+    const dear = { ring: 12, bull: 12 };
+    // The same along a route that is planned dart by dart.
+    const plan = { scorer: scoredHit, steps: [], after: () => plan, dear };
+    const route = findCheckoutAcross(61, 3, REGULATION, plan);
+    expect(route?.darts.map((d) => d.label)).toEqual(["25", "D18"]);
+  });
+
   it("may leave 1 where a bed scores 1 and may finish, and nowhere else", () => {
     const anyBed = (hit: Hit): ScoredHit => ({ ...scoredHit(hit), canFinish: hit.score > 0 });
     const worth = (factor: number) => (hit: Hit) =>
@@ -507,7 +558,7 @@ describe("findCheckout with scoring effects", () => {
       for (let remaining = 2; remaining <= 185; remaining++) {
         for (const darts of [0, 1, 2, 3]) {
           expect(
-            findCheckoutAcross(remaining, darts, REGULATION, scorer, steps),
+            findCheckoutAcross(remaining, darts, REGULATION, { scorer, steps }),
             `${remaining} in ${darts}`,
           ).toEqual(findCheckout(remaining, darts, REGULATION, scorer));
         }
@@ -528,8 +579,25 @@ describe("findCheckout with scoring effects", () => {
     const beds = checkoutSolver(REGULATION).targets.length;
     // No three darts take 700, so it tries everything it ever tries.
     const steps = [300, 200].map((upTo, i) => ({ upTo, scorer: counting(i + 2) }));
-    expect(findCheckoutAcross(1700, 3, REGULATION, counting(4), steps)).toBeNull();
+    expect(findCheckoutAcross(1700, 3, REGULATION, { scorer: counting(4), steps })).toBeNull();
     expect(asked).toBe(3 * beds);
+  });
+
+  it("keeps no solver for a scoring that only comes up along a route", () => {
+    const board = createBoardGeometry(NO_MODIFIERS);
+    const times =
+      (factor: number): HitScorer =>
+      (hit) => {
+        const scored = scorerOf()(hit);
+        return { ...scored, hit: { ...scored.hit, score: scored.hit.score * factor } };
+      };
+    const [inHand, then] = [times(1), times(7)];
+    const after = () => ({ scorer: then, steps: [] });
+    expect(
+      findCheckoutAcross(20 + 7 * 40, 2, board, { scorer: inHand, steps: [], after }),
+    ).not.toBeNull();
+    expect(checkoutSolver(board, inHand)).toBe(checkoutSolver(board, times(1)));
+    expect(checkoutSolver(board, then)).not.toBe(checkoutSolver(board, times(7)));
   });
 
   it("shares one solver between scorers that score every bed the same", () => {

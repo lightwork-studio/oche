@@ -1848,18 +1848,21 @@
 }
 
 .hud-callout[data-tone="treble"],
-.hud-callout[data-tone="bull"] {
+.hud-callout[data-tone="bull"],
+.hud-callout[data-tone="shove"] {
   --tone: var(--kit-ink);
 }
 
 .hud-callout[data-tone="treble"][data-you="true"],
-.hud-callout[data-tone="bull"][data-you="true"] {
+.hud-callout[data-tone="bull"][data-you="true"],
+.hud-callout[data-tone="shove"][data-you="true"] {
   --tone: var(--kit-brass);
   --tone-shade: #5a360c;
 }
 
 .hud-callout[data-tone="treble"][data-you="false"],
-.hud-callout[data-tone="bull"][data-you="false"] {
+.hud-callout[data-tone="bull"][data-you="false"],
+.hud-callout[data-tone="shove"][data-you="false"] {
   --tone: var(--kit-rival);
   --tone-shade: #15293a;
 }
@@ -1868,6 +1871,13 @@
   --tone: var(--kit-gold);
   --tone-shade: #5a360c;
   /* A longer total than 180 takes a second line in a narrow window. */
+  width: max-content;
+  max-width: calc(100% - 24 * var(--u));
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.hud-callout[data-tone="shove"] {
   width: max-content;
   max-width: calc(100% - 24 * var(--u));
   white-space: normal;
@@ -1906,7 +1916,8 @@
 }
 
 .hud-callout[data-tone="treble"] .hud-callout-text,
-.hud-callout[data-tone="bull"] .hud-callout-text {
+.hud-callout[data-tone="bull"] .hud-callout-text,
+.hud-callout[data-tone="shove"] .hud-callout-text {
   font-size: var(--kit-text-2xl);
 }
 

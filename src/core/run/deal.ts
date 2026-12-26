@@ -120,6 +120,7 @@ export function dealKey(ladder: Ladder, content: ContentRegistry): string {
       ladder.legs,
       people,
       ladder.cards ?? null,
+      ladder.apart ?? null,
       effects,
     ]),
   );

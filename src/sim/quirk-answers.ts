@@ -5,6 +5,7 @@ import { type RunState, startRun } from "../core/run/run";
 import { resumeRunSession } from "../core/run/session";
 import { type AimChoice, answering } from "./answers";
 import { chooseTarget, dartInHand } from "./bot";
+import { EVEN_RIVALS } from "./dealt";
 import { createHumanBot, humanThrow } from "./human";
 import { skillPolicy } from "./policy";
 import { type LegLog, playLeg } from "./run";
@@ -72,3 +73,27 @@ export function quirkAnswerTest(
   }
   return won;
 }
+
+/** Legs in 100 an answer has to win on top. */
+export const WORTH = 5;
+
+/**
+ * Legs in 100 the answer to `quirk` wins on top at `skill`, against somebody as strong, over `legs` legs.
+ * With 400 it is off by two or three in 100 either way, with 1,600 by about one.
+ */
+export function worth(quirk: string, skill: number, legs: number): number {
+  const rival = EVEN_RIVALS[skill];
+  if (rival === undefined) throw new Error(`no even rival for skill ${skill}`);
+  const won = quirkAnswerTest({ quirk, skill, ...rival }, "quirk-answers", legs);
+  return ((won.answers - won.ignores) / legs) * 100;
+}
+
+/**
+ * The habits whose answer is worth little more than it has to be, at one skill or another. They need 1,600 legs
+ * to tell (`quirk-answers-close.test.ts`), where 400 do for the rest.
+ */
+export const CLOSE_CALLS: readonly string[] = Object.freeze([
+  "copycat",
+  "same-old-double",
+  "quiet-please",
+]);

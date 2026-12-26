@@ -1,4 +1,4 @@
-import { turnPoint } from "../board/geometry";
+import { normalizeDeg, turnPoint } from "../board/geometry";
 import type { Vec2 } from "../vec2";
 
 /**
@@ -33,6 +33,12 @@ export function onBoard(point: Vec2, pose: BoardPose): Vec2 {
   return turnPoint(from, -pose.turnDeg);
 }
 
+/** The angle `share` of the way from `from` to `to`, in degrees, the shorter way round. */
+export function turnedShare(from: number, to: number, share: number): number {
+  const way = normalizeDeg(to - from);
+  return normalizeDeg(from + (way > 180 ? way - 360 : way) * share);
+}
+
 /**
  * The heavy swell: two rolls of the sea across, one long and one shorter, and a gentler heave up and
  * down. Their periods don't divide each other, so the swing doesn't settle into one beat, and all
@@ -56,4 +62,12 @@ export function swellShift(swellMm: number, timeMs: number): Vec2 {
     x: swellMm * (ROLL.long * wave(ROLL.longMs) + ROLL.short * wave(ROLL.shortMs)),
     y: swellMm * HEAVE_SHARE * wave(HEAVE_MS),
   };
+}
+
+/** How long a board that hangs on one nail takes to rock there and back, in milliseconds. */
+export const ROCK_MS = 3900;
+
+/** How far a board that rocks by up to `rockDeg` to either side has at `timeMs` of the leg, in degrees. */
+export function rockAt(rockDeg: number, timeMs: number): number {
+  return rockDeg === 0 ? 0 : rockDeg * Math.sin((2 * Math.PI * timeMs) / ROCK_MS);
 }

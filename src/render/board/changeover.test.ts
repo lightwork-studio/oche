@@ -4,6 +4,7 @@ import { GAME_CONTENT } from "../../core/content/game";
 import { createPipeline } from "../../core/effects/pipeline";
 import { DEFAULT_MATCH_CONFIG } from "../../core/match/match";
 import {
+  boardPose,
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
   type PlayConfig,
@@ -13,7 +14,7 @@ import {
 } from "../../core/play/play";
 import { createRng } from "../../core/rng";
 import { DEFAULT_THROW_PARAMS } from "../../core/throw/thrower";
-import { boardOnShow, CHANGEOVER_MS, widestRadius } from "./changeover";
+import { boardOnShow, CHANGEOVER_MS, poseOnShow, widestRadius } from "./changeover";
 
 const STEP = 1000 / 60;
 const NOBODY = { aim: null, breathe: false, throw: false };
@@ -97,5 +98,34 @@ describe("the board as the turn changes", () => {
 
   it("gives the wider of the two boards' sizes whoever throws", () => {
     for (const s of states(config(), 8000)) expect(widestRadius(s)).toBeCloseTo(171.2, 9);
+  });
+});
+
+describe("a board that slips on its nail", () => {
+  const c: PlayConfig = {
+    ...config([]),
+    effects: createPipeline([GAME_CONTENT.createEffect("one-nail", "one-nail", { cap: 3 })]),
+  };
+  const all = states(c, 60_000);
+  const turns = (pose: (s: PlayState) => { readonly turnDeg: number }): number[] =>
+    all.slice(1).map((s, i) => {
+      const way = Math.abs(pose(s).turnDeg - pose(all[i] as PlayState).turnDeg);
+      return Math.min(way, 360 - way);
+    });
+
+  it("turns to its new angle a little at a time", () => {
+    // Play's own angle jumps as the darts are pulled out.
+    expect(Math.max(...turns((s) => boardPose(s, c)))).toBeGreaterThan(3);
+    expect(Math.max(...turns((s) => poseOnShow(s, c, false)))).toBeLessThan(0.8);
+  });
+
+  it("hangs just as play scores it whenever somebody aims or a dart is in the air", () => {
+    const live = all.filter((s) => s.phase === "aiming" || s.phase === "flight");
+    expect(live.some((s) => boardPose(s, c).turnDeg !== 0)).toBe(true);
+    for (const s of live) expect(poseOnShow(s, c, false)).toEqual(boardPose(s, c));
+  });
+
+  it("is there at once with reduced motion", () => {
+    for (const s of all) expect(poseOnShow(s, c, true)).toEqual(boardPose(s, c));
   });
 });

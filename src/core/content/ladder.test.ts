@@ -83,7 +83,7 @@ describe("the placeholder ladder", () => {
     const hazards = PLACEHOLDER_LADDER.venues.map((v) => v.hazards);
     expect(hazards.map((h) => h?.perLeg)).toEqual([1, 2, 2, 2]);
     expect(hazards.map((h) => h?.maxLevel)).toEqual([2, 3, 4, 4]);
-    // Every one of the twelve hazards turns up somewhere.
+    // Every one of the hazards turns up somewhere.
     const all = new Set(hazards.flatMap((h) => h?.pool ?? []));
     expect([...all].sort()).toEqual(
       GAME_CONTENT.ofKind("hazard")
@@ -92,16 +92,16 @@ describe("the placeholder ladder", () => {
     );
   });
 
-  it("gives every venue one or two hazards of its own", () => {
+  it("gives every venue hazards of its own", () => {
     const own = new Set(VENUE_HAZARD_CONTENT.map((d) => d.id));
     const pools = PLACEHOLDER_LADDER.venues.map((v) => v.hazards?.pool ?? []);
     const signatures = pools.map((pool) => pool.filter((id) => own.has(id)));
     expect(signatures).toEqual([
-      ["jukebox", "smoke-bank"],
-      ["heavy-swell"],
-      ["iced-rings", "thin-air"],
+      ["jukebox", "smoke-bank", "pub-sign"],
+      ["heavy-swell", "high-tide"],
+      ["iced-rings", "thin-air", "cuckoo-clock"],
       // The jukebox comes along to the final.
-      ["spotlight", "jukebox"],
+      ["spotlight", "jukebox", "boom-mic"],
     ]);
   });
 

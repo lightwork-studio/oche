@@ -56,7 +56,7 @@ const LONGEST = {
     name: longest(HABITS.map((h) => h.name)),
     about: longest(HABITS.map((h) => h.description)),
     detail: longest(HABITS.map(quirkDetail)),
-    status: "Going for the bull",
+    status: "Blowing a gale: your aim sways",
   },
 };
 
