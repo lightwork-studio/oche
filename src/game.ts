@@ -13,11 +13,13 @@ import { CAREER_PLAIN, careerLine as careerLineOf } from "./ui/career/title-line
 export function createGame(storage?: SaveStorage | null): SceneFactory {
   return (ctx) => {
     const saves = storage === undefined ? pageStorage(window).saves : storage;
-    // The title is made anew each time the player comes back to it, and goes on with its seeds.
+    // The title is made anew each time the player comes back to it. It goes on with its seeds, and doesn't
+    // tell them once more about their settings.
     const seeds = { used: 0 };
+    const settingsTold = { told: false };
     const careerLine = { plain: CAREER_PLAIN, read: () => careerLineOf(saves) };
     return createCareerShell(
-      (onCareer) => createRunScene({ storage: saves, seeds, onCareer, careerLine }),
+      (onCareer) => createRunScene({ storage: saves, seeds, settingsTold, onCareer, careerLine }),
       (onQuit) => createSavedCareer(saves, { onQuit }),
     )(ctx);
   };

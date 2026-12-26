@@ -30,6 +30,25 @@ describe("the notice about a newer game's settings", () => {
     expect(gameWith(settingsOf(SETTINGS_VERSION)).hudRun()?.notice).toBeNull();
   });
 
+  it("comes up once in a page, however often the title is made anew", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const settings = settingsOf(SETTINGS_VERSION + 1);
+    const page = { told: false };
+    const title = (saves: Record<string, string> = {}) =>
+      withSettingsNotice(
+        createDailyGame("seed", { storage: memorySaveStorage(saves) }),
+        settings,
+        page,
+      );
+    // Something else came first, so the player hasn't been told.
+    expect(title({ run: "damaged" }).hudRun()?.notice).toBe("unreadable");
+    const told = title();
+    expect(told.hudRun()?.notice).toBe("settings-newer");
+    // It stays until they put it away, also from one frame to the next.
+    expect(told.hudRun()?.notice).toBe("settings-newer");
+    expect(title().hudRun()?.notice).toBeNull();
+  });
+
   it("comes after what there is to say about the saves", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const game = gameWith(settingsOf(SETTINGS_VERSION + 1), { run: "damaged", daily: "damaged" });
