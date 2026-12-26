@@ -18,7 +18,7 @@ import {
   totalOf,
   wayTo,
 } from "./events";
-import { askedAboutOpens, tell } from "./messages";
+import { opensAskedFor, tell } from "./messages";
 import { canPay, pay, receive } from "./money";
 import { playerOf, strengthNow } from "./self";
 import { FRESHNESS } from "./training";
@@ -276,7 +276,7 @@ export function openTip(tour: TourApi, career: Career): OpenTip | null {
     ready: strengthNow(career).average >= needed,
     pubRests: pub === null || startOf(pub) - nowOf(career) >= PLAN_AHEAD,
     justTold: career.messages.some(
-      (m) => askedAboutOpens(m, world.season) && m.week === world.week,
+      (m) => opensAskedFor(m) !== null && weekIndex(m.season, m.week) === nowOf(career),
     ),
   };
 }
@@ -291,13 +291,13 @@ export function nextPubNight(career: Career): EventPlan | null {
   );
 }
 
-/** Asks once a season whether to enter the opens, when the player is ready for the next one. */
+/** Asks once for a season's opens whether to enter them, when the player is ready for the next one. */
 export function askAboutOpens(tour: TourApi, career: Career): Career {
-  const { messages, world } = career;
-  if (messages.some((m) => askedAboutOpens(m, world.season))) return career;
   const tip = openTip(tour, career);
   if (tip === null || !tip.ready) return career;
-  return tell(career, { type: "opens-ready", event: tip.event.plan.id });
+  const { id, season } = tip.event.plan;
+  if (career.messages.some((m) => opensAskedFor(m) === season)) return career;
+  return tell(career, { type: "opens-ready", event: id });
 }
 
 /** Puts the opens in the standing plan, whatever has become of the one the message was about. */

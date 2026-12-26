@@ -26,6 +26,23 @@ beforeAll(() => {
 });
 
 const [MONDAY, TUESDAY] = ["1:floor-01", "1:floor-02"] as const;
+/** Steps on until `until`, and fails when that takes more steps than it can. */
+function stepUntil(
+  from: Career,
+  until: (career: Career) => boolean,
+  step: (career: Career) => Career,
+  most: number,
+): Career {
+  let career = from;
+  for (let steps = 0; !until(career); steps++) {
+    if (steps === most) {
+      const { season, week } = career.world;
+      throw new Error(`still not there after ${most} steps, in week ${week} of season ${season}`);
+    }
+    career = step(career);
+  }
+  return career;
+}
 const account = (career: Career): number => career.money.account;
 
 describe("leaving an event", () => {
@@ -242,20 +259,28 @@ describe("the question about the opens", () => {
     begun = { ...start, attributes: evenAttributes(70), money };
   });
   const about = (career: Career) => career.messages.filter((m) => m.cause.type === "opens-ready");
+  /** The seasons whose opens the inbox has asked about. */
+  const seasons = (career: Career) =>
+    career.messages.flatMap(({ cause }) =>
+      cause.type === "opens-ready" ? [planOf(cause.event).season] : [],
+    );
   /** Plays on without the opens until the inbox asks about them. */
-  const untilAsked = (from: Career): Career => {
-    let career = from;
-    for (;;) {
-      const waits = api.waiting(career);
-      if (waits.kind === "message") {
-        if (waits.message.cause.type === "opens-ready") return career;
-        const { id } = waits.message;
+  const untilAsked = (from: Career, most = 100): Career =>
+    stepUntil(
+      from,
+      (career) => {
+        const waits = api.waiting(career);
+        return waits.kind === "message" && waits.message.cause.type === "opens-ready";
+      },
+      (career) => {
+        const waits = api.waiting(career);
+        if (waits.kind === "match") return api.takeOn(career, "simulate");
+        if (waits.kind !== "message") return api.goToNextEvent(career);
         const last = api.viewMessage(career, waits.message).choices.at(-1);
-        career = api.answer(career, id, last?.id ?? "");
-      } else if (waits.kind === "match") career = api.takeOn(career, "simulate");
-      else career = api.goToNextEvent(career);
-    }
-  };
+        return api.answer(career, waits.message.id, last?.id ?? "");
+      },
+      most,
+    );
   const answered = (career: Career, choice: string): Career =>
     api.answer(career, about(career).at(-1)?.id ?? 0, choice);
 
@@ -280,7 +305,7 @@ describe("the question about the opens", () => {
     expect(later.plan).toEqual(first.plan);
     expect(api.waiting(later).kind).not.toBe("message");
     const second = untilAsked(later);
-    expect(about(second).map((m) => m.season)).toEqual([1, 2]);
+    expect(seasons(second)).toEqual([1, 2]);
     const next = { ...later, world: { ...later.world, week: later.world.week + 1 } };
     expect(api.openTip(next)?.justTold).toBe(false);
   }, 60_000);
@@ -288,12 +313,26 @@ describe("the question about the opens", () => {
   it("comes once a season, also when more is told than the inbox keeps", () => {
     const busy = api.setPlan(begun, { enter: ["pub", "challenge", "next"] });
     const first = untilAsked(busy);
-    const second = untilAsked(answered(first, "later"));
+    const second = untilAsked(answered(first, "later"), 400);
     expect(second.nextMessage - first.nextMessage).toBeGreaterThan(KEPT_MESSAGES);
     expect(second.messages).toHaveLength(KEPT_MESSAGES);
-    expect(about(first).map((m) => m.season)).toEqual([1]);
-    expect(about(second).at(-1)?.season).toBe(2);
+    expect(seasons(first)).toEqual([1]);
+    expect(seasons(second).at(-1)).toBe(2);
     expect(decodeCareer(encodeCareer(second))).toEqual(second);
+  }, 60_000);
+
+  it("comes once for the season of the open it names, also over the turn of the year", () => {
+    const weak = quietly(
+      api,
+      { ...begun, attributes: evenAttributes(15) },
+      (c) => c.world.week === 51,
+    );
+    const { attributes, money } = begun;
+    const first = untilAsked({ ...weak, attributes, money: { ...weak.money, ...money } });
+    expect(first.world).toMatchObject({ season: 1, week: 52 });
+    expect(seasons(first)).toEqual([2]);
+    const second = untilAsked(answered(first, "later"));
+    expect(seasons(second).at(-1)).toBe(3);
   }, 60_000);
 
   it("puts the opens in the plan, also when the one it named is gone or too dear by then", () => {
@@ -454,7 +493,12 @@ describe("next season's School for somebody who would skip its first stage", () 
   const [FIRST, FINAL] = ["2:school-first-1", "2:school-final-1"];
   /** Among the best 16 of the Chalkboard Series, but not of the two who get a card, with the School entered. */
   function exempt(): { readonly entered: Career; readonly results: World["results"] } {
-    const december = quietly(api, atHome(amateur, 5000), (c) => c.world.week === 52);
+    // In week 52 the inbox may ask about next season's opens first.
+    const december = quietly(
+      api,
+      atHome(amateur, 5000),
+      (c) => c.world.week === 52 && api.waiting(c).kind === "week",
+    );
     const { world } = december;
     const tenth = TOUR.ranking(world, "challenge")[9]?.person;
     const results = world.results.map((r) => ({
@@ -466,11 +510,8 @@ describe("next season's School for somebody who would skip its first stage", () 
     const rich = atHome({ ...december, world: { ...world, results } }, 5000);
     return { entered: api.enter(rich, FINAL), results: world.results };
   }
-  const toJanuary = (from: Career): Career => {
-    let career = from;
-    while (career.world.season === 1) career = api.goOn(career);
-    return career;
-  };
+  const toJanuary = (from: Career): Career =>
+    stepUntil(from, (c) => c.world.season > 1, api.goOn, 50);
   const fees = (career: Career): readonly number[] =>
     career.money.lines.filter((l) => l.event?.startsWith("2:school")).map((l) => l.amount);
 
@@ -612,16 +653,16 @@ describe("an invitation", () => {
 
   it("doesn't come for an event the player has just left", () => {
     const asked = (from: Career): number => {
-      let career = from;
-      while (career.world.week < 10) {
-        career =
-          api.waiting(career).kind === "match" ? api.takeOn(career, "simulate") : api.goOn(career);
-        const invited = career.messages.filter(
-          ({ cause }) => cause.type === "invitation" && cause.event === draw,
-        );
-        if (invited.length > 0) return invited.length;
-      }
-      return 0;
+      const invited = (career: Career): number =>
+        career.messages.filter(({ cause }) => cause.type === "invitation" && cause.event === draw)
+          .length;
+      const there = stepUntil(
+        from,
+        (c) => c.world.week >= 10 || invited(c) > 0,
+        (c) => (api.waiting(c).kind === "match" ? api.takeOn(c, "simulate") : api.goOn(c)),
+        200,
+      );
+      return invited(there);
     };
     const start = inWeek(pro, 5);
     expect(asked(start)).toBe(1);
@@ -630,9 +671,8 @@ describe("an invitation", () => {
 
   it("to the School isn't repeated to somebody who has just left it", () => {
     const asked = (from: Career): boolean => {
-      let career = from;
-      while (career.world.week < 50) career = api.goOn(career);
-      return career.messages.some((m) => m.cause.type === "school");
+      const there = stepUntil(from, (c) => c.world.week >= 50, api.goOn, 50);
+      return there.messages.some((m) => m.cause.type === "school");
     };
     const start = inWeek(amateur, 49);
     expect(asked(start)).toBe(true);

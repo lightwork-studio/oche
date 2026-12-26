@@ -44,8 +44,8 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most. `waiting` says which it was. One of the messages comes once a season
-   * when the player is ready for an open and in none (`opens-ready`).
+   * asks something, a year at most. `waiting` says which it was. One of the messages comes once for the
+   * opens of a season, when the player is ready for one and in none (`opens-ready`).
    */
   goToNextEvent(career: Career): Career;
 
