@@ -321,7 +321,8 @@ describe("the question about the opens", () => {
     expect(decodeCareer(encodeCareer(second))).toEqual(second);
   }, 60_000);
 
-  it("comes once for the season of the open it names, also over the turn of the year", () => {
+  /** Becomes ready at the end of the year, and is asked in week 52 about next season's opens. */
+  const askedInDecember = (): Career => {
     const weak = quietly(
       api,
       { ...begun, attributes: evenAttributes(15) },
@@ -331,7 +332,20 @@ describe("the question about the opens", () => {
     const first = untilAsked({ ...weak, attributes, money: { ...weak.money, ...money } });
     expect(first.world).toMatchObject({ season: 1, week: 52 });
     expect(seasons(first)).toEqual([2]);
-    const second = untilAsked(answered(first, "later"));
+    return first;
+  };
+
+  it("comes once for the season of the open it names, also over the turn of the year", () => {
+    const second = untilAsked(answered(askedInDecember(), "later"));
+    expect(seasons(second).at(-1)).toBe(3);
+  }, 60_000);
+
+  it("stays in the inbox for all of the season it names, however much is told in it", () => {
+    const first = answered(askedInDecember(), "later");
+    const january = stepUntil(first, (c) => c.world.season === 2, api.goOn, 50);
+    const busy = api.setPlan(january, { enter: ["pub", "challenge", "next", "qualifier"] });
+    const second = untilAsked(busy, 400);
+    expect(second.nextMessage - busy.nextMessage).toBeGreaterThan(KEPT_MESSAGES);
     expect(seasons(second).at(-1)).toBe(3);
   }, 60_000);
 
