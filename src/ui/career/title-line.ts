@@ -1,7 +1,7 @@
-import { CAREER_FORMAT } from "../../core/career/save/save";
+import { CAREER_FORMAT } from "../../core/career/save/format";
 import { readNumber } from "../../core/plain";
 import { decodeSaveFile, NewerSaveError } from "../../core/save-file";
-import { CAREER_SLOT } from "../../platform/career-save";
+import { CAREER_SLOT } from "../../platform/career-slot";
 import { type SaveStorage, slotFiles } from "../../platform/save-slot";
 
 /** What the title says of the career until its file has been read. */
