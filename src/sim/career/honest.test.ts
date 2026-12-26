@@ -59,6 +59,8 @@ describe("a match the player simulates", () => {
     { skill: 5, attributes: evenAttributes(60) },
     { skill: 3, attributes: { ...evenAttributes(60), nerve: 0 }, decidersOn: LOUD },
     { skill: 3, attributes: evenAttributes(60), shape: { freshness: 0 } },
+    { skill: 5, attributes: evenAttributes(90), shape: { difficulty: "world-class" } },
+    { skill: 2, attributes: evenAttributes(60), shape: { difficulty: "amateur" } },
   ])(
     "goes about as well as one they play, and no better: %o",
     (given) => {

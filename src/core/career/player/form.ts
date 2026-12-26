@@ -133,8 +133,11 @@ export function strengthOf(
 ): PlayerStrength {
   const now = paceOf(expectedOf(attributes, { ...FRESH, difficulty }));
   let [expected, darts, hits, expectedHits, worth] = [0, 0, 0, 0, 0];
-  /** What an average player throws with the hands of those legs, fresh and calm: their sum. */
-  const hands = { down: 0, finishing: 0 };
+  /**
+   * What an average player throws with the hands of those legs, fresh and calm, and what the difficulties
+   * they were thrown on make of the best a hand can do (`helpOf`): their sums.
+   */
+  const hands = { down: 0, finishing: 0, help: 0 };
   for (const { tally, leftAt, attributes: with_, shape, pressure } of trimPlayedLegs(legs)) {
     if (tally.darts === 0) continue;
     const then = paceOf(expectedOf(with_, shape, pressure, tally.doubles / tally.darts));
@@ -144,6 +147,7 @@ export function strengthOf(
     worth += counts;
     hands.down += counts * hand.down;
     hands.finishing += counts * hand.finishing;
+    hands.help += counts * helpOf(shape.difficulty, MAX_ATTRIBUTE);
     expected += share * then.down;
     darts += Math.max(0, tally.darts - tally.doubles - tally.starts);
     expectedHits += tally.doubles * then.finishing;
@@ -153,12 +157,28 @@ export function strengthOf(
   const scores = Math.max(0.05, (expected + guess) / (darts + guess));
   const guessed = GUESS_DOUBLES * now.finishing;
   const finishes = (hits + guessed * scores ** DOUBLES_FOLLOW) / (expectedHits + guessed);
-  const then = worth === 0 ? now : { down: hands.down / worth, finishing: hands.finishing / worth };
-  const help = helpOf(difficulty, MAX_ATTRIBUTE);
-  const rate = carried(finishes, then.finishing, now.finishing, ROOM.finishing * help);
+  const today = { ...now, help: helpOf(difficulty, MAX_ATTRIBUTE) };
+  const then =
+    worth === 0
+      ? today
+      : {
+          down: hands.down / worth,
+          finishing: hands.finishing / worth,
+          help: hands.help / worth,
+        };
+  const rate = carried(
+    finishes,
+    { throws: then.finishing, room: ROOM.finishing * then.help },
+    { throws: today.finishing, room: ROOM.finishing * today.help },
+  );
   const finishing = Math.min(0.95, Math.max(LEAST.finishing, rate));
   const visits = 3 * START_SCORE;
-  const down = visits / carried(scores, visits / then.down, visits / now.down, ROOM.down * help);
+  const pace = carried(
+    scores,
+    { throws: visits / then.down, room: ROOM.down * then.help },
+    { throws: visits / today.down, room: ROOM.down * today.help },
+  );
+  const down = visits / pace;
   const atDoubles = DOUBLES_IN_A_MATCH * Math.min(1 / finishing, down);
   return {
     average: Math.max(LEAST.average, (HONEST * 3 * START_SCORE) / (down + atDoubles)),
@@ -170,25 +190,32 @@ export function strengthOf(
 /**
  * What somebody throws today who threw `lead` times what an average player did, when that one throws
  * `then` with the hand of that time and `now` with today's. With the same hand that is the same lead,
- * and it always grows with `now`.
+ * and it always grows with what `now` throws.
  *
  * All throws are put on a scale that runs like their logarithm far below `room`, where a lead stays a
  * share, and is ever longer above it, where the same lead comes to fewer points. On it the lead stays
- * what it was.
+ * what it was. The room is that of the difficulty, so each hand has its own.
  */
-function carried(lead: number, then: number, now: number, room: number): number {
-  const scale = (log: number): number =>
+function carried(lead: number, then: HandInRoom, now: HandInRoom): number {
+  const scale = (log: number, { room }: HandInRoom): number =>
     log + Math.exp(ROOM_ENDS * (log - Math.log(room))) / ROOM_ENDS;
-  const [was, is] = [Math.log(then), Math.log(now)];
-  const mine = scale(was + Math.log(lead)) - scale(was) + scale(is);
+  const was = Math.log(then.throws);
+  const ahead = scale(was + Math.log(lead), then) - scale(was, then);
+  const mine = scale(Math.log(now.throws), now) + ahead;
   // The scale has no inverse to write down, so halve the way to it: the logarithm is never above it.
   let [low, high] = [Math.log(1e-6), mine];
   for (let i = 0; i < 50; i++) {
     const middle = (low + high) / 2;
-    if (scale(middle) < mine) low = middle;
+    if (scale(middle, now) < mine) low = middle;
     else high = middle;
   }
   return Math.exp(high);
+}
+
+/** What an average player throws with a hand, and the room to be better on its difficulty (`ROOM`). */
+interface HandInRoom {
+  readonly throws: number;
+  readonly room: number;
 }
 
 /** A whole leg in darts: those on the way down from 501 to a double, and the rate at the double. */
