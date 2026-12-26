@@ -513,11 +513,16 @@ test("the kinds entered by themselves are switched one by one", async ({ page })
   await page.getByTestId("career-automatic").click();
   const nights = page.getByTestId("career-answer-pub");
   const opens = page.getByTestId("career-answer-open");
-  for (const kind of [nights, opens]) {
-    await expect(kind).toHaveAttribute("aria-checked", "true");
+  // A career begins with the league alone.
+  for (const [kind, on] of [
+    [nights, true],
+    [opens, false],
+    [opens, true],
+  ] as const) {
+    await expect(kind).toHaveAttribute("aria-checked", String(on));
     await kind.click();
     // It stays open for the next one, at the one that was switched.
-    await expect(kind).toHaveAttribute("aria-checked", "false");
+    await expect(kind).toHaveAttribute("aria-checked", String(!on));
     await expect(kind).toBeFocused();
   }
   await page.getByTestId("career-ask-close").click();

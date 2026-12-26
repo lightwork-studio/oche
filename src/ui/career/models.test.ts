@@ -210,23 +210,38 @@ describe("the rankings", () => {
     expect(stripOf(tour).place).toContain(String(rows[you]?.place));
   });
 
-  it("call the events what the calendar calls them", () => {
-    const lists: readonly RankingName[] = ["world", "tour", "floor", "continental"];
-    let named = 0;
+  it("call every event what the calendar calls it, in the lines and in their sentences", () => {
+    // "Seaside Classic": without the article, and without the night or the day of a series.
+    const names = calendarIn(tour).map(({ kind, name }) => ({
+      kind,
+      name: name.replace(/^The /, "").replace(/:.*/, ""),
+    }));
+    const lists: readonly RankingName[] = [
+      "world",
+      "tour",
+      "floor",
+      "continental",
+      "challenge",
+      "next",
+    ];
+    /** What a line can be for that isn't an event. The School goes by its short name. */
+    const others = ["Circuit Card", "School, final stage"];
+    const seen = new Set<string>();
     for (const list of lists) {
-      for (const { name, events } of cutsOf(list, (id) => rankingIn(tour, id))) {
-        if (events.length === 0) continue;
-        const names = events.map(
-          (kind) => calendarIn(tour).find((p) => p.kind === kind)?.name ?? kind,
+      for (const { name, text, events } of cutsOf(list, (id) => rankingIn(tour, id))) {
+        const own = events.map((kind) => names.find((n) => n.kind === kind)?.name);
+        if (own.length === 0) expect(others).toContain(name);
+        else expect(name.split(", ")).toEqual(own);
+        // Everything with a capital in the middle of a sentence is a name.
+        const rest = [...names.map((n) => n.name), "Circuit Card", "World Ranking"].reduce(
+          (left, known) => left.replaceAll(known, ""),
+          text.slice(1),
         );
-        // "Seaside Classic, Double-In", or the series without its night.
-        for (const [i, part] of name.split(", ").entries()) {
-          expect(names[i]?.replace(/:.*/, "")).toBe(`The ${part}`);
-          named++;
-        }
+        expect(rest, text).not.toMatch(/[A-Z]/);
+        for (const kind of events) seen.add(kind);
       }
     }
-    expect(named).toBeGreaterThan(8);
+    expect(seen.size).toBeGreaterThan(6);
     const text = cutsOf("world", (id) => rankingIn(tour, id)).find((c) => c.after === 16)?.text;
     expect(text).toBe("The top 16 are in the Seaside Classic and the Double-In.");
   });
