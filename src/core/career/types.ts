@@ -53,7 +53,7 @@ export interface Career {
   readonly nextMessage: number;
   /** The player's matches of this season, oldest first. */
   readonly matches: readonly MatchLine[];
-  /** The last two events the player had a match in, the one being played included, oldest first. */
+  /** The last events the player had a match in (`KEPT_EVENTS`), the one being played included, oldest first. */
   readonly events: readonly EventReport[];
   /** Score against everybody the player has met. */
   readonly meetings: readonly Meeting[];

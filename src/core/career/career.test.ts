@@ -9,6 +9,7 @@ import { careerManager, plainManager, quietly } from "./testing/manager";
 import { monkey } from "./testing/monkey";
 import { calendar, planOf } from "./tour/calendar";
 import type { Activity, Career, Message, WeekSlot } from "./types";
+import { KEPT_EVENTS } from "./week/matches";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
 import { personOf } from "./world/find";
@@ -549,7 +550,7 @@ describe("belongings", () => {
   };
 });
 
-it("reports the event being played and the last one, with both players' numbers", () => {
+it("reports the event being played and the last few, with both players' numbers", () => {
   let rounds = 0;
   let over = 0;
   let playedOn = false;
@@ -557,7 +558,7 @@ it("reports the event being played and the last one, with both players' numbers"
     begun,
     (c) => c.world.season === 3 && c.world.week > 10,
     (now, before) => {
-      expect(now.events.length).toBeLessThanOrEqual(2);
+      expect(now.events.length).toBeLessThanOrEqual(KEPT_EVENTS);
       const report = now.events.at(-1);
       const line = now.matches.at(-1);
       if (report === undefined) return;
