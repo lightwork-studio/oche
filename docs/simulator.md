@@ -54,6 +54,23 @@ The results on 12,000 darts a cell are in the comment over `HAND_TABLE`
 (`src/core/career/player/hand.ts`). Renew them there when the table changes, and with them `PLAINLY`,
 `WORTH` and the costs in `form.ts`, which simulated matches go by.
 
+`pnpm sim:careers [1..5|practised] [seasons] [difficulty] [seed]` runs a whole career by itself with a
+simple plan (`src/core/career/testing/manager.ts`) and prints a line for each season: overall, average,
+doubles, matches, place, prize money, account and the size of the save. The bot throws a match every six
+weeks, and what it threw decides how the others are simulated. With `table` in place of the skill it
+prints when players of skill 2 to 5 get the card, into the top 64, 32 and 8 and to number 1, and when one
+of skill 3 does who keeps the first plan, adds the opens and the Card School when the game points to them,
+and gives every message its first answer (`3 plain`). Use it when the pace of the training
+(`src/core/career/week/training.ts`), the hand or the money changes, and renew the table over the pace.
+
+`pnpm sim:careers first [careers] [difficulty] [seed] [skill]` plays the first ten matches of that many
+careers, all thrown by the bot, and prints how many were won, with three ways to plan the start.
+
+`pnpm sim:careers opens [matches] [difficulty] [seed]` sends players who have just become ready for an open
+(`OpenTip.ready`) to one of each size, and prints how many win their first match there. It should be about
+one in three. Renew `OPEN_NEEDS` (`src/core/career/week/entries.ts`) with it when the opens' fields, the
+difficulties or the length of their matches change.
+
 ## The two bots
 
 Both see the reticle sway and click through the game's own throw model. They share a skill's target

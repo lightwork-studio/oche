@@ -331,15 +331,31 @@ function scoringTarget(
 }
 
 const scatterCache = new Map<string, OpponentScatter>();
+/** The two fits by themselves, since many profiles share an average or a checkout rate. */
+const scoringFits = new Map<number, number>();
+const finishingFits = new Map<number, number>();
+
+function fitOnce(fits: Map<number, number>, stat: number, work: () => number): number {
+  const known = fits.get(stat);
+  if (known !== undefined) return known;
+  const sigma = work();
+  fits.set(stat, sigma);
+  return sigma;
+}
 
 /** The scatter for a profile, fitted on the regulation board. Results are cached per profile. */
 export function opponentScatter(profile: OpponentProfile): OpponentScatter {
   const key = `${profile.average}|${profile.checkoutRate}`;
   let scatter = scatterCache.get(key);
   if (scatter === undefined) {
+    const { average, checkoutRate } = profile;
     scatter = Object.freeze({
-      scoring: fitSigma(scoringAverage, profile.average, "average", averagesMoreThan()),
-      finishing: fitSigma(doubleRate, profile.checkoutRate, "checkout rate"),
+      scoring: fitOnce(scoringFits, average, () =>
+        fitSigma(scoringAverage, average, "average", averagesMoreThan()),
+      ),
+      finishing: fitOnce(finishingFits, checkoutRate, () =>
+        fitSigma(doubleRate, checkoutRate, "checkout rate"),
+      ),
     });
     scatterCache.set(key, scatter);
   }

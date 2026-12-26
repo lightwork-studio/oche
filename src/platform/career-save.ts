@@ -1,0 +1,149 @@
+import { checkCareerFile, decodeCareer, encodeCareer } from "../core/career/save/save";
+import type { Career } from "../core/career/types";
+import { NewerSaveError } from "../core/save-file";
+import {
+  createSaveSlot,
+  type LoadResult,
+  type SaveResult,
+  type SaveSlot,
+  type SaveStorage,
+} from "./save-slot";
+import { type Haste, sharedHaste } from "./storage";
+
+/**
+ * The career's own save slot: the files `career`, `career.backup` and so on. Nothing here reads or writes
+ * the run's, the daily run's or the profile's files.
+ */
+export const CAREER_SLOT = "career";
+
+export type CareerSaveResult =
+  | SaveResult
+  /**
+   * Another window has saved since this one last loaded or saved. Nothing was written. `career` is what
+   * is in the file now, or null when it can't be read. Go on with it, or save over it with `over`.
+   */
+  | { readonly ok: false; readonly reason: "elsewhere"; readonly career: Career | null };
+
+/**
+ * Loads and saves the career, after every decision and every leg.
+ *
+ * **Two windows** share the file. The one that saves second would throw away what the other has played,
+ * so it looks first: if the file isn't the one it knows, it doesn't write and gives back what is there.
+ * It goes on refusing until it is told which career to go on with: by a `load`, by `over`, or by saving
+ * a career that was made from the one it gave back.
+ *
+ * **The backup** only ever is a career that has been read back in full. That takes longer than a frame
+ * for an old career, so `prove` does it when nobody is waiting, and `save` when nobody has.
+ */
+export interface CareerSaves {
+  /** Whether saves are refused: the file is a newer game's, or couldn't be read yet. */
+  readonly readOnly: boolean;
+  readonly locked: boolean;
+  load(haste?: Haste): LoadResult<Career>;
+  /**
+   * Saves `career`. With `over` it takes the place of whatever is there, for a new career the player has
+   * confirmed. The one before stays as the backup until the next save.
+   */
+  save(career: Career, how?: { readonly haste?: Haste; readonly over?: boolean }): CareerSaveResult;
+  /**
+   * Reads what was saved last back in full (some 10 to 80 ms), so that the next save doesn't have to.
+   * To be called in a pause: on a screen's way in, or between two legs. Says whether it can be loaded.
+   */
+  prove(): boolean;
+}
+
+/**
+ * Marks the career that was given back to a window. Every change to a career copies its fields, and the
+ * mark with them, and no file ever has it.
+ */
+const GIVEN_BACK = Symbol("given back");
+type Marked = Career & { readonly [GIVEN_BACK]?: number };
+const marked = (career: Career, by: number): Marked => ({ ...career, [GIVEN_BACK]: by });
+
+export function careerSaves(storage: SaveStorage | null): CareerSaves {
+  const open = (): SaveSlot<Career> =>
+    createSaveSlot(storage, CAREER_SLOT, {
+      decode: decodeCareer,
+      check: checkCareerFile,
+      isNewer: (error) => error instanceof NewerSaveError,
+    });
+  let slot = open();
+  /** What was saved last, and what of it has been read back. */
+  let written: string | null = null;
+  let proven: string | null = null;
+  /** The last refusal nobody has answered yet, by its number, with what was given back. */
+  let refusals = 0;
+  let refused: Career | null | undefined;
+
+  const prove = (): boolean => {
+    if (written === proven) return true;
+    try {
+      if (written !== null) decodeCareer(written);
+    } catch {
+      return false;
+    }
+    proven = written;
+    return true;
+  };
+
+  const load = (haste?: Haste): LoadResult<Career> => {
+    written = null;
+    proven = null;
+    return slot.load(haste);
+  };
+
+  return {
+    get readOnly() {
+      return slot.readOnly;
+    },
+    get locked() {
+      return slot.locked;
+    },
+    load(haste) {
+      refused = undefined;
+      return load(haste);
+    },
+    prove,
+    save(career, { haste, over = false } = {}) {
+      const left = sharedHaste(haste);
+      if (!over && !slot.readOnly && !slot.locked) {
+        const look = slot.look(left());
+        if (look === "held") {
+          const message = "the save can't be read now, so nobody knows whose it is";
+          return { ok: false, reason: "storage", message };
+        }
+        if (look === "changed") {
+          const found = load(left());
+          if (found.status === "newer") {
+            return {
+              ok: false,
+              reason: "read-only",
+              message: "the slot holds a newer game's save",
+            };
+          }
+          if (found.status === "locked") {
+            return { ok: false, reason: "locked", message: "the slot's save hasn't been read yet" };
+          }
+          refusals++;
+          refused = found.status === "loaded" ? marked(found.value, refusals) : null;
+        }
+        const follows = look === "same" && (career as Marked)[GIVEN_BACK] === refusals;
+        if (refused !== undefined && !follows) {
+          return { ok: false, reason: "elsewhere", career: refused };
+        }
+      }
+      if (!prove()) {
+        // The slot trusts what it wrote itself. A new one reads it, and puts it beside the backup.
+        slot = open();
+        load(left());
+      }
+      const text = encodeCareer(career);
+      const result = slot.save(text, left());
+      if (result.ok) {
+        written = text;
+        refused = undefined;
+      }
+      return result;
+    },
+  };
+}

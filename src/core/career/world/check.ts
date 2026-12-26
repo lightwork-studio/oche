@@ -307,7 +307,7 @@ function checkFollows(plan: EventPlan, draw: EventDraw, i: number): void {
     return;
   }
   // No lots are drawn after a round of the other kinds, so the round can be made again. Only the
-  // Continental Tour's second round is there from the start, with its seeds.
+  // Passport Tour's second round is there from the start, with its seeds.
   const isWaiting = plan.kind === "continental" && i === 1;
   const known = { ...draw, rounds: draw.rounds.slice(0, isWaiting ? i + 1 : i) };
   const again = drawNext(plan, known, i - 1, createRng("")).rounds[i] as DrawRound;

@@ -235,6 +235,8 @@ export function createSaveSlot<T>(
           known = latest;
           return { status: "loaded", from: "save", value: decoded.value, problems };
         }
+        // It may be what this slot wrote, which `check` let through. It must not become the backup.
+        known = null;
         if (decoded.newer) return newer(files.save, decoded.message, problems);
         problems.push(`${files.save}: ${decoded.message}`);
         kept = keepCorrupt(latest, problems);

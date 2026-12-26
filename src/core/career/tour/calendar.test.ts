@@ -27,7 +27,7 @@ describe("the calendar", () => {
       next: 24,
       "school-first": 3,
       "school-final": 4,
-      // For the Continental Tour, the Winter Masters, the Group of Four and the World Championship.
+      // For the Passport Tour, the Winter Masters, the Group of Four and the World Championship.
       qualifier: 18,
       "winter-masters": 1,
       "open-draw": 1,
@@ -64,7 +64,7 @@ describe("the calendar", () => {
     expect(paid("floor")).toEqual([15_000, 10_000, 6500, 4000, 3000, 2000, 1250, 0]);
     expect(paid("continental")).toEqual([35_000, 15_000, 10_000, 8000, 5000, 3500, 2000]);
     const totals = season.filter((e) => e.ranking).map((e) => e.total);
-    // 19.05 million a year: the majors, 15 Continental and 34 Floor events.
+    // 19.05 million a year: the majors, 15 Passport and 34 Floor events.
     expect(totals.reduce((a, b) => a + b, 0)).toBe(19_050_000);
   });
 

@@ -1,0 +1,607 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { createRng } from "../rng";
+import { type CareerApi, CareerError } from "./api";
+import { CAREER, TOUR } from "./game";
+import { overallOf } from "./player/attributes";
+import { decodeCareer, encodeCareer } from "./save/save";
+import { newPlayer, practised } from "./testing/careers";
+import { careerManager, plainManager, quietly } from "./testing/manager";
+import { monkey } from "./testing/monkey";
+import { planOf } from "./tour/calendar";
+import type { Activity, Career, Message, WeekSlot } from "./types";
+import { choicesOf } from "./week/messages";
+import { doSlot } from "./week/week";
+import { personOf } from "./world/find";
+import type { Person } from "./world/types";
+
+const api: CareerApi = CAREER;
+const manager = careerManager(api);
+const reloaded = (career: Career): Career => decodeCareer(encodeCareer(career));
+
+const REST: Activity = { do: "rest" };
+const plannedIn = (slot: WeekSlot): Activity => (slot.kind === "activity" ? slot.activity : REST);
+
+/** The season and week a career is in, as one number. */
+const at = ({ world }: Career): number => world.season * 52 + world.week;
+
+/**
+ * Goes on until `until`, a few thousand steps at most. `look` sees every step. With `plays`, the player
+ * has thrown legs of their own by the start of every season, as well as somebody practised does.
+ */
+function runUntil(
+  from: Career,
+  until: (career: Career) => boolean,
+  look: (now: Career, before: Career) => void = () => {},
+  plays = false,
+): Career {
+  let career = plays ? practised(from) : from;
+  for (let steps = 0; !until(career); steps++) {
+    if (steps > 20_000) throw new Error("the career goes nowhere");
+    const next = manager.step(career);
+    look(next, career);
+    career = plays && next.world.season !== career.world.season ? practised(next) : next;
+  }
+  return career;
+}
+
+let begun: Career;
+beforeAll(() => {
+  begun = api.create(newPlayer("a career"));
+});
+
+describe("a whole career", () => {
+  it("goes from the pub to the card, and ten seasons on, by itself with a simple plan", () => {
+    const seen = new Map<number, Message>();
+    let cardAt: number | null = null;
+    let season = 0;
+    const end = runUntil(
+      begun,
+      (c) => cardAt !== null && c.world.season >= cardAt + 10,
+      (now, before) => {
+        expect(now.money.account).toBeGreaterThanOrEqual(0);
+        expect(now.step).toBeGreaterThan(before.step);
+        // What lapsed is paid back in the step that brought it: the world names each event only once.
+        expect(now.world.lapsed).toEqual([]);
+        for (const m of now.messages) {
+          if (!seen.has(m.id)) {
+            assertCaused(m, now, before);
+            seen.set(m.id, m);
+          }
+        }
+        if (cardAt === null && api.player(now).card !== null) cardAt = now.world.season;
+        season = now.world.season;
+      },
+      true,
+    );
+    expect(cardAt).toBeGreaterThan(1);
+    expect(cardAt).toBeLessThan(8);
+    expect(season).toBe((cardAt ?? 0) + 10);
+    expect(end.history.map((h) => h.season)).toEqual(
+      Array.from({ length: season - 1 }, (_, i) => i + 1),
+    );
+    const overall = end.history.map((h) => h.overall);
+    expect(overall).toEqual([...overall].sort((a, b) => a - b));
+    // A card starts with a place, and the years on the tour have been paid for.
+    expect(end.history.some((h) => h.place !== null && h.place <= 64)).toBe(true);
+    expect(reloaded(end)).toEqual(end);
+    expect(encodeCareer(end).length).toBeLessThan(400_000);
+    const types = new Set([...seen.values()].map((m) => m.cause.type));
+    for (const type of ["welcome", "draw", "card-won", "ranking-mark", "season-over"] as const) {
+      expect(types).toContain(type);
+    }
+  }, 240_000);
+});
+
+const nameOf = ({ first, last }: Person): string => `${first} ${last}`;
+
+/** What a message says has to be so, right as it arrives. */
+function assertCaused(message: Message, now: Career, before: Career): void {
+  const { cause } = message;
+  const { title, text, from, choices } = api.viewMessage(now, message);
+  for (const words of [title, text, from]) expect(words.trim()).not.toBe("");
+  expect(text.length, text).toBeLessThan(200);
+  expect(text).not.toMatch(/undefined|null|NaN/);
+  // It has to fit everybody.
+  const name = cause.type === "draw" ? nameOf(personOf(now.world, cause.opponent)) : "";
+  expect(`${title} ${text.replace(name, "")}`).not.toMatch(
+    /\b(he|she|him|his|hers?|himself|herself)\b/i,
+  );
+  expect(choices).toEqual(choicesOf(now, cause));
+  const player = api.player(now);
+  switch (cause.type) {
+    case "draw":
+      expect(now.world.due).toMatchObject({ event: cause.event, opponent: cause.opponent });
+      break;
+    case "invitation": {
+      const alone = { ...now.world, entries: [] };
+      expect(TOUR.checkEntry(alone, cause.event)).toMatchObject({ ok: true, route: "field" });
+      break;
+    }
+    case "opens-ready":
+      expect(api.openTip(now)).toMatchObject({ ready: true, event: { plan: { id: cause.event } } });
+      break;
+    case "school":
+    case "school-ahead":
+      expect(player.card).toBeNull();
+      break;
+    case "short-of-money":
+      expect(now.money.account).toBeLessThanOrEqual(cause.account);
+      expect(cause.cost).toBeGreaterThan(cause.account);
+      break;
+    case "in-debt":
+      expect(now.money).toMatchObject({ account: 0, debt: cause.debt });
+      break;
+    case "card-won":
+      expect(player.card?.until).toBe(cause.until);
+      expect(api.player(before).card).toBeNull();
+      break;
+    case "card-kept":
+      expect(player.card?.until).toBe(cause.until);
+      expect(cause.until).toBeGreaterThan(api.player(before).card?.until ?? 0);
+      break;
+    case "card-lost":
+      expect(player.card).toBeNull();
+      expect(api.player(before).card).not.toBeNull();
+      break;
+    case "ranking-mark": {
+      const line = TOUR.ranking(now.world, "world").find((l) => l.person === player.id);
+      expect(line?.place).toBe(cause.place);
+      expect(cause.place).toBeLessThanOrEqual(cause.mark);
+      break;
+    }
+    case "title":
+      expect(now.world.results.find((r) => r.id === cause.event)?.winner).toBe(player.id);
+      break;
+    case "sponsor-offer":
+      expect(now.season.won).toBeGreaterThanOrEqual(3);
+      break;
+    case "sponsor-goal":
+    case "sponsor-over":
+      expect(before.contracts.map((c) => c.sponsor)).toContain(cause.sponsor);
+      break;
+    case "job":
+      expect(now.belongings.job).toBe(true);
+      if (cause.why === "card") expect(player.card).not.toBeNull();
+      else expect(now.money.account).toBeGreaterThanOrEqual(6_000);
+      break;
+    case "gave-up":
+      expect(now.belongings).not.toEqual(before.belongings);
+      break;
+    case "lapsed":
+      for (const id of cause.events) {
+        expect(before.world.entries).toContain(id);
+        expect(now.world.entries).not.toContain(id);
+      }
+      break;
+    case "first-180":
+      expect(before.bests.most180s ?? 0).toBe(0);
+      expect(now.bests.most180s).toBeGreaterThan(0);
+      break;
+    case "season-over":
+      expect(now.history.at(-1)?.season).toBe(cause.season);
+      break;
+    case "welcome":
+      break;
+  }
+}
+
+it("never gets stuck for somebody who makes ordinary choices and has nothing left", () => {
+  // No card, no job and more debts than a month's work pays: nothing worse can happen to anybody.
+  const { belongings, money } = begun;
+  let career: Career = {
+    ...begun,
+    belongings: { ...belongings, job: false },
+    money: { ...money, account: 0, debt: 1500 },
+    plan: { ...begun.plan, enter: ["pub", "open"] },
+  };
+  const plain = plainManager(api);
+  let clear = 0;
+  while (career.world.season <= 3) {
+    career = plain.step(career);
+    if (clear === 0 && career.money.debt === 0) {
+      clear = at(career);
+      expect(career.belongings.job).toBe(true);
+    }
+  }
+  expect(clear).toBeGreaterThan(0);
+  expect(clear).toBeLessThan(2 * 52);
+  const [first, second, third] = career.history;
+  // Better every year, and more to play: there is money for the opens and for the School.
+  expect(second?.overall).toBeGreaterThan((first?.overall ?? 99) + 5);
+  expect(third?.overall).toBeGreaterThan((second?.overall ?? 99) + 5);
+  expect(third?.average).toBeGreaterThan((first?.average ?? 99) + 5);
+  expect(career.matches.length).toBe(0);
+  expect((third?.won ?? 0) + (third?.lost ?? 0)).toBeGreaterThan(40);
+  expect(third?.account).toBeGreaterThan(1000);
+}, 60_000);
+
+describe("a new career", () => {
+  it("begins only with what a save can hold", () => {
+    const { look } = newPlayer("x");
+    const bad = [
+      { first: " " },
+      { first: "x".repeat(81) },
+      { nickname: "x".repeat(81) },
+      { age: 15 },
+      { age: 18.5 },
+      { look: { ...look, face: "x".repeat(501) } },
+    ];
+    for (const more of bad) {
+      expect(() => api.create(newPlayer("x", more)), JSON.stringify(more)).toThrow();
+    }
+    expect(() => api.create(newPlayer("x".repeat(201)))).toThrow();
+    const most = newPlayer("x".repeat(200), {
+      first: "x".repeat(80),
+      nickname: "",
+      look: { ...look, face: "x".repeat(500) },
+    });
+    const career = api.create(most);
+    expect(reloaded(career)).toEqual(career);
+  });
+});
+
+describe("what a save couldn't hold", () => {
+  it("can't be done either", () => {
+    const training = api.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
+    const drilling = api.startDrill(training, 0);
+    const [nan, inf] = [Number.NaN, Number.POSITIVE_INFINITY];
+    const long = Array.from({ length: 2001 }, () => 1);
+    const slots = begun.plan.standing;
+    const refused: readonly (() => Career)[] = [
+      () => api.keepDrill(drilling, [1, nan]),
+      () => api.keepDrill(drilling, [-inf]),
+      () => api.keepDrill(drilling, long),
+      () => api.finishDrill(drilling, { score: 5, quality: nan }),
+      () => api.finishDrill(drilling, { score: inf, quality: 1 }),
+      () => api.setPlan(begun, { enter: Array.from({ length: 20 }, () => "open" as const) }),
+      () => api.setPlan(begun, { enter: ["pub", "pub"] }),
+      () => api.setPlan(begun, { enter: ["nothing" as "pub"] }),
+      () => api.setPlan(begun, { standing: slots.slice(1) }),
+      () => api.setPlan(begun, { thisWeek: [...slots, ...slots] }),
+      () => api.setPlan(begun, { standing: slots.map(() => ({ do: "sleep" as "rest" })) }),
+      () => api.setOptions(begun, { training: "never" as "slow" }),
+      () => api.buy(begun, { type: "gear", gear: "weight-99" }),
+    ];
+    for (const act of refused) expect(act, String(act)).toThrow(CareerError);
+    const most = api.keepDrill(drilling, long.slice(1));
+    expect(reloaded(most)).toEqual(most);
+    // A quality that is out of its range counts as the nearest there is.
+    const over = api.finishDrill(drilling, { score: 5, quality: 7 });
+    expect(over.week.done).toMatchObject([{ factor: 1.5 }]);
+    expect(reloaded(over)).toEqual(over);
+  });
+});
+
+describe("stopping and going on", () => {
+  it("gives the same career when it is saved and loaded after every single step", () => {
+    const until = (c: Career): boolean => at(c) >= 52 + 14;
+    const whole = runUntil(begun, until);
+    let stopped = reloaded(begun);
+    while (!until(stopped)) stopped = reloaded(manager.step(stopped));
+    expect(stopped).toEqual(whole);
+    expect(whole.matches.length).toBeGreaterThan(3);
+  }, 60_000);
+
+  it("keeps the School that was entered in December over the new year", () => {
+    const december = quietly(api, begun, (c) => c.world.week === 51 && c.week.stage === "plan");
+    const rich = { ...december, money: { ...december.money, account: 2000 } };
+    const entered = api.enter(rich, "2:school-first-1");
+    expect(reloaded(entered)).toEqual(entered);
+    let now = entered;
+    while (at(now) < 2 * 52 + 2) now = reloaded(manager.step(now));
+    expect(now.matches.some((m) => m.kind === "school-first")).toBe(true);
+  }, 60_000);
+
+  it("keeps whatever somebody without a plan does, and never lets the money fall below nothing", () => {
+    // From the start, and over a new year.
+    const autumn = quietly(api, begun, (c) => c.world.week === 45 && c.week.stage === "plan");
+    for (const from of [begun, autumn]) {
+      const rng = createRng(`monkey ${at(from)}`);
+      let career = practised(from);
+      for (let i = 0; i < 400; i++) {
+        career = monkey(api, career, rng);
+        const { account, debt } = career.money;
+        expect(Math.min(account, debt)).toBe(0);
+        expect(career.world.lapsed).toEqual([]);
+        if (i % 20 === 0) expect(reloaded(career)).toEqual(career);
+      }
+      expect(at(career)).toBeGreaterThan(at(from) + 8);
+    }
+  }, 60_000);
+});
+
+describe("nothing twice", () => {
+  /** A career in the plan of a week with training in its first slot. */
+  const training = (): Career => api.setSlot(begun, 0, { do: "train", drill: "clock" }, "week");
+
+  it("takes a slot with the first dart of its drill, also after a reload", () => {
+    const at0 = reloaded(api.keepDrill(api.startDrill(training(), 0), [20, 5]));
+    expect(at0.drill).toMatchObject({ slot: 0, drill: "clock", notes: [20, 5] });
+    expect(api.waiting(at0).kind).toBe("drill");
+    expect(api.goOn(at0)).toBe(at0);
+    expect(() => api.startDrill(at0, 0)).toThrow(CareerError);
+    expect(() => api.setSlot(at0, 1, { do: "work" }, "week")).toThrow(CareerError);
+
+    const done = reloaded(api.finishDrill(at0, { score: 60, quality: 1 }));
+    expect(done.week.done).toMatchObject([{ slot: 0, factor: 1.5 }]);
+    expect(done.bests.drills).toMatchObject([{ drill: "clock", score: 60 }]);
+    expect(() => api.finishDrill(done, { score: 60, quality: 1 })).toThrow(CareerError);
+    expect(() => api.startDrill(done, 0)).toThrow(CareerError);
+    // Neither does the week do it again.
+    const week = api.goOn(done);
+    expect((week.lastWeek?.done ?? week.week.done).filter((d) => d.slot === 0)).toHaveLength(1);
+  });
+
+  it("counts a drill that was left as the worst, so leaving never pays", () => {
+    const left = api.finishDrill(api.startDrill(training(), 0), null);
+    const bad = api.finishDrill(api.startDrill(training(), 0), { score: 200, quality: 0 });
+    const byItself = api.previewSlot(training(), { do: "train", drill: "clock" }).gains;
+    expect(left.attributes).toEqual(bad.attributes);
+    expect(left.week.done[0]?.gains.steadiness).toBeLessThan(byItself.steadiness ?? 0);
+    expect(left.bests.drills).toEqual([]);
+  });
+
+  const toMatch = (): Career => runUntil(begun, (c) => c.world.due !== null);
+
+  it("takes the result of a match once", () => {
+    const due = toMatch();
+    const after = reloaded(api.takeOn(due, "simulate"));
+    expect(after.matches).toHaveLength(1);
+    expect(after.world.due).toBeNull();
+    expect(() => api.takeOn(after, "simulate")).toThrow(CareerError);
+    // From the same save it comes out the same: trying again changes nothing.
+    expect(api.takeOn(reloaded(due), "simulate")).toEqual(api.takeOn(due, "simulate"));
+  });
+
+  it("puts a match at the board once, and goes on from where it stopped", () => {
+    const due = toMatch();
+    const playing = reloaded(api.takeOn(due, "play"));
+    expect(api.waiting(playing)).toEqual({ kind: "match", atBoard: true });
+    expect(() => api.takeOn(playing, "play")).toThrow(CareerError);
+    expect(() => api.takeOn(playing, "join")).toThrow(CareerError);
+    expect(() => api.setOptions(playing, { difficulty: "amateur" })).toThrow(CareerError);
+    const { snapshot } = playing.match ?? {};
+    if (snapshot === undefined) throw new Error("no match is at the board");
+    const other = { ...snapshot, rng: { ...snapshot.rng, seed: "another" } };
+    expect(() => api.keepMatch(playing, other)).toThrow(CareerError);
+    const easier = { ...snapshot, setup: { ...snapshot.setup, opponent: null } };
+    expect(() => api.keepMatch(playing, easier)).toThrow(CareerError);
+    expect(api.takeOn(playing, "simulate").matches).toHaveLength(1);
+  });
+
+  it("keeps no match that a save couldn't hold", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    const { snapshot } = playing.match ?? {};
+    if (snapshot === undefined) throw new Error("no match is at the board");
+    const { rng: _, ...withoutRng } = snapshot;
+    const refused: readonly unknown[] = [
+      null,
+      { ...snapshot, heart: null },
+      { ...snapshot, heart: { ...snapshot.heart, level: 7 } },
+      { ...snapshot, more: 1 },
+      { ...snapshot, version: 9 },
+      { ...snapshot, play: null },
+      { ...snapshot, legs: null },
+      withoutRng,
+      // Everything is of its kind, and the parts don't fit: the other one starts this leg.
+      { ...snapshot, play: { ...snapshot.play, firstStarter: 1 - snapshot.play.firstStarter } },
+    ];
+    for (const bad of refused) {
+      const act = () => api.keepMatch(playing, bad as typeof snapshot);
+      expect(act, JSON.stringify(bad)?.slice(-200)).toThrow(CareerError);
+    }
+    const kept = api.keepMatch(playing, snapshot);
+    expect(kept.match).toEqual(playing.match);
+    expect(reloaded(kept)).toEqual(kept);
+  });
+
+  it("answers a message once, and only with what it asks", () => {
+    const offered = runUntil(begun, (c) => api.waiting(c).kind === "message");
+    const waits = api.waiting(offered);
+    if (waits.kind !== "message") throw new Error("no message waits");
+    const { id } = waits.message;
+    expect(api.goOn(offered)).toBe(offered);
+    expect(() => api.answer(offered, id, "maybe")).toThrow(CareerError);
+    const [first] = api.viewMessage(offered, waits.message).choices;
+    const answered = reloaded(api.answer(offered, id, first?.id ?? ""));
+    expect(() => api.answer(answered, id, first?.id ?? "")).toThrow(CareerError);
+  });
+});
+
+describe("the week", () => {
+  it("fills its five slots with the plan, and gives events theirs from the end", () => {
+    const week = runUntil(
+      begun,
+      (c) => c.week.stage === "plan" && api.weekSlots(c).some((s) => s.kind === "event"),
+    );
+    const slots = api.weekSlots(week);
+    expect(slots).toHaveLength(5);
+    const events = slots.filter((s) => s.kind === "event");
+    expect(slots.slice(-events.length)).toEqual(events);
+    expect(slots[0]).toMatchObject({ kind: "activity" });
+    const [before, after] = [week, runUntil(week, (c) => at(c) > at(week))];
+    expect(after.lastWeek).toMatchObject({ season: 1, week: before.world.week });
+    expect(after.lastWeek?.done).toHaveLength(5 - events.length);
+  });
+
+  it("brings what the preview says", () => {
+    const work = api.setPlan(begun, {
+      thisWeek: [{ do: "work" }, { do: "rest" }, { do: "rest" }, { do: "rest" }, { do: "rest" }],
+    });
+    expect(api.previewSlot(work, { do: "work" })).toMatchObject({ money: 110, ok: true });
+    const after = api.goOn(work);
+    // What was entered before the week has begun is in its lines, too.
+    const lines = after.lastWeek?.money.filter((l) => l.kind !== "event") ?? [];
+    expect(lines.map((l) => [l.kind, l.amount])).toEqual([
+      ["work", 110],
+      ["living", -90],
+    ]);
+    const plan = { do: "train", drill: "long-breath" } as const;
+    const { gains } = api.previewSlot(begun, plan);
+    const trained = api.finishDrill(api.startDrill(api.setSlot(begun, 0, plan, "week"), 0), {
+      score: 1,
+      quality: 0.4,
+    });
+    expect(trained.attributes.breath - begun.attributes.breath).toBeCloseTo(gains.breath ?? 0);
+  });
+
+  it("changes by a slot exactly what the preview says", () => {
+    const activities: readonly Activity[] = [
+      { do: "rest" },
+      { do: "work" },
+      { do: "train", drill: "practice-match" },
+      { do: "train", drill: "pressure" },
+    ];
+    const jobless = { ...begun, belongings: { ...begun.belongings, job: false } };
+    for (const from of [begun, jobless]) {
+      for (const freshness of [0, 3, 50, 95, 100]) {
+        for (const activity of activities) {
+          const shape = { ...from, freshness, form: 2.95 };
+          const before = api.setPlan(shape, { thisWeek: [activity, REST, REST, REST, REST] });
+          const { gains, ok, ...changes } = api.previewSlot(before, activity);
+          const after = doSlot(before, 0, api.weekSlots(before).map(plannedIn)[0] ?? REST);
+          expect(ok).toBe(activity.do !== "work" || from.belongings.job);
+          for (const key of ["freshness", "form"] as const) {
+            expect(after[key] - before[key], key).toBeCloseTo(changes[key], 5);
+          }
+          expect(after.money.account - before.money.account).toBe(changes.money);
+          expect(after.week.done[0]?.gains).toEqual(gains);
+        }
+      }
+    }
+    // Nobody gets fresher than fresh, and nobody is paid for a job they don't have.
+    expect(api.previewSlot({ ...begun, freshness: 100 }, REST).freshness).toBe(0);
+    expect(api.previewSlot(jobless, { do: "work" })).toMatchObject({ money: 0, ok: false });
+    expect(api.previewSlot(begun, { do: "train", drill: "practice-match" }).form).toBe(0.3);
+  });
+
+  it("goes on to the next event without a stop at every week, and stops for a question", () => {
+    const next = api.goToNextEvent(begun);
+    expect(api.waiting(next).kind).not.toBe("week");
+    expect(at(next) - at(begun)).toBeGreaterThanOrEqual(2);
+    expect(overallOf(next.attributes)).toBeGreaterThan(overallOf(begun.attributes));
+    // Nothing planned and nothing asked: a year at most.
+    const quiet = api.goToNextEvent(api.setPlan(emptied(begun), { enter: [] }));
+    expect(at(quiet) - at(begun)).toBeLessThanOrEqual(52);
+  }, 30_000);
+
+  it("pays for an event when it is entered and gives the money back when it is left", () => {
+    const free = emptied(begun);
+    const rich = { ...free, money: { ...free.money, account: 1000 } };
+    const { total, ok, cost } = api.previewEvent(rich, "1:open-05");
+    expect(ok).toBe(true);
+    expect(cost.entry + cost.travel + cost.hotel).toBe(total);
+    const entered = api.enter(rich, "1:open-05");
+    expect(entered.money.account).toBe(1000 - total);
+    expect(() => api.enter(entered, "1:open-05")).toThrow(CareerError);
+    expect(api.leave(entered, "1:open-05").money.account).toBe(1000);
+    const poor = { ...free, money: { ...free.money, account: 5 } };
+    expect(api.previewEvent(poor, "1:open-05")).toMatchObject({ ok: false, why: "money" });
+    expect(() => api.enter(poor, "1:open-05")).toThrow(CareerError);
+  });
+
+  it("asks when the plan wants to go where the money doesn't reach", () => {
+    const short = runUntil(begun, (c) => {
+      const waits = api.waiting(c);
+      return waits.kind === "message" && waits.message.cause.type === "short-of-money";
+    });
+    const waits = api.waiting(short);
+    if (waits.kind !== "message") throw new Error("no message waits");
+    const days = (c: Career): number => c.plan.standing.filter((a) => a.do === "work").length;
+    const works = api.answer(short, waits.message.id, "work");
+    expect(days(works)).toBe(days(short) + 1);
+    expect(api.waiting(api.goToNextEvent(short))).toEqual(waits);
+  });
+
+  /** The career with nothing entered. */
+  function emptied(career: Career): Career {
+    return career.world.entries.reduce(
+      (c, id) => (c.world.entries.includes(id) ? api.leave(c, id) : c),
+      career,
+    );
+  }
+});
+
+describe("belongings", () => {
+  const rich = (account: number): Career => ({ ...begun, money: { ...begun.money, account } });
+
+  it("cost what the preview says, once", () => {
+    const home = { type: "room", room: "home" } as const;
+    expect(api.previewPurchase(rich(100), home)).toMatchObject({ ok: false, why: "money" });
+    expect(() => api.buy(rich(100), home)).toThrow(CareerError);
+    const bought = api.buy(rich(1000), home);
+    expect(bought.money.account).toBe(600);
+    expect(() => api.buy(bought, home)).toThrow(CareerError);
+    const back = api.buy(bought, { type: "room", room: "pub" });
+    expect(api.previewPurchase(back, home)).toMatchObject({ price: 0, ok: true });
+  });
+
+  it("are given up when they can't be paid any more, and say so", () => {
+    const coach = { level: 1, attribute: "nerve" } as const;
+    const hired = api.buy(rich(70), { type: "coach", coach });
+    let career = api.setPlan(hired, { thisWeek: null, standing: resting });
+    career = runUntilWeek(career, 3);
+    expect(career.belongings.coach).toBeNull();
+    expect(career.messages.map((m) => m.cause)).toContainEqual({ type: "gave-up", what: "coach" });
+    expect(career.money.account).toBeGreaterThanOrEqual(0);
+  });
+
+  it("need a name where a good coach is asked", () => {
+    const coach = { level: 3, attribute: "nerve" } as const;
+    const { ok, why } = api.previewPurchase(rich(1e6), { type: "coach", coach });
+    expect([ok, why]).toEqual([false, "name"]);
+  });
+
+  const resting = Array.from({ length: 5 }, () => ({ do: "rest" }) as const);
+  const runUntilWeek = (from: Career, weeks: number): Career => {
+    let career = from;
+    while (at(career) < at(from) + weeks) {
+      career = api.waiting(career).kind === "week" ? api.goOn(career) : manager.step(career);
+    }
+    return career;
+  };
+});
+
+it("reports the event being played and the last one, with both players' numbers", () => {
+  let rounds = 0;
+  let over = 0;
+  let playedOn = false;
+  runUntil(
+    begun,
+    (c) => c.world.season === 3 && c.world.week > 10,
+    (now, before) => {
+      expect(now.events.length).toBeLessThanOrEqual(2);
+      const report = now.events.at(-1);
+      const line = now.matches.at(-1);
+      if (report === undefined) return;
+      if (now.matches.length > before.matches.length) {
+        const [own, theirs] = report.matches.at(-1)?.numbers ?? [];
+        expect(report.matches.map(({ numbers: _, ...m }) => m)).toEqual(
+          now.matches.filter((m) => m.event === report.event),
+        );
+        expect(own).toMatchObject({ average: line?.average, s180: line?.s180 });
+        expect(theirs?.average).toBe(line?.theirAverage);
+        expect(own?.doublesHit).toBeLessThanOrEqual(own?.doubles ?? 0);
+        expect(line).not.toHaveProperty("numbers");
+        rounds = Math.max(rounds, report.matches.length);
+      }
+      const ended = now.world.results.some((r) => r.id === report.event);
+      expect(report.over).toBe(ended);
+      if (report.over) over++;
+      const card = api.player(now).card !== null;
+      if (!report.over || !card) expect(report.place[1]).toBeNull();
+      if (before.world.season !== now.world.season) playedOn = true;
+    },
+    true,
+  );
+  expect(rounds).toBeGreaterThan(3);
+  expect(over).toBeGreaterThan(10);
+  expect(playedOn).toBe(true);
+}, 60_000);
+
+it("sees to it that everybody named in a career can be looked up", () => {
+  const late = runUntil(practised(begun), (c) => c.world.season === 3 && c.world.week > 10);
+  for (const { person } of late.meetings) expect(personOf(late.world, person).id).toBe(person);
+  for (const m of late.messages) expect(api.viewMessage(late, m).text).not.toBe("");
+  for (const m of late.matches) expect(planOf(m.event).kind).toBe(m.kind);
+}, 60_000);
