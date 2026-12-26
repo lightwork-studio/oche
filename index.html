@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- src/main.ts sets the title, from the one place that has the game's name. -->
     <style>
+      /* The title's typeface and colours (src/ui/kit.css, src/ui/hud.css), for the time before they load. */
+      @font-face {
+        font-family: "Oche Sign";
+        src: url("/oche/assets/bevan-latin-400-normal-0TC0X-62.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: block;
+      }
       html,
       body {
         margin: 0;
@@ -16,11 +24,62 @@
         position: fixed;
         inset: 0;
       }
+      /* The name stands about where the title's will. That one is higher once there is a run to go on with. */
+      #loading {
+        position: fixed;
+        top: 0;
+        right: 0;
+        left: 0;
+        padding: 15vh 1.5rem 0;
+        padding-top: calc(50vh - 250 * min(100vh / 720, 100vw / 760));
+        color: rgba(244, 234, 214, 0.64);
+        font: 500 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+        text-align: center;
+      }
+      #loading-name {
+        margin-bottom: 0.75rem;
+        color: #e8ae47;
+        font: 400 3rem/1 "Oche Sign", serif;
+        font-size: min(9.4vh, 9vw);
+        letter-spacing: 0.02em;
+      }
+      #loading-failed,
+      #loading-broken,
+      #loading-desktop,
+      .loading-failed #loading-wait,
+      .loading-broken #loading-wait,
+      .loading-desktop #loading-wait {
+        display: none;
+      }
+      .loading-failed #loading-failed,
+      .loading-broken #loading-broken,
+      .loading-desktop #loading-desktop {
+        display: block;
+        max-width: 26rem;
+        margin: 0 auto;
+        color: #f4ead6;
+      }
     </style>
-    <script type="module" crossorigin src="/oche/assets/index-Cb7e8_xj.js"></script>
-    <link rel="stylesheet" crossorigin href="/oche/assets/index-xnLY58dT.css">
+    <script defer src="/oche/loading.js"></script>
+    <script type="module" crossorigin src="/oche/assets/index--M9SpQub.js"></script>
+    <link rel="stylesheet" crossorigin href="/oche/assets/index-DsBOmBOl.css">
   </head>
   <body>
+    <!-- On show until src/main.ts has the game running. A test compares the name with GAME_NAME. -->
+    <div id="loading">
+      <div id="loading-name">Oche</div>
+      <div id="loading-wait">Loading</div>
+      <div id="loading-failed" role="alert">
+        The game couldn't be loaded. Check your connection, then load this page again.
+      </div>
+      <div id="loading-broken" role="alert">
+        The game couldn't start. Load this page again. If that doesn't help, update your browser or
+        try another one.
+      </div>
+      <div id="loading-desktop" role="alert">
+        The game couldn't start. Start it again. If that doesn't help, install it again.
+      </div>
+    </div>
     <div id="app"></div>
   </body>
 </html>
