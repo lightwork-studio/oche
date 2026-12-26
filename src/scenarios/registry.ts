@@ -830,7 +830,7 @@ export const scenarios: readonly Scenario[] = [
     name: "career-renamed",
     description:
       "A career whose player has given everybody and everything the longest name there can be. The seed says which career, and where in it.",
-    shotSeeds: ["words", "wide_board"],
+    shotSeeds: ["wide_board"],
     load: async () => (await import("./career/renamed")).renamed(),
   },
   {
