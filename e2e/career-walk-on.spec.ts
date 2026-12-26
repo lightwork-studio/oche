@@ -85,6 +85,25 @@ test("ends with a press that is no grip: pushing the mouse with it throws nothin
   expect(await thrown()).toBe(1);
 });
 
+test("ends with the key the throw is on, as the line says, and not with a click", async ({ page }) => {
+  await page.addInitScript(
+    (settings) => localStorage.setItem("oche.settings", settings),
+    JSON.stringify({ version: 1, bindings: { throw: { hand: "KeyF" } } }),
+  );
+  await open(page);
+  await advance(page, 1200);
+  await drawFrame(page);
+  await expect(page.getByTestId("help")).toHaveText("F to skip");
+  await page.mouse.click(640, 360);
+  await advance(page, 100);
+  await drawFrame(page);
+  await expect(page.getByTestId("walk-on")).toBeVisible();
+  await page.keyboard.press("KeyF");
+  await advance(page, 100);
+  await drawFrame(page);
+  await expect(page.getByTestId("walk-on")).toBeHidden();
+});
+
 test("is left out with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
