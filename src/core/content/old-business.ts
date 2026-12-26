@@ -24,7 +24,7 @@ interface Return {
    * nothing for her as it does for Odile (`rival`), the tide steadies her less than Osric, and a question
    * missed helps her less than it does Dot. A strong player gains more by the wide rings than they lose by the
    * thin ones, so without any help from the tide her leg would be no harder than a plain one
-   * (`src/sim/boss-legs.test.ts` measures them all).
+   * (`src/sim/last-boss-legs.test.ts` measures them all).
    */
   readonly numbers?: Numbers;
 }

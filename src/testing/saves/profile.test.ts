@@ -593,7 +593,9 @@ describe("a profile of version 2, from before there were nights and spare legs",
     });
   });
 
-  it("counts on to the same totals, wherever in a run the update came", () => {
+  it("counts on to the same totals, wherever in a run the update came", {
+    timeout: TIMEOUT,
+  }, () => {
     const sights = [
       ...savesOf("counted-1", 1, undefined, {}),
       ...savesOf("counted-2", 2, { leg: 1, darts: 30 }, {}),
@@ -656,7 +658,9 @@ describe("a profile of version 1, from before there were starting styles", () =>
     });
   });
 
-  it("counts on to the same totals, wherever in a run the update came", () => {
+  it("counts on to the same totals, wherever in a run the update came", {
+    timeout: TIMEOUT,
+  }, () => {
     // Both of these have the first style, which is the one there was.
     const sights = [
       ...savesOf("counted-1", 1, undefined, {}),

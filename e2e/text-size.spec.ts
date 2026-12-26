@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
+import { GAME_CONTENT } from "../src/core/content/game";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { OLD_BUSINESS, oldBusinessDetail } from "../src/core/content/old-business";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
@@ -181,6 +184,18 @@ const GOAL = "19,999 of 20,000";
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
 const NOTICE = longest(Object.values(NOTICES));
 
+/** The longest the last boss's announcement says of the rules she brings back, by whom the run has met. */
+const RULES_BACK = longest(
+  PLACEHOLDER_LADDER.legs
+    .flatMap(({ waiting }) => (waiting ? [waiting] : []))
+    .slice(0, -1)
+    .reduce<readonly string[][]>(
+      (all, waiting) => all.flatMap((met) => waiting.map((id) => [...met, id])),
+      [[]],
+    )
+    .map((met) => oldBusinessDetail(GAME_CONTENT.get(OLD_BUSINESS), met) ?? ""),
+);
+
 /**
  * Fills a leg's HUD with the longest it can hold. Time is frozen, so the HUD doesn't draw over it. It has
  * the hint in the parts the HUD makes of it.
@@ -306,6 +321,7 @@ for (const { scenario, seed = "1", atMs, shows, tabs = [""], prompts, clear } of
           await write(page, "start-lesson", LEARN);
           await write(page, "daily-line", DAILY_LINE);
         }
+        if (scenario === "boss-league-final") await write(page, "boss-rule-detail", RULES_BACK);
         if (scenario === "daily-summary") await write(page, "summary-earned", EARNED);
         for (const [of, id] of Object.entries(UNCOUNTED)) {
           if (scenario !== of) continue;

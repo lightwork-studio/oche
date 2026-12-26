@@ -85,7 +85,7 @@ Final lists will be kept as data in `src/core/content/`.
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
 - **Opponents (28, plus 8 bosses):** each has banter lines and a portrait, and plays at the
-  scoring and finishing of the leg they turn up on. Nearly everyone has a habit or a strength. The
+  scoring and finishing of the leg they turn up on. Everyone has a habit or a strength. The
   eight habits each have an answer: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
