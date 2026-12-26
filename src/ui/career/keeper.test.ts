@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
 import { CAREER_FORMAT } from "../../core/career/save/save";
+import { careerManager } from "../../core/career/testing/manager";
 import { checksumOf } from "../../core/save-file";
 import { CAREER_SLOT, careerSaves } from "../../platform/career-save";
 import { memorySaveStorage, slotFiles } from "../../platform/save-slot";
@@ -10,6 +11,7 @@ import { keepIn, noteOf, troubleOf } from "./keeper";
 const { save } = slotFiles(CAREER_SLOT);
 const first = sampleCareer("pub");
 const second = CAREER.goOn(first);
+const third = careerManager(CAREER).step(second);
 
 describe("keeping a career", () => {
   it("saves it and says nothing, and it is there the next time", () => {
@@ -76,6 +78,41 @@ describe("keeping a career", () => {
     const kept = keepIn(careerSaves(null), first, true);
     expect(kept.saved).toBe(false);
     expect(kept.note).toContain("couldn't be saved");
+  });
+
+  it("saves again once another program lets go of the file", () => {
+    for (const damaged of [false, true]) {
+      const files = lockable();
+      const saves = careerSaves(files.storage);
+      keepIn(saves, first, true);
+      keepIn(saves, second, false);
+      // Only the backup can be read then, and that is a week behind. It is this window's all the same.
+      if (damaged) files.storage.files.set(save, "{ cut");
+      files.lock(true);
+      expect(keepIn(saves, third, false).saved).toBe(false);
+      files.lock(false);
+      expect(keepIn(saves, third, false)).toEqual({ saved: true, note: null });
+      expect(careerSaves(files.storage).load()).toMatchObject({ value: { step: third.step } });
+    }
+  });
+
+  it("waits for held files no longer than it is told", () => {
+    const files = memorySaveStorage();
+    const waits: unknown[] = [];
+    const storage = {
+      ...files,
+      read(file: string, haste?: unknown) {
+        waits.push(haste);
+        return files.read(file);
+      },
+      write(file: string, text: string, haste?: unknown) {
+        waits.push(haste);
+        files.write(file, text);
+      },
+    };
+    expect(keepIn(careerSaves(storage), first, true, () => 5).saved).toBe(true);
+    expect(waits.length).toBeGreaterThan(2);
+    expect(waits.every((ms) => typeof ms === "number" && ms <= 5)).toBe(true);
   });
 
   it("writes nothing while another program has the file, and goes on with what is in it then", () => {

@@ -10,7 +10,7 @@ import type { SceneFactory } from "../../render/view";
 import { createBoardHud } from "./board-hud";
 import { createCareerScene } from "./career-scene";
 import type { DeskOptions } from "./desk";
-import { keepCareer } from "./keeping";
+import { boardKeeping, keepCareer } from "./keeping";
 import type { Page } from "./page";
 
 export interface SavedCareerOptions extends Pick<DeskOptions, "onQuit"> {
@@ -39,7 +39,7 @@ export function createSavedCareer(
         career: Career | null,
         page: Page,
         note: string | null,
-        refused: Career | null = null,
+        refused: Career | null,
       ): SceneFactory => {
         const behind = keeping.behind(career);
         return createCareerScene({
@@ -61,8 +61,7 @@ export function createSavedCareer(
       const board =
         (career: Career): SceneFactory =>
         (at) => {
-          /** A new career that found another one in its place. */
-          let refused: Career | null = null;
+          const { refused, ...kept } = boardKeeping(keeping, career);
           const game = createCareerGame({
             career,
             api: CAREER,
@@ -71,25 +70,15 @@ export function createSavedCareer(
               hidden: () => document.visibilityState === "hidden",
               reloads: desktopBridge(window) === null,
             },
-            keep(next, leftMs) {
-              const kept = keeping.keep(next, {
-                fresh: false,
-                later: true,
-                ...(leftMs === undefined ? {} : { leftMs }),
-              });
-              if (kept.asks === true) refused = next;
-              return kept;
-            },
-            unsaved: keeping.behind(career) !== undefined,
-            prove: keeping.prove,
+            ...kept,
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
-            onDone: (next, note) => go(office(next, { kind: "match-result" }, note)),
-            onLeave: (next, note) => go(office(next, waitingPage(next), note, refused)),
+            onDone: (next, note) => go(office(next, { kind: "match-result" }, note, null)),
+            onLeave: (next, note) => go(office(next, waitingPage(next), note, refused())),
           });
           return ocheScene(at, game, { hud: (root, hud) => createBoardHud(root, hud, game) });
         };
       if (atBoard && from !== null && from.match !== null) return board(from);
-      return office(from, waitingPage(from), opening.note);
+      return office(from, waitingPage(from), opening.note, null);
     })(ctx);
   };
 }

@@ -152,8 +152,27 @@ describe("a saved match", () => {
 
   it("is told from a damaged one when it comes from a newer game, whatever is in it", () => {
     const { snapshot } = saved();
-    const newer = { ...snapshot, version: 2, walkOn: "loud" };
+    const newer = { ...snapshot, version: 3, walkOn: "loud" };
     expect(() => readMatchSnapshot(newer, "match")).toThrow(NewerSaveError);
+  });
+
+  it("has a version of its own once a throw at the bull has settled the start", () => {
+    const rng = createRngStream("settled");
+    const match = startCareerMatch(SETUP, rng);
+    const [plain, settled] = [snapshotMatch(match, rng), snapshotMatch(match, rng, true)];
+    expect(plain).toMatchObject({ version: 1 });
+    expect(plain).not.toHaveProperty("settled");
+    // So a game that doesn't know the mark says it is newer, and leaves it alone.
+    expect(settled).toMatchObject({ version: 2, settled: true });
+    for (const s of [plain, settled]) expect(readMatchSnapshot(s, "match")).toEqual(s);
+    // As the first builds with the mark wrote it.
+    expect(readMatchSnapshot({ ...settled, version: 1 }, "match")).toEqual(settled);
+    for (const wrong of [false, null, 1, "yes"]) {
+      const read = () => readMatchSnapshot({ ...settled, settled: wrong }, "match");
+      expect(read).toThrow("match.settled");
+    }
+    expect(() => readMatchSnapshot({ ...plain, version: 2 }, "match")).toThrow("match.settled");
+    expect(() => readMatchSnapshot({ ...plain, version: 0 }, "match")).toThrow("match.version");
   });
 
   it("can be made of every match that starts, and leaves out what it doesn't know", () => {

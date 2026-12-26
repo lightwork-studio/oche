@@ -61,13 +61,13 @@ export interface CareerGameOptions {
     leftMs?: () => number,
   ): { readonly note: string | null; readonly career?: Career };
   /** Whether `career` still has to be saved, as it couldn't be before. */
-  readonly unsaved?: boolean;
+  readonly unsaved: boolean;
   /**
    * Reads what was kept last back in full, which takes longer than a frame. Called where nobody throws, so
    * that keeping the match never has to do it. Gives what the player should know when it can't be read back,
    * and counts as unsaved then.
    */
-  prove?(): string | null;
+  prove(): string | null;
   /** How fast the opponent throws. */
   pace(): OpponentPace;
   /** The match is over and its result is in `career`. */
@@ -166,7 +166,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const seed = at.snapshot.rng.seed;
 
   /** Whether something has happened since the career was last kept. */
-  let dirty = options.unsaved === true;
+  let dirty = options.unsaved;
   let done = false;
   let paused = false;
   let held = false;
@@ -229,7 +229,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   };
   /** Reads the last save back. The match is tried again at the next chance if it can't be. */
   function prove(): void {
-    const wrong = options.prove?.() ?? null;
+    const wrong = options.prove();
     if (wrong === null) return;
     problem = wrong;
     dirty = true;

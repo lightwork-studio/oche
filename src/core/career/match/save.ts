@@ -32,10 +32,12 @@ import { type LegTally, readTally, tallyOf } from "./tally";
  * The score isn't in it: it follows from who won each leg, so a save can't say one thing and hold
  * another.
  */
-export const MATCH_VERSION = 1;
+export const MATCH_VERSION = 2;
+/** Without a start that a throw at the bull has settled, it is what the first version was, and says so. */
+const PLAIN_VERSION = 1;
 
 export interface MatchSnapshot {
-  readonly version: typeof MATCH_VERSION;
+  readonly version: typeof MATCH_VERSION | typeof PLAIN_VERSION;
   readonly setup: MatchSetup;
   readonly legs: readonly LegRecord[];
   readonly heart: Heart;
@@ -54,7 +56,7 @@ export function snapshotMatch(match: CareerMatch, rng: RngStream, settled = fals
     "setup" | "legs" | "heart"
   >;
   return {
-    version: MATCH_VERSION,
+    version: settled ? MATCH_VERSION : PLAIN_VERSION,
     ...plain,
     play: snapshotPlay(play),
     rng: { seed: rng.seed, draws: rng.draws },
@@ -150,15 +152,19 @@ export function readMatchSnapshot(value: unknown, path: string): MatchSnapshot {
     ["version", "setup", "legs", "heart", "play", "rng"],
     ["settled"],
   );
-  if (o.version !== MATCH_VERSION) {
-    throw new DataError(`${path}.version must be ${MATCH_VERSION}: ${String(o.version)}`);
+  if (o.version !== MATCH_VERSION && o.version !== PLAIN_VERSION) {
+    throw new DataError(`${path}.version must be 1 or ${MATCH_VERSION}: ${String(o.version)}`);
   }
   const rng = readObject(o.rng, `${path}.rng`, ["seed", "draws"]);
   if (o.settled !== undefined && o.settled !== true) {
     throw new DataError(`${path}.settled can only be true`);
   }
+  if (o.version === MATCH_VERSION && o.settled === undefined) {
+    throw new DataError(`${path}.settled must be there in version ${MATCH_VERSION}`);
+  }
   return {
-    version: MATCH_VERSION,
+    // The first builds with a throw at the bull wrote `settled` into version 1.
+    version: o.settled === true ? MATCH_VERSION : PLAIN_VERSION,
     setup: readSetup(o.setup, `${path}.setup`),
     legs: readList(o.legs, `${path}.legs`, readLeg, MOST_LEGS),
     heart: readHeart(o.heart, `${path}.heart`),

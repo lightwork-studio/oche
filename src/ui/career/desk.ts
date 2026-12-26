@@ -73,7 +73,7 @@ export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
   readonly note?: string | null;
   /** What is saved instead of `career`, where that couldn't be saved before the player came here. */
   readonly saved?: Career | null;
-  /** A new career that found another one in its place, which `career` is: the player says which one it is. */
+  /** A career that found another one in its place, which `career` is: the player says which one goes on. */
   readonly refused?: Career | null;
   /** Why the career that is there can't be opened. Then nobody new is made before the player says so. */
   readonly trouble?: Trouble | null;
@@ -189,19 +189,38 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (kept.asks === true) askWhich(next);
     return false;
   };
-  /** Somebody new was made while another window began a career as well. It is there, and `mine` isn't saved. */
+  /** Another window's career is there, and `mine` is new or has more to it that is saved nowhere. */
   const askWhich = (mine: Career): void => {
     const you = (of: Career): string => stripOf({ career: of, api, tour }).name;
     if (career === null) return;
-    const { season, week } = career.world;
+    const when = ({ world }: Career): string => `season ${world.season}, week ${world.week}`;
+    // Two windows can begin with the same seed, and make somebody else each.
+    if (career.world.seed === mine.world.seed && you(career) === you(mine)) {
+      openQuestion({
+        title: "Which one goes on?",
+        text: `Your career went on in another window, to ${when(career)}. Here it is ${when(mine)}, and not all of that is saved. Only one of them can stay.`,
+        close: "Go on with the other window's",
+        answers: [
+          {
+            id: "replace",
+            name: "Go on with this window's",
+            text: "What was played in the other one is gone then.",
+            pick() {
+              if (take(mine, true)) enter();
+            },
+          },
+        ],
+      });
+      return;
+    }
     openQuestion({
       title: "There is a career already",
-      text: `Another window has one: ${you(career)}, season ${season}, week ${week}. It stays unless ${you(mine)} takes its place.`,
+      text: `Another window has one: ${you(career)}, ${when(career)}. It stays unless ${you(mine)} takes its place.`,
       close: `Go on with ${you(career)}`,
       answers: [
         {
           id: "replace",
-          name: `Start with ${you(mine)}`,
+          name: `Go on with ${you(mine)}`,
           text: "The other career is gone then.",
           pick() {
             if (take(mine, true)) enter();

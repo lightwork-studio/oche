@@ -1,16 +1,42 @@
 import { describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
+import { careerManager } from "../../core/career/testing/manager";
 import type { Career } from "../../core/career/types";
 import { CAREER_SLOT } from "../../platform/career-save";
 import { memorySaveStorage, slotFiles } from "../../platform/save-slot";
 import { sampleCareer } from "../../scenarios/career/sample";
-import { keepCareer } from "./keeping";
+import { boardKeeping, keepCareer } from "./keeping";
 
 const FILES = slotFiles(CAREER_SLOT);
 const first = sampleCareer("pub");
 const second = CAREER.goOn(first);
+const third = careerManager(CAREER).step(second);
 /** A whole career that no game could read again. */
 const broken = (career: Career): Career => ({ ...career, freshness: 500 });
+
+/** Files on a disk that can be full. */
+function disk() {
+  const files = memorySaveStorage();
+  const now = { full: false };
+  const storage = {
+    ...files,
+    write(name: string, text: string) {
+      if (now.full) throw new Error("the disk is full");
+      files.write(name, text);
+    },
+  };
+  return { files, now, storage };
+}
+
+/** Another window goes on with the career that is saved. */
+function elsewhere(files: ReturnType<typeof memorySaveStorage>): Career {
+  const other = keepCareer(files);
+  const { career } = other.open();
+  if (career === null) throw new Error("no career is saved");
+  const next = { ...career, step: career.step + 1 };
+  expect(other.keep(next, { fresh: false }).saved).toBe(true);
+  return next;
+}
 
 describe("what the office and the board share of the save", () => {
   it("knows what is saved, and what would be left without the career in play", () => {
@@ -81,5 +107,92 @@ describe("what the office and the board share of the save", () => {
     });
     expect(keeping.keep(first, { fresh: true })).toEqual({ saved: true, note: null });
     expect(keepCareer(files).open().career).toEqual(first);
+  });
+
+  it("lets the player choose between what couldn't be saved and what another window has played", () => {
+    const { files, now, storage } = disk();
+    const keeping = keepCareer(storage);
+    keeping.keep(first, { fresh: true });
+    now.full = true;
+    expect(keeping.keep(second, { fresh: false }).saved).toBe(false);
+    now.full = false;
+    const theirs = elsewhere(files);
+    expect(keeping.keep(third, { fresh: false })).toMatchObject({ asks: true, career: theirs });
+    expect(keepCareer(files).open().career).toEqual(theirs);
+    // Chosen, it is this one's career again.
+    expect(keeping.keep(third, { fresh: true })).toEqual({ saved: true, note: null });
+    expect(keepCareer(files).open().career).toEqual(third);
+    // Where all but the last change was saved there is nothing to choose.
+    const later = elsewhere(files);
+    const kept = keeping.keep(careerManager(CAREER).step(third), { fresh: false });
+    expect(kept.career).toMatchObject(later);
+    expect(kept.asks).toBeUndefined();
+  });
+
+  it("asks as well when what it saved can't be read back and another window went on without it", () => {
+    for (const proves of [true, false]) {
+      const files = memorySaveStorage();
+      const keeping = keepCareer(files);
+      keeping.keep(first, { fresh: true });
+      expect(keeping.keep(broken(second), { fresh: false, later: true }).saved).toBe(true);
+      const theirs = elsewhere(files);
+      expect(theirs.step).toBe(first.step + 1);
+      if (proves) {
+        expect(keeping.prove()).toContain("can't be saved yet");
+        expect(keeping.behind(broken(second))).toEqual(theirs);
+      }
+      expect(keeping.keep(third, { fresh: false })).toMatchObject({ asks: true, career: theirs });
+      expect(keepCareer(files).open().career).toEqual(theirs);
+    }
+  });
+});
+
+describe("what a match at the board gets of it", () => {
+  it("says whether the career is saved, and reads it back", () => {
+    const { now, storage } = disk();
+    const keeping = keepCareer(storage);
+    keeping.keep(first, { fresh: true });
+    expect(boardKeeping(keeping, first).unsaved).toBe(false);
+    now.full = true;
+    keeping.keep(second, { fresh: false });
+    expect(boardKeeping(keeping, second).unsaved).toBe(true);
+    now.full = false;
+    const board = boardKeeping(keeping, second);
+    // Nobody waits at the board for a save to be read back, until a pause does.
+    expect(board.keep(broken(second))).toEqual({ saved: true, note: null });
+    expect(board.prove()).toContain("can't be saved yet");
+    expect(board.keep(second)).toEqual({ saved: true, note: null });
+    expect(board.prove()).toBeNull();
+    expect(board.refused()).toBeNull();
+  });
+
+  it("remembers the career the player has to choose about", () => {
+    const { files, now, storage } = disk();
+    const keeping = keepCareer(storage);
+    keeping.keep(first, { fresh: true });
+    now.full = true;
+    keeping.keep(second, { fresh: false });
+    now.full = false;
+    const theirs = elsewhere(files);
+    const board = boardKeeping(keeping, second);
+    expect(board.keep(third).career).toMatchObject(theirs);
+    expect(board.refused()).toBe(third);
+  });
+
+  it("hands on how long the page has left to save in", () => {
+    const files = memorySaveStorage();
+    const waits: unknown[] = [];
+    const keeping = keepCareer({
+      ...files,
+      write(file: string, text: string, haste?: unknown) {
+        waits.push(haste);
+        files.write(file, text);
+      },
+    });
+    keeping.keep(first, { fresh: true });
+    waits.length = 0;
+    expect(boardKeeping(keeping, first).keep(second, () => 5).saved).toBe(true);
+    expect(waits.length).toBeGreaterThan(0);
+    expect(waits.every((ms) => typeof ms === "number" && ms <= 5)).toBe(true);
   });
 });

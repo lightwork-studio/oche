@@ -564,6 +564,19 @@ describe("stopping", () => {
     expect(kept).toHaveLength(tried + 1);
   });
 
+  it("tries again when the page is hidden behind the settings, where nothing pauses any more", () => {
+    const answer = { note: "the disk is full" };
+    const { game, kept, page } = sitDown(atBoard(), "normal", answer);
+    play(game, (g) => g.state.phase === "flight");
+    game.settingsOver?.(true);
+    const tried = kept.length;
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(kept).toHaveLength(tried);
+    page.hidden = true;
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(kept).toHaveLength(tried + 1);
+  });
+
   it("tries a result again that couldn't be saved, and says so until it is", () => {
     const answer: { note: string | null } = { note: "the disk is full" };
     const table = sitDown(atBoard(SHORT), "normal", answer);
@@ -597,6 +610,31 @@ describe("stopping", () => {
     answer.unproven = "it can't be read back";
     game.leave();
     expect(table.notes).toEqual(["it can't be read back"]);
+  });
+
+  it("reads the last save back wherever the player stops, and tells what is wrong with it", () => {
+    const wrong = "it can't be read back";
+    const over = (game: CareerGame): boolean => game.now().won === "match";
+    const ends: Record<string, (game: CareerGame) => void> = {
+      settings: (game) => game.settingsOver?.(true),
+      "giving up": (game) => game.giveUp(),
+      simulating: (game) => game.simulate(),
+      "the result": (game) => {
+        play(game, over);
+        game.resultAction();
+      },
+    };
+    for (const [name, stop] of Object.entries(ends)) {
+      const table = sitDown(atBoard(SHORT), "normal", { unproven: wrong });
+      play(table.game, past);
+      const { length } = table.proven;
+      stop(table.game);
+      expect(table.proven.length, name).toBeGreaterThan(length);
+      // The very last one, with nothing saved after it.
+      expect(table.proven.at(-1), name).toBe(table.kept.length);
+      if (name === "settings") expect(table.game.now().problem).toBe(wrong);
+      else expect(table.notes, name).toEqual([wrong]);
+    }
   });
 
   it("saves a match it was given unsaved at the first pause", () => {

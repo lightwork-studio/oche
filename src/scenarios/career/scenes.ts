@@ -1,3 +1,4 @@
+import { CAREER } from "../../core/career/game";
 import { createGame } from "../../game";
 import { careerSaves } from "../../platform/career-save";
 import { memorySaveStorage, type SaveStorage } from "../../platform/save-slot";
@@ -34,7 +35,8 @@ export function careerFromTitle(): SceneFactory {
 
 /**
  * The first weeks in the pub, saved in files that something is wrong with, as long as the page says so in
- * `data-files`: "locked", as it opens, "damaged", or "full" for a disk without room. "" for nothing.
+ * `data-files`: "locked", as it opens, "damaged", or "full" for a disk without room. "" for nothing. With
+ * "other", another window goes on with the career that is saved, once, before the files are looked at next.
  */
 export function careerInTrouble(): SceneFactory {
   const files = memorySaveStorage();
@@ -44,6 +46,14 @@ export function careerInTrouble(): SceneFactory {
   const storage: SaveStorage = {
     ...files,
     read(file) {
+      if (now() === "other") {
+        document.documentElement.dataset.files = "";
+        const other = careerSaves(files);
+        const found = other.load();
+        if (found.status !== "loaded") throw new Error("no career is saved");
+        const { value } = found;
+        other.save(value.match === null ? CAREER.goOn(value) : CAREER.giveUp(value));
+      }
       if ((now() ?? "locked") === "locked") throw new Error("the file is in use");
       return now() === "damaged" ? "{ not a save" : files.read(file);
     },

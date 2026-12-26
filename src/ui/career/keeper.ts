@@ -10,7 +10,10 @@ export interface Kept {
   readonly note: string | null;
   /** The career to go on with instead: another window has played on with it. */
   readonly career?: Career;
-  /** Whether a new career was to be kept, and `career` is one the player hasn't been asked about. */
+  /**
+   * Whether the player has to say which one goes on, `career` or the one that was to be kept: that one is new,
+   * or has more to it than the last change that is saved nowhere.
+   */
   readonly asks?: boolean;
 }
 
@@ -49,7 +52,7 @@ export function keepIn(
         saved: true,
         career: kept.career,
         note: ELSEWHERE,
-        ...(fresh ? { asks: true } : {}),
+        ...(fresh || kept.unproven === true ? { asks: true } : {}),
       };
     }
     // What the other window left can't be read, so this one is the career.

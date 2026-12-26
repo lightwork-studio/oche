@@ -342,11 +342,56 @@ test("a new career doesn't take the place of another window's without asking", a
   await page.evaluate(() => window.dispatchEvent(new Event("room")));
   await page.getByTestId("career-leave").click();
   await expect(page.getByTestId("career-note")).toContainText("another window");
+  await expect(question).toContainText("not all of that is saved");
+  await page.getByTestId("career-ask-close").click();
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(page.getByTestId("career-slot-0")).toContainText("Rest");
   await page.getByTestId("career-leave").click();
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
+});
+
+test("weeks that couldn't be saved don't make room for another window's without asking", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const files = (now: "full" | "other" | ""): Promise<void> =>
+    page.evaluate((now) => {
+      document.documentElement.dataset.files = now;
+    }, now);
+  await open(page, "career-trouble");
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await files("");
+  await page.getByTestId("career-again").click();
+  await files("full");
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
+  await files("other");
+  await page.getByTestId("career-slot-1").click();
+  await page.getByTestId("career-answer-rest").click();
+  await expect(page.getByTestId("career-question")).toContainText("Which one goes on?");
+  await page.getByTestId("career-answer-replace").click();
+  await expect(page.getByTestId("career-note")).toBeHidden();
+  await page.getByTestId("career-leave").click();
+  await advance(page, 20);
+  await page.getByTestId("open-career").click();
+  await advance(page, 20);
+  await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
+  await expect(page.getByTestId("career-slot-1")).toContainText("Rest");
+
+  // Somebody new who couldn't be saved stays somebody new, whatever they do next.
+  await page.getByTestId("career-nav-history").click();
+  await page.getByTestId("career-anew").click();
+  await page.getByTestId("career-answer-anew").click();
+  await files("full");
+  await page.getByTestId("career-first").fill("Cleo");
+  await page.getByTestId("career-start").click();
+  await page.getByTestId("career-slot-0").click();
+  await page.getByTestId("career-answer-pressure").click();
+  await page.getByTestId("career-leave").click();
+  await expect(page.getByTestId("career-question")).toContainText("Nothing of it is.");
 });
 
 test("what couldn't be saved in the office is tried again as the page is left", async ({

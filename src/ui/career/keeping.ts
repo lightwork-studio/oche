@@ -24,15 +24,20 @@ export function keepCareer(storage: SaveStorage | null): Keeping {
   let saved: Career | null = null;
   /** Whether what isn't saved is a new career, which may take the place of the one before. */
   let anew = false;
+  /** Whether the last save failed, so that more than the next change would be lost. */
+  let failed = false;
   const open = (): Opening => {
     const found = saves.load();
     saved = found.status === "loaded" ? found.value : null;
+    failed = false;
     return { career: saved, note: noteOf(found), trouble: troubleOf(found) };
   };
   const prove = (): string | null => {
     if (saves.prove()) return null;
-    // The one before it is what the player would come back to.
-    open();
+    // The one before it is what the player would come back to, or what another window has made of that.
+    const found = saves.reload();
+    saved = found.status === "loaded" ? found.value : null;
+    failed = true;
     return UNPROVEN;
   };
   return {
@@ -41,13 +46,43 @@ export function keepCareer(storage: SaveStorage | null): Keeping {
     keep(career, { fresh, later = false, leftMs }) {
       anew ||= fresh;
       const kept = keepIn(saves, career, anew, leftMs);
-      if (!kept.saved) return kept;
+      if (!kept.saved) {
+        failed = true;
+        return kept;
+      }
+      const asks = kept.career !== undefined && (failed || kept.asks === true);
+      failed = false;
       saved = kept.career ?? career;
       const unproven = later ? null : prove();
       if (unproven !== null) return { saved: false, note: unproven };
       anew = false;
-      return kept;
+      return asks ? { ...kept, asks } : kept;
     },
     behind: (career) => (career === saved ? undefined : anew ? null : saved),
+  };
+}
+
+/** What a match at the board needs of the career's save (`CareerGameOptions`). */
+export interface BoardKeeping {
+  keep(career: Career, leftMs?: () => number): Kept;
+  prove(): string | null;
+  /** Whether the career it sits down with isn't saved yet. */
+  readonly unsaved: boolean;
+  /** The career that found another one in its place, once the player has to say which one goes on. */
+  refused(): Career | null;
+}
+
+export function boardKeeping(keeping: Keeping, career: Career): BoardKeeping {
+  let refused: Career | null = null;
+  return {
+    keep(next, leftMs) {
+      const how = { fresh: false, later: true };
+      const kept = keeping.keep(next, leftMs === undefined ? how : { ...how, leftMs });
+      if (kept.asks === true) refused = next;
+      return kept;
+    },
+    prove: keeping.prove,
+    unsaved: keeping.behind(career) !== undefined,
+    refused: () => refused,
   };
 }
