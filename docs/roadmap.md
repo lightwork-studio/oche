@@ -306,7 +306,7 @@ nothing in the league run, its saves or the profile.
   - Test players average like a pub player with the first hand, and like a professional with the best.
 - [x] **M8.T3** The week. _after: M8.T1, M8.T2_ #67
   - Plan, training, freshness and money, and a save of its own that loses nothing wherever the game stops.
-- [ ] **M8.T4** The office. _after: M8.T3_
+- [x] **M8.T4** The office. _after: M8.T3_ #69
   - Making a player, the calendar, rankings, draws and results, with mouse, keyboard and gamepad.
 - [ ] **M8.T5** Playing a match. _after: M8.T2, M8.T3_
   - A whole tournament can be played, joined near the end or simulated, in three lengths.
