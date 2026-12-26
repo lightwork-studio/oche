@@ -107,11 +107,12 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
   let career = options.career;
   let trouble = options.trouble ?? null;
   let seed = options.seed;
-  /** What couldn't be saved, whether it is a new career, and what is saved instead. */
+  /** What couldn't be saved, whether it is a new career, what is saved instead, and whether that is a newer game's. */
   let unsaved: {
     readonly career: Career;
     readonly fresh: boolean;
     readonly from: Career | null;
+    readonly ahead?: boolean;
   } | null =
     options.saved === undefined || options.career === null
       ? null
@@ -182,7 +183,10 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
     if (kept === undefined) return true;
     say(kept.note);
     if (kept.saved) [unsaved, saved] = [null, career];
-    else unsaved = { career, fresh: over, from: leftBehind(career, over, saved) };
+    else {
+      const from = leftBehind(career, over, saved);
+      unsaved = { career, fresh: over, from, ahead: kept.ahead === true };
+    }
     if (kept.career === undefined) return true;
     // Another window has the career. The player sees where it stands, and may have to choose.
     enter();
@@ -242,13 +246,16 @@ export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
       options.onQuit();
       return;
     }
-    const { from } = unsaved;
+    const { from, ahead = false } = unsaved;
+    const saves =
+      from === null
+        ? "Nothing of it is. If you go now, it's gone."
+        : `What is saved is at season ${from.world.season}, week ${from.world.week}. If you go now, you come back to that, and the rest is gone.`;
     openQuestion({
       title: "Your career isn't saved",
-      text:
-        from === null
-          ? "Nothing of it is. If you go now, it's gone."
-          : `What is saved is at season ${from.world.season}, week ${from.world.week}. If you go now, you come back to that, and the rest is gone.`,
+      text: ahead
+        ? "A newer version of the game has a career here now, and only that version can open it. If you go now, you can't come back to this one."
+        : saves,
       close: "Stay here",
       answers: [
         { id: "again", name: "Try to save it again", pick: quit },

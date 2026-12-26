@@ -2,13 +2,7 @@ import { checkCareerFile, decodeCareer, encodeCareer } from "../core/career/save
 import type { Career } from "../core/career/types";
 import { NewerSaveError } from "../core/save-file";
 import { CAREER_SLOT } from "./career-slot";
-import {
-  createSaveSlot,
-  type LoadResult,
-  type SaveResult,
-  type SaveSlot,
-  type SaveStorage,
-} from "./save-slot";
+import { createSaveSlot, type LoadResult, type SaveResult, type SaveStorage } from "./save-slot";
 import { type Haste, sharedHaste } from "./storage";
 
 export { CAREER_SLOT };
@@ -82,13 +76,11 @@ const marked = (career: Career, by: number): Marked => ({ ...career, [GIVEN_BACK
 const KNOWN = 4;
 
 export function careerSaves(storage: SaveStorage | null): CareerSaves {
-  const open = (): SaveSlot<Career> =>
-    createSaveSlot(storage, CAREER_SLOT, {
-      decode: decodeCareer,
-      check: checkCareerFile,
-      isNewer: (error) => error instanceof NewerSaveError,
-    });
-  let slot = open();
+  const slot = createSaveSlot(storage, CAREER_SLOT, {
+    decode: decodeCareer,
+    check: checkCareerFile,
+    isNewer: (error) => error instanceof NewerSaveError,
+  });
   /** What was saved last, and what of it has been read back. */
   let written: string | null = null;
   let proven: string | null = null;
@@ -139,8 +131,6 @@ export function careerSaves(storage: SaveStorage | null): CareerSaves {
   const load = (haste?: Haste): LoadResult<Career> => {
     written = null;
     proven = null;
-    // The slot trusts what it wrote itself. A new one reads it, and puts it beside the backup.
-    if (doubtful) slot = open();
     return slot.load(haste);
   };
 
@@ -177,34 +167,33 @@ export function careerSaves(storage: SaveStorage | null): CareerSaves {
     prove,
     save(career, { haste, over = false } = {}) {
       const left = sharedHaste(haste);
-      if (!slot.readOnly) {
-        // Nobody knows what is in a file that couldn't be read the last time.
-        const look = slot.locked ? "changed" : slot.look(left());
-        if (look === "held") {
-          const message = "the save can't be read now, so nobody knows whose it is";
-          return { ok: false, reason: "storage", message };
+      // Nobody knows what is in a file that couldn't be read the last time, or whether a newer game's save is
+      // still there.
+      const look = slot.locked || slot.readOnly ? "changed" : slot.look(left());
+      if (look === "held") {
+        const message = "the save can't be read now, so nobody knows whose it is";
+        return { ok: false, reason: "storage", message };
+      }
+      let unproven = false;
+      if (look === "changed") {
+        unproven = !prove();
+        const found = reload(left());
+        if (found.status === "newer") {
+          return {
+            ok: false,
+            reason: "read-only",
+            message: "the slot holds a newer game's save",
+          };
         }
-        let unproven = false;
-        if (look === "changed") {
-          unproven = !prove();
-          const found = reload(left());
-          if (found.status === "newer") {
-            return {
-              ok: false,
-              reason: "read-only",
-              message: "the slot holds a newer game's save",
-            };
-          }
-          if (found.status === "locked") {
-            return { ok: false, reason: "locked", message: "the slot's save hasn't been read yet" };
-          }
+        if (found.status === "locked") {
+          return { ok: false, reason: "locked", message: "the slot's save hasn't been read yet" };
         }
-        // What was given back before is what the player has seen.
-        const answered = over || (career as Marked)[GIVEN_BACK] === refusals;
-        if (refused !== undefined && !(look === "same" && answered)) {
-          const answer = { ok: false, reason: "elsewhere", career: refused } as const;
-          return unproven ? { ...answer, unproven } : answer;
-        }
+      }
+      // What was given back before is what the player has seen.
+      const answered = over || (career as Marked)[GIVEN_BACK] === refusals;
+      if (refused !== undefined && !(look === "same" && answered)) {
+        const answer = { ok: false, reason: "elsewhere", career: refused } as const;
+        return unproven ? { ...answer, unproven } : answer;
       }
       if (!prove()) load(left());
       const text = encodeCareer(career);

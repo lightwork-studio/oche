@@ -144,7 +144,7 @@ describe("the people", () => {
     }
   });
 
-  it("have enough young ones for a full Next Series, for many years", () => {
+  it("have enough young ones for a full Fledgling Series, for many years", () => {
     for (const seed of ["a", "b", "c"]) {
       let now = createPeople(seed);
       for (let season = 1; season <= 20; season++) {

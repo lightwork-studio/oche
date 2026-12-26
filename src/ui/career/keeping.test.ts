@@ -3,6 +3,7 @@ import { CAREER } from "../../core/career/game";
 import { newPlayer } from "../../core/career/testing/careers";
 import { careerManager } from "../../core/career/testing/manager";
 import type { Career } from "../../core/career/types";
+import { encodeSaveFile } from "../../core/save-file";
 import { CAREER_SLOT } from "../../platform/career-save";
 import { memorySaveStorage, slotFiles } from "../../platform/save-slot";
 import { sampleCareer } from "../../scenarios/career/sample";
@@ -79,6 +80,18 @@ describe("what the office and the board share of the save", () => {
     expect(keeping.behind(broken(second))).toEqual(first);
     keeping.keep(second, { fresh: false, later: true });
     expect(keeping.prove()).toBeNull();
+  });
+
+  it("says that a newer game's career is there, also where the last save can't be read back", () => {
+    const storage = memorySaveStorage();
+    const keeping = keepCareer(storage);
+    keeping.keep(first, { fresh: true });
+    keeping.keep(broken(second), { fresh: false, later: true });
+    storage.files.set(FILES.save, encodeSaveFile({ format: "oche-career", version: 99 }, {}));
+    // Not that all before it is safe.
+    expect(keeping.prove()).toContain("A newer version of the game has a career here.");
+    const kept = keeping.keep(second, { fresh: false });
+    expect(kept).toMatchObject({ saved: false, ahead: true });
   });
 
   it("remembers that a career is new until it has been saved", () => {

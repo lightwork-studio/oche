@@ -10,7 +10,7 @@ export type EventKind =
   | "open"
   /** Chalkboard Series, for those without a card. */
   | "challenge"
-  /** Next Series, up to age 24. */
+  /** Fledgling Series, up to age 24. */
   | "next"
   /** One day of the Card School: its first stage, and its final stage with 128 players. */
   | "school-first"

@@ -2,7 +2,7 @@ import type { Career } from "../../core/career/types";
 import { careerSaves } from "../../platform/career-save";
 import type { SaveStorage } from "../../platform/save-slot";
 import type { Opening } from "./desk";
-import { type Kept, keepIn, leftBehind, noteOf, troubleOf, UNPROVEN } from "./keeper";
+import { type Kept, keepIn, leftBehind, NEWER, noteOf, troubleOf, UNPROVEN } from "./keeper";
 
 /**
  * What the office and the board share of the career's save: what is in it now, as either may be left with
@@ -38,7 +38,7 @@ export function keepCareer(storage: SaveStorage | null): Keeping {
     const found = saves.reload();
     saved = found.status === "loaded" ? found.value : null;
     failed = true;
-    return UNPROVEN;
+    return found.status === "newer" ? NEWER : UNPROVEN;
   };
   return {
     open,
