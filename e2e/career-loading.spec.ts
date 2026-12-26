@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { holdScript, SCRIPT } from "./career-script";
 import { focused, focusShows, look, PAD, plugIn, tap } from "./gamepad";
 import { PRODUCTION_DIR } from "./paths";
 import { PRODUCTION_PORT } from "./ports";
@@ -11,8 +12,6 @@ import { textFaults } from "./text-fit";
  * The career's code, a script of its own that the title loads (`src/game.ts`): that it is one, and what a
  * press on the career does before it is there, and when it can't be had.
  */
-
-const SCRIPT = /\/assets\/saved-career-.*\.js$/;
 
 const WINDOWS = [
   [800, 600],
@@ -57,29 +56,6 @@ test("the career's code is a script of its own, and not in the main one", () => 
     expect(career).toContain(file);
   }
 });
-
-/** Holds the career's script back until the test lets it go, or has it fail. */
-async function holdScript(page: Page) {
-  let asked = 0;
-  let decide = (_: "go" | "fail"): void => {};
-  let verdict = new Promise<"go" | "fail">((resolve) => {
-    decide = resolve;
-  });
-  await page.route(SCRIPT, async (route) => {
-    asked++;
-    if ((await verdict) === "go") await route.continue();
-    else await route.abort();
-  });
-  return {
-    asked: () => asked,
-    end(how: "go" | "fail") {
-      decide(how);
-      verdict = new Promise((resolve) => {
-        decide = resolve;
-      });
-    },
-  };
-}
 
 const tile = (page: Page) => page.getByTestId("open-career");
 const line = (page: Page) => page.getByTestId("open-career-line");

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { DisplayState } from "../src/platform/desktop";
 import { dailyLine, keepNumbers } from "../src/ui/daily-model";
+import { openCareer } from "./career-script";
 import { focused, PAD, plugIn, tap } from "./gamepad";
 import {
   advance,
@@ -332,8 +333,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
       document.documentElement.dataset.files = now;
     }, now);
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await settle(page);
+  await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
   // Through the week to its league night, and then to the match.
@@ -369,8 +369,7 @@ test("a match that can't be saved says so, and isn't dropped on the way to the t
   await settle(page);
   await expect(page.getByTestId("title")).toBeVisible();
   // It goes on after that dart.
-  await page.getByTestId("open-career").click();
-  await settle(page);
+  await openCareer(page);
   await page.getByTestId("career-take-play").click();
   await settle(page);
   await expect(slot).toHaveText(thrown);
@@ -488,8 +487,7 @@ test("the career behind the game's title leaves the run, its save and its seeds 
   await settle(page);
   await page.getByTestId("quit-to-menu").click();
   await advance(page, 400);
-  await page.getByTestId("open-career").click();
-  await settle(page);
+  await openCareer(page);
   await page.getByTestId("career-leave").click();
   await settle(page);
   await advance(page, 400);

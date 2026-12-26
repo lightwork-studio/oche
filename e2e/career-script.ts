@@ -1,0 +1,40 @@
+import type { Page } from "@playwright/test";
+import { advance, expect } from "./support";
+
+/** The career's code, which the title loads. */
+export const SCRIPT = /\/assets\/saved-career-.*\.js$/;
+
+/** Holds the career's script back until the test lets it go, or has it fail. */
+export async function holdScript(page: Page) {
+  let asked = 0;
+  let decide = (_: "go" | "fail"): void => {};
+  let verdict = new Promise<"go" | "fail">((resolve) => {
+    decide = resolve;
+  });
+  await page.route(SCRIPT, async (route) => {
+    asked++;
+    if ((await verdict) === "go") await route.continue();
+    else await route.abort();
+  });
+  return {
+    asked: () => asked,
+    end(how: "go" | "fail") {
+      decide(how);
+      verdict = new Promise((resolve) => {
+        decide = resolve;
+      });
+    },
+  };
+}
+
+/**
+ * Goes to the career from the title. Its script may still be on its way, and time stands still in a test: the
+ * career only takes the title's place once time goes by after that.
+ */
+export async function openCareer(page: Page): Promise<void> {
+  await page.getByTestId("open-career").click();
+  await expect(page.getByTestId("open-career-line")).not.toHaveText("One moment…", {
+    timeout: 30_000,
+  });
+  await advance(page, 20);
+}

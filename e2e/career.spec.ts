@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { TEXT_SIZES } from "../src/platform/settings";
 import { eventName } from "../src/ui/career/cuts";
+import { openCareer } from "./career-script";
 import { focused, focusShows, PAD, plugIn, tap } from "./gamepad";
 import { advance, drawFrame, expect, scenarioUrl, test, waitForReady } from "./support";
 import { textFaults } from "./text-fit";
@@ -173,8 +174,7 @@ const DEEPER: readonly {
     name: "a career that can't be opened",
     scenario: "career-trouble",
     async go(page) {
-      await page.getByTestId("open-career").click();
-      await advance(page, 20);
+      await openCareer(page);
       await expect(page.getByTestId("career-trouble")).toBeVisible();
     },
   },
@@ -215,8 +215,7 @@ test("the title only has the way to the career where there is one, and it leads 
   await expect(page.getByTestId("open-career")).toHaveCount(0);
 
   await open(page, "career-title");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   // Nobody has a career yet, so it begins with making one.
   await expect(page.getByTestId("career-create")).toBeVisible();
   await expect(page.getByTestId("new-run")).toHaveCount(0);
@@ -233,8 +232,7 @@ test("the title only has the way to the career where there is one, and it leads 
   await expect(page.getByTestId("career-office")).toHaveCount(0);
 
   // It was saved, and goes on where it was left.
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-office")).toHaveText(week ?? "");
   await expect(page.getByTestId("career-note")).toBeHidden();
 
@@ -257,8 +255,7 @@ test("a career that can't be opened is tried again, and nobody new is made over 
     }, now);
   await open(page, "career-trouble");
   await expect(page.getByTestId("open-career-line")).toHaveText("It can't be read right now");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-trouble")).toBeVisible();
   await expect(page.getByTestId("career-create")).toHaveCount(0);
   await expect(page.getByTestId("career-trouble-anew")).toHaveCount(0);
@@ -292,8 +289,7 @@ test("a career that can't be opened is tried again, and nobody new is made over 
   await page.getByTestId("career-leave").click();
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
 });
 
@@ -312,8 +308,7 @@ test("a new career doesn't take the place of another window's without asking", a
   ] as const) {
     await tab.goto("/?seed=two");
     await waitForReady(tab);
-    await tab.getByTestId("open-career").click();
-    await advance(tab, 20);
+    await openCareer(tab);
     await tab.getByTestId("career-first").fill(name);
   }
   await other.getByTestId("career-start").click();
@@ -343,8 +338,7 @@ test("a new career doesn't take the place of another window's without asking", a
   await expect(page.getByTestId("career-you-name")).toContainText("Cleo");
   await page.reload();
   await waitForReady(page);
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-you-name")).toContainText("Cleo");
 
   // What this window can't save, the other goes on with. On the way out the player sees that first.
@@ -362,8 +356,7 @@ test("a new career doesn't take the place of another window's without asking", a
   await expect(page.getByTestId("career-note")).toContainText("couldn't be saved");
   await other.reload();
   await waitForReady(other);
-  await other.getByTestId("open-career").click();
-  await advance(other, 20);
+  await openCareer(other);
   await other.getByTestId("career-slot-0").click();
   await other.getByTestId("career-answer-rest").click();
   await page.evaluate(() => window.dispatchEvent(new Event("room")));
@@ -388,8 +381,7 @@ test("weeks that couldn't be saved don't make room for another window's without 
       document.documentElement.dataset.files = now;
     }, now);
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
   await files("full");
@@ -404,8 +396,7 @@ test("weeks that couldn't be saved don't make room for another window's without 
   await expect(page.getByTestId("career-note")).toBeHidden();
   await page.getByTestId("career-leave").click();
   await advance(page, 20);
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-slot-0")).toContainText("Pressure Practice");
   await expect(page.getByTestId("career-slot-1")).toContainText("Rest");
 
@@ -532,8 +523,7 @@ test("leaving never promises a way back to a career that a newer game's save has
   const note = page.getByTestId("career-note");
   const question = page.getByTestId("career-question");
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   // The newer save has gone again as the player tries once more, and from there on all is saved.
   await files("newer");
   await page.getByTestId("career-again").click();
@@ -557,8 +547,7 @@ test("leaving never promises a way back to a career that a newer game's save has
   await page.getByTestId("career-answer-again").click();
   await advance(page, 20);
   await expect(page.getByTestId("new-run")).toBeVisible();
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-office")).toBeVisible();
   await expect(note).toBeHidden();
 
@@ -571,8 +560,7 @@ test("leaving never promises a way back to a career that a newer game's save has
   await page.getByTestId("career-answer-drop").click();
   await advance(page, 20);
   // And so it is.
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await expect(page.getByTestId("career-trouble").first()).toContainText("ahead of this game");
 });
 
@@ -592,8 +580,7 @@ test("an open is neither entered nor turned down in a career that another window
     await expect(page.getByTestId("career-question")).toBeHidden();
   };
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
   await files("other");
@@ -631,8 +618,7 @@ test("what couldn't be saved in the office is tried again as the page is left", 
       document.documentElement.dataset.files = now;
     }, now);
   await open(page, "career-trouble");
-  await page.getByTestId("open-career").click();
-  await advance(page, 20);
+  await openCareer(page);
   await files("");
   await page.getByTestId("career-again").click();
   await files("full");
