@@ -646,6 +646,136 @@ export const scenarios: readonly Scenario[] = [
     shotSeeds: ["main-capsule"],
     load: async () => (await import("./store/art")).storeArt(),
   },
+  {
+    name: "career-title",
+    description:
+      "The title with the way to the career on it, and the career behind it, from its office to back here.",
+    load: async () => (await import("./career/scenes")).careerFromTitle(),
+  },
+  {
+    name: "career-trouble",
+    description:
+      "The title with a career behind it that can't be opened, because another program holds its file.",
+    load: async () => (await import("./career/scenes")).careerInTrouble(),
+  },
+  {
+    name: "career-new",
+    description:
+      "Making a player for a new career: the form, with the licence as it will be printed beside it.",
+    load: async () => (await import("./career/scenes")).newCareer(),
+  },
+  {
+    name: "career-office",
+    description:
+      "The office of a career in its third season: the week on paper, the race on the slate, messages and the season.",
+    load: async () => (await import("./career/scenes")).careerAt("tour"),
+  },
+  {
+    name: "career-pub",
+    description:
+      "The office of a career in its first weeks, without a card: the pub league's table is the race.",
+    load: async () => (await import("./career/scenes")).careerAt("pub"),
+  },
+  {
+    name: "career-last-night",
+    description:
+      "The office with the pub league's last match before its break due, and nothing entered after it.",
+    load: async () => (await import("./career/scenes")).careerAt("last-night"),
+  },
+  {
+    name: "career-break",
+    description:
+      "The office once the pub league rests, with nothing entered: the next open is the thing to do.",
+    load: async () => (await import("./career/scenes")).careerAt("break"),
+  },
+  {
+    name: "career-broke",
+    description:
+      "The office in the same break with a debt: it says what the next open costs, and offers none.",
+    load: async () => (await import("./career/scenes")).careerAt("broke"),
+  },
+  {
+    name: "career-opens",
+    description: "The messages, with the landlord asking whether to enter the weekend opens.",
+    load: async () => (await import("./career/scenes")).careerAt("opens", { kind: "messages" }),
+  },
+  {
+    name: "career-asks",
+    description: "The messages, with an offer that waits for an answer.",
+    load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),
+  },
+  {
+    name: "career-card",
+    description: "The messages, with the letter about a card just won, which asks what to enter.",
+    load: async () => (await import("./career/scenes")).careerAt("card", { kind: "messages" }),
+  },
+  {
+    name: "career-calendar",
+    description: "The season's calendar with what the player can enter, and an event beside it.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "calendar" }),
+  },
+  {
+    name: "career-rankings",
+    description:
+      "The World Ranking round the player, with the lines across it and what drops out for them.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "rankings" }),
+  },
+  {
+    name: "career-draw",
+    description:
+      "The draw of a Floor Event being played, as a tree of 128, at the player's section.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("match", { kind: "draw", event: "3:floor-07" }),
+  },
+  {
+    name: "career-draw-names",
+    description: "The same draw with the longest name there can be on every line of it.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("names", { kind: "draw", event: "3:floor-07" }),
+  },
+  {
+    name: "career-match",
+    description:
+      "Before a match: both players side by side, what is at stake, and the ways to take it.",
+    load: async () => (await import("./career/scenes")).careerAt("match", { kind: "match" }),
+  },
+  {
+    name: "career-result",
+    description: "After a match: the score, both players' figures and the way through the draw.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("result", { kind: "match-result" }),
+  },
+  {
+    name: "career-week-over",
+    description: "After a week with an event: how far it went, what it paid and the ranking.",
+    load: async () => (await import("./career/scenes")).careerAt("after", { kind: "event-result" }),
+  },
+  {
+    name: "career-player",
+    description:
+      "The page of somebody the player has met: figures, places, last events, seasons, titles.",
+    load: async () => (await import("./career/scenes")).opponentsPage(),
+  },
+  {
+    name: "career-history",
+    description: "The player's own history: two curves, the seasons and what they came to.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "history" }),
+  },
+  {
+    name: "career-training",
+    description: "Training: the six attributes, the plan of every week and the drills.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "training" }),
+  },
+  {
+    name: "career-money",
+    description: "The money: the account, who pays, and what it buys.",
+    load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "money" }),
+  },
+  {
+    name: "career-owing",
+    description: "The money with nothing in the account, and a debt.",
+    load: async () => (await import("./career/scenes")).careerAt("owing", { kind: "money" }),
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {

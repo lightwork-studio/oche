@@ -8,7 +8,7 @@ import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
 import { quietly } from "../testing/manager";
 import { beforeOpen, justEnough, wonWhenReady } from "../testing/opens";
 import { calendar, groupOf, planOf } from "../tour/calendar";
-import type { Activity, Career } from "../types";
+import type { Activity, Career, Message } from "../types";
 import type { World } from "../world/types";
 import { accept, nextPubNight } from "./entries";
 import { hasSlotsFor } from "./events";
@@ -236,6 +236,123 @@ describe("the way to the opens", () => {
     expect(tipIn(left).event.plan.id).not.toBe(plan.id);
   });
 
+  it("is asked about once the league rests and nothing is entered until it is back", () => {
+    expect([9, 11, 30, 36].map((w) => tipIn(inWeek(begun, w)).asks)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    const rests = atHome(inWeek(begun, 12), 2000);
+    const soon = calendar(1).find((p) => p.kind === "challenge" && p.week > 13 && p.week < 30);
+    expect(tipIn(api.enter(rests, soon?.id ?? "")).asks).toBe(false);
+    // The School is long after the league is back.
+    const school = calendar(2).find((p) => p.kind === "school-first")?.id ?? "";
+    const later = api.enter(rests, school);
+    expect(later.world.entries).toContain(school);
+    expect(tipIn(later).asks).toBe(true);
+  });
+
+  describe("with a plan that enters something before the league is back", () => {
+    const planned = (career: Career, ...enter: Career["plan"]["enter"]): Career => ({
+      ...career,
+      plan: { ...career.plan, enter },
+    });
+    const asksIn = (career: Career, weeks: readonly number[]) =>
+      weeks.map((w) => tipIn(inWeek(career, w)).asks);
+    const breakWeeks = Array.from({ length: 24 }, (_, i) => i + 11);
+
+    it("isn't asked about, however far ahead that is", () => {
+      const rich = atHome(begun, 5000);
+      expect(asksIn(planned(rich, "pub"), breakWeeks)).toEqual(breakWeeks.map(() => true));
+      expect(asksIn(planned(rich, "pub", "challenge"), breakWeeks)).toEqual(
+        breakWeeks.map(() => false),
+      );
+      expect(api.emptyBreak(inWeek(planned(rich, "pub", "challenge"), 11))).toBeNull();
+    });
+
+    it("is asked about where the player has left all of that or can't pay for it", () => {
+      const plan = planned(atHome(begun, 5000), "pub", "challenge");
+      const trips = calendar(1).filter((p) => p.kind === "challenge");
+      const left = { ...plan, declined: trips.map((p) => p.id) };
+      expect(asksIn(left, [11, 20])).toEqual([true, true]);
+      // The Floor Events are for those with a card.
+      expect(asksIn(planned(plan, "pub", "floor"), [11, 20])).toEqual([true, true]);
+      const cheap = tipIn(inWeek(plan, 11)).event.total;
+      const dear = api.previewEvent(inWeek(plan, 11), trips.find((p) => p.week > 11)?.id ?? "");
+      expect(dear.total).toBeGreaterThan(cheap);
+      const poor = { ...plan, money: { ...plan.money, account: cheap } };
+      expect(asksIn(poor, [11, 20])).toEqual([true, true]);
+    });
+
+    it("isn't asked about before the Card School either, which comes before the league", () => {
+      const december = inWeek(atHome(begun, 5000), 49);
+      expect(tipIn(planned(december, "pub")).asks).toBe(true);
+      const school = planned(december, "pub", "school-first");
+      expect(tipIn(school).asks).toBe(false);
+      const first = calendar(2).find((p) => p.kind === "school-first")?.id ?? "";
+      expect(tipIn({ ...school, declined: [first] }).asks).toBe(true);
+    });
+
+    it("is asked about where the money for that is put aside for the School", () => {
+      const plan = planned(begun, "pub", "challenge", "school-first");
+      const week = 28;
+      const trip = calendar(1).find((p) => p.kind === "challenge" && p.week > week)?.id ?? "";
+      const { total } = api.previewEvent(inWeek(atHome(begun, 5000), week), trip);
+      const with_ = (account: number) =>
+        inWeek({ ...plan, money: { ...plan.money, account } }, week);
+      expect(tipIn(with_(total)).asks).toBe(true);
+      expect(tipIn(with_(total + 5000)).asks).toBe(false);
+    });
+  });
+
+  it("says what the next open costs while the league rests and there is no money for one", () => {
+    const poor = inWeek(atHome(begun, 0), 12);
+    const { event } = tipIn(inWeek(atHome(begun, 1000), 12));
+    const back = calendar(1).find((p) => p.kind === "pub" && p.week > 12);
+    expect(api.openTip(poor)).toBeNull();
+    expect(api.emptyBreak(poor)).toMatchObject({ back, tooDear: { why: "money" } });
+    expect(api.emptyBreak(poor)?.tooDear?.plan).toEqual(event.plan);
+    // With the money for one of them, that one is there to be entered.
+    expect(api.emptyBreak(inWeek(atHome(begun, 1000), 12))).toEqual({ back, tooDear: null });
+    expect(api.emptyBreak(inWeek(atHome(begun, 0), 9))).toBeNull();
+    // With a card it isn't the money that keeps them away.
+    expect(api.emptyBreak(withCard(poor))).toEqual({ back, tooDear: null });
+    // Nothing is too dear while there is one they can pay for, also when that isn't the next.
+    const opens = calendar(1).filter((p) => p.kind === "open" && p.week > 10 && p.week < 34);
+    const priced = opens.map(({ id, week }) => ({ week, ...api.previewEvent(poor, id) }));
+    const at = priced.findIndex((p, i) => p.total > (priced[i + 1]?.total ?? p.total));
+    const [dear, cheaper] = priced.slice(at, at + 2);
+    const able = inWeek(atHome(begun, cheaper?.total ?? 0), dear?.week ?? 0);
+    expect(api.emptyBreak(able)).toMatchObject({ tooDear: null });
+    expect(tipIn(able).event.plan.id).not.toBe(dear?.plan.id);
+  });
+
+  it("begins in the week after the last night, and is over in the week of the next one", () => {
+    const last = inWeek(begun, 10);
+    const over = { ...last, week: { ...last.week, stage: "playing" as const } };
+    expect([last, over].map((c) => tipIn(c).asks)).toEqual([false, false]);
+    const night = inWeek(begun, 11);
+    expect(tipIn(night).asks).toBe(true);
+    const back = calendar(1).find((p) => p.kind === "pub" && p.week > 10);
+    expect(nextPubNight(night)).toEqual(back);
+    expect(nextPubNight(inWeek(begun, back?.week ?? 0))).toEqual(back);
+    const no = api.turnDownOpens(night);
+    for (const week of [11, 20, 33]) expect(tipIn(inWeek(no, week)).asks).toBe(false);
+  });
+
+  it("can be turned down for that break, and is asked about again in the next one", () => {
+    const no = api.turnDownOpens(inWeek(begun, 11));
+    expect([11, 20, 33].map((w) => tipIn(inWeek(no, w)).asks)).toEqual([false, false, false]);
+    // It is still there to be entered.
+    expect(tipIn(no)).toMatchObject({ pubRests: true, event: { ok: true } });
+    const later = { ...no, world: { ...no.world, season: 2 } };
+    expect(tipIn(inWeek(later, 11)).asks).toBe(true);
+    // Before the break there is nothing to turn down.
+    const early = inWeek(begun, 9);
+    expect(api.turnDownOpens(early)).toBe(early);
+  });
+
   it("points past an open the week has no slots for", () => {
     const { plan } = tipIn(begun).event;
     const there = beforeOpen(begun, plan);
@@ -309,6 +426,57 @@ describe("the question about the opens", () => {
     const next = { ...later, world: { ...later.world, week: later.world.week + 1 } };
     expect(api.openTip(next)?.justTold).toBe(false);
   }, 60_000);
+
+  it("counts a no in the league's break for all of it, like the one in the office", () => {
+    const asked = untilAsked(begun);
+    const at = (week: number, from = asked): Career => {
+      const { season } = from.world;
+      return {
+        ...inWeek(from, week),
+        messages: from.messages.map((m) => ({ ...m, season, week })),
+      };
+    };
+    const rests = at(12);
+    // Nobody asks twice in one week, whatever the answer is.
+    expect(api.openTip(rests)).toMatchObject({ justTold: true, asks: false });
+    const no = answered(rests, "later");
+    expect(no.noOpensUntil).toBe(api.turnDownOpens(rests).noOpensUntil);
+    for (const week of [13, 20, 33]) expect(api.openTip(inWeek(no, week))?.asks).toBe(false);
+    expect(api.openTip(inWeek(rests, 13))?.asks).toBe(true);
+    // While the league plays, a no has nothing to do with the next break.
+    const early = answered(at(5), "later");
+    expect(early.noOpensUntil).toBeUndefined();
+    expect(api.openTip(inWeek(early, 12))?.asks).toBe(true);
+  });
+
+  it("is the only message of a week that keeps the office from asking", () => {
+    const rests = { ...inWeek(begun, 12), messages: [] };
+    const { season, week } = rests.world;
+    const told = (cause: Message["cause"]): Career => ({
+      ...rests,
+      messages: [{ id: 1, season, week, cause, read: false, answer: null }],
+    });
+    const event = api.openTip(rests)?.event.plan.id ?? "";
+    expect(api.openTip(told({ type: "in-debt", debt: 40 }))).toMatchObject({
+      justTold: false,
+      asks: true,
+    });
+    expect(api.openTip(told({ type: "opens-ready", event }))).toMatchObject({
+      justTold: true,
+      asks: false,
+    });
+  });
+
+  it("waits for the league to be back when the player has said no in the office", () => {
+    const no = api.turnDownOpens(inWeek(begun, 12));
+    const next = (from: Career): Career => {
+      const { season, week } = from.world;
+      return endWeek(TOUR, inWeek(from, week + 1), { season, week });
+    };
+    expect(about(next(inWeek(begun, 12)))).toHaveLength(1);
+    expect(about(next(no))).toEqual([]);
+    expect(about(next(inWeek(no, 37)))).toHaveLength(1);
+  });
 
   it("comes once a season, also when more is told than the inbox keeps", () => {
     const busy = api.setPlan(begun, { enter: ["pub", "challenge", "next"] });
@@ -506,7 +674,11 @@ describe("an event that begins without a place for the player", () => {
 describe("next season's School for somebody who would skip its first stage", () => {
   const [FIRST, FINAL] = ["2:school-first-1", "2:school-final-1"];
   /** Among the best 16 of the Chalkboard Series, but not of the two who get a card, with the School entered. */
-  function exempt(): { readonly entered: Career; readonly results: World["results"] } {
+  function exempt(): {
+    readonly free: Career;
+    readonly entered: Career;
+    readonly results: World["results"];
+  } {
     // In week 52 the inbox may ask about next season's opens first.
     const december = quietly(
       api,
@@ -522,12 +694,27 @@ describe("next season's School for somebody who would skip its first stage", () 
       ),
     }));
     const rich = atHome({ ...december, world: { ...world, results } }, 5000);
-    return { entered: api.enter(rich, FINAL), results: world.results };
+    return { free: rich, entered: api.enter(rich, FINAL), results: world.results };
   }
   const toJanuary = (from: Career): Career =>
     stepUntil(from, (c) => c.world.season > 1, api.goOn, 50);
   const fees = (career: Career): readonly number[] =>
     career.money.lines.filter((l) => l.event?.startsWith("2:school")).map((l) => l.amount);
+
+  it("is in a plan with the School, though only its final stage is open to them", () => {
+    // Before the School, and five weeks before the pub league is back.
+    const free = inWeek(exempt().free, 50);
+    expect(api.previewEvent(free, FIRST)).toMatchObject({ ok: false, why: "entry" });
+    expect(api.previewEvent(free, FINAL).ok).toBe(true);
+    const planned: Career = { ...free, plan: { ...free.plan, enter: ["pub", "school-first"] } };
+    expect(api.emptyBreak({ ...free, plan: { ...free.plan, enter: ["pub"] } })).not.toBeNull();
+    expect(api.emptyBreak(planned)).toBeNull();
+    // A week later the plan enters it.
+    const { entries } = api.setPlan(inWeek(free, 51), { enter: ["school-first"] }).world;
+    expect(entries).toContain(FINAL);
+    // One they have left stays left.
+    expect(api.emptyBreak({ ...planned, declined: [FINAL] })).not.toBeNull();
+  });
 
   it("is paid for once, whether they still skip it or not", () => {
     const { entered, results } = exempt();

@@ -5,7 +5,7 @@ import { currentLeg, replay } from "../../match/match";
 import { CAREER, TOUR } from "../game";
 import { type LegTally, tallyOf } from "../match/tally";
 import { COUNTED_LEGS, MOST_PLAYED_LEGS, type PlayedLeg, trimPlayedLegs } from "../player/form";
-import { newPlayer, practised } from "../testing/careers";
+import { inWeek, newPlayer, practised } from "../testing/careers";
 import { careerManager, quietly } from "../testing/manager";
 import { calendar, planOf } from "../tour/calendar";
 import type { Career, Message } from "../types";
@@ -64,6 +64,25 @@ describe("a career's save", () => {
     for (const career of [begun, drill, due, CAREER.takeOn(due, "play"), later]) {
       expect(decodeCareer(encodeCareer(career))).toEqual(career);
     }
+  });
+
+  it("reads back with what was said in the pub league's break, and without it as before", () => {
+    const { noOpensUntil = 0 } = CAREER.turnDownOpens(inWeek(begun, 12));
+    expect(noOpensUntil).toBeGreaterThan(0);
+    const no: Career = { ...begun, noOpensUntil };
+    expect(decodeCareer(encodeCareer(no))).toEqual(no);
+    expect("noOpensUntil" in decodeCareer(encodeCareer(begun))).toBe(false);
+    expect(() => readCareer({ ...dataOf(no), noOpensUntil: "soon" })).toThrow(RangeError);
+  });
+
+  it("reads back an event's report with its money, and one from before it had any", () => {
+    expect(later.events.length).toBeGreaterThan(0);
+    for (const { money } of later.events) expect(money).toBeDefined();
+    const old = dataOf(later);
+    for (const report of old.events) delete report.money;
+    const read = readCareer(old);
+    expect(read.events.map((e) => e.event)).toEqual(later.events.map((e) => e.event));
+    for (const report of read.events) expect("money" in report).toBe(false);
   });
 
   it("reads back with everything entered, left and paid back that there is", () => {
@@ -182,7 +201,9 @@ describe("a career's save", () => {
       expect(readCareer(data)).toEqual(career);
       for (const key of Object.keys(data)) {
         const { [key]: value, ...rest } = data;
-        expect(() => readCareer(rest), `without ${key}`).toThrow(RangeError);
+        // Whoever never said no to the opens has nothing there.
+        if (key === "noOpensUntil") expect(readCareer(rest)).not.toHaveProperty(key);
+        else expect(() => readCareer(rest), `without ${key}`).toThrow(RangeError);
         const other = typeof value === "string" ? 5 : "something else";
         expect(() => readCareer({ ...data, [key]: other }), `another ${key}`).toThrow(RangeError);
       }

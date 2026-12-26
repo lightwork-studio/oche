@@ -592,6 +592,25 @@ boards with brass tacks; the league plate (`.hud-run`) is navy enamel with a bra
 switches and the volume knob in the settings are drawn in brass. The turn panel says whose board is up, the player's in gold, once their upgrades make
 it differ from the house's.
 
+## The career's screens
+
+The career away from the board (`src/ui/career/`, `career.css`) uses the same kit for a place to spend
+hours in, so it is calmer than the screens over the board:
+
+- **Three surfaces, and each means something.** Paper (`.hud-cardstock`) is what the player plans or owns:
+  the week, a letter, the account, a licence. Slate (`.hud-chalkboard`) is how things stand: a race, a
+  ranking, a draw, a result. Everything else stands on the bare wood with hairlines, never in a box.
+- **One way on.** A page has one brass button at most. Everything else is a line, a row or a brass link.
+- **Tables before cards.** Numbers stand under each other, to the right. The player's own row is brass.
+- **Green and claret** only say that something went up or down, and a sign or an arrow says it too.
+- **What scrolls fades** at the edge there is more behind (`.career-fades`), and lists stop at whole rows.
+- **Faces** are drawn from the person and their age. The same person always has the same face.
+- **No tutorial.** What a newcomer can't know stands as one quiet line where the question comes up, and goes
+  once it is answered: the four steps to the tour until there has been a card, that a line of the week can be
+  pressed in the first season, and what a list counts under its title.
+- **Nothing happens behind the player's back.** What is entered by itself, what a trip or a pair of darts takes,
+  and what couldn't be saved are all said on the page they belong to.
+
 ## Reference screenshots
 
 Taken from the test build at 1280×720 (`?scenario=<name>&seed=1`).

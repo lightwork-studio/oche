@@ -1,0 +1,2303 @@
+/*
+ * The career's screens: the office and what is reached from it. They are built from the UI kit
+ * (`kit.css`) in three materials: paper for what the player plans and owns, slate for what is counted
+ * (rankings, draws, results), and everything else straight on the wood, parted by hairlines instead
+ * of boxes. All colours are the kit's tokens, and all sizes are in `--u` as in hud.css.
+ *
+ * A window is `720 × its shape` wide in `--u`. From three to two on, a page has two columns side by
+ * side. In a squarer one they stand under each other and the page scrolls.
+ */
+.career {
+  pointer-events: auto;
+  background:
+    radial-gradient(90% 70% at 50% -10%, var(--kit-lamp), transparent 70%), var(--kit-grain),
+    linear-gradient(180deg, var(--kit-wood-dark), var(--kit-panel-strong));
+}
+
+.career-desk {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(1440 * var(--u));
+  margin: 0 auto;
+  padding: var(--kit-space-4) calc(28 * var(--u)) calc(10 * var(--u));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kit-space-4);
+}
+
+/* The gamepad's prompts have a line of their own under everything. */
+.career[data-device="gamepad"] .career-desk {
+  padding-bottom: calc(34 * var(--u));
+}
+
+/* Without the bar there is nothing beside the settings' button, so the page ends over it. */
+.career .career-desk:has(> .career-nav[hidden]) {
+  padding-bottom: calc(56 * var(--u));
+}
+
+.career-stage {
+  position: relative;
+  min-height: 0;
+}
+
+.career-stage > * {
+  box-sizing: border-box;
+  height: 100%;
+}
+
+.career .hud-scrolls {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kit-ink-dim) transparent;
+}
+
+.career .hud-scrolls:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--kit-focus);
+  outline-offset: calc(-2 * var(--u));
+}
+
+/* What scrolls fades out at an edge with more behind it (`fades.ts`). */
+.career-fades {
+  --fade: calc(30 * var(--u));
+  scroll-padding: var(--fade) 0;
+}
+
+.career-fades[data-more="up"] {
+  mask-image: linear-gradient(180deg, transparent, #000 var(--fade));
+}
+
+.career-fades[data-more="down"] {
+  mask-image: linear-gradient(0deg, transparent, #000 var(--fade));
+}
+
+.career-fades[data-more="both"] {
+  mask-image: linear-gradient(
+    180deg,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+
+/* Words. */
+.career-heading {
+  margin: 0;
+  font: 400 var(--kit-text-l) / 1.15 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+}
+
+.career-title {
+  margin: 0;
+  font: 400 var(--kit-text-xl) / 1.1 var(--kit-font-sign);
+  letter-spacing: 0.01em;
+}
+
+.career-label,
+.career-list-head,
+.career-table th,
+.career-column-name {
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.career-quiet {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  line-height: 1.35;
+}
+
+.career-note {
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-m);
+  line-height: 1.3;
+}
+
+.career-nickname {
+  color: var(--kit-brass);
+  font-size: var(--kit-text-m);
+}
+
+.career-empty {
+  padding: var(--kit-space-6) 0;
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-m);
+}
+
+.career-big {
+  display: flex;
+  align-items: baseline;
+  gap: var(--kit-space-3);
+  font-size: var(--kit-text-xl);
+  font-weight: 700;
+}
+
+.hud-cardstock .career-quiet,
+.hud-cardstock .career-label {
+  color: var(--kit-card-ink-soft);
+}
+
+.hud-cardstock .career-note,
+.hud-cardstock .career-nickname {
+  color: var(--kit-card-ink);
+}
+
+/* A way to somewhere else, in a line of text. */
+.career-link {
+  flex: none;
+  padding: calc(3 * var(--u)) 0;
+  border: 0;
+  background: none;
+  color: var(--kit-brass);
+  font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
+  text-align: left;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: calc(3 * var(--u));
+  cursor: pointer;
+}
+
+.career-link:hover {
+  color: var(--kit-brass-light);
+}
+
+.hud-cardstock .career-link,
+.hud-cardstock .career-link:hover {
+  color: var(--kit-card-ink);
+}
+
+.career
+  :is(
+    .career-link,
+    .career-tab,
+    .career-slot,
+    .career-message,
+    .career-section,
+    .career-match
+  ):focus-visible,
+.career :is(.career-nav-button, .career-answer, .career-list-rows):focus-visible {
+  outline: none;
+  box-shadow: var(--kit-glow-focus);
+}
+
+.career-link:focus-visible {
+  border-radius: var(--kit-radius-s);
+}
+
+/* The bar at the top: who, or where, and how they stand. */
+/* Only there while something is wrong with the save. */
+.hud .career-note {
+  margin: var(--kit-space-2) 0 0;
+  color: var(--kit-brass-light);
+}
+
+.hud .career-note[hidden] {
+  display: none;
+}
+
+.career-history-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kit-space-2) var(--kit-space-6);
+}
+
+.career-top {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-5);
+  min-height: calc(60 * var(--u));
+  padding-bottom: var(--kit-space-3);
+  border-bottom: 1px solid var(--kit-edge);
+}
+
+.career-you {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-4);
+  min-width: 0;
+}
+
+.career-you .career-face {
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+}
+
+.career-you-text {
+  min-width: 0;
+}
+
+.hud .career-back {
+  flex: none;
+  margin: 0;
+  padding: calc(9 * var(--u)) calc(18 * var(--u)) calc(8 * var(--u));
+  font-size: var(--kit-text-s);
+}
+
+.career-stands {
+  display: flex;
+  gap: calc(28 * var(--u));
+  margin-left: auto;
+}
+
+.career-stand {
+  text-align: right;
+}
+
+.career-stand-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--kit-space-2);
+  font-size: var(--kit-text-xl);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.career-move {
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+}
+
+.career-move[data-tone="up"] {
+  color: var(--kit-good);
+}
+
+.career-move[data-tone="down"] {
+  color: var(--kit-alarm);
+}
+
+.career-move[data-tone="same"] {
+  color: var(--kit-ink-dim);
+}
+
+/* The bar at the bottom leads everywhere. The gear of the settings has the corner beside it. */
+.career-nav {
+  display: flex;
+  gap: var(--kit-space-1);
+  margin-right: calc(48 * var(--u));
+  padding-top: var(--kit-space-2);
+  border-top: 1px solid var(--kit-edge);
+}
+
+.career-nav-button,
+.career-tab {
+  padding: calc(8 * var(--u)) var(--kit-space-4) calc(7 * var(--u));
+  border: 0;
+  border-radius: var(--kit-radius-s);
+  background: none;
+  color: var(--kit-ink-soft);
+  font: 600 var(--kit-text-m) / 1.1 var(--kit-font-ui);
+  cursor: pointer;
+}
+
+.career-leave {
+  margin-left: auto;
+}
+
+.career-nav-button:hover,
+.career-tab:hover {
+  background: var(--kit-tint);
+  color: var(--kit-ink);
+}
+
+.career-nav-button[aria-current="page"],
+.career-tab[aria-selected="true"] {
+  color: var(--kit-brass-light);
+  box-shadow: inset 0 calc(-3 * var(--u)) 0 var(--kit-brass);
+}
+
+.career-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kit-space-1);
+}
+
+.career-tab {
+  padding: calc(6 * var(--u)) var(--kit-space-3) calc(7 * var(--u));
+  font-size: var(--kit-text-s);
+}
+
+.career-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kit-space-2) var(--kit-space-5);
+}
+
+.career-automatic {
+  margin-left: auto;
+}
+
+.career-find {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kit-space-2);
+  margin-left: auto;
+  text-decoration: none;
+}
+
+/* Paper and slate. */
+.career-sheet {
+  box-sizing: border-box;
+  padding: calc(18 * var(--u)) calc(22 * var(--u)) calc(20 * var(--u));
+}
+
+.career-sheet-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--kit-space-4);
+  margin-bottom: var(--kit-space-3);
+}
+
+.career-sheet-date {
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.career-slate {
+  box-sizing: border-box;
+  padding: var(--kit-space-4) var(--kit-space-5);
+  color: var(--kit-chalk);
+}
+
+/* The office. */
+.career-office {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: calc(28 * var(--u));
+}
+
+.career-office-week,
+.career-office-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-5);
+  min-width: 0;
+}
+
+.career-office-week .career-sheet {
+  display: flex;
+  flex: 0 1 calc(420 * var(--u));
+  flex-direction: column;
+}
+
+.career-slots {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.career-sheet .career-slots {
+  flex: 1 1 auto;
+}
+
+.career-slots li {
+  display: flex;
+  flex: var(--span, 1) 1 auto;
+  border-top: 1px solid var(--kit-card-edge);
+}
+
+.career-slot {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: calc(66 * var(--u)) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--kit-space-3);
+  width: 100%;
+  min-height: calc(44 * var(--u));
+  padding: var(--kit-space-2) var(--kit-space-2);
+  border: 0;
+  background: none;
+  color: var(--kit-card-ink);
+  font: 600 var(--kit-text-m) / 1.2 var(--kit-font-ui);
+  text-align: left;
+}
+
+button.career-slot {
+  cursor: pointer;
+}
+
+button.career-slot:hover {
+  background: var(--kit-card-stain);
+}
+
+.career-slot-kind {
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.career-slot[data-kind="event"] .career-slot-what {
+  font-weight: 700;
+}
+
+.career-slot[data-kind="event"] .career-slot-kind {
+  color: var(--kit-claret);
+  font-weight: 700;
+}
+
+.career-slot[data-done="true"] .career-slot-what {
+  color: var(--kit-card-ink-soft);
+}
+
+.career-slot-detail {
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.career-fresh {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--kit-space-1) var(--kit-space-3);
+  padding-top: var(--kit-space-4);
+  border-top: 1px solid var(--kit-card-edge);
+  font-size: var(--kit-text-s);
+}
+
+.career-fresh-value {
+  font-weight: 700;
+}
+
+.career-fresh-text {
+  grid-column: 1 / -1;
+  color: var(--kit-card-ink-soft);
+}
+
+.career-meter {
+  height: calc(8 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background: var(--kit-well);
+  overflow: hidden;
+}
+
+.hud-cardstock .career-meter {
+  background: var(--kit-card-stain);
+}
+
+.career-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--kit-brass);
+}
+
+.hud-cardstock .career-meter-fill {
+  background: var(--kit-brass-deep);
+}
+
+.career-meter[data-tone="bad"] .career-meter-fill {
+  background: var(--kit-claret);
+}
+
+.career-onward {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-2);
+}
+
+.career-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kit-space-3);
+  width: 100%;
+  padding: calc(15 * var(--u)) var(--kit-space-5) calc(14 * var(--u));
+  font-size: var(--kit-text-l);
+}
+
+.career-go-detail {
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  text-align: center;
+}
+
+.career-skip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 var(--kit-space-3);
+}
+
+/* The next open: a line under the way on, and a frame over it once it is the next thing to do. */
+.career-tip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--kit-space-1) var(--kit-space-4);
+  padding-top: var(--kit-space-3);
+  border-top: 1px solid var(--kit-edge);
+}
+
+.career-tip > .career-heading,
+.career-tip-text {
+  grid-column: 1 / -1;
+}
+
+.career-tip-name {
+  color: var(--kit-ink);
+  font-weight: 700;
+}
+
+.career-tip-text {
+  margin: 0;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+}
+
+.career-tip-actions {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.career-tip[data-asks="true"] {
+  padding: var(--kit-space-3) var(--kit-space-4);
+  border: 1px solid var(--kit-brass);
+  border-radius: var(--kit-radius-m);
+}
+
+.career-tip[data-asks="true"] .career-tip-text {
+  color: var(--kit-ink);
+}
+
+/* The way on steps back a little for it. */
+.career-tip[data-asks="true"] ~ .career-onward .career-go {
+  margin: 0;
+  padding-block: var(--kit-space-2);
+  font-size: var(--kit-text-m);
+}
+
+.career-tip[data-asks="true"] .career-tip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: auto;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--kit-space-2) var(--kit-space-4);
+}
+
+.career-tip-actions .hud-action {
+  margin: 0;
+  padding-block: var(--kit-space-2);
+}
+
+/* The way to the tour, for whoever has never had a card. */
+.career-way-on {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-1);
+}
+
+.career-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--kit-space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+  list-style: none;
+}
+
+.career-steps li:not(:last-child)::after {
+  content: "→";
+  margin-left: var(--kit-space-2);
+}
+
+.career-steps li[aria-current] {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+/* The week is a little closer together, so the way stands under it without scrolling. */
+.career-office-week:has(.career-way-on) {
+  gap: var(--kit-space-4);
+}
+
+.career-office-week:has(.career-way-on) .career-sheet {
+  flex-basis: auto;
+}
+
+.career-office-week:has(.career-way-on) .career-slot {
+  min-height: calc(39 * var(--u));
+}
+
+.career-hint {
+  padding: var(--kit-space-2) 0 var(--kit-space-3);
+}
+
+/* The race on the slate. */
+.career-slate-top,
+.career-slate-foot,
+.career-part-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--kit-space-1) var(--kit-space-4);
+}
+
+.career-slate-top {
+  margin-bottom: var(--kit-space-2);
+}
+
+.career-slate-foot {
+  margin-top: var(--kit-space-2);
+}
+
+.career-race-about {
+  flex: 1 0 100%;
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-s);
+}
+
+.career-gap {
+  font-size: var(--kit-text-m);
+}
+
+.career-gap[data-tone="up"] {
+  color: var(--kit-good);
+}
+
+.career-gap[data-tone="down"] {
+  color: var(--kit-alarm);
+}
+
+.career-race-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.career-race-row {
+  display: grid;
+  grid-template-columns: calc(44 * var(--u)) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: baseline;
+  gap: var(--kit-space-3);
+  padding: calc(5 * var(--u)) var(--kit-space-3);
+  color: var(--kit-chalk);
+  font-size: var(--kit-text-m);
+}
+
+.career-race-row[data-you="true"] {
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-tint-brass);
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+.career-race-row[data-skipped="true"] {
+  margin-top: var(--kit-space-3);
+}
+
+.career-race-place,
+.career-race-money {
+  text-align: right;
+}
+
+.career-race-drops {
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-s);
+  text-align: right;
+}
+
+.career-race-row[data-you="true"] .career-race-drops {
+  color: var(--kit-ink);
+}
+
+/* The line across a list, chalked in, with what it is for. */
+.career-cut {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-3);
+  padding: calc(1 * var(--u)) var(--kit-space-3);
+  color: var(--kit-brass);
+  font-size: var(--kit-text-xs);
+  list-style: none;
+}
+
+.career-cut::before,
+.career-cut::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 0;
+  border-top: calc(2 * var(--u)) dashed var(--kit-brass-deep);
+}
+
+.career-cut::after {
+  flex: 0 0 calc(18 * var(--u));
+}
+
+.career-office-low {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(28 * var(--u));
+}
+
+.career-part {
+  min-width: 0;
+}
+
+.career-part-top {
+  align-items: center;
+  margin-bottom: var(--kit-space-2);
+}
+
+.career-message {
+  display: block;
+  width: 100%;
+  padding: calc(7 * var(--u)) var(--kit-space-1);
+  border: 0;
+  border-top: 1px solid var(--kit-edge);
+  background: none;
+  color: var(--kit-ink-soft);
+  font: 600 var(--kit-text-m) / 1.2 var(--kit-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.career-message:hover {
+  background: var(--kit-tint);
+}
+
+.career-message[data-read="false"] .career-message-title {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+.career-message-title {
+  display: block;
+}
+
+.career-message-from {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-message-from {
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+}
+
+.career-figures {
+  display: grid;
+  margin: var(--kit-space-2) 0;
+}
+
+.career-figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--kit-space-3);
+  padding: calc(4 * var(--u)) 0;
+  border-top: 1px solid var(--kit-edge);
+}
+
+.hud-cardstock .career-figure {
+  border-color: var(--kit-card-edge);
+}
+
+.career-figure dt {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.hud-cardstock .career-figure dt {
+  color: var(--kit-card-ink-soft);
+}
+
+.career-figure dd {
+  margin: 0;
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+/* A list with something beside it. */
+.career-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(330 * var(--u));
+  gap: calc(24 * var(--u));
+}
+
+.career-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.career-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-4);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kit-ink-dim) transparent;
+  padding: var(--kit-space-2);
+}
+
+.career-list {
+  --cols: 1fr;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.career-list[hidden] {
+  display: none;
+}
+
+.career-ranking {
+  --cols: calc(44 * var(--u)) minmax(0, 1fr) calc(56 * var(--u)) calc(136 * var(--u))
+    calc(112 * var(--u));
+}
+
+.career-events {
+  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(100 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
+}
+
+/* The heading on one line, and a million. */
+[data-text-size="large"] .career-events {
+  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(118 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
+}
+
+[data-text-size="largest"] .career-events {
+  --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(138 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
+}
+
+@media (min-aspect-ratio: 149 / 100) {
+  [data-text-size="largest"] .career-split {
+    grid-template-columns: minmax(0, 1fr) calc(380 * var(--u));
+  }
+}
+
+.career-events .career-row > :nth-child(3) {
+  white-space: nowrap;
+}
+
+.career-inbox-list {
+  --cols: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 0.9fr);
+}
+
+.career-list-head,
+.career-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: baseline;
+  gap: var(--kit-space-4);
+  padding: calc(5 * var(--u)) var(--kit-space-4);
+}
+
+.career-list-head {
+  flex: none;
+  /* As wide as the rows, which have a scroll bar beside them. */
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  border-bottom: 1px solid var(--kit-edge);
+}
+
+.career-ranking
+  :is(.career-list-head, .career-row)
+  > :is(:nth-child(1), :nth-child(4), :nth-child(5)),
+.career-events :is(.career-list-head, .career-row) > :nth-child(3) {
+  text-align: right;
+}
+
+.career-list-rows {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--kit-radius-s);
+}
+
+.career .career-list-scroll {
+  position: relative;
+  min-height: 0;
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kit-ink-dim) transparent;
+  overscroll-behavior: contain;
+}
+
+.career-list-rows[hidden] {
+  display: none;
+}
+
+.career-row {
+  border-radius: var(--kit-radius-s);
+  color: var(--kit-ink);
+  font-size: var(--kit-text-m);
+  cursor: pointer;
+}
+
+.career-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.career-row:hover {
+  background: var(--kit-tint);
+}
+
+.career-row[data-quiet="true"] {
+  color: var(--kit-ink-dim);
+}
+
+.career-row[data-you="true"] {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+.career-row[aria-selected="true"] {
+  background: var(--kit-tint-brass);
+  box-shadow: inset calc(3 * var(--u)) 0 0 var(--kit-brass);
+}
+
+.career-list-group {
+  padding: var(--kit-space-4) var(--kit-space-4) var(--kit-space-1);
+  color: var(--kit-brass);
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+}
+
+.career-event-name[data-major="true"] {
+  font-weight: 700;
+}
+
+.career-state[data-state="entered"],
+.career-state[data-state="now"] {
+  color: var(--kit-good);
+}
+
+/* Whoever, or whatever, is beside the list. */
+.career-who {
+  display: flex;
+  align-items: center;
+  gap: var(--kit-space-4);
+}
+
+.career-who-text {
+  min-width: 0;
+}
+
+.career-who-name {
+  font-size: var(--kit-text-l);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.career-drops {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-1);
+}
+
+.career-drop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--kit-space-3);
+  padding: calc(3 * var(--u)) 0;
+  border-top: 1px solid var(--kit-edge);
+  font-size: var(--kit-text-s);
+}
+
+.career-drop-when {
+  grid-column: 1;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+}
+
+.career-drop-what {
+  grid-column: 1;
+}
+
+.career-drop-sum {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--kit-alarm);
+  font-weight: 700;
+}
+
+.career-open {
+  align-self: flex-start;
+  padding: calc(9 * var(--u)) calc(18 * var(--u)) calc(8 * var(--u));
+  font-size: var(--kit-text-s);
+}
+
+.career-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kit-space-3);
+}
+
+.hud .career-actions .hud-action {
+  margin: 0;
+  padding: calc(10 * var(--u)) calc(20 * var(--u)) calc(9 * var(--u));
+  font-size: var(--kit-text-s);
+}
+
+/* Tables of a few rows. */
+.career-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--kit-text-s);
+}
+
+.career-table th {
+  padding: calc(4 * var(--u)) var(--kit-space-3) calc(4 * var(--u)) 0;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.career-table td {
+  padding: calc(5 * var(--u)) var(--kit-space-3) calc(5 * var(--u)) 0;
+  border-top: 1px solid var(--kit-edge);
+  line-height: 1.25;
+  vertical-align: baseline;
+}
+
+.career-table tr[data-you="true"] td {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+.career-table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* A draw. */
+.career-draw {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+}
+
+.career-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kit-space-3);
+  min-width: 0;
+}
+
+.career-field-name {
+  flex: none;
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.career-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--kit-text-m);
+}
+
+.career-draw-body {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--kit-space-5);
+  min-height: 0;
+}
+
+.career-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+  width: calc(186 * var(--u));
+  padding: calc(4 * var(--u));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kit-ink-dim) transparent;
+}
+
+.career-section {
+  flex: 1 0 auto;
+  padding: calc(4 * var(--u)) var(--kit-space-3);
+  border: 0;
+  border-left: calc(3 * var(--u)) solid var(--kit-edge);
+  border-radius: 0 var(--kit-radius-s) var(--kit-radius-s) 0;
+  background: none;
+  color: var(--kit-ink-soft);
+  font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.career-section:hover {
+  background: var(--kit-tint);
+}
+
+.career-section[data-you="true"] .career-section-name {
+  color: var(--kit-brass-light);
+}
+
+.career-section[aria-current="true"] {
+  border-left-color: var(--kit-brass);
+  background: var(--kit-tint-brass);
+  color: var(--kit-ink);
+}
+
+.career-section-name,
+.career-section-who {
+  display: block;
+}
+
+.career-section-who {
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+}
+
+/* All columns are as high as the highest, also when that is more than the board: their lines must meet. */
+.career-tree {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto;
+  grid-auto-columns: minmax(calc(204 * var(--u)), 1fr);
+  grid-auto-flow: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--kit-space-3) var(--kit-space-4);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--kit-ink-dim) transparent;
+}
+
+.career-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.career-column-name {
+  flex: none;
+  padding: 0 0 var(--kit-space-1) calc(14 * var(--u));
+}
+
+/* Every match of a round is as high as its highest, so the lines between the rounds meet. */
+.career-column-cells {
+  display: grid;
+  flex: 1 1 auto;
+  grid-auto-rows: 1fr;
+}
+
+.career-cell {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  min-height: calc(52 * var(--u));
+  padding: calc(2 * var(--u)) calc(14 * var(--u));
+}
+
+/* The lines of the tree: out of a match to the middle between it and its neighbour, and into the next. */
+.career-cell[data-out]::after,
+.career-cell[data-in="true"]::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: calc(14 * var(--u));
+  border: 0 solid var(--kit-chalk-dim);
+}
+
+.career-cell[data-out]::after {
+  right: 0;
+}
+
+.career-cell[data-out="down"]::after {
+  top: 50%;
+  bottom: 0;
+  border-width: 1px 1px 0 0;
+}
+
+.career-cell[data-out="up"]::after {
+  top: 0;
+  bottom: 50%;
+  border-width: 0 1px 1px 0;
+}
+
+.career-cell[data-out="straight"]::after {
+  top: 50%;
+  border-width: 1px 0 0;
+}
+
+.career-cell[data-in="true"]::before {
+  left: 0;
+  top: 50%;
+  border-width: 1px 0 0;
+}
+
+.career-cell[data-way="true"]::after,
+.career-cell[data-came="true"]::before {
+  border-color: var(--kit-brass);
+  border-style: solid;
+  z-index: 1;
+}
+
+.career-cell[data-way="true"][data-out="down"]::after {
+  border-width: calc(2 * var(--u)) calc(2 * var(--u)) 0 0;
+}
+
+.career-cell[data-way="true"][data-out="up"]::after {
+  border-width: 0 calc(2 * var(--u)) calc(2 * var(--u)) 0;
+}
+
+.career-cell[data-way="true"][data-out="straight"]::after,
+.career-cell[data-came="true"]::before {
+  border-width: calc(2 * var(--u)) 0 0;
+}
+
+.career-match {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: calc(2 * var(--u)) var(--kit-space-2);
+  border: 1px solid var(--kit-edge);
+  border-radius: var(--kit-radius-s);
+  background: var(--kit-slate-deep);
+  color: var(--kit-chalk);
+  font: 600 var(--kit-text-s) / 1.2 var(--kit-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.career-match:hover {
+  border-color: var(--kit-brass);
+}
+
+.career-match[data-way="true"] {
+  border-color: var(--kit-brass);
+  background: var(--kit-slate);
+}
+
+.career-match-side {
+  display: grid;
+  grid-template-columns: calc(20 * var(--u)) minmax(0, 1fr) auto;
+  gap: calc(4 * var(--u));
+  min-height: 1.2em;
+  padding: calc(1.5 * var(--u)) 0;
+  color: var(--kit-chalk-dim);
+}
+
+.career-match-side[data-won="true"] {
+  color: var(--kit-chalk);
+  font-weight: 700;
+}
+
+.career-match-side[data-you="true"] {
+  color: var(--kit-brass-light);
+}
+
+.career-seed {
+  color: var(--kit-chalk-dim);
+  font-size: var(--kit-text-2xs);
+  text-align: right;
+  align-self: center;
+}
+
+.career-match-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.career-draw-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--kit-space-6);
+  min-height: calc(24 * var(--u));
+}
+
+.career-draw-foot:empty {
+  display: none;
+}
+
+.career-foot-side {
+  display: flex;
+  align-items: baseline;
+  gap: var(--kit-space-3);
+}
+
+.career-rounds {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--kit-space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.career-round {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.career-round-grid,
+.career-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(230 * var(--u)), 1fr));
+  gap: var(--kit-space-3) var(--kit-space-6);
+  padding: var(--kit-space-2);
+}
+
+.career-round .career-label {
+  margin: var(--kit-space-4) var(--kit-space-2) 0;
+}
+
+.career-groups {
+  margin-bottom: var(--kit-space-5);
+}
+
+.career-result {
+  padding: calc(4 * var(--u)) 0;
+  border-top: 1px solid var(--kit-edge);
+  font-size: var(--kit-text-s);
+}
+
+/*
+ * A page with little on it lies in the middle, like a sheet on a table. One that is too high for its
+ * window starts at the top and scrolls.
+ */
+.career-result-page,
+.career-match-page {
+  display: grid;
+  grid-template-columns: minmax(0, calc(1040 * var(--u)));
+  align-content: safe center;
+  justify-content: center;
+  gap: calc(20 * var(--u));
+}
+
+/* Results. */
+.career-result-slate {
+  position: relative;
+  padding: calc(20 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
+}
+
+/* A win is lit: a lamp over the score, and brass round the slate. */
+.career-result-slate[data-won="true"] {
+  outline: calc(2 * var(--u)) solid var(--kit-brass);
+  outline-offset: calc(3 * var(--u));
+}
+
+.career-result-slate[data-won="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    60% 90% at 50% 0%,
+    var(--kit-tint-brass),
+    var(--kit-tint-brass) 20%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.career-result-where,
+.career-result-title {
+  text-align: center;
+}
+
+.career-result-title {
+  margin: 0;
+  color: var(--kit-chalk-dim);
+  font: 400 var(--kit-text-2xl) / 1.15 var(--kit-font-sign);
+}
+
+[data-won="true"] > .career-result-title {
+  color: var(--kit-brass-light);
+}
+
+.career-result-far {
+  color: var(--kit-chalk);
+  font-size: var(--kit-text-4xl);
+}
+
+.career-final {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--kit-space-6);
+  margin: var(--kit-space-4) 0 var(--kit-space-5);
+}
+
+.career-final-side {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--kit-space-4);
+  min-width: 0;
+}
+
+.career-final-side:last-child {
+  flex-direction: row;
+}
+
+.career-final-side .career-face {
+  flex: none;
+  width: calc(76 * var(--u));
+  height: calc(76 * var(--u));
+}
+
+.career-final-name {
+  min-width: 0;
+  font-size: var(--kit-text-xl);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.career-final-side:first-child .career-final-name {
+  color: var(--kit-brass-light);
+  text-align: right;
+}
+
+.career-final-score {
+  font-size: calc(1.5 * var(--kit-text-5xl));
+  line-height: 0.95;
+}
+
+[data-won="false"] .career-final-score {
+  color: var(--kit-chalk-dim);
+}
+
+.career-result-halves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--kit-space-5) calc(44 * var(--u));
+  margin-top: var(--kit-space-4);
+}
+
+.career-result-halves .career-figures {
+  margin: 0;
+}
+
+.career-compared[data-better="true"] {
+  color: var(--kit-brass-light);
+  font-weight: 700;
+}
+
+.career-event-rounds :is(th, td) {
+  padding-right: var(--kit-space-2);
+}
+
+/* The day and the money. */
+.career-event-rounds td:nth-child(even) {
+  white-space: nowrap;
+}
+
+.career-event-rounds :is(th, td):last-child,
+.career-compare :is(th, td):not(:first-child),
+.career-path :is(th, td):last-child {
+  text-align: right;
+}
+
+/* A long name goes on in the next line before it pushes the last column out. */
+.career-compare th:not(:first-child),
+.career-path td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
+.career-path-score[data-won="false"] {
+  color: var(--kit-alarm);
+}
+
+.career-result-notes,
+.career-result-page > .career-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--kit-space-1) var(--kit-space-6);
+  text-align: center;
+}
+
+.career-result-page > .career-actions {
+  align-items: center;
+}
+
+.career-result-sums {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(44 * var(--u));
+  padding: 0 calc(34 * var(--u));
+}
+
+/* Before a match: the two of them, and between them what it is about. */
+.career-match-page {
+  grid-template-columns: minmax(0, calc(1180 * var(--u)));
+}
+
+.career-versus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: calc(28 * var(--u));
+}
+
+.career-versus-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kit-space-2);
+  text-align: center;
+}
+
+.career-match-event {
+  margin: 0;
+  font: 400 var(--kit-text-2xl) / 1.15 var(--kit-font-sign);
+}
+
+.career-match-round {
+  color: var(--kit-brass);
+  font: 400 var(--kit-text-xl) / 1.2 var(--kit-font-sign);
+}
+
+.career-versus-middle .career-figures {
+  width: 100%;
+  margin: var(--kit-space-4) 0;
+}
+
+.career-versus-middle .career-figure:last-child {
+  border-bottom: 1px solid var(--kit-edge);
+}
+
+.career-versus-middle .career-figure dd {
+  font-size: var(--kit-text-l);
+}
+
+.career-side-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: calc(20 * var(--u)) calc(24 * var(--u));
+  text-align: center;
+}
+
+.career-side-card .career-face,
+.career-licence .career-face {
+  flex: none;
+  width: calc(124 * var(--u));
+  height: calc(124 * var(--u));
+  margin-bottom: var(--kit-space-3);
+}
+
+.career-side-card .career-figures {
+  width: 100%;
+  margin: var(--kit-space-3) 0 0;
+}
+
+.career-ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: calc(28 * var(--u));
+}
+
+.career-way {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+  text-align: center;
+}
+
+.career-match-page > .career-field {
+  justify-content: center;
+}
+
+/* Somebody's page, and one's own history. */
+.career-person {
+  display: grid;
+  grid-template-columns: calc(280 * var(--u)) minmax(0, calc(1000 * var(--u)));
+  align-content: safe center;
+  align-items: start;
+  gap: calc(36 * var(--u));
+}
+
+/* With nothing on record it is as small as what there is to say. */
+.career-person[data-bare="true"] {
+  grid-template-columns: calc(280 * var(--u)) minmax(0, calc(460 * var(--u)));
+  align-items: center;
+  justify-content: center;
+}
+
+.career-person-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(320 * var(--u)), 1fr));
+  align-items: start;
+  gap: var(--kit-space-5) calc(32 * var(--u));
+}
+
+[data-text-size="largest"] .career-person-parts {
+  grid-template-columns: repeat(auto-fit, minmax(calc(400 * var(--u)), 1fr));
+}
+
+.career-person-part {
+  min-width: 0;
+}
+
+.career-person-part > .career-label {
+  margin-bottom: var(--kit-space-2);
+  color: var(--kit-brass);
+}
+
+.career-person-title {
+  padding: calc(4 * var(--u)) 0;
+  font-size: var(--kit-text-s);
+}
+
+.career-person-parts .career-table :is(th, td):last-child {
+  text-align: right;
+}
+
+.career-person-who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kit-space-2);
+}
+
+.career-person-who .career-face {
+  width: calc(150 * var(--u));
+  height: calc(150 * var(--u));
+}
+
+.career-person-name {
+  margin: var(--kit-space-2) 0 0;
+  font: 400 var(--kit-text-xl) / 1.15 var(--kit-font-sign);
+}
+
+.career-person-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-5);
+  min-width: 0;
+}
+
+.career-person-more .career-figures {
+  grid-template-columns: repeat(auto-fill, minmax(calc(210 * var(--u)), 1fr));
+  column-gap: var(--kit-space-6);
+}
+
+.career-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-6);
+}
+
+.career-curves {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(48 * var(--u));
+}
+
+.career-curve {
+  margin: 0;
+}
+
+.career-curve-plot {
+  position: relative;
+  height: calc(120 * var(--u));
+  margin: calc(26 * var(--u)) calc(10 * var(--u)) var(--kit-space-3);
+}
+
+.career-curve-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  will-change: transform;
+}
+
+.career-curve-rule,
+.career-curve-line {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.career-curve-rule {
+  stroke: var(--kit-edge);
+  stroke-width: 1px;
+}
+
+.career-curve-line {
+  stroke: var(--kit-brass);
+  stroke-width: calc(2 * var(--u));
+}
+
+.career-curve-dot {
+  position: absolute;
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  margin: calc(-5 * var(--u));
+  border-radius: 50%;
+  background: var(--kit-brass);
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--kit-wood-dark);
+}
+
+.career-curve-number {
+  position: absolute;
+  bottom: calc(14 * var(--u));
+  color: var(--kit-ink);
+  font-size: var(--kit-text-s);
+  white-space: nowrap;
+}
+
+.career-curve-number[data-side="left"] {
+  right: 0;
+}
+
+.career-curve-number[data-side="right"] {
+  left: 0;
+}
+
+.career-curve-number[data-side="below"] {
+  top: calc(14 * var(--u));
+  bottom: auto;
+  left: 0;
+  line-height: 1;
+}
+
+/* Room for that number between the line and the seasons under it. */
+.career-curve-plot[data-below="true"] {
+  margin-bottom: calc(14 * var(--u) + var(--kit-text-s));
+}
+
+.career-curve-number[data-side="middle"] {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.career-curve-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+}
+
+.career-history > .career-figures {
+  flex: none;
+  grid-template-columns: repeat(auto-fill, minmax(calc(210 * var(--u)), 1fr));
+  column-gap: var(--kit-space-6);
+  margin: 0;
+}
+
+.career-history > .career-history-ways {
+  align-self: flex-start;
+}
+
+/* Training. */
+.career-training {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-content: start;
+  gap: calc(20 * var(--u)) calc(28 * var(--u));
+}
+
+.career-training-drills {
+  grid-column: 1 / -1;
+}
+
+.career-training-drills > .career-label {
+  margin-bottom: var(--kit-space-3);
+}
+
+.career-training-hand > .career-part-top {
+  margin-bottom: var(--kit-space-4);
+}
+
+.career-attributes {
+  display: grid;
+  gap: var(--kit-space-3);
+}
+
+.career-attribute {
+  display: grid;
+  grid-template-columns: calc(118 * var(--u)) calc(34 * var(--u)) calc(44 * var(--u)) minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--kit-space-3);
+}
+
+.career-attribute-value {
+  font-weight: 700;
+  text-align: right;
+}
+
+.career-attribute-gained {
+  color: var(--kit-good);
+  font-size: var(--kit-text-s);
+}
+
+.career-attribute-text {
+  grid-column: 1 / -1;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-xs);
+}
+
+.career-training-plan .career-heading {
+  margin-bottom: var(--kit-space-3);
+}
+
+.career-training-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+}
+
+/* Money. */
+.career-money {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: calc(28 * var(--u));
+}
+
+.career-account {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.career-account > * {
+  flex: none;
+}
+
+.career-debt {
+  color: var(--kit-claret);
+  font-size: var(--kit-text-s);
+}
+
+.career-account > .career-account-pages {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.career-account-pages > .career-label {
+  margin-top: var(--kit-space-4);
+}
+
+.career-sums {
+  margin-top: var(--kit-space-3);
+}
+
+.career-sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--kit-space-3);
+  padding: calc(4 * var(--u)) var(--kit-space-1);
+  border-top: 1px solid var(--kit-card-edge);
+  font-size: var(--kit-text-s);
+}
+
+.career-sum-amount {
+  grid-row: 1;
+  grid-column: 2;
+  font-weight: 700;
+}
+
+.career-sum[data-tone="out"] .career-sum-amount {
+  color: var(--kit-claret);
+}
+
+.career-sum-when {
+  grid-column: 1;
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-xs);
+}
+
+.career-money-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+  min-width: 0;
+}
+
+.career-offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto calc(124 * var(--u));
+  align-items: center;
+  gap: calc(2 * var(--u)) var(--kit-space-4);
+  padding: calc(7 * var(--u)) var(--kit-space-1);
+  border-top: 1px solid var(--kit-edge);
+}
+
+.career-offer-name {
+  font-size: var(--kit-text-m);
+  font-weight: 700;
+}
+
+.career-offer-price {
+  color: var(--kit-brass-light);
+  font-size: var(--kit-text-s);
+  text-align: right;
+}
+
+.career-offer-text {
+  grid-row: 2;
+  grid-column: 1 / 3;
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+  line-height: 1.3;
+}
+
+.hud .career-buy {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  align-self: center;
+  margin: 0;
+  padding: calc(8 * var(--u)) var(--kit-space-2) calc(7 * var(--u));
+  font-size: var(--kit-text-s);
+  letter-spacing: 0.04em;
+}
+
+/* Only marked as off, so it has the focus, and what it says can be read with the keys. */
+.hud .career-buy[aria-disabled="true"] {
+  border: 1px dashed var(--kit-edge);
+  background: transparent;
+  color: var(--kit-ink-dim);
+  transform: none;
+  cursor: default;
+}
+
+.hud .career-buy[aria-disabled="true"]:not(:focus-visible) {
+  box-shadow: none;
+}
+
+/* Messages. */
+.career-letter {
+  padding: calc(24 * var(--u)) calc(26 * var(--u));
+  min-height: calc(320 * var(--u));
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+.career-letter[hidden] {
+  display: none;
+}
+
+.career-messages {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-rows: fit-content(100%);
+  align-content: center;
+}
+
+.career-letter-from {
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.career-letter-text {
+  font-size: var(--kit-text-m);
+  line-height: 1.45;
+}
+
+.career-answer-quiet {
+  border-color: var(--kit-card-edge);
+  background: none;
+  box-shadow: none;
+}
+
+/* Making a player. */
+.career-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(320 * var(--u));
+  align-items: start;
+  gap: calc(36 * var(--u));
+}
+
+.career-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-4);
+}
+
+.career-create-form > .career-part-top:not(:first-child) {
+  margin-top: var(--kit-space-4);
+}
+
+.career-create-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(250 * var(--u)), 1fr));
+  align-items: start;
+  gap: var(--kit-space-3) var(--kit-space-6);
+}
+
+/* Read from the top of a column to its end, as up and down go through them. */
+.career-create-facts,
+.career-create-face {
+  columns: 3 calc(250 * var(--u));
+  column-gap: var(--kit-space-6);
+  margin-bottom: calc(-1 * var(--kit-space-3));
+}
+
+.career-create-facts > .career-field,
+.career-create-face > .career-field {
+  margin-bottom: var(--kit-space-3);
+  break-inside: avoid;
+}
+
+.career-input {
+  width: 0;
+}
+
+.career-create-form .career-select {
+  flex: 0 1 calc(160 * var(--u));
+}
+
+.career-problem {
+  padding-top: var(--kit-space-1);
+  color: var(--kit-alarm);
+  font-size: var(--kit-text-s);
+  text-align: right;
+}
+
+.career-create-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-5);
+}
+
+.career-licence {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kit-space-1);
+  padding: calc(22 * var(--u)) calc(24 * var(--u)) calc(26 * var(--u));
+  text-align: center;
+}
+
+.career-licence-head {
+  margin-bottom: var(--kit-space-3);
+  color: var(--kit-claret);
+  font-size: var(--kit-text-s);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.career-licence-name {
+  font: 400 var(--kit-text-xl) / 1.15 var(--kit-font-sign);
+}
+
+.career-licence-level {
+  margin-top: var(--kit-space-3);
+  padding-top: var(--kit-space-3);
+  border-top: 1px solid var(--kit-card-edge);
+  color: var(--kit-card-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+/* A career that can't be opened. */
+.career-trouble {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--kit-space-4);
+  max-width: calc(560 * var(--u));
+  margin: auto;
+}
+
+/* A question over the page. */
+.career-ask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kit-backdrop);
+}
+
+.career-ask-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kit-space-3);
+  width: calc(520 * var(--u));
+  max-width: calc(100% - 32 * var(--u));
+  max-height: calc(100% - 32 * var(--u));
+  padding: calc(20 * var(--u)) calc(24 * var(--u));
+  background-color: var(--kit-panel-strong);
+}
+
+.career-answers {
+  min-height: 0;
+  padding: calc(4 * var(--u));
+}
+
+.career-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--kit-space-4);
+  width: 100%;
+  padding: calc(6 * var(--u)) var(--kit-space-3);
+  border: 0;
+  border-top: 1px solid var(--kit-edge);
+  background: none;
+  color: var(--kit-ink);
+  font: 600 var(--kit-text-m) / 1.2 var(--kit-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.career-answer:hover {
+  background: var(--kit-tint);
+}
+
+.career-answer[data-picked="true"] .career-answer-name {
+  color: var(--kit-brass-light);
+}
+
+.career-answer:disabled {
+  color: var(--kit-ink-dim);
+  cursor: default;
+}
+
+.career-answer-text,
+.career-answer-also {
+  color: var(--kit-ink-soft);
+  font-size: var(--kit-text-s);
+}
+
+.career-answer-text {
+  grid-row: 2;
+}
+
+.career-answer-also {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+}
+
+/* Squarer windows: one column, and the page scrolls. */
+@media (max-aspect-ratio: 149 / 100) {
+  .career-office,
+  .career-money,
+  .career-training,
+  .career-create,
+  .career-messages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .career-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .career-versus {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--kit-space-5);
+  }
+
+  .career-versus-middle {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .career-ways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--kit-space-5);
+  }
+
+  /* The account is as high as it is, and the page scrolls. */
+  .career-money {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* The sections stand over the tree, which needs all the width. */
+  .career-draw-body {
+    flex-direction: column;
+    gap: var(--kit-space-3);
+  }
+
+  .career-rail:not([hidden]) {
+    flex-flow: row wrap;
+    width: auto;
+  }
+
+  .career-rail .career-section {
+    flex: 1 0 auto;
+    border-left: 0;
+    border-bottom: calc(3 * var(--u)) solid var(--kit-edge);
+    border-radius: var(--kit-radius-s) var(--kit-radius-s) 0 0;
+    text-align: center;
+  }
+
+  .career-rail .career-section[aria-current="true"] {
+    border-bottom-color: var(--kit-brass);
+  }
+
+  .career-rail .career-section-who {
+    display: none;
+  }
+
+  .career-tree {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .career-nav-button {
+    padding-inline: var(--kit-space-3);
+    font-size: var(--kit-text-s);
+  }
+
+  .career-stands {
+    gap: var(--kit-space-5);
+  }
+
+  .career-create-side {
+    position: static;
+  }
+
+  .career-person,
+  .career-person[data-bare="true"] {
+    grid-template-columns: calc(230 * var(--u)) minmax(0, 1fr);
+    gap: var(--kit-space-6);
+  }
+}
+
+/* As high as wide, or higher: the tree does without the seeds. */
+@media (max-aspect-ratio: 1 / 1) {
+  .career-tree {
+    padding-inline: var(--kit-space-1);
+  }
+
+  .career-tree .career-seed {
+    display: none;
+  }
+
+  .career-tree .career-match-side {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .career-tree .career-cell {
+    padding-inline: calc(8 * var(--u));
+  }
+
+  .career-cell[data-out]::after,
+  .career-cell[data-in="true"]::before {
+    width: calc(8 * var(--u));
+  }
+}

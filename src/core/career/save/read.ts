@@ -31,6 +31,7 @@ import {
   type DrillBest,
   type DrillInPlay,
   type DrillResult,
+  type EventMoney,
   type EventReport,
   type Gains,
   GEAR_PARTS,
@@ -393,12 +394,18 @@ const detailedLine: Read<MatchLine> = (value, path) => {
 
 const place = maybe(whole(1, 10_000));
 
-const eventReport = fields<EventReport>({
-  event,
-  matches: list(detailedLine, 100),
-  place: pair(place),
-  over: readBoolean,
-});
+const eventMoney = fields<EventMoney>({ paid: count, prize: count, tax: count });
+
+const eventReport: Read<EventReport> = (value, path) => {
+  const o = readObject(value, path, ["event", "matches", "place", "over"], ["money"]);
+  return {
+    event: event(o.event, `${path}.event`),
+    matches: list(detailedLine, 100)(o.matches, `${path}.matches`),
+    place: pair(place)(o.place, `${path}.place`),
+    over: readBoolean(o.over, `${path}.over`),
+    ...(o.money === undefined ? {} : { money: eventMoney(o.money, `${path}.money`) }),
+  };
+};
 
 const weekReport = fields<WeekReport>({
   season,
@@ -524,7 +531,7 @@ const world: Read<World> = (value, path) => {
   return found;
 };
 
-const career = fields<Career>({
+const always = fields<Omit<Career, "noOpensUntil">>({
   version: (v, p) => {
     if (v !== CAREER_VERSION) throw new DataError(`${p} must be ${CAREER_VERSION}`);
     return CAREER_VERSION;
@@ -555,6 +562,14 @@ const career = fields<Career>({
   season: seasonSoFar,
   history: list(seasonRecord, 1000),
 });
+
+const career: Read<Career> = (value, path) => {
+  if (typeof value !== "object" || value === null || !("noOpensUntil" in value)) {
+    return always(value, path);
+  }
+  const { noOpensUntil, ...rest } = value;
+  return { ...always(rest, path), noOpensUntil: count(noOpensUntil, `${path}.noOpensUntil`) };
+};
 
 /** Reads a career, and checks that its parts belong together. Throws a `RangeError` where they don't. */
 export function readCareer(value: unknown): Career {

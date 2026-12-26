@@ -4,14 +4,16 @@ import { isDecidingLeg, OPPONENT, PLAYER, type Side } from "../match/score";
 import type { MatchSetup } from "../match/setup";
 import { type LegTally, statsOf } from "../match/tally";
 import type { EventId, EventKind, EventPlan } from "../tour/types";
-import type {
-  Bests,
-  Career,
-  EventReport,
-  MatchLine,
-  MatchNumbers,
-  SeasonResult,
-  SeasonStats,
+import {
+  type Bests,
+  type Career,
+  type EventMoney,
+  type EventReport,
+  type MatchLine,
+  type MatchNumbers,
+  type SeasonResult,
+  type SeasonStats,
+  SLOTS,
 } from "../types";
 import { round2 } from "../world/people";
 
@@ -117,8 +119,8 @@ export function betterOf(bests: Bests, { legs }: Pick<CareerMatch, "legs">): Bes
   };
 }
 
-/** How many events' reports are kept: the one being played and the one before. */
-export const KEPT_EVENTS = 2;
+/** How many events' reports are kept: as many as a week can end, one for each of its slots. */
+export const KEPT_EVENTS = SLOTS;
 
 /** Both players' numbers in a match, the player's first. */
 export function numbersOf(legs: readonly LegRecord[]): readonly [MatchNumbers, MatchNumbers] {
@@ -131,22 +133,35 @@ export function numbersOf(legs: readonly LegRecord[]): readonly [MatchNumbers, M
   return [of(PLAYER), of(OPPONENT)];
 }
 
-/** The reports with one more match. `place` is where the player stands before it. */
+/** The reports with one more match. `place` is where the player stands before it, and `paid` what they paid. */
 export function reported(
   { events, matches }: Pick<Career, "events" | "matches">,
   line: MatchLine,
   place: number | null,
+  paid: number,
 ): readonly EventReport[] {
   const { event } = line;
   const report = events.find((e) => e.event === event) ?? {
     event,
-    // Rounds from before two other events have lost their numbers.
+    // Rounds from before so many other events have lost their numbers.
     matches: matches.filter((m) => m.event === event),
     place: [place, null] as const,
     over: false,
   };
   const others = events.filter((e) => e.event !== event);
-  return [...others, { ...report, matches: [...report.matches, line] }].slice(-KEPT_EVENTS);
+  const money = { prize: 0, tax: 0, ...report.money, paid };
+  return [...others, { ...report, matches: [...report.matches, line], money }].slice(-KEPT_EVENTS);
+}
+
+/** The reports with what an event paid the player. */
+export function rewarded(
+  events: readonly EventReport[],
+  event: EventId,
+  won: Pick<EventMoney, "prize" | "tax">,
+): readonly EventReport[] {
+  return events.map((e) =>
+    e.event !== event || e.money === undefined ? e : { ...e, money: { ...e.money, ...won } },
+  );
 }
 
 /** The reports once the events in `ended` are over, with the player's place after them. */

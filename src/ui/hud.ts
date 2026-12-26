@@ -139,6 +139,8 @@ export interface HudOptions {
   readonly onBack?: () => void;
   /** Called when the player opens the record book, on the title. */
   readonly onOpenBook?: () => void;
+  /** Called when the player goes to the career, on the title. The title only offers it when it is given. */
+  readonly onCareer?: () => void;
   /** Called when the player starts the lesson, on the title. */
   readonly onStartLesson?: () => void;
   /**
@@ -364,6 +366,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     onQuitToMenu: () => options.onQuitToMenu?.(),
     onSettings: () => panel.open(),
     onOpenBook: () => options.onOpenBook?.(),
+    onCareer: options.onCareer,
     onStartLesson: () => options.onStartLesson?.(),
     onStartDaily: (day) => options.onStartDaily?.(day),
   });

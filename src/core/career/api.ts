@@ -44,8 +44,10 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most. `waiting` says which it was. One of the messages comes once for the
-   * opens of a season, when the player is ready for one and in none (`opens-ready`).
+   * asks something, a year at most. One of the messages comes once for the opens of a season, when the
+   * player is ready for one and in none (`opens-ready`). It also stops where there is an open to ask about
+   * in an empty break of the pub league (`OpenTip.asks`), unless that was so before. `waiting` says which
+   * it was.
    */
   goToNextEvent(career: Career): Career;
 
@@ -75,6 +77,10 @@ export interface CareerApi {
    * card, and the player could go and pay. `setPlan` with "open" added to `plan.enter` enters them all.
    */
   openTip(career: Career): OpenTip | null;
+  /** The pub league's break while the player has nothing to play until it is over, or null. */
+  emptyBreak(career: Career): EmptyBreak | null;
+  /** No opens until the pub league is back: `OpenTip.asks` is false for the rest of its break. */
+  turnDownOpens(career: Career): Career;
 
   // The match that is due
   /** Everything about the match that is due, or null. */
@@ -176,6 +182,19 @@ export interface OpenTip {
   readonly pubRests: boolean;
   /** Whether the message `opens-ready` came this week, so that nobody asks about the opens twice. */
   readonly justTold: boolean;
+  /**
+   * Whether to ask the player about it now: the league rests, they have nothing to play until it is back
+   * (`emptyBreak`), they haven't turned the opens down in this break, and no message has just asked them.
+   */
+  readonly asks: boolean;
+}
+
+/** No night of the pub league in the coming four weeks, and nothing entered or planned before the next. */
+export interface EmptyBreak {
+  /** The night the league is back with. */
+  readonly back: EventPlan;
+  /** The next open, when it and all others of the coming weeks cost more than there is. Null otherwise. */
+  readonly tooDear: EventPreview | null;
 }
 
 export interface DueMatch {

@@ -22,6 +22,7 @@ import { personOf } from "../world/find";
 import { round2 } from "../world/people";
 import { opponentProfile } from "../world/strength";
 import type { PersonId } from "../world/types";
+import { bookingOf } from "./entries";
 import {
   addStats,
   betterOf,
@@ -177,7 +178,12 @@ function finish(
     form: formOf(career.form * 0.96 + 0.8 * surprise + (won ? 0.2 : -0.2)),
     playedLegs: trimPlayedLegs([...career.playedLegs, ...playedLegsOf({ setup, legs })]),
     matches: [...career.matches, line],
-    events: reported(career, { ...line, numbers: numbersOf(legs) }, placeOf(tour, world)),
+    events: reported(
+      career,
+      { ...line, numbers: numbersOf(legs) },
+      placeOf(tour, world),
+      bookingOf(career, due.event)?.paid ?? 0,
+    ),
     meetings: met(career.meetings, due.opponent, won),
     bests: betterOf(career.bests, { legs }),
     season: {

@@ -1,0 +1,614 @@
+import type { Career, MatchMode } from "../../core/career/types";
+import { bindingsRevision, type Control, isKey, keyLabel, padLabel } from "../../platform/bindings";
+import type { ControlsView, MenuPress } from "../../platform/controls";
+import type { SettingsStore } from "../../platform/settings";
+import type { ListenPad } from "../binding-rows";
+import { promptsOf } from "../controls-model";
+import { createFocusSystem } from "../focus";
+import { button, el, text } from "../menu-parts";
+import { createSettingsPanel } from "../settings-panel";
+import { calendarPage } from "./calendar-page";
+import { nextSeed } from "./create-model";
+import { createPage } from "./create-page";
+import { drawPage } from "./draw-page";
+import { createFades } from "./fades";
+import type { Kept, Trouble } from "./keeper";
+import { matchPage } from "./match-page";
+import { messagesPage } from "./messages-page";
+import { moneyPage } from "./money-page";
+import { stripOf } from "./office-model";
+import { askOpen, officePage } from "./office-page";
+import type { Hands, Page, PageView, Question } from "./page";
+import { box, face, line } from "./parts";
+import { historyPage, playerPage } from "./player-page";
+import { rankingsPage } from "./rankings-page";
+import { endedSince } from "./results-model";
+import { eventResultPage, matchResultPage } from "./results-page";
+import type { CareerSource } from "./source";
+import { lookIn } from "./source-look";
+import { trainingPage } from "./training-page";
+import "./career.css";
+
+/**
+ * The career's screens: one page at a time between a bar that says who the player is and where they stand,
+ * and one that leads everywhere. It knows no scene and no save. What changes the career goes out through
+ * `keep`, and a match at the board through `onMatch`.
+ *
+ * Escape and the gamepad's button for it go back page by page to the office, and from there out of the
+ * career. The pages stay as they were left, so back is where the player was.
+ */
+export interface Desk {
+  /** Shows the controls of the device the player used last. Call it on every frame. */
+  controls(view: ControlsView): void;
+  press(press: MenuPress): void;
+  settingsOpen(): boolean;
+  /** Goes to a page, as a press on the way there does. */
+  go(page: Page): void;
+  career(): Career | null;
+  dispose(): void;
+}
+
+/** What there is to open: a career, none yet, or one that can't be opened now. */
+export interface Opening {
+  readonly career: Career | null;
+  readonly note: string | null;
+  readonly trouble: Trouble | null;
+}
+
+export interface DeskOptions extends Pick<CareerSource, "api" | "tour"> {
+  readonly settings: SettingsStore;
+  /** The career to go on with, or null to make a player first. */
+  readonly career: Career | null;
+  /** The seed of a new career. */
+  readonly seed: string;
+  /** Where it opens. The office by default. */
+  readonly page?: Page;
+  /** Keeps the career, after every change. `fresh` is a new one, in the place of whatever was there. */
+  readonly keep?: (career: Career, fresh: boolean) => Kept;
+  /** Said over the page from the start: what is wrong with the save. */
+  readonly note?: string | null;
+  /** Why the career that is there can't be opened. Then nobody new is made before the player says so. */
+  readonly trouble?: Trouble | null;
+  /** Tries again to open it. */
+  readonly reopen?: () => Opening;
+  /** Goes to the board with the career's match. Left out, matches can only be simulated. */
+  readonly onMatch?: (career: Career) => void;
+  /** Leaves the career for the title. */
+  readonly onQuit?: () => void;
+  readonly listenPad?: ListenPad;
+  readonly onFocusMove?: () => void;
+}
+
+const NAV: readonly { readonly page: Page; readonly name: string }[] = [
+  { page: { kind: "office" }, name: "Office" },
+  { page: { kind: "calendar" }, name: "Calendar" },
+  { page: { kind: "rankings" }, name: "Rankings" },
+  { page: { kind: "draw" }, name: "Draws" },
+  { page: { kind: "training" }, name: "Training" },
+  { page: { kind: "money" }, name: "Money" },
+  { page: { kind: "history" }, name: "You" },
+];
+
+/** What can have the focus on a page. */
+const CONTROLS = 'button, input, select, [tabindex="0"]';
+/** How far a press scrolls a page, as a share of what is in view. */
+const PAGE_SCROLL = 0.4;
+
+export function createDesk(root: HTMLElement, options: DeskOptions): Desk {
+  const { api, tour, settings } = options;
+  let career = options.career;
+  let trouble = options.trouble ?? null;
+  let seed = options.seed;
+  /** What couldn't be saved, whether it is a new career, and what is saved instead. */
+  let unsaved: {
+    readonly career: Career;
+    readonly fresh: boolean;
+    readonly from: Career | null;
+  } | null = null;
+  let saved = options.career;
+  const hud = el("div", "hud career", "hud");
+  const top = el("header", "career-top", "career-top");
+  const stage = el("main", "career-stage");
+  const nav = el("nav", "career-nav", "career-nav");
+  nav.setAttribute("aria-label", "Career");
+  const note = el("p", "career-note", "career-note");
+  note.setAttribute("role", "status");
+  const desk = box("career-desk", box("career-head", top, note), stage, nav);
+  const ask = el("div", "hud-screen career-ask", "career-question");
+  ask.hidden = true;
+  const prompts = el("div", "hud-prompts", "pad-prompts");
+  prompts.hidden = true;
+  hud.append(desk, ask, prompts);
+  const fades = createFades(desk);
+  root.append(hud);
+
+  /** The pages from the office to the one on show, as they were left. */
+  let trail: { readonly page: Page; readonly view: PageView; step: number }[] = [];
+  const here = (): PageView | undefined => trail.at(-1)?.view;
+
+  const source = (): CareerSource => {
+    if (career === null) throw new Error("there is no career yet");
+    return { career, api, tour };
+  };
+  const make = (page: Page): PageView => {
+    switch (page.kind) {
+      case "office":
+        return officePage(hands, page);
+      case "messages":
+        return messagesPage(hands, page);
+      case "calendar":
+        return calendarPage(hands, page);
+      case "rankings":
+        return rankingsPage(hands, page);
+      case "draw":
+        return drawPage(hands, page);
+      case "match":
+        return matchPage(hands, page);
+      case "match-result":
+        return matchResultPage(hands, page);
+      case "event-result":
+        return eventResultPage(hands, page);
+      case "player":
+        return playerPage(hands, page);
+      case "history":
+        return historyPage(hands, page);
+      case "training":
+        return trainingPage(hands, page);
+      case "money":
+        return moneyPage(hands, page);
+    }
+  };
+  const say = (words: string | null): void => {
+    note.hidden = words === null;
+    text(note, words ?? "");
+  };
+  say(options.note ?? null);
+  /** Takes over a career that has changed, and keeps it. */
+  const take = (next: Career, fresh: boolean): void => {
+    const over = fresh || unsaved?.fresh === true;
+    const kept = options.keep?.(next, over);
+    career = kept?.career ?? next;
+    if (kept === undefined) return;
+    say(kept.note);
+    if (kept.saved) [unsaved, saved] = [null, career];
+    else unsaved = { career, fresh: over, from: over ? null : saved };
+  };
+  /** Leaves for the title. What isn't saved is tried once more, and nothing is dropped without asking. */
+  const quit = (): void => {
+    if (options.onQuit === undefined) return;
+    if (unsaved !== null) {
+      const mine = unsaved.career;
+      take(mine, false);
+      if (career !== mine) {
+        // Another window has the career. The player sees that before they go.
+        enter();
+        return;
+      }
+      // From the page that makes somebody new, back to who is still there.
+      if (nav.hidden) enter();
+      else showPage(false);
+    }
+    if (unsaved === null) {
+      options.onQuit();
+      return;
+    }
+    const { from } = unsaved;
+    openQuestion({
+      title: "Your career isn't saved",
+      text:
+        from === null
+          ? "Nothing of it is. If you go now, it's gone."
+          : `If you go now, you come back to season ${from.world.season}, week ${from.world.week}, and what you did since is gone.`,
+      close: "Stay here",
+      answers: [
+        { id: "again", name: "Try to save it again", pick: quit },
+        { id: "drop", name: "Go to the title without it", pick: () => options.onQuit?.() },
+      ],
+    });
+  };
+  const showPage = (focus: boolean): void => {
+    const now = trail.at(-1);
+    if (now === undefined) return;
+    const { view, page } = now;
+    if (view.element.parentElement !== stage) stage.replaceChildren(view.element);
+    const step = career?.step ?? 0;
+    if (now.step !== step) {
+      now.step = step;
+      view.draw();
+    }
+    hud.dataset.page = page.kind;
+    drawTop(view.title);
+    for (const [i, b] of tabs.entries()) {
+      b.setAttribute("aria-current", NAV[i]?.page.kind === page.kind ? "page" : "false");
+    }
+    if (focus) view.first?.()?.focus();
+  };
+
+  const change = (to: (career: Career) => Career): void => {
+    if (career === null) return;
+    const next = to(career);
+    if (next === career) return;
+    take(next, false);
+    // Every page of the trail is drawn anew as it is shown again (`step`).
+    showPage(false);
+  };
+  const go = (page: Page): void => {
+    if (page.kind === "office") trail = trail.slice(0, 1);
+    // From the bar the way back is to the office, however far the player has gone.
+    else trail = [...trail, { page, view: make(page), step: -1 }];
+    showPage(true);
+  };
+  const back = (): void => {
+    if (trail.length <= 1) {
+      quit();
+      return;
+    }
+    trail = trail.slice(0, -1);
+    showPage(true);
+  };
+  /** Where the career has got to after a match or a step of the week: its result, or the office. */
+  const arrive = (before: Career, match = false): void => {
+    if (career === null) return;
+    trail = trail.slice(0, 1);
+    if (match) {
+      go({ kind: "match-result" });
+      return;
+    }
+    // All that ended since, however many weeks that was.
+    const events = endedSince(source(), before.world);
+    if (events.length > 0) go({ kind: "event-result", events });
+    else showPage(true);
+  };
+  /** On to the next tournament. A stop in the pub league's break says why, and what there is to do. */
+  const playOn = (): void => {
+    if (career === null) return;
+    const before = career;
+    change((c) => api.goToNextEvent(c));
+    arrive(before);
+    if (trail.length === 1 && api.waiting(career).kind === "week") askOpen(hands, playOn);
+  };
+  const hands: Hands = {
+    source,
+    change,
+    go,
+    back,
+    board: options.onMatch !== undefined,
+    goOn() {
+      if (career === null) return;
+      const before = career;
+      const waiting = api.waiting(career);
+      if (waiting.kind === "match") go({ kind: "match" });
+      else if (waiting.kind === "message") go({ kind: "messages", message: waiting.message.id });
+      else if (waiting.kind === "week") {
+        change((c) => api.goOn(c));
+        arrive(before);
+      }
+    },
+    skip() {
+      if (career === null) return;
+      if (!askOpen(hands, playOn)) playOn();
+    },
+    takeOn(mode: MatchMode) {
+      if (career === null) return;
+      const before = career;
+      change((c) => api.takeOn(c, mode));
+      if (career.match !== null) options.onMatch?.(career);
+      else arrive(before, true);
+    },
+    startAnew() {
+      seed = nextSeed(options.seed, career?.world.seed ?? null);
+      career = null;
+      enter();
+    },
+    ask: (question) => openQuestion(question),
+  };
+
+  const drawTop = (title: string): void => {
+    if (career === null) {
+      top.replaceChildren(
+        ...(options.onQuit === undefined ? [] : [backButton()]),
+        text(el("h1", "career-title"), title),
+      );
+      return;
+    }
+    const strip = stripOf(source());
+    const office = trail.length === 1;
+    const you = career.world.playerId ?? 0;
+    const who = box(
+      "career-you",
+      face("you", lookIn(source(), you), "career-you-face"),
+      box(
+        "career-you-text",
+        text(el("h1", "career-title", "career-you-name"), strip.name),
+        line(strip.nickname === "" ? strip.about : `“${strip.nickname}”, ${strip.about}`),
+      ),
+    );
+    const place = el("div", "career-stand", "career-place");
+    place.append(
+      line(strip.placeLabel, "career-label"),
+      box("career-stand-value", text(el("span"), strip.place)),
+    );
+    if (strip.move !== null) {
+      const move = text(el("span", "career-move", "career-move"), strip.move.text);
+      move.dataset.tone = strip.move.tone;
+      place.lastElementChild?.append(move);
+    }
+    const money = el("div", "career-stand", "career-balance");
+    money.append(
+      line(strip.balanceLabel, "career-label"),
+      box("career-stand-value", text(el("span"), strip.balance)),
+    );
+    top.replaceChildren(
+      ...(office ? [who] : [backButton(), text(el("h1", "career-title", "career-title"), title)]),
+      box("career-stands", place, money),
+    );
+  };
+  const backButton = (): HTMLElement =>
+    button("hud-action hud-action-quiet career-back", "career-back", "Back", back);
+
+  const tabs = NAV.map(({ page, name }) => {
+    const b = button("career-nav-button", `career-nav-${page.kind}`, name, () => {
+      trail = trail.slice(0, 1);
+      go(page);
+    });
+    nav.append(b);
+    return b;
+  });
+  if (options.onQuit !== undefined) {
+    nav.append(button("career-nav-button career-leave", "career-leave", "To the title", quit));
+  }
+
+  /** What was pressed last on the page: a question that it opened gives the focus back to it. */
+  let pressed: HTMLElement | null = null;
+  desk.addEventListener(
+    "click",
+    (e) => {
+      pressed = e.target instanceof Element ? e.target.closest<HTMLElement>("button") : null;
+    },
+    { capture: true },
+  );
+  /** Gives the focus back after a question, to what opened it, also when it has been drawn anew. */
+  const focusBack = (): void => {
+    const id = pressed?.dataset.testid ?? "";
+    const again =
+      pressed?.isConnected === true
+        ? pressed
+        : desk.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    (again ?? here()?.first?.())?.focus();
+  };
+
+  const openQuestion = (question: Question): void => {
+    const card = el("div", "hud-panel career-ask-card");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", question.title);
+    const list = el("div", "career-answers hud-scrolls career-fades");
+    for (const answer of question.answers) {
+      const b = button("career-answer", `career-answer-${answer.id}`, "", () => {
+        const page = here();
+        ask.hidden = true;
+        ask.replaceChildren();
+        answer.pick();
+        // It may have led somewhere else, or to the next question.
+        if (ask.hidden && here() === page) focusBack();
+      });
+      b.disabled = answer.off === true;
+      b.dataset.picked = String(answer.picked === true);
+      if (answer.on !== undefined) {
+        b.setAttribute("role", "switch");
+        b.setAttribute("aria-checked", String(answer.on));
+      }
+      b.append(
+        text(el("span", "career-answer-name"), answer.name),
+        text(el("span", "career-answer-text"), answer.text ?? ""),
+        text(el("span", "career-answer-also"), answer.also ?? ""),
+      );
+      list.append(b);
+    }
+    const close = button(
+      "hud-action hud-action-quiet",
+      "career-ask-close",
+      question.close ?? "Leave it",
+      () => closeQuestion(),
+    );
+    card.append(text(el("h2", "career-heading"), question.title), line(question.text), list, close);
+    ask.replaceChildren(card);
+    ask.hidden = false;
+    (list.querySelector<HTMLElement>("[data-picked=true]:not(:disabled)") ?? close).focus();
+  };
+  const closeQuestion = (): void => {
+    ask.hidden = true;
+    ask.replaceChildren();
+    focusBack();
+  };
+  // A press beside the card puts the question away.
+  ask.addEventListener("click", (e) => {
+    if (e.target === ask) closeQuestion();
+  });
+
+  /**
+   * Scrolls the page where up or down would leave it, or go round to its other end, with more of it that
+   * way: there is something to read above its first button and under its last one, too. One without any
+   * scrolls from wherever the focus is.
+   */
+  const scrollPage = (press: MenuPress): boolean => {
+    const page = here()?.element;
+    if ((press !== "up" && press !== "down") || page?.matches(".hud-scrolls") !== true)
+      return false;
+    const own = [...page.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+      (e) => !e.hasAttribute("disabled") && e.getClientRects().length > 0,
+    );
+    const from = document.activeElement;
+    if (own.length > 0 && (from === null || !page.contains(from))) return false;
+    const at = from?.getBoundingClientRect();
+    const further = own.some((e) => {
+      const box = e.getBoundingClientRect();
+      if (at === undefined || box.left >= at.right || box.right <= at.left) return false;
+      return press === "down" ? box.top >= at.bottom - 1 : box.bottom <= at.top + 1;
+    });
+    if (further) return false;
+    const before = page.scrollTop;
+    page.scrollTop += (press === "down" ? PAGE_SCROLL : -PAGE_SCROLL) * page.clientHeight;
+    return Math.abs(page.scrollTop - before) >= 1;
+  };
+
+  const panel = createSettingsPanel(hud, settings, window, { listenPad: options.listenPad });
+  const focus = createFocusSystem(
+    options.onFocusMove === undefined ? {} : { onMove: options.onFocusMove },
+  );
+  focus.add({
+    // With the gear of the settings, which stands beside the desk.
+    element: hud,
+    shown: () => true,
+    first: () => here()?.first?.() ?? null,
+    press: (press) => here()?.press?.(press) === true || scrollPage(press),
+  });
+  focus.add({ element: ask, shown: () => !ask.hidden });
+  focus.add(panel.layer);
+
+  const goBack = (): void => {
+    if (panel.isOpen()) panel.back();
+    else if (!ask.hidden) closeQuestion();
+    else back();
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.repeat || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (panel.isOpen()) return;
+    const { activeElement } = document;
+    const typing = activeElement instanceof HTMLInputElement && activeElement.type === "text";
+    if (isKey(e, "back")) goBack();
+    else if (!ask.hidden || typing) return;
+    else if (isKey(e, "onward") && !(activeElement instanceof HTMLButtonElement)) {
+      if (!onward()) return;
+    } else if (isKey(e, "reroll")) {
+      if (here()?.press?.("reroll") !== true) return;
+    } else return;
+    e.preventDefault();
+  };
+  /** The key for the way on, in the office only: elsewhere it belongs to the page. */
+  const onward = (): boolean => {
+    if (trail.length !== 1 || career === null) return false;
+    hands.goOn();
+    return true;
+  };
+  window.addEventListener("keydown", onKey);
+
+  const showLooks = (): void => {
+    hud.dataset.reducedMotion = String(settings.reducedMotion());
+    const { colours, textSize } = settings.get();
+    root.dataset.colours = colours;
+    root.dataset.textSize = textSize;
+    fades.mark();
+  };
+  showLooks();
+  const unsubscribe = settings.subscribe(showLooks);
+
+  const enter = (): void => {
+    nav.hidden = career === null;
+    if (career === null && trouble !== null) {
+      trail = [{ page: { kind: "office" }, view: troublePage(trouble), step: -1 }];
+    } else if (career === null) {
+      const view = createPage(seed, {
+        onStart(player) {
+          take(api.create(player), true);
+          enter();
+        },
+      });
+      trail = [{ page: { kind: "office" }, view, step: -1 }];
+    } else
+      trail = [{ page: { kind: "office" }, view: officePage(hands, { kind: "office" }), step: -1 }];
+    showPage(false);
+    if (career === null) hud.dataset.page = "create";
+  };
+  const troublePage = (now: Trouble): PageView => {
+    const again = button("hud-action", "career-again", "Try again", () => {
+      const opening = options.reopen?.();
+      if (opening === undefined) return;
+      ({ career, trouble } = opening);
+      saved = career;
+      enter();
+      say(trouble === null ? opening.note : "Still no luck.");
+      here()?.first?.()?.focus();
+    });
+    const anew = button("career-link", "career-trouble-anew", "Start a new career", () =>
+      openQuestion({
+        title: "Somebody new?",
+        text: "The career that can't be read makes room for them as soon as they begin.",
+        answers: [
+          {
+            id: "anew",
+            name: "Start a new career",
+            pick() {
+              trouble = null;
+              hands.startAnew();
+            },
+          },
+        ],
+      }),
+    );
+    return {
+      element: box(
+        "career-trouble",
+        text(el("h2", "career-heading", "career-trouble"), now.title),
+        line(now.text),
+        box("career-actions", again, ...(now.anew ? [anew] : [])),
+      ),
+      title: "Career",
+      draw() {},
+      first: () => again,
+    };
+  };
+  enter();
+  if (career !== null && options.page !== undefined && options.page.kind !== "office") {
+    go(options.page);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  let lastControls = "";
+  return {
+    controls(view) {
+      const gamepad = view.device === "gamepad";
+      focus.keep(gamepad);
+      const pages = panel.isOpen() || (ask.hidden && here()?.pages === true);
+      const buttons = gamepad ? promptsOf(view.pad, { back: true, pages }) : [];
+      const key = JSON.stringify([view.device, view.pad, buttons, bindingsRevision(), hud.dataset]);
+      if (key === lastControls) return;
+      lastControls = key;
+      hud.dataset.device = view.device;
+      panel.showControls(view.pad);
+      for (const cap of hud.querySelectorAll<HTMLElement>(".hud-key[data-control]")) {
+        cap.textContent = keyLabel(cap.dataset.control as Control);
+      }
+      for (const control of ["onward", "reroll"] as const) {
+        hud.style.setProperty(`--pad-${control}`, JSON.stringify(padLabel(control, view.pad)));
+      }
+      prompts.hidden = !gamepad;
+      prompts.replaceChildren(
+        ...buttons.map((b) =>
+          box(
+            "hud-prompt",
+            text(el("kbd", "hud-key hud-pad-key"), b.button),
+            text(el("span"), b.text),
+          ),
+        ),
+      );
+    },
+    settingsOpen: () => panel.isOpen(),
+    press(press) {
+      if (focus.press(press)) return;
+      if (press === "back") goBack();
+      else if (press === "onward" && ask.hidden && !panel.isOpen()) onward();
+    },
+    go,
+    career: () => career,
+    dispose() {
+      window.removeEventListener("keydown", onKey);
+      unsubscribe();
+      fades.dispose();
+      focus.dispose();
+      panel.dispose();
+      hud.remove();
+      delete root.dataset.colours;
+      delete root.dataset.textSize;
+    },
+  };
+}

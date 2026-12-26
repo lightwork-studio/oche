@@ -1,4 +1,10 @@
-import { CareerError, type EventPreview, type LeavePreview, type OpenTip } from "../api";
+import {
+  CareerError,
+  type EmptyBreak,
+  type EventPreview,
+  type LeavePreview,
+  type OpenTip,
+} from "../api";
 import { DIFFICULTY_TABLE } from "../player/hand";
 import type { TourApi } from "../tour/api";
 import { calendar, groupOf, planOf, weekIndex } from "../tour/calendar";
@@ -26,13 +32,13 @@ import { FRESHNESS } from "./training";
 /** Entering events and leaving them again, by hand, by invitation and by the standing plan. */
 
 /** How far ahead the standing plan enters events, in weeks. */
-const PLAN_AHEAD = 4;
+export const PLAN_AHEAD = 4;
 /** Weeks between two messages that say the money is short. */
 const SHORT_EVERY = 13;
 /** Nobody has saved anything yet in the first weeks, and nobody has to be told. */
 const FIRST_WEEKS = 6;
 /** From this week on the standing plan leaves the money for the School alone. */
-const SAVE_FROM = 26;
+export const SAVE_FROM = 26;
 
 const nowOf = ({ world }: Career): number => weekIndex(world.season, world.week);
 const firstDay = (plan: EventPlan): number => plan.rounds[0]?.day ?? 0;
@@ -109,6 +115,12 @@ function stuckIn(tour: TourApi, career: Career, plan: EventPlan): NoLeave | null
 function setOut({ world, week }: Career, plan: EventPlan): boolean {
   const ahead = startOf(plan) - weekIndex(world.season, world.week);
   return ahead < 0 || (ahead === 0 && week.stage === "playing");
+}
+
+/** What is booked for an event the player is in, or null: a qualifier goes with the event it leads to. */
+export function bookingOf({ week }: Career, event: EventId): Booking | null {
+  const { id } = eventOf(event);
+  return week.booked.find((b) => together(b.event, id)) ?? null;
 }
 
 /** The bookings without `plan`'s, and what that gives back: what all of them together cost less. */
@@ -227,19 +239,28 @@ export function schoolPlanned({ plan }: Career): boolean {
   return plan.enter.includes("school-first");
 }
 
+/** Whether the standing plan is for an event, and the player hasn't left it again. */
+function isPlanned(career: Career, event: EventPlan): boolean {
+  const school = groupOf(event) === "school" && schoolPlanned(career);
+  return (school || career.plan.enter.includes(event.kind)) && !wasLeft(career, event.id);
+}
+
+/** What the standing plan leaves in the account when it enters an event: what the School costs, late in a year. */
+function putAside(career: Career, event: EventPlan): number {
+  const saving =
+    schoolPlanned(career) && career.world.week >= SAVE_FROM && playerOf(career).card === null;
+  return saving && groupOf(event) !== "school" ? schoolCost(career) : 0;
+}
+
 /** Enters what the standing plan asks for, the soonest first, and says so when the money is short. */
 export function enterPlanned(tour: TourApi, career: Career): Career {
-  const { world, plan } = career;
-  if (plan.enter.length === 0) return career;
-  const school = schoolPlanned(career);
-  const saving = school && world.week >= SAVE_FROM && playerOf(career).card === null;
+  if (career.plan.enter.length === 0) return career;
   let next = career;
   for (const event of comingEvents(career, PLAN_AHEAD)) {
-    if (!plan.enter.includes(event.kind) && !(school && groupOf(event) === "school")) continue;
-    if (next.world.entries.includes(event.id) || wasLeft(career, event.id)) continue;
+    if (!isPlanned(career, event) || next.world.entries.includes(event.id)) continue;
     const { ok, why, total } = previewEvent(tour, next, event.id);
     // Money that is put aside for the School isn't there for anything else.
-    const kept = saving && groupOf(event) !== "school" && total > 0 ? schoolCost(next) : 0;
+    const kept = total > 0 ? putAside(next, event) : 0;
     if (kept > 0 && !canPay(next, total + kept)) continue;
     if (ok) next = enter(tour, next, event.id);
     else if (why === "money" && !saidShort(next)) {
@@ -262,23 +283,61 @@ export function openTip(tour: TourApi, career: Career): OpenTip | null {
   const { plan, world } = career;
   if (plan.enter.includes("open") || playerOf(career).card !== null) return null;
   if (world.entries.some((id) => planOf(id).kind === "open")) return null;
-  const event = comingEvents(career, PLAN_AHEAD)
-    .filter((p) => p.kind === "open" && !wasLeft(career, p.id))
-    .sort(byStart)
-    .map((p) => previewEvent(tour, career, p.id))
-    .find((preview) => preview.ok);
+  const event = opensAhead(tour, career).find((preview) => preview.ok);
   if (event === undefined) return null;
   const { opponents } = DIFFICULTY_TABLE[career.options.difficulty];
   const needed = opponents * (OPEN_NEEDS[event.plan.size] ?? Number.POSITIVE_INFINITY);
-  const pub = nextPubNight(career);
+  const justTold = career.messages.some(
+    (m) => opensAskedFor(m) !== null && weekIndex(m.season, m.week) === nowOf(career),
+  );
   return {
     event,
     ready: strengthNow(career).average >= needed,
-    pubRests: pub === null || startOf(pub) - nowOf(career) >= PLAN_AHEAD,
-    justTold: career.messages.some(
-      (m) => opensAskedFor(m) !== null && weekIndex(m.season, m.week) === nowOf(career),
-    ),
+    pubRests: pubRests(career),
+    justTold,
+    asks: !justTold && !saidNo(career) && emptyBreak(tour, career) !== null,
   };
+}
+
+/** The opens of the coming weeks that the player hasn't left, the soonest first. */
+function opensAhead(tour: TourApi, career: Career): readonly EventPreview[] {
+  return comingEvents(career, PLAN_AHEAD)
+    .filter((p) => p.kind === "open" && !wasLeft(career, p.id))
+    .sort(byStart)
+    .map((p) => previewEvent(tour, career, p.id));
+}
+
+function pubRests(career: Career): boolean {
+  const pub = nextPubNight(career);
+  return pub === null || startOf(pub) - nowOf(career) >= PLAN_AHEAD;
+}
+
+/** Whether the player has turned the opens down until the pub league is back. */
+function saidNo(career: Career): boolean {
+  return (career.noOpensUntil ?? 0) > nowOf(career);
+}
+
+/** The pub league's break when the player has nothing to play in it, or null (`CareerApi.emptyBreak`). */
+export function emptyBreak(tour: TourApi, career: Career): EmptyBreak | null {
+  const back = nextPubNight(career);
+  if (back === null || !pubRests(career)) return null;
+  if (career.world.entries.some((id) => startOf(planOf(id)) < startOf(back))) return null;
+  // The standing plan enters an event a few weeks before it only, and leaves out what it can't pay for.
+  const planned = comingEvents(career, startOf(back) - nowOf(career)).some((event) => {
+    if (!isPlanned(career, event)) return false;
+    const { ok, total } = previewEvent(tour, career, event.id);
+    return ok && (total === 0 || canPay(career, total + putAside(career, event)));
+  });
+  if (planned) return null;
+  const opens = opensAhead(tour, career);
+  const tooDear = opens.some(({ ok }) => ok) ? undefined : opens.find(({ why }) => why === "money");
+  return { back, tooDear: tooDear ?? null };
+}
+
+/** Remembers that the player plays no opens while the pub league rests. At any other time it changes nothing. */
+export function turnDownOpens(career: Career): Career {
+  const back = nextPubNight(career);
+  return back === null || !pubRests(career) ? career : { ...career, noOpensUntil: startOf(back) };
 }
 
 /** The pub league's next night. This week's is one until the week is over. */
@@ -293,6 +352,7 @@ export function nextPubNight(career: Career): EventPlan | null {
 
 /** Asks once for a season's opens whether to enter them, when the player is ready for the next one. */
 export function askAboutOpens(tour: TourApi, career: Career): Career {
+  if (saidNo(career)) return career;
   const tip = openTip(tour, career);
   if (tip === null || !tip.ready) return career;
   const { id, season } = tip.event.plan;

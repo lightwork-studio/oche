@@ -50,6 +50,8 @@ import { venueIdOf } from "./venues";
 import type { RunView, SceneFactory } from "./view";
 
 export interface RunSceneOptions {
+  /** Goes to the career from the title. The title only has the way there when it is given. */
+  readonly onCareer?: () => void;
   /** The ladder the run climbs. The placeholder ladder by default. */
   readonly ladder?: Ladder;
   /**
@@ -307,7 +309,9 @@ export function createRunScene(options: RunSceneOptions = {}): SceneFactory {
     };
     const game = createDailyGame(ctx.seed, { page, settings: ctx.settings, ...options });
     const guided = options.guide ?? options.start === undefined;
-    return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game);
+    return ocheScene(ctx, guided ? withGuide(game, { settings: ctx.settings, page }) : game, {
+      onCareer: options.onCareer,
+    });
   };
 }
 
