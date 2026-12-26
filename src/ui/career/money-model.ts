@@ -1,3 +1,4 @@
+import { ATTRIBUTE_TEXTS } from "../../core/career/player/attributes";
 import type {
   Belongings,
   Career,
@@ -38,6 +39,8 @@ export interface OfferRow {
   readonly text: string;
   readonly price: string;
   readonly button: string;
+  /** The same for whoever only hears it: "Hire: A coach with a van, for Rhythm". */
+  readonly label: string;
   readonly can: boolean;
   readonly owned: boolean;
   /** Why not, or "". */
@@ -141,6 +144,16 @@ function offerOf(
     p.weekly > 0 ? `${money(p.weekly)} a week` : "",
   ].filter((t) => t !== "");
   const using = p.why === "same";
+  const does = using
+    ? isHere(purchase, belongings)
+      ? "In use"
+      : "From next week"
+    : buttonOf(p, purchase);
+  // A coach is there once for each attribute, under the same name.
+  const whom =
+    purchase.type === "coach" && purchase.coach !== null
+      ? `, for ${ATTRIBUTE_TEXTS[purchase.coach.attribute].name}`
+      : "";
   // Travelling well costs nothing by itself, but every trip costs more.
   const dearer = purchase.type === "travel" ? Math.round((travelCosts(purchase) - 1) * 100) : 0;
   return {
@@ -161,11 +174,8 @@ function offerOf(
         : price.length === 0
           ? "Free"
           : price.join(", then "),
-    button: using
-      ? isHere(purchase, belongings)
-        ? "In use"
-        : "From next week"
-      : buttonOf(p, purchase),
+    button: does,
+    label: `${does}: ${p.name}${whom}`,
     can: p.ok,
     owned: using || p.owned,
     why: p.why === "money" ? "More than you have." : p.why === "name" ? whoFor(purchase) : "",

@@ -2,6 +2,7 @@ import { CAREER, TOUR } from "../../core/career/game";
 import { decodeCareer } from "../../core/career/save/save";
 import type { Career, MessageCause } from "../../core/career/types";
 import type { CareerSource } from "../../ui/career/source";
+import { playOn } from "./play-on";
 import pub from "./saved/pub.txt?raw";
 import tour from "./saved/tour.txt?raw";
 
@@ -20,6 +21,10 @@ export type SampleName =
   | "after"
   /** The first weeks, in the pub and without a card. */
   | "pub"
+  /** The last match before the pub league's break is due, and nothing is entered after it. */
+  | "last-night"
+  /** The break has begun. */
+  | "break"
   /** A sponsor waits for an answer. */
   | "asks"
   /** The tour does, with a card that was just won. */
@@ -52,6 +57,10 @@ export function sampleCareer(name: SampleName): Career {
       }
       return career;
     }
+    case "last-night":
+      return aroundTheBreak()[0];
+    case "break":
+      return aroundTheBreak()[1];
     case "asks":
       return withOffer(sampleCareer("tour"));
     case "card": {
@@ -69,6 +78,20 @@ export function sampleCareer(name: SampleName): Career {
       return { ...career, world: { ...career.world, people } };
     }
   }
+}
+
+/** The last step before the pub league's break, and the first in it, for somebody who only plays there. */
+function aroundTheBreak(): readonly [before: Career, rests: Career] {
+  const source = sampleSource("pub");
+  const { plan } = source.career;
+  let before: Career = { ...source.career, plan: { ...plan, enter: ["pub"] } };
+  for (const career of playOn({ ...source, career: before }, 20)) {
+    if (CAREER.waiting(career).kind === "week" && CAREER.openTip(career)?.asks) {
+      return [before, career];
+    }
+    before = career;
+  }
+  throw new Error("the pub league has no break with an open in it");
 }
 
 /** With an offer in the post that wants an answer, whatever else is there. */

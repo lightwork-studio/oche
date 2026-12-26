@@ -528,6 +528,68 @@ button.career-slot:hover {
   gap: 0 var(--kit-space-3);
 }
 
+/* The next open: a line under the way on, and a frame over it once it is the next thing to do. */
+.career-tip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--kit-space-1) var(--kit-space-4);
+  padding-top: var(--kit-space-3);
+  border-top: 1px solid var(--kit-edge);
+}
+
+.career-tip > .career-heading,
+.career-tip-text {
+  grid-column: 1 / -1;
+}
+
+.career-tip-name {
+  color: var(--kit-ink);
+  font-weight: 700;
+}
+
+.career-tip-text {
+  margin: 0;
+  color: var(--kit-ink-dim);
+  font-size: var(--kit-text-s);
+}
+
+.career-tip-actions {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.career-tip[data-asks="true"] {
+  padding: var(--kit-space-3) var(--kit-space-4);
+  border: 1px solid var(--kit-brass);
+  border-radius: var(--kit-radius-m);
+}
+
+.career-tip[data-asks="true"] .career-tip-text {
+  color: var(--kit-ink);
+}
+
+/* The way on steps back a little for it. */
+.career-tip[data-asks="true"] ~ .career-onward .career-go {
+  margin: 0;
+  padding-block: var(--kit-space-2);
+  font-size: var(--kit-text-m);
+}
+
+.career-tip[data-asks="true"] .career-tip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: auto;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--kit-space-2) var(--kit-space-4);
+}
+
+.career-tip-actions .hud-action {
+  margin: 0;
+  padding-block: var(--kit-space-2);
+}
+
 /* The way to the tour, for whoever has never had a card. */
 .career-way-on {
   display: flex;
@@ -809,7 +871,7 @@ button.career-slot:hover {
   --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(100 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
 }
 
-/* A million on one line. */
+/* The heading on one line, and a million. */
 [data-text-size="large"] .career-events {
   --cols: minmax(0, 1.1fr) minmax(0, 1.6fr) calc(118 * var(--u)) minmax(calc(130 * var(--u)), 0.7fr);
 }

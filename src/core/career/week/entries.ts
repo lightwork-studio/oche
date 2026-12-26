@@ -1,6 +1,7 @@
-import { CareerError, type EventPreview, type LeavePreview } from "../api";
+import { CareerError, type EventPreview, type LeavePreview, type OpenTip } from "../api";
 import type { TourApi } from "../tour/api";
-import { groupOf, planOf, weekIndex } from "../tour/calendar";
+import { calendar, groupOf, planOf, weekIndex } from "../tour/calendar";
+import { OPEN_LEVELS } from "../tour/fields";
 import type { EntryRoute, EventId, EventPlan, NoLeave } from "../tour/types";
 import type { Booking, Career } from "../types";
 import type { World } from "../world/types";
@@ -19,19 +20,19 @@ import {
 } from "./events";
 import { tell } from "./messages";
 import { canPay, pay, receive } from "./money";
-import { playerOf } from "./self";
+import { playerOf, strengthNow } from "./self";
 import { FRESHNESS } from "./training";
 
 /** Entering events and leaving them again, by hand, by invitation and by the standing plan. */
 
 /** How far ahead the standing plan enters events, in weeks. */
-const PLAN_AHEAD = 4;
+export const PLAN_AHEAD = 4;
 /** Weeks between two messages that say the money is short. */
 const SHORT_EVERY = 13;
 /** Nobody has saved anything yet in the first weeks, and nobody has to be told. */
 const FIRST_WEEKS = 6;
 /** From this week on the standing plan leaves the money for the School alone. */
-const SAVE_FROM = 26;
+export const SAVE_FROM = 26;
 
 const nowOf = ({ world }: Career): number => weekIndex(world.season, world.week);
 const firstDay = (plan: EventPlan): number => plan.rounds[0]?.day ?? 0;
@@ -108,6 +109,12 @@ function stuckIn(tour: TourApi, career: Career, plan: EventPlan): NoLeave | null
 function setOut({ world, week }: Career, plan: EventPlan): boolean {
   const ahead = startOf(plan) - weekIndex(world.season, world.week);
   return ahead < 0 || (ahead === 0 && week.stage === "playing");
+}
+
+/** What is booked for an event the player is in, or null: a qualifier goes with the event it leads to. */
+export function bookingOf({ week }: Career, event: EventId): Booking | null {
+  const { id } = eventOf(event);
+  return week.booked.find((b) => together(b.event, id)) ?? null;
 }
 
 /** The bookings without `plan`'s, and what that gives back: what all of them together cost less. */
@@ -247,6 +254,47 @@ export function enterPlanned(tour: TourApi, career: Career): Career {
     }
   }
   return next;
+}
+
+/** The open to point the player to while nothing enters any for them, or null (`CareerApi.openTip`). */
+export function openTip(tour: TourApi, career: Career): OpenTip | null {
+  const { plan, world } = career;
+  if (plan.enter.includes("open") || playerOf(career).card !== null) return null;
+  if (world.entries.some((id) => planOf(id).kind === "open")) return null;
+  const coming = comingEvents(career, PLAN_AHEAD);
+  const event = coming
+    .filter((p) => p.kind === "open" && !wasLeft(career, p.id))
+    .sort(byStart)
+    .map((p) => previewEvent(tour, career, p.id))
+    .find((preview) => preview.ok);
+  if (event === undefined) return null;
+  // As good as the weaker part of those who go there.
+  const [level, spread] = OPEN_LEVELS[event.plan.size] ?? [0, 0];
+  const pubRests = coming.every((p) => p.kind !== "pub");
+  const back = nextPubNight(career);
+  const asks =
+    pubRests &&
+    back !== null &&
+    (career.noOpensUntil ?? 0) <= nowOf(career) &&
+    world.entries.every((id) => startOf(planOf(id)) >= startOf(back));
+  return { event, ready: strengthNow(career).average >= level - spread, pubRests, asks };
+}
+
+/** The pub league's next night. This week's is one for as long as the week is only planned. */
+export function nextPubNight(career: Career): EventPlan | null {
+  const { season } = career.world;
+  const from = nowOf(career) + (career.week.stage === "plan" ? 0 : 1);
+  return (
+    [...calendar(season), ...calendar(season + 1)].find(
+      (p) => p.kind === "pub" && startOf(p) >= from,
+    ) ?? null
+  );
+}
+
+/** Remembers that the player plays no opens while the pub league rests. */
+export function turnDownOpens(career: Career): Career {
+  const back = nextPubNight(career);
+  return back === null ? career : { ...career, noOpensUntil: startOf(back) };
 }
 
 /** Whether the inbox has said lately that the money is short. */

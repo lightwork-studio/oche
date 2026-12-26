@@ -134,19 +134,32 @@ function getsToTheEnd(game: CareerGame): boolean {
 }
 
 describe("the throw at the bull", () => {
+  /** A match whose first throw at the bull the player wins with a steady hand, not every one does. */
+  const wonAtTheBull = (): Career => {
+    for (let i = 0; i < 40; i++) {
+      const seed = `${floor.world.seed}/won/${i}`;
+      const career = atBoard({}, { ...floor, world: { ...floor.world, seed } });
+      const { game } = sitDown(career);
+      play(game, (g) => g.now().bull?.stage === "over", ON_THE_BULL);
+      if (game.now().bull?.starter === 0) return career;
+    }
+    throw new Error("the player never wins the throw");
+  };
+
   it("settles who starts, before the first dart, and the career takes it on", () => {
-    const { game, kept } = sitDown(atBoard());
+    const career = wonAtTheBull();
+    const { game, kept } = sitDown(career);
     expect(game.now().bull).toEqual({ stage: "yours", starter: null, off: [null, null] });
     const events = play(game, past, () => ({ x: 0, y: 0 }));
     const landed = events.filter((e) => e.type === "landed");
-    expect(landed.length).toBeGreaterThanOrEqual(2);
-    expect(landed.length % 2).toBe(0);
+    expect(landed).toHaveLength(2);
     const { match } = game.now();
     expect(kept).toHaveLength(1);
     expect(kept[0]?.match?.snapshot.setup).toEqual(match.setup);
-    expect(game.state.turn).toBe(match.setup.firstStarter);
+    expect(match.setup.firstStarter).toBe(0);
+    expect(game.state.turn).toBe(0);
     // The same darts settle it the same way.
-    const again = sitDown(atBoard()).game;
+    const again = sitDown(career).game;
     play(again, past, () => ({ x: 0, y: 0 }));
     expect(again.now().match.setup).toEqual(match.setup);
   });
@@ -220,13 +233,14 @@ describe("the throw at the bull", () => {
   });
 
   it("takes no press right after it for a dart", () => {
-    const { game } = sitDown(atBoard());
+    const { game } = sitDown(wonAtTheBull());
     play(game, (g) => g.now().bull?.stage === "over", ON_THE_BULL);
     // Until the player starts, however long that takes: the press that ends the look isn't theirs yet.
     const press = { ...NO_HANDS, throw: true, pressed: true };
     const events: PlayEvent[] = [];
     for (let ms = 0; ms < PRESS_GUARD_MS; ms += DT) events.push(...game.step(press, DT));
     expect(game.now().bull).toBeNull();
+    expect(game.state.turn).toBe(0);
     expect(events.filter((e) => e.type === "released" && e.player === 0)).toEqual([]);
   });
 });

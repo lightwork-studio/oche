@@ -244,7 +244,7 @@ function byRegion(world: World, players: readonly PersonId[], rng: Rng): PersonI
 }
 
 /** The level an open draws, by its size, and how far around it people come from. */
-const OPEN_LEVELS: Readonly<Record<number, readonly [average: number, spread: number]>> = {
+export const OPEN_LEVELS: Readonly<Record<number, readonly [average: number, spread: number]>> = {
   32: [52, 9],
   64: [57, 11],
   128: [62, 14],

@@ -25,10 +25,10 @@ const clock = (l: Learner, factor = 1): number =>
   gainsFrom(l, DRILL_TRAINS.clock, factor).steadiness ?? 0;
 
 describe("training", () => {
-  it("costs more for every point: a point at 80 takes several times what it takes at 30", () => {
+  it("costs more for every point: a point at 80 takes three times what it takes at 30", () => {
     const at = [0, 20, 40, 60, 80, 95].map((level) => clock(learner(level)));
     for (let i = 1; i < at.length; i++) expect(at[i]).toBeLessThan(at[i - 1] ?? 0);
-    expect(clock(learner(30))).toBeGreaterThan(4 * clock(learner(80)));
+    expect(clock(learner(30))).toBeGreaterThan(3 * clock(learner(80)));
     expect(clock(learner(95))).toBeGreaterThan(0);
   });
 

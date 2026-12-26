@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { atHome } from "../../core/career/testing/careers";
+import { evenAttributes } from "../../core/career/player/attributes";
+import { atHome, inWeek } from "../../core/career/testing/careers";
 import type { Career } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
 import { playOn } from "../../scenarios/career/play-on";
 import { sampleSource } from "../../scenarios/career/sample";
+import { startingPlayer } from "./create-model";
+import { dateOf, money } from "./format";
 import { messagesOf, officeOf, usesOf } from "./office-model";
 import { type CareerSource, calendarIn } from "./source";
 import { trainingOf } from "./training-model";
@@ -127,6 +130,47 @@ describe("playing on", () => {
     };
     const { skip } = officeOf(at(pub, pub.api.enter(idle, event.id)));
     expect(skip).toBe(`${event.name}, in ${event.week - week} weeks`);
+  });
+});
+
+describe("the next open", () => {
+  /** A career that has just begun, with the pub league alone. */
+  const begun = pub.api.create(startingPlayer("an open"));
+  const quiet = (week: number): Career => ({ ...inWeek(atHome(begun, 500), week), messages: [] });
+  const tipOf = (career: Career) => officeOf(at(pub, career)).tip;
+
+  it("stands there from the start with its name, its week and what it costs", () => {
+    const tip = tipOf(begun);
+    const { event } = pub.api.openTip(begun) ?? {};
+    expect(tip).toMatchObject({ event: event?.plan.id, name: event?.plan.name, asks: null });
+    expect(tip?.text).toBe(`In 2 weeks, 20 January. ${money(event?.total ?? 0)} with the trip.`);
+    expect(tip?.chance).toContain("It will be hard");
+    const good = { ...begun, attributes: evenAttributes(60) };
+    expect(tipOf(good)?.chance).toBe("You throw well enough to win a match there.");
+  });
+
+  it("is the next thing to do in the league's break, until it is entered or turned down", () => {
+    const rests = quiet(12);
+    const tip = tipOf(rests);
+    const back = calendarIn(at(pub, rests)).find((p) => p.kind === "pub" && p.week > 12);
+    // Its nights are on Tuesdays.
+    const { day, month } = dateOf(back?.week ?? 0, 1);
+    expect(tip?.asks).toBe(`The pub league rests until ${day} ${month}`);
+    expect(tipOf(pub.api.turnDownOpens(rests))).toMatchObject({ event: tip?.event, asks: null });
+    expect(tipOf(pub.api.enter(rests, tip?.event ?? ""))).toBeNull();
+  });
+
+  it("is where playing on stops, and the office says so before", { timeout: 30_000 }, () => {
+    const career = { ...quiet(9), plan: { ...begun.plan, enter: [] } };
+    const there = pub.api.goToNextEvent(career);
+    const weeks = there.world.week - career.world.week;
+    expect(pub.api.openTip(there)?.asks).toBe(true);
+    expect(officeOf(at(pub, career)).skip).toBe(
+      `The pub league's break, in ${weeks} ${weeks === 1 ? "week" : "weeks"}`,
+    );
+    expect(officeOf(at(pub, pub.api.turnDownOpens(there))).skip).toBe(
+      "Nothing in the next 13 weeks",
+    );
   });
 });
 

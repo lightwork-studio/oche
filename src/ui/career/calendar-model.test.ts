@@ -55,7 +55,8 @@ describe("the way through a qualifier", () => {
     timeout: 30_000,
   }, () => {
     const said = new Set<string>();
-    for (const career of playOn(tour, 10)) {
+    for (const career of playOn(tour, 30)) {
+      if (said.size === 3) break;
       const source = at(tour, career);
       for (const plan of calendarIn(source)) {
         if (plan.week !== career.world.week || drawIn(source, plan.id) !== null) continue;
@@ -174,6 +175,25 @@ describe("what can't be left any more", () => {
       expect(view?.text).toContain(words);
       expect(view?.cost).not.toContain("withdraw");
     }
+  });
+});
+
+describe("a qualifier on its way", () => {
+  it("is what the player plays this week, once it is too late to withdraw", () => {
+    const by = (route: string) =>
+      tour.career.world.entries.find((id) => {
+        const { entry } = tour.api.previewEvent(tour.career, id);
+        return entry.ok && entry.route === route;
+      }) ?? "";
+    const says = (event: string) => {
+      const why = "started" as const;
+      const api = { ...tour.api, previewLeave: () => ({ ok: false, refund: 0, why }) };
+      return eventOf({ ...tour, api }, event)?.text;
+    };
+    expect(says(by("qualifier"))).toMatch(
+      /^You play the qualifier (this week|in \d+ weeks?)\. It's too late to withdraw\.$/,
+    );
+    expect(says(by("field"))).toBe("You're in. It's too late to withdraw.");
   });
 });
 

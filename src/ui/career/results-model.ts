@@ -2,10 +2,12 @@ import { groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type {
   Career,
+  EventMoney,
   EventReport,
   MatchLine,
   MatchNumbers,
   MoneyKind,
+  MoneyLine,
 } from "../../core/career/types";
 import { together } from "../../core/career/week/entries";
 import type { PersonId } from "../../core/career/world/types";
@@ -261,20 +263,8 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
   const last = report?.matches.at(-1);
   if (plan === null || report === null || last === undefined) return null;
   const { matches } = report;
-  // Rent and the like go out without an event.
-  const booked = career.money.lines.flatMap((l) =>
-    l.event === undefined ? [] : [{ ...l, event: l.event }],
-  );
-  // What a qualifier takes is paid and booked with the event it leads to.
-  const lines = booked.filter((l) => l.event === event || l.event === plan.feeds);
-  // One entry is for all days of the School or the invitational, and is booked with one of them.
-  const inAll = groupOf(plan) !== null;
-  const all = inAll ? booked.filter((l) => together(l.event, event)) : lines;
-  const sum = (from: typeof lines, of: (kind: MoneyKind) => boolean): number =>
-    from.filter((l) => of(l.kind)).reduce((n, l) => n + l.amount, 0);
-  const prize = sum(lines, (kind) => kind === "prize");
-  // What was paid back never went out.
-  const went = Math.max(0, sum(all, (kind) => kind !== "prize") * -1);
+  const prize = report.money?.prize ?? prizeIn(career, event);
+  const went = report.money ?? wentIn(career, plan);
   const [before, after] = report.place;
   const end = lastWon(source, plan, last);
   const finishes = matches.map((m) => m.highestFinish ?? 0);
@@ -288,8 +278,8 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
     kept:
       plan.kind === "qualifier" && end !== null
         ? `The way there is settled with ${within(planIn(source, plan.feeds ?? "")?.name ?? "the event")}.`
-        : inAll && went > 0
-          ? `${money(went)} went on all its days so far.`
+        : went !== null && went.paid > 0 && groupOf(plan) === "school"
+          ? `${money(went.paid)} went on all its days.`
           : keptText(prize, went),
     path: pathOf(source, report),
     figures: [
@@ -311,11 +301,47 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
   };
 }
 
-function keptText(prize: number, went: number): string {
+/** What going to an event cost, and what the tax took of its prize. */
+type Went = Pick<EventMoney, "paid" | "tax">;
+
+/** What an event paid the player, as it was given out. */
+function prizeIn({ world }: Career, event: EventId): number {
+  const { payments = [] } = world.results.find(({ id }) => id === event) ?? {};
+  return payments.reduce((sum, [who, n]) => (who === world.playerId ? sum + n : sum), 0);
+}
+
+/**
+ * What an event without a report cost, from the account's lines. The account forgets the old ones, so it is
+ * null where the one for the entry isn't there: nobody knows any more.
+ */
+function wentIn({ money: { lines } }: Career, plan: EventPlan): Went | null {
+  // One entry is for all days of the School, and a qualifier's is booked with the event it leads to.
+  const trip = lines.filter(
+    ({ event }) => event !== undefined && together(event, plan.feeds ?? plan.id),
+  );
+  if (trip.every(({ kind }) => kind !== "event")) return null;
+  const sum = (from: readonly MoneyLine[], kinds: readonly MoneyKind[]): number =>
+    from.filter((l) => kinds.includes(l.kind)).reduce((n, l) => n - l.amount, 0);
+  return {
+    // What was paid back never went out.
+    paid: Math.max(0, sum(trip, ["event", "refund"])),
+    tax: sum(
+      lines.filter(({ event }) => event === plan.id),
+      ["tax"],
+    ),
+  };
+}
+
+function keptText(prize: number, went: Went | null): string {
+  if (went === null)
+    return prize === 0 ? "It paid nothing." : "Before tax, and before what it took to get there.";
+  const { paid, tax } = went;
+  const all = paid + tax;
   if (prize === 0)
-    return went === 0 ? "It paid nothing and cost nothing." : `${money(went)} went on it.`;
-  if (went === 0) return "All of it yours.";
-  return `${money(went)} went on getting there and on tax: ${signedMoney(prize - went)} in the end.`;
+    return all === 0 ? "It paid nothing and cost nothing." : `${money(all)} went on it.`;
+  if (all === 0) return "All of it yours.";
+  const on = paid === 0 ? "tax" : tax === 0 ? "getting there" : "getting there and on tax";
+  return `${money(all)} went on ${on}: ${signedMoney(prize - all)} in the end.`;
 }
 
 function rankingText(counts: boolean, before: number | null, after: number | null): string {

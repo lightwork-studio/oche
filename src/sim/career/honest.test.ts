@@ -1,11 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { evenAttributes } from "../../core/career/player/attributes";
-import { type HonestCase, honesty, wonLeaving } from "./honest";
+import { type HonestCase, honesty, trained, wonLeaving } from "./honest";
 
 const LOUD = { crowd: 1, television: true, stake: 1 };
 
 /** On few darts, so with room for chance: about 2 points of average. */
 const DARTS = 4000;
+
+describe("a player who trained and hasn't played since", () => {
+  it.each([3, 4, 5])(
+    "is rated about as they then throw, by the legs from before: skill %i",
+    (skill) => {
+      const { thrown, rated } = trained(skill, [60, 90], 6000, "train");
+      const [[same, better] = [], [, now] = []] = rated;
+      const [before, after] = thrown;
+      if (!before || !after || !same || !better || !now) throw new Error("nothing thrown");
+      expect(better - after).toBeLessThan(4);
+      expect(better - after).toBeGreaterThan(-8);
+      // The legs of today's hand say it a little low, and the old ones come out close to them.
+      expect(Math.abs(better - now)).toBeLessThan(5);
+      expect(same - before).toBeLessThan(2);
+      expect(same - before).toBeGreaterThan(-6);
+    },
+    120_000,
+  );
+});
 
 describe("a match the player simulates", () => {
   it.each([1, 3, 5])(
@@ -40,6 +59,8 @@ describe("a match the player simulates", () => {
     { skill: 5, attributes: evenAttributes(60) },
     { skill: 3, attributes: { ...evenAttributes(60), nerve: 0 }, decidersOn: LOUD },
     { skill: 3, attributes: evenAttributes(60), shape: { freshness: 0 } },
+    { skill: 5, attributes: evenAttributes(90), shape: { difficulty: "world-class" } },
+    { skill: 2, attributes: evenAttributes(60), shape: { difficulty: "amateur" } },
   ])(
     "goes about as well as one they play, and no better: %o",
     (given) => {

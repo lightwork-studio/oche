@@ -32,6 +32,11 @@ export interface Career {
   readonly plan: Plan;
   /** Coming events the player has left again. The standing plan stays away from them. */
   readonly declined: readonly EventId[];
+  /**
+   * The week the pub league is back in, counted as `weekIndex` does, once the player has said that they
+   * play no opens in its break. Missing until they first say so.
+   */
+  readonly noOpensUntil?: number;
   readonly week: WeekInPlay;
   /** What the last week brought, or null before the first is over. */
   readonly lastWeek: WeekReport | null;
@@ -403,6 +408,17 @@ export interface EventReport {
   readonly place: readonly [before: number | null, after: number | null];
   /** Whether the event has been played to its end, which is when the ranking counts it. */
   readonly over: boolean;
+  /** Missing from an event that was played before reports had it. */
+  readonly money?: EventMoney;
+}
+
+/** What an event did to the account. The account itself forgets its lines after a while. */
+export interface EventMoney {
+  /** For the entry and the trip, less what was paid back. All days of the School were paid as one. */
+  readonly paid: number;
+  readonly prize: number;
+  /** What the tax took of the prize. */
+  readonly tax: number;
 }
 
 export interface Meeting {
