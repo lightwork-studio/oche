@@ -249,7 +249,7 @@ describe("the rankings", () => {
   it("call every series what the calendar calls its events, on the tabs and everywhere else", () => {
     const rows = [...automaticOf(tour), ...automaticOf(pub)].map((r) => r.name);
     for (const kind of ["challenge", "next", "continental"] as const) {
-      // "Next Series 7"
+      // "Fledgling Series 7"
       const first = calendarIn(tour).find((p) => p.kind === kind)?.name ?? "";
       const name = first.replace(/ \d+$/, "");
       expect(name).toMatch(/^\w+ (Series|Tour)$/);
