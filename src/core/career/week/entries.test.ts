@@ -8,7 +8,7 @@ import { atHome, inWeek, newPlayer, withCard } from "../testing/careers";
 import { quietly } from "../testing/manager";
 import { beforeOpen, justEnough, wonWhenReady } from "../testing/opens";
 import { calendar, groupOf, planOf } from "../tour/calendar";
-import type { Activity, Career } from "../types";
+import type { Activity, Career, Message } from "../types";
 import type { World } from "../world/types";
 import { accept, nextPubNight } from "./entries";
 import { hasSlotsFor } from "./events";
@@ -447,6 +447,24 @@ describe("the question about the opens", () => {
     const early = answered(at(5), "later");
     expect(early.noOpensUntil).toBeUndefined();
     expect(api.openTip(inWeek(early, 12))?.asks).toBe(true);
+  });
+
+  it("is the only message of a week that keeps the office from asking", () => {
+    const rests = { ...inWeek(begun, 12), messages: [] };
+    const { season, week } = rests.world;
+    const told = (cause: Message["cause"]): Career => ({
+      ...rests,
+      messages: [{ id: 1, season, week, cause, read: false, answer: null }],
+    });
+    const event = api.openTip(rests)?.event.plan.id ?? "";
+    expect(api.openTip(told({ type: "in-debt", debt: 40 }))).toMatchObject({
+      justTold: false,
+      asks: true,
+    });
+    expect(api.openTip(told({ type: "opens-ready", event }))).toMatchObject({
+      justTold: true,
+      asks: false,
+    });
   });
 
   it("waits for the league to be back when the player has said no in the office", () => {
