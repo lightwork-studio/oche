@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useBindings } from "../platform/bindings";
 import type { ControlsView } from "../platform/controls";
 import { NO_CHANGES, rebind, tableOf } from "../platform/remap";
-import { hintOf, promptsOf } from "./controls-model";
+import { hintOf, promptsOf, skipHintOf } from "./controls-model";
 
 const view = (changed: Partial<ControlsView> = {}): ControlsView => ({
   device: "mouse",
@@ -16,6 +16,16 @@ const view = (changed: Partial<ControlsView> = {}): ControlsView => ({
 afterEach(() => useBindings(tableOf(NO_CHANGES)));
 
 describe("the line under the board", () => {
+  it("says what skips, wherever the player has put the throw", () => {
+    expect(skipHintOf(view())).toBe("Click to skip");
+    expect(skipHintOf(view({ device: "gamepad", pad: "playstation" }))).toBe("R2 to skip");
+    const rebound = rebind(NO_CHANGES, "throw", "hand", "KeyF");
+    if (!rebound.ok) throw new Error(rebound.why);
+    useBindings(tableOf(rebound.changes));
+    expect(skipHintOf(view())).toBe("F to skip");
+    expect(skipHintOf(view({ device: "gamepad" }))).toBe("RT to skip");
+  });
+
   it("names what the player has put them on", () => {
     const rebound = rebind(NO_CHANGES, "throw", "hand", "KeyF");
     const both = rebound.ok ? rebind(rebound.changes, "breathe", "hand", "Mouse2") : rebound;

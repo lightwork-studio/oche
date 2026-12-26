@@ -1,14 +1,11 @@
 import { checkCareerFile, decodeCareer, encodeCareer } from "../core/career/save/save";
 import type { Career } from "../core/career/types";
 import { NewerSaveError } from "../core/save-file";
+import { CAREER_SLOT } from "./career-slot";
 import { createSaveSlot, type LoadResult, type SaveResult, type SaveStorage } from "./save-slot";
 import { type Haste, sharedHaste } from "./storage";
 
-/**
- * The career's own save slot: the files `career`, `career.backup` and so on. Nothing here reads or writes
- * the run's, the daily run's or the profile's files.
- */
-export const CAREER_SLOT = "career";
+export { CAREER_SLOT };
 
 export type CareerSaveResult =
   | SaveResult

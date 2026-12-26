@@ -327,11 +327,11 @@ export function ocheScene(
   game: OcheGame,
   {
     onCareer,
-    careerLine,
+    careerTile,
     hud: makeHud = createHud,
   }: {
     readonly onCareer?: (() => void) | undefined;
-    readonly careerLine?: HudOptions["careerLine"];
+    readonly careerTile?: HudOptions["careerTile"];
     /** Draws the leg in place of the league's HUD. */
     readonly hud?: ((root: HTMLElement, options: HudOptions) => Hud) | undefined;
   } = {},
@@ -404,7 +404,7 @@ export function ocheScene(
       onBack: () => game.back?.(),
       onOpenBook: () => game.openBook?.(),
       ...(onCareer === undefined ? {} : { onCareer }),
-      ...(careerLine === undefined ? {} : { careerLine }),
+      ...(careerTile === undefined ? {} : { careerTile }),
       onStartLesson: () => game.startLesson?.(),
       onStartDaily: (day) => game.startDaily?.(day),
       onContinueDaily: () => game.continueDaily?.(),

@@ -1,8 +1,8 @@
-import { bindingsRevision, isKey, keyLabel, padLabel } from "../../platform/bindings";
+import { bindingsRevision, isKey } from "../../platform/bindings";
 import { OPPONENT_PACES, type OpponentPace } from "../../platform/settings";
 import type { CareerGame, WalkOnNow } from "../../render/career-game";
 import type { CalloutView } from "../../render/juice";
-import { hintOf, promptsOf } from "../controls-model";
+import { hintOf, promptsOf, skipHintOf } from "../controls-model";
 import { createFocusSystem } from "../focus";
 import type { Hud, HudOptions } from "../hud";
 import type { HudModel } from "../hud-model";
@@ -383,13 +383,8 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
           ? promptsOf(view.pad, { back, pages: panel.isOpen() })
           : [];
       const hint = hintOf(view);
-      const press = gamepad
-        ? padLabel("throw", view.pad)
-        : view.scheme === "click"
-          ? "Click"
-          : keyLabel("throw");
       const skip = shown?.canSkip === true && hint.about === null;
-      const says = skip ? `${press} to skip` : waits ? "" : hint.text;
+      const says = skip ? skipHintOf(view) : waits ? "" : hint.text;
       const key = JSON.stringify([
         view.device,
         view.pad,

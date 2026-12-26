@@ -71,7 +71,7 @@ export function careerInTrouble(): SceneFactory {
     (onCareer) =>
       createRunScene({
         ...{ storage: memorySaveStorage(), onCareer },
-        careerLine: { plain: CAREER_PLAIN, read: () => careerLine(storage) },
+        careerTile: { plain: CAREER_PLAIN, read: () => careerLine(storage) },
       }),
     (onQuit) => createSavedCareer(storage, { onQuit }),
   );
