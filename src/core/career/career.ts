@@ -18,6 +18,7 @@ import {
 } from "./types";
 import {
   accept,
+  emptyBreak,
   enter,
   enterPlanned,
   leave,
@@ -121,6 +122,7 @@ export function careerApi(tour: TourApi): CareerApi {
     previewEvent: (career, event) => previewEvent(tour, career, event),
     previewLeave: (career, event) => previewLeave(tour, career, event),
     openTip: (career) => openTip(tour, career),
+    emptyBreak: (career) => emptyBreak(tour, career),
     turnDownOpens: step(turnDownOpens),
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),

@@ -143,6 +143,10 @@ describe("the next open", () => {
     const tip = tipOf(begun);
     const { event } = pub.api.openTip(begun) ?? {};
     expect(tip).toMatchObject({ event: event?.plan.id, name: event?.plan.name, asks: null });
+    // The entry and the way there.
+    expect(event?.cost.entry).toBeGreaterThan(0);
+    expect(event?.cost.travel).toBeGreaterThan(0);
+    expect(tip?.price).toBe(money(event?.total ?? 0));
     expect(tip?.text).toBe(`In 2 weeks, 20 January. ${money(event?.total ?? 0)} with the trip.`);
     expect(tip?.chance).toContain("It will be hard");
     const good = { ...begun, attributes: evenAttributes(60) };
@@ -171,6 +175,62 @@ describe("the next open", () => {
     expect(officeOf(at(pub, pub.api.turnDownOpens(there))).skip).toBe(
       "Nothing in the next 13 weeks",
     );
+    // It doesn't stop for the same break again.
+    expect(officeOf(at(pub, there)).skip).toBe("Nothing in the next 13 weeks");
+  });
+
+  it("says why there is none without the money, and when there is one to pay for", () => {
+    const rests = quiet(12);
+    const jobless = { ...rests, belongings: { ...rests.belongings, job: false } };
+    const poor = { ...jobless, money: { ...rests.money, account: 0, debt: 0 } };
+    const { tip, tooDear } = officeOf(at(pub, poor));
+    const { total = 0, plan } = pub.api.emptyBreak(poor)?.tooDear ?? {};
+    expect(tip).toBeNull();
+    expect(tooDear).toContain(`${plan?.name}, but it costs ${money(total)} with the trip`);
+    expect(tooDear).toMatch(/^The pub league rests until \d+ \w+\./);
+    expect(officeOf(at(pub, rests)).tooDear).toBeNull();
+    // At work every day there soon is.
+    const standing = rests.plan.standing.map(() => ({ do: "work" }) as const);
+    const works = {
+      ...poor,
+      belongings: { ...rests.belongings, job: true },
+      plan: { ...rests.plan, standing },
+    };
+    const there = pub.api.goToNextEvent(works);
+    expect(pub.api.openTip(there)?.asks).toBe(true);
+    const weeks = there.world.week - 12;
+    expect(officeOf(at(pub, works)).skip).toBe(
+      `The next open you can pay for, in ${weeks} ${weeks === 1 ? "week" : "weeks"}`,
+    );
+  });
+
+  it("doesn't stop a player whose plan has something to play in the break", {
+    timeout: 60_000,
+  }, () => {
+    const start = quiet(11);
+    let career: Career = {
+      ...start,
+      money: { ...start.money, account: 5000 },
+      plan: { ...start.plan, enter: ["pub", "challenge"] },
+    };
+    const played = new Set<number>();
+    while (career.world.season === 1 && career.world.week < 38) {
+      const { skip, tip } = officeOf(at(pub, career));
+      expect(tip?.asks ?? null, `week ${career.world.week}`).toBeNull();
+      if (skip !== null) expect(skip).not.toMatch(/break|pay for/);
+      career = pub.api.goToNextEvent(career);
+      for (let waits = pub.api.waiting(career); waits.kind !== "week"; ) {
+        if (waits.kind === "message") {
+          const [first] = pub.api.viewMessage(career, waits.message).choices;
+          career = pub.api.answer(career, waits.message.id, first?.id ?? "");
+        } else {
+          played.add(career.world.week);
+          career = pub.api.takeOn(career, "simulate");
+        }
+        waits = pub.api.waiting(career);
+      }
+    }
+    expect([...played].filter((week) => week < 38)).toEqual([15, 21, 27, 33, 37]);
   });
 });
 

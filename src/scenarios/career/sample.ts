@@ -25,6 +25,8 @@ export type SampleName =
   | "last-night"
   /** The break has begun. */
   | "break"
+  /** The same with a debt, about which the player has been told and has an answer: nothing pays for an open. */
+  | "broke"
   /** A sponsor waits for an answer. */
   | "asks"
   /** The tour does, with a card that was just won. */
@@ -61,6 +63,12 @@ export function sampleCareer(name: SampleName): Career {
       return aroundTheBreak()[0];
     case "break":
       return aroundTheBreak()[1];
+    case "broke": {
+      const career = sampleCareer("break");
+      const money = { ...career.money, account: 0, debt: 60 };
+      const told = withQuestion({ ...career, money }, { type: "in-debt", debt: 60 });
+      return CAREER.answer(told, career.nextMessage, "work");
+    }
     case "asks":
       return withOffer(sampleCareer("tour"));
     case "card": {

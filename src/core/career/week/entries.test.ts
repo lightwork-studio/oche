@@ -192,6 +192,81 @@ describe("the way to the opens", () => {
     expect(tipIn(later).asks).toBe(true);
   });
 
+  describe("with a plan that enters something before the league is back", () => {
+    const planned = (career: Career, ...enter: Career["plan"]["enter"]): Career => ({
+      ...career,
+      plan: { ...career.plan, enter },
+    });
+    const asksIn = (career: Career, weeks: readonly number[]) =>
+      weeks.map((w) => tipIn(inWeek(career, w)).asks);
+    const breakWeeks = Array.from({ length: 24 }, (_, i) => i + 11);
+
+    it("isn't asked about, however far ahead that is", () => {
+      const rich = atHome(begun, 5000);
+      expect(asksIn(planned(rich, "pub"), breakWeeks)).toEqual(breakWeeks.map(() => true));
+      expect(asksIn(planned(rich, "pub", "challenge"), breakWeeks)).toEqual(
+        breakWeeks.map(() => false),
+      );
+      expect(api.emptyBreak(inWeek(planned(rich, "pub", "challenge"), 11))).toBeNull();
+    });
+
+    it("is asked about where the player has left all of that or can't pay for it", () => {
+      const plan = planned(atHome(begun, 5000), "pub", "challenge");
+      const trips = calendar(1).filter((p) => p.kind === "challenge");
+      const left = { ...plan, declined: trips.map((p) => p.id) };
+      expect(asksIn(left, [11, 20])).toEqual([true, true]);
+      // The Floor Events are for those with a card.
+      expect(asksIn(planned(plan, "pub", "floor"), [11, 20])).toEqual([true, true]);
+      const cheap = tipIn(inWeek(plan, 11)).event.total;
+      const dear = api.previewEvent(inWeek(plan, 11), trips.find((p) => p.week > 11)?.id ?? "");
+      expect(dear.total).toBeGreaterThan(cheap);
+      const poor = { ...plan, money: { ...plan.money, account: cheap } };
+      expect(asksIn(poor, [11, 20])).toEqual([true, true]);
+    });
+
+    it("isn't asked about before the Card School either, which comes before the league", () => {
+      const december = inWeek(atHome(begun, 5000), 49);
+      expect(tipIn(planned(december, "pub")).asks).toBe(true);
+      const school = planned(december, "pub", "school-first");
+      expect(tipIn(school).asks).toBe(false);
+      const first = calendar(2).find((p) => p.kind === "school-first")?.id ?? "";
+      expect(tipIn({ ...school, declined: [first] }).asks).toBe(true);
+    });
+
+    it("is asked about where the money for that is put aside for the School", () => {
+      const plan = planned(begun, "pub", "challenge", "school-first");
+      const week = 28;
+      const trip = calendar(1).find((p) => p.kind === "challenge" && p.week > week)?.id ?? "";
+      const { total } = api.previewEvent(inWeek(atHome(begun, 5000), week), trip);
+      const with_ = (account: number) =>
+        inWeek({ ...plan, money: { ...plan.money, account } }, week);
+      expect(tipIn(with_(total)).asks).toBe(true);
+      expect(tipIn(with_(total + 5000)).asks).toBe(false);
+    });
+  });
+
+  it("says what the next open costs while the league rests and there is no money for one", () => {
+    const poor = inWeek(atHome(begun, 0), 12);
+    const { event } = tipIn(inWeek(atHome(begun, 1000), 12));
+    const back = calendar(1).find((p) => p.kind === "pub" && p.week > 12);
+    expect(api.openTip(poor)).toBeNull();
+    expect(api.emptyBreak(poor)).toMatchObject({ back, tooDear: { why: "money" } });
+    expect(api.emptyBreak(poor)?.tooDear?.plan).toEqual(event.plan);
+    // With the money for one of them, that one is there to be entered.
+    expect(api.emptyBreak(inWeek(atHome(begun, 1000), 12))).toEqual({ back, tooDear: null });
+    expect(api.emptyBreak(inWeek(atHome(begun, 0), 9))).toBeNull();
+    // With a card it isn't the money that keeps them away.
+    expect(api.emptyBreak(withCard(poor))).toEqual({ back, tooDear: null });
+    // Nothing is too dear while there is one they can pay for, also when that isn't the next.
+    const opens = calendar(1).filter((p) => p.kind === "open" && p.week > 10 && p.week < 34);
+    const priced = opens.map(({ id, week }) => ({ week, ...api.previewEvent(poor, id) }));
+    const at = priced.findIndex((p, i) => p.total > (priced[i + 1]?.total ?? p.total));
+    const [dear, cheaper] = priced.slice(at, at + 2);
+    const able = inWeek(atHome(begun, cheaper?.total ?? 0), dear?.week ?? 0);
+    expect(api.emptyBreak(able)).toMatchObject({ tooDear: null });
+    expect(tipIn(able).event.plan.id).not.toBe(dear?.plan.id);
+  });
+
   it("begins with the end of the last night, and is over on the day of the next one", () => {
     const last = inWeek(begun, 10);
     const night = { ...last, week: { ...last.week, stage: "playing" as const } };

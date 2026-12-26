@@ -263,11 +263,11 @@ export interface AutomaticRow {
 const SERIES: readonly { readonly kinds: readonly EventKind[]; readonly name: string }[] = [
   { kinds: ["pub"], name: "Pub nights" },
   { kinds: ["open"], name: "Weekend opens" },
-  { kinds: ["challenge"], name: "Challenge Series" },
-  { kinds: ["next"], name: "Next Series" },
+  { kinds: ["challenge"], name: eventName("challenge") },
+  { kinds: ["next"], name: eventName("next") },
   { kinds: ["school-first"], name: "The Card School" },
   { kinds: ["floor"], name: "Floor Events" },
-  { kinds: ["continental"], name: "Continental Tour" },
+  { kinds: ["continental"], name: eventName("continental") },
   { kinds: ["thursday", "thursday-final"], name: eventName("thursday") },
 ];
 

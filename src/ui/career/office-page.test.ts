@@ -38,6 +38,7 @@ describe("the question before playing on through the pub league's break", () => 
     const { asks, question } = asked("break");
     expect(asks).toBe(true);
     expect(question()?.title).toContain("rests until");
+    expect(question()?.text).toContain("You aren't entered for anything before then.");
   });
 
   it("enters the open it names, or every one from now on, and stays in the week", () => {

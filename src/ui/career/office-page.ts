@@ -39,7 +39,7 @@ export const officePage: PageMaker<"office"> = (hands) => {
     text(said, "");
     said.hidden = true;
     const { tip } = view;
-    const open = tip === null ? "" : openTip(hands, tip, decide);
+    const open = tip === null ? noOpen(view) : openTip(hands, tip, decide);
     const on = onward(hands, view, goOn);
     // While it only stands there it is under the way on, and over it as the next thing to do.
     const asks = tip !== null && tip.asks !== null;
@@ -131,6 +131,12 @@ function openTip(
   return part;
 }
 
+/** In its place, why there is none to enter. */
+function noOpen({ tooDear }: OfficeView): HTMLElement | string {
+  if (tooDear === null) return "";
+  return box("career-tip", line(tooDear, "career-tip-text", "career-too-dear"));
+}
+
 const TURNED_DOWN = "Fine. Nobody asks again before the league is back.";
 
 function entered({ name, price }: TipView): string {
@@ -147,7 +153,7 @@ export function askOpen(hands: Hands, playOn: () => void): boolean {
   if (tip === null || tip.asks === null) return false;
   hands.ask({
     title: tip.asks,
-    text: `Until then you have no matches. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
+    text: `You aren't entered for anything before then. You could enter the ${tip.name}. ${tip.text} ${tip.chance}`,
     answers: [
       {
         id: "enter",

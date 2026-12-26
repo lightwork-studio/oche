@@ -13,10 +13,10 @@ import type {
   WeekSlot,
 } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
-import { nextPubNight } from "../../core/career/week/entries";
 import { FRESHNESS } from "../../core/career/week/training";
 import type { Person } from "../../core/career/world/types";
 import { countryName } from "./countries";
+import { eventName, listName } from "./cuts";
 import {
   average,
   dates,
@@ -62,6 +62,8 @@ export interface OfficeView {
   readonly skip: string | null;
   /** The next open to enter, while nothing enters any for the player. */
   readonly tip: TipView | null;
+  /** Why there is no open to enter while the pub league rests and there is nothing else to play. */
+  readonly tooDear: string | null;
   /** The way to the tour, until the player has had a card. */
   readonly way: WayView | null;
   /** How to change the week, for whoever is new. */
@@ -164,6 +166,7 @@ export function officeOf(source: CareerSource): OfficeView {
     goOn: goOnOf(source, rows),
     skip: skipOf(source),
     tip: tipOf(source),
+    tooDear: tooDearOf(source),
     way: wayOf(source),
     hint:
       season === 1 && rows.some(({ free }) => free) ? "Press a line to do something else." : null,
@@ -177,7 +180,7 @@ export function tipOf({ career, api }: CareerSource): TipView | null {
   const weeks =
     weekIndex(plan.season, plan.week) - weekIndex(career.world.season, career.world.week);
   const when = weeks === 0 ? "This week" : weeks === 1 ? "Next week" : `In ${weeks} weeks`;
-  const back = nextPubNight(career);
+  const back = api.emptyBreak(career)?.back;
   return {
     event: plan.id,
     name: plan.name,
@@ -186,8 +189,16 @@ export function tipOf({ career, api }: CareerSource): TipView | null {
     chance: tip.ready
       ? "You throw well enough to win a match there."
       : "It will be hard: nearly everybody there throws better than you.",
-    asks: tip.asks && back !== null ? `The pub league rests until ${dayDates(back)}` : null,
+    asks: tip.asks && back !== undefined ? `The pub league rests until ${dayDates(back)}` : null,
   };
+}
+
+/** What the next open costs, in a break of the pub league with nothing to play and no money for one. */
+function tooDearOf({ career, api }: CareerSource): string | null {
+  const rests = api.emptyBreak(career);
+  if (rests === null || rests.tooDear === null) return null;
+  const { plan, total } = rests.tooDear;
+  return `The pub league rests until ${dayDates(rests.back)}. The next open is the ${plan.name}, but it costs ${money(total)} with the trip. That is more than you have.`;
 }
 
 /** The days an event is played on: "17 March", "16–17 March". */
@@ -217,7 +228,7 @@ function wayOf(source: CareerSource): WayView | null {
     })),
     text: there
       ? "The first stage leads to the final one. There, both finalists of a day win a card, and the points over all its days give out the rest."
-      : `The School is in January and costs ${money(cost)}. The best two of the Challenge Series, the tour without a card, don't need it.`,
+      : `The School is in January and costs ${money(cost)}. The best two of the ${eventName("challenge")}, the tour without a card, don't need it.`,
   };
 }
 
@@ -419,13 +430,17 @@ function skipOf({ career, api, tour }: CareerSource): string | null {
   const now = weekIndex(career.world.season, career.world.week);
   let next = career;
   let waiting = api.waiting(next);
-  // It stops where the pub league's break begins, too (`goToNextEvent`).
+  // It stops for an open to ask about in the pub league's break, too (`goToNextEvent`).
   const asked = api.openTip(career)?.asks === true;
-  let rests = false;
-  for (let i = 0; i < LOOK_AHEAD && waiting.kind === "week" && !rests; i++) {
+  let open: string | null = null;
+  for (let i = 0; i < LOOK_AHEAD && waiting.kind === "week" && open === null; i++) {
+    const before = next;
     next = api.goOn(next);
     waiting = api.waiting(next);
-    rests = !asked && waiting.kind === "week" && api.openTip(next)?.asks === true;
+    if (asked || waiting.kind !== "week" || api.openTip(next)?.asks !== true) continue;
+    // Where the break had begun already, there was no money for one until now.
+    open =
+      api.emptyBreak(before) === null ? "The pub league's break" : "The next open you can pay for";
   }
   const { season, week, due } = next.world;
   const weeks = weekIndex(season, week) - now;
@@ -434,9 +449,7 @@ function skipOf({ career, api, tour }: CareerSource): string | null {
       ? (tour.calendar(season).find(({ id }) => id === due.event)?.name ?? "Your match")
       : waiting.kind === "message"
         ? "Somebody wants an answer first"
-        : rests
-          ? "The pub league's break"
-          : null;
+        : open;
   const says =
     weeks === 0
       ? null
@@ -562,7 +575,7 @@ export function stripOf(source: CareerSource): StripView {
     nickname: person.nickname,
     about: `${countryName(person.country)}, ${person.age}`,
     place: place === null ? "No place yet" : ordinal(place),
-    placeLabel: hasCard ? "World Ranking" : "Challenge Series",
+    placeLabel: listName(hasCard ? "world" : "challenge"),
     move: hasCard ? moveOf(before, after) : null,
     balance: money(career.money.debt > 0 ? career.money.debt : career.money.account),
     balanceLabel: career.money.debt > 0 ? "You owe" : "In the bank",

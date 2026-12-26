@@ -43,8 +43,8 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most. It also stops where the pub league's break begins with nothing
-   * entered (`OpenTip.asks`), unless that was so before.
+   * asks something, a year at most. It also stops where there is an open to ask about in an empty break
+   * of the pub league (`OpenTip.asks`), unless that was so before.
    */
   goToNextEvent(career: Career): Career;
 
@@ -74,6 +74,8 @@ export interface CareerApi {
    * card, and the player could go and pay. `setPlan` with "open" added to `plan.enter` enters them all.
    */
   openTip(career: Career): OpenTip | null;
+  /** The pub league's break while the player has nothing to play until it is over, or null. */
+  emptyBreak(career: Career): EmptyBreak | null;
   /** No opens until the pub league is back: `OpenTip.asks` is false for the rest of its break. */
   turnDownOpens(career: Career): Career;
 
@@ -172,10 +174,18 @@ export interface OpenTip {
   /** Whether the pub league has a break: no night of it in the coming four weeks. */
   readonly pubRests: boolean;
   /**
-   * Whether to ask the player about it now: the league rests, they are in nothing until it is back, and
-   * they haven't turned the opens down in this break.
+   * Whether to ask the player about it now: the league rests, they have nothing to play until it is back
+   * (`emptyBreak`), and they haven't turned the opens down in this break.
    */
   readonly asks: boolean;
+}
+
+/** No night of the pub league in the coming four weeks, and nothing entered or planned before the next. */
+export interface EmptyBreak {
+  /** The night the league is back with. */
+  readonly back: EventPlan;
+  /** The next open, when it and all others of the coming weeks cost more than there is. Null otherwise. */
+  readonly tooDear: EventPreview | null;
 }
 
 export interface DueMatch {
