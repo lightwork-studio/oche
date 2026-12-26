@@ -121,13 +121,14 @@ export function loadContent(input: unknown, factories: readonly EffectFactory[])
       checkNumbers(factory, numbers, (text) => wrong.push(text));
       if (wrong.length > 0) throw new RangeError(`${def.id}: ${wrong.join("; ")}`);
     }
-    return factory.create({
+    const effect = factory.create({
       id: instanceId,
       priority: def.effect.priority ?? factory.priority,
       scope: def.effect.scope ?? factory.scope,
       numbers,
       strength,
     });
+    return def.kind === "hazard" ? { ...effect, hazard: true } : effect;
   };
 
   // Build every effect once at every level, so a factory that rejects its numbers fails here.

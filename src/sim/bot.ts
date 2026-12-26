@@ -237,7 +237,8 @@ function aimAndRelease(
  * effects score each bed for this dart, and `house` how they do without the player's own upgrades: the
  * rules on the wall. A naive bot forgets its upgrades but plays by the leg's rules. `plan` is how
  * the darts after this one score, so a bot that plans a route follows none that the darts
- * after the first wouldn't score. No bot throws for score at a number that is shut.
+ * after the first wouldn't score. A dart that can win the leg from far up is taken by every bot that knows
+ * its upgrades. No bot throws for score at a number that is shut.
  */
 export function chooseTarget(
   policy: Pick<SkillPolicy, "planning" | "aimSigmaMm">,
@@ -249,6 +250,10 @@ export function chooseTarget(
   plan: RoutePlan = { steps: [] },
 ): Target {
   const planning: Planning = policy.planning;
+  if (planning !== "naive" && remaining > SCORING_ABOVE) {
+    const win = findCheckout(remaining, 1, geometry, scorer)?.darts[0];
+    if (win !== undefined) return win;
+  }
   if (planning === "smart") {
     const sigma = policy.aimSigmaMm;
     if (remaining > SCORING_ABOVE) return bestPaying(geometry, sigma, scorer, house);

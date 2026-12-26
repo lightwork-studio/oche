@@ -127,6 +127,8 @@ export interface SimOptions extends Partial<RunSessionOptions> {
    * the unlocks. The seed is then the bot's alone, so that each seed is another try at the same run.
    */
   readonly daily?: string;
+  /** The upgrades the bot wants above all others, by ID (`WANTED_VALUE`): none when left out. */
+  readonly wants?: readonly string[];
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
   /** How much the human bot minds the clock, 1 as it is set (`hurriedBy`). */
@@ -184,6 +186,7 @@ export function simulateRun(seed: string, skill: number, options: SimOptions = {
           content,
           table,
           shopRng,
+          options.wants,
         );
         for (const id of trip.bought) if (!bought.includes(id)) bought.push(id);
         shops.push({ leg: session.run.leg, goldBefore, ...trip });

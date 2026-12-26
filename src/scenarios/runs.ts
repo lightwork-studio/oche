@@ -128,13 +128,33 @@ export function summary(): SceneFactory {
 }
 
 /**
+ * The upgrades the shop scenes' players have unlocked: a few of every rarity, with some of the longest cards
+ * there are among them. With a list of their own their counters stay as they are when the game gets more.
+ */
+const SHOP_UNLOCKED: readonly string[] = [
+  ...["fresh-flights", "bar-towel", "fat-wire", "wide-lane", "chalked-fingers", "pint-money"],
+  ...["deep-lungs", "slow-pulse", "second-wind", "silver-service", "spare-flight", "tip-jar"],
+  ...[
+    "wild-double",
+    "golden-arrows",
+    "answer-back",
+    "danger-money",
+    "follow-your-nose",
+    "top-me-up",
+  ],
+];
+
+/**
  * A run in the shop after its first leg (the summary run's 180, 137, 140 and 44 out), with the gold
  * that leg earned: the player has bought the Wide Lane off the counter and a Fresh Flights staple,
- * which leaves the Slow Pulse to buy and the Wild Double too dear. `style` is what they started with.
+ * which leaves the Answer Back to buy and the Top Me Up too dear. `style` is what they started with.
  */
 export function shopRun(style = FIRST_STYLE): RunState {
   const ladder = PLACEHOLDER_LADDER;
-  const start = startRun("shop-25", ladder, NO_EFFECTS, GAME_CONTENT, { style });
+  const start = startRun("shop-19799", ladder, NO_EFFECTS, GAME_CONTENT, {
+    style,
+    unlocked: SHOP_UNLOCKED,
+  });
   const codes = LEGS[0] ?? "";
   const { state: match, events } = replay({ firstStarter: 0 }, darts(codes));
   const { economy } = earn(startEconomy(ECONOMY, start), ECONOMY, events, { owner: PLAYER });
@@ -156,16 +176,18 @@ export function shopRun(style = FIRST_STYLE): RunState {
 }
 
 /**
- * A run in the shop before its fifth leg with a full dart case: the Second Wind, the Wide Lane at
- * level 2, the Pint Money and the Silver Service, which make up two of the Double Act and two of the
- * Kitty. The counter has the next levels of the Pint Money and the Wide Lane, and a Tip
- * Jar with no slot for it.
+ * A run in the shop before its fifth leg with a full dart case: Danger Money, the Wide Lane at level 2,
+ * the Pint Money and Follow Your Nose, which make up two of the Double Act and two of the Kitty. The counter
+ * has the next levels of the Pint Money and the Wide Lane, and a Top Me Up with no slot for it.
  */
 export function fullShopRun(): RunState {
   const ladder = PLACEHOLDER_LADDER;
   /** What the player buys off the counter in each shop. */
-  const buys: readonly (readonly number[])[] = [[0, 1, 2], [1], [2], []];
-  let run = startRun("full-2118", ladder, NO_EFFECTS, GAME_CONTENT, { tier: LEVEL_TIER });
+  const buys: readonly (readonly number[])[] = [[0, 1, 2], [0, 1], [], []];
+  let run = startRun("full-109553", ladder, NO_EFFECTS, GAME_CONTENT, {
+    tier: LEVEL_TIER,
+    unlocked: SHOP_UNLOCKED,
+  });
   buys.forEach((offers, leg) => {
     if (run.shop !== null) run = closeShop(run);
     if (awaitsChoice(run)) run = chooseOpponent(run, "safer");

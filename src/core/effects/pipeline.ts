@@ -161,7 +161,7 @@ export interface EffectPipeline {
   reward(
     base: Reward,
     states: EffectStates,
-    ctx: Omit<RewardContext<EffectState>, "state">,
+    ctx: Omit<RewardContext<EffectState>, "state" | "hazards">,
   ): Reward;
   /**
    * `score` as a `HitScorer` for the dart in hand, for the checkout solver and the AI. The same
@@ -303,7 +303,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       const hook = effect.scoreHit.bind(effect);
       const input = scored;
       scored = guard(effect, "scoreHit", () => {
-        const out = hook(input, { state: stateOf(states, effect), dart });
+        const out = hook(input, { state: stateOf(states, effect), dart, bed: hit });
         assertScoredHit(out);
         return freezeScored(out);
       });
@@ -341,6 +341,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       forgiveBust: scored.forgiveBust,
       extraDarts: scored.extraDarts,
       canLeaveOne,
+      ...(scored.outright ? { outright: true } : {}),
       sources,
     });
   };
@@ -370,6 +371,29 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       next[effect.id] = after;
     }
     return next === null ? states : Object.freeze(next);
+  };
+
+  /** How many hazards have built up: every hazard's state has its level. */
+  const hazardsUp = (states: EffectStates): number =>
+    effects.filter((e) => {
+      const level = (stateOf(states, e) as { readonly level?: EffectState } | null)?.level;
+      return e.hazard === true && typeof level === "number" && level > 0;
+    }).length;
+
+  const scorerOf = (states: EffectStates, dart: DartInfo): HitScorer => {
+    if (!scoring) return plainScorer;
+    let byKey = scorers.get(states);
+    if (byKey === undefined) {
+      byKey = new Map();
+      scorers.set(states, byKey);
+    }
+    const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}|${dart.canLeaveOne === true}`;
+    let scorer = byKey.get(key);
+    if (scorer === undefined) {
+      scorer = (hit) => score(hit, states, dart);
+      byKey.set(key, scorer);
+    }
+    return scorer;
   };
 
   return {
@@ -474,12 +498,13 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     score,
     reward(base, states, ctx) {
       let reward: Reward = Object.freeze({ ...base });
+      const hazards = hazardsUp(states);
       for (const effect of effects) {
         if (effect.modifyReward === undefined) continue;
         const hook = effect.modifyReward.bind(effect);
         const input = reward;
         reward = guard(effect, "modifyReward", () => {
-          const out = hook(input, { ...ctx, state: stateOf(states, effect) });
+          const out = hook(input, { ...ctx, hazards, state: stateOf(states, effect) });
           if (out?.kind !== input.kind) {
             throw new RangeError(`a reward hook can't change the kind: ${String(out?.kind)}`);
           }
@@ -495,21 +520,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
         score: Math.max(0, wholeScore(reward.score)),
       });
     },
-    scorer(states, dart) {
-      if (!scoring) return plainScorer;
-      let byDart = scorers.get(states);
-      if (byDart === undefined) {
-        byDart = new Map();
-        scorers.set(states, byDart);
-      }
-      const key = `${dart.player}|${dart.own}|${dart.leg}|${dart.index}|${dart.dartsAllowed}|${dart.remaining}|${dart.canLeaveOne === true}`;
-      let scorer = byDart.get(key);
-      if (scorer === undefined) {
-        scorer = (hit) => score(hit, states, dart);
-        byDart.set(key, scorer);
-      }
-      return scorer;
-    },
+    scorer: scorerOf,
     statesAfter(states, hit, dart) {
       let next = states;
       for (const effect of effects) {
@@ -604,6 +615,7 @@ function freezeScored(s: ScoredHit): ScoredHit {
     forgiveBust: s.forgiveBust,
     extraDarts: s.extraDarts,
     canLeaveOne: s.canLeaveOne,
+    ...(s.outright ? { outright: true } : {}),
   });
 }
 

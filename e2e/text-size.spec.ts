@@ -4,9 +4,11 @@ import { GAME_CONTENT } from "../src/core/content/game";
 import { HAZARD_CONTENT } from "../src/core/content/hazards";
 import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
 import { OLD_BUSINESS, oldBusinessDetail } from "../src/core/content/old-business";
+import { UPGRADE_CONTENT } from "../src/core/content/upgrades";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
 import { tableOf } from "../src/platform/remap";
+import { TEXT_SIZES } from "../src/platform/settings";
 import { everyLessonLine } from "../src/testing/lesson-lines";
 import { doingOf, hintOf, promptsOf } from "../src/ui/controls-model";
 import { dailyLine, dailyUncounted, keepNumbers } from "../src/ui/daily-model";
@@ -416,6 +418,11 @@ test("the lesson fits its writing in every size and window", async ({ page }) =>
   await expect(page.getByTestId("lesson-text")).toHaveText(LESSON_LINE);
 });
 
+/** All six sets fit beside the counter, so the ways to get to the ones that don't need longer rows. */
+async function makeSetsTooLong(page: Page): Promise<void> {
+  await page.addStyleTag({ content: ".hud-shop .hud-set { min-height: calc(110 * var(--u)); }" });
+}
+
 test("the arrow keys get to all of a shop that the largest writing makes too long", async ({
   page,
 }) => {
@@ -427,6 +434,7 @@ test("the arrow keys get to all of a shop that the largest writing makes too lon
   await page.setViewportSize({ width: 800, height: 600 });
   await page.goto(scenarioUrl("run-shop-full", "1"));
   await waitForReady(page);
+  await makeSetsTooLong(page);
   const sets = page.getByTestId("shop-sets");
   const lastSet = sets.locator("li").last();
   const lastOwned = page.getByTestId("shop-owned").locator("li").last();
@@ -592,6 +600,7 @@ test("Enter doesn't leave the shop from what is only read there", async ({ page 
   await waitForReady(page);
   await resizeTo(page, { width: 1280, height: 720 });
   await setSize(page, "largest");
+  await makeSetsTooLong(page);
   const shop = page.getByTestId("shop");
   const free = page.getByTestId("shop-owned").locator("li").last();
   const sets = page.locator(".hud-shop-sets");
@@ -608,4 +617,178 @@ test("Enter doesn't leave the shop from what is only read there", async ({ page 
   await page.keyboard.press("Enter");
   await advance(page, 200);
   await expect(shop).toBeHidden();
+});
+
+/** What every upgrade says it does, at each of its levels. */
+const DESCRIPTIONS = UPGRADE_CONTENT.flatMap((d) => [
+  d.description,
+  ...(d.levels ?? []).map((level) => level.description),
+]);
+
+/** What every upgrade is called. */
+const NAMES = UPGRADE_CONTENT.map((d) => d.name);
+
+/** The longest description of every upgrade that needs more letters than most, with its name. */
+const WORDIEST_UPGRADES = [...UPGRADE_CONTENT]
+  .sort((a, b) => b.description.length - a.description.length)
+  .slice(0, 7)
+  .map(({ name, description }) => ({ name, description }));
+
+test("the shop has room for the wordiest upgrades in every size and window", async ({ page }) => {
+  test.setTimeout(180_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await paintNothing(page);
+  // Time is frozen, so the HUD doesn't draw over what is set here.
+  await page.evaluate((cards) => {
+    const say = (selector: string, from: number): void => {
+      [...document.querySelectorAll(`.hud-shop ${selector}`)].forEach((e, i) => {
+        const card = cards[from + i];
+        if (card === undefined) throw new Error(`no card for ${selector} ${i}`);
+        const name = e.querySelector(".hud-offer-name, .hud-owned-name");
+        const text = e.querySelector(".hud-offer-text, .hud-owned-text");
+        if (name === null || text === null) throw new Error(`${selector} ${i} says nothing`);
+        name.textContent = card.name;
+        text.textContent = card.description;
+      });
+    };
+    say(".hud-shop-offers .hud-offer", 0);
+    say(".hud-owned", 3);
+  }, WORDIEST_UPGRADES);
+  for (const [width, height] of WINDOWS) {
+    await resizeTo(page, { width, height });
+    expect.soft(await textFaults(page), `${width}x${height}`).toEqual([]);
+  }
+});
+
+test("the dart case cuts off no upgrade's last words, in any size and window", async ({ page }) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await paintNothing(page);
+  for (const [width, height] of WINDOWS) {
+    await resizeTo(page, { width, height });
+    for (const size of TEXT_SIZES) {
+      await setSize(page, size);
+      const cut = await page
+        .locator(".hud-owned-text")
+        .first()
+        .evaluate((line: HTMLElement, texts) => {
+          // Another system draws the same font a little wider.
+          line.style.width = `${line.clientWidth * 0.95}px`;
+          const said = line.textContent;
+          const cut = texts.filter((text) => {
+            line.textContent = text;
+            return line.scrollHeight > line.clientHeight + 1;
+          });
+          line.textContent = said;
+          line.style.width = "";
+          return cut;
+        }, DESCRIPTIONS);
+      expect.soft(cut, `${width}x${height}, ${size}`).toEqual([]);
+    }
+  }
+});
+
+test("no upgrade's name runs under its Pawn button, in any size and window", async ({ page }) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await paintNothing(page);
+  for (const [width, height] of WINDOWS) {
+    await resizeTo(page, { width, height });
+    for (const size of TEXT_SIZES) {
+      await setSize(page, size);
+      const under = await page
+        .locator(".hud-owned:has(.hud-owned-sell)")
+        .first()
+        .evaluate((row: HTMLElement, names) => {
+          const name = row.querySelector<HTMLElement>(".hud-owned-name");
+          const sell = row.querySelector(".hud-owned-sell");
+          const text = row.querySelector(".hud-owned-text");
+          if (name === null || sell === null || text === null)
+            throw new Error("no upgrade is held");
+          const said = name.textContent;
+          // Another system draws the same font a little wider.
+          name.style.letterSpacing = "0.02em";
+          const under = names.flatMap((n) => {
+            name.textContent = n;
+            const range = document.createRange();
+            range.selectNodeContents(name);
+            const box = range.getBoundingClientRect();
+            const over = Math.round(box.right - sell.getBoundingClientRect().left);
+            const down = Math.round(box.bottom - text.getBoundingClientRect().top);
+            // The line's box is a little higher than its letters.
+            return over > 0 || down > 4 ? [`${n}: ${over} across, ${down} down`] : [];
+          });
+          name.textContent = said;
+          name.style.letterSpacing = "";
+          return under;
+        }, NAMES);
+      expect.soft(under, `${width}x${height}, ${size}`).toEqual([]);
+    }
+  }
+});
+
+test("the shop shows all six sets, or says that they are below", async ({ page }) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await paintNothing(page);
+  const sets = page.getByTestId("shop-sets").locator(":scope > li");
+  await expect(sets).toHaveCount(6);
+  const label = page.getByTestId("shop-sets-label");
+  for (const [width, height] of WINDOWS) {
+    await resizeTo(page, { width, height });
+    for (const size of TEXT_SIZES) {
+      await setSize(page, size);
+      const where = `${width}x${height}, ${size}`;
+      const oneColumn = await label.evaluate((e) => getComputedStyle(e).position === "sticky");
+      if (oneColumn) {
+        const more = (): Promise<string> =>
+          label.evaluate((e) => getComputedStyle(e, "::after").content);
+        const most = await scrollShop(page, 0);
+        // It may stand a part of a pixel under the edge.
+        await expect(label, where).toBeInViewport({ ratio: 0.95 });
+        // The arrow is there as long as there is more, and only then.
+        await expect.poll(more, { message: where }).toBe(most > 4 ? '" ▾"' : "none");
+        await scrollShop(page, 1);
+        await expect.poll(more, { message: where }).toBe("none");
+      }
+      // In the page's fonts, and with room for a system that draws them a little wider.
+      for (const spacing of ["", "0.025em"]) {
+        await page.getByTestId("shop-sets").evaluate((e, spacing) => {
+          for (const at of e.querySelectorAll<HTMLElement>("*")) at.style.letterSpacing = spacing;
+        }, spacing);
+        if (oneColumn) await scrollShop(page, 1);
+        for (const set of await sets.all()) {
+          await expect.soft(set, `${where}, ${spacing}`).toBeInViewport({ ratio: 0.99 });
+        }
+      }
+    }
+  }
+});
+
+test("sets that are longer than their place fade out at its edge until the last is reached", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await resizeTo(page, { width: 800, height: 600 });
+  await setSize(page, "largest");
+  await makeSetsTooLong(page);
+  const sets = page.getByTestId("shop-sets");
+  const fades = (): Promise<boolean> =>
+    sets.evaluate((e) => getComputedStyle(e).maskImage !== "none");
+  await expect.poll(fades).toBe(true);
+  await sets.evaluate((e) => {
+    e.scrollTop = e.scrollHeight;
+  });
+  await expect.poll(fades).toBe(false);
 });

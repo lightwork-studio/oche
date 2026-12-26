@@ -14,6 +14,7 @@ import type { Vec2 } from "../vec2";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { levelOf, maxLevel } from "./schema";
+import { SHOP } from "./shop";
 import { type Gear, STYLES } from "./styles";
 import { TRAIT_DEFS } from "./traits";
 
@@ -31,10 +32,18 @@ const WIDENERS = UPGRADES.filter(({ effect }) => {
   return effect.type === "ring-scale" && RINGS.some((r) => (effect.numbers[r] ?? width) > 1);
 }).map((d) => d.id);
 
-/** The effects of a run with `gear` that owns `ids`, those in `levels` at theirs. */
+/** The upgrades the shop offers a run with `gear`: not those that need more darts than it throws. */
+const offeredTo = (gear: Gear) =>
+  UPGRADES.filter((d) => gear.darts >= (SHOP.leastDarts?.[d.id] ?? 0));
+
+/** The effects of a run with `gear` that owns `ids`, those in `levels` at theirs, on a leg with a hazard. */
 function pipelineOf(gear: Gear, ids: readonly string[], levels: Record<string, number> = {}) {
   const upgrades = { upgrades: ids, levels };
-  return createPipeline([...gearEffects(gear), ...ownedEffects(upgrades, GAME_CONTENT)]);
+  return createPipeline([
+    ...gearEffects(gear),
+    ...ownedEffects(upgrades, GAME_CONTENT),
+    GAME_CONTENT.createEffect("spinning-board"),
+  ]);
 }
 
 const topLevels = (ids: readonly string[]): Record<string, number> =>
@@ -66,18 +75,47 @@ function* aims(seed: string): Generator<Vec2> {
   }
 }
 
+const at = (r: number, deg = 0): Vec2 => {
+  const rad = (deg * Math.PI) / 180;
+  return { x: r * Math.sin(rad), y: r * Math.cos(rad) };
+};
+const OFF = at(300);
+/** The 20, the 5 and the 1 beside it, and the 18, on a regulation board. */
+const S20 = at(135);
+const T20 = at(103);
+const D20 = at(166);
+const [S5, S1, S18] = [at(135, -18), at(135, 18), at(135, 36)];
+
 /**
- * Plays legs of the player's alone with the effects of `pipeline`, and tells everything a player
- * could notice, dart by dart: the hand, the clock and the board's motion, the bed, what it scored,
- * what the rules made of it and what it paid. Not where in its bed a dart is, nor what an effect
+ * Legs of visits that something waits for: what is left in a visit after its darts is missed. The rival
+ * scores 120 in each of theirs.
+ */
+const SCRIPTS: readonly (readonly (readonly Vec2[])[])[] = [
+  // 26, 38 and 45, then a dart after a bull, and one in a lower number.
+  [[S20, S5, S1], [S20, S18], [S20, S20, S5], [], [at(0), S20], [S20, S18]],
+  // Darts just outside the treble ring after one in it, by how far, on rings as narrow as they get.
+  ...[3.2, 4.2, 5.2].flatMap((out) => [4, 6, 8, 10].map((half) => [[T20, at(103 + half + out)]])),
+  // A visit to answer, and a single, a double and a treble of one number.
+  [[S20], [T20, T20], [S20, D20, T20]],
+  // 26 in two darts: a double 4 and a single 18.
+  [[S18, at(166, 54)]],
+];
+
+/**
+ * Plays the scripted legs, then 60 of the player's alone, with the effects of `pipeline`, and tells everything
+ * a player could notice, dart by dart: the hand, the clock and the board's motion, the bed, what it
+ * scored, what the rules made of it and what it paid. Not where in its bed a dart is, nor what an effect
  * keeps in its state.
  */
 function* legsWith(pipeline: EffectPipeline): Generator<string> {
   const rough = { ...calmConditions(15_000), spinDegPerS: 14, aimLagMs: 200 };
   const env = { rng: createRng("upgrades"), owner: 0 };
-  for (let leg = 0; leg < 60; leg++) {
+  for (let leg = -SCRIPTS.length; leg < 60; leg++) {
+    const script = SCRIPTS[leg + SCRIPTS.length];
     // From the start, from the middle of a leg, and with one bed left to finish on.
-    const startScore = [501, 90 + leg, LAST_BEDS[leg % LAST_BEDS.length]][leg % 3] ?? 501;
+    const startScore = script
+      ? 501
+      : ([501, 90 + leg, LAST_BEDS[leg % LAST_BEDS.length]][leg % 3] ?? 501);
     const rules = pipeline.match({ startScore, dartsPerVisit: 3 }, pipeline.initialStates());
     const visitDarts = [rules.ownDarts ?? rules.dartsPerVisit];
     let match = startMatch({ firstStarter: 0, startScore, visitDarts }).state;
@@ -98,8 +136,11 @@ function* legsWith(pipeline: EffectPipeline): Generator<string> {
         remaining: now.scores[visit.player] ?? 0,
       };
       const board = createBoardGeometry(pipeline.board(NO_MODIFIERS, states, own));
-      const at = own ? (points.next().value as Vec2) : { x: 0, y: 300 };
-      const hit = hitTest(pipeline.landing(at, states, dart, env.rng, board), board);
+      const visits = now.visits.filter((v) => v.player === 0).length;
+      if (script !== undefined && visits > script.length) break;
+      const scripted = own ? script?.[visits]?.[dart.index] : script && dart.index < 2 ? T20 : null;
+      const aim = script || !own ? (scripted ?? OFF) : (points.next().value as Vec2);
+      const hit = hitTest(pipeline.landing(aim, states, dart, env.rng, board), board);
       const canWin = (): boolean => dart.remaining <= 40;
       const hand = own
         ? pipeline.throwParams(DEFAULT_THROW_PARAMS, states, dart, canWin, economy.crowd)
@@ -138,7 +179,7 @@ const LIMIT = { timeout: 60_000 };
 describe("every upgrade changes something with every starting style", LIMIT, () => {
   it.each(STYLES.map((s) => [s.id, s.gear] as const))("%s, at every level", (_, gear) => {
     const nothing: string[] = [];
-    for (const def of UPGRADES) {
+    for (const def of offeredTo(gear)) {
       for (let level = 1; level <= maxLevel(def); level++) {
         const levels = level > 1 ? { [def.id]: level } : {};
         const before =

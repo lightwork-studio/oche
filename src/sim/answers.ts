@@ -10,6 +10,7 @@ import { PLAYER } from "../core/run/run";
 import { BOSS_ANSWERS } from "./boss-answers";
 import { bestPaying, chooseTarget, dartInHand, type InHand, targetNow } from "./bot";
 import type { SkillPolicy } from "./policy";
+import { upgradeAim } from "./upgrade-answers";
 
 /**
  * What the human bot does about the opponent's habit or a boss's house rule. It goes by what the card
@@ -112,9 +113,12 @@ export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
 export const answering: AimChoice = (policy, state, config) => {
   const id = config.effects?.effects.find((e) => Object.hasOwn(ANSWERS, e.id))?.id;
   const answer = id === undefined ? undefined : ANSWERS[id];
-  if (answer === undefined) return targetNow(policy, state, config);
   const { geometry } = state;
   const hand = dartInHand(state, config);
+  const own = (): Target =>
+    (policy.planning === "naive" ? null : upgradeAim(state, config, hand)) ??
+    targetNow(policy, state, config);
+  if (answer === undefined) return own();
   const leg = currentLeg(state.match);
   const hit = (leg.current?.darts ?? []).flatMap((d) => d.hit.segment ?? []);
   const without =
@@ -142,7 +146,7 @@ export const answering: AimChoice = (policy, state, config) => {
         hand.plan,
       ),
   };
-  return answer(at) ?? targetNow(policy, state, config);
+  return answer(at) ?? own();
 };
 
 /** The bed `label`, or null when the board hasn't it or a dart in it scores nothing. */

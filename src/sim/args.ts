@@ -28,6 +28,9 @@ import { MAX_SKILL, MIN_SKILL } from "./policy";
  *   it is written with no spare leg.
  * - `--daily`: the day whose daily run every run is a try at (`core/run/daily.ts`), such as `2026-12-24`.
  *   It takes no style, tier or profile, since that run has its own, and goes with a replay too.
+ * - `--wants`: the upgrades of a build, by ID (`all-on-red,bullseye-lens`). Every run is played a second
+ *   time by a bot that wants these above all others, to see whether the build is one everybody must go
+ *   for. A replay with it plays that bot's run.
  * - `--probes`: legs for each variant of each probe, at each skill (`probes.ts`). 0 runs none.
  * - `--outliers`: dealt legs at each skill, for the outlier report (`outliers.ts`). With it, no runs
  *   are played unless `--runs` asks for them.
@@ -75,6 +78,7 @@ export type Command =
       readonly daily?: string;
       readonly bot?: BotKind;
       readonly hurry?: number;
+      readonly wants?: readonly string[];
       readonly probe: string | null;
       readonly variant: string | null;
     }
@@ -110,6 +114,7 @@ const FLAGS = [
   "style",
   "tier",
   "daily",
+  "wants",
   "probes",
   "workers",
   "out",
@@ -155,6 +160,7 @@ export function parseCommand(argv: readonly string[]): Command {
   const night = daily === undefined ? {} : parseDaily(daily);
   const style = flags.has("style") ? { style: parseStyle(flags.get("style") ?? "") } : {};
   const tier = flags.has("tier") ? { tier: parseTier(flags.get("tier") ?? "") } : {};
+  const wants = flags.has("wants") ? { wants: (flags.get("wants") ?? "").split(",") } : {};
   const fit = flags.get("fit");
   if (fit !== undefined) return { mode: "fit", file: fit, seed };
   const form = flags.get("form");
@@ -199,6 +205,9 @@ export function parseCommand(argv: readonly string[]): Command {
     if ((probe === null) !== (variant === null)) {
       throw new RangeError("--probe and --variant go together");
     }
+    if (wants.wants !== undefined && probe !== null) {
+      throw new RangeError("--wants is for whole runs only");
+    }
     return {
       mode: "replay",
       seed: replay,
@@ -209,6 +218,7 @@ export function parseCommand(argv: readonly string[]): Command {
       ...night,
       ...(bot === undefined ? {} : { bot }),
       ...(hurry === undefined ? {} : { hurry }),
+      ...wants,
       probe,
       variant,
     };
@@ -233,6 +243,7 @@ export function parseCommand(argv: readonly string[]): Command {
     ...(outliers === undefined ? {} : { outliers: parseCount(outliers, "--outliers", 1) }),
     ...(bot === undefined ? {} : { bot }),
     ...(hurry === undefined ? {} : { hurry }),
+    ...wants,
   };
   assertArgs(args);
   const workers = flags.get("workers") ?? "auto";
@@ -334,6 +345,7 @@ export const USAGE = `Plays Oche runs headless with a bot and reports the balanc
   --tier     the difficulty tier of the runs: ${TIERS.map((t) => t.id).join(", ")}; without it, the
              ladder as it is written with no spare leg
   --daily    every run is a try at the daily run of this day (2026-12-24), which has its own style and tier
+  --wants    a build, by ID (all-on-red,bullseye-lens): every run is played again by a bot that wants it
   --probes   legs for each variant of each paired probe, at each skill (0: none)
   --outliers what every upgrade, level, set, twist, habit, house rule and hazard is worth, from this
              many dealt legs at each skill, and which stand out (docs/simulator.md says how many)

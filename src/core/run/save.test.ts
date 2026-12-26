@@ -2388,9 +2388,9 @@ const V9_BASE_PAY = { gold: 46, crowd: 55, streak: 3 };
 /**
  * What the shop offers after the version 9 fixture's leg, from the pool version 9 drew from. Version 9
  * drew the Needle Point first; the balance pass (M4.T7) made other upgrades rare, and the draw goes by
- * today's rarities.
+ * today's rarities. It also leans towards the sets the run has begun since M7.T4.
  */
-const V9_NEXT_OFFERS: readonly string[] = ["brass-barrels", "sea-legs", "prize-cheque"];
+const V9_NEXT_OFFERS: readonly string[] = ["cannonballs", "house-rules", "prize-cheque"];
 
 describe("migrating old saves", () => {
   it("brings data up one version at a time, in order", () => {

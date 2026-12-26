@@ -83,6 +83,12 @@ export interface DartRules {
    * is false, leaving 1 busts (`one-left`). True as well for a dart that stays on 1 (`staysOnOne`).
    */
   readonly canLeaveOne: boolean;
+  /**
+   * Set when an effect wins the leg with this dart, whatever was left: the dart's score is then what was
+   * left, and not what its bed is worth. The match records it with a dart that checks out (`Dart.outright`),
+   * for what a checkout pays and what it is called.
+   */
+  readonly outright?: true;
 }
 
 /** A dart as the rules count it: the hit, with its score after effects, and its rules. */
@@ -142,6 +148,9 @@ export function assertDartRules(rules: DartRules): void {
   }
   if (typeof rules.canLeaveOne !== "boolean") {
     throw new RangeError(`canLeaveOne must be true or false: ${String(rules.canLeaveOne)}`);
+  }
+  if (rules.outright !== undefined && rules.outright !== true) {
+    throw new RangeError(`outright is true or left out: ${String(rules.outright)}`);
   }
   if (!Number.isSafeInteger(rules.extraDarts) || rules.extraDarts < 0) {
     throw new RangeError(`extra darts must be a whole number from 0: ${rules.extraDarts}`);

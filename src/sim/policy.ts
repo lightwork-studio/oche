@@ -222,9 +222,14 @@ export const SKILLS: readonly SkillPolicy[] = deepFreeze([
 ]);
 
 /**
- * What the bot thinks each upgrade is worth, from 0 to 10, before its `shopNoise`. A rough
- * player's rating, not a measured one: the simulator measures the real worth (pick-to-win). An
- * upgrade missing here is rated `DEFAULT_VALUE`.
+ * What the bot thinks each upgrade is worth, from 0 to 10, before its `shopNoise`. An upgrade missing
+ * here is rated `DEFAULT_VALUE`.
+ *
+ * Most are a rough player's guess, and the simulator measures the real worth (the pick lift). Only those
+ * of "The whole visit" were set again after measuring: by hand, up to 1.5 points, going by the pick lift each
+ * had in 1,600 league-night runs of skill 5 with the House Darts, and looked at once more in 1,800. That is
+ * a direction and no formula. Few runs held All on Red (60 of the 1,600), so its rating is hardly more than
+ * a guess, and so is the Bullseye Lens's. What wanting the two is worth is measured with `--wants`.
  */
 export const UPGRADE_VALUES: Readonly<Record<string, number>> = Object.freeze({
   // Staples: small, but better than an empty slot.
@@ -262,7 +267,26 @@ export const UPGRADE_VALUES: Readonly<Record<string, number>> = Object.freeze({
   cannonballs: 3,
   "top-shelf-only": 6.5,
   "wild-double": 6.5,
+  // The whole visit: set after measuring, see above.
+  "last-word": 4,
+  "due-one": 4,
+  "two-of-a-kind": 4.5,
+  "answer-back": 4.5,
+  "home-crowd": 4,
+  "down-the-stairs": 4.5,
+  "through-the-middle": 4,
+  "follow-your-nose": 4.5,
+  "go-on-then": 4,
+  "last-gasp": 4.5,
+  "all-on-red": 4,
+  shanghai: 5.5,
+  "top-me-up": 7,
+  "seating-plan": 5,
+  "one-for-the-road": 5,
   // The gold.
+  "bed-and-breakfast": 2.5,
+  "round-figures": 3,
+  "danger-money": 3.5,
   "pint-money": 3,
   "bull-market": 2,
   "prize-cheque": 3,
@@ -281,6 +305,12 @@ export const UPGRADE_VALUES: Readonly<Record<string, number>> = Object.freeze({
  * the fourth give a set bonus, and the third brings the fourth closer.
  */
 export const SET_VALUES: Readonly<Record<number, number>> = Object.freeze({ 2: 1.5, 3: 0.5, 4: 2 });
+
+/**
+ * How the bot rates an upgrade its player has set their heart on (`--wants`), before noise and sets: above
+ * everything else, so it buys one as soon as it can, keeps it, and raises it.
+ */
+export const WANTED_VALUE = 12;
 
 /** What the next level of an upgrade is worth, as a share of the upgrade's own rating. */
 export const LEVEL_SHARE = 0.6;

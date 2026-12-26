@@ -32,7 +32,14 @@ export type Rarity = (typeof RARITIES)[number];
  * The set traits: the themes upgrades belong to. Owning enough upgrades of one trait gives its set
  * bonuses (`content/traits.ts`).
  */
-export const TRAITS = Object.freeze(["treble", "double", "bull", "nerves", "gold"] as const);
+export const TRAITS = Object.freeze([
+  "treble",
+  "double",
+  "bull",
+  "nerves",
+  "gold",
+  "band",
+] as const);
 export type Trait = (typeof TRAITS)[number];
 
 /** The most levels one piece of content may have, the first included. */

@@ -35,3 +35,23 @@ export function plainVisit(visit: Visit, darts: number): number {
     .slice(0, darts)
     .reduce((sum, d) => sum + (d.forgiven === null ? plainValue(d.hit) : 0), 0);
 }
+
+/**
+ * Whether an upgrade won the leg with `visit`, whatever was left, as a Shanghai does
+ * (`content/visit-factories.ts`). What the visit took off then says nothing about its darts.
+ */
+export function wonOutright(visit: Visit): boolean {
+  return visit.darts.at(-1)?.outright === true;
+}
+
+/** The highest score three darts finish on a board without upgrades. */
+const MOST_PLAIN = 170;
+
+/**
+ * The score `visit` checked out from, for what a checkout pays and the best one on record. A leg won
+ * outright can be won from 501, which nobody checks out from, so it counts as the highest checkout there is
+ * at most.
+ */
+export function checkoutScore(visit: Visit): number {
+  return wonOutright(visit) ? Math.min(MOST_PLAIN, visit.scoreBefore) : visit.scoreBefore;
+}

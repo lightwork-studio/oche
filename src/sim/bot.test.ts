@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { findCheckout } from "../core/ai/checkout";
+import { boardTargets } from "../core/ai/targets";
 import { createBoardGeometry, NO_MODIFIERS } from "../core/board/geometry";
+import type { Hit } from "../core/board/hit-test";
 import { GAME_CONTENT } from "../core/content/game";
 import type { DartInfo } from "../core/effects/effect";
 import { createPipeline } from "../core/effects/pipeline";
 import { scoreDart, scoredHit } from "../core/match/rules";
 import {
+  countHit,
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
   type PlayConfig,
@@ -14,6 +17,7 @@ import {
   stepPlay,
 } from "../core/play/play";
 import { createRng, createRngStream } from "../core/rng";
+import { upgradeEffects } from "../core/run/shop";
 import { DEFAULT_THROW_PARAMS } from "../core/throw/thrower";
 import { chooseTarget, createThrowBot, dartInHand, targetNow } from "./bot";
 import { SKILLS, type SkillPolicy, skillPolicy } from "./policy";
@@ -207,5 +211,48 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
     }
     // The simpler plans stay on the treble 20.
     expect(own(pen, 501)(3)).toBe(20);
+  });
+});
+
+describe("the bot with an upgrade that goes by the visit", () => {
+  /** What the bot with `id` aims at from `startScore`, after `thrown` of its visit. */
+  const aims = (skill: number, id: string, startScore: number, thrown: string[]): string => {
+    const config: PlayConfig = {
+      ...DEFAULT_PLAY_TIMING,
+      board: NO_MODIFIERS,
+      throw: DEFAULT_THROW_PARAMS,
+      effects: createPipeline(upgradeEffects([id], GAME_CONTENT)),
+      seats: [HUMAN_SEAT],
+      match: { startScore },
+    };
+    let state = startPlay(config, createRng("aims"));
+    const beds = boardTargets(createBoardGeometry());
+    for (const label of thrown) {
+      const hit = beds.find((b) => b.label === label)?.hit ?? scoredMiss;
+      const { info, sources, step } = countHit(state, config, hit);
+      const env = { rng: createRng("aims"), owner: 0 };
+      const effects = (config.effects ?? createPipeline([])).afterDart(
+        ...([step.events, state.effects, info, env, sources] as const),
+      );
+      state = { ...state, match: step.state, effects };
+    }
+    return targetNow(skillPolicy(skill), state, config).label;
+  };
+  const scoredMiss: Hit = { ring: "miss", segment: null, score: 0 };
+
+  it("takes the one dart that wins the leg from far up, unless it doesn't know its upgrades", () => {
+    for (const skill of [3, 4, 5]) {
+      expect(aims(skill, "shanghai", 501, ["T20", "S20"]), `skill ${skill}`).toBe("D20");
+      expect(aims(skill, "shanghai", 501, ["T7", "D7"]), `skill ${skill}`).toBe("S7");
+      expect(aims(skill, "last-word", 501, ["T20", "S20"]), `skill ${skill}`).toBe("T20");
+    }
+    expect(aims(1, "shanghai", 501, ["T20", "S20"])).toBe("T20");
+  });
+
+  it("plans the last dart as it will be scored, which is not as the one in its hand", () => {
+    // On 37 with two darts left: a single may finish with the second, and not with the first.
+    expect(aims(3, "last-word", 37, ["MISS"])).toBe("S5");
+    expect(aims(3, "last-gasp", 37, ["MISS"])).toBe("S20");
+    expect(aims(3, "last-gasp", 37, [])).toBe("S5");
   });
 });

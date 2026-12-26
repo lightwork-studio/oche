@@ -56,7 +56,8 @@ async function main(argv: readonly string[]): Promise<number> {
   }
   if (command.mode === "replay") {
     const { seed, skill, probe, variant } = command;
-    const options = playedWith(command);
+    const { wants } = command;
+    const options = { ...playedWith(command), ...(wants === undefined ? {} : { wants }) };
     try {
       const log =
         probe === null || variant === null

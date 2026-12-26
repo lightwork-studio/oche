@@ -50,18 +50,21 @@ How the three work is under [Controls](#architecture).
 The categories below are the genre's. The names and effects are ours and only show the flavour.
 Final lists will be kept as data in `src/core/content/`.
 
-- **Upgrades (40, and 2 staples), in common, uncommon, rare and legendary tiers.** They work on the
+- **Upgrades (58, and 2 staples), in common, uncommon, rare and legendary tiers.** They work on the
   player's side only: the opponent throws at the house's board. Most commons and uncommons have three levels, and each
-  belongs to one or two of five set traits that give bonuses at two and four upgrades.
+  belongs to one or two of six set traits that give bonuses at two and four upgrades.
   - Ring and board: _Fat Wire_ (treble ring wider), _Wide Lane_ (double ring wider), _Bullseye
     Lens_ (bull bigger).
   - Hand and sway: _Chalked Fingers_ (less sway), _Deep Lungs_ (a longer breathe each visit),
     _Ice in the Veins_ (much less sway when one dart can win).
   - Dart count and value: _Spare Flight_ (a fourth dart once per leg), _Cannonballs_ (the bulls
     score ×1.3), _Top Shelf Only_ (with more than 170 left, trebles score ×1.4 and singles less).
+  - The visit as a whole: _Last Word_ (the last dart scores more), _Two of a Kind_ (so does a dart in the
+    same number as the one before), _Go On, Then_ (a dart more after a poor visit), _Shanghai_ (a single, a
+    double and a treble of one number win the leg).
   - Economy: _Tab Runner_ (gold for a scoring streak), _Golden Arrows_ (double gold for every dart),
     _Tip Jar_ (interest on gold you hold).
-  - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads and the Kitty.
+  - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads, the Kitty and the House Band.
   - Rule benders: _Lucky Bounce_ (a bust doesn't count, once a leg or more), _Wild Double_ (with 10 or less
     left, any bed can finish).
 - **Hazards (17):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
@@ -315,7 +318,19 @@ so for about 6% of raises and 2% of first purchases, nearly all with _The Old Pa
 _House Darts_. What
 the counter can roll is decided in one place (`offerPool` in `src/core/run/shop.ts`), which is where
 unlocks narrow it. A run stores the set of upgrades that were unlocked when it
-started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it.
+started (`RunState.unlocked`) and rolls from that, so an unlock during a run changes nothing for it. An
+upgrade that needs more darts than the run's style throws isn't rolled either (`leastDarts` in
+`src/core/content/shop.ts`).
+
+**Upgrades that look at the visit.** Those in `src/core/content/visit-factories.ts` go by the dart before,
+the dart's place in the visit or the last visit. What scores more does so only with more than 170 left. It
+runs after the leg's own rules, so a bonus that would bust the player isn't given, whatever a twist makes of the
+dart. What such an upgrade remembers must follow from the darts
+thrown, and a save that says otherwise is refused. One that finishes by a dart's place in the visit says so
+(`scoresByDart`), and the checkout hint then plans each dart of its route by its own scoring
+(`routePlan`). A leg won by a _Shanghai_ from above 170 counts as a checkout of 170 for the gold,
+the crowd and the records. `upgrade-legs.test.ts` plays legs with random cases, hazards, twists and quirks to
+the end, and checks that each dart did what the pointer said it would.
 
 **Starting styles.** A style (`src/core/content/styles.ts`) is a name and a `Gear`: the darts of a
 visit, the upgrade slots, and factors for the sway, each ring and the hazards. The player picks one as
@@ -544,7 +559,7 @@ from playing, and the game tells them.
   score stays. One rare case can count a run of either kind twice: it was started while the profile was
   held, and a second window opened it and gave it its number before the first one did.
 - **Unlocks** (`unlocks.ts`) and **achievements** (`achievements.ts`) are data: an ID, a text, and a
-  goal for one of the stats (`stats.ts`). 24 of the 40 upgrades are open from the first run and 16 are
+  goal for one of the stats (`stats.ts`). 42 of the 58 upgrades are open from the first run and 16 are
   earned, by lost runs too. So are three of the four starting styles. Everything that isn't in the list
   is open. A player who did enough before the game had an unlock has it as soon as the profile is read
   (`withMetUnlocks`), so nothing says it is new in a later run. It is kept as run 0's, which no run is,
@@ -718,7 +733,8 @@ dart. The HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
 twist beside it: a shut number opens again and the bull never shuts, the clock keeps
 five seconds for three darts and as much a dart for any other number (`leastVisitMs`), and a rival can be put off or fed for a visit only. `quirks.test.ts` and `boss-rules.test.ts` check that.
-A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. Each treble
+A dart in a shut number counts as a miss, so nothing pays for it, _Spare Flight_ among them. A dart that was
+owed before, by _Go On, Then_, still comes. Each treble
 takes its full second off the clock while the leg's hazards leave room for all of them above
 that, and an equal share of the room when they don't, so every treble still counts both
 ways. The HUD says the time really lost.

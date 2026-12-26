@@ -210,6 +210,8 @@ export interface Dart {
   readonly forgiven: BustReason | null;
   /** Darts this dart added to the visit. */
   readonly addedDarts: number;
+  /** Set on a checkout that an effect won, whatever was left (`DartRules.outright`). */
+  readonly outright?: true;
 }
 
 /** The visit being thrown. */
@@ -408,8 +410,8 @@ export function replay(options: Partial<MatchConfig>, darts: readonly ReplayDart
 /**
  * The action that throws a recorded dart again with the same result: its hit, plus the rules that
  * made a difference to it. A dart that reached 0 may finish if it checked out and may not if it
- * bust, one that left 1 may leave it, a forgiven bust is forgiven, and the darts it added are
- * added. So replaying the actions of every dart of a match rebuilds the match.
+ * bust, one that left 1 may leave it, a forgiven bust is forgiven, the darts it added are
+ * added, and one that won outright does so again. So replaying the actions of every dart of a match rebuilds the match.
  */
 export function dartAction(dart: Dart): MatchAction {
   const rules: { -readonly [K in keyof DartRules]?: DartRules[K] } = {};
@@ -420,6 +422,7 @@ export function dartAction(dart: Dart): MatchAction {
   }
   if (dart.forgiven !== null) rules.forgiveBust = true;
   if (dart.addedDarts > 0) rules.extraDarts = dart.addedDarts;
+  if (dart.outright) rules.outright = true;
   return { type: "throw", hit: dart.hit, rules };
 }
 
@@ -488,6 +491,7 @@ function throwDart(state: MatchState, hit: Hit, partial: Partial<DartRules>): Ma
     outcome: outcome.kind,
     forgiven,
     addedDarts,
+    ...(rules.outright && outcome.kind === "checkout" ? { outright: true } : {}),
   };
   const darts = [...visit.darts, dart];
   const scores = leg.scores.map((s, i) => (i === player ? scoreAfter : s));

@@ -1,7 +1,7 @@
 import type { EconomyTable } from "../content/economy";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
-import type { MatchEvent } from "../match/match";
-import { plainValue, plainVisit } from "../match/plain-score";
+import { DEFAULT_MATCH_CONFIG, type MatchEvent } from "../match/match";
+import { checkoutScore, plainValue, plainVisit } from "../match/plain-score";
 import { type EconomyState, earn, startEconomy } from "./economy";
 
 /**
@@ -35,7 +35,7 @@ export interface BasePayEnv {
   readonly pipeline: EffectPipeline;
   /** The effects' state slots, as the dart's scoring saw them. */
   readonly states: EffectStates;
-  /** The darts in a visit without any that upgrades add. */
+  /** The darts in a visit without any that are added to it as it is thrown (`visitDartsOf`). */
   readonly dartsPerVisit: number;
 }
 
@@ -46,18 +46,27 @@ export function earnBase(
   events: readonly MatchEvent[],
   env: BasePayEnv,
 ): BasePay {
+  const own = env.dartsPerVisit - boughtDarts(env.pipeline, env.states);
   const plain = events.flatMap((event): MatchEvent[] => {
     if (event.type === "dartThrown") {
-      if (event.index >= env.dartsPerVisit) return [];
+      if (event.index >= own) return [];
       const { dart } = event;
       if (dart.outcome === "bust" || dart.forgiven !== null) return [event];
       return [{ ...event, dart: { ...dart, scoreAfter: dart.scoreBefore - plainValue(dart.hit) } }];
     }
     if (event.type === "visitEnded") {
       const { visit } = event;
-      const darts = visit.darts.slice(0, env.dartsPerVisit);
+      const darts = visit.darts.slice(0, own);
       return [
-        { ...event, visit: { ...visit, darts, scored: plainVisit(visit, env.dartsPerVisit) } },
+        {
+          ...event,
+          visit: {
+            ...visit,
+            darts,
+            scoreBefore: checkoutScore(visit),
+            scored: plainVisit(visit, own),
+          },
+        },
       ];
     }
     return [event];
@@ -72,6 +81,16 @@ export function earnBase(
 
 /** Each leg's pipeline keeps the one made from it, so it isn't made again for every dart. */
 const made = new WeakMap<EffectPipeline, EffectPipeline>();
+
+/** The darts in every visit that the player's upgrades add to the leg's rules (`modifyMatch`). */
+function boughtDarts(pipeline: EffectPipeline, states: EffectStates): number {
+  if (!pipeline.effects.some((e) => e.owned === true && e.modifyMatch !== undefined)) return 0;
+  const darts = (of: EffectPipeline): number => {
+    const rules = of.match(DEFAULT_MATCH_CONFIG, states);
+    return rules.ownDarts ?? rules.dartsPerVisit;
+  };
+  return darts(pipeline) - darts(withoutOwned(pipeline));
+}
 
 /** `pipeline` without the effects the player owns. */
 function withoutOwned(pipeline: EffectPipeline): EffectPipeline {

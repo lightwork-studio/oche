@@ -61,6 +61,43 @@ describe("a leg's tally", () => {
     expect(leg.tally).toMatchObject({ bestVisit: 140, tons: 1, maximums: 0, trebles: 3 });
   });
 
+  it("counts a Shanghai for what its darts are worth, and as a 170 checkout", () => {
+    const double: Hit = { ring: "double", segment: 20, score: 421 };
+    const { state } = replay({}, [
+      treble(20),
+      single(20),
+      bent(double, { canFinish: true, outright: true }),
+    ]);
+    const run = startRun("tally", LADDER, undefined, GAME_CONTENT);
+    const leg = recordLeg(run, state, 0, LADDER, { gold: 25, basePay: 20 });
+    expect(leg).toMatchObject({ won: true, darts: 3, scored: 501, bestVisit: 120, checkout: 170 });
+    expect(leg.tally).toMatchObject({ bestVisit: 120, tons: 1, maximums: 0 });
+    // Close to a finish as well, where what it takes off is less than 180 or little more.
+    const from = (startScore: number, order: readonly Hit[]): unknown => {
+      const last = order.at(-1) as Hit;
+      const before = order.slice(0, -1);
+      const left = startScore - before.reduce((sum, h) => sum + h.score, 0);
+      const wins = bent({ ...last, score: left }, { canFinish: true, outright: true });
+      const { state } = replay({ startScore }, [...before, wins]);
+      const { bestVisit, checkout, tally } = recordLeg(run, state, 0, LADDER, {
+        gold: 25,
+        basePay: 20,
+      });
+      return { bestVisit, checkout, maximums: tally?.maximums };
+    };
+    const t20s = [single(20), { ring: "double", segment: 20, score: 40 }, treble(20)] as const;
+    expect(from(180, t20s)).toEqual({ bestVisit: 120, checkout: 170, maximums: 0 });
+    expect(from(171, t20s)).toEqual({ bestVisit: 120, checkout: 170, maximums: 0 });
+    expect(from(150, t20s)).toEqual({ bestVisit: 120, checkout: 150, maximums: 0 });
+    // The same three beds from 120 are a checkout like any other.
+    const d20: Hit = { ring: "double", segment: 20, score: 40 };
+    const plain = replay({ startScore: 120 }, [treble(20), single(20), d20]).state;
+    expect(recordLeg(run, plain, 0, LADDER, { gold: 25, basePay: 20 })).toMatchObject({
+      bestVisit: 120,
+      checkout: 120,
+    });
+  });
+
   it("goes by a visit's first three darts for a style that throws four, and by both of two", () => {
     const t20 = treble(20);
     const withDarts = (own: number, darts: readonly ReplayDart[]) => {

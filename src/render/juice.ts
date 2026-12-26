@@ -1,5 +1,6 @@
 import type { CrowdReaction, MissSurface, SoundCue } from "../audio/cues";
 import type { MatchEvent, Visit } from "../core/match/match";
+import { wonOutright } from "../core/match/plain-score";
 import type { PlayEvent, Seat } from "../core/play/play";
 import type { Rng } from "../core/rng";
 import type { Vec2 } from "../core/vec2";
@@ -302,11 +303,18 @@ function matchCue(event: MatchEvent): MatchCue | null {
     }
     case "legWon": {
       const last = event.result.visits[event.result.visits.length - 1];
-      const from = last?.scoreBefore;
       return {
         player: event.result.winner,
         sound: { name: "checkout" },
-        callout: { text: from === undefined ? "CHECKOUT" : `CHECKOUT ${from}`, tone: "checkout" },
+        callout: {
+          text:
+            last === undefined
+              ? "CHECKOUT"
+              : wonOutright(last)
+                ? "SHANGHAI"
+                : `CHECKOUT ${last.scoreBefore}`,
+          tone: "checkout",
+        },
         ...(last === undefined ? {} : { madeBy: last.darts.length - 1 }),
         hitStopMs: HIT_STOP_MS.checkout,
         shake: SHAKE.checkout,

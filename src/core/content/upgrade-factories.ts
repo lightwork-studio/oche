@@ -10,6 +10,7 @@ import { defineEffect, type EffectState, type LegSoFar, PRIORITY } from "../effe
 import { wholeScore } from "../effects/pipeline";
 import type { Dart } from "../match/match";
 import type { ThrowParams } from "../throw/thrower";
+import { EXTRA_DARTS_PRIORITY } from "./quirk-parts";
 import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
 
 /**
@@ -26,7 +27,7 @@ import { defineFactory, type EffectFactory, type NumberSpec } from "./schema";
  * The state of an upgrade that keeps none: its slot holds null, and a save that holds anything else
  * there is refused as it loads.
  */
-const STATELESS = {
+export const STATELESS = {
   initialState: null,
   assertState: (state: EffectState): void => {
     if (state !== null) {
@@ -167,7 +168,7 @@ export const trebleTrade = defineFactory({
 });
 
 /** The player's hand with its sway `factor` times as wide. */
-function steadied(p: ThrowParams, factor: number): ThrowParams {
+export function steadied(p: ThrowParams, factor: number): ThrowParams {
   return { ...p, sway: { ...p.sway, amplitudeMm: p.sway.amplitudeMm * factor } };
 }
 
@@ -529,7 +530,7 @@ export const bustGuard = defineFactory({
  */
 export const extraDart = defineFactory({
   type: "extra-dart",
-  priority: PRIORITY.rules,
+  priority: EXTRA_DARTS_PRIORITY,
   scope: "player",
   numbers: {
     darts: { min: 1, max: 3, integer: true },
@@ -731,7 +732,7 @@ export const repeatGold = defineFactory({
 });
 
 /** The number a dart hit, `BULL_NUMBER` for either bull, or null for a miss. */
-function numberHit(hit: Hit): number | null {
+export function numberHit(hit: Hit): number | null {
   return hit.ring === "miss" ? null : (hit.segment ?? BULL_NUMBER);
 }
 

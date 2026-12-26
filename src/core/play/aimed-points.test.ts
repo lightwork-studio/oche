@@ -15,12 +15,12 @@ import { aimedPoints, createAimedPoints } from "./aimed-points";
 import { onBoard } from "./board-motion";
 import {
   boardPose,
-  DEFAULT_OPPONENT,
   DEFAULT_PLAY_TIMING,
   HUMAN_SEAT,
   leadAim,
   type PlayConfig,
   type PlayState,
+  type Seat,
   startPlay,
   stepPlay,
   type ThrownDart,
@@ -47,11 +47,19 @@ const STILL = {
   scatterMm: 0,
 };
 
+/** A rival good enough to score a visit worth answering. */
+const RIVAL: Seat = {
+  kind: "ai",
+  id: "regular",
+  name: "Rival",
+  profile: { average: 100, checkoutRate: 0.25 },
+};
+
 function configOf(effects: readonly Effect[], startScore: number, rival: boolean): PlayConfig {
   return {
     board: NO_MODIFIERS,
     throw: STILL,
-    seats: rival ? [HUMAN_SEAT, DEFAULT_OPPONENT] : [HUMAN_SEAT],
+    seats: rival ? [HUMAN_SEAT, RIVAL] : [HUMAN_SEAT],
     match: { startScore },
     ...DEFAULT_PLAY_TIMING,
     effects: createPipeline(effects),
@@ -120,8 +128,11 @@ function ready(state: PlayState, config: PlayConfig): PlayState | null {
 /** Darts that crowd a number, hit trebles and bring the score down, a visit a line. */
 const LEG = ["T20", "T20", "S5", "T19", "S20", "S20", "T20", "T5", "S1", "Bull", "T20", "S6"];
 
+/** Darts that others wait for, all from far up: after a bull, and with a single and a treble 20 in. */
+const HIGH = ["Bull", "S20", "T19", "S20", "T20", "S1", "T20"];
+
 /**
- * Plays `LEG` with `effects`, and before each of its darts calls `check` with each of `fields` aimed at.
+ * Plays `LEG` with `effects`, and `HIGH` too, and before each of its darts calls `check` with each of `fields` aimed at.
  * It starts from a few scores, so there are darts above and below every step in the scoring, and
  * darts that bust and finish.
  */
@@ -131,10 +142,15 @@ function everyMoment(
   rival = false,
   fields: readonly string[] = FIELDS,
 ): void {
-  for (const startScore of [501, 170, 41]) {
+  for (const [startScore, darts] of [
+    [501, LEG],
+    [170, LEG],
+    [41, LEG],
+    [701, HIGH],
+  ] as const) {
     const config = configOf(effects, startScore, rival);
     let state: PlayState | null = startPlay(config, createRng("leg"));
-    for (const label of LEG) {
+    for (const label of darts) {
       state = ready(state, config);
       if (state === null) break;
       for (const field of fields) check(aimedAt(state, config, field), config);
@@ -153,8 +169,10 @@ function expectAsThrown(state: PlayState, config: PlayConfig): void {
   expect(shown).toEqual({ points: taken, plain: plainScore(dart.hit), bust });
 }
 
-/** The kinds played against a rival: the quirks and the twists, which follow or change their visits. */
-const WITH_RIVAL: ReadonlySet<string> = new Set(["habit", "strength", "rule", "twist"]);
+/** What is played against a rival, by kind or ID: what follows or changes their visits. */
+const WITH_RIVAL: ReadonlySet<string> = new Set([
+  ...["habit", "strength", "rule", "twist", "answer-back"],
+]);
 const CONTENT = GAME_CONTENT.all.map((def) => {
   const effects =
     def.kind === "upgrade"
@@ -164,7 +182,7 @@ const CONTENT = GAME_CONTENT.all.map((def) => {
     id: def.id,
     kind: def.kind,
     effects,
-    rival: WITH_RIVAL.has(def.kind),
+    rival: WITH_RIVAL.has(def.kind) || WITH_RIVAL.has(def.id),
     changes: effects.some((e) => e.changesPoints),
   };
 });

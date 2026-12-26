@@ -3,7 +3,7 @@ import { NO_RING_AMOUNT, NO_RING_FACTOR, NO_RING_SCALE } from "./upgrade-factori
 
 /**
  * The upgrades the shop sells (`run/shop.ts`), as content. The effect factories they name are in
- * `upgrade-factories.ts`.
+ * `upgrade-factories.ts` and `visit-factories.ts`.
  *
  * - **Staples** (`STAPLE_CONTENT`) are always in stock (`content/shop.ts` lists them with their
  *   prices) and can be bought again and again: each copy takes a slot and stacks with the others.
@@ -14,9 +14,10 @@ import { NO_RING_AMOUNT, NO_RING_FACTOR, NO_RING_SCALE } from "./upgrade-factori
  *   tag (`board`, `hand`, `darts`, `economy`).
  * - **Traits.** Every upgrade belongs to one or two set traits, and owning two or four upgrades of a
  *   trait gives its set bonuses (`traits.ts`). A staple belongs to none.
- * - **Levels.** Most commons and uncommons and some rares have three levels: buying one again raises it
- *   to the next, in the slot it has. The staples, the legendaries, House Rules, the Gold Watch and all
- *   that only pays gold but Pint Money have one. Each level's description says all it does at that level.
+ * - **Levels.** Most commons, uncommons and rares have three levels: buying one again raises it to the
+ *   next, in the slot it has. The staples, the legendaries, the bets and finishes (House Rules, Last
+ *   Gasp, All on Red), and all that only pays gold but Pint Money have one. Each level's description
+ *   says all it does at that level.
  *
  * Every number an upgrade uses is in its content entry, and its description says the number, so
  * tuning changes data, not code. `upgrades.test.ts` checks that the two agree.
@@ -53,8 +54,8 @@ export const STAPLE_CONTENT: readonly ContentDef[] = Object.freeze([
 ]);
 
 /**
- * The forty upgrades the counter rolls, by group: thirteen common, fourteen uncommon, nine rare and
- * four legendary.
+ * The fifty-eight upgrades the counter rolls, by group: eighteen common, eighteen uncommon, fourteen
+ * rare and eight legendary.
  */
 export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
   // The rings and the board.
@@ -164,20 +165,20 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "plumb-bob",
     kind: "upgrade",
     name: "Plumb Bob",
-    description: "Darts within 4 mm of your outer bull are pulled 40% of the way to its middle.",
+    description: "Darts within 4 mm of your outer bull are pulled 60% of the way to its middle.",
     rarity: "uncommon",
     tags: ["board"],
     traits: ["bull", "nerves"],
-    effect: { type: "ring-pull", numbers: { radiusMm: 1, reachMm: 4, pull: 0.4 } },
+    effect: { type: "ring-pull", numbers: { radiusMm: 1, reachMm: 4, pull: 0.6 } },
     levels: [
       {
         description:
-          "Darts within 5.5 mm of your outer bull are pulled 40% of the way to its middle.",
+          "Darts within 5.5 mm of your outer bull are pulled 60% of the way to its middle.",
         numbers: { reachMm: 5.5 },
       },
       {
         description:
-          "Darts within 7 mm of your outer bull are pulled 40% of the way to its middle.",
+          "Darts within 7 mm of your outer bull are pulled 60% of the way to its middle.",
         numbers: { reachMm: 7 },
       },
     ],
@@ -537,7 +538,7 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     description: "Once a leg, your visit gets one more dart if its last dart scores points.",
     rarity: "rare",
     tags: ["darts", "count"],
-    traits: ["double"],
+    traits: ["double", "band"],
     effect: { type: "extra-dart", numbers: { darts: 1, perLeg: 1 } },
     levels: [
       {
@@ -555,20 +556,21 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     id: "lucky-bounce",
     kind: "upgrade",
     name: "Lucky Bounce",
-    description: "Off the wire: once a leg, a dart that would bust scores nothing instead.",
-    rarity: "uncommon",
+    description: "Off the wire: twice a leg, a dart that would bust scores nothing instead.",
+    rarity: "common",
     tags: ["darts", "finish"],
     traits: ["double", "nerves"],
-    effect: { type: "bust-guard", numbers: { perLeg: 1 } },
+    effect: { type: "bust-guard", numbers: { perLeg: 2 } },
     levels: [
-      {
-        description: "Off the wire: twice a leg, a dart that would bust scores nothing instead.",
-        numbers: { perLeg: 2 },
-      },
       {
         description:
           "Off the wire: three times a leg, a dart that would bust scores nothing instead.",
         numbers: { perLeg: 3 },
+      },
+      {
+        description:
+          "Off the wire: four times a leg, a dart that would bust scores nothing instead.",
+        numbers: { perLeg: 4 },
       },
     ],
   },
@@ -615,6 +617,280 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     tags: ["darts", "finish"],
     traits: ["treble", "double"],
     effect: { type: "low-finish", numbers: { upTo: 10 } },
+  },
+  // The whole visit: what one dart does for the next, and what a bad visit is good for.
+  {
+    id: "last-word",
+    kind: "upgrade",
+    name: "Last Word",
+    description:
+      "Have the last one: with more than 170 left, the last dart of each visit scores 30% more.",
+    rarity: "common",
+    tags: ["darts"],
+    traits: ["band"],
+    effect: { type: "last-dart-score", numbers: { above: 170, factor: 1.3 } },
+    levels: [
+      {
+        description:
+          "Have the last one: with more than 170 left, the last dart of each visit scores 40% more.",
+        numbers: { factor: 1.4 },
+      },
+      {
+        description:
+          "Have the last one: with more than 170 left, the last dart of each visit scores 50% more.",
+        numbers: { factor: 1.5 },
+      },
+    ],
+  },
+  {
+    id: "due-one",
+    kind: "upgrade",
+    name: "Due One",
+    description:
+      "Sooner or later: each visit in a row without a treble widens your treble ring by 20%, up to 60%.",
+    rarity: "common",
+    tags: ["board"],
+    traits: ["treble", "nerves"],
+    effect: { type: "due-treble", numbers: { step: 0.2, most: 0.6 } },
+    levels: [
+      {
+        description:
+          "Sooner or later: each visit in a row without a treble widens your treble ring by 30%, up to 90%.",
+        numbers: { step: 0.3, most: 0.9 },
+      },
+      {
+        description:
+          "Sooner or later: each visit in a row without a treble widens your treble ring by 40%, up to 120%.",
+        numbers: { step: 0.4, most: 1.2 },
+      },
+    ],
+  },
+  {
+    id: "two-of-a-kind",
+    kind: "upgrade",
+    name: "Two of a Kind",
+    description:
+      "With more than 170 left, a dart in the same number as the one before it in the visit scores 20% more.",
+    rarity: "uncommon",
+    tags: ["darts"],
+    traits: ["band", "treble"],
+    effect: { type: "same-number-score", numbers: { above: 170, factor: 1.2 } },
+    levels: [
+      {
+        description:
+          "With more than 170 left, a dart in the same number as the one before it in the visit scores 30% more.",
+        numbers: { factor: 1.3 },
+      },
+      {
+        description:
+          "With more than 170 left, a dart in the same number as the one before it in the visit scores 40% more.",
+        numbers: { factor: 1.4 },
+      },
+    ],
+  },
+  {
+    id: "answer-back",
+    kind: "upgrade",
+    name: "Answer Back",
+    description:
+      "After your rival scores 80 or more, your trebles score 50% more next visit, while you have more than 170 left.",
+    rarity: "uncommon",
+    tags: ["darts"],
+    traits: ["treble", "nerves"],
+    effect: { type: "answer-back", numbers: { above: 170, atLeast: 80, factor: 1.5 } },
+    levels: [
+      {
+        description:
+          "After your rival scores 80 or more, your trebles score 65% more next visit, while you have more than 170 left.",
+        numbers: { factor: 1.65 },
+      },
+      {
+        description:
+          "After your rival scores 80 or more, your trebles score 80% more next visit, while you have more than 170 left.",
+        numbers: { factor: 1.8 },
+      },
+    ],
+  },
+  {
+    id: "home-crowd",
+    kind: "upgrade",
+    name: "Home Crowd",
+    description:
+      "They breathe with you: the fuller the crowd, the less the aim sways, up to 60% less when it is full.",
+    rarity: "uncommon",
+    tags: ["hand", "sway", "crowd"],
+    traits: ["nerves"],
+    effect: { type: "crowd-steady", numbers: { factor: 0.4 } },
+    levels: [
+      {
+        description:
+          "They breathe with you: the fuller the crowd, the less the aim sways, up to 70% less when it is full.",
+        numbers: { factor: 0.3 },
+      },
+      {
+        description:
+          "They breathe with you: the fuller the crowd, the less the aim sways, up to 80% less when it is full.",
+        numbers: { factor: 0.2 },
+      },
+    ],
+  },
+  {
+    id: "down-the-stairs",
+    kind: "upgrade",
+    name: "Down the Stairs",
+    description:
+      "With more than 170 left, a dart in a lower number than the one before it in the visit scores 40% more.",
+    rarity: "rare",
+    tags: ["darts"],
+    traits: ["band"],
+    effect: { type: "lower-number-score", numbers: { above: 170, factor: 1.4 } },
+    levels: [
+      {
+        description:
+          "With more than 170 left, a dart in a lower number than the one before it in the visit scores 50% more.",
+        numbers: { factor: 1.5 },
+      },
+      {
+        description:
+          "With more than 170 left, a dart in a lower number than the one before it in the visit scores 60% more.",
+        numbers: { factor: 1.6 },
+      },
+    ],
+  },
+  {
+    id: "through-the-middle",
+    kind: "upgrade",
+    name: "Through the Middle",
+    description:
+      "With more than 170 left, the dart right after a bull or an outer bull scores 60% more.",
+    rarity: "rare",
+    tags: ["darts"],
+    traits: ["band", "bull"],
+    effect: { type: "after-bull-score", numbers: { above: 170, factor: 1.6 } },
+    levels: [
+      {
+        description:
+          "With more than 170 left, the dart right after a bull or an outer bull scores 75% more.",
+        numbers: { factor: 1.75 },
+      },
+      {
+        description:
+          "With more than 170 left, the dart right after a bull or an outer bull scores 90% more.",
+        numbers: { factor: 1.9 },
+      },
+    ],
+  },
+  {
+    id: "follow-your-nose",
+    kind: "upgrade",
+    name: "Follow Your Nose",
+    description:
+      "Once a visit has a treble, its darts within 3 mm of your treble ring are pulled 60% of the way to its middle.",
+    rarity: "rare",
+    tags: ["board"],
+    traits: ["band", "treble"],
+    effect: { type: "treble-pull", numbers: { pull: 0.6, reachMm: 3 } },
+    levels: [
+      {
+        description:
+          "Once a visit has a treble, its darts within 4 mm of your treble ring are pulled 60% of the way to its middle.",
+        numbers: { reachMm: 4 },
+      },
+      {
+        description:
+          "Once a visit has a treble, its darts within 5 mm of your treble ring are pulled 60% of the way to its middle.",
+        numbers: { reachMm: 5 },
+      },
+    ],
+  },
+  {
+    id: "go-on-then",
+    kind: "upgrade",
+    name: "Go On, Then",
+    description:
+      "One more, seeing as it's you: after a visit under 30, busts included, your next visit gets one more dart.",
+    rarity: "rare",
+    tags: ["darts", "count"],
+    traits: ["double", "nerves"],
+    effect: { type: "make-up-dart", numbers: { under: 30 } },
+    levels: [
+      {
+        description:
+          "One more, seeing as it's you: after a visit under 40, busts included, your next visit gets one more dart.",
+        numbers: { under: 40 },
+      },
+      {
+        description:
+          "One more, seeing as it's you: after a visit under 50, busts included, your next visit gets one more dart.",
+        numbers: { under: 50 },
+      },
+    ],
+  },
+  {
+    id: "last-gasp",
+    kind: "upgrade",
+    name: "Last Gasp",
+    description:
+      "With 40 or less left, the last dart of a visit can finish the leg on any bed. From 1, any dart can.",
+    rarity: "rare",
+    tags: ["darts", "finish"],
+    traits: ["band", "double"],
+    effect: { type: "last-dart-finish", numbers: { upTo: 40 } },
+  },
+  {
+    id: "all-on-red",
+    kind: "upgrade",
+    name: "All on Red",
+    description:
+      "With more than 170 left, your bull is worth 100 and your outer bull nothing at all.",
+    rarity: "rare",
+    tags: ["darts"],
+    traits: ["bull"],
+    effect: { type: "bull-bet", numbers: { above: 170, bull: 2 } },
+  },
+  {
+    id: "shanghai",
+    kind: "upgrade",
+    name: "Shanghai",
+    description:
+      "The oldest trick on the board: a single, a double and a treble of one number in a visit win you the leg.",
+    rarity: "legendary",
+    tags: ["darts", "finish"],
+    traits: ["band", "double"],
+    effect: { type: "shanghai", numbers: {} },
+  },
+  {
+    id: "top-me-up",
+    kind: "upgrade",
+    name: "Top Me Up",
+    description:
+      "With more than 170 left, the last dart of each visit scores as much as your best one before it, if it scores at all.",
+    rarity: "legendary",
+    tags: ["darts"],
+    traits: ["band", "treble"],
+    effect: { type: "best-again", numbers: { above: 170 } },
+  },
+  {
+    id: "seating-plan",
+    kind: "upgrade",
+    name: "Seating Plan",
+    description:
+      "A word with the landlord: on your board the 19 and the 18 sit on either side of the 20.",
+    rarity: "legendary",
+    tags: ["board"],
+    traits: ["treble", "bull"],
+    effect: { type: "seating", numbers: { middle: 20, left: 19, right: 18 } },
+  },
+  {
+    id: "one-for-the-road",
+    kind: "upgrade",
+    name: "One for the Road",
+    description:
+      "You throw one more dart every visit, but with more than 170 left your trebles only score double.",
+    rarity: "legendary",
+    tags: ["darts", "count"],
+    traits: ["band", "double"],
+    effect: { type: "one-more-dart", numbers: { above: 170, darts: 1, treble: 2 } },
   },
   // The gold.
   {
@@ -668,6 +944,39 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     effect: { type: "visit-time", numbers: { ms: 5000 } },
   },
   {
+    id: "bed-and-breakfast",
+    kind: "upgrade",
+    name: "Bed and Breakfast",
+    description:
+      "Twenty, five and one, the full English: your first visit of exactly 26 in a leg pays 25 gold.",
+    rarity: "common",
+    tags: ["economy"],
+    traits: ["gold"],
+    effect: { type: "exact-gold", numbers: { points: 26, gold: 25 } },
+  },
+  {
+    id: "round-figures",
+    kind: "upgrade",
+    name: "Round Figures",
+    description:
+      "The scorer hates sums: a visit that scores a round number, like 60 or 100, pays 4 gold.",
+    rarity: "common",
+    tags: ["economy"],
+    traits: ["gold", "band"],
+    effect: { type: "round-gold", numbers: { of: 10, gold: 4 } },
+  },
+  {
+    id: "danger-money",
+    kind: "upgrade",
+    name: "Danger Money",
+    description:
+      "Somebody has to do it: each dart that pays gold pays 1 more for every hazard that has built up.",
+    rarity: "uncommon",
+    tags: ["economy", "hazard"],
+    traits: ["gold", "nerves"],
+    effect: { type: "hazard-gold", numbers: { gold: 1 } },
+  },
+  {
     id: "tab-runner",
     kind: "upgrade",
     name: "Tab Runner",
@@ -694,18 +1003,18 @@ export const UPGRADE_CONTENT: readonly ContentDef[] = Object.freeze([
     description: "A dart in the same number as the one before it in the visit pays 2 more gold.",
     rarity: "uncommon",
     tags: ["economy"],
-    traits: ["gold", "bull"],
+    traits: ["gold", "band"],
     effect: { type: "repeat-gold", numbers: { gold: 2 } },
   },
   {
     id: "tip-jar",
     kind: "upgrade",
     name: "Tip Jar",
-    description: "A checkout pays 10% of the gold you hold, up to 30 more.",
+    description: "A checkout pays 15% of the gold you hold, up to 40 more.",
     rarity: "rare",
     tags: ["economy", "checkout"],
     traits: ["gold"],
-    effect: { type: "checkout-interest", numbers: { rate: 0.1, max: 30 } },
+    effect: { type: "checkout-interest", numbers: { rate: 0.15, max: 40 } },
   },
   {
     id: "crowd-pleaser",

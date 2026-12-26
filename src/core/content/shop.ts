@@ -28,6 +28,12 @@ export interface ShopTable {
    * could raise would hardly ever come back without it.
    */
   readonly ownedWeight: number;
+  /**
+   * How many times as likely as another of its rarity an upgrade is to be picked that goes with a set the
+   * player has begun (`goesWithSets` in `run/shop.ts`). A whole number from 1. Without it, every upgrade that
+   * is added to the game would make a set harder to complete.
+   */
+  readonly setWeight: number;
   /** What an offer costs, in whole gold, by its rarity, at its first level. */
   readonly prices: Readonly<Record<Rarity, number>>;
   /**
@@ -47,6 +53,11 @@ export interface ShopTable {
   readonly sellBack: number;
   /** Upgrades always in stock, by content ID, with their prices. They can be bought again. */
   readonly staples: readonly { readonly id: string; readonly price: number }[];
+  /**
+   * The upgrades that need a visit of so many darts to do anything, by content ID. They aren't offered to
+   * a run whose style throws fewer. None when left out.
+   */
+  readonly leastDarts?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -62,13 +73,16 @@ export interface ShopTable {
  * A run has four slots with most styles. A half set takes two of them and a full set all four, so the
  * player chooses between one full set, two half sets, and the best upgrades whatever their traits. A level takes no slot,
  * which is why it costs more than the level before. `ownedWeight` brings the next level of an upgrade held
- * to the counter five times as often as another upgrade of its rarity, so gold keeps something to buy once
- * the case is full.
+ * to the counter ten times as often as another upgrade of its rarity, so gold keeps something to buy once
+ * the case is full. `setWeight` brings what goes with a set the player has begun four times as often. Both go
+ * by the size of the pool: with 42 upgrades five times and no lean did the same. An upgrade added to the game
+ * makes neither levels nor sets rarer as long as they grow with it.
  */
 export const SHOP: ShopTable = deepFreeze({
   offers: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
-  ownedWeight: 5,
+  ownedWeight: 10,
+  setWeight: 4,
   prices: { common: 20, uncommon: 35, rare: 55, legendary: 120 },
   levelStep: 0.5,
   reroll: { base: 5, step: 5 },
@@ -77,6 +91,8 @@ export const SHOP: ShopTable = deepFreeze({
     { id: "fresh-flights", price: 15 },
     { id: "bar-towel", price: 12 },
   ],
+  // A single, a double and a treble in a visit take three darts.
+  leastDarts: { shanghai: 3 },
 });
 
 /** The most each number of a shop may be. Saves check their offers and slots against it. */
@@ -85,6 +101,7 @@ export const SHOP_LIMITS = Object.freeze({
   slots: 64,
   gold: 1_000_000,
   ownedWeight: 100,
+  setWeight: 100,
   levelStep: 10,
 });
 
@@ -114,6 +131,7 @@ export function assertShopTable(table: ShopTable, content: ContentRegistry): voi
     problems.push("weights: at least one rarity must have a weight above 0");
   }
   check(table.ownedWeight, "ownedWeight", 1, SHOP_LIMITS.ownedWeight, true);
+  check(table.setWeight, "setWeight", 1, SHOP_LIMITS.setWeight, true);
   check(table.levelStep, "levelStep", 0, SHOP_LIMITS.levelStep);
   check(table.reroll.base, "reroll.base", 0, SHOP_LIMITS.gold, true);
   check(table.reroll.step, "reroll.step", 0, SHOP_LIMITS.gold, true);
@@ -128,6 +146,10 @@ export function assertShopTable(table: ShopTable, content: ContentRegistry): voi
     }
     check(staple.price, `${path}.price`, 0, SHOP_LIMITS.gold, true);
   });
+  for (const [id, darts] of Object.entries(table.leastDarts ?? {})) {
+    if (!content.has(id)) problems.push(`leastDarts: ${id} is no upgrade`);
+    check(darts, `leastDarts.${id}`, 1, SHOP_LIMITS.slots, true);
+  }
   if (problems.length > 0) {
     throw new RangeError(`the shop table has problems:\n- ${problems.join("\n- ")}`);
   }

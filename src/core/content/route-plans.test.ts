@@ -3,6 +3,7 @@ import {
   type CheckoutRoute,
   checkoutSolver,
   findCheckoutAcross,
+  finishesFromOne,
   type ScoringPlan,
 } from "../ai/checkout";
 import type { Target } from "../ai/targets";
@@ -10,10 +11,12 @@ import { createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import { type DartInfo, defineEffect, type Effect } from "../effects/effect";
 import { createPipeline, type EffectPipeline, type EffectStates } from "../effects/pipeline";
-import { reduce, startMatch } from "../match/match";
+import { currentLeg, reduce, startMatch } from "../match/match";
 import { routePlan } from "../play/play";
 import { createRng } from "../rng";
 import { GAME_CONTENT } from "./game";
+import { PLACEHOLDER_LADDER } from "./ladder";
+import { OLD_BUSINESS, quirkEffects, quirkNumbers } from "./old-business";
 import { UPGRADE_CONTENT } from "./upgrades";
 
 /**
@@ -191,6 +194,16 @@ const BEFORE: Readonly<Record<string, readonly (readonly string[])[]>> = {
   seconded: [[], ["S20"]],
 };
 
+/**
+ * The states after `darts` in the player's visits before. Snow lies over any number of visits, so its darts go
+ * in one by one, as firsts of a visit. A Shanghai has to begin again in each.
+ */
+function thrownBefore(pipeline: EffectPipeline, darts: readonly string[]): EffectStates {
+  const start = pipeline.initialStates();
+  const states = darts.reduce((now, label) => thrown(pipeline, now, [label]), start);
+  return "shanghai" in start ? { ...states, shanghai: start.shanghai ?? null } : states;
+}
+
 describe("the search for a route", () => {
   const cases = [...RULES, "opener"].flatMap((rule) =>
     // Without a state that darts change, more upgrades only make for more of the same.
@@ -212,12 +225,7 @@ describe("the search for a route", () => {
       ...loadout.map((id) => GAME_CONTENT.createEffect(id)),
       counted,
     ]);
-    // Snow lies over any number of visits, so its darts go in one by one, as firsts of a visit.
-    const states = darts.reduce(
-      (now, label) => thrown(pipeline, now, [label]),
-      pipeline.initialStates(),
-    );
-    return { pipeline, states };
+    return { pipeline, states: thrownBefore(pipeline, darts) };
   };
 
   it("shows exactly the route that a search of all of them prefers, whatever the leg does", () => {
@@ -238,6 +246,29 @@ describe("the search for a route", () => {
     expect(shown).toBeGreaterThan(cases.length * 200);
   }, 120_000);
 
+  it("goes on from a score that only the last dart can finish, worth more by its place", () => {
+    const last = defineEffect({
+      id: "last-dart-double",
+      priority: 400,
+      scope: "player",
+      initialState: null,
+      scoresByDart: true,
+      scoreHit: (s, { dart: { index, dartsAllowed } }) =>
+        index === dartsAllowed - 1 ? { ...s, hit: { ...s.hit, score: 2 * s.hit.score } } : s,
+    });
+    const pipeline = createPipeline([last, opener()]);
+    const states = pipeline.initialStates();
+    const full = fullSearch(routePlan(pipeline, states, info(501)));
+    const routes = Array.from({ length: 379 }, (_, n) => n + 2).map((left) => {
+      const route = findCheckoutAcross(left, 3, BOARD, routePlan(pipeline, states, info(left)));
+      const found = route === null ? null : labels(route);
+      expect(found, `${left}`).toBe(full(left, 3));
+      return found;
+    });
+    // The bull, then a treble 20 that counts twice, then a double 20 that counts four times.
+    expect(routes[50 + 120 + 160 - 2]).not.toBeNull();
+  });
+
   it("scores few enough beds for it to do between two frames, and none far from a finish", () => {
     let scored = 0;
     for (const at of cases) {
@@ -255,6 +286,132 @@ describe("the search for a route", () => {
       expect(most, `${at.rule}, ${at.loadout.length} upgrades`).toBeLessThan(8000);
     }
   }, 120_000);
+});
+
+describe("the search in the last leg, with either boss of it", () => {
+  const ways = PLACEHOLDER_LADDER.legs
+    .flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))
+    .slice(0, -1)
+    .reduce<readonly string[][]>(
+      (all, waiting) => all.flatMap((met) => waiting.map((id) => [...met, id])),
+      [[]],
+    );
+  /** The last boss with the three rules she brings back, and Enid, whose Seconded is the only one. */
+  const legs = [
+    ...ways.map((met) => ({ quirk: OLD_BUSINESS, met })),
+    { quirk: "seconded", met: [] },
+  ];
+  const loadouts = [
+    UPGRADE_CONTENT.map((d) => d.id),
+    // The ones that go by the dart before and by the last dart, whose every state is a plan of its own.
+    ["last-gasp", "two-of-a-kind", "down-the-stairs", "through-the-middle", "day-shift"],
+  ];
+
+  it("has eight ways to the last boss", () => {
+    expect(ways).toHaveLength(8);
+  });
+
+  it.each(legs.map((leg) => [[leg.quirk, ...leg.met].join(", "), leg] as const))(
+    "finds the route that a search of all of them prefers, and scores few enough beds for it: %s",
+    (_, { quirk, met }) => {
+      const numbers = quirkNumbers(quirk, met, GAME_CONTENT);
+      let scored = 0;
+      const counter = defineEffect({
+        id: "counter",
+        priority: 0,
+        scope: "player",
+        initialState: null,
+        scoreHit: (s) => {
+          scored++;
+          return s;
+        },
+      });
+      // All from the first round, so that the rival needs no visits here.
+      const rules = quirkEffects(quirk, met).map((id) => {
+        const from = "from" in (numbers[id] ?? {}) ? { from: 1 } : {};
+        return GAME_CONTENT.createEffect(id, id, { ...numbers[id], ...from });
+      });
+      for (const loadout of loadouts) {
+        const upgrades = loadout.map((id) => GAME_CONTENT.createEffect(id));
+        const pipeline = createPipeline([...upgrades, ...rules, counter]);
+        for (const darts of BEFORE["snowed-under"]?.slice(1) ?? []) {
+          const before = thrownBefore(pipeline, darts);
+          // After the longer of the two, with a dart owed to the visit.
+          const owed = "go-on-then" in before && darts.length > 5;
+          const states = owed ? { ...before, "go-on-then": true } : before;
+          const full = fullSearch(routePlan(pipeline, states, info(501)));
+          const what = `${loadout.length} upgrades, ${darts.length} darts before`;
+          for (let left = 2; left <= 501; left += left < 180 ? 7 : 27) {
+            scored = 0;
+            const route = findCheckoutAcross(
+              left,
+              3,
+              BOARD,
+              routePlan(pipeline, states, info(left)),
+            );
+            expect(scored, `${what}: ${left}`).toBeLessThan(8000);
+            if (left <= 180) {
+              expect(route === null ? null : labels(route), `${what}: ${left}`).toBe(full(left, 3));
+            }
+          }
+        }
+      }
+    },
+    120_000,
+  );
+});
+
+describe("a route with the upgrades that count for more far up", () => {
+  const CHAIN = ["two-of-a-kind", "down-the-stairs", "through-the-middle"];
+  const own = [
+    ["house-rules", "top-shelf-only", "brass-barrels", "last-gasp", "due-one", ...CHAIN],
+    UPGRADE_CONTENT.map((d) => d.id),
+  ];
+
+  /** Whether `route` wins the leg from `left` as it is thrown. */
+  const wins = (pipeline: EffectPipeline, left: number, route: CheckoutRoute): boolean => {
+    let { state: match } = startMatch({ players: 2, startScore: left });
+    let states = pipeline.initialStates();
+    for (const [index, { hit }] of route.darts.entries()) {
+      const remaining = currentLeg(match).scores[0] ?? 0;
+      if (match.winner !== null) return false;
+      const canLeaveOne = finishesFromOne(BOARD, pipeline.scorer(states, info(1, index)));
+      const dart = { ...info(remaining, index), canLeaveOne };
+      const { sources, ...scored } = pipeline.score(hit, states, dart);
+      const step = reduce(match, { type: "throw", hit: scored.hit, rules: scored });
+      const env = { rng: createRng("r"), owner: 0 };
+      states = pipeline.afterDart(step.events, states, dart, env, sources);
+      match = step.state;
+    }
+    return match.winner === 0;
+  };
+
+  // A bonus is held back where it would leave nothing to finish. No route may count on it there.
+  it.each([null, "seconded", "snowed-under", "eye-opener", "dead-centre", "hot-potato"])(
+    "wins the leg as it is thrown, from any score: %s",
+    (rule) => {
+      for (const ids of own) {
+        const from = rule === "seconded" ? { from: 1 } : {};
+        const pipeline = createPipeline([
+          ...ids.map((id) => GAME_CONTENT.createEffect(id)),
+          ...(rule === null ? [] : [GAME_CONTENT.createEffect(rule, rule, from)]),
+        ]);
+        let shown = 0;
+        for (let left = 2; left <= 400; left += 3) {
+          const plan = routePlan(pipeline, pipeline.initialStates(), info(left));
+          const route = findCheckoutAcross(left, 3, BOARD, plan);
+          if (route === null) continue;
+          shown++;
+          expect(
+            wins(pipeline, left, route),
+            `${ids.length} upgrades, ${left}: ${labels(route)}`,
+          ).toBe(true);
+        }
+        expect(shown).toBeGreaterThan(15);
+      }
+    },
+    120_000,
+  );
 });
 
 describe("every effect of the game", () => {

@@ -190,6 +190,12 @@ function readHit(value: unknown, path: string): Hit {
   return hit;
 }
 
+/** A field that is true or left out. */
+function readTrue(value: unknown, path: string): true {
+  if (value !== true) throw new DataError(`${path} must be true or left out`);
+  return value;
+}
+
 function readAction(value: unknown, path: string): MatchAction {
   const a = readObject(value, path, ["type", "hit"], ["rules"]);
   readChoice(a.type, `${path}.type`, ["throw"] as const);
@@ -199,7 +205,8 @@ function readAction(value: unknown, path: string): MatchAction {
     a.rules,
     `${path}.rules`,
     [],
-    ["canFinish", "canLeaveOne", "forgiveBust", "extraDarts"],
+    // Only a dart that won the leg outright has the last.
+    ["canFinish", "canLeaveOne", "forgiveBust", "extraDarts", "outright"],
   );
   return {
     type: "throw",
@@ -223,6 +230,9 @@ function readAction(value: unknown, path: string): MatchAction {
               integer: true,
             }),
           }),
+      ...(r.outright === undefined
+        ? {}
+        : { outright: readTrue(r.outright, `${path}.rules.outright`) }),
     },
   };
 }

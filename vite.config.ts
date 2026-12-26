@@ -1,4 +1,13 @@
 import { defineConfig } from "vitest/config";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
+
+/** The longest file of all is a small one, and Vitest starts with the largest where it knows no times. */
+class LongestFirst extends BaseSequencer {
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const last = ({ moduleId }: TestSpecification) => !moduleId.endsWith("balance-strong.test.ts");
+    return (await super.sort(files)).sort((a, b) => Number(last(a)) - Number(last(b)));
+  }
+}
 
 export default defineConfig({
   build: {
@@ -10,5 +19,6 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "electron/**/*.test.ts"],
     environment: "node",
+    sequence: { sequencer: LongestFirst },
   },
 });

@@ -11,6 +11,12 @@ import { BULL_AIM, NO_AIM } from "../play/conditions";
 /** Quirks run after everything else. */
 export const QUIRK_PRIORITY = 500;
 
+/**
+ * What adds darts to a visit runs after the rules, the bonuses and the Shanghai: by then a dart scores what it
+ * is counted for, and a rule that shuts a number can take no dart that was owed before it landed there.
+ */
+export const EXTRA_DARTS_PRIORITY = QUIRK_PRIORITY + 60;
+
 /** A number of the board, 1 to 20, as factories take it. */
 export const SEGMENT = { min: 1, max: STANDARD_ORDER.length, integer: true } as const;
 

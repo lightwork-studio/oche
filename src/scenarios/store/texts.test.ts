@@ -83,13 +83,13 @@ describe("the store's texts", () => {
       habits: 18,
       strengths: 10,
       rules: 8,
-      upgrades: 40,
+      upgrades: 58,
       setsOfAnUpgrade: [1, 2],
       extras: [
         ["fresh-flights", 0],
         ["bar-towel", 0],
       ],
-      sets: 5,
+      sets: 6,
       hazards: 17,
       twists: 17,
       startingStyles: 1,
@@ -102,13 +102,13 @@ describe("the store's texts", () => {
       "13 legs through four venues",
       "36 opponents with their own faces and opinions",
       "18 have a habit that changes the leg, ten throw better or worse as it goes, and eight are bosses with a house rule",
-      "40 upgrades, five sets, 17 hazards and 17 rule twists",
+      "58 upgrades, six sets, 17 hazards and 17 rule twists",
     ]) {
       expect(features).toContain(said);
     }
     const about = under("About this game");
     for (const said of [
-      "Each belongs to one or two of five sets",
+      "Each belongs to one or two of six sets",
       "Every shop also sells fresh flights and a bar towel",
       "Three nights of rising difficulty, three more sets of darts to unlock",
       "25 achievements",

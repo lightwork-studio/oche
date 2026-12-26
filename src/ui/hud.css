@@ -1172,6 +1172,14 @@
   gap: var(--kit-space-6);
 }
 
+/* A wide window is the lowest, so there the sets get wider lines and fewer of them. */
+@media (min-aspect-ratio: 3 / 2) {
+  .hud-shop-body {
+    grid-template-columns: minmax(0, 1fr) calc(316 * var(--u));
+    gap: var(--kit-space-5);
+  }
+}
+
 .hud-shop-label {
   margin: calc(10 * var(--u)) 0 var(--kit-space-2);
 }
@@ -1269,6 +1277,14 @@
   padding: var(--kit-space-3) var(--kit-space-2) calc(7 * var(--u));
   font-size: var(--kit-text-s);
   letter-spacing: 0.06em;
+}
+
+/* The narrower cards have no more room for "Slots full" beside the price of a legendary. */
+@media (max-aspect-ratio: 8 / 5) {
+  .hud-offer .hud-offer-buy {
+    gap: var(--kit-space-2);
+    letter-spacing: 0;
+  }
 }
 
 /* An upgrade's set traits: small tags with the set's icon, in the ink of what they are on. */
@@ -1411,10 +1427,11 @@
   white-space: nowrap;
 }
 
+/* A long name takes two lines in a narrow row, clear of the sell button. */
 .hud-owned-name {
   font-size: var(--kit-text-m);
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.15;
 }
 
 .hud-owned-text {
@@ -1425,7 +1442,7 @@
   font-weight: 500;
   line-height: 1.25;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
 }
 
 .hud-owned .hud-traits {
@@ -1442,17 +1459,18 @@
   letter-spacing: 0.06em;
 }
 
-/* The sets: for each trait how far the player is, and its bonuses, those in force in gold. */
+/* The sets: for each trait how far the player is, and its bonuses, those in force in gold. All six stand
+   over the buttons at 1280 by 720, with room for a line or two that breaks. */
 .hud-shop-sets {
   display: grid;
-  gap: var(--kit-space-2);
+  gap: calc(4 * var(--u));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .hud-set {
-  padding: var(--kit-space-2) calc(10 * var(--u)) calc(7 * var(--u));
+  padding: var(--kit-space-1) calc(10 * var(--u));
   border-radius: var(--kit-radius-s);
   background: var(--kit-tint);
 }
@@ -1497,11 +1515,11 @@
 .hud-set-bonus {
   display: flex;
   gap: var(--kit-space-3);
-  margin-top: calc(3 * var(--u));
+  margin-top: calc(1 * var(--u));
   color: var(--kit-ink-dim);
   font-size: var(--kit-text-s);
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .hud-set-need {
@@ -1529,9 +1547,9 @@
 
 .hud-shop-foot {
   display: grid;
-  gap: calc(10 * var(--u));
+  gap: calc(8 * var(--u));
   margin-top: auto;
-  padding-top: var(--kit-space-4);
+  padding-top: calc(10 * var(--u));
 }
 
 /* Where the card reaches the window's edge, the buttons leave the corner to the settings' gear. */
@@ -1592,7 +1610,8 @@
   }
 
   .hud-shop-body {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 0;
     min-height: 0;
     overflow-y: auto;
@@ -1610,9 +1629,38 @@
     padding-top: 0;
   }
 
+  .hud-shop-goods,
+  .hud-shop-sets {
+    flex: none;
+  }
+
   .hud-shop-sets {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  /* The sets' heading stays at the foot of what scrolls until the player gets to them, so they know of them. */
+  .hud-shop-side {
+    display: contents;
+  }
+
+  .hud-shop-sets-label {
+    position: sticky;
+    bottom: 0;
+    margin: 0;
+    padding: var(--kit-space-3) 0 var(--kit-space-1);
+    /* Twice, so that nothing shines through. */
+    background: linear-gradient(var(--kit-panel-strong), var(--kit-panel-strong))
+      var(--kit-panel-strong);
+  }
+}
+
+.hud-shop-body[data-more="true"] .hud-shop-sets-label::after {
+  content: " ▾";
+}
+
+/* What goes on under the edge of its place fades out there. */
+:is(.hud-shop-goods, .hud-shop-sets)[data-more="true"] {
+  mask-image: linear-gradient(#000 calc(100% - 26 * var(--u)), transparent);
 }
 
 /* Beside each other, what is for sale and the sets scroll on their own where they need more than there is, so

@@ -32,9 +32,9 @@ describe("the run-shop scenario", () => {
     expect(run.upgrades).toEqual(["wide-lane", "fresh-flights"]);
     const view = shopView(run, GAME_CONTENT, SHOP);
     expect(view?.offers.map((o) => o && [o.id, o.blocked])).toEqual([
-      ["wild-double", "gold"],
+      ["top-me-up", "gold"],
       null,
-      ["slow-pulse", null],
+      ["answer-back", null],
     ]);
   });
 });
@@ -46,15 +46,15 @@ describe("the run-shop-full scenario", () => {
     const view = shopView(run, GAME_CONTENT, SHOP);
     expect(view?.slots).toEqual({ used: 4, total: 4 });
     expect(view?.owned.map((o) => [o.id, o.level])).toEqual([
-      ["second-wind", 1],
+      ["danger-money", 1],
       ["wide-lane", 2],
       ["pint-money", 1],
-      ["silver-service", 1],
+      ["follow-your-nose", 1],
     ]);
     expect(view?.offers.map((o) => o && [o.id, o.level, o.blocked])).toEqual([
-      ["tip-jar", 1, "slots"],
       ["pint-money", 2, null],
       ["wide-lane", 3, null],
+      ["top-me-up", 1, "slots"],
     ]);
     expect(view?.sets.filter((s) => s.owned > 1).map((s) => [s.trait, s.owned])).toEqual([
       ["double", 2],

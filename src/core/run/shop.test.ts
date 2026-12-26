@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { GAME_CONTENT } from "../content/game";
 import { PLACEHOLDER_LADDER } from "../content/ladder";
 import { type ContentRegistry, loadContent } from "../content/registry";
-import { type ContentDef, RARITIES, type Rarity } from "../content/schema";
-import { SHOP, type ShopTable } from "../content/shop";
+import { type ContentDef, RARITIES, type Rarity, type Trait } from "../content/schema";
+import { assertShopTable, SHOP, type ShopTable } from "../content/shop";
+import { PLAIN_GEAR } from "../content/styles";
 import { UPGRADE_FACTORIES } from "../content/upgrade-factories";
 import { createPipeline } from "../effects/pipeline";
 import { DEFAULT_THROW_PARAMS } from "../throw/thrower";
@@ -81,6 +82,7 @@ const TABLE: ShopTable = {
   offers: 3,
   weights: { common: 50, uncommon: 30, rare: 15, legendary: 5 },
   ownedWeight: 3,
+  setWeight: 3,
   prices: { common: 20, uncommon: 30, rare: 50, legendary: 80 },
   levelStep: 0.5,
   reroll: { base: 4, step: 3 },
@@ -101,11 +103,12 @@ const allOf = (content: ContentRegistry): string[] => content.ofKind("upgrade").
 
 /** `rollOffers` for a run with every upgrade of `content` unlocked. */
 const roll = (
-  run: Omit<Parameters<typeof rollOffers>[0], "unlocked">,
+  run: Omit<Parameters<typeof rollOffers>[0], "unlocked" | "gear">,
   content: ContentRegistry,
   table: ShopTable,
   n: number,
-): string[] => rollOffers({ ...run, unlocked: allOf(content) }, content, table, n);
+): string[] =>
+  rollOffers({ ...run, unlocked: allOf(content), gear: PLAIN_GEAR }, content, table, n);
 
 /** A run after its first leg won, with `gold` and `upgrades`, in the shop before the second. */
 function inShop(
@@ -114,6 +117,7 @@ function inShop(
   seed = "shop",
   table = TABLE,
   slots = SLOTS,
+  content = CONTENT,
 ): RunState {
   const start = startRun(seed, LADDER);
   const run: RunState = {
@@ -127,7 +131,7 @@ function inShop(
     upgrades,
     unlocked: allOf(CONTENT),
   };
-  return openShop(run, CONTENT, table);
+  return openShop(run, content, table);
 }
 
 /** Does `action`, and expects the shop to take it. */
@@ -267,6 +271,56 @@ describe("the counter", () => {
     }
   });
 
+  it("leans towards the sets the player has begun, within a rarity", () => {
+    const set = (id: string, rarity: Rarity, ...traits: Trait[]): ContentDef => ({
+      ...upgrade(id, rarity),
+      traits,
+    });
+    const content = loadContent(
+      [
+        ...["a", "b", "c", "d"].map((n) => set(`bull-${n}`, "common", "bull")),
+        set("goes", "uncommon", "bull", "gold"),
+        set("other", "uncommon", "double"),
+        set("rare-one", "rare", "bull"),
+      ],
+      UPGRADE_FACTORIES,
+    );
+    const table = { ...TABLE, offers: 1, setWeight: 4 };
+    const upgrades = (n: number): string[] =>
+      ["a", "b", "c", "d"].slice(0, n).map((c) => `bull-${c}`);
+    const near = (got: number, want: number): void =>
+      expect(Math.abs(got - want)).toBeLessThan(0.04);
+    /** How often the pick is the uncommon that goes with the set, of the picks that are an uncommon. */
+    const share = (n: number, over: Partial<ShopTable> = {}, slots = 4): number => {
+      let goes = 0;
+      let other = 0;
+      for (let i = 0; i < 6000; i++) {
+        const run = {
+          seed: `lean${i}`,
+          leg: 1,
+          upgrades: upgrades(n),
+          levels: {},
+          unlocked: allOf(content),
+          gear: { ...PLAIN_GEAR, slots },
+        };
+        const [id] = rollOffers(run, content, { ...table, ...over }, 0);
+        if (id === "goes") goes += 1;
+        if (id === "other") other += 1;
+      }
+      // The rarity comes up as often as ever: 30 in 95, or in 45 with no common left.
+      near((goes + other) / 6000, n === 4 ? 30 / 45 : 30 / 95);
+      return goes / (goes + other);
+    };
+    // One upgrade is no set yet, and a full one needs nothing more.
+    near(share(1), 1 / 2);
+    near(share(2), 4 / 5);
+    near(share(3), 4 / 5);
+    near(share(4), 1 / 2);
+    near(share(2, { setWeight: 1 }), 1 / 2);
+    // With three slots the first bonus is all there is to get.
+    near(share(2, {}, 3), 1 / 2);
+  });
+
   it("never offers a rarity weighted 0", () => {
     const table = { ...TABLE, weights: { ...TABLE.weights, common: 0, legendary: 0 } };
     for (let i = 0; i < 200; i++) {
@@ -390,7 +444,7 @@ describe("buying", () => {
 describe("levels", () => {
   /** In the shop with `upgrades` and `levels`, and the levelled upgrade on the counter. */
   const shopWith = (gold: number, upgrades: readonly string[], levels = {}): RunState => ({
-    ...inShop(gold, upgrades),
+    ...inShop(gold, upgrades, "shop", TABLE, SLOTS, LEVELLED),
     unlocked: allOf(LEVELLED),
     levels,
     shop: { offers: ["grower", "rare-a", null], rerolls: 0 },
@@ -527,7 +581,7 @@ describe("what the counter can offer", () => {
   it("is every upgrade but the staples, those at their top level and those never rolled", () => {
     const ids = (run: Partial<Owned>, table = TABLE) =>
       offerPool(
-        { upgrades: [], levels: {}, unlocked: allOf(LEVELLED), ...run },
+        { upgrades: [], levels: {}, unlocked: allOf(LEVELLED), gear: PLAIN_GEAR, ...run },
         LEVELLED,
         table,
       ).map((d) => d.id);
@@ -538,6 +592,22 @@ describe("what the counter can offer", () => {
     );
     expect(ids({ upgrades: ["grower"], levels: { grower: 3 } })).not.toContain("grower");
     expect(ids({}, { ...TABLE, weights: { ...TABLE.weights, common: 0 } })).toEqual(all.slice(2));
+  });
+
+  it("leaves out what needs more darts than the run's style throws", () => {
+    const offered = (table: ShopTable, darts: number) => {
+      const run = { upgrades: [], levels: {}, unlocked: allOf(GAME_CONTENT) };
+      const pool = offerPool({ ...run, gear: { ...PLAIN_GEAR, darts } }, GAME_CONTENT, table);
+      return pool.map((d) => d.id);
+    };
+    // Two darts are never a single, a double and a treble. Nothing else is missing.
+    expect(offered(SHOP, 3)).toContain("shanghai");
+    expect(offered(SHOP, 2)).toEqual(offered(SHOP, 3).filter((id) => id !== "shanghai"));
+    expect(offered({ ...SHOP, leastDarts: {} }, 2)).toContain("shanghai");
+    const wrong = { ...SHOP, leastDarts: { nothing: 3, shanghai: 0 } };
+    expect(() => assertShopTable(wrong, GAME_CONTENT)).toThrow(
+      /nothing is no upgrade[\s\S]*shanghai/,
+    );
   });
 
   it("is only what was unlocked when the run started, on every counter the run rolls", () => {
@@ -690,7 +760,7 @@ describe("selling", () => {
   it("drops the sold upgrade's state slot, so one bought again starts afresh", () => {
     // Spare Flight keeps a count of the darts it added: say one, left from an earlier leg.
     const owned: RunState = {
-      ...inShop(100, ["spare-flight"], "shop", SHOP),
+      ...inShop(100, ["spare-flight"], "shop", SHOP, SLOTS, GAME_CONTENT),
       effects: { "spare-flight": 1, "run-own": 7 },
     };
     const sold = shopActOf(owned, { type: "sell", slot: 0 });

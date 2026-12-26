@@ -305,7 +305,7 @@ from `feature/bug-fixes` and goes to `main` after it. They add no new save versi
   - A saved leg against somebody who became a boss goes on as it was.
 - [ ] **M7.T3** Ten new regulars.
   - Each has a portrait, banter and a habit or strength. Over many seeds everybody turns up.
-- [ ] **M7.T4** New upgrades and a sixth set.
+- [x] **M7.T4** New upgrades and a sixth set. #64
   - About sixteen that change how a visit or a leg is played, and the weakest old ones made worth their price.
   - Seeded legs with random upgrades all play to the end.
 - [ ] **M7.T5** Five new hazards and seven new twists.

@@ -94,6 +94,20 @@ describe("the simulator's command line", () => {
     }
   });
 
+  it("reads a build to want, for runs and a replay of one", () => {
+    const wants = ["all-on-red", "bullseye-lens"];
+    expect(parseCommand(["--runs", "5", "--wants", wants.join(",")])).toMatchObject({
+      mode: "batch",
+      args: { wants },
+    });
+    expect(parseCommand(["--replay", "x", "--skill", "2", "--wants", "shanghai"])).toMatchObject({
+      mode: "replay",
+      wants: ["shanghai"],
+    });
+    expect(() => parseCommand(["--wants", "nothing"])).toThrow("nothing is no upgrade");
+    expect(() => parseCommand(["--wants", "last-call"])).toThrow("last-call is no upgrade");
+  });
+
   it("reads a replay of one run or one probe leg", () => {
     expect(parseCommand(["--replay", "oche/s3/7", "--skill", "3"])).toEqual({
       mode: "replay",
@@ -186,6 +200,8 @@ describe("the simulator's command line", () => {
       ["--replay", "x", "--skill", "1", "--probe", "top-shelf"],
       ["--probe", "top-shelf", "--variant", "none"],
       ["--outliers", "0"],
+      ["--form", "9", "--wants", "shanghai"],
+      ["--replay", "x", "--skill", "1", "--wants", "shanghai", "--probe", "a", "--variant", "b"],
       ["--replay", "x", "--skill", "1", "--outliers", "3"],
       ["--bot", "slow"],
       ["--hurry", "-1"],

@@ -10,6 +10,7 @@ import {
   ringScore,
   segmentValue,
 } from "../core/content/upgrade-factories";
+import { seating, shanghai } from "../core/content/visit-factories";
 import type { Effect } from "../core/effects/effect";
 import { createPipeline } from "../core/effects/pipeline";
 import { DEFAULT_THROW_PARAMS, type ThrowParams } from "../core/throw/thrower";
@@ -167,6 +168,22 @@ export function ownBoard(): SceneFactory {
   return scripted(createThrowScene({ throw: STEADY, effects }), {
     aims: [{ fromMs: 0, at: bed("T20").aim }],
     throwsAtMs: [500, 1000, 1500],
+  });
+}
+
+/**
+ * The 19 and the 18 sit beside the 20 on the player's own board, and a treble, a single and a double 20 in
+ * the first visit win the leg from 501. Before the last dart the number at the aim says so.
+ */
+export function shanghaiWon(): SceneFactory {
+  const effects = createPipeline([
+    owned("seats", seating, { middle: 20, left: 19, right: 18 }),
+    owned("three-beds", shanghai, {}),
+  ]);
+  const beds = ["T20", "S20", "D20"].map((label) => bed(label).aim);
+  return scripted(createThrowScene({ throw: STEADY, effects }), {
+    aims: beds.map((at, i) => ({ fromMs: 700 * i, at })),
+    throwsAtMs: [500, 1200, 1900],
   });
 }
 

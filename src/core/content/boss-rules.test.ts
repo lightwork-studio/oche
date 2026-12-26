@@ -300,6 +300,11 @@ describe("Snowed Under", () => {
 
 /** The rounds before Seconded starts, with no dart on the board. */
 const UNSECONDED: readonly string[] = ["miss miss miss", REST, "miss miss miss", REST];
+/**
+ * The same with visits that bring no upgrade's extra dart: Go On, Then makes up for a poor one, and Spare Flight
+ * pays when the last dart scores.
+ */
+const UNSECONDED_BUT_SCORED = ["S20 S20 miss", REST, "S20 S20 miss", REST];
 
 describe("Seconded", () => {
   const id = "seconded";
@@ -334,7 +339,7 @@ describe("Seconded", () => {
 
   it("scores a treble with whatever the player's upgrades make of the single, and not of a treble", () => {
     const both = (upgrade: string) =>
-      play(start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e))), ...UNSECONDED);
+      play(start([upgrade, id].map((e) => GAME_CONTENT.createEffect(e))), ...UNSECONDED_BUT_SCORED);
     for (const upgrade of UPGRADE_CONTENT.map((d) => d.id)) {
       const leg = both(upgrade);
       for (const n of STANDARD_ORDER) {
@@ -353,8 +358,8 @@ describe("Seconded", () => {
     const effects = [...UPGRADE_CONTENT.map((d) => d.id), id].map((e) =>
       GAME_CONTENT.createEffect(e),
     );
-    const leg = play(start(effects), ...UNSECONDED);
-    const plain = play(start(effects.slice(0, -1)), ...UNSECONDED);
+    const leg = play(start(effects), ...UNSECONDED_BUT_SCORED);
+    const plain = play(start(effects.slice(0, -1)), ...UNSECONDED_BUT_SCORED);
     for (const n of STANDARD_ORDER) {
       const score = scoreOf(leg, 0, `T${n}`);
       expect(Number.isInteger(score)).toBe(true);

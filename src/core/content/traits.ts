@@ -66,7 +66,7 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
     bonuses: [
       {
         count: 2,
-        description: "Your bull and your outer bull are 20% wider.",
+        description: "Your bull and outer bull are 20% wider.",
         effect: { type: "ring-scale", numbers: { ...NO_RING_SCALE, bull: 1.2, outerBull: 1.2 } },
       },
       {
@@ -108,6 +108,23 @@ export const TRAIT_DEFS: readonly TraitDef[] = Object.freeze([
         count: 4,
         description: "Checkouts pay 50% more gold.",
         effect: { type: "gold-scale", numbers: { dart: 1, maximum: 1, checkout: 1.5 } },
+      },
+    ],
+  },
+  // For what comes after what: one dart of a visit setting up the next.
+  {
+    id: "band",
+    name: "House Band",
+    bonuses: [
+      {
+        count: 2,
+        description: "From dart two, the aim sways 20% less.",
+        effect: { type: "later-darts-steady", numbers: { factor: 0.8 } },
+      },
+      {
+        count: 4,
+        description: "With more than 170 left, the last dart of each visit scores 30% more.",
+        effect: { type: "last-dart-score", numbers: { above: 170, factor: 1.3 } },
       },
     ],
   },

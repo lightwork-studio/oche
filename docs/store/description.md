@@ -16,7 +16,7 @@ You throw every dart yourself. Aim against the sway of your own hand, hold your 
 
 **Every dart pays**
 
-Singles pay a little gold, trebles and the bull the most, and a 180 or a checkout pays more the louder the crowd is. Between legs you spend it in the shop. 40 upgrades change how you throw and what your darts are worth: wider doubles, a steadier hand, more gold for every treble. Each belongs to one or two of five sets, which pay a bonus once you hold enough of one, and your dart case only has a few slots. Every shop also sells fresh flights and a bar towel, two cheap extras that belong to no set.
+Singles pay a little gold, trebles and the bull the most, and a 180 or a checkout pays more the louder the crowd is. Between legs you spend it in the shop. 58 upgrades change how you throw and what your darts are worth: wider doubles, a steadier hand, more gold for every treble. Each belongs to one or two of six sets, which pay a bonus once you hold enough of one, and your dart case only has a few slots. Every shop also sells fresh flights and a bar towel, two cheap extras that belong to no set.
 
 **Every pub fights back**
 
@@ -34,7 +34,7 @@ Three nights of rising difficulty, three more sets of darts to unlock and start 
 
 - 13 legs through four venues: The Back Room, The Harbour Bar, The Ski Lodge and The League Final
 - 36 opponents with their own faces and opinions: 18 have a habit that changes the leg, ten throw better or worse as it goes, and eight are bosses with a house rule, two for every venue
-- 40 upgrades, five sets, 17 hazards and 17 rule twists
+- 58 upgrades, six sets, 17 hazards and 17 rule twists
 - Two ways to throw with the mouse, and playable with a gamepad
 - Controls you can remap, three text sizes, colours for colour-blind players, reduced motion and an aim assist
 - A short lesson for anyone who has never counted down from 501

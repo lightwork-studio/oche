@@ -38,6 +38,11 @@ export interface SimArgs {
   readonly daily?: string;
   /** Dealt legs at each skill, for the outlier report (`outliers.ts`). None when left out. */
   readonly outliers?: number;
+  /**
+   * The upgrades of a build, by ID. Every run is then played twice: as the bot shops by itself, and as it
+   * shops when it wants these above all others. None when left out.
+   */
+  readonly wants?: readonly string[];
   /** Who plays: `DEFAULT_BOT` when left out. */
   readonly bot?: BotKind;
   /** How much the human bot minds the clock: 1 when left out (`hurriedBy`). */
@@ -80,6 +85,13 @@ export function playedWith(
 
 export type SimTask =
   | { readonly kind: "run"; readonly skill: number; readonly index: number }
+  /** The same run again, by a bot that wants a build (`SimArgs.wants`). */
+  | {
+      readonly kind: "wanting";
+      readonly skill: number;
+      readonly index: number;
+      readonly wants: readonly string[];
+    }
   | {
       readonly kind: "probe";
       readonly probe: string;
@@ -96,7 +108,12 @@ export type SimTask =
     };
 
 export type TaskResult =
-  | { readonly kind: "run"; readonly task: SimTask; readonly ok: true; readonly log: RunLog }
+  | {
+      readonly kind: "run" | "wanting";
+      readonly task: SimTask;
+      readonly ok: true;
+      readonly log: RunLog;
+    }
   | { readonly kind: "probe"; readonly task: SimTask; readonly ok: true; readonly log: LegLog }
   | {
       readonly kind: "dealt";
@@ -117,12 +134,18 @@ export function runSeed(base: string, skill: number, index: number): string {
   return `${base}/s${skill}/${index}`;
 }
 
-/** Every task of a batch, in the order the report reads them: runs, then probes, then dealt legs. */
+/** Every task of a batch, in the order the report reads them: runs, then the same with a build, probes, dealt legs. */
 export function planTasks(args: SimArgs, probes: readonly Probe[] = PROBES): SimTask[] {
   assertArgs(args);
   const tasks: SimTask[] = [];
   for (const skill of args.skills) {
     for (let index = 0; index < args.runs; index++) tasks.push({ kind: "run", skill, index });
+  }
+  const { wants } = args;
+  for (const skill of wants === undefined ? [] : args.skills) {
+    for (let index = 0; index < args.runs; index++) {
+      tasks.push({ kind: "wanting", skill, index, wants: wants ?? [] });
+    }
   }
   for (const probe of args.probes > 0 ? probes : []) {
     for (const variant of probe.variants) {
@@ -147,6 +170,7 @@ export function planTasks(args: SimArgs, probes: readonly Probe[] = PROBES): Sim
 export function taskSeed(task: SimTask, base: string, probes: readonly Probe[] = PROBES): string {
   switch (task.kind) {
     case "run":
+    case "wanting":
       return runSeed(base, task.skill, task.index);
     case "probe":
       return probeSeed(base, probeOf(task.probe, probes), task.index);
@@ -166,6 +190,15 @@ export function runTask(
   try {
     if (task.kind === "run") {
       return { kind: "run", task, ok: true, log: simulateRun(seed, task.skill, options) };
+    }
+    if (task.kind === "wanting") {
+      const { wants } = task;
+      return {
+        kind: "wanting",
+        task,
+        ok: true,
+        log: simulateRun(seed, task.skill, { ...options, wants }),
+      };
     }
     if (task.kind === "dealt") {
       const log: DealtLeg[] = [];
@@ -224,6 +257,14 @@ export function assertArgs(args: SimArgs): void {
       throw new RangeError("the daily run has a style and a tier of its own");
     }
     if (args.profile !== "full") throw new RangeError("the daily run is the same for everybody");
+  }
+  if (args.wants !== undefined) {
+    if (args.wants.length === 0) throw new RangeError("a build has at least one upgrade");
+    for (const id of args.wants) {
+      if (!GAME_CONTENT.has(id) || GAME_CONTENT.get(id).kind !== "upgrade") {
+        throw new RangeError(`${id} is no upgrade`);
+      }
+    }
   }
   // Their rivals are set by hand or as strong as the bot, so a tier would change nothing.
   if (args.tier !== undefined && (args.probes > 0 || (args.outliers ?? 0) > 0)) {
