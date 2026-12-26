@@ -5,6 +5,7 @@ import type { Career } from "../../core/career/types";
 import { DRILLS } from "../../core/career/types";
 import { playOn } from "../../scenarios/career/play-on";
 import { sampleSource } from "../../scenarios/career/sample";
+import { automaticOf } from "./calendar-model";
 import { startingPlayer } from "./create-model";
 import { dateOf, money } from "./format";
 import { messagesOf, officeOf, usesOf } from "./office-model";
@@ -150,7 +151,7 @@ describe("the next open", () => {
     expect(tip?.text).toBe(`In 2 weeks, 20 January. ${money(event?.total ?? 0)} with the trip.`);
     expect(tip?.chance).toContain("It will be hard");
     const good = { ...begun, attributes: evenAttributes(60) };
-    expect(tipOf(good)?.chance).toBe("You throw well enough to win a match there.");
+    expect(tipOf(good)?.chance).toBe("You could win a match there.");
   });
 
   it("is the next thing to do in the league's break, until it is entered or turned down", () => {
@@ -221,8 +222,9 @@ describe("the next open", () => {
       career = pub.api.goToNextEvent(career);
       for (let waits = pub.api.waiting(career); waits.kind !== "week"; ) {
         if (waits.kind === "message") {
-          const [first] = pub.api.viewMessage(career, waits.message).choices;
-          career = pub.api.answer(career, waits.message.id, first?.id ?? "");
+          // Nobody is talked into anything, the opens neither.
+          const no = pub.api.viewMessage(career, waits.message).choices.at(-1);
+          career = pub.api.answer(career, waits.message.id, no?.id ?? "");
         } else {
           played.add(career.world.week);
           career = pub.api.takeOn(career, "simulate");
@@ -280,6 +282,32 @@ describe("a job given up in the shop", () => {
     expect(messagesOf(free).filter((m) => m.asks)).toEqual([]);
     expect(officeOf(free).goOn.to).not.toBe("message");
     for (const { detail } of trainingOf(free).standing) expect(detail).toBe("Rest");
+  });
+});
+
+describe("the question whether to enter the opens", () => {
+  const asked = sampleSource("opens");
+  const question = messagesOf(asked).find((m) => m.asks);
+  const answered = (choice: string) =>
+    at(asked, asked.api.answer(asked.career, question?.id ?? 0, choice));
+
+  it("waits in the office before anything else, about the open the office points to", () => {
+    const { goOn, skip, tip } = officeOf(asked);
+    expect(goOn.to).toBe("message");
+    expect(skip).toBeNull();
+    expect(question).toMatchObject({ asks: true, event: tip?.event });
+    expect(question?.text).toContain(tip?.name);
+    expect(question?.choices).toHaveLength(2);
+  });
+
+  it("puts them in the plan with a yes, and changes nothing with a no", () => {
+    const opens = (source: CareerSource) => automaticOf(source).find(({ id }) => id === "open")?.on;
+    const [go, later] = [answered("go"), answered("later")];
+    expect([opens(asked), opens(go), opens(later)]).toEqual([false, true, false]);
+    expect(officeOf(go).tip).toBeNull();
+    expect(officeOf(go).goOn.to).not.toBe("message");
+    expect(officeOf(later).tip).toEqual(officeOf(asked).tip);
+    expect(later.career.world).toEqual(asked.career.world);
   });
 });
 

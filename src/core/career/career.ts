@@ -1,4 +1,4 @@
-import { type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
+import { allowed, type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
@@ -23,6 +23,7 @@ import {
   enterPlanned,
   leave,
   openTip,
+  planOpens,
   previewEvent,
   previewLeave,
   turnDownOpens,
@@ -63,7 +64,7 @@ export const FIRST_PLAN: readonly Activity[] = Object.freeze([
 
 /**
  * What it enters by itself: the pub league alone. The opens are too strong for a beginner, and the player
- * adds them when it is time (`CareerApi.openTip`).
+ * adds them when it is time (`CareerApi.openTip`, and the message `opens-ready`).
  */
 export const FIRST_ENTRIES: readonly EventKind[] = Object.freeze(["pub"] as const);
 
@@ -234,16 +235,6 @@ function previewSlot(career: Career, activity: Activity): SlotPreview {
   };
 }
 
-/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
-function allowed<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof RangeError) throw new CareerError(error.message);
-    throw error;
-  }
-}
-
 // --- Drills -----------------------------------------------------------------------------------------
 
 function startDrill(tour: TourApi, career: Career, slot: number): Career {
@@ -305,6 +296,9 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
       return choice === "go" && previewEvent(tour, career, cause.event).ok
         ? enter(tour, career, cause.event)
         : career;
+    case "opens-ready":
+      // In the pub league's break a no is one until the league is back, as it is in the office.
+      return choice === "go" ? planOpens(tour, career) : turnDownOpens(career);
     case "sponsor-offer":
       return choice === "sign"
         ? { ...career, contracts: [...career.contracts, cause.offer] }

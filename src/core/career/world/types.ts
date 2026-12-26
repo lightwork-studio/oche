@@ -98,7 +98,7 @@ export interface EventResult {
   readonly through: readonly PersonId[];
   readonly payments: readonly Payment[];
   /**
-   * Whose money counts for no ranking: seeds of a Continental event who lost their first match.
+   * Whose money counts for no ranking: seeds of a Passport event who lost their first match.
    * Left out where there are none.
    */
   readonly uncounted?: readonly PersonId[];

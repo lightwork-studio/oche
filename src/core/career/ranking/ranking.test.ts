@@ -105,7 +105,7 @@ describe("the World Ranking", () => {
     expect(fresh.some((p) => p.earned > 0)).toBe(true);
   });
 
-  it("doesn't count what a seed of a Continental event gets for losing at once", () => {
+  it("doesn't count what a seed of a Passport event gets for losing at once", () => {
     const world = weeks(START, 8);
     const result = world.results.find((r) => r.id === "1:continental-01") as EventResult;
     const draw = world.draws.find((d) => d.id === "1:continental-01");

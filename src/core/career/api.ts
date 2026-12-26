@@ -1,3 +1,4 @@
+import { SaveError } from "../save-file";
 import type { CareerMatch } from "./match/match";
 import type { MatchSnapshot } from "./match/save";
 import type { MatchSetup } from "./match/setup";
@@ -43,8 +44,9 @@ export interface CareerApi {
   goOn(career: Career): Career;
   /**
    * "On to the next tournament": plays weeks with the standing plan until a match is due or a message
-   * asks something, a year at most. It also stops where there is an open to ask about in an empty break
-   * of the pub league (`OpenTip.asks`), unless that was so before.
+   * asks something, a year at most. One of the messages comes once a season when the player is ready for
+   * an open and in none (`opens-ready`). It also stops where there is an open to ask about in an empty
+   * break of the pub league (`OpenTip.asks`), unless that was so before. `waiting` says which it was.
    */
   goToNextEvent(career: Career): Career;
 
@@ -169,13 +171,19 @@ export interface EventPreview {
 export interface OpenTip {
   /** The soonest they can enter, and what it takes. */
   readonly event: EventPreview;
-  /** Whether they throw well enough to win a match there. Before that it is a day out and a lesson. */
+  /**
+   * Whether they have a chance there. Where this turns true, a player as good as that wins the first match
+   * about one time in three, on every difficulty and in an open of any size. The bigger ones need more, so
+   * it can be true for one open and false for the next. It goes by today's shape: rest can bring it back.
+   */
   readonly ready: boolean;
-  /** Whether the pub league has a break: no night of it in the coming four weeks. */
+  /** Whether the pub league has a break: no night of it in this week and the three after it. */
   readonly pubRests: boolean;
+  /** Whether the message `opens-ready` came this week, so that nobody asks about the opens twice. */
+  readonly justTold: boolean;
   /**
    * Whether to ask the player about it now: the league rests, they have nothing to play until it is back
-   * (`emptyBreak`), and they haven't turned the opens down in this break.
+   * (`emptyBreak`), they haven't turned the opens down in this break, and no message has just asked them.
    */
   readonly asks: boolean;
 }
@@ -203,6 +211,18 @@ export class CareerError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CareerError";
+  }
+}
+
+/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
+export function allowed<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof SaveError) {
+      throw new CareerError(error.message);
+    }
+    throw error;
   }
 }
 

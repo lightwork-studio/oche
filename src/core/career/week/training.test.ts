@@ -32,6 +32,14 @@ describe("training", () => {
     expect(clock(learner(95))).toBeGreaterThan(0);
   });
 
+  it("takes an attribute from 15 to 60 in 33 slots, for a young player who does nothing special", () => {
+    // The pace of a whole career hangs on it (the table over `POINTS_PER_SLOT`), so it is held exactly.
+    let level = 15;
+    let slots = 0;
+    for (; level < 60; slots++) level += clock(learner(level));
+    expect(slots).toBe(33);
+  });
+
   it("never goes past 99", () => {
     const top = evenAttributes(98.99);
     const gains = gainsFrom(learner(98.99, { speed: "fast" }), DRILL_TRAINS.clock, 1000);

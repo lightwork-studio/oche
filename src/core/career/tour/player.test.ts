@@ -214,7 +214,7 @@ describe("entering", () => {
 
   it("covers next January's whole School also for those who skip its first stage for now", () => {
     const december = toWeek(WORLD, 52);
-    // Among the best 16 of the Challenge Series, but not one of the two who get a card.
+    // Among the best 16 of the Chalkboard Series, but not one of the two who get a card.
     const series = ranking(december, "challenge").map((l) => l.person);
     const exempt = inPlaceOf(december, series[9] as number);
     expect(why(exempt, "2:school-first-1")).toBe("skips-this");

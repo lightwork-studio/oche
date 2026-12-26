@@ -855,6 +855,30 @@ describe("the run save slot", () => {
     expect(storage.files).toEqual(before);
   });
 
+  it("never makes a backup of its own save that a load couldn't decode", () => {
+    const storage = memorySaveStorage();
+    const slot = createSaveSlot(storage, "x", {
+      decode: (text) => {
+        if (text === "misfit") throw new Error("misfit");
+        return text;
+      },
+      check: () => {},
+    });
+    slot.save("good");
+    // The quick check lets it through, and only the load finds out.
+    expect(slot.save("misfit")).toEqual({ ok: true });
+    expect(slot.load()).toMatchObject({ status: "loaded", from: "backup", value: "good" });
+    expect(slot.save("next")).toEqual({ ok: true });
+    expect(Object.fromEntries(storage.files)).toEqual({
+      x: "next",
+      "x.backup": "good",
+      "x.corrupt.1": "misfit",
+    });
+    // What it wrote after that is known again.
+    expect(slot.save("last")).toEqual({ ok: true });
+    expect(storage.files.get("x.backup")).toBe("next");
+  });
+
   it("runs the full decode on load but only the quick check on save", () => {
     const decoded: string[] = [];
     const checked: string[] = [];

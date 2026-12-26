@@ -187,8 +187,8 @@ export function tipOf({ career, api }: CareerSource): TipView | null {
     price: money(total),
     text: `${when}, ${dayDates(plan)}. ${money(total)} with the trip.`,
     chance: tip.ready
-      ? "You throw well enough to win a match there."
-      : "It will be hard: nearly everybody there throws better than you.",
+      ? "You could win a match there."
+      : "It will be hard: you'd lose your first match there more often than not.",
     asks: tip.asks && back !== undefined ? `The pub league rests until ${dayDates(back)}` : null,
   };
 }

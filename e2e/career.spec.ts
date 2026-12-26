@@ -25,6 +25,7 @@ const SCREENS = [
   "career-pub",
   "career-break",
   "career-broke",
+  "career-opens",
   "career-asks",
   "career-card",
   "career-calendar",
@@ -561,6 +562,7 @@ test("an offer is answered, and money buys something", async ({ page }) => {
 });
 
 for (const [scenario, answer] of [
+  ["career-opens", "career-choice-go"],
   ["career-asks", "career-choice-sign"],
   ["career-card", "career-choice-tour"],
 ] as const) {
@@ -639,6 +641,12 @@ test("playing on stops at the pub league's break and offers an open, until it is
   await page.getByTestId("career-take-simulate").click();
   await page.getByTestId("career-result-on").click();
   const tip = page.getByTestId("career-tip");
+  await expect(tip).toHaveAttribute("data-asks", "false");
+  // The week ends with a page about the night. The break begins with the next one.
+  await expect(page.locator(".career-skip")).toContainText("The pub league's break, in 1 week");
+  await page.getByTestId("career-skip").click();
+  await expect(page.getByTestId("career-question")).toBeHidden();
+  await page.getByTestId("career-nav-office").click();
   await expect(tip).toHaveAttribute("data-asks", "true");
   await expect(tip).toContainText("The pub league rests until");
   await expect(page.getByTestId("career-go-on")).toHaveAccessibleDescription(/with the trip/);
@@ -666,11 +674,6 @@ test("without money the break's office says so, and playing on asks once there i
   await expect(page.getByTestId("career-tip")).toHaveCount(0);
   await expect(page.getByTestId("career-too-dear")).toContainText(/costs £\d+ with the trip/);
   await expect(page.locator(".career-skip")).toContainText("The next open you can pay for, in ");
-  // The week with the league's last night ends first, with a page about it.
-  await page.getByTestId("career-go-on").click();
-  await page.getByTestId("career-nav-office").click();
-  await expect(page.getByTestId("career-too-dear")).toBeVisible();
-  await expect(page.getByTestId("career-question")).toBeHidden();
   // Nothing to ask before. Where it stops, the question is there without another press.
   await page.getByTestId("career-skip").click();
   const question = page.getByTestId("career-question");
@@ -791,6 +794,7 @@ test("everything written on paper can be read", async ({ page }) => {
     "career-new",
     "career-pub",
     "career-office",
+    "career-opens",
     "career-asks",
     "career-match",
     "career-training",

@@ -7,7 +7,7 @@ import { restoreMatch, snapshotMatch } from "../match/save";
 import { simulateLegs } from "../match/simulate";
 import { statsOf } from "../match/tally";
 import { evenAttributes } from "../player/attributes";
-import { COUNTED_LEGS, strengthOf } from "../player/form";
+import { COUNTED_LEGS, MOST_PLAYED_LEGS, type PlayedLeg, strengthOf } from "../player/form";
 import { DIFFICULTIES, DIFFICULTY_TABLE } from "../player/hand";
 import { decodeCareer, encodeCareer } from "../save/save";
 import { newPlayer, practised } from "../testing/careers";
@@ -20,6 +20,10 @@ function untilDue(): Career {
   let career = CAREER.create(newPlayer("an opponent"));
   while (career.world.due === null) career = manager.step(career);
   return career;
+}
+
+function never(): never {
+  throw new Error("no match is at the board");
 }
 
 describe("the opponent", () => {
@@ -93,6 +97,32 @@ describe("another difficulty in the middle of a career", () => {
 });
 
 describe("the player's record", () => {
+  it("never grows past what a save holds", () => {
+    const due = untilDue();
+    const whole = practised(due).playedLegs;
+    const [leg] = whole;
+    if (leg === undefined) throw new Error("nothing was played");
+    const { tally } = leg;
+    // Left after their first dart, as many as fit beside the whole ones.
+    const one = { darts: 1, points: 20, firstDarts: 1, firstPoints: 20, doubles: 0, doublesHit: 0 };
+    const left: PlayedLeg = { ...leg, tally: { ...tally, ...one, checkout: null }, leftAt: 481 };
+    const kept = [
+      ...whole,
+      ...Array.from({ length: MOST_PLAYED_LEGS - whole.length }, () => ({ ...left })),
+    ];
+    let career = CAREER.takeOn({ ...due, playedLegs: kept }, "play");
+    expect(decodeCareer(encodeCareer(career))).toEqual(career);
+    const { match, rng } = restoreMatch(career.match?.snapshot ?? never());
+    const thrown = playOn(match, rng, (m) => m.legs.length > 0);
+    career = CAREER.keepMatch(career, snapshotMatch(thrown.match, rng));
+    career = CAREER.takeOn(career, "simulate");
+    expect(career.matches).toHaveLength(due.matches.length + 1);
+    // The leg that was thrown is in, so something else had to go.
+    expect(career.playedLegs).toHaveLength(MOST_PLAYED_LEGS);
+    expect(career.playedLegs).not.toEqual(kept);
+    expect(decodeCareer(encodeCareer(career))).toEqual(career);
+  }, 30_000);
+
   it("isn't lost by leaving matches after one dart", () => {
     let left = 0;
     const leaving = careerManager(CAREER, {

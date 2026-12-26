@@ -66,6 +66,11 @@ and gives every message its first answer (`3 plain`). Use it when the pace of th
 `pnpm sim:careers first [careers] [difficulty] [seed] [skill]` plays the first ten matches of that many
 careers, all thrown by the bot, and prints how many were won, with three ways to plan the start.
 
+`pnpm sim:careers opens [matches] [difficulty] [seed]` sends players who have just become ready for an open
+(`OpenTip.ready`) to one of each size, and prints how many win their first match there. It should be about
+one in three. Renew `OPEN_NEEDS` (`src/core/career/week/entries.ts`) with it when the opens' fields, the
+difficulties or the length of their matches change.
+
 ## The two bots
 
 Both see the reticle sway and click through the game's own throw model. They share a skill's target
