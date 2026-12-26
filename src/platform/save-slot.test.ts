@@ -773,6 +773,20 @@ describe("the run save slot", () => {
     expect(storage.files.get(FILES.save)).toBe(c);
   });
 
+  it("trusts what it wrote to the backup only until it loads, as another window may write there", () => {
+    const storage = memorySaveStorage();
+    const slot = createSaveSlot(storage, "x", { decode: (text) => text });
+    slot.save("first");
+    slot.save("second");
+    expect(storage.files.get("x.backup")).toBe("first");
+    // The other window goes on, and then back to the first.
+    storage.files.set("x.backup", "theirs");
+    storage.files.set("x", "first");
+    expect(slot.load()).toMatchObject({ status: "loaded", from: "save", value: "first" });
+    expect(slot.save("third")).toEqual({ ok: true });
+    expect(Object.fromEntries(storage.files)).toEqual({ x: "third", "x.backup": "first" });
+  });
+
   it("never throws when storage is missing, blocked or full", () => {
     const [a, b] = threeSaves();
     const none = runSaveSlot(null, OPTIONS);

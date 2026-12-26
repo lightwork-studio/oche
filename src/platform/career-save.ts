@@ -1,13 +1,7 @@
 import { checkCareerFile, decodeCareer, encodeCareer } from "../core/career/save/save";
 import type { Career } from "../core/career/types";
 import { NewerSaveError } from "../core/save-file";
-import {
-  createSaveSlot,
-  type LoadResult,
-  type SaveResult,
-  type SaveSlot,
-  type SaveStorage,
-} from "./save-slot";
+import { createSaveSlot, type LoadResult, type SaveResult, type SaveStorage } from "./save-slot";
 import { type Haste, sharedHaste } from "./storage";
 
 /**
@@ -85,13 +79,11 @@ const marked = (career: Career, by: number): Marked => ({ ...career, [GIVEN_BACK
 const KNOWN = 4;
 
 export function careerSaves(storage: SaveStorage | null): CareerSaves {
-  const open = (): SaveSlot<Career> =>
-    createSaveSlot(storage, CAREER_SLOT, {
-      decode: decodeCareer,
-      check: checkCareerFile,
-      isNewer: (error) => error instanceof NewerSaveError,
-    });
-  let slot = open();
+  const slot = createSaveSlot(storage, CAREER_SLOT, {
+    decode: decodeCareer,
+    check: checkCareerFile,
+    isNewer: (error) => error instanceof NewerSaveError,
+  });
   /** What was saved last, and what of it has been read back. */
   let written: string | null = null;
   let proven: string | null = null;
@@ -142,10 +134,6 @@ export function careerSaves(storage: SaveStorage | null): CareerSaves {
   const load = (haste?: Haste): LoadResult<Career> => {
     written = null;
     proven = null;
-    // The slot takes the backup for what it last wrote there, and another window may have written there since.
-    // With that same career back in the save, the next save would leave the other's in the backup. A new slot
-    // knows nothing of it.
-    if (doubtful) slot = open();
     return slot.load(haste);
   };
 

@@ -150,7 +150,7 @@ export function createSaveSlot<T>(
   let known: string | null = null;
   /** The text the save had when this slot last read or wrote it, whether it could be used or not. */
   let seen: string | null = null;
-  /** What this slot last wrote to the backup. */
+  /** What this slot wrote to the backup since its last load. Before that, others may have written there. */
   let backedUp: string | null = null;
   let readOnly = false;
   let locked = false;
@@ -223,6 +223,7 @@ export function createSaveSlot<T>(
     },
     load(hurry) {
       haste = sharedHaste(hurry);
+      backedUp = null;
       const problems: string[] = [];
       let kept = true;
       const save = open(files.save, problems);
