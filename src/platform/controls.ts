@@ -174,7 +174,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   const { input, pads, scheme } = options;
   const now = options.now ?? (() => performance.now());
 
-  let device: Device = "mouse";
+  // Every scene has controls of its own, and the player still has the same thing in their hands.
+  let device: Device = pads.leads ? "gamepad" : "mouse";
   let pad: PadKind = "xbox";
   let gone = false;
   let padTouches = pads.touches;
@@ -203,8 +204,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     bindingOf("throw").keys.reduce((n, code) => n + input.presses(code), 0);
   const throws = (code: string | null): boolean =>
     code !== null && bindingOf("throw").keys.includes(code);
-  let clicks = throwPresses();
-  let triggers = pads.presses("throw");
+  let clicks = 0;
+  let triggers = 0;
   let bound = bindingsInUse();
 
   let stick: Sample[] = [];
@@ -325,8 +326,8 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
   let heard: ((button: number) => void) | null = null;
   let heardDowns = 0;
   /**
-   * A press before the controls moved to other buttons was never one of what they do now, and neither is
-   * the one the settings were given: a direction it holds down waits until it is let go.
+   * A press before these controls began, or before they moved to other buttons, was never one of what they do
+   * now, and neither is the one the settings were given: a direction that is held waits until it is let go.
    */
   const startOver = (): void => {
     clicks = throwPresses();
@@ -335,9 +336,10 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
     for (const press of PRESSES) seen.set(press, pads.presses(press));
     for (const move of MOVES) {
       seen.set(move, pads.presses(move));
-      if (pads.held(move)) holding.set(move, Number.POSITIVE_INFINITY);
+      if (pads.held(move) || leaning(move, false)) holding.set(move, Number.POSITIVE_INFINITY);
     }
   };
+  startOver();
 
   return {
     poll() {
@@ -367,6 +369,7 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
         device = "mouse";
         gone = true;
       }
+      pads.leads = device === "gamepad";
     },
     get device() {
       return device;

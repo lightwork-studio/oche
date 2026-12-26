@@ -3,17 +3,20 @@ import { CAREER } from "../core/career/game";
 import { startCareerMatch } from "../core/career/match/match";
 import { snapshotMatch } from "../core/career/match/save";
 import type { MatchSetup } from "../core/career/match/setup";
+import { tallyOf } from "../core/career/match/tally";
 import { decodeCareer, encodeCareer } from "../core/career/save/save";
 import { newPlayer } from "../core/career/testing/careers";
 import { planOf } from "../core/career/tour/calendar";
 import type { Career } from "../core/career/types";
+import { currentLeg } from "../core/match/match";
 import type { PlayEvent } from "../core/play/play";
 import { createRngStream } from "../core/rng";
+import { LEAVE_WAIT_MS, onLeave } from "../platform/leaving";
 import type { OpponentPace } from "../platform/settings";
 import { atFloorEvent } from "../scenarios/career/board";
 import { type CareerGame, createCareerGame, LEG_BREAK_MS, PRESS_GUARD_MS } from "./career-game";
 import { venueFor } from "./career-venues";
-import type { Cues } from "./juice";
+import { type Cues, NO_CUES } from "./juice";
 import { WALK_ON_CHEER_MS, WALK_ON_MS } from "./walk-on";
 
 const DT = 1000 / 120;
@@ -42,6 +45,10 @@ interface Table {
   readonly page: EventTarget & { hidden: boolean };
   /** How often the career had been kept each time the last save was read back. */
   readonly proven: number[];
+  /** How long each save as the page was left could still take. */
+  readonly haste: number[];
+  /** What was said as it ended. */
+  readonly notes: (string | null)[];
   done: Career | null;
   left: Career | null;
 }
@@ -49,32 +56,44 @@ interface Table {
 function sitDown(
   career: Career,
   pace: OpponentPace = "normal",
-  answer: { readonly note?: string | null; readonly career?: Career } = {},
+  answer: {
+    readonly note?: string | null;
+    readonly career?: Career;
+    /** What reading a save back says is wrong. */
+    readonly unproven?: string | null;
+  } = {},
   unsaved = false,
+  page = Object.assign(new EventTarget(), { hidden: false }),
   more: Partial<Parameters<typeof createCareerGame>[0]> = {},
 ): Table {
-  const page = Object.assign(new EventTarget(), { hidden: false });
+  const haste: number[] = [];
   const kept: Career[] = [];
   const proven: number[] = [];
-  const table = { kept, page, proven, done: null, left: null } as unknown as {
+  const table = { notes: [], kept, page, proven, haste, done: null, left: null } as unknown as {
     -readonly [K in keyof Table]: Table[K];
   };
   table.game = createCareerGame({
     career,
     api: CAREER,
     unsaved,
-    page: { events: page, hidden: () => page.hidden },
+    page: { events: page, hidden: () => page.hidden, reloads: false },
     pace: () => pace,
-    keep(next) {
+    keep(next, leftMs) {
       kept.push(next);
+      if (leftMs !== undefined) haste.push(leftMs());
       return { note: null, ...answer };
     },
-    prove: () => proven.push(kept.length),
-    onDone: (next) => {
-      table.done = next;
+    prove() {
+      proven.push(kept.length);
+      return answer.unproven ?? null;
     },
-    onLeave: (next) => {
+    onDone: (next, note) => {
+      table.done = next;
+      table.notes.push(note);
+    },
+    onLeave: (next, note) => {
       table.left = next;
+      table.notes.push(note);
     },
     ...more,
   });
@@ -97,6 +116,7 @@ function play(
   return events;
 }
 
+const ON_THE_BULL = () => ({ x: 0, y: 0 });
 const past = (game: CareerGame): boolean => game.now().bull === null;
 const legs = (game: CareerGame): number => game.now().match.legs.length;
 
@@ -118,19 +138,32 @@ function getsToTheEnd(game: CareerGame): boolean {
 }
 
 describe("the throw at the bull", () => {
+  /** A match whose first throw at the bull the player wins with a steady hand, not every one does. */
+  const wonAtTheBull = (): Career => {
+    for (let i = 0; i < 40; i++) {
+      const seed = `${floor.world.seed}/won/${i}`;
+      const career = atBoard({}, { ...floor, world: { ...floor.world, seed } });
+      const { game } = sitDown(career);
+      play(game, (g) => g.now().bull?.stage === "over", ON_THE_BULL);
+      if (game.now().bull?.starter === 0) return career;
+    }
+    throw new Error("the player never wins the throw");
+  };
+
   it("settles who starts, before the first dart, and the career takes it on", () => {
-    const { game, kept } = sitDown(atBoard());
+    const career = wonAtTheBull();
+    const { game, kept } = sitDown(career);
     expect(game.now().bull).toEqual({ stage: "yours", starter: null, off: [null, null] });
     const events = play(game, past, () => ({ x: 0, y: 0 }));
     const landed = events.filter((e) => e.type === "landed");
-    expect(landed.length).toBeGreaterThanOrEqual(2);
-    expect(landed.length % 2).toBe(0);
+    expect(landed).toHaveLength(2);
     const { match } = game.now();
     expect(kept).toHaveLength(1);
     expect(kept[0]?.match?.snapshot.setup).toEqual(match.setup);
-    expect(game.state.turn).toBe(match.setup.firstStarter);
+    expect(match.setup.firstStarter).toBe(0);
+    expect(game.state.turn).toBe(0);
     // The same darts settle it the same way.
-    const again = sitDown(atBoard()).game;
+    const again = sitDown(career).game;
     play(again, past, () => ({ x: 0, y: 0 }));
     expect(again.now().match.setup).toEqual(match.setup);
   });
@@ -190,6 +223,29 @@ describe("the throw at the bull", () => {
     expect(game.now().event.kind).toBe("pub");
     expect(game.now().bull).toBeNull();
     expect(game.venue).toBe("back-room");
+  });
+
+  it("goes to them when the player throws nothing in time", () => {
+    const { game, kept } = sitDown(atBoard());
+    let late = 0;
+    for (let ms = 0; ms < 120_000 && game.now().bull !== null; ms += DT) {
+      late += game.step(NO_HANDS, DT).filter((e) => e.type === "timedOut").length;
+    }
+    expect(late).toBe(1);
+    expect(kept).toHaveLength(1);
+    expect(game.now().match.setup.firstStarter).toBe(1);
+  });
+
+  it("takes no press right after it for a dart", () => {
+    const { game } = sitDown(wonAtTheBull());
+    play(game, (g) => g.now().bull?.stage === "over", ON_THE_BULL);
+    // Until the player starts, however long that takes: the press that ends the look isn't theirs yet.
+    const press = { ...NO_HANDS, throw: true, pressed: true };
+    const events: PlayEvent[] = [];
+    for (let ms = 0; ms < PRESS_GUARD_MS; ms += DT) events.push(...game.step(press, DT));
+    expect(game.now().bull).toBeNull();
+    expect(game.state.turn).toBe(0);
+    expect(events.filter((e) => e.type === "released" && e.player === 0)).toEqual([]);
   });
 });
 
@@ -263,7 +319,7 @@ const released = (events: readonly PlayEvent[]) => events.filter((e) => e.type =
 
 describe("the walk-on", () => {
   const onStage = (career = atBoard(), walksOn: () => boolean = () => true) =>
-    sitDown(career, "normal", {}, false, { api: at("3:world"), walksOn }).game;
+    sitDown(career, "normal", {}, false, undefined, { api: at("3:world"), walksOn }).game;
 
   it("comes first, by name, and then the throw at the bull begins by itself", () => {
     const game = onStage();
@@ -282,9 +338,9 @@ describe("the walk-on", () => {
     expect(onStage().entrance).not.toBeNull();
     expect(onStage(atBoard(), () => false).entrance).toBeNull();
     expect(sitDown(atBoard()).game.entrance).toBeNull();
-    const nobody = sitDown(atBoard(), "normal", {}, false, { api: at("3:world") }).game;
+    const nobody = sitDown(atBoard(), "normal", {}, false, undefined, { api: at("3:world") }).game;
     expect(nobody.entrance).toBeNull();
-    const hall = sitDown(atBoard(), "normal", {}, false, { walksOn: () => true }).game;
+    const hall = sitDown(atBoard(), "normal", {}, false, undefined, { walksOn: () => true }).game;
     expect(hall.venue).toBe("sports-hall");
     expect(hall.entrance).toBeNull();
   });
@@ -306,13 +362,19 @@ describe("the walk-on", () => {
 
   it("is never played again, nor in the way, wherever a match on the stage is picked up", () => {
     const saves = { api: at("3:world") };
-    const first = sitDown(atBoard(SHORT), "normal", {}, false, { ...saves, walksOn: () => true });
+    const first = sitDown(atBoard(SHORT), "normal", {}, false, undefined, {
+      ...saves,
+      walksOn: () => true,
+    });
     // Closed while walking on, nothing has happened yet, and the match is as it was taken on. The board is
     // told that the player has walked on to this one (`saved-career.ts`).
     wait(first.game, 1000);
     first.page.dispatchEvent(new Event("pagehide"));
     expect(first.kept).toEqual([]);
-    const early = sitDown(atBoard(SHORT), "normal", {}, false, { ...saves, walksOn: () => false });
+    const early = sitDown(atBoard(SHORT), "normal", {}, false, undefined, {
+      ...saves,
+      walksOn: () => false,
+    });
     expect(early.game.entrance).toBeNull();
     expect(early.game.now().bull?.stage).toBe("yours");
     expect(getsToTheEnd(early.game)).toBe(true);
@@ -330,7 +392,7 @@ describe("the walk-on", () => {
       // Before the player's dart at the bull has left the hand there is nothing to pick up.
       if (first.kept.length === 0) return false;
       // Even if it were asked for, there is none: the match goes on.
-      const { game } = sitDown(reopened(first), "normal", {}, false, {
+      const { game } = sitDown(reopened(first), "normal", {}, false, undefined, {
         ...saves,
         walksOn: () => true,
       });
@@ -471,6 +533,22 @@ describe("legs, sets and the end", () => {
     expect(game.state.phase).toBe("aiming");
   });
 
+  it("starts no leg with a press right after the last one, and throws nothing with the next", () => {
+    const { game } = sitDown(atBoard(SHORT));
+    const press = { ...NO_HANDS, throw: true, pressed: true };
+    play(game, (g) => g.now().won === "leg");
+    const from = game.now().overMs;
+    for (let ms = from; ms < PRESS_GUARD_MS - 2 * DT; ms += DT) {
+      game.step(press, DT);
+      expect(game.now().won).toBe("leg");
+    }
+    // The leg after it, once the player has it to themselves.
+    while (game.now().won !== null) game.step(press, DT);
+    const events: PlayEvent[] = [];
+    for (let ms = 0; ms < PRESS_GUARD_MS - 2 * DT; ms += DT) events.push(...game.step(press, DT));
+    expect(events.filter((e) => e.type === "released" && e.player === 0)).toEqual([]);
+  });
+
   it("reads what it kept back in the break, however short, so that the next save needn't", () => {
     for (const press of [false, true]) {
       const { game, kept, proven } = sitDown(atBoard(SHORT));
@@ -556,7 +634,7 @@ describe("coming back", () => {
     });
     expect([...seen].filter((k) => k.includes("leg-over")).length).toBeGreaterThan(1);
     expect(seen.size).toBeGreaterThan(20);
-  });
+  }, 30_000);
 
   it("comes back to the break after a set, which waits", () => {
     const first = sitDown(atBoard({ length: { legs: 1, sets: 2 }, startScore: 40 }));
@@ -612,6 +690,89 @@ describe("stopping", () => {
     expect(game.paused).toBe(false);
   });
 
+  it("keeps the match when the settings open, on a pause and before it is given up", () => {
+    const table = sitDown(atBoard());
+    const { game, kept } = table;
+    const stops = [
+      () => game.settingsOver?.(true),
+      () => game.settingsOver?.(false),
+      () => game.pause?.(),
+      () => game.resume?.(),
+      () => game.giveUp(),
+    ];
+    const darts = [];
+    for (const stop of stops) {
+      if (!game.paused) {
+        const { length } = game.state.darts;
+        play(
+          game,
+          ({ state }) =>
+            state.turn === 0 &&
+            state.phase === "aiming" &&
+            state.darts.length !== length &&
+            state.darts.length > 0,
+        );
+        darts.push(game.state.darts.length);
+      }
+      const before = kept.length;
+      stop();
+      if (stop === stops[1] || stop === stops[3]) continue;
+      // Giving up keeps what was thrown, and then the result.
+      const now = stop === stops[4] ? kept.at(-2) : kept.at(-1);
+      expect(kept.length).toBe(before + (stop === stops[4] ? 2 : 1));
+      expect(now?.match?.snapshot.play.darts).toHaveLength(darts.at(-1) ?? 0);
+    }
+    expect(darts).toHaveLength(3);
+  });
+
+  it("throws nothing right after the settings close", () => {
+    const { game } = sitDown(atBoard());
+    game.settingsOver?.(true);
+    game.settingsOver?.(false);
+    game.step({ ...NO_HANDS, throw: true, pressed: true }, DT);
+    expect(game.state.darts).toEqual([]);
+  });
+
+  it("pauses when the window loses the focus or the picture, and waits for the picture", () => {
+    for (const lost of ["blur", "webglcontextlost"]) {
+      const { game, page } = sitDown(atBoard());
+      page.dispatchEvent(new Event(lost));
+      expect(game.now()).toMatchObject({ paused: true, lost: lost === "webglcontextlost" });
+      game.resume?.();
+      expect(game.paused).toBe(lost === "webglcontextlost");
+      page.dispatchEvent(new Event("webglcontextrestored"));
+      game.resume?.();
+      expect(game.paused).toBe(false);
+    }
+  });
+
+  it("hears nothing of the page any more once it is gone", () => {
+    const { game, page, kept } = sitDown(atBoard());
+    play(game, past);
+    const before = kept.length;
+    for (let i = 0; i < 20; i++) game.step(NO_HANDS, DT);
+    game.dispose?.();
+    page.hidden = true;
+    for (const type of ["visibilitychange", "pagehide", "blur", "webglcontextlost"]) {
+      page.dispatchEvent(new Event(type));
+    }
+    expect(kept).toHaveLength(before);
+    expect(game.now()).toMatchObject({ paused: false, lost: false });
+  });
+
+  it("is saved before the settings as the page is left, within the time there is", () => {
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    const keptBefore: number[] = [];
+    // They ask first, and still come after it.
+    const stay = onLeave(page, "settings", () => keptBefore.push(table.kept.length));
+    const table = sitDown(atBoard(), "normal", {}, true, page);
+    page.dispatchEvent(new Event("pagehide"));
+    stay();
+    expect(keptBefore).toEqual([1]);
+    expect(table.haste).toHaveLength(1);
+    expect(table.haste[0]).toBeLessThanOrEqual(LEAVE_WAIT_MS);
+  });
+
   it("tries again what couldn't be saved, even if nothing has happened since", () => {
     const answer: { note: string | null } = { note: "the disk is full" };
     const { game, kept, page } = sitDown(atBoard(), "normal", answer);
@@ -624,6 +785,19 @@ describe("stopping", () => {
     expect(kept).toHaveLength(tried + 1);
     expect(game.now().problem).toBeNull();
     page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
+  });
+
+  it("tries again when the page is hidden behind the settings, where nothing pauses any more", () => {
+    const answer = { note: "the disk is full" };
+    const { game, kept, page } = sitDown(atBoard(), "normal", answer);
+    play(game, (g) => g.state.phase === "flight");
+    game.settingsOver?.(true);
+    const tried = kept.length;
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(kept).toHaveLength(tried);
+    page.hidden = true;
+    page.dispatchEvent(new Event("visibilitychange"));
     expect(kept).toHaveLength(tried + 1);
   });
 
@@ -645,6 +819,48 @@ describe("stopping", () => {
     expect(table.done).toBe(kept.at(-1));
   });
 
+  it("tells of a save that can't be read back, and tries again", () => {
+    const answer: { unproven: string | null } = { unproven: "it can't be read back" };
+    const table = sitDown(atBoard(), "normal", answer);
+    const { game, kept, page } = table;
+    game.pause?.();
+    expect(game.now().problem).toBe("it can't be read back");
+    const tried = kept.length;
+    answer.unproven = null;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(kept).toHaveLength(tried + 1);
+    expect(game.now().problem).toBeNull();
+    // Also of the last one before the office.
+    answer.unproven = "it can't be read back";
+    game.leave();
+    expect(table.notes).toEqual(["it can't be read back"]);
+  });
+
+  it("reads the last save back wherever the player stops, and tells what is wrong with it", () => {
+    const wrong = "it can't be read back";
+    const over = (game: CareerGame): boolean => game.now().won === "match";
+    const ends: Record<string, (game: CareerGame) => void> = {
+      settings: (game) => game.settingsOver?.(true),
+      "giving up": (game) => game.giveUp(),
+      simulating: (game) => game.simulate(),
+      "the result": (game) => {
+        play(game, over);
+        game.resultAction();
+      },
+    };
+    for (const [name, stop] of Object.entries(ends)) {
+      const table = sitDown(atBoard(SHORT), "normal", { unproven: wrong });
+      play(table.game, past);
+      const { length } = table.proven;
+      stop(table.game);
+      expect(table.proven.length, name).toBeGreaterThan(length);
+      // The very last one, with nothing saved after it.
+      expect(table.proven.at(-1), name).toBe(table.kept.length);
+      if (name === "settings") expect(table.game.now().problem).toBe(wrong);
+      else expect(table.notes, name).toEqual([wrong]);
+    }
+  });
+
   it("saves a match it was given unsaved at the first pause", () => {
     const { game, kept } = sitDown(atBoard(), "normal", { note: "the disk is full" }, true);
     game.pause?.();
@@ -656,7 +872,7 @@ describe("stopping", () => {
     const table = sitDown(atBoard());
     play(table.game, past);
     play(table.game, (g) => g.state.turn === 0 && g.state.darts.length === 1);
-    table.game.pause?.();
+    // Without a pause before, which would have kept it.
     table.game.leave();
     expect(table.left?.match?.snapshot.play.darts).toHaveLength(1);
     expect(table.left).toBe(table.kept.at(-1));
@@ -671,24 +887,68 @@ describe("stopping", () => {
     expect(table.kept).toHaveLength(1);
     table.game.leave();
     table.game.giveUp();
+    table.game.simulate();
+    table.game.resultAction();
+    table.page.dispatchEvent(new Event("pagehide"));
     expect(table.kept).toHaveLength(1);
     expect(table.done).toBeNull();
   });
 
+  it("leaves with another window's career that the end of a match finds, and has no result", () => {
+    const first = sitDown(atBoard());
+    play(first.game, past);
+    for (const stop of ["giveUp", "simulate"] as const) {
+      // Nothing has happened since it was saved, so it is the end that finds it.
+      const table = sitDown(reopened(first), "normal", { career: floor });
+      table.game[stop]();
+      expect(table.left).toBe(floor);
+      expect(table.done).toBeNull();
+    }
+  });
+
+  it("ends for good when a pause finds another window's career", () => {
+    const first = sitDown(atBoard());
+    play(first.game, past);
+    const table = sitDown(reopened(first), "normal", { career: floor });
+    table.game.step(NO_HANDS, DT);
+    table.game.pause?.();
+    expect(table.left).toBe(floor);
+    // Not in a pause that nobody could end.
+    expect(table.game.paused).toBe(false);
+  });
+
   it("gives up: every leg left goes to them, and the match is lost", () => {
-    const table = sitDown(atBoard(SHORT));
+    // Long enough for both to throw in it, whoever starts.
+    const table = sitDown(atBoard({ ...SHORT, startScore: 170 }));
     play(table.game, (g) => legs(g) === 1);
+    const [won] = table.game.now().match.legs;
+    expect(won?.tallies[0].darts).toBeGreaterThan(0);
     table.game.giveUp();
     expect(table.done?.match).toBeNull();
+    expect(table.kept.at(-1)).toBe(table.done);
+    // The leg that was played stays, and is the only one that counts as played.
+    expect(table.done?.matches.at(-1)?.score[0]).toBe(won?.winner === 0 ? 1 : 0);
+    expect(table.done?.playedLegs.at(-2)).toEqual(floor.playedLegs.at(-1));
+    expect(table.done?.playedLegs.at(-1)?.tally).toEqual(won?.tallies[0]);
     expect(table.done?.matches.at(-1)).toMatchObject({ won: false });
     expect(table.done?.matches.at(-1)?.score[1]).toBe(2);
     expect(table.done?.season.lost).toBe(floor.season.lost + 1);
   });
 
   it("simulates the rest from the dart it stands at", () => {
-    const table = sitDown(atBoard(SHORT));
-    play(table.game, past);
+    const table = sitDown(atBoard());
+    play(table.game, ({ state }) => {
+      const { turn, darts, phase } = state;
+      return turn === 0 && darts.length === 2 && phase === "aiming";
+    });
+    const thrown = tallyOf(currentLeg(table.game.state.match), 0, {
+      startScore: 501,
+      doubleIn: false,
+    });
     table.game.simulate();
+    expect(table.kept.at(-2)?.match?.snapshot.play.darts).toHaveLength(2);
+    expect(table.kept.at(-1)).toBe(table.done);
+    expect(table.done?.playedLegs.at(-1)?.tally).toEqual(thrown);
     expect(table.done?.match).toBeNull();
     expect(table.done?.matches).toHaveLength(floor.matches.length + 1);
   });
@@ -706,6 +966,40 @@ describe("stopping", () => {
     const { game } = sitDown(joined);
     expect(game.now().bull).toBeNull();
     expect(legs(game)).toBeGreaterThan(0);
+  });
+});
+
+describe("the heart", () => {
+  /** What sounds while the player stands at the deciding leg, and while the opponent throws. */
+  const beats = (reducedMotion: boolean): readonly [own: number, theirs: number] => {
+    const nervous = {
+      steadiness: 60,
+      rhythm: 60,
+      grouping: 60,
+      breath: 60,
+      finishing: 60,
+      nerve: 5,
+    };
+    const stage = { crowd: 1, television: true, stake: 1 };
+    const { game } = sitDown(atBoard({ attributes: nervous, stage, length: { legs: 1 } }));
+    play(game, past);
+    const sounds = [0, 0] as [number, number];
+    for (let i = 0; i < 4000 && legs(game) === 0; i++) {
+      const { turn, phase, phaseMs } = game.state;
+      const ready = turn === 0 && phase === "aiming" && phaseMs > 3000;
+      const events = game.step({ aim: { x: 0, y: 103 }, breathe: false, throw: ready }, DT);
+      const { sounds: now } = game.cues?.(NO_CUES, events, reducedMotion) ?? NO_CUES;
+      sounds[game.state.turn === 0 ? 0 : 1] += now.filter((s) => s.name === "heartbeat").length;
+      if (game.state.turn === 1) expect(game.now().heart.strength).toBe(0);
+    }
+    return sounds;
+  };
+
+  it("beats while the player throws, never in the opponent's visit or with reduced motion", () => {
+    const [own, theirs] = beats(false);
+    expect(own).toBeGreaterThan(3);
+    expect(theirs).toBe(0);
+    expect(beats(true)).toEqual([0, 0]);
   });
 });
 

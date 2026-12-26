@@ -51,8 +51,10 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   // Under the board
   const call = el("div", "career-board-call", "callout");
   call.hidden = true;
+  call.setAttribute("role", "status");
   const line = el("div", "career-board-line", "career-board-line");
   line.hidden = true;
+  line.setAttribute("role", "status");
   const help = el("div", "hud-help", "help");
 
   // The player walking on
@@ -66,6 +68,11 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   const cardBox = el("div", "hud-screen hud-menu career-board-break", "career-board-card");
   cardBox.hidden = true;
   cardBox.addEventListener("pointerdown", (e) => e.stopPropagation());
+  // Its button has the focus as it comes up. A key still held from the last dart, for a calm breath, doesn't
+  // press it as it is let go.
+  cardBox.addEventListener("keydown", (e) => {
+    if (e.repeat) e.preventDefault();
+  });
 
   // The menu
   const menu = overlay("pause-menu", "Match paused");
@@ -79,7 +86,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     const picked = pace.picked();
     if (picked !== undefined) settings.update({ opponentPace: picked });
   });
-  const resume = menuButton("resume", "Back to the oche", () => options.onResume?.());
+  const resume = menuButton("resume", "Back to the board", () => options.onResume?.());
   const openSettings = menuButton("pause-settings", "Settings", () => panel.open(), true);
   const away = menuButton(
     "career-board-leave",
@@ -91,8 +98,12 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     "career-board-simulate",
     "Simulate the rest",
     () =>
-      ask("Simulate the rest?", "It goes on from this dart, thrown for you.", "Simulate", () =>
-        game.simulate(),
+      ask(
+        simulate,
+        "Simulate the rest?",
+        "It goes on from this dart, thrown for you.",
+        "Simulate",
+        () => game.simulate(),
       ),
     true,
   );
@@ -100,7 +111,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     "career-board-give-up",
     "Give the match up",
     () =>
-      ask("Give the match up?", "Every leg still to play goes to them.", "Give it up", () =>
+      ask(giveUp, "Give the match up?", "Every leg still to play goes to them.", "Give it up", () =>
         game.giveUp(),
       ),
     true,
@@ -148,7 +159,17 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   focus.add({ element: question.box, shown: () => !question.box.hidden });
   focus.add(panel.layer);
 
-  function ask(title: string, says: string, yes: string, onYes: () => void): void {
+  /** The button that asked the question. It has the focus again after a no. */
+  let asker: HTMLElement | null = null;
+
+  function ask(
+    from: HTMLElement,
+    title: string,
+    says: string,
+    yes: string,
+    onYes: () => void,
+  ): void {
+    asker = from;
     const stay = menuButton("career-board-no", "No", closeQuestion, true);
     question.card.replaceChildren(
       text(el("h2", "hud-result-title"), title),
@@ -163,8 +184,10 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
     stay.focus();
   }
   function closeQuestion(): void {
+    if (question.box.hidden) return;
     question.box.hidden = true;
     question.card.replaceChildren();
+    if (!menu.box.hidden) asker?.focus();
   }
 
   /** One step back, and whether there was one. */
@@ -207,6 +230,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
   let lastControls = "";
   let lastPulse = "";
 
+  const focusCard = (): void => cardBox.querySelector("button")?.focus();
   const showCard = (card: BoardCard | null): void => {
     cardBox.hidden = card === null;
     cardBox.dataset.kind = card?.kind ?? "";
@@ -242,6 +266,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       button("hud-action", "career-board-on", card.action, () => options.onResultAction()),
     );
     cardBox.replaceChildren(panelCard);
+    if (menu.box.hidden) focusCard();
   };
 
   let lastWalkOn = "";
@@ -306,9 +331,10 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       seconds.hidden = next.seconds === null;
       text(seconds, next.seconds === null ? "" : `${next.seconds} s left`);
       line.hidden = next.line === null || !call.hidden || now.walkOn !== null;
-      text(line, next.line ?? "");
+      if (line.textContent !== (next.line ?? "")) text(line, next.line ?? "");
       if (!paused) closeQuestion();
       const opened = paused && menu.box.hidden;
+      const closed = !paused && !menu.box.hidden;
       menu.box.hidden = !paused;
       text(
         problem,
@@ -317,6 +343,7 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
           : (now.problem ?? "The match is kept. You can leave and come back to it."),
       );
       if (opened) (document.activeElement as HTMLElement | null)?.blur?.();
+      if (closed && !cardBox.hidden) focusCard();
       veil.hidden = !now.held;
     },
     callout(view: CalloutView | null) {
@@ -329,8 +356,16 @@ export function createBoardHud(root: HTMLElement, options: HudOptions, game: Car
       const card = shown?.card ?? null;
       call.hidden = view === null || card !== null;
       line.hidden = shown?.line == null || !call.hidden;
-      if (view === null) return;
-      text(call, view.text);
+      if (view === null) {
+        // So that the same score again is said again.
+        text(call, "");
+        return;
+      }
+      if (call.textContent !== view.text) {
+        // Read out: the player's own visits, and of the opponent's only what ends something.
+        call.setAttribute("aria-live", view.you || view.tone !== "treble" ? "polite" : "off");
+        text(call, view.text);
+      }
       call.dataset.tone = view.tone;
       call.dataset.you = String(view.you);
       call.style.setProperty("--in", (view.enter * (1 - view.leave)).toFixed(2));

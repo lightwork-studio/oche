@@ -13,9 +13,9 @@ import { readMatchSnapshot, restoreMatch } from "../match/save";
 import { readShape } from "../match/setup";
 import { readTally } from "../match/tally";
 import { ATTRIBUTES, type Attribute, readAttributes } from "../player/attributes";
-import { COUNTED_LEGS, type PlayedLeg } from "../player/form";
+import { MOST_PLAYED_LEGS, type PlayedLeg } from "../player/form";
 import { DIFFICULTIES, MAX_FORM } from "../player/hand";
-import { planOf, weekIndex } from "../tour/calendar";
+import { calendar, planOf, weekIndex } from "../tour/calendar";
 import type { EventId, EventKind } from "../tour/types";
 import {
   type Activity,
@@ -31,6 +31,7 @@ import {
   type DrillBest,
   type DrillInPlay,
   type DrillResult,
+  type EventMoney,
   type EventReport,
   type Gains,
   GEAR_PARTS,
@@ -74,6 +75,11 @@ import type { World } from "../world/types";
  */
 
 type Read<T> = (value: unknown, path: string) => T;
+
+/** Every season has the same events. */
+const EVENTS = calendar(1).length;
+/** What can be entered, and left again: this season's events and the next one's. */
+const ENTERED = 2 * EVENTS;
 
 const EVENT_KINDS: readonly EventKind[] = [
   "pub",
@@ -233,7 +239,7 @@ const weekInPlay = fields<WeekInPlay>({
       way: choice(TRAVEL),
       shares: readBoolean,
     }),
-    100,
+    ENTERED,
   ),
   opened: fields({ attributes: readAttributes, freshness, form }),
 });
@@ -388,12 +394,18 @@ const detailedLine: Read<MatchLine> = (value, path) => {
 
 const place = maybe(whole(1, 10_000));
 
-const eventReport = fields<EventReport>({
-  event,
-  matches: list(detailedLine, 100),
-  place: pair(place),
-  over: readBoolean,
-});
+const eventMoney = fields<EventMoney>({ paid: count, prize: count, tax: count });
+
+const eventReport: Read<EventReport> = (value, path) => {
+  const o = readObject(value, path, ["event", "matches", "place", "over"], ["money"]);
+  return {
+    event: event(o.event, `${path}.event`),
+    matches: list(detailedLine, 100)(o.matches, `${path}.matches`),
+    place: pair(place)(o.place, `${path}.place`),
+    over: readBoolean(o.over, `${path}.over`),
+    ...(o.money === undefined ? {} : { money: eventMoney(o.money, `${path}.money`) }),
+  };
+};
 
 const weekReport = fields<WeekReport>({
   season,
@@ -440,7 +452,7 @@ const seasonSoFar = fields<SeasonSoFar>({
     s100: count,
   }),
   prize: count,
-  titles: list(event, 200),
+  titles: list(event, EVENTS),
   results: list(seasonResult, 100),
 });
 
@@ -458,7 +470,7 @@ const seasonRecord = fields<SeasonRecord>({
   card: readBoolean,
   prize: count,
   account: count,
-  titles: list(event, 200),
+  titles: list(event, EVENTS),
   best: maybe(seasonResult),
 });
 
@@ -475,6 +487,7 @@ const CAUSES: {
   invitation: { event },
   "school-ahead": { cost: count },
   school: { event },
+  "opens-ready": { event },
   "short-of-money": { event, cost: count, account: count },
   "in-debt": { debt: whole(1) },
   "card-won": { until: season },
@@ -487,7 +500,7 @@ const CAUSES: {
   "sponsor-over": { sponsor: text(), reached: readBoolean },
   job: { why: choice(["card", "money"]) },
   "gave-up": { what: choice(["coach", "room", "physio"]) },
-  lapsed: { events: list(event, 100), refund: count },
+  lapsed: { events: list(event, ENTERED), refund: count },
   "first-180": { event },
   "season-over": { season },
 };
@@ -518,7 +531,7 @@ const world: Read<World> = (value, path) => {
   return found;
 };
 
-const career = fields<Career>({
+const always = fields<Omit<Career, "noOpensUntil">>({
   version: (v, p) => {
     if (v !== CAREER_VERSION) throw new DataError(`${p} must be ${CAREER_VERSION}`);
     return CAREER_VERSION;
@@ -532,12 +545,12 @@ const career = fields<Career>({
   options: readOptions,
   money,
   plan: readPlan,
-  declined: list(event, 100),
+  declined: list(event, ENTERED),
   week: weekInPlay,
   lastWeek: maybe(weekReport),
   belongings,
   contracts: list(contract, 20),
-  playedLegs: list(playedLeg, COUNTED_LEGS),
+  playedLegs: list(playedLeg, MOST_PLAYED_LEGS),
   match: maybe(match),
   drill: maybe(drill),
   messages: list(message, 1000),
@@ -549,6 +562,14 @@ const career = fields<Career>({
   season: seasonSoFar,
   history: list(seasonRecord, 1000),
 });
+
+const career: Read<Career> = (value, path) => {
+  if (typeof value !== "object" || value === null || !("noOpensUntil" in value)) {
+    return always(value, path);
+  }
+  const { noOpensUntil, ...rest } = value;
+  return { ...always(rest, path), noOpensUntil: count(noOpensUntil, `${path}.noOpensUntil`) };
+};
 
 /** Reads a career, and checks that its parts belong together. Throws a `RangeError` where they don't. */
 export function readCareer(value: unknown): Career {
@@ -582,8 +603,7 @@ export function assertWhole(c: Career): void {
   must(new Set(c.week.done.map((d) => d.slot)).size === c.week.done.length, "a slot is done twice");
   must(w.due === null || c.week.stage === "playing", "a match is due before the week began");
   for (const { event: id } of c.week.booked) {
-    const { season: s, week: at } = planOf(id);
-    must(weekIndex(s, at) <= now + 60, "an event is booked too far ahead");
+    must(planOf(id).season <= w.season + 1, "an event is booked too far ahead");
   }
   if (c.lastWeek !== null) {
     const { season: s, week: at } = c.lastWeek;

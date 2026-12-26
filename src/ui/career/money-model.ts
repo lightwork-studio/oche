@@ -1,5 +1,7 @@
+import { ATTRIBUTE_TEXTS } from "../../core/career/player/attributes";
 import type {
   Belongings,
+  Career,
   Contract,
   MoneyKind,
   Purchase,
@@ -37,6 +39,8 @@ export interface OfferRow {
   readonly text: string;
   readonly price: string;
   readonly button: string;
+  /** The same for whoever only hears it: "Hire: A coach with a van, for Rhythm". */
+  readonly label: string;
   readonly can: boolean;
   readonly owned: boolean;
   /** Why not, or "". */
@@ -99,13 +103,30 @@ export function moneyOf(source: CareerSource): MoneyView {
         ),
         when: inSeason(weekDates(l.week), l.season, career.world.season),
       })),
-    offers: api.shop(career).map((purchase) => ({
-      purchase,
-      ...offerOf(api.previewPurchase(career, purchase), purchase, career.belongings),
-    })),
+    offers: api
+      .shop(career)
+      .flatMap(withPhysio(career))
+      .map((purchase) => ({
+        purchase,
+        ...offerOf(api.previewPurchase(career, purchase), purchase, career.belongings),
+      })),
     contracts: career.contracts.map(contractOf),
   };
 }
+
+/**
+ * The shop only has the other way to have it with a physio. While one works for the player, or comes or goes
+ * with the next week, both ways are there, always in the same places.
+ */
+const withPhysio =
+  ({ belongings }: Career) =>
+  (purchase: Purchase): readonly Purchase[] =>
+    purchase.type === "physio" && (belongings.physio || !purchase.physio)
+      ? [
+          { type: "physio", physio: true },
+          { type: "physio", physio: false },
+        ]
+      : [purchase];
 
 const row = (what: string, amount: number): MoneyRow => ({
   what,
@@ -123,13 +144,23 @@ function offerOf(
     p.weekly > 0 ? `${money(p.weekly)} a week` : "",
   ].filter((t) => t !== "");
   const using = p.why === "same";
+  const does = using
+    ? isHere(purchase, belongings)
+      ? "In use"
+      : "From next week"
+    : buttonOf(p, purchase);
+  // A coach is there once for each attribute, under the same name.
+  const whom =
+    purchase.type === "coach" && purchase.coach !== null
+      ? `, for ${ATTRIBUTE_TEXTS[purchase.coach.attribute].name}`
+      : "";
   // Travelling well costs nothing by itself, but every trip costs more.
   const dearer = purchase.type === "travel" ? Math.round((travelCosts(purchase) - 1) * 100) : 0;
   return {
     name: p.name,
     text: [
       p.text,
-      gainsText(p.brings),
+      sentence(gainsText(p.brings)),
       dearer > 0 ? `Every trip costs ${dearer}% more.` : "",
       purchase.type === "travel" && dearer === 0 ? "Every trip at the plain price." : "",
       p.from === "next-week" && !using ? "From next week on." : "",
@@ -143,16 +174,15 @@ function offerOf(
         : price.length === 0
           ? "Free"
           : price.join(", then "),
-    button: using
-      ? isHere(purchase, belongings)
-        ? "In use"
-        : "From next week"
-      : buttonOf(p, purchase),
+    button: does,
+    label: `${does}: ${p.name}${whom}`,
     can: p.ok,
     owned: using || p.owned,
     why: p.why === "money" ? "More than you have." : p.why === "name" ? whoFor(purchase) : "",
   };
 }
+
+const sentence = (words: string): string => (words === "" ? "" : `${words}.`);
 
 /** Whether it is there in this week already. The room, the coach and the physio change with the week. */
 function isHere(purchase: Purchase, belongings: Belongings): boolean {

@@ -778,9 +778,37 @@ export const scenarios: readonly Scenario[] = [
     load: async () => (await import("./career/scenes")).careerAt("pub"),
   },
   {
+    name: "career-last-night",
+    description:
+      "The office with the pub league's last match before its break due, and nothing entered after it.",
+    load: async () => (await import("./career/scenes")).careerAt("last-night"),
+  },
+  {
+    name: "career-break",
+    description:
+      "The office once the pub league rests, with nothing entered: the next open is the thing to do.",
+    load: async () => (await import("./career/scenes")).careerAt("break"),
+  },
+  {
+    name: "career-broke",
+    description:
+      "The office in the same break with a debt: it says what the next open costs, and offers none.",
+    load: async () => (await import("./career/scenes")).careerAt("broke"),
+  },
+  {
+    name: "career-opens",
+    description: "The messages, with the landlord asking whether to enter the weekend opens.",
+    load: async () => (await import("./career/scenes")).careerAt("opens", { kind: "messages" }),
+  },
+  {
     name: "career-asks",
     description: "The messages, with an offer that waits for an answer.",
     load: async () => (await import("./career/scenes")).careerAt("asks", { kind: "messages" }),
+  },
+  {
+    name: "career-card",
+    description: "The messages, with the letter about a card just won, which asks what to enter.",
+    load: async () => (await import("./career/scenes")).careerAt("card", { kind: "messages" }),
   },
   {
     name: "career-calendar",
@@ -799,6 +827,12 @@ export const scenarios: readonly Scenario[] = [
       "The draw of a Floor Event being played, as a tree of 128, at the player's section.",
     load: async () =>
       (await import("./career/scenes")).careerAt("match", { kind: "draw", event: "3:floor-07" }),
+  },
+  {
+    name: "career-draw-names",
+    description: "The same draw with the longest name there can be on every line of it.",
+    load: async () =>
+      (await import("./career/scenes")).careerAt("names", { kind: "draw", event: "3:floor-07" }),
   },
   {
     name: "career-match",
@@ -837,6 +871,11 @@ export const scenarios: readonly Scenario[] = [
     name: "career-money",
     description: "The money: the account, who pays, and what it buys.",
     load: async () => (await import("./career/scenes")).careerAt("tour", { kind: "money" }),
+  },
+  {
+    name: "career-owing",
+    description: "The money with nothing in the account, and a debt.",
+    load: async () => (await import("./career/scenes")).careerAt("owing", { kind: "money" }),
   },
 ];
 

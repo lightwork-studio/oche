@@ -4,7 +4,7 @@ import type { PersonId } from "../world/types";
 export type RankingName =
   /** Prize money of ranking events over two years, holders of a card only. Decides nearly all. */
   | "world"
-  /** Floor and Continental events of one year. */
+  /** Floor and Passport events of one year. */
   | "tour"
   | "floor"
   | "continental"

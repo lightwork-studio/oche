@@ -138,7 +138,7 @@ export function practiseCareer({
 }: Practice): { readonly legs: readonly LegRecord[]; readonly stats: MatchStats } {
   const setup: MatchSetup = {
     length: {
-      ...(deciders === undefined ? { legs: 99, sets: 99 } : { legs: 1 }),
+      legs: deciders === undefined ? 99 : 1,
       ...(doubleIn === undefined ? {} : { doubleIn }),
     },
     firstStarter: 0,
@@ -153,7 +153,6 @@ export function practiseCareer({
   for (let left = darts; left > 0; ) {
     const played = playMatch(setup, bot, rng, left).legs;
     legs.push(...played);
-    if (deciders === undefined) break;
     left -= Math.max(1, statsOf(played.map((l) => l.tallies[0])).darts);
   }
   return { legs, stats: statsOf(legs.map((l) => l.tallies[0])) };

@@ -71,7 +71,7 @@ describe("brackets", () => {
     expect(winnersOf(draw)?.filter((id) => id !== null)).toHaveLength(8);
   });
 
-  it("let the sixteen seeds of a Continental event wait for round two", () => {
+  it("let the sixteen seeds of a Passport event wait for round two", () => {
     const draw = playOut("1:continental-01", people(48), 16);
     expect(sizes(draw)).toEqual([16, 16, 8, 4, 2, 1]);
     const first = draw.rounds[0]?.matches.flatMap((m) => [m.a, m.b]) ?? [];

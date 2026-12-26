@@ -1,8 +1,8 @@
 import type { EventPlan, RoundPlan } from "../../core/career/tour/types";
 import type { Person, PersonId } from "../../core/career/world/types";
 import { countryName } from "./countries";
-import { average, fullName, lengthText, money, percent } from "./format";
-import type { Figure } from "./office-model";
+import { fullName, lengthText, money, percent } from "./format";
+import { averageText, type Figure } from "./office-model";
 import { formText } from "./rankings-model";
 import { type CareerSource, playerIn, rankingIn } from "./source";
 
@@ -70,7 +70,7 @@ function sideOf(source: CareerSource, person: Person): Side {
     about: `${countryName(person.country)}, ${person.age}`,
     figures: [
       { label: "World Ranking", value: place === undefined ? "–" : String(place) },
-      { label: "Average lately", value: average(person.average) },
+      { label: "Average lately", value: averageText(source, person) },
       { label: "Doubles", value: percent(person.finishing) },
       { label: "Form", value: formText(person.form) },
       { label: "Favourite double", value: `D${person.double}` },

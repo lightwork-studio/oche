@@ -1,12 +1,15 @@
-import { weekIndex } from "../../core/career/tour/calendar";
+import { groupOf, weekIndex } from "../../core/career/tour/calendar";
 import type { EventId, EventPlan } from "../../core/career/tour/types";
 import type {
   Career,
+  EventMoney,
   EventReport,
   MatchLine,
   MatchNumbers,
   MoneyKind,
+  MoneyLine,
 } from "../../core/career/types";
+import { together } from "../../core/career/week/entries";
 import type { PersonId } from "../../core/career/world/types";
 import {
   average,
@@ -242,7 +245,7 @@ export function endedSince(
     .map(({ id }) => id);
 }
 
-/** The report on an event. The career keeps the last two: an older one is put together from its matches. */
+/** The report on an event. The career keeps the last few: an older one is put together from its matches. */
 function reportOf({ career }: CareerSource, event: EventId): EventReport | null {
   const kept = career.events.find((e) => e.event === event);
   if (kept !== undefined) return kept;
@@ -260,12 +263,8 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
   const last = report?.matches.at(-1);
   if (plan === null || report === null || last === undefined) return null;
   const { matches } = report;
-  const lines = career.money.lines.filter((l) => l.event === event);
-  const sum = (of: (kind: MoneyKind) => boolean): number =>
-    lines.filter((l) => of(l.kind)).reduce((all, l) => all + l.amount, 0);
-  const prize = sum((kind) => kind === "prize");
-  // What was paid back never went out.
-  const went = Math.max(0, sum((kind) => kind !== "prize") * -1);
+  const prize = report.money?.prize ?? prizeIn(career, event);
+  const went = report.money ?? wentIn(career, plan);
   const [before, after] = report.place;
   const end = lastWon(source, plan, last);
   const finishes = matches.map((m) => m.highestFinish ?? 0);
@@ -276,7 +275,12 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
     title: end?.title ?? last.round,
     won: end !== null,
     money: money(prize),
-    kept: keptText(prize, went),
+    kept:
+      plan.kind === "qualifier" && end !== null
+        ? `The way there is settled with ${within(planIn(source, plan.feeds ?? "")?.name ?? "the event")}.`
+        : went !== null && went.paid > 0 && groupOf(plan) === "school"
+          ? `${money(went.paid)} went on all its days.`
+          : keptText(prize, went),
     path: pathOf(source, report),
     figures: [
       { label: "Average", value: average(mean) },
@@ -297,11 +301,49 @@ export function eventResultOf(source: CareerSource, event: EventId): EventResult
   };
 }
 
-function keptText(prize: number, went: number): string {
+/** What going to an event cost, and what the tax took of its prize. */
+type Went = Pick<EventMoney, "paid" | "tax">;
+
+/** What an event paid the player, as it was given out. */
+function prizeIn({ world }: Career, event: EventId): number {
+  const { payments = [] } = world.results.find(({ id }) => id === event) ?? {};
+  return payments.reduce((sum, [who, n]) => (who === world.playerId ? sum + n : sum), 0);
+}
+
+/**
+ * What an event without a report cost, from the account's lines. The account forgets the old ones, so it is
+ * null where the one for the entry isn't there: nobody knows any more. That is so with a refund first, too:
+ * the player left and came back, and what it paid back is forgotten.
+ */
+function wentIn({ money: { lines } }: Career, plan: EventPlan): Went | null {
+  // One entry is for all days of the School, and a qualifier's is booked with the event it leads to.
+  const trip = lines.filter(
+    ({ event }) => event !== undefined && together(event, plan.feeds ?? plan.id),
+  );
+  const first = trip.find(({ kind }) => kind === "event" || kind === "refund");
+  if (first?.kind !== "event") return null;
+  const sum = (from: readonly MoneyLine[], kinds: readonly MoneyKind[]): number =>
+    from.filter((l) => kinds.includes(l.kind)).reduce((n, l) => n - l.amount, 0);
+  return {
+    // What was paid back never went out.
+    paid: Math.max(0, sum(trip, ["event", "refund"])),
+    tax: sum(
+      lines.filter(({ event }) => event === plan.id),
+      ["tax"],
+    ),
+  };
+}
+
+function keptText(prize: number, went: Went | null): string {
+  if (went === null)
+    return prize === 0 ? "It paid nothing." : "Before tax, and before what it took to get there.";
+  const { paid, tax } = went;
+  const all = paid + tax;
   if (prize === 0)
-    return went === 0 ? "It paid nothing and cost nothing." : `${money(went)} went on it.`;
-  if (went === 0) return "All of it yours.";
-  return `${money(went)} went on getting there and on tax: ${signedMoney(prize - went)} in the end.`;
+    return all === 0 ? "It paid nothing and cost nothing." : `${money(all)} went on it.`;
+  if (all === 0) return "All of it yours.";
+  const on = paid === 0 ? "tax" : tax === 0 ? "getting there" : "getting there and on tax";
+  return `${money(all)} went on ${on}: ${signedMoney(prize - all)} in the end.`;
 }
 
 function rankingText(counts: boolean, before: number | null, after: number | null): string {

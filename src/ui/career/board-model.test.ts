@@ -1,15 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../../core/career/game";
+import { playOn } from "../../core/career/match/fixtures";
 import { type LegRecord, playConfig, startCareerMatch } from "../../core/career/match/match";
 import { restoreMatch } from "../../core/career/match/save";
 import type { MatchSetup } from "../../core/career/match/setup";
 import { NO_TALLY } from "../../core/career/match/tally";
+import { currentLeg } from "../../core/match/match";
 import { summarizePlay } from "../../core/play/play";
 import { createRngStream } from "../../core/rng";
 import type { CareerNow } from "../../render/career-game";
 import { atFloorEvent } from "../../scenarios/career/board";
-import { hudModel } from "../hud-model";
-import { type BoardModel, boardModel, firstTo } from "./board-model";
+import { type HudModel, hudModel } from "../hud-model";
+import { type BoardModel, boardModel } from "./board-model";
 
 let base: CareerNow;
 let setup: MatchSetup;
@@ -61,7 +63,7 @@ describe("the score in the corner", () => {
   it("has both names, the legs, what is left, and a dot for who threw first", () => {
     const { rows, event, round, sets } = board([0, 1, 0]);
     expect(event).toBe(base.event.name);
-    expect(round).toBe(`${base.round} · First to 3 legs`);
+    expect(round).toBe(`${base.round} · Best of 5 legs`);
     expect(sets).toBe(false);
     expect(rows[0]).toMatchObject({ name: "Ashdown", you: true, legs: 2, left: 501, first: false });
     expect(rows[1]).toMatchObject({ name: "Vermeer", legs: 1, first: true, active: true });
@@ -70,11 +72,62 @@ describe("the score in the corner", () => {
     expect(rows[1].average).toBe("100.2");
   });
 
-  it("says what a match needs", () => {
-    expect(firstTo({ legs: 6 })).toBe("First to 6 legs");
-    expect(firstTo({ legs: 5, sets: 3 })).toBe("First to 3 sets");
-    expect(firstTo({ legs: 1 })).toBe("One leg");
-    expect(firstTo({ legs: 5, sets: 3, doubleIn: true })).toBe("First to 3 sets, double in");
+  /** The board with a visit, a way out or a clock as the HUD's own model has them. */
+  const withModel = (change: Partial<HudModel>, now: Partial<CareerNow> = {}): BoardModel => {
+    const { match } = base;
+    const model = hudModel(summarizePlay(match.play, playConfig(match)), null, null);
+    return boardModel({ ...base, ...now }, { ...model, ...change });
+  };
+
+  it("has the sets, and the legs of the set in play", () => {
+    const { rows, sets } = board([0, 0, 1], {}, { legs: 2, sets: 3 });
+    expect(sets).toBe(true);
+    expect(rows.map((r) => [r.sets, r.legs])).toEqual([
+      [1, 0],
+      [0, 1],
+    ]);
+  });
+
+  it("has what each has left, and whose visit it is", () => {
+    const rng = createRngStream("rests");
+    const { match } = playOn(startCareerMatch({ ...setup, firstStarter: 1 }, rng), rng, (m) => {
+      const { visits, scores } = currentLeg(m.play.match);
+      return visits.length >= 2 && scores[0] !== scores[1] && m.play.turn === 1;
+    });
+    const { rows } = boardModel(
+      { ...base, match },
+      hudModel(summarizePlay(match.play, playConfig(match)), null, null),
+    );
+    expect(rows.map((r) => r.left)).toEqual(currentLeg(match.play.match).scores);
+    expect(rows.map((r) => r.active)).toEqual([false, true]);
+    expect(rows.map((r) => r.first)).toEqual([false, true]);
+  });
+
+  it("has the visit, Bust for one that counts nothing, the way out and the last seconds", () => {
+    const visit = {
+      ...hudModel(summarizePlay(base.match.play, playConfig(base.match)), null, null).visit,
+      ...{ you: true, slots: ["T20", "20", ""], total: 80 },
+    };
+    expect(withModel({ visit }).visit).toEqual({ you: true, slots: visit.slots, total: "80" });
+    expect(withModel({ visit: { ...visit, status: "bust" } }).visit?.total).toBe("Bust");
+    expect(withModel({ checkout: ["T20", "D16"] }).checkout).toEqual(["T20", "D16"]);
+    const timer = { seconds: 4, fraction: 0.1, urgent: true };
+    expect(withModel({ timer }).seconds).toBe(4);
+    expect(withModel({ timer: { ...timer, seconds: 12, urgent: false } }).seconds).toBeNull();
+    // None of the league's visit at the throw for the start.
+    const bull = { stage: "yours", starter: null, off: [null, null] } as const;
+    expect(withModel({ visit, checkout: ["T20"] }, { bull })).toMatchObject({
+      visit: null,
+      checkout: null,
+    });
+  });
+
+  it("lights whoever throws at the bull", () => {
+    const lit = (stage: "yours" | "theirs" | "over"): readonly boolean[] =>
+      board([], { bull: { stage, starter: null, off: [null, null] } }).rows.map((r) => r.active);
+    expect(lit("yours")).toEqual([true, false]);
+    expect(lit("theirs")).toEqual([false, true]);
+    expect(lit("over")).toEqual([false, false]);
   });
 });
 
@@ -107,6 +160,20 @@ it("has a card for a set, with the match so far", () => {
   expect(line).toBeNull();
   expect(card).toMatchObject({ kind: "set", won: true, title: "Your set", score: "1–0" });
   expect(card?.rows.map((r) => r.label)).toContain("Average");
+});
+
+it("says who has won, with each player's numbers on their own side", () => {
+  const title = (winner: 0 | 1, won: "set" | "match"): string | undefined =>
+    board([winner, winner], { won }, { legs: 2, sets: 3 }).card?.title;
+  expect(title(0, "match")).toBe("You win");
+  expect(title(1, "match")).toBe("Vermeer wins");
+  expect(title(1, "set")).toBe("Set to Vermeer");
+  // Only the opponent has thrown anything in these legs.
+  const { card } = board([1, 1], { won: "set" }, { legs: 2, sets: 3 });
+  expect(card).toMatchObject({ won: false, names: ["Ashdown", "Vermeer"], score: "0–1" });
+  const of = (label: string) => card?.rows.find((r) => r.label === label)?.values;
+  expect(of("Highest finish")).toEqual(["–", "40"]);
+  expect(of("Average")?.[1]).toBe("100.2");
 });
 
 it("says on the card what couldn't be saved", () => {

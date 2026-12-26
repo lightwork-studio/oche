@@ -1,9 +1,10 @@
-import { type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
+import { allowed, type CareerApi, CareerError, type SlotPreview, type Waiting } from "./api";
 import { STARTING_ATTRIBUTES } from "./player/attributes";
 import { strengthOf } from "./player/form";
 import { readDrillResult, readLook, readNotes, readOptions, readPlan } from "./save/read";
 import type { TourApi } from "./tour/api";
 import { planOf, WEEKS } from "./tour/calendar";
+import type { EventKind } from "./tour/types";
 import {
   type Activity,
   CAREER_VERSION,
@@ -15,9 +16,20 @@ import {
   type NewCareer,
   SLOTS,
 } from "./types";
-import { accept, enter, enterPlanned, leave, previewEvent, previewLeave } from "./week/entries";
+import {
+  accept,
+  emptyBreak,
+  enter,
+  enterPlanned,
+  leave,
+  openTip,
+  planOpens,
+  previewEvent,
+  previewLeave,
+  turnDownOpens,
+} from "./week/entries";
 import { TOUR_KINDS } from "./week/events";
-import { choicesOf, openQuestion, tell, viewMessage } from "./week/messages";
+import { choicesOf, openQuestion, tell, viewMessage, withoutJob } from "./week/messages";
 import { DAY_WAGE, FIRST_MONEY, NO_MONEY, pay } from "./week/money";
 import { giveUp, keepMatch, setupFor, takeOn } from "./week/oche";
 import { placeOf, playerOf, playingAttributes, shapeOf, strengthNow } from "./week/self";
@@ -50,6 +62,12 @@ export const FIRST_PLAN: readonly Activity[] = Object.freeze([
   { do: "work" },
 ] as const);
 
+/**
+ * What it enters by itself: the pub league alone. The opens are too strong for a beginner, and the player
+ * adds them when it is time (`CareerApi.openTip`, and the message `opens-ready`).
+ */
+export const FIRST_ENTRIES: readonly EventKind[] = Object.freeze(["pub"] as const);
+
 export function careerApi(tour: TourApi): CareerApi {
   const goOn = (career: Career): Career => {
     if (waiting(career).kind !== "week") return career;
@@ -72,11 +90,15 @@ export function careerApi(tour: TourApi): CareerApi {
     waiting,
     goOn: step(goOn),
     goToNextEvent(career) {
+      const asks = (c: Career): boolean => openTip(tour, c)?.asks === true;
+      const known = asks(career);
       let next = career;
       for (let weeks = 0; weeks < WEEKS && waiting(next).kind === "week"; ) {
         const { week } = next.world;
         next = step(goOn)(next);
-        if (next.world.week !== week) weeks++;
+        if (next.world.week === week) continue;
+        weeks++;
+        if (!known && asks(next)) break;
       }
       return next;
     },
@@ -100,6 +122,9 @@ export function careerApi(tour: TourApi): CareerApi {
 
     previewEvent: (career, event) => previewEvent(tour, career, event),
     previewLeave: (career, event) => previewLeave(tour, career, event),
+    openTip: (career) => openTip(tour, career),
+    emptyBreak: (career) => emptyBreak(tour, career),
+    turnDownOpens: step(turnDownOpens),
     enter: step((career, event) => enter(tour, career, event)),
     leave: step((career, event) => leave(tour, career, event)),
 
@@ -147,7 +172,8 @@ export function careerApi(tour: TourApi): CareerApi {
       const { ok, why, price } = previewOf(career, purchase, placeOf(tour, career.world));
       if (!ok) throw new CareerError(`this can't be had: ${why}`);
       const paid = price === 0 ? career : pay(career, kindOf(purchase), price);
-      return { ...paid, belongings: withPurchase(paid.belongings, purchase) };
+      const next = { ...paid, belongings: withPurchase(paid.belongings, purchase) };
+      return next.belongings.job ? next : withoutJob(next);
     }),
     shop: stock,
     setOptions: step((career, options) => {
@@ -208,16 +234,6 @@ function previewSlot(career: Career, activity: Activity): SlotPreview {
     money: works && ok ? DAY_WAGE : 0,
     ok,
   };
-}
-
-/** What `read` gives. What a save couldn't hold can't be done either, so it is a `CareerError`. */
-function allowed<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof RangeError) throw new CareerError(error.message);
-    throw error;
-  }
 }
 
 // --- Drills -----------------------------------------------------------------------------------------
@@ -281,6 +297,9 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
       return choice === "go" && previewEvent(tour, career, cause.event).ok
         ? enter(tour, career, cause.event)
         : career;
+    case "opens-ready":
+      // In the pub league's break a no is one until the league is back, as it is in the office.
+      return choice === "go" ? planOpens(tour, career) : turnDownOpens(career);
     case "sponsor-offer":
       return choice === "sign"
         ? { ...career, contracts: [...career.contracts, cause.offer] }
@@ -290,7 +309,7 @@ function follow(tour: TourApi, career: Career, cause: MessageCause, choice: stri
         ? changePlan(tour, career, { enter: [...new Set([...plan.enter, ...TOUR_KINDS])] })
         : career;
     case "job":
-      return choice === "leave" ? withoutJob(career) : career;
+      return choice === "leave" ? leavesJob(career) : career;
     case "short-of-money":
     case "in-debt":
       if (choice === "work") return withWorkDay(career);
@@ -316,14 +335,13 @@ function withWorkDay(career: Career): Career {
 }
 
 /** Without the job. The days it took go to training and rest by turns. */
-function withoutJob(career: Career): Career {
+function leavesJob(career: Career): Career {
   let freed = 0;
   const standing = career.plan.standing.map((a): Activity => {
     if (a.do !== "work") return a;
     return freed++ % 2 === 0 ? { do: "train", drill: "practice-match" } : { do: "rest" };
   });
-  const { belongings, plan } = career;
-  return { ...career, belongings: { ...belongings, job: false }, plan: { ...plan, standing } };
+  return { ...withoutJob(career), plan: { ...career.plan, standing } };
 }
 
 // --- The beginning ----------------------------------------------------------------------------------
@@ -359,7 +377,7 @@ function create(tour: TourApi, player: NewCareer): Career {
     ...opened,
     options,
     money: { ...NO_MONEY, account: FIRST_MONEY },
-    plan: { standing: FIRST_PLAN, thisWeek: null, enter: ["pub", "open"] },
+    plan: { standing: FIRST_PLAN, thisWeek: null, enter: FIRST_ENTRIES },
     declined: [],
     week: { stage: "plan", done: [], booked: [], opened },
     lastWeek: null,

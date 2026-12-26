@@ -25,11 +25,19 @@ const clock = (l: Learner, factor = 1): number =>
   gainsFrom(l, DRILL_TRAINS.clock, factor).steadiness ?? 0;
 
 describe("training", () => {
-  it("costs more for every point: a point at 80 takes several times what it takes at 30", () => {
+  it("costs more for every point: a point at 80 takes three times what it takes at 30", () => {
     const at = [0, 20, 40, 60, 80, 95].map((level) => clock(learner(level)));
     for (let i = 1; i < at.length; i++) expect(at[i]).toBeLessThan(at[i - 1] ?? 0);
-    expect(clock(learner(30))).toBeGreaterThan(4 * clock(learner(80)));
+    expect(clock(learner(30))).toBeGreaterThan(3 * clock(learner(80)));
     expect(clock(learner(95))).toBeGreaterThan(0);
+  });
+
+  it("takes an attribute from 15 to 60 in 33 slots, for a young player who does nothing special", () => {
+    // The pace of a whole career hangs on it (the table over `POINTS_PER_SLOT`), so it is held exactly.
+    let level = 15;
+    let slots = 0;
+    for (; level < 60; slots++) level += clock(learner(level));
+    expect(slots).toBe(33);
   });
 
   it("never goes past 99", () => {

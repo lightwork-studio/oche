@@ -8,7 +8,7 @@ import type { Activity, Career, Contract, MessageCause } from "../types";
 import type { EventResult } from "../world/types";
 import { charge, pay, receive } from "./money";
 import { formOf } from "./self";
-import { endWeek } from "./week";
+import { endWeek, settled } from "./week";
 
 /** At home in week 30, where no pub plays, with nothing entered. */
 let home: Career;
@@ -89,6 +89,23 @@ describe("the room, the coach and the physio", () => {
     const own = api.buy({ ...from, belongings: owned }, { type: "room", room: "own" });
     expect(api.previewSlot(own, CLOCK)).toEqual(api.previewSlot(from, CLOCK));
     expect(cost(weeks(own, 2))).toBe(cost(weeks(from, 2)) + 60);
+  });
+
+  it("a physio helps in the weeks that are paid for, and in no other", () => {
+    const tired = (career: Career): Career => ({ ...career, freshness: 20 });
+    const fresher = (career: Career): number =>
+      weeks(tired(career), 1).freshness - weeks(tired(without), 1).freshness;
+    const without = living(home, WORK);
+    const paid = (career: Career): number =>
+      weeks(career, 1).lastWeek?.money.find((l) => l.kind === "physio")?.amount ?? 0;
+    const hired = api.buy(without, { type: "physio", physio: true });
+    expect([fresher(hired), paid(hired)]).toEqual([0, 0]);
+    const working = { ...weeks(hired, 1), freshness: 20 };
+    expect([fresher(working), paid(working)]).toEqual([8, -90]);
+    const dismissed = api.buy(working, { type: "physio", physio: false });
+    expect([fresher(dismissed), paid(dismissed)]).toEqual([8, -90]);
+    const alone = weeks(dismissed, 1);
+    expect([fresher(alone), paid(alone)]).toEqual([0, 0]);
   });
 
   it("go when they can't be paid, and the week that was used is owed", () => {
@@ -173,6 +190,50 @@ describe("what can't be paid", () => {
     expect(back.plan.standing.filter((a) => a.do === "work")).toHaveLength(1);
     // One day a week pays for the rest of it, and for what is owed.
     expect(weeks(back, 3).money).toMatchObject({ account: 20, debt: 0 });
+  });
+});
+
+describe("the question about the job", () => {
+  const open = (career: Career): number =>
+    career.messages.filter((m) => m.cause.type === "job" && m.answer === null).length;
+  /** Somebody in the last week of a season, with £10,000 and a card that is a moment old. */
+  const won = (): Career => {
+    const last = withMoney(inWeek(home, 52), 10_000);
+    return settled(TOUR, last, withCard(last).world);
+  };
+  const newYear = (career: Career): Career => {
+    const { season, week } = career.world;
+    return endWeek(
+      TOUR,
+      { ...career, world: { ...career.world, season: 2, week: 1 } },
+      { season, week },
+    );
+  };
+  const answer = (career: Career, choice: string): Career => {
+    const asked = career.messages.find((m) => m.cause.type === "job" && m.answer === null);
+    return api.answer(career, asked?.id ?? 0, choice);
+  };
+
+  it("is asked once at a time, and only while there is a job", () => {
+    expect(open(won())).toBe(1);
+    // The money would be a reason of its own, but the first question still waits.
+    expect(open(newYear(won()))).toBe(1);
+    expect(causes(newYear(answer(won(), "keep")), "job")).toEqual([
+      { type: "job", why: "card" },
+      { type: "job", why: "money" },
+    ]);
+    const left = answer(won(), "leave");
+    expect(left.belongings.job).toBe(false);
+    expect(causes(newYear(left), "job")).toEqual([{ type: "job", why: "card" }]);
+  });
+
+  it("is gone when the job is given up another way", () => {
+    const asked = newYear(won());
+    const quit = api.buy(asked, { type: "job", job: false });
+    expect([open(asked), open(quit)]).toEqual([1, 0]);
+    // Nothing else goes with it.
+    expect(quit.messages).toEqual(asked.messages.filter((m) => m.cause.type !== "job"));
+    expect(open(api.buy(asked, { type: "travel", travel: "comfortable" }))).toBe(1);
   });
 });
 

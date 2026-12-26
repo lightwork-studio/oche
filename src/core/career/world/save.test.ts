@@ -95,7 +95,7 @@ describe("a saved world", () => {
 });
 
 describe("a damaged world", () => {
-  // In the middle of the Challenge Series, with a match due.
+  // In the middle of the Chalkboard Series, with a match due.
   let due = START;
   while (due.due === null || due.week < 3) {
     due = due.due === null ? playOn(due.session === 0 ? enterAll(due) : due) : simulateDue(due);
@@ -308,6 +308,16 @@ describe("a world that couldn't be played on", () => {
     const match = roundOf("1:open-draw", 0).find((m) => lost.has(winnerOf(m)));
     const [winner, loser] = [winnerOf(match as never), loserOf(match as never)];
     expect(readWorld(swapped("1:open-draw", 1, winner as number, loser as number))).toBeNull();
+  });
+
+  it("is null with a table before its event has begun", () => {
+    const fourth = toWeek(START, 4);
+    const eight = fourth.people.slice(0, 8).map((p) => [p.id, 0, 0]);
+    expect(readWorld(through(fourth))).not.toBeNull();
+    expect(readWorld(changedIn(through(fourth), ["thursday"], () => eight))).toBeNull();
+    expect(readWorld(changedIn(through(START), ["school", 0], () => eight))).toBeNull();
+    const all = fourth.people.slice(0, 128).map((p) => [p.id, 0, 0]);
+    expect(readWorld(changedIn(through(START), ["school", 1], () => all))).toBeNull();
   });
 
   it("is null with more sessions than the week has, though all are over", () => {

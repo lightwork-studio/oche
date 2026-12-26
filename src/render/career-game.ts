@@ -63,12 +63,13 @@ export interface CareerGameOptions {
     leftMs?: () => number,
   ): { readonly note: string | null; readonly career?: Career };
   /** Whether `career` still has to be saved, as it couldn't be before. */
-  readonly unsaved?: boolean;
+  readonly unsaved: boolean;
   /**
    * Reads what was kept last back in full, which takes longer than a frame. Called where nobody throws, so
-   * that keeping the match never has to do it.
+   * that keeping the match never has to do it. Gives what the player should know when it can't be read back,
+   * and counts as unsaved then.
    */
-  prove?(): void;
+  prove(): string | null;
   /** How fast the opponent throws. */
   pace(): OpponentPace;
   /**
@@ -181,7 +182,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   const seed = at.snapshot.rng.seed;
 
   /** Whether something has happened since the career was last kept. */
-  let dirty = options.unsaved === true;
+  let dirty = options.unsaved;
   let done = false;
   let paused = false;
   let held = false;
@@ -211,9 +212,12 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
   for (const seat of config.seats) {
     if (seat.kind === "ai") prepareOpponent(seat.profile, match.play.geometry);
   }
-  options.prove?.();
+  prove();
 
-  const fresh = match.legs.length === 0 && match.play.timeMs === 0;
+  /** Whether a throw at the bull has settled who starts. The save says so from that moment on. */
+  let settled = at.snapshot.settled === true;
+  // The first leg may have gone on without one, by the draw sheet. Nobody throws for the start then.
+  const fresh = !settled && match.legs.length === 0 && match.play.timeMs === 0;
   /** The darts at the bull are other ones for every throw, and the same ones when the player comes back. */
   const chanceOfBull = (): Rng => createRng(`${seed}/bull/${rng.draws}`);
   let bullRng = chanceOfBull();
@@ -247,7 +251,14 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     end();
     options.onLeave(career, problem);
   };
-  const snapshotOf = (): MatchSnapshot => snapshotMatch(match, rng);
+  /** Reads the last save back. The match is tried again at the next chance if it can't be. */
+  function prove(): void {
+    const wrong = options.prove();
+    if (wrong === null) return;
+    problem = wrong;
+    dirty = true;
+  }
+  const snapshotOf = (): MatchSnapshot => snapshotMatch(match, rng, settled);
   const end = (): void => {
     done = true;
     dirty = false;
@@ -261,7 +272,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     if (!canPause()) return;
     paused = true;
     keepNow();
-    options.prove?.();
+    prove();
   };
   const { page = null } = options;
   const picture = page === null ? null : watchPicture(page.events, page.reloads);
@@ -316,9 +327,9 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
 
   /**
    * Throws their dart at the bull and settles who starts, with the player's dart on its way to `landing`. It
-   * is kept at once: the match has begun then, or there is another throw with other darts.
+   * is kept at once, with that it is settled, or that there is another throw with other darts.
    */
-  const settleBull = (landing: ThrownDart["landing"], now: Bull, dtMs: number): Bull["settled"] => {
+  const settleBull = (landing: ThrownDart["landing"], now: Bull): Bull["settled"] => {
     const { opponent } = match.setup;
     if (opponent === null) return null;
     const theirs = dartAt(throwForBull(opponent.profile, bullRng), now.play);
@@ -327,8 +338,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     else {
       match = startCareerMatch({ ...match.setup, firstStarter: starter }, rng);
       config = legConfig();
-      // One step into the match, nobody asks any more who starts it.
-      match = stepCareerMatch(match, { aim: null, breathe: false, throw: false }, dtMs, rng).match;
+      settled = true;
     }
     dirty = true;
     keepNow();
@@ -347,7 +357,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       if (released !== undefined || late) {
         // A dart that was never thrown is further off than any other.
         const landing = released?.dart.landing ?? { x: 1000, y: 0 };
-        bull = { ...bull, settled: settleBull(landing, bull, dtMs) };
+        bull = { ...bull, settled: settleBull(landing, bull) };
       }
       if (landed !== null || late) bull = { ...bull, stage: "theirs", ms: 0, mine: landed };
       return bare(step.events);
@@ -379,7 +389,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     }
     bull = null;
     keepNow();
-    options.prove?.();
+    prove();
     return [{ type: "cleared" }];
   };
 
@@ -475,7 +485,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         const next = phase === "leg-over" && (nextAsked || byItself);
         nextAsked = false;
         if (next) holdMs = PRESS_GUARD_MS;
-        if (unproven && (next || overMs >= PROVE_MS)) options.prove?.();
+        if (unproven && (next || overMs >= PROVE_MS)) prove();
         lastEvents = advance(none, dtMs, next);
         return [...playEvents(lastEvents), ...(next ? [{ type: "cleared" } as const] : [])];
       }
@@ -514,6 +524,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         // The last chance to save a result that couldn't be.
         keepNow();
         if (done) return;
+        prove();
         end();
         options.onDone(career, problem);
       }
@@ -531,7 +542,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
         if (!canPause()) return;
         held = true;
         keepNow();
-        options.prove?.();
+        prove();
       } else if (held) {
         held = false;
         if (!paused) holdMs = RESUME_GUARD_MS;
@@ -542,6 +553,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
       if (over()) return;
       keepNow();
       if (done) return;
+      prove();
       end();
       options.onLeave(career, problem);
     },
@@ -586,6 +598,7 @@ export function createCareerGame(options: CareerGameOptions): CareerGame {
     career = how(career);
     keep();
     if (done) return;
+    prove();
     end();
     options.onDone(career, problem);
   }

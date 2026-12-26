@@ -39,6 +39,12 @@
   white-space: nowrap;
 }
 
+/* The final of the longest event has more to say than fits a line. */
+.career-board-round {
+  text-wrap: balance;
+  white-space: normal;
+}
+
 .career-board-rows {
   display: grid;
   grid-template-columns: auto 1.5em calc(40 * var(--u)) calc(44 * var(--u));
@@ -271,10 +277,16 @@
     bottom: calc(40 * var(--u));
   }
 
+  /* Over the scoreboard, whatever size its writing has: two rows, and the lines over and under them. */
   .career-board-call,
   .career-board-line {
-    bottom: calc(150 * var(--u));
+    --lines: 2.4;
+    bottom: calc(69 * var(--u) + 2.3 * var(--kit-text-xl) + var(--lines) * var(--kit-text-2xs));
     max-width: calc(100% - 40 * var(--u));
+  }
+
+  .career-board[data-sets="true"] :is(.career-board-call, .career-board-line) {
+    --lines: 4.7;
   }
 }
 

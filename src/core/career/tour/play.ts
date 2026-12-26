@@ -16,6 +16,7 @@ import {
   startDraw,
   winnerOf,
 } from "./draws";
+import { withoutPlace } from "./entries";
 import { chanceOf, fieldOf } from "./fields";
 import { rollMatch, type Side } from "./legs";
 import { afterNight, newLeague } from "./pub";
@@ -161,7 +162,7 @@ function begin(draft: Draft, plan: EventPlan): void {
   draft.running = [...draft.running, draw];
   const { playerId } = draft;
   if (playerId !== null && draft.entries.includes(plan.id) && !players.includes(playerId)) {
-    draft.entries = draft.entries.filter((id) => id !== plan.id);
+    Object.assign(draft, withoutPlace(draft, plan));
   }
   const table = players.map((person): Standing => ({ person, points: 0, legs: 0 }));
   if (plan.id.endsWith("school-first-1")) draft.school = { first: table, final: [] };
@@ -278,7 +279,7 @@ function paymentsOf(world: World, plan: EventPlan, draw: EventDraw): Payment[] {
   return [...paid].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 }
 
-/** Seeds of a Continental event who lost their first match: they are paid, but it doesn't count. */
+/** Seeds of a Passport event who lost their first match: they are paid, but it doesn't count. */
 function uncountedOf(draw: EventDraw): PersonId[] {
   if (draw.kind !== "continental") return [];
   const seeds = new Set(draw.field.slice(0, draw.seeds));

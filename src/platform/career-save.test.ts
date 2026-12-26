@@ -1,7 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CAREER } from "../core/career/game";
+import { playOn } from "../core/career/match/fixtures";
+import { dartInHand } from "../core/career/match/match";
+import { restoreMatch, snapshotMatch } from "../core/career/match/save";
+import { COUNTED_LEGS } from "../core/career/player/form";
 import { CAREER_FORMAT, encodeCareer } from "../core/career/save/save";
-import { newPlayer } from "../core/career/testing/careers";
+import { newPlayer, practised } from "../core/career/testing/careers";
 import { careerManager } from "../core/career/testing/manager";
 import type { Career } from "../core/career/types";
 import { checksumOf } from "../core/save-file";
@@ -52,6 +56,61 @@ describe("the career's save slot", () => {
     if (loaded.status === "loaded") expect(loaded.value).toEqual(b);
   });
 
+  it("loads a career whose player has given up more matches than legs count", () => {
+    const leaving = careerManager(CAREER, {
+      matches: () => "play",
+      play(career) {
+        if (career.match === null) return career;
+        const { match, rng } = restoreMatch(career.match.snapshot);
+        const thrown = playOn(match, rng, (m) => m.play.phase === "flight" && dartInHand(m) === 0);
+        return CAREER.giveUp(CAREER.keepMatch(career, snapshotMatch(thrown.match, rng)));
+      },
+    });
+    let career = practised(moments[0]);
+    const whole = career.playedLegs;
+    const storage = memorySaveStorage();
+    const saves = careerSaves(storage);
+    while (career.playedLegs.length < COUNTED_LEGS + 5) career = leaving.step(career);
+    // None of the legs they have finished made room for one they left.
+    expect(career.playedLegs.slice(0, COUNTED_LEGS)).toEqual(whole);
+    expect(saves.save(career)).toEqual({ ok: true });
+    expect(saves.prove()).toBe(true);
+    const loaded = careerSaves(storage).load();
+    expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    if (loaded.status === "loaded") expect(loaded.value).toEqual(career);
+  }, 60_000);
+
+  it("loads a match whose start the first builds with a throw at the bull have settled", () => {
+    const found: Career[] = [];
+    const player = careerManager(CAREER, {
+      matches: () => "play",
+      play(career) {
+        found.push(career);
+        return CAREER.giveUp(career);
+      },
+    });
+    for (let career = moments[0]; found.length === 0; ) career = player.step(career);
+    const [career] = found;
+    if (career?.match == null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(career.match.snapshot);
+    const settled = CAREER.keepMatch(career, snapshotMatch(match, rng, true));
+    if (settled.match === null) throw new Error("the match isn't kept");
+    // They wrote the mark into the version before it.
+    const snapshot = { ...settled.match.snapshot, version: 1 as const };
+    const theirs = encodeCareer({ ...settled, match: { ...settled.match, snapshot } });
+    expect(theirs).not.toBe(encodeCareer(settled));
+    const storage = memorySaveStorage({ [FILES.save]: theirs });
+    const saves = careerSaves(storage);
+    const loaded = saves.load();
+    expect(loaded).toMatchObject({ status: "loaded", from: "save", problems: [] });
+    expect(loaded.status === "loaded" && loaded.value).toEqual(settled);
+    expect(storage.files.get(FILES.save)).toBe(theirs);
+    // It goes on from there, with theirs as the backup.
+    expect(saves.save(settled)).toEqual({ ok: true });
+    expect(storage.files.get(FILES.save)).toBe(encodeCareer(settled));
+    expect(storage.files.get(FILES.backup)).toBe(theirs);
+  });
+
   it("goes on from the backup when the save is damaged, and keeps both", () => {
     const [a, b, c] = moments;
     const damaged = halved(encodeCareer(b));
@@ -93,11 +152,16 @@ describe("the career's save slot", () => {
       const saves = careerSaves(storage);
       saves.save(a);
       expect(saves.prove()).toBe(true);
-      for (const career of [broken(b), broken(c)]) {
-        expect(saves.save(career)).toEqual({ ok: true });
-        if (proves) expect(saves.prove()).toBe(false);
+      expect(saves.save(broken(b))).toEqual({ ok: true });
+      if (proves) expect(saves.prove()).toBe(false);
+      // From then on they are read before they are written, so they take no copies' places.
+      for (let i = 0; i < 12; i++) {
+        const more = { ...broken(c), step: c.step + i };
+        expect(saves.save(more)).toMatchObject({ ok: false, reason: "invalid" });
         expect(storage.files.get(FILES.backup)).toBe(encodeCareer(a));
       }
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(broken(b)));
+      expect(FILES.corrupt.filter((name) => storage.files.has(name))).toEqual([COPY]);
       const loaded = careerSaves(storage).load();
       expect(loaded).toMatchObject({ status: "loaded", from: "backup" });
       if (loaded.status === "loaded") expect(loaded.value).toEqual(a);
@@ -107,6 +171,29 @@ describe("the career's save slot", () => {
       expect(saves.save(d)).toEqual({ ok: true });
       expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
       expect(storage.files.get(COPY)).toBe(encodeCareer(broken(b)));
+      // Nor is every save read back for good, which takes too long between two darts.
+      expect(saves.save(broken(d))).toEqual({ ok: true });
+    }
+  });
+
+  it("keeps the good backup when the same window loads after saving one that can't be loaded", () => {
+    const [a, b, c, d] = moments;
+    const broken = encodeCareer({ ...b, freshness: 500 });
+    for (const proves of [false, true]) {
+      const storage = memorySaveStorage();
+      const saves = careerSaves(storage);
+      saves.save(a);
+      expect(saves.save({ ...b, freshness: 500 })).toEqual({ ok: true });
+      if (proves) expect(saves.prove()).toBe(false);
+      const loaded = saves.load();
+      expect(loaded).toMatchObject({ status: "loaded", from: "backup" });
+      if (loaded.status === "loaded") expect(loaded.value).toEqual(a);
+      expect(saves.save(c)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(c));
+      expect(storage.files.get(FILES.backup)).toBe(encodeCareer(a));
+      expect(storage.files.get(COPY)).toBe(broken);
+      expect(saves.save(d)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
     }
   });
 
@@ -147,6 +234,62 @@ describe("the career's save slot", () => {
     for (const name of others) expect(storage.files.get(name)).toBe(before[name]);
     const own = [...storage.files.keys()].filter((name) => !others.includes(name));
     expect(own.every((name) => name.startsWith(CAREER_SLOT))).toBe(true);
+  });
+});
+
+describe("one window", () => {
+  it("goes on over its own backup when the save is damaged, however often", () => {
+    const [a, b, c, d] = moments;
+    const damage = (storage: ReturnType<typeof memorySaveStorage>): void => {
+      storage.files.set(FILES.save, halved(encodeCareer(d)));
+    };
+    const storage = memorySaveStorage();
+    const saves = careerSaves(storage);
+    saves.save(a);
+    saves.save(b);
+    // The backup stays the first one through all of it.
+    for (const career of [c, d, manager.step(d), c, d]) {
+      damage(storage);
+      expect(saves.save(career)).toEqual({ ok: true });
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(career));
+      expect(storage.files.get(FILES.backup)).toBe(encodeCareer(a));
+    }
+
+    // Also over one it has only loaded, or has been given back.
+    const other = careerSaves(storage);
+    other.load();
+    other.save(a);
+    damage(storage);
+    expect(other.save(b)).toEqual({ ok: true });
+    const mine = manager.step(given(saves.save(c)));
+    expect(saves.save(mine)).toEqual({ ok: true });
+    damage(storage);
+    expect(saves.save(manager.step(mine))).toEqual({ ok: true });
+  });
+
+  it("knows its own in the backup after it has loaded again", () => {
+    const [a, b, c, d] = moments;
+    const damage = (storage: ReturnType<typeof memorySaveStorage>): void => {
+      storage.files.set(FILES.save, halved(encodeCareer(d)));
+    };
+    // What another window has made of its own, which is the backup then.
+    const storage = memorySaveStorage();
+    const saves = careerSaves(storage);
+    saves.save(a);
+    const other = careerSaves(storage);
+    other.load();
+    other.save(b);
+    saves.load();
+    damage(storage);
+    expect(saves.save(c)).toEqual({ ok: true });
+    // And what it has saved itself, however often it looks.
+    const again = memorySaveStorage();
+    const one = careerSaves(again);
+    one.save(a);
+    one.save(b);
+    for (let i = 0; i < 2; i++) one.load();
+    damage(again);
+    expect(one.save(c)).toEqual({ ok: true });
   });
 });
 
@@ -218,7 +361,9 @@ describe("two windows", () => {
     };
     const one = careerSaves(storage);
     one.save(a);
-    careerSaves(files).save(c, { over: true });
+    const two = careerSaves(files);
+    two.load();
+    two.save(c);
     held = 1;
     expect(one.save(b)).toMatchObject({ ok: false, reason: "storage" });
     expect(files.files.get(FILES.save)).toBe(encodeCareer(c));
@@ -230,10 +375,61 @@ describe("two windows", () => {
     const storage = memorySaveStorage();
     const one = careerSaves(storage);
     one.save(a);
-    careerSaves(storage).save(c, { over: true });
+    const two = careerSaves(storage);
+    two.load();
+    two.save(c);
+    // The player has only been asked about the career this window knows.
+    expect(one.save(b, { over: true })).toMatchObject({ reason: "elsewhere", career: c });
+    expect(storage.files.get(FILES.save)).toBe(encodeCareer(c));
+    // Now they have been about this one.
     expect(one.save(b, { over: true })).toEqual({ ok: true });
     expect(storage.files.get(FILES.save)).toBe(encodeCareer(b));
     expect(storage.files.get(FILES.backup)).toBe(encodeCareer(c));
+  });
+
+  it("don't start one over a career that has come since, where there was none or a damaged one", () => {
+    const [a, b] = moments;
+    for (const before of [{}, { [FILES.save]: halved(encodeCareer(a)) }]) {
+      const storage = memorySaveStorage(before);
+      const [one, two] = [careerSaves(storage), careerSaves(storage)];
+      one.load();
+      two.load();
+      expect(two.save(b, { over: true })).toEqual({ ok: true });
+      expect(one.save(a, { over: true })).toMatchObject({ reason: "elsewhere", career: b });
+      expect(storage.files.get(FILES.save)).toBe(encodeCareer(b));
+    }
+  });
+
+  it("know their own career from another one that got as far, after the file was held", () => {
+    const [, a, b] = moments;
+    const files = memorySaveStorage();
+    let good = Number.POSITIVE_INFINITY;
+    const storage: SaveStorage = {
+      ...files,
+      read(name, haste) {
+        if (good-- <= 0) throw new Error("another program has the file");
+        return files.read(name, haste);
+      },
+    };
+    const theirs = { ...b, freshness: b.freshness === 50 ? 51 : 50 };
+    // How far another one has got doesn't make it this window's.
+    const behind = { ...a, step: a.step - 1, freshness: theirs.freshness };
+    for (const there of [theirs, behind, a]) {
+      files.files.clear();
+      good = Number.POSITIVE_INFINITY;
+      const one = careerSaves(storage);
+      one.save(a);
+      files.files.set(FILES.save, encodeCareer(theirs));
+      // It sees that somebody has written, and then can't read what.
+      good = 1;
+      expect(one.save(b)).toMatchObject({ ok: false, reason: "locked" });
+      good = Number.POSITIVE_INFINITY;
+      files.files.set(FILES.save, encodeCareer(there));
+      const again = one.save(b);
+      if (there === a) expect(again).toEqual({ ok: true });
+      else expect(again).toMatchObject({ reason: "elsewhere", career: there });
+      expect(files.files.get(FILES.save)).toBe(encodeCareer(there === a ? b : there));
+    }
   });
 
   it("don't write over a career that hasn't been loaded", () => {

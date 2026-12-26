@@ -21,6 +21,10 @@ const INVITATION: readonly Choice[] = [
   { id: "go", label: "I'll be there" },
   { id: "stay", label: "Not this time" },
 ];
+const OPENS: readonly Choice[] = [
+  { id: "go", label: "Put me down" },
+  { id: "later", label: "Not yet" },
+];
 const OFFER: readonly Choice[] = [
   { id: "sign", label: "Sign it" },
   { id: "decline", label: "No, thanks" },
@@ -41,6 +45,8 @@ export function choicesOf(career: Career, cause: MessageCause): readonly Choice[
       return INVITATION;
     case "school":
       return SCHOOL;
+    case "opens-ready":
+      return OPENS;
     case "sponsor-offer":
       return OFFER;
     case "card-won":
@@ -70,6 +76,7 @@ function waysToEarn({ belongings, plan }: Career): readonly Choice[] {
 const ASKING: ReadonlySet<MessageCause["type"]> = new Set<MessageCause["type"]>([
   "invitation",
   "school",
+  "opens-ready",
   "sponsor-offer",
   "card-won",
   "job",
@@ -106,6 +113,24 @@ export function tell(career: Career, cause: MessageCause): Career {
     return false;
   });
   return { ...career, messages, nextMessage: nextMessage + 1 };
+}
+
+const asksForJob = (m: Message): boolean => m.cause.type === "job" && isOpen(m);
+
+/** Asks whether the job is still needed, while there is one and nobody waits for that answer already. */
+export function askForJob(career: Career, why: "card" | "money"): Career {
+  const { belongings, messages } = career;
+  if (!belongings.job || messages.some(asksForJob)) return career;
+  return tell(career, { type: "job", why });
+}
+
+/** The career without a job, and without the question about it. */
+export function withoutJob(career: Career): Career {
+  return {
+    ...career,
+    belongings: { ...career.belongings, job: false },
+    messages: career.messages.filter((m) => !asksForJob(m)),
+  };
 }
 
 export function pounds(amount: number): string {
@@ -157,6 +182,14 @@ function wordsFor(career: Career, cause: MessageCause): Omit<MessageView, "choic
         title: "The doors open in January",
         text: "Everybody in the hall thinks one of the cards is theirs. Most of them are wrong. Are you coming?",
       };
+    case "opens-ready": {
+      const { name, week } = planOf(cause.event);
+      return {
+        from: "The landlord",
+        title: "They play darts elsewhere, too",
+        text: `${name}, week ${week}. The way you throw now, you could win a match there. You could also be home by noon. Shall I put you down for the opens?`,
+      };
+    }
     case "short-of-money":
       return {
         from: "The bank",

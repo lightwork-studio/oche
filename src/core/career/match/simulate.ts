@@ -26,7 +26,10 @@ import { NO_TALLY, tallyOf } from "./tally";
  * Legs of a career match that nobody plays: both sides are thrown for by the opponent AI, dart by dart
  * and by the match's own rules.
  *
- * `profile` is how the player throws fresh, in no special form and without pressure (`strengthOf`).
+ * `profile` is how the player throws fresh, in no special form and without pressure: what `strengthOf`
+ * gives for the difficulty of the match (`setup.shape.difficulty`), turned into the opponent AI's
+ * numbers by `opponentProfile`. The strength itself is an average over whole matches, which the AI's
+ * average isn't.
  * What the setup's shape and the pressure of the moment do to them is added here, as they would feel it
  * themselves (`spreadOf`), and the opponent's nerve counts as in a played leg. So leaving a match when
  * tired or nervous gains nothing.

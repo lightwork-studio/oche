@@ -74,13 +74,17 @@ export function attributesOf(value: (attribute: Attribute) => number): Attribute
   };
 }
 
-/** The hand a career starts with: 18 years old, a few years of pub darts, and a lot of sway. */
+/**
+ * The hand a career starts with: 18 years old, a few years of pub darts, and a lot of sway. An average
+ * player wins about a third of the first ten matches with it on semi-pro, and somebody weaker about a
+ * fifth of them on amateur.
+ */
 export const STARTING_ATTRIBUTES: Attributes = Object.freeze({
   steadiness: 25,
   rhythm: 30,
-  grouping: 25,
-  breath: 30,
-  finishing: 25,
+  grouping: 15,
+  breath: 20,
+  finishing: 15,
   nerve: 30,
 });
 

@@ -47,7 +47,13 @@ import {
   scoreOf,
   winLeg,
 } from "./score";
-import { assertSetup, type CareerOpponent, type MatchSetup, startScoreOf } from "./setup";
+import {
+  assertSetup,
+  type CareerOpponent,
+  type MatchSetup,
+  MOST_AVERAGE,
+  startScoreOf,
+} from "./setup";
 import { type LegTally, type MatchStats, statsOf, tallyOf } from "./tally";
 
 /**
@@ -321,7 +327,7 @@ export function resultOf({
 
 /**
  * The legs of a match the player threw in themselves, for `strengthOf`: the played ones, and what they
- * threw of those they left. The career keeps the last `COUNTED_LEGS` of all its matches.
+ * threw of those they left. The career adds them to its list and trims that (`trimPlayedLegs`).
  */
 export function playedLegsOf({
   setup,
@@ -455,7 +461,7 @@ export function configFor(
 function profileOn({ shape }: MatchSetup, { profile }: CareerOpponent): OpponentProfile {
   const factor = DIFFICULTY_TABLE[shape.difficulty].opponents;
   return {
-    average: profile.average * factor,
+    average: Math.min(MOST_AVERAGE, profile.average * factor),
     checkoutRate: Math.min(0.95, profile.checkoutRate * factor),
   };
 }
@@ -503,8 +509,10 @@ function throwNow({ setup, heart }: CareerMatch): PlayConfig["throw"] {
 }
 
 /**
- * What a leg adds to the sway comes up to this far and no further, so that the reticle of a shaky hand
- * stays on the board. A hand that is as wide by itself still feels a little of it.
+ * The finish and the heart widen the sway up to `WIDEST_MM` on either axis and no further. A hand that is
+ * about as wide by itself still feels them, but by no more than `LEAST_ROOM_MM`. That keeps the reticle of
+ * a shaky hand near its bed, not always on the board: from the treble 20 it takes less than this to
+ * leave it.
  */
 const WIDEST_MM = 110;
 const LEAST_ROOM_MM = 15;

@@ -1,6 +1,6 @@
 import type { OpponentProfile } from "../../ai/opponent";
 import { createRngStream } from "../../rng";
-import { CareerError } from "../api";
+import { allowed, CareerError } from "../api";
 import { sized } from "../match/format";
 import {
   type LegRecord,
@@ -9,12 +9,12 @@ import {
   scoreAfter,
   startCareerMatch,
 } from "../match/match";
-import { type MatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
+import { type MatchSnapshot, readMatchSnapshot, restoreMatch, snapshotMatch } from "../match/save";
 import { OPPONENT } from "../match/score";
 import type { MatchSetup } from "../match/setup";
 import { concede, fromTheDecider, simulateLegs, simulateRest } from "../match/simulate";
 import { statsOf } from "../match/tally";
-import { COUNTED_LEGS } from "../player/form";
+import { trimPlayedLegs } from "../player/form";
 import type { TourApi } from "../tour/api";
 import { planOf } from "../tour/calendar";
 import type { EventPlan, LengthSize } from "../tour/types";
@@ -23,6 +23,7 @@ import { personOf } from "../world/find";
 import { round2 } from "../world/people";
 import { opponentProfile } from "../world/strength";
 import type { PersonId } from "../world/types";
+import { bookingOf } from "./entries";
 import {
   addStats,
   betterOf,
@@ -111,20 +112,23 @@ export function takeOn(tour: TourApi, career: Career, mode: MatchMode, size: Len
   return atBoard(career, snapshotMatch(startCareerMatch(setup, rng, legs), rng));
 }
 
-/** Keeps the match at the board as `snapshot` has it, or takes its result once it is won. */
-export function keepMatch(tour: TourApi, career: Career, snapshot: MatchSnapshot): Career {
+/** Keeps the match at the board as `given` has it, or takes its result once it is won. */
+export function keepMatch(tour: TourApi, career: Career, given: MatchSnapshot): Career {
   const now = career.match?.snapshot;
   if (now === undefined) throw new CareerError("no match is at the board");
+  const snapshot = allowed(() => readMatchSnapshot(given, "snapshot"));
   // Who throws first is settled at the board, by a throw at the bull, before the first dart of the match.
-  const begun = now.legs.length > 0 || now.play.timeMs > 0;
+  const settled = now.settled === true;
+  const begun = settled || now.legs.length > 0 || now.play.timeMs > 0;
   const setup = begun ? now.setup : { ...now.setup, firstStarter: snapshot.setup.firstStarter };
   const goesOn =
     same(snapshot.setup, setup) &&
+    (!settled || snapshot.settled === true) &&
     snapshot.rng.seed === now.rng.seed &&
     snapshot.rng.draws >= now.rng.draws &&
     same(snapshot.legs.slice(0, now.legs.length), now.legs);
   if (!goesOn) throw new CareerError("this isn't the match at the board");
-  const { match } = restoreMatch(snapshot);
+  const { match } = allowed(() => restoreMatch(snapshot));
   return match.score.winner === null
     ? atBoard(career, snapshot)
     : finish(tour, career, match.setup, match.legs);
@@ -195,9 +199,14 @@ function finish(
     attributes: addGains(career.attributes, gainsFrom(learnerOf(career), lesson, 1, false)),
     freshness: clampFreshness(career.freshness + FRESHNESS.match),
     form: formOf(career.form * 0.96 + 0.8 * surprise + (won ? 0.2 : -0.2)),
-    playedLegs: [...career.playedLegs, ...playedLegsOf({ setup, legs })].slice(-COUNTED_LEGS),
+    playedLegs: trimPlayedLegs([...career.playedLegs, ...playedLegsOf({ setup, legs })]),
     matches: [...career.matches, line],
-    events: reported(career, { ...line, numbers: numbersOf(legs) }, placeOf(tour, world)),
+    events: reported(
+      career,
+      { ...line, numbers: numbersOf(legs) },
+      placeOf(tour, world),
+      bookingOf(career, due.event)?.paid ?? 0,
+    ),
     meetings: met(career.meetings, due.opponent, won),
     bests: betterOf(career.bests, { legs }),
     season: {

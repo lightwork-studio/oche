@@ -36,6 +36,8 @@ export function walkOn(): SceneFactory {
         },
       },
       keep: () => ({ note: null }),
+      unsaved: false,
+      prove: () => null,
       pace: () => "normal",
       walksOn: () => !ctx.settings.reducedMotion(),
       onDone() {},

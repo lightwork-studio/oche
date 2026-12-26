@@ -9,11 +9,12 @@ import { type MatchSnapshot, restoreMatch, snapshotMatch } from "./match/save";
 import { fromTheDecider, simulateLegs } from "./match/simulate";
 import { overallOf } from "./player/attributes";
 import { decodeCareer, encodeCareer } from "./save/save";
-import { newPlayer, practised } from "./testing/careers";
+import { atHome, inWeek, newPlayer, practised } from "./testing/careers";
 import { careerManager, plainManager, quietly } from "./testing/manager";
 import { monkey } from "./testing/monkey";
-import { planOf } from "./tour/calendar";
+import { calendar, planOf } from "./tour/calendar";
 import type { Activity, Career, Message, WeekSlot } from "./types";
+import { KEPT_EVENTS } from "./week/matches";
 import { choicesOf } from "./week/messages";
 import { doSlot } from "./week/week";
 import { personOf } from "./world/find";
@@ -65,6 +66,8 @@ describe("a whole career", () => {
       (now, before) => {
         expect(now.money.account).toBeGreaterThanOrEqual(0);
         expect(now.step).toBeGreaterThan(before.step);
+        // What lapsed is paid back in the step that brought it: the world names each event only once.
+        expect(now.world.lapsed).toEqual([]);
         for (const m of now.messages) {
           if (!seen.has(m.id)) {
             assertCaused(m, now, before);
@@ -120,6 +123,9 @@ function assertCaused(message: Message, now: Career, before: Career): void {
       expect(TOUR.checkEntry(alone, cause.event)).toMatchObject({ ok: true, route: "field" });
       break;
     }
+    case "opens-ready":
+      expect(api.openTip(now)).toMatchObject({ ready: true, event: { plan: { id: cause.event } } });
+      break;
     case "school":
     case "school-ahead":
       expect(player.card).toBeNull();
@@ -198,12 +204,14 @@ it("never gets stuck for somebody who makes ordinary choices and has nothing lef
   let clear = 0;
   while (career.world.season <= 3) {
     career = plain.step(career);
-    if (clear === 0 && career.money.debt === 0) clear = at(career);
+    if (clear === 0 && career.money.debt === 0) {
+      clear = at(career);
+      expect(career.belongings.job).toBe(true);
+    }
   }
   expect(clear).toBeGreaterThan(0);
   expect(clear).toBeLessThan(2 * 52);
   const [first, second, third] = career.history;
-  expect(career.belongings.job).toBe(true);
   // Better every year, and more to play: there is money for the opens and for the School.
   expect(second?.overall).toBeGreaterThan((first?.overall ?? 99) + 5);
   expect(third?.overall).toBeGreaterThan((second?.overall ?? 99) + 5);
@@ -300,6 +308,7 @@ describe("stopping and going on", () => {
         career = monkey(api, career, rng);
         const { account, debt } = career.money;
         expect(Math.min(account, debt)).toBe(0);
+        expect(career.world.lapsed).toEqual([]);
         if (i % 20 === 0) expect(reloaded(career)).toEqual(career);
       }
       expect(at(career)).toBeGreaterThan(at(from) + 8);
@@ -367,6 +376,43 @@ describe("nothing twice", () => {
       snapshotMatch(stepCareerMatch(match, hands, 10, rng).match, rng),
     );
     expect(() => api.keepMatch(begun, starting(0))).toThrow(CareerError);
+  });
+
+  it("lets nobody change a leg that is over, turn chance back or settle the start twice", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    if (playing.match === null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(playing.match.snapshot);
+    const profile = { average: 60, checkoutRate: 0.3 };
+    const one = simulateLegs(match.setup, profile, rng, [], (_, legs) => legs.length === 1);
+    const at = snapshotMatch(startCareerMatch(match.setup, rng, one), rng);
+    const kept = api.keepMatch(playing, at);
+    expect(api.keepMatch(kept, at).match?.snapshot).toEqual(at);
+    const [leg] = at.legs;
+    if (leg === undefined) throw new Error("there is no leg");
+    const [own, theirs] = leg.tallies;
+    const changed = { ...leg, tallies: [{ ...own, s140: own.s140 + 1 }, theirs] as const };
+    expect(() => api.keepMatch(kept, { ...at, legs: [changed] })).toThrow(CareerError);
+    const { seed, draws } = at.rng;
+    const earlier = { ...at, rng: { seed, draws: draws - 1 } };
+    expect(() => api.keepMatch(kept, earlier)).toThrow(CareerError);
+  });
+
+  it("knows a start that a throw at the bull has settled, before the match's first step", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    if (playing.match === null) throw new Error("no match is at the board");
+    const { match, rng } = restoreMatch(playing.match.snapshot);
+    const starts = ([0, 1] as const).map((firstStarter) => {
+      const own = createRngStream(rng.seed, rng.draws);
+      return snapshotMatch(startCareerMatch({ ...match.setup, firstStarter }, own), own, true);
+    });
+    const [mine, theirs] = starts as [MatchSnapshot, MatchSnapshot];
+    const settled = reloaded(api.keepMatch(playing, theirs));
+    expect(settled.match?.snapshot).toMatchObject({ settled: true, play: { timeMs: 0 } });
+    expect(() => api.keepMatch(settled, mine)).toThrow(CareerError);
+    // Nor can a save forget that it was.
+    const { settled: _, ...rest } = theirs;
+    const forgetful: MatchSnapshot = { ...rest, version: 1 };
+    expect(() => api.keepMatch(settled, forgetful)).toThrow("this isn't the match at the board");
   });
 
   it("gives a match up once: every leg still needed goes to them", () => {
@@ -456,6 +502,32 @@ describe("nothing twice", () => {
     const easier = { ...snapshot, setup: { ...snapshot.setup, opponent: null } };
     expect(() => api.keepMatch(playing, easier)).toThrow(CareerError);
     expect(api.takeOn(playing, "simulate").matches).toHaveLength(1);
+  });
+
+  it("keeps no match that a save couldn't hold", () => {
+    const playing = api.takeOn(toMatch(), "play");
+    const { snapshot } = playing.match ?? {};
+    if (snapshot === undefined) throw new Error("no match is at the board");
+    const { rng: _, ...withoutRng } = snapshot;
+    const refused: readonly unknown[] = [
+      null,
+      { ...snapshot, heart: null },
+      { ...snapshot, heart: { ...snapshot.heart, level: 7 } },
+      { ...snapshot, more: 1 },
+      { ...snapshot, version: 9 },
+      { ...snapshot, play: null },
+      { ...snapshot, legs: null },
+      withoutRng,
+      // Everything is of its kind, and the parts don't fit: the other one starts this leg.
+      { ...snapshot, play: { ...snapshot.play, firstStarter: 1 - snapshot.play.firstStarter } },
+    ];
+    for (const bad of refused) {
+      const act = () => api.keepMatch(playing, bad as typeof snapshot);
+      expect(act, JSON.stringify(bad)?.slice(-200)).toThrow(CareerError);
+    }
+    const kept = api.keepMatch(playing, snapshot);
+    expect(kept.match).toEqual(playing.match);
+    expect(reloaded(kept)).toEqual(kept);
   });
 
   it("answers a message once, and only with what it asks", () => {
@@ -548,6 +620,22 @@ describe("the week", () => {
     expect(at(quiet) - at(begun)).toBeLessThanOrEqual(52);
   }, 30_000);
 
+  it("stops once where the pub league's break begins with nothing entered", () => {
+    const career = api.setPlan(emptied(inWeek(atHome(begun, 1000), 9)), { enter: [] });
+    const there = api.goToNextEvent(career);
+    expect(api.waiting(there).kind).toBe("week");
+    expect(api.openTip(there)?.asks).toBe(true);
+    expect(api.openTip(career)?.asks).toBe(false);
+    expect(there.world.week).toBeGreaterThan(9);
+    expect(there.world.week).toBeLessThanOrEqual(11);
+    // Not in every week of it, whether the player has turned it down or only goes on.
+    const back = calendar(1).find((p) => p.kind === "pub" && p.week > 11)?.week ?? 0;
+    for (const on of [there, api.turnDownOpens(there)]) {
+      const next = api.goToNextEvent(on);
+      expect(next.world.season > 1 || next.world.week >= back).toBe(true);
+    }
+  }, 30_000);
+
   it("pays for an event when it is entered and gives the money back when it is left", () => {
     const free = emptied(begun);
     const rich = { ...free, money: { ...free.money, account: 1000 } };
@@ -625,7 +713,7 @@ describe("belongings", () => {
   };
 });
 
-it("reports the event being played and the last one, with both players' numbers", () => {
+it("reports the event being played and the last few, with both players' numbers", () => {
   let rounds = 0;
   let over = 0;
   let playedOn = false;
@@ -633,7 +721,7 @@ it("reports the event being played and the last one, with both players' numbers"
     begun,
     (c) => c.world.season === 3 && c.world.week > 10,
     (now, before) => {
-      expect(now.events.length).toBeLessThanOrEqual(2);
+      expect(now.events.length).toBeLessThanOrEqual(KEPT_EVENTS);
       const report = now.events.at(-1);
       const line = now.matches.at(-1);
       if (report === undefined) return;

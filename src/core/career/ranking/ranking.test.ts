@@ -68,7 +68,7 @@ describe("the World Ranking", () => {
   it("drops money at the end of the week it was won in two years before", () => {
     const before = weeks(START, 29);
     expect(before.week).toBe(30);
-    // The Seaside Matchplay of two seasons ago is in week 30.
+    // The Seaside Classic of two seasons ago is in week 30.
     const old = before.results.find((r) => r.id === "-1:seaside") as EventResult;
     const winner = old.winner as PersonId;
     const [won] = old.payments.filter(([id]) => id === winner).map(([, amount]) => amount);
@@ -105,7 +105,7 @@ describe("the World Ranking", () => {
     expect(fresh.some((p) => p.earned > 0)).toBe(true);
   });
 
-  it("doesn't count what a seed of a Continental event gets for losing at once", () => {
+  it("doesn't count what a seed of a Passport event gets for losing at once", () => {
     const world = weeks(START, 8);
     const result = world.results.find((r) => r.id === "1:continental-01") as EventResult;
     const draw = world.draws.find((d) => d.id === "1:continental-01");
