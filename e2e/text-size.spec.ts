@@ -569,6 +569,9 @@ const DESCRIPTIONS = UPGRADE_CONTENT.flatMap((d) => [
   ...(d.levels ?? []).map((level) => level.description),
 ]);
 
+/** What every upgrade is called. */
+const NAMES = UPGRADE_CONTENT.map((d) => d.name);
+
 /** The longest description of every upgrade that needs more letters than most, with its name. */
 const WORDIEST = [...UPGRADE_CONTENT]
   .sort((a, b) => b.description.length - a.description.length)
@@ -629,6 +632,47 @@ test("the dart case cuts off no upgrade's last words, in any size and window", a
           return cut;
         }, DESCRIPTIONS);
       expect.soft(cut, `${width}x${height}, ${size}`).toEqual([]);
+    }
+  }
+});
+
+test("no upgrade's name runs under its Pawn button, in any size and window", async ({ page }) => {
+  test.setTimeout(120_000);
+  await drawNothing(page);
+  await page.goto(scenarioUrl("run-shop-full", "1"));
+  await waitForReady(page);
+  await paintNothing(page);
+  for (const [width, height] of WINDOWS) {
+    await resizeTo(page, { width, height });
+    for (const size of TEXT_SIZES) {
+      await setSize(page, size);
+      const under = await page
+        .locator(".hud-owned:has(.hud-owned-sell)")
+        .first()
+        .evaluate((row: HTMLElement, names) => {
+          const name = row.querySelector<HTMLElement>(".hud-owned-name");
+          const sell = row.querySelector(".hud-owned-sell");
+          const text = row.querySelector(".hud-owned-text");
+          if (name === null || sell === null || text === null)
+            throw new Error("no upgrade is held");
+          const said = name.textContent;
+          // Another system draws the same font a little wider.
+          name.style.letterSpacing = "0.02em";
+          const under = names.flatMap((n) => {
+            name.textContent = n;
+            const range = document.createRange();
+            range.selectNodeContents(name);
+            const box = range.getBoundingClientRect();
+            const over = Math.round(box.right - sell.getBoundingClientRect().left);
+            const down = Math.round(box.bottom - text.getBoundingClientRect().top);
+            // The line's box is a little higher than its letters.
+            return over > 0 || down > 4 ? [`${n}: ${over} across, ${down} down`] : [];
+          });
+          name.textContent = said;
+          name.style.letterSpacing = "";
+          return under;
+        }, NAMES);
+      expect.soft(under, `${width}x${height}, ${size}`).toEqual([]);
     }
   }
 });

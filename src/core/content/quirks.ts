@@ -379,10 +379,10 @@ function trebleMs(
 
 /**
  * `scored` as a miss: the dart's number is shut. So nothing that counts beds or points counts it, and
- * it earns nothing an earlier effect gave it for landing there: no more darts. It can't bust either,
- * so it has no bust to forgive.
+ * it earns nothing an earlier effect gave it for landing there: no more darts, no leg won. It can't bust
+ * either, so it has no bust to forgive.
  */
-function shutOut(scored: ScoredHit): ScoredHit {
+function shutOut({ outright: _, ...scored }: ScoredHit): ScoredHit {
   return {
     ...scored,
     hit: { ring: "miss", segment: null, score: 0 },

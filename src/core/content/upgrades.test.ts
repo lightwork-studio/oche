@@ -1073,7 +1073,10 @@ const PHRASES: Record<string, (n: Readonly<Record<string, number>>) => string[]>
   "last-dart-finish": (n) => [`ith ${n.upTo} or less left`, "last dart", "on any bed"],
   shanghai: () => ["a single, a double and a treble of one number"],
   "make-up-dart": (n) => [`after a visit under ${n.under}`, "your next visit gets one more dart"],
-  "one-more-dart": (n) => [`${COUNTS[n.darts ?? 0]} more dart every visit`, "only score double"],
+  "one-more-dart": (n) => [
+    `${COUNTS[n.darts ?? 0]} more dart every visit`,
+    `ith more than ${n.above} left your trebles only score double`,
+  ],
   "exact-gold": (n) => [`first visit of exactly ${n.points}`, `pays ${n.gold} gold`],
   "round-gold": (n) => ["a round number", `pays ${n.gold} gold`],
   "hazard-gold": (n) => [`pays ${n.gold} more for every hazard that has built up`],

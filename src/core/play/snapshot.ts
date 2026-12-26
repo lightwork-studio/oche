@@ -230,7 +230,9 @@ function readAction(value: unknown, path: string): MatchAction {
               integer: true,
             }),
           }),
-      ...(r.outright === undefined ? {} : { outright: readTrue(r.outright, `${path}.outright`) }),
+      ...(r.outright === undefined
+        ? {}
+        : { outright: readTrue(r.outright, `${path}.rules.outright`) }),
     },
   };
 }

@@ -119,7 +119,8 @@ rarer.
 
 ## What rests on a guess
 
-- **How the bot shops.** What it buys goes by a hand-made rating of every upgrade, and how long it rerolls by
+- **How the bot shops.** What it buys goes by a hand-made rating of every upgrade (only those of M7's
+  upgrades about a whole visit were set again after measuring them), and how long it rerolls by
   the share of its gold a reroll costs. Nobody has watched people shop yet. It matters a lot: the bot's better
   shopping and checkouts took skill 5 from 46% to 72% on the numbers from before the pass. Players who
   leave gold unspent win fewer runs than the tables say.

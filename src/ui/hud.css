@@ -1424,10 +1424,11 @@
   white-space: nowrap;
 }
 
+/* A long name takes two lines in a narrow row, clear of the sell button. */
 .hud-owned-name {
   font-size: var(--kit-text-m);
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.15;
 }
 
 .hud-owned-text {

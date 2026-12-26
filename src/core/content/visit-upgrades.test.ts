@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { boardTargets } from "../ai/targets";
 import { createBoardGeometry, NO_MODIFIERS } from "../board/geometry";
 import { type Hit, hitTest } from "../board/hit-test";
 import type { DartInfo, LegSoFar } from "../effects/effect";
@@ -17,9 +18,13 @@ import {
   endsOnDoubles,
   HUMAN_SEAT,
   type PlayConfig,
+  restorePlay,
+  snapshotPlay,
   startPlay,
+  stepPlay,
   summarizePlay,
 } from "../play/play";
+import { readPlaySnapshot } from "../play/snapshot";
 import { createRng } from "../rng";
 import { earnBase, startBasePay } from "../run/base-pay";
 import { type EconomyState, earn, type Reward, startEconomy } from "../run/economy";
@@ -385,14 +390,68 @@ describe("the upgrades that finish or lengthen a visit", () => {
       ...upgradeEffects(["shanghai"], GAME_CONTENT),
       GAME_CONTENT.createEffect(quirk),
     ]);
-    const { states } = throwAll(pipeline, "S1");
-    const [shut] = shutNumbers(GAME_CONTENT.get(quirk), pipeline.initialStates()[quirk] ?? null);
-    expect(states.shanghai).toEqual(["S1"]);
-    if (shut !== undefined) {
-      const visit = `S${shut} D${shut} T${shut}`;
-      expect(throwAll(pipeline, visit).match.winner).toBeNull();
-    }
+    const shutIn = (states: EffectStates) =>
+      shutNumbers(GAME_CONTENT.get(quirk), states[quirk] ?? null);
+    // Two darts in the 20 shut it for the visit after.
+    const { states } = throwAll(pipeline, "T20 S20 T19");
+    expect(shutIn(states)).toEqual([20]);
+    const next = throwAll(pipeline, "T20 S20 T19 S20 D20");
+    expect(next.match.winner).toBeNull();
+    expect(next.states.shanghai).toEqual([]);
+    expect(throwAll(pipeline, "T20 S20 T19 S20 D20 T20").match.winner).toBeNull();
+    // Nor for the last bed of one, had the first two still counted.
+    const dart = { player: 0, own: true, leg: 0, index: 2, dartsAllowed: 3, remaining: 324 };
+    const last = pipeline.score(bed("T20"), { ...states, shanghai: ["S20", "D20"] }, dart);
+    expect(last.hit.score).toBe(0);
+    expect(last.outright).toBeUndefined();
+    // Nor where something scored it nothing before the Shanghai sees it.
+    const worthless = { ...bed("T20"), score: 0 };
+    const beds = { shanghai: ["S20", "D20"] };
+    expect(owning("shanghai").score(worthless, beds, dart).hit.score).toBe(0);
+    const open = pipeline.score(bed("T19"), { ...states, shanghai: ["S19", "D19"] }, dart);
+    expect(open).toMatchObject({ hit: { score: 324 }, outright: true });
   });
+
+  it.each([
+    // What it wins from, and what the last dart alone would have been: 171 leaves 111, 120 leaves the 60.
+    ["S20 D20 T20", 501],
+    ["S20 D20 T20", 171],
+    ["S20 D20 T20", 120],
+  ])(
+    "Shanghai with %s from %i is won in play, and a save of the leg keeps it",
+    (darts, startScore) => {
+      const config: PlayConfig = {
+        board: NO_MODIFIERS,
+        throw: {
+          ...DEFAULT_THROW_PARAMS,
+          sway: { ...DEFAULT_THROW_PARAMS.sway, amplitudeMm: 0 },
+          scatterMm: 0,
+        },
+        seats: [HUMAN_SEAT],
+        match: { startScore },
+        ...DEFAULT_PLAY_TIMING,
+        effects: owning("shanghai"),
+      };
+      const rng = createRng("shanghai");
+      let state = startPlay(config, rng);
+      for (const label of darts.split(" ")) {
+        const aim = boardTargets(state.geometry).find((t) => t.label === label)?.aim ?? null;
+        state = stepPlay(state, config, { aim, breathe: false, throw: true }, 0, rng).state;
+        state = stepPlay(
+          state,
+          config,
+          { aim, breathe: false, throw: false },
+          config.flightMs,
+          rng,
+        ).state;
+      }
+      const won = (match: MatchState) => currentLeg(match).visits[0]?.darts.at(-1);
+      expect(state.match.winner).toBe(0);
+      expect(won(state.match)).toMatchObject({ outcome: "checkout", outright: true });
+      const saved = readPlaySnapshot(JSON.parse(JSON.stringify(snapshotPlay(state))), "leg");
+      expect(restorePlay(config, saved).match).toStrictEqual(state.match);
+    },
+  );
 
   it("Last Gasp finishes on any bed, with the last dart and 40 or less left", () => {
     const own = owning("last-gasp");
