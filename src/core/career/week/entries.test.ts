@@ -12,6 +12,7 @@ import type { Activity, Career } from "../types";
 import type { World } from "../world/types";
 import { accept, nextPubNight } from "./entries";
 import { hasSlotsFor } from "./events";
+import { KEPT_MESSAGES } from "./messages";
 import { endWeek, settled } from "./week";
 
 /** At home in week 6 with a card and £5,000: the first trip to the floor, Monday and Tuesday. */
@@ -282,6 +283,17 @@ describe("the question about the opens", () => {
     expect(about(second).map((m) => m.season)).toEqual([1, 2]);
     const next = { ...later, world: { ...later.world, week: later.world.week + 1 } };
     expect(api.openTip(next)?.justTold).toBe(false);
+  }, 60_000);
+
+  it("comes once a season, also when more is told than the inbox keeps", () => {
+    const busy = api.setPlan(begun, { enter: ["pub", "challenge", "next"] });
+    const first = untilAsked(busy);
+    const second = untilAsked(answered(first, "later"));
+    expect(second.nextMessage - first.nextMessage).toBeGreaterThan(KEPT_MESSAGES);
+    expect(second.messages).toHaveLength(KEPT_MESSAGES);
+    expect(about(first).map((m) => m.season)).toEqual([1]);
+    expect(about(second).at(-1)?.season).toBe(2);
+    expect(decodeCareer(encodeCareer(second))).toEqual(second);
   }, 60_000);
 
   it("puts the opens in the plan, also when the one it named is gone or too dear by then", () => {

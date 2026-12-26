@@ -8,7 +8,7 @@ import { goalText } from "./sponsors";
  * it can never claim anything that didn't.
  */
 
-/** How many are kept. Those that still wait for an answer always are. */
+/** How many are kept. Those that still wait for an answer always are, and so is `askedAboutOpens`. */
 export const KEPT_MESSAGES = 40;
 
 export type Choice = MessageView["choices"][number];
@@ -94,6 +94,11 @@ export function openQuestion({ messages }: Career): Message | null {
   return messages.find(isOpen) ?? null;
 }
 
+/** Whether this is the season's question about the opens. It comes once, so it has to be remembered. */
+export function askedAboutOpens({ cause, season }: Message, now: number): boolean {
+  return cause.type === "opens-ready" && season === now;
+}
+
 /** The career with one more message in its inbox. */
 export function tell(career: Career, cause: MessageCause): Career {
   const { world, nextMessage } = career;
@@ -108,7 +113,7 @@ export function tell(career: Career, cause: MessageCause): Career {
   const all = [...career.messages, message];
   let extra = all.length - KEPT_MESSAGES;
   const messages = all.filter((m) => {
-    if (extra <= 0 || isOpen(m)) return true;
+    if (extra <= 0 || isOpen(m) || askedAboutOpens(m, world.season)) return true;
     extra--;
     return false;
   });
