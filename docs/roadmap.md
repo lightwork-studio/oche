@@ -311,7 +311,7 @@ nothing in the league run, its saves or the profile.
 - [x] **M8.T5** Playing a match. _after: M8.T2, M8.T3_ #68
   - A whole tournament can be played, joined near the end or simulated, in three lengths.
 - [ ] **M8.T6** Training drills. _after: M8.T5_
-- [ ] **M8.T7** Faces and halls. _after: M8.T4_
+- [x] **M8.T7** Faces and halls. _after: M8.T4_ #71
 - [ ] **M8.T8** Life around the board: messages, sponsors, a coach, darts, rivals. _after: M8.T5_
 - [ ] **M8.T9** Balance over whole careers. _after: M8.T6, M8.T8_
 - [ ] **M8.T10** Names of one's own for people and events. _after: M8.T4_

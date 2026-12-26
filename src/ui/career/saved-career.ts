@@ -34,6 +34,8 @@ export function createSavedCareer(
     const keeping = keepCareer(storage);
     const opening = keeping.open();
     const from = opening.career ?? (opening.trouble === null ? (begin?.() ?? null) : null);
+    /** The match that was at the board last, by its seed. The player walks on to each only once. */
+    let begun = from?.match?.snapshot.rng.seed ?? null;
     return switchScenes((go) => {
       const office = (
         career: Career | null,
@@ -61,6 +63,9 @@ export function createSavedCareer(
       const board =
         (career: Career): SceneFactory =>
         (at) => {
+          const seed = career.match?.snapshot.rng.seed ?? null;
+          const isNew = seed !== begun;
+          begun = seed;
           const { refused, ...kept } = boardKeeping(keeping, career);
           const game = createCareerGame({
             career,
@@ -72,6 +77,7 @@ export function createSavedCareer(
             },
             ...kept,
             pace: () => at.settings.get().opponentPace ?? OPPONENT_PACES[0],
+            walksOn: () => isNew && !at.settings.reducedMotion(),
             onDone: (next, note) => go(office(next, { kind: "match-result" }, note, null)),
             onLeave: (next, note) => go(office(next, waitingPage(next), note, refused())),
           });

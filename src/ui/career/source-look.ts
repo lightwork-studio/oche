@@ -1,6 +1,7 @@
 import type { PersonId } from "../../core/career/world/types";
 import type { Look } from "../../core/content/cast";
-import { lookOfPerson, lookOfPlayer } from "./face";
+import { lookOfPlayer } from "./face";
+import { lookOfPerson } from "./person-face";
 import { type CareerSource, personIn } from "./source";
 
 /** How somebody looks: the player as they made themselves, everybody else from who they are. */

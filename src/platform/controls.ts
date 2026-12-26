@@ -54,6 +54,11 @@ export interface Controls {
    * does the player hear how their flick went.
    */
   answered(): void;
+  /**
+   * Says that the press of the step just made was for something else than a throw, such as skipping what is
+   * on show. It is no grip then: nothing is thrown by it, however long it is held and wherever it goes.
+   */
+  spend(): void;
   /** The game is paused and makes no steps: a push is over, and no press is for the oche. */
   rest(): void;
   /**
@@ -431,6 +436,11 @@ export function createControls(options: ControlsOptions): Controls & { dispose()
       if (pending === null) return;
       said = pending;
       saidMs = SAID_MS;
+      pending = null;
+    },
+    spend() {
+      drop();
+      released = null;
       pending = null;
     },
     rest() {

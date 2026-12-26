@@ -1,5 +1,4 @@
 import type { PlayerLook } from "../../core/career/types";
-import type { Person } from "../../core/career/world/types";
 import type {
   Backdrop,
   Beard,
@@ -42,6 +41,8 @@ export const HEADS = {
   wide: "Wide",
   pear: "Pear",
   pointed: "Pointed",
+  jaw: "Strong jaw",
+  heart: "Heart",
 } as const satisfies Record<Head, string>;
 
 export const BUILDS = {
@@ -61,6 +62,20 @@ export const HAIRS = {
   bun: "Bun",
   braid: "Braid",
   beehive: "Beehive",
+  buzz: "Clippered",
+  parted: "Side parting",
+  fringe: "Fringe",
+  spikes: "Spikes",
+  fade: "Short sides",
+  afro: "Afro",
+  mullet: "Mullet",
+  wavy: "Wavy",
+  topknot: "Topknot",
+  receding: "Receding",
+  ponytail: "Ponytail",
+  pixie: "Pixie",
+  long: "Over the shoulders",
+  shoulder: "Waves",
   sides: "Sides only",
   bald: "None",
 } as const satisfies Record<Hair, string>;
@@ -73,6 +88,7 @@ export const BROWS = {
   cocked: "Cocked",
   bushy: "Bushy",
   soft: "Soft",
+  arched: "Arched",
 } as const satisfies Record<Brows, string>;
 
 /** Without the closed ones and the wink, which nobody has all day. */
@@ -82,6 +98,9 @@ export const EYES = {
   narrow: "Narrow",
   sleepy: "Sleepy",
   hooded: "Hooded",
+  bright: "Bright",
+  tired: "Tired",
+  open: "Open",
 } as const satisfies Partial<Record<Eyes, string>>;
 
 export const NOSES = {
@@ -90,6 +109,9 @@ export const NOSES = {
   bulb: "Round",
   hook: "Hooked",
   broad: "Broad",
+  snub: "Snub",
+  straight: "Straight",
+  dainty: "Small",
 } as const satisfies Record<Nose, string>;
 
 export const MOUTHS = {
@@ -101,6 +123,11 @@ export const MOUTHS = {
   gap: "Gap tooth",
   beam: "Beaming",
   hush: "Whistling",
+  calm: "Calm",
+  laugh: "Laughing",
+  lips: "Full lips",
+  dimples: "Dimples",
+  chuckle: "Chuckle",
 } as const satisfies Record<Mouth, string>;
 
 export const BEARDS = {
@@ -110,15 +137,21 @@ export const BEARDS = {
   walrus: "Moustache",
   great: "Great",
   wisp: "Wisp",
+  stubble: "Stubble",
+  goatee: "Goatee",
+  strap: "Along the jaw",
+  pencil: "Thin moustache",
 } as const satisfies Record<Beard | "none", string>;
 
 export const GLASSES = {
   none: "None",
   round: "Round",
   "half-moon": "Half-moon",
+  square: "Square",
+  thin: "Thin",
 } as const satisfies Record<Glasses | "none", string>;
 
-/** Skin, and the same in shadow. */
+/** Skin, and the same in shadow. The darkest have a light for what is drawn on them (`Look.glow`). */
 export const SKINS = {
   porcelain: { name: "Porcelain", skin: "#f4d0b8", shade: "#d8a98d" },
   fair: { name: "Fair", skin: "#f0c4a0", shade: "#d09c76" },
@@ -126,17 +159,48 @@ export const SKINS = {
   olive: { name: "Olive", skin: "#d9a47c", shade: "#bb845d" },
   tan: { name: "Tan", skin: "#c98f63", shade: "#a97148" },
   bronze: { name: "Bronze", skin: "#a86a45", shade: "#8a5233" },
-  brown: { name: "Brown", skin: "#8a5a3c", shade: "#6f452c" },
-  deep: { name: "Deep", skin: "#5d3a28", shade: "#47291b" },
+  brown: { name: "Brown", skin: "#8a5a3c", shade: "#6f452c", glow: "#a06d4a" },
+  deep: { name: "Deep", skin: "#653f2c", shade: "#4c2c1e", glow: "#875a42" },
 } as const;
 export type Skin = keyof typeof SKINS;
+export const DARK_SKINS: readonly Skin[] = ["bronze", "brown", "deep"];
+
+/**
+ * What isn't dealt to dark skin, and what is instead: staring white eyes, a wide grin, gapped teeth and red
+ * lips on it are how faces were drawn to make fun of people. An ordinary friendly smile with white teeth
+ * stays. Whoever makes their own player still has every part.
+ */
+export function withoutCaricature<T extends Pick<Face, "eyes" | "nose" | "mouth">>(
+  face: T,
+  skin: Skin,
+): T {
+  // The eyes stare already on a tan.
+  const eyes =
+    face.eyes === "wide" && (skin === "tan" || DARK_SKINS.includes(skin)) ? "open" : face.eyes;
+  if (!DARK_SKINS.includes(skin)) return { ...face, eyes };
+  const dealt = NOT_ON_DARK_SKIN[face.mouth] ?? face.mouth;
+  const mouth = dealt === "laugh" && WIDE_NOSES.includes(face.nose) ? "chuckle" : dealt;
+  return { ...face, eyes, mouth };
+}
+/** With these not even a few teeth. */
+const WIDE_NOSES: readonly Nose[] = ["broad", "bulb"];
+const NOT_ON_DARK_SKIN: Readonly<Partial<Record<Mouth, Mouth>>> = {
+  grin: "dimples",
+  gap: "laugh",
+  beam: "laugh",
+  lips: "flat",
+  hush: "calm",
+};
 
 export const HAIR_COLOURS = {
   black: { name: "Black", colour: "#241914" },
+  dark: { name: "Dark brown", colour: "#35211a" },
   brown: { name: "Brown", colour: "#4a2c1b" },
   chestnut: { name: "Chestnut", colour: "#8a4526" },
   ginger: { name: "Ginger", colour: "#c4672c" },
+  sandy: { name: "Sandy", colour: "#a98148" },
   blond: { name: "Blond", colour: "#e2c46b" },
+  steel: { name: "Going grey", colour: "#5f5a55" },
   grey: { name: "Grey", colour: "#8d969c" },
   white: { name: "White", colour: "#dcd8d2" },
 } as const;
@@ -183,23 +247,35 @@ export function lookOf(face: Face, country: string, colour: string): Look {
     head: face.head,
     skin: skin.skin,
     shade: skin.shade,
+    ...("glow" in skin ? { glow: skin.glow } : {}),
     hair: { style: face.hair, colour: hair },
     brows: face.brows,
     eyes: face.eyes,
     nose: face.nose,
     mouth: face.mouth,
+    fitted: true,
     ...(face.beard === "none" ? {} : { beard: { style: face.beard, colour: hair } }),
     ...(face.glasses === "none" ? {} : { glasses: face.glasses }),
     outfit: { style: "bowling", colour, trim: shirt?.trim ?? "#f3e4c4" },
   };
 }
 
-const GREY = ["grey", "white"] as const satisfies readonly HairColour[];
+const GREY = ["steel", "grey", "white"] as const satisfies readonly HairColour[];
 const YOUNG_COLOURS = keys(HAIR_COLOURS).filter(
   (c) => !(GREY as readonly HairColour[]).includes(c),
 );
-const FULL_HAIR = keys(HAIRS).filter((h) => h !== "sides" && h !== "bald" && h !== "beehive");
-const SHORT_HAIR: readonly Hair[] = ["crop", "swept", "quiff", "mop", "sides", "bald"];
+const FULL_HAIR = keys(HAIRS).filter((h) => !["sides", "bald", "receding", "beehive"].includes(h));
+const SHORT_HAIR: readonly Hair[] = [
+  "crop",
+  "swept",
+  "quiff",
+  "mop",
+  "buzz",
+  "parted",
+  "fringe",
+  "spikes",
+  "fade",
+];
 
 /**
  * A face at random that goes with `age`. When somebody goes grey, or loses their hair, is drawn with the
@@ -216,7 +292,7 @@ export function anyFace(rng: Rng, age: number): Face {
   const beard = rng.next() < 0.45 ? one(keys(BEARDS)) : "none";
   const glasses = rng.next() < 0.2 ? one(keys(GLASSES)) : "none";
   const thin = short && age >= thinAt;
-  return {
+  const face: Face = {
     head: one(keys(HEADS)),
     build: one(keys(BUILDS)),
     skin: one(keys(SKINS)),
@@ -230,6 +306,7 @@ export function anyFace(rng: Rng, age: number): Face {
     beard: !short || beard === "none" ? "none" : age >= 28 ? beard : age >= 20 ? "trim" : "none",
     glasses: glasses === "half-moon" && age < 45 ? "round" : glasses,
   };
+  return withoutCaricature(face, face.skin);
 }
 
 /** The parts of a face, in the order `faceText` writes them. */
@@ -269,14 +346,6 @@ export function faceFrom(text: string, age = 30): Face {
       return [part, value !== undefined && Object.hasOwn(PARTS[part], value) ? value : face[part]];
     }),
   ) as unknown as Face;
-}
-
-/** How anybody on the tour looks: always the same for the same person. */
-export function lookOfPerson(person: Pick<Person, "id" | "last" | "country" | "age">): Look {
-  const text = `${person.id}:${person.last}`;
-  const shirts = Object.values(SHIRTS);
-  const shirt = shirts[createRng(`shirt:${text}`).int(0, shirts.length - 1)];
-  return lookOf(faceFrom(text, person.age), person.country, shirt?.colour ?? SHIRTS.navy.colour);
 }
 
 /** How the player looks. */
