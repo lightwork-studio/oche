@@ -1328,6 +1328,7 @@ describe("the HUD in a run", () => {
   const HABIT = {
     id: "unlucky-13",
     rule: false,
+    strength: false,
     name: "Unlucky 13",
     description: "Can't stand the 13.",
     detail: "Put a dart in the 13",
@@ -1335,6 +1336,7 @@ describe("the HUD in a run", () => {
   const RULE = {
     id: "last-orders",
     rule: true,
+    strength: false,
     name: "Last Orders",
     description: "Every treble takes time off your visits.",
     detail: "2 seconds a treble",
@@ -1377,6 +1379,9 @@ describe("the HUD in a run", () => {
       hudModel(play(), run({ foe: { ...run().foe, quirk: HABIT }, ...changes })).quirk;
     expect(facing({})).toEqual({ ...HABIT, label: "Habit", status: [] });
     expect(facing({ quirkNow: ["Rattled for a visit"] })?.status).toEqual(["Rattled for a visit"]);
+    // A plain strength goes by another name.
+    const strength = { ...HABIT, strength: true };
+    expect(facing({ foe: { ...run().foe, quirk: strength } })?.label).toBe("Form");
     // Nobody's without one, and not over a screen.
     expect(hudModel(play(), run()).quirk).toBeNull();
     expect(facing({ screen: "title" })).toBeNull();
@@ -1466,6 +1471,12 @@ describe("the HUD in a run", () => {
       name: "Long Night",
       detail: "701 to start",
     });
+    // Where the twist stands in this visit takes the line's place while there is something to say.
+    const twistNow = "The 20 counts nothing this visit";
+    expect(hudModel(leg, run({ twist: LONG_NIGHT, twistNow })).twist?.detail).toBe(twistNow);
+    expect(hudModel(leg, run({ twist: LONG_NIGHT, twistNow: null })).twist?.detail).toBe(
+      "701 to start",
+    );
     expect(hud.players.map((p) => [p.name, p.score])).toEqual([
       ["You", 701],
       ["Net Mender", 701],

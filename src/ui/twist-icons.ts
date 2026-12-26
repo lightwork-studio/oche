@@ -58,6 +58,49 @@ const ICONS: Readonly<Record<string, readonly Shape[]>> = {
     { path: "M4 9.5h3.5L13 5v14l-5.5-4.5H4z" },
     { path: "M16 9.2a4 4 0 0 1 0 5.6M18.5 6.5a8 8 0 0 1 0 11" },
   ],
+  // A door with its knocker.
+  "knock-first": [
+    { path: "M6 20.5v-17h12v17M3.5 20.5h17" },
+    { circle: [12, 11, 2.6] },
+    { path: "M12 6.8v1.6" },
+  ],
+  // A potato with the heat coming off it.
+  "hot-potato": [
+    { path: "M5 15.5c0-3 2.6-4.6 5.4-4.6 3.4 0 8.6.6 8.6 4.9 0 3.1-3 4.7-7 4.7s-7-1.6-7-5z" },
+    {
+      path: "M8 8c-1.4-1.6 1.2-2.6 0-4.5M12.2 7.6c-1.4-1.6 1.2-2.6 0-4.5M16.4 8c-1.4-1.6 1.2-2.6 0-4.5",
+    },
+  ],
+  // An eye wide open.
+  "eye-opener": [
+    { path: "M2.5 13C5 9 8.2 7 12 7s7 2 9.5 6c-2.5 4-5.7 6-9.5 6s-7-2-9.5-6z" },
+    { circle: [12, 13, 2.8] },
+    { path: "M12 4.2V2.8M6.4 5.6l-.8-1.2M17.6 5.6l.8-1.2" },
+  ],
+  // An arrow going back to the one behind.
+  "after-you": [
+    { circle: [17.5, 6, 2.5] },
+    { circle: [6.5, 6, 2.5], fill: true },
+    { path: "M17.5 12.5c0 4-2.5 6-5.5 6-2.6 0-4.6-1.4-5.4-3.8" },
+    { path: "M3.6 17.2l3-2.8 3 2.6" },
+  ],
+  // An elbow in somebody's side.
+  "elbow-room": [
+    { path: "M4 4v8.5l8.5 4.5" },
+    { path: "M12.5 17 17 8.5" },
+    { path: "M18.5 14.5l2.5 1M18 18l2 2M14.5 19.8l.4 2" },
+  ],
+  // Two arrows trading up for down.
+  "topsy-turvy": [
+    { path: "M8 20V4.5M4.5 8 8 4.5 11.5 8" },
+    { path: "M16 4v15.5M12.5 16l3.5 3.5 3.5-3.5" },
+  ],
+  // The bull with sights on it.
+  "dead-centre": [
+    { circle: [12, 12, 8] },
+    { circle: [12, 12, 2], fill: true },
+    { path: "M12 2v4.5M12 17.5V22M2 12h4.5M17.5 12H22" },
+  ],
 };
 
 /** For a twist without its own icon: a turned-over card. */

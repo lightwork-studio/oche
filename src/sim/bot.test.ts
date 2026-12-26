@@ -160,8 +160,8 @@ describe("the bot's target choice", { timeout: 60_000 }, () => {
       effects: createPipeline([GAME_CONTENT.createEffect("top-shelf-only", "top-shelf-only")]),
     };
     const state = startPlay(config, createRngStream("bot-route"));
-    const { remaining, dartsLeft, scorer, house, steps } = dartInHand(state, config);
-    expect(steps.map((s) => s.upTo)).toEqual([170]);
+    const { remaining, dartsLeft, scorer, house, plan } = dartInHand(state, config);
+    expect(plan.steps.map((s) => s.upTo)).toEqual([170]);
     const blind = chooseTarget(skillPolicy(3), remaining, dartsLeft, board, scorer, house);
     expect(blind.label).toBe("T20");
     expect(targetNow(skillPolicy(3), state, config).label).toBe("T17");

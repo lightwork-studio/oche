@@ -58,7 +58,7 @@ export const HABIT_WORTH = 10;
 
 export type OutlierKind = "upgrade" | "level" | "set" | "full-set" | Leg;
 /** What a leg is played under, rather than what the player owns. */
-type Leg = "twist" | "habit" | "rule" | "hazard";
+type Leg = "twist" | "habit" | "strength" | "rule" | "hazard";
 export type Flag = "high" | "low" | "wrong-way";
 
 export interface OutlierReport {
@@ -156,7 +156,7 @@ function itemsOf(content: ContentRegistry, ladder: Ladder): Item[] {
         };
       }),
     ),
-    ...(["twist", "habit", "rule", "hazard"] as const).flatMap((kind) =>
+    ...(["twist", "habit", "strength", "rule", "hazard"] as const).flatMap((kind) =>
       content
         .ofKind(kind)
         .filter((d) => kind !== "hazard" || drawn.has(d.id))
@@ -196,7 +196,7 @@ function worksOnClock(def: ContentDef, content: ContentRegistry): boolean {
   // A hazard does nothing before it has built up, nor a house rule before the first treble.
   const states =
     def.kind === "hazard"
-      ? { [def.id]: { visits: 2, level: 1 } }
+      ? { [def.id]: { ...(pipeline.initialStates()[def.id] as object), visits: 2, level: 1 } }
       : def.kind === "rule"
         ? { [def.id]: { rounds: 9, taken: 1, fed: false } }
         : pipeline.initialStates();
@@ -236,6 +236,7 @@ export function outlierReport(
       "full-set": needed("full-set"),
       twist: needed("twist"),
       habit: needed("habit"),
+      strength: needed("strength"),
       rule: needed("rule"),
       hazard: needed("hazard"),
     },
@@ -317,7 +318,7 @@ function flagOf(kind: OutlierKind, { value, standardError }: Estimate, middle: n
 }
 
 function isOfLeg(kind: OutlierKind): kind is Leg {
-  return ["twist", "habit", "rule", "hazard"].includes(kind);
+  return ["twist", "habit", "strength", "rule", "hazard"].includes(kind);
 }
 
 function median(values: readonly number[]): number | null {
@@ -339,6 +340,7 @@ const KINDS: readonly (readonly [OutlierKind, string])[] = [
   ["full-set", "Full sets, over the same cards without the last bonus"],
   ["twist", "Twists"],
   ["habit", "Habits, with the bot's answer to each"],
+  ["strength", "Strengths"],
   ["rule", "House rules, with the bot's answer to each"],
   ["hazard", "Hazards"],
 ];

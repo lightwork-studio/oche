@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { CAST } from "../src/core/content/cast";
+import { HAZARD_CONTENT } from "../src/core/content/hazards";
 import { UPGRADE_CONTENT } from "../src/core/content/upgrades";
 import { BINDINGS, useBindings } from "../src/platform/bindings";
 import type { ControlsView } from "../src/platform/controls";
@@ -183,13 +184,18 @@ const GOAL = "19,999 of 20,000";
 const BANTER = longest([...CAST.values()].flatMap((c) => Object.values(c.banter).flat()));
 const NOTICE = longest(Object.values(NOTICES));
 
+/** The two hazards with the most to say. */
+const WORDIEST = HAZARD_CONTENT.map(({ name, description }) => ({ name, description }))
+  .sort((a, b) => b.description.length - a.description.length)
+  .slice(0, 2);
+
 /**
  * Fills a leg's HUD with the longest it can hold. Time is frozen, so the HUD doesn't draw over it. It has
  * the hint in the parts the HUD makes of it.
  */
 async function fillLeg(page: Page, hint: string, notice: string | null): Promise<void> {
   await page.evaluate(
-    ({ hint, banter, notice }) => {
+    ({ hint, banter, notice, wordiest }) => {
       const get = (id: string): HTMLElement => {
         const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
         if (e === null) throw new Error(`the HUD has no ${id}`);
@@ -204,8 +210,15 @@ async function fillLeg(page: Page, hint: string, notice: string | null): Promise
       [...document.querySelectorAll(".hud-slot")].forEach((slot, i) => {
         slot.textContent = i % 2 === 0 ? "MISS" : "BULL";
       });
+      // Any two hazards can be new in one leg, so what they do is as long as it gets.
+      [...document.querySelectorAll(".hud-hazard-about")].forEach((note, i) => {
+        const [name, what] = note.children;
+        if (name === undefined || what === undefined) throw new Error("a note has another shape");
+        name.textContent = wordiest[i]?.name ?? "";
+        what.textContent = wordiest[i]?.description ?? "";
+      });
     },
-    { hint, banter: BANTER, notice },
+    { hint, banter: BANTER, notice, wordiest: WORDIEST },
   );
 }
 
@@ -573,7 +586,7 @@ const DESCRIPTIONS = UPGRADE_CONTENT.flatMap((d) => [
 const NAMES = UPGRADE_CONTENT.map((d) => d.name);
 
 /** The longest description of every upgrade that needs more letters than most, with its name. */
-const WORDIEST = [...UPGRADE_CONTENT]
+const WORDIEST_UPGRADES = [...UPGRADE_CONTENT]
   .sort((a, b) => b.description.length - a.description.length)
   .slice(0, 7)
   .map(({ name, description }) => ({ name, description }));
@@ -599,7 +612,7 @@ test("the shop has room for the wordiest upgrades in every size and window", asy
     };
     say(".hud-shop-offers .hud-offer", 0);
     say(".hud-owned", 3);
-  }, WORDIEST);
+  }, WORDIEST_UPGRADES);
   for (const [width, height] of WINDOWS) {
     await resizeTo(page, { width, height });
     expect.soft(await textFaults(page), `${width}x${height}`).toEqual([]);

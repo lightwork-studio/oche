@@ -6,6 +6,7 @@ import type { EffectState } from "../effects/effect";
 import { createPipeline } from "../effects/pipeline";
 import { inFront, onBoard } from "../play/board-motion";
 import { leastVisitMs } from "../play/conditions";
+import { blockerAt } from "../play/obstacles";
 import {
   boardPose,
   conditionsOf,
@@ -16,6 +17,7 @@ import {
   leadAim,
   type PlayConfig,
   type PlayState,
+  poseAfter,
   poseOf,
   restorePlay,
   snapshotPlay,
@@ -36,7 +38,8 @@ import { UPGRADE_CONTENT } from "./upgrades";
 /**
  * Every pair of hazards at the deepest any venue lets them build up, and every upgrade with every
  * hazard: a player with a still hand who aims where the game says to finishes the leg, and each
- * dart scores the bed it is drawn in, however the board turns, swings, shrinks and shuffles.
+ * dart scores the bed it is drawn in, however the board turns, swings, shrinks and shuffles. While something
+ * is in the way, that player waits.
  */
 
 const STEP = 1000 / 60;
@@ -50,7 +53,8 @@ function builtUp(id: string): EffectState {
   const rng = createRng(`built:${id}`);
   let state = effect.initialState;
   for (let i = 0; i < CAP * 2; i++) {
-    state = effect.onVisitEnd?.({ player: 0 } as never, { state, rng, owner: 0 }) ?? state;
+    state =
+      effect.onVisitEnd?.({ player: 0, darts: [] } as never, { state, rng, owner: 0 }) ?? state;
   }
   expect((state as HazardState).level).toBe(CAP);
   return state;
@@ -144,7 +148,12 @@ function playOut(config: PlayConfig, hazards: readonly string[], what: string) {
       }
       aim = mouseFor(state, config, want);
       const near = Math.hypot(state.aim.x - want.x, state.aim.y - want.y) < 2;
-      release = near && state.phaseMs > 100;
+      // Nobody throws at a bed that is behind something.
+      const conditions = conditionsOf(state, config);
+      const inMs = STEP + config.flightMs;
+      const bed = inFront(target.aim, poseAfter(state, conditions, inMs));
+      const hidden = blockerAt(bed, conditions, state.timeMs + inMs) !== null;
+      release = near && !hidden && state.phaseMs > 100;
       if (release) {
         wanted = target;
         slowest = Math.max(slowest, state.phaseMs);
@@ -168,8 +177,8 @@ function playOut(config: PlayConfig, hazards: readonly string[], what: string) {
 
 describe("every pair of hazards at its deepest", { timeout: 120_000 }, () => {
   it("covers all of them", () => {
-    expect(HAZARDS).toHaveLength(12);
-    expect(PAIRS).toHaveLength(66);
+    expect(HAZARDS).toHaveLength(17);
+    expect(PAIRS).toHaveLength(136);
   });
 
   it.each(HAZARDS.slice(0, -1))(
@@ -274,10 +283,13 @@ describe("a board that turns and swings", () => {
     for (let i = 0; i < 20; i++) state = stepPlay(state, config, idle, STEP, rng).state;
     const at = inFront({ x: 0, y: 103 }, boardPose(state, config));
     state = stepPlay(state, config, { ...idle, aim: at, throw: true }, STEP, rng).state;
+    const thrownAt = boardPose(state, config);
+    // It sticks when its flight is over, which is within a step and not at the end of one.
+    const pose = poseAfter(state, conditionsOf(state, config), config.flightMs);
     while (state.darts[0]?.stuck !== true) state = stepPlay(state, config, idle, STEP, rng).state;
     const dart = state.darts[0];
-    const pose = boardPose(state, config);
     expect(poseOf(dart)).toEqual(pose);
+    expect(poseOf(dart)).not.toEqual(thrownAt);
     expect(dart.shift?.x).not.toBe(0);
     const on = onBoard(dart.landing, pose);
     expect(dart.hit).toEqual(hitTest(on, state.geometry));

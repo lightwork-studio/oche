@@ -1,5 +1,6 @@
 import { createBoardCache } from "../board/board-cache";
 import type { BoardGeometry } from "../board/geometry";
+import type { Hit } from "../board/hit-test";
 import { type HitScorer, type ScoredHit, scoreDart, scoredHit } from "../match/rules";
 import { boardTargets, type Target } from "./targets";
 
@@ -31,7 +32,10 @@ import { boardTargets, type Target } from "./targets";
  *
  * Penalties for a setup dart (any dart but the last):
  * - treble: `TREBLE_RANK_PENALTY` × its rank among the board's treble scores, highest first
- *   (so T20 0, T19 0.5, …, T1 9.5 on a regulation board),
+ *   (so T20 0, T19 0.5, …, T1 9.5 on a regulation board), but `DOUBLE_SETUP_PENALTY` where it scores no
+ *   more than the single of its number, which is a far bigger bed. A leg can make the small beds dearer
+ *   (`DearBeds`), the trebles, the doubles and the bull, when what its beds are worth lets big ones do what usually takes
+ *   one of those,
  * - single: `SINGLE_SETUP_PENALTY` (a big bed),
  * - outer bull, double, bull: the constants below (small beds, rarely worth it).
  *
@@ -40,6 +44,8 @@ import { boardTargets, type Target } from "./targets";
  *   favourite finishes,
  * - any other double: `4 + 2 × (4 − splits)`, where splits counts how often a miss into the
  *   double's own single leaves another even number to finish on (D12 = 24 → 12 → 6 has 2),
+ * - the outer bull, where the leg lets one finish: `OUTER_BULL_FINISH_PENALTY`. It is about as easy as a
+ *   double, and no miss of it leaves another,
  * - the bull: `BULL_PENALTY`, the hardest finish, used when nothing else fits,
  * - a single, where the leg lets one finish: `SINGLE_FINISH_PENALTY`, as good as the best double,
  *   because its bed is the biggest on the board. So 20 is S20 there, not D10.
@@ -73,6 +79,7 @@ export const OUTER_BULL_SETUP_PENALTY = 4;
 export const DOUBLE_SETUP_PENALTY = 14;
 export const BULL_PENALTY = 14;
 export const SINGLE_FINISH_PENALTY = 0;
+export const OUTER_BULL_FINISH_PENALTY = 4;
 
 const SETUP_PENALTY = {
   single: SINGLE_SETUP_PENALTY,
@@ -104,6 +111,8 @@ export interface CheckoutSolver {
   scored(target: Target): ScoredHit;
   /** The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null. */
   find(remaining: number, dartsLeft: number): CheckoutRoute | null;
+  /** `targets`, the easiest to set a finish up with first (`setupPenalty`), then in board order. */
+  readonly setups: readonly Target[];
   /** Penalty of throwing `target` as a setup dart (not the last dart of a route). */
   setupPenalty(target: Target): number;
   /** Penalty of finishing on `target`, or Infinity when it can't finish a leg. */
@@ -121,8 +130,11 @@ const boards = createBoardCache<{
   readonly targets: readonly Target[];
   readonly byScoring: Map<string, CheckoutSolver>;
 }>(CHECKOUT_BOARDS);
-/** A fast path for a geometry object and scorer asked before, as play asks every frame. */
-const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, CheckoutSolver>>();
+/** A fast path for a geometry object, scorer and prices asked before, as play asks every frame. */
+const solversByScorer = new WeakMap<
+  BoardGeometry,
+  WeakMap<HitScorer, Map<string, CheckoutSolver>>
+>();
 
 /**
  * The solver for a board, with every bed scored by `scorer` (by default the plain rules).
@@ -131,17 +143,29 @@ const solversByScorer = new WeakMap<BoardGeometry, WeakMap<HitScorer, CheckoutSo
  * solver and its answers. A geometry object and scorer seen before find their solver at once,
  * without scoring the beds again. A board that only turns is one board, so it never makes a new
  * solver: play turns points, not the board (see `turnPoint`).
+ *
+ * With `keep` false a new solver goes as soon as its scorer does, for a scoring that only comes up on the
+ * way along a route: a visit can lead to hundreds of them. `dear` is what the small beds
+ * cost on top (`DearBeds`).
  */
 export function checkoutSolver(
   geometry: BoardGeometry,
   scorer: HitScorer = scoredHit,
+  keep = true,
+  dear: DearBeds = NOT_DEAR,
 ): CheckoutSolver {
   let byScorer = solversByScorer.get(geometry);
   if (byScorer === undefined) {
     byScorer = new WeakMap();
     solversByScorer.set(geometry, byScorer);
   }
-  const known = byScorer.get(scorer);
+  let byPrice = byScorer.get(scorer);
+  if (byPrice === undefined) {
+    byPrice = new Map();
+    byScorer.set(scorer, byPrice);
+  }
+  const prices = `${dear.ring}/${dear.bull}`;
+  const known = byPrice.get(prices);
   if (known !== undefined) return known;
 
   const board = boards.get(geometry, () => ({
@@ -150,29 +174,31 @@ export function checkoutSolver(
   }));
   const { targets } = board;
   const scored = targets.map((t) => scorer(t.hit));
-  const key = scored
-    .map((s) => `${s.hit.ring}/${s.hit.segment}/${s.hit.score}/${s.canFinish ? 1 : 0}`)
-    .join(",");
+  const beds = scored.map(
+    (s) => `${s.hit.ring}/${s.hit.segment}/${s.hit.score}/${s.canFinish ? 1 : 0}`,
+  );
+  const key = [prices, ...beds].join(",");
   let solver = board.byScoring.get(key);
   if (solver === undefined) {
-    solver = createSolver(geometry, targets, scored);
-    board.byScoring.set(key, solver);
+    solver = createSolver(geometry, targets, scored, dear);
+    if (keep) board.byScoring.set(key, solver);
   }
-  byScorer.set(scorer, solver);
+  byPrice.set(prices, solver);
   return solver;
 }
 
 /**
  * The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null, with
- * the beds scored by `scorer` (by default the plain rules).
+ * the beds scored by `scorer` (by default the plain rules) and its small beds as `dear` as that.
  */
 export function findCheckout(
   remaining: number,
   dartsLeft: number,
   geometry: BoardGeometry,
   scorer: HitScorer = scoredHit,
+  dear: DearBeds = NOT_DEAR,
 ): CheckoutRoute | null {
-  return checkoutSolver(geometry, scorer).find(remaining, dartsLeft);
+  return checkoutSolver(geometry, scorer, true, dear).find(remaining, dartsLeft);
 }
 
 /**
@@ -183,103 +209,225 @@ export function finishesFromOne(geometry: BoardGeometry, scorer: HitScorer): boo
   return checkoutSolver(geometry, scorer).finishesOne;
 }
 
+/** How the next dart scores, at which scores further down that changes, and what a dart changes about it. */
+export interface ScoringPlan {
+  readonly scorer: HitScorer;
+  readonly steps: readonly ScoringStep[];
+  /**
+   * How the darts after this one score once it is counted as `hit`. Left out when no dart changes that.
+   * The same plan again for darts that leave the same, so that it is worked out only once.
+   */
+  readonly after?: (hit: Hit) => ScoringPlan;
+  /**
+   * How the beds score when each scores the most that any darts could make it, and may finish if any darts
+   * could let it. Left out when unknown.
+   */
+  readonly most?: Pick<ScoringPlan, "scorer" | "steps">;
+  /**
+   * What the small beds cost this dart on top of the usual, if it isn't the last. Nothing when left out.
+   */
+  readonly dear?: DearBeds;
+}
+
+/**
+ * What a setup dart in a treble, a double or the bull costs on top of the usual. The usual costs know the plain board,
+ * where most scores need a small bed on the way. In a leg whose beds are worth something else a single often
+ * does it, and is hit three times as often.
+ */
+export interface DearBeds {
+  /** On a treble or a double. */
+  readonly ring: number;
+  readonly bull: number;
+}
+
+const NOT_DEAR: DearBeds = Object.freeze({ ring: 0, bull: 0 });
+
 /** How darts score from `upTo` left down to the next step. */
 export interface ScoringStep {
   readonly upTo: number;
   readonly scorer: HitScorer;
 }
 
-/** How one dart of a route scores: by `scorer` down to the first of `steps`. */
-export interface DartScoring {
-  readonly scorer: HitScorer;
-  readonly steps: readonly ScoringStep[];
-}
-
 /**
  * The preferred route for `remaining` in at most `dartsLeft` darts (capped at 3), or null, when the
- * scoring changes on the way down: `scorer` scores the beds down to the first of `steps`, and each
+ * scoring changes on the way down: `plan.scorer` scores the beds down to the first of `plan.steps`, and each
  * step's own scorer from there. Without a step that changes anything it is `findCheckout`'s answer.
  *
- * `later` is how the darts after the first are scored, where a dart's place in the visit counts: the
- * second dart by its first entry, the third by its second. Without one, a dart is scored as the one
- * before it.
+ * `plan.after` is for scoring that goes by the darts of the visit (`ScoringPlan.after`): a visit opened on the
+ * bull whose other darts count double, or a number that is shut once a dart is in it. Every dart of the
+ * route is then scored as the darts before it leave it.
  *
- * It scores each bed once per step and dart. Then it tries every bed for the first dart and, at each score
- * that leaves, every bed for the second, and looks the last one up, so its work is bounded by the
- * square of the number of beds. It keeps no answers: ask once per dart.
+ * It scores each bed once per step of each plan it gets to. Then it tries the beds for the first dart, the
+ * easiest first, until a bed alone is harder than the best route so far, and at each score that leaves the
+ * same for the second, and looks the last one up. So its work is bounded by the square of the number of
+ * beds. With `plan.most` it goes on from no score that the darts left can't finish even then, and scores
+ * only the beds that could end the leg for the last dart: a visit can lead to hundreds of plans, and most
+ * are only ever asked about their last dart. It keeps no answers: ask once per dart.
  */
 export function findCheckoutAcross(
   remaining: number,
   dartsLeft: number,
   geometry: BoardGeometry,
-  scorer: HitScorer,
-  steps: readonly ScoringStep[],
-  later: readonly DartScoring[] = [],
+  plan: ScoringPlan,
 ): CheckoutRoute | null {
-  const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
-  const top = checkoutSolver(geometry, scorer);
-  const darts = [{ scorer, steps }, ...later].slice(0, Math.max(1, cap)).map((dart) => ({
-    top: checkoutSolver(geometry, dart.scorer),
-    below: dart.steps
-      .map((s) => ({ upTo: s.upTo, solver: checkoutSolver(geometry, s.scorer) }))
-      .sort((a, b) => a.upTo - b.upTo),
-  }));
-  // Solvers are shared by scoring, so the same one means the same scores.
-  if (darts.every((d) => d.top === top && d.below.every((b) => b.solver === top))) {
-    return top.find(remaining, dartsLeft);
+  const planner = plannersOn(geometry, limitsOf(geometry, plan.most))(plan);
+  if (plan.after === undefined && !planner.changes()) {
+    return findCheckout(remaining, dartsLeft, geometry, plan.scorer, plan.dear);
   }
-  /** The scoring of the dart `thrown` darts after the one in hand, with `left` to go. */
-  const solverAt = (left: number, thrown: number): CheckoutSolver => {
-    const dart = darts[Math.min(thrown, darts.length - 1)];
-    return dart?.below.find((b) => left <= b.upTo)?.solver ?? dart?.top ?? top;
-  };
-  const canLeaveOne = solverAt(1, 0).finishesOne;
 
-  const known = new Map<string, Route | null>();
-  /**
-   * The preferred route of exactly `count` darts from `left`, `thrown` darts after the one in hand. With
-   * `noBull`, none ends on the bull.
-   */
-  const best = (left: number, count: number, noBull: boolean, thrown = 0): Route | null => {
-    const key = `${thrown}:${count}:${noBull}:${left}`;
-    const found = known.get(key);
-    if (found !== undefined) return found;
-    const solver = solverAt(left, thrown);
-    let route: Route | null = null;
-    if (count === 1) {
-      // The bull is the last choice of a finish, so when it is the best there is no other.
-      const last = solver.find(left, 1);
-      if (last !== null && !(noBull && last.darts[0]?.bed === "bull")) {
-        route = { darts: last.darts, penalties: [last.penalty], penalty: last.penalty };
-      }
-    } else {
-      for (const first of solver.targets) {
-        const { hit, canFinish } = solver.scored(first);
-        const outcome = scoreDart(left, hit, canFinish, canLeaveOne);
-        if (outcome.kind !== "scored") continue;
-        const rest = best(outcome.remaining, count - 1, noBull, thrown + 1);
-        if (rest === null) continue;
-        const own = solver.setupPenalty(first);
-        const next: Route = {
-          darts: [first, ...rest.darts],
-          penalties: [own, ...rest.penalties],
-          penalty: own + rest.penalty,
-        };
-        if (route === null || better(next.darts, next.penalties, next.penalty, route)) route = next;
-      }
-    }
-    known.set(key, route);
-    return route;
-  };
-
+  const cap = Math.min(dartsLeft, MAX_CHECKOUT_DARTS);
   for (let count = 1; count <= cap; count++) {
-    const route = best(remaining, count, false);
+    const route = planner.best(remaining, count, false);
     if (route === null) continue;
     const bull = route.darts.at(-1)?.bed === "bull";
-    const chosen = (bull && count < cap ? best(remaining, count + 1, true) : null) ?? route;
+    const longer = bull && count < cap ? planner.best(remaining, count + 1, true) : null;
+    const chosen = longer ?? route;
     return { darts: chosen.darts, penalty: chosen.penalty };
   }
   return null;
+}
+
+/** What the darts of a route can do at the most (`ScoringPlan.most`). */
+interface Limits {
+  /** The highest score that so many darts can finish. */
+  readonly reach: (darts: number) => number;
+  /** The beds that can finish a leg, each with the highest score it can finish. Null when unknown. */
+  readonly finishers: readonly { readonly target: Target; readonly upTo: number }[] | null;
+}
+
+function limitsOf(geometry: BoardGeometry, most: ScoringPlan["most"]): Limits {
+  if (most === undefined) return { reach: () => Number.POSITIVE_INFINITY, finishers: null };
+  const solvers = [most.scorer, ...most.steps.map((s) => s.scorer)].map((scorer) =>
+    checkoutSolver(geometry, scorer),
+  );
+  const { targets } = checkoutSolver(geometry, most.scorer);
+  const highest = (scores: readonly number[]) => Math.max(0, ...scores);
+  const finishers = targets
+    .filter((t) => solvers.some((s) => s.scored(t).canFinish))
+    .map((target) => ({ target, upTo: highest(solvers.map((s) => s.scored(target).hit.score)) }));
+  const any = highest(solvers.flatMap((s) => targets.map((t) => s.scored(t).hit.score)));
+  const finish = highest(finishers.map((f) => f.upTo));
+  return { reach: (darts) => (darts - 1) * any + finish, finishers };
+}
+
+/** Finds routes under one `ScoringPlan`. */
+interface Planner {
+  /** Whether any of its steps changes how a bed scores. */
+  changes(): boolean;
+  /**
+   * The preferred route of exactly `count` darts from `left`. With `noBull`, none ends on the bull. It is
+   * only looked for among those with a first dart easier than `under`: another may come out where the
+   * preferred one isn't, or none.
+   */
+  best(left: number, count: number, noBull: boolean, under?: number): Route | null;
+}
+
+/** Gives the planner of each plan on `geometry`, the same one for the same plan. */
+function plannersOn(geometry: BoardGeometry, limits: Limits): (plan: ScoringPlan) => Planner {
+  const planners = new Map<ScoringPlan, Planner>();
+  const plannerOf = (plan: ScoringPlan): Planner => {
+    let planner = planners.get(plan);
+    if (planner === undefined) {
+      // The first plan is the dart in hand's, whose scoring comes up again and again.
+      const keep = planners.size === 0;
+      const solverFor = (scorer: HitScorer) => checkoutSolver(geometry, scorer, keep, plan.dear);
+      planner = createPlanner(plan, limits, plannerOf, solverFor);
+      planners.set(plan, planner);
+    }
+    return planner;
+  };
+  return plannerOf;
+}
+
+function createPlanner(
+  { scorer, steps, after }: ScoringPlan,
+  { reach, finishers }: Limits,
+  plannerOf: (plan: ScoringPlan) => Planner,
+  solverFor: (scorer: HitScorer) => CheckoutSolver,
+): Planner {
+  const below = [...steps].sort((a, b) => a.upTo - b.upTo);
+  // Scores the beds when it is first asked: most plans are only ever asked about a few scores.
+  const scorerAt = (left: number): HitScorer => below.find((b) => left <= b.upTo)?.scorer ?? scorer;
+  const solverAt = (left: number): CheckoutSolver => solverFor(scorerAt(left));
+
+  const known = new Map<string, { readonly route: Route | null; readonly under: number }>();
+  const then = new Map<Hit, Planner>();
+  const planner: Planner = {
+    // Solvers are shared by scoring, so the same one means the same scores.
+    changes: () => {
+      const top = solverFor(scorer);
+      return below.map((b) => solverFor(b.scorer)).some((solver) => solver !== top);
+    },
+    best: (left, count, noBull, under = Number.POSITIVE_INFINITY) => {
+      if (left > reach(count)) return null;
+      const key = `${count}:${noBull}:${left}`;
+      const found = known.get(key);
+      // Among more routes the preferred one is as good an answer.
+      if (found !== undefined && found.under >= under) return found.route;
+      const route = count === 1 ? lastDart(left, noBull) : longer(left, count, noBull, under);
+      known.set(key, { route, under: count === 1 ? Number.POSITIVE_INFINITY : under });
+      return route;
+    },
+  };
+  /** The planner of the darts after one that is counted as `hit`. */
+  const next = (hit: Hit): Planner => {
+    if (after === undefined) return planner;
+    let rest = then.get(hit);
+    if (rest === undefined) {
+      rest = plannerOf(after(hit));
+      then.set(hit, rest);
+    }
+    return rest;
+  };
+
+  const lastDart = (left: number, noBull: boolean): Route | null => {
+    if (finishers !== null) {
+      const score = scorerAt(left);
+      let route: Route | null = null;
+      for (const { target, upTo } of finishers) {
+        if (left > upTo || (noBull && target.bed === "bull")) continue;
+        const scored = score(target.hit);
+        if (!scored.canFinish || scored.hit.score !== left) continue;
+        const penalty = finishPenaltyOf(target, scored);
+        if (route === null || penalty < route.penalty) {
+          route = { darts: [target], penalties: [penalty], penalty };
+        }
+      }
+      return route;
+    }
+    // The bull is the last choice of a finish, so when it is the best there is no other.
+    const last = solverAt(left).find(left, 1);
+    if (last === null || (noBull && last.darts[0]?.bed === "bull")) return null;
+    return { darts: last.darts, penalties: [last.penalty], penalty: last.penalty };
+  };
+
+  const longer = (left: number, count: number, noBull: boolean, under: number): Route | null => {
+    const solver = solverAt(left);
+    const canLeaveOne = solverAt(1).finishesOne;
+    let route: Route | null = null;
+    for (const first of solver.setups) {
+      const own = solver.setupPenalty(first);
+      // The easiest come first, in board order. So a later one is only preferred with a route that is
+      // easier in all, and that leaves so much less for its other darts.
+      const spare = route === null ? Number.POSITIVE_INFINITY : route.penalty - own;
+      if (own >= under || spare <= 0) break;
+      const { hit, canFinish } = solver.scored(first);
+      const outcome = scoreDart(left, hit, canFinish, canLeaveOne);
+      if (outcome.kind !== "scored" || outcome.remaining > reach(count - 1)) continue;
+      const rest = next(hit).best(outcome.remaining, count - 1, noBull, spare);
+      if (rest === null) continue;
+      const found: Route = {
+        darts: [first, ...rest.darts],
+        penalties: [own, ...rest.penalties],
+        penalty: own + rest.penalty,
+      };
+      if (route === null || better(found.darts, found.penalties, found.penalty, route)) {
+        route = found;
+      }
+    }
+    return route;
+  };
+  return planner;
 }
 
 /** A route with each dart's penalty. */
@@ -298,10 +446,21 @@ export function doubleSplits(score: number): number {
   return splits;
 }
 
+function finishPenaltyOf(target: Target, { hit, canFinish }: ScoredHit): number {
+  if (!canFinish) return Number.POSITIVE_INFINITY;
+  if (target.bed === "bull") return BULL_PENALTY;
+  if (target.bed === "single") return SINGLE_FINISH_PENALTY;
+  if (target.bed === "outer-bull") return OUTER_BULL_FINISH_PENALTY;
+  const favourite = FAVOURITE_FINISHES.indexOf(hit.score);
+  if (favourite >= 0) return favourite;
+  return 4 + 2 * (4 - Math.min(doubleSplits(hit.score), 4));
+}
+
 function createSolver(
   geometry: BoardGeometry,
   targets: readonly Target[],
   scoredHits: readonly ScoredHit[],
+  dear: DearBeds,
 ): CheckoutSolver {
   const scored = (t: Target): ScoredHit => {
     const s = scoredHits[t.index];
@@ -312,20 +471,18 @@ function createSolver(
   const trebleScores = [
     ...new Set(targets.filter((t) => t.bed === "treble").map((t) => scored(t).hit.score)),
   ].sort((a, b) => b - a);
-  const setup = targets.map((t) =>
-    t.bed === "treble"
-      ? TREBLE_RANK_PENALTY * trebleScores.indexOf(scored(t).hit.score)
-      : SETUP_PENALTY[t.bed],
+  const singles = new Map(
+    targets.filter((t) => t.bed === "single").map((t) => [t.segment, scored(t).hit.score]),
   );
-  const finish = targets.map((t): number => {
-    const { hit, canFinish } = scored(t);
-    if (!canFinish) return Number.POSITIVE_INFINITY;
-    if (t.bed === "bull") return BULL_PENALTY;
-    if (t.bed === "single") return SINGLE_FINISH_PENALTY;
-    const favourite = FAVOURITE_FINISHES.indexOf(hit.score);
-    if (favourite >= 0) return favourite;
-    return 4 + 2 * (4 - Math.min(doubleSplits(hit.score), 4));
+  const setup = targets.map((t) => {
+    if (t.bed === "bull") return dear.bull + SETUP_PENALTY.bull;
+    if (t.bed === "double") return dear.ring + SETUP_PENALTY.double;
+    if (t.bed !== "treble") return SETUP_PENALTY[t.bed];
+    const { score } = scored(t).hit;
+    if (score <= (singles.get(t.segment) ?? 0)) return dear.ring + DOUBLE_SETUP_PENALTY;
+    return dear.ring + TREBLE_RANK_PENALTY * trebleScores.indexOf(score);
   });
+  const finish = targets.map((t) => finishPenaltyOf(t, scored(t)));
 
   const finishersByScore = new Map<number, Target[]>();
   for (const t of targets) {
@@ -407,6 +564,7 @@ function createSolver(
     finishesOne,
     scored,
     find,
+    setups: [...targets].sort((a, b) => (setup[a.index] ?? 0) - (setup[b.index] ?? 0)),
     setupPenalty: (t) => setup[t.index] ?? Number.POSITIVE_INFINITY,
     finishPenalty: (t) => finish[t.index] ?? Number.POSITIVE_INFINITY,
   };

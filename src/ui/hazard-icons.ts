@@ -82,6 +82,40 @@ const ICONS: Readonly<Record<string, readonly Shape[]>> = {
     { path: "M8 9.5 4 19M16 9.5 20 19" },
     { path: "M4 19c0 1.3 3.6 2.3 8 2.3s8-1 8-2.3-3.6-2.3-8-2.3-8 1-8 2.3z" },
   ],
+  // A board hanging askew from one nail.
+  "one-nail": [
+    { circle: [13, 3.6, 1.1], fill: true },
+    { path: "M13 3.6 6.2 9.4M13 3.6l5.6 7.2" },
+    { circle: [11.4, 14.4, 6.6] },
+    { path: "M11.4 14.4 14 8.4M11.4 14.4l5.6 3.4M11.4 14.4l-6.2 2.2" },
+  ],
+  // A sign swinging out from its bar.
+  "pub-sign": [
+    { path: "M3 3.5h18" },
+    { path: "M9 3.5 7 8.6M17.5 3.5l-2 7.9" },
+    { path: "M5 8l12.6 4.4-3 8.6L2 16.6z" },
+  ],
+  // An arrow going down under a wave.
+  "high-tide": [
+    { path: "M12 2.5v5" },
+    { path: "M2.5 11c2.4 0 2.4-2.4 4.8-2.4S9.6 11 12 11s2.4-2.4 4.7-2.4S19.1 11 21.5 11" },
+    { path: "M12 14.5V21M9 18.2l3 2.8 3-2.8" },
+    { path: "M3 16h3.5M17.5 16H21" },
+  ],
+  // A little house with a clock face and its weights.
+  "cuckoo-clock": [
+    { path: "M3 10 12 3l9 7" },
+    { path: "M5.5 8.6V17h13V8.6" },
+    { circle: [12, 11.8, 2.9] },
+    { path: "M12 10.4v1.4l1 .8M9 17v4M15 17v2.5" },
+  ],
+  // A microphone on its arm.
+  "boom-mic": [
+    { path: "M21 2.5 11.5 8" },
+    { path: "M7.5 11.5a3.6 3.6 0 0 1 7.2 0v5a3.6 3.6 0 0 1-7.2 0z" },
+    { path: "M7.5 13.8h7.2" },
+    { path: "M4 11v6M18.2 11v6" },
+  ],
 };
 
 /** For a hazard without its own icon: a warning sign. */

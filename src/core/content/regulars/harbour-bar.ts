@@ -8,6 +8,7 @@ export const HARBOUR_BAR_REGULARS: readonly Character[] = [
     name: "Una",
     role: "The beachcomber",
     about: "Finds things. Not all of them were lost.",
+    quirk: "front-runner",
     lean: "finisher",
     look: {
       backdrop: { pattern: "scales", colour: "#d8b07e", mark: "#e6c599" },
@@ -63,6 +64,7 @@ export const HARBOUR_BAR_REGULARS: readonly Character[] = [
     name: "Hamish",
     role: "The fishmonger",
     about: "Weighs everything twice. Thumb well clear.",
+    quirk: "shuts-double",
     lean: "scorer",
     look: {
       backdrop: { pattern: "stripes", colour: "#6fa3a0", mark: "#84b5b1" },

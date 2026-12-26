@@ -67,20 +67,28 @@ Final lists will be kept as data in `src/core/content/`.
   - Sets: the Treble Club, the Double Act, the Bull Pen, the Cool Heads, the Kitty and the House Band.
   - Rule benders: _Lucky Bounce_ (a bust doesn't count, once a leg or more), _Wild Double_ (with 10 or less
     left, any bed can finish).
-- **Hazards (12):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
+- **Hazards (17):** _Power Cut_ (the lights flicker), _Sticky Floor_ (the reticle lags),
   _Merry-Go-Round_ (the board turns), _Worn-Down Bull_ (the bull shrinks), _Wrong Numbers_ (the
-  numbers swap places) and _Last Call_ (the timer is shorter) can turn up in several venues. The
-  other six are at home in one: _Jukebox_ (the sway keeps time with the record) and _Smoke Break_
-  (smoke drifts over the board) in the Back Room, _Heavy Swell_ (the board swings with the waves) at
-  the Harbour Bar, _Black Ice_ (the trebles and doubles ice over) and _Thin Air_ (the breath runs
-  short) at the Ski Lodge, and _Spotlight_ (the board is dark outside one pool of light) at the
-  League Final.
-- **Rule twists (10):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
+  numbers swap places), _Last Call_ (the timer is shorter) and _One Nail_ (the board hangs crooked and
+  rocks, until darts on the high side level it) can turn up in several venues. The
+  other ten are at home in one: _Jukebox_ (the sway keeps time with the record), _Smoke Break_
+  (smoke drifts over the board) and _Swinging Sign_ (the pub's sign swings across the board) in the
+  Back Room, _Heavy Swell_ (the board swings with the waves) and _High Tide_ (water over the foot of
+  the board drags darts down) at the Harbour Bar, _Black Ice_ (the trebles and doubles ice over),
+  _Thin Air_ (the breath runs short) and _Cuckoo Clock_ (the hand jumps when the bird calls) at the Ski
+  Lodge, and _Spotlight_ (the board is dark outside one pool of light) and _On the Air_ (a microphone
+  dips over the top of the board) at the League Final.
+- **Rule twists (17):** _Happy Hour_ (double gold for your first visits), _Side Bet_ (one segment
   pays extra), _Short Leg_ (301), _Long Night_ (701), _Closing Time_ (nine seconds a visit), _Head
   Start_ (the rival starts 40 ahead, and the win pays more), _Winner Stays On_ (a visit of 100 or
   more throws again, the rival's too), _Quiet Night_ (no hazards, narrower trebles and
   doubles), _Any Way Home_ (any bed can finish), _Rowdy House_ (the louder the crowd, the more darts pay
-  and the hand sways).
+  and the hand sways), _Knock First_ (301, but nothing counts before a double or the bull), _Hot
+  Potato_ (one number counts double for a visit and nothing the next, for each player), _Eye Opener_ (a
+  first dart in the bull or the 25 doubles the rest of the visit), _After You_ (whoever has more left
+  throws next, twice running at most), _Elbow Room_ (a visit of 100 or more puts 20 back on the other
+  player), _Topsy-Turvy_ (singles count double with more than 20 left, trebles once) and _Dead Centre_
+  (only the 25 or the bull ends the leg, and anything that ends it with less than 25 left).
 - **Starting styles (4):** the set of darts a run is started with. _House Darts_ (plain, open from the
   start), _The Old Pair_ (two darts a visit, a steady hand and rings twice as wide), _The Handful_ (four
   darts a visit, a shakier hand and narrower rings) and _The All-Weathers_ (hazards hardly
@@ -88,11 +96,20 @@ Final lists will be kept as data in `src/core/content/`.
 - **Venues (4 for v1):** the Back Room, the Harbour Bar (the board sways with the waves), the Ski
   Lodge (the board ices over), and the League Final hall. Each has one or two signature hazards.
 - **Opponents (about 20, plus 4 bosses):** each has banter lines and a portrait, and plays at the
-  scoring and finishing of the leg they turn up on. Some have a habit: _Same Old Double_ (holds out
+  scoring and finishing of the leg they turn up on. Nearly everyone has a habit or a strength. The
+  eight habits each have an answer: _Same Old Double_ (holds out
   for one double, and is put off when you hit that number, but not twice running), _Shuts Up Shop_ (a number you hit twice
   scores nothing in your next visit), _Unlucky Number_ (goes to pieces when you hit it) and _Copycat_
-  (every other visit, when playing for score, throws at whatever number your last dart hit; a visit
-  that goes for a finish throughout copies nothing and doesn't count as one).
+  (every other visit, when playing for score, throws the first two darts at whatever number your last
+  dart hit, and straighter than usual; a visit that goes for a finish throughout copies nothing and
+  doesn't count as one), _Quiet, Please_ (goes wide
+  for a visit when your last dart hits a double or either bull), _Ill Wind_ (after a few
+  calm visits your aim sways more every visit, until either bull shuts the window for a while), _Seen
+  It Before_ (settles when you repeat a number in a visit, and goes wide when every dart hits a different
+  one) and _Double Booked_ (double 20 scores but doesn't finish your leg, and is striped on the board). The
+  five strengths ask for no answer: _Slow Starter_, _Easily Rattled_ (by 100 or more without a bust,
+  upgrades aside), _Closer_, _Front Runner_ and _Warms Up_. The two cards of a leg never have the same one,
+  as long as the venue has somebody else.
 - **Bosses' house rules (4):** _Last Orders_ (trebles move your visit's clock, the landlady's down and
   yours up), _Closed for Inspection_ (a quarter of the board is shut, and moves on every round),
   _Second Helpings_ (two darts in one number feed the lodge keeper, who then throws far better) and
@@ -295,11 +312,12 @@ upgrade that needs more darts than the run's style throws isn't rolled either (`
 `src/core/content/shop.ts`).
 
 **Upgrades that look at the visit.** Those in `src/core/content/visit-factories.ts` go by the dart before,
-the dart's place in the visit or the last visit. What scores more does so only with more than 170 left, and a
-bonus that would bust the player isn't given. What such an upgrade remembers must follow from the darts
+the dart's place in the visit or the last visit. What scores more does so only with more than 170 left. It
+runs after the leg's own rules, so a bonus that would bust the player isn't given, whatever a twist makes of the
+dart. What such an upgrade remembers must follow from the darts
 thrown, and a save that says otherwise is refused. One that finishes by a dart's place in the visit says so
 (`scoresByDart`), and the checkout hint then plans each dart of its route by its own scoring
-(`EffectPipeline.outlook`). A leg won by a _Shanghai_ from above 170 counts as a checkout of 170 for the gold,
+(`routePlan`). A leg won by a _Shanghai_ from above 170 counts as a checkout of 170 for the gold,
 the crowd and the records. `upgrade-legs.test.ts` plays legs with random cases, hazards, twists and quirks to
 the end, and checks that each dart did what the pointer said it would.
 
@@ -420,7 +438,7 @@ version 13 save on as it is and refuses the values that version 13 never wrote.
 
 - **Twins** (`twins.test.ts`): a leg that is saved and loaded after every step that saves goes dart for
   dart like the same leg played straight through. The legs are put together from the registries, so new
-  upgrades, hazards, twists, habits and house rules are in it on their own. Anything else a leg or a run
+  upgrades, hazards, twists, habits, strengths and house rules are in it on their own. Anything else a leg or a run
   can be played with, such as the night, a spare leg or Flick, gets a line in `DIMENSIONS` (`legs.ts`).
 - **Old saves** (`old-saves.test.ts`): `sets/` has real saves of every version from 6 on, written by the
   game's code of that version. They load, keep what they had, get for every newer field what their
@@ -460,7 +478,7 @@ What to run, and when:
 - `pnpm saves:long` for a review of anything a save holds. It plays far more legs, whole runs and damaged
   files than `pnpm test`, in about three minutes.
 
-197 older saves end differently today, most of them by the balance pass (M4.T7), which changed the
+211 older saves end differently today, most of them by the balance pass (M4.T7), which changed the
 numbers of most upgrades, three of the set bonuses and two habits. `ends.json` names for each save the
 smallest set of the pass's changes that gives today's end, found by trying every smaller one. Before it 27
 had moved. Version 8 moved 21 of those: seven by its set bonuses, four by its board for each player, six by
@@ -469,6 +487,10 @@ The starting styles (#27) moved eight, two of which had moved before: seven by r
 the edge of the ring, and one by a pull that follows a swinging board.
 Rounding halves up exactly (M6.T4, `wholeScore`) moved 37, 22 of them for the first time: the same darts
 and gold, and one point more of run score.
+The hazards and twists (M7.T5) changed the ends of 41, 16 of them for the first time, by two things. A dart
+sticks the moment its flight is over and no longer at the end of that step, so it meets a moving board a little
+earlier: 25. The copycat throws straighter at the number it copies, and only with the first two darts of a visit:
+16. Two more end again as they did when they were written, which leaves 211.
 
 **The daily run's file.** A daily run is saved in a slot of its own (`daily`, beside `run`), so neither run
 can overwrite the other, and each has its own backup and copies of what can't be read. Its format is its
@@ -618,8 +640,8 @@ HUD lists them with an icon, a name and a level, and says what each does while i
 at level 0, which is when the player meets it. The power cut's flicker is slow dips of light,
 at most two in any second and never to black, and gentler with reduced motion (`src/render/flicker.ts`).
 
-The six any venue may have are in `src/core/content/hazards.ts`, the venues' own in
-`src/core/content/venue-hazards.ts`, and how they all build up in `hazard-build-up.ts`. The last leg
+The ones several venues may have are in `src/core/content/hazards.ts` and `one-nail.ts`, the venues' own
+in `src/core/content/venue-hazards.ts`, and how they all build up in `hazard-build-up.ts`. The last leg
 always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
 
 - **A moving board is a transform, not a geometry.** Its pose (`src/core/play/board-motion.ts`) is a
@@ -634,6 +656,17 @@ always has the _Spotlight_ (`LadderLeg.hazards`), and its other hazard is drawn.
   Neither changes where a dart lands. With reduced motion the same points are covered at the same
   moments, so the leg is as hard, but the smoke doesn't churn, the light doesn't sweep the room and
   the jukebox glows without a beat.
+- **What gets in the way** follows from the leg's clock alone as well: the sign and the microphone
+  (`src/core/play/obstacles.ts`), the water (`tide.ts`) and the cuckoo (`startle.ts`). A dart that meets the
+  sign or the microphone as it arrives drops to the floor and is a miss. Water drags a dart down, further
+  the deeper it goes in, so the checkout hint is drawn as much higher (`leadAim`). The AI holds its dart
+  while its bed is hidden, drawing nothing from its stream, and allows for the water. The simulator's bot
+  waits and leads as a player would. Reduced motion changes none of them.
+- **A board on one nail** is a turn like the merry-go-round's, on top of it, that hangs where the darts
+  left it (`tiltDeg`) and rocks round that (`rockDeg`). How it hangs is the hazard's own state.
+- **What never comes together** is a list of pairs in the ladder (`Ladder.apart`): two hazards, or a twist
+  and a hazard, habit or strength, where one would undo the other or make the other's card untrue. The draws of hazards and of cards leave them out.
+  `src/core/content/leg-mixes.test.ts` plays legs of everything else, put together at random, to their end.
 - **A change waits for the darts.** A level that goes up as a visit ends takes hold when the darts are
   pulled out (`PlayState.inForce`): the board, the picture and the player's hand change together,
   while no reticle is on show to jump (`src/core/play/visit-end.test.ts`).
@@ -664,14 +697,19 @@ The cards, the announcement and the leg's first visit say so.
 (`src/core/content/quirks.ts`), an effect that is active in the leg they play. The cast names it
 (`Character.quirk`).
 
-- A **habit** is how somebody plays, and has an answer that wins legs.
+- A **habit** is how somebody plays, and has an answer that wins legs (`quirks.ts`, `habits.ts`).
   `src/sim/quirk-answers.test.ts` plays each with the simulator's human bot, once with its answer and once without,
   and holds the answer to at least 5 legs more in 100. Both habits and
   rules reach the rival's aim, scatter and finish, and the numbers that are shut, through
   `modifyConditions`.
+- A **strength** is when somebody throws well and when they don't, and asks for no answer
+  (`strengths.ts`). The card and the HUD call it their form.
 - A **house rule** belongs to a boss. All of them come from one factory with three pieces: a shut
   quarter, a fed rival and a clock that trebles move. Each piece has the round it starts in, so a new
   rule is a new set of numbers.
+
+When a quirk begins to act, its owner has a word to say about it (`quirk-lines.ts`): each line once, and
+the same for whoever has the quirk, so a new person needs none of their own.
 
 A quirk takes hold when the darts are pulled out, and the HUD says all the time what it is and what it
 is doing (`quirkDetail`, `quirkStatus`). None makes a leg impossible, whatever the upgrades, hazards and
@@ -702,7 +740,11 @@ that lives for its leg only. _Happy Hour_, _Side Bet_ and _Rowdy House_ change w
 `modifyReward`. _Short Leg_, _Long Night_, _Head Start_ and _Winner Stays On_ are rules of the match,
 set through `modifyMatch`, which the leg resolves once before its first dart. _Closing Time_ caps the
 visit timer, _Any Way Home_ lets every ring finish for both players, and _Quiet Night_ narrows the
-trebles and doubles and keeps the leg's hazards out (`Effect.clearsHazards`). The checkout solver and the AI plan
+trebles and doubles and keeps the leg's hazards out (`Effect.clearsHazards`). Seven more
+(`src/core/content/rule-twists.ts`) bend what counts or who throws: _After You_ and _Elbow Room_ through the
+match (`MatchConfig.trailingVisits`, `shoveFrom` and `shoveBy`), the others through `scoreHit`. Where a rule
+makes a bed worth something else, the AI and the bot weigh every bed by what a dart at it scores under that
+rule (`src/core/ai/spreads.ts`). The checkout solver and the AI plan
 from whatever score is left and whatever may finish, so a twist needs nothing of its own there. Under
 _Any Way Home_ a dart may also leave 1, for the player and the rival, as long as one of their beds
 scores exactly 1 and may finish (`finishesFromOne`): with singles that score nothing, 1 is still a
@@ -845,7 +887,7 @@ scatter σ, calibrated so that the scoring and finishing stats match measured tr
 hit rates. The simulator fits σ.
 
 **The cast.** An opponent on the ladder is a character from the cast
-(`src/core/content/cast.ts`) at the average and checkout rate of the leg. The character is data: a name, a role, a habit or none, the parts and colours of a
+(`src/core/content/cast.ts`) at the average and checkout rate of the leg. The character is data: a name, a role, a habit, a strength or neither, the parts and colours of a
 portrait, and lines for a good visit, a bust and the end of a leg. The UI draws the portrait as SVG
 (`src/ui/portrait.ts`). The renderer picks the line (`src/render/banter.ts`) from the page's seed
 with a generator of its own, so banter never moves a dart. The voices are described in

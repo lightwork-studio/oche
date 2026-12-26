@@ -128,6 +128,9 @@ function throwAll(
   };
 }
 
+/** The first dart of the player's visit. */
+const HAND = { player: 0, own: true, leg: 0, index: 0, dartsAllowed: 3 } as const;
+
 const owning = (id: string, level = 1): EffectPipeline =>
   createPipeline(upgradeEffects([id], GAME_CONTENT, level > 1 ? { [id]: level } : {}));
 const together = (ids: readonly string[]): EffectPipeline =>
@@ -324,6 +327,58 @@ describe("the upgrades that change the board, the pull and the hand", () => {
       expect.closeTo(0.7, 9),
       expect.closeTo(0.4, 9),
     ]);
+  });
+});
+
+describe("the upgrades of the visit in a leg with its own rules", () => {
+  const leg = (upgrades: readonly string[], rule: string, numbers = {}): EffectPipeline =>
+    createPipeline([
+      ...upgradeEffects(upgrades, GAME_CONTENT),
+      GAME_CONTENT.createEffect(rule, rule, numbers),
+    ]);
+
+  it.each([
+    // The 20 counts double, only the bull ends the leg, the double 20 ends none, and trebles count single.
+    ["hot-potato", { segment: 20 }, "S20 D20 T20"],
+    ["dead-centre", {}, "S20 T20 D20"],
+    ["shuts-double", { segment: 20 }, "S20 T20 D20"],
+    ["topsy-turvy", {}, "T7 S7 D7"],
+  ])("a Shanghai wins the leg under %s", (rule, numbers, darts) => {
+    for (const startScore of [501, 301, 200]) {
+      const { match, mine } = throwAll(leg(["shanghai"], rule, numbers), darts, { startScore });
+      expect(match.winner, `${startScore}`).toBe(0);
+      expect(mine[0]?.darts.at(-1)?.outright, `${startScore}`).toBe(true);
+    }
+  });
+
+  it("a Shanghai of four darts wins after the bull that opens the visit", () => {
+    const pipeline = leg(["shanghai", "one-for-the-road"], "eye-opener");
+    expect(throwAll(pipeline, "25 S19 D19 T19").match.winner).toBe(0);
+  });
+
+  it("no bonus makes a bust of a dart that a twist makes worth more", () => {
+    const value = ["last-word", "two-of-a-kind", "down-the-stairs", "through-the-middle"];
+    for (const id of [...value, "all-on-red", "top-me-up", "answer-back"]) {
+      for (const twist of ["eye-opener", "hot-potato"]) {
+        const [own, plain] = [leg([id], twist), leg([], twist)];
+        for (let startScore = 260; startScore <= 420; startScore++) {
+          for (const visit of ["BULL T20 T20", "BULL BULL BULL", "T20 T20 T20", "BULL T20 T19"]) {
+            const at = `${id}, ${twist}, ${visit} from ${startScore}`;
+            const bust = ({ mine }: Played) => typeof mine[0]?.bust === "string";
+            const theirs = bust(throwAll(own, visit, { startScore }));
+            if (theirs && !bust(throwAll(plain, visit, { startScore }))) {
+              // More off with the darts before is fine. The dart that busts must do so by itself.
+              const before = throwAll(own, visit.split(" ").slice(0, 2).join(" "), { startScore });
+              const left = currentLeg(before.match).scores[0] ?? 0;
+              const dart = { ...HAND, index: 2, remaining: left };
+              const last = bed(visit.split(" ")[2] ?? "-");
+              const alone = plain.score(last, before.states, dart).hit.score;
+              expect(left - alone, at).toBeLessThan(2);
+            }
+          }
+        }
+      }
+    }
   });
 });
 

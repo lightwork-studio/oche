@@ -607,6 +607,71 @@ describe("staying at the oche", () => {
   });
 });
 
+describe("giving way to whoever is behind", () => {
+  const order = (config: Partial<MatchConfig>, codes: string): number[] =>
+    currentLeg(replay(config, darts(codes)).state).visits.map((v) => v.player);
+
+  it("lets the player with the most left throw next, so many times running", () => {
+    const visits = "T20 T20 T20 | S1 S1 S1 | S1 S1 S1 | S1 S1 S1 | S1 S1 S1";
+    expect(order({}, visits)).toEqual([0, 1, 0, 1, 0]);
+    expect(order({ trailingVisits: 1 }, visits)).toEqual([0, 1, 0, 1, 0]);
+    expect(order({ trailingVisits: 2 }, visits)).toEqual([0, 1, 1, 0, 1]);
+    expect(order({ trailingVisits: 3 }, visits)).toEqual([0, 1, 1, 1, 0]);
+  });
+
+  it("takes turns while they have as much left", () => {
+    expect(order({ trailingVisits: 2 }, "S1 S1 S1 | S1 S1 S1 | S1 S1 S1")).toEqual([0, 1, 0]);
+  });
+
+  it("refuses a number of visits that isn't one, and replays from its actions", () => {
+    for (const trailingVisits of [0, 1.5, Number.NaN]) {
+      expect(() => startMatch({ trailingVisits }), String(trailingVisits)).toThrow(RangeError);
+    }
+    const config = { trailingVisits: 2 };
+    const { state } = replay(config, darts("T20 T20 T20 | S1 S1 S1 | S1 S1"));
+    expect(replay(config, matchActions(state)).state).toEqual(state);
+  });
+});
+
+describe("shoving the others back up", () => {
+  const config = { shoveFrom: 100, shoveBy: 20 };
+
+  it("puts points back on for a visit big enough, up to where they started", () => {
+    const { state } = replay(config, darts("T20 S20 S20 | T20 S20 S19 | T20 T20 T20"));
+    // The first shove finds the rival on 501 already, and 99 shoves nobody.
+    expect(currentLeg(state).scores).toEqual([221, 422]);
+    // What a visit scored is what it scored, whatever a shove did to the score after it.
+    expect(legStats(state).map((l) => l.scored)).toEqual([280, 99]);
+    const headStart = replay({ ...config, headStart: [0, 40] }, darts("T20 T20 T20")).state;
+    expect(currentLeg(headStart).scores).toEqual([321, 461]);
+  });
+
+  it("says who went back up and by how much, and nothing when nobody did", () => {
+    const { events } = replay(
+      config,
+      darts("T20 T20 T20 | T20 S1 S1 | T20 S20 S20 | T20 S20 S20 | S1 S1 S1"),
+    );
+    expect(ofType(events, "shoved")).toEqual([
+      // The first 180 finds the rival on 501: nothing to put back.
+      { type: "shoved", leg: 0, player: 1, points: 20, scored: 100 },
+      { type: "shoved", leg: 0, player: 0, points: 20, scored: 100 },
+    ]);
+    const near = replay(config, darts("S1 S1 S1 | T20 S20 S20")).events;
+    expect(ofType(near, "shoved")).toMatchObject([{ player: 0, points: 3 }]);
+  });
+
+  it("is always less than the visit it takes, and never half set", () => {
+    for (const bad of [
+      { shoveFrom: 100 },
+      { shoveBy: 20 },
+      { shoveFrom: 20, shoveBy: 20 },
+      { shoveFrom: 0, shoveBy: 0 },
+    ]) {
+      expect(() => startMatch(bad), JSON.stringify(bad)).toThrow(RangeError);
+    }
+  });
+});
+
 describe("modified segment values", () => {
   // Segment 20 is worth 7: single 7, double 14, treble 21.
   const board = createBoardGeometry(setSegmentValue(NO_MODIFIERS, 20, 7));

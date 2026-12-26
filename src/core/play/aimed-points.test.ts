@@ -170,7 +170,9 @@ function expectAsThrown(state: PlayState, config: PlayConfig): void {
 }
 
 /** What is played against a rival, by kind or ID: what follows or changes their visits. */
-const WITH_RIVAL: ReadonlySet<string> = new Set(["habit", "rule", "twist", "answer-back"]);
+const WITH_RIVAL: ReadonlySet<string> = new Set([
+  ...["habit", "strength", "rule", "twist", "answer-back"],
+]);
 const CONTENT = GAME_CONTENT.all.map((def) => {
   const effects =
     def.kind === "upgrade"

@@ -1,6 +1,7 @@
 import { boardTargets, type Target } from "../core/ai/targets";
 import type { BoardGeometry } from "../core/board/geometry";
 import { GAME_CONTENT } from "../core/content/game";
+import type { WindState } from "../core/content/habits";
 import {
   BRACED,
   type CopycatState,
@@ -28,8 +29,12 @@ import { upgradeAim } from "./upgrade-answers";
  *   not while the HUD says they are braced.
  * - **Second Helpings**: no second dart at a number this visit has hit already. Under **Any Other
  *   Business** the same from the moment a part of the board shuts, since feeding comes after that.
+ * - **Quiet, Please**: the last dart of a visit goes at the bull.
+ * - **Ill Wind**: darts at the bull until one is in, once the HUD says the wind is worth it (`WINDY`).
+ * - **Seen It Before**: no second dart at a number this visit has hit already.
  * - **Shuts Up Shop**, **Closed for Inspection**: nothing here. No bot aims for points at a number that
  *   is shut (`chooseTarget`), and the shut ones are dark on the board.
+ * - **Double Booked**: nothing here. The bot plans its finish with the doubles that do finish.
  * - **Last Orders**: nothing here either. The bot feels the shorter clock (`human.ts`), and goes for
  *   trebles as it is.
  *
@@ -44,10 +49,17 @@ export type AimChoice = (
 
 /** The highest score three darts can finish. */
 const FINISH = 170;
-/** With this or less the opponent is close to a finish, and it is time to put them off. */
-const CLOSE = 100;
+/**
+ * With this or less the opponent is close to a finish, and it is time to put them off. From further away
+ * they often have a visit to go before it, and brace for the next one.
+ */
+const CLOSE = 60;
 /** With this or less one dart can finish. */
 const ONE_DART = 40;
+/** With more than this left a dart at the bull still leaves a finish. */
+const SOON = 90;
+/** The level of the wind from which it costs more than a dart at the bull. */
+const WINDY = 1;
 
 interface Situation extends InHand {
   readonly state: PlayState;
@@ -83,6 +95,14 @@ export const ANSWERS: Readonly<Record<string, Answer>> = Object.freeze({
     const finishing = remaining <= ONE_DART && dartsLeft === 1;
     return finishing || remaining < 3 * double + 12 ? null : bed(`T${double}`);
   },
+  "quiet-please": ({ dartsLeft, remaining, bed }) =>
+    dartsLeft === 1 && remaining > SOON ? bed("Bull") : null,
+  "ill-wind": ({ state, remaining, bed }) => {
+    // At the bull the state goes calm at once, and the wind drops with the visit.
+    const { level } = state.effects["ill-wind"] as WindState;
+    return level >= WINDY && remaining > FINISH ? bed("Bull") : null;
+  },
+  "seen-it-before": ({ remaining, spread }) => (remaining > FINISH ? spread() : null),
   "second-helpings": ({ remaining, spread }) => (remaining > FINISH ? spread() : null),
   "any-other-business": ({ state, remaining, spread }) => {
     const id = "any-other-business";
@@ -124,7 +144,7 @@ export const answering: AimChoice = (policy, state, config) => {
         geometry,
         without(hand.scorer),
         without(hand.house),
-        hand.steps,
+        hand.plan,
       ),
   };
   return answer(at) ?? own();

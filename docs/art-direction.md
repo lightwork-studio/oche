@@ -71,6 +71,10 @@ the shape round the board, the wall's colour and the second light.
   The ice lies only on what the rings have lost, so it never covers a bed that scores. In a swell the
   lifebuoy swings with the board. The jukebox lights the wall behind the cabinet, pink for a quick
   record and blue for a slow one, in beats of a second or longer.
+  Some get in the way, and a dart can hit them (`src/core/play/obstacles.ts`): the pub sign and the
+  microphone hang in front of the board, solid and lit like the room, and are drawn exactly where play has
+  them. A dart that meets one drops. The tide is clear enough to read every bed and number through. The
+  cuckoo clock and the nail are signs of something the hand or the board does ([`room-pieces.ts`](../src/render/hazards/room-pieces.ts)).
 - **Skins** are in [`src/render/board/skins.ts`](../src/render/board/skins.ts). They change colours
   only. A ring stands off the beds beside it by 3:1, the light and dark beds off each other and
   the numbers off the surround by 7:1. Each skin has its two ring colours in one place, for
@@ -192,9 +196,10 @@ no image files and they are sharp at any size.
 
 **A new character** is one entry in their venue's file in `src/core/content/regulars/` with an ID, a
 name of one word, a role, a line for the card, a look, the lines, a lean (better for score or at the
-doubles), and a habit if they have one. A part nobody has yet is a name in `regulars/parts.ts` and a
-drawing in [`src/ui/portrait-regulars.ts`](../src/ui/portrait-regulars.ts). The ladder then lists the ID
-among a venue's regulars. IDs are kept in saves, so they never change. A name, a look or a line can.
+doubles), and a habit or a strength (`habits.ts`, `strengths.ts`). A part nobody has yet is a name in
+`regulars/parts.ts` and a drawing in [`src/ui/portrait-regulars.ts`](../src/ui/portrait-regulars.ts).
+The ladder then lists the ID among a venue's regulars. IDs are kept in saves, so they never change. A
+name, a look or a line can.
 
 ## Palette
 
@@ -491,7 +496,8 @@ These **stay as they are**, because they are the game and not its dress. The rul
 lands with them, so a calmer picture would show the player something that isn't so:
 
 - the reticle's sway and drift, and how it follows the hand. The settings' sway assist makes it steadier;
-- a board that spins, swings or rides the heavy swell, and the darts in it;
+- a board that spins, swings, rocks on its nail or rides the heavy swell, and the darts in it;
+- the pub sign, the microphone, the height of the water and the cuckoo, which decide what a dart meets;
 - a sticky floor that holds the aim back, and the smoke and the light as they move over the board;
 - a dart's flight, which is a quarter of a second;
 - the points beside the aim, which go where the aim goes and fade with the smoke. Nothing in them moves by

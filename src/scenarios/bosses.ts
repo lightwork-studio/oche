@@ -2,6 +2,7 @@ import { GAME_CONTENT } from "../core/content/game";
 import { type Ladder, PLACEHOLDER_LADDER } from "../core/content/ladder";
 import { LEVEL_TIER } from "../core/content/tiers";
 import { NO_EFFECTS } from "../core/effects/pipeline";
+import { currentLeg } from "../core/match/match";
 import { snapshotPlay, startPlay } from "../core/play/play";
 import { createRng } from "../core/rng";
 import { autoplayInput } from "../core/run/autoplay";
@@ -104,7 +105,7 @@ const SEEDS: Readonly<Record<BossScenario, string>> = {
   landlady: "rule-8",
   harbourmaster: "rule-7",
   "lodge-keeper": "rule-4",
-  chairwoman: "rule-5",
+  chairwoman: "rule-3",
 };
 
 /** The run of the boss `id`, played to the moment that shows their rule. */
@@ -127,6 +128,41 @@ export function habitSession(): RunSession {
 
 export function habit(): SceneFactory {
   const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(habitSession().save()) });
+  return createRunScene({ storage, start: "play", profile: false });
+}
+
+/** Habits at work: whose it is, the leg of the ladder it shows on, and the moment. */
+const HABITS = {
+  /** Percy's double is striped, and the player could use it soon. */
+  "shuts-double": {
+    opponent: "vice-chair",
+    leg: 9,
+    until: (s) => midVisit(s) && (currentLeg(s.state.match).scores[PLAYER] ?? 0) <= 120,
+  },
+  /** Ilse's window has been open for long, and the player's visits run out. */
+  "ill-wind": {
+    opponent: "mountain-guide",
+    leg: 6,
+    until: (s) => midVisit(s) && s.quirkNow.some((line) => line.startsWith("Blowing a gale")),
+  },
+} as const satisfies Record<
+  string,
+  { opponent: string; leg: number; until: (session: RunSession) => boolean }
+>;
+
+export type HabitScenario = keyof typeof HABITS;
+
+/** A leg against somebody with the habit `id`, played to the moment that shows it. */
+export function habitAtWork(id: HabitScenario): RunSession {
+  const { opponent, leg, until } = HABITS[id];
+  const foe = { opponent, average: 60, checkoutRate: 0.26, quirk: id, gold: 0 };
+  const run = { ...runAt(`habit-${id}`, leg), foe, choice: null, deal: null };
+  const blows = (s: RunSession) => s.quirkNow.some((line) => line.startsWith("Blowing a gale"));
+  return playedTo(id, run, until, (s) => id === "ill-wind" && !blows(s));
+}
+
+export function habitLeg(id: HabitScenario): SceneFactory {
+  const storage = memorySaveStorage({ [RUN_SLOT]: encodeRunSave(habitAtWork(id).save()) });
   return createRunScene({ storage, start: "play", profile: false });
 }
 

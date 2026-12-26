@@ -158,6 +158,7 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     | "waiting"
     | "boss"
     | "shut"
+    | "shutDoubles"
     | "paused"
     | "held"
     | "step"
@@ -200,6 +201,9 @@ export function withGuide(game: RunGame, options: GuideOptions): RunGame {
     },
     get shut() {
       return lesson === null ? (game.shut ?? []) : [];
+    },
+    get shutDoubles() {
+      return lesson === null ? (game.shutDoubles ?? []) : [];
     },
     get paused() {
       return lesson === null ? game.paused === true : stopped();

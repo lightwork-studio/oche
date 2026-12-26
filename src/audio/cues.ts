@@ -25,6 +25,8 @@ export type PlainSound =
   | "hover"
   | "press"
   | "time-up"
+  | "cuckoo"
+  | "cuckoo-door"
   | "breathe-in"
   | "breathe-out";
 
@@ -98,6 +100,11 @@ export const HAZARD_SOUNDS: Readonly<Record<string, EffectId>> = Object.freeze({
   "iced-rings": "hazard/iced-rings",
   "thin-air": "hazard/thin-air",
   spotlight: "hazard/spotlight",
+  "one-nail": "hazard/one-nail",
+  "pub-sign": "hazard/pub-sign",
+  "high-tide": "hazard/high-tide",
+  "cuckoo-clock": "hazard/cuckoo-clock",
+  "boom-mic": "hazard/boom-mic",
 });
 
 /** Which made sound answers `cue`. */

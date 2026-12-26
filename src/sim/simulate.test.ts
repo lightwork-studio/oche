@@ -176,7 +176,10 @@ describe("a batch's tasks", { timeout: 60_000 }, () => {
     }
   });
 
-  it("are played again by a bot that wants a build, which holds it more often", () => {
+  // Some 26 whole runs, more than twice what the others here play.
+  it("are played again by a bot that wants a build, which holds it more often", {
+    timeout: 180_000,
+  }, () => {
     const args: SimArgs = { runs: 6, skills: [5], seed: "w", probes: 0, profile: "full" };
     const wants = ["fat-wire", "wide-lane"];
     const plain = simulate(args).skills[0];

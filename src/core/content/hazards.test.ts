@@ -56,7 +56,7 @@ function buildUp(effect: Effect, visits: number, seed = "build"): EffectState[] 
 const levels = (states: EffectState[]) => states.map((s) => (s as HazardState).level);
 
 describe("the hazards", () => {
-  it("are twelve, the first six and the venues' own, as hazard content the game loads", () => {
+  it("are seventeen, the first six, one more of the board's and the venues' own, as hazard content the game loads", () => {
     expect(GAME_CONTENT.ofKind("hazard").map((d) => [d.id, d.name])).toEqual([
       ["spinning-board", "Merry-Go-Round"],
       ["shrinking-bull", "Worn-Down Bull"],
@@ -64,14 +64,19 @@ describe("the hazards", () => {
       ["sticky-floor", "Sticky Floor"],
       ["shuffled-numbers", "Wrong Numbers"],
       ["last-call", "Last Call"],
+      ["one-nail", "One Nail"],
       ["jukebox", "Jukebox"],
       ["smoke-bank", "Smoke Break"],
       ["heavy-swell", "Heavy Swell"],
       ["iced-rings", "Black Ice"],
       ["thin-air", "Thin Air"],
       ["spotlight", "Spotlight"],
+      ["pub-sign", "Swinging Sign"],
+      ["high-tide", "High Tide"],
+      ["cuckoo-clock", "Cuckoo Clock"],
+      ["boom-mic", "On the Air"],
     ]);
-    expect(HAZARD_CONTENT).toHaveLength(12);
+    expect(HAZARD_CONTENT).toHaveLength(17);
   });
 
   it("start each leg absent, build up a level every two of the player's visits, and stop at the cap", () => {
@@ -226,8 +231,9 @@ describe("hazard states from a save", () => {
 
   it("take only what the hazard's own visits build up to, up to its cap", () => {
     for (const id of HAZARD_CONTENT.map((d) => d.id)) {
-      const places = id === "shuffled-numbers" ? { places: [...SHUFFLED] } : {};
-      const unshuffled = id === "shuffled-numbers" ? { places: [...IDENTITY] } : {};
+      const hang = id === "one-nail" ? { hang: 0 } : {};
+      const places = id === "shuffled-numbers" ? { places: [...SHUFFLED] } : hang;
+      const unshuffled = id === "shuffled-numbers" ? { places: [...IDENTITY] } : hang;
       expect(read(id, { visits: 0, level: 0, ...unshuffled }), id).not.toThrow();
       expect(read(id, { visits: 5, level: 2, ...places }), id).not.toThrow();
       expect(read(id, { visits: 40, level: 3, ...places }), id).not.toThrow();

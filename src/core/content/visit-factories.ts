@@ -10,6 +10,7 @@ import {
 import { wholeScore } from "../effects/pipeline";
 import type { Dart, Visit } from "../match/match";
 import type { ScoredHit } from "../match/rules";
+import { QUIRK_PRIORITY } from "./quirk-parts";
 import { defineFactory, type EffectFactory } from "./schema";
 import { numberHit, ringPull, STATELESS, steadied } from "./upgrade-factories";
 
@@ -29,11 +30,12 @@ import { numberHit, ringPull, STATELESS, steadied } from "./upgrade-factories";
  */
 
 /**
- * After every scale, before anything that sets a score outright. Each kind of bonus has its own place
+ * After everything else that changes what a dart scores, the leg's rules included: a twist that doubles a
+ * dart after its bonus was found safe could bust the player with it. Each kind of bonus has its own place
  * from here on: which of two is still given close to a bust depends on their order, and that must not
  * hang on their IDs.
  */
-const BONUS = PRIORITY.scale + 20;
+const BONUS = QUIRK_PRIORITY + 20;
 
 const ABOVE = { min: 170, max: 1000, integer: true } as const;
 const FACTOR = { min: 1, max: 4 } as const;
@@ -96,13 +98,15 @@ function chainScore(
   priority: number,
   follows: (before: number, now: number) => boolean,
 ): EffectFactory {
+  /** No dart leaves this: it is what the hint takes for the best there could be (`Effect.atBest`). */
+  const ANY = "any";
   return defineFactory({
     type,
     priority,
     scope: "player",
     numbers: { above: ABOVE, factor: FACTOR },
     create: ({ id, priority, scope, numbers }) =>
-      defineEffect<number | null>({
+      defineEffect<number | typeof ANY | null>({
         id,
         priority,
         scope,
@@ -118,10 +122,13 @@ function chainScore(
           return state !== null &&
             now !== null &&
             dart.remaining > numbers.above &&
-            follows(state, now)
+            (state === ANY || follows(state, now))
             ? raised(s, s.hit.score * numbers.factor, dart)
             : s;
         },
+        stateAfter: (hit) => numberHit(hit),
+        stateCountsAbove: numbers.above,
+        atBest: ANY,
         onDartLanded: (landed, { state, dart }) => (dart.own ? numberHit(landed.hit) : state),
         onVisitEnd: (visit, { state, owner }) => (visit.player === owner ? null : state),
         onLegEnd: () => null,
@@ -418,12 +425,12 @@ function bedName({ ring, segment }: Hit): string | null {
 /**
  * Rules: a visit with a single, a double and a treble of the same number wins the leg. The dart that
  * makes it takes off all that is left, and may finish. The state is the beds the visit has hit. It has
- * the last word on a dart, and gives nothing for a number that is shut, nor on 1, which a player could
- * otherwise be left on.
+ * the last word on a dart, after the leg's rules too, so nothing makes a bust of a leg it has won. It gives
+ * nothing for a number that is shut, nor on 1, which a player could otherwise be left on.
  */
 export const shanghai = defineFactory({
   type: "shanghai",
-  priority: PRIORITY.rules + 50,
+  priority: QUIRK_PRIORITY + 50,
   scope: "player",
   numbers: {},
   create: ({ id, priority, scope }) =>

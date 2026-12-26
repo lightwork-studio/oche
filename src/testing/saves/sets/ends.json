@@ -3,7 +3,11 @@
     "commit": "c7baf0065f",
     "core": "cc903fa13206ccfbed9210cf77cab6ae48b614aa",
     "ends": {
-      "v6-1 leg 5 start": "lost, 14 darts, 20 to 0 left, 97 gold, 4565 points, darts 2a6472cf",
+      "v6-1 leg 5 start": {
+        "then": "lost, 14 darts, 20 to 0 left, 97 gold, 4565 points, darts 2a6472cf",
+        "now": "lost, 15 darts, 32 to 0 left, 101 gold, 4600 points, darts b24e0531",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v6-1 leg 1 lost": "lost",
       "v6-13 leg 6 start": {
         "then": "lost, 18 darts, 51 to 0 left, 214 gold, 6126 points, darts 14ff1c70",
@@ -23,11 +27,7 @@
         "why": "Version 8 (#7) gave each player a board of their own, so the rival no longer throws at the wider rings of the player's upgrades."
       },
       "v6-10 leg 7 try 2 step 81": "won, 21 darts, 0 to 55 left, 527 gold, 7227 points, darts fd5f8fda",
-      "v6-1 leg 6 try 2 step 1678": {
-        "then": "lost, 21 darts, 6 to 0 left, 348 gold, 5525 points, darts cc41841f",
-        "now": "lost, 18 darts, 43 to 0 left, 344 gold, 5476 points, darts 60b8b8c6",
-        "why": "The balance pass (M4.T7) changed Chalked Fingers and Fresh Flights."
-      },
+      "v6-1 leg 6 try 2 step 1678": "lost, 21 darts, 6 to 0 left, 348 gold, 5525 points, darts cc41841f",
       "v6-1 leg 1 try 1 step 2232": "won, 20 darts, 0 to 268 left, 54 gold, 786 points, darts 7e55b2be",
       "v6-1 leg 6 try 4 step 554": {
         "then": "lost, 18 darts, 39 to 0 left, 370 gold, 5791 points, darts 440da884",
@@ -54,8 +54,8 @@
       },
       "v6-1 leg 4 try 20 step 1232": {
         "then": "lost, 16 darts, 22 to 0 left, 182 gold, 4056 points, darts 38ce059c",
-        "now": "lost, 16 darts, 22 to 0 left, 182 gold, 4056 points, darts 87189dfa",
-        "why": "Version 8 (#7) gave each player a board of their own, so the rival no longer throws at the wider rings of the player's upgrades."
+        "now": "lost, 15 darts, 37 to 0 left, 174 gold, 4031 points, darts 05c93861",
+        "why": "Version 8 (#7) gave each player a board of their own, so the rival no longer throws at the wider rings of the player's upgrades. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v6-1 leg 5 shop, bought": "won, 23 darts, 0 to 72 left, 202 gold, 5464 points, darts e08e9368",
       "v6-1 leg 6 picked": {
@@ -165,8 +165,8 @@
       },
       "v7-14 leg 8 try 3 step 1420": {
         "then": "lost, 28 darts, 18 to 0 left, 549 gold, 8382 points, darts d3285c42",
-        "now": "lost, 28 darts, 18 to 0 left, 552 gold, 8394 points, darts 614a6d65",
-        "why": "Version 8 (#7) gave the upgrades set bonuses. The balance pass (M4.T7) changed Slow Pulse, Fat Wire and the Cool Heads."
+        "now": "lost, 31 darts, 18 to 0 left, 555 gold, 8412 points, darts b199cce3",
+        "why": "Version 8 (#7) gave the upgrades set bonuses. The balance pass (M4.T7) changed Slow Pulse, Fat Wire and the Cool Heads. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v7-1 leg 3 after the shop": {
         "then": "won, 11 darts, 0 to 386 left, 128 gold, 3199 points, darts a67e2c2a",
@@ -232,8 +232,8 @@
     "ends": {
       "v8-1 leg 4 start": {
         "then": "lost, 33 darts, 30 to 0 left, 350 gold, 5667 points, darts ab5701ae",
-        "now": "lost, 31 darts, 2 to 0 left, 343 gold, 5684 points, darts 0d78d253",
-        "why": "The balance pass (M4.T7) changed Fresh Flights."
+        "now": "lost, 33 darts, 10 to 0 left, 352 gold, 5709 points, darts a6c3c66d",
+        "why": "The balance pass (M4.T7) changed Fresh Flights. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v8-1 leg 1 lost": "lost",
       "v8-2 leg 6 try 1 step 859": {
@@ -282,8 +282,8 @@
       },
       "v8-1 leg 6 picked": {
         "then": "lost, 36 darts, 10 to 0 left, 669 gold, 6876 points, darts 961ddd68",
-        "now": "lost, 35 darts, 16 to 0 left, 646 gold, 6857 points, darts 130c0d27",
-        "why": "The balance pass (M4.T7) changed Sticky Floor and Happy Hour. A leg that hasn't started takes today's numbers."
+        "now": "lost, 35 darts, 16 to 0 left, 646 gold, 6857 points, darts f10e44f8",
+        "why": "The balance pass (M4.T7) changed Sticky Floor and Happy Hour. A leg that hasn't started takes today's numbers. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v8-2 leg 7 shop, bought": {
         "then": "won, 15 darts, 0 to 126 left, 777 gold, 8795 points, darts 30e1fe30",
@@ -321,7 +321,7 @@
       "v8-13 leg 4 try 1 step 3956": {
         "then": "lost, 33 darts, 6 to 0 left, 188 gold, 4047 points, darts d7ad6e03",
         "now": "won, 34 darts, 0 to 4 left, 227 gold, 4054 points, darts 73f932a8",
-        "why": "Lucky Bounce forgives a bust more a leg (M7.T4)."
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5). Lucky Bounce forgives a bust more a leg (M7.T4)."
       },
       "v8-29 leg 8 start": {
         "then": "won, 16 darts, 0 to 20 left, 520 gold, 9976 points, darts 14d5ac65",
@@ -340,8 +340,8 @@
       },
       "v8-23 leg 4 start": {
         "then": "lost, 33 darts, 22 to 0 left, 162 gold, 4955 points, darts aea18dab",
-        "now": "lost, 32 darts, 6 to 0 left, 163 gold, 5040 points, darts 075813b1",
-        "why": "The balance pass (M4.T7) changed Day Shift."
+        "now": "lost, 32 darts, 6 to 0 left, 163 gold, 5040 points, darts df7cd7ca",
+        "why": "The balance pass (M4.T7) changed Day Shift. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v8-25 leg 6 start": {
         "then": "lost, 18 darts, 30 to 0 left, 351 gold, 6231 points, darts 66c30955",
@@ -388,8 +388,8 @@
       "v9-14 leg 5 try 1 step 592": "lost, 23 darts, 18 to 0 left, 124 gold, 4819 points, darts ee42ca5a",
       "v9-11 leg 4 try 1 step 547": {
         "then": "lost, 23 darts, 26 to 0 left, 267 gold, 4823 points, darts 14068e5b",
-        "now": "lost, 21 darts, 6 to 0 left, 263 gold, 4897 points, darts 8bbaa24d",
-        "why": "The balance pass (M4.T7) changed Slow Pulse and the Cool Heads."
+        "now": "lost, 24 darts, 6 to 0 left, 269 gold, 4899 points, darts 747b911d",
+        "why": "The balance pass (M4.T7) changed Slow Pulse and the Cool Heads. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v9-10 leg 6 try 1 step 1507": "lost, 27 darts, 231 to 0 left, 572 gold, 6483 points, darts e4caf598",
       "v9-1 leg 8 try 1 step 1157": "won, 13 darts, 0 to 111 left, 758 gold, 9256 points, darts 953f51a0",
@@ -539,8 +539,8 @@
       "v10-9 leg 3 try 1 step 162": "won, 17 darts, 0 to 174 left, 157 gold, 4102 points, darts 0a89a95d",
       "v10-1 leg 6 try 1 step 1664": {
         "then": "lost, 27 darts, 81 to 0 left, 411 gold, 6396 points, darts 0058aef0",
-        "now": "lost, 27 darts, 113 to 0 left, 411 gold, 6328 points, darts d57607f3",
-        "why": "The balance pass (M4.T7) changed Day Shift."
+        "now": "lost, 27 darts, 120 to 0 left, 411 gold, 6302 points, darts 734d8ea1",
+        "why": "The balance pass (M4.T7) changed Day Shift. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v10-8 leg 6 try 1 step 1187": "lost, 24 darts, 7 to 0 left, 209 gold, 5413 points, darts 60378692",
       "v10-14 leg 7 try 4 step 1799": "lost, 22 darts, 23 to 0 left, 539 gold, 9486 points, darts 3161e9ee",
@@ -644,8 +644,8 @@
       },
       "v10-26 leg 5 start": {
         "then": "lost, 27 darts, 53 to 0 left, 117 gold, 6637 points, darts f594b972",
-        "now": "lost, 26 darts, 8 to 0 left, 144 gold, 6862 points, darts c4121861",
-        "why": "The balance pass (M4.T7) changed Top Shelf Only."
+        "now": "lost, 23 darts, 8 to 0 left, 144 gold, 6862 points, darts 71441025",
+        "why": "The balance pass (M4.T7) changed Top Shelf Only. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v10-15 leg 3 start": {
         "then": "won, 14 darts, 0 to 287 left, 138 gold, 3364 points, darts 9467ab34",
@@ -683,8 +683,8 @@
       },
       "v11-4 leg 4 try 1 step 71": {
         "then": "won, 38 darts, 0 to 2 left, 167 gold, 4300 points, darts 2f5a9957",
-        "now": "won, 38 darts, 0 to 2 left, 167 gold, 4300 points, darts f3bcb58a",
-        "why": "The balance pass (M4.T7) changed Friendly Neighbour."
+        "now": "won, 38 darts, 0 to 2 left, 167 gold, 4300 points, darts 60ecd6db",
+        "why": "The balance pass (M4.T7) changed Friendly Neighbour. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v11-5 leg 7 try 1 step 315": "lost, 27 darts, 42 to 0 left, 652 gold, 8168 points, darts 2858a572",
       "v11-10 leg 9 try 1 step 762": {
@@ -720,8 +720,8 @@
       },
       "v11-10 leg 11 try 1 step 541": {
         "then": "lost, 30 darts, 111 to 0 left, 983 gold, 12065 points, darts 8f9a18d0",
-        "now": "lost, 33 darts, 47 to 0 left, 995 gold, 12193 points, darts 7932d45e",
-        "why": "The balance pass (M4.T7) changed Copycat."
+        "now": "lost, 24 darts, 199 to 0 left, 968 gold, 11874 points, darts 2cb93cd1",
+        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
       },
       "v11-7 leg 13 try 2 step 2329": "won, 16 darts, 0 to 107 left, 1426 gold, 15190 points, darts 0956ab13",
       "v11-1 leg 5 try 1 step 1796": {
@@ -745,8 +745,8 @@
       "v11-1 leg 7 try 1 step 1884": "won, 13 darts, 0 to 120 left, 611 gold, 7325 points, darts a2c8874b",
       "v11-4 leg 4 try 12 step 425": {
         "then": "lost, 39 darts, 3 to 0 left, 152 gold, 4360 points, darts 1a447ee8",
-        "now": "won, 39 darts, 0 to 2 left, 177 gold, 4373 points, darts 07bbb8df",
-        "why": "The balance pass (M4.T7) changed Friendly Neighbour."
+        "now": "won, 39 darts, 0 to 2 left, 177 gold, 4373 points, darts 44e5b40c",
+        "why": "The balance pass (M4.T7) changed Friendly Neighbour. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v11-1 leg 5 shop, bought": {
         "then": "won, 22 darts, 0 to 374 left, 362 gold, 5292 points, darts 58f069cd",
@@ -767,8 +767,8 @@
       "v11-7 leg 13 won": "won",
       "v11-4 leg 4 try 13 step 430": {
         "then": "lost, 37 darts, 26 to 0 left, 153 gold, 4359 points, darts 1dddf237",
-        "now": "lost, 37 darts, 22 to 0 left, 156 gold, 4367 points, darts 39735975",
-        "why": "The balance pass (M4.T7) changed Friendly Neighbour."
+        "now": "lost, 37 darts, 22 to 0 left, 156 gold, 4367 points, darts a717c66a",
+        "why": "The balance pass (M4.T7) changed Friendly Neighbour. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v11-5 leg 2 shop, bought": {
         "then": "won, 16 darts, 0 to 130 left, 103 gold, 2385 points, darts c9ef71e8",
@@ -777,8 +777,8 @@
       },
       "v11-2 leg 5 try 1 step 1961": {
         "then": "won, 22 darts, 0 to 230 left, 252 gold, 4934 points, darts 15810351",
-        "now": "won, 19 darts, 0 to 251 left, 254 gold, 4935 points, darts fdf0e769",
-        "why": "#27 let ring pulls, here Chalk Line, follow the board as it swings in a heavy swell. The balance pass (M4.T7) changed Chalked Fingers."
+        "now": "won, 18 darts, 0 to 294 left, 265 gold, 4980 points, darts 030df9f0",
+        "why": "#27 let ring pulls, here Chalk Line, follow the board as it swings in a heavy swell. The balance pass (M4.T7) changed Chalked Fingers. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v11-7 leg 9 try 1 step 245": {
         "then": "lost, 21 darts, 2 to 0 left, 930 gold, 11228 points, darts c71c8d10",
@@ -822,13 +822,13 @@
       },
       "v11-10 leg 11 try 1 step 1117": {
         "then": "won, 32 darts, 0 to 97 left, 1132 gold, 12632 points, darts b79de92a",
-        "now": "lost, 24 darts, 138 to 0 left, 981 gold, 12131 points, darts b8e72954",
-        "why": "The balance pass (M4.T7) changed Copycat."
+        "now": "lost, 24 darts, 138 to 0 left, 981 gold, 12131 points, darts 6a83dab2",
+        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
       },
       "v11-11 leg 4 start": {
         "then": "lost, 31 darts, 16 to 0 left, 177 gold, 3974 points, darts 51727f53",
-        "now": "lost, 32 darts, 20 to 0 left, 176 gold, 3999 points, darts 90071327",
-        "why": "The balance pass (M4.T7) changed Friendly Neighbour and Slow Pulse."
+        "now": "lost, 29 darts, 20 to 0 left, 175 gold, 3977 points, darts a413e896",
+        "why": "The balance pass (M4.T7) changed Friendly Neighbour and Slow Pulse. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v11-1 leg 2 try 1 step 967": "won, 13 darts, 0 to 254 left, 81 gold, 2272 points, darts c0148a4a",
       "v11-1 leg 3 try 1 step 1656": "won, 13 darts, 0 to 291 left, 229 gold, 3581 points, darts 0c7aa73e",
@@ -840,8 +840,16 @@
       "v11-3 leg 4 try 1 step 2027": "won, 16 darts, 0 to 181 left, 179 gold, 4591 points, darts 61ef2e41",
       "v11-4 leg 2 start": "won, 22 darts, 0 to 150 left, 104 gold, 2233 points, darts c45a715e",
       "v11-4 leg 2 try 1 step 381": "won, 18 darts, 0 to 202 left, 137 gold, 2514 points, darts c609a8b1",
-      "v11-4 leg 4 try 1 step 1764": "won, 32 darts, 0 to 4 left, 208 gold, 4649 points, darts b4280606",
-      "v11-4 leg 4 try 1 step 2205": "lost, 37 darts, 34 to 0 left, 157 gold, 4389 points, darts 1066c9a9",
+      "v11-4 leg 4 try 1 step 1764": {
+        "then": "won, 32 darts, 0 to 4 left, 208 gold, 4649 points, darts b4280606",
+        "now": "won, 32 darts, 0 to 4 left, 208 gold, 4644 points, darts ced21e9c",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
+      "v11-4 leg 4 try 1 step 2205": {
+        "then": "lost, 37 darts, 34 to 0 left, 157 gold, 4389 points, darts 1066c9a9",
+        "now": "lost, 37 darts, 34 to 0 left, 157 gold, 4389 points, darts d3bee3d2",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v11-5 leg 1 try 3 step 3371": "won, 29 darts, 0 to 74 left, 71 gold, 1100 points, darts 682cb675",
       "v11-5 leg 7 try 1 step 507": "lost, 27 darts, 36 to 0 left, 658 gold, 8101 points, darts 6eeeb46f",
       "v11-5 leg 7 try 1 step 1385": "lost, 27 darts, 92 to 0 left, 645 gold, 8001 points, darts f4749576",
@@ -869,21 +877,21 @@
       },
       "v11-7 leg 12 shop": {
         "then": "lost, 24 darts, 11 to 0 left, 1131 gold, 13406 points, darts d1dec56c",
-        "now": "lost, 24 darts, 11 to 0 left, 1131 gold, 13406 points, darts 3812af55",
-        "why": "The balance pass (M4.T7) changed Copycat."
+        "now": "lost, 21 darts, 28 to 0 left, 1128 gold, 13382 points, darts a93ae4e6",
+        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
       },
       "v11-7 leg 13 try 1 step 230": "won, 20 darts, 0 to 38 left, 1395 gold, 14974 points, darts 2ca61baa",
       "v11-7 leg 13 try 1 step 814": "won, 13 darts, 0 to 165 left, 1412 gold, 15166 points, darts cef81b56",
       "v11-9 leg 2 try 1 step 2583": "won, 22 darts, 0 to 221 left, 52 gold, 1938 points, darts 050d6042",
       "v11-10 leg 11 start": {
         "then": "lost, 45 darts, 38 to 0 left, 1008 gold, 12046 points, darts 01927188",
-        "now": "lost, 38 darts, 14 to 0 left, 992 gold, 12044 points, darts 79c332ac",
-        "why": "The balance pass (M4.T7) changed Copycat."
+        "now": "lost, 24 darts, 159 to 0 left, 950 gold, 11645 points, darts 52cd7bc7",
+        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
       },
       "v11-10 leg 11 try 1 step 1399": {
         "then": "won, 36 darts, 0 to 78 left, 1105 gold, 12345 points, darts bd10cfe1",
-        "now": "lost, 33 darts, 8 to 0 left, 1007 gold, 12316 points, darts 90151c79",
-        "why": "The balance pass (M4.T7) changed Copycat."
+        "now": "won, 36 darts, 0 to 8 left, 1115 gold, 12345 points, darts 2b18c07f",
+        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5). Tip Jar pays 15% of the gold held, up to 40, where it paid 10%, up to 30 (M7.T4)."
       },
       "v11-17 leg 5 start": {
         "then": "lost, 21 darts, 14 to 0 left, 351 gold, 6307 points, darts e3d12603",
@@ -914,8 +922,8 @@
       "v11-20 leg 8 start": "won, 15 darts, 0 to 210 left, 429 gold, 9671 points, darts f2d74abe",
       "v11-30 leg 10 start": {
         "then": "lost, 20 darts, 18 to 0 left, 929 gold, 12633 points, darts b19671ec",
-        "now": "lost, 20 darts, 18 to 0 left, 949 gold, 12633 points, darts b19671ec",
-        "why": "The balance pass (M4.T7) changed Encore."
+        "now": "lost, 20 darts, 18 to 0 left, 949 gold, 12633 points, darts 10e511dd",
+        "why": "The balance pass (M4.T7) changed Encore. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
       },
       "v11-32 leg 3 start": {
         "then": "won, 16 darts, 0 to 232 left, 168 gold, 3194 points, darts 469eb0bb",
@@ -988,7 +996,11 @@
         "why": "The balance pass (M4.T7) changed Chalked Fingers."
       },
       "v12-1 leg 3 try 1 step 509": "won, 20 darts, 0 to 136 left, 181 gold, 3786 points, darts cd9b3ace",
-      "v12-2 leg 8 try 1 step 1735": "won, 14 darts, 0 to 233 left, 679 gold, 9618 points, darts f1519363",
+      "v12-2 leg 8 try 1 step 1735": {
+        "then": "won, 14 darts, 0 to 233 left, 679 gold, 9618 points, darts f1519363",
+        "now": "won, 14 darts, 0 to 292 left, 679 gold, 9618 points, darts 3f228d36",
+        "why": "The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
+      },
       "v12-7 leg 5 try 1 step 156": "lost, 23 darts, 2 to 0 left, 242 gold, 5024 points, darts 1877f281",
       "v12-10 leg 13 try 1 step 1243": "lost, 18 darts, 141 to 0 left, 1043 gold, 13579 points, darts d35c9603",
       "v12-1 leg 7 try 1 step 985": "won, 13 darts, 0 to 119 left, 701 gold, 8816 points, darts f09fbe03",
@@ -1126,7 +1138,11 @@
         "now": "won, 13 darts, 0 to 458 left, 234 gold, 5818 points, darts 3b7bcf86",
         "why": "The balance pass (M4.T7) changed the Treble Club."
       },
-      "v12-16 leg 4 start": "lost, 26 darts, 32 to 0 left, 240 gold, 4456 points, darts 00f2127b",
+      "v12-16 leg 4 start": {
+        "then": "lost, 26 darts, 32 to 0 left, 240 gold, 4456 points, darts 00f2127b",
+        "now": "lost, 26 darts, 32 to 0 left, 240 gold, 4456 points, darts a21adc2b",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v12-16 leg 10 start": {
         "then": "lost, 30 darts, 32 to 0 left, 640 gold, 10876 points, darts 6ff5b263",
         "now": "lost, 30 darts, 32 to 0 left, 640 gold, 10877 points, darts 6ff5b263",
@@ -1229,16 +1245,16 @@
         "why": "The balance pass (M4.T7) changed Fresh Flights. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
       },
       "v13-7 leg 4 try 2 step 1618": "lost, 13 darts, 7 to 0 left, 149 gold, 4658 points, darts 5ec13215",
-      "v13-13 leg 10 try 13 step 282": "lost, 18 darts, 149 to 0 left, 802 gold, 10268 points, darts 80e037c8",
+      "v13-13 leg 10 try 13 step 282": {
+        "then": "lost, 18 darts, 149 to 0 left, 802 gold, 10268 points, darts 80e037c8",
+        "now": "lost, 18 darts, 140 to 0 left, 802 gold, 10281 points, darts ac2fd56d",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v13-2 leg 11 try 2 step 3090": "lost, 21 darts, 78 to 0 left, 1260 gold, 9958 points, darts 66cd8eb6",
       "v13-5 leg 4 try 1 step 2785": "won, 18 darts, 0 to 320 left, 180 gold, 3982 points, darts a3a7e4eb",
       "v13-8 leg 4 try 1 step 5531": "lost, 35 darts, 30 to 0 left, 141 gold, 3473 points, darts c21afb95",
       "v13-2 leg 6 lost": "lost",
-      "v13-2 leg 7 picked": {
-        "then": "lost, 25 darts, 11 to 0 left, 601 gold, 6485 points, darts 9f4885cd",
-        "now": "lost, 21 darts, 2 to 0 left, 584 gold, 6433 points, darts b5c4d8ab",
-        "why": "The balance pass (M4.T7) changed Slow Pulse and Fresh Flights."
-      },
+      "v13-2 leg 7 picked": "lost, 25 darts, 11 to 0 left, 601 gold, 6485 points, darts 9f4885cd",
       "v13-2 leg 3 lost 1": {
         "then": "won, 13 darts, 0 to 283 left, 199 gold, 3325 points, darts 2334d507",
         "now": "won, 11 darts, 0 to 378 left, 203 gold, 3306 points, darts 332ddd40",
@@ -1259,8 +1275,8 @@
       },
       "v13-2 leg 8 try 1 step 898": {
         "then": "won, 21 darts, 0 to 139 left, 791 gold, 7415 points, darts 8937a06d",
-        "now": "won, 21 darts, 0 to 150 left, 791 gold, 7415 points, darts 298a745d",
-        "why": "The balance pass (M4.T7) changed Copycat."
+        "now": "won, 21 darts, 0 to 88 left, 791 gold, 7415 points, darts 534a6c63",
+        "why": "The balance pass (M4.T7) changed Copycat. The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
       },
       "v13-2 leg 9 try 1 step 210": {
         "then": "won, 14 darts, 0 to 308 left, 980 gold, 8477 points, darts 93e93332",
@@ -1272,7 +1288,11 @@
         "now": "lost, 24 darts, 8 to 0 left, 325 gold, 4913 points, darts f8f94a34",
         "why": "The balance pass (M4.T7) changed the Treble Club and the Cool Heads."
       },
-      "v13-10 leg 9 try 1 step 445": "lost, 40 darts, 9 to 0 left, 725 gold, 8864 points, darts a9a9e2aa",
+      "v13-10 leg 9 try 1 step 445": {
+        "then": "lost, 40 darts, 9 to 0 left, 725 gold, 8864 points, darts a9a9e2aa",
+        "now": "lost, 40 darts, 9 to 0 left, 725 gold, 8864 points, darts e10abcd9",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v13-10 leg 13 try 1 step 1049": "won, 18 darts, 0 to 16 left, 1268 gold, 13003 points, darts 2654a16e",
       "v13-13 leg 6 try 1 step 690": "lost, 22 darts, 21 to 0 left, 368 gold, 6953 points, darts 332e681c",
       "v13-14 leg 13 start": "won, 15 darts, 0 to 156 left, 1097 gold, 13292 points, darts 883070d0",
@@ -1316,20 +1336,20 @@
       "v13-2 leg 6 try 1 step 1147": "won, 31 darts, 0 to 2 left, 499 gold, 4969 points, darts 0adcf1d9",
       "v13-2 leg 8 shop": {
         "then": "won, 20 darts, 0 to 142 left, 804 gold, 7271 points, darts eeef035d",
-        "now": "won, 20 darts, 0 to 112 left, 779 gold, 7110 points, darts 248cb19c",
-        "why": "The balance pass (M4.T7) changed Slow Pulse, Fresh Flights and Copycat."
+        "now": "won, 20 darts, 0 to 40 left, 779 gold, 7110 points, darts dfd1172a",
+        "why": "The balance pass (M4.T7) changed Slow Pulse, Fresh Flights and Copycat. The copycat throws straighter at the number it copies (M7.T5)."
       },
       "v13-2 leg 8 start": {
         "then": "won, 20 darts, 0 to 112 left, 750 gold, 7197 points, darts 13fb0fa3",
-        "now": "won, 17 darts, 0 to 147 left, 759 gold, 7281 points, darts bc0ee9b3",
-        "why": "The balance pass (M4.T7) changed Slow Pulse."
+        "now": "won, 17 darts, 0 to 76 left, 759 gold, 7281 points, darts 845441e9",
+        "why": "The balance pass (M4.T7) changed Slow Pulse. The copycat throws straighter at the number it copies (M7.T5)."
       },
       "v13-2 leg 9 shop": "won, 13 darts, 0 to 308 left, 972 gold, 8419 points, darts b3316e70",
       "v13-2 leg 10 shop": "won, 21 darts, 0 to 4 left, 1083 gold, 9165 points, darts 9c65279c",
       "v13-2 leg 11 shop": {
         "then": "lost, 21 darts, 24 to 0 left, 1390 gold, 10272 points, darts c5b1a13a",
-        "now": "lost, 21 darts, 24 to 0 left, 1408 gold, 10622 points, darts 1bbd20bb",
-        "why": "The balance pass (M4.T7) changed Slow Pulse, the Cool Heads and Happy Hour. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more."
+        "now": "lost, 21 darts, 27 to 0 left, 1411 gold, 10580 points, darts fb2a25ef",
+        "why": "The balance pass (M4.T7) changed Slow Pulse, the Cool Heads and Happy Hour. A leg that hasn't started takes today's numbers. A score that is a half on paper rounds up now, also where floating point put it just below (M6.T4), so the leg pays a point more. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
       },
       "v13-4 leg 5 try 1 step 2373": "lost, 24 darts, 12 to 0 left, 263 gold, 4402 points, darts 0b303e98",
       "v13-6 leg 4 start": {
@@ -1352,13 +1372,13 @@
       },
       "v13-19 leg 10 start": {
         "then": "lost, 13 darts, 6 to 0 left, 671 gold, 11249 points, darts 3960c376",
-        "now": "won, 11 darts, 0 to 110 left, 764 gold, 11267 points, darts 7b968d07",
-        "why": "The balance pass (M4.T7) changed Encore and Wild Double."
+        "now": "won, 11 darts, 0 to 87 left, 764 gold, 11267 points, darts e497de4d",
+        "why": "The balance pass (M4.T7) changed Encore and Wild Double. The copycat throws straighter at the number it copies (M7.T5)."
       },
       "v13-19 leg 7 start": {
         "then": "lost, 29 darts, 12 to 0 left, 538 gold, 7711 points, darts ac1c3b6d",
-        "now": "lost, 22 darts, 9 to 0 left, 531 gold, 7736 points, darts e8ac76d2",
-        "why": "The balance pass (M4.T7) changed the Cool Heads. Lucky Bounce forgives a bust more a leg (M7.T4)."
+        "now": "lost, 22 darts, 9 to 0 left, 531 gold, 7736 points, darts 8081b8d6",
+        "why": "The balance pass (M4.T7) changed the Cool Heads. A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5). Lucky Bounce forgives a bust more a leg (M7.T4)."
       },
       "v13-17 leg 4 start": "lost, 24 darts, 18 to 0 left, 156 gold, 4415 points, darts 48190158",
       "v13-24 leg 4 start": {
@@ -1432,14 +1452,22 @@
       "v14-4 leg 5 try 1 step 164": "won, 17 darts, 0 to 493 left, 315 gold, 6543 points, darts 327c7d01",
       "v14-4 leg 6 try 9 step 507": "lost, 20 darts, 16 to 0 left, 237 gold, 6731 points, darts 412a68b8",
       "v14-5 leg 10 lost": "lost",
-      "v14-11 leg 11 shop": "won, 8 darts, 0 to 141 left, 1152 gold, 11687 points, darts 854f0446",
+      "v14-11 leg 11 shop": {
+        "then": "won, 8 darts, 0 to 141 left, 1152 gold, 11687 points, darts 854f0446",
+        "now": "won, 8 darts, 0 to 101 left, 1152 gold, 11687 points, darts e514b74f",
+        "why": "The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
+      },
       "v14-3 leg 3 lost": "lost",
       "v14-4 leg 6 try 28 step 446": "won, 19 darts, 0 to 68 left, 362 gold, 7259 points, darts 0ca327c8",
       "v14-5 leg 4 lost": "lost",
       "v14-7 leg 2 shop": "won, 10 darts, 0 to 280 left, 154 gold, 2261 points, darts 5c273cc3",
       "v14-5 leg 9 start": "won, 14 darts, 0 to 161 left, 790 gold, 10188 points, darts 11037525",
       "v14-11 leg 5 try 1 step 547": "won, 28 darts, 0 to 88 left, 282 gold, 5442 points, darts b5e10af2",
-      "v14-12 leg 5 start": "lost, 28 darts, 12 to 0 left, 339 gold, 4074 points, darts 1ac4162b",
+      "v14-12 leg 5 start": {
+        "then": "lost, 28 darts, 12 to 0 left, 339 gold, 4074 points, darts 1ac4162b",
+        "now": "lost, 28 darts, 12 to 0 left, 339 gold, 4074 points, darts 6409674c",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v14-1 leg 3 try 1 step 973": "won, 25 darts, 0 to 45 left, 146 gold, 3346 points, darts 88ee66c8",
       "v14-9 leg 2 try 1 step 658": "won, 19 darts, 0 to 333 left, 100 gold, 2235 points, darts fd0186c9",
       "v14-1 leg 7 try 1 step 174": "lost, 23 darts, 8 to 0 left, 259 gold, 7497 points, darts d3054ff1",
@@ -1449,20 +1477,36 @@
       "v14-14 leg 3 try 1 step 459": "won, 13 darts, 0 to 339 left, 184 gold, 3667 points, darts 841499af",
       "v14-1 leg 3 try 1 step 1605": "won, 18 darts, 0 to 257 left, 159 gold, 3476 points, darts 43fb393c",
       "v14-1 leg 4 try 1 step 2109": "won, 18 darts, 0 to 180 left, 245 gold, 4509 points, darts 957eb6e3",
-      "v14-1 leg 4 try 2 step 338": "won, 23 darts, 0 to 131 left, 245 gold, 4506 points, darts 44e7b032",
+      "v14-1 leg 4 try 2 step 338": {
+        "then": "won, 23 darts, 0 to 131 left, 245 gold, 4506 points, darts 44e7b032",
+        "now": "won, 23 darts, 0 to 106 left, 245 gold, 4506 points, darts 37aed07d",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v14-1 leg 6 try 1 step 658": "lost, 30 darts, 14 to 0 left, 255 gold, 6257 points, darts 4a043cec",
       "v14-1 leg 8 start": "won, 12 darts, 0 to 146 left, 416 gold, 8971 points, darts e7a7a360",
       "v14-1 leg 8 try 1 step 1293": "won, 12 darts, 0 to 146 left, 438 gold, 9156 points, darts db354b29",
       "v14-2 leg 2 again 1 try 1 step 4446": "won, 32 darts, 0 to 194 left, 77 gold, 1504 points, darts 3abd4027",
       "v14-2 leg 2 again 1 try 1 step 4747": "won, 31 darts, 0 to 194 left, 75 gold, 1503 points, darts 04d79006",
       "v14-2 leg 4 try 1 step 2900": "won, 18 darts, 0 to 37 left, 200 gold, 3104 points, darts ff8e2a53",
-      "v14-2 leg 4 try 1 step 4724": "lost, 24 darts, 3 to 0 left, 93 gold, 2967 points, darts 80e30517",
+      "v14-2 leg 4 try 1 step 4724": {
+        "then": "lost, 24 darts, 3 to 0 left, 93 gold, 2967 points, darts 80e30517",
+        "now": "lost, 26 darts, 3 to 0 left, 93 gold, 2967 points, darts 368cacb9",
+        "why": "A dart sticks the moment its flight is over, no longer at the end of that step, so it meets a moving board a little earlier (M7.T5)."
+      },
       "v14-3 leg 1 try 1 step 197": "won, 15 darts, 0 to 391 left, 100 gold, 1217 points, darts 4b531309",
       "v14-3 leg 1 try 1 step 989": "won, 18 darts, 0 to 340 left, 105 gold, 1255 points, darts 6ce120c8",
       "v14-3 leg 1 try 1 step 1061": "won, 18 darts, 0 to 340 left, 108 gold, 1270 points, darts 47b01a14",
       "v14-5 leg 1 lost 1": "won, 19 darts, 0 to 377 left, 100 gold, 1366 points, darts 26a1ef3c",
-      "v14-5 leg 7 try 1 step 35": "won, 19 darts, 0 to 383 left, 677 gold, 7645 points, darts a8f6ada3",
-      "v14-5 leg 7 try 1 step 2342": "won, 24 darts, 0 to 310 left, 673 gold, 7800 points, darts 7765bc52",
+      "v14-5 leg 7 try 1 step 35": {
+        "then": "won, 19 darts, 0 to 383 left, 677 gold, 7645 points, darts a8f6ada3",
+        "now": "won, 19 darts, 0 to 329 left, 677 gold, 7645 points, darts 9d62a9be",
+        "why": "The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
+      },
+      "v14-5 leg 7 try 1 step 2342": {
+        "then": "won, 24 darts, 0 to 310 left, 673 gold, 7800 points, darts 7765bc52",
+        "now": "won, 24 darts, 0 to 311 left, 673 gold, 7800 points, darts 5b21c251",
+        "why": "The copycat throws the first two darts of a visit at the number it copies, and those straighter (M7.T5)."
+      },
       "v14-5 leg 11 try 1 step 648": "won, 17 darts, 0 to 280 left, 968 gold, 13000 points, darts cb077b6d",
       "v14-5 leg 11 try 1 step 1146": "won, 17 darts, 0 to 280 left, 979 gold, 13092 points, darts dc5aa32c",
       "v14-5 leg 12 shop": "lost, 40 darts, 146 to 0 left, 1010 gold, 13719 points, darts b46bc355",
@@ -1486,8 +1530,16 @@
       },
       "v14-16 leg 6 start": "won, 23 darts, 0 to 4 left, 212 gold, 6772 points, darts df77ce6f",
       "v14-20 leg 9 start": "lost, 12 darts, 10 to 0 left, 709 gold, 10453 points, darts 0a30feac",
-      "v14-17 leg 10 start": "lost, 9 darts, 6 to 0 left, 1397 gold, 12187 points, darts 92a73b63",
-      "v14-18 leg 8 start": "won, 15 darts, 0 to 157 left, 440 gold, 8483 points, darts 78c84946",
+      "v14-17 leg 10 start": {
+        "then": "lost, 9 darts, 6 to 0 left, 1397 gold, 12187 points, darts 92a73b63",
+        "now": "lost, 6 darts, 41 to 0 left, 1391 gold, 12110 points, darts 4b21a7ee",
+        "why": "The copycat throws straighter at the number it copies (M7.T5)."
+      },
+      "v14-18 leg 8 start": {
+        "then": "won, 15 darts, 0 to 157 left, 440 gold, 8483 points, darts 78c84946",
+        "now": "won, 15 darts, 0 to 98 left, 440 gold, 8483 points, darts 3e6c84c7",
+        "why": "The copycat throws straighter at the number it copies (M7.T5)."
+      },
       "v14-44 leg 10 start": "lost, 27 darts, 20 to 0 left, 768 gold, 13330 points, darts 91341fe7",
       "v14-45 leg 2 start": "won, 12 darts, 0 to 350 left, 124 gold, 2359 points, darts c82336a0",
       "v14-45 leg 3 start": "won, 11 darts, 0 to 330 left, 216 gold, 3291 points, darts 8c9e02f8",

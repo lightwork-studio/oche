@@ -13,7 +13,7 @@ import type { ContentDef } from "./schema";
 import { jukeboxTune, VENUE_HAZARD_CONTENT } from "./venue-hazards";
 
 const BASE = calmConditions(15_000);
-const VISIT = { player: 0 } as unknown as Visit;
+const VISIT = { player: 0, darts: [] } as unknown as Visit;
 const DART: DartInfo = {
   player: 0,
   own: true,
@@ -50,6 +50,16 @@ function at(id: string, level: number, strength?: number) {
 const widthOf = (ring: { inner: number; outer: number }): number => ring.outer - ring.inner;
 
 describe("the venues' own hazards", () => {
+  it("say that the smoke and the dark are the rival's trouble too, in a note that fits", () => {
+    for (const id of ["smoke-bank", "spotlight"]) {
+      expect(GAME_CONTENT.get(id).description, id).toMatch(/for you both/);
+    }
+    // The longest that fits beside the HUD in every window with the largest text (`e2e/text-size.spec.ts`).
+    for (const { id, description } of GAME_CONTENT.ofKind("hazard")) {
+      expect(description.length, id).toBeLessThanOrEqual(91);
+    }
+  });
+
   it("jukebox: a quicker sway one visit, a slower and wider one the next", () => {
     const { amplitudeMm, frequencyHz } = DEFAULT_THROW_PARAMS.sway;
     // The state counts visits, and the record changes with each: after 2, then after 3.

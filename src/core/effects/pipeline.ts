@@ -1,4 +1,3 @@
-import type { DartScoring } from "../ai/checkout";
 import { type BoardGeometry, type BoardModifiers, createBoardGeometry } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import {
@@ -85,6 +84,7 @@ export interface EventEnv {
   readonly owner: number | null;
   /** As in `VisitContext`, for the visit the dart ends. */
   readonly followedAim?: () => boolean;
+  readonly stuck?: readonly Hit[];
 }
 
 /** Which effects' offers made a scored dart's bends. Plain data. */
@@ -149,7 +149,10 @@ export interface EffectPipeline {
    * from the middle of `board`, the one it is thrown at.
    */
   landing(point: Vec2, states: EffectStates, dart: DartInfo, rng: Rng, board: BoardGeometry): Vec2;
-  /** What the rules count for `hit`: every `scoreHit` that applies, then the whole-number round. */
+  /**
+   * What the rules count for `hit`: every `scoreHit` that applies to the bed it is scored as
+   * (`Effect.scoresAs`), then the whole-number round.
+   */
   score(hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart;
   /**
    * What one of the player's rewards pays: `base` after every `modifyReward`, with its gold and
@@ -165,14 +168,18 @@ export interface EffectPipeline {
    * states object and dart give the same scorer object, so the solver's cache finds it at once.
    */
   scorer(states: EffectStates, dart: DartInfo): HitScorer;
+  /**
+   * The states a dart that is counted as `hit` leaves for scoring the next one, by the effects that say so
+   * beforehand (`Effect.stateAfter`). The same `states` object when it changes nothing.
+   */
+  statesAfter(states: EffectStates, hit: Hit, dart: DartInfo): EffectStates;
+  /**
+   * `states` with every effect that has a `stateAfter` at its best for scoring (`Effect.atBest`), or null
+   * when one doesn't say what that is.
+   */
+  statesAtBest(states: EffectStates): EffectStates | null;
   /** The scores left where the scoring changes (`Effect.scoreSteps`), highest first, each once. */
   readonly scoreSteps: readonly number[];
-  /**
-   * How `dart` and the darts after it in the visit will be scored, for planning a finish: one entry for
-   * the dart in hand, and one more for each dart left where a dart's place in the visit counts
-   * (`Effect.scoresByDart`). Each says how the beds score now, and from each step below what is left.
-   */
-  outlook(states: EffectStates, dart: DartInfo): readonly DartScoring[];
   /**
    * The states after one dart: `events` are what the match's `reduce` returned for it, `dart` is
    * the dart as it was before, and `sources` are the bends' sources from `score`. Runs
@@ -257,7 +264,7 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     );
   }
   const effects = Object.freeze([...active].sort(compareEffects));
-  const scoring = effects.some((e) => e.scoreHit !== undefined);
+  const scoring = effects.some((e) => e.scoreHit !== undefined || e.scoresAs !== undefined);
   const scoreSteps = Object.freeze(
     [...new Set(effects.flatMap((e) => e.scoreSteps ?? []))].sort((a, b) => b - a),
   );
@@ -270,8 +277,25 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
   const applies = (effect: Effect, { own }: Pick<DartInfo, "own">): boolean =>
     own || effect.scope === "everyone";
 
+  /** The bed `hit` is scored as: its own, unless an effect says otherwise (`Effect.scoresAs`). */
+  const bedOf = (hit: Hit, states: EffectStates, dart: DartInfo): Hit => {
+    let bed = hit;
+    for (const effect of effects) {
+      if (effect.scoresAs === undefined || !applies(effect, dart)) continue;
+      const hook = effect.scoresAs.bind(effect);
+      const input = bed;
+      bed = guard(effect, "scoresAs", () => {
+        const out = hook(input, { state: stateOf(states, effect), dart });
+        assertScoredHit(scoredHit(out));
+        return out;
+      });
+    }
+    return bed;
+  };
+
   const score = (hit: Hit, states: EffectStates, dart: DartInfo): ScoredDart => {
-    let scored = freezeScored(scoredHit(hit));
+    const bed = bedOf(hit, states, dart);
+    let scored = freezeScored(scoredHit(bed));
     let forgiveBy: string | null = null;
     const added: [string, number][] = [];
     for (const effect of effects) {
@@ -308,7 +332,8 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
     const canLeaveOne = dart.canLeaveOne === true || staysOnOne(dart.remaining, points);
     return Object.freeze({
       hit: Object.freeze({
-        ring: scored.hit.ring,
+        // It is a dart in the ring it hit, whatever it is scored as, unless an effect has shut it.
+        ring: scored.hit.ring === bed.ring ? hit.ring : scored.hit.ring,
         segment: scored.hit.segment,
         score: points,
       }),
@@ -351,7 +376,6 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       return e.hazard === true && typeof level === "number" && level > 0;
     }).length;
 
-  const byDart = effects.filter((e) => e.scoresByDart === true);
   const scorerOf = (states: EffectStates, dart: DartInfo): HitScorer => {
     if (!scoring) return plainScorer;
     let byKey = scorers.get(states);
@@ -493,19 +517,22 @@ export function createPipeline(active: readonly Effect[]): EffectPipeline {
       });
     },
     scorer: scorerOf,
-    outlook(states, dart) {
-      const darts = byDart.some((e) => applies(e, dart)) ? dart.dartsAllowed - dart.index : 1;
-      const steps = scoreSteps.filter((step) => step < dart.remaining);
-      return Array.from({ length: Math.max(1, darts) }, (_, n) => {
-        const next = { ...dart, index: dart.index + n };
-        return {
-          scorer: scorerOf(states, next),
-          steps: steps.map((upTo) => ({
-            upTo,
-            scorer: scorerOf(states, { ...next, remaining: upTo }),
-          })),
-        };
-      });
+    statesAfter(states, hit, dart) {
+      let next = states;
+      for (const effect of effects) {
+        if (effect.stateAfter === undefined || !applies(effect, dart)) continue;
+        const hook = effect.stateAfter.bind(effect);
+        const before = stateOf(states, effect);
+        const after = guard(effect, "stateAfter", () => hook(hit, { state: before, dart }));
+        if (after !== before) next = Object.freeze({ ...next, [effect.id]: after });
+      }
+      return next;
+    },
+    statesAtBest(states) {
+      const planned = effects.filter((e) => e.stateAfter !== undefined);
+      if (planned.some((e) => e.atBest === undefined)) return null;
+      const best = Object.fromEntries(planned.map((e) => [e.id, e.atBest ?? null]));
+      return Object.freeze({ ...states, ...best });
     },
     afterDart(events, states, dart, env, sources = NO_SOURCES) {
       let next = states;

@@ -2,12 +2,15 @@ import type { Page } from "@playwright/test";
 import { REGULATION } from "../src/core/board/geometry";
 import { CAST } from "../src/core/content/cast";
 import { GAME_CONTENT } from "../src/core/content/game";
+import { PLACEHOLDER_LADDER } from "../src/core/content/ladder";
+import { quirkDetail } from "../src/core/content/quirks";
+import { clockPlace, viewHalf } from "../src/render/hazards/room-pieces";
 import { NOTICES } from "../src/ui/hud-model";
 import { readBoard } from "./board-pixels";
 import { countGpuWork, gpuWork } from "./gpu-work";
 import { advance, expect, readState, scenarioUrl, test, waitForReady } from "./support";
 
-/** The venues' own hazards, each with its room and how far it builds up there. */
+/** The venues' own hazards and the board on one nail, each with its room and how far it builds up there. */
 const VENUE_HAZARDS = [
   { id: "jukebox", venue: "back-room", cap: 2, atMs: 1900 },
   { id: "smoke-bank", venue: "back-room", cap: 2, atMs: 4300 },
@@ -15,6 +18,11 @@ const VENUE_HAZARDS = [
   { id: "iced-rings", venue: "ski-lodge", cap: 4, atMs: 1900 },
   { id: "thin-air", venue: "ski-lodge", cap: 4, atMs: 1900 },
   { id: "spotlight", venue: "league-final", cap: 4, atMs: 2400 },
+  { id: "one-nail", venue: "harbour-bar", cap: 3, atMs: 1900 },
+  { id: "pub-sign", venue: "back-room", cap: 2, atMs: 1980 },
+  { id: "high-tide", venue: "harbour-bar", cap: 3, atMs: 5300 },
+  { id: "cuckoo-clock", venue: "ski-lodge", cap: 4, atMs: 5400 },
+  { id: "boom-mic", venue: "league-final", cap: 4, atMs: 5200 },
 ] as const;
 
 /** The two hazards with the most to say. */
@@ -27,6 +35,14 @@ const WORDIEST = GAME_CONTENT.ofKind("hazard")
 const LONGEST_LINE = [...CAST.values()]
   .flatMap((c) => Object.values(c.banter).flat())
   .reduce((a, b) => (b.length > a.length ? b : a));
+
+/** The most a habit or a strength has to say: what to do about it, and what it is doing. */
+const HABIT = {
+  detail: (["habit", "strength"] as const)
+    .flatMap((kind) => GAME_CONTENT.ofKind(kind).map(quirkDetail))
+    .reduce((a, b) => (b.length > a.length ? b : a)),
+  status: "Blowing a gale: your aim sways",
+};
 
 /** The longest notice about a save. */
 const LONGEST_NOTICE = Object.values(NOTICES).reduce((a, b) => (b.length > a.length ? b : a));
@@ -94,9 +110,7 @@ test.describe("hazards", () => {
     expect(game.hazards).toHaveLength(1);
     const [hazard] = game.hazards;
     if (hazard === undefined) throw new Error("no hazard");
-    expect(["last-call", "sticky-floor", "power-cut", "jukebox", "smoke-bank"]).toContain(
-      hazard.id,
-    );
+    expect(PLACEHOLDER_LADDER.venues[0]?.hazards?.pool).toContain(hazard.id);
     expect(hazard).toMatchObject({ level: 0, cap: 2 });
     const item = page.getByTestId(`hazard-${hazard.id}`);
     await expect(item).toBeVisible();
@@ -194,6 +208,103 @@ test.describe("hazards", () => {
         expect
           .soft(clash, `at ${width}×${height}${notice === null ? "" : " with a notice"}`)
           .toEqual([]);
+      }
+    }
+  });
+
+  test("the cuckoo is in view beside the fullest HUD in every window", async ({ page }) => {
+    test.setTimeout(150_000);
+    // The HUD of a leg with a twist, a habit and two hazards, with a finish of three darts to go for. Where the
+    // clock hangs goes by the window alone.
+    await page.goto(scenarioUrl("twist-head-start", "1"));
+    await waitForReady(page);
+    const more = [
+      [1280, 800],
+      [1920, 1080],
+      [3440, 1440],
+      [600, 1000],
+      [900, 560],
+      // Either side of where the clock changes places, and where the left column stops growing.
+      [920, 985],
+      [940, 1000],
+      [1055, 1000],
+      [1150, 1000],
+    ] as const;
+    for (const [width, height] of [...SIZES, ...more]) {
+      await page.setViewportSize({ width, height });
+      const place = clockPlace(viewHalf(width / height, 2.37));
+      for (const textSize of ["normal", "largest"]) {
+        const covered = await page.evaluate(
+          async ({ place, line, textSize, wordiest, habit }) => {
+            const hook = window.__oche;
+            const root = document.querySelector<HTMLElement>("[data-text-size]");
+            const get = (id: string) =>
+              document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+            const [banter, hint, gold] = [get("banter"), get("checkout-hint"), get("economy")];
+            if (!hook || !root || !banter || !hint || !gold) throw new Error("the page has no HUD");
+            root.dataset.textSize = textSize;
+            banter.hidden = false;
+            banter.textContent = line;
+            // Somebody whose habit says as much as any does.
+            const [detail, doing] = [get("quirk-detail"), get("quirk-status")];
+            if (!detail || !doing) throw new Error("nobody has a habit");
+            detail.textContent = habit.detail;
+            doing.hidden = false;
+            doing.textContent = habit.status;
+            document.querySelectorAll(".hud-hazard-about").forEach((note, i) => {
+              const about = note.lastElementChild;
+              if (about !== null) about.textContent = wordiest[i]?.description ?? "";
+            });
+            // Time is frozen, so the HUD leaves the hint there. It pushes the gold panel down.
+            hint.hidden = true;
+            const { bottom: without } = gold.getBoundingClientRect();
+            hint.hidden = false;
+            hint.replaceChildren(
+              ...["OUT", "T20", "T20", "Bull"].map((label, i) => {
+                const e = document.createElement("span");
+                e.className = i > 0 ? "hud-route" : "hud-checkout-tag hud-badge hud-badge-brass";
+                e.textContent = label;
+                return e;
+              }),
+            );
+            const pushed = gold.getBoundingClientRect().bottom - without;
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            // The little door with the bird in it, as it is built (`room-pieces.ts`).
+            const at = (x: number, y: number) =>
+              hook.boardToViewport({ x: place.x + x * place.size, y: place.y + y * place.size });
+            const [a, b] = [at(-24, 84), at(24, 28)];
+            const [left, right] = [a.x * innerWidth, b.x * innerWidth];
+            const [top, bottom] = [a.y * innerHeight, b.y * innerHeight];
+            const found: string[] = [];
+            if (pushed < 15) found.push(`the hint takes only ${pushed} pixels`);
+            if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) {
+              found.push("out of the window");
+            }
+            for (const e of document.querySelectorAll<HTMLElement>(
+              [
+                "run-bar",
+                "twist",
+                "quirk",
+                "hazards",
+                "hazard-notes",
+                "turn",
+                "scoreboard",
+                "visit",
+              ]
+                .concat(["economy", "rival", "banter", "settings-button"])
+                .map((id) => `[data-testid="${id}"]`)
+                .join(),
+            )) {
+              const o = e.getBoundingClientRect();
+              if (left < o.right && right > o.left && top < o.bottom && bottom > o.top) {
+                found.push(`under ${e.dataset.testid}`);
+              }
+            }
+            return found;
+          },
+          { place, line: LONGEST_LINE, textSize, wordiest: WORDIEST, habit: HABIT },
+        );
+        expect.soft(covered, `at ${width}×${height}, ${textSize} text`).toEqual([]);
       }
     }
   });
@@ -349,7 +460,7 @@ test.describe("hazards", () => {
       const levels = async (): Promise<readonly number[]> =>
         ((await readState(page)).game?.hazards ?? []).map((h) => h.level);
       const count = GAME_CONTENT.ofKind("hazard").length;
-      expect(count).toBe(12);
+      expect(count).toBe(17);
       // Two darts in, with nothing built up yet.
       const before = await gpuWork(page, 1000);
       expect(await levels()).toEqual(Array(count).fill(0));
@@ -367,7 +478,7 @@ test.describe("hazards", () => {
       }
       // Both players have thrown with every hazard at its first level.
       expect([...seen]).toEqual(
-        expect.arrayContaining([`0 ${"1".repeat(12)}`, `1 ${"1".repeat(12)}`]),
+        expect.arrayContaining([`0 ${"1".repeat(count)}`, `1 ${"1".repeat(count)}`]),
       );
     });
   }

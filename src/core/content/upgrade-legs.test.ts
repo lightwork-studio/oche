@@ -4,6 +4,7 @@ import { NO_MODIFIERS } from "../board/geometry";
 import type { Hit } from "../board/hit-test";
 import { createPipeline } from "../effects/pipeline";
 import { currentLeg } from "../match/match";
+import { scoreDart } from "../match/rules";
 import { aimedPoints } from "../play/aimed-points";
 import {
   countHit,
@@ -26,13 +27,15 @@ import type { Vec2 } from "../vec2";
 import { ECONOMY } from "./economy";
 import { GAME_CONTENT } from "./game";
 import { maxLevel } from "./schema";
-import { STYLES } from "./styles";
+import { type Gear, STYLES } from "./styles";
 import { UPGRADE_CONTENT } from "./upgrades";
+import { VISIT_FACTORIES } from "./visit-factories";
 
 /**
  * Legs with a random case of upgrades at random levels, on a random style, with random hazards, a twist
- * and a quirk, played through play itself to the end: none stops, runs on for ever or runs away with
- * the gold, and no dart does anything but what the number at the pointer and the checkout hint said.
+ * and a quirk, and legs with every pair of an upgrade about the visit and one of those, played through play
+ * itself to the end: none stops, runs on for ever or runs away with the gold, and no dart does anything but
+ * what the number at the pointer and the checkout hint said.
  */
 
 const CASES = 200;
@@ -42,6 +45,28 @@ const LONGEST_VISIT = 9;
 /** Gold on hand at the start, enough for the Tip Jar to pay its most. */
 const GOLD = 400;
 const IDLE = { aim: null, breathe: false, throw: false };
+const idsOf = (kind: Parameters<typeof GAME_CONTENT.ofKind>[0]): string[] =>
+  GAME_CONTENT.ofKind(kind).map((d) => d.id);
+
+/** The upgrades that are about a whole visit or leg (`visit-factories.ts`). */
+const OF_THE_VISIT = UPGRADE_CONTENT.filter((d) =>
+  VISIT_FACTORIES.some((f) => f.type === d.effect.type),
+).map((d) => d.id);
+/** Everyone who changes a leg: by a habit, a strength or a house rule. */
+const QUIRKS = [...idsOf("habit"), ...idsOf("strength"), ...idsOf("rule")];
+const TWISTS = idsOf("twist");
+const HAZARDS = idsOf("hazard");
+
+/** What a case is made of. */
+interface Parts {
+  readonly style: string;
+  readonly gear: Gear;
+  readonly upgrades: readonly string[];
+  readonly levels: Readonly<Record<string, number>>;
+  readonly hazards: readonly string[];
+  readonly twist: string | null;
+  readonly quirk: string | null;
+}
 
 interface Case {
   readonly what: string;
@@ -50,8 +75,6 @@ interface Case {
 }
 
 const pick = <T>(rng: Rng, from: readonly T[]): T => from[rng.int(0, from.length - 1)] as T;
-const idsOf = (kind: Parameters<typeof GAME_CONTENT.ofKind>[0]): string[] =>
-  GAME_CONTENT.ofKind(kind).map((d) => d.id);
 
 function randomCase(rng: Rng, n: number): Case {
   const { id: style, gear } = pick(rng, STYLES);
@@ -67,12 +90,37 @@ function randomCase(rng: Rng, n: number): Case {
     const level = rng.int(1, maxLevel(GAME_CONTENT.get(id)));
     if (level > 1) levels[id] = level;
   }
-  const hazardPool = idsOf("hazard");
+  const hazardPool = [...HAZARDS];
   const hazards = Array.from({ length: rng.int(0, 2) }, () =>
     hazardPool.splice(rng.int(0, hazardPool.length - 1), 1),
   ).flat();
-  const twist = pick(rng, [null, ...idsOf("twist")]);
-  const quirk = pick(rng, [null, ...idsOf("habit"), ...idsOf("rule")]);
+  const twist = pick(rng, [null, ...TWISTS]);
+  const quirk = pick(rng, [null, ...QUIRKS]);
+  return caseOf({ style, gear, upgrades, levels, hazards, twist, quirk });
+}
+
+/**
+ * Cases that put every upgrade of the visit into a leg with every hazard, every twist and every quirk: three
+ * upgrades at a time, once through the longest of the three lists.
+ */
+function everyPair(): Case[] {
+  const { id: style, gear } = STYLES[0] as (typeof STYLES)[number];
+  const at = <T>(from: readonly T[], i: number): T => from[i % from.length] as T;
+  const rows = Math.max(QUIRKS.length, TWISTS.length, Math.ceil(HAZARDS.length / 2));
+  return Array.from({ length: Math.ceil(OF_THE_VISIT.length / 3) }, (_, g) =>
+    Array.from({ length: rows }, (_, row) =>
+      caseOf({
+        ...{ style, gear, levels: {}, upgrades: OF_THE_VISIT.slice(3 * g, 3 * g + 3) },
+        hazards: [at(HAZARDS, 2 * row), at(HAZARDS, 2 * row + 1)],
+        twist: at(TWISTS, row),
+        quirk: at(QUIRKS, row),
+      }),
+    ),
+  ).flat();
+}
+
+function caseOf(parts: Parts): Case {
+  const { gear, upgrades, levels, hazards, twist, quirk } = parts;
   const cap = 4;
   const effects = createPipeline([
     ...gearEffects(gear),
@@ -81,7 +129,7 @@ function randomCase(rng: Rng, n: number): Case {
     ...[twist, quirk].flatMap((id) => (id === null ? [] : [GAME_CONTENT.createEffect(id)])),
   ]);
   return {
-    what: JSON.stringify({ n, style, upgrades, levels, hazards, twist, quirk }),
+    what: JSON.stringify({ ...parts, gear: undefined }),
     config: {
       ...DEFAULT_PLAY_TIMING,
       board: NO_MODIFIERS,
@@ -115,13 +163,29 @@ function aimOf(state: PlayState, config: PlayConfig, rng: Rng): Vec2 {
 
 const NOTHING: Hit = { ring: "miss", segment: null, score: 0 };
 
-describe("legs with a random case of upgrades", { timeout: 120_000 }, () => {
-  it("all end, pay a bounded amount, and score every dart as the pointer said", () => {
+/** Whether a dart at `hit` would bust with nothing in the case that scores by the visit. */
+function bustsAnyway(state: PlayState, config: PlayConfig, hit: Hit): boolean {
+  const { info } = countHit(state, config, hit);
+  const others = (config.effects?.effects ?? []).filter((e) => !OF_THE_VISIT.includes(e.id));
+  const plain = createPipeline(others).score(hit, state.effects, info);
+  const rules = [plain.hit, plain.canFinish, plain.canLeaveOne] as const;
+  return scoreDart(info.remaining, ...rules).kind === "bust";
+}
+
+describe("legs with upgrades", { timeout: 240_000 }, () => {
+  const randomCases = (): Case[] => {
     const rng = createRng("upgrade-legs");
+    return Array.from({ length: CASES }, (_, n) => randomCase(rng, n));
+  };
+
+  it.each([
+    ["a random case of them", randomCases()],
+    ["each that is about the visit, with every hazard, twist and quirk", everyPair()],
+  ])("all end, pay a bounded amount, and score every dart as the pointer said: %s", (_, cases) => {
+    const rng = createRng("upgrade-throws");
     let finished = 0;
     let checked = 0;
-    for (let n = 0; n < CASES; n++) {
-      const { what, config, gold } = randomCase(rng, n);
+    for (const [n, { what, config, gold }] of cases.entries()) {
       const play = createRng(`leg-${n}`);
       let state = startPlay(config, play, [], {}, { gold, score: 0 });
       /** What each bed would do, by the state the dart left the hand in. */
@@ -156,6 +220,12 @@ describe("legs with a random case of upgrades", { timeout: 120_000 }, () => {
             expect({ points: bust ? 0 : dart.hit.score, bust }, `${what} at ${dart.scoreBefore}`)
               // A bust is said before Lucky Bounce forgives it.
               .toEqual({ points: said.points, bust: said.bust || dart.forgiven !== null });
+            // An upgrade about the visit never makes a bust of a dart that was none without it.
+            if (bust) {
+              expect(bustsAnyway(before, config, landed), `${what} at ${dart.scoreBefore}`).toBe(
+                true,
+              );
+            }
           }
           const bed = boardTargets(before.geometry).find(
             (t) => t.hit.ring === landed.ring && t.hit.segment === landed.segment,
@@ -176,8 +246,8 @@ describe("legs with a random case of upgrades", { timeout: 120_000 }, () => {
       expect(earned, what).toBeLessThan(700);
     }
     // Both players win some, and the pointer had something to say about thousands of darts.
-    expect(finished).toBeGreaterThan(CASES / 4);
-    expect(finished).toBeLessThan(CASES);
+    expect(finished).toBeGreaterThan(cases.length / 4);
+    expect(finished).toBeLessThan(cases.length);
     expect(checked).toBeGreaterThan(1000);
   });
 });

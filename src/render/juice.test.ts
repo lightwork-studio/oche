@@ -240,6 +240,40 @@ describe("cues from match events", () => {
     expect(plain.callout?.text).toBe("CHECKOUT 120");
   });
 
+  it("calls out a score that a big visit puts back up, for the one it belongs to", () => {
+    const rules = { shoveFrom: 100, shoveBy: 20 };
+    const mine = cuesFor(match(["T20", "S20", "S20", "T20", "S20"], rules)("S20"), SEATS);
+    expect(mine.callout).toEqual({ text: "YOU GO BACK UP 20", tone: "shove", you: true });
+    // It is no big moment: no crowd, no hit-stop.
+    expect(mine).toMatchObject({ crowd: null, hitStopMs: 0, madeBy: null });
+    const theirs = match(["S20", "S1", "S1", "S20", "S1", "S1", "S20", "S20"], rules);
+    expect(cuesFor(theirs("T20"), SEATS).callout).toEqual({
+      text: "THEY GO BACK UP 20",
+      tone: "shove",
+      you: false,
+    });
+    // A 180 stays the 180's own moment.
+    const big = match(["S1", "S1", "S1", "S20", "S1", "S1", "T20", "T20"], rules);
+    const maximum = cuesFor(big("T20"), SEATS);
+    expect(maximum.callout).toEqual({
+      text: "180: THEY GO BACK UP 20",
+      tone: "maximum",
+      you: true,
+    });
+    expect(maximum).toMatchObject({ madeBy: 2, crowd: CROWD_REACTIONS.maximum.you });
+  });
+
+  it("calls out a score that goes back up when the visit's time ran out", () => {
+    const step = replay(
+      { shoveFrom: 100, shoveBy: 20 },
+      ["S20", "S1", "S1", "S20", "S1", "S1", "T20", "T20", "MISS"].map(hit),
+    );
+    const events: PlayEvent[] = [
+      { type: "timedOut", player: 0, misses: 1, match: step.events, rewards: [] },
+    ];
+    expect(cuesFor(events, SEATS).callout?.text).toBe("THEY GO BACK UP 20");
+  });
+
   it("says what a dart that missed hit, from where it landed", () => {
     const landings: unknown[] = [];
     const surfaceAt = (landing: unknown) => {

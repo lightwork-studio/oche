@@ -1,7 +1,7 @@
 import type { Target } from "../core/ai/targets";
 import { NO_MODIFIERS, turnPoint } from "../core/board/geometry";
 import { currentLeg, currentPlayer } from "../core/match/match";
-import { inFront, swellShift } from "../core/play/board-motion";
+import { inFront } from "../core/play/board-motion";
 import { coverOver } from "../core/play/cover";
 import {
   boardPose,
@@ -9,15 +9,17 @@ import {
   type PlayConfig,
   type PlayInput,
   type PlayState,
+  poseAfter,
   throwParamsOf,
 } from "../core/play/play";
+import { againstDrag } from "../core/play/tide";
 import type { Rng } from "../core/rng";
 import { PLAYER } from "../core/run/run";
 import { reticleAt, stepThrower } from "../core/throw/thrower";
 import type { Vec2 } from "../core/vec2";
 import { lightLevel } from "../render/flicker";
 import { type AimChoice, answering } from "./answers";
-import type { BotInput, ThrowBot } from "./bot";
+import { type BotInput, type ThrowBot, waitsFor } from "./bot";
 import { MAX_SKILL, MIN_SKILL, type SkillPolicy } from "./policy";
 
 /**
@@ -402,10 +404,10 @@ function throwDart(human: HumanThrow, plan: Plan, state: PlayState, config: Play
   // Where it thinks the bed will be when a dart thrown in `delayMs` sticks.
   const bedIn = (delayMs: number): Vec2 => {
     const aheadMs = (delayMs + config.flightMs) * plan.lead + plan.leadOffMs;
-    return inFront(point, {
-      turnDeg: state.spinDeg + (conditions.spinDegPerS * aheadMs) / 1000,
-      shift: swellShift(conditions.swellMm, state.timeMs + aheadMs),
-    });
+    const there = inFront(point, poseAfter(state, conditions, aheadMs));
+    // It aims as much too low in high water as it leads a moving bed too little.
+    const higher = againstDrag(there, conditions.tide, state.timeMs + delayMs + config.flightMs);
+    return { x: there.x, y: there.y + (higher.y - there.y) * plan.lead };
   };
   const bed = bedIn(0);
   const breath = state.thrower.breath;
@@ -441,6 +443,10 @@ function throwDart(human: HumanThrow, plan: Plan, state: PlayState, config: Play
   const unseen =
     light < TOO_DARK || coverOver(inFront(point, pose), conditions, state.timeMs) > TOO_HIDDEN;
   if (unseen && !late) return { aim, breathe, throw: false };
+  // It saves its breath until the way is clear and the bird is in.
+  if (!late && waitsFor(bed, state, config, plan.reactionMs)) {
+    return { aim, breathe: false, throw: false };
+  }
 
   // It reads the sway ahead by a share of its reaction time, to steer and to click. Its hand goes on
   // following a moving bed until then, so the sway off the bed is the same as with both where they are now.
